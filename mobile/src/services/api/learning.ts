@@ -8,6 +8,7 @@ import {
   firstBoolean,
   isApiRecord,
   isResourceListPayload,
+  nonNegativeNumber,
   payload,
   resourceList,
 } from './responseDecoding';
@@ -54,6 +55,7 @@ type LearningPathDto = {
   next_level?: LearningPathLevelDto | null;
   levels?: unknown;
   progress_percentage?: unknown;
+  current_level_progress_percentage?: unknown;
   required_progress_percentage?: unknown;
   completed_sections?: unknown;
   total_sections?: unknown;
@@ -97,6 +99,7 @@ export type LearningPathProgress = {
   nextLevel?: LearningPathLevel;
   upcomingLevels: LearningPathLevel[];
   progress: number;
+  currentLevelProgress?: number;
   remainingToNextLevel: number;
   completedSections: number;
   totalSections: number;
@@ -165,6 +168,7 @@ const getLearningPaths = async (
     if (nextLevel && upcomingLevels[0]?.id !== nextLevel.id) {
       throw new Error('LEARNING_PATHS_CONTRACT_INVALID');
     }
+    const levelProgress = nonNegativeNumber(item.current_level_progress_percentage);
     return {
       id: String(item.path.id),
       title: String(
@@ -180,6 +184,7 @@ const getLearningPaths = async (
         100,
         Math.max(0, Number(item.progress_percentage) || 0),
       ),
+      currentLevelProgress: levelProgress === null ? undefined : Math.min(100, levelProgress),
       remainingToNextLevel: Math.min(
         100,
         Math.max(0, Number(item.required_progress_percentage) || 0),

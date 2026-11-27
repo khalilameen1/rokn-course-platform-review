@@ -68,6 +68,18 @@ describe('learning dashboard partial read', () => {
     await expect(AsyncStorage.getAllKeys()).resolves.toEqual([]);
   });
 
+  it('preserves both the level and overall progress reported for a path', async () => {
+    mockGetLearningCourses.mockResolvedValue([]);
+    mockGet.mockImplementation(async (route: string) => ({
+      data: {data: route === 'user/paths' ? [{
+        path: {id: 1, title: 'مسار'}, levels: [], progress_percentage: 33.33,
+        current_level_progress_percentage: 50, required_progress_percentage: 50,
+      }] : []},
+    }));
+    const {paths} = await getLearningDashboard();
+    expect(paths).toMatchObject([{progress: 33.33, currentLevelProgress: 50}]);
+  });
+
   it('maps the server window and countdown and drops an old reward when disabled', async () => {
     mockGetLearningCourses.mockResolvedValue([]);
     let daysUntil: number | null = 2;

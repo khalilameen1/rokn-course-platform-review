@@ -123,7 +123,10 @@ export const buildMyCornerModel = ({
   const learningPaths = dashboard?.paths || [];
   const selectedPath =
     learningPaths.find(path => path.id === selectedPathId) || learningPaths[0];
-  const pathProgress = selectedPath?.progress ?? professionalProgress;
+  const pathProgress = selectedPath?.currentLevelProgress ??
+    (selectedPath?.nextLevel
+      ? 100 - selectedPath.remainingToNextLevel
+      : selectedPath?.progress ?? professionalProgress);
   const nextPathLevel = selectedPath?.nextLevel;
   const professionalCourseIds = new Set(
     professionalCourses.map(course => String(course.id)),

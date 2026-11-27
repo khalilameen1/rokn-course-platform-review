@@ -56,6 +56,7 @@ jest.mock('../src/navigation/journeyNavigation', () => ({
 }));
 jest.mock('react-native-linear-gradient', () => 'LinearGradient');
 
+import {formatArabicDisplayText} from '../src/constants/arabicFormatting';
 import MyCorner from '../src/screens/MyCorner';
 import {SectionHeading} from '../src/components/ui/PremiumUI';
 import {CourseArtwork} from '../src/components/ui/CourseArtwork';
@@ -133,6 +134,21 @@ describe('ركني saved collections', () => {
   });
   afterEach(async () => {
     if (renderer) await act(async () => renderer.unmount());
+  });
+
+  it.each([50, undefined])('shows level progress for a learner enrolled in two levels (%s)', async currentLevelProgress => {
+    const nextLevel = {id: '2', name: 'متوسط', order: 2};
+    mockGet.mockResolvedValue({
+      ...dashboardWith([course]),
+      paths: [{id: '1', title: 'مسار', nextLevel, upcomingLevels: [nextLevel],
+        progress: 33.33, currentLevelProgress, remainingToNextLevel: 50}],
+    });
+    mockFolders.mockResolvedValue([]);
+    await act(async () => {
+      renderer = TestRenderer.create(withQueryClient(<MyCorner />, queryTestClient));
+    });
+    expect(hasText(renderer, 'تقدمك نحو متوسط')).toBe(true);
+    expect(hasText(renderer, formatArabicDisplayText('50%'))).toBe(true);
   });
 
   it('shows both weekend visits and the countdown in the existing weekly card', async () => {
