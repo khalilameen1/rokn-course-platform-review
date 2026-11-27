@@ -3,7 +3,7 @@
   "generatedFrom": "Podfile.lock exact roots, CocoaPods SPEC CHECKSUMS, Pods/Manifest.lock, and installed source bytes",
   "podfileChecksum": "bc486f7163589e6fd01f35b3c3bd18386b55b0b9",
   "cocoapodsVersion": "1.16.2",
-  "manifestSha256": "0fa24ec006f1d12ebad4259b71b9bcd9f34b3e7ebb4a76f881ad0dae30a89cb2",
+  "manifestSha256": "b704279d0b22b2103d252122707705fe21cfe400a768ee2114121d23c1a39884",
   "installedSourceCount": 135,
   "dependencyCount": 137,
   "dependencies": [
@@ -11,12 +11,12 @@
       "name": "AppAuth",
       "version": "2.1.0",
       "coordinate": "AppAuth@2.1.0",
-      "specChecksum": "ef4da5a3fc2e10b90c09a0a94a9baeaedc0341d5",
+      "specChecksum": "3a08d0739dfbebc98104f5baa69d23201122bfd9",
       "firstPartyGenerated": false,
       "sourceKind": "cocoapods-trunk",
       "externalSource": null,
       "sourceReference": "https://cdn.cocoapods.org/Specs/b/b/9/AppAuth/2.1.0/AppAuth.podspec.json",
-      "specSha256": "011f41b89dbe0f9fd7479a0d401c3500b5749fdf11d2abc67b4749971f90aac6",
+      "specSha256": "97536d444e91c218069d9dd6cfa358f1fb4a9ae59860b8767c75257264e574f9",
       "selectedLicenses": [
         "Apache-2.0"
       ],
@@ -1171,12 +1171,12 @@
       "name": "GTMAppAuth",
       "version": "5.0.0",
       "coordinate": "GTMAppAuth@5.0.0",
-      "specChecksum": "217a876b249c3c585a54fd6f73e6b58c4f5c4238",
+      "specChecksum": "9566e1a3451fd6967b58188fa15286fb6ae7914f",
       "firstPartyGenerated": false,
       "sourceKind": "cocoapods-trunk",
       "externalSource": null,
       "sourceReference": "https://cdn.cocoapods.org/Specs/2/c/c/GTMAppAuth/5.0.0/GTMAppAuth.podspec.json",
-      "specSha256": "2f6e6e2049b64effa3d939f76ca9d9f94090ec8cb237af2780691bdebab130a2",
+      "specSha256": "cd3acdced9b41f604b7809817587489cfdceaf3e900301bde0187d3f0937d682",
       "selectedLicenses": [
         "Apache-2.0"
       ],
@@ -1253,12 +1253,12 @@
       "name": "GoogleSignIn",
       "version": "9.2.0",
       "coordinate": "GoogleSignIn@9.2.0",
-      "specChecksum": "e449a40a92e9f2eea56e98b5214d13725dc5a00a",
+      "specChecksum": "476a90b19668644a619caf79bd373f9f75a783ac",
       "firstPartyGenerated": false,
       "sourceKind": "cocoapods-trunk",
       "externalSource": null,
       "sourceReference": "https://cdn.cocoapods.org/Specs/d/4/0/GoogleSignIn/9.2.0/GoogleSignIn.podspec.json",
-      "specSha256": "abb19e1c60acecaf74e2b3494834b1e5c3acec6dc1e771d8deb091bfac624faa",
+      "specSha256": "2d230020d87ac7b529f1b6c8a7b4562acf8144bd7ae8841fdb740afd71fc179b",
       "selectedLicenses": [
         "Apache-2.0"
       ],

@@ -13,7 +13,7 @@ This file is bound to the exact Podfile.lock roots and SPEC CHECKSUMS and retain
 
 - Platform: iOS
 - Selected license(s): Apache-2.0
-- Podspec checksum: `ef4da5a3fc2e10b90c09a0a94a9baeaedc0341d5`
+- Podspec checksum: `3a08d0739dfbebc98104f5baa69d23201122bfd9`
 - Retained legal document(s): `283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b`
 
 ### AppCheckCore@11.3.2
@@ -219,7 +219,7 @@ This file is bound to the exact Podfile.lock roots and SPEC CHECKSUMS and retain
 
 - Platform: iOS
 - Selected license(s): Apache-2.0
-- Podspec checksum: `217a876b249c3c585a54fd6f73e6b58c4f5c4238`
+- Podspec checksum: `9566e1a3451fd6967b58188fa15286fb6ae7914f`
 - Exact license review: The exact GTMAppAuth 5.0.0 podspec abbreviates its license as 'Apache'; the tagged LICENSE contains the reviewed Apache License 2.0 terms.
 - Retained legal document(s): `283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b`
 
@@ -235,7 +235,7 @@ This file is bound to the exact Podfile.lock roots and SPEC CHECKSUMS and retain
 
 - Platform: iOS
 - Selected license(s): Apache-2.0
-- Podspec checksum: `e449a40a92e9f2eea56e98b5214d13725dc5a00a`
+- Podspec checksum: `476a90b19668644a619caf79bd373f9f75a783ac`
 - Exact license review: The exact GoogleSignIn 9.2.0 podspec abbreviates its license as 'Apache'; the tagged LICENSE contains the reviewed Apache License 2.0 terms.
 - Retained legal document(s): `283ea6cc2997a1a70da0049e09adf9317bb60ca1b51279b65196b83a69e1996b`
 
