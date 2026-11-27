@@ -3118,26 +3118,26 @@ parameters:
 			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\:\:financiallyEffective\(\)\.$#'
 			identifier: method.notFound
 			count: 1
-			path: app/Services/AdminPaymentOperationsReadService.php
+			path: app/Services/PaymentOperationState.php
 
 
 		-
 			message: '#^Strict comparison using \=\=\= between ''pending'' and ''pending'' will always evaluate to true\.$#'
 			identifier: identical.alwaysTrue
 			count: 1
-			path: app/Services/AdminPaymentOperationsReadService.php
+			path: app/Services/PaymentOperationState.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>provider_status" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
-			path: app/Services/AdminPaymentOperationsReadService.php
+			path: app/Services/PaymentOperationState.php
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>status" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
-			path: app/Services/AdminPaymentOperationsReadService.php
+			path: app/Services/PaymentOperationState.php
 
 		-
 			message: '#^Offset ''ready'' on array\{ready\: bool, required_channels\: list\<string\>, channels\: array\<string, array\{ready\: bool, reason\: string\|null, release_id\: int\|null\}\>\} on left side of \?\? always exists and is not nullable\.$#'
@@ -3244,7 +3244,7 @@ parameters:
 			message: '#^Offset ''size'' on array\{name\: string, index\: int, crc\: int, size\: int, mtime\: int, comp_size\: int, comp_method\: int, encryption_method\: int\} on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
 			count: 2
-			path: app/Services/AiInputAttachmentService.php
+			path: app/Services/AiAttachmentContent.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\AiUsageEvent\:\:\$requests\.$#'
@@ -4241,7 +4241,7 @@ parameters:
 			message: '#^Call to function in_array\(\) with arguments ''failed_jobs''\|''rate_limit_spike''\|''reconciliation…''\|''reconciliation_stale''\|''review_required''\|''stale_internal''\|''stalled_store_events'', array\{''failed'', ''expired_reservations''\} and true will always evaluate to false\.$#'
 			identifier: function.impossibleType
 			count: 1
-			path: app/Services/OperationalRuntimeService.php
+			path: app/Services/OperationalIncidentMonitor.php
 
 
 
