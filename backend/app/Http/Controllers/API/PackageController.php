@@ -23,10 +23,7 @@ final class PackageController extends Controller
     {
         $discountPercent = $this->pricing->directDiscountPercent();
         $load = fn () => Package::query()
-            ->where('is_active', true)
-            ->where('price', '>', 0)
-            ->where('coins', '>', 0)
-            ->purchasable()
+            ->publiclyAvailable()
             ->orderBy('sort_order')
             ->orderBy('coins')
             ->orderBy('id')
@@ -45,10 +42,7 @@ final class PackageController extends Controller
     public function show(int|string $id): JsonResponse
     {
         $package = Package::query()
-            ->where('is_active', true)
-            ->where('price', '>', 0)
-            ->where('coins', '>', 0)
-            ->purchasable()
+            ->publiclyAvailable()
             ->find($id);
 
         if (! $package) {

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\AfterCommitCacheInvalidation;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -58,6 +59,18 @@ class Package extends Model
         };
         static::saved($invalidatePublicPackages);
         static::deleted($invalidatePublicPackages);
+    }
+
+    /**
+     * @param  Builder<Package>  $query
+     * @return Builder<Package>
+     */
+    public function scopePubliclyAvailable(Builder $query): Builder
+    {
+        return $query->where('is_active', true)
+            ->where('price', '>', 0)
+            ->where('coins', '>', 0)
+            ->purchasable();
     }
 
     public function scopePurchasable($query)
