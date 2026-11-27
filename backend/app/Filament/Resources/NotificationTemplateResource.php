@@ -7,7 +7,6 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\NotificationTemplateResource\NotificationTemplateSchema;
 use App\Filament\Resources\NotificationTemplateResource\Pages\ListNotificationTemplates;
 use App\Models\AdminNotification;
-use App\Services\AdminNotificationTemplateReadService;
 use App\Support\AdminStudentSearch;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -52,7 +51,7 @@ final class NotificationTemplateResource extends DomainResource
 
     public static function getEloquentQuery(): Builder
     {
-        return app(AdminNotificationTemplateReadService::class)->query();
+        return parent::getEloquentQuery()->with('photo');
     }
 
     public static function form(Schema $schema): Schema
