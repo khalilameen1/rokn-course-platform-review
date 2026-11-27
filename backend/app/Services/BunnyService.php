@@ -23,6 +23,8 @@ class BunnyService
         private readonly BunnyMediaRegistry $mediaRegistry
     ) {}
 
+    public const TUS_UPLOAD_ENDPOINT = 'https://video.bunnycdn.com/tusupload';
+
     public const PROBE_CIRCUIT_KEY = 'bunny:probe-circuit-open';
 
     private const PROBE_FAILURE_KEY = 'bunny:probe-circuit-failures';

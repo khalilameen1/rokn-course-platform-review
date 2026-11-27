@@ -452,7 +452,7 @@ final readonly class PortfolioVideoUploadService
             'expires_at' => $session->expires_at->getTimestamp(),
         ], JSON_THROW_ON_ERROR));
         $base = [
-            'upload_endpoint' => 'https://video.bunnycdn.com/tusupload',
+            'upload_endpoint' => BunnyService::TUS_UPLOAD_ENDPOINT,
             'video_id' => (string) $session->video_guid,
             'claim' => $claim,
             'claim_expires_at' => $session->expires_at->toIso8601String(),
