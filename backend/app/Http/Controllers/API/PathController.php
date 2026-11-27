@@ -26,16 +26,7 @@ final class PathController extends Controller
 
     public function index(): JsonResource
     {
-        $paths = Path::query()
-            ->whereHas('courses', fn ($courses) => $this->catalogue->constrainPublic($courses))
-            ->with([
-                'interests',
-                'courses' => function ($courses): void {
-                    $this->catalogue->orderForDiscovery(
-                        $this->catalogue->applyPublicContract($courses->getQuery())
-                    )->with('level.photo');
-                },
-            ])
+        $paths = $this->catalogue->publicPaths()
             ->orderBy('id')
             ->get();
         $paths->each(fn (Path $path) => $this->attachAvailableLevels($path));
@@ -51,16 +42,7 @@ final class PathController extends Controller
 
     public function show(int|string $id): JsonResource
     {
-        $path = Path::query()
-            ->whereHas('courses', fn ($courses) => $this->catalogue->constrainPublic($courses))
-            ->with([
-                'interests',
-                'courses' => function ($courses): void {
-                    $this->catalogue->orderForDiscovery(
-                        $this->catalogue->applyPublicContract($courses->getQuery())
-                    )->with('level.photo');
-                },
-            ])
+        $path = $this->catalogue->publicPaths()
             ->findOrFail($id);
         $this->attachAvailableLevels($path);
         $this->duration->attachMany($path->courses->unique('id')->values());

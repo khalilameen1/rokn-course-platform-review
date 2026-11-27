@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Classification;
 use App\Models\Course;
 use App\Models\Lesson;
+use App\Models\Path;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -61,6 +62,21 @@ final readonly class CourseCatalogueQueryService
         };
 
         return $this->rememberPage($key, $build);
+    }
+
+    /** @return Builder<Path> */
+    public function publicPaths(): Builder
+    {
+        return Path::query()
+            ->whereHas('courses', fn ($courses) => $this->constrainPublic($courses))
+            ->with([
+                'interests',
+                'courses' => function ($courses): void {
+                    $this->orderForDiscovery(
+                        $this->applyPublicContract($courses->getQuery())
+                    )->with('level.photo');
+                },
+            ]);
     }
 
     /** @return EloquentCollection<int, Classification> */
