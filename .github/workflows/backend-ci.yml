@@ -74,7 +74,7 @@ jobs:
       - name: Verify production certificate pixels
         run: vendor/bin/phpunit tests/Unit/CertificateArtworkRendererTest.php
       - name: Verify certificate issuance, recovery and authoring contracts
-        run: vendor/bin/phpunit --filter 'CertificateIssuanceSnapshotTest|CertificateTextTemplateServiceTest|PublicCertificateIntegrityTest|NotificationCertificateWorkflowTest|CertificateEndpointTest|AdminCourseCertificatePreviewTest|CourseAuthoringThemeContractTest|AdminAuthorizationMatrixTest|ModeratorCourseWorkspaceContractTest|AdminCourseUpdateJsonContractTest'
+        run: vendor/bin/phpunit --filter 'CertificateIssuanceSnapshotTest|CertificateTextTemplateServiceTest|PublicCertificateIntegrityTest|CertificateIssuanceRecoveryTest|NotificationCampaignDeliveryTest|CertificateEndpointTest|AdminCourseCertificatePreviewTest|CourseAuthoringThemeContractTest|AdminAuthorizationMatrixTest|ModeratorCourseWorkspaceContractTest|AdminCourseUpdateJsonContractTest'
       - name: Keep certificate artwork for visual review
         if: always() && steps.render.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
