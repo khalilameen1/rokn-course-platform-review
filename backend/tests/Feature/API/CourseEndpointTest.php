@@ -227,7 +227,7 @@ class CourseEndpointTest extends ApiTestCase
             ->assertJsonPath('data.metadata.students_count', $expected);
 
         // A raw insert skips the model events that bump the catalogue revision
-        // (Eloquent writes are covered in ProductParityContractsTest), so the
+        // (Eloquent writes are covered in CourseSocialProofTest), so the
         // cached count is served without recounting on this details view.
         $enrol('second-student@rokn.test');
         DB::enableQueryLog();
