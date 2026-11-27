@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "generatedFrom": "verified package-lock.json production closure",
   "packageCount": 758,
-  "packagePathCount": 835,
+  "packagePathCount": 826,
   "packages": [
     {
       "coordinate": "@babel/code-frame@7.10.4",

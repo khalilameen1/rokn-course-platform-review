@@ -7,7 +7,7 @@
 This file retains the legal documents published with every production package, including NOTICE files. An exact name/version/integrity-bound review record is used only when an npm package publishes no standalone legal file.
 
 - Unique packages: 758
-- Resolved production package paths: 835
+- Resolved production package paths: 826
 - Exact package-root legal documents: 633
 - Reviewed legal-file absence records: 125
 

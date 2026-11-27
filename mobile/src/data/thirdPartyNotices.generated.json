@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "generatedFrom": "package-lock.json production dependency closure",
   "packageCount": 758,
-  "packagePathCount": 835,
+  "packagePathCount": 826,
   "inventoryHash": "a83f873a5d1689d6c52f41539c10a0ad007a85af86e7663adb454a6b3337f4e7",
   "packages": [
     {
