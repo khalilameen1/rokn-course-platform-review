@@ -64,9 +64,8 @@ final readonly class CourseCatalogueQueryService
     }
 
     /** @return EloquentCollection<int, Classification> */
-    public function publicClassifications(): EloquentCollection
+    public function publicClassifications(int $revision): EloquentCollection
     {
-        $revision = $this->revision();
         $key = "course-classifications:v3:{$revision}";
         $build = fn (): EloquentCollection => Classification::query()
             ->whereHas('courses', fn (Builder $courses) => $this->constrainPublic($courses))
@@ -389,7 +388,7 @@ final readonly class CourseCatalogueQueryService
             fn (string $variant): string => addcslashes($variant, '\\%_'),
             $this->searchNormalizer->relatedNameVariants($raw)
         );
-        $classificationIds = $this->publicClassifications()
+        $classificationIds = $this->publicClassifications($this->revision())
             ->filter(fn (Classification $row): bool => str_contains($this->searchNormalizer->normalize($row->name_ar), $normalized)
                 || str_contains($this->searchNormalizer->normalize($row->name_en), $normalized))
             ->modelKeys();

@@ -19,7 +19,7 @@ final class ClassificationController extends Controller
         $revision = $catalogue->revision();
 
         return $responses->success(
-            ClassificationResource::collection($catalogue->publicClassifications()),
+            ClassificationResource::collection($catalogue->publicClassifications($revision)),
             'تم تحميل التصنيفات',
             200,
             ['catalogue_revision' => $revision]
