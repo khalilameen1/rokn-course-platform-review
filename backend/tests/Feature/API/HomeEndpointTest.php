@@ -61,7 +61,6 @@ class HomeEndpointTest extends ApiTestCase
             ->assertJsonPath('data.0.contact_url', url('/contact'))
             ->assertJsonPath('data.0.privacy_url', url('/privacy-policy'))
             ->assertJsonPath('data.0.terms_url', url('/terms'))
-            ->assertJsonPath('data.0.returns_policy_url', url('/returns-policy'))
             ->assertJsonPath('data.0.account_deletion_url', url('/account-deletion'))
             ->assertJsonMissingPath('data.0.about_us_url')
             ->assertJsonMissingPath('data.0.privacy_policy_url')

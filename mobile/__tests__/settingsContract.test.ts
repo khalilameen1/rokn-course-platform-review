@@ -4,7 +4,6 @@ import {
   type SettingsSectionsProps,
 } from '../src/screens/settings/settingsData';
 import {mainUrl} from '../src/constants/api';
-import {returnsPolicyUrl} from '../src/services/publicLinks';
 import fs from 'fs';
 import path from 'path';
 
@@ -76,18 +75,13 @@ const flattenRows = (props: SettingsSectionsProps) =>
   buildSettingsSections(props).flatMap(section => section.rows);
 
 describe('settings screen contract', () => {
-  it('opens public legal pages outside both legacy and versioned API prefixes', () => {
+  it('opens the public account deletion page outside both legacy and versioned API prefixes', () => {
     const expectedOrigin = new URL(mainUrl).origin;
     const accountDeletion = new URL(accountDeletionUrl);
-    const returnsPolicy = new URL(returnsPolicyUrl);
     expect(accountDeletion.origin).toBe(expectedOrigin);
     expect(accountDeletion.pathname).toBe('/account-deletion');
-    expect(returnsPolicy.origin).toBe(expectedOrigin);
-    expect(returnsPolicy.pathname).toBe('/returns-policy');
     expect(accountDeletion.search).toBe('');
     expect(accountDeletion.hash).toBe('');
-    expect(returnsPolicy.search).toBe('');
-    expect(returnsPolicy.hash).toBe('');
   });
 
   it('keeps every authenticated setting in its established order', () => {

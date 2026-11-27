@@ -14,7 +14,7 @@ use Throwable;
 
 final class PublicAppSettingsService
 {
-    private const CACHE_KEY_PREFIX = 'public-app-settings:v6:';
+    private const CACHE_KEY_PREFIX = 'public-app-settings:v7:';
 
     private const CACHE_GENERATION_KEY = 'public-app-settings:generation';
 
@@ -85,9 +85,6 @@ final class PublicAppSettingsService
                 'contact_url' => route('contact'),
                 'privacy_url' => route('privacy'),
                 'terms_url' => route('terms'),
-                // Compatibility for installed clients. This is intentionally
-                // not presented as a separate settings item in the current app.
-                'returns_policy_url' => route('returns-policy'),
                 'account_deletion_url' => route('account-deletion.show'),
                 'android_app_url' => $releaseUrls['play'],
                 'ios_app_url' => $releaseUrls['appstore'],
