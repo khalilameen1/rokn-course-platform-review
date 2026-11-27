@@ -9,7 +9,7 @@ use App\Models\LessonMediaState;
 use App\Services\LearningEvidenceService;
 use Tests\Support\LearningPlatformTestCase;
 
-final class LearningPlatformIntegrationTest extends LearningPlatformTestCase
+final class LessonCompletionThresholdTest extends LearningPlatformTestCase
 {
     public function test_client_duration_cannot_create_or_lower_the_completion_threshold(): void
     {
