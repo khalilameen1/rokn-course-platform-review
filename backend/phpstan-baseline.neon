@@ -4970,12 +4970,6 @@ parameters:
 			path: app/Services/UserPathProgressService.php
 
 		-
-			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<\(int\|string\),Illuminate\\Database\\Eloquent\\Model\|null\>\:\:flatMap\(\) expects callable\(Illuminate\\Database\\Eloquent\\Model\|null, int\|string\)\: \(array\<mixed\>\|Illuminate\\Support\\Collection\<int\|string, mixed\>\), Closure\(App\\Models\\Course\)\: Illuminate\\Support\\Collection\<int\|string, mixed\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/UserPathProgressService.php
-
-		-
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<\(int\|string\),Illuminate\\Database\\Eloquent\\Model\|null\>\:\:sortBy\(\) expects array\<array\{string, string\}\|\(callable\(Illuminate\\Database\\Eloquent\\Model\|null, Illuminate\\Database\\Eloquent\\Model\|null\)\: mixed\)\|\(callable\(Illuminate\\Database\\Eloquent\\Model\|null, int\|string\)\: mixed\)\|string\>\|\(callable\(Illuminate\\Database\\Eloquent\\Model\|null, int\|string\)\: mixed\)\|string, Closure\(App\\Models\\Course\)\: \(lowercase\-string&non\-falsy\-string\) given\.$#'
 			identifier: argument.type
 			count: 1

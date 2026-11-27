@@ -15,6 +15,7 @@ final readonly class UserPathProgressService
         private FinancialEntitlementHoldReadService $holds,
         private CourseSectionSequenceService $sectionSequence,
         private CourseRevisionLearnerReadService $revisionReads,
+        private CourseAccessPlanService $plans,
         private CourseCatalogueQueryService $catalogue
     ) {}
 
@@ -36,6 +37,7 @@ final readonly class UserPathProgressService
                     ->whereHas('sections');
             })
             ->with([
+                'order:id,payment_method',
                 'course.coursePath',
                 'course.level.photo',
                 'course.sections',
@@ -95,12 +97,13 @@ final readonly class UserPathProgressService
                 ))
                 ->values();
 
-            $sectionIds = $courses
-                ->flatMap(fn (Course $course) => $this->sectionSequence
-                    ->learning($course->sections)
-                    ->pluck('id'))
-                ->unique()
-                ->values();
+            $sectionsByCourse = $this->sectionSequence->learningByCourse(
+                $groupEnrollments->flatMap(fn (CourseEnrollment $enrollment) => $this->sectionSequence->forProjectsPolicy(
+                    $enrollment->course->getRelation('sections'),
+                    $this->plans->projectsEnabledForEnrollment($enrollment)
+                ))
+            );
+            $sectionIds = $sectionsByCourse->flatten(1)->pluck('id')->unique()->values();
             $totalSections = $sectionIds->count();
             $completedSectionIds = $totalSections > 0
                 ? $this->revisionReads->completedSectionIds(
@@ -114,12 +117,9 @@ final readonly class UserPathProgressService
                 : 0.0;
 
             $courseProgress = $coursesWithLevels->mapWithKeys(function (Course $course) use (
-                $completedSectionIds
+                $sectionsByCourse, $completedSectionIds
             ): array {
-                $ids = $this->sectionSequence
-                    ->learning($course->sections)
-                    ->pluck('id')
-                    ->unique();
+                $ids = $sectionsByCourse->get($course->id, collect())->pluck('id')->unique();
                 $total = $ids->count();
                 $completed = $ids->intersect($completedSectionIds)->count();
 

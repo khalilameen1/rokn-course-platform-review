@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\API;
 
+use App\Models\CourseAccessPlan;
+use App\Models\CourseEnrollment;
 use App\Models\Lesson;
+use App\Models\Project;
+use App\Services\CourseAccessPlanService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -64,6 +68,47 @@ class PathEndpointTest extends ApiTestCase
         Schema::dropIfExists('levels');
 
         parent::tearDown();
+    }
+
+    public function test_watch_only_path_counts_only_the_lesson_in_the_purchased_plan(): void
+    {
+        $plan = CourseAccessPlan::where('course_id', $this->courseId)->where('code', 'basic')->firstOrFail();
+        $plan->forceFill([
+            'projects_enabled' => false,
+            'certificate_enabled' => false,
+            'project_output_enabled' => false,
+            'project_feedback_level' => CourseAccessPlan::FEEDBACK_PASS_ONLY,
+        ]);
+        CourseEnrollment::forceCreate([
+            'course_id' => $this->courseId,
+            'user_id' => $this->user->id,
+            'is_active' => true,
+            'enrolled_at' => now(),
+            'access_plan_id' => $plan->id,
+            'access_plan_snapshot' => app(CourseAccessPlanService::class)->snapshot($plan),
+        ]);
+        DB::table('course_sections')->insert([
+            'course_id' => $this->courseId,
+            'module_id' => $this->moduleId,
+            'title_ar' => 'مشروع',
+            'title_en' => 'Project',
+            'section_type' => 'project',
+            'sectionable_type' => Project::class,
+            'sectionable_id' => 1,
+            'sort_order' => 2,
+        ]);
+        DB::table('student_section_progress')->insert([
+            'user_id' => $this->user->id,
+            'course_section_id' => $this->sectionId,
+            'is_completed' => true,
+            'completed_at' => now(),
+        ]);
+
+        $this->actingAs($this->user, 'api')->getJson('/api/v1/user/paths')
+            ->assertOk()
+            ->assertJsonPath('data.0.completed_sections', 1)
+            ->assertJsonPath('data.0.total_sections', 1)
+            ->assertJsonPath('data.0.progress_percentage', 100);
     }
 
     public function test_can_list_paths(): void
