@@ -36,7 +36,7 @@ const durableSources = [
     '@rokn/portfolio-editor-draft/v1:account-1',
     {cover: file, media: [file]},
   ],
-  ['portfolio upload', '@rokn/portfolio-media-outbox/v1:account-1', [{file}]],
+  ['portfolio upload', '@rokn/portfolio-media-outbox/v2:account-1', [{payload: {file}}]],
   [
     'project editor',
     '@rokn/project-editor-draft/v1:account-1:project-1',
@@ -49,8 +49,8 @@ const durableSources = [
   ],
   [
     'project submission',
-    '@rokn/project-submission/v2:account-1:project-1',
-    {selectedFiles: [file]},
+    '@rokn/project-submission/v3:account-1',
+    [{payload: {selectedFiles: [file]}}],
   ],
   [
     'course chat',

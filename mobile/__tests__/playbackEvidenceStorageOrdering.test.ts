@@ -41,7 +41,6 @@ import {
 // The durable outbox keeps one record per account; the v1 per-lesson key is
 // migrated on first read.
 const key = '@rokn/watch-evidence/v2:user-a';
-const legacyKey = '@rokn/watch-evidence/v1:user-a:72';
 const sampleIn = (raw: string | null, lessonId = 72) =>
   raw === null
     ? null
@@ -568,47 +567,10 @@ describe('durable playback evidence acknowledgement ordering', () => {
     }
   });
 
-  it('migrates a v1 per-lesson sample on first read and sends it exactly once', async () => {
-    const pending = {
-      lessonId: 72,
-      positionSeconds: 41,
-      durationSeconds: 60,
-      completed: false,
-      playbackSessionId: 'session-legacy',
-      sequence: 7,
-      writeOwner: '3:9',
-    };
-    await AsyncStorage.setItem(legacyKey, JSON.stringify(pending));
-
+  it('checks an empty queue without enumerating device storage', async () => {
+    const enumerate = jest.spyOn(AsyncStorage, 'getAllKeys');
     await retryPendingPlaybackPositions();
-
-    expect(apiPost).toHaveBeenCalledTimes(1);
-    expect(apiPost).toHaveBeenCalledWith(
-      'user/watch-history',
-      expect.objectContaining({
-        lesson_id: 72,
-        position_seconds: 41,
-        playback_session_id: 'session-legacy',
-        sequence: 7,
-      }),
-    );
-    await ticks();
-    expect(await AsyncStorage.getItem(legacyKey)).toBeNull();
-    expect(await AsyncStorage.getItem(key)).toBeNull();
-  });
-
-  it('keeps a migrated v1 sample when the first send fails', async () => {
-    await AsyncStorage.setItem(
-      legacyKey,
-      JSON.stringify({lessonId: 72, positionSeconds: 41, completed: true}),
-    );
-    apiPost.mockRejectedValueOnce(new Error('offline'));
-
-    await retryPendingPlaybackPositions();
-
-    expect(await AsyncStorage.getItem(legacyKey)).toBeNull();
-    expect(await storedSample()).toEqual(
-      expect.objectContaining({positionSeconds: 41, completed: true}),
-    );
+    expect(enumerate).not.toHaveBeenCalled();
+    expect(apiPost).not.toHaveBeenCalled();
   });
 });

@@ -96,8 +96,8 @@ feature does not build its own queue, retry clock or storage format.
 Successful deliveries invalidate the related queries.
 Adapters today: client events, product events, portfolio media, project
 submissions, playback progress, section completion and account writes
-(privacy and playback preferences, watch-history deletion). Each migrates its
-previous storage format on first read.
+(privacy and playback preferences, watch-history deletion). Each adapter reads its
+own account-scoped queue directly.
 - Reference: the outbox pattern on the client; exponential backoff with
   full jitter (AWS Architecture Blog, "Exponential Backoff And Jitter").
 

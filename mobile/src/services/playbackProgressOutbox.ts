@@ -1,5 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
 import {createDurableOutbox} from './durableOutbox';
 import {invalidateLearningProgress} from './query/learningInvalidation';
 
@@ -29,8 +27,6 @@ export type PendingWatchHistory = {
   errorCode?: string;
   diagnostics?: Record<string, unknown>;
 };
-
-const LEGACY_PREFIX = '@rokn/watch-evidence/v1';
 
 export const isPendingWatchHistory = (
   value: unknown,
@@ -114,30 +110,5 @@ export const playbackProgressOutbox = createDurableOutbox<PendingWatchHistory>({
   retractOnBoundaryChange: true,
   onDelivered: (payload, scope) => {
     if (payload.completed) invalidateLearningProgress(scope);
-  },
-  legacy: {
-    // v1 kept one key per lesson: `${prefix}:${scope}:${lessonId}`.
-    read: async scope => {
-      const prefix = `${LEGACY_PREFIX}:${scope}:`;
-      const keys = (await AsyncStorage.getAllKeys()).filter(key =>
-        key.startsWith(prefix),
-      );
-      if (!keys.length) return [];
-      return (await AsyncStorage.multiGet(keys)).flatMap(([, raw]) => {
-        try {
-          const sample = decode(raw ? JSON.parse(raw) : null);
-          return sample ? [{id: String(sample.lessonId), payload: sample}] : [];
-        } catch {
-          return [];
-        }
-      });
-    },
-    clear: async scope => {
-      const prefix = `${LEGACY_PREFIX}:${scope}:`;
-      const keys = (await AsyncStorage.getAllKeys()).filter(key =>
-        key.startsWith(prefix),
-      );
-      await Promise.all(keys.map(key => AsyncStorage.removeItem(key)));
-    },
   },
 });

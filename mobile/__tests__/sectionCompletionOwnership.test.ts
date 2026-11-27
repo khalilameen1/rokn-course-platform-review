@@ -1,3 +1,4 @@
+import {sectionCompletionOutbox} from '../src/services/sectionCompletionOutbox';
 jest.mock('../src/constants/api', () => ({
   publicRequest: {post: jest.fn()},
 }));
@@ -127,10 +128,7 @@ describe('section completion ownership', () => {
   });
 
   it('shares one flight with durable retry instead of posting twice', async () => {
-    await AsyncStorage.setItem(
-      '@rokn/section-completion/v1:user-a:31:72',
-      JSON.stringify({courseId: '31', sectionId: '72'}),
-    );
+    await sectionCompletionOutbox.enqueue('31:72', {courseId: '31', sectionId: '72'}, {boundary: mockActiveBoundary});
     const request = deferred<unknown>();
     apiPost.mockReturnValue(request.promise as never);
 
@@ -151,10 +149,7 @@ describe('section completion ownership', () => {
   });
 
   it('replays a durable completion with the account that owns the record', async () => {
-    await AsyncStorage.setItem(
-      '@rokn/section-completion/v1:user-a:31:72',
-      JSON.stringify({courseId: '31', sectionId: '72'}),
-    );
+    await sectionCompletionOutbox.enqueue('31:72', {courseId: '31', sectionId: '72'}, {boundary: mockActiveBoundary});
     captureBoundary
       .mockResolvedValueOnce({epoch: 1, scope: 'user-a'})
       .mockImplementationOnce(async () => {

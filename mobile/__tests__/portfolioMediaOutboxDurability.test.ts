@@ -32,7 +32,6 @@ import {
   listPortfolioMediaUploads,
   stagePortfolioMediaUpload,
   setPortfolioMediaUploadsPaused,
-  decodePortfolioMediaOutboxEntries,
 } from '../src/services/portfolioMediaOutbox';
 import {
   deliverPortfolioMedia,
@@ -125,9 +124,7 @@ describe('portfolio media outbox durability', () => {
     expect((await listPortfolioMediaUploads('42', owner)).every(item => item.paused === false)).toBe(true);
   });
 
-  it('keeps old records active, rejects corrupt pause values and never pauses another account', async () => {
-    expect(decodePortfolioMediaOutboxEntries([entry])).toEqual([entry]);
-    expect(decodePortfolioMediaOutboxEntries([{...entry, paused: 'true'}])).toBeNull();
+  it('isolates project pause by account', async () => {
     const other = {epoch: 2, scope: 'user-b'};
     await stagePortfolioMediaUpload(entry, owner);
     await stagePortfolioMediaUpload(entry, other);
@@ -136,27 +133,22 @@ describe('portfolio media outbox durability', () => {
     await expect(isPaused(other)).resolves.toBe(false);
   });
 
-  it('migrates a v1 queue on first read without losing a paused learner file', async () => {
+  it('recovers both paused files after a runtime restart and delivers them on resume', async () => {
     const sibling = {
       ...entry,
       clientRequestId: '22222222-2222-4222-8222-222222222222',
       file: {uri: 'file:///portfolio/two.jpg'},
       createdAt: entry.createdAt + 1,
     };
-    await AsyncStorage.setItem(
-      '@rokn/portfolio-media-outbox/v1:user-a',
-      JSON.stringify([{...sibling, paused: true}, {...entry, paused: true}]),
-    );
-
-    const migrated = await listPortfolioMediaUploads('42', owner);
-
-    expect(migrated.map(item => [item.clientRequestId, item.paused])).toEqual([
+    await stagePortfolioMediaUpload(entry, owner);
+    await stagePortfolioMediaUpload(sibling, owner);
+    await setPortfolioMediaUploadsPaused('42', true, owner);
+    resetDurableOutboxForTests();
+    const restored = await listPortfolioMediaUploads('42', owner);
+    expect(restored.map(item => [item.clientRequestId, item.paused])).toEqual([
       [entry.clientRequestId, true],
       [sibling.clientRequestId, true],
     ]);
-    expect(
-      await AsyncStorage.getItem('@rokn/portfolio-media-outbox/v1:user-a'),
-    ).toBeNull();
     expect(
       JSON.parse(
         (await AsyncStorage.getItem('@rokn/portfolio-media-outbox/v2:user-a'))!,
@@ -169,7 +161,7 @@ describe('portfolio media outbox durability', () => {
     );
     expect(mockRemoveFile).not.toHaveBeenCalled();
 
-    // The pause survives the migration; resuming delivers both in order.
+    // Resuming delivers both in order.
     await setPortfolioMediaUploadsPaused('42', false, owner);
     mockAppend.mockResolvedValue({id: '9', type: 'image', status: 'ready'});
     await expect(replayPendingPortfolioMediaUploads()).resolves.toMatchObject({

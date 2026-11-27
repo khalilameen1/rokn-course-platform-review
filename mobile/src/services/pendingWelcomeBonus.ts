@@ -35,10 +35,6 @@ export const getPendingWelcomeBonus = async (
   ownerBoundary?: AccountSessionBoundary,
 ): Promise<number | null> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
-  // Old builds stored this UI receipt globally. Discard it instead of showing
-  // one learner's message after an account switch on the same phone.
-  await removeItem(AsyncKeys.PENDING_WELCOME_BONUS);
-  assertAccountSessionBoundary(boundary);
   if (!extractApiToken(await getItem(AsyncKeys.USER_DATA))) return null;
   assertAccountSessionBoundary(boundary);
   const amount = Number(await getItem(await currentKey(boundary)));

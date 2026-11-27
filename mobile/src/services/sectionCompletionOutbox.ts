@@ -1,5 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
@@ -19,7 +17,6 @@ import {hasSession} from './roknApi';
  */
 type SectionCompletion = {courseId: string; sectionId: string};
 
-const LEGACY_PREFIX = '@rokn/section-completion/v1';
 const flights = new Map<string, Promise<DurableOutboxOutcome>>();
 let runtimeGeneration = 0;
 
@@ -91,33 +88,6 @@ export const sectionCompletionOutbox = createDurableOutbox<SectionCompletion>({
   classify: error => (retryable(error) ? 'retry' : 'drop'),
   onDelivered: (payload, scope) =>
     invalidateLearningProgress(scope, payload.courseId),
-  legacy: {
-    // v1 kept one key per section: `${prefix}:${scope}:${course}:${section}`.
-    read: async scope => {
-      const prefix = `${LEGACY_PREFIX}:${scope}:`;
-      const keys = (await AsyncStorage.getAllKeys()).filter(key =>
-        key.startsWith(prefix),
-      );
-      if (!keys.length) return [];
-      return (await AsyncStorage.multiGet(keys)).flatMap(([, raw]) => {
-        try {
-          const parsed = raw ? JSON.parse(raw) : null;
-          return validCompletion(parsed)
-            ? [{id: completionId(parsed), payload: parsed}]
-            : [];
-        } catch {
-          return [];
-        }
-      });
-    },
-    clear: async scope => {
-      const prefix = `${LEGACY_PREFIX}:${scope}:`;
-      const keys = (await AsyncStorage.getAllKeys()).filter(key =>
-        key.startsWith(prefix),
-      );
-      await Promise.all(keys.map(key => AsyncStorage.removeItem(key)));
-    },
-  },
 });
 
 const assertOwner = (generation: number, boundary: AccountSessionBoundary) => {

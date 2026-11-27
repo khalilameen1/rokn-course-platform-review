@@ -744,61 +744,16 @@ describe('project submission outbox ownership', () => {
     );
   });
 
-  it('migrates a v2 per-project outbox on first read and recovers it by identity before any upload', async () => {
+  it('recovers a queued project by its server identity before sending it again', async () => {
     mockPost.mockRejectedValueOnce(new Error('response lost'));
-    await submitProjectAttempt('42', null, 'محاولة من النسخة السابقة');
+    await submitProjectAttempt('42', null, 'محاولة محفوظة');
     const pending = await pendingRecord();
-    // The previous app version stored one key per project and no upload
-    // marker; such a record may already exist on the server.
-    delete pending.uploadAttempted;
-    await AsyncStorage.removeItem(outboxKey());
-    const legacyKey = '@rokn/project-submission/v2:user-a:42';
-    await AsyncStorage.setItem(legacyKey, JSON.stringify(pending));
     mockGet.mockResolvedValueOnce(lookupResponse(pending.clientSubmissionId));
     await expect(retryPendingProjectSubmissions()).resolves.toEqual([
       expect.objectContaining({accepted: true, submissionStatus: 'passed'}),
     ]);
     expect(mockPost).toHaveBeenCalledTimes(1);
-    expect(await AsyncStorage.getItem(legacyKey)).toBeNull();
     expect(await pendingRecord()).toBeUndefined();
-  });
-
-  it('keeps a migrated v2 submission, its files and its server cooldown when replay is refused', async () => {
-    const file = {
-      uri: 'file:///draft/legacy.jpg',
-      name: 'legacy.jpg',
-      type: 'image/jpeg',
-      size: 100,
-    };
-    const legacy = {
-      projectId: '42',
-      accountScope: 'user-a',
-      clientSubmissionId: 'rokn-42-legacy-abc',
-      fingerprint: 'abc',
-      selectedFiles: [file],
-      submissionText: 'محاولة محفوظة',
-      uploadAttempted: false,
-      retryAfterAt: Date.now() + 60_000,
-    };
-    await AsyncStorage.setItem(
-      '@rokn/project-submission/v2:user-a:42',
-      JSON.stringify(legacy),
-    );
-    // The cooldown migrates as the outbox's notBefore: no replay yet.
-    await expect(retryPendingProjectSubmissions()).resolves.toEqual([]);
-    expect(mockPost).not.toHaveBeenCalled();
-    const migrated: Partial<typeof legacy> = {...legacy};
-    delete migrated.retryAfterAt;
-    expect(await pendingRecord()).toEqual(migrated);
-    expect(retainLearnerDraftFiles).toHaveBeenCalledWith(
-      'project-submission-outbox',
-      [file],
-      'user-a',
-    );
-    expect(removeLearnerDraftFile).not.toHaveBeenCalled();
-    await expect(
-      submitProjectAttempt('42', file, 'محاولة محفوظة'),
-    ).rejects.toMatchObject({status: 429});
   });
 
   it.each([

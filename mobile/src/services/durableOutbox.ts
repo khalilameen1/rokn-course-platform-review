@@ -31,8 +31,6 @@ import {settleWithin} from '../utils/settleWithin';
  * - TTL, max items, damaged-record quarantine, `usable` pruning;
  * - write-ahead file `references` (no durable item ever points at a released
  *   file; a process death can leak a reclaimable file, never lose one);
- * - migration of a feature's previous storage format on first read
- *   (`legacy`): the new record is written before the old one is retired;
  * - retry classification of thrown errors (`classify`) and an in-lock
  *   `commit` hook so a delivery retires its item only after the local mirror
  *   of the accepted value is written.
@@ -91,15 +89,6 @@ export type DurableOutboxDeliver<T, R = unknown> = (
   item: DurableOutboxItem<T>,
 ) => Promise<DurableOutboxOutcome | DurableOutboxDelivery<T, R>>;
 
-export type LegacyOutboxRecord<T> = {
-  id: string;
-  payload: T;
-  /** Milliseconds; keeps the original TTL clock and order. */
-  createdAt?: number;
-  paused?: boolean;
-  notBefore?: number;
-};
-
 export type DurableOutboxReferences<T, Ref> = {
   of: (payload: T) => Ref[];
   key: (reference: Ref) => string;
@@ -110,7 +99,7 @@ export type DurableOutboxReferences<T, Ref> = {
 };
 
 export type DurableOutboxPolicy<T, Ref = unknown> = {
-  /** Persisted contract; change only with a `legacy` migration. */
+  /** Persisted contract; used for every read and write. */
   namespace: string;
   accountScoped: boolean;
   maxItems: number;
@@ -124,11 +113,6 @@ export type DurableOutboxPolicy<T, Ref = unknown> = {
   /** Items whose payload is no longer usable (e.g. its file vanished). */
   usable?: (payload: T) => Promise<boolean>;
   references?: DurableOutboxReferences<T, Ref>;
-  legacy?: {
-    read: (scope: string) => Promise<LegacyOutboxRecord<T>[]>;
-    /** Called only after the migrated items are durable. */
-    clear: (scope: string) => Promise<void>;
-  };
   /** Remove a write that landed after its account boundary moved. */
   retractOnBoundaryChange?: boolean;
   /** Successful delivery hook, e.g. invalidating related queries. */
@@ -280,12 +264,11 @@ export const createDurableOutbox = <T, Ref = unknown>(
     return payload === null ? null : {...value, payload};
   };
 
-  /** `null` when this outbox has never been written (or is empty). */
-  const readStored = async (
+  const readRaw = async (
     key: string,
-  ): Promise<DurableOutboxItem<T>[] | null> => {
+  ): Promise<DurableOutboxItem<T>[]> => {
     const raw = await AsyncStorage.getItem(key);
-    if (!raw) return null;
+    if (!raw) return [];
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
@@ -302,8 +285,6 @@ export const createDurableOutbox = <T, Ref = unknown>(
       .map(decodeItem)
       .filter((item): item is DurableOutboxItem<T> => item !== null);
   };
-  const readRaw = async (key: string) => (await readStored(key)) ?? [];
-
   /**
    * Commit a new list. References added by it are protected before the write;
    * references it no longer uses are released only after the write.
@@ -357,63 +338,14 @@ export const createDurableOutbox = <T, Ref = unknown>(
     );
   };
 
-  const migrate = async (
-    key: string,
-    scope: string,
-    current: DurableOutboxItem<T>[],
-  ) => {
-    if (!policy.legacy) return current;
-    let records: LegacyOutboxRecord<T>[];
-    try {
-      records = await policy.legacy.read(scope);
-    } catch {
-      // The old record stays where it is; the next access tries again.
-      return current;
-    }
-    if (!records.length) return current;
-    const known = new Set(current.map(item => item.id));
-    const imported = records
-      .filter(record => !known.has(record.id))
-      .sort((left, right) => (left.createdAt ?? 0) - (right.createdAt ?? 0))
-      .map((record): DurableOutboxItem<T> => {
-        const created = Number.isFinite(record.createdAt)
-          ? Number(record.createdAt)
-          : serverNowMs();
-        const notBefore =
-          record.notBefore && record.notBefore > serverNowMs()
-            ? new Date(record.notBefore).toISOString()
-            : undefined;
-        return {
-          id: record.id,
-          generation: 1,
-          payload: record.payload,
-          createdAt: new Date(created).toISOString(),
-          expiresAt: new Date(created + policy.ttlMs).toISOString(),
-          attempts: 0,
-          nextAttemptAt: notBefore ?? new Date(created).toISOString(),
-          ...(record.paused ? {paused: true} : {}),
-          ...(notBefore ? {notBefore} : {}),
-        };
-      });
-    const next = [...imported, ...current].slice(-Math.max(1, policy.maxItems));
-    // The new record is durable before any old record is removed: a crash
-    // between the two re-imports by id instead of losing a learner's intent.
-    await commit(key, scope, current, next);
-    await policy.legacy.clear(scope);
-    return next;
-  };
-
   /**
-   * Read, migrate and prune expired items; callers hold the lock. A deep load
+   * Read and prune expired items; callers hold the lock. A deep load
    * (listing, enqueue) also retires items whose payload is no longer usable.
    */
   const load = async (boundary?: AccountSessionBoundary, deep = false) => {
     const key = keyOf(boundary);
     const scope = scopeOf(boundary);
-    // A previous format can only exist while this outbox has no record: the
-    // migration writes the new record before it retires the old one.
-    const raw = await readStored(key);
-    const stored = raw ?? (await migrate(key, scope, []));
+    const stored = await readRaw(key);
     assertOwner(boundary);
     const now = serverNowMs();
     const inspected = await Promise.all(

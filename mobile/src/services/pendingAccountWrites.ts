@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {serverNowMs} from '../utils/serverClock';
 import {
   AsyncKeys,
@@ -52,12 +51,6 @@ type AccountWrite =
   | {kind: 'privacy_preferences'; patch: PendingPrivacyPreferences}
   | {kind: 'playback_preferences'; patch: PlaybackPreferencePatch}
   | {kind: 'watch_history_clear'; throughMs?: number};
-
-const LEGACY_KEYS = {
-  privacy_preferences: '@rokn/pending-privacy-preferences/v1',
-  playback_preferences: '@rokn/pending-playback-preferences/v1',
-  watch_history_clear: '@rokn/pending-watch-history-clear/v1',
-} as const;
 
 const qualityValues = ['auto', 'data_saver', '1080p', '720p', '480p', '360p'];
 const speedValues = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -134,22 +127,6 @@ const privacyPatchOf = (write: AccountWrite) =>
 const playbackPatchOf = (write: AccountWrite) =>
   write.kind === 'playback_preferences' ? write.patch : null;
 
-const readLegacy = async (base: string, scope: string): Promise<unknown> => {
-  const raw = await AsyncStorage.getItem(`${base}:${scope}`);
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-};
-
-/** v1 journals: `{revision, patch}`; privacy v1 also stored a bare patch. */
-const legacyPatch = (value: unknown) =>
-  value && typeof value === 'object' && 'patch' in value
-    ? (value as {patch: unknown}).patch
-    : value;
-
 export const accountWritesOutbox = createDurableOutbox<AccountWrite>({
   namespace: '@rokn/account-writes/v1',
   accountScoped: true,
@@ -163,27 +140,6 @@ export const accountWritesOutbox = createDurableOutbox<AccountWrite>({
     'patch' in previous && 'patch' in next && previous.kind === next.kind
       ? ({kind: next.kind, patch: {...previous.patch, ...next.patch}} as AccountWrite)
       : next,
-  legacy: {
-    read: async scope => {
-      const [privacy, playback, clear] = await Promise.all([
-        readLegacy(LEGACY_KEYS.privacy_preferences, scope),
-        readLegacy(LEGACY_KEYS.playback_preferences, scope),
-        readLegacy(LEGACY_KEYS.watch_history_clear, scope),
-      ]);
-      return [
-        decodeWrite({kind: 'privacy_preferences', patch: legacyPatch(privacy)}),
-        decodeWrite({kind: 'playback_preferences', patch: legacyPatch(playback)}),
-        clear === true ? decodeWrite({kind: 'watch_history_clear'}) : null,
-      ].flatMap(write => (write ? [{id: write.kind, payload: write}] : []));
-    },
-    clear: async scope => {
-      await Promise.all(
-        Object.values(LEGACY_KEYS).map(base =>
-          AsyncStorage.removeItem(`${base}:${scope}`),
-        ),
-      );
-    },
-  },
 });
 
 const mirrorPrivacyCache = async (

@@ -337,57 +337,6 @@ describe('durable outbox engine', () => {
     expect(await queue.list({boundary: owner})).toEqual([]);
   });
 
-  it('migrates a previous storage format before retiring it', async () => {
-    const order: string[] = [];
-    const queue = createDurableOutbox<{position: number}>(
-      policy({
-        legacy: {
-          read: async scope => {
-            order.push(`read:${scope}`);
-            return [
-              {id: 'lesson-2', payload: {position: 20}, createdAt: Date.now() - 2},
-              {id: 'lesson-1', payload: {position: 10}, createdAt: Date.now() - 5},
-            ];
-          },
-          clear: async scope => {
-            order.push(`clear:${scope}`);
-            expect(await AsyncStorage.getItem('@test/outbox:user-a')).toContain(
-              'lesson-2',
-            );
-          },
-        },
-      }),
-    );
-    expect(
-      (await queue.list({boundary: owner})).map(item => [item.id, item.payload]),
-    ).toEqual([
-      ['lesson-1', {position: 10}],
-      ['lesson-2', {position: 20}],
-    ]);
-    await queue.list({boundary: owner});
-    expect(order).toEqual(['read:user-a', 'clear:user-a']);
-  });
-
-  it('keeps the old format when it cannot be read yet', async () => {
-    let attempts = 0;
-    const queue = createDurableOutbox<number>(
-      policy({
-        legacy: {
-          read: async () => {
-            attempts += 1;
-            if (attempts === 1) throw new Error('NATIVE_STORAGE_BUSY');
-            return [{id: 'one', payload: 1}];
-          },
-          clear: async () => undefined,
-        },
-      }),
-    );
-    expect(await queue.list({boundary: owner})).toEqual([]);
-    expect((await queue.list({boundary: owner})).map(item => item.id)).toEqual([
-      'one',
-    ]);
-  });
-
   it('shares one pass between concurrent full flushes', async () => {
     const queue = createDurableOutbox<number>(policy());
     await queue.enqueue('one', 1, {boundary: owner});

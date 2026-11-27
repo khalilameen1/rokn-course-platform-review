@@ -144,19 +144,8 @@ describe('durable playback preferences using the real account write queue', () =
     expect(await journal()).toBeUndefined();
   });
 
-  it('migrates a v1 journal on first read and replays it once', async () => {
-    await AsyncStorage.setItem(
-      `@rokn/pending-playback-preferences/v1:${mockBoundary.scope}`,
-      JSON.stringify({revision: 4, patch: {playbackSpeed: 1.75}}),
-    );
-    expect(await readPendingPlaybackPreferences(mockBoundary)).toEqual({
-      playbackSpeed: 1.75,
-    });
-    expect(
-      await AsyncStorage.getItem(
-        `@rokn/pending-playback-preferences/v1:${mockBoundary.scope}`,
-      ),
-    ).toBeNull();
+  it('replays the queued speed preference once', async () => {
+    await savePlaybackPreferencePatch({playbackSpeed: 1.75}, mockBoundary);
     mockUpdate.mockResolvedValue(undefined);
     await flushPlaybackPreferenceWrites(mockBoundary);
     expect(mockUpdate).toHaveBeenCalledTimes(1);

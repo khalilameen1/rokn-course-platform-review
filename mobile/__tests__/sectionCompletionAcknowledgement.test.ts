@@ -1,3 +1,4 @@
+import {sectionCompletionOutbox} from '../src/services/sectionCompletionOutbox';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 let mockBoundary = {scope: 'user-completion-1', epoch: 1};
@@ -39,10 +40,9 @@ const deferred = <T>() => {
 const tick = async () => {
   for (let i = 0; i < 50; i++) await Promise.resolve();
 };
-/** The v1 per-section record; still seeded to prove first-read migration. */
-const pendingKey = () =>
-  `@rokn/section-completion/v1:${mockBoundary.scope}:31:72`;
 const outboxKey = () => `@rokn/section-completion/v2:${mockBoundary.scope}`;
+const stageCompletion = (sectionId: string) =>
+  sectionCompletionOutbox.enqueue(`31:${sectionId}`, {courseId: '31', sectionId}, {boundary: mockBoundary});
 const outboxPayloads = async () =>
   JSON.parse((await AsyncStorage.getItem(outboxKey())) || '[]').map(
     (item: {payload: unknown}) => item.payload,
@@ -98,10 +98,7 @@ describe('authoritative completion delivery with optional cache repair', () => {
   });
 
   it('does not delay acknowledgement or replay a confirmed journal record while its native removal is pending', async () => {
-    await AsyncStorage.setItem(
-      pendingKey(),
-      JSON.stringify({courseId: '31', sectionId: '72'}),
-    );
+    await stageCompletion('72');
     const cleanup = deferred<void>();
     jest
       .spyOn(AsyncStorage, 'removeItem')
@@ -112,7 +109,7 @@ describe('authoritative completion delivery with optional cache repair', () => {
     try {
       await expect(markSectionComplete('31', '72')).resolves.toBe(true);
       await tick();
-      expect(AsyncStorage.removeItem).toHaveBeenCalledWith(pendingKey());
+      expect(AsyncStorage.removeItem).toHaveBeenCalledWith(outboxKey());
       const retry = retryPendingSectionCompletions().then(() => {
         retrySettled = true;
       });
@@ -122,7 +119,7 @@ describe('authoritative completion delivery with optional cache repair', () => {
       cleanup.resolve();
       await retry;
       expect(mockPost).toHaveBeenCalledTimes(1);
-      expect(await AsyncStorage.getItem(pendingKey())).toBeNull();
+
       expect(await outboxPayloads()).toEqual([]);
     } finally {
       cleanup.resolve();
@@ -130,15 +127,9 @@ describe('authoritative completion delivery with optional cache repair', () => {
     }
   });
 
-  it('migrates a v1 record on first retry and replays it once', async () => {
-    await AsyncStorage.setItem(
-      pendingKey(),
-      JSON.stringify({courseId: '31', sectionId: '72'}),
-    );
-    await AsyncStorage.setItem(
-      `@rokn/section-completion/v1:${mockBoundary.scope}:31:73`,
-      JSON.stringify({courseId: '31', sectionId: '73'}),
-    );
+  it('replays queued sections and keeps only the failed delivery', async () => {
+    await stageCompletion('72');
+    await stageCompletion('73');
     mockPost
       .mockResolvedValueOnce({})
       .mockRejectedValueOnce({response: {status: 503}});
@@ -149,7 +140,7 @@ describe('authoritative completion delivery with optional cache repair', () => {
       'courses/31/sections/72/complete',
       'courses/31/sections/73/complete',
     ]);
-    expect(await AsyncStorage.getItem(pendingKey())).toBeNull();
+
     const left = JSON.parse((await AsyncStorage.getItem(outboxKey()))!);
     expect(left).toHaveLength(1);
     expect(left[0].attempts).toBe(1);
@@ -188,10 +179,7 @@ describe('authoritative completion delivery with optional cache repair', () => {
   });
 
   it('keeps a new durable retry record after old native cleanup crosses a runtime reset', async () => {
-    await AsyncStorage.setItem(
-      pendingKey(),
-      JSON.stringify({courseId: '31', sectionId: '72'}),
-    );
+    await stageCompletion('72');
     const cleanup = deferred<void>();
     jest
       .spyOn(AsyncStorage, 'removeItem')
@@ -216,7 +204,7 @@ describe('authoritative completion delivery with optional cache repair', () => {
       expect(await outboxPayloads()).toEqual([
         {courseId: '31', sectionId: '72'},
       ]);
-      expect(await AsyncStorage.getItem(pendingKey())).toBeNull();
+
     } finally {
       cleanup.resolve();
       await tick();

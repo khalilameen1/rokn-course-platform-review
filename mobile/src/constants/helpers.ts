@@ -12,7 +12,6 @@ import {
 } from '../services/secureSession';
 export enum AsyncKeys {
   USER_DATA = 'USER_DATA',
-  PENDING_WELCOME_BONUS = 'PENDING_WELCOME_BONUS',
 }
 
 const GUEST_STORAGE_ID_KEY = '@rokn/guest-storage-id/v1';

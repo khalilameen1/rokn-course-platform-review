@@ -49,6 +49,7 @@ import {resetDurableOutboxForTests} from '../src/services/durableOutbox';
 import {
   flushAccountWrites as flushPrivacyPreferenceWrites,
   flushPendingAccountWrites,
+  accountWritesOutbox,
   queuePendingPrivacyPreferences,
   readPendingPrivacyPreferences,
 } from '../src/services/pendingAccountWrites';
@@ -68,8 +69,6 @@ const deferred = <T>() => {
   return {promise, resolve, reject};
 };
 const key = (base: string, owner = mockBoundary) => `${base}:${owner.scope}`;
-const LEGACY_PRIVACY_KEY = '@rokn/pending-privacy-preferences/v1';
-const LEGACY_WATCH_CLEAR_KEY = '@rokn/pending-watch-history-clear/v1';
 const outboxKey = (owner = mockBoundary) => `@rokn/account-writes/v1:${owner.scope}`;
 /** The account-write outbox item of one kind; its generation is the revision. */
 const outboxItem = async (id: string, owner = mockBoundary) => {
@@ -164,14 +163,11 @@ describe('account reminder preference admission and exact acknowledgement', () =
     expect(await getSmartReminderHour(mockBoundary)).toBe(15);
   });
 
-  it('migrates plain v1 privacy intents on first read while merging a new reminder pair', async () => {
-    await AsyncStorage.setItem(key(LEGACY_PRIVACY_KEY), JSON.stringify({
-      watchHistoryEnabled: false, marketingNotificationsEnabled: true,
-    }));
+  it('merges queued privacy preferences with a new reminder pair', async () => {
+    await queuePendingPrivacyPreferences({watchHistoryEnabled: false, marketingNotificationsEnabled: true}, mockBoundary);
     expect(await readPendingPrivacyPreferences(mockBoundary)).toEqual({
       watchHistoryEnabled: false, marketingNotificationsEnabled: true,
     });
-    expect(await AsyncStorage.getItem(key(LEGACY_PRIVACY_KEY))).toBeNull();
     await write(reminder(15));
     expect(await journal()).toEqual({
       revision: 2, patch: {
@@ -182,10 +178,8 @@ describe('account reminder preference admission and exact acknowledgement', () =
     expect(mockValues.get(key('PREF_MARKETING_NOTIFICATIONS'))).toBe(true);
   });
 
-  it('replays legacy intent alone and keeps its fields when the server does not acknowledge them', async () => {
-    await AsyncStorage.setItem(key(LEGACY_PRIVACY_KEY), JSON.stringify({
-      revision: 4, patch: {watchHistoryEnabled: false},
-    }));
+  it('replays a queued privacy preference and keeps its fields when the server does not acknowledge them', async () => {
+    await queuePendingPrivacyPreferences({watchHistoryEnabled: false}, mockBoundary);
     mockPut.mockResolvedValue(receipt({watch_history_enabled: true}));
     await flushPrivacyPreferenceWrites(mockBoundary);
     expect(await readPendingPrivacyPreferences(mockBoundary)).toEqual({watchHistoryEnabled: false});
@@ -318,7 +312,7 @@ describe('account reminder preference admission and exact acknowledgement', () =
   });
 
   it('leaves the separately owned watch-history-clear record intact during reminder ACK', async () => {
-    await AsyncStorage.setItem(key(LEGACY_WATCH_CLEAR_KEY), 'true');
+    await accountWritesOutbox.enqueue('watch_history_clear', {kind: 'watch_history_clear', throughMs: Date.now()}, {boundary: mockBoundary});
     mockPut.mockImplementation(async (_path: string, body: Record<string, unknown>) => receipt(body));
     await write(reminder(15));
     expect(await outboxItem('watch_history_clear')).toBeDefined();

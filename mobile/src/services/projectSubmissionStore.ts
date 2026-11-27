@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   PROJECT_SUBMISSION_MAX_BYTES,
   validateProjectFile,
@@ -25,7 +24,6 @@ import {
   type ProjectSubmissionOperation,
 } from './projectSubmissionOwnership';
 import {
-  LEGACY_PROJECT_SUBMISSION_PREFIX,
   PUBLIC_SUBMISSION_ID_PATTERN,
   type PendingProjectSubmission,
 } from './projectSubmissionTypes';
@@ -36,9 +34,6 @@ import {
  * cooldown (`notBefore`); the course flow owns the submission state machine.
  */
 const REFERENCE_OWNER = 'project-submission-outbox';
-const legacyFileOwner = (projectId: string) =>
-  `project-outbox:${projectId.replace(/[^a-z0-9_-]/gi, '').slice(-64)}`;
-
 const requestStatus = (error: unknown): number | null => {
   if (!error || typeof error !== 'object') return null;
   const candidate = error as {
@@ -102,14 +97,6 @@ const validPending = (value: unknown): value is PendingProjectSubmission => {
   );
 };
 
-const legacyRecords = async (scope: string) => {
-  const prefix = `${LEGACY_PROJECT_SUBMISSION_PREFIX}:${scope}:`;
-  const keys = (await AsyncStorage.getAllKeys()).filter(key =>
-    key.startsWith(prefix),
-  );
-  return {prefix, keys};
-};
-
 export const projectSubmissionOutbox = createDurableOutbox<
   PendingProjectSubmission,
   SelectedProjectFile
@@ -129,52 +116,6 @@ export const projectSubmissionOutbox = createDurableOutbox<
     retain: (files, scope) =>
       retainLearnerDraftFiles(REFERENCE_OWNER, files, scope),
     release: file => removeLearnerDraftFile(file),
-  },
-  legacy: {
-    read: async scope => {
-      const {prefix, keys} = await legacyRecords(scope);
-      if (!keys.length) return [];
-      return (await AsyncStorage.multiGet(keys)).flatMap(([key, raw]) => {
-        const projectId = key.slice(prefix.length);
-        let parsed: unknown;
-        try {
-          parsed = raw ? JSON.parse(raw) : null;
-        } catch {
-          return [];
-        }
-        if (
-          !validPending(parsed) ||
-          parsed.projectId !== projectId ||
-          parsed.accountScope !== scope
-        ) {
-          return [];
-        }
-        const {retryAfterAt, ...pending} = parsed as PendingProjectSubmission & {
-          retryAfterAt?: number;
-        };
-        return [
-          {
-            id: projectId,
-            payload: pending,
-            ...(Number(retryAfterAt) > 0 ? {notBefore: Number(retryAfterAt)} : {}),
-          },
-        ];
-      });
-    },
-    // The engine has already retained these files under the outbox owner.
-    clear: async scope => {
-      const {prefix, keys} = await legacyRecords(scope);
-      await Promise.all(keys.map(key => AsyncStorage.removeItem(key)));
-      await Promise.all(
-        keys.map(key =>
-          retainLearnerDraftFiles(
-            legacyFileOwner(key.slice(prefix.length)),
-            [],
-            scope,
-          ).catch(() => undefined),
-        ),
-      );
-    },
   },
 });
 

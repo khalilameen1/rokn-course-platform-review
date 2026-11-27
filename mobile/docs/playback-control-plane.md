@@ -58,7 +58,7 @@ courses are not silently unpublished.
 
 Quality and speed changes take effect locally without waiting for the profile
 API. Signed-in accounts first persist a coalescing command in
-`@rokn/pending-playback-preferences/v1` under the existing account scope.
+`@rokn/account-writes/v1` under the existing account scope.
 Guest preferences remain local. This is preference synchronization, not an
 offline entitlement, purchase, or media download mechanism.
 

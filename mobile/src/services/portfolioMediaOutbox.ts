@@ -1,5 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
@@ -12,7 +10,6 @@ import {
   removeLearnerDraftFile,
   retainLearnerDraftFiles,
 } from './learnerDraftFiles';
-import {readJsonOrQuarantine} from './recoverableJsonStorage';
 import {settleWithin} from '../utils/settleWithin';
 import {learnerDraftStorage} from './learnerDraftStorage';
 import {portfolioMediaFailureDisposition} from './portfolioMediaPolicy';
@@ -51,17 +48,6 @@ const payloadOf = (entry: PortfolioMediaPayload): PortfolioMediaPayload => ({
   createdAt: entry.createdAt,
 });
 
-/** Decoder of the v1 storage format (a bare entry array), kept for migration. */
-export const decodePortfolioMediaOutboxEntries = (
-  value: unknown,
-): PortfolioMediaOutboxEntry[] | null =>
-  Array.isArray(value) && value.every(validPayload)
-    ? (value as PortfolioMediaOutboxEntry[])
-    : null;
-
-const legacyKey = (scope: string) =>
-  `${learnerDraftStorage.portfolioMediaLegacy.namespace}:${scope}`;
-
 export const portfolioMediaOutbox = createDurableOutbox<
   PortfolioMediaPayload,
   LearnerDraftFile
@@ -94,22 +80,6 @@ export const portfolioMediaOutbox = createDurableOutbox<
       : disposition === 'discard_file'
       ? 'drop'
       : 'retry';
-  },
-  legacy: {
-    read: async scope => {
-      const entries = await readJsonOrQuarantine(
-        legacyKey(scope),
-        () => [],
-        decodePortfolioMediaOutboxEntries,
-      );
-      return entries.map(entry => ({
-        id: entry.clientRequestId,
-        payload: payloadOf(entry),
-        createdAt: entry.createdAt,
-        paused: entry.paused === true,
-      }));
-    },
-    clear: scope => AsyncStorage.removeItem(legacyKey(scope)),
   },
 });
 
