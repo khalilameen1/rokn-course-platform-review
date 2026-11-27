@@ -6,6 +6,9 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * @property bool|0|1 $trainer_requested
+ */
 final class CourseChatTurn extends Model
 {
     public const QUEUED = 'queued';

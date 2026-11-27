@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
+/**
+ * @property bool|0|1 $trainer_requested
+ */
 class ProjectSubmission extends Model
 {
     public const STATUS_PENDING = 'pending';

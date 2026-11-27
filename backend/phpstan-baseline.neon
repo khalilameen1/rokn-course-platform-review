@@ -3385,18 +3385,6 @@ parameters:
 			path: app/Services/CertificateService.php
 
 		-
-			message: '#^Using nullsafe property access "\?\-\>id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Services/CommercialLearnerSummaryService.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>user_id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 2
-			path: app/Services/CommercialLearnerSummaryService.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\CourseAccessPlan\:\:\$project_followup_budget_usd\.$#'
 			identifier: property.notFound
 			count: 2
@@ -3494,18 +3482,6 @@ parameters:
 
 
 
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$role\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CourseCommercialReportService.php
-
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:trashed\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Services/CourseCommercialReportService.php
 
 		-
 			message: '#^Parameter \#1 \$groupBy of method Illuminate\\Support\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:groupBy\(\) expects \(callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: int\<0, max\>\)\|\(callable\(stdClass, int\)\: int\<0, max\>\)\|list\<Closure\|string\>\|string, Closure\(App\\Models\\Order\)\: int\<0, max\> given\.$#'
@@ -4486,18 +4462,6 @@ parameters:
 			path: app/Services/PaymentChannelReportService.php
 
 		-
-			message: '#^Using nullsafe property access "\?\-\>email" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Services/PlatformCommercialReportService.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Services/PlatformCommercialReportService.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\Course\:\:\$authoring_version\.$#'
 			identifier: property.notFound
 			count: 2
@@ -4828,12 +4792,6 @@ parameters:
 			identifier: larastan.noUnnecessaryCollectionCall
 			count: 1
 			path: app/Services/ProviderInvoiceReportService.php
-
-		-
-			message: '#^Offset 0 on non\-empty\-list\<string\> on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 5
-			path: app/Services/PublicAppSettingsService.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\PortfolioItem\:\:\$cover_media_id\.$#'

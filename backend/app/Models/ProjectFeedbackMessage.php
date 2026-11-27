@@ -7,6 +7,9 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property bool|0|1 $trainer_requested
+ */
 final class ProjectFeedbackMessage extends Model
 {
     public const QUEUED = 'queued';

@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
+ * @property string|null $recovery_failure_code
  * @property CarbonInterface|null $recovery_failed_at
  * @property CarbonInterface|null $recovery_next_attempt_at
  */
