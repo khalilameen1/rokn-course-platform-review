@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Services\OperationalIncidentMail;
-use App\Services\OperationalRuntimeService;
+use App\Services\OperationalIncidentMonitor;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -16,10 +16,10 @@ final class MonitorOperationalRuntime extends Command
 
     protected $description = 'Detect, deduplicate and escalate silent runtime failures';
 
-    public function handle(OperationalRuntimeService $runtime, OperationalIncidentMail $incidentMail): int
+    public function handle(OperationalIncidentMonitor $monitor, OperationalIncidentMail $incidentMail): int
     {
         try {
-            $result = $runtime->reconcileIncidents();
+            $result = $monitor->reconcileIncidents();
         } catch (Throwable $exception) {
             Log::critical('Operational runtime monitor could not inspect the platform.', [
                 'exception' => $exception::class,
