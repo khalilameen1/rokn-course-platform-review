@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AppVersion;
 use App\Services\ApiResponseService;
 use App\Services\AppReleasePolicyService;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -45,13 +46,19 @@ final class AppVersionController extends Controller
         $validated = $request->validate($rules);
         $clientCompatibility = $this->clientCompatibility($validated);
 
-        /** @var Collection<int, AppVersion> $versions */
-        $versions = $this->releasePolicy->activeVersions(
-            (string) $validated['platform'],
-            isset($validated['distribution_channel'])
-                ? (string) $validated['distribution_channel']
-                : null,
-        );
+        try {
+            /** @var Collection<int, AppVersion> $versions */
+            $versions = $this->releasePolicy->activeVersions(
+                (string) $validated['platform'],
+                isset($validated['distribution_channel'])
+                    ? (string) $validated['distribution_channel']
+                    : null,
+            );
+        } catch (QueryException $exception) {
+            report($exception);
+
+            return $this->withPolicyHeaders($this->responses->error('تعذّر التحقق من تحديث التطبيق', 503));
+        }
 
         if ($versions->isEmpty()) {
             return $this->noUpdateResponse($clientCompatibility);

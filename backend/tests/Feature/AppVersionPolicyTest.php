@@ -59,6 +59,22 @@ class AppVersionPolicyTest extends TestCase
             ->assertHeader('Cache-Control', 'no-store, private');
     }
 
+    public function test_unavailable_release_storage_does_not_clear_a_forced_update(): void
+    {
+        $this->insertVersion('android', '1.1.0', 11, null, true, 'play');
+        $payload = ['platform' => 'android', 'version' => 10, 'distribution_channel' => 'play'];
+        $this->postJson('/api/v1/app/check-version', $payload)->assertOk()->assertJsonPath('data.is_force_update', true);
+
+        Schema::rename('app_versions', 'offline_versions');
+        try {
+            $this->postJson('/api/v1/app/check-version', $payload)->assertStatus(503)->assertJsonMissingPath('data.update_required');
+        } finally {
+            Schema::rename('offline_versions', 'app_versions');
+        }
+
+        $this->postJson('/api/v1/app/check-version', $payload)->assertOk()->assertJsonPath('data.is_force_update', true);
+    }
+
     public function test_android_uses_numeric_version_code_and_detects_any_forced_hop(): void
     {
         $this->insertVersion('android', '1.1.0', 11, null, true, 'play');
