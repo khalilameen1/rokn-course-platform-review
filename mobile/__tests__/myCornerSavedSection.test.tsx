@@ -151,6 +151,19 @@ describe('ركني saved collections', () => {
     expect(hasText(renderer, formatArabicDisplayText('50%'))).toBe(true);
   });
 
+  it('shows the earned badge from the profile without an active course or path', async () => {
+    mockGet.mockResolvedValue({
+      ...dashboardWith([]),
+      badges: [{id: '7', title: 'شارة مصمم', track: 'professional', courseId: '3'}],
+    });
+    mockFolders.mockResolvedValue([]);
+    await act(async () => {
+      renderer = TestRenderer.create(withQueryClient(<MyCorner />, queryTestClient));
+    });
+    expect(headings(renderer)).toContain('شاراتك المهنية');
+    expect(hasText(renderer, 'شارة مصمم')).toBe(true);
+  });
+
   it('shows both weekend visits and the countdown in the existing weekly card', async () => {
     mockGet.mockResolvedValue({
       ...dashboardWith([course]),

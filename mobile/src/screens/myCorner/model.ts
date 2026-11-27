@@ -114,34 +114,15 @@ export const buildMyCornerModel = ({
   const allCoursesCompleted =
     orderedCourses.length > 0 &&
     orderedCourses.every(course => course.progress >= 100);
-  const professionalCourses = courses.filter(
-    course => course.category === 'freelance',
-  );
-  const professionalProgress = professionalCourses.length
-    ? Math.max(...professionalCourses.map(course => course.progress))
-    : 0;
   const learningPaths = dashboard?.paths || [];
   const selectedPath =
     learningPaths.find(path => path.id === selectedPathId) || learningPaths[0];
   const pathProgress = selectedPath?.currentLevelProgress ??
     (selectedPath?.nextLevel
       ? 100 - selectedPath.remainingToNextLevel
-      : selectedPath?.progress ?? professionalProgress);
+      : selectedPath?.progress ?? 0);
   const nextPathLevel = selectedPath?.nextLevel;
-  const professionalCourseIds = new Set(
-    professionalCourses.map(course => String(course.id)),
-  );
-  const earnedBadges: LearningBadge[] = signedIn
-    ? (dashboard?.badges || []).filter(
-        badge =>
-          ['professional', 'freelance'].includes(
-            String(badge.track || '').toLowerCase(),
-          ) ||
-          (badge.courseId
-            ? professionalCourseIds.has(String(badge.courseId))
-            : false),
-      )
-    : [];
+  const earnedBadges = signedIn ? dashboard?.badges ?? [] : [];
   const activityDays = dashboard?.activityDays || [];
   const currentStreak =
     signedIn && Number.isFinite(dashboard?.currentStreakDays)
@@ -151,23 +132,13 @@ export const buildMyCornerModel = ({
   return {
     courses,
     currentStreak,
-    displayedBadges: earnedBadges.length
-      ? earnedBadges
-      : ([
-          {
-            id: 'next-junior-badge',
-            title: 'Junior',
-            courseTitle: 'أول شارة في مسارك المهني',
-          },
-        ] as LearningBadge[]),
-    earnedProfessionalBadge: earnedBadges.length > 0,
+    earnedBadges,
     allCoursesCompleted,
     hasActiveCourses,
     learningPaths,
     nextPathLevel,
     orderedCourses,
     pathProgress,
-    professionalCourses,
     selectedPath,
     week: checkinWeek(activityDays, dashboard?.activityWeekStart),
   };

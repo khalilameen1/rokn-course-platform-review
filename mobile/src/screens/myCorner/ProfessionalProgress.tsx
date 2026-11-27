@@ -17,26 +17,22 @@ import {styles} from './styles';
 
 type Props = {
   badges: LearningBadge[];
-  earnedBadge: boolean;
   largeText: boolean;
   learningPaths: LearningPathProgress[];
   nextLevel?: LearningPathLevel;
   onSelectPath: (pathId: string) => void;
   pathProgress: number;
   selectedPath?: LearningPathProgress;
-  visible: boolean;
 };
 
 export const ProfessionalProgress = ({
   badges,
-  earnedBadge,
   largeText,
   learningPaths,
   nextLevel,
   onSelectPath,
   pathProgress,
   selectedPath,
-  visible,
 }: Props) => {
   const [showAllLevels, setShowAllLevels] = useState(false);
   const [showBadges, setShowBadges] = useState(false);
@@ -44,7 +40,8 @@ export const ProfessionalProgress = ({
     setShowAllLevels(false);
     setShowBadges(false);
   }, [selectedPath?.id]);
-  if (!visible || (!selectedPath && !earnedBadge)) return null;
+  const hasBadges = badges.length > 0;
+  if (!selectedPath && !hasBadges) return null;
   const laterLevels =
     selectedPath?.upcomingLevels.filter(level => level.id !== nextLevel?.id) ||
     [];
@@ -135,7 +132,7 @@ export const ProfessionalProgress = ({
           )}
         </View>
       )}
-      {earnedBadge && selectedPath && (
+      {hasBadges && selectedPath && (
         <Pressable
           accessibilityRole="button"
           accessibilityState={{expanded: showBadges}}
@@ -147,7 +144,7 @@ export const ProfessionalProgress = ({
           <DisclosureChevron expanded={showBadges} />
         </Pressable>
       )}
-      {earnedBadge && (!selectedPath || showBadges) && (
+      {hasBadges && (!selectedPath || showBadges) && (
         <View style={styles.badgeGrid}>
           {badges.map(badge => (
             <View

@@ -130,14 +130,12 @@ describe('Compact learning surfaces preserve their actions', () => {
   it('shows current and next ranks first with the rest available on demand', () => {
     const props = {
       badges: [{id: 'badge', title: 'شارة مكتسبة', order: 1}],
-      earnedBadge: true,
       largeText: true,
       learningPaths: [path],
       nextLevel: mid,
       onSelectPath: jest.fn(),
       pathProgress: 30,
       selectedPath: path,
-      visible: true,
     };
     act(() => {
       renderer = TestRenderer.create(<ProfessionalProgress {...props} />);

@@ -179,18 +179,13 @@ export default function MyCorner() {
           )}
 
           <ProfessionalProgress
-            badges={model.displayedBadges}
-            earnedBadge={model.earnedProfessionalBadge}
+            badges={model.earnedBadges}
             largeText={largeText}
             learningPaths={model.learningPaths}
             nextLevel={model.nextPathLevel}
             onSelectPath={setSelectedPathId}
             pathProgress={model.pathProgress}
             selectedPath={model.selectedPath}
-            visible={
-              model.professionalCourses.length > 0 ||
-              Boolean(model.selectedPath)
-            }
           />
 
           {data.serverSession === true && data.dashboard && (
