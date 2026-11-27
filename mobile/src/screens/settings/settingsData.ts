@@ -1,3 +1,4 @@
+import i18n from '../../localization/i18n.config';
 import type {ComponentType} from 'react';
 import type {SvgProps} from 'react-native-svg';
 import {
@@ -90,6 +91,7 @@ export type SettingsSectionsProps = {
 
 export const buildSettingsSections = (
   props: SettingsSectionsProps,
+  t: (key: string) => string = i18n.t.bind(i18n),
 ): SettingsSectionModel[] => {
   const accountRows: SettingRowModel[] = props.authenticated
     ? [
@@ -97,25 +99,25 @@ export const buildSettingsSections = (
           id: 'account.edit',
           icon: MoreEditAccountIcon,
           onPress: props.onEditAccount,
-          title: 'بيانات الحساب',
+          title: t('Account details'),
         },
         {
           id: 'account.portfolio',
           icon: SettingsPortfolioIcon,
           onPress: props.onPortfolio,
-          title: 'البورتفوليو',
+          title: t('Portfolio'),
         },
         {
           id: 'account.devices',
           icon: SettingsDevicesIcon,
           onPress: props.onDevices,
-          title: 'الأجهزة المسجّل عليها',
+          title: t('Signed-in devices'),
         },
         {
           id: 'account.logout',
           icon: MoreLogoutIcon,
           onPress: props.onLogout,
-          title: 'تسجيل الخروج',
+          title: t('Sign out'),
         },
         {
           id: 'account.delete',
@@ -123,7 +125,9 @@ export const buildSettingsSections = (
           icon: MoreDeleteAccountIcon,
           isLast: true,
           onPress: props.onDeleteAccount,
-          title: props.deletingAccount ? 'جارٍ حذف الحساب' : 'حذف الحساب',
+          title: props.deletingAccount
+            ? t('Deleting account')
+            : t('Delete account'),
         },
       ]
     : [
@@ -132,8 +136,8 @@ export const buildSettingsSections = (
           icon: FullNameIcon,
           isLast: true,
           onPress: props.onLogin,
-          subtitle: 'احفظ تقدمك ومحفوظاتك',
-          title: 'تسجيل الدخول',
+          subtitle: t('Save your progress and saved items'),
+          title: t('Sign in'),
         },
       ];
 
@@ -141,7 +145,7 @@ export const buildSettingsSections = (
     {
       id: 'learning.notifications',
       icon: MoreBellIcon,
-      title: 'إشعارات التعلّم',
+      title: t('Learning notifications'),
       toggle: {
         value: props.notifications,
         onChange: props.onToggleNotifications,
@@ -153,7 +157,7 @@ export const buildSettingsSections = (
             id: 'learning.reminder-time',
             icon: SettingsReminderIcon,
             onPress: props.onOpenReminderTime,
-            title: 'وقت التذكير',
+            title: t('Reminder time'),
             value: reminderTimeLabel(props.reminderHour),
           } satisfies SettingRowModel,
         ]
@@ -162,14 +166,14 @@ export const buildSettingsSections = (
       id: 'learning.quality',
       icon: SettingsQualityIcon,
       onPress: props.onOpenQuality,
-      title: 'جودة الفيديو',
+      title: t('Video quality'),
       value: qualityLabel(props.quality),
     },
     {
       id: 'learning.history',
       icon: SettingsHistoryIcon,
-      subtitle: 'أكمل من آخر موضع شاهدته',
-      title: 'سجل المشاهدة',
+      subtitle: t('Continue where you left off'),
+      title: t('Watch history'),
       toggle: {value: props.watchHistory, onChange: props.onToggleWatchHistory},
     },
     {
@@ -179,7 +183,7 @@ export const buildSettingsSections = (
       icon: SettingsClearHistoryIcon,
       isLast: true,
       onPress: props.onClearWatchHistory,
-      title: 'مسح سجل المشاهدة',
+      title: t('Clear watch history'),
     },
   ];
 
@@ -189,7 +193,7 @@ export const buildSettingsSections = (
           {
             id: 'privacy.marketing',
             icon: SettingsMarketingIcon,
-            title: 'العروض والأخبار',
+            title: t('Offers and news'),
             toggle: {
               value: props.marketingNotifications,
               onChange: props.onToggleMarketing,
@@ -201,20 +205,20 @@ export const buildSettingsSections = (
       id: 'privacy.policy',
       icon: SettingsPrivacyIcon,
       onPress: props.onPrivacyPolicy,
-      title: 'سياسة الخصوصية',
+      title: t('Privacy policy'),
     },
     {
       id: 'privacy.terms',
       icon: SettingsTermsIcon,
       onPress: props.onTermsOfUse,
-      title: 'شروط الاستخدام',
+      title: t('Terms of use'),
     },
     {
       id: 'privacy.support',
       icon: SettingsFeedbackIcon,
       isLast: true,
       onPress: props.onFeedback,
-      title: 'تواصل معنا',
+      title: t('Contact us'),
     },
   ];
 
@@ -225,7 +229,7 @@ export const buildSettingsSections = (
             id: 'about.rate',
             icon: MoreRateAppIcon,
             onPress: props.onRateApp,
-            title: 'قيّم ركن',
+            title: t('Rate Rokn'),
           } satisfies SettingRowModel,
         ]
       : []),
@@ -234,15 +238,15 @@ export const buildSettingsSections = (
       icon: MoreInfoIcon,
       isLast: true,
       onPress: props.onAbout,
-      title: 'عن ركن',
+      title: t('About Rokn'),
       value: settingsAppVersion,
     },
   ];
 
   return [
-    {id: 'account', title: 'الحساب', rows: accountRows},
-    {id: 'learning', title: 'التعلّم والمشاهدة', rows: learningRows},
-    {id: 'privacy', title: 'الخصوصية والتواصل', rows: privacyRows},
-    {id: 'about', title: 'عن التطبيق', rows: aboutRows},
+    {id: 'account', title: t('Account'), rows: accountRows},
+    {id: 'learning', title: t('Learning and playback'), rows: learningRows},
+    {id: 'privacy', title: t('Privacy and support'), rows: privacyRows},
+    {id: 'about', title: t('About the app'), rows: aboutRows},
   ];
 };

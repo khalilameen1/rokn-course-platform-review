@@ -1,3 +1,5 @@
+import {useTranslation} from 'react-i18next';
+import i18n from '../../localization/i18n.config';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {
   ProfileTab,
@@ -30,11 +32,12 @@ import {openGuestLogin} from '../../navigation/journeyNavigation';
 import {openRootTab} from '../../navigation/rootRoutes';
 
 const tabs: {key: ProfileTab; label: string}[] = [
-  {key: 'portfolio', label: 'أعمالي'},
-  {key: 'certificates', label: 'الشهادات'},
+  {key: 'portfolio', label: 'My work'},
+  {key: 'certificates', label: 'Certificates'},
 ];
 
 export default function Profile() {
+  const {t} = useTranslation(undefined, {i18n});
   const navigation = useNavigation<RootNavigation>();
   const route = useRoute<RootRoute<'Profile'>>();
   const [activeTab, setActiveTab] = useState<ProfileTab>('portfolio');
@@ -245,9 +248,10 @@ export default function Profile() {
         style={styles.tabBar}>
         {tabs.map(tab => {
           const selected = activeTab === tab.key;
+          const label = t(tab.label);
           return (
             <Pressable
-              accessibilityLabel={tab.label}
+              accessibilityLabel={label}
               accessibilityRole="tab"
               accessibilityState={{selected}}
               key={tab.key}
@@ -259,11 +263,8 @@ export default function Profile() {
               ]}>
               <Text
                 numberOfLines={1}
-                style={[
-                  styles.tabLabel,
-                  selected && styles.activeTabLabel,
-                ]}>
-                {tab.label}
+                style={[styles.tabLabel, selected && styles.activeTabLabel]}>
+                {label}
               </Text>
             </Pressable>
           );

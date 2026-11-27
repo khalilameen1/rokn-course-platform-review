@@ -1,3 +1,4 @@
+import {useTranslation} from 'react-i18next';
 import React, {useMemo} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {SettingRow} from '../../components/settings/SettingRow';
@@ -13,7 +14,8 @@ import {
 } from './settingsData';
 
 export const SettingsSections = (props: SettingsSectionsProps) => {
-  const sections = useMemo(() => buildSettingsSections(props), [props]);
+  const {t} = useTranslation();
+  const sections = useMemo(() => buildSettingsSections(props, t), [props, t]);
   return (
     <>
       {sections.map(section => (
