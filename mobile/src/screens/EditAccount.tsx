@@ -47,6 +47,21 @@ import {settleWithin} from '../utils/settleWithin';
 import {useAppForegroundState} from '../hooks/useAppActiveState';
 import {learnerCopy} from '../constants/learnerCopy';
 
+type ProfileFields = {name: string; portfolioHeadline: string};
+
+const sessionFields = (
+  user: ReturnType<typeof extractUserProfile>,
+): ProfileFields => ({
+  name: user.name ?? '',
+  portfolioHeadline:
+    typeof user.portfolio_headline === 'string' ? user.portfolio_headline : '',
+});
+
+const editableFields = ({name, portfolioHeadline}: ProfileFields) => ({
+  name,
+  portfolioHeadline,
+});
+
 export default function EditAccount() {
   const navigation = useNavigation<RootNavigation>();
   const focused = useIsFocused();
@@ -57,12 +72,11 @@ export default function EditAccount() {
   const accountToken = extractApiToken(storedUser);
   const hasStoredToken = Boolean(accountToken);
   const identityKey = sessionIdentityKey(storedUser);
-  const [name, setName] = useState(user.name ?? '');
-  const [portfolioHeadline, setPortfolioHeadline] = useState(
-    hasStoredToken && typeof user.portfolio_headline === 'string'
-      ? user.portfolio_headline
-      : '',
-  );
+  const [fields, setFields] = useState(() => {
+    const initial = sessionFields(user);
+    return hasStoredToken ? initial : {...initial, portfolioHeadline: ''};
+  });
+  const {name, portfolioHeadline} = fields;
   const [email, setEmail] = useState(user.email ?? '');
   const storedAvatar = user.avatar || user.profile_image;
   const [avatar, setAvatar] = useState(storedAvatar || '');
@@ -117,11 +131,7 @@ export default function EditAccount() {
   const profileBaselineRef = useRef({
     identityKey,
     accountToken,
-    name: user.name ?? '',
-    portfolioHeadline:
-      typeof user.portfolio_headline === 'string'
-        ? user.portfolio_headline
-        : '',
+    ...sessionFields(user),
     avatar: storedAvatar || '',
     profileRevision: Math.max(0, Number(user.profile_revision) || 0),
   });
@@ -148,16 +158,11 @@ export default function EditAccount() {
     const nextBaseline = {
       identityKey,
       accountToken,
-      name: nextUser.name ?? '',
-      portfolioHeadline:
-        typeof nextUser.portfolio_headline === 'string'
-          ? nextUser.portfolio_headline
-          : '',
+      ...sessionFields(nextUser),
       avatar: nextUser.avatar || nextUser.profile_image || '',
       profileRevision: Math.max(0, Number(nextUser.profile_revision) || 0),
     };
-    setName(nextBaseline.name);
-    setPortfolioHeadline(nextBaseline.portfolioHeadline);
+    setFields(editableFields(nextBaseline));
     setEmail(nextUser.email ?? '');
     setAvatar(nextBaseline.avatar);
     setProfileRevision(0);
@@ -201,13 +206,11 @@ export default function EditAccount() {
         profileBaselineRef.current = {
           identityKey,
           accountToken,
-          name: profile.name,
-          portfolioHeadline: profile.portfolioHeadline,
+          ...editableFields(profile),
           avatar: profile.avatar || '',
           profileRevision: profile.profileRevision,
         };
-        setName(profile.name);
-        setPortfolioHeadline(profile.portfolioHeadline);
+        setFields(editableFields(profile));
         setEmail(profile.email);
         setAvatar(profile.avatar || '');
         setProfileRevision(profile.profileRevision);
@@ -248,20 +251,19 @@ export default function EditAccount() {
     const next = {
       identityKey,
       accountToken,
-      name: committedUser.name ?? '',
-      portfolioHeadline:
-        typeof committedUser.portfolio_headline === 'string'
-          ? committedUser.portfolio_headline
-          : '',
+      ...sessionFields(committedUser),
       avatar: committedUser.avatar || committedUser.profile_image || '',
       profileRevision: committedRevision,
     };
     // Follow the existing committed account snapshot, not a second profile
     // cache. Merge only untouched fields; a reopened editor may hold new work.
-    setName(value => (value === baseline.name ? next.name : value));
-    setPortfolioHeadline(value =>
-      value === baseline.portfolioHeadline ? next.portfolioHeadline : value,
-    );
+    setFields(draft => ({
+      name: draft.name === baseline.name ? next.name : draft.name,
+      portfolioHeadline:
+        draft.portfolioHeadline === baseline.portfolioHeadline
+          ? next.portfolioHeadline
+          : draft.portfolioHeadline,
+    }));
     if (!currentDraft()) setAvatar(next.avatar);
     setEmail(committedUser.email ?? '');
     setProfileRevision(next.profileRevision);
@@ -300,8 +302,10 @@ export default function EditAccount() {
       editorVisitRef.current.accountToken === accountToken;
     let remoteProfileSaved = false;
     let sessionAtStart: unknown;
-    let remoteName = normalizedName;
-    let remotePortfolioHeadline = normalizedPortfolioHeadline;
+    let savedFields = {
+      name: normalizedName,
+      portfolioHeadline: normalizedPortfolioHeadline,
+    };
     let remoteAvatar = storedAvatar;
     let remoteProfileRevision = profileRevision;
     // Saving is an accepted account intent, not a disposable focus effect.
@@ -312,13 +316,11 @@ export default function EditAccount() {
       profileBaselineRef.current = {
         identityKey,
         accountToken,
-        name: remoteName,
-        portfolioHeadline: remotePortfolioHeadline,
+        ...savedFields,
         avatar: remoteAvatar || '',
         profileRevision: remoteProfileRevision,
       };
-      setName(remoteName);
-      setPortfolioHeadline(remotePortfolioHeadline);
+      setFields(savedFields);
       setAvatar(remoteAvatar || '');
       setProfileRevision(remoteProfileRevision);
     };
@@ -367,8 +369,7 @@ export default function EditAccount() {
         if (selectedAvatar && !profile.avatar) {
           throw new Error('PROFILE_AVATAR_NOT_PERSISTED');
         }
-        remoteName = profile.name;
-        remotePortfolioHeadline = profile.portfolioHeadline;
+        savedFields = editableFields(profile);
         remoteAvatar = profile.avatar || remoteAvatar;
         remoteProfileRevision = profile.profileRevision;
         remoteProfileSaved = true;
@@ -384,8 +385,8 @@ export default function EditAccount() {
             ...activeRecord,
             user: {
               ...activeUser,
-              name: remoteName,
-              portfolio_headline: remotePortfolioHeadline,
+              name: savedFields.name,
+              portfolio_headline: savedFields.portfolioHeadline,
               avatar: remoteAvatar,
               profile_image: remoteAvatar,
               image: remoteAvatar,
@@ -563,7 +564,9 @@ export default function EditAccount() {
                   autoCapitalize="words"
                   editable={!saving}
                   maxLength={120}
-                  onChangeText={setName}
+                  onChangeText={value =>
+                    setFields(draft => ({...draft, name: value}))
+                  }
                   style={styles.input}
                   value={name}
                 />
@@ -574,7 +577,9 @@ export default function EditAccount() {
                   accessibilityLabel="العنوان المهني في البورتفوليو"
                   editable={!saving}
                   maxLength={160}
-                  onChangeText={setPortfolioHeadline}
+                  onChangeText={value =>
+                    setFields(draft => ({...draft, portfolioHeadline: value}))
+                  }
                   placeholder="مصمم منتجات رقمية"
                   placeholderTextColor={Palette.textFaint}
                   style={styles.input}
