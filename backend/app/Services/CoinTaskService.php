@@ -115,6 +115,7 @@ final readonly class CoinTaskService
 
             $method->is_consumed = $claimed;
             $method->task_state = $state;
+            $method->claim_wait_seconds = $state === 'started' ? $attempt->secondsUntilClaim() : 0;
         });
 
         return ['methods' => $methods, 'coin_rules' => $setting->how_to_use_coins];
@@ -179,6 +180,7 @@ final readonly class CoinTaskService
 
         return ['state' => self::STARTED, 'data' => [
             'attempt_id' => $attempt->public_id,
+            'claim_wait_seconds' => $attempt->secondsUntilClaim(),
             'task_state' => $attempt->claim_available_at?->isFuture() ? 'started' : 'ready_to_claim',
             'action_url' => $actionUrl,
         ]];

@@ -31,6 +31,13 @@ class UserCoinTaskAttempt extends Model
         'metadata' => 'array',
     ];
 
+    public function secondsUntilClaim(): int
+    {
+        return $this->claim_available_at
+            ? max(0, (int) ceil(now()->diffInSeconds($this->claim_available_at, false)))
+            : 0;
+    }
+
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {

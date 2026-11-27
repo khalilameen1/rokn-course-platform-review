@@ -85,6 +85,30 @@ describe('wallet ready-to-claim task', () => {
     });
   });
 
+  it('waits for the server before allowing a timed task to be claimed', async () => {
+    let actions!: ReturnType<typeof useWalletTasks>;
+    const Harness = () => {
+      actions = useWalletTasks({
+        identityKey: 'account-a', ownsBoundary: () => true,
+        refreshAfterCurrent: jest.fn(), updateTask: jest.fn(),
+      }, jest.fn());
+      return null;
+    };
+    let screen!: TestRenderer.ReactTestRenderer;
+    await act(async () => { screen = TestRenderer.create(<Harness />); });
+    const pending = {...availableSocialTask, status: 'started'} as const;
+    expect(actions.isTaskWaiting(pending)).toBe(true);
+    expect(actions.taskActionLabel(pending)).toBe('قيد الانتظار');
+    await act(async () => actions.handleTask(pending));
+    expect(mockClaimCoinTask).not.toHaveBeenCalled();
+    const ready = {...pending, status: 'ready_to_claim'} as const;
+    expect(actions.isTaskWaiting(ready)).toBe(false);
+    expect(actions.taskActionLabel(ready)).toBe('استلام');
+    await act(async () => actions.handleTask(ready));
+    expect(mockClaimCoinTask).toHaveBeenCalledTimes(1);
+    await act(async () => screen.unmount());
+  });
+
   it('labels and claims verified WhatsApp instead of reopening it', async () => {
     const refreshAfterCurrent = jest.fn(async () => undefined);
     const updateTask = jest.fn();

@@ -46,6 +46,7 @@ export const useWalletController = () => {
         }))
       : [],
     handleTask: tasks.handleTask,
+    isTaskWaiting: tasks.isTaskWaiting,
     manualRefreshing: data.manualRefreshing,
     ownerReady: data.ownerReady,
     refreshWallet: data.refresh,

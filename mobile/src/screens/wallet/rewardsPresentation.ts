@@ -4,6 +4,9 @@ import type {CoinTask} from '../../services/roknApi';
 export const learnerRewardTasks = (tasks: CoinTask[]) =>
   tasks.filter(task => !['register', 'welcome_bonus'].includes(task.actionKey));
 
+export const isTimedTaskPending = (task: CoinTask) =>
+  task.status === 'started' && task.actionKey !== 'link_whatsapp';
+
 export const rewardTaskTitle = (task: CoinTask) => {
   const action = task.actionKey.toLowerCase();
   if (

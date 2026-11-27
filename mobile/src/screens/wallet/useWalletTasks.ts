@@ -14,6 +14,7 @@ import {openExternalUrlOnce} from '../../services/systemActions';
 import {trustedExternalTaskUrl} from '../../services/externalTaskUrlPolicy';
 import {errorCode, learnerErrorMessage} from '../../utils/errorPayload';
 import {useAppForegroundState} from '../../hooks/useAppActiveState';
+import {isTimedTaskPending} from './rewardsPresentation';
 import type {WalletData} from './useWalletData';
 import {learnerCopy} from '../../constants/learnerCopy';
 
@@ -41,7 +42,7 @@ export const walletTaskActionLabel = (
   }
   if (openingNeedsRetry) return 'فتح';
   if (task.status === 'started' && isWhatsAppTask(task)) return 'فتح';
-  if (task.status === 'started') return 'استلام';
+  if (isTimedTaskPending(task)) return 'قيد الانتظار';
   if (isCoinGuideTask(task)) return 'اعرف أكثر';
   if (isWhatsAppTask(task)) return 'اربط';
   if (task.actionKey.toLowerCase().includes('youtube')) return 'اشتراك';
@@ -184,6 +185,7 @@ export const useWalletTasks = (
       updateTask(task.id, {
         status: started.status,
         url: started.url,
+        claimCheckAt: started.claimCheckAt,
       });
       if (isCoinGuideTask(task)) {
         if (ownsPresentation(visit)) showCoinRules();
@@ -294,6 +296,11 @@ export const useWalletTasks = (
     [ownsPresentation, ownsTaskBoundary, refreshAfterCurrent, updateTask],
   );
 
+  const isTaskWaiting = useCallback(
+    (task: CoinTask) => isTimedTaskPending(task) && !openRetryIds.includes(task.id),
+    [openRetryIds],
+  );
+
   const runTask = useCallback(
     async (
       task: CoinTask,
@@ -305,13 +312,13 @@ export const useWalletTasks = (
       if (
         (task.status === 'started' && isWhatsAppTask(task)) ||
         (openingNeedsRetry &&
-          Boolean(task.url) &&
+          (task.status === 'started' || Boolean(task.url)) &&
           !(task.status === 'ready_to_claim' && isWhatsAppTask(task)))
       ) {
         await resumeExternalTask(task, boundary, visit);
       } else if (task.status === 'available') {
         await startAndOpenTask(task, boundary, visit);
-      } else {
+      } else if (task.status === 'ready_to_claim') {
         await claimTask(task, boundary, visit);
       }
     },
@@ -337,7 +344,7 @@ export const useWalletTasks = (
       }
       if (!ownsTaskBoundary(boundary) || !ownsPresentation(visit)) return;
       const operationKey = `${boundary.scope}:${boundary.epoch}:${task.id}`;
-      if (task.status === 'claimed' || flightsRef.current.has(operationKey)) {
+      if (task.status === 'claimed' || isTaskWaiting(task) || flightsRef.current.has(operationKey)) {
         return;
       }
 
@@ -364,6 +371,7 @@ export const useWalletTasks = (
       ownsPresentation,
       ownsTaskBoundary,
       presentationVisit,
+      isTaskWaiting,
       runTask,
     ],
   );
@@ -376,6 +384,7 @@ export const useWalletTasks = (
 
   return {
     handleTask,
+    isTaskWaiting,
     loadingIds: Object.keys(loadingOperations),
     taskActionLabel,
   };

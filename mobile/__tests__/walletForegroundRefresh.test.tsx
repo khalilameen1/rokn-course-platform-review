@@ -137,6 +137,26 @@ describe('wallet foreground snapshot after external task credit', () => {
     jest.restoreAllMocks();
   });
 
+  it('refreshes only the task list at its deadline on the same screen', async () => {
+    jest.useFakeTimers();
+    try {
+      const pending = {...task('started'), actionKey: 'coin_guide', claimCheckAt: Date.now() + 60000};
+      mockTasks.mockResolvedValueOnce([pending]).mockResolvedValue([
+        {...pending, status: 'ready_to_claim'},
+      ]);
+      await mount();
+      await act(async () => { await jest.advanceTimersByTimeAsync(59999); });
+      expect(data.tasks[0].status).toBe('started');
+      expect(mockTasks).toHaveBeenCalledTimes(1);
+      await act(async () => { await jest.advanceTimersByTimeAsync(2); });
+      expect(data.tasks[0].status).toBe('ready_to_claim');
+      expect(mockTasks).toHaveBeenCalledTimes(2);
+      expect(mockWallet).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('loads rewards without consulting store packages, including foreground refresh', async () => {
     await mount();
     expect(data.wallet?.rewardBalance).toBe(100);

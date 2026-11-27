@@ -935,48 +935,6 @@ parameters:
 			path: app/Http/Resources/ClassificationResource.php
 
 		-
-			message: '#^Access to an undefined property App\\Http\\Resources\\CoinEarningMethodResource\:\:\$action_key\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/CoinEarningMethodResource.php
-
-		-
-			message: '#^Access to an undefined property App\\Http\\Resources\\CoinEarningMethodResource\:\:\$coins_amount\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/CoinEarningMethodResource.php
-
-		-
-			message: '#^Access to an undefined property App\\Http\\Resources\\CoinEarningMethodResource\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/CoinEarningMethodResource.php
-
-		-
-			message: '#^Access to an undefined property App\\Http\\Resources\\CoinEarningMethodResource\:\:\$requires_external_visit\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/CoinEarningMethodResource.php
-
-		-
-			message: '#^Call to an undefined method App\\Http\\Resources\\CoinEarningMethodResource\:\:learnerTitleAr\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Http/Resources/CoinEarningMethodResource.php
-
-		-
-			message: '#^Call to an undefined method App\\Http\\Resources\\CoinEarningMethodResource\:\:learnerTitleEn\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Http/Resources/CoinEarningMethodResource.php
-
-		-
-			message: '#^Call to an undefined method App\\Http\\Resources\\CoinEarningMethodResource\:\:resolvedActionUrl\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Http/Resources/CoinEarningMethodResource.php
-
-		-
 			message: '#^Access to an undefined property App\\Http\\Resources\\CourseRatingResource\:\:\$comment\.$#'
 			identifier: property.notFound
 			count: 1

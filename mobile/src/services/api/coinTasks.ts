@@ -23,6 +23,7 @@ const isPositiveIntegerId = (value: string) =>
 type CoinTaskDto = {
   id?: unknown;
   task_state?: unknown;
+  claim_wait_seconds?: unknown;
   action_key?: unknown;
   requires_external_visit?: unknown;
   title_ar?: unknown;
@@ -38,16 +39,24 @@ export type CoinTask = {
   description: string;
   reward: number;
   url?: string;
+  claimCheckAt?: number;
   status: 'available' | 'started' | 'ready_to_claim' | 'claimed';
   actionKey: string;
   requiresExternalVisit: boolean;
 };
 
 type CoinTaskStartResult = {
+  claimCheckAt?: number;
   status: 'started' | 'ready_to_claim' | 'claimed';
   url?: string;
 };
 type CoinTaskClaimResult = {balance: number; amount: number};
+
+// Relative server time keeps a handset with a different clock on the same wait.
+const claimCheckAt = (seconds: unknown) =>
+  typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0
+    ? Date.now() + seconds * 1000
+    : undefined;
 
 const startFlights = new Map<string, Promise<CoinTaskStartResult>>();
 const claimFlights = new Map<string, Promise<CoinTaskClaimResult>>();
@@ -116,6 +125,7 @@ export const getCoinTasks = async (): Promise<CoinTask[]> => {
       id: `production-${serverId}`,
       serverId,
       title: coinTaskTitle(item),
+      claimCheckAt: claimCheckAt(item.claim_wait_seconds),
       description: taskDescription(actionKey),
       reward: Number(item.coins_amount),
       url:
@@ -184,7 +194,7 @@ export const startCoinTask = async (
     ) {
       throw new Error('API_CONTRACT_INVALID_COIN_TASK_START');
     }
-    return {status, url};
+    return {status, url, claimCheckAt: claimCheckAt(data.claim_wait_seconds)};
   })().finally(() => {
     if (startFlights.get(flightKey) === flight) startFlights.delete(flightKey);
   });

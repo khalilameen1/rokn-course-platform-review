@@ -54,6 +54,7 @@ const makeController = (
   ],
   displayedTransactions: [],
   handleTask: jest.fn(),
+  isTaskWaiting: () => false,
   manualRefreshing: false,
   ownerReady: true,
   refreshWallet: jest.fn(),

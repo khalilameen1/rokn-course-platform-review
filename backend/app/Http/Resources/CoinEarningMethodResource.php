@@ -2,9 +2,11 @@
 
 namespace App\Http\Resources;
 
+use App\Models\CoinEarningMethod;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** @mixin CoinEarningMethod */
 class CoinEarningMethodResource extends JsonResource
 {
     /**
@@ -24,6 +26,7 @@ class CoinEarningMethodResource extends JsonResource
             'action_url' => $this->resolvedActionUrl(),
             'requires_external_visit' => (bool) $this->requires_external_visit,
             'is_consumed' => (bool) ($this->is_consumed ?? false),
+            'claim_wait_seconds' => (int) $this->claim_wait_seconds,
             'task_state' => $this->task_state ?? (($this->is_consumed ?? false) ? 'claimed' : 'available'),
         ];
     }

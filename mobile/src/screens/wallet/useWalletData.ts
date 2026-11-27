@@ -11,6 +11,7 @@ import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
 } from '../../services/accountStorage';
+import {isTimedTaskPending} from './rewardsPresentation';
 import {subscribeWalletSettlements} from '../../services/walletSettlement';
 import {useAccountQueryScope} from '../../services/query/accountQueryScope';
 import {accountQueryKeys} from '../../services/query/queryKeys';
@@ -86,7 +87,7 @@ export const useWalletData = (identityKey: string) => {
   }, []);
 
   const updateTask = useCallback(
-    (taskId: string, update: Partial<Pick<CoinTask, 'status' | 'url'>>) => {
+    (taskId: string, update: Partial<Pick<CoinTask, 'status' | 'url' | 'claimCheckAt'>>) => {
       client.setQueryData<CoinTask[]>(
         accountQueryKeys(scope).coinTasks(),
         current =>
@@ -101,6 +102,22 @@ export const useWalletData = (identityKey: string) => {
   const refetchSession = session.refetch;
   const refetchWallet = wallet.refetch;
   const refetchTasks = tasks.refetch;
+  // Only refetch the task catalogue when the next claim can become available.
+  // An older server or cached attempt without a deadline gets a bounded retry interval.
+  const pendingTasks = (tasks.data ?? NO_TASKS).filter(isTimedTaskPending);
+  const nextClaimCheck = pendingTasks.length
+    ? Math.min(...pendingTasks.map(task => task.claimCheckAt ?? tasks.dataUpdatedAt + 10000))
+    : null;
+  useFocusEffect(
+    useCallback(() => {
+      if (!signedIn || scope === null || nextClaimCheck === null || tasks.isError) return;
+      const timer = setTimeout(() => {
+        if (AppState.currentState === 'active') void refetchTasks({cancelRefetch: false});
+      }, Math.max(250, nextClaimCheck - Date.now()));
+      return () => clearTimeout(timer);
+    }, [nextClaimCheck, refetchTasks, scope, signedIn, tasks.isError]),
+  );
+
   const read = useCallback(
     async (cancelRefetch: boolean) => {
       if (!mountedRef.current || scope === null) return;

@@ -114,6 +114,7 @@ final class CoinEarningTaskLifecycleTest extends TestCase
 
     public function test_a_refused_claim_keeps_its_stable_code_and_writes_nothing(): void
     {
+        $this->freezeSecond();
         $user = $this->student('reward-refused@rokn.test');
         $token = $user->generateApiToken();
         $method = $this->method('refused-reward', 17);
@@ -122,7 +123,12 @@ final class CoinEarningTaskLifecycleTest extends TestCase
         $this->withToken($token)
             ->postJson('/api/v1/coin-earning-methods/'.$method->id.'/start')
             ->assertOk()
-            ->assertJsonPath('data.task_state', 'started');
+            ->assertJsonPath('data.task_state', 'started')
+            ->assertJsonPath('data.claim_wait_seconds', 600);
+        $this->travel(1)->minute();
+        $this->withToken($token)->getJson('/api/v1/coin-earning-methods')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $method->id, 'claim_wait_seconds' => 540, 'task_state' => 'started']);
         $this->withToken($token)
             ->postJson('/api/v1/claim-coins', ['method_id' => $method->id])
             ->assertStatus(409)
@@ -135,6 +141,14 @@ final class CoinEarningTaskLifecycleTest extends TestCase
             'coin_earning_method_id' => $method->id,
             'status' => 'started',
         ]);
+
+        $this->travel(9)->minutes();
+        $this->withToken($token)->getJson('/api/v1/coin-earning-methods')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $method->id, 'claim_wait_seconds' => 0, 'task_state' => 'ready_to_claim']);
+        $this->withToken($token)->postJson('/api/v1/claim-coins', ['method_id' => $method->id])
+            ->assertOk()
+            ->assertJsonPath('data.earned_amount', 17);
     }
 
     public function test_dashboard_activation_controls_discovery_and_stops_unclaimed_rewards(): void

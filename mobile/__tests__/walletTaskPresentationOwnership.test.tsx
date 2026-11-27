@@ -120,6 +120,7 @@ describe('wallet task commands and their initiating presentation visit', () => {
       displayedTasks: [task],
       displayedTransactions: [],
       handleTask: actions.handleTask,
+      isTaskWaiting: actions.isTaskWaiting,
       manualRefreshing: false,
       ownerReady: true,
       refreshWallet: refreshAfterCurrent,

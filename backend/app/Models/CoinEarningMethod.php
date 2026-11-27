@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
  * @property bool $completed_by_learner withExists on the learner's earnings
  * @property bool $is_consumed learner catalogue state, not a column
  * @property string $task_state learner catalogue state, not a column
+ * @property int $claim_wait_seconds remaining wait for this learner, not a column
  */
 class CoinEarningMethod extends Model
 {
