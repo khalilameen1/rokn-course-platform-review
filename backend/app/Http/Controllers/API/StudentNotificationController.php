@@ -80,6 +80,10 @@ final class StudentNotificationController extends Controller
                     'total' => $notifications->total(),
                     'has_more_pages' => $notifications->hasMorePages(),
                 ];
+            if (! $home && $useCursor && $filter === null) {
+                $pagination['has_older_unread'] = $notifications->hasMorePages()
+                    && $notifications->getCollection()->last()->hasOlderUnreadInInbox();
+            }
             if ($home) {
                 $cards = $this->homeNotifications->courseCards($notifications->getCollection(), (int) $user->id);
                 $resources = StudentNotificationResource::collection(

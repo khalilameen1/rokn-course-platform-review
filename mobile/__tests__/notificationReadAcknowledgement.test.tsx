@@ -120,6 +120,19 @@ describe('notification read acknowledgement ownership', () => {
     jest.restoreAllMocks();
   });
 
+  it('marks the unread 31st notification without opening the second page', async () => {
+    const latest = Array.from({length: 30}, (_, i) => notification(String(31 - i), true));
+    mockPage.mockResolvedValueOnce({...page(latest), hasMore: true, nextCursor: 'older', hasOlderUnread: true});
+    await mount();
+    expect(inbox.source).toHaveLength(30);
+    expect(inbox.source.every(row => row.read)).toBe(true);
+    expect(inbox.hasUnread).toBe(true);
+    await act(async () => inbox.markAllRead());
+    expect(mockMarkAll).toHaveBeenCalledTimes(1);
+    expect(mockPage).toHaveBeenCalledTimes(1);
+    expect(inbox.hasUnread).toBe(false);
+  });
+
   it('keeps a new message unread after an older mark-all acknowledgement and later refresh', async () => {
     const acknowledgement = deferred<void>();
     mockMarkAll.mockReturnValue(acknowledgement.promise);

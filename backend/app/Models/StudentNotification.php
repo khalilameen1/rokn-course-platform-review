@@ -84,6 +84,15 @@ class StudentNotification extends Model
         return $this->hasMany(NotificationPushDelivery::class, 'student_notification_id');
     }
 
+    /** Match the inbox cursor order, including notifications delivered in the same second. */
+    public function hasOlderUnreadInInbox(): bool
+    {
+        return self::where('user_id', $this->user_id)
+            ->unread()
+            ->whereRowValues(['created_at', 'id'], '<', [$this->getRawOriginal('created_at'), $this->getKey()])
+            ->exists();
+    }
+
     /**
      * Scope a query to only include unread notifications.
      *

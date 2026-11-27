@@ -48,6 +48,7 @@ export function useNotificationsInbox() {
     null,
   );
   const [hasMoreNotifications, setHasMoreNotifications] = useState(false);
+  const [hasOlderUnread, setHasOlderUnread] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
   const [courseImages, setCourseImages] = useState<
@@ -66,6 +67,7 @@ export function useNotificationsInbox() {
     null,
   );
   const loadMoreFlightRef = useRef<symbol | null>(null);
+  const markAllRevisionRef = useRef(0);
   const markAllFlightRef = useRef<symbol | null>(null);
   const readFlightsRef = useRef(new Map<string, symbol>());
   const lastRefreshAtRef = useRef(0);
@@ -96,6 +98,7 @@ export function useNotificationsInbox() {
     refreshControllerRef.current = controller;
     lastRefreshAtRef.current = Date.now();
     const requestGeneration = ++notificationGenerationRef.current;
+    const markAllRevision = markAllRevisionRef.current;
     const mutationRevision = notificationMutationRevisionRef.current;
     loadMoreFlightRef.current = null;
     setLoadingMore(false);
@@ -107,6 +110,7 @@ export function useNotificationsInbox() {
       if (requestGeneration !== notificationGenerationRef.current) return;
       if (notificationReadScopeRef.current !== scopedCacheKey) {
         locallyReadNotificationIdsRef.current.clear();
+        setHasOlderUnread(false);
         notificationReadScopeRef.current = scopedCacheKey;
       }
       if (
@@ -138,6 +142,7 @@ export function useNotificationsInbox() {
         setCourseImages({});
         setNotificationCursor(null);
         setHasMoreNotifications(false);
+        setHasOlderUnread(false);
         setNotificationError('');
         return;
       }
@@ -213,6 +218,9 @@ export function useNotificationsInbox() {
       });
       setNotificationCursor(page.nextCursor);
       setHasMoreNotifications(page.hasMore);
+      if (markAllRevision === markAllRevisionRef.current) {
+        setHasOlderUnread(page.hasOlderUnread === true);
+      }
       setNotificationError('');
     } catch (error) {
       if (
@@ -249,6 +257,7 @@ export function useNotificationsInbox() {
     loadMoreControllerRef.current?.abort();
     loadMoreControllerRef.current = controller;
     const requestGeneration = notificationGenerationRef.current;
+    const markAllRevision = markAllRevisionRef.current;
     loadMoreFlightRef.current = flight;
     setLoadingMore(true);
     try {
@@ -262,6 +271,7 @@ export function useNotificationsInbox() {
       });
       assertAccountSessionBoundary(boundary);
       if (
+        markAllRevision !== markAllRevisionRef.current ||
         loadMoreFlightRef.current !== flight ||
         requestGeneration !== notificationGenerationRef.current
       )
@@ -292,6 +302,7 @@ export function useNotificationsInbox() {
       });
       setNotificationCursor(page.nextCursor);
       setHasMoreNotifications(page.hasMore);
+      setHasOlderUnread(page.hasOlderUnread === true);
       setNotificationError('');
     } catch (error) {
       if (networkFailureKind(error) === 'cancelled') return;
@@ -403,7 +414,7 @@ export function useNotificationsInbox() {
     });
   }, [source]);
 
-  const hasUnread = source.some(item => !item.read);
+  const hasUnread = hasOlderUnread || source.some(item => !item.read);
 
   const markAllRead = async () => {
     if (serverSession === true) {
@@ -424,6 +435,13 @@ export function useNotificationsInbox() {
         await markAllNotificationsRead(boundary);
         assertAccountSessionBoundary(boundary);
         if (markAllFlightRef.current === flight) {
+          markAllRevisionRef.current += 1;
+          setHasOlderUnread(false);
+          // Pages appended to the same snapshot contain older deliveries.
+          // A refreshed head may also contain messages delivered after the POST.
+          if (requestGeneration === notificationGenerationRef.current) {
+            serverNotificationsRef.current.forEach(item => acknowledgedIds.add(item.id));
+          }
           notificationMutationRevisionRef.current += 1;
           // A newer delivery can appear during this request. Its read state
           // belongs to the server response, not this earlier action's ACK.

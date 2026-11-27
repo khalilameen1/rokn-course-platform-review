@@ -50,6 +50,16 @@ describe('mobile notification contracts', () => {
     },
   );
 
+  it('reads unread status beyond the inbox cursor even when every visible row is read', async () => {
+    mockGet.mockResolvedValueOnce({data: {
+      data: [{...notification, is_read: true}],
+      pagination: {has_more_pages: true, next_cursor: 'older', has_older_unread: true},
+    }});
+    expect(await getNotificationsPage()).toMatchObject({
+      notifications: [{read: true}], hasMore: true, hasOlderUnread: true,
+    });
+  });
+
   it('keeps authored engagement copy and its action without fabricating missing fields', async () => {
     const campaign = {
       id: '4',

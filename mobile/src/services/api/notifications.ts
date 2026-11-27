@@ -23,6 +23,7 @@ export type NotificationsPage = {
   notifications: Notification[];
   page: number;
   hasMore: boolean;
+  hasOlderUnread?: boolean;
   nextCursor: string | null;
 };
 
@@ -98,6 +99,7 @@ type PaginationDto = {
   current_page?: unknown;
   last_page?: unknown;
   has_more_pages?: unknown;
+  has_older_unread?: unknown;
   next_cursor?: unknown;
 };
 
@@ -185,6 +187,7 @@ export const getNotificationsPage = async ({
     page: currentPage,
     nextCursor,
     hasMore,
+    hasOlderUnread: firstBoolean(pagination.has_older_unread),
   };
 };
 

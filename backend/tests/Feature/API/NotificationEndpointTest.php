@@ -88,6 +88,25 @@ class NotificationEndpointTest extends ApiTestCase
             ->assertJsonPath('data.read_at', $readAt?->toIso8601String());
     }
 
+    public function test_inbox_reports_an_older_unread_notification_and_marks_it_read_from_the_first_page(): void
+    {
+        $oldest = (array) DB::table('student_notifications')->where('id', 1)->first();
+        unset($oldest['id']);
+        $read = array_merge($oldest, ['is_read' => true, 'read_at' => now()]);
+        DB::table('student_notifications')->insert(array_fill(0, 30, $read));
+
+        $url = '/api/v1/notifications?per_page=30&pagination_mode=cursor';
+        $first = $this->actingAs($this->user, 'api')->getJson($url)
+            ->assertOk()->assertJsonCount(30, 'data')
+            ->assertJsonPath('pagination.has_older_unread', true);
+        self::assertTrue(collect($first->json('data'))->every(fn ($row) => $row['is_read'] === true));
+
+        $this->postJson('/api/v1/notifications/mark-all-read')->assertOk()->assertJsonPath('data.updated_count', 1);
+        $this->getJson($url)->assertOk()->assertJsonPath('pagination.has_older_unread', false);
+        $this->getJson($url.'&cursor='.urlencode($first->json('pagination.next_cursor')))
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', 1)->assertJsonPath('data.0.is_read', true);
+    }
+
     public function test_can_mark_all_notifications_as_read(): void
     {
         $this->actingAs($this->user, 'api')
