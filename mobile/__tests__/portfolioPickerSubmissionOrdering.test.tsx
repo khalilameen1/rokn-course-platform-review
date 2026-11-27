@@ -59,7 +59,7 @@ jest.mock('../src/hooks/useReducedMotion', () => ({
 }));
 jest.mock('../src/services/roknApi', () => ({
   assertPortfolioUploadAccess: () => mockUploadAccess(),
-  getEligibleProjects: async () => [],
+  getEligibleProjectPage: async () => ({items: [], nextPage: null}),
   createPortfolioItem: (...args: unknown[]) => mockCreate(...args),
 }));
 jest.mock('../src/services/portfolioMediaUpload', () => ({

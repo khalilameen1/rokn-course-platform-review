@@ -30,7 +30,7 @@ jest.mock('react-native-image-picker', () => ({
 }));
 jest.mock('../src/services/roknApi', () => ({
   assertPortfolioUploadAccess: async () => undefined,
-  getEligibleProjects: (...args: unknown[]) => mockEligibleProjects(...args),
+  getEligibleProjectPage: (...args: unknown[]) => mockEligibleProjects(...args),
   createPortfolioItem: jest.fn(),
 }));
 jest.mock('../src/services/portfolioMediaUpload', () => ({
@@ -101,7 +101,7 @@ describe('add to portfolio after passing a project (Domestika share-project flow
     jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     mockPicker.mockResolvedValue({didCancel: true});
     mockLoadSubmissionDraft.mockResolvedValue(null);
-    mockEligibleProjects.mockReset().mockResolvedValue([project]);
+    mockEligibleProjects.mockReset().mockResolvedValue({items: [project], nextPage: null});
     mockCacheFile.mockImplementation(async (_kind, file) => ({
       uri: `file:///portfolio/${file.fileName}`,
       type: file.type,
@@ -169,20 +169,46 @@ describe('add to portfolio after passing a project (Domestika share-project flow
     expect(flow.draftSummary).toBe('ملخصي');
   });
 
+  it('keeps the first 50 projects on a failed continuation and lets the learner select project 51 on retry', async () => {
+    const firstPage = Array.from({length: 50}, (_, index) => ({
+      ...project,
+      projectId: String(100 + index),
+    }));
+    mockEligibleProjects
+      .mockResolvedValueOnce({items: firstPage, nextPage: 2})
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({items: [project], nextPage: null});
+    await mount();
+    await act(async () => { flow.openAddProject(); await flush(); });
+    expect(flow.eligibleProjects).toHaveLength(50);
+    expect(flow.nextEligiblePage).toBe(2);
+    await act(async () => { await flow.loadMoreEligibleProjects(); });
+    expect(flow.moreState).toBe('error');
+    expect(flow.eligibleProjects).toEqual(firstPage);
+    await act(async () => { await flow.loadMoreEligibleProjects(); });
+    expect(mockEligibleProjects).toHaveBeenLastCalledWith(mockBoundary, {page: 2});
+    expect(flow.eligibleProjects).toHaveLength(51);
+    expect(flow.nextEligiblePage).toBeNull();
+    await act(async () => { flow.chooseSourceProject(flow.eligibleProjects[50]); await flush(); });
+    expect(flow.selectedSourceProject?.projectId).toBe(project.projectId);
+  });
+
   it('looks up the originating project when it is outside the first page', async () => {
     const firstPage = Array.from({length: 50}, (_, index) => ({
       ...project,
       projectId: String(200 + index),
     }));
-    mockEligibleProjects.mockImplementation(async (_boundary, sourceId) =>
-      sourceId === project.projectId ? [project] : firstPage,
+    mockEligibleProjects.mockImplementation(async (_boundary, options) =>
+      options?.sourceProjectId === project.projectId
+        ? {items: [project], nextPage: null}
+        : {items: firstPage, nextPage: 2},
     );
 
     await mount(project.projectId);
 
     expect(mockEligibleProjects).toHaveBeenCalledWith(
       mockBoundary,
-      project.projectId,
+      {sourceProjectId: project.projectId},
     );
     expect(flow.selectedSourceProject?.projectId).toBe(project.projectId);
     expect(flow.eligibleProjects).toEqual([project, ...firstPage]);
@@ -190,7 +216,7 @@ describe('add to portfolio after passing a project (Domestika share-project flow
 
   it('links to the current project while looking for submitted files under the original ID', async () => {
     const currentProject = {...project, projectId: '83'};
-    mockEligibleProjects.mockResolvedValue([currentProject]);
+    mockEligibleProjects.mockResolvedValue({items: [currentProject], nextPage: null});
 
     await mount(project.projectId);
 

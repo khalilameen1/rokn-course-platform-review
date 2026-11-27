@@ -13,7 +13,7 @@ export {
   deletePortfolioItem,
   deletePortfolioMedia,
   finalizePortfolioItem,
-  getEligibleProjects,
+  getEligibleProjectPage,
   getPortfolioPage,
   getPortfolioItem,
   getPortfolioProfile,

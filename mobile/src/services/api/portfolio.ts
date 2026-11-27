@@ -385,17 +385,17 @@ export const deletePortfolioMedia = async (
   }
 };
 
-export const getEligibleProjects = async (
+export const getEligibleProjectPage = async (
   ownerBoundary?: AccountSessionBoundary,
-  sourceProjectId?: string,
-): Promise<EligibleProject[]> => {
+  {page = 1, sourceProjectId}: {page?: number; sourceProjectId?: string} = {},
+): Promise<{items: EligibleProject[]; nextPage: number | null}> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(boundary);
   const data = payload(
     await publicRequest.get('portfolio/eligible-projects', {
       params: sourceProjectId
         ? {source_project_id: sourceProjectId}
-        : {per_page: 50},
+        : {page, per_page: 50},
     }),
   );
   assertAccountSessionBoundary(boundary);
@@ -416,7 +416,17 @@ export const getEligibleProjects = async (
     sourceProjectId && String(data.source_project_id ?? '') !== sourceProjectId
       ? items.filter(item => String(item.project_id) === sourceProjectId)
       : items;
-  return matchingItems.map(item => {
+  let nextPage: number | null = null;
+  if (!sourceProjectId) {
+    const pagination = data.pagination;
+    if (
+      !isApiRecord(pagination) || pagination.current_page !== page ||
+      typeof pagination.last_page !== 'number' ||
+      !Number.isSafeInteger(pagination.last_page) || pagination.last_page < 1
+    ) throw new Error('PORTFOLIO_ELIGIBLE_PROJECTS_CONTRACT_INVALID');
+    if (page < pagination.last_page) nextPage = page + 1;
+  }
+  const projects = matchingItems.map(item => {
     const course = item.course!;
     return {
       projectId: String(item.project_id),
@@ -429,6 +439,7 @@ export const getEligibleProjects = async (
       passedAt: item.passed_at ? String(item.passed_at) : undefined,
     };
   });
+  return {items: projects, nextPage};
 };
 
 export const deletePortfolioItem = async (

@@ -362,6 +362,9 @@ export const PortfolioGalleryView = ({
     eligibleLoading,
     eligibleLoadFailed,
     retryEligibleProjects,
+    nextEligiblePage,
+    moreState,
+    loadMoreEligibleProjects,
     eligibleProjects,
     handleMediaDeliveryError,
     handleMediaDeliverySuccess,
@@ -879,6 +882,22 @@ export const PortfolioGalleryView = ({
                             </Pressable>
                           );
                         })}
+                        {nextEligiblePage !== null && (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="عرض مشاريع أقدم"
+                            disabled={moreState === 'loading' || saving}
+                            onPress={loadMoreEligibleProjects}
+                            style={styles.manualEntryButton}>
+                            {moreState === 'loading' ? (
+                              <ActivityIndicator color={Palette.primary} />
+                            ) : (
+                              <Text style={styles.manualEntryLabel}>
+                                {moreState === 'error' ? 'إعادة المحاولة' : 'عرض مشاريع أقدم'}
+                              </Text>
+                            )}
+                          </Pressable>
+                        )}
                       </ScrollView>
                     ) : (
                       <Text style={styles.eligibleEmpty}>

@@ -22,7 +22,7 @@ import {
   normalizePortfolioChips,
 } from '../src/services/api/portfolioContract';
 import {
-  getEligibleProjects,
+  getEligibleProjectPage,
   getPortfolioPage,
   portfolioItemPatchBody,
   updatePortfolioItem,
@@ -98,17 +98,32 @@ describe('published portfolio contract (backend 510b9e76)', () => {
     });
   });
 
+  it('requests the next Laravel page only when the picker asks for it', async () => {
+    const items = [{project_id: 81, course: {id: 3}}];
+    for (const page of [1, 2]) {
+      mockGet.mockResolvedValueOnce({
+        data: {data: {items, pagination: {current_page: page, last_page: 2}}},
+      });
+      const result = await getEligibleProjectPage(undefined, {page});
+      expect(result.nextPage).toBe(page === 1 ? 2 : null);
+      expect(result.items[0].projectId).toBe('81');
+      expect(mockGet).toHaveBeenLastCalledWith('portfolio/eligible-projects', {
+        params: {page, per_page: 50},
+      });
+    }
+  });
+
   it('accepts a current revision only for a confirmed source lookup', async () => {
     const items = [{project_id: 83, course: {id: 3}}];
     mockGet.mockResolvedValueOnce({data: {data: {items}}});
-    await expect(getEligibleProjects(undefined, '32')).resolves.toEqual([]);
+    await expect(getEligibleProjectPage(undefined, {sourceProjectId: '32'})).resolves.toEqual({items: [], nextPage: null});
 
     mockGet.mockResolvedValueOnce({
       data: {data: {items, source_project_id: 32}},
     });
-    await expect(getEligibleProjects(undefined, '32')).resolves.toMatchObject([
+    await expect(getEligibleProjectPage(undefined, {sourceProjectId: '32'})).resolves.toMatchObject({items: [
       {projectId: '83', courseId: '3'},
-    ]);
+    ], nextPage: null});
     expect(mockGet).toHaveBeenLastCalledWith('portfolio/eligible-projects', {
       params: {source_project_id: '32'},
     });

@@ -15,7 +15,7 @@ import {loadProjectSubmissionDraft} from '../../../services/projectSubmissionDra
 import {
   createPortfolioItem,
   assertPortfolioUploadAccess,
-  getEligibleProjects,
+  getEligibleProjectPage,
   type EligibleProject,
   type PortfolioMedia,
 } from '../../../services/roknApi';
@@ -172,6 +172,9 @@ export const usePortfolioCreateFlow = ({
   );
   const [eligibleLoading, setEligibleLoading] = useState(false);
   const [eligibleLoadFailed, setEligibleLoadFailed] = useState(false);
+  const [nextEligiblePage, setNextEligiblePage] = useState<number | null>(null);
+  const [moreState, setMoreState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const moreFlight = useRef<number | null>(null);
   const requestedSource = useRef<string | undefined>(undefined);
   const eligibleGenerationRef = useRef(0);
   const pickerFlightRef = useRef(false);
@@ -218,6 +221,9 @@ export const usePortfolioCreateFlow = ({
   const openAddProjectFrom = useCallback((sourceProjectId?: string) => {
     if (serverSession !== true || busyRef.current || isDetailBusy()) return;
     const generation = ++eligibleGenerationRef.current;
+    setNextEligiblePage(null);
+    setMoreState('idle');
+    setEligibleProjects([]);
     requestedSource.current = sourceProjectId;
     setPendingSource(null);
     setEligibleLoadFailed(false);
@@ -233,13 +239,15 @@ export const usePortfolioCreateFlow = ({
         setEditorOwner(boundary);
         // Suggestions are optional and do not determine upload entitlement.
         let items: EligibleProject[];
+        let nextPage: number | null;
         let source: EligibleProject | undefined;
         try {
-          items = await getEligibleProjects(boundary);
+          ({items, nextPage} = await getEligibleProjectPage(boundary));
           if (!mountedRef.current || eligibleGenerationRef.current !== generation) return;
           source = items.find(item => item.projectId === sourceProjectId);
           if (sourceProjectId && !source) {
-            [source] = await getEligibleProjects(boundary, sourceProjectId);
+            const match = await getEligibleProjectPage(boundary, {sourceProjectId});
+            [source] = match.items;
           }
         } catch (error) {
           if (mountedRef.current && eligibleGenerationRef.current === generation) {
@@ -252,6 +260,7 @@ export const usePortfolioCreateFlow = ({
           mountedRef.current &&
           eligibleGenerationRef.current === generation
         ) {
+          setNextEligiblePage(nextPage);
           const selectedId = source?.projectId;
           setPendingSource(
             selectedId && sourceProjectId
@@ -304,6 +313,31 @@ export const usePortfolioCreateFlow = ({
     serverSession,
     onSubscriptions,
   ]);
+
+  const loadMoreEligibleProjects = async () => {
+    const generation = eligibleGenerationRef.current;
+    if (!editorOwner || !nextEligiblePage || moreFlight.current === generation) return;
+    moreFlight.current = generation;
+    setMoreState('loading');
+    const isCurrent = () => mountedRef.current && generation === eligibleGenerationRef.current;
+    try {
+      const page = await getEligibleProjectPage(editorOwner, {page: nextEligiblePage});
+      if (!isCurrent()) return;
+      setEligibleProjects(current => {
+        const projects = new Map(current.map(project => [project.projectId, project]));
+        for (const project of page.items) projects.set(project.projectId, project);
+        return [...projects.values()];
+      });
+      setNextEligiblePage(page.nextPage);
+      setMoreState('idle');
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (isPortfolioAccountChangedError(error)) setEditorOwner(null);
+      else setMoreState('error');
+    } finally {
+      if (moreFlight.current === generation) moreFlight.current = null;
+    }
+  };
 
   const openAddProject = useCallback(
     () => openAddProjectFrom(),
@@ -842,6 +876,9 @@ export const usePortfolioCreateFlow = ({
     draftTitle,
     eligibleLoading,
     eligibleProjects,
+    nextEligiblePage,
+    moreState,
+    loadMoreEligibleProjects,
     openAddProject,
     eligibleLoadFailed,
     retryEligibleProjects: () => openAddProjectFrom(requestedSource.current),
