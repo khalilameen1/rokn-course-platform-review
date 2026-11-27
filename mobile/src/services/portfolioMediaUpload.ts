@@ -1,7 +1,7 @@
 import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {
   cacheLearnerDraftFile,
   learnerDraftFileIsManaged,

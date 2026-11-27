@@ -3,7 +3,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../accountStorage';
 import {mapNotification} from '../notificationMapper';
 import type {Notification} from '../notificationMapper';
 import {safeNotificationImageUrl} from '../notificationCampaigns';
@@ -15,7 +15,7 @@ import {
   payload,
   resourceList,
   responseEnvelope,
-} from './common';
+} from './responseDecoding';
 
 export type {Notification} from '../notificationMapper';
 

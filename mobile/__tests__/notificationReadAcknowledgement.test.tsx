@@ -26,7 +26,7 @@ jest.mock('../src/services/roknApi', () => ({
   markNotificationRead: (...args: unknown[]) => mockMarkRead(...args),
   hasSession: async () => true,
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({...mockBoundary}),
   assertAccountSessionBoundary: (boundary: {scope: string; epoch: number}) => {
     if (
@@ -45,7 +45,7 @@ jest.mock('../src/screens/notifications/cache', () => ({
 jest.mock('../src/services/systemActions', () => ({
   openExternalUrlOnce: jest.fn(),
 }));
-jest.mock('../src/navigation/RootNavigationHelper', () => ({
+jest.mock('../src/navigation/rootNavigation', () => ({
   openRoknDestination: jest.fn(),
 }));
 

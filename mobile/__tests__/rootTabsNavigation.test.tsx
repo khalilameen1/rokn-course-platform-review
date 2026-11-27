@@ -32,7 +32,7 @@ jest.mock('../src/services/secureSession', () => ({
   sessionIdentityKey: (value: {user?: {id?: number}}) =>
     value?.user?.id ? `account-${value.user.id}` : 'guest',
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   extractApiToken: (value: {api_token?: string}) => value?.api_token || '',
   getCurrentAccountStorageScope: async () => 'guest-test',
   getCurrentGuestJourneyScope: async () => 'guest-test',
@@ -137,7 +137,7 @@ const mockScreensEvaluatedAtImport = [...mockEvaluatedScreens];
 const {
   navigationRef,
   openRoknDestination,
-} = require('../src/navigation/RootNavigationHelper');
+} = require('../src/navigation/rootNavigation');
 const {openRootTab} = require('../src/navigation/rootRoutes');
 
 const signedIn = () => {

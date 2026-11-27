@@ -5,8 +5,8 @@ import {
   getItem,
   removeItem,
   saveItem,
-} from '../constants/helpers';
-import type {AccountSessionBoundary} from '../constants/helpers';
+} from './accountStorage';
+import type {AccountSessionBoundary} from './accountStorage';
 import type {CoinCheckoutAttempt} from './coinCheckoutTypes';
 import {settleWithin} from '../utils/settleWithin';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';

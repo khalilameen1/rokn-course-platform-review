@@ -43,7 +43,7 @@ jest.mock('../src/constants/distribution', () => ({
   CAN_START_NATIVE_CHECKOUT: false,
   CAN_START_COIN_CHECKOUT: true,
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({...mockBoundary}),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (

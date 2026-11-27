@@ -13,8 +13,8 @@ jest.mock('@react-navigation/native', () => ({
   },
 }));
 
-jest.mock('../src/constants/helpers', () => ({
-  ...jest.requireActual('../src/constants/helpers'),
+jest.mock('../src/services/accountStorage', () => ({
+  ...jest.requireActual('../src/services/accountStorage'),
   assertAccountSessionBoundary: jest.fn(),
   captureAccountSessionBoundary: async () => ({epoch: 1, scope: 'account-a'}),
 }));

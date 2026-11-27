@@ -4,7 +4,7 @@ jest.mock('../src/constants/api', () => ({
 }));
 
 let mockActiveBoundary = {epoch: 1, scope: 'user-a'};
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: (boundary: {epoch: number}) => {
     if (boundary.epoch !== mockActiveBoundary.epoch) {
       throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
@@ -30,7 +30,7 @@ jest.mock('../src/services/learningPlayerState', () => ({
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {publicRequest} from '../src/constants/api';
-import {captureAccountSessionBoundary} from '../src/constants/helpers';
+import {captureAccountSessionBoundary} from '../src/services/accountStorage';
 import {
   flushPendingPlaybackPositions,
   markSectionComplete,

@@ -2,7 +2,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import type {
   ProjectSubmissionOutcome,
   ProjectSubmissionRetryOutcome,

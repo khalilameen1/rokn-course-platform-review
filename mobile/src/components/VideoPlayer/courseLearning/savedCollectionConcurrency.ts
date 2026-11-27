@@ -1,4 +1,4 @@
-import type {AccountSessionBoundary} from '../../../constants/helpers';
+import type {AccountSessionBoundary} from '../../../services/accountStorage';
 
 export const singleFlight = <T>(
   flights: Map<string, Promise<T>>,

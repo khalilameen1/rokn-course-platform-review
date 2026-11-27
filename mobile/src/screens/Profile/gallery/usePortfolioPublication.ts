@@ -3,7 +3,7 @@ import {useCallback, useEffect, useRef} from 'react';
 import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import {
   finalizePortfolioItem,
   getPortfolioItem,

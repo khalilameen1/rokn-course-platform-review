@@ -1,6 +1,6 @@
 const mockDeliver = jest.fn();
 let mockEpoch = 1;
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: (boundary: {epoch: number}) => {
     if (boundary.epoch !== mockEpoch)
       throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');

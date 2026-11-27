@@ -1,5 +1,5 @@
 import {useCallback, useRef} from 'react';
-import type {AccountSessionBoundary} from '../../constants/helpers';
+import type {AccountSessionBoundary} from '../../services/accountStorage';
 import {WATCH_HISTORY_ENABLED_KEY} from '../../components/VideoPlayer/courseLearningApi';
 import {
   MARKETING_NOTIFICATIONS_KEY,

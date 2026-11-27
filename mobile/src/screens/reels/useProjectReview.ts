@@ -10,7 +10,7 @@ import {useAppForegroundState} from '../../hooks/useAppActiveState';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {
   emptyLocalLearningState,
   overlayLocalLearningState,

@@ -8,7 +8,7 @@ const mockSaveItem = jest.fn();
 const mockRemoveItem = jest.fn();
 const mockPlaybackUpdate = jest.fn();
 let mockBoundary = {scope: 'learner-7', epoch: 1};
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({...mockBoundary}),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (

@@ -2,7 +2,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from '../services/accountStorage';
 import {serverNowMs} from '../utils/serverClock';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 import {

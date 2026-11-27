@@ -5,7 +5,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../accountStorage';
 import {uploadPortfolioVideo} from '../portfolioVideoUpload';
 import type {PortfolioTransferObserver} from '../portfolioUploadProgress';
 import {assertPortfolioTransferActive} from '../portfolioTransferControl';
@@ -16,7 +16,7 @@ import {
   payload,
   resourceList,
   responseEnvelope,
-} from './common';
+} from './responseDecoding';
 import {
   type EligibleProject,
   type EligibleProjectDto,

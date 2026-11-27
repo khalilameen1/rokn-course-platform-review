@@ -10,8 +10,8 @@ const mockUpload = jest.fn();
 const mockFinalize = jest.fn();
 let mockActiveBoundary = {epoch: 1, scope: 'portfolio-draft-owner'};
 
-jest.mock('../src/constants/helpers', () => ({
-  ...jest.requireActual('../src/constants/helpers'),
+jest.mock('../src/services/accountStorage', () => ({
+  ...jest.requireActual('../src/services/accountStorage'),
   assertAccountSessionBoundary: jest.fn(boundary => {
     if (
       boundary.scope !== mockActiveBoundary.scope ||

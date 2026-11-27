@@ -4,7 +4,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import {removeLearnerDraftFile} from '../../../services/learnerDraftFiles';
 import {showMediaPickerFailure} from '../../../services/mediaPickerErrors';
 import {cacheProjectFeedbackFile} from '../../../services/projectFeedbackDraft';

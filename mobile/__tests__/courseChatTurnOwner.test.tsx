@@ -7,7 +7,7 @@ jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
   pollCourseAssistantTurn: jest.fn(),
   uploadCourseAssistantAttachment: jest.fn(),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
   captureAccountSessionBoundary: jest.fn(async () => ({
     epoch: 1,

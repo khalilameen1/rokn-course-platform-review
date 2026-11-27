@@ -1,7 +1,7 @@
 const mockAppend = jest.fn();
 let mockActive = {epoch: 7, scope: 'user-account-a'};
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({...mockActive})),
   assertAccountSessionBoundary: (boundary: {epoch: number; scope: string}) => {
     if (

@@ -26,7 +26,7 @@ import {
 } from '../src/components/VideoPlayer/courseLearningApi';
 import {resetPlaybackRuntimeState} from '../src/components/VideoPlayer/courseLearning/playback';
 import {publicRequest} from '../src/constants/api';
-import {accountScopedStorageKey} from '../src/constants/helpers';
+import {accountScopedStorageKey} from '../src/services/accountStorage';
 import {hasSession} from '../src/services/roknApi';
 import {buildAccessibleFeed} from '../src/screens/reels/presentation';
 

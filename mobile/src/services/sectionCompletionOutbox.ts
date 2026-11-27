@@ -2,7 +2,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {roknCalendarDay} from '../constants/roknCalendar';
 import {completeCourseSection} from './api/learningProgress';
 import {createDurableOutbox, type DurableOutboxOutcome} from './durableOutbox';

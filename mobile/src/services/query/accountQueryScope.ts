@@ -3,7 +3,7 @@ import {useCallback, useEffect, useSyncExternalStore} from 'react';
 import {
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../accountStorage';
 import {getQueryPersistence} from './queryPersistence';
 import {isAccountScopedQueryKey} from './queryKeys';
 

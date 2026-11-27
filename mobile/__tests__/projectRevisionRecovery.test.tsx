@@ -12,7 +12,7 @@ jest.mock('../src/constants/api', () => ({
     post: (...args: unknown[]) => mockPost(...args),
   },
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({
     scope: 'learner',
     epoch: mockEpoch,

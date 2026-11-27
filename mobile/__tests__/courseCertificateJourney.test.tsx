@@ -37,7 +37,7 @@ jest.mock('react-redux', () => ({
       auth: {userData: {user: {id: mockIdentity, name: 'طالب ركن'}}},
     }),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   extractUserProfile: (session: {user: unknown}) => session.user,
   sessionIdentityKey: () => mockIdentity,
   captureAccountSessionBoundary: async () => ({scope: mockIdentity}),

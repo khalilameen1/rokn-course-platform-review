@@ -5,7 +5,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {useAppForegroundState} from '../../hooks/useAppActiveState';
 import {
   clearProductFeedbackDraft,

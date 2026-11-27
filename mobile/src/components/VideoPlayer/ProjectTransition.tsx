@@ -24,7 +24,7 @@ import {
   rtlRowStyle,
   textDirection,
 } from '../../constants/designSystem';
-import {goBackOrHome} from '../../navigation/RootNavigationHelper';
+import {goBackOrHome} from '../../navigation/rootNavigation';
 import {openRootTab} from '../../navigation/rootRoutes';
 import type {ProjectSubmissionOutcome} from './courseLearningApi';
 import type {ProjectResolution} from './courseLearning/projectRemote';

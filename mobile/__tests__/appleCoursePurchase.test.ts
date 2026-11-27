@@ -14,7 +14,7 @@ const mockSdk = {
 const mockApi = {get: jest.fn(), post: jest.fn()};
 jest.mock('expo-iap', () => mockSdk);
 jest.mock('../src/constants/api', () => ({publicRequest: mockApi}));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: async (key: string) => `${key}:user-14`,
 }));
 jest.mock('../src/constants/distribution', () => ({

@@ -18,7 +18,7 @@ import {
   claimPendingCheckoutReturn,
 } from './checkoutReturn';
 import {parseRoknDestination} from './deepLinks';
-import {navigationRef} from './RootNavigationHelper';
+import {navigationRef} from './rootNavigation';
 import {rootResetState} from './rootRoutes';
 import {
   getInitialAppUrl,

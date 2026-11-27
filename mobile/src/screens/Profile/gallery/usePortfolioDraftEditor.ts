@@ -4,7 +4,7 @@ import type {ImageSourcePropType} from 'react-native';
 import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import type {EligibleProject} from '../../../services/roknApi';
 import {
   clearPortfolioEditorDraft,

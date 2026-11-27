@@ -112,7 +112,7 @@ import EditAccount from '../src/screens/EditAccount';
 import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../src/constants/helpers';
+} from '../src/services/accountStorage';
 import {
   deleteSecureSession,
   loadSecureSession,

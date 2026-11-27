@@ -43,7 +43,7 @@ jest.mock('../src/constants/api', () => ({
   publicRequest: {post: (...args: unknown[]) => mockPost(...args)},
 }));
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: jest.fn(async () => '@portfolio-video:user-a'),
   assertAccountSessionBoundary: jest.fn((boundary: {epoch: number}) => {
     if (boundary.epoch !== mockEpoch) throw new Error('ACCOUNT_CHANGED');

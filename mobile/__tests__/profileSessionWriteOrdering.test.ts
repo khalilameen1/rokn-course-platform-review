@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-} from '../src/constants/helpers';
+} from '../src/services/accountStorage';
 import {
   deleteSecureSession,
   loadSecureSession,

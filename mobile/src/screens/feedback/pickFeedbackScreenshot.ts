@@ -4,7 +4,7 @@ import {launchImageLibrary, PhotoQuality} from 'react-native-image-picker';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {
   cacheLearnerDraftFile,
   removeLearnerDraftFile,

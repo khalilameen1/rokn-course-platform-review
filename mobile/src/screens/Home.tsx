@@ -30,7 +30,7 @@ import {
   textDirection,
 } from '../constants/designSystem';
 import type {Course} from '../types/Course';
-import {sessionIdentityKey} from '../constants/helpers';
+import {sessionIdentityKey} from '../services/accountStorage';
 import {normalizeText} from '../utils/searchText';
 import SearchAssist from '../components/search/SearchAssist';
 import {trackProductEvent} from '../services/productAnalytics';

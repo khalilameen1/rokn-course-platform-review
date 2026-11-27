@@ -15,7 +15,7 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('../src/hooks/useAppActiveState', () => ({
   useAppForegroundState: () => mockForeground,
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: () => mockCaptureBoundary(),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (

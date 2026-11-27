@@ -6,7 +6,7 @@ import {
 import type {Course} from '../../types/Course';
 import {normalizeText} from '../../utils/searchText';
 import {truncateGraphemes} from '../../utils/unicodeText';
-import {payload} from './common';
+import {payload} from './responseDecoding';
 import {
   mapCatalogueCoursesPayload,
   type PublishedCoursesPage,

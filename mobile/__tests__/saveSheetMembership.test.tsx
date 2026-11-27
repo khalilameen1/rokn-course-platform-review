@@ -8,7 +8,7 @@ const mockGetSavedLessonFolderMembership = jest.fn();
 jest.mock('react-redux', () => ({
   useSelector: () => ({api_token: 'token-a', user: {id: 7}}),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: () => undefined,
   captureAccountSessionBoundary: async () => ({epoch: 1, scope: 'account-a'}),
   sessionIdentityKey: () => 'account-a',

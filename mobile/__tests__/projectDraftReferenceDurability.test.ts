@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import RNFS from 'react-native-fs';
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: async (base: string) => `${base}:learner-a`,
   captureAccountSessionBoundary: async () => ({scope: 'learner-a', epoch: 1}),
   assertAccountSessionBoundary: jest.fn(),

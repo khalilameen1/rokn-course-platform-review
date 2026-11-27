@@ -7,7 +7,7 @@ let mockBoundary = {scope: 'user-a', epoch: 1};
 const mockLoad = jest.fn();
 const mockSave = jest.fn();
 const mockClear = jest.fn();
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({...mockBoundary})),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (boundary.scope !== mockBoundary.scope || boundary.epoch !== mockBoundary.epoch)

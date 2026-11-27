@@ -21,7 +21,7 @@ jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
   loadCourseLearningData: jest.fn(),
   reconcileServerSavedLessons: jest.fn(async () => []),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
   captureAccountSessionBoundary: jest.fn(async () => ({scope: 'guest-1'})),
 }));

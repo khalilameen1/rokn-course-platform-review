@@ -9,8 +9,8 @@ const mockLoadSubmissionDraft = jest.fn();
 const mockEligibleProjects = jest.fn();
 const mockBoundary = {epoch: 1, scope: 'portfolio-handoff-owner'};
 
-jest.mock('../src/constants/helpers', () => ({
-  ...jest.requireActual('../src/constants/helpers'),
+jest.mock('../src/services/accountStorage', () => ({
+  ...jest.requireActual('../src/services/accountStorage'),
   assertAccountSessionBoundary: () => undefined,
   accountScopedStorageKey: async (key: string, boundary: {scope: string}) =>
     `${key}:${boundary.scope}`,

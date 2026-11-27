@@ -6,8 +6,8 @@ import {createTestQueryClient, withQueryClient} from './helpers/queryClient';
 const mockGetSavedLessonsPage = jest.fn();
 const mockGetSavedFolderLessonsPage = jest.fn();
 
-jest.mock('../src/constants/helpers', () => ({
-  ...jest.requireActual('../src/constants/helpers'),
+jest.mock('../src/services/accountStorage', () => ({
+  ...jest.requireActual('../src/services/accountStorage'),
   captureAccountSessionBoundary: async () => ({scope: 'user-a', epoch: 1}),
   assertAccountSessionBoundary: jest.fn(),
 }));

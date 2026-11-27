@@ -19,7 +19,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import {removeLearnerDraftFile} from '../../../services/learnerDraftFiles';
 import {reportClientError} from '../../../services/operationalTelemetry';
 import {secureRandomUuid} from '../../../utils/secureRandom';

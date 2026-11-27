@@ -8,7 +8,7 @@ jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
   retryProjectReport: jest.fn(),
   retryProjectReview: jest.fn(),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
   captureAccountSessionBoundary: jest.fn(),
 }));

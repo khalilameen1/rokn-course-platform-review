@@ -61,7 +61,7 @@ jest.mock('../src/services/secureSession', () => ({
   updateSecureSessionForOwner: (...args: unknown[]) =>
     mockUpdateSecureSessionForOwner(...args),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   AsyncKeys: {USER_DATA: 'USER_DATA'},
   assertAccountSessionBoundary: jest.fn(),
   captureAccountSessionBoundary: jest.fn(async () => ({

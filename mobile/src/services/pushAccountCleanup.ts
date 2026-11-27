@@ -1,7 +1,7 @@
 import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {clearPushDeviceRegistration} from './pushDeviceRegistration';
 import {clearNotificationNavigation} from './pushNotificationNavigation';
 

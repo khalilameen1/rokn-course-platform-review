@@ -9,7 +9,7 @@ import {
   peekSecureSession,
   saveSecureSession,
   sessionIdentityKey,
-} from '../services/secureSession';
+} from './secureSession';
 export enum AsyncKeys {
   USER_DATA = 'USER_DATA',
 }

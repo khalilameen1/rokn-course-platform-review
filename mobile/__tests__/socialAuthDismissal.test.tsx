@@ -23,7 +23,7 @@ jest.mock('react-redux', () => ({
   useDispatch: () => mockDispatch,
   useSelector: () => null,
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   extractApiToken: (session: {token?: string} | null) => session?.token || '',
 }));
 jest.mock('../src/store/reducers/auth', () => ({

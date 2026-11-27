@@ -7,7 +7,7 @@ import {
   extractApiToken,
   extractUserProfile,
   sessionIdentityKey,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {learnerCopy} from '../../constants/learnerCopy';
 import {useAccountQueryScope} from '../../services/query/accountQueryScope';
 import {

@@ -4,7 +4,7 @@ jest.mock('../src/constants/api', () => ({
   publicRequest: {get: jest.fn()},
 }));
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: jest.fn(
     async (key: string, boundary?: {scope: string}) =>
       `${key}:${boundary?.scope ?? 'user-a'}`,
@@ -21,7 +21,7 @@ jest.mock('../src/services/api/courses', () => ({
 }));
 
 import {publicRequest} from '../src/constants/api';
-import {assertAccountSessionBoundary} from '../src/constants/helpers';
+import {assertAccountSessionBoundary} from '../src/services/accountStorage';
 import {
   getSavedFolderLessonsPage,
   getSavedLessonsPage,

@@ -24,7 +24,7 @@ jest.mock('../src/components/VideoPlayer/projectTransition/pickers', () => ({
   pickProjectFilesOwned: jest.fn(),
 }));
 jest.mock('@react-navigation/native', () => ({useNavigation: () => ({})}));
-jest.mock('../src/navigation/RootNavigationHelper', () => ({
+jest.mock('../src/navigation/rootNavigation', () => ({
   goBackOrHome: jest.fn(),
 }));
 jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({

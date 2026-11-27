@@ -4,7 +4,7 @@ import {
 } from '@react-navigation/native';
 import {Linking} from 'react-native';
 
-import {openRoknDestination} from './RootNavigationHelper';
+import {openRoknDestination} from './rootNavigation';
 import {
   parseRoknDestination,
   resolveInitialUrlWithinDeadline,

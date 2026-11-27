@@ -1,7 +1,7 @@
 import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import type {CourseLearningData} from '../types';
 
 export type FreshLearningRead = {

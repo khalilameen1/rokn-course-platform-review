@@ -1,8 +1,8 @@
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
-import {getItem, saveItem} from '../constants/helpers';
+import {getItem, saveItem} from './accountStorage';
 import {isServerTimestampFresh, serverNowMs} from '../utils/serverClock';
 import {trustedUpdateUrl} from './appVersionPolicy';
-import {payload as apiPayload} from './api/common';
+import {payload as apiPayload} from './api/responseDecoding';
 
 export type AppArtworkUrls = Partial<
   Record<

@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {serverNowMs} from '../utils/serverClock';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 import {settleWithin} from '../utils/settleWithin';

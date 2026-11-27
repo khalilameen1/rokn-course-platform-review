@@ -11,7 +11,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   setItem: (...args: unknown[]) => mockWrite(...args),
   removeItem: (...args: unknown[]) => mockRemove(...args),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: async (key: string, boundary = mockBoundary) =>
     `${key}:${boundary.scope}`,
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {

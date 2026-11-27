@@ -5,7 +5,7 @@ import {
   extractApiToken,
   getItem,
   AsyncKeys,
-} from '../constants/helpers';
+} from './accountStorage';
 import {migrateGuestLearningState} from '../components/VideoPlayer/courseLearningApi';
 import {migrateGuestProductFeedback} from './productFeedback';
 

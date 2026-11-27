@@ -11,7 +11,7 @@ jest.mock('../src/services/roknApi', () => ({
   getCourseDetails: (...args: unknown[]) => mockCourseDetails(...args),
   getFullTrackUpgradeQuote: (...args: unknown[]) => mockUpgradeQuote(...args),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({scope: 'user-1', epoch: 1}),
   assertAccountSessionBoundary: jest.fn(),
 }));

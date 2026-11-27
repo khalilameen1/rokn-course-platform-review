@@ -21,7 +21,7 @@ jest.mock('../src/services/roknApi', () => ({
 }));
 // Each signed-in learner owns their own storage scope.
 let mockScope = 'learner';
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({scope: mockScope, epoch: 1}),
   assertAccountSessionBoundary: jest.fn(),
 }));

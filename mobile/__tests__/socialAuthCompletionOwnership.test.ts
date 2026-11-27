@@ -23,7 +23,7 @@ import {
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-} from '../src/constants/helpers';
+} from '../src/services/accountStorage';
 
 describe('social login completion ownership', () => {
   it('joins a completed journal observed during the live exchange without invalidating the first account read', async () => {

@@ -18,7 +18,7 @@ jest.mock('../src/constants/api', () => ({publicRequest: {get: jest.fn()}}));
 jest.mock('../src/constants/apiBaseUrl', () => ({
   roknApiUrl: 'https://rokn.app/api/v1/',
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({...mockBoundary}),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (

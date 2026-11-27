@@ -3,7 +3,7 @@ import {
   isApiRecord,
   resourceList,
   valueAsBoolean,
-} from './common';
+} from './responseDecoding';
 import {
   displayImageUrl,
   displayText,

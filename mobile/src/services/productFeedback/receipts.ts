@@ -3,7 +3,7 @@ import {
   accountScopedStorageKey,
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../accountStorage';
 import {settleWithin} from '../../utils/settleWithin';
 import {
   isRecord,

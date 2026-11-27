@@ -9,12 +9,12 @@ import {
   clearAccountScopedStorage,
   extractApiToken,
   rotateGuestStorageScope,
-} from './helpers';
+} from '../services/accountStorage';
 import {
   getLoginReturnToSnapshot,
   navigate,
   openRoknDestination,
-} from '../navigation/RootNavigationHelper';
+} from '../navigation/rootNavigation';
 import {
   clearPendingLoginReturnTo,
   savePendingLoginReturnTo,

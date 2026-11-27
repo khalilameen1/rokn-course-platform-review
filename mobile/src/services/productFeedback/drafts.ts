@@ -4,7 +4,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../accountStorage';
 import {secureRandomUuid} from '../../utils/secureRandom';
 import {learnerDraftStorage} from '../learnerDraftStorage';
 import {

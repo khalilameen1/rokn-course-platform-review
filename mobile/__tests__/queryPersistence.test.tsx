@@ -4,12 +4,12 @@ import {createTestQueryClient} from './helpers/queryClient';
 import {DEFAULT_MEDIA_COVER} from '../src/assets/mediaArtwork';
 
 let mockScope = 'user-a';
-jest.mock('../src/constants/helpers', () => ({
-  ...jest.requireActual('../src/constants/helpers'),
+jest.mock('../src/services/accountStorage', () => ({
+  ...jest.requireActual('../src/services/accountStorage'),
   captureAccountSessionBoundary: async () => ({scope: mockScope, epoch: 1}),
 }));
 
-import {clearAccountScopedStorage} from '../src/constants/helpers';
+import {clearAccountScopedStorage} from '../src/services/accountStorage';
 import {isRestoredSnapshot} from '../src/services/query/queryClient';
 import {
   accountQueryKeys,

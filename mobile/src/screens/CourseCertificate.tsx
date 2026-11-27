@@ -5,9 +5,9 @@ import {useSelector} from 'react-redux';
 import {Container, Content} from '../components/containers/Containers';
 import {StatusView} from '../components/ui/PremiumUI';
 import HeaderWithBack from '../components/view/HeaderWithBack';
-import {sessionIdentityKey} from '../constants/helpers';
+import {sessionIdentityKey} from '../services/accountStorage';
 import {safeRoknRouteId} from '../navigation/deepLinks';
-import {goBackOrHome} from '../navigation/RootNavigationHelper';
+import {goBackOrHome} from '../navigation/rootNavigation';
 import type {RootNavigation, RootRoute} from '../navigation/types';
 import type {RootState} from '../store/store';
 import {

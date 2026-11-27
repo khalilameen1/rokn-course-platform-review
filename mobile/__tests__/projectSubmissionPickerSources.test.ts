@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import {launchCamera, launchImageLibrary} from 'react-native-image-picker';
 
 const mockBoundary = {scope: 'user-a', epoch: 1};
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({...mockBoundary}),
   assertAccountSessionBoundary: () => undefined,
 }));

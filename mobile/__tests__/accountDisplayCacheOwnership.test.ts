@@ -3,7 +3,7 @@ import type {Notification} from '../src/services/notificationMapper';
 const mockRead = jest.fn();
 const mockSave = jest.fn();
 let mockBoundary = {scope: 'account-a', epoch: 1};
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: async (key: string, boundary: typeof mockBoundary) =>
     `${key}:${boundary.scope}`,
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {

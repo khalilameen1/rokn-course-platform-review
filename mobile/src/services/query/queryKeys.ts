@@ -5,7 +5,7 @@
  * Rokn has two families:
  * - `public`: account-neutral discovery (the published catalogue).
  * - an account storage scope (`user-…` / `guest-…`, from
- *   `constants/helpers.ts`): everything a learner owns. The scope is always
+ *   `services/accountStorage.ts`): everything a learner owns. The scope is always
  *   the first segment, so an account switch can remove every query owned by
  *   the previous scope with one predicate, and a screen rendered for the new
  *   scope can never read the previous scope's entry.

@@ -6,7 +6,7 @@ import {
   captureAccountSessionBoundary,
   getCurrentAccountStorageScope,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {secureRandomUuid} from '../utils/secureRandom';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 import {

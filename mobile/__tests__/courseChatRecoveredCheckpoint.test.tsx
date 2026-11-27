@@ -12,7 +12,7 @@ jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
 jest.mock('../src/components/VideoPlayer/courseLearning/assistant', () => ({
   pollCourseAssistantTurn: (...args: unknown[]) => mockPoll(...args),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({scope: 'user-1', epoch: 1}),
   assertAccountSessionBoundary: jest.fn(),
 }));

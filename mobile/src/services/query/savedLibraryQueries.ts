@@ -8,7 +8,7 @@ import {
   getSavedFolderOptions,
   type SavedFolderOption,
 } from '../../components/VideoPlayer/courseLearning/savedFolderIndex';
-import {assertAccountSessionBoundary} from '../../constants/helpers';
+import {assertAccountSessionBoundary} from '../accountStorage';
 import type {SavedLesson, SavedLessonsPage} from '../api/savedLessons';
 import {getSavedFolderLessonsPage, getSavedLessonsPage} from '../roknApi';
 import {captureScopedBoundary} from './accountQueryScope';

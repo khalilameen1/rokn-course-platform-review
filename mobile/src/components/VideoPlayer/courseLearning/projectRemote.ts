@@ -10,7 +10,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import {openExternalUrlOnce} from '../../../services/systemActions';
 import {secureRandomUuid} from '../../../utils/secureRandom';
 import {cleanUnicodeText} from '../../../utils/unicodeText';

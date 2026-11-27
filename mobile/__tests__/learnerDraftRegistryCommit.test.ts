@@ -1,6 +1,6 @@
 import RNFS from 'react-native-fs';
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
   captureAccountSessionBoundary: async () => ({scope: 'account-a', epoch: 1}),
   getCurrentAccountStorageScope: async () => 'account-a',

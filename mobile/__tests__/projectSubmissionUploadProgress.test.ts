@@ -10,7 +10,7 @@ jest.mock('../src/constants/api', () => ({
     get: (...args: unknown[]) => mockGet(...args),
   },
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({
     ...mockActiveBoundary,
   })),

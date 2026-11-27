@@ -17,7 +17,7 @@ import {
   removeLessonFromSavedFolder,
   type SavedFolderOption,
 } from '../../components/VideoPlayer/courseLearningApi';
-import {sessionIdentityKey} from '../../constants/helpers';
+import {sessionIdentityKey} from '../../services/accountStorage';
 import {learnerCopy} from '../../constants/learnerCopy';
 import {friendlyNetworkMessage} from '../../services/networkExperience';
 import {useAccountQueryScope} from '../../services/query/accountQueryScope';

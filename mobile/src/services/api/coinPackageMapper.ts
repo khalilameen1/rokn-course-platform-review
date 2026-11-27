@@ -2,7 +2,7 @@ import {
   DISTRIBUTION_CHANNEL,
   type DistributionChannel,
 } from '../../constants/distribution';
-import {nonNegativeNumber, resourceList} from './common';
+import {nonNegativeNumber, resourceList} from './responseDecoding';
 
 export type CoinPackage = {
   id: string;

@@ -22,7 +22,7 @@ jest.mock('../src/components/VideoPlayer/courseLearning/projects', () => ({
   subscribeProjectSubmissionRecovery: jest.fn(() => () => undefined),
   watchProjectResolution: jest.fn(),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({
     scope: 'user-a',
     epoch: 1,

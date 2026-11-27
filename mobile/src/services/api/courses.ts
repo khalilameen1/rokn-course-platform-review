@@ -1,4 +1,4 @@
-import {extractApiToken} from '../../constants/helpers';
+import {extractApiToken} from '../accountStorage';
 import {peekSecureSession} from '../secureSession';
 
 export {getPublishedCourses, getPublishedCoursesPage} from './courseCatalogue';

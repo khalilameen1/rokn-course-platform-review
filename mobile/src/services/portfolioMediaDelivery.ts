@@ -2,7 +2,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {appendPortfolioMedia, type PortfolioMedia} from './api/profile';
 import {
   type DurableOutboxDelivery,

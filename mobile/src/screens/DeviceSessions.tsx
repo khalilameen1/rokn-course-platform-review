@@ -35,7 +35,7 @@ import {
   captureAccountSessionBoundary,
   extractApiToken,
   sessionIdentityKey,
-} from '../constants/helpers';
+} from '../services/accountStorage';
 import {
   currentDeviceClass,
   type RoknDeviceClass,

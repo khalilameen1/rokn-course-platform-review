@@ -5,7 +5,7 @@ import {launchImageLibrary, type MediaType} from 'react-native-image-picker';
 import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import {
   deletePortfolioItem,
   assertPortfolioUploadAccess,

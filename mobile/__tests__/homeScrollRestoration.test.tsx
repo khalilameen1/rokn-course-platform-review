@@ -5,7 +5,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 const mockRead = jest.fn();
 const mockSave = jest.fn(async (_key: string, _value: unknown) => undefined);
 let mockIdentity = 'user-1';
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({scope: mockIdentity})),
   assertAccountSessionBoundary: (owner: {scope: string}) => {
     if (owner.scope !== mockIdentity)

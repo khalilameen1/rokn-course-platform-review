@@ -18,8 +18,8 @@ jest.mock('react-redux', () => ({
   useSelector: (selector: (state: unknown) => unknown) =>
     selector({auth: {userData: mockStoredUser}}),
 }));
-jest.mock('../src/constants/helpers', () => ({
-  ...jest.requireActual('../src/constants/helpers'),
+jest.mock('../src/services/accountStorage', () => ({
+  ...jest.requireActual('../src/services/accountStorage'),
   assertAccountSessionBoundary: jest.fn(),
   captureAccountSessionBoundary: jest.fn(async () => ({
     epoch: 1,

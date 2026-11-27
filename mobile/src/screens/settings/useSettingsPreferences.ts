@@ -10,7 +10,7 @@ import {
   saveItem,
   sessionIdentityKey,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {
   cancelLearningReminders,
   enableSmartReminders,

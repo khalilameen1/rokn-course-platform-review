@@ -8,7 +8,7 @@ import type {
 
 let mockBoundary = {scope: 'user-project-map', epoch: 1};
 const mockLoadMap = jest.fn();
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({...mockBoundary}),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (

@@ -9,7 +9,7 @@ import {
   type Persister,
 } from '@tanstack/react-query-persist-client';
 import {roknApiUrl} from '../../constants/apiBaseUrl';
-import {captureAccountSessionBoundary} from '../../constants/helpers';
+import {captureAccountSessionBoundary} from '../accountStorage';
 import {isServerTimestampFresh, serverNowMs} from '../../utils/serverClock';
 import {settleWithin} from '../../utils/settleWithin';
 import {markRestoredSnapshot} from './queryClient';

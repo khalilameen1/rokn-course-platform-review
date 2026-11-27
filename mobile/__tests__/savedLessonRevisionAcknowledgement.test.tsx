@@ -9,7 +9,7 @@ let mockPlayerState = {
 jest.mock('../src/constants/api', () => ({
   publicRequest: {get: jest.fn(), post: jest.fn(), delete: jest.fn()},
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({scope: 'account-a', epoch: 1}),
   assertAccountSessionBoundary: jest.fn(),
 }));

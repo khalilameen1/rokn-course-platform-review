@@ -2,7 +2,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import * as AccountStorage from '../src/constants/helpers';
+import * as AccountStorage from '../src/services/accountStorage';
 
 const mockDispatch = jest.fn();
 const mockPost = jest.fn();
@@ -12,8 +12,8 @@ const mockNavigation = {
   navigate: jest.fn(),
 };
 const mockCallback = `rokn://auth?attempt=${'C'.repeat(43)}&code=one-use-code`;
-jest.mock('../src/constants/helpers', () => {
-  const actual = jest.requireActual('../src/constants/helpers');
+jest.mock('../src/services/accountStorage', () => {
+  const actual = jest.requireActual('../src/services/accountStorage');
   return {
     ...actual,
     captureAccountSessionBoundary: jest.fn(

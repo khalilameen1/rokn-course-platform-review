@@ -9,7 +9,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import {deadlineFromServerTtl} from '../../../utils/serverClock';
 import {
   type PlaybackDiagnostics,

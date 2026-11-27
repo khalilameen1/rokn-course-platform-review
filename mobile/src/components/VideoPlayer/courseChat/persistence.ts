@@ -7,7 +7,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import type {ChatMessage} from '../types';
 import {
   learnerDraftFileIsReadable,

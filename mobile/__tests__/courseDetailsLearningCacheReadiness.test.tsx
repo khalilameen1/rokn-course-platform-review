@@ -17,7 +17,7 @@ jest.mock('../src/services/roknApi', () => ({
   hasSession: async () => mockOwner.scope !== 'guest',
   isCourseUnavailableError: () => false,
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({...mockOwner}),
   assertAccountSessionBoundary: (boundary: typeof mockOwner) => {
     if (

@@ -11,7 +11,7 @@ jest.mock('expo-iap', () => ({finishTransaction: (...args: unknown[]) => mockFin
 jest.mock('../src/constants/api', () => ({
   publicRequest: {post: (...args: unknown[]) => mockVerify(...args)},
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: (...args: unknown[]) => mockScope(...args),
 }));
 jest.mock('../src/constants/distribution', () => ({

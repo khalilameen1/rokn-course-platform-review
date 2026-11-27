@@ -33,7 +33,7 @@ jest.mock('../src/services/roknApi', () => ({
   recoverCertificate: jest.fn(),
 }));
 jest.mock('../src/services/systemActions', () => ({}));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: (boundary: {scope: string}) => {
     if (boundary.scope !== mockIdentity)
       throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');

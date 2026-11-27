@@ -13,7 +13,7 @@ import type {
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {learnerCopy} from '../../constants/learnerCopy';
 
 type Params = {

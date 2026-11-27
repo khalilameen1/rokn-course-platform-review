@@ -13,7 +13,7 @@ jest.mock('../src/services/systemActions', () => ({
   openExternalUrlOnce: (...args: unknown[]) => mockOpenExternal(...args),
 }));
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({
     scope: 'user:17',
     epoch: 4,

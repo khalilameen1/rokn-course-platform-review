@@ -15,7 +15,7 @@ import {
 import {
   captureAccountSessionBoundary,
   assertAccountSessionBoundary,
-} from '../constants/helpers';
+} from '../services/accountStorage';
 import {Palette, Type, textDirection} from '../constants/designSystem';
 import CourseSubscriptionSheet from './CourseSubscriptionSheet';
 import type {CourseCheckoutFeature} from '../services/api/courseCheckout';

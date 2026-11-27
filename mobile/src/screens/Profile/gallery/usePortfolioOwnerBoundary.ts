@@ -3,7 +3,7 @@ import {useCallback, useRef} from 'react';
 import {
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 
 /**
  * Owns the account for the lifetime of one mounted gallery. Token refreshes may

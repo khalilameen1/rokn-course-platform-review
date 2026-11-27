@@ -26,7 +26,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {CourseAttachment} from './types';
 import {asRecord} from './courseLearning/shared';
 import {settleWithin} from '../../utils/settleWithin';

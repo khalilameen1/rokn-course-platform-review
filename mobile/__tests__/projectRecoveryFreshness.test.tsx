@@ -33,7 +33,7 @@ jest.mock('../src/components/VideoPlayer/courseLearning/projects', () => ({
   watchProjectResolution: (...args: unknown[]) =>
     mockWatchProjectResolution(...args),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({
     epoch: 1,
     scope: 'user-a',

@@ -18,12 +18,12 @@ import {
   isExternalWebLink,
   parseRoknDestination,
 } from '../../navigation/deepLinks';
-import {openRoknDestination} from '../../navigation/RootNavigationHelper';
+import {openRoknDestination} from '../../navigation/rootNavigation';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {networkFailureKind} from '../../services/networkExperience';
 import {knownCatalogueCourses} from '../../services/query/catalogueQueries';
 import {formatRoknRelativeDate} from '../../utils/dateTime';

@@ -2,7 +2,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import type {CoinPackage} from './api/coinPackageMapper';
 import {reportClientError} from './operationalTelemetry';
 import {requireProductFeature} from './productFeatures';

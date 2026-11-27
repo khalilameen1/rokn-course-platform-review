@@ -7,7 +7,7 @@ import {
   projectFileMatchesAllowedTypes,
   validateProjectFile,
 } from '../../../config/projects';
-import {assertAccountSessionBoundary} from '../../../constants/helpers';
+import {assertAccountSessionBoundary} from '../../../services/accountStorage';
 import {removeLearnerDraftFile} from '../../../services/learnerDraftFiles';
 import {cacheProjectDraftFile} from '../../../services/projectSubmissionDraft';
 import {errorStatus, learnerErrorMessage} from '../../../utils/errorPayload';

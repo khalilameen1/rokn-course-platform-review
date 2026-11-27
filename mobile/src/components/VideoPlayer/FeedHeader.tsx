@@ -21,7 +21,7 @@ import {
 } from '../../constants/designSystem';
 import {Fonts} from '../../constants/styleConstants';
 import {VideoQuality} from './types';
-import {goBackOrHome} from '../../navigation/RootNavigationHelper';
+import {goBackOrHome} from '../../navigation/rootNavigation';
 import {useFocusedOverlayBack} from './useFocusedOverlayBack';
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2];

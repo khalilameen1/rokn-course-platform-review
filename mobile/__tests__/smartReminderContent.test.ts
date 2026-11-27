@@ -7,7 +7,7 @@ jest.mock('react-native', () => ({
   },
 }));
 jest.mock('expo-notifications', () => ({}));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   AsyncKeys: {USER_DATA: 'user'},
   accountScopedStorageKey: async (key: string) => key,
   assertAccountSessionBoundary: jest.fn(),

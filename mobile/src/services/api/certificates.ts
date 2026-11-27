@@ -11,14 +11,14 @@ import {
   getItem,
   saveItem,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../accountStorage';
 import {
   isApiRecord,
   isResourceListPayload,
   payload,
   responseEnvelope,
   resourceList,
-} from './common';
+} from './responseDecoding';
 
 export type Certificate = {
   publicId: string;

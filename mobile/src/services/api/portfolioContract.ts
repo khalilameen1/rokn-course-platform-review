@@ -5,7 +5,7 @@ import {
   isApiRecord,
   isResourceListPayload,
   resourceList,
-} from './common';
+} from './responseDecoding';
 
 export type PortfolioMediaDto = ApiRecord & {
   file_type?: unknown;

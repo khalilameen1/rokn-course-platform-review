@@ -6,7 +6,7 @@ import {Alert} from 'react-native';
 jest.mock('../src/constants/api', () => ({
   publicRequest: {get: jest.fn(), put: jest.fn(), post: jest.fn()},
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({
     scope: 'user-7',
     epoch: 1,
@@ -66,7 +66,7 @@ jest.mock('../src/services/api/courseCheckout', () => ({
 }));
 
 import {publicRequest} from '../src/constants/api';
-import {captureAccountSessionBoundary} from '../src/constants/helpers';
+import {captureAccountSessionBoundary} from '../src/services/accountStorage';
 import {useProjectFeedback} from '../src/components/VideoPlayer/projectTransition/useProjectFeedback';
 import {
   sendProjectFeedbackMessage,
@@ -128,7 +128,7 @@ const thread: ProjectFeedbackThread = {
   ],
 };
 
-describe('Launch audit — remaining defect reproductions and prepared repair acceptance', () => {
+describe('Lesson completion and pending course upgrades', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     jest

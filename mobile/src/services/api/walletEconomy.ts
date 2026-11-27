@@ -3,7 +3,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../accountStorage';
 import {IS_STORE_DISTRIBUTION} from '../../constants/distribution';
 import {
   notifyWalletSettlement,
@@ -18,7 +18,7 @@ import {
   nonNegativeNumber,
   payload,
   requireNonNegativeNumber,
-} from './common';
+} from './responseDecoding';
 
 type WalletTransactionDto = {
   id?: unknown;

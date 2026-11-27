@@ -14,7 +14,7 @@ const mockLatest = jest.fn();
 const mockResume = jest.fn();
 const mockAuthorize = jest.fn();
 const mockOpenPayment = jest.fn();
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({
     scope: mockAccount,
     epoch: mockEpoch,

@@ -5,7 +5,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   clear: jest.fn(),
 }));
 
-import {extractApiToken, extractUserProfile} from '../src/constants/helpers';
+import {extractApiToken, extractUserProfile} from '../src/services/accountStorage';
 import {normalizeText} from '../src/utils/searchText';
 
 describe('canonical secure session', () => {

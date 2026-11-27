@@ -44,8 +44,8 @@ jest.mock('react-redux', () => ({
     selector({auth: {userData: mockUser}}),
 }));
 
-jest.mock('../src/constants/helpers', () => ({
-  ...jest.requireActual('../src/constants/helpers'),
+jest.mock('../src/services/accountStorage', () => ({
+  ...jest.requireActual('../src/services/accountStorage'),
   assertAccountSessionBoundary: (boundary: {scope: string}) => {
     if (boundary.scope !== scopeOf()) {
       throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');

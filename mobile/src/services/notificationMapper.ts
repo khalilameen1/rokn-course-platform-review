@@ -5,7 +5,7 @@ import {
   safeNotificationImageUrl,
 } from './notificationCampaigns';
 import {parseRoknDestination} from '../navigation/deepLinks';
-import {firstBoolean} from './api/common';
+import {firstBoolean} from './api/responseDecoding';
 import {formatNotificationCopy} from '../constants/arabicFormatting';
 
 export type Notification = {

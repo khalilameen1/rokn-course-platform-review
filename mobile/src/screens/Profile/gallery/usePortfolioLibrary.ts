@@ -8,8 +8,8 @@ import {
 } from '@tanstack/react-query';
 import {useCallback, useMemo, useRef} from 'react';
 import type {MutableRefObject, SetStateAction} from 'react';
-import type {AccountSessionBoundary} from '../../../constants/helpers';
-import {assertAccountSessionBoundary} from '../../../constants/helpers';
+import type {AccountSessionBoundary} from '../../../services/accountStorage';
+import {assertAccountSessionBoundary} from '../../../services/accountStorage';
 import type {PortfolioPage} from '../../../services/api/portfolio';
 import {useAccountQueryScope} from '../../../services/query/accountQueryScope';
 import {accountQueryKeys} from '../../../services/query/queryKeys';

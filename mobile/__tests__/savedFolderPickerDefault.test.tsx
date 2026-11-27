@@ -14,7 +14,7 @@ let mockEpoch = 1;
 jest.mock('react-redux', () => ({
   useSelector: () => ({api_token: 'token-a', user: {id: 7}}),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: (boundary: {epoch: number; scope: string}) => {
     if (boundary.epoch !== mockEpoch || boundary.scope !== mockScope) {
       throw new Error('Account changed');

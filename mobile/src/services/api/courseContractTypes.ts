@@ -1,5 +1,5 @@
 import type {Course} from '../../types/Course';
-import type {ApiRecord} from './common';
+import type {ApiRecord} from './responseDecoding';
 
 export type CourseTagDto = {
   id?: unknown;

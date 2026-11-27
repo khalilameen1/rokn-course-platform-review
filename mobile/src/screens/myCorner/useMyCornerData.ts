@@ -6,7 +6,7 @@ import {
 } from '@tanstack/react-query';
 import {useCallback, useMemo, useRef, useState} from 'react';
 
-import {assertAccountSessionBoundary} from '../../constants/helpers';
+import {assertAccountSessionBoundary} from '../../services/accountStorage';
 import {useAppForegroundState} from '../../hooks/useAppActiveState';
 import {friendlyNetworkMessage} from '../../services/networkExperience';
 import {

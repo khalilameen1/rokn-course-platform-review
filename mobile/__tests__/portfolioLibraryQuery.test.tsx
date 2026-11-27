@@ -17,8 +17,8 @@ jest.mock('@react-navigation/native', () => ({
     jest.requireActual('react').useEffect(effect, [effect]);
   },
 }));
-jest.mock('../src/constants/helpers', () => ({
-  ...jest.requireActual('../src/constants/helpers'),
+jest.mock('../src/services/accountStorage', () => ({
+  ...jest.requireActual('../src/services/accountStorage'),
   captureAccountSessionBoundary: async () => ({scope: mockScope, epoch: 1}),
   assertAccountSessionBoundary: (boundary: {scope: string}) => {
     if (boundary.scope !== mockScope) {

@@ -2,7 +2,7 @@ import {publicRequest} from '../constants/api';
 import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {
   asRecord,
   errorCode,

@@ -84,10 +84,10 @@ jest.mock('react-redux', () => ({useSelector: () => ({id: 1})}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0}),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   sessionIdentityKey: () => 'user-1',
 }));
-jest.mock('../src/navigation/RootNavigationHelper', () => ({
+jest.mock('../src/navigation/rootNavigation', () => ({
   goBackOrHome: jest.fn(),
   openGuestLogin: jest.fn(),
 }));

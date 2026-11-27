@@ -1,7 +1,7 @@
 jest.mock('../src/constants/api', () => {
   throw new Error('Membership cache must not load the HTTP client');
 });
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
 }));
 jest.mock('../src/services/query/savedLibraryInvalidation', () => ({
@@ -11,7 +11,7 @@ jest.mock('../src/services/learningPlayerState', () => ({
   updatePlayerStateForScope: jest.fn(),
 }));
 
-import {assertAccountSessionBoundary} from '../src/constants/helpers';
+import {assertAccountSessionBoundary} from '../src/services/accountStorage';
 import {applySavedMembershipChange} from '../src/services/query/savedLibraryInvalidation';
 import {queryClient} from '../src/services/query/queryClient';
 import {updatePlayerStateForScope} from '../src/services/learningPlayerState';

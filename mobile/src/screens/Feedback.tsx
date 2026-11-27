@@ -7,7 +7,7 @@ import {useSelector} from 'react-redux';
 import {Container, Content} from '../components/containers/Containers';
 import {ResponsiveFrame, StatusView} from '../components/ui/PremiumUI';
 import HeaderWithBack from '../components/view/HeaderWithBack';
-import {sessionIdentityKey} from '../constants/helpers';
+import {sessionIdentityKey} from '../services/accountStorage';
 import type {RootRoute} from '../navigation/types';
 import type {RootState} from '../store/store';
 import {FeedbackConversation} from './feedback/FeedbackConversation';

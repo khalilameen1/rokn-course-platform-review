@@ -1,6 +1,6 @@
 import React, {type ReactNode} from 'react';
 import {useSelector} from 'react-redux';
-import {sessionIdentityKey} from '../../constants/helpers';
+import {sessionIdentityKey} from '../accountStorage';
 import type {RootState} from '../../store/store';
 import {RoknQueryProvider} from './RoknQueryProvider';
 

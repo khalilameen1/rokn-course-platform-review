@@ -36,7 +36,7 @@ jest.mock('../src/services/api/notifications', () => ({
     nextCursor: null,
   }),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: (...args: unknown[]) => mockReceiptKey(...args),
   captureAccountSessionBoundary: async () => ({...mockBoundary}),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {

@@ -3,7 +3,7 @@ import {NativeModules, Platform} from 'react-native';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import type {
   CourseFeedItem,
   VideoQuality,

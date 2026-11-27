@@ -19,7 +19,7 @@ let mockScopeUnavailable = false;
 
 jest.mock('expo-iap', () => mockExpoIap);
 jest.mock('../src/constants/api', () => ({publicRequest: mockApi}));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({
     scope: mockAccountScope,
     epoch: 1,

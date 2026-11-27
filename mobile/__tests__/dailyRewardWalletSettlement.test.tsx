@@ -31,7 +31,7 @@ jest.mock('../src/constants/distribution', () => ({
   IS_STORE_DISTRIBUTION: false,
   CAN_START_NATIVE_CHECKOUT: false,
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: (...args: unknown[]) =>
     mockCaptureBoundary(...args),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {

@@ -1,10 +1,10 @@
 import {safeSupportCaseId} from '../navigation/deepLinks';
-import {isApiRecord, payload} from './api/common';
+import {isApiRecord, payload} from './api/responseDecoding';
 import {publicRequest} from '../constants/api';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 
 export type AiReportTarget =
   | {scope: 'course_chat'; course_id: string; client_request_id: string}

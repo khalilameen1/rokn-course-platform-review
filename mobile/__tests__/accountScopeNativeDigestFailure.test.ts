@@ -20,7 +20,7 @@ import {
   accountScopedStorageKey,
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-} from '../src/constants/helpers';
+} from '../src/services/accountStorage';
 
 const legacyHash = (value: string) =>
   createHash('sha256').update(value, 'utf8').digest('hex').slice(0, 24);

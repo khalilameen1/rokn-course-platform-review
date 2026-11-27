@@ -3,7 +3,7 @@ jest.mock('../src/constants/api', () => ({
 }));
 
 let mockBoundary = {epoch: 1, scope: 'user-a'};
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: (boundary: {epoch: number; scope: string}) => {
     if (
       boundary.epoch !== mockBoundary.epoch ||

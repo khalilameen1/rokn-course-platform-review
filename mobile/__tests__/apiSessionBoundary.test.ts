@@ -9,7 +9,7 @@ const mockSecureRandomUuid = jest.fn(
 );
 
 jest.mock('react-native', () => ({Platform: {OS: 'android'}}));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   AsyncKeys: {USER_DATA: 'USER_DATA'},
   extractApiToken: (value: unknown) =>
     typeof value === 'object' && value !== null && 'api_token' in value
@@ -30,7 +30,7 @@ jest.mock('../src/services/secureSession', () => ({
   loadSecureSession: (...args: unknown[]) => mockGetItem(...args),
   deleteSecureSessionIfToken: jest.fn(),
 }));
-jest.mock('../src/navigation/RootNavigationHelper', () => ({
+jest.mock('../src/navigation/rootNavigation', () => ({
   getLoginReturnToSnapshot: jest.fn(),
   navigate: jest.fn(),
   openRoknDestination: jest.fn(),
@@ -103,11 +103,11 @@ const expectApiErrorFor = (rejected: unknown, response: {status: number}) => {
   });
 };
 import {deleteSecureSessionIfToken} from '../src/services/secureSession';
-import {navigate, openRoknDestination} from '../src/navigation/RootNavigationHelper';
+import {navigate, openRoknDestination} from '../src/navigation/rootNavigation';
 import {
   clearAccountScopedStorage,
   rotateGuestStorageScope,
-} from '../src/constants/helpers';
+} from '../src/services/accountStorage';
 import {store} from '../src/store/store';
 import {deleteRemoteAccount} from '../src/services/accountDeletion';
 

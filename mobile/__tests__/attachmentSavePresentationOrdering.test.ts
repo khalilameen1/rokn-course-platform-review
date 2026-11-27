@@ -28,7 +28,7 @@ jest.mock('../src/components/VideoPlayer/courseLearning/mapping', () => ({
 jest.mock('../src/constants/api', () => ({publicRequest: {get: jest.fn()}}));
 let mockOwner = {scope: 'user-a', epoch: 1};
 let mockAttempt = 0;
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({...mockOwner}),
   assertAccountSessionBoundary: (owner: typeof mockOwner) => {
     if (owner.scope !== mockOwner.scope || owner.epoch !== mockOwner.epoch) {

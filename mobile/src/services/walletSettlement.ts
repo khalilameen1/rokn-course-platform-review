@@ -1,7 +1,7 @@
 import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 
 type WalletSettlementListener = (boundary: AccountSessionBoundary) => void;
 const listeners = new Set<WalletSettlementListener>();

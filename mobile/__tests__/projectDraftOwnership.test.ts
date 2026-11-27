@@ -4,7 +4,7 @@ let mockActiveBoundary = {epoch: 1, scope: 'user-a'};
 const mockCaptureBoundary = jest.fn(async () => ({...mockActiveBoundary}));
 const mockLearnerDraftFileIsReadable = jest.fn(async (_file?: unknown) => true);
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: jest.fn(
     async (base: string, boundary?: {scope: string}) =>
       `${base}:${boundary?.scope || mockActiveBoundary.scope}`,

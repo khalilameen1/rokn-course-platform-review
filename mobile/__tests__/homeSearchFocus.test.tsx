@@ -13,7 +13,7 @@ jest.mock('react-redux', () => ({useSelector: () => null}));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({t: (key: string) => key}),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   sessionIdentityKey: () => 'guest',
 }));
 jest.mock('../src/services/productAnalytics', () => ({

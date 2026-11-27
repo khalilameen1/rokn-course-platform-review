@@ -5,7 +5,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 const mockGetItem = jest.fn();
 const mockUpdate = jest.fn();
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
 }));
 jest.mock('../src/services/roknApi', () => ({

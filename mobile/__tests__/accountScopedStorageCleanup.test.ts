@@ -6,7 +6,7 @@ jest.mock('expo-crypto', () => ({
   CryptoDigestAlgorithm: {SHA256: 'SHA-256'},
 }));
 
-import {clearAccountScopedStorage} from '../src/constants/helpers';
+import {clearAccountScopedStorage} from '../src/services/accountStorage';
 
 describe('account-scoped storage cleanup', () => {
   beforeEach(async () => {

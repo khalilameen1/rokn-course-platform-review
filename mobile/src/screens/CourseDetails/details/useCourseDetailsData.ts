@@ -11,7 +11,7 @@ import {
 import type {CourseDetails as CourseDetailsDto} from '../../../services/roknApi';
 import {friendlyNetworkMessage} from '../../../services/networkExperience';
 import {subscribeWalletSettlements} from '../../../services/walletSettlement';
-import {assertAccountSessionBoundary} from '../../../constants/helpers';
+import {assertAccountSessionBoundary} from '../../../services/accountStorage';
 import {
   applyLocalLearningState,
   mapCoursePayload,

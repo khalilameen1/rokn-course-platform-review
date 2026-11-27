@@ -3,7 +3,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../accountStorage';
 import {notifyWalletSettlement} from '../walletSettlement';
 import {
   firstBoolean,
@@ -13,7 +13,7 @@ import {
   payload,
   resourceList,
   requireNonNegativeNumber,
-} from './common';
+} from './responseDecoding';
 
 const isPositiveIntegerId = (value: string) =>
   /^\d+$/.test(value) &&

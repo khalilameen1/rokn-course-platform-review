@@ -20,8 +20,8 @@ jest.mock('../src/services/roknApi', () => ({
   isCourseUnavailableError: (error: {status?: number}) =>
     [403, 404, 410].includes(Number(error?.status)),
 }));
-jest.mock('../src/constants/helpers', () => ({
-  ...jest.requireActual('../src/constants/helpers'),
+jest.mock('../src/services/accountStorage', () => ({
+  ...jest.requireActual('../src/services/accountStorage'),
   captureAccountSessionBoundary: async () => ({scope: mockScope, epoch: 1}),
   assertAccountSessionBoundary: (boundary: {scope: string}) => {
     if (boundary.scope !== mockScope) {

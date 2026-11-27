@@ -1,7 +1,7 @@
 jest.mock('../src/constants/api', () => ({
   publicRequest: {post: jest.fn()},
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
 }));
 

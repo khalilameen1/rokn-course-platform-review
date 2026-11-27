@@ -6,7 +6,7 @@ const mockLocalState = jest.fn();
 const mockRetryCompletions = jest.fn(async () => undefined);
 const mockSavedLessons = jest.fn();
 let mockBoundary = {epoch: 1, scope: 'learner-7'};
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({...mockBoundary}),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (

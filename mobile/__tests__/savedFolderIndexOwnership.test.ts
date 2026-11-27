@@ -4,7 +4,7 @@ let mockBoundary = {scope: 'index-owner', epoch: 0};
 jest.mock('../src/constants/api', () => ({
   publicRequest: {get: jest.fn()},
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({...mockBoundary})),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (

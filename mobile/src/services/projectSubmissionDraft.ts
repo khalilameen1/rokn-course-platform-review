@@ -6,7 +6,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import type {SelectedProjectFile} from '../components/VideoPlayer/types';
 import {
   cacheLearnerDraftFile,

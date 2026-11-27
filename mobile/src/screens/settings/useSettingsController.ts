@@ -1,6 +1,6 @@
 import {useNavigation} from '@react-navigation/native';
 import {useDispatch, useSelector} from 'react-redux';
-import {extractApiToken, extractUserProfile} from '../../constants/helpers';
+import {extractApiToken, extractUserProfile} from '../../services/accountStorage';
 import type {AppDispatch, RootState} from '../../store/store';
 import type {SettingsSectionsProps} from './settingsData';
 import type {SettingsNavigation} from './types';

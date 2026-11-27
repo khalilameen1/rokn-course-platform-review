@@ -1,6 +1,6 @@
 const mockScope = jest.fn();
 const mockCapture = jest.fn();
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: (...args: unknown[]) => mockCapture(...args),
   assertAccountSessionBoundary: jest.fn(),
   accountScopedStorageKey: (...args: unknown[]) => mockScope(...args),

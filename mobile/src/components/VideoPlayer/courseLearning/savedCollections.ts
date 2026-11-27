@@ -8,7 +8,7 @@ import {
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import {hasSession} from '../../../services/roknApi';
 import {secureRandomUuid} from '../../../utils/secureRandom';
 import {settleWithin} from '../../../utils/settleWithin';

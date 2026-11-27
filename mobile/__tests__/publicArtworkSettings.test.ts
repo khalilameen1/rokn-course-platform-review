@@ -6,7 +6,7 @@ const mockSave = jest.fn();
 jest.mock('../src/constants/api', () => ({
   publicRequest: {get: (...args: unknown[]) => mockGet(...args)},
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   getItem: (...args: unknown[]) => mockRead(...args),
   saveItem: (...args: unknown[]) => mockSave(...args),
 }));

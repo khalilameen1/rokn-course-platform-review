@@ -4,7 +4,7 @@ import * as DocumentPicker from 'expo-document-picker';
 
 let mockBoundary = {scope: 'user-a', epoch: 1};
 const mockCapture = jest.fn(async () => ({...mockBoundary}));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: () => mockCapture(),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (

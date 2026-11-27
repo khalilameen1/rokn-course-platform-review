@@ -43,7 +43,7 @@ jest.mock('../src/utils/secureRandom', () => ({
 }));
 
 let mockBoundary = {epoch: 1, scope: 'user-a'};
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: (boundary: {epoch: number}) => {
     if (boundary.epoch !== mockBoundary.epoch) {
       throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
@@ -57,7 +57,7 @@ import RNFS from 'react-native-fs';
 import Share from 'react-native-share';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {publicRequest} from '../src/constants/api';
-import {captureAccountSessionBoundary} from '../src/constants/helpers';
+import {captureAccountSessionBoundary} from '../src/services/accountStorage';
 import {loadCourseLearningData} from '../src/components/VideoPlayer/courseLearning/mapping';
 import {
   openCourseAttachment,

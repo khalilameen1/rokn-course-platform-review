@@ -1,5 +1,5 @@
 import type {Course} from '../../types/Course';
-import {isApiRecord} from './common';
+import {isApiRecord} from './responseDecoding';
 import {displayText} from './courseFields';
 import type {CourseDto, CourseTagDto} from './courseContractTypes';
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import {Alert} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {AccountSessionBoundary} from '../src/constants/helpers';
+import type {AccountSessionBoundary} from '../src/services/accountStorage';
 
 let mockIdentity = 'account-a';
 let mockFocused = true;
@@ -29,7 +29,7 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('react-redux', () => ({
   useSelector: () => ({user: {id: mockIdentity, name: 'طالب ركن'}}),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: () => mockCapture(),
   assertAccountSessionBoundary: (boundary: AccountSessionBoundary) => {
     if (

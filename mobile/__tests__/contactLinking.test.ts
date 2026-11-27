@@ -1,9 +1,9 @@
 import {Linking} from 'react-native';
-import {openRoknDestination} from '../src/navigation/RootNavigationHelper';
+import {openRoknDestination} from '../src/navigation/rootNavigation';
 import {roknLinking} from '../src/navigation/roknLinking';
 
 jest.mock('@react-navigation/native', () => ({getStateFromPath: jest.fn()}));
-jest.mock('../src/navigation/RootNavigationHelper', () => ({
+jest.mock('../src/navigation/rootNavigation', () => ({
   openRoknDestination: jest.fn(() => true),
 }));
 jest.mock('react-native', () => ({

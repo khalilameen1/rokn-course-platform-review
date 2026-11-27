@@ -21,7 +21,7 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('react-redux', () => ({
   useSelector: () => ({api_token: 'test', user: {id: 7, name: 'طالب ركن'}}),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({scope: 'user-7', epoch: 1}),
   assertAccountSessionBoundary: jest.fn(),
   accountScopedStorageKey: async (key: string) => `${key}:user-7`,
@@ -93,7 +93,7 @@ const tick = async () => {
   for (let i = 0; i < 40; i++) await Promise.resolve();
 };
 
-describe('Primary results — remaining reproductions and prepared repair acceptance', () => {
+describe('Loading course, certificate and project data', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockGet.mockImplementation(async (route: string) =>

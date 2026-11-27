@@ -7,7 +7,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   getCurrentAccountStorageScope,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import {removeLearnerDraftFile} from '../../../services/learnerDraftFiles';
 import {
   conversationNeedsTrimming,

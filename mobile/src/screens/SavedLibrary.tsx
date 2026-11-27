@@ -7,7 +7,7 @@ import {Container} from '../components/containers/Containers';
 import {ResponsiveFrame} from '../components/ui/PremiumUI';
 import HeaderWithBack from '../components/view/HeaderWithBack';
 import {Spacing} from '../constants/designSystem';
-import {sessionIdentityKey} from '../constants/helpers';
+import {sessionIdentityKey} from '../services/accountStorage';
 import type {RootRoute} from '../navigation/types';
 import type {RootState} from '../store/store';
 import SavedVideos from './savedLibrary/SavedVideos';

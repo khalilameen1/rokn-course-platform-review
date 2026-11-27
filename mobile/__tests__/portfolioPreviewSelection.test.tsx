@@ -3,7 +3,7 @@ import {Image, Pressable} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockGetPortfolioItem = jest.fn();
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
 }));
 jest.mock('../src/services/roknApi', () => ({

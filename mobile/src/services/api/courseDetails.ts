@@ -3,8 +3,8 @@ import {courseReadFailureStatus as errorStatus} from './courseReadFailures';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-} from '../../constants/helpers';
-import {payload} from './common';
+} from '../accountStorage';
+import {payload} from './responseDecoding';
 import {publishUnavailableCourse} from './courseAvailability';
 import {mapCourseDetailsPayload, type CourseDetails} from './courseContracts';
 import {numericRouteId} from './courseFields';

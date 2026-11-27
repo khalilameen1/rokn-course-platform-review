@@ -1,5 +1,5 @@
 import {useNavigation} from '@react-navigation/native';
-import {goBackOrHome} from '../../navigation/RootNavigationHelper';
+import {goBackOrHome} from '../../navigation/rootNavigation';
 import type {RootNavigation} from '../../navigation/types';
 import React, {FC, useState} from 'react';
 import {useTranslation} from 'react-i18next';

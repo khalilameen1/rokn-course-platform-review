@@ -1,5 +1,5 @@
 import type {AxiosRequestConfig} from 'axios';
-import {extractApiToken} from './helpers';
+import {extractApiToken} from '../services/accountStorage';
 import {loadSecureSession, peekSecureSession} from '../services/secureSession';
 
 export type RoknRequestConfig = AxiosRequestConfig & {

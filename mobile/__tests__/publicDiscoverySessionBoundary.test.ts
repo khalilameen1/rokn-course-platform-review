@@ -6,7 +6,7 @@ let mockSnapshot = {ready: false, session: null as unknown, epoch: 1};
 jest.mock('../src/constants/api', () => ({
   publicRequest: {get: (...args: unknown[]) => mockGet(...args)},
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   extractApiToken: (session: {api_token?: string} | null) =>
     session?.api_token || '',
   getItem: jest.fn(async () => null),

@@ -1,6 +1,6 @@
 import {publicRequest} from '../src/constants/api';
 jest.mock('../src/constants/api', () => ({publicRequest: {get: jest.fn()}}));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({scope: 'guest', epoch: 1}),
   assertAccountSessionBoundary: jest.fn(),
 }));

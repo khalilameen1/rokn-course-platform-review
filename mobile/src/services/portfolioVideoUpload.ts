@@ -8,7 +8,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {publicRequest} from '../constants/api';
 import {httpFailureOf} from '../constants/apiHttpError';
 import type {LearnerDraftFile} from './learnerDraftFiles';

@@ -8,7 +8,7 @@ let mockUuid = 0;
 jest.mock('../src/constants/api', () => ({
   publicRequest: {get: jest.fn(), post: jest.fn()},
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({...mockBoundary})),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (
@@ -42,7 +42,7 @@ jest.mock('react-native-svg', () => ({
 }));
 
 import {publicRequest} from '../src/constants/api';
-import {captureAccountSessionBoundary} from '../src/constants/helpers';
+import {captureAccountSessionBoundary} from '../src/services/accountStorage';
 import {persistProductFeedbackReceipt} from '../src/services/productFeedback';
 import {useFeedbackCases} from '../src/screens/feedback/useFeedbackCases';
 import {FeedbackConversation} from '../src/screens/feedback/FeedbackConversation';

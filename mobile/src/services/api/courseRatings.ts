@@ -1,5 +1,5 @@
 import {publicRequest} from '../../constants/api';
-import {isApiRecord, payload} from './common';
+import {isApiRecord, payload} from './responseDecoding';
 import {courseAverageRating, courseCount, numericRouteId} from './courseFields';
 
 export type CourseRatingResult = {

@@ -10,7 +10,7 @@ const mockClearFeedback = jest.fn(async () => undefined);
 let mockBoundary = {scope: 'learner-a', epoch: 1};
 
 jest.mock('expo-document-picker', () => ({getDocumentAsync: jest.fn()}));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => mockBoundary,
   assertAccountSessionBoundary: jest.fn(boundary => {
     if (

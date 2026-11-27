@@ -7,7 +7,7 @@ import {
   captureAccountSessionBoundary,
   getItem,
   saveItem,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {learnerCopy} from '../../constants/learnerCopy';
 import {getProfile, hasSession} from '../../services/roknApi';
 import {settleWithin} from '../../utils/settleWithin';

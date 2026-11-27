@@ -4,7 +4,7 @@ import {
   isApiRecord,
   resourceList,
   valueAsBoolean,
-} from './common';
+} from './responseDecoding';
 import {
   courseAverageRating,
   courseCount,

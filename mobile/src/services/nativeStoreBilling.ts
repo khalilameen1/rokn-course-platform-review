@@ -9,14 +9,14 @@ import {
   type Purchase,
 } from 'expo-iap';
 import {publicRequest} from '../constants/api';
-import {accountScopedStorageKey} from '../constants/helpers';
+import {accountScopedStorageKey} from './accountStorage';
 import {
   DISTRIBUTION_CHANNEL,
   IS_APP_STORE_DISTRIBUTION,
   IS_PLAY_DISTRIBUTION,
 } from '../constants/distribution';
 import type {CoinPackage} from './api/coinPackageMapper';
-import {payload} from './api/common';
+import {payload} from './api/responseDecoding';
 import {reportClientError} from './operationalTelemetry';
 import {errorCode} from '../utils/errorPayload';
 import {

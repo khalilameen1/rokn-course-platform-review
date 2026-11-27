@@ -16,13 +16,13 @@ jest.mock('react-redux', () => ({
   useSelector: (select: (state: unknown) => unknown) =>
     select({auth: {userData: null}}),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   sessionIdentityKey: () => 'guest',
 }));
 jest.mock('../src/hooks/useAppActiveState', () => ({
   useAppForegroundState: () => true,
 }));
-jest.mock('../src/navigation/RootNavigationHelper', () => ({
+jest.mock('../src/navigation/rootNavigation', () => ({
   goBackOrHome: jest.fn(),
 }));
 jest.mock('../src/services/productAnalytics', () => ({

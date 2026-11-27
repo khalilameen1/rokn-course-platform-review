@@ -10,7 +10,7 @@ import {
   getItem,
   saveItem,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {
   formatArabicDisplayText,
   formatAuthoredDisplayText,

@@ -2,7 +2,7 @@ import {
   accountScopedStorageKey,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import type {CoinCheckoutResult} from './coinCheckoutTypes';
 import {notifyWalletSettlement} from './walletSettlement';
 

@@ -59,7 +59,7 @@ jest.mock('../src/components/view/HeaderWithBack', () => {
     ReactModule.createElement(RNText, null, title);
 });
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
   captureAccountSessionBoundary: jest.fn(async () => ({
     epoch: 0,
@@ -85,7 +85,7 @@ jest.mock('../src/services/deviceSessions', () => ({
 }));
 
 import DeviceSessions from '../src/screens/DeviceSessions';
-import {captureAccountSessionBoundary} from '../src/constants/helpers';
+import {captureAccountSessionBoundary} from '../src/services/accountStorage';
 import {
   getDeviceSessions,
   revokeDeviceSession,

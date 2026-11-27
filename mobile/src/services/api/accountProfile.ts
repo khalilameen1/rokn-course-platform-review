@@ -3,8 +3,8 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
-import {firstBoolean, isApiRecord, payload} from './common';
+} from '../accountStorage';
+import {firstBoolean, isApiRecord, payload} from './responseDecoding';
 import {invalidateAccountProfile} from '../query/profileInvalidation';
 import {withUploadStallTimeout} from '../uploadStallTimeout';
 

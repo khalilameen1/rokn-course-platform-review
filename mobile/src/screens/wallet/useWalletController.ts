@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useState} from 'react';
 import {useSelector} from 'react-redux';
-import {sessionIdentityKey} from '../../constants/helpers';
+import {sessionIdentityKey} from '../../services/accountStorage';
 import type {RootState} from '../../store/store';
 import {learnerRewardTasks} from './rewardsPresentation';
 import {DEFAULT_REWARDS_HELP} from '../../services/api/rewardWalletMapper';

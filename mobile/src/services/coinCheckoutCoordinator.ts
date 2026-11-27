@@ -1,4 +1,4 @@
-import type {AccountSessionBoundary} from '../constants/helpers';
+import type {AccountSessionBoundary} from './accountStorage';
 import type {
   CoinCheckoutRecoveryBatch,
   CoinCheckoutResult,

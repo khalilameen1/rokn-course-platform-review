@@ -4,7 +4,7 @@ const mockRemove = jest.fn();
 const mockUpdate = jest.fn();
 let mockBoundary = {scope: 'user-7', epoch: 0};
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (
       boundary.scope !== mockBoundary.scope ||

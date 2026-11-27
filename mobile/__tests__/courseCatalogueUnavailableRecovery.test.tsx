@@ -13,7 +13,7 @@ jest.mock('../src/constants/api', () => ({
   DEFAULT_READ_RECOVERY_BUDGET_MS: 12_000,
   publicRequest: {get: (...args: unknown[]) => mockGet(...args)},
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({scope: 'guest-test', epoch: 1}),
   assertAccountSessionBoundary: jest.fn(),
   sessionIdentityKey: () => 'guest',

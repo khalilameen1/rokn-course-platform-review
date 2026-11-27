@@ -20,7 +20,7 @@ jest.mock('../src/services/playbackPreferenceConnectivity', () => ({
     return mockStopConnectivity;
   },
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   extractUserProfile: () => ({id: 52}),
   sessionIdentityKey: jest.requireActual('../src/services/secureSession')
     .sessionIdentityKey,

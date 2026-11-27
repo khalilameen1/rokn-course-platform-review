@@ -12,7 +12,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import {showMediaPickerFailure} from '../../../services/mediaPickerErrors';
 import type {SelectedProjectFile} from '../types';
 

@@ -6,7 +6,7 @@ import {
   removeItem,
   saveItem,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {deleteBackendPushToken} from './nativePushTokens';
 
 export const PUSH_TOKEN_KEY = '@rokn/push-device-token/v1';

@@ -23,7 +23,7 @@ jest.mock('@react-navigation/native', () => ({
     }, [effect, mockFocused]);
   },
 }));
-jest.mock('../src/navigation/RootNavigationHelper', () => ({
+jest.mock('../src/navigation/rootNavigation', () => ({
   goBackOrHome: jest.fn(),
 }));
 jest.mock('@gorhom/bottom-sheet', () => {

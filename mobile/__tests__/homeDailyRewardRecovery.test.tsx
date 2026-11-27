@@ -17,7 +17,7 @@ jest.mock('../src/services/api/notifications', () => ({
   })),
 }));
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: jest.fn(async (key: string) => key),
   assertAccountSessionBoundary: jest.fn(),
   captureAccountSessionBoundary: jest.fn(async () => ({

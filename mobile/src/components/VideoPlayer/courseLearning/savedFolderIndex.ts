@@ -7,7 +7,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import {hasSession} from '../../../services/roknApi';
 import {queryClient} from '../../../services/query/queryClient';
 import {accountQueryKeys} from '../../../services/query/queryKeys';

@@ -11,7 +11,7 @@ jest.mock('../src/services/learnerDraftFiles', () => ({
   clearAccountLearnerDraftFiles: jest.fn(),
 }));
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: jest.fn(
     async (key: string, boundary?: {scope: string}) =>
       `${key}:${boundary?.scope || 'user-account-a'}`,

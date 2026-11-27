@@ -2,7 +2,7 @@ import React from 'react';
 import {AppState, type AppStateStatus} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {QueryClient} from '@tanstack/react-query';
-import type {AccountSessionBoundary} from '../src/constants/helpers';
+import type {AccountSessionBoundary} from '../src/services/accountStorage';
 import type {CoinTask, WalletSnapshot} from '../src/services/roknApi';
 import {createTestQueryClient, withQueryClient} from './helpers/queryClient';
 
@@ -27,7 +27,7 @@ jest.mock('../src/services/roknApi', () => ({
   getCoinTasks: (...args: unknown[]) => mockTasks(...args),
   hasSession: (...args: unknown[]) => mockHasSession(...args),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: (...args: unknown[]) =>
     mockCaptureBoundary(...args),
   assertAccountSessionBoundary: (boundary: {scope: string; epoch: number}) => {

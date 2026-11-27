@@ -1,5 +1,5 @@
 import {queryOptions} from '@tanstack/react-query';
-import {assertAccountSessionBoundary} from '../../constants/helpers';
+import {assertAccountSessionBoundary} from '../accountStorage';
 import {getCoinTasks, getWallet} from '../roknApi';
 import {captureScopedBoundary} from './accountQueryScope';
 import {accountQueryKeys} from './queryKeys';

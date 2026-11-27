@@ -35,7 +35,7 @@ jest.mock('react-redux', () => ({
   useDispatch: () => mockDispatch,
   useSelector: () => null,
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   extractApiToken: (session: {api_token?: string} | null) =>
     session?.api_token ?? '',
   getCurrentAccountStorageScope: async () => 'guest-1',

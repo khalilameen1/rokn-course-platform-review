@@ -9,7 +9,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {
   cancelLearningReminders,
   getSmartRemindersEnabled,

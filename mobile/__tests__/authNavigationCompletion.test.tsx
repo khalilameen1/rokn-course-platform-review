@@ -14,7 +14,7 @@ jest.mock('react-redux', () =>
     '../node_modules/react-redux/dist/cjs/react-redux.development.cjs',
   ),
 );
-jest.mock('../src/navigation/RootNavigationHelper', () => ({
+jest.mock('../src/navigation/rootNavigation', () => ({
   navigationRef: mockNavigationRef,
 }));
 jest.mock('../src/services/pushNotificationNavigation', () => ({
@@ -28,7 +28,7 @@ jest.mock('../src/services/secureSession', () => ({
   sessionIdentityKey: (value: {user?: {id?: number}}) =>
     value?.user?.id ? `account-${value.user.id}` : 'guest',
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   extractApiToken: (value: {api_token?: string}) => value?.api_token || '',
   getCurrentAccountStorageScope: async () => 'guest-test',
   getCurrentGuestJourneyScope: async () => 'guest-test',

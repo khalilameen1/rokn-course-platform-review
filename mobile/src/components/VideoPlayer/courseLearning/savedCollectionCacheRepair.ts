@@ -1,7 +1,7 @@
 import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import {settleWithin} from '../../../utils/settleWithin';
 
 export const acceptRemoteCacheRepair = async (

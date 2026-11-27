@@ -21,7 +21,7 @@ jest.mock('../src/services/roknApi', () => ({
   hasSession: async () => true,
   isCourseUnavailableError: () => false,
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({scope: 'learner', epoch: 1}),
   assertAccountSessionBoundary: jest.fn(),
 }));

@@ -76,7 +76,7 @@ jest.mock('@react-native-firebase/messaging', () => ({
   onTokenRefresh: (...args: unknown[]) => mockFirebaseOnTokenRefresh(...args),
 }));
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   AsyncKeys: {USER_DATA: 'USER_DATA'},
   accountScopedStorageKey: jest.fn(async (key: string) => `${key}:account-1`),
   assertAccountSessionBoundary: jest.fn(),
@@ -107,7 +107,7 @@ jest.mock('../src/services/operationalTelemetry', () => ({
   reportClientError: jest.fn(),
 }));
 
-jest.mock('../src/navigation/RootNavigationHelper', () => ({
+jest.mock('../src/navigation/rootNavigation', () => ({
   navigate: (...args: unknown[]) => mockNavigate(...args),
   openRoknDestination: (destination: {
     name: string;
@@ -809,7 +809,7 @@ describe('notification tap navigation ownership', () => {
   });
 
   it('does not let an expired account teardown touch the current account', async () => {
-    const helpers = jest.requireMock('../src/constants/helpers');
+    const helpers = jest.requireMock('../src/services/accountStorage');
     helpers.assertAccountSessionBoundary.mockImplementationOnce(() => {
       throw new Error('ACCOUNT_CHANGED');
     });

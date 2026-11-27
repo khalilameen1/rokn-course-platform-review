@@ -4,7 +4,7 @@ import {Alert} from 'react-native';
 import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import {
   getPortfolioItem,
   type PortfolioItem,

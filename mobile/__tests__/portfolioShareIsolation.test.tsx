@@ -18,8 +18,8 @@ jest.mock('react-redux', () => ({
   useSelector: () => ({api_token: 'token-a', user: {id: 7, name: 'سارة'}}),
 }));
 
-jest.mock('../src/constants/helpers', () => ({
-  ...jest.requireActual('../src/constants/helpers'),
+jest.mock('../src/services/accountStorage', () => ({
+  ...jest.requireActual('../src/services/accountStorage'),
   assertAccountSessionBoundary: jest.fn(),
   captureAccountSessionBoundary: jest.fn(async () => ({
     epoch: 1,

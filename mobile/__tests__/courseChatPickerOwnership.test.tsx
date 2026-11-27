@@ -5,7 +5,7 @@ import type {Dispatch, SetStateAction} from 'react';
 
 let mockBoundary = {scope: 'user-a', epoch: 1};
 const mockCapture = jest.fn();
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: () => mockCapture(),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (boundary.scope !== mockBoundary.scope || boundary.epoch !== mockBoundary.epoch)

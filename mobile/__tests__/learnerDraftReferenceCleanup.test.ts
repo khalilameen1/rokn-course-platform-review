@@ -1,4 +1,4 @@
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
   captureAccountSessionBoundary: async () => ({epoch: 1, scope: 'account-1'}),
   getCurrentAccountStorageScope: async () => 'account-1',

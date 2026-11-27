@@ -8,7 +8,7 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
 
-import {goBackOrHome, navigationRef} from './RootNavigationHelper';
+import {goBackOrHome, navigationRef} from './rootNavigation';
 
 import Home from '../screens/Home';
 import type {
@@ -30,7 +30,7 @@ import {
 import {useInterruptedJourneyRestore} from './useInterruptedJourneyRestore';
 import {AuthenticatedScreenBoundary} from './AuthenticatedScreenBoundary';
 import {ScreenRenderBoundary} from './ScreenRenderBoundary';
-import {extractApiToken} from '../constants/helpers';
+import {extractApiToken} from '../services/accountStorage';
 import {useSelector} from 'react-redux';
 import type {RootState} from '../store/store';
 import {useReportStartupContentReady} from '../screens/appInitializer/StartupExperience';

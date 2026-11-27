@@ -3,7 +3,7 @@ const mockAssertBoundary = jest.fn();
 jest.mock('../src/constants/api', () => ({
   publicRequest: {get: (...args: unknown[]) => mockGet(...args)},
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({scope: 'user-1', epoch: 1}),
   assertAccountSessionBoundary: (...args: unknown[]) =>
     mockAssertBoundary(...args),

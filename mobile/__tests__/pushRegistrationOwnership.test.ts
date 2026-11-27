@@ -36,7 +36,7 @@ jest.mock('@react-native-firebase/messaging', () => ({
   deleteToken: jest.fn(),
   onTokenRefresh: jest.fn(),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   AsyncKeys: {USER_DATA: 'USER_DATA'},
   captureAccountSessionBoundary: () => mockCapture(),
   assertAccountSessionBoundary: (boundary: Boundary) => {

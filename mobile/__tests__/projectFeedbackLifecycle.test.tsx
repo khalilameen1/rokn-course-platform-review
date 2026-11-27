@@ -16,7 +16,7 @@ jest.mock('../src/utils/secureRandom', () => ({
 
 jest.mock('expo-document-picker', () => ({getDocumentAsync: jest.fn()}));
 // Transport recovery cases exercise an already-consented account.
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn((boundary: {epoch: number}) => {
     if (boundary.epoch !== mockEpoch)
       throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');

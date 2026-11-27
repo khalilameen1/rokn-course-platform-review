@@ -7,7 +7,7 @@ import {
   getItem,
   saveItem,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {useAppForegroundState} from '../../hooks/useAppActiveState';
 import {
   enableSmartReminders,

@@ -1,7 +1,7 @@
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../accountStorage';
 import {publicRequest} from '../../constants/api';
 import {getLearningCourses, type CourseProgress} from './courses';
 import {
@@ -10,7 +10,7 @@ import {
   isResourceListPayload,
   payload,
   resourceList,
-} from './common';
+} from './responseDecoding';
 
 type EarnedBadgeDto = {
   order?: unknown;

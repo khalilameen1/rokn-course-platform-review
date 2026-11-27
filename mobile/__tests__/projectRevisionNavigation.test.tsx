@@ -18,7 +18,7 @@ jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
     '../src/components/VideoPlayer/courseLearning/playbackRevision',
   ).subscribeCourseRevisionChanges,
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({
     scope: 'user-1',
     epoch: 1,

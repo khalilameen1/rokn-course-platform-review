@@ -19,7 +19,7 @@ import {
   captureAccountSessionBoundary,
   extractUserProfile,
   sessionIdentityKey,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import type {RootState} from '../../../store/store';
 import {learnerErrorMessage} from '../../../utils/errorPayload';
 import {openCourseAttachment} from '../../../components/VideoPlayer/attachmentActions';

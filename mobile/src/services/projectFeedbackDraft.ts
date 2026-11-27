@@ -7,7 +7,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {
   cacheLearnerDraftFile,
   learnerDraftFileIsReadable,

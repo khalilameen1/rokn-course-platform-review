@@ -4,7 +4,7 @@ import {
   captureAccountSessionBoundary,
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from '../services/accountStorage';
 import {getCoinPackages} from '../services/roknApi';
 import {
   openCoinCheckout,

@@ -5,7 +5,7 @@ import path from 'node:path';
 const mockCaptureBoundary = jest.fn(async () => ({epoch: 2, scope: 'user-b'}));
 const mockAssertBoundary = jest.fn();
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: jest.fn(
     async (key: string, boundary?: {scope: string}) =>
       `${key}:${boundary?.scope || 'user-b'}`,

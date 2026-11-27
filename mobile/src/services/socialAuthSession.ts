@@ -1,7 +1,7 @@
 import {savePendingWelcomeBonus} from './pendingWelcomeBonus';
 import {settleWithin} from '../utils/settleWithin';
 import {sha256Hex} from '../utils/sha256';
-import {captureAccountSessionBoundary} from '../constants/helpers';
+import {captureAccountSessionBoundary} from './accountStorage';
 import {
   deletePendingSocialAuthAttempt,
   extractApiToken,

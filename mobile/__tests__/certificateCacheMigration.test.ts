@@ -1,6 +1,6 @@
 const mockGetItem = jest.fn();
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: async (key: string, boundary: {scope: string}) =>
     `${key}:${boundary.scope}`,
   assertAccountSessionBoundary: jest.fn(),
@@ -16,7 +16,7 @@ jest.mock('../src/constants/api', () => ({
 }));
 
 import {publicRequest} from '../src/constants/api';
-import {saveItem} from '../src/constants/helpers';
+import {saveItem} from '../src/services/accountStorage';
 import {getCachedCertificates, getCertificates} from '../src/services/api/certificates';
 
 const legacyCertificate = {

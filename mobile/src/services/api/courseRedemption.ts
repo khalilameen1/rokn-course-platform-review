@@ -2,11 +2,11 @@ import {publicRequest} from '../../constants/api';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../accountStorage';
 import {normalizeHumanIdentifier} from '../../utils/unicodeText';
 import {invalidateLearningProgress} from '../query/learningInvalidation';
 import {numericCourseId} from './courseAccessValidation';
-import {payload, valueAsBoolean} from './common';
+import {payload, valueAsBoolean} from './responseDecoding';
 
 type CourseRedemptionDto = {
   code?: unknown;

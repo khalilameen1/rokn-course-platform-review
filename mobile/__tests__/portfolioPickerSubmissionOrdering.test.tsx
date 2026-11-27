@@ -17,8 +17,8 @@ let mockBoundary = {epoch: 1, scope: 'portfolio-picker-owner'};
 const mockCaptureBoundary = jest.fn(async () => mockBoundary);
 let mockUuid = 0;
 
-jest.mock('../src/constants/helpers', () => ({
-  ...jest.requireActual('../src/constants/helpers'),
+jest.mock('../src/services/accountStorage', () => ({
+  ...jest.requireActual('../src/services/accountStorage'),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (boundary !== mockBoundary)
       throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');

@@ -5,7 +5,7 @@ import {
   captureAccountSessionBoundary,
   getCurrentAccountStorageScope,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import type {CourseLearningData, CourseLearningModule} from '../components/VideoPlayer/types';
 import {asArray} from '../components/VideoPlayer/courseLearning/shared';
 

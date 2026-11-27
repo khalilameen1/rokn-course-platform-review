@@ -82,7 +82,7 @@ jest.mock('../src/components/ui/DefaultAvatar', () => ({
 // Exercise the real screen, native-facing controls, Button and session boundary.
 // Picker/cache transports are deliberately controllable; no test is run here.
 import EditAccount from '../src/screens/EditAccount';
-import * as helpers from '../src/constants/helpers';
+import * as helpers from '../src/services/accountStorage';
 import {clearAccountLearnerDraftFiles} from '../src/services/learnerDraftFiles';
 import {
   resetSecureSessionForTests,

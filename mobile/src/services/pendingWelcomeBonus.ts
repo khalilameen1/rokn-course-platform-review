@@ -8,7 +8,7 @@ import {
   removeItem,
   saveItem,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 
 const PENDING_WELCOME_BONUS_KEY = '@rokn/pending-welcome-bonus/v2';
 

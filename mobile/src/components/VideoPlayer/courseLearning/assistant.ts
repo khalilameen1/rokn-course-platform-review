@@ -15,7 +15,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import {openExternalUrlOnce} from '../../../services/systemActions';
 import {friendlyNetworkMessage} from '../../../services/networkExperience';
 import {withUploadStallTimeout} from '../../../services/uploadStallTimeout';

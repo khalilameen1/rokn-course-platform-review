@@ -18,8 +18,8 @@ jest.mock('../src/constants/api', () => ({
     post: (...args: unknown[]) => mockPost(...args),
   },
 }));
-jest.mock('../src/constants/helpers', () => ({
-  ...jest.requireActual('../src/constants/helpers'),
+jest.mock('../src/services/accountStorage', () => ({
+  ...jest.requireActual('../src/services/accountStorage'),
   captureAccountSessionBoundary: async () => mockBoundary,
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (boundary !== mockBoundary)

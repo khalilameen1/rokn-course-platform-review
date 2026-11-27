@@ -6,8 +6,8 @@ import {
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-} from '../../constants/helpers';
-import {firstBoolean, isApiRecord, payload} from './common';
+} from '../accountStorage';
+import {firstBoolean, isApiRecord, payload} from './responseDecoding';
 import {
   mapLearningCoursesPayload,
   type CourseProgress,

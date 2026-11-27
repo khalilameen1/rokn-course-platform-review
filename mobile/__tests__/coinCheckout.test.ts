@@ -9,7 +9,7 @@ jest.mock('../src/constants/api', () => ({
 }));
 let mockCoinAccountEpoch = 1;
 let mockCoinAccountScope = 'user-a';
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: jest.fn(
     async (key: string, boundary?: {scope: string}) =>
       `${key}:${boundary?.scope ?? mockCoinAccountScope}`,
@@ -46,7 +46,7 @@ describe('coin checkout boundary', () => {
     jest.clearAllMocks();
     mockCoinAccountEpoch = 1;
     mockCoinAccountScope = 'user-a';
-    const helpers = require('../src/constants/helpers') as {
+    const helpers = require('../src/services/accountStorage') as {
       getItem: jest.Mock;
       saveItem: jest.Mock;
     };
@@ -94,7 +94,7 @@ describe('coin checkout boundary', () => {
     jest.resetModules();
     const {publicRequest} = require('../src/constants/api');
     const WebBrowser = require('expo-web-browser');
-    const {removeItem} = require('../src/constants/helpers');
+    const {removeItem} = require('../src/services/accountStorage');
     const {openCoinCheckout} = require('../src/services/coinCheckout');
     publicRequest.post.mockResolvedValueOnce({
       data: {
@@ -128,7 +128,7 @@ describe('coin checkout boundary', () => {
     jest.resetModules();
     const {publicRequest} = require('../src/constants/api');
     const WebBrowser = require('expo-web-browser');
-    const {removeItem} = require('../src/constants/helpers');
+    const {removeItem} = require('../src/services/accountStorage');
     const {openCoinCheckout} = require('../src/services/coinCheckout');
     publicRequest.post.mockImplementationOnce(async () => {
       mockCoinAccountEpoch = 2;
@@ -164,7 +164,7 @@ describe('coin checkout boundary', () => {
     const {publicRequest} = require('../src/constants/api') as {
       publicRequest: {post: jest.Mock};
     };
-    const {removeItem} = require('../src/constants/helpers') as {
+    const {removeItem} = require('../src/services/accountStorage') as {
       removeItem: jest.Mock;
     };
     const {openCoinCheckout} = require('../src/services/coinCheckout') as {
@@ -209,7 +209,7 @@ describe('coin checkout boundary', () => {
     const {publicRequest} = require('../src/constants/api') as {
       publicRequest: {post: jest.Mock};
     };
-    const helpers = require('../src/constants/helpers') as {
+    const helpers = require('../src/services/accountStorage') as {
       removeItem: jest.Mock;
     };
     const telemetry = require('../src/services/operationalTelemetry') as {
@@ -317,7 +317,7 @@ describe('coin checkout boundary', () => {
     const {publicRequest} = require('../src/constants/api') as {
       publicRequest: {post: jest.Mock};
     };
-    const helpers = require('../src/constants/helpers') as {
+    const helpers = require('../src/services/accountStorage') as {
       saveItem: jest.Mock;
     };
     helpers.saveItem.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
@@ -551,7 +551,7 @@ describe('coin checkout boundary', () => {
     const {publicRequest} = require('../src/constants/api') as {
       publicRequest: {post: jest.Mock};
     };
-    const helpers = require('../src/constants/helpers') as {getItem: jest.Mock};
+    const helpers = require('../src/services/accountStorage') as {getItem: jest.Mock};
     const checkout = require('../src/services/coinCheckout') as {
       reconcilePendingCoinCheckout: () => Promise<unknown>;
     };
@@ -613,7 +613,7 @@ describe('coin checkout boundary', () => {
       const {publicRequest} = require('../src/constants/api') as {
         publicRequest: {post: jest.Mock};
       };
-      const helpers = require('../src/constants/helpers') as {
+      const helpers = require('../src/services/accountStorage') as {
         getItem: jest.Mock;
       };
       helpers.getItem.mockResolvedValue({
@@ -697,7 +697,7 @@ describe('coin checkout boundary', () => {
     const {publicRequest} = require('../src/constants/api') as {
       publicRequest: {post: jest.Mock};
     };
-    const helpers = require('../src/constants/helpers') as {
+    const helpers = require('../src/services/accountStorage') as {
       getItem: jest.Mock;
       removeItem: jest.Mock;
     };
@@ -736,7 +736,7 @@ describe('coin checkout boundary', () => {
     const {publicRequest} = require('../src/constants/api') as {
       publicRequest: {get: jest.Mock; post: jest.Mock};
     };
-    const helpers = require('../src/constants/helpers') as {
+    const helpers = require('../src/services/accountStorage') as {
       getItem: jest.Mock;
       removeItem: jest.Mock;
     };
@@ -791,7 +791,7 @@ describe('coin checkout boundary', () => {
     const {publicRequest} = require('../src/constants/api') as {
       publicRequest: {post: jest.Mock};
     };
-    const helpers = require('../src/constants/helpers') as {
+    const helpers = require('../src/services/accountStorage') as {
       getItem: jest.Mock;
     };
     helpers.getItem.mockResolvedValue({
@@ -860,7 +860,7 @@ describe('coin checkout boundary', () => {
     const {publicRequest} = require('../src/constants/api') as {
       publicRequest: {post: jest.Mock};
     };
-    const helpers = require('../src/constants/helpers') as {
+    const helpers = require('../src/services/accountStorage') as {
       getItem: jest.Mock;
       removeItem: jest.Mock;
       saveItem: jest.Mock;
@@ -918,7 +918,7 @@ describe('coin checkout boundary', () => {
     const {publicRequest} = require('../src/constants/api') as {
       publicRequest: {post: jest.Mock};
     };
-    const helpers = require('../src/constants/helpers') as {
+    const helpers = require('../src/services/accountStorage') as {
       getItem: jest.Mock;
       removeItem: jest.Mock;
       saveItem: jest.Mock;
@@ -1013,7 +1013,7 @@ describe('coin checkout boundary', () => {
     const {publicRequest} = require('../src/constants/api') as {
       publicRequest: {post: jest.Mock};
     };
-    const helpers = require('../src/constants/helpers') as {
+    const helpers = require('../src/services/accountStorage') as {
       getItem: jest.Mock;
       saveItem: jest.Mock;
     };
@@ -1078,7 +1078,7 @@ describe('coin checkout boundary', () => {
     const {publicRequest} = require('../src/constants/api') as {
       publicRequest: {post: jest.Mock};
     };
-    const helpers = require('../src/constants/helpers') as {
+    const helpers = require('../src/services/accountStorage') as {
       getItem: jest.Mock;
       saveItem: jest.Mock;
     };
@@ -1145,7 +1145,7 @@ describe('coin checkout boundary', () => {
     const {publicRequest} = require('../src/constants/api') as {
       publicRequest: {post: jest.Mock};
     };
-    const helpers = require('../src/constants/helpers') as {
+    const helpers = require('../src/services/accountStorage') as {
       getItem: jest.Mock;
       removeItem: jest.Mock;
       saveItem: jest.Mock;
@@ -1240,7 +1240,7 @@ describe('coin checkout boundary', () => {
     const {publicRequest} = require('../src/constants/api') as {
       publicRequest: {post: jest.Mock};
     };
-    const helpers = require('../src/constants/helpers') as {
+    const helpers = require('../src/services/accountStorage') as {
       getItem: jest.Mock;
       removeItem: jest.Mock;
     };

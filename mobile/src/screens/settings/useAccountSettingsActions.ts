@@ -12,7 +12,7 @@ import {
   extractUserProfile,
   getItem,
   rotateGuestStorageScope,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {
   cancelLearningReminders,
   setSmartRemindersEnabled,

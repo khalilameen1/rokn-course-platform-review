@@ -10,7 +10,7 @@ jest.mock('../src/constants/distribution', () => ({
   IS_STORE_DISTRIBUTION: false,
 }));
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: jest.fn(
     async (key: string, boundary?: {scope: string}) =>
       `${key}:${boundary?.scope ?? 'user-1'}`,

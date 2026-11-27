@@ -23,7 +23,7 @@ const mockSchedule = jest.fn();
 jest.mock('../src/hooks/useAppActiveState', () => ({
   useAppForegroundState: () => mockForeground,
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({...mockBoundary}),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (

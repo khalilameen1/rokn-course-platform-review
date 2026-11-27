@@ -1,4 +1,4 @@
-import {getCurrentAccountStorageScope} from '../../../constants/helpers';
+import {getCurrentAccountStorageScope} from '../../../services/accountStorage';
 import {clearAccountLearnerDraftFiles} from '../../../services/learnerDraftFiles';
 import {resetPlaybackRuntimeState} from './playback';
 import {quiesceProjectSubmissionRuntime} from './projectSubmissionOutbox';

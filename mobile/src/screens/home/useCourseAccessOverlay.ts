@@ -1,6 +1,6 @@
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useCallback} from 'react';
-import {assertAccountSessionBoundary} from '../../constants/helpers';
+import {assertAccountSessionBoundary} from '../../services/accountStorage';
 import {getLearningCourses, hasSession} from '../../services/roknApi';
 import {
   captureScopedBoundary,

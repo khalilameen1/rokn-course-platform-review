@@ -17,7 +17,7 @@ import {rootResetState} from './rootRoutes';
 import {
   getCurrentAccountStorageScope,
   getCurrentGuestJourneyScope,
-} from '../constants/helpers';
+} from '../services/accountStorage';
 
 const PENDING_LOGIN_RETURN_KEY = loginReturnStorageKey;
 const PENDING_LOGIN_RETURN_TTL_MS = 15 * 60 * 1000;

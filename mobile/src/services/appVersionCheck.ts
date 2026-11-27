@@ -7,7 +7,7 @@ import {
   createVersionCheckPayload,
   parseAppVersionResponse,
 } from './appVersionPolicy';
-import {getItem, saveItem} from '../constants/helpers';
+import {getItem, saveItem} from './accountStorage';
 import {serverNowMs} from '../utils/serverClock';
 
 type UpdateDismissal = {

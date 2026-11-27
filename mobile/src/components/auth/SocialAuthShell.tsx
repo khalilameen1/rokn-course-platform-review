@@ -7,7 +7,7 @@ import {useDispatch, useSelector} from 'react-redux';
 import {
   extractApiToken,
   getCurrentAccountStorageScope,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {LogOut, saveLoginData} from '../../store/reducers/auth';
 import {
   signInWithSocialProvider,

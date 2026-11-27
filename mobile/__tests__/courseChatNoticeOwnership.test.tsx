@@ -6,7 +6,7 @@ let mockBoundary = {scope: 'user-a', epoch: 1};
 let mockForeground = true;
 jest.mock('react-redux', () => ({useSelector: () => ({id: mockBoundary.scope})}));
 jest.mock('expo-document-picker', () => ({getDocumentAsync: jest.fn()}));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   sessionIdentityKey: () => mockBoundary.scope,
   captureAccountSessionBoundary: async () => ({...mockBoundary}),
   getCurrentAccountStorageScope: async () => mockBoundary.scope,

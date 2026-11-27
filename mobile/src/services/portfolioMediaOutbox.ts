@@ -2,7 +2,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {createDurableOutbox, type DurableOutboxItem} from './durableOutbox';
 import type {LearnerDraftFile} from './learnerDraftFiles';
 import {

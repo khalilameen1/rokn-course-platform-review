@@ -1,11 +1,11 @@
 import {publicRequest} from '../src/constants/api';
 jest.mock('../src/constants/api', () => ({publicRequest: {get: jest.fn()}}));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({scope: 'learner-a', epoch: 1}),
   assertAccountSessionBoundary: jest.fn(),
 }));
 import {getCoursePurchaseExitOffer} from '../src/services/api/engagement';
-import {assertAccountSessionBoundary} from '../src/constants/helpers';
+import {assertAccountSessionBoundary} from '../src/services/accountStorage';
 const base = {
   id: '1',
   key: 'coin_offer',

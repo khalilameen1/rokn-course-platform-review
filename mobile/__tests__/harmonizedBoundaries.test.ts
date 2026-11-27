@@ -4,7 +4,7 @@ import {
   payload,
   resourceList,
   responseEnvelope,
-} from '../src/services/api/common';
+} from '../src/services/api/responseDecoding';
 import {courseChatErrorCode} from '../src/components/VideoPlayer/courseChat/policy';
 import {nativeVideoErrorCode} from '../src/components/VideoPlayer/video/eventHandlers';
 import {

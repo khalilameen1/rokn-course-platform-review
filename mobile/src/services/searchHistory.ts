@@ -4,7 +4,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {cleanUnicodeText, truncateGraphemes} from '../utils/unicodeText';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 

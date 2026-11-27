@@ -15,7 +15,7 @@ import {
 import {LearningDashboardSkeleton} from '../components/ui/Skeleton';
 import HeaderWithBack from '../components/view/HeaderWithBack';
 import {useResponsiveLayout} from '../constants/designSystem';
-import {sessionIdentityKey} from '../constants/helpers';
+import {sessionIdentityKey} from '../services/accountStorage';
 import {openGuestLogin} from '../navigation/journeyNavigation';
 import {openRootTab} from '../navigation/rootRoutes';
 import type {RootNavigation} from '../navigation/types';

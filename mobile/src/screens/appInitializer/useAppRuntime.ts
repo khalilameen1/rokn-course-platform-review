@@ -1,6 +1,6 @@
 import {useEffect} from 'react';
 import {AppState, Linking, Platform} from 'react-native';
-import {extractUserProfile, sessionIdentityKey} from '../../constants/helpers';
+import {extractUserProfile, sessionIdentityKey} from '../../services/accountStorage';
 import {
   abandonPendingSecureSessionRestore,
   extractApiToken,

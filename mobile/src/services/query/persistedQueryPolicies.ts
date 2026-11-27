@@ -2,7 +2,7 @@ import {DEFAULT_MEDIA_COVER} from '../../assets/mediaArtwork';
 import type {CoinTask} from '../api/coinTasks';
 import type {CourseDetails} from '../api/courseContractTypes';
 import type {PublishedCoursesPage} from '../api/courseContractTypes';
-import {isApiRecord} from '../api/common';
+import {isApiRecord} from '../api/responseDecoding';
 import {displayImageUrl} from '../api/courseFields';
 import {normalizeCachedLearningDashboard} from '../api/learningDashboardSnapshot';
 import {PORTFOLIO_PAGE_SIZE} from '../api/portfolioContract';

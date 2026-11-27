@@ -3,7 +3,7 @@ import {parseRoknDestination, safeRoknRouteId} from '../navigation/deepLinks';
 import {
   navigate,
   openRoknDestination,
-} from '../navigation/RootNavigationHelper';
+} from '../navigation/rootNavigation';
 import {
   AsyncKeys,
   extractApiToken,
@@ -13,7 +13,7 @@ import {
   saveItem,
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {peekSecureSession} from './secureSession';
 import {pushStorageKey} from './pushDeviceState';
 import {normalizeNotificationKind} from './notificationCampaigns';

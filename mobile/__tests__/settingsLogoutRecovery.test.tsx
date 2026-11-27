@@ -14,7 +14,7 @@ import {clearCurrentAccountLearningFiles} from '../src/components/VideoPlayer/co
 import {revokeCurrentDeviceSession} from '../src/services/deviceSessions';
 import {signInWithSocialProvider} from '../src/services/socialAuth';
 import {clearPendingLoginReturnTo} from '../src/navigation/authReturn';
-import {accountScopedStorageKey} from '../src/constants/helpers';
+import {accountScopedStorageKey} from '../src/services/accountStorage';
 import {learnerCopy} from '../src/constants/learnerCopy';
 import {getExceptionPayload} from '../src/constants/apiErrors';
 

@@ -3,7 +3,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {useAppForegroundState} from '../../hooks/useAppActiveState';
 import {
   loadProductFeedbackCase,

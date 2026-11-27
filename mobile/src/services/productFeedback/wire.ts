@@ -1,6 +1,6 @@
 import {Dimensions, Platform} from 'react-native';
 import appConfig from '../../../app.json';
-import {firstBoolean} from '../api/common';
+import {firstBoolean} from '../api/responseDecoding';
 import {
   backendCategory,
   isFeedbackPublicId,

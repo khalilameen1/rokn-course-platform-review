@@ -22,7 +22,7 @@ jest.mock('../src/components/VideoPlayer/courseLearning/mapping', () => ({
   loadCourseLearningData: jest.fn(),
 }));
 jest.mock('../src/constants/api', () => ({publicRequest: {get: jest.fn()}}));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({scope: 'user-a', epoch: 1}),
   assertAccountSessionBoundary: jest.fn(),
 }));

@@ -3,7 +3,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../accountStorage';
 import {
   type ApiRecord,
   firstBoolean,
@@ -11,7 +11,7 @@ import {
   isResourceListPayload,
   payload,
   resourceList,
-} from './common';
+} from './responseDecoding';
 
 type WatchHistoryDto = ApiRecord;
 

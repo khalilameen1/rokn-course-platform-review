@@ -10,7 +10,7 @@ const mockPut = jest.fn();
 const mockGet = jest.fn();
 let mockBoundary = {scope: 'user-reminder', epoch: 0};
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   AsyncKeys: {USER_DATA: 'USER_DATA'},
   captureAccountSessionBoundary: async () => mockBoundary,
   assertAccountSessionBoundary: (owner: typeof mockBoundary) => {

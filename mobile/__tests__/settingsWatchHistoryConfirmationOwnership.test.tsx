@@ -23,7 +23,7 @@ jest.mock('@react-navigation/native', () => ({
   },
 }));
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: () => mockCapture(),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (boundary !== mockBoundary)

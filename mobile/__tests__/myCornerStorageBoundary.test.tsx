@@ -15,7 +15,7 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('../src/hooks/useAppActiveState', () => ({
   useAppForegroundState: () => true,
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({...mockBoundary}),
   accountScopedStorageKey: async (key: string, boundary: {scope: string}) =>
     `${key}:${boundary.scope}`,

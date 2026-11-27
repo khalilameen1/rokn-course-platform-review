@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 let mockOwner = {epoch: 0, scope: 'user-a'};
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: jest.fn(
     async (key: string, owner = mockOwner) => `${key}:${owner.scope}`,
   ),

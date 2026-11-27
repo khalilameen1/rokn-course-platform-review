@@ -1,5 +1,5 @@
-jest.mock('../src/constants/helpers', () => {
-  const actual = jest.requireActual('../src/constants/helpers');
+jest.mock('../src/services/accountStorage', () => {
+  const actual = jest.requireActual('../src/services/accountStorage');
   return {
     ...actual,
     assertAccountSessionBoundary: jest.fn(),

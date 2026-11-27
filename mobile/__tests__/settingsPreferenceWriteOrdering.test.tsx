@@ -50,7 +50,7 @@ jest.mock('@react-navigation/native', () => ({
   // Run the installed navigation focus lifecycle, not a substitute owner hook.
   useFocusEffect: jest.requireActual('@react-navigation/core').useFocusEffect,
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: () => mockCapture(),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (boundary !== mockBoundary)

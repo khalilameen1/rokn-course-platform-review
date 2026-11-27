@@ -1,4 +1,4 @@
-import {firstBoolean} from '../api/common';
+import {firstBoolean} from '../api/responseDecoding';
 import type {ProductFeedbackCase} from './contracts';
 
 /** An incomplete read is usable data, but never an authoritative replacement. */

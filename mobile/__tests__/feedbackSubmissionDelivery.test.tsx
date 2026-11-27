@@ -13,7 +13,7 @@ let mockFocused = true;
 jest.mock('../src/constants/api', () => ({
   publicRequest: {get: jest.fn(), post: jest.fn()},
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: async (key: string, boundary = mockBoundary) =>
     `${key}:${boundary.scope}`,
   captureAccountSessionBoundary: jest.fn(async () => ({...mockBoundary})),
@@ -45,7 +45,7 @@ jest.mock('../src/utils/secureRandom', () => ({
 }));
 
 import {publicRequest} from '../src/constants/api';
-import {captureAccountSessionBoundary} from '../src/constants/helpers';
+import {captureAccountSessionBoundary} from '../src/services/accountStorage';
 import {
   cacheLearnerDraftFile,
   learnerDraftFileIsReadable,

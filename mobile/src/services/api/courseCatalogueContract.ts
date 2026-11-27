@@ -1,6 +1,6 @@
 import {DEFAULT_MEDIA_COVER} from '../../assets/mediaArtwork';
 import type {Course} from '../../types/Course';
-import {isApiRecord, valueAsBoolean} from './common';
+import {isApiRecord, valueAsBoolean} from './responseDecoding';
 import {courseCategory, usableCourseTags} from './courseContractShared';
 import type {CourseDto} from './courseContractTypes';
 import {

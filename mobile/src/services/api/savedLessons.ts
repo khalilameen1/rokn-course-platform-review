@@ -3,8 +3,8 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
-import {isApiRecord, payload} from './common';
+} from '../accountStorage';
+import {isApiRecord, payload} from './responseDecoding';
 
 type SavedFolderDto = {id?: unknown; name?: unknown};
 type SavedLessonDto = {

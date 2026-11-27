@@ -1,7 +1,7 @@
 import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {goBackOrHome} from '../../navigation/RootNavigationHelper';
+import {goBackOrHome} from '../../navigation/rootNavigation';
 import {submitProjectAttempt} from '../../components/VideoPlayer/courseLearningApi';
 import {
   CourseReel,
@@ -31,7 +31,7 @@ import {useReelsManifestOwner} from './useReelsManifestOwner';
 import {useReelsNativePreloading} from './useReelsNativePreloading';
 import {useReelsCourseState} from './useReelsCourseState';
 import {useReelsCourseRevision} from './useReelsCourseRevision';
-import {sessionIdentityKey} from '../../constants/helpers';
+import {sessionIdentityKey} from '../../services/accountStorage';
 import {useSelector} from 'react-redux';
 import type {RootState} from '../../store/store';
 import {hasCourseLearningAccess} from '../../components/VideoPlayer/courseEntitlements';

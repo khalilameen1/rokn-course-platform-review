@@ -1,4 +1,4 @@
-import type {AccountSessionBoundary} from '../../../constants/helpers';
+import type {AccountSessionBoundary} from '../../../services/accountStorage';
 import type {SelectedProjectFile} from '../types';
 import type {
   DurableOutboxDelivery,

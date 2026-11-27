@@ -1,4 +1,4 @@
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: (boundary: {epoch: number}) => {
     if (boundary.epoch < 0) throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
   },

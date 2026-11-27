@@ -10,7 +10,7 @@ import {hasSession, type CoinTask} from '../../services/roknApi';
 import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {subscribeWalletSettlements} from '../../services/walletSettlement';
 import {useAccountQueryScope} from '../../services/query/accountQueryScope';
 import {accountQueryKeys} from '../../services/query/queryKeys';

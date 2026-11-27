@@ -4,7 +4,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import {hasSession} from '../../../services/roknApi';
 import {
   isWatchHistoryEnabled,

@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Alert} from 'react-native';
 
 let mockBoundary = {scope: 'user-1', epoch: 1};
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({...mockBoundary})),
   getCurrentAccountStorageScope: async () => mockBoundary.scope,
   accountScopedStorageKey: async (key: string, boundary = mockBoundary) =>
@@ -35,7 +35,7 @@ jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
   loadCourseAssistantHistory: jest.fn(async () => []),
 }));
 import {publicRequest} from '../src/constants/api';
-import {captureAccountSessionBoundary} from '../src/constants/helpers';
+import {captureAccountSessionBoundary} from '../src/services/accountStorage';
 import {learnerDraftFileIsReadable} from '../src/services/learnerDraftFiles';
 import {useFeedbackComposer} from '../src/screens/feedback/useFeedbackComposer';
 import {useFeedbackCases} from '../src/screens/feedback/useFeedbackCases';

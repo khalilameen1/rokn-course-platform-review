@@ -9,7 +9,7 @@ import {
   getItem,
   saveItem,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {getNotificationsPage} from '../../services/api/notifications';
 import {trackProductEvent} from '../../services/productAnalytics';
 import {

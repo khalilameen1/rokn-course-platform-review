@@ -2,7 +2,7 @@ import {publicRequest} from '../../constants/api';
 import {
   captureAccountSessionBoundary,
   assertAccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../accountStorage';
 import {
   courseCheckoutTransport,
   checkoutPackageChannel,
@@ -12,7 +12,7 @@ import {
   canonicalAccessPlanCode,
   numericCourseId,
 } from './courseAccessValidation';
-import {isApiRecord, payload} from './common';
+import {isApiRecord, payload} from './responseDecoding';
 import type {CoinPackage} from './coinPackageMapper';
 import {mapCoinPackages} from './coinPackageMapper';
 

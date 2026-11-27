@@ -11,7 +11,7 @@ const storageSetItem = jest
   .mocked(AsyncStorage.setItem)
   .getMockImplementation()!;
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: async (base: string, boundary: {scope: string}) =>
     `${base}:${boundary.scope}`,
   captureAccountSessionBoundary: async () => ({...mockBoundary}),

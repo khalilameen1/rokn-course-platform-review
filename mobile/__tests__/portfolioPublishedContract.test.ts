@@ -8,7 +8,7 @@ jest.mock('../src/constants/api', () => ({
     post: (...args: unknown[]) => mockPost(...args),
   },
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: async (key: string) => key,
   assertAccountSessionBoundary: () => undefined,
   captureAccountSessionBoundary: async () => ({scope: 'a', epoch: 1}),

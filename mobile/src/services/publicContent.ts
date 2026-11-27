@@ -1,5 +1,5 @@
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
-import {getItem, saveItem} from '../constants/helpers';
+import {getItem, saveItem} from './accountStorage';
 import {isServerTimestampFresh, serverNowMs} from '../utils/serverClock';
 import bundledPages from '../content/publicPages.ar.json';
 

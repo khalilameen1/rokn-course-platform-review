@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {accountScopedStorageKey} from '../constants/helpers';
+import {accountScopedStorageKey} from './accountStorage';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 import {getCourseCheckout} from './api/courseCheckout';
 

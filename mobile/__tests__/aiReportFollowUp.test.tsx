@@ -9,7 +9,7 @@ jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({navigate: mockNavigate}),
 }));
 jest.mock('../src/constants/api', () => ({publicRequest: {post: jest.fn()}}));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({
     scope: 'student',
     epoch: 1,

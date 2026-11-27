@@ -1,4 +1,4 @@
-import {isApiRecord, requireNonNegativeNumber} from './common';
+import {isApiRecord, requireNonNegativeNumber} from './responseDecoding';
 
 export const DEFAULT_REWARDS_HELP = [
   'اكسب عملات من المهام واستخدمها للحصول على خصم على اشتراك الكورس',

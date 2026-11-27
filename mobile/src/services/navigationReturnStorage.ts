@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   accountScopedStorageKey,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {reportBackgroundWriteFailure} from './backgroundFailure';
 
 /**

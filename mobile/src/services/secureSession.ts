@@ -178,7 +178,7 @@ const sessionOwnerKey = (value: unknown): string => {
  * and profile are still current, then remove only its scoped local state.
  */
 const clearPreviousAccountBeforeReplacement = async () => {
-  const helpers = await import('../constants/helpers');
+  const helpers = await import('./accountStorage');
   const accountScope = await helpers.getCurrentAccountStorageScope();
   const [reminders, pushState, pushCleanup, deviceSessions, learning, chat] =
     await Promise.all([

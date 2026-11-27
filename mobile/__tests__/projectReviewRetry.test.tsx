@@ -1,4 +1,4 @@
-import {captureAccountSessionBoundary} from '../src/constants/helpers';
+import {captureAccountSessionBoundary} from '../src/services/accountStorage';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
@@ -10,7 +10,7 @@ jest.mock('../src/constants/api', () => ({
     post: (...args: unknown[]) => mockPost(...args),
   },
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({
     scope: 'user-a',
     epoch: 1,
@@ -27,7 +27,7 @@ jest.mock('../src/components/VideoPlayer/courseLearningApi', () =>
 );
 
 import {useProjectResolution} from '../src/components/VideoPlayer/projectTransition/useProjectResolution';
-import {assertAccountSessionBoundary} from '../src/constants/helpers';
+import {assertAccountSessionBoundary} from '../src/services/accountStorage';
 import {retryProjectReview} from '../src/components/VideoPlayer/courseLearning/projectRemote';
 import {mapCourseProject} from '../src/components/VideoPlayer/courseLearning/projectMapping';
 import {resolveProjectJourneyState} from '../src/components/VideoPlayer/courseLearning/projectJourney';

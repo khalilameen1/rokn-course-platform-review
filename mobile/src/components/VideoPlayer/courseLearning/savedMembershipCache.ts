@@ -1,7 +1,7 @@
 import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import {updatePlayerStateForScope} from '../../../services/learningPlayerState';
 import {queryClient} from '../../../services/query/queryClient';
 import {

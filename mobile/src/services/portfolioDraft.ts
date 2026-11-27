@@ -5,7 +5,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import type {EligibleProject} from './api/profile';
 import {learnerDraftStorage} from './learnerDraftStorage';
 import {

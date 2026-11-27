@@ -25,7 +25,7 @@ import {
   extractUserProfile,
   getItem,
   sessionIdentityKey,
-} from '../constants/helpers';
+} from '../services/accountStorage';
 import {
   Palette,
   Radius,

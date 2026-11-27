@@ -10,10 +10,10 @@ import {
   hasSeenAttachmentPrompt,
   markAttachmentPromptSeen,
 } from '../src/services/attachmentPrompt';
-import {captureAccountSessionBoundary} from '../src/constants/helpers';
+import {captureAccountSessionBoundary} from '../src/services/accountStorage';
 
 let mockBoundary = {epoch: 1, scope: 'user-a'};
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: (boundary: {epoch: number}) => {
     if (boundary.epoch !== mockBoundary.epoch) {
       throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');

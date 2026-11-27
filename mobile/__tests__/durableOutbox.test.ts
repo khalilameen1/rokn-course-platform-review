@@ -1,6 +1,6 @@
 const mockMovedScopes = new Set<string>();
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn((boundary: {scope: string}) => {
     if (mockMovedScopes.has(boundary.scope)) {
       throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');

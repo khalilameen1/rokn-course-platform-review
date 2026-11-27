@@ -1,7 +1,7 @@
 const mockRetain = jest.fn(async () => undefined);
 const mockRemoveFile = jest.fn(async () => undefined);
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: jest.fn(
     async (key: string, boundary: {scope: string}) =>
       `${key}:${boundary.scope}`,

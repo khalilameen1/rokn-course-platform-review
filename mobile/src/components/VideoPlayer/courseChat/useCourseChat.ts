@@ -9,7 +9,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   sessionIdentityKey,
-} from '../../../constants/helpers';
+} from '../../../services/accountStorage';
 import type {RootState} from '../../../store/store';
 import {assistantPresenceFor} from './conversation';
 export type {AssistantPresence} from './conversation';

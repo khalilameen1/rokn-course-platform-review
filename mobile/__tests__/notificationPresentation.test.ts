@@ -8,7 +8,7 @@ jest.mock('expo-notifications', () => ({
 }));
 
 // Presentation is safe before an account or navigation tree exists.
-jest.mock('../src/constants/helpers', () => {
+jest.mock('../src/services/accountStorage', () => {
   throw new Error('Presentation must not load account storage');
 });
 jest.mock('../src/services/pushDeviceRegistration', () => {

@@ -4,7 +4,7 @@ import {Alert} from 'react-native';
 import {
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../../services/accountStorage';
 import {
   claimCoinTask,
   startCoinTask,

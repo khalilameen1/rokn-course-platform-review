@@ -26,8 +26,8 @@ jest.mock('react-redux', () => ({
   useSelector: (select: (state: unknown) => unknown) =>
     select({auth: {userData: mockUser}}),
 }));
-jest.mock('../src/constants/helpers', () => ({
-  ...jest.requireActual('../src/constants/helpers'),
+jest.mock('../src/services/accountStorage', () => ({
+  ...jest.requireActual('../src/services/accountStorage'),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (
       boundary.scope !== mockBoundary.scope ||

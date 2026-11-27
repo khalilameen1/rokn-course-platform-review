@@ -13,7 +13,7 @@ jest.mock('react-redux', () => ({
   useSelector: (select: (state: unknown) => unknown) =>
     select({auth: {userData: {id: 1}}}),
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   sessionIdentityKey: () => 'learner',
 }));
 jest.mock('../src/components/containers/Containers', () => ({

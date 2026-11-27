@@ -3,9 +3,9 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
-} from '../../constants/helpers';
+} from '../accountStorage';
 import {formatNotificationCopy} from '../../constants/arabicFormatting';
-import {firstBoolean, payload} from './common';
+import {firstBoolean, payload} from './responseDecoding';
 
 export type EngagementMessageKey =
   | 'guest_registration_prompt'

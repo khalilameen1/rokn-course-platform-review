@@ -67,7 +67,7 @@ jest.mock('expo-notifications', () => ({
     return `timer-${id}`;
   },
 }));
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   AsyncKeys: {USER_DATA: 'USER_DATA'},
   accountScopedStorageKey: async (key: string, boundary: Boundary) =>
     `${key}:${boundary.scope}`,

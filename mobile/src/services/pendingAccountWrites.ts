@@ -8,7 +8,7 @@ import {
   getItem,
   saveItem,
   type AccountSessionBoundary,
-} from '../constants/helpers';
+} from './accountStorage';
 import {
   clearWatchHistory,
   updatePlaybackPreferences,

@@ -15,7 +15,7 @@ jest.mock('../src/services/roknApi', () => ({
   startCoinTask: (...args: unknown[]) => mockStartCoinTask(...args),
 }));
 
-jest.mock('../src/constants/helpers', () => ({
+jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({
     epoch: 1,
     scope: 'account-a',
