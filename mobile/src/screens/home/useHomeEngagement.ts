@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {RootNavigation} from '../../navigation/types';
 import type {Course} from '../../types/Course';
-import {claimDailyReward, markNotificationRead} from '../../services/roknApi';
+import {markNotificationRead} from '../../services/roknApi';
 import {
   accountScopedStorageKey,
   assertAccountSessionBoundary,
@@ -20,8 +20,6 @@ import {
   clearPendingWelcomeBonus,
   getPendingWelcomeBonus,
 } from '../../services/pendingWelcomeBonus';
-import {serverNowMs} from '../../utils/serverClock';
-import {roknCalendarDay} from '../../constants/roknCalendar';
 import {openGuestLogin} from '../../navigation/journeyNavigation';
 import {useStartupExperience} from '../appInitializer/StartupExperience';
 import {
@@ -61,51 +59,6 @@ export const useHomeEngagement = ({
   const [bonusChecked, setBonusChecked] = useState(false);
   const presentedBoundaryRef = useRef<AccountSessionBoundary | null>(null);
   const presentedIdentityRef = useRef<string | null>(null);
-  const rewardFlightRef = useRef<{
-    identityKey: string;
-    promise: Promise<void>;
-  } | null>(null);
-  const rewardAttemptRef = useRef('');
-
-  // Daily credit stays automatic and idempotent. Presentation never grants coins.
-  useEffect(() => {
-    if (!active || serverSession !== true) return;
-    let current = true;
-    const claimForCurrentDay = () => {
-      if (!current) return;
-      const attempt = `${identityKey}:${roknCalendarDay(
-        new Date(serverNowMs()),
-      )}`;
-      if (rewardAttemptRef.current === attempt) return;
-      rewardAttemptRef.current = attempt;
-      const promise = captureAccountSessionBoundary()
-        .then(boundary => claimDailyReward(boundary))
-        .then(
-          () => undefined,
-          () => {
-            if (rewardAttemptRef.current === attempt)
-              rewardAttemptRef.current = '';
-          },
-        )
-        .finally(() => {
-          if (rewardFlightRef.current?.promise === promise)
-            rewardFlightRef.current = null;
-        });
-      rewardFlightRef.current = {identityKey, promise};
-    };
-    const pending = rewardFlightRef.current;
-    if (pending?.identityKey === identityKey) {
-      // Foreground may have returned on the next Cairo day while this reply
-      // was pending. Re-evaluate the day once the shared request settles.
-      void pending.promise.then(claimForCurrentDay);
-    } else {
-      claimForCurrentDay();
-    }
-    return () => {
-      current = false;
-    };
-  }, [active, identityKey, serverSession]);
-
   useEffect(() => {
     let current = true;
     setBonusChecked(false);

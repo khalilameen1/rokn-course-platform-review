@@ -1,5 +1,8 @@
 import React, {FC, useEffect} from 'react';
 import {useSelector} from 'react-redux';
+import {useDailyCheckin} from './appInitializer/useDailyCheckin';
+import {useAppForegroundState} from '../hooks/useAppActiveState';
+import {extractApiToken, sessionIdentityKey} from '../services/secureSession';
 import Navigation from '../navigation/Navigation';
 import AppUpdateGate from '../components/AppUpdateGate';
 import type {RootState} from '../store/store';
@@ -14,6 +17,11 @@ const AppInitializer: FC = () => {
   const {sessionReady, adoptAuthenticatedSession, resumePendingAuthentication} =
     useSessionBootstrap();
   const update = useAppUpdateNotice();
+  const foreground = useAppForegroundState();
+  useDailyCheckin(
+    foreground,
+    sessionReady && extractApiToken(storedUser) ? sessionIdentityKey(storedUser) : null,
+  );
 
   useEffect(() => {
     void cleanupOldFiles().catch(() => undefined);

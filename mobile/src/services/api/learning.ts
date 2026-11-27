@@ -29,7 +29,8 @@ type EarnedBadgeDto = {
 type ProfileLearningDto = {earned_badges?: unknown};
 type StreakDayDto = {has_streak?: unknown; date?: unknown};
 type StreakDto = {
-  week?: {days?: unknown};
+  week?: {start?: string; days?: unknown};
+  days_until_reward?: number | null;
   current_streak?: unknown;
   last_streak_before_gap?: unknown;
 };
@@ -76,6 +77,8 @@ export type LearningDashboard = {
   }>;
   activityDays: string[];
   currentStreakDays: number;
+  activityWeekStart?: string;
+  daysUntilStreakReward?: number;
   /** Present when fresh courses arrived but a secondary panel stayed cached. */
   partialError?: string;
 };
@@ -211,7 +214,7 @@ export const getLearningDashboard = async ({
       params: {include_learning: 0, include_badges: 1},
       signal,
     }),
-    publicRequest.get('streaks', {signal}),
+    publicRequest.get('streaks', {params: {window: 'last_seven_days'}, signal}),
     getLearningPaths(signal),
   ]);
   // Publish the authoritative library (including an empty one) independently.
@@ -278,6 +281,12 @@ export const getLearningDashboard = async ({
             )
             .map(day => String(day.date))
         : cachedDashboard?.activityDays || [],
+    activityWeekStart: streakResult.status === 'fulfilled'
+      ? streak.week?.start
+      : cachedDashboard?.activityWeekStart,
+    daysUntilStreakReward: streakResult.status === 'fulfilled'
+      ? streak.days_until_reward ?? undefined
+      : cachedDashboard?.daysUntilStreakReward,
     currentStreakDays:
       streakResult.status === 'fulfilled'
         ? Math.max(

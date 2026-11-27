@@ -4,6 +4,7 @@ import {
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
 } from '../accountStorage';
+import {invalidateCheckinDashboard} from '../query/learningInvalidation';
 import {IS_STORE_DISTRIBUTION} from '../../constants/distribution';
 import {
   notifyWalletSettlement,
@@ -117,6 +118,7 @@ export const claimDailyReward = async (
     // The daily operation can outlive Home. Even an idempotent replay can
     // confirm a credit whose original acknowledgement was lost.
     notifyWalletSettlement(boundary);
+    invalidateCheckinDashboard(boundary.scope);
     return result;
   })().finally(() => {
     if (dailyRewardFlights.get(flightKey) === flight) {

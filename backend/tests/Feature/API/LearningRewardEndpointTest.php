@@ -57,9 +57,41 @@ final class LearningRewardEndpointTest extends ApiTestCase
             ->assertJsonPath('data.streak_awarded', 0)
             ->assertJsonPath('data.reward_balance', 32);
 
+        $this->getJson('/api/v1/streaks?window=last_seven_days')->assertOk()
+            ->assertJsonPath('data.days_until_reward', 7);
         $this->assertSame(7, DB::table('user_reward_checkins')->count());
         $this->assertSame(7, DB::table('wallet_transactions')->where('category', 'daily_learning_reward')->count());
         $this->assertSame(1, DB::table('wallet_transactions')->where('category', 'streak_reward')->count());
+    }
+
+    public function test_sunday_includes_saturdays_visit_and_counts_down_to_the_configured_reward(): void
+    {
+        $rule = RewardRule::where('event_key', 'streak_milestone')->firstOrFail();
+        $rule->update(['interval_count' => 4, 'coins_amount' => 25, 'is_active' => true]);
+        $this->withToken($this->user->generateApiToken());
+        $path = '/api/v1/streaks?window=last_seven_days';
+        Carbon::setTestNow(Carbon::parse('2026-11-28 23:58', 'Africa/Cairo'));
+        $this->postJson('/api/v1/rewards/daily')->assertOk();
+        Carbon::setTestNow(Carbon::parse('2026-11-29 00:02', 'Africa/Cairo'));
+        $this->getJson($path)->assertOk()
+            ->assertJsonPath('data.current_streak', 1)
+            ->assertJsonPath('data.week.days.6.has_streak', false);
+        $this->postJson('/api/v1/rewards/daily')->assertOk();
+        $this->getJson($path)->assertOk()
+            ->assertJsonCount(7, 'data.week.days')
+            ->assertJsonPath('data.week.days.5.date', '2026-11-28')
+            ->assertJsonPath('data.week.days.5.has_streak', true)
+            ->assertJsonPath('data.week.days.6.date', '2026-11-29')
+            ->assertJsonPath('data.week.days.6.has_streak', true)
+            ->assertJsonPath('data.current_streak', 2)
+            ->assertJsonPath('data.days_until_reward', 2);
+        $this->getJson('/api/v1/streaks')->assertOk()->assertJsonPath('data.week.start', '2026-11-29');
+
+        Carbon::setTestNow(Carbon::parse('2026-12-01 12:00', 'Africa/Cairo'));
+        $this->getJson($path)->assertOk()->assertJsonPath('data.current_streak', 0)
+            ->assertJsonPath('data.days_until_reward', 4);
+        $rule->update(['is_active' => false]);
+        $this->getJson($path)->assertOk()->assertJsonPath('data.days_until_reward', null);
     }
 
     public function test_daily_reward_cap_holds_until_the_utc_instant_of_cairo_calendar_expiry(): void

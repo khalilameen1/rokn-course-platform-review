@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\RewardRule;
 use App\Support\BusinessClock;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -50,14 +51,14 @@ class StreakService
     /**
      * Get streak data for the authenticated user: week view, current streak, status.
      */
-    public static function getStreakDataForUser(int $userId): array
+    public static function getStreakDataForUser(int $userId, bool $lastSevenDays = false): array
     {
         $timezone = BusinessClock::timezoneName();
         $now = Carbon::instance(BusinessClock::now());
 
-        // Week: Sunday to Saturday
-        $weekStart = $now->copy()->startOfWeek(Carbon::SUNDAY);
-        $weekEnd = $now->copy()->endOfWeek(Carbon::SATURDAY);
+        // Keep the calendar-week response for clients that already consume it.
+        $weekStart = $lastSevenDays ? $now->copy()->subDays(6)->startOfDay() : $now->copy()->startOfWeek(Carbon::SUNDAY);
+        $weekEnd = $weekStart->copy()->addDays(6)->endOfDay();
 
         // The week is only presentation. Streak truth must not reset after an
         // arbitrary lookback limit for learners who kept a longer run.
@@ -127,7 +128,12 @@ class StreakService
         $statusMessageAr = self::getStatusMessageAr($status, $currentStreak, $lastStreakBeforeGap);
         $statusMessageEn = self::getStatusMessageEn($status, $currentStreak, $lastStreakBeforeGap);
 
+        $reward = RewardRule::activeFor('streak_milestone');
+
         return [
+            'days_until_reward' => $reward && $reward->coins_amount > 0
+                ? RewardRule::daysUntilStreakMilestone($currentStreak, (int) $reward->interval_count)
+                : null,
             'week' => [
                 'start' => $weekStart->format('Y-m-d'),
                 'end' => $weekEnd->format('Y-m-d'),

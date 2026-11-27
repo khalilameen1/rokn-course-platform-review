@@ -4,57 +4,17 @@ import TestRenderer, {act} from 'react-test-renderer';
 const mockClaimDailyReward = jest.fn();
 let mockServerNowMs = Date.UTC(2026, 8, 4, 20, 30);
 
-jest.mock('../src/services/roknApi', () => ({
+jest.mock('../src/services/api/walletEconomy', () => ({
   claimDailyReward: (...args: unknown[]) => mockClaimDailyReward(...args),
-  markNotificationRead: jest.fn(async () => undefined),
 }));
-jest.mock('../src/services/api/notifications', () => ({
-  getNotificationsPage: jest.fn(async () => ({
-    notifications: [],
-    page: 1,
-    hasMore: false,
-    nextCursor: null,
-  })),
-}));
-
 jest.mock('../src/services/accountStorage', () => ({
-  accountScopedStorageKey: jest.fn(async (key: string) => key),
-  assertAccountSessionBoundary: jest.fn(),
-  captureAccountSessionBoundary: jest.fn(async () => ({
-    epoch: 1,
-    scope: 'account-a',
-  })),
-  getItem: jest.fn(async () => null),
-  saveItem: jest.fn(async () => undefined),
+  captureAccountSessionBoundary: async () => ({epoch: 1, scope: 'account-a'}),
 }));
-
-jest.mock('../src/services/api/engagement', () => ({
-  getEngagementMessage: jest.fn(async () => null),
-  getNextEngagementMessage: jest.fn(async () => null),
-}));
-
-jest.mock('../src/services/pendingWelcomeBonus', () => ({
-  clearPendingWelcomeBonus: jest.fn(async () => undefined),
-  getPendingWelcomeBonus: jest.fn(async () => null),
-}));
-
 jest.mock('../src/utils/serverClock', () => ({
   serverNowMs: () => mockServerNowMs,
 }));
 
-jest.mock('../src/navigation/deepLinks', () => ({
-  parseRoknDestination: jest.fn(() => null),
-}));
-
-jest.mock('../src/services/productAnalytics', () => ({
-  trackProductEvent: jest.fn(),
-}));
-
-jest.mock('../src/navigation/journeyNavigation', () => ({
-  openGuestLogin: jest.fn(),
-}));
-
-import {useHomeEngagement} from '../src/screens/home/useHomeEngagement';
+import {useDailyCheckin} from '../src/screens/appInitializer/useDailyCheckin';
 
 const flush = async () => {
   await Promise.resolve();
@@ -62,21 +22,14 @@ const flush = async () => {
   await Promise.resolve();
 };
 
-describe('home daily reward recovery', () => {
+describe('app daily check-in recovery', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockServerNowMs = Date.UTC(2026, 8, 4, 20, 30);
   });
 
   const Harness = ({active}: {active: boolean}) => {
-    useHomeEngagement({
-      active,
-      identityKey: 'account-a',
-      loading: true,
-      navigation: {} as never,
-      openCourse: () => false,
-      serverSession: true,
-    });
+    useDailyCheckin(active, 'account-a');
     return null;
   };
 
@@ -133,7 +86,7 @@ describe('home daily reward recovery', () => {
     await act(async () => renderer.unmount());
   });
 
-  it.each(['foreground', 'left Home'] as const)(
+  it.each(['foreground', 'background'] as const)(
     'handles a return across midnight while the previous claim is pending (%s)',
     async visibility => {
       const response = {awarded: 20, balance: 120, rewardBalance: 20};
@@ -159,7 +112,7 @@ describe('home daily reward recovery', () => {
         await act(async () => renderer.update(<Harness active />));
         expect(mockClaimDailyReward).toHaveBeenCalledTimes(1);
 
-        if (visibility === 'left Home') {
+        if (visibility === 'background') {
           await act(async () => renderer.update(<Harness active={false} />));
         }
         await act(async () => {

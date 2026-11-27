@@ -56,6 +56,13 @@ final class RewardRule extends Model
         }
     }
 
+    public static function daysUntilStreakMilestone(int $days, int $interval): int
+    {
+        $interval = max(2, $interval);
+
+        return $interval - ($days % $interval);
+    }
+
     public static function configuredAmount(string $event, int $legacyFallback = 0): int
     {
         if (! DatabaseCapabilities::hasTable('reward_rules')) {

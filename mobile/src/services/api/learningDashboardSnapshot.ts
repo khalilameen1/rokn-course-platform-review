@@ -86,6 +86,11 @@ export const normalizeCachedLearningDashboard = (
     paths: paths.slice(0, 50),
     badges: badges.slice(0, 200),
     activityDays: Array.from(new Set(activityDays)).slice(-31),
+    activityWeekStart: typeof value.activityWeekStart === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(value.activityWeekStart) ? value.activityWeekStart : undefined,
+    daysUntilStreakReward: typeof value.daysUntilStreakReward === 'number' &&
+      Number.isSafeInteger(value.daysUntilStreakReward) && value.daysUntilStreakReward > 0
+      ? value.daysUntilStreakReward : undefined,
     currentStreakDays: Math.max(0, Math.floor(currentStreakDays)),
   };
 };

@@ -135,6 +135,23 @@ describe('ركني saved collections', () => {
     if (renderer) await act(async () => renderer.unmount());
   });
 
+  it('shows both weekend visits and the countdown in the existing weekly card', async () => {
+    mockGet.mockResolvedValue({
+      ...dashboardWith([course]),
+      activityWeekStart: '2026-11-23',
+      activityDays: ['2026-11-28', '2026-11-29'],
+      currentStreakDays: 2,
+      daysUntilStreakReward: 5,
+    });
+    mockFolders.mockResolvedValue([]);
+    await act(async () => {
+      renderer = TestRenderer.create(withQueryClient(<MyCorner />, queryTestClient));
+    });
+    expect(hasText(renderer, 'دخلت رُكن يومين ورا بعض')).toBe(true);
+    expect(hasText(renderer, 'باقي ٥ أيام على مكافأة الاستمرارية')).toBe(true);
+    expect(renderer.root.findAllByType(Text).filter(node => node.props.children === '✓')).toHaveLength(2);
+  });
+
   it('shows watch later first, then the learner lists, with counts and covers', async () => {
     mockFolders.mockResolvedValue([
       folder('8', 'أفكار تصميم', 3, 'https://cdn.example/cover.jpg'),
@@ -158,7 +175,7 @@ describe('ركني saved collections', () => {
     expect(headings(renderer)).toEqual([
       'استكمل من مكانك',
       'محفوظاتك',
-      'نشاطك هذا الأسبوع',
+      'أيام دخولك',
     ]);
     expect(cardLabels(renderer)).toEqual([
       'المشاهدة لاحقًا، درس واحد',

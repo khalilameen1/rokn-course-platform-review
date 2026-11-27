@@ -195,7 +195,7 @@ export default function MyCorner() {
 
           {data.serverSession === true && data.dashboard && (
             <WeeklyRhythm
-              activityDays={model.activityDays}
+              daysUntilReward={data.dashboard.daysUntilStreakReward}
               currentStreak={model.currentStreak}
               week={model.week}
             />

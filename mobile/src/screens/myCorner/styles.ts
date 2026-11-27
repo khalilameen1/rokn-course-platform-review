@@ -242,11 +242,5 @@ export const styles = StyleSheet.create({
   dayMarkText: {...Type.caption, color: Palette.textFaint},
   dayMarkTextComplete: {color: Palette.text},
   dayLabel: {...Type.caption, color: Palette.textMuted, marginTop: Spacing.xs},
-  rhythmText: {
-    ...Type.caption,
-    ...textDirection,
-    color: Palette.textMuted,
-    marginTop: Spacing.lg,
-  },
   pressed: {opacity: 0.76},
 });

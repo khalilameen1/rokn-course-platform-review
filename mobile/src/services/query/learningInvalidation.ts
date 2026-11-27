@@ -33,6 +33,13 @@ export const invalidateLearningProgress = (
     keys.learningDashboard(),
   ];
   if (courseId) targets.push(keys.courseDetails(courseId));
+  invalidateProgressQueries(targets);
+};
+
+export const invalidateCheckinDashboard = (scope: string) =>
+  invalidateProgressQueries([accountQueryKeys(scope).learningDashboard()]);
+
+const invalidateProgressQueries = (targets: QueryKey[]) => {
   void Promise.all(
     targets.map(async queryKey => {
       const initialReads: QueryFilters = {

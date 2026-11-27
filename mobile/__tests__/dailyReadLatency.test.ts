@@ -36,16 +36,4 @@ describe('daily read latency budget', () => {
     expect(homeCatalogue).toContain('usePublishedCourseCatalogue({');
     expect(homeCatalogue).toContain('useCourseAccessOverlay({');
   });
-
-  it('does not hide writes inside automatic screen refreshes', () => {
-    const home = source('src/screens/Home.tsx');
-    const homeEngagement = source('src/screens/home/useHomeEngagement.ts');
-    const wallet = source('src/screens/wallet/useWalletData.ts');
-
-    expect(homeEngagement).toContain(
-      '.then(boundary => claimDailyReward(boundary))',
-    );
-    expect(home).not.toContain('const retryDelays = [5_000, 20_000, 60_000]');
-    expect(wallet).not.toContain('claimDailyReward');
-  });
 });

@@ -1,36 +1,46 @@
 import React from 'react';
 import {Text, View} from 'react-native';
 import {SectionHeading} from '../../components/ui/PremiumUI';
-import {
-  formatArabicDisplayText,
-  formatArabicNumber,
-} from '../../constants/arabicFormatting';
+import {formatArabicCount} from '../../constants/arabicFormatting';
 import {styles} from './styles';
 
 type WeekDay = {key: string; day: string; complete: boolean};
 
+const dayCount = (days: number) =>
+  formatArabicCount(days, {
+    one: 'يوم واحد',
+    two: 'يومين',
+    few: 'أيام',
+    many: 'يوم',
+    other: 'يوم',
+  });
+
 export const WeeklyRhythm = ({
-  activityDays,
+  daysUntilReward,
   currentStreak,
   week,
 }: {
-  activityDays: string[];
+  daysUntilReward?: number;
   currentStreak: number;
   week: WeekDay[];
 }) => (
   <>
-    <SectionHeading style={styles.section} title="نشاطك هذا الأسبوع" />
+    <SectionHeading style={styles.section} title="أيام دخولك" />
     <View style={styles.rhythmCard}>
       <View style={styles.streakTop}>
         <View style={styles.streakCopy}>
           <Text style={styles.streakTitle}>
-            {currentStreak > 0
-              ? `${formatArabicNumber(currentStreak)} ${
-                  currentStreak === 1 ? 'يوم' : 'أيام'
-                } متتالية`
-              : 'لم تبدأ سلسلة متتالية بعد'}
+            {currentStreak
+              ? `دخلت رُكن ${dayCount(currentStreak)}${
+                  currentStreak > 1 ? ' ورا بعض' : ''
+                }`
+              : 'لم تسجّل دخولًا اليوم'}
           </Text>
-          <Text style={styles.streakHint}>إكمال مقطع يحسب يوم تعلم</Text>
+          {!!daysUntilReward && (
+            <Text style={styles.streakHint}>
+              {`باقي ${dayCount(daysUntilReward)} على مكافأة الاستمرارية`}
+            </Text>
+          )}
         </View>
       </View>
       <View style={styles.weekRow}>
@@ -38,7 +48,7 @@ export const WeeklyRhythm = ({
           <View
             accessible
             accessibilityLabel={`${item.day}، ${
-              item.complete ? 'يوم تعلّم مكتمل' : 'لا يوجد إكمال مسجل'
+              item.complete ? 'تم تسجيل الدخول' : 'لم يُسجّل دخول'
             }`}
             key={item.key}
             style={styles.day}>
@@ -55,15 +65,6 @@ export const WeeklyRhythm = ({
           </View>
         ))}
       </View>
-      <Text style={styles.rhythmText}>
-        {formatArabicDisplayText(
-          activityDays.length
-            ? `تعلمت في ${
-                week.filter(item => item.complete).length
-              } أيام من آخر ٧ أيام`
-            : 'لا توجد أيام تعلّم مسجلة بعد',
-        )}
-      </Text>
     </View>
   </>
 );

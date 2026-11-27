@@ -55,12 +55,9 @@ export const learningResumeTarget = (
   };
 };
 
-const lastSevenDays = (activeDays: string[]) =>
+const checkinWeek = (activeDays: string[], start = shiftRoknCalendarDay(roknCalendarDay(serverNow()), -6)) =>
   Array.from({length: 7}, (_, index) => {
-    const key = shiftRoknCalendarDay(
-      roknCalendarDay(serverNow()),
-      -(6 - index),
-    );
+    const key = shiftRoknCalendarDay(start, index);
     return {
       key,
       day: new Date(`${key}T12:00:00Z`).toLocaleDateString('ar-EG', {
@@ -149,7 +146,6 @@ export const buildMyCornerModel = ({
       : currentStreakFromDays(activityDays);
 
   return {
-    activityDays,
     courses,
     currentStreak,
     displayedBadges: earnedBadges.length
@@ -170,6 +166,6 @@ export const buildMyCornerModel = ({
     pathProgress,
     professionalCourses,
     selectedPath,
-    week: lastSevenDays(activityDays),
+    week: checkinWeek(activityDays, dashboard?.activityWeekStart),
   };
 };

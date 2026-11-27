@@ -80,7 +80,7 @@ jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
   mapCoursePayload: jest.fn(),
 }));
 
-import {useHomeEngagement} from '../src/screens/home/useHomeEngagement';
+import {useDailyCheckin} from '../src/screens/appInitializer/useDailyCheckin';
 import {useWalletData} from '../src/screens/wallet/useWalletData';
 import {useCourseDetailsData} from '../src/screens/CourseDetails/details/useCourseDetailsData';
 import {claimDailyReward, getWallet} from '../src/services/api/walletEconomy';
@@ -124,15 +124,8 @@ describe('daily reward settlement reaches the visible wallet', () => {
   let wallet!: ReturnType<typeof useWalletData>;
   let course!: ReturnType<typeof useCourseDetailsData>;
   let stopObserving: (() => void) | undefined;
-  const Home = () => {
-    useHomeEngagement({
-      active: true,
-      identityKey: mockBoundary.scope,
-      loading: true,
-      navigation: {} as never,
-      openCourse: () => false,
-      serverSession: true,
-    });
+  const AppVisit = () => {
+    useDailyCheckin(true, mockBoundary.scope);
     return null;
   };
   const Wallet = () => {
@@ -178,12 +171,12 @@ describe('daily reward settlement reaches the visible wallet', () => {
       mockPost.mockReturnValue(credit.promise);
       if (registrationOrder === 'after') {
         // Boundary capture hashes the signed-in owner using an async native
-        // operation. The first Home effect can still be waiting when we leave.
+        // operation. The app check-in can still be waiting when we leave.
         mockCaptureBoundary.mockReturnValueOnce(ownerCapture.promise);
       }
       await act(async () => {
         renderer = TestRenderer.create(
-          withQueryClient(<Home />, queryTestClient),
+          withQueryClient(<AppVisit />, queryTestClient),
         );
       });
       expect(mockPost).toHaveBeenCalledTimes(
@@ -215,12 +208,12 @@ describe('daily reward settlement reaches the visible wallet', () => {
     },
   );
 
-  it('updates course purchase balance when the Home daily credit settles after entry', async () => {
+  it('updates course purchase balance when the daily credit settles after entry', async () => {
     const credit = deferred<ReturnType<typeof response>>();
     mockPost.mockReturnValue(credit.promise);
     await act(async () => {
       renderer = TestRenderer.create(
-        withQueryClient(<Home />, queryTestClient),
+        withQueryClient(<AppVisit />, queryTestClient),
       );
     });
     await act(async () =>
@@ -247,7 +240,7 @@ describe('daily reward settlement reaches the visible wallet', () => {
     mockPost.mockReturnValue(credit.promise);
     await act(async () => {
       renderer = TestRenderer.create(
-        withQueryClient(<Home />, queryTestClient),
+        withQueryClient(<AppVisit />, queryTestClient),
       );
     });
     await act(async () =>
@@ -284,7 +277,7 @@ describe('daily reward settlement reaches the visible wallet', () => {
       mockPost.mockReturnValue(credit.promise);
       await act(async () => {
         renderer = TestRenderer.create(
-          withQueryClient(<Home />, queryTestClient),
+          withQueryClient(<AppVisit />, queryTestClient),
         );
       });
       await act(async () =>
@@ -306,7 +299,7 @@ describe('daily reward settlement reaches the visible wallet', () => {
     mockPost.mockReturnValueOnce(firstAttempt.promise);
     await act(async () => {
       renderer = TestRenderer.create(
-        withQueryClient(<Home />, queryTestClient),
+        withQueryClient(<AppVisit />, queryTestClient),
       );
     });
     await act(async () =>
@@ -337,7 +330,7 @@ describe('daily reward settlement reaches the visible wallet', () => {
       mockPost.mockReturnValue(credit.promise);
       await act(async () => {
         renderer = TestRenderer.create(
-          withQueryClient(<Home />, queryTestClient),
+          withQueryClient(<AppVisit />, queryTestClient),
         );
       });
       mockBoundary = {scope, epoch: 2};
@@ -360,7 +353,7 @@ describe('daily reward settlement reaches the visible wallet', () => {
     mockPost.mockReturnValue(credit.promise);
     await act(async () => {
       renderer = TestRenderer.create(
-        withQueryClient(<Home />, queryTestClient),
+        withQueryClient(<AppVisit />, queryTestClient),
       );
     });
     await act(async () =>

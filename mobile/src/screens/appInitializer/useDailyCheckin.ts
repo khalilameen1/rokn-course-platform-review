@@ -1,0 +1,63 @@
+import {useEffect, useRef} from 'react';
+import {onlineManager} from '@tanstack/react-query';
+import {captureAccountSessionBoundary} from '../../services/accountStorage';
+import {claimDailyReward} from '../../services/api/walletEconomy';
+import {roknCalendarDay} from '../../constants/roknCalendar';
+import {serverNowMs} from '../../utils/serverClock';
+
+export const useDailyCheckin = (
+  active: boolean,
+  identityKey: string | null,
+) => {
+  const rewardFlightRef = useRef<{
+    identityKey: string;
+    promise: Promise<void>;
+  } | null>(null);
+  const rewardAttemptRef = useRef('');
+
+  // Daily credit stays automatic and idempotent. Presentation never grants coins.
+  useEffect(() => {
+    if (!active || !identityKey) return;
+    let current = true;
+    const claimForCurrentDay = () => {
+      if (!current) return;
+      const attempt = `${identityKey}:${roknCalendarDay(
+        new Date(serverNowMs()),
+      )}`;
+      if (rewardAttemptRef.current === attempt) return;
+      rewardAttemptRef.current = attempt;
+      const promise = captureAccountSessionBoundary()
+        .then(boundary => claimDailyReward(boundary))
+        .then(
+          () => undefined,
+          () => {
+            if (rewardAttemptRef.current === attempt)
+              rewardAttemptRef.current = '';
+          },
+        )
+        .finally(() => {
+          if (rewardFlightRef.current?.promise === promise)
+            rewardFlightRef.current = null;
+        });
+      rewardFlightRef.current = {identityKey, promise};
+    };
+    const onEntry = () => {
+      const pending = rewardFlightRef.current;
+      if (pending?.identityKey === identityKey) {
+        // Foreground may have returned on the next Cairo day while this reply
+        // was pending. Re-evaluate the day once the shared request settles.
+        void pending.promise.then(claimForCurrentDay);
+      } else {
+        claimForCurrentDay();
+      }
+    };
+    onEntry();
+    const unsubscribe = onlineManager.subscribe(online => {
+      if (online) onEntry();
+    });
+    return () => {
+      unsubscribe();
+      current = false;
+    };
+  }, [active, identityKey]);
+};
