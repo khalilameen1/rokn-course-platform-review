@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Dom\HTMLDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
@@ -35,18 +36,24 @@ final class PublicDocumentsTest extends TestCase
             self::assertIsArray($document, $page);
             self::assertSame($document, $snapshot[$page], 'Regenerate the mobile public-content snapshot');
 
-            $html = $this->page($url)->getContent();
-            self::assertStringContainsString(e($document['intro_text']), $html);
-            foreach ($document['sections'] as $section) {
-                self::assertStringContainsString('<h2>'.e($section['title']).'</h2>', $html);
-                foreach ($section['body'] as $paragraph) {
-                    self::assertStringContainsString('<p>'.e($paragraph).'</p>', $html);
-                }
+            $html = HTMLDocument::createFromString($this->page($url)->getContent(), LIBXML_NOERROR, 'UTF-8');
+            self::assertSame($document['heading'], $html->querySelector('h1')?->textContent, $page);
+
+            $expected = [];
+            if (! empty($document['last_updated'])) {
+                $expected[] = $document['last_updated'];
             }
-            $article = $this->articleText($html);
-            self::assertSame(1, substr_count($article, '.'), $page);
-            self::assertDoesNotMatchRegularExpression('/[،,;؛:—–]/u', $article, $page);
-            self::assertStringEndsWith('.', trim($article));
+            $expected[] = $document['intro_title'];
+            $expected[] = $document['intro_text'];
+            foreach ($document['sections'] as $section) {
+                $expected[] = $section['title'];
+                array_push($expected, ...$section['body']);
+            }
+            $expected[] = $document['closing'];
+
+            $article = $html->querySelector('article');
+            self::assertNotNull($article, $page);
+            self::assertSame(implode(' ', $expected), preg_replace('/\s+/u', ' ', trim($article->textContent)), $page);
         }
     }
 
@@ -119,12 +126,5 @@ final class PublicDocumentsTest extends TestCase
         $this->flushSession();
 
         return $this->get($url.'?lang=ar')->assertOk();
-    }
-
-    private function articleText(string $html): string
-    {
-        self::assertSame(1, preg_match('/<article[^>]*>(.*?)<\/article>/s', $html, $matches));
-
-        return html_entity_decode(strip_tags($matches[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 }
