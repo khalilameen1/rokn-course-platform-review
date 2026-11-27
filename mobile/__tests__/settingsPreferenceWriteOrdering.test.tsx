@@ -758,6 +758,20 @@ describe('settings optimistic changes retain the last saved value', () => {
     },
   );
 
+  it('enables reminders for a guest without registering a push device', async () => {
+    await act(async () => renderer.unmount());
+    mockUser = {id: 0, api_token: ''};
+    await act(async () => {renderer = TestRenderer.create(<Harness />);});
+
+    await act(async () => {
+      expect(await preferences.confirmNotifications()).toBe(true);
+    });
+    expect(preferences.notifications).toBe(true);
+    expect(mockPermission).toHaveBeenCalledTimes(1);
+    expect(mockRegistration).not.toHaveBeenCalled();
+    expect(mockNotificationUpdate).not.toHaveBeenCalled();
+  });
+
   it('keeps the fixed account owner after the OS request even when the view closes', async () => {
     await act(async () => renderer.unmount());
     mockAuthenticated = true;

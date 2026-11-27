@@ -205,19 +205,12 @@ describe('settings screen contract', () => {
     expect(feedback).not.toMatch(/\?\s*String\([^)]*storedToken/);
   });
 
-  it('keeps guest reminders local and device rows free of build diagnostics', () => {
-    const preferences = fs.readFileSync(
-      path.join(__dirname, '../src/screens/settings/useSettingsPreferences.ts'),
-      'utf8',
-    );
+  it('keeps device rows free of build diagnostics', () => {
     const devices = fs.readFileSync(
       path.join(__dirname, '../src/screens/DeviceSessions.tsx'),
       'utf8',
     );
 
-    expect(preferences).toMatch(
-      /if \(!hasAuthenticatedAccount\) return true;[\s\S]{0,180}registerPushDeviceIfEligible/,
-    );
     expect(devices).not.toContain('session.app_build');
     expect(devices).not.toContain('session.app_version');
     expect(devices).not.toMatch(/كمبيوتر|حاسوب|لابتوب/);

@@ -12,8 +12,6 @@ import {
   type AccountSessionBoundary,
 } from '../../services/accountStorage';
 import {
-  cancelLearningReminders,
-  enableSmartReminders,
   getSmartReminderHour,
   getSmartRemindersEnabled,
   REMINDER_ENABLED_KEY,
@@ -22,13 +20,8 @@ import {
 } from '../../services/smartReminders';
 import {getProfile, updateNotificationStatus} from '../../services/roknApi';
 import {
-  clearLocalWatchHistory,
   WATCH_HISTORY_ENABLED_KEY,
 } from '../../components/VideoPlayer/courseLearningApi';
-import {
-  registerPushDeviceIfEligible,
-  unregisterPushDevice,
-} from '../../services/pushDeviceRegistration';
 import type {SettingsChoice} from '../../components/settings/SettingsChoiceModal';
 import {
   MARKETING_NOTIFICATIONS_KEY,
@@ -46,11 +39,12 @@ import {
   flushAccountWrites,
   flushPendingAccountWrites,
   readPendingPlaybackPreferences,
-  requestWatchHistoryClear,
   savePlaybackPreferencePatch,
 } from '../../services/pendingAccountWrites';
 import {createKeyedAsyncQueue} from '../../utils/keyedAsyncQueue';
 import {learnerCopy} from '../../constants/learnerCopy';
+import {useWatchHistoryClear} from './useWatchHistoryClear';
+import {useNotificationPermission} from './useNotificationPermission';
 
 // Keep each toggle's local/server transaction ordered across screen remounts.
 // Network work belongs here, never in the shared native preference writer.
@@ -85,7 +79,6 @@ export const useSettingsPreferences = ({
     useState<SettingsChoicePresentation | null>(null);
   const choiceOwnerRef = useRef<SettingsChoicePresentation | null>(null);
   const choiceModal = choicePresentation?.choice ?? null;
-  const [notificationPrimer, setNotificationPrimer] = useState(false);
   const [quality, setQuality] = useState('auto');
   const [notifications, setNotifications] = useState(false);
   const [marketingNotifications, setMarketingNotifications] = useState(false);
@@ -105,9 +98,9 @@ export const useSettingsPreferences = ({
     } as Record<string, boolean>,
   });
   const accountIdentity = sessionIdentityKey(userData);
-  const [historyNotice, setHistoryNotice] = useState('');
-  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const confirmationOwnerRef = useRef<SettingsFocusOwner | null>(null);
+  const {confirmClearWatchHistory, historyNotice, clearHistoryNotice} =
+    useWatchHistoryClear(userData, confirmationOwnerRef);
   useFocusEffect(
     useCallback(() => {
       const owner = {accountIdentity};
@@ -115,15 +108,14 @@ export const useSettingsPreferences = ({
       return () => {
         if (confirmationOwnerRef.current === owner) {
           confirmationOwnerRef.current = null;
-          clearTimeout(noticeTimer.current);
-          setHistoryNotice('');
+          clearHistoryNotice();
         }
         if (choiceOwnerRef.current?.focusOwner === owner) {
           choiceOwnerRef.current = null;
           setChoicePresentation(null);
         }
       };
-    }, [accountIdentity]),
+    }, [accountIdentity, clearHistoryNotice]),
   );
 
   const markPreferenceMutation = (key: string) => {
@@ -131,6 +123,15 @@ export const useSettingsPreferences = ({
     preferenceRevisionRef.current[key] = revision;
     return revision;
   };
+
+  const {notificationPrimer, setNotificationPrimer, updateNotifications, confirmNotifications} =
+    useNotificationPermission({
+      hasAuthenticatedAccount,
+      confirmationOwnerRef,
+      preferenceRevisionRef,
+      markPreferenceMutation,
+      updatePreference,
+    });
 
   const enqueuePreferenceWrite = <T>(
     write: (
@@ -170,7 +171,7 @@ export const useSettingsPreferences = ({
     setMarketingNotifications(false);
     setWatchHistory(true);
     setReminderHour(20);
-  }, [accountIdentity, privacyDirtyKeys]);
+  }, [accountIdentity, privacyDirtyKeys, setNotificationPrimer]);
 
   useEffect(() => {
     let active = true;
@@ -428,13 +429,13 @@ export const useSettingsPreferences = ({
     void flushPendingAccountWrites().catch(() => undefined);
   }, [accountIdentity, hasAuthenticatedAccount]);
 
-  const updatePreference = (
+  function updatePreference(
     key: string,
     value: boolean,
     failureOwner: 'alert' | 'primer' = 'alert',
     ownerBoundary?: AccountSessionBoundary,
     admittedRevision?: number,
-  ) => {
+  ) {
     if (
       admittedRevision !== undefined &&
       preferenceRevisionRef.current[key] !== admittedRevision
@@ -578,104 +579,7 @@ export const useSettingsPreferences = ({
         }
         return false;
       });
-  };
-
-  const updateNotifications = async (value: boolean) => {
-    if (value) {
-      setNotificationPrimer(true);
-    } else {
-      const noticeOwner = confirmationOwnerRef.current;
-      const revision = markPreferenceMutation(REMINDER_ENABLED_KEY);
-      try {
-        const boundary = await captureAccountSessionBoundary();
-        assertAccountSessionBoundary(boundary);
-        const saving = updatePreference(
-          REMINDER_ENABLED_KEY,
-          false,
-          'alert',
-          boundary,
-          revision,
-        );
-        const saved = await saving;
-        assertAccountSessionBoundary(boundary);
-        if (!saved) return;
-        if (preferenceRevisionRef.current[REMINDER_ENABLED_KEY] !== revision)
-          return;
-        cancelLearningReminders();
-        await unregisterPushDevice(boundary).catch(() => undefined);
-      } catch (error) {
-        if (
-          error instanceof Error &&
-          (error.message === 'ACCOUNT_CHANGED_DURING_REQUEST' ||
-            error.message === 'NOTIFICATION_PREFERENCE_SUPERSEDED')
-        )
-          return;
-        if (
-          noticeOwner &&
-          confirmationOwnerRef.current === noticeOwner &&
-          preferenceRevisionRef.current[REMINDER_ENABLED_KEY] === revision
-        ) {
-          Alert.alert(
-            learnerCopy.notSaved,
-            `تعذّر إكمال التغيير الآن\n${learnerCopy.retry}`,
-          );
-        }
-      }
-    }
-  };
-
-  const confirmNotifications = async () => {
-    const owner = confirmationOwnerRef.current;
-    if (!owner) throw new Error('NOTIFICATION_PRESENTATION_RETIRED');
-    const revision = markPreferenceMutation(REMINDER_ENABLED_KEY);
-    const boundary = await captureAccountSessionBoundary();
-    const assertPreparation = () => {
-      assertAccountSessionBoundary(boundary);
-      if (confirmationOwnerRef.current !== owner)
-        throw new Error('NOTIFICATION_PRESENTATION_RETIRED');
-      if (preferenceRevisionRef.current[REMINDER_ENABLED_KEY] !== revision)
-        throw new Error('NOTIFICATION_PREFERENCE_SUPERSEDED');
-    };
-    assertPreparation();
-    const granted = await enableSmartReminders(boundary, assertPreparation);
-    assertAccountSessionBoundary(boundary);
-    if (preferenceRevisionRef.current[REMINDER_ENABLED_KEY] !== revision)
-      throw new Error('NOTIFICATION_PREFERENCE_SUPERSEDED');
-    if (!granted) return false;
-    const saving = updatePreference(
-      REMINDER_ENABLED_KEY,
-      true,
-      'primer',
-      boundary,
-      revision,
-    );
-    await saving;
-    assertAccountSessionBoundary(boundary);
-    if (preferenceRevisionRef.current[REMINDER_ENABLED_KEY] !== revision)
-      throw new Error('NOTIFICATION_PREFERENCE_SUPERSEDED');
-    // Guests own local learning reminders only. A backend push token belongs
-    // to an authenticated inbox, so requiring one here made a valid guest
-    // opt-in flip back to off after the OS had already granted permission.
-    if (!hasAuthenticatedAccount) return true;
-    const registered = await registerPushDeviceIfEligible({
-      requestPermission: false,
-      ownerBoundary: boundary,
-    }).catch(() => false);
-    assertAccountSessionBoundary(boundary);
-    if (!registered) {
-      if (preferenceRevisionRef.current[REMINDER_ENABLED_KEY] === revision) {
-        await updatePreference(
-          REMINDER_ENABLED_KEY,
-          false,
-          'primer',
-          boundary,
-        ).catch(() => undefined);
-      }
-      assertAccountSessionBoundary(boundary);
-      throw new Error('PUSH_DEVICE_REGISTRATION_FAILED');
-    }
-    return true;
-  };
+  }
 
   const openChoice = (choice: Exclude<SettingsChoice, null>) => {
     const focusOwner = confirmationOwnerRef.current;
@@ -813,73 +717,6 @@ export const useSettingsPreferences = ({
           );
         }
       });
-  };
-
-  const confirmClearWatchHistory = () => {
-    const owner = confirmationOwnerRef.current;
-    if (!owner) return;
-    // Capture at display time. Confirmation must never acquire a replacement
-    // account merely because its native dialog outlived the original screen.
-    const boundaryFlight = captureAccountSessionBoundary().then(
-      boundary => ({boundary}),
-      (error: unknown) => ({error}),
-    );
-    let confirmed = false;
-    Alert.alert(
-      'مسح سجل المشاهدة',
-      'سنمسح آخر ما شاهدته فقط\nويبقى تقدمك وشهاداتك محفوظة',
-      [
-        {text: 'إلغاء', style: 'cancel'},
-        {
-          text: 'مسح السجل',
-          style: 'destructive',
-          onPress: async () => {
-            if (confirmed || confirmationOwnerRef.current !== owner) return;
-            confirmed = true;
-            try {
-              const captured = await boundaryFlight;
-              if (confirmationOwnerRef.current !== owner) return;
-              if ('error' in captured) throw captured.error;
-              const boundary = captured.boundary;
-              assertAccountSessionBoundary(boundary);
-              await clearLocalWatchHistory(boundary);
-              assertAccountSessionBoundary(boundary);
-              let serverSynced = true;
-              if (extractApiToken(userData)) {
-                try {
-                  // Sent now, or kept in the account-write outbox for replay.
-                  serverSynced = await requestWatchHistoryClear(boundary);
-                } catch {
-                  // Neither the server nor the device kept the deletion.
-                  assertAccountSessionBoundary(boundary);
-                  Alert.alert(
-                    'لم يكتمل المسح',
-                    `تعذّر حفظ طلب المسح على الجهاز\n${learnerCopy.retry} لما الاتصال يرجع`,
-                  );
-                  return;
-                }
-              }
-              if (confirmationOwnerRef.current !== owner) return;
-              clearTimeout(noticeTimer.current);
-              setHistoryNotice(serverSynced
-                ? 'تم مسح سجل المشاهدة'
-                : 'اتمسح من الجهاز وهتتم المزامنة لما الاتصال يرجع');
-              noticeTimer.current = setTimeout(() => setHistoryNotice(''), 5000);
-            } catch (error) {
-              if (
-                confirmationOwnerRef.current === owner &&
-                !(
-                  error instanceof Error &&
-                  error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-                )
-              ) {
-                Alert.alert('لم يكتمل المسح', learnerCopy.retry);
-              }
-            }
-          },
-        },
-      ],
-    );
   };
 
   return {
