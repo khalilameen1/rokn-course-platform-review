@@ -9,7 +9,10 @@ import {
   runCoinCheckoutSingleFlight,
 } from '../src/services/coinCheckoutCoordinator';
 import {subscribeWalletSettlements} from '../src/services/walletSettlement';
-import type {CoinCheckoutResult} from '../src/services/coinCheckoutTypes';
+import type {
+  CoinCheckoutRecoveryBatch,
+  CoinCheckoutResult,
+} from '../src/services/coinCheckoutTypes';
 
 describe('coin checkout operation ownership', () => {
   const credited = (orderRef: string): CoinCheckoutResult => ({
@@ -21,8 +24,9 @@ describe('coin checkout operation ownership', () => {
   });
 
   it('returns recovered credit instead of charging again after a lost response', async () => {
-    let finishRecovery!: (value: CoinCheckoutResult) => void;
+    let finishRecovery!: (value: CoinCheckoutRecoveryBatch) => void;
     const recovered = credited('recovered-before-purchase');
+    const batch = {credits: [recovered], pending: true};
     const recovery = runCoinCheckoutReconciliationSingleFlight(
       'owner-recovered',
       () => new Promise(resolve => (finishRecovery = resolve)),
@@ -34,8 +38,8 @@ describe('coin checkout operation ownership', () => {
       pay,
     );
 
-    finishRecovery(recovered);
-    await expect(recovery).resolves.toBe(recovered);
+    finishRecovery(batch);
+    await expect(recovery).resolves.toBe(batch);
     await expect(checkout).resolves.toBe(recovered);
     expect(pay).not.toHaveBeenCalled();
   });
@@ -89,13 +93,14 @@ describe('coin checkout operation ownership', () => {
     await expect(recovery).rejects.toBe(failure);
     expect(duplicateOperation).not.toHaveBeenCalled();
 
-    const retryOperation = jest.fn(async () => credited('recovery-retry'));
+    const batch = {credits: [credited('recovery-retry')], pending: false};
+    const retryOperation = jest.fn(async () => batch);
     await expect(
       runCoinCheckoutReconciliationSingleFlight(
         'owner-recovery-retry',
         retryOperation,
       ),
-    ).resolves.toEqual(credited('recovery-retry'));
+    ).resolves.toBe(batch);
     expect(retryOperation).toHaveBeenCalledTimes(1);
   });
 
@@ -103,11 +108,12 @@ describe('coin checkout operation ownership', () => {
     const listener = jest.fn();
     const unsubscribe = subscribeWalletSettlements(listener);
     const result = credited('notification-receipt');
+    const sibling = credited('sibling-notification-receipt');
     const owner1 = {scope: 'notification-owner-1', epoch: 1};
     const owner2 = {scope: 'notification-owner-2', epoch: 2};
     try {
-      emitCoinCheckoutCreditOnce(owner1, result);
-      emitCoinCheckoutCreditOnce(owner1, result);
+      emitCoinCheckoutCreditOnce(owner1, result, sibling);
+      emitCoinCheckoutCreditOnce(owner1, result, sibling);
       emitCoinCheckoutCreditOnce(owner2, result);
       expect(listener.mock.calls).toEqual([[owner1], [owner2]]);
     } finally {
@@ -174,7 +180,7 @@ describe('coin checkout operation ownership', () => {
     };
     finishCheckout(pending);
     await checkout;
-    await expect(recovery).resolves.toEqual(pending);
+    await expect(recovery).resolves.toEqual({credits: [], pending: true});
     expect(recoveryOperation).not.toHaveBeenCalled();
   });
 
@@ -200,35 +206,51 @@ describe('coin checkout operation ownership', () => {
     expect(recoveryOperation).not.toHaveBeenCalled();
   });
 
-  it('does not run recovery while the provider checkout owns the account', async () => {
-    let finishCheckout: ((value: CoinCheckoutResult) => void) | undefined;
-    const checkoutOperation = jest.fn(
+  it('waits for the provider then joins a single recovery of the remaining attempts', async () => {
+    let finishCheckout!: (value: CoinCheckoutResult) => void;
+    let finishRecovery!: (value: CoinCheckoutRecoveryBatch) => void;
+    const recoveryOperation = jest.fn(
       () =>
-        new Promise<any>(resolve => {
-          finishCheckout = resolve;
+        new Promise<CoinCheckoutRecoveryBatch>(resolve => {
+          finishRecovery = resolve;
         }),
     );
-    const recoveryOperation = jest.fn(async () => null);
+    const duplicateRecovery = jest.fn(async () => null);
 
     const checkout = runCoinCheckoutSingleFlight(
       'owner-a',
       'intent-course-52',
-      checkoutOperation,
+      () => new Promise<CoinCheckoutResult>(resolve => {
+        finishCheckout = resolve;
+      }),
     );
     const recovery = runCoinCheckoutReconciliationSingleFlight(
       'owner-a',
       recoveryOperation,
     );
-    finishCheckout?.({
-      success: true,
-      pending: false,
-      cancelled: false,
-      coinsAdded: 10,
-    });
-
-    await expect(checkout).resolves.toMatchObject({success: true});
-    await expect(recovery).resolves.toBeNull();
+    expect(
+      runCoinCheckoutReconciliationSingleFlight('owner-a', duplicateRecovery),
+    ).toBe(recovery);
     expect(recoveryOperation).not.toHaveBeenCalled();
+    const firstCredit = credited('first-provider-order');
+    finishCheckout(firstCredit);
+    await expect(checkout).resolves.toBe(firstCredit);
+    expect(recoveryOperation).toHaveBeenCalledTimes(1);
+
+    const nextPay = jest.fn(async () => credited('must-not-start-yet'));
+    const nextCheckout = runCoinCheckoutSingleFlight(
+      'owner-a',
+      'intent-course-71',
+      nextPay,
+    );
+    const siblingCredit = credited('earlier-saved-order');
+    const batch = {credits: [siblingCredit], pending: false};
+    expect(nextPay).not.toHaveBeenCalled();
+    finishRecovery(batch);
+    await expect(recovery).resolves.toBe(batch);
+    await expect(nextCheckout).resolves.toBe(siblingCredit);
+    expect(duplicateRecovery).not.toHaveBeenCalled();
+    expect(nextPay).not.toHaveBeenCalled();
   });
 
   it('waits for account recovery before starting a new explicit checkout', async () => {

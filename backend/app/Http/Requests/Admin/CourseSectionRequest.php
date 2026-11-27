@@ -167,7 +167,6 @@ final class CourseSectionRequest extends FormRequest
             projectSubmissionTypes: $fields['project_submission_types'] ?? null,
             videoClaim: filled($fields['bunny_video_claim'] ?? null) ? (string) $fields['bunny_video_claim'] : null,
             thumbnail: $fields['lesson_thumbnail'] ?? null,
-            requestId: $fields['authoring_request_id'] ?? null,
         );
     }
 

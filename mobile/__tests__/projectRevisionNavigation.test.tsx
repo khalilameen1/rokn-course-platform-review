@@ -34,6 +34,7 @@ import type {
   CourseReel,
 } from '../src/components/VideoPlayer/types';
 import {publishCourseRevisionChange} from '../src/components/VideoPlayer/courseLearning/playbackRevision';
+import {buildAccessibleFeed} from '../src/screens/reels/presentation';
 import {useReelsCourseLoader} from '../src/screens/reels/useReelsCourseLoader';
 import {useReelsCourseRevision} from '../src/screens/reels/useReelsCourseRevision';
 
@@ -87,7 +88,7 @@ it.each([
   {viewingProject: true, sourceId: 11, latestProjectId: '33', expected: null},
   {viewingProject: true, sourceId: 11, latestProjectId: '', expected: null},
   {viewingProject: true, sourceId: 11, accessRevoked: true, expected: null},
-  {viewingProject: true, sourceId: 11, priorGate: true, expected: {index: 1}},
+  {viewingProject: true, sourceId: 11, priorGate: true, expected: {index: 0}},
 ])(
   'anchors only the currently viewed replacement project ($viewingProject / $sourceId)',
   async ({
@@ -192,6 +193,11 @@ it.each([
       if (expected) {
         expect(requestPosition).toHaveBeenLastCalledWith(expected);
         expect(setCourse).toHaveBeenLastCalledWith(current);
+        if (priorGate) {
+          expect(buildAccessibleFeed(current).map(item => item.key)).toEqual([
+            'project-21',
+          ]);
+        }
       } else {
         expect(requestPosition).not.toHaveBeenCalled();
         expect(setCourse).not.toHaveBeenCalled();

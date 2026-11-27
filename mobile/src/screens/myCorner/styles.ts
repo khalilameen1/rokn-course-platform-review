@@ -14,9 +14,9 @@ export const styles = StyleSheet.create({
   courseRail: {
     ...rtlRowStyle,
     alignItems: 'stretch',
-    gap: Spacing.sm,
     paddingBottom: Spacing.md,
   },
+  courseSeparator: {width: Spacing.sm},
   courseCard: {
     padding: Spacing.sm,
     minWidth: 0,

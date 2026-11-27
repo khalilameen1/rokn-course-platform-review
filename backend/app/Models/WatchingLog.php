@@ -14,6 +14,9 @@ class WatchingLog extends Model
 {
     use HasFactory;
 
+    // Legacy rows keep their whole-second timestamp and ID fallback.
+    public const LATEST_OBSERVATION_ORDER = 'watched_at DESC, resume_observed_at_ms DESC, id DESC';
+
     protected $fillable = [
         'user_id',
         'lesson_id',
@@ -27,6 +30,7 @@ class WatchingLog extends Model
         'playback_session_started_at',
         'last_playback_sequence',
         'watched_at',
+        'resume_observed_at_ms',
         'completed_at',
     ];
 
@@ -36,8 +40,19 @@ class WatchingLog extends Model
         'playback_session_started_at' => 'datetime',
         'last_playback_sequence' => 'integer',
         'watched_at' => 'datetime',
+        'resume_observed_at_ms' => 'integer',
         'completed_at' => 'datetime',
     ];
+
+    /** @return array{int, string, int} */
+    public function resumeOrder(): array
+    {
+        return [
+            $this->resume_observed_at_ms ?? ($this->watched_at ?? $this->updated_at)?->getTimestampMs() ?? 0,
+            (string) $this->playback_session_id,
+            $this->last_playback_sequence ?? 0,
+        ];
+    }
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo

@@ -19,6 +19,33 @@ final class InternalSignalOwnershipTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_exhausted_signals_survive_maintenance_and_only_an_explicit_replay_reopens_them(): void
+    {
+        Queue::fake();
+        $signals = app(InternalSignalService::class);
+        $signal = $signals->record('unknown.type', 'test-event', ['event_id' => 9]);
+        $process = fn () => (new \App\Jobs\ProcessInternalSignal($signal->id))
+            ->handle(app(\App\Services\InternalSignalHandler::class));
+        $process();
+        self::assertSame(InternalSignal::STATUS_PENDING, $signal->refresh()->status);
+        $signal->update(['available_at' => now(), 'attempts' => InternalSignal::MAX_ATTEMPTS - 1]);
+        $process();
+        self::assertSame(InternalSignal::STATUS_FAILED, $signal->refresh()->status);
+        $signal->update(['status' => InternalSignal::STATUS_PROCESSING, 'locked_at' => now()->subHour(), 'attempts' => 200]);
+        Queue::fake();
+        $this->artisan('internal-signals:maintain', ['--prune' => 200])->assertSuccessful();
+        $signals->record('unknown.type', 'test-event', ['event_id' => 9]);
+        $process();
+        Queue::assertNothingPushed();
+        self::assertSame(InternalSignal::STATUS_FAILED, $signal->refresh()->status);
+        self::assertSame(200, $signal->attempts);
+        self::assertSame(['event_id' => 9], $signal->payload);
+        $this->artisan('internal-signals:maintain', ['--retry' => $signal->id])->assertSuccessful();
+        self::assertSame(0, $signal->refresh()->attempts);
+        $this->artisan('internal-signals:maintain')->assertSuccessful();
+        Queue::assertPushed(\App\Jobs\ProcessInternalSignal::class, 1);
+    }
+
     public function test_generic_delivery_is_independent_of_learning_and_keeps_strict_replay_identity(): void
     {
         Queue::fake();
@@ -45,12 +72,14 @@ final class InternalSignalOwnershipTest extends TestCase
         Cache::forget('reward-rule:active:v2:first_project_passed');
         $signals = app(LearningAchievementSignalService::class);
         $payload = ['user_id' => 42, 'project_id' => 7, 'course_id' => 3];
-        $first = $signals->record('project.passed.first_reward', 'user:42:project:7', $payload);
+        // Compare both snapshots as read from the database. MySQL can reorder JSON object keys on storage.
+        $first = $signals->record('project.passed.first_reward', 'user:42:project:7', $payload)->refresh();
         self::assertSame(50, data_get($first->payload, 'reward_contract.coins_amount'));
         $rule->update(['coins_amount' => 200, 'rolling_30_day_cap' => 200]);
         Cache::forget('reward-rule:active:v2:first_project_passed');
-        $replay = $signals->record('project.passed.first_reward', 'user:42:project:7', $payload);
+        $replay = $signals->record('project.passed.first_reward', 'user:42:project:7', $payload)->refresh();
         self::assertSame($first->id, $replay->id);
+        self::assertSame($first->payload_fingerprint, $replay->payload_fingerprint);
         self::assertSame($first->payload, $replay->payload);
         self::assertSame(1, InternalSignal::query()->count());
     }

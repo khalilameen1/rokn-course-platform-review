@@ -87,6 +87,20 @@ final class RedactSensitiveContextTest extends TestCase
         }
     }
 
+    public function test_query_bindings_are_removed_from_the_primary_log_message_and_context(): void
+    {
+        $handler = new TestHandler;
+        $logger = new Logger('database', [$handler]);
+        (new RedactSensitiveContext)($logger);
+        $exception = new \Illuminate\Database\QueryException('sqlite', 'insert into users (password) values (?)',
+            ['synthetic-hash-marker'], new \RuntimeException('write failed'));
+        $logger->error($exception->getMessage(), ['exception' => $exception]);
+        $record = $handler->getRecords()[0];
+        self::assertStringNotContainsString('synthetic-hash-marker', json_encode($record->toArray(), JSON_THROW_ON_ERROR));
+        self::assertSame('Database query failed', $record->message);
+        self::assertNotEmpty($record->context['exception']['fingerprint']);
+    }
+
     // Redeemable codes stay out of free-form financial fields:
     // course codes - CourseCodeRedemptionOwnershipTest::test_one_transaction_creates_a_zero_value_receipt_without_charging_the_wallet;
     // coupons - CourseCheckoutServiceTest::test_coupon_purchase_keeps_the_redeemable_code_out_of_wallet_metadata_and_notes.

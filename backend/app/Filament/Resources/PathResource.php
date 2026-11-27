@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources;
 
 use App\Models\Path;
+use App\Services\AdminContentInventoryReadService;
 use App\Services\AdminPathAuthoringService;
 use App\Services\AdminPathReadService;
 use Filament\Actions\Action;
@@ -57,7 +58,9 @@ final class PathResource extends DomainResource
             TextInput::make('title_en')->label('الاسم بالإنجليزية')->required()->maxLength(255)->extraInputAttributes(['dir' => 'ltr']),
             Select::make('interest_ids')->label('المجالات')->multiple()->searchable()->options(fn (): array => app(AdminPathReadService::class)->interestOptions())
                 ->nestedRecursiveRules(['integer', 'distinct', Rule::exists('classifications', 'id')])->default([]),
-            Select::make('course_ids')->label('الكورسات')->multiple()->searchable()->options(fn (): array => app(AdminPathReadService::class)->courseOptions())
+            Select::make('course_ids')->label('الكورسات')->multiple()->searchable()->options(fn (): array => app(AdminContentInventoryReadService::class)->searchCourseOptions(''))
+                ->getSearchResultsUsing(fn (string $search): array => app(AdminContentInventoryReadService::class)->searchCourseOptions($search))
+                ->getOptionLabelsUsing(fn (array $values): array => app(AdminContentInventoryReadService::class)->selectedCourseLabels($values))
                 ->maxItems(200)->nestedRecursiveRules(['integer', 'distinct', Rule::exists('courses', 'id')])->default([]),
         ]);
     }
@@ -76,6 +79,7 @@ final class PathResource extends DomainResource
                     ->action(fn (Path $record) => self::removePaths(collect([$record]))),
             ])->toolbarActions([
                 BulkAction::make('remove')->label('حذف المسارات المحددة')->color('danger')->requiresConfirmation()
+                    ->databaseTransaction()
                     ->authorize(fn (): bool => self::canDeleteAny())->deselectRecordsAfterCompletion()
                     ->action(fn (Collection $records) => self::removePaths($records)),
             ]);
@@ -84,7 +88,7 @@ final class PathResource extends DomainResource
     private static function removePaths(Collection $records): void
     {
         $removed = 0;
-        foreach ($records as $record) {
+        foreach ($records->sortBy('id') as $record) {
             $removed += app(AdminPathAuthoringService::class)->deleteIfUnused((int) $record->getKey()) ? 1 : 0;
         }
         $blocked = $records->count() - $removed;

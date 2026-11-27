@@ -8,10 +8,34 @@ use App\Models\CourseEnrollment;
 use App\Models\FinancialEntitlementHold;
 use App\Support\FinancialProvenanceSchema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 /** Reads holds against the purchased course/plan, without credit/reversal/budget services. */
 final readonly class FinancialEntitlementHoldReadService
 {
+    /**
+     * @param  Collection<int, int>  $courseIds
+     * @return Collection<int, int>
+     */
+    public function courseIdsHeldForCurrentEnrollment(int $userId, Collection $courseIds): Collection
+    {
+        if ($courseIds->isEmpty() || ! FinancialProvenanceSchema::available()) {
+            return collect();
+        }
+
+        return FinancialEntitlementHold::query()
+            ->where('user_id', $userId)
+            ->whereIn('course_id', $courseIds)
+            ->where('status', FinancialEntitlementHold::STATUS_ACTIVE)
+            ->where('entitlement_scope', 'course')
+            ->whereIn('course_order_id', CourseEnrollment::query()
+                ->select('order_id')
+                ->where('user_id', $userId)
+                ->whereIn('course_id', $courseIds))
+            ->distinct()
+            ->pluck('course_id');
+    }
+
     /** @param list<string> $scopes */
     public function enrollmentHasActiveHold(
         CourseEnrollment $enrollment,

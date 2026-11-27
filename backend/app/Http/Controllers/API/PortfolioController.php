@@ -45,14 +45,18 @@ final class PortfolioController extends Controller
             'summary' => 'nullable|boolean',
             'page' => 'nullable|integer|min:1',
             'per_page' => 'nullable|integer|min:1|max:100',
+            'pagination_mode' => 'nullable|in:cursor',
+            'cursor' => 'nullable|string|max:2048',
         ]);
         // Clients that can render large histories opt into the page contract.
-        $paginated = $request->filled('page') || $request->filled('per_page');
+        $cursorMode = ($validated['pagination_mode'] ?? null) === 'cursor';
+        $paginated = $cursorMode || $request->filled('page') || $request->filled('per_page');
         $list = $this->items->list(
             $this->user(),
             $request->boolean('summary'),
             $paginated ? (int) ($validated['page'] ?? 1) : null,
-            $paginated ? (int) ($validated['per_page'] ?? 30) : null
+            $paginated ? (int) ($validated['per_page'] ?? 30) : null,
+            $cursorMode
         );
 
         return $this->responses->success(
@@ -67,14 +71,17 @@ final class PortfolioController extends Controller
     {
         $validated = $request->validate([
             'per_page' => 'nullable|integer|min:1|max:50',
+            'source_project_id' => 'nullable|integer|min:1',
         ]);
+        $sourceProjectId = isset($validated['source_project_id']) ? (int) $validated['source_project_id'] : null;
 
         return $this->responses->success(
             $this->items->eligibleProjects(
                 $this->user(),
                 max(1, (int) $request->input('page', 1)),
-                (int) ($validated['per_page'] ?? 20)
-            ),
+                (int) ($validated['per_page'] ?? 20),
+                $sourceProjectId
+            ) + ($sourceProjectId !== null ? ['source_project_id' => $sourceProjectId] : []),
             'تم تحميل المشروعات المتاحة'
         );
     }

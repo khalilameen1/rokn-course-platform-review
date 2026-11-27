@@ -72,11 +72,13 @@ final class PublicContentController extends Controller
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
         ));
 
-        return $responses->success($payload, 'تم تحميل الصفحة')->withHeaders([
+        $response = $responses->success($payload, 'تم تحميل الصفحة')->withHeaders([
             'Cache-Control' => 'public, max-age=60, stale-if-error=300',
-            'ETag' => '"'.$payload['revision'].'"',
-            'Vary' => 'Accept-Language',
         ]);
+        $response->setEtag((string) $payload['revision'], true);
+        $response->isNotModified($request);
+
+        return $response;
     }
 
     private function webUrl(string $page): string

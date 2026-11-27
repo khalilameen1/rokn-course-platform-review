@@ -48,6 +48,7 @@ final class CoursePdfSharedStorageTest extends TestCase
         Schema::create('users', function (Blueprint $table): void {
             $table->id();
             $table->boolean('active')->default(true);
+            $table->string('role')->default('client');
             $table->timestamps();
             $table->softDeletes();
         });
@@ -120,6 +121,8 @@ final class CoursePdfSharedStorageTest extends TestCase
         ]);
         Storage::fake('course-pdfs-shared');
         config([
+            'app.url' => 'http://localhost',
+            'social_auth.web_wallet_url' => null,
             'course_pdfs.disk' => 'course-pdfs-shared',
             'course_pdfs.shared_storage' => true,
             'filesystems.disks.course-pdfs-shared' => [
@@ -148,6 +151,7 @@ final class CoursePdfSharedStorageTest extends TestCase
         $pdf = CoursePdf::create([
             'course_id' => 7,
             'title' => 'ملف',
+            'platform' => 'computer',
             'file_path' => 'courses/7/example.pdf',
             'storage_disk' => 'course-pdfs-shared',
             'file_size' => 10,
@@ -168,6 +172,13 @@ final class CoursePdfSharedStorageTest extends TestCase
         $user = User::query()->findOrFail(42);
         $url = app(CourseModuleAccessService::class)
             ->temporaryPdfDownloadContract($user, $course, $pdf)['download_url'];
+        $this->get($url)->assertOk()->assertSee('سجّل بحسابك في ركن')
+            ->assertHeaderMissing('Content-Disposition');
+        $otherStudent = new User;
+        $otherStudent->forceFill(['id' => 43, 'active' => true, 'role' => 'client'])->save();
+        $this->actingAs($otherStudent, 'student')->get($url)->assertOk()
+            ->assertSee('بدّل للحساب اللي نسخت منه الرابط')->assertHeaderMissing('Content-Disposition');
+        $this->actingAs($user, 'student');
         $response = $this->get($url)
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf')
@@ -253,7 +264,7 @@ final class CoursePdfSharedStorageTest extends TestCase
                 'pdf_file',
                 UploadedFile::fake()->createWithContent(
                     'same-original-name.pdf',
-                    "%PDF-1.4\n1 0 obj\n<< /Title ({$title}) >>\nendobj\n%%EOF"
+                    file_get_contents(__DIR__.'/../Fixtures/pdf/lesson-12-pages-'.($title === 'first' ? 'standard' : 'compressed').'.pdf')
                 )
             );
             $this->prepareFormRequest($request, $course);
@@ -293,7 +304,7 @@ final class CoursePdfSharedStorageTest extends TestCase
             'pdf_file',
             UploadedFile::fake()->createWithContent(
                 'course-guide.pdf',
-                "%PDF-1.4\n1 0 obj\n<< /Title (Guide) >>\nendobj\n%%EOF"
+                file_get_contents(__DIR__.'/../Fixtures/pdf/lesson-12-pages-standard.pdf')
             )
         );
         $this->prepareFormRequest($store, $course);
@@ -315,7 +326,7 @@ final class CoursePdfSharedStorageTest extends TestCase
             'pdf_file',
             UploadedFile::fake()->createWithContent(
                 'same-guide.pdf',
-                "%PDF-1.4\n1 0 obj\n<< /Title (Guide) >>\nendobj\n%%EOF"
+                file_get_contents(__DIR__.'/../Fixtures/pdf/lesson-12-pages-standard.pdf')
             )
         );
         $this->prepareFormRequest($duplicateStore, $course);
@@ -515,7 +526,7 @@ final class CoursePdfSharedStorageTest extends TestCase
         self::assertSame(2, (int) $course->fresh()->authoring_version);
         self::assertSame($deletions, DB::table('account_file_deletions')->count());
         $service->update($course->fresh(), $pdf->fresh(), ['source_type' => 'upload'], 2,
-            UploadedFile::fake()->createWithContent('replacement.pdf', "%PDF-1.4\n%%EOF"));
+            UploadedFile::fake()->createWithContent('replacement.pdf', file_get_contents(__DIR__.'/../Fixtures/pdf/lesson-12-pages-standard.pdf')));
         $restored = $pdf->fresh();
         self::assertFalse($restored->isExternal());
         self::assertNull($restored->external_url);
@@ -603,6 +614,7 @@ final class CoursePdfSharedStorageTest extends TestCase
         self::assertSame('text/plain', $metadata['mime_type']);
         self::assertSame('setup-notes.txt', $metadata['file_name']);
         self::assertSame('computer', $metadata['platform']);
+        $this->actingAs(User::findOrFail(42), 'student');
         $download = $this->get($metadata['download_url'])->assertOk()->assertHeader('Content-Type', 'text/plain; charset=utf-8');
         self::assertSame($bytes, file_get_contents($download->baseResponse->getFile()->getPathname()));
     }

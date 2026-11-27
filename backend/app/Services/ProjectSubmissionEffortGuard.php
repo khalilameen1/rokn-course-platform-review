@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\ProjectSubmission;
+use App\Support\PdfPageCount;
 use App\Support\UnicodeText;
 use Illuminate\Http\UploadedFile;
 use ZipArchive;
@@ -12,6 +13,8 @@ use ZipArchive;
 /** Screens out empty input only; relevance and grading belong to evaluation. */
 final readonly class ProjectSubmissionEffortGuard
 {
+    private const TEXT_SAMPLE_BYTES = 65536;
+
     public function __construct(private AiInputAttachmentService $attachments) {}
 
     /** @param list<UploadedFile> $files */
@@ -51,68 +54,19 @@ final readonly class ProjectSubmissionEffortGuard
         }
 
         if ($mime === 'text/plain') {
-            $body = file_get_contents($path, false, null, 0, 65536);
+            // Read enough to complete a UTF-8 character crossing the sample boundary.
+            $body = file_get_contents($path, false, null, 0, self::TEXT_SAMPLE_BYTES + 3);
             if (! is_string($body)) {
                 return false;
             }
-            $body = UnicodeText::clean($body);
+            $body = UnicodeText::clean(mb_strcut($body, 0, self::TEXT_SAMPLE_BYTES, 'UTF-8'));
 
             return UnicodeText::graphemeLength($body) >= (int) config('projects.minimum_text_length', 10)
                 && ! $this->isObviousGaming($body);
         }
 
         if ($mime === 'application/pdf') {
-            $handle = fopen($path, 'rb');
-            if ($handle === false) {
-                return false;
-            }
-            try {
-                $head = fread($handle, 262144);
-                if (! is_string($head) || ! str_starts_with($head, '%PDF-')) {
-                    return false;
-                }
-                $size = max(0, (int) filesize($path));
-                if ($size > 16384) {
-                    fseek($handle, -16384, SEEK_END);
-                } else {
-                    rewind($handle);
-                }
-                $tail = fread($handle, 16384);
-
-                if (! is_string($tail) || preg_match('/%%EOF\s*\z/s', $tail) !== 1) {
-                    return false;
-                }
-
-                // Page dictionaries may be stored in compressed object
-                // streams, so their text is not a reliable validity test.
-                // Accept the cheap visible-page case, otherwise verify the
-                // required cross-reference pointer and the object it names.
-                if (preg_match('/\/Type\s*\/Page\b/', $head) === 1) {
-                    return true;
-                }
-                if (preg_match('/startxref\s+(\d+)\s+%%EOF\s*\z/s', $tail, $match) !== 1) {
-                    return false;
-                }
-
-                $xrefOffset = (int) $match[1];
-                if ($xrefOffset < 1 || $xrefOffset >= $size
-                    || fseek($handle, $xrefOffset, SEEK_SET) !== 0) {
-                    return false;
-                }
-                $xref = fread($handle, 2048);
-                if (! is_string($xref)) {
-                    return false;
-                }
-                $xref = ltrim($xref);
-
-                return str_starts_with($xref, 'xref')
-                    || (
-                        preg_match('/^\d+\s+\d+\s+obj\b/', $xref) === 1
-                        && preg_match('/\/Type\s*\/XRef\b/', $xref) === 1
-                    );
-            } finally {
-                fclose($handle);
-            }
+            return PdfPageCount::fromPath($path) !== null;
         }
 
         if (in_array($mime, [

@@ -16,14 +16,15 @@ import {
   textDirection,
 } from '../../constants/designSystem';
 import {formatAuthoredDisplayText} from '../../constants/arabicFormatting';
+import type {HomeSearchSuggestion} from '../../screens/home/homeCatalogue';
 
 type Props = {
   recent: string[];
-  suggestions: string[];
+  suggestions: HomeSearchSuggestion[];
   visible: boolean;
   searching?: boolean;
   onClearRecent: () => void;
-  onSelect: (value: string) => void;
+  onSelect: (value: string, classificationId?: string) => void;
 };
 
 const Chip = ({label, onPress}: {label: string; onPress: () => void}) => (
@@ -98,9 +99,9 @@ export default function SearchAssist({
       <View style={styles.chips}>
         {suggestions.map(item => (
           <Chip
-            key={`suggestion-${item}`}
-            label={item}
-            onPress={() => onSelect(item)}
+            key={`suggestion-${item.label}`}
+            label={item.label}
+            onPress={() => onSelect(item.label, item.classificationId)}
           />
         ))}
       </View>

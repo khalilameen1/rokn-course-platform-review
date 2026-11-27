@@ -15,6 +15,7 @@ use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -75,6 +76,34 @@ final class FilamentLevelWorkflowTest extends TestCase
         self::assertTrue(Level::query()->whereKey($courseLevel->id)->exists());
         self::assertTrue(Level::query()->whereKey($earnedLevel->id)->exists());
         self::assertFalse(Level::query()->whereKey($unused->id)->exists());
+    }
+
+    public function test_bulk_delete_rolls_back_previous_badges_when_a_later_delete_fails(): void
+    {
+        $first = $this->level('الأولى', 1);
+        $second = $this->level('الثانية', 2);
+        $photo = $first->allPhotos()->create(['path' => 'levels/first.png', 'type' => 'featured']);
+        Storage::disk('public')->put($photo->path, 'badge');
+
+        $page = Livewire::test(ListLevels::class)->mountTableBulkAction('remove', [$first, $second]);
+        $forcedFailure = new \RuntimeException('Second badge delete failed.');
+        Event::listen('eloquent.deleting: '.Level::class, function (Level $level) use ($first, $second, $forcedFailure): void {
+            if ($level->is($second)) {
+                self::assertFalse(Level::query()->whereKey($first->id)->exists());
+                throw $forcedFailure;
+            }
+        });
+        try {
+            $page->callMountedTableAction();
+            self::fail('A failed delete must stop the batch.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame($forcedFailure, $exception);
+        }
+
+        self::assertNotNull($first->fresh());
+        self::assertNotNull($second->fresh());
+        self::assertNotNull($photo->fresh());
+        Storage::disk('public')->assertExists($photo->path);
     }
 
     public function test_moderator_cannot_enter_the_platform_badge_editor(): void

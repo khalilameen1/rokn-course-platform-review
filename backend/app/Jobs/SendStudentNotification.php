@@ -7,6 +7,7 @@ namespace App\Jobs;
 use App\Models\Course;
 use App\Models\NotificationCampaign;
 use App\Models\NotificationCampaignRecipient;
+use App\Services\NotificationCampaignService;
 use App\Support\DurableJobDispatch;
 use App\Support\NotificationRecipientSelector;
 use Illuminate\Bus\Queueable;
@@ -15,7 +16,6 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class SendStudentNotification implements ShouldBeUnique, ShouldQueue
@@ -57,7 +57,7 @@ class SendStudentNotification implements ShouldBeUnique, ShouldQueue
                 ->where('delivery_key', $this->deliveryKey)
                 ->firstOrFail();
             if (! $this->courseStillDeliverable($campaign)) {
-                $this->finishWithdrawnCourseCampaign();
+                app(NotificationCampaignService::class)->finishWithdrawnCourse((int) $campaign->id);
 
                 return;
             }
@@ -128,7 +128,6 @@ class SendStudentNotification implements ShouldBeUnique, ShouldQueue
                     'updated_at' => now(),
                 ]);
                 $this->dispatchPendingRecipients($campaign);
-                $this->completeResolvedCampaign($campaign, $queuedRecipientsCount);
             } else {
                 NotificationCampaignRecipient::query()
                     ->where('notification_campaign_id', $campaign->id)
@@ -146,8 +145,8 @@ class SendStudentNotification implements ShouldBeUnique, ShouldQueue
                     'coordinator_finished_at' => now(),
                     'updated_at' => now(),
                 ]);
-                $this->completeResolvedCampaign($campaign, $queuedRecipientsCount);
             }
+            app(NotificationCampaignService::class)->refreshProgress((int) $campaign->id);
 
             Log::info('Student notification chunks queued', [
                 'notification_type' => $notificationType,
@@ -205,26 +204,6 @@ class SendStudentNotification implements ShouldBeUnique, ShouldQueue
             || (bool) $course->is_catalog_visible;
     }
 
-    private function finishWithdrawnCourseCampaign(): void
-    {
-        NotificationCampaign::query()
-            ->where('delivery_key', $this->deliveryKey)
-            ->whereIn('status', [
-                NotificationCampaign::STATUS_QUEUED,
-                NotificationCampaign::STATUS_SCHEDULED,
-                NotificationCampaign::STATUS_DELIVERING,
-            ])
-            ->update([
-                'status' => NotificationCampaign::STATUS_COMPLETED,
-                'recipients_count' => 0,
-                'resolved_count' => 0,
-                'completed_at' => now(),
-                'coordinator_finished_at' => now(),
-                'failure_code' => 'course_withdrawn_before_delivery',
-                'updated_at' => now(),
-            ]);
-    }
-
     /**
      * @param  array<int, mixed>  $userIds
      * @return array<int>
@@ -260,39 +239,5 @@ class SendStudentNotification implements ShouldBeUnique, ShouldQueue
                     fn ($id): int => (int) $id
                 )->all());
             });
-    }
-
-    private function completeResolvedCampaign(NotificationCampaign $campaign, int $recipientCount): void
-    {
-        DB::transaction(function () use ($campaign, $recipientCount): void {
-            $freshCampaign = NotificationCampaign::query()
-                ->whereKey($campaign->id)
-                ->lockForUpdate()
-                ->first();
-            if (! $freshCampaign) {
-                return;
-            }
-            $inbox = NotificationCampaignRecipient::query()
-                ->where('notification_campaign_id', $campaign->id)
-                ->where('status', NotificationCampaignRecipient::STATUS_INBOX)
-                ->count();
-            $skipped = NotificationCampaignRecipient::query()
-                ->where('notification_campaign_id', $campaign->id)
-                ->where('status', NotificationCampaignRecipient::STATUS_SKIPPED)
-                ->count();
-            $resolved = $inbox + $skipped;
-            $complete = $resolved >= $recipientCount;
-            $freshCampaign->forceFill([
-                'inbox_count' => $inbox,
-                'skipped_count' => $skipped,
-                'resolved_count' => $resolved,
-                'status' => $complete
-                    ? NotificationCampaign::STATUS_COMPLETED
-                    : NotificationCampaign::STATUS_DELIVERING,
-                'completed_at' => $complete ? now() : null,
-                'failed_at' => null,
-                'failure_code' => $complete ? null : $freshCampaign->failure_code,
-            ])->save();
-        }, 3);
     }
 }

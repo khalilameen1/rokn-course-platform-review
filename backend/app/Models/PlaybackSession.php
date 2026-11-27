@@ -27,6 +27,7 @@ final class PlaybackSession extends Model
     protected $casts = [
         'last_sequence' => 'integer',
         'last_position_seconds' => 'integer',
+        'last_resume_observed_at_ms' => 'integer',
         'duration_seconds' => 'integer',
         'playback_rate' => 'float',
         'recovery_count' => 'integer',

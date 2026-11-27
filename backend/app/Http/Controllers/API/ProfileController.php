@@ -221,7 +221,10 @@ final class ProfileController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $deleted = $history->clear($user);
+        $input = $request->validate([
+            'through_ms' => 'sometimes|integer|min:1|max:'.now()->addSeconds(5)->getTimestampMs(),
+        ]);
+        $deleted = $history->clear($user, isset($input['through_ms']) ? (int) $input['through_ms'] : null);
 
         return $this->responses->success([
             'deleted_entries' => $deleted,

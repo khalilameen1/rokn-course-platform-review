@@ -37,7 +37,9 @@ final class OpenRouterService
         ?callable $onPartial = null,
         bool $allowWebSearch = false,
         ?string $reasoningEffort = null,
-        ?callable $formatReply = null
+        ?callable $formatReply = null,
+        ?array $responseFormat = null,
+        bool $interactive = false
     ): array {
         $apiKey = (string) config('openrouter.api_key');
         if ($apiKey === '' || $model === '') {
@@ -51,7 +53,7 @@ final class OpenRouterService
         $payload = $this->requests->payload(
             $model, $messages, $temperature, $maxTokens,
             $requestIdentity, $allowWebSearch, $onPartial !== null,
-            $reasoningEffort
+            $reasoningEffort, $responseFormat, $interactive
         );
         if ($formatReply !== null && $onPartial !== null) {
             // Progress and the final answer pass through the same formatter,
@@ -235,6 +237,13 @@ final class OpenRouterService
             $response->header('X-Generation-Id'),
             $response->header('X-OpenRouter-Cache-Status')
         );
+        if ($formatReply !== null && data_get($body, 'choices.0.finish_reason') === 'length') {
+            // The final sentence may be cut mid-word. Keep the existing partial
+            // recovery and cost reconciliation; never land it as a complete reply.
+            throw new AiProviderUnavailableException(
+                false, 'Coach reply reached the output limit.', outcomeUnknown: true
+            );
+        }
         $this->recordSuccess();
         if ($formatReply !== null) {
             // Format before landing: every stored, settled and replayed copy

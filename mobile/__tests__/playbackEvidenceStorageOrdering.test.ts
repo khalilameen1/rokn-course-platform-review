@@ -25,11 +25,13 @@ jest.mock('../src/services/learningPlayerState', () => ({
   updatePlayerStateForScope: jest.fn(async () => undefined),
 }));
 
+import {requireProductFeature} from '../src/services/productFeatures';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {publicRequest} from '../src/constants/api';
 import {resetDurableOutboxForTests} from '../src/services/durableOutbox';
 import {updatePlayerStateForScope} from '../src/services/learningPlayerState';
 import {
+  openPlaybackSession,
   reportPlaybackSessionEvent,
   resetPlaybackRuntimeState,
   retryPendingPlaybackPositions,
@@ -104,6 +106,14 @@ describe('durable playback evidence acknowledgement ordering', () => {
   afterEach(() => {
     resetPlaybackRuntimeState();
     jest.useRealTimers();
+  });
+
+  it('opens playback directly and honors a server refusal without another flags request', async () => {
+    const denied = {response: {status: 503}};
+    apiPost.mockRejectedValueOnce(denied);
+    await expect(openPlaybackSession('72')).rejects.toBe(denied);
+    expect(apiPost.mock.calls[0][0]).toBe('lessons/72/playback-manifest');
+    expect(requireProductFeature).not.toHaveBeenCalled();
   });
 
   it('delivers completion before a later stop even while the local resume write is blocked', async () => {
@@ -246,6 +256,32 @@ describe('durable playback evidence acknowledgement ordering', () => {
       );
     },
   );
+
+  it('retains an offline seek boundary when a later watch sample supplies the resume position', async () => {
+    apiPost.mockRejectedValue(new Error('offline'));
+    const context = {playbackSessionId: 'offline-seek'};
+    await reportPlaybackSessionEvent({
+      ...context,
+      lessonId: '72',
+      eventType: 'seek',
+      positionSeconds: 40,
+      durationSeconds: 60,
+    });
+    await savePlaybackPosition('31', 'reel-72', 42, '72', 60, false, context);
+
+    apiPost.mockClear().mockResolvedValue({} as never);
+    await retryPendingPlaybackPositions();
+
+    expect(apiPost).toHaveBeenLastCalledWith(
+      'user/watch-history',
+      expect.objectContaining({
+        playback_session_id: 'offline-seek',
+        event_type: 'heartbeat',
+        position_seconds: 42,
+        seek_discontinuity: true,
+      }),
+    );
+  });
 
   it('retries a failed terminal lifecycle event through the same durable evidence path', async () => {
     apiPost.mockRejectedValue(new Error('offline'));

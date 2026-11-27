@@ -7,6 +7,16 @@ const DOCX =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 describe('project submission file type contract', () => {
+  it.each([['photo.jpe', 'image/jpeg'], ['notes.text', 'text/plain']])(
+    'resolves the supported alias %s for generic Android providers',
+    (name, type) => {
+      const file = {name, type: 'application/octet-stream'};
+      expect(projectFileMatchesAllowedTypes(file, [type])).toBe(true);
+      expect(() => validateProjectFileType(file)).not.toThrow();
+      expect(projectFileMatchesAllowedTypes(file, ['application/pdf'])).toBe(false);
+    },
+  );
+
   it('accepts a supported Word document when Android omits its MIME type', () => {
     const file = {
       name: 'project-final.DOCX',

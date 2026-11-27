@@ -92,7 +92,7 @@ class Handler extends ExceptionHandler
                     'سجّل الدخول أولًا',
                     401,
                     null,
-                    ['code' => 'unauthenticated']
+                    ['code' => $request->attributes->get('rokn_access_token_expired') ? 'access_token_expired' : 'unauthenticated']
                 ));
             }
 

@@ -91,7 +91,25 @@ final readonly class KashierCheckoutOrderService
 
             if ($existing) {
                 if ($courseCheckout && (int) $courseCheckout->funding_order_id !== (int) $existing->id) {
-                    throw new CourseCheckoutRejected(CourseCheckoutRejected::CHECKOUT_FUNDING_MISMATCH);
+                    $cancelledOwner = CourseCheckout::query()
+                        ->where('user_id', $user->id)
+                        ->where('funding_order_id', $existing->id)
+                        ->where('status', 'cancelled')
+                        ->exists();
+
+                    if (! $cancelledOwner) {
+                        throw new CourseCheckoutRejected(CourseCheckoutRejected::CHECKOUT_FUNDING_MISMATCH);
+                    }
+                    // Old clients recover by package. Reconcile the old payment
+                    // independently of the new course authorization.
+                    if ($existing->status === Order::STATUS_PENDING) {
+                        throw new KashierCheckoutConflict(
+                            KashierCheckoutConflict::PENDING_CHECKOUT_EXISTS,
+                            'The cancelled course still has an unsettled payment.'
+                        );
+                    }
+
+                    return ['order' => $existing, 'reused' => true, 'closed' => 'closed'];
                 }
                 if (
                     ($expectedAmount !== null

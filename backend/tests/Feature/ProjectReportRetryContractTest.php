@@ -42,7 +42,8 @@ final class ProjectReportRetryContractTest extends TestCase
     {
         [$submission] = $this->failedReport();
         $url = "/api/v1/project-submissions/{$submission->public_id}/report/retry";
-        $this->actingAs($submission->user, 'api');
+        app(AiConsentService::class)->record($submission->user, false);
+        $this->withHeader('X-Rokn-Trainer-Flow', 'on-demand')->actingAs($submission->user, 'api');
 
         $this->getJson("/api/v1/project-submissions/{$submission->public_id}")
             ->assertOk()
@@ -52,6 +53,7 @@ final class ProjectReportRetryContractTest extends TestCase
         $this->postJson($url)->assertStatus(202)
             ->assertJsonPath('data.can_retry_report', false)
             ->assertJsonPath('data.report_retry_endpoint', null);
+        self::assertTrue((bool) $submission->fresh()->trainer_requested);
         Bus::assertDispatchedTimes(GenerateProjectFeedback::class, 1);
 
         // A queued report is not advertised or accepted as a second retry.

@@ -12,18 +12,21 @@ describe('portfolio local lifecycle mirror', () => {
     expect(
       portfolioPublicationDisposition({
         media: [{id: '7', status: 'processing'}],
+        publicationState: 'uploading',
         shareReady: false,
       }),
     ).toBe('retry');
     expect(
       portfolioPublicationDisposition({
         media: [{id: '7', status: 'failed'}],
+        publicationState: 'uploading',
         shareReady: false,
       }),
     ).toBe('incomplete');
     expect(
       portfolioPublicationDisposition({
         media: [{id: '7', status: 'ready'}],
+        publicationState: 'published',
         shareReady: true,
       }),
     ).toBe('published');
@@ -34,6 +37,7 @@ describe('portfolio local lifecycle mirror', () => {
       isShareablePortfolioItem({
         media: [],
         uploadedMediaCount: 0,
+        publicationState: 'published',
         shareReady: true,
       }),
     ).toBe(false);
@@ -41,6 +45,7 @@ describe('portfolio local lifecycle mirror', () => {
       isShareablePortfolioItem({
         media: [],
         uploadedMediaCount: 1,
+        publicationState: 'uploading',
         shareReady: false,
       }),
     ).toBe(false);
@@ -48,6 +53,7 @@ describe('portfolio local lifecycle mirror', () => {
       isShareablePortfolioItem({
         media: [],
         uploadedMediaCount: 1,
+        publicationState: 'published',
         shareReady: true,
       }),
     ).toBe(true);
@@ -58,6 +64,7 @@ describe('portfolio local lifecycle mirror', () => {
       portfolioAction({
         media: [],
         uploadedMediaCount: 0,
+        publicationState: 'uploading',
         shareReady: false,
       }),
     ).toBe('upload');
@@ -65,6 +72,7 @@ describe('portfolio local lifecycle mirror', () => {
       portfolioAction({
         media: [{id: 'one'}],
         uploadedMediaCount: 1,
+        publicationState: 'uploading',
         shareReady: false,
       }),
     ).toBe('complete');
@@ -72,6 +80,7 @@ describe('portfolio local lifecycle mirror', () => {
       portfolioAction({
         media: [],
         uploadedMediaCount: 1,
+        publicationState: 'published',
         shareReady: true,
       }),
     ).toBe('share');
@@ -82,6 +91,7 @@ describe('portfolio local lifecycle mirror', () => {
       portfolioNeedsPublicationRecovery({
         media: [{id: 'ready', status: 'ready'}],
         uploadedMediaCount: 1,
+        publicationState: 'uploading',
         shareReady: false,
       }),
     ).toBe(true);
@@ -89,6 +99,7 @@ describe('portfolio local lifecycle mirror', () => {
       portfolioNeedsPublicationRecovery({
         media: [{id: 'published', status: 'ready'}],
         uploadedMediaCount: 1,
+        publicationState: 'published',
         shareReady: true,
       }),
     ).toBe(false);
@@ -110,11 +121,12 @@ describe('portfolio local lifecycle mirror', () => {
           media: [{id: 'last'}],
           uploadedMediaCount: 1,
           expectedMediaCount: 1,
+          publicationState: 'published',
           shareReady: true,
         },
         0,
       ),
-    ).toEqual({uploadedMediaCount: 0, shareReady: false});
+    ).toEqual({uploadedMediaCount: 0, publicationState: 'draft', shareReady: false});
 
     expect(
       portfolioLifecycleAfterMediaRemoval(
@@ -122,11 +134,12 @@ describe('portfolio local lifecycle mirror', () => {
           media: [{id: 'legacy-last'}],
           uploadedMediaCount: 1,
           expectedMediaCount: 0,
+          publicationState: 'published',
           shareReady: true,
         },
         0,
       ),
-    ).toEqual({uploadedMediaCount: 0, shareReady: false});
+    ).toEqual({uploadedMediaCount: 0, publicationState: 'draft', shareReady: false});
   });
 
   it('keeps a completed item ready while other server media remain', () => {
@@ -136,10 +149,11 @@ describe('portfolio local lifecycle mirror', () => {
           media: [{id: 'cover'}],
           uploadedMediaCount: 5,
           expectedMediaCount: 5,
+          publicationState: 'published',
           shareReady: true,
         },
         0,
       ),
-    ).toEqual({uploadedMediaCount: 4, shareReady: true});
+    ).toEqual({uploadedMediaCount: 4, publicationState: 'published', shareReady: true});
   });
 });

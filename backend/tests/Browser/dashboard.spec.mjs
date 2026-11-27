@@ -1,6 +1,34 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from './support/settled-axe.mjs';
 
+async function browserDrafts(page, route = '') {
+    return page.evaluate(async route => {
+        const result = [];
+        for (const {name} of await indexedDB.databases()) {
+            if (!name?.startsWith('rokn-authoring-')) continue;
+            const db = await new Promise((resolve, reject) => {
+                const open = indexedDB.open(name);
+                open.onsuccess = () => resolve(open.result);
+                open.onerror = () => reject(open.error);
+            });
+            try {
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction('drafts');
+                    const cursor = tx.objectStore('drafts').openCursor();
+                    cursor.onsuccess = () => {
+                        if (!cursor.result) return;
+                        if (cursor.result.key.includes(route)) result.push(cursor.result.value);
+                        cursor.result.continue();
+                    };
+                    tx.oncomplete = resolve;
+                    tx.onerror = () => reject(tx.error);
+                });
+            } finally { db.close(); }
+        }
+        return result;
+    }, route);
+}
+
 test('native content workspace and daily home preserve the studio entry on phones', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/dashboard');
@@ -435,7 +463,7 @@ test('artwork settings native phone editor saves artwork twice and restores its 
         page.getByRole('button', { name: 'حفظ التغييرات', exact: true }).click(),
     ]);
     await page.getByRole('textbox', { name: /^الشعار النصي 1 بالعربية/ }).fill('مسودة الهوية المحفوظة');
-    await expect.poll(() => page.evaluate(() => Object.values(localStorage).some(value => value.includes('مسودة الهوية المحفوظة')))).toBe(true);
+    await expect.poll(() => browserDrafts(page).then(drafts => drafts.map(draft => JSON.stringify(draft)).some(value => value.includes('مسودة الهوية المحفوظة')))).toBe(true);
     await page.reload();
     await expect(page.locator('[data-authoring-draft]')).toHaveAttribute('data-draft-ready', 'true');
     await page.getByRole('heading', { name: 'اسم ونصوص المنصة', exact: true }).click();
@@ -513,12 +541,12 @@ test('notification campaign native drafts isolate an individual from a broadcast
     await expect(page.getByRole('textbox', { name: /^النص بالعربية/ })).toHaveAttribute('data-has-alpine-state', 'true');
     await title.fill('مسودة خاصة بالطالب');
     await page.getByRole('textbox', { name: /^النص بالعربية/ }).fill('تفاصيل الطالب فقط');
-    await expect.poll(() => page.evaluate(() => Object.values(localStorage).some(value => value.includes('مسودة خاصة بالطالب') && value.includes('تفاصيل الطالب فقط')))).toBe(true);
+    await expect.poll(() => browserDrafts(page).then(drafts => drafts.map(draft => JSON.stringify(draft)).some(value => value.includes('مسودة خاصة بالطالب') && value.includes('تفاصيل الطالب فقط')))).toBe(true);
     await page.goto('/operations/notifications/create');
     await expect(page.locator('[data-authoring-draft]')).toHaveAttribute('data-draft-ready', 'true');
     await expect(title).toHaveValue('');
     await title.fill('مسودة جماعية');
-    await expect.poll(() => page.evaluate(() => Object.values(localStorage).some(value => value.includes('مسودة جماعية')))).toBe(true);
+    await expect.poll(() => browserDrafts(page).then(drafts => drafts.map(draft => JSON.stringify(draft)).some(value => value.includes('مسودة جماعية')))).toBe(true);
     await page.goto('/operations/notifications/create/for/3');
     await expect(title).toHaveValue('مسودة خاصة بالطالب');
     await expect(page.getByRole('textbox', { name: /^النص بالعربية/ })).toHaveValue('تفاصيل الطالب فقط');
@@ -1511,6 +1539,30 @@ test('payment findings show evidence and document reversible review decisions on
     expect(errors).toEqual([]);
 });
 
+test('a Livewire action becomes interactive only after its handler initializes', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    let releaseScript;
+    const holdScript = new Promise(resolve => { releaseScript = resolve; });
+    await page.route(/\/livewire-[^/]+\/livewire\.min\.js/, async route => {
+        await holdScript;
+        await route.continue();
+    });
+
+    try {
+        await page.goto('/operations/product-feature-switches', { waitUntil: 'commit' });
+        const row = page.getByRole('row').filter({ hasText: 'شات ركن' });
+        await expect(row).toBeVisible();
+        await expect(row.locator('button').filter({ hasText: 'تغيير' })).toBeHidden();
+
+        releaseScript();
+        const change = row.getByRole('button', { name: 'تغيير', exact: true });
+        await change.click();
+        await expect(page.getByRole('dialog').getByRole('textbox', { name: /^سبب القرار/ })).toBeVisible();
+    } finally {
+        releaseScript();
+    }
+});
+
 test('order detail records a statement in the native financial workspace on a phone', async ({ page }, testInfo) => {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -1592,9 +1644,7 @@ test('native drafts survive refresh, retain receipt and clear after save', async
     await expect(page.locator('[data-authoring-draft]')).toHaveAttribute('data-draft-ready', 'true');
     await page.getByLabel(/الاسم بالعربية/).fill(name);
     await page.getByLabel(/الاسم بالإنجليزية/).fill('Recovered path');
-    const drafts = () => page.evaluate(() => Object.entries(localStorage)
-        .filter(([key]) => key.startsWith('rokn:course-authoring-draft:') && key.includes('/operations/paths/create:'))
-        .map(([, value]) => JSON.parse(value)));
+    const drafts = () => browserDrafts(page, '/operations/paths/create:');
     await expect.poll(async () => (await drafts())[0]?.values.title_ar).toBe(name);
     const receipt = (await drafts())[0].receipt;
     await page.reload();
@@ -1613,20 +1663,13 @@ test('teacher drafts omit credentials even when the form changes', async ({ page
     await page.goto('/operations/teachers/create');
     await expect(page.locator('[data-authoring-draft]')).toHaveAttribute('data-draft-ready', 'true');
     await page.getByLabel(/الاسم بالعربية/).fill(name);
-    await expect.poll(() => page.evaluate(() => {
-        return Object.entries(localStorage).filter(([key]) => key.startsWith('rokn:course-authoring-draft:') && key.includes('/operations/teachers/create:'))
-            .map(([, value]) => JSON.parse(value).values.name_ar);
-    })).toContain(name);
+    await expect.poll(async () => (await browserDrafts(page, '/operations/teachers/create:')).map(d => d.values.name_ar)).toContain(name);
     await page.getByRole('switch', { name: 'تعديل بيانات الدخول' }).check();
     await expect(page.getByLabel(/الاسم بالعربية/)).toHaveValue(name);
     await page.getByLabel('البريد الإلكتروني', { exact: true }).fill('private@example.test');
     await page.getByLabel('كلمة المرور الجديدة', { exact: true }).fill('Private-do-not-persist-123');
-    await expect.poll(() => page.evaluate(() => {
-        return Object.entries(localStorage).filter(([key]) => key.startsWith('rokn:course-authoring-draft:') && key.includes('/operations/teachers/create:'))
-            .map(([, value]) => JSON.parse(value).values.name_ar);
-    })).toContain(name);
-    const publicDrafts = await page.evaluate(() => Object.entries(localStorage)
-        .filter(([key]) => key.startsWith('rokn:course-authoring-draft:')).map(([, value]) => value).join(''));
+    await expect.poll(async () => (await browserDrafts(page, '/operations/teachers/create:')).map(d => d.values.name_ar)).toContain(name);
+    const publicDrafts = JSON.stringify(await browserDrafts(page));
     expect(publicDrafts).not.toContain('private@example.test');
     expect(publicDrafts).not.toContain('Private-do-not-persist');
     expect(errors).toEqual([]);
@@ -1637,9 +1680,7 @@ test('course studio shell keeps the existing unsent draft across refresh', async
     const name = `كورس لم يحفظ ${Date.now()}`;
     await page.goto('/dashboard/courses/create');
     await page.getByLabel('اسم الكورس', { exact: true }).fill(name);
-    await expect.poll(() => page.evaluate(() => Object.entries(localStorage)
-        .filter(([key]) => key.startsWith('rokn:course-authoring-draft:') && key.includes('/dashboard/courses/create:'))
-        .some(([, value]) => JSON.parse(value).values.name_ar?.trim().length > 0))).toBe(true);
+    await expect.poll(async () => (await browserDrafts(page, '/dashboard/courses/create:')).some(d => d.values.name_ar === name)).toBe(true);
     const receipt = await page.locator('[name=authoring_draft_receipt]').inputValue();
     await page.reload();
     await expect(page.getByLabel('اسم الكورس', { exact: true })).toHaveValue(name);

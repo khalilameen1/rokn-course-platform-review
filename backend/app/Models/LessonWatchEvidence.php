@@ -11,6 +11,7 @@ final class LessonWatchEvidence extends Model
     protected $casts = [
         'duration_seconds' => 'integer',
         'verified_seconds' => 'integer',
+        'watched_ranges' => 'array',
         'last_position_seconds' => 'integer',
         'last_heartbeat_at' => 'datetime',
         'completed_at' => 'datetime',

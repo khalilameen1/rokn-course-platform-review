@@ -73,6 +73,7 @@ const invalidLearningCourse = (item: CourseDto): boolean => {
 
 const mapLearningCourse = (item: CourseDto): CourseProgress => {
   const resume = item.resume || {};
+  const resumeObservedAtMs = Number(resume.observed_at_ms);
   const nextSection = item.next_section || {};
   return {
     id: String(item.course_id),
@@ -100,6 +101,12 @@ const mapLearningCourse = (item: CourseDto): CourseProgress => {
     resumePositionSeconds: valueAsBoolean(resume.available)
       ? Number(resume.position_seconds)
       : undefined,
+    resumeObservedAtMs:
+      valueAsBoolean(resume.available) &&
+      Number.isSafeInteger(resumeObservedAtMs) &&
+      resumeObservedAtMs > 0
+        ? resumeObservedAtMs
+        : undefined,
     resumeDurationSeconds:
       valueAsBoolean(resume.available) && resume.duration_seconds != null
         ? Number(resume.duration_seconds)

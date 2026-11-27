@@ -1,3 +1,4 @@
+import {isPortfolioVideo} from '../portfolioMediaPolicy';
 import {publicRequest} from '../../constants/api';
 import {subscriptionMessages} from '../../constants/subscriptionMessages';
 import {
@@ -14,6 +15,7 @@ import {
   isResourceListPayload,
   payload,
   resourceList,
+  responseEnvelope,
 } from './common';
 import {
   type EligibleProject,
@@ -24,6 +26,7 @@ import {
   mapPortfolioMutation,
   mapPortfolioProfile,
   normalizePortfolioChips,
+  PORTFOLIO_PAGE_SIZE,
   PORTFOLIO_SKILLS_MAX,
   PORTFOLIO_TOOLS_MAX,
   type PortfolioItem,
@@ -108,24 +111,57 @@ export const updatePortfolioProfile = async (
   return mapPortfolioProfile(data, {headline: patch.headline});
 };
 
-/** The owner's portfolio list (`summary=1`), validated as one contract. */
-export const getPortfolio = async (
-  ownerBoundary?: AccountSessionBoundary,
-): Promise<PortfolioItem[]> => {
-  const boundary = ownerBoundary || (await captureAccountSessionBoundary());
+export type PortfolioPage<Item = PortfolioItem> = {
+  items: Item[];
+  nextCursor: string | null;
+  liveProjectCount: number;
+};
+
+export const getPortfolioPage = async (
+  boundary: AccountSessionBoundary,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<PortfolioPage> => {
   assertAccountSessionBoundary(boundary);
-  const data = payload(
-    await publicRequest.get('portfolio', {params: {summary: 1}}),
-  );
+  const response = await publicRequest.get('portfolio', {
+    signal,
+    params: {
+      summary: 1,
+      pagination_mode: 'cursor',
+      per_page: PORTFOLIO_PAGE_SIZE,
+      ...(cursor ? {cursor} : {}),
+    },
+  });
   assertAccountSessionBoundary(boundary);
+  const data = payload(response);
   if (!isResourceListPayload(data)) {
     throw new Error('PORTFOLIO_LIST_CONTRACT_INVALID');
   }
   const items = resourceList<PortfolioItemDto>(data);
-  if (!isValidPortfolioList(items)) {
+  const {pagination} = responseEnvelope(response);
+  if (
+    !isValidPortfolioList(items) ||
+    items.length > PORTFOLIO_PAGE_SIZE ||
+    !isApiRecord(pagination) ||
+    typeof pagination.has_more_pages !== 'boolean' ||
+    typeof pagination.live_project_count !== 'number' ||
+    !Number.isSafeInteger(pagination.live_project_count) ||
+    pagination.live_project_count < 0
+  ) {
     throw new Error('PORTFOLIO_LIST_CONTRACT_INVALID');
   }
-  return items.map(item => mapPortfolioItem(item));
+  const nextCursor = pagination.has_more_pages ? pagination.next_cursor : null;
+  if (
+    pagination.has_more_pages &&
+    (typeof nextCursor !== 'string' || !nextCursor || nextCursor === cursor)
+  ) {
+    throw new Error('PORTFOLIO_LIST_CONTRACT_INVALID');
+  }
+  return {
+    items: items.map(item => mapPortfolioItem(item)),
+    nextCursor: typeof nextCursor === 'string' ? nextCursor : null,
+    liveProjectCount: pagination.live_project_count,
+  };
 };
 
 export const getPortfolioItem = async (
@@ -249,12 +285,7 @@ export const appendPortfolioMedia = async (
   // Also covers durable queue replay before sending image bytes or resuming video.
   await assertPortfolioUploadAccess(boundary, signal);
   assertPortfolioTransferActive(signal);
-  const type = String(file.type || '')
-    .toLowerCase()
-    .startsWith('video/')
-    ? 'video'
-    : 'image';
-  if (type === 'video') {
+  if (isPortfolioVideo(file.type)) {
     const direct = await uploadPortfolioVideo(
       id,
       file,
@@ -270,7 +301,7 @@ export const appendPortfolioMedia = async (
   }
   const form = new FormData();
   form.append('client_request_id', clientRequestId);
-  form.append('file_type', type);
+  form.append('file_type', 'image');
   form.append('file', {
     uri: file.uri,
     type: file.type || 'image/jpeg',
@@ -356,12 +387,15 @@ export const deletePortfolioMedia = async (
 
 export const getEligibleProjects = async (
   ownerBoundary?: AccountSessionBoundary,
+  sourceProjectId?: string,
 ): Promise<EligibleProject[]> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(boundary);
   const data = payload(
     await publicRequest.get('portfolio/eligible-projects', {
-      params: {per_page: 50},
+      params: sourceProjectId
+        ? {source_project_id: sourceProjectId}
+        : {per_page: 50},
     }),
   );
   assertAccountSessionBoundary(boundary);
@@ -376,7 +410,13 @@ export const getEligibleProjects = async (
   ) {
     throw new Error('PORTFOLIO_ELIGIBLE_PROJECTS_CONTRACT_INVALID');
   }
-  return items.map(item => {
+  // Earlier backends ignore the optional lookup. Only trust a canonical
+  // replacement project when the server confirms the lookup was applied.
+  const matchingItems =
+    sourceProjectId && String(data.source_project_id ?? '') !== sourceProjectId
+      ? items.filter(item => String(item.project_id) === sourceProjectId)
+      : items;
+  return matchingItems.map(item => {
     const course = item.course!;
     return {
       projectId: String(item.project_id),

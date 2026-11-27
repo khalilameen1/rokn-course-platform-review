@@ -97,7 +97,7 @@ final class LearnerLockOrderTest extends ApiTestCase
             'expires_at' => now()->addHour()->toIso8601String(),
         ]);
         $delivery->shouldReceive('videoCaption')->once()
-            ->with('video-guid-10', 'ar', Mockery::type('int'))
+            ->with('video-guid-10', 'ar', now()->addHour()->getTimestamp())
             ->andReturn(['url' => 'https://vz-test.b-cdn.net/video-guid-10/captions/ar.vtt?token=signed']);
         $this->app->instance(BunnyDeliveryService::class, $delivery);
 
@@ -161,8 +161,9 @@ final class LearnerLockOrderTest extends ApiTestCase
             ->assertJsonPath('data.section_completion.data.section.id', $this->sectionId)
             ->assertJsonPath('data.section_completion.data.section.is_completed', true)
             ->assertJsonPath('data.section_completion.data.course_progress.is_completed', false);
-        // Only the heartbeat's own learner lock remains; completion takes none.
-        self::assertSame(1, count(array_keys($locks, 'users:update', true)));
+        // Playback and resume each lock the learner. The resume lock guards
+        // against an in-flight heartbeat restoring recently cleared history.
+        self::assertSame(2, count(array_keys($locks, 'users:update', true)));
         self::assertSame([], array_values(array_filter(
             $locks,
             fn (string $lock): bool => str_starts_with($lock, 'courses:')

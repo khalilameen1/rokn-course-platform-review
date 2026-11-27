@@ -1441,7 +1441,7 @@ class KashierPaymentTest extends TestCase
         ]);
     }
 
-    public function test_webhook_approves_order_with_dashboard_event_payload(): void
+    public function test_dashboard_webhook_sorts_signed_keys_and_fulfills_once_on_exact_retry(): void
     {
         $this->createPendingOrder('PKG-TEST-WEBHOOK');
         $this->fakeKashierCapture('PKG-TEST-WEBHOOK', 'TX-TEST-1');
@@ -1475,16 +1475,124 @@ class KashierPaymentTest extends TestCase
         }
         $payload['hash'] = hash_hmac('sha256', implode('&', $signedPairs), self::TEST_API_KEY, false);
 
-        $response = $this->postJson('/payment/webhook', $payload);
+        $signature = $payload['hash'];
+        unset($payload['hash']);
+        $payload['data']['signatureKeys'] = array_reverse($payload['data']['signatureKeys']);
 
-        $response->assertStatus(200)
-            ->assertJsonPath('message', 'Webhook processed successfully');
+        $this->postJson('/payment/webhook', $payload, ['x-kashier-signature' => $signature])
+            ->assertOk()->assertJsonPath('message', 'Webhook processed successfully');
+        $this->postJson('/payment/webhook', $payload, ['x-kashier-signature' => $signature])
+            ->assertOk()->assertJsonPath('message', 'Already processed');
+        $this->assertDatabaseCount('wallet_transactions', 1);
+        $this->assertDatabaseCount('wallet_credit_lots', 1);
+        $this->assertDatabaseCount('package_user', 1);
+        self::assertSame(self::PACKAGE_COINS, (int) $this->user->fresh()->wallet_coins);
 
         $this->assertDatabaseHas('orders', [
             'order_ref' => 'PKG-TEST-WEBHOOK',
             'status' => 'approved',
             'transaction_id' => 'TX-TEST-1',
         ]);
+    }
+
+    #[\PHPUnit\Framework\Attributes\TestWith([false])]
+    #[\PHPUnit\Framework\Attributes\TestWith([true])]
+    #[\PHPUnit\Framework\Attributes\TestWith([true, 25, 'EGP', false])]
+    #[\PHPUnit\Framework\Attributes\TestWith([true, 150, 'USD', false])]
+    #[\PHPUnit\Framework\Attributes\TestWith([true, null, 'EGP', false])]
+    #[\PHPUnit\Framework\Attributes\TestWith([true, 150, 'EGP', true, true])]
+    #[\PHPUnit\Framework\Attributes\TestWith([true, 150, 'EGP', false, false, 'PARTIALLY_REFUNDED'])]
+    public function test_refund_operation_is_reconciled_as_a_reversal_instead_of_a_capture(
+        bool $withMovement,
+        ?int $amount = 150,
+        string $currency = 'EGP',
+        bool $full = true,
+        bool $reviewedEarlier = false,
+        string $orderStatus = 'REFUNDED'
+    ): void
+    {
+        $order = $this->createPendingOrder('PKG-REFUND-WEBHOOK');
+        $this->mockNotifications();
+        $payment = [
+            'merchantOrderId' => $order->order_ref,
+            'transactionId' => 'TX-ORIGINAL-PAYMENT',
+            'amount' => self::PACKAGE_PRICE,
+            'currency' => 'EGP',
+        ];
+        $capture = ['response' => ['status' => 'CAPTURED'] + $payment];
+        $refund = ['response' => ['status' => $orderStatus] + $payment];
+        if ($withMovement) {
+            $refund['response']['transactions'] = [[
+                'operation' => 'refund', 'status' => 'SUCCESS', 'amount' => $amount,
+                'currency' => $currency, 'transactionId' => 'TX-REFUND-WEBHOOK',
+                'originalTransactionId' => 'TX-ORIGINAL-PAYMENT',
+            ]];
+        }
+
+        Http::fake(['https://test-api.kashier.io/*' => Http::sequence()
+            ->push($capture)
+            ->push($capture)
+            ->push($refund)
+            ->push($refund),
+        ]);
+        $this->postJson('/payment/webhook', $this->buildKashierParams(
+            $order->order_ref,
+            'SUCCESS',
+            'TX-ORIGINAL-PAYMENT'
+        ))->assertOk();
+        self::assertSame(self::PACKAGE_COINS, (int) $this->user->fresh()->wallet_purchased_coins);
+
+        $payload = [
+            'event' => 'refund',
+            'data' => [
+                'merchantOrderId' => $order->order_ref,
+                'status' => 'FAILURE',
+                'transactionId' => 'TX-REFUND-WEBHOOK',
+                'signatureKeys' => ['merchantOrderId', 'status', 'transactionId'],
+            ],
+        ];
+        $post = function (array $body) {
+            $signed = array_intersect_key($body['data'], array_flip($body['data']['signatureKeys']));
+            ksort($signed, SORT_STRING);
+            $signature = hash_hmac('sha256', http_build_query($signed, '', '&', PHP_QUERY_RFC3986), self::TEST_API_KEY);
+
+            return $this->postJson('/payment/webhook', $body, ['x-kashier-signature' => $signature]);
+        };
+
+        $post($payload)->assertOk()->assertJsonPath('message', 'Failed reversal ignored');
+        self::assertSame(Order::FINANCIAL_SETTLED, $order->fresh()->financial_status);
+
+        $payload['data']['status'] = 'SUCCESS';
+        $post($payload)->assertStatus(202);
+        self::assertSame(Order::FINANCIAL_SETTLED, $order->fresh()->financial_status);
+        self::assertSame(self::PACKAGE_COINS, (int) $this->user->fresh()->wallet_purchased_coins);
+
+        if ($reviewedEarlier) {
+            app(KashierOrderSettlementService::class)->recordFinancialReversal(
+                $order, Order::FINANCIAL_REFUNDED, 'PARTIAL_REFUND', 'TX-ORIGINAL-PAYMENT',
+                ['eventId' => 'TX-REFUND-WEBHOOK']
+            );
+            self::assertSame(Order::FINANCIAL_REVIEW_REQUIRED, $order->fresh()->financial_status);
+        }
+        $post($payload)->assertOk();
+        $post($payload)->assertOk();
+
+        if (! $full) {
+            self::assertSame(Order::FINANCIAL_REVIEW_REQUIRED, $order->refresh()->financial_status);
+            self::assertSame(self::PACKAGE_COINS, (int) $this->user->fresh()->wallet_purchased_coins);
+            $this->assertDatabaseMissing('wallet_transactions', ['category' => 'package_reversal']);
+
+            return;
+        }
+        self::assertSame(0, (int) $this->user->fresh()->wallet_purchased_coins);
+        $this->assertDatabaseCount('payment_reconciliation_findings', 1);
+        $this->assertDatabaseHas('order_financial_events', [
+            'order_id' => $order->id,
+            'event_type' => Order::FINANCIAL_REFUNDED,
+            'recovered_coins' => self::PACKAGE_COINS,
+        ]);
+        self::assertSame(1, \Illuminate\Support\Facades\DB::table('wallet_transactions')
+            ->where('category', 'package_reversal')->count());
     }
 
     public function test_webhook_accepts_kashier_signature_inside_dashboard_event_data(): void

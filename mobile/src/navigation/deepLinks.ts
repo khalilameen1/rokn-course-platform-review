@@ -45,7 +45,7 @@ export const safeRoknRouteId = (value: unknown): string | null => {
   return /^[1-9]\d{0,17}$/.test(normalized) ? normalized : null;
 };
 
-const safeSupportCaseId = (value: unknown): string | null => {
+export const safeSupportCaseId = (value: unknown): string | null => {
   if (typeof value !== 'string' || value.includes('%')) return null;
   const decoded = safeDecode(value);
   const normalized = decoded?.trim().toUpperCase() || '';
@@ -74,20 +74,11 @@ const pathFromTrustedLink = (raw: string): string | null => {
 };
 
 const queryRouteId = (raw: string, names: string[]): string | undefined => {
-  const query = raw.includes('?')
-    ? raw.slice(raw.indexOf('?') + 1).split('#', 1)[0]
-    : '';
-  if (!query) return undefined;
-  const accepted = new Set(names.map(name => name.toLowerCase()));
-  for (const pair of query.split('&')) {
-    const [rawKey, ...rawValue] = pair.split('=');
-    const key = safeDecode(rawKey || '')
-      ?.trim()
-      .toLowerCase();
-    if (!key || !accepted.has(key)) continue;
-    const value = safeDecode(rawValue.join('=') || '');
-    const id = value === null ? null : safeRoknRouteId(value);
-    return id || undefined;
+  const url = new URL(raw, 'https://rokn.app');
+  for (const [name, value] of url.searchParams.entries()) {
+    if (names.some(alias => alias.toLowerCase() === name.trim().toLowerCase())) {
+      return safeRoknRouteId(value) || undefined;
+    }
   }
   return undefined;
 };

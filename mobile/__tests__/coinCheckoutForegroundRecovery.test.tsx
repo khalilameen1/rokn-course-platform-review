@@ -19,6 +19,8 @@ jest.mock('@react-navigation/native', () => {
 
 jest.mock('../src/constants/helpers', () => ({
   extractUserProfile: () => ({id: 52}),
+  sessionIdentityKey: jest.requireActual('../src/services/secureSession')
+    .sessionIdentityKey,
   captureAccountSessionBoundary: async () => mockBoundary,
   assertAccountSessionBoundary: jest.fn(),
 }));
@@ -82,104 +84,122 @@ import type {CoinCheckoutResult} from '../src/services/coinCheckoutTypes';
 
 const runtimeInput = {
   sessionReady: true,
-  storedUser: {id: 52},
+  storedUser: {user: {id: 52}, api_token: 'authenticated'},
   refreshUpdateNotice: async () => undefined,
   adoptAuthenticatedSession: async () => true,
   resumePendingAuthentication: async () => undefined,
 };
 
 describe('foreground checkout handoff to runtime recovery', () => {
-  it('polls a pending browser return until settled and asks the production wallet subscriber to refresh once', async () => {
-    jest.useFakeTimers();
-    mockRecoverAttempts.mockReset().mockResolvedValue(null);
-    mockNavigation.setParams.mockClear();
-    mockNavigation.dispatch.mockClear();
-    let appStateChanged!: (state: AppStateStatus) => void;
-    const subscription = jest
-      .spyOn(AppState, 'addEventListener')
-      .mockImplementation((_event, listener) => {
-        appStateChanged = listener;
-        return {remove: jest.fn()};
-      });
-    const previousAppState = AppState.currentState;
-    AppState.currentState = 'active';
-    const refreshAfterCurrent = jest.fn(async () => undefined);
-    // The production balance readers (Wallet, CourseDetails, the course
-    // sheet) all listen to this one settlement channel.
-    const Harness = () => {
-      useAppRuntime(runtimeInput);
-      useEffect(
-        () =>
-          subscribeWalletSettlements(boundary => {
-            if (boundary === mockBoundary) void refreshAfterCurrent();
-          }),
-        [],
-      );
-      return null;
-    };
-    let renderer!: TestRenderer.ReactTestRenderer;
-    try {
-      await act(async () => {
-        renderer = TestRenderer.create(<Harness />);
-      });
-      expect(mockRecoverAttempts).toHaveBeenCalledTimes(1);
-      mockRecoverAttempts.mockClear();
-
-      let finishCheckout!: (result: CoinCheckoutResult) => void;
-      const providerCheckout = jest.fn(
-        () =>
-          new Promise<CoinCheckoutResult>(resolve => {
-            finishCheckout = resolve;
-          }),
-      );
-      const checkout = runCoinCheckoutSingleFlight(
-        'foreground-owner:1',
-        'course-52',
-        providerCheckout,
-      );
-      await act(async () => {
-        AppState.currentState = 'background';
-        appStateChanged('background');
-        AppState.currentState = 'active';
-        appStateChanged('active');
-      });
-      expect(mockRecoverAttempts).not.toHaveBeenCalled();
-      await act(async () => {
-        finishCheckout({
-          success: false,
-          pending: true,
-          cancelled: false,
-          coinsAdded: 0,
-          orderRef: 'PKG-FOREGROUND-HANDOFF',
+  it.each([
+    ['pending', false],
+    ['pending', true],
+    ['paid', false],
+    ['cancelled', true],
+  ] as const)(
+    'recovers a sibling after a %s browser return (still pending %s)',
+    async (checkoutOutcome, pendingSibling) => {
+      const orderRef = `PKG-FOREGROUND-${checkoutOutcome}-${pendingSibling}`;
+      jest.useFakeTimers();
+      mockRecoverAttempts.mockReset().mockResolvedValue(null);
+      mockNavigation.setParams.mockClear();
+      mockNavigation.dispatch.mockClear();
+      let appStateChanged!: (state: AppStateStatus) => void;
+      const subscription = jest
+        .spyOn(AppState, 'addEventListener')
+        .mockImplementation((_event, listener) => {
+          appStateChanged = listener;
+          return {remove: jest.fn()};
         });
-        await checkout;
-      });
-      expect(refreshAfterCurrent).not.toHaveBeenCalled();
-      mockRecoverAttempts.mockResolvedValueOnce({
-        success: true,
-        pending: false,
-        cancelled: false,
-        coinsAdded: 600,
-        orderRef: 'PKG-FOREGROUND-HANDOFF',
-      });
-      await act(async () => {
-        jest.advanceTimersByTime(4_000);
-      });
-      expect(mockRecoverAttempts).toHaveBeenCalledTimes(1);
-      expect(refreshAfterCurrent).toHaveBeenCalledTimes(1);
-      await act(async () => {
-        jest.advanceTimersByTime(60_000);
-      });
-      expect(mockRecoverAttempts).toHaveBeenCalledTimes(1);
-      expect(providerCheckout).toHaveBeenCalledTimes(1);
-      expect(refreshAfterCurrent).toHaveBeenCalledTimes(1);
-      expect(mockNavigation.dispatch).not.toHaveBeenCalled();
-      expect(mockNavigation.setParams).not.toHaveBeenCalled();
-    } finally {
-      if (renderer) await act(async () => renderer.unmount());
-      subscription.mockRestore();
-      AppState.currentState = previousAppState;
-      jest.useRealTimers();
-    }
-  });
+      const previousAppState = AppState.currentState;
+      AppState.currentState = 'active';
+      const refreshAfterCurrent = jest.fn(async () => undefined);
+      // The production balance readers (Wallet, CourseDetails, the course
+      // sheet) all listen to this one settlement channel.
+      const Harness = () => {
+        useAppRuntime(runtimeInput);
+        useEffect(
+          () =>
+            subscribeWalletSettlements(boundary => {
+              if (boundary === mockBoundary) void refreshAfterCurrent();
+            }),
+          [],
+        );
+        return null;
+      };
+      let renderer!: TestRenderer.ReactTestRenderer;
+      try {
+        await act(async () => {
+          renderer = TestRenderer.create(<Harness />);
+        });
+        expect(mockRecoverAttempts).toHaveBeenCalledTimes(1);
+        mockRecoverAttempts.mockClear();
+
+        let finishCheckout!: (result: CoinCheckoutResult) => void;
+        const providerCheckout = jest.fn(
+          () =>
+            new Promise<CoinCheckoutResult>(resolve => {
+              finishCheckout = resolve;
+            }),
+        );
+        const checkout = runCoinCheckoutSingleFlight(
+          'foreground-owner:1',
+          'course-52',
+          providerCheckout,
+        );
+        await act(async () => {
+          AppState.currentState = 'background';
+          appStateChanged('background');
+          AppState.currentState = 'active';
+          appStateChanged('active');
+        });
+        expect(mockRecoverAttempts).not.toHaveBeenCalled();
+        mockRecoverAttempts.mockResolvedValueOnce({
+          pending: pendingSibling,
+          credits: [
+            {
+              success: true,
+              pending: false,
+              cancelled: false,
+              coinsAdded: 600,
+              orderRef,
+            },
+          ],
+        });
+        await act(async () => {
+          finishCheckout({
+            success: checkoutOutcome === 'paid',
+            pending: checkoutOutcome === 'pending',
+            cancelled: checkoutOutcome === 'cancelled',
+            coinsAdded: checkoutOutcome === 'paid' ? 400 : 0,
+            orderRef: `PKG-OPEN-CHECKOUT-${checkoutOutcome}`,
+          });
+          await checkout;
+        });
+        if (checkoutOutcome === 'pending') {
+          expect(refreshAfterCurrent).not.toHaveBeenCalled();
+          await act(async () => {
+            jest.advanceTimersByTime(4_000);
+          });
+        }
+        expect(mockRecoverAttempts).toHaveBeenCalledTimes(1);
+        expect(refreshAfterCurrent).toHaveBeenCalledTimes(1);
+        await act(async () => {
+          jest.advanceTimersByTime(60_000);
+        });
+        expect(mockRecoverAttempts).toHaveBeenCalledTimes(
+          pendingSibling ? 2 : 1,
+        );
+        expect(providerCheckout).toHaveBeenCalledTimes(1);
+        expect(refreshAfterCurrent).toHaveBeenCalledTimes(1);
+        expect(mockNavigation.dispatch).not.toHaveBeenCalled();
+        expect(mockNavigation.setParams).not.toHaveBeenCalled();
+      } finally {
+        if (renderer) await act(async () => renderer.unmount());
+        subscription.mockRestore();
+        AppState.currentState = previousAppState;
+        jest.useRealTimers();
+      }
+    },
+  );
 });

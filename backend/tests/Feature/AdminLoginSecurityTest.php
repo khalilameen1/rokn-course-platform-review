@@ -10,6 +10,7 @@ use App\Services\AdminHeaderNotificationService;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Contracts\Auth\PasswordBroker;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -41,10 +42,15 @@ final class AdminLoginSecurityTest extends TestCase
             $table->string('token');
             $table->timestamp('created_at')->nullable();
         });
+        Schema::create('api_tokens', function (Blueprint $table): void {
+            $table->string('token')->primary();
+            $table->foreignId('user_id');
+        });
     }
 
     protected function tearDown(): void
     {
+        Schema::dropIfExists('api_tokens');
         Schema::dropIfExists('password_resets');
         Schema::dropIfExists('users');
         parent::tearDown();
@@ -157,6 +163,16 @@ final class AdminLoginSecurityTest extends TestCase
         self::assertFalse(User::query()->where('email', 'unexpected@rokn.test')->exists());
     }
 
+    public function test_a_learner_web_session_cannot_read_or_write_the_dashboard(): void
+    {
+        $learner = $this->createUser('learner@rokn.test', 'learner-password', 'client');
+        $this->actingAs($learner, 'web');
+
+        $this->get('/dashboard/product-operations')->assertForbidden();
+        $this->post('/dashboard/product-operations/features/checkout', ['enabled' => false])->assertForbidden();
+        $this->get('/operations')->assertForbidden();
+    }
+
     public function test_legacy_home_target_never_renders_a_second_dashboard_surface(): void
     {
         $this->get('/home')->assertRedirect(route('login'));
@@ -241,16 +257,30 @@ final class AdminLoginSecurityTest extends TestCase
     {
         $moderator = $this->createUser('recover-moderator@rokn.test', 'correct-password', 'moderator');
         $token = Password::broker()->createToken($moderator);
+        DB::table('api_tokens')->insert(['user_id' => $moderator->id, 'token' => hash('sha256', 'previous-session')]);
 
-        $this->post('/password/reset', [
+        $this->withSession(['admin_mfa_verified_user_id' => $moderator->id])->post('/password/reset', [
             'token' => $token,
             'email' => strtoupper($moderator->email),
             'password' => 'new-correct-password',
             'password_confirmation' => 'new-correct-password',
-        ])->assertRedirect('/dashboard');
+        ])->assertRedirect('/dashboard')->assertSessionMissing('admin_mfa_verified_user_id');
 
         self::assertTrue(Hash::check('new-correct-password', $moderator->fresh()->password));
         $this->assertAuthenticatedAs($moderator, 'web');
+        $this->assertDatabaseMissing('api_tokens', ['user_id' => $moderator->id]);
+        $this->assertDatabaseMissing('password_resets', ['email' => $moderator->email]);
+
+        auth('web')->logout();
+        $this->post('/password/reset', [
+            'token' => $token,
+            'email' => $moderator->email,
+            'password' => 'second-correct-password',
+            'password_confirmation' => 'second-correct-password',
+        ])->assertRedirect()->assertSessionHasErrors('email');
+
+        self::assertTrue(Hash::check('new-correct-password', $moderator->fresh()->password));
+        $this->assertGuest('web');
     }
 
     public function test_inactive_administrator_cannot_login_or_keep_an_existing_session(): void

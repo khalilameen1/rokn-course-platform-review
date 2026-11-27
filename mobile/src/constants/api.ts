@@ -1,10 +1,24 @@
-import axios, {type AxiosInstance, type AxiosResponse} from 'axios';
-import {extractApiToken, rotateGuestStorageScope} from './helpers';
+import axios, {
+  AxiosHeaders,
+  type AxiosInstance,
+  type AxiosResponse,
+} from 'axios';
+import {
+  assertAccountSessionBoundary,
+  captureAccountSessionBoundary,
+  clearAccountScopedStorage,
+  extractApiToken,
+  rotateGuestStorageScope,
+} from './helpers';
 import {
   getLoginReturnToSnapshot,
   navigate,
+  openRoknDestination,
 } from '../navigation/RootNavigationHelper';
-import {savePendingLoginReturnTo} from '../navigation/authReturn';
+import {
+  clearPendingLoginReturnTo,
+  savePendingLoginReturnTo,
+} from '../navigation/authReturn';
 // import {showMessage} from 'react-native-flash-message';
 import {store} from '../store/store';
 import {LogOut} from '../store/reducers/auth';
@@ -28,6 +42,7 @@ import {
   type RoknRequestConfig,
 } from './apiSessionBoundary';
 import {responseConfig, responseError} from './apiRequestPolicy';
+import {refreshNativeSession} from '../services/nativeSessionRefresh';
 // Expo inlines EXPO_PUBLIC_* values at build time; each release channel uses
 // its configured Rokn host and has no hidden fallback origin.
 export const mainUrl = roknApiUrl;
@@ -239,7 +254,47 @@ export const onRejectedResponse = async (error: unknown): Promise<never> => {
     // A public guest request has no session to invalidate. Do not turn an
     // unexpected gateway 401 into a keychain read or Login navigation.
     if (!rejectedToken) return Promise.reject(rejection);
-    const expiredToken = extractApiToken(peekSecureSession().session);
+    const active = peekSecureSession();
+    const expiredToken = extractApiToken(active.session);
+    const rotationKey = active.rotationKey;
+    if (
+      rotationKey &&
+      rotationKey === config?.roknSessionRotationKey &&
+      config.roknRetriedAfterRotation !== true &&
+      (responseBody?.code === 'access_token_expired' ||
+        (responseBody?.code === 'unauthenticated' &&
+          rejectedToken !== expiredToken &&
+          (method === 'get' || method === 'head')))
+    ) {
+      let renewed: string | undefined;
+      try {
+        renewed = await refreshNativeSession(rotationKey, rejectedToken, true);
+      } catch (refreshError) {
+        if (
+          !(
+            refreshError instanceof Error &&
+            refreshError.message === 'REFRESH_TOKEN_INVALID'
+          )
+        ) {
+          throw refreshError;
+        }
+      }
+      if (renewed) {
+        const retryConfig = config as RoknRequestConfig;
+        const retryHeaders = AxiosHeaders.concat(
+          config.headers as AxiosHeaders | undefined,
+          {Authorization: `Bearer ${renewed}`},
+        );
+        return publicRequest
+          .request({
+            ...retryConfig,
+            headers: retryHeaders,
+            roknSessionToken: renewed,
+            roknRetriedAfterRotation: true,
+          } as RoknRequestConfig)
+          .then(value => value as never);
+      }
+    }
     // Several requests can fail together. Handle this bearer once so the
     // learner gets one Login screen instead of a stack of duplicates. A late
     // 401 from a request sent before reauthentication must never erase the
@@ -250,7 +305,29 @@ export const onRejectedResponse = async (error: unknown): Promise<never> => {
       handledExpiredToken !== expiredToken
     ) {
       handledExpiredToken = expiredToken;
-      const returnTo = getLoginReturnToSnapshot();
+      const deletion = await captureAccountSessionBoundary()
+        .then(async boundary => {
+          const {recoverPendingAccountDeletion} = await import(
+            '../services/accountDeletion'
+          );
+          const state = await recoverPendingAccountDeletion(
+            expiredToken,
+            boundary.scope,
+          );
+          return {boundary, state};
+        })
+        .catch(() => null);
+      if (
+        deletion?.state === 'unavailable' ||
+        extractApiToken(peekSecureSession().session) !== expiredToken
+      ) {
+        // Keep the old bearer until this receipt is readable on a later request.
+        if (handledExpiredToken === expiredToken) handledExpiredToken = null;
+        return Promise.reject(rejection);
+      }
+      const deleted =
+        deletion?.state === 'confirmed' ? deletion.boundary : null;
+      const returnTo = deleted ? undefined : getLoginReturnToSnapshot();
       // Persist before deleting the session. If Android kills the process
       // while Login or the provider browser is opening, cold start restores
       // the same course/lesson instead of silently dropping the learner home.
@@ -283,6 +360,22 @@ export const onRejectedResponse = async (error: unknown): Promise<never> => {
       // durable session or navigate its owner back to Login.
       let invalidated = false;
       try {
+        if (deleted) {
+          assertAccountSessionBoundary(deleted);
+          const {clearCurrentAccountLearningFiles} = await import(
+            '../components/VideoPlayer/courseLearningApi'
+          );
+          await clearCurrentAccountLearningFiles(deleted.scope);
+          assertAccountSessionBoundary(deleted);
+          const {clearTransientChatCache} = await import('../utils/fileCache');
+          await clearTransientChatCache({accountBoundary: true});
+          assertAccountSessionBoundary(deleted);
+          await clearPendingLoginReturnTo();
+          assertAccountSessionBoundary(deleted);
+          // Remove the receipt marker with the account's last stored data
+          // while the bearer is still available for crash recovery.
+          await clearAccountScopedStorage(deleted.scope);
+        }
         invalidated = await deleteSecureSessionIfToken(expiredToken);
       } catch (storageError) {
         if (handledExpiredToken === expiredToken) handledExpiredToken = null;
@@ -292,10 +385,9 @@ export const onRejectedResponse = async (error: unknown): Promise<never> => {
         if (handledExpiredToken === expiredToken) handledExpiredToken = null;
         return Promise.reject(rejection);
       }
-      // A 401 asks for reauthentication; it is not account deletion. Keep the
-      // owner's scoped progress, pending submissions and editor drafts. If a
-      // different person signs in next, secureSession clears the previous
-      // scope before committing the replacement profile.
+      // Ordinary expiry keeps the owner's scoped progress and drafts. A
+      // confirmed deletion has already erased that scope before dropping its
+      // durable bearer.
       await rotateGuestStorageScope().catch(
         reportBackgroundWriteFailure('auth_expiry_storage_scope'),
       );
@@ -307,7 +399,11 @@ export const onRejectedResponse = async (error: unknown): Promise<never> => {
       }
       handledExpiredToken = null;
       store.dispatch(LogOut());
-      navigate('Login', returnTo ? {returnTo} : undefined);
+      if (deleted) {
+        openRoknDestination({name: 'Home'});
+      } else {
+        navigate('Login', returnTo ? {returnTo} : undefined);
+      }
     }
   }
 

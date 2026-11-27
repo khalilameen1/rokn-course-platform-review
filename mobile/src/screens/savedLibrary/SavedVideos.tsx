@@ -1,6 +1,13 @@
 import {useNavigation} from '@react-navigation/native';
 import React from 'react';
-import {Pressable, ScrollView, Text, TextInput, View} from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  SectionList,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import {Swipeable} from 'react-native-gesture-handler';
 import {CloseChat} from '../../assets/SVG';
 import {StatusView, SectionHeading} from '../../components/ui/PremiumUI';
@@ -9,17 +16,23 @@ import {
   formatAuthoredDisplayText,
   formatArabicNumber,
 } from '../../constants/arabicFormatting';
-import {Palette} from '../../constants/designSystem';
+import {Palette, Spacing} from '../../constants/designSystem';
 import {openGuestLogin} from '../../navigation/journeyNavigation';
 import type {RootNavigation} from '../../navigation/types';
+import type {SavedLesson} from '../../services/roknApi';
+import {savedRowKey} from '../../services/query/savedLibraryQueries';
 import {SavedLessonRow} from './SavedLessonRow';
 import {savedLibraryStyles as styles} from './styles';
 import {useSavedLibrary} from './useSavedLibrary';
 
 export default function SavedVideos({
+  header,
   initialFolderId,
+  paddingBottom = 0,
 }: {
+  header?: React.ReactNode;
   initialFolderId?: string;
+  paddingBottom?: number;
 }) {
   const navigation = useNavigation<RootNavigation>();
   const {
@@ -54,6 +67,7 @@ export default function SavedVideos({
     visibleSaved,
   } = useSavedLibrary(initialFolderId);
 
+  let blockingStatus: React.ReactNode = null;
   if (
     !identityOwned ||
     (loading &&
@@ -61,16 +75,14 @@ export default function SavedVideos({
       !folderOptions.length &&
       activeFolderId === 'all')
   ) {
-    return <SavedLibrarySkeleton />;
-  }
-
-  if (
+    blockingStatus = <SavedLibrarySkeleton />;
+  } else if (
     error &&
     !saved.length &&
     !folderOptions.length &&
     activeFolderId === 'all'
   ) {
-    return (
+    blockingStatus = (
       <StatusView
         actionLabel="إعادة المحاولة"
         description={error}
@@ -79,10 +91,8 @@ export default function SavedVideos({
         title="معرفناش نحمّل المحفوظات"
       />
     );
-  }
-
-  if (serverSession === false) {
-    return (
+  } else if (serverSession === false) {
+    blockingStatus = (
       <StatusView
         actionLabel="تسجيل الدخول"
         description="سجّل الدخول لعرض محفوظاتك على أي جهاز"
@@ -103,8 +113,8 @@ export default function SavedVideos({
     ? ''
     : folderLoadError;
 
-  return (
-    <View style={styles.container}>
+  const controls = blockingStatus ?? (
+    <>
       <SectionHeading
         actionLabel={showCreateFolder ? 'إلغاء' : 'قائمة جديدة'}
         onAction={toggleCreateFolder}
@@ -166,7 +176,6 @@ export default function SavedVideos({
           )}
         </View>
       ) : null}
-
       <ScrollView
         contentContainerStyle={styles.folderChips}
         horizontal
@@ -265,105 +274,130 @@ export default function SavedVideos({
         />
       ) : null}
 
-      {groupedSaved.map(([folderId, group]) => (
-        <View key={folderId} style={styles.folder}>
+    </>
+  );
+
+  const renderSavedRow = ({item}: {item: SavedLesson}) => {
+    const removalPending = removingSaved.has(savedRowKey(item));
+    return (
+      <View style={styles.rowClip}>
+        <Swipeable
+          enabled={!removalPending}
+          friction={2}
+          overshootLeft={false}
+          overshootRight={false}
+          renderRightActions={() => (
+            <Pressable
+              accessibilityLabel="إزالة من هذه القائمة"
+              accessibilityRole="button"
+              accessibilityState={{disabled: removalPending}}
+              disabled={removalPending}
+              onPress={() => void removeSaved(item)}
+              style={styles.swipeDelete}>
+              <Text style={styles.swipeDeleteText}>إزالة</Text>
+            </Pressable>
+          )}>
+          <SavedLessonRow
+            item={item}
+            onPress={() =>
+              navigation.navigate('Reels', {
+                courseId: item.courseId,
+                lessonId: item.id,
+              })
+            }
+            trailing={
+              <Pressable
+                accessibilityLabel={
+                  removalPending
+                    ? 'جارٍ الإزالة'
+                    : 'إزالة من هذه القائمة'
+                }
+                accessibilityRole="button"
+                accessibilityState={{
+                  busy: removalPending,
+                  disabled: removalPending,
+                }}
+                disabled={removalPending}
+                hitSlop={8}
+                onPress={event => {
+                  event.stopPropagation();
+                  void removeSaved(item);
+                }}
+                style={styles.removeButton}>
+                {removalPending ? (
+                  <Text style={styles.removeText}>…</Text>
+                ) : (
+                  <CloseChat width={14} height={14} />
+                )}
+              </Pressable>
+            }
+          />
+        </Swipeable>
+      </View>
+    );
+  };
+
+  return (
+    <SectionList
+      automaticallyAdjustKeyboardInsets
+      contentContainerStyle={[
+        styles.container,
+        {paddingBottom: paddingBottom + (blockingStatus ? 0 : Spacing.xl)},
+      ]}
+      contentInsetAdjustmentBehavior="automatic"
+      ItemSeparatorComponent={SavedRowDivider}
+      keyboardDismissMode="interactive"
+      keyboardShouldPersistTaps="handled"
+      keyExtractor={savedRowKey}
+      ListHeaderComponent={
+        <>
+          {header}
+          {controls}
+        </>
+      }
+      ListFooterComponent={
+        !blockingStatus && nextPage ? (
+          <View style={styles.moreWrap}>
+            {loadMoreError ? (
+              <Text accessibilityRole="alert" style={styles.moreError}>
+                {loadMoreError}
+              </Text>
+            ) : null}
+            <Pressable
+              accessibilityLabel={
+                loadingMore ? 'جارٍ تحميل المزيد' : 'عرض محفوظات أكثر'
+              }
+              accessibilityRole="button"
+              disabled={loadingMore}
+              onPress={loadMore}
+              style={({pressed}) => [
+                styles.moreButton,
+                pressed && styles.pressed,
+                loadingMore && styles.moreButtonDisabled,
+              ]}>
+              <Text style={styles.moreButtonText}>
+                {loadingMore ? 'جارٍ تحميل المزيد' : 'عرض المزيد'}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null
+      }
+      removeClippedSubviews={false}
+      renderItem={renderSavedRow}
+      renderSectionHeader={({section}) => (
+        <View style={styles.folder}>
           {activeFolderId === 'all' ? (
             <Text style={styles.folderTitle}>
-              {formatAuthoredDisplayText(group.name)}
+              {formatAuthoredDisplayText(section.name)}
             </Text>
           ) : null}
-          <View style={styles.list}>
-            {group.items.map((item, index) => {
-              const removalKey = `${item.folderId}:${item.id}`;
-              const removalPending = removingSaved.has(removalKey);
-              return (
-                <View key={`${item.folderId}:${item.id}`}>
-                  <Swipeable
-                    enabled={!removalPending}
-                    friction={2}
-                    overshootLeft={false}
-                    overshootRight={false}
-                    renderRightActions={() => (
-                      <Pressable
-                        accessibilityLabel="إزالة من هذه القائمة"
-                        accessibilityRole="button"
-                        accessibilityState={{disabled: removalPending}}
-                        disabled={removalPending}
-                        onPress={() => void removeSaved(item)}
-                        style={styles.swipeDelete}>
-                        <Text style={styles.swipeDeleteText}>إزالة</Text>
-                      </Pressable>
-                    )}>
-                    <SavedLessonRow
-                      item={item}
-                      onPress={() =>
-                        navigation.navigate('Reels', {
-                          courseId: item.courseId,
-                          lessonId: item.id,
-                        })
-                      }
-                      trailing={
-                        <Pressable
-                          accessibilityLabel={
-                            removalPending
-                              ? 'جارٍ الإزالة'
-                              : 'إزالة من هذه القائمة'
-                          }
-                          accessibilityRole="button"
-                          accessibilityState={{
-                            busy: removalPending,
-                            disabled: removalPending,
-                          }}
-                          disabled={removalPending}
-                          hitSlop={8}
-                          onPress={event => {
-                            event.stopPropagation();
-                            void removeSaved(item);
-                          }}
-                          style={styles.removeButton}>
-                          {removalPending ? (
-                            <Text style={styles.removeText}>…</Text>
-                          ) : (
-                            <CloseChat width={14} height={14} />
-                          )}
-                        </Pressable>
-                      }
-                    />
-                  </Swipeable>
-                  {index < group.items.length - 1 && (
-                    <View style={styles.divider} />
-                  )}
-                </View>
-              );
-            })}
-          </View>
         </View>
-      ))}
-      {nextPage ? (
-        <View style={styles.moreWrap}>
-          {loadMoreError ? (
-            <Text accessibilityRole="alert" style={styles.moreError}>
-              {loadMoreError}
-            </Text>
-          ) : null}
-          <Pressable
-            accessibilityLabel={
-              loadingMore ? 'جارٍ تحميل المزيد' : 'عرض محفوظات أكثر'
-            }
-            accessibilityRole="button"
-            disabled={loadingMore}
-            onPress={loadMore}
-            style={({pressed}) => [
-              styles.moreButton,
-              pressed && styles.pressed,
-              loadingMore && styles.moreButtonDisabled,
-            ]}>
-            <Text style={styles.moreButtonText}>
-              {loadingMore ? 'جارٍ تحميل المزيد' : 'عرض المزيد'}
-            </Text>
-          </Pressable>
-        </View>
-      ) : null}
-    </View>
+      )}
+      sections={blockingStatus ? [] : groupedSaved}
+      stickySectionHeadersEnabled={false}
+      windowSize={7}
+    />
   );
 }
+
+const SavedRowDivider = () => <View style={styles.divider} />;

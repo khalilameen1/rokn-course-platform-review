@@ -1,3 +1,5 @@
+import {requireProductFeature} from '../src/services/productFeatures';
+import {pendingSubmissionMatchesInput} from '../src/services/projectSubmissionStore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   retainLearnerDraftFiles,
@@ -32,12 +34,6 @@ jest.mock('../src/constants/helpers', () => ({
 
 jest.mock('../src/services/productFeatures', () => ({
   requireProductFeature: jest.fn(async () => undefined),
-}));
-// Outbox ownership cases exercise an already-consented account.
-jest.mock('../src/services/aiConsent', () => ({
-  requireAiConsent: jest.fn(async () => undefined),
-  isAiConsentRequired: (error: {code?: string}) =>
-    error?.code === 'ai_consent_required',
 }));
 
 jest.mock('../src/services/operationalTelemetry', () => ({
@@ -431,6 +427,34 @@ describe('project submission outbox ownership', () => {
       scope: 'user-b',
     })();
     expect(anotherAccount).not.toHaveBeenCalled();
+  });
+
+  it('recovers a submitted project before checking availability for new uploads', async () => {
+    const message = 'مشروعي';
+    mockPost.mockRejectedValueOnce(new Error('connection closed'));
+    await submitProjectAttempt('42', null, message);
+    const pending = await pendingRecord();
+    mockGet.mockResolvedValueOnce(
+      lookupResponse(pending.clientSubmissionId, {
+        id: '33333333-3333-4333-8333-333333333333',
+      }),
+    );
+    const gate = jest.mocked(requireProductFeature);
+    gate.mockClear();
+    gate.mockRejectedValueOnce(new Error('uploads paused'));
+    try {
+      await expect(submitProjectAttempt('42', null, message)).resolves.toMatchObject({
+        submissionStatus: 'passed',
+        accepted: true,
+      });
+      expect(gate).not.toHaveBeenCalled();
+      await expect(submitProjectAttempt('43', null, message)).rejects.toThrow('uploads paused');
+      expect(await pendingRecord('user-a', '43')).toBeUndefined();
+      expect(gate).toHaveBeenCalledWith('project_uploads');
+      expect(mockPost).toHaveBeenCalledTimes(1);
+    } finally {
+      gate.mockReset().mockResolvedValue(undefined);
+    }
   });
 
   it('resumes the same durable submission when the upload response is lost', async () => {
@@ -1019,6 +1043,70 @@ describe('project submission outbox ownership', () => {
     expect(mockPost).toHaveBeenCalledTimes(1);
     expect(removeLearnerDraftFile).not.toHaveBeenCalledWith(file);
   });
+
+  it('checks an acknowledged attempt by its server ID before sending edited work', async () => {
+    const id = '33333333-3333-4333-8333-333333333333';
+    mockPost
+      .mockResolvedValueOnce({
+        data: {data: {id, submission_status: 'evaluating', can_continue: false}},
+      })
+      .mockResolvedValueOnce(passedResponse);
+    mockGet.mockRejectedValueOnce(new Error('status temporarily unavailable'));
+    await expect(
+      submitProjectAttempt('42', null, 'المحاولة الأولى'),
+    ).resolves.toMatchObject({accepted: true, submissionStatus: 'evaluating'});
+    expect((await pendingRecord())?.publicId).toBe(id);
+    mockGet.mockImplementationOnce(async route => {
+      if (route === `project-submissions/${id}`) return passedResponse;
+      // An already-pending attempt can be acknowledged by a second device's
+      // POST without being indexed by that device's upload key.
+      return Promise.reject({status: 404});
+    });
+
+    await expect(
+      submitProjectAttempt('42', null, 'تعديلات يجب الاحتفاظ بها'),
+    ).resolves.toMatchObject({
+      accepted: true,
+      submissionStatus: 'passed',
+      preserveDraft: true,
+    });
+    expect(mockGet).toHaveBeenLastCalledWith(`project-submissions/${id}`, {
+      timeout: 12000,
+    });
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('recognizes an unchanged pre-upgrade receipt without accepting the colliding edit', () => {
+    const pending = {
+      projectId: '42', accountScope: 'user-a', clientSubmissionId: 'old-key',
+      fingerprint: 'wianu7', submissionText: 'Project draft Ab',
+    };
+    expect(pendingSubmissionMatchesInput(pending, [], 'Project draft Ab')).toBe(true);
+    expect(pendingSubmissionMatchesInput(pending, [], 'Project draft BA')).toBe(false);
+  });
+
+  it('resolves an older attempt before sending an edit with a colliding legacy hash', async () => {
+    jest.useFakeTimers();
+    mockPost.mockRejectedValueOnce({status: 429, headers: {'retry-after': '1'}});
+    await expect(submitProjectAttempt('42', null, 'Project draft Ab'))
+      .rejects.toMatchObject({status: 429});
+    await jest.advanceTimersByTimeAsync(1000);
+    mockGet.mockRejectedValue({status: 404});
+    mockPost.mockResolvedValueOnce(passedResponse);
+    await submitProjectAttempt('42', null, 'Project draft BA');
+    expect(mockPost.mock.calls[1][2].headers['Idempotency-Key'])
+      .not.toBe(mockPost.mock.calls[0][2].headers['Idempotency-Key']);
+  });
+
+  it.each([['0', 0], [undefined, 60]])(
+    'uses the server cooldown for Retry-After %s',
+    async (value, seconds) => {
+      mockPost.mockRejectedValueOnce({status: 429, headers: {'Retry-After': value}});
+      await expect(submitProjectAttempt('42', null, 'المشروع')).rejects.toMatchObject({
+        status: 429, retryAfterSeconds: seconds,
+      });
+    },
+  );
 
   it.each([false, true])(
     'honors the 429 Retry-After cooldown across taps and restart (date header: %s)',

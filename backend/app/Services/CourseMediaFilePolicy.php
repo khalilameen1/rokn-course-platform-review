@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\PdfPageCount;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
+use Intervention\Image\Drivers\Gd\Driver;
+use Intervention\Image\Exceptions\DecoderException;
+use Intervention\Image\ImageManager;
 
 final class CourseMediaFilePolicy
 {
@@ -42,14 +46,16 @@ final class CourseMediaFilePolicy
         $detected = strtolower((string) $file->getMimeType());
         $matches = $mime !== null && $detected === $mime;
         if (in_array($extension, ['docx', 'xlsx', 'pptx'], true)) {
-            $matches = $this->isOfficePackage($file, $extension);
+            $matches = $this->isReadableArchive($file, $extension);
         } elseif (in_array($extension, ['doc', 'xls', 'ppt'], true)) {
             $matches = $matches || in_array($detected, ['application/x-ole-storage', 'application/cdfv2'], true);
         } elseif ($extension === 'zip') {
             $matches = in_array($detected, [
                 'application/zip', 'application/x-zip-compressed',
                 self::MIMES['docx'], self::MIMES['xlsx'], self::MIMES['pptx'],
-            ], true);
+            ], true) && $this->isReadableArchive($file);
+        } elseif ($matches && str_starts_with($mime, 'image/')) {
+            $matches = $this->isReadableImage($file);
         }
         if (! $matches) {
             throw ValidationException::withMessages(['pdf_file' => 'محتوى الملف لا يطابق نوعه']);
@@ -65,12 +71,8 @@ final class CourseMediaFilePolicy
     /** @return array{extension:string,mime:string,sha256:string} */
     public function pdf(UploadedFile $file): array
     {
-        $handle = fopen($file->getRealPath(), 'rb');
-        $signature = is_resource($handle) ? (string) fread($handle, 5) : '';
-        if (is_resource($handle)) {
-            fclose($handle);
-        }
-        if ($signature !== '%PDF-' || strtolower((string) $file->getMimeType()) !== 'application/pdf') {
+        if (strtolower((string) $file->getMimeType()) !== 'application/pdf'
+            || PdfPageCount::fromPath($file->getRealPath()) === null) {
             throw ValidationException::withMessages(['pdf_file' => 'اختر ملف PDF صالحًا']);
         }
 
@@ -91,17 +93,40 @@ final class CourseMediaFilePolicy
         return $hash;
     }
 
-    private function isOfficePackage(UploadedFile $file, string $extension): bool
+    private function isReadableImage(UploadedFile $file): bool
+    {
+        $path = $file->getRealPath();
+        $dimensions = @getimagesize($path);
+        if (! $dimensions || $dimensions[0] < 1 || $dimensions[1] < 1
+            || $dimensions[0] > intdiv(25_000_000, $dimensions[1])) {
+            return false;
+        }
+
+        try {
+            ImageManager::usingDriver(config('intervention-image.driver', Driver::class), decodeAnimation: false)
+                ->decodePath($path);
+
+            return true;
+        } catch (DecoderException) {
+            return false;
+        }
+    }
+
+    private function isReadableArchive(UploadedFile $file, ?string $extension = null): bool
     {
         if (! class_exists(\ZipArchive::class)) {
-            throw ValidationException::withMessages(['pdf_file' => "تعذر قراءة ملف Office الآن\nيمكنك إضافته برابط خارجي"]);
+            throw ValidationException::withMessages(['pdf_file' => "تعذر قراءة الملف المضغوط الآن\nيمكنك إضافته برابط خارجي"]);
         }
-        $mainPart = ['docx' => 'word/document.xml', 'xlsx' => 'xl/workbook.xml', 'pptx' => 'ppt/presentation.xml'][$extension];
         $zip = new \ZipArchive;
-        if ($zip->open($file->getRealPath(), \ZipArchive::RDONLY) !== true) {
+        if ($zip->open($file->getRealPath(), \ZipArchive::RDONLY | \ZipArchive::CHECKCONS) !== true) {
             return false;
         }
         try {
+            if ($extension === null) {
+                return true;
+            }
+            $mainPart = ['docx' => 'word/document.xml', 'xlsx' => 'xl/workbook.xml', 'pptx' => 'ppt/presentation.xml'][$extension];
+
             return $zip->locateName('[Content_Types].xml') !== false
                 && $zip->locateName($mainPart) !== false;
         } finally {

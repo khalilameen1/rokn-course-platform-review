@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\TeacherEditorVersion;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** Instructor read projections; credential visibility is decided by the caller. */
@@ -36,8 +37,10 @@ final class AdminTeacherReadService
     /** @return Builder<User> */
     public function listQuery(bool $includeCredentials): Builder
     {
-        return $this->profiles($includeCredentials)->withCount([
-            'teachingCourses' => fn (Builder $courses) => $this->onlyCanonicalCourses($courses),
+        return $this->profiles($includeCredentials)->addSelect([
+            'teaching_courses_count' => $this->onlyCanonicalCourses(Course::query())
+                ->assignedToTeacher(DB::raw('users.id'))
+                ->selectRaw('COUNT(*)'),
         ]);
     }
 
@@ -45,15 +48,15 @@ final class AdminTeacherReadService
     public function detail(int $id, bool $includeCredentials, bool $includeEnrollmentCounts): array
     {
         $teacher = $this->profiles($includeCredentials)->findOrFail($id);
-        $courses = $this->profileCourses($teacher->teachingCourses()->getQuery(), $includeEnrollmentCounts);
+        $courses = $this->profileCourses((int) $teacher->id, $includeEnrollmentCounts);
 
         return ['teacher' => $teacher, 'courses' => $courses->orderByDesc('courses.id')->paginate(10)];
     }
 
-    /** @param Builder<Course> $courses @return Builder<Course> */
-    public function profileCourses(Builder $courses, bool $includeEnrollmentCounts): Builder
+    /** @return Builder<Course> */
+    public function profileCourses(int $teacherId, bool $includeEnrollmentCounts): Builder
     {
-        $this->onlyCanonicalCourses($courses);
+        $courses = $this->onlyCanonicalCourses(Course::query())->assignedToTeacher($teacherId);
         if ($includeEnrollmentCounts) {
             $courses->withCount('activeEnrollments');
         }
@@ -98,7 +101,10 @@ final class AdminTeacherReadService
         return User::query()->select($columns)->where('role', 'teacher')->with('photo');
     }
 
-    /** @param Builder<Course> $courses @return Builder<Course> */
+    /**
+     * @param  Builder<Course>  $courses
+     * @return Builder<Course>
+     */
     private function onlyCanonicalCourses(Builder $courses): Builder
     {
         return $courses->whereNotIn('courses.id', CourseAuthoringRevision::query()->select('revision_course_id'));

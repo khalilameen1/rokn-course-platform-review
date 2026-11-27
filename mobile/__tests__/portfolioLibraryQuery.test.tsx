@@ -27,7 +27,12 @@ jest.mock('../src/constants/helpers', () => ({
   },
 }));
 jest.mock('../src/services/roknApi', () => ({
-  getPortfolio: (...args: unknown[]) => mockGetPortfolio(...args),
+  getPortfolioPage: async (...args: unknown[]) => {
+    const page = await mockGetPortfolio(...args);
+    return Array.isArray(page)
+      ? {items: page, nextCursor: null, liveProjectCount: 0}
+      : page;
+  },
   getPortfolioItem: jest.fn(),
   hasSession: () => mockHasSession(),
 }));
@@ -226,7 +231,56 @@ describe('portfolio library query', () => {
     await act(async () => oldRead.resolve([item('7')]));
     await settle();
     expect(library.projects).toEqual([]);
-    expect(client.getQueryData(['user-a', 'portfolio'])).toEqual([]);
+    expect(client.getQueryData(['user-a', 'portfolio'])).toMatchObject({
+      pages: [{items: []}],
+    });
+  });
+
+  it('retains the cursor and current works if loading the next page fails', async () => {
+    mockGetPortfolio.mockResolvedValueOnce({
+      items: [item('7', false)],
+      nextCursor: 'after-7',
+      liveProjectCount: 1,
+    });
+    await act(async () => {
+      renderer = TestRenderer.create(withQueryClient(<Harness />, client));
+    });
+    await settle();
+    expect(mockGetPortfolio).toHaveBeenCalledTimes(1);
+    expect(library.projects.map(entry => entry.id)).toEqual(['7']);
+    expect(library.hasShareableProjects).toBe(true);
+    expect(library.hasMore).toBe(true);
+
+    mockGetPortfolio.mockRejectedValueOnce(offline());
+    act(() => library.loadMore());
+    await settle();
+    expect(library.loadMoreError).toBe('تعذّر تحميل باقي المشروعات');
+    expect(library.projects.map(entry => entry.id)).toEqual(['7']);
+    expect(mockGetPortfolio).toHaveBeenLastCalledWith(
+      boundary(),
+      'after-7',
+      expect.anything(),
+    );
+
+    act(() => {
+      library.cancelLoad();
+      library.setProjects(current => [project('4', false), ...current]);
+    });
+    mockGetPortfolio.mockResolvedValueOnce({
+      items: [item('7', false), item('6')],
+      nextCursor: null,
+      liveProjectCount: 1,
+    });
+    act(() => library.loadMore());
+    await settle();
+    expect(mockGetPortfolio).toHaveBeenLastCalledWith(
+      boundary(),
+      'after-7',
+      expect.anything(),
+    );
+    expect(library.projects.map(entry => entry.id)).toEqual(['4', '7', '6']);
+    expect(library.hasMore).toBe(false);
+    expect(library.loadMoreError).toBe('');
   });
 
   it('reads again when a confirmed delivery invalidates the list', async () => {

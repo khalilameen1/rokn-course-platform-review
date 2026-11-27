@@ -96,7 +96,7 @@ describe('horizontal subscription comparison on phones', () => {
   });
   afterEach(() => act(() => renderer?.unmount()));
 
-  it('shows the bound cash price on the quoted plan card with one currency label', () => {
+  it('shows the bound cash price once in the total', () => {
     mockCheckoutOverrides = {
       quote: {
         status: 'quoted',
@@ -112,34 +112,37 @@ describe('horizontal subscription comparison on phones', () => {
     const cardText = choices().map(card =>
       card.findAllByType(Text).map(node => node.props.children),
     );
-    expect(cardText[0]).toContain('٣٧٫٥ جنيه');
+    expect(cardText[0]).not.toContain('٣٧٫٥ جنيه');
     expect(cardText[1].join(' ')).not.toContain('جنيه');
-    expect(choices()[0].props.accessibilityLabel).toContain('تدفع ٣٧٫٥ جنيه');
+    expect(choices()[0].props.accessibilityLabel).not.toContain(
+      'تدفع ٣٧٫٥ جنيه',
+    );
     const text = renderer.root
       .findAllByType(Text)
       .map(node => String(node.props.children));
-    expect(text.filter(value => value === '٣٧٫٥ جنيه')).toHaveLength(2);
+    expect(text.filter(value => value === '٣٧٫٥ جنيه')).toHaveLength(1);
     expect(text.join(' ')).not.toContain('ج م');
   });
 
-  it('offers another way to pay after the learner left the hosted page unpaid', () => {
+  it('offers explicit cancellation or resume after the learner left the hosted page unpaid', () => {
     mockCheckoutOverrides = {
       quote: {status: 'pending_payment', deficit: 250, rewardCoins: 0},
       pending: true,
       awaitingPayment: true,
       canResumePayment: true,
-      notice: 'لسه ما دفعتش؟\nتقدر تكمل الدفع أو تختار طريقة تانية',
+      notice: 'تقدر تكمّل من صفحة الدفع',
     };
     mount();
     const text = renderer.root
       .findAllByType(Text)
       .map(node => node.props.children);
+    expect(text).toContain('في انتظار الدفع');
     expect(text).toContain('متابعة الدفع');
-    expect(text).toContain('اختار طريقة تانية');
-    expect(text).not.toContain('إلغاء طلب الاشتراك');
+    expect(choices()).toHaveLength(0);
+    expect(text).toContain('إلغاء طلب الاشتراك');
     act(() =>
       renderer.root
-        .findByProps({accessibilityLabel: 'اختار طريقة تانية'})
+        .findByProps({accessibilityLabel: 'إلغاء طلب الاشتراك'})
         .props.onPress(),
     );
     expect(mockCancel).toHaveBeenCalledTimes(1);
@@ -154,7 +157,7 @@ describe('horizontal subscription comparison on phones', () => {
     expect(text).toContain('التحقق من الدفع السابق');
     expect(text).toContain('إلغاء الطلب السابق');
     expect(text).not.toContain('ابدأ الكورس');
-    expect(choices().every(node => node.props.disabled)).toBe(true);
+    expect(choices()).toHaveLength(0);
     act(() =>
       renderer.root
         .findByProps({accessibilityLabel: 'إلغاء الطلب السابق'})

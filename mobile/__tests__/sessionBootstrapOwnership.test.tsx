@@ -1,9 +1,10 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Alert} from 'react-native';
+import {Alert, AppState, type AppStateStatus} from 'react-native';
 
 const mockDispatch = jest.fn();
 const mockRestore = jest.fn();
+const mockAbandonRestore = jest.fn(() => true);
 const mockResumeSocialAuth = jest.fn<Promise<unknown>, [string?]>(
   async () => null,
 );
@@ -34,6 +35,7 @@ jest.mock('../src/services/secureSession', () => ({
   loadPendingSocialAuthAttempt: () => mockLoadPendingSocialAuthAttempt(),
   peekSecureSession: () => mockSecureSnapshot,
   restoreSecureAuthState: () => mockRestore(),
+  abandonPendingSecureSessionRestore: () => mockAbandonRestore(),
 }));
 
 jest.mock('../src/services/socialAuth', () => ({
@@ -119,6 +121,63 @@ describe('session bootstrap ownership', () => {
     await act(async () => {
       renderer!.unmount();
     });
+  });
+
+  it('recovers a stalled cold restore on return from the background and ignores its late failure', async () => {
+    const staleRestore = deferred<{session: unknown; isAuthenticated: boolean}>();
+    const session = {api_token: 'restored-token', user: {id: 19}};
+    mockRestore
+      .mockReturnValueOnce(staleRestore.promise)
+      .mockImplementationOnce(async () => {
+        mockSecureSnapshot = {ready: true, session, epoch: 2};
+        return {session, isAuthenticated: true};
+      });
+
+    let changeState: ((state: AppStateStatus) => void) | undefined;
+    const remove = jest.fn();
+    const listener = jest.spyOn(AppState, 'addEventListener').mockImplementation(
+      (_event, callback) => {
+        changeState = callback;
+        return {remove};
+      },
+    );
+    let renderer: TestRenderer.ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        renderer = TestRenderer.create(<Harness />);
+      });
+      expect(latestBootstrap?.sessionReady).toBe(false);
+
+      await act(async () => {
+        changeState?.('inactive');
+        changeState?.('active');
+      });
+      expect(mockRestore).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        changeState?.('background');
+        changeState?.('active');
+      });
+
+      expect(mockAbandonRestore).toHaveBeenCalledTimes(1);
+      expect(mockRestore).toHaveBeenCalledTimes(2);
+      expect(latestBootstrap?.sessionReady).toBe(true);
+      expect(remove).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        staleRestore.reject(new Error('retired native read'));
+      });
+      expect(mockDispatch.mock.calls).toEqual([
+        [{type: 'auth/saveLoginData', payload: session}],
+      ]);
+      expect(mockResumeGuestMigration).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => {
+        renderer?.unmount();
+      });
+      listener.mockRestore();
+      mockRestore.mockReset();
+    }
   });
 
   it('keeps a cold-start callback actionable after a transient failure while the app stays active', async () => {

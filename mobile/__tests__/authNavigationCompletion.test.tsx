@@ -21,6 +21,9 @@ jest.mock('../src/services/pushNotificationNavigation', () => ({
   flushPendingNotificationNavigation: async () => undefined,
   setNotificationNavigationReady: jest.fn(),
 }));
+jest.mock('../src/services/operationalTelemetry', () => ({
+  reportClientError: jest.fn(),
+}));
 jest.mock('../src/services/secureSession', () => ({
   sessionIdentityKey: (value: {user?: {id?: number}}) =>
     value?.user?.id ? `account-${value.user.id}` : 'guest',

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\BunnyStorageCleanupCandidate;
+use App\Models\BunnyVideoAllocationIntent;
 use App\Models\BunnyVideoCleanupCandidate;
 use App\Models\Lesson;
+use App\Models\PortfolioVideoUpload;
 use App\Support\BunnyStoragePath;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -18,6 +20,41 @@ use Throwable;
 class BunnyMediaRegistry
 {
     public function __construct(private readonly BunnyConfiguration $configuration) {}
+
+    /** Preserve recovery ownership before a portfolio or account cascades its receipts. */
+    public function retainUnresolvedPortfolioAllocations(int $userId, ?int $itemId = null): bool
+    {
+        if (! Schema::hasTable('portfolio_video_uploads')) {
+            return false;
+        }
+        if (DB::transactionLevel() === 0) {
+            throw new RuntimeException('Portfolio allocation handoff requires the deletion transaction.');
+        }
+
+        $uploads = PortfolioVideoUpload::query()
+            ->where('user_id', $userId)
+            ->when($itemId !== null, fn ($query) => $query->where('portfolio_item_id', $itemId))
+            ->whereIn('status', ['allocating', 'failed'])
+            ->whereNull('video_guid')
+            ->lockForUpdate()
+            ->get(['allocation_token', 'idempotency_key']);
+
+        $pending = false;
+        foreach ($uploads as $upload) {
+            $allocation = $upload->allocation_token
+                ? BunnyVideoAllocationIntent::query()->where('marker', $upload->allocation_token)->first()
+                : null;
+            $allocation ??= BunnyVideoAllocationIntent::query()->firstOrCreate(
+                ['marker' => strtolower((string) $upload->idempotency_key)],
+                ['context' => BunnyVideoAllocationIntent::LEGACY_PORTFOLIO_CLEANUP, 'status' => 'allocating'],
+            );
+            $pending = $pending || $allocation->status === 'allocating'
+                || ($allocation->status === 'recovered' && BunnyVideoCleanupCandidate::query()
+                    ->where('video_guid', $allocation->video_guid)->whereNull('remote_deleted_at')->exists());
+        }
+
+        return $pending;
+    }
 
     public function queueVideoCleanup(
         string $videoGuid,

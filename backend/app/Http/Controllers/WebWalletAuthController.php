@@ -24,6 +24,10 @@ final class WebWalletAuthController extends Controller
         abort_unless($this->providers->browserAvailable()->contains($provider), 404);
         $verifier = Str::random(64);
         $request->session()->put('wallet.oauth_verifier', $verifier);
+        $request->session()->forget('wallet.oauth_attachment');
+        if ($request->boolean('attachment')) {
+            $request->session()->put('wallet.oauth_attachment', $request->session()->pull('student.attachment_intent'));
+        }
 
         return redirect()->away($this->providers->browserStartUrl($provider).'?'.http_build_query([
             'code_challenge' => $this->signIn->challenge($verifier),
@@ -46,7 +50,7 @@ final class WebWalletAuthController extends Controller
             return $this->login($request, $result);
         }
 
-        return $this->failed(match ($result) {
+        return $this->destination($request)->with('error', match ($result) {
             WebWalletSignInService::FAILED_ATTEMPT => 'لم يكتمل تسجيل الدخول حاول مرة أخرى',
             WebWalletSignInService::IN_PROGRESS => 'تسجيل الدخول قيد الإكمال حاول مرة أخرى',
             WebWalletSignInService::NOT_LINKED => 'استخدم نفس حساب الدخول المرتبط بتطبيق ركن',
@@ -58,7 +62,7 @@ final class WebWalletAuthController extends Controller
     public function logout(Request $request): RedirectResponse
     {
         Auth::guard('student')->logout();
-        $request->session()->forget('wallet');
+        $request->session()->forget(['wallet', 'student.attachment_intent']);
         $request->session()->regenerate(true);
 
         return redirect()->route('web-wallet.index');
@@ -70,11 +74,13 @@ final class WebWalletAuthController extends Controller
         $request->session()->forget('wallet.intent');
         $request->session()->regenerateToken();
 
-        return redirect()->route('web-wallet.index');
+        return $this->destination($request);
     }
 
-    private function failed(string $message): RedirectResponse
+    private function destination(Request $request): RedirectResponse
     {
-        return redirect()->route('web-wallet.index')->with('error', $message);
+        $attachment = $request->session()->pull('wallet.oauth_attachment');
+
+        return is_string($attachment) ? redirect()->to($attachment) : redirect()->route('web-wallet.index');
     }
 }

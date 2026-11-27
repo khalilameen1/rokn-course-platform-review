@@ -24,6 +24,7 @@ use App\Http\Controllers\API\GradeController;
 use App\Http\Controllers\API\HomeController;
 use App\Http\Controllers\API\LearningDashboardController;
 use App\Http\Controllers\API\LearningRewardController;
+use App\Http\Controllers\API\NativeSessionController;
 use App\Http\Controllers\API\OperationalHealthController;
 use App\Http\Controllers\API\PackageController;
 use App\Http\Controllers\API\PathController;
@@ -107,6 +108,8 @@ $registerCourseApiRoutes = function () {
         /* ====== Sign ======= */
         Route::get('auth-methods', [SignController::class, 'authMethods'])->name('api.auth-methods');
         Route::post('social-login', [SignController::class, 'socialLogin'])->middleware('throttle:auth-api')->name('api.social-login');
+        Route::post('social-login/reauthenticate', [SignController::class, 'socialLogin'])
+            ->middleware('throttle:auth-api')->name('api.social-login.reauthenticate');
         Route::get('social-auth/{socialProvider}/start', [SocialOAuthController::class, 'start'])
             ->middleware('throttle:auth-api')
             ->name('api.social.start');
@@ -116,6 +119,12 @@ $registerCourseApiRoutes = function () {
         Route::post('social-auth/complete', [SocialOAuthController::class, 'complete'])
             ->middleware('throttle:auth-api')
             ->name('api.social.complete');
+        Route::post('social-auth/reauthenticate', [SocialOAuthController::class, 'complete'])
+            ->middleware('throttle:auth-api')->name('api.social.reauthenticate');
+        Route::post('session/refresh', [NativeSessionController::class, 'refresh'])->middleware('throttle:auth-api');
+        Route::post('session/revoke', [NativeSessionController::class, 'revoke'])->middleware('throttle:auth-api');
+        Route::get('account-deletion/receipt', [SignController::class, 'accountDeletionReceipt'])
+            ->middleware('throttle:auth-api');
         Route::get('engagement/messages/{systemKey}', [AdminNotificationsController::class, 'message'])
             ->whereIn('systemKey', ['guest_registration_prompt', 'welcome_bonus_received']);
 
@@ -164,15 +173,17 @@ $registerCourseApiRoutes = function () {
             Route::get('projects/{project}/submissions/lookup', [ProjectController::class, 'lookupSubmission'])
                 ->whereNumber('project');
             Route::get('project-submissions/{submission}', [ProjectController::class, 'submissionStatus']);
+            Route::post('project-submissions/{submission}/review/request-human', [ProjectController::class, 'requestHumanReview'])
+                ->middleware(['recovery.write', 'throttle:6,1']);
             Route::post('project-submissions/{submission}/review/retry', [ProjectController::class, 'retryEvaluation'])
                 ->middleware(['product.feature:project_uploads', 'ai.consent', 'recovery.write', 'throttle:3,1']);
             Route::post('project-submissions/{submission}/report/retry', [ProjectController::class, 'retryInitialReport'])
                 ->middleware(['product.feature:ai_chat', 'ai.consent', 'recovery.write', 'throttle:3,1']);
             Route::get('project-feedback-threads/{thread}', [ProjectController::class, 'feedbackThread']);
             Route::post('project-feedback-threads/{thread}/messages', [ProjectController::class, 'sendFeedbackMessage'])
-                ->middleware(['ai.consent', 'throttle:20,1']);
+                ->middleware(['product.feature:ai_chat', 'ai.consent', 'throttle:20,1']);
             Route::post('project-feedback-threads/{thread}/attachments', [ProjectController::class, 'uploadFeedbackAttachment'])
-                ->middleware(['ai.consent', 'throttle:20,1']);
+                ->middleware(['product.feature:ai_chat', 'ai.consent', 'throttle:20,1']);
             // Certificates
             Route::get('certificates', [CertificateController::class, 'index']);
             Route::get('certificates/{courseId}', [CertificateController::class, 'show'])
@@ -327,11 +338,11 @@ $registerCourseApiRoutes = function () {
         Route::get('grades/{grade}/courses', [GradeController::class, 'courses']);
 
         Route::get('feedback', [FeedbackController::class, 'index'])
-            ->middleware(['auth.optional', 'throttle:feedback']);
+            ->middleware(['auth.optional', 'throttle:feedback-read']);
         Route::post('feedback', [FeedbackController::class, 'store'])
             ->middleware(['auth.optional', 'recovery.write', 'throttle:feedback']);
         Route::get('feedback/{publicId}', [FeedbackController::class, 'show'])
-            ->where('publicId', '[0-9A-HJKMNP-TV-Z]{26}')->middleware(['auth.optional', 'throttle:feedback']);
+            ->where('publicId', '[0-9A-HJKMNP-TV-Z]{26}')->middleware(['auth.optional', 'throttle:feedback-read']);
         Route::post('feedback/{publicId}/messages', [FeedbackController::class, 'reply'])
             ->where('publicId', '[0-9A-HJKMNP-TV-Z]{26}')->middleware(['auth.optional', 'recovery.write', 'throttle:feedback']);
         Route::post('feedback/{publicId}/claim', [FeedbackController::class, 'claim'])

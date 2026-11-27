@@ -223,6 +223,7 @@ final class PlaybackSessionLifecycleTest extends TestCase
             $table->timestamp('started_playing_at')->nullable();
             $table->unsignedInteger('startup_latency_ms')->nullable();
             $table->timestamp('last_heartbeat_at')->nullable();
+            $table->unsignedBigInteger('last_resume_observed_at_ms')->nullable();
             $table->timestamp('ended_at')->nullable();
             $table->timestamp('metrics_rolled_up_at')->nullable();
             $table->string('event_type', 24)->default('play');

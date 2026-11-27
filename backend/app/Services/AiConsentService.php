@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 final class AiConsentService
@@ -14,6 +15,11 @@ final class AiConsentService
     public const REQUIRED = 'ai_consent_required';
 
     public const REQUIRED_MESSAGE = 'لاستخدام الاستفسارات ومراجعة المشاريع، حدّث التطبيق ووافق على مشاركة ما ترسله مع خدمة الذكاء الاصطناعي';
+
+    public static function onDemand(Request $request): bool
+    {
+        return $request->header('X-Rokn-Trainer-Flow') === 'on-demand';
+    }
 
     public function accepted(int $userId): bool
     {

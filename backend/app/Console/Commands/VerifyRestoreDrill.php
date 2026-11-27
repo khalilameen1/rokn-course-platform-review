@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Models\AiInputAttachment;
 use App\Services\BunnyDeliveryService;
 use App\Services\BunnyService;
 use App\Services\RecoveryEvidenceService;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
@@ -71,8 +73,14 @@ final class VerifyRestoreDrill extends Command
         $binary = trim((string) config('operations.mysql_binary', 'mysql'));
         $evidencePath = (string) ($this->option('evidence') ?: config('operations.recovery_evidence_path'));
         $originalDefault = (string) config('database.default');
+        $createdDatabase = false;
 
         try {
+            // MySQL rejects an existing name, including one owned by another
+            // drill or retained with --keep. Only clean up a database we created.
+            $this->mysql($binary, $connection, ['-e', 'CREATE DATABASE `'.$database.'`']);
+            $createdDatabase = true;
+
             if ((bool) config('operations.disaster_recovery_mode', false)) {
                 // In an actual recovery, a failed new verification must never
                 // leave an older green drill for the same generation visible.
@@ -93,12 +101,7 @@ final class VerifyRestoreDrill extends Command
                     'missing_objects' => -1,
                 ]);
             }
-            $this->mysql($binary, $connection, ['-e', 'DROP DATABASE IF EXISTS `'.$database.'`; CREATE DATABASE `'.$database.'`']);
-            $restore = str_ends_with(strtolower($dump), '.gz')
-                ? 'gzip -dc '.escapeshellarg($dump).' | '
-                : 'cat '.escapeshellarg($dump).' | ';
-            $restore .= escapeshellcmd($binary).' '.$this->mysqlArguments($connection, $database);
-            $this->shell($restore, $this->mysqlEnvironment($connection));
+            $this->importDump($binary, $connection, $database, $dump);
 
             config(['database.connections.restore_verify' => [...$connection, 'database' => $database]]);
             DB::purge('restore_verify');
@@ -116,6 +119,11 @@ final class VerifyRestoreDrill extends Command
             }
 
             $marker = $this->verifyRestoredMarker($restored, $schema, $backupEvidence);
+            $snapshot = $backupEvidence['snapshot_at'] ?? null;
+            $checkpointLag = $evidence->checkpointLagSeconds($snapshot, $marker['checkpoint_at']);
+            if ($checkpointLag === null) {
+                throw new RuntimeException('The restored checkpoint and captured snapshot times are inconsistent.');
+            }
 
             // Migrations occasionally use the default DB facade. Point the
             // whole process at the disposable database while applying the
@@ -128,6 +136,12 @@ final class VerifyRestoreDrill extends Command
                 '--no-interaction' => true,
             ]) !== self::SUCCESS) {
                 throw new RuntimeException('Current migrations did not apply to the disposable restore.');
+            }
+            if ($this->call('rokn:preflight', [
+                '--schema-only' => true,
+                '--allow-mixed-release' => true,
+            ]) !== self::SUCCESS) {
+                throw new RuntimeException('The disposable restore does not satisfy the release database contract.');
             }
             $restored = DB::connection('restore_verify');
             $schema = $restored->getSchemaBuilder();
@@ -145,11 +159,9 @@ final class VerifyRestoreDrill extends Command
                 $sampleLimit
             );
 
-            $snapshotAt = Carbon::parse((string) $backupEvidence['snapshot_at'])->utc();
+            $snapshotAt = Carbon::parse($snapshot)->utc();
             $checkpointAt = Carbon::parse((string) $marker['checkpoint_at'])->utc();
-            if ($checkpointAt->gt($snapshotAt->copy()->addMinutes(5))) {
-                throw new RuntimeException('Restored checkpoint is newer than the recorded snapshot.');
-            }
+            $restoreDuration = max(1, (int) ceil(microtime(true) - $startedAt));
 
             $payload = [
                 'version' => 1,
@@ -161,8 +173,8 @@ final class VerifyRestoreDrill extends Command
                 'marker_generation' => (string) $marker['generation'],
                 'encryption_key_id' => (string) $marker['encryption_key_id'],
                 'checkpoint_at' => $checkpointAt->toIso8601String(),
-                'rpo_seconds' => (int) ($backupEvidence['rpo_seconds'] ?? PHP_INT_MAX),
-                'rto_seconds' => max(1, (int) ceil(microtime(true) - $startedAt)),
+                'rpo_seconds' => $checkpointLag,
+                'rto_seconds' => $restoreDuration,
                 'table_count' => $tables->count(),
                 'migration_count' => $restored->table('migrations')->count(),
                 'schema_fingerprint' => hash('sha256', $tables->implode("\n")),
@@ -184,6 +196,13 @@ final class VerifyRestoreDrill extends Command
                 ));
             }
 
+            if (! $evidence->checkpointLagWithinTarget($checkpointLag)) {
+                throw new RuntimeException("Restored checkpoint lag of {$checkpointLag} seconds exceeds the recovery point target.");
+            }
+            if (! $evidence->restoreDurationWithinTarget($restoreDuration)) {
+                throw new RuntimeException("Restore duration of {$restoreDuration} seconds exceeds the recovery time target.");
+            }
+
             $this->info('Restore drill verified. Signed evidence: '.$evidencePath);
 
             return self::SUCCESS;
@@ -193,7 +212,7 @@ final class VerifyRestoreDrill extends Command
             config(['database.default' => $originalDefault]);
             DB::purge('restore_verify');
             DB::purge($originalDefault);
-            if (! (bool) $this->option('keep')) {
+            if ($createdDatabase && ! (bool) $this->option('keep')) {
                 try {
                     $this->mysql($binary, $connection, ['-e', 'DROP DATABASE IF EXISTS `'.$database.'`']);
                 } catch (Throwable) {
@@ -392,17 +411,22 @@ final class VerifyRestoreDrill extends Command
         $families = [
             ['course_pdfs', 'file_path', 'storage_disk', null, 'local'],
             ['feedback_attachments', 'path', 'disk', null, 'feedback'],
-            ['certificates', 'image_path', null, 'status', (string) config('certificate.disk', 'public')],
+            ['certificates', 'image_path', null, 'active', (string) config('certificate.disk', 'public')],
+            ['ai_input_attachments', 'storage_path', 'storage_disk', AiInputAttachment::READY, 'local'],
             ['photos', 'path', null, null, 'public'],
             ['photos', 'preview_path', null, null, 'public'],
         ];
-        foreach ($families as [$table, $pathColumn, $diskColumn, $statusColumn, $defaultDisk]) {
+        foreach ($families as [$table, $pathColumn, $diskColumn, $requiredStatus, $defaultDisk]) {
             if (! $schema->hasTable($table) || ! $schema->hasColumn($table, $pathColumn)) {
                 continue;
             }
             $query = $connection->table($table)->whereNotNull($pathColumn)->where($pathColumn, '<>', '');
-            if ($statusColumn && $schema->hasColumn($table, $statusColumn)) {
-                $query->where($statusColumn, 'active');
+            if ($requiredStatus !== null && $schema->hasColumn($table, 'status')) {
+                $query->where('status', $requiredStatus);
+            }
+            if ($table === 'ai_input_attachments') {
+                // Staged uploads do not belong to a persisted submission or conversation yet.
+                $query->whereNotNull('owner_type')->whereNotNull('owner_id');
             }
             if ($schema->hasColumn($table, 'deleted_at')) {
                 $query->whereNull('deleted_at');
@@ -452,8 +476,12 @@ final class VerifyRestoreDrill extends Command
             if (! $schema->hasTable($table) || ! $schema->hasColumn($table, $column)) {
                 continue;
             }
-            foreach ($connection->table($table)->whereNotNull($column)->where($column, '<>', '')
-                ->orderBy('id')->limit($limit)->pluck($column) as $path) {
+            $query = $connection->table($table)->whereNotNull($column)->where($column, '<>', '');
+            if ($table === 'portfolio_media' && $column === 'file_path') {
+                // The portfolio writer stores a Stream GUID for a video.
+                $query->where('file_type', 'image');
+            }
+            foreach ($query->orderBy('id')->limit($limit)->pluck($column) as $path) {
                 $sampled++;
                 if (! $this->bunnyObjectExists($delivery, (string) $path)) {
                     $missing++;
@@ -461,9 +489,15 @@ final class VerifyRestoreDrill extends Command
             }
         }
 
-        if ($schema->hasTable('lessons') && $schema->hasColumn('lessons', 'bunny_video_id')) {
-            foreach ($connection->table('lessons')->whereNotNull('bunny_video_id')
-                ->where('bunny_video_id', '<>', '')->orderBy('id')->limit($limit)->pluck('bunny_video_id') as $guid) {
+        foreach (['lessons' => 'bunny_video_id', 'portfolio_media' => 'file_path'] as $table => $column) {
+            if (! $schema->hasTable($table) || ! $schema->hasColumn($table, $column)) {
+                continue;
+            }
+            $query = $connection->table($table)->whereNotNull($column)->where($column, '<>', '');
+            if ($table === 'portfolio_media') {
+                $query->where('file_type', 'video');
+            }
+            foreach ($query->orderBy('id')->limit($limit)->pluck($column) as $guid) {
                 $sampled++;
                 if ($bunny->getRemoteVideoDetails((string) $guid) === null) {
                     $missing++;
@@ -494,31 +528,39 @@ final class VerifyRestoreDrill extends Command
 
     private function mysql(string $binary, array $connection, array $arguments): void
     {
-        $this->shell(escapeshellcmd($binary).' '.$this->mysqlArguments($connection).' '.implode(' ', array_map('escapeshellarg', $arguments)), $this->mysqlEnvironment($connection));
+        $this->runMysqlProcess([$binary, ...$this->mysqlArguments($connection), ...$arguments], $connection);
     }
 
-    private function mysqlArguments(array $connection, ?string $database = null): string
+    private function importDump(string $binary, array $connection, string $database, string $dump): void
     {
-        return '--protocol=TCP --host='.escapeshellarg((string) $connection['host']).' --port='.escapeshellarg((string) $connection['port']).' --user='.escapeshellarg((string) $connection['username']).($database ? ' '.escapeshellarg($database) : '');
+        $reader = str_ends_with(strtolower($dump), '.gz') ? 'gzip -dc' : 'cat';
+        $this->runMysqlProcess([
+            'bash', '-o', 'pipefail', '-c', $reader.' -- "$1" | "${@:2}"',
+            'rokn-restore', $dump, $binary, ...$this->mysqlArguments($connection), $database,
+        ], $connection);
     }
 
-    private function mysqlEnvironment(array $connection): array
+    /** @return list<string> */
+    private function mysqlArguments(array $connection): array
     {
-        return ['MYSQL_PWD' => (string) ($connection['password'] ?? '')];
+        return [
+            '--protocol=TCP',
+            '--host='.(string) $connection['host'],
+            '--port='.(string) $connection['port'],
+            '--user='.(string) $connection['username'],
+        ];
     }
 
-    private function shell(string $command, array $environment): void
+    /** @param list<string> $command */
+    private function runMysqlProcess(array $command, array $connection): void
     {
-        $process = proc_open(['sh', '-lc', $command], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, base_path(), $environment + $_ENV);
-        if (! is_resource($process)) {
-            throw new RuntimeException('Could not execute MySQL client.');
-        }
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        if (proc_close($process) !== 0) {
-            throw new RuntimeException(trim($stderr ?: $stdout ?: 'MySQL client failed.'));
+        $result = Process::path(base_path())
+            ->env(['MYSQL_PWD' => (string) ($connection['password'] ?? '')] + $_ENV)
+            ->forever()
+            ->run($command);
+
+        if ($result->failed()) {
+            throw new RuntimeException(trim($result->errorOutput() ?: $result->output() ?: 'MySQL or the backup reader failed.'));
         }
     }
 

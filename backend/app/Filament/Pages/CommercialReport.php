@@ -97,7 +97,7 @@ final class CommercialReport extends Page implements HasTable
 
     public function report(): array
     {
-        return $this->cachedReport ??= app(PlatformCommercialReportService::class)->report($this->appliedFilters);
+        return $this->cachedReport ??= app(PlatformCommercialReportService::class)->overview($this->appliedFilters);
     }
 
     public function infolist(Schema $schema): Schema
@@ -122,9 +122,9 @@ final class CommercialReport extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table->heading('استهلاك ودخل الطلاب خلال الفترة')->records(function (int $page, int $recordsPerPage): LengthAwarePaginator {
-            $rows = $this->report()['student_rows']->mapWithKeys(fn (array $row, int $index): array => [$index + 1 => CommercialReportSchema::student($row)]);
+            $students = app(PlatformCommercialReportService::class)->studentPage($this->report(), $page, $recordsPerPage);
 
-            return new LengthAwarePaginator($rows->forPage($page, $recordsPerPage), $rows->count(), $recordsPerPage, $page);
+            return $students->setCollection($students->getCollection()->map(CommercialReportSchema::student(...)));
         })->paginated([20, 30, 50, 100])->defaultPaginationPageOption(30)->poll(null)->columns([
             TextColumn::make('name')->label('الطالب')->wrap(),
             TextColumn::make('email')->label('البريد')->wrap()->visibleFrom('md'),

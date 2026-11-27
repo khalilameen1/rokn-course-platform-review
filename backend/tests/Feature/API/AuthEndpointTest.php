@@ -34,9 +34,17 @@ use RuntimeException;
  */
 class AuthEndpointTest extends ApiTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $receiptMigration = require database_path('migrations/2026_11_25_000001_create_account_deletion_receipts.php');
+        $receiptMigration->up();
+    }
+
     protected function tearDown(): void
     {
         RateLimiter::clear('auth:127.0.0.1');
+        Schema::dropIfExists('account_deletion_receipts');
 
         parent::tearDown();
     }
@@ -476,6 +484,24 @@ class AuthEndpointTest extends ApiTestCase
         ])->getJson('/api/v1/user/profile')->assertUnauthorized();
     }
 
+    public function test_a_learner_bearer_cannot_read_administrator_statistics(): void
+    {
+        $this->withToken($this->user->generateApiToken())->getJson('/api/v1/visitors/stats')
+            ->assertForbidden();
+    }
+
+    public function test_a_learner_session_ends_when_the_account_joins_staff(): void
+    {
+        $token = $this->user->generateApiToken('apple', 'learner-fixture');
+        $this->withToken($token)->getJson('/api/v1/user/profile')->assertOk();
+
+        $this->user->forceFill(['role' => 'admin'])->save();
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/v1/user/profile')->assertUnauthorized();
+
+        self::assertNotNull($this->user->apiTokens()->sole()->revoked_at);
+    }
+
     public function test_bearer_token_transport_remains_authoritative(): void
     {
         $plainToken = $this->user->generateApiToken();
@@ -682,6 +708,7 @@ class AuthEndpointTest extends ApiTestCase
             ->assertJsonPath('code', 'apple_revocation_unavailable')
             ->assertJsonPath('retryable', true);
 
+        $this->assertDatabaseCount('account_deletion_receipts', 0);
         $this->assertTrue((bool) $this->user->fresh()->active);
         $this->assertNull($this->user->fresh()->deleted_at);
     }
@@ -710,6 +737,7 @@ class AuthEndpointTest extends ApiTestCase
             ->assertJsonPath('retryable', true);
 
         Exceptions::assertReported(RuntimeException::class);
+        $this->assertDatabaseCount('account_deletion_receipts', 0);
         $this->assertTrue((bool) $this->user->fresh()->active);
         $this->assertNull($this->user->fresh()->deleted_at);
     }
@@ -951,6 +979,38 @@ class AuthEndpointTest extends ApiTestCase
         $deleted = User::withTrashed()->findOrFail($this->user->id);
         $this->assertFalse((bool) $deleted->active);
         $this->assertNotNull($deleted->deleted_at);
+    }
+
+    public function test_lost_account_deletion_acknowledgement_can_be_read_after_revocation(): void
+    {
+        $this->user->forceFill([
+            'social_provider' => 'facebook',
+            'social_id' => 'facebook-deletion-receipt-owner',
+        ])->save();
+        SocialAccount::query()->create([
+            'user_id' => $this->user->id,
+            'provider' => 'facebook',
+            'provider_user_id' => 'facebook-deletion-receipt-owner',
+            'last_verified_at' => now(),
+        ]);
+        $olderToken = $this->user->generateApiToken();
+        $reauthToken = $this->user->generateApiToken('facebook', 'facebook-deletion-receipt-owner');
+        $receipt = '/api/v1/account-deletion/receipt';
+
+        $this->withToken($reauthToken)->getJson($receipt)->assertNotFound();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($reauthToken)->postJson('/api/v1/delete-account')->assertOk();
+        $this->app['auth']->forgetGuards();
+
+        $this->withToken($olderToken)->getJson($receipt)->assertNotFound();
+        $this->withToken($reauthToken)->getJson($receipt)->assertOk()
+            ->assertJsonPath('data.deletion_committed', true)
+            ->assertHeader('Cache-Control', 'max-age=0, no-store, private');
+        $this->assertDatabaseCount('account_deletion_receipts', 1);
+        $this->assertDatabaseMissing('account_deletion_receipts', ['token_digest' => $reauthToken]);
+        $this->withToken($reauthToken)->postJson('/api/v1/delete-account')->assertUnauthorized();
+        $this->travel(31)->minutes();
+        $this->withToken($reauthToken)->getJson($receipt)->assertNotFound();
     }
 
     public function test_account_deletion_rejects_an_ordinary_or_wrong_provider_session(): void

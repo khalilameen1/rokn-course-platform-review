@@ -170,6 +170,20 @@ final class AdminDesignSettingsAuthoringOwnershipTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_introduction_video_is_canonical_and_survives_a_second_save(): void
+    {
+        $settings = app(PublicAppSettingsService::class);
+        foreach ([
+            'https://youtube.com/shorts/dQw4w9WgXcQ?si=share' => 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
+            'https://vimeo.com/123456789/abc1234567' => 'https://player.vimeo.com/video/123456789?h=abc1234567',
+        ] as $input => $embed) {
+            self::assertSame($embed, $settings->embedVideoUrl($input));
+            self::assertSame($embed, $settings->embedVideoUrl($embed));
+        }
+        self::assertNull($settings->embedVideoUrl('https://example.test/shorts/dQw4w9WgXcQ'));
+        Http::assertNothingSent();
+    }
+
     private function version(): string
     {
         return DesignSettingsEditorVersion::for(DesignSetting::getDefaultSettings());

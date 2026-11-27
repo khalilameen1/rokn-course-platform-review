@@ -13,16 +13,48 @@ jest.mock('../src/constants/helpers', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({...mockOwner})),
 }));
 
+jest.mock('../src/services/operationalTelemetry', () => ({
+  reportClientError: jest.fn(async () => undefined),
+}));
+
 import {
   acknowledgePendingCheckoutReturn,
   claimPendingCheckoutReturn,
   savePendingCheckoutReturn,
 } from '../src/navigation/checkoutReturn';
+import {reportClientError} from '../src/services/operationalTelemetry';
 
 describe('checkout return recovery', () => {
   beforeEach(async () => {
     mockOwner = {epoch: 0, scope: 'user-a'};
+    jest.mocked(reportClientError).mockClear();
     await AsyncStorage.clear();
+  });
+
+  it('reports failed reads, writes and acknowledgements without consuming a live receipt', async () => {
+    const destination = {name: 'Wallet'};
+    const failure = new Error('Native storage unavailable');
+    jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(failure);
+    await expect(savePendingCheckoutReturn(destination)).rejects.toBe(failure);
+
+    const saved = (await savePendingCheckoutReturn(destination))!;
+    jest.mocked(AsyncStorage.getItem).mockRejectedValueOnce(failure);
+    await expect(claimPendingCheckoutReturn()).rejects.toBe(failure);
+    jest.mocked(AsyncStorage.removeItem).mockRejectedValueOnce(failure);
+    await expect(acknowledgePendingCheckoutReturn(saved)).rejects.toBe(failure);
+
+    expect(await claimPendingCheckoutReturn()).toEqual(saved);
+    expect(await acknowledgePendingCheckoutReturn(saved)).toBe(true);
+    expect(reportClientError).toHaveBeenCalledTimes(3);
+    expect(reportClientError).toHaveBeenNthCalledWith(1, failure, {
+      source: 'checkout_return_write',
+    });
+    expect(reportClientError).toHaveBeenNthCalledWith(2, failure, {
+      source: 'checkout_return_read',
+    });
+    expect(reportClientError).toHaveBeenNthCalledWith(3, failure, {
+      source: 'checkout_return_remove',
+    });
   });
 
   it('survives a killed caller and is acknowledged once after navigation', async () => {

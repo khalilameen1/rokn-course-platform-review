@@ -182,6 +182,7 @@ final class WatchHistoryCanonicalizationService
                     'playback_session_started_at' => $locked->playback_session_started_at,
                     'last_playback_sequence' => $locked->last_playback_sequence,
                     'watched_at' => $sourceWatchedAt,
+                    'resume_observed_at_ms' => $locked->resume_observed_at_ms,
                     'completed_at' => $locked->completed_at,
                     'created_at' => $locked->created_at,
                     'updated_at' => $locked->updated_at,
@@ -192,7 +193,7 @@ final class WatchHistoryCanonicalizationService
                     throw new \RuntimeException('Canonical watch history row was not persisted.');
                 }
                 $targetTime = $target->watched_at ?? $target->updated_at;
-                if ($sourceTime && (! $targetTime || $sourceTime->gt($targetTime))) {
+                if ($locked->resumeOrder() > $target->resumeOrder()) {
                     $target->forceFill([
                         'position_seconds' => $locked->position_seconds,
                         'duration_seconds' => $locked->duration_seconds,
@@ -200,6 +201,7 @@ final class WatchHistoryCanonicalizationService
                         'playback_session_started_at' => $locked->playback_session_started_at,
                         'last_playback_sequence' => $locked->last_playback_sequence,
                         'watched_at' => $sourceWatchedAt,
+                        'resume_observed_at_ms' => $locked->resume_observed_at_ms,
                     ]);
                 }
                 $target->forceFill([

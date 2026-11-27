@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\ProductEvent;
 use App\Support\ReportPeriod;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -28,7 +29,7 @@ final class SequentialProductEventQuery
             throw new \LogicException('Unsupported product journey dimensions or window.');
         }
         $entries = $period->apply(DB::table('product_events as entry'), 'entry.occurred_at')
-            ->where('entry.event_name', $steps[0])->where('entry.source', 'server')
+            ->where('entry.event_name', $steps[0])->where('entry.source', ProductEvent::SOURCE_SERVER)
             ->whereNotNull('entry.actor_key')
             ->when($courseId !== null, fn ($query) => $query->where('entry.course_id', $courseId))
             ->where('entry.occurred_at', '<', $observedAt)
@@ -43,7 +44,7 @@ final class SequentialProductEventQuery
             $nextStep = DB::table('product_events as next_step')
                 ->selectRaw('MIN(next_step.occurred_at)')
                 ->whereColumn('next_step.actor_key', 'journey.actor_key')
-                ->where('next_step.event_name', $event)->where('next_step.source', 'server')
+                ->where('next_step.event_name', $event)->where('next_step.source', ProductEvent::SOURCE_SERVER)
                 // Storage is second-precision; receipt order is not event order.
                 ->whereColumn('next_step.occurred_at', '>=', 'journey.step_'.($index - 1).'_at')
                 ->whereColumn('next_step.occurred_at', '<=', 'journey.deadline_at')

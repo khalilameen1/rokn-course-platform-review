@@ -66,7 +66,8 @@ final readonly class AdminPathAuthoringService
     {
         return DB::transaction(function () use ($id): bool {
             $path = Path::query()->whereKey($id)->lockForUpdate()->firstOrFail();
-            if ($path->courses()->exists()) {
+            // A restorable course still belongs to its learning path.
+            if ($path->courses()->withTrashed()->exists()) {
                 return false;
             }
             $path->interests()->detach();

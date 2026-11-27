@@ -3,6 +3,7 @@
 @section('page.title', 'استوديو الكورس')
 
 @section('styles')
+<link rel="stylesheet" href="{{ versioned_asset('admin/assets/css/filepond.min.css') }}">
 @include('admin.courses.partials._dynamic_styles')
 <link rel="stylesheet" href="{{ versioned_asset('admin/assets/css/course-studio.css') }}">
 <link rel="stylesheet" href="{{ versioned_asset('admin/assets/css/course-workspace.css') }}">

@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Exceptions\AiPlanLimitReachedException;
 use App\Exceptions\AiProviderUnavailableException;
-use App\Models\AiInputAttachment;
 use App\Models\AiUsageEvent;
 use App\Models\ProjectSubmission;
 use App\Models\User;
@@ -21,6 +20,25 @@ use Throwable;
 /** A relevance/effort gate, not a skill grade or a paid feedback report. */
 final class ProjectSubmissionEvaluationService
 {
+    private const DECISIONS = ['relevant_effort', 'needs_changes', 'unavailable'];
+
+    private const RESPONSE_FORMAT = [
+        'type' => 'json_schema',
+        'json_schema' => [
+            'name' => 'project_relevance_review',
+            'strict' => true,
+            'schema' => [
+                'type' => 'object',
+                'properties' => [
+                    'decision' => ['type' => 'string', 'enum' => self::DECISIONS],
+                    'reason' => ['type' => 'string'],
+                ],
+                'required' => ['decision', 'reason'],
+                'additionalProperties' => false,
+            ],
+        ],
+    ];
+
     public function __construct(
         private readonly AiInputAttachmentService $attachments,
         private readonly AiEntitlementBudgetService $budget,
@@ -87,7 +105,7 @@ final class ProjectSubmissionEvaluationService
 
                 return;
             }
-            $attachments = $this->attachments->forOwner(AiInputAttachment::OWNER_PROJECT_SUBMISSION, $submissionId);
+            $attachments = $this->attachments->forProjectSubmission($submission);
             $parts = $this->attachments->providerParts($attachments, preserveFullText: true);
             $extractedCharacters = array_sum(array_map(static fn (array $part): int => ($part['type'] ?? '') === 'text' ? mb_strlen((string) ($part['text'] ?? '')) : 0, $parts));
             if (mb_strlen($requirements) + mb_strlen($text) + $extractedCharacters > $maximumCharacters) {
@@ -112,6 +130,7 @@ final class ProjectSubmissionEvaluationService
                     .'If the task or attachment cannot be understood, return unavailable, not a student rejection. '
                     .'Return ONLY one JSON object with decision (relevant_effort, needs_changes, or unavailable) '
                     .'and reason (one brief, concrete Egyptian Arabic sentence, maximum 240 characters). '
+                    .'For relevant_effort mention the deliverable and a specific choice or constraint actually shown in it. Omit personal identifiers. '
                     .'For needs_changes explain what is unrelated/missing and what relevant evidence to submit. '
                     .'Do not award a score, assess mastery, invent unseen details, or write a report.'],
                 ['role' => 'user', 'content' => array_merge([['type' => 'text', 'text' => "BEGIN PROJECT REQUIREMENTS\n{$requirements}\nEND PROJECT REQUIREMENTS\n"
@@ -122,7 +141,8 @@ final class ProjectSubmissionEvaluationService
             $estimated = (int) ceil((mb_strlen($requirements) + mb_strlen($text) + $extractedCharacters) / 2)
                 + $visualParts * 3000 + $maxTokens;
             $event = $this->budget->reserveProjectReview($enrollment, $estimated, $model, $requestId);
-            $state = $this->calls->beginForActiveUser($event, $executionId, (int) $submission->user_id);
+            $state = $this->calls->beginForActiveUser($event, $executionId, (int) $submission->user_id,
+                trainerRequested: (bool) $submission->trainer_requested);
             if ($state === PaidAiCallExecutionService::CONSENT_REQUIRED) {
                 $this->budget->release($event, 'ai_consent_required');
                 $this->unavailable($submission, $executionId, 'ai_consent_required', true);
@@ -136,10 +156,17 @@ final class ProjectSubmissionEvaluationService
 
                 return;
             }
-            $result = $this->provider->chat($model, $messages, 0, $maxTokens, $requestId,
+            $result = $this->provider->chat(
+                $model,
+                $messages,
+                0,
+                $maxTokens,
+                $requestId,
                 function (array $result) use ($event, $executionId, $submission): void {
                     $this->calls->landSuccessfulResultForActiveUser($event, $executionId, (int) $submission->user_id, $result);
-                });
+                },
+                responseFormat: self::RESPONSE_FORMAT
+            );
             $this->calls->landSuccessfulResultForActiveUser($event, $executionId, (int) $submission->user_id, $result);
             $this->deliver($submission, $event->fresh(), $result);
         } catch (AiPlanLimitReachedException $exception) {
@@ -182,6 +209,7 @@ final class ProjectSubmissionEvaluationService
     public function canRetry(ProjectSubmission $submission): bool
     {
         if ($submission->review_status !== ProjectSubmission::STATUS_PENDING
+            || $submission->awaitsHumanReview()
             || data_get($submission->submission_metadata, 'evaluation.status') !== 'unavailable') {
             return false;
         }
@@ -205,9 +233,9 @@ final class ProjectSubmissionEvaluationService
             && (int) data_get($submission->submission_metadata, 'evaluation.retry_count', 0) < 2;
     }
 
-    public function retryEvaluation(ProjectSubmission $submission, User $user): ProjectSubmission
+    public function retryEvaluation(ProjectSubmission $submission, User $user, bool $trainerRequested = false): ProjectSubmission
     {
-        $retry = DB::transaction(function () use ($submission, $user): ProjectSubmission {
+        $retry = DB::transaction(function () use ($submission, $user, $trainerRequested): ProjectSubmission {
             if ((int) $submission->user_id !== (int) $user->id
                 || ! User::query()->whereKey($user->id)->where('active', true)->lockForUpdate()->exists()) {
                 throw new AuthorizationException;
@@ -219,6 +247,9 @@ final class ProjectSubmissionEvaluationService
                 ]);
             }
             $metadata = (array) $locked->submission_metadata;
+            if ($trainerRequested || $locked->trainer_requested) {
+                $locked->trainer_requested = $trainerRequested;
+            }
             $countsAsRetry = ! in_array($metadata['evaluation']['reason'] ?? '', ['review_daily_limit', 'ai_consent_required'], true);
             $event = AiUsageEvent::query()->where('request_id', $metadata['evaluation']['request_id'])->lockForUpdate()->first();
             if ($event && in_array($event->status, ['failed', 'expired'], true)) {
@@ -334,13 +365,20 @@ final class ProjectSubmissionEvaluationService
             $message = implode("\n", $lines);
         }
         $decoded = json_decode($message, true);
-        if (! is_array($decoded) || ! in_array($decoded['decision'] ?? null, ['relevant_effort', 'needs_changes'], true)
-            || ! is_string($decoded['reason'] ?? null)) {
+        if (! is_array($decoded)) {
+            return null;
+        }
+        $decision = $decoded['decision'] ?? null;
+        if (
+            ! in_array($decision, self::DECISIONS, true)
+            || $decision === 'unavailable'
+            || ! is_string($decoded['reason'] ?? null)
+        ) {
             return null;
         }
         $reason = mb_substr(UnicodeText::clean($decoded['reason']), 0, 400);
 
-        return $reason === '' ? null : ['decision' => $decoded['decision'], 'reason' => $reason];
+        return $reason === '' ? null : ['decision' => $decision, 'reason' => $reason];
     }
 
     private function unavailable(ProjectSubmission $submission, string $executionId, string $reason, bool $retrySafe): void

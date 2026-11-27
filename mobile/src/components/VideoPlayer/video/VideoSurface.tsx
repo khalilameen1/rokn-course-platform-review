@@ -1,10 +1,31 @@
 import React from 'react';
-import {Animated, Platform, StyleSheet, View} from 'react-native';
+import {
+  Animated,
+  Platform,
+  requireNativeComponent,
+  StyleSheet,
+  Text,
+  View,
+  type NativeSyntheticEvent,
+  type ViewProps,
+} from 'react-native';
 import {RasterImage as Image} from '../../ui/RasterImage';
 import Video, {BufferingStrategyType, ViewType} from 'react-native-video';
+import {Fonts} from '../../../constants/styleConstants';
 import {VideoChrome} from './VideoChrome';
 import {VIDEO_BITRATE_BY_QUALITY} from './policy';
 import type {VideoController} from './useVideoController';
+
+const VideoCaptureCover =
+  Platform.OS === 'ios'
+    ? requireNativeComponent<
+        ViewProps & {
+          onCaptureChange: (
+            event: NativeSyntheticEvent<{captured: boolean}>,
+          ) => void;
+        }
+      >('RoknVideoCaptureCover')
+    : null;
 
 // RNV v6 includes bufferConfig in native Source equality. Changing it when a
 // paused preload becomes visible prepares that source again, losing its warm
@@ -22,6 +43,10 @@ const REEL_BUFFER_CONFIG = {
 
 const VideoSurface = (controller: VideoController) => {
   const {data, playbackEligible, playbackPaused} = controller;
+  const showPlayer =
+    controller.appIsActive &&
+    controller.captureReady &&
+    !controller.unsupportedSource;
   const videoKey = `${data.id}-${data.playbackSessionId || 'local'}-${
     data.playbackManifestRevision || 0
   }-${controller.effectiveQuality}-${
@@ -44,7 +69,7 @@ const VideoSurface = (controller: VideoController) => {
           style={StyleSheet.absoluteFill}
         />
       )}
-      {controller.appIsActive && !controller.unsupportedSource && (
+      {showPlayer && (
         <Animated.View
           pointerEvents="none"
           style={[StyleSheet.absoluteFill, controller.zoom.style]}>
@@ -69,6 +94,7 @@ const VideoSurface = (controller: VideoController) => {
             controls={false}
             playInBackground={false}
             playWhenInactive={false}
+            allowsExternalPlayback={!controller.needsCaptureCover}
             progressUpdateInterval={playbackEligible ? 1000 : 2500}
             reportBandwidth={playbackEligible}
             ignoreSilentSwitch="ignore"
@@ -94,7 +120,26 @@ const VideoSurface = (controller: VideoController) => {
         </Animated.View>
       )}
 
-      {!controller.controlsHidden && (
+      {VideoCaptureCover && controller.needsCaptureCover && (
+        <VideoCaptureCover
+          key={data.id}
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          onCaptureChange={event =>
+            controller.onCaptureChange(event.nativeEvent.captured)
+          }
+        />
+      )}
+
+      {controller.captureActive && (
+        <View pointerEvents="none" style={styles.captureNotice}>
+          <Text accessibilityRole="alert" style={styles.captureText}>
+            أوقف تسجيل الشاشة أو مشاركتها لمتابعة الدرس
+          </Text>
+        </View>
+      )}
+
+      {!controller.controlsHidden && !controller.captureActive && (
         <VideoChrome
           bottomInset={controller.bottomInset}
           captionsAvailable={controller.captionsAvailable}
@@ -131,5 +176,17 @@ const styles = StyleSheet.create({
   container: {
     backgroundColor: '#030507',
     overflow: 'hidden',
+  },
+  captureNotice: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 36,
+  },
+  captureText: {
+    color: '#fff',
+    fontFamily: Fonts.semiBold,
+    fontSize: 16,
+    textAlign: 'center',
   },
 });

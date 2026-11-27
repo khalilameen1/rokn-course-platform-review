@@ -8,7 +8,6 @@ import {
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
 } from '../constants/helpers';
-import {firstBoolean} from './api/common';
 import {
   isUuid,
   isRecord,
@@ -35,7 +34,9 @@ import {
 import {migrateGuestFeedbackDrafts} from './productFeedback/drafts';
 import {
   mergeProductFeedbackHistory,
+  nextFeedbackHistoryPage,
   ProductFeedbackHistoryIncompleteError,
+  type FeedbackHistoryPage,
 } from './productFeedback/history';
 export {
   mergeProductFeedbackHistory,
@@ -208,13 +209,14 @@ export const loadProductFeedbackCases = async (
   let accountIndexError: unknown;
   if (accountOwned) {
     try {
-      let page = 1;
-      while (true) {
+      let requested: FeedbackHistoryPage | undefined = {
+        pagination_mode: 'cursor',
+      };
+      for (let read = 0; requested && read < 100_000; read += 1) {
         assertAccountSessionBoundary(boundary);
-        const response =
-          page === 1
-            ? await publicRequest.get('feedback')
-            : await publicRequest.get('feedback', {params: {page}});
+        const response = await publicRequest.get('feedback', {
+          params: requested,
+        });
         assertAccountSessionBoundary(boundary);
         const data = (response.data as {data?: unknown})?.data;
         if (!isRecord(data) || !Array.isArray(data.items)) {
@@ -222,30 +224,15 @@ export const loadProductFeedbackCases = async (
         }
         const items = data.items.map(parseCase);
         const pagination = isRecord(data.pagination) ? data.pagination : {};
-        const lastPage = Number(pagination.last_page);
-        const hasMore = firstBoolean(pagination.has_more);
-        const expectedHasMore = page < lastPage;
-        if (
-          Number(pagination.current_page) !== page ||
-          !Number.isSafeInteger(lastPage) ||
-          lastPage < 1 ||
-          lastPage > 100000 ||
-          hasMore !== expectedHasMore ||
-          (hasMore && items.length === 0) ||
-          (lastPage < page && items.length > 0)
-        ) {
-          throw new Error('INVALID_SUPPORT_CASES_PAGINATION');
-        }
-        // Read every page before replacing the visible history. Reject repeated
-        // entries instead of silently collapsing overlapping pages into one list.
+        requested = nextFeedbackHistoryPage(pagination, requested, items.length);
         items.forEach(item => {
-          if (cases.has(item.publicId))
+          if (cases.has(item.publicId)) {
             throw new Error('SUPPORT_CASES_CHANGED_DURING_READ');
+          }
           cases.set(item.publicId, item);
         });
-        if (!hasMore) break;
-        page += 1;
       }
+      if (requested) throw new Error('INVALID_SUPPORT_CASES_PAGINATION');
     } catch (error) {
       loadError = error;
       accountIndexError = error;

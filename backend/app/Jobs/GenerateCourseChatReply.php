@@ -7,20 +7,24 @@ namespace App\Jobs;
 use App\Exceptions\AiProviderUnavailableException;
 use App\Models\AiInputAttachment;
 use App\Models\AiUsageEvent;
+use App\Models\Course;
 use App\Models\CourseChatTurn;
 use App\Models\CourseEnrollment;
 use App\Models\User;
 use App\Services\AiEntitlementBudgetService;
 use App\Services\AiFailurePolicy;
 use App\Services\AiInputAttachmentService;
+use App\Services\AiPromptPolicy;
 use App\Services\AiStreamCheckpointService;
 use App\Services\AiUsageSettlementService;
+use App\Services\CourseChatPromptContextService;
 use App\Services\CourseChatTurnService;
 use App\Services\CourseEntitlementService;
 use App\Services\OpenRouterService;
 use App\Services\PaidAiCallExecutionService;
 use App\Support\CoachReplyText;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -36,7 +40,7 @@ use Throwable;
  * The HTTP endpoint creates the durable reservation before dispatch. This
  * job owns only the provider call and settlement for that same request id.
  */
-final class GenerateCourseChatReply implements ShouldBeUnique, ShouldQueue
+final class GenerateCourseChatReply implements ShouldBeEncrypted, ShouldBeUnique, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -91,7 +95,8 @@ final class GenerateCourseChatReply implements ShouldBeUnique, ShouldQueue
         AiInputAttachmentService $attachments,
         PaidAiCallExecutionService $paidCalls,
         AiStreamCheckpointService $streamCheckpoints,
-        AiFailurePolicy $failurePolicy
+        AiFailurePolicy $failurePolicy,
+        CourseChatPromptContextService $promptContext
     ): void {
         $turn = CourseChatTurn::query()->find($this->turnId);
         if (! $turn) {
@@ -111,7 +116,9 @@ final class GenerateCourseChatReply implements ShouldBeUnique, ShouldQueue
 
             return;
         }
-        if (! User::query()->whereKey($turn->user_id)->where('active', true)->exists()) {
+        $learner = User::query()->whereKey($turn->user_id)->where('active', true)
+            ->first(['id', 'active', 'deleted_at']);
+        if (! $learner) {
             $budget->release($event, 'account_deleted_before_provider');
             $turns->fail($turn, 'chat_entitlement_unavailable');
 
@@ -182,9 +189,7 @@ final class GenerateCourseChatReply implements ShouldBeUnique, ShouldQueue
         $accepted = trim((string) data_get($event->metadata, 'accepted_response', ''));
         if ($event->status === 'completed' && $accepted !== '') {
             $this->restoreAnnotations($attachments, $ownedAttachments, $event);
-            if ($turns->complete($turn, $accepted, $event)) {
-                $paidCalls->markPresented($event->fresh());
-            }
+            $turns->complete($turn, $accepted, $event);
 
             return;
         }
@@ -199,9 +204,7 @@ final class GenerateCourseChatReply implements ShouldBeUnique, ShouldQueue
                 $settled = $event->fresh();
                 $this->restoreAnnotations($attachments, $ownedAttachments, $settled);
                 $answer = trim((string) $landedResult['message']);
-                if ($turns->complete($turn, $answer, $settled)) {
-                    $paidCalls->markPresented($settled?->fresh());
-                }
+                $turns->complete($turn, $answer, $settled);
             }
 
             return;
@@ -219,9 +222,33 @@ final class GenerateCourseChatReply implements ShouldBeUnique, ShouldQueue
 
             return;
         }
+        $scopeIsCurrent = ($this->requestContext['scope_policy'] ?? null) === AiPromptPolicy::COURSE_CHAT_SCOPE;
         $callState = $paidCalls->beginForActiveUser(
-            $event, $this->executionId, (int) $turn->user_id
+            $event,
+            $this->executionId,
+            (int) $turn->user_id,
+            $scopeIsCurrent && $turn->lesson_id === null ? null : function () use ($scopeIsCurrent, $promptContext, $turn, $learner): bool {
+                if (! $scopeIsCurrent) {
+                    return false;
+                }
+                $course = Course::query()->whereKey($turn->course_id)->sharedLock()->first();
+                if (! $course || ! $course->isPublishedForLearning()) {
+                    return false;
+                }
+
+                $lesson = $promptContext->currentLesson((int) $turn->lesson_id, $course);
+
+                return $lesson !== null && $promptContext->canUseLesson($learner, $lesson);
+            },
+            trainerRequested: (bool) $turn->trainer_requested
         );
+        if ($callState === PaidAiCallExecutionService::ACCESS_CHANGED) {
+            $errorCode = $scopeIsCurrent ? 'chat_lesson_locked' : 'chat_context_updated';
+            $budget->release($event, $errorCode);
+            $turns->fail($turn, $errorCode);
+
+            return;
+        }
         if ($callState === PaidAiCallExecutionService::CONSENT_REQUIRED) {
             $budget->release($event, 'ai_consent_required');
             $turns->fail($turn, 'ai_consent_required');
@@ -254,9 +281,7 @@ final class GenerateCourseChatReply implements ShouldBeUnique, ShouldQueue
                     $settled = $fresh->fresh();
                     $this->restoreAnnotations($attachments, $ownedAttachments, $settled);
                     $answer = trim((string) $landed['message']);
-                    if ($turns->complete($turn, $answer, $settled)) {
-                        $paidCalls->markPresented($settled?->fresh());
-                    }
+                    $turns->complete($turn, $answer, $settled);
                 }
 
                 return;
@@ -264,9 +289,7 @@ final class GenerateCourseChatReply implements ShouldBeUnique, ShouldQueue
             $accepted = trim((string) data_get($fresh?->metadata, 'accepted_response', ''));
             if ($fresh?->status === 'completed' && $accepted !== '') {
                 $this->restoreAnnotations($attachments, $ownedAttachments, $fresh);
-                if ($turns->complete($turn, $accepted, $fresh)) {
-                    $paidCalls->markPresented($fresh->fresh());
-                }
+                $turns->complete($turn, $accepted, $fresh);
 
                 return;
             }
@@ -306,8 +329,9 @@ final class GenerateCourseChatReply implements ShouldBeUnique, ShouldQueue
                 function (string $partial) use ($streamCheckpoints, $turn): void {
                     $streamCheckpoints->courseChat($turn, $partial);
                 },
-                true,
-                formatReply: CoachReplyText::format(...)
+                allowWebSearch: true,
+                formatReply: CoachReplyText::format(...),
+                interactive: true
             );
             $result['request_context'] = $this->requestContext;
             $providerResultKnown = true;
@@ -338,10 +362,7 @@ final class GenerateCourseChatReply implements ShouldBeUnique, ShouldQueue
                 );
             }
             $answer = trim((string) ($result['message'] ?? ''));
-            $settled = $event->fresh();
-            if ($turns->complete($turn, $answer, $settled)) {
-                $paidCalls->markPresented($settled?->fresh());
-            }
+            $turns->complete($turn, $answer, $event->fresh());
         } catch (AiProviderUnavailableException $exception) {
             Log::warning('OpenRouter course chat request was rejected.', array_filter([
                 'source' => 'openrouter',
@@ -375,9 +396,7 @@ final class GenerateCourseChatReply implements ShouldBeUnique, ShouldQueue
             $accepted = trim((string) data_get($settled?->metadata, 'accepted_response', ''));
             if ($settled?->status === 'completed' && $accepted !== '') {
                 $this->restoreAnnotations($attachments, $ownedAttachments, $settled);
-                if ($turns->complete($turn, $accepted, $settled)) {
-                    $paidCalls->markPresented($settled->fresh());
-                }
+                $turns->complete($turn, $accepted, $settled);
 
                 return;
             }
@@ -439,11 +458,7 @@ final class GenerateCourseChatReply implements ShouldBeUnique, ShouldQueue
                         ),
                         $event
                     );
-                    if (app(CourseChatTurnService::class)->complete($turn, $accepted, $event)) {
-                        app(PaidAiCallExecutionService::class)->markPresented($event->fresh());
-
-                        return;
-                    }
+                    app(CourseChatTurnService::class)->complete($turn, $accepted, $event);
                 } catch (Throwable $recoveryException) {
                     report($recoveryException);
                 }
@@ -476,13 +491,11 @@ final class GenerateCourseChatReply implements ShouldBeUnique, ShouldQueue
                     );
                     $settled = $event->fresh();
                     $this->restoreAnnotations($attachmentService, $owned, $settled);
-                    if (app(CourseChatTurnService::class)->complete(
+                    app(CourseChatTurnService::class)->complete(
                         $turn,
                         trim((string) $landed['message']),
                         $settled
-                    )) {
-                        $paidCalls->markPresented($settled?->fresh());
-                    }
+                    );
                 }
             } catch (Throwable $recoveryException) {
                 report($recoveryException);

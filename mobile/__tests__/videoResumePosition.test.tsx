@@ -1,4 +1,5 @@
 import React from 'react';
+import {Platform} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import {
   useVideoController,
@@ -35,12 +36,20 @@ const reel: CourseReel = {
   reelNumber: 1,
 };
 
-async function mount(initialPosition = 0) {
+const paidReel: CourseReel = {
+  ...reel,
+  isPreview: false,
+  playbackSessionId: 'prepared-session',
+  playbackProtocol: 'hls',
+  mediaStatus: 'ready',
+};
+
+async function mount(initialPosition = 0, data = reel) {
   const seek = jest.fn();
   const onComplete = jest.fn();
   const onProgress = jest.fn();
   let props: VideoComponentProps = {
-    data: reel,
+    data,
     height: 844,
     width: 390,
     isVisible: true,
@@ -62,8 +71,10 @@ async function mount(initialPosition = 0) {
     get current() {
       return current;
     },
-    load: (duration = 20) =>
-      act(() => current.videoEventHandlers.onLoad?.({duration} as never)),
+    load: (duration = 20, currentTime = 0) =>
+      act(() =>
+        current.videoEventHandlers.onLoad?.({duration, currentTime} as never),
+      ),
     progress: (currentTime: number) =>
       act(() =>
         current.videoEventHandlers.onProgress?.({
@@ -89,8 +100,37 @@ describe('fresh replay versus live playback restoration', () => {
     jest.useFakeTimers();
   });
   afterEach(() => {
+    jest.restoreAllMocks();
     jest.clearAllTimers();
     jest.useRealTimers();
+  });
+
+  it('pauses a paid iOS reel during capture and retains the current playback position', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    const h = await mount();
+    try {
+      expect(h.current.playbackEligible).toBe(true);
+      await h.update({data: {...reel, isPreview: false}});
+      expect(h.current.captureReady).toBe(false);
+      expect(h.current.playbackEligible).toBe(false);
+
+      await act(() => h.current.onCaptureChange(false));
+      await h.load();
+      await h.progress(10);
+      expect(h.current.playbackEligible).toBe(true);
+
+      await act(() => h.current.onCaptureChange(true));
+      expect(h.current.captureActive).toBe(true);
+      expect(h.current.playbackEligible).toBe(false);
+      expect(h.current.currentTime).toBe(10);
+
+      await act(() => h.current.onCaptureChange(false));
+      expect(h.current.playbackEligible).toBe(true);
+      expect(h.current.currentTime).toBe(10);
+      expect(h.onComplete).not.toHaveBeenCalled();
+    } finally {
+      await h.unmount();
+    }
   });
 
   it.each(['background', 'quality', 'manifest'] as const)(
@@ -135,6 +175,93 @@ describe('fresh replay versus live playback restoration', () => {
         expect(h.current.currentTime).toBe(0);
         expect(h.seek).not.toHaveBeenCalled();
         expect(h.onComplete).not.toHaveBeenCalled();
+      } finally {
+        await h.unmount();
+      }
+    },
+  );
+
+  it('starts the first prepared Android decoder at the saved point without reloading on progress', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    const h = await mount(7.125, paidReel);
+    try {
+      const source = h.current.playerSource;
+      expect(source).toHaveProperty('startPosition', 7125);
+      await h.load(20, 7.125);
+      await h.progress(8.125);
+      expect(h.seek).not.toHaveBeenCalled();
+      expect(h.current.playerSource).toBe(source);
+      expect(h.onProgress).toHaveBeenLastCalledWith(8.125, 20);
+    } finally {
+      await h.unmount();
+    }
+  });
+
+  it.each([
+    [17.5, 20, 0],
+    [7.125, 9, 7.125],
+  ])(
+    'starts a newly opened paid lesson at zero when %s is near the actual end',
+    async (position, nativeDuration, nativePosition) => {
+      jest.replaceProperty(Platform, 'OS', 'android');
+      const h = await mount(position, paidReel);
+      try {
+        await h.load(nativeDuration, nativePosition);
+        expect(h.current.currentTime).toBe(0);
+        if (nativePosition > 0) expect(h.seek).toHaveBeenCalledWith(0);
+        else expect(h.current.playerSource).not.toHaveProperty('startPosition');
+        expect(h.onComplete).not.toHaveBeenCalled();
+      } finally {
+        await h.unmount();
+      }
+    },
+  );
+
+  it('prepares an Android decoder at the last position on every return without seeking again', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    const h = await mount();
+    try {
+      await h.load();
+      for (const position of [7.125, 12.25]) {
+        await h.progress(position);
+        mockAppActive = false;
+        await h.update();
+        mockAppActive = true;
+        await h.update();
+        const resumedSource = h.current.playerSource;
+        expect(resumedSource).toHaveProperty('startPosition', position * 1000);
+
+        await h.load(20, position);
+        expect(h.seek).not.toHaveBeenCalled();
+        expect(h.current.currentTime).toBe(position);
+        await h.progress(position + 1);
+        expect(h.current.playerSource).toBe(resumedSource);
+        expect(h.onProgress).toHaveBeenLastCalledWith(position + 1, 20);
+      }
+    } finally {
+      await h.unmount();
+    }
+  });
+
+  it.each(['native-position', 'manifest'] as const)(
+    'keeps the corrective seek after a background restore when %s differs',
+    async difference => {
+      jest.replaceProperty(Platform, 'OS', 'android');
+      const h = await mount();
+      try {
+        await h.load();
+        await h.progress(9);
+        mockAppActive = false;
+        await h.update();
+        mockAppActive = true;
+        const data = {...reel, playbackSessionId: 'replacement-session'};
+        await h.update(difference === 'manifest' ? {data} : {});
+        if (difference === 'manifest') {
+          expect(h.current.playerSource).not.toHaveProperty('startPosition');
+        }
+        await h.load(20, 0);
+        expect(h.seek).toHaveBeenCalledTimes(1);
+        expect(h.seek).toHaveBeenLastCalledWith(9);
       } finally {
         await h.unmount();
       }

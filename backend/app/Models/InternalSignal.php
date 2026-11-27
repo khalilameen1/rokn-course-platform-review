@@ -14,6 +14,12 @@ final class InternalSignal extends Model
 
     public const STATUS_HANDLED = 'handled';
 
+    public const STATUS_FAILED = 'failed';
+
+    public const MAX_ATTEMPTS = 12;
+
+    public const OPERATIONAL_ALERT_EMAIL = 'operational_incident.alert_admin';
+
     protected $fillable = [
         'signal_key', 'type', 'aggregate_type', 'aggregate_id',
         'payload_fingerprint', 'payload', 'status', 'attempts',

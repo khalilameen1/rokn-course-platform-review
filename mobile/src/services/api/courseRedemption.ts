@@ -1,5 +1,10 @@
 import {publicRequest} from '../../constants/api';
+import {
+  assertAccountSessionBoundary,
+  captureAccountSessionBoundary,
+} from '../../constants/helpers';
 import {normalizeHumanIdentifier} from '../../utils/unicodeText';
+import {invalidateLearningProgress} from '../query/learningInvalidation';
 import {numericCourseId} from './courseAccessValidation';
 import {payload, valueAsBoolean} from './common';
 
@@ -26,12 +31,14 @@ export const redeemCourseCode = async (
   const expectedCourseIdValue = expectedCourseId
     ? numericCourseId(expectedCourseId)
     : undefined;
+  const boundary = await captureAccountSessionBoundary();
   const data = payload<CourseRedemptionDto>(
     await publicRequest.post('course-codes/redeem', {
       code: normalizedCode,
       course_id: expectedCourseIdValue,
     }),
   );
+  assertAccountSessionBoundary(boundary);
   const returnedCourseId =
     data.course?.id === null || data.course?.id === undefined
       ? null
@@ -42,11 +49,15 @@ export const redeemCourseCode = async (
   ) {
     throw new Error('COURSE_CODE_CONTRACT_MISMATCH');
   }
+  const learningAccess = valueAsBoolean(data.learning_access);
+  if (learningAccess) {
+    invalidateLearningProgress(boundary.scope, returnedCourseId ?? undefined);
+  }
   return {
     code: normalizeHumanIdentifier(data.code || normalizedCode),
     type: String(data.type || ''),
     accessType: data.access_type ? String(data.access_type) : undefined,
-    learningAccess: valueAsBoolean(data.learning_access),
+    learningAccess,
     alreadyEnrolled: valueAsBoolean(data.already_enrolled),
     chatAvailable: valueAsBoolean(data.chat_available),
     projectsAvailable: valueAsBoolean(data.projects_available),

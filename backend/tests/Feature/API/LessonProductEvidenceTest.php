@@ -108,7 +108,7 @@ final class LessonProductEvidenceTest extends ApiTestCase
         self::assertSame(2, OutboxEvent::count());
     }
 
-    public function test_legacy_partial_evidence_does_not_invent_a_new_start_on_completion(): void
+    public function test_legacy_partial_evidence_needs_new_coverage_without_inventing_a_second_start(): void
     {
         $lesson = $this->lesson();
         LessonWatchEvidence::create(['user_id' => $this->user->id, 'lesson_id' => 10,
@@ -116,7 +116,16 @@ final class LessonProductEvidenceTest extends ApiTestCase
             'verified_seconds' => 10, 'last_position_seconds' => 10,
             'last_heartbeat_at' => now(), 'created_at' => now()->subDay()]);
         $this->travel(10)->seconds();
-        app(LearningEvidenceService::class)->recordHeartbeat($this->user, $lesson, 20, 25);
+        $service = app(LearningEvidenceService::class);
+        $partial = $service->recordHeartbeat($this->user, $lesson, 20, 25);
+        self::assertSame(10, $partial['verified_seconds']);
+        self::assertFalse($partial['eligible_for_completion']);
+        self::assertSame(0, ProductEvent::count());
+
+        $service->recordHeartbeat($this->user, $lesson, 0, 25);
+        $this->travel(10)->seconds();
+        $complete = $service->recordHeartbeat($this->user, $lesson, 10, 25);
+        self::assertTrue($complete['eligible_for_completion']);
         self::assertSame(['lesson_completed'], ProductEvent::pluck('event_name')->all());
         $this->travel(1)->seconds();
         self::assertTrue(app(LessonCompletionReportService::class)
@@ -171,6 +180,31 @@ final class LessonProductEvidenceTest extends ApiTestCase
         $this->sample($session, 2, 10)->assertOk()->assertJsonPath('data.preview', true);
         self::assertSame(0, ProductEvent::count());
         self::assertSame(0, LessonWatchEvidence::count());
+    }
+
+    public function test_clear_and_playback_retries_keep_their_original_history_boundary(): void
+    {
+        $this->lesson();
+        DB::table('course_enrollments')->insert([
+            'user_id' => $this->user->id, 'course_id' => $this->courseId,
+            'is_active' => true, 'enrolled_at' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->user->forceFill(['watch_history_enabled' => true])->save();
+        $session = $this->playbackSession();
+        $this->actingAs($this->user, 'api');
+        $this->sample($session, 1, 0)->assertOk();
+        $this->travel(10)->seconds();
+        $this->sample($session, 2, 10)->assertOk();
+        $clear = '/api/v1/user/watch-history?through_ms='.now()->getTimestampMs();
+        $this->deleteJson($clear)->assertOk()->assertJsonPath('data.deleted_entries', 1);
+        $this->sample($session, 2, 10)->assertOk()->assertJsonPath('data.history_id', null);
+        self::assertSame(0, DB::table('watching_logs')->count());
+        $this->travel(5)->seconds();
+        $this->sample($session, 3, 15)->assertOk();
+        $this->deleteJson($clear)->assertOk()->assertJsonPath('data.deleted_entries', 0);
+        self::assertEquals(15, DB::table('watching_logs')->value('position_seconds'));
+        self::assertSame(15, (int) LessonWatchEvidence::query()->sole()->verified_seconds);
     }
 
     private function lesson(): Lesson

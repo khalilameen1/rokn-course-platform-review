@@ -69,12 +69,11 @@ export const subscriptionPlanSummary = (
 export const subscriptionPlanDetails = (
   plan: CourseAccessPlan,
   hasProjects: boolean,
-  grant = false,
 ): Array<{text: string; available?: boolean}> => {
-  if (grant || plan.code === 'basic') {
+  if (plan.code === 'basic') {
     return [
       {
-        text: grant ? 'مشاهدة الكورس مجانًا' : 'مشاهدة الكورس كاملًا',
+        text: 'مشاهدة الكورس كاملًا',
         available: true,
       },
       {text: 'غير متاح الشات مع مدرب رُكن للأسئلة', available: false},
@@ -186,7 +185,6 @@ export default function CourseSubscriptionSheet({
     loading,
     busy,
     pending,
-    awaitingPayment,
     blockedByPreviousCheckout,
   } = checkout;
   const displayedPlan = pending
@@ -194,6 +192,8 @@ export default function CourseSubscriptionSheet({
     : selectedPlan;
   const locked = busy || pending || blockedByPreviousCheckout || externalBusy;
   const finished = success || quote?.status === 'completed';
+  const paymentStatusVisible =
+    !finished && (pending || blockedByPreviousCheckout);
   const grantFinished = finished && grantActivated;
   const grantEntryVisible =
     !finished &&
@@ -205,9 +205,6 @@ export default function CourseSubscriptionSheet({
   const inlineCodeNotice =
     grantEntryVisible && codeExpanded ? externalNotice : '';
   const notice = checkout.notice || (inlineCodeNotice ? '' : externalNotice);
-  const detailPlan = grantFinished
-    ? plans.find(plan => plan.code === 'basic')
-    : displayedPlan;
   const canPay = Boolean(
     blockedByPreviousCheckout ||
       (quote &&
@@ -244,13 +241,24 @@ export default function CourseSubscriptionSheet({
               ? 'تم تفعيل المنحة'
               : finished
               ? 'أصبح الاشتراك لك'
+              : blockedByPreviousCheckout
+              ? 'طلب دفع سابق'
+              : pending
+              ? checkout.awaitingPayment
+                ? 'في انتظار الدفع'
+                : 'الدفع قيد التأكيد'
               : mode === 'upgrade'
               ? 'ترقية الاشتراك'
               : 'اختر الاشتراك'}
           </Text>
-          <Text numberOfLines={1} style={styles.context}>
-            {courseTitle}
-          </Text>
+          {!blockedByPreviousCheckout && (
+            <Text style={styles.context}>
+              {courseTitle}
+              {paymentStatusVisible && displayedPlan
+                ? ' · ' + subscriptionPlanName(displayedPlan)
+                : ''}
+            </Text>
+          )}
         </View>
         {!embedded && (
           <Pressable
@@ -270,7 +278,7 @@ export default function CourseSubscriptionSheet({
         showsVerticalScrollIndicator={false}
         style={styles.scroll}
         contentContainerStyle={styles.content}>
-        {!finished && (
+        {!finished && !paymentStatusVisible && (
           <>
             <ScrollView
               horizontal
@@ -287,12 +295,6 @@ export default function CourseSubscriptionSheet({
                     : selected && quote
                     ? quote.originalPrice
                     : undefined;
-                // Plans carry coin prices only. The cash amount exists once
-                // the server quote binds it, so it is shown on that card alone.
-                const cashPrice =
-                  selected && quote?.planCode === plan.code && coinPackage
-                    ? coinPackageCashPrice(coinPackage)
-                    : '';
                 return (
                   <Pressable
                     key={plan.code}
@@ -303,7 +305,7 @@ export default function CourseSubscriptionSheet({
                       price !== undefined
                         ? ` ${formatArabicNumber(price)} من رصيد ركن`
                         : ''
-                    }${cashPrice ? ` تدفع ${cashPrice}` : ''}`}
+                    }`}
                     accessibilityState={{checked: selected, disabled: locked}}
                     disabled={locked}
                     onPress={() => onSelectPlan(plan)}
@@ -328,29 +330,24 @@ export default function CourseSubscriptionSheet({
                     ) : (
                       <Text style={styles.description}>عرض السعر</Text>
                     )}
-                    {!!cashPrice && (
-                      <Text style={styles.cashOnCard}>{cashPrice}</Text>
-                    )}
                   </Pressable>
                 );
               })}
             </ScrollView>
           </>
         )}
-        {detailPlan && (!finished || grantFinished) && (
+        {displayedPlan && !paymentStatusVisible && !finished && (
           <View style={styles.planDetails}>
-            {subscriptionPlanDetails(
-              detailPlan,
-              hasProjects,
-              grantFinished,
-            ).map(({text, available}) => (
-              <View key={text} style={styles.featureRow}>
-                <Text accessible={false} style={styles.featureMark}>
-                  {available === undefined ? '—' : available ? '✓' : '×'}
-                </Text>
-                <Text style={styles.detail}>{text}</Text>
-              </View>
-            ))}
+            {subscriptionPlanDetails(displayedPlan, hasProjects).map(
+              ({text, available}) => (
+                <View key={text} style={styles.featureRow}>
+                  <Text accessible={false} style={styles.featureMark}>
+                    {available === undefined ? '—' : available ? '✓' : '×'}
+                  </Text>
+                  <Text style={styles.detail}>{text}</Text>
+                </View>
+              ),
+            )}
           </View>
         )}
         {!finished && (
@@ -386,25 +383,32 @@ export default function CourseSubscriptionSheet({
                 )}
               </>
             )}
-            {quote && (
+            {quote && !blockedByPreviousCheckout && (
               <View style={styles.summary}>
-                {mode === 'purchase' && quote.rewardCoins > 0 && (
-                  <SummaryLine
-                    label={
-                      quote.channel === 'direct' ? 'حصلت على خصم' : 'من مكافآتك'
-                    }
-                    value={quote.rewardCoins}
-                  />
-                )}
+                {!paymentStatusVisible &&
+                  mode === 'purchase' &&
+                  quote.rewardCoins > 0 && (
+                    <SummaryLine
+                      label={
+                        quote.channel === 'direct'
+                          ? 'حصلت على خصم'
+                          : 'من مكافآتك'
+                      }
+                      value={quote.rewardCoins}
+                    />
+                  )}
                 {coinPackage && (
                   <View style={styles.cashRow}>
-                    <Text style={styles.cashLabel}>المطلوب دفعه</Text>
+                    <Text style={styles.cashLabel}>
+                      {paymentStatusVisible ? 'قيمة الطلب' : 'المطلوب دفعه'}
+                    </Text>
                     <Text style={styles.cashValue}>
                       {coinPackageCashPrice(coinPackage)}
                     </Text>
                   </View>
                 )}
                 {coinPackage &&
+                  !paymentStatusVisible &&
                   quote.channel !== 'direct' &&
                   quote.remainingPaidCoins > 0 && (
                     <SummaryLine
@@ -415,6 +419,9 @@ export default function CourseSubscriptionSheet({
               </View>
             )}
           </>
+        )}
+        {grantFinished && (
+          <Text style={styles.success}>مشاهدة الكورس مجانًا</Text>
         )}
         {finished && !grantFinished && (
           <Text style={styles.success}>تقدر تبدأ الآن</Text>
@@ -429,34 +436,6 @@ export default function CourseSubscriptionSheet({
         ) : null}
       </ScrollView>
       <View style={styles.footer}>
-        {(pending || blockedByPreviousCheckout) && (
-          <View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                blockedByPreviousCheckout
-                  ? 'إلغاء الطلب السابق'
-                  : awaitingPayment
-                  ? 'اختار طريقة تانية'
-                  : 'إلغاء طلب الاشتراك'
-              }
-              disabled={busy}
-              onPress={() => {
-                onPaymentAttempt?.();
-                void checkout.cancelPending();
-              }}
-              style={styles.disclosure}>
-              <Text style={styles.detailAction}>
-                {blockedByPreviousCheckout
-                  ? 'إلغاء الطلب السابق'
-                  : awaitingPayment
-                  ? 'اختار طريقة تانية'
-                  : 'إلغاء طلب الاشتراك'}
-              </Text>
-            </Pressable>
-            <Text style={styles.note}>أي شحن تم دفعه يظل في رصيدك</Text>
-          </View>
-        )}
         <Pressable
           accessibilityRole="button"
           accessibilityState={{
@@ -476,7 +455,7 @@ export default function CourseSubscriptionSheet({
           onPress={
             finished
               ? onStart || onClose
-              : !quote
+              : !quote && !blockedByPreviousCheckout
               ? checkout.retry
               : () => {
                   onPaymentAttempt?.();
@@ -514,6 +493,29 @@ export default function CourseSubscriptionSheet({
             </Text>
           )}
         </Pressable>
+        {paymentStatusVisible && (
+          <View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                blockedByPreviousCheckout
+                  ? 'إلغاء الطلب السابق'
+                  : 'إلغاء طلب الاشتراك'
+              }
+              disabled={busy}
+              onPress={() => {
+                onPaymentAttempt?.();
+                void checkout.cancelPending();
+              }}
+              style={styles.disclosure}>
+              <Text style={styles.detailAction}>
+                {blockedByPreviousCheckout
+                  ? 'إلغاء الطلب السابق'
+                  : 'إلغاء طلب الاشتراك'}
+              </Text>
+            </Pressable>
+          </View>
+        )}
       </View>
     </View>
   );
@@ -622,7 +624,6 @@ const styles = StyleSheet.create({
   },
   coinAmount: {alignSelf: 'center'},
   coinText: {...Type.section, color: Palette.text},
-  cashOnCard: {...Type.caption, color: Palette.textMuted, textAlign: 'center'},
   disclosure: {
     ...rtlRowStyle,
     minHeight: 48,

@@ -9,14 +9,14 @@ creates a forced-update lease for flow 06. That lease must target the installed
 version, expire server-side within 15 minutes, and be released immediately by
 the runner's `finally` teardown.
 
-Install Maestro 1.39.0, install Android platform-tools, then provide protected
-environment variables. The release workflow downloads that exact GitHub release
+Install Maestro 1.39.0, Android platform-tools and Android SDK build-tools,
+then provide protected environment variables. The workflow downloads that Maestro release
 and verifies its published SHA-256 before execution. Values are
 selectors/assertions, so the secrets never enter the repository:
 
 ```powershell
 $env:ANDROID_SERIAL = 'emulator-5554'
-$env:ROKN_SMOKE_APK = 'C:\secure\Rokn-staging.apk'
+$env:ROKN_SMOKE_APK = 'C:\secure\Rokn-internal-test.apk'
 $env:ROKN_SMOKE_APK_VERSION_CODE = '23'
 $env:ROKN_SMOKE_RUN_ID = 'local-smoke-20260816-01'
 $env:ROKN_SMOKE_EMAIL = '<STAGING_SMOKE_EMAIL>'
@@ -63,13 +63,22 @@ cannot be used as evidence for the authentication release gate.
 
 ## Immutable candidate gate
 
+Run the following command from `mobile/` in a clean tree. Set
+`EXPO_PUBLIC_API_URL` for the build to the full staging API URL ending in
+`/api/v1/`. Keep the `Rokn-internal-test.apk.json` sidecar beside the APK.
+
+```powershell
+./scripts/build-android-release.ps1 -Profile test -Channel direct -Artifact apk
+```
+
 The protected CI job treats the APK URL as transport only. A dispatch must also
 provide the exact lowercase SHA-256 and `versionCode`; the protected environment
-supplies the adjacent provenance-sidecar URL and the approved release signer
-SHA-256. Before installation, `verify-artifact-provenance.js` verifies the APK
-bytes, manifest application id/versionCode, signer certificate, production
-profile/channel/API base, and the full Git commit selected by the workflow.
-Missing pins or Android inspection tools fail the job closed.
+supplies the provenance-sidecar URL and the approved test signer SHA-256. The
+runner requires a test-profile, debug-signed APK built for the same API as
+`ROKN_SMOKE_API_BASE`. It verifies the bytes, manifest application id/versionCode
+and signer certificate before installation. CI also verifies the full Git
+commit selected by the workflow. Missing pins or Android inspection tools fail
+the CI job closed.
 
 The protected `mobile-staging-smoke` environment needs these candidate values:
 
@@ -77,8 +86,8 @@ The protected `mobile-staging-smoke` environment needs these candidate values:
   `ROKN_SMOKE_APK_SIGNER_SHA256`.
 - Dispatch inputs: `staging_apk_sha256` and `staging_apk_version_code`.
 
-The downloaded filename remains `Rokn-direct.apk`, matching the production
-sidecar. Never update a candidate URL without dispatching its new immutable
+The downloaded filename is `Rokn-internal-test.apk`, matching its sidecar.
+Never update a candidate URL without dispatching its new immutable
 pins; a changed byte, signer, profile, API base, version, or commit is rejected.
 
 ## Forced-update fixture lease

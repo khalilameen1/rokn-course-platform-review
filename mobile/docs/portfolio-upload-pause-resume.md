@@ -2,23 +2,6 @@
 
 Local source unit. Native/runtime acceptance remains deferred to the final combined gate.
 
-## Final gate — explicit upload-session callback dependencies, 5 October 2026
-
-Full release lint flagged six callbacks using the returned uploadSession object
-while declaring only its method dependencies. Create and details now destructure
-the same existing stable begin/end/pause functions and reference those values
-in both bodies and dependencies. The session owner itself, account/outbox state,
-upload/publication order, Back behavior and server/dashboard contracts are unchanged.
-No new queue, dependency, provider or reference implementation was introduced.
-
-Scoped lint is zero errors/warnings in both files. Six complete suites pass
-28/28 in `mobile/.cache/final-gate-20261005/mobile-portfolio-callback-bindings-final.log`:
-actual pause binding, session, publication mutation boundary, draft hydration,
-post-learning contract and profile recovery contract. Independent read-only
-review accepted unchanged ownership and concrete dependency binding. These
-controlled-boundary cases do not establish native bytes, storage, provider
-traffic or release readiness; the earlier full mobile pass predates this edit.
-
 ## Established reference and actual reuse
 
 - [Rocket.Chat React Native upload](https://github.com/RocketChat/Rocket.Chat.ReactNative/blob/develop/app/lib/methods/helpers/fileUpload/Upload.ts) uses native XHR upload progress and abort; its [upload progress UI](https://github.com/RocketChat/Rocket.Chat.ReactNative/blob/develop/app/views/RoomView/components/UploadProgress.tsx) provides compact stop/retry controls. [Rocket.Chat's company page](https://www.rocket.chat/company/about-us) reports 12 million platform users; this is not a verified count of mobile users or evidence of Rokn performance.
@@ -53,41 +36,3 @@ Authored, **not executed**:
 - Presentation pending/resume priority, unreadable state reread, preparation-disabled close, actual stop/pausing accessibility state and no premature publication.
 
 Independent review accepted the corrected source ownership after identifying and fixing Back bypass, delayed start guards and the ref-only preparation render gap. The reviewer also source-reviewed the newly authored real binding/session/creation/presentation evidence and accepted its scope; none was executed. Final acceptance requires running all authored cases once with the project's combined gate, then proving pause/Back/reopen/resume on Android and iOS with actual image multipart and Bunny TUS traffic, large text and account changes. No test, lint, typecheck, native build, commit, push or deploy was run for this unit.
-
-## Final gate — shared transfer/publication binding, 5 October 2026
-
-The fresh post-learning contract passed two cases and failed an old regex
-requiring `finalizeAfterUpload` after the `addSelectedMedia` declaration. The
-actual transfer/finalization owner is shared by add and explicit resume and
-declared earlier. The corrected assertions require both real bindings:
-selection stages files then awaits `uploadSelectedEntries`; that owner awaits
-delivery and finalizes only when neither interrupted nor paused, preserving the
-processing result. No production transfer, publication or sharing code changed.
-
-The complete post-learning contract plus actual publication/mutation-owner
-suites pass 8/8. They retain immutable API certificate assertions, explicit
-portfolio authorship, rejected old edit/media/publication results and newer
-publication behavior. Native/API/outbox boundaries remain controlled doubles.
-Independent read-only review accepted the corrected binding without rerunning.
-Evidence in `mobile/.cache/final-gate-20261005/`:
-`mobile-post-learning-binding-reproduction.log` and
-`mobile-post-learning-publication-final.log`. This is not server approval,
-physical transport/pause, published-link integration or release acceptance.
-
-## Final gate — shared mutation admission contract, 5 October 2026
-
-The profile recovery suite's legacy count found four direct admissions because
-the add/resume paths now enter through `beginUploadMutation(showSaving)`. The
-assertion still requires five `beginMutation` calls, including that shared
-wrapper, and now requires both upload entries and the wrapper's immediate call
-to the same synchronous mutation owner. It does not lower the count or create a
-new lock. Existing cancellation, publication invalidation, deferred deletion
-release and pending-upload assertions are unchanged. Production was not edited.
-
-The complete profile recovery contract now passes 5/5, superseding the previous
-4/5 progress-callback checkpoint recorded in `portfolio-upload-progress.md`.
-Independent read-only review accepted both corrections, confirming the upload
-flight marks the same admitted mutation rather than a second lock. Evidence:
-`mobile/.cache/final-gate-20261005/mobile-profile-mutation-admission-final.log`.
-This source-contract result is not physical-device concurrency, backend lock
-verification or full release acceptance.

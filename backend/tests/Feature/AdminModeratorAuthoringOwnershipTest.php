@@ -86,11 +86,16 @@ final class AdminModeratorAuthoringOwnershipTest extends TestCase
     {
         $writer = app(AdminModeratorAuthoringService::class);
         $moderator = $writer->create($this->fields(), static function (): void {});
+        $moderator->setRememberToken('previous-remember-token');
+        $moderator->save();
+        $moderator->generateApiToken();
         $writer->update($moderator->id, array_replace($this->fields(), [
             'manage_credentials' => true, 'email' => ' MODERATOR@EXAMPLE.TEST ', 'password' => 'new-test-password',
         ]), ModeratorEditorVersion::for($moderator->fresh()));
         self::assertNotNull($moderator->fresh()->email_verified_at);
         self::assertTrue(Hash::check('new-test-password', $moderator->fresh()->password));
+        self::assertNotSame('previous-remember-token', $moderator->fresh()->getRememberToken());
+        self::assertFalse($moderator->apiTokens()->exists());
         $writer->update($moderator->id, array_replace($this->fields(), [
             'manage_credentials' => true, 'email' => 'new@example.test', 'password' => '',
         ]), ModeratorEditorVersion::for($moderator->fresh()));

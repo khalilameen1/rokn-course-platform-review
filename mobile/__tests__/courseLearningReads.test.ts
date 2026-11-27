@@ -46,7 +46,7 @@ const response = {
 describe('fresh course learning reads', () => {
   beforeEach(() => get.mockReset());
 
-  it('preserves the raw attachment renewal read and its original transport options', async () => {
+  it('requests a session-bound attachment transfer and preserves the raw response', async () => {
     const rawResponse = {data: {data: {id: 22}}};
     const transport = Promise.resolve(rawResponse);
     get.mockReturnValue(transport);
@@ -55,6 +55,7 @@ describe('fresh course learning reads', () => {
     await expect(renewal).resolves.toBe(rawResponse);
     expect(get).toHaveBeenCalledTimes(1);
     expect(get).toHaveBeenCalledWith('courses/31/pdfs/11', {
+      params: {transfer: 1},
       timeout: 10_000,
       roknNetworkRetryCount: Number.MAX_SAFE_INTEGER,
     });

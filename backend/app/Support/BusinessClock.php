@@ -43,7 +43,7 @@ final class BusinessClock
 
     public static function toUtc(DateTimeInterface|string|null $value): ?CarbonImmutable
     {
-        if ($value === null || trim((string) $value) === '') {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
             return null;
         }
 
@@ -75,7 +75,7 @@ final class BusinessClock
     /** Render a stored UTC instant for an HTML datetime-local control. */
     public static function forDateTimeInput(DateTimeInterface|string|null $value): string
     {
-        if ($value === null || trim((string) $value) === '') {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
             return '';
         }
 
@@ -87,7 +87,7 @@ final class BusinessClock
 
     public static function format(DateTimeInterface|string|null $value, string $format = 'Y-m-d H:i'): string
     {
-        if ($value === null || trim((string) $value) === '') {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
             return '';
         }
 
@@ -101,7 +101,7 @@ final class BusinessClock
     /** A deterministic short label for human-facing dashboards and messages. */
     public static function relative(DateTimeInterface|string|null $value, ?string $locale = null): string
     {
-        if ($value === null || trim((string) $value) === '') {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
             return '';
         }
 

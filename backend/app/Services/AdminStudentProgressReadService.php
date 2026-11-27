@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\CourseSection;
 use App\Models\User;
 use App\Support\AdminStudentSearch;
 use App\Support\SectionProgressSummary;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
 
 /** Staff progress projections; never records completion or changes purchased entitlements. */
 final class AdminStudentProgressReadService
@@ -19,8 +17,7 @@ final class AdminStudentProgressReadService
     public function __construct(
         private readonly CourseSectionSequenceService $sectionSequence,
         private readonly CourseRevisionLearnerReadService $revisionReads,
-        private readonly CourseAccessPlanService $plans,
-        private readonly AdminContentInventoryReadService $inventory
+        private readonly CourseAccessPlanService $plans
     ) {}
 
     /** @param array<string, mixed> $filters
@@ -48,18 +45,6 @@ final class AdminStudentProgressReadService
         }
 
         return $query;
-    }
-
-    /** @return Collection<int, Course> */
-    public function courses(): Collection
-    {
-        // Draft working copies and archived revisions share the courses
-        // table; list each authored course once, like the course inventory.
-        return $this->inventory->courses()
-            ->orderBy('name_ar')
-            ->orderBy('id')
-            ->get(['courses.id', 'courses.name_ar', 'courses.name_en']);
-
     }
 
     public function workspace(int $userId): array

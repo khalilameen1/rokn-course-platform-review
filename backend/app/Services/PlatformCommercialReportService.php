@@ -6,9 +6,12 @@ namespace App\Services;
 
 use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
+use App\Models\CourseEnrollment;
+use App\Models\User;
 use App\Support\Money;
 use App\Support\ReportPeriod;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -24,6 +27,18 @@ final readonly class PlatformCommercialReportService
 
     /** @param array<string, mixed> $filters @return array<string, mixed> */
     public function report(array $filters = []): array
+    {
+        $report = $this->overview($filters);
+        $users = $this->identities($report['rows']->pluck('user_id')->unique());
+        $report['student_rows'] = $this->studentDetails($report['rows'], $report['notification_usage'], $users)->values();
+        $report['rows'] = $report['rows']->map(fn (array $row): array => $row + ['user' => $users->get($row['user_id'])]);
+        unset($report['notification_usage']);
+
+        return $report;
+    }
+
+    /** Global calculations are independent of the visible table page. */
+    public function overview(array $filters = []): array
     {
         $period = ReportPeriod::fromKey((string) ($filters['period'] ?? 'all'));
         $current = $this->build($filters, $period);
@@ -74,6 +89,72 @@ final readonly class PlatformCommercialReportService
         return $current;
     }
 
+    public function studentPage(array $overview, int $page, int $perPage): LengthAwarePaginator
+    {
+        $facts = $overview['rows'];
+        $query = CourseEnrollment::query()->toBase()->select('user_id')->distinct()
+            ->whereIntegerInRaw('course_id', $overview['course_breakdown']->pluck('course_id'));
+        if ($overview['cohort_filter']) {
+            $query->whereIntegerInRaw('user_id', $facts->pluck('user_id')->unique());
+        }
+        // Invoice-backed service costs are unassigned at student level. Use a
+        // stable identity order for ties and for the corresponding CSV export.
+        $students = $query->orderBy('user_id')->paginate($perPage, ['user_id'], 'page', $page, $overview['unique_students']);
+        $ids = $students->getCollection()->pluck('user_id');
+        $visible = $ids->flip();
+        $details = $this->studentDetails(
+            $facts->filter(fn (array $row): bool => $visible->has($row['user_id'])),
+            $overview['notification_usage'],
+            $this->identities($ids),
+        );
+
+        return $students->setCollection($details);
+    }
+
+    private function identities(Collection $ids): Collection
+    {
+        return User::withTrashed()->whereIntegerInRaw('id', $ids)->get()->keyBy('id');
+    }
+
+    private function studentDetails(Collection $rows, Collection $notificationUsage, Collection $users): Collection
+    {
+        return $rows->groupBy('user_id')->sortKeys()
+            ->map(function (Collection $userRows, int $userId) use ($notificationUsage, $users): array {
+                $push = $notificationUsage->get($userId, $this->emptyNotificationUsage());
+
+                return $this->summaries->forRows($userRows) + [
+                    'user_id' => $userId,
+                    'user' => $users->get($userId),
+                    'active_courses' => $userRows->where('is_active', true)->count(),
+                    'courses' => $userRows->pluck('course_name')->filter()->unique()->values(),
+                    'plans' => $userRows->pluck('plan_name')->filter()->unique()->values(),
+                    'sources' => $userRows->pluck('source_label')->filter()->unique()->values(),
+                    'payment_channels' => $userRows
+                        ->flatMap(fn (array $row): array => collect($row['cash_channels'] ?? [])
+                            ->pluck('label')
+                            ->all())
+                        ->filter()
+                        ->unique()
+                        ->values(),
+                    'actual_cost_by_service_egp' => $this->sumServiceMaps(
+                        $userRows,
+                        'actual_cost_by_service_egp'
+                    ),
+                    'cost_with_estimates_by_service_egp' => $this->sumServiceMaps(
+                        $userRows,
+                        'cost_with_estimates_by_service_egp'
+                    ),
+                    'in_app_notifications' => (int) $push['in_app_notifications'],
+                    'read_notifications' => (int) $push['read_notifications'],
+                    'push_attempts' => (int) $push['push_attempts'],
+                    'push_provider_accepted' => (int) $push['push_provider_accepted'],
+                    'push_provider_acceptance_rate_percentage' => (int) $push['push_attempts'] > 0
+                        ? round(((int) $push['push_provider_accepted'] / (int) $push['push_attempts']) * 100, 2)
+                        : null,
+                ];
+            });
+    }
+
     private function build(array $filters, ReportPeriod $period): array
     {
         // Retiring a course removes it from the catalogue, not from lifetime
@@ -95,12 +176,15 @@ final readonly class PlatformCommercialReportService
         $rawRows = collect();
         $warnings = collect();
         $courseReports = collect();
+        $searchNames = trim((string) ($filters['q'] ?? '')) !== '';
         foreach ($courseModels as $course) {
-            $courseReport = $this->courses->forCourse($course, $period, false);
+            $courseReport = $this->courses->accountingReport($course, $period, false, $searchNames);
+            $courseRows = $courseReport['rows'];
+            unset($courseReport['rows']);
             $courseReports->put((int) $course->id, $courseReport);
             $warnings = $warnings->concat($courseReport['cost_warnings']);
             $rawRows = $rawRows->concat(
-                $courseReport['rows']->map(function (array $row) use ($course): array {
+                $courseRows->map(function (array $row) use ($course): array {
                     $row['course_id'] = (int) $course->id;
                     $row['course_name'] = (string) $course->title;
                     $row['course_archived'] = $course->trashed();
@@ -123,7 +207,7 @@ final readonly class PlatformCommercialReportService
 
         $rows = $this->filterRows($rawRows, $filters);
         $notificationUsage = $this->notificationUsage(
-            $rows->pluck('enrollment.user_id')->map(fn ($id): int => (int) $id), $period
+            $rows->pluck('user_id')->map(fn ($id): int => (int) $id), $period
         );
         $summary = $this->summaries->forRows($rows);
         $cohort = collect(['plan', 'source', 'q'])->contains(fn (string $key): bool => trim((string) ($filters[$key] ?? '')) !== '');
@@ -157,45 +241,7 @@ final readonly class PlatformCommercialReportService
         $aiAttempts = $summary['ai_requests'] + $unsuccessfulRequests;
         $summary['ai_failure_rate_percentage'] = $aiAttempts > 0
             ? round($unsuccessfulRequests / $aiAttempts * 100, 2) : null;
-        $studentRows = $rows
-            ->groupBy(fn (array $row): int => (int) $row['enrollment']->user_id)
-            ->map(function (Collection $userRows, int $userId) use ($notificationUsage): array {
-                $first = $userRows->first();
-                $push = $notificationUsage->get($userId, $this->emptyNotificationUsage());
-
-                return $this->summaries->forRows($userRows) + [
-                    'user' => $first['user'],
-                    'active_courses' => $userRows->where('is_active', true)->count(),
-                    'courses' => $userRows->pluck('course_name')->filter()->unique()->values(),
-                    'plans' => $userRows->pluck('plan_name')->filter()->unique()->values(),
-                    'sources' => $userRows->pluck('source_label')->filter()->unique()->values(),
-                    'payment_channels' => $userRows
-                        ->flatMap(fn (array $row): array => collect($row['cash_channels'] ?? [])
-                            ->pluck('label')
-                            ->all())
-                        ->filter()
-                        ->unique()
-                        ->values(),
-                    'actual_cost_by_service_egp' => $this->sumServiceMaps(
-                        $userRows,
-                        'actual_cost_by_service_egp'
-                    ),
-                    'cost_with_estimates_by_service_egp' => $this->sumServiceMaps(
-                        $userRows,
-                        'cost_with_estimates_by_service_egp'
-                    ),
-                    'in_app_notifications' => (int) $push['in_app_notifications'],
-                    'read_notifications' => (int) $push['read_notifications'],
-                    'push_attempts' => (int) $push['push_attempts'],
-                    'push_provider_accepted' => (int) $push['push_provider_accepted'],
-                    'push_provider_acceptance_rate_percentage' => (int) $push['push_attempts'] > 0
-                        ? round(((int) $push['push_provider_accepted'] / (int) $push['push_attempts']) * 100, 2)
-                        : null,
-                ];
-            })
-            ->sortByDesc(fn (array $row): float => (float) ($row['service_cost_egp'] ?? -1))
-            ->values();
-        $uniqueStudents = $studentRows->count();
+        $uniqueStudents = $rows->pluck('user_id')->unique()->count();
         $summary['average_net_per_student_egp'] = $uniqueStudents > 0
             && $summary['net_egp'] !== null
                 ? Money::ofEgp($summary['net_egp'])->div($uniqueStudents)->toFloat()
@@ -208,10 +254,10 @@ final readonly class PlatformCommercialReportService
             ? round(((float) $summary['ai_cost_usd'] / (int) $summary['ai_tokens']) * 1000, 6)
             : null;
         $notificationTotals = [
-            'in_app_notifications' => (int) $studentRows->sum('in_app_notifications'),
-            'read_notifications' => (int) $studentRows->sum('read_notifications'),
-            'push_attempts' => (int) $studentRows->sum('push_attempts'),
-            'push_provider_accepted' => (int) $studentRows->sum('push_provider_accepted'),
+            'in_app_notifications' => (int) $notificationUsage->sum('in_app_notifications'),
+            'read_notifications' => (int) $notificationUsage->sum('read_notifications'),
+            'push_attempts' => (int) $notificationUsage->sum('push_attempts'),
+            'push_provider_accepted' => (int) $notificationUsage->sum('push_provider_accepted'),
         ];
         $summary += $notificationTotals;
         $summary['push_provider_acceptance_rate_percentage'] = $notificationTotals['push_attempts'] > 0
@@ -264,7 +310,7 @@ final readonly class PlatformCommercialReportService
             'provider_invoice_report' => $invoiceReport,
             'cohort_filter' => $cohort,
             'rows' => $rows,
-            'student_rows' => $studentRows,
+            'notification_usage' => $notificationUsage,
             'unique_students' => $uniqueStudents,
             'enrollments' => $rows->count(),
             'active_enrollments' => $rows->where('is_active', true)->count(),
@@ -312,8 +358,8 @@ final readonly class PlatformCommercialReportService
                 array $row
             ) use ($search): bool {
                 $haystack = mb_strtolower(implode(' ', [
-                    (string) ($row['user']?->name ?? ''),
-                    (string) ($row['user']?->email ?? ''),
+                    (string) ($row['search_name'] ?? ''),
+                    (string) ($row['search_email'] ?? ''),
                     (string) $row['course_name'],
                     (string) $row['plan_name'],
                 ]));

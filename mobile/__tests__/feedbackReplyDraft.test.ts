@@ -285,7 +285,9 @@ describe('support case ownership and response contract', () => {
 
     await expect(loadProductFeedbackCases(boundary)).resolves.toHaveLength(1);
     expect(publicRequest.get).toHaveBeenCalledTimes(1);
-    expect(publicRequest.get).toHaveBeenCalledWith('feedback');
+    expect(publicRequest.get).toHaveBeenCalledWith('feedback', {
+      params: {pagination_mode: 'cursor'},
+    });
   });
 
   it('rejects a partial receipt fallback when the account index fails', async () => {

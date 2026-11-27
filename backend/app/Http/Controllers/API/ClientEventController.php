@@ -23,6 +23,7 @@ final class ClientEventController extends Controller
         'api_failure',
         'video_failure',
         'payment_flow_failure',
+        'course_chat_failure',
         'project_upload_failure',
         'authentication_failure',
     ];

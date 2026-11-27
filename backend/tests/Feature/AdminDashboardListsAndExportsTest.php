@@ -17,6 +17,7 @@ use App\Models\Contact;
 use App\Models\Course;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\AdminContentInventoryReadService;
 use App\Services\AdminStudentProgressReadService;
 use App\Services\CourseStagedAuthoringService;
 use DOMDocument;
@@ -45,7 +46,8 @@ final class AdminDashboardListsAndExportsTest extends TestCase
     public function test_orders_csv_streams_the_filtered_list_with_formula_safe_cells(): void
     {
         $course = Course::factory()->create(['tenant_id' => 1, 'name_ar' => '=HYPERLINK("x")']);
-        $buyer = $this->user('client', ['name' => 'مشتري أول', 'phone' => '201011112222']);
+        $buyerName = 'مشتري "C:\\Rokn\\"';
+        $buyer = $this->user('client', ['name' => $buyerName, 'phone' => '201011112222']);
         $other = $this->user('client', ['name' => 'Other Buyer']);
         $kept = $this->order($buyer, $course, ['final_amount' => 120]);
         $this->order($other, $course, ['final_amount' => 999]);
@@ -55,11 +57,15 @@ final class AdminDashboardListsAndExportsTest extends TestCase
         $response->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8');
         $csv = $response->streamedContent();
         self::assertStringStartsWith("\xEF\xBB\xBF", $csv);
-        $rows = array_map('str_getcsv', array_filter(explode("\n", substr($csv, 3))));
+        $rows = array_map(
+            static fn (string $line): array => str_getcsv($line, escape: ''),
+            array_filter(explode("\n", substr($csv, 3)))
+        );
         self::assertSame('order_id', $rows[0][0]);
         self::assertCount(2, $rows);
         self::assertSame((string) $kept->id, $rows[1][0]);
-        self::assertSame('مشتري أول', $rows[1][3]);
+        self::assertCount(count($rows[0]), $rows[1]);
+        self::assertSame($buyerName, $rows[1][3]);
         self::assertSame('201011112222', $rows[1][5]);
         self::assertStringStartsWith("'=", $rows[1][6]);
     }
@@ -116,10 +122,13 @@ final class AdminDashboardListsAndExportsTest extends TestCase
         $draft = app(CourseStagedAuthoringService::class)->draftFor($course);
         self::assertNotSame($course->id, $draft->id);
 
-        $courses = app(AdminStudentProgressReadService::class)->courses();
+        $inventory = app(AdminContentInventoryReadService::class);
+        Course::factory()->count(52)->create(['tenant_id' => 1]);
+        self::assertCount(50, $inventory->searchCourseOptions(''));
+        $courses = $inventory->selectedCourseLabels([$course->id, $draft->id]);
 
-        self::assertContains($course->id, $courses->modelKeys());
-        self::assertNotContains($draft->id, $courses->modelKeys());
+        self::assertContains($course->id, array_keys($courses));
+        self::assertNotContains($draft->id, array_keys($courses));
     }
 
     public function test_progress_search_treats_wildcards_literally(): void

@@ -278,27 +278,18 @@ class CourseResource extends BaseCourseResource
                     : collect();
                 $moduleSections = app(CourseSectionSequenceService::class)
                     ->forProjectsPolicy($moduleSections, $this->projectsEnabled);
-                $firstSection = $moduleSections->first();
-                $firstMediaUnavailable = $firstSection
-                    && $firstSection->getSectionType() === 'lesson'
-                    && ! ($firstSection->sectionable?->hasReadyMediaState() ?? false);
-                $moduleIsLocked = ! $firstSection || $firstMediaUnavailable || (
-                    $this->isSectionLockedFromState($firstSection)
-                    && ! (
-                        $firstSection->getSectionType() === 'lesson'
-                        && (bool) ($firstSection->sectionable?->is_opened ?? false)
-                        && $firstSection->sectionable->hasReadyMediaState()
-                    )
+                $sections = $moduleSections->map(
+                    fn ($section): array => $this->learnerSectionPayload($section)
                 );
 
                 $moduleData = [
                     'id' => $module->id,
                     'title' => $module->title,
                     'order' => $module->order,
-                    'is_locked' => $moduleIsLocked,
-                    'sections' => $moduleSections->map(
-                        fn ($section) => $this->learnerSectionPayload($section)
+                    'is_locked' => ! $sections->contains(
+                        fn (array $section): bool => ! $section['is_locked'] || $section['is_preview']
                     ),
+                    'sections' => $sections,
                 ];
 
                 return $moduleData;
@@ -423,10 +414,16 @@ class CourseResource extends BaseCourseResource
                 $content['submission_max_file_bytes'] = ProjectSubmissionFilePolicy::maximumFileBytes();
                 $content['submission_allowed_mime_types'] = $projectSubmissionMimeTypes;
                 $submission = $this->projectSubmissions->get((int) $section->sectionable->id);
-                $submissionPayload = $submission
-                    ? app(ProjectSubmissionPresenter::class)->present($submission, false)
+                // A report tied to the resolved enrollment shares its financial entitlement.
+                $usesResolvedEnrollment = $this->resolvedEnrollment !== null
+                    && (int) $submission?->feedbackThread?->enrollment_id === (int) $this->resolvedEnrollment->id;
+                $content['latest_submission'] = $submission
+                    ? app(ProjectSubmissionPresenter::class)->present(
+                        $submission,
+                        includeThreadTranscript: false,
+                        resolvedReplyEligibility: $usesResolvedEnrollment ? $this->projectReplyRiskAllowed : null
+                    )
                     : null;
-                $content['latest_submission'] = $submissionPayload;
                 $content['project_feedback'] = [
                     'level' => $this->projectFeedbackLevel,
                     'output_enabled' => (bool) (

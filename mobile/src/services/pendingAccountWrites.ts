@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {serverNowMs} from '../utils/serverClock';
 import {
   AsyncKeys,
   accountScopedStorageKey,
@@ -50,7 +51,7 @@ export type PlaybackPreferencePatch = {
 type AccountWrite =
   | {kind: 'privacy_preferences'; patch: PendingPrivacyPreferences}
   | {kind: 'playback_preferences'; patch: PlaybackPreferencePatch}
-  | {kind: 'watch_history_clear'};
+  | {kind: 'watch_history_clear'; throughMs?: number};
 
 const LEGACY_KEYS = {
   privacy_preferences: '@rokn/pending-privacy-preferences/v1',
@@ -111,7 +112,12 @@ const validPlaybackPatch = (value: unknown): PlaybackPreferencePatch => {
 
 const decodeWrite = (value: unknown): AccountWrite | null => {
   const write = value as Partial<AccountWrite> & {patch?: unknown};
-  if (write?.kind === 'watch_history_clear') return {kind: write.kind};
+  if (write?.kind === 'watch_history_clear') {
+    return {
+      kind: write.kind,
+      throughMs: Number.isSafeInteger(write.throughMs) ? write.throughMs : undefined,
+    };
+  }
   if (write?.kind === 'privacy_preferences') {
     const patch = validPrivacyPatch(write.patch);
     return Object.keys(patch).length ? {kind: write.kind, patch} : null;
@@ -236,7 +242,7 @@ const deliverAccountWrite =
       const token = extractApiToken(await getItem(AsyncKeys.USER_DATA));
       assertAccountSessionBoundary(boundary);
       if (!token) return {outcome: 'keep'};
-      await clearWatchHistory(boundary);
+      await clearWatchHistory(boundary, write.throughMs ?? Date.parse(item.createdAt));
       assertAccountSessionBoundary(boundary);
       return {outcome: 'ack'};
     }
@@ -422,22 +428,19 @@ export const requestWatchHistoryClear = async (
   boundary: AccountSessionBoundary,
 ): Promise<boolean> => {
   assertAccountSessionBoundary(boundary);
-  try {
-    await clearWatchHistory(boundary);
-    assertAccountSessionBoundary(boundary);
-    await accountWritesOutbox
-      .remove('watch_history_clear', {boundary})
-      .catch(() => undefined);
-    assertAccountSessionBoundary(boundary);
-    return true;
-  } catch {
-    assertAccountSessionBoundary(boundary);
-    await accountWritesOutbox.enqueue(
-      'watch_history_clear',
-      {kind: 'watch_history_clear'},
-      {boundary},
-    );
-    assertAccountSessionBoundary(boundary);
-    return false;
-  }
+  const throughMs = Math.floor(serverNowMs());
+  const write = await accountWritesOutbox.enqueue(
+    'watch_history_clear',
+    {kind: 'watch_history_clear', throughMs},
+    {boundary},
+  );
+  const report = await accountWritesOutbox.flush({
+    boundary,
+    ids: [write.id],
+    deliver: deliverAccountWrite(boundary),
+    ignoreBackoff: true,
+    afterCurrent: true,
+  });
+  assertAccountSessionBoundary(boundary);
+  return !report.results.some(result => result.outcome !== 'ack');
 };

@@ -66,7 +66,7 @@ jest.mock('../src/services/api/courseCheckout', () => ({
 }));
 
 import {publicRequest} from '../src/constants/api';
-import {AI_CONSENT_VERSION, hasAiConsent} from '../src/services/aiConsent';
+import {captureAccountSessionBoundary} from '../src/constants/helpers';
 import {useProjectFeedback} from '../src/components/VideoPlayer/projectTransition/useProjectFeedback';
 import {
   sendProjectFeedbackMessage,
@@ -96,15 +96,6 @@ import {
 } from '../src/services/productFeatures';
 
 const boundary = {scope: 'user-7', epoch: 1};
-const response = (accepted: boolean) => ({
-  data: {
-    success: true,
-    data: {
-      version: AI_CONSENT_VERSION,
-      accepted,
-    },
-  },
-});
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>(done => {
@@ -153,29 +144,12 @@ describe('Launch audit — remaining defect reproductions and prepared repair ac
     (publicRequest.put as jest.Mock).mockReset();
     (publicRequest.post as jest.Mock).mockReset();
     resetProductFeaturesForTests();
-    (publicRequest.get as jest.Mock).mockResolvedValue(response(true));
-    (publicRequest.put as jest.Mock).mockResolvedValue(response(true));
+    (publicRequest.get as jest.Mock).mockResolvedValue({});
+    (publicRequest.put as jest.Mock).mockResolvedValue({});
     (publicRequest.post as jest.Mock).mockResolvedValue({});
     (sendProjectFeedbackMessage as jest.Mock).mockResolvedValue(thread);
   });
   afterEach(() => jest.restoreAllMocks());
-
-  it('delivers confirmed AI consent while its optional local receipt write remains pending', async () => {
-    const localWrite = deferred<void>();
-    jest.spyOn(AsyncStorage, 'setItem').mockReturnValueOnce(localWrite.promise);
-    let settled = false;
-    const result = hasAiConsent(boundary).then(value => {
-      settled = true;
-      return value;
-    });
-    await tick();
-    expect(publicRequest.get).toHaveBeenCalledTimes(1);
-    expect(AsyncStorage.setItem).toHaveBeenCalledTimes(1);
-    expect(settled).toBe(true);
-    await expect(result).resolves.toBe(true);
-    localWrite.resolve();
-    await tick();
-  });
 
   it('delivers acknowledged lesson completion while the optional local player-cache write remains pending', async () => {
     resetSectionCompletionRuntime();
@@ -281,10 +255,9 @@ describe('Launch audit — remaining defect reproductions and prepared repair ac
   );
 
   it.each(['close', 'background'] as const)(
-    'retires discussion preparation without a late consent dialog or send after %s',
+    'retires discussion preparation without a late dialog or send after %s',
     async interruption => {
-      const consentRead = deferred<ReturnType<typeof response>>();
-      (publicRequest.get as jest.Mock).mockReturnValueOnce(consentRead.promise);
+      const accountRead = deferred<typeof boundary>();
       const alert = jest
         .spyOn(Alert, 'alert')
         .mockImplementation(() => undefined);
@@ -309,16 +282,17 @@ describe('Launch audit — remaining defect reproductions and prepared repair ac
         });
         expect(current.canReply).toBe(true);
         await act(async () => {
+          jest.mocked(captureAccountSessionBoundary).mockReturnValueOnce(accountRead.promise);
           sending = current.send({text: 'كيف أحسن الإضاءة في مشروعي'});
           await tick();
         });
-        expect(publicRequest.get).toHaveBeenCalledTimes(1);
+        expect(publicRequest.get).not.toHaveBeenCalled();
         expect(sendProjectFeedbackMessage).not.toHaveBeenCalled();
         await act(async () => {
           renderer.update(<Probe away />);
         });
         await act(async () => {
-          consentRead.resolve(response(false));
+          accountRead.resolve(boundary);
           await tick();
         });
         await act(async () => {
@@ -414,10 +388,9 @@ describe('Launch audit — remaining defect reproductions and prepared repair ac
     ['report', 'close'],
     ['report', 'background'],
   ] as const)(
-    'retires %s preparation after %s while consent was loading',
+    'retires %s preparation after %s during account capture',
     async (kind, interruption) => {
-      const consentRead = deferred<ReturnType<typeof response>>();
-      (publicRequest.get as jest.Mock).mockReturnValueOnce(consentRead.promise);
+      const accountRead = deferred<typeof boundary>();
       const alert = jest
         .spyOn(Alert, 'alert')
         .mockImplementation(() => undefined);
@@ -463,6 +436,7 @@ describe('Launch audit — remaining defect reproductions and prepared repair ac
           renderer = TestRenderer.create(<Probe />);
         });
         await act(async () => {
+          jest.mocked(captureAccountSessionBoundary).mockReturnValueOnce(accountRead.promise);
           retrying =
             kind === 'review' ? current.retryReview() : current.retryReport();
           await tick();
@@ -472,7 +446,7 @@ describe('Launch audit — remaining defect reproductions and prepared repair ac
           renderer.update(<Probe away />);
         });
         await act(async () => {
-          consentRead.resolve(response(false));
+          accountRead.resolve(boundary);
           await tick();
         });
         await act(async () => {

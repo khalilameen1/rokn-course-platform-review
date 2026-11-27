@@ -90,14 +90,14 @@ final readonly class ProjectSubmissionInputService
             } catch (\UnexpectedValueException) {
                 throw ValidationException::withMessages([
                     'submission_files' => [
-                        'تعذّرت قراءة أحد الملفات اختر ملفًا مقروءًا أو ارفعه كصورة أو PDF',
+                        "تعذّرت قراءة أحد الملفات\nاختر نسخة يمكن فتحها",
                     ],
                 ]);
             }
             if ($reviewInputCharacters > $maximumInputCharacters) {
                 throw ValidationException::withMessages([
                     'submission_files' => [
-                        'محتوى الملفات أطول من مساحة المراجعة قلّل النص أو قسّمه بوضوح',
+                        "النص في ملفاتك طويل\nاختصره وأعد الإرسال",
                     ],
                 ]);
             }
@@ -105,7 +105,7 @@ final readonly class ProjectSubmissionInputService
         if ($reviewInputCharacters > $maximumInputCharacters) {
             throw ValidationException::withMessages([
                 ($files === [] ? 'submission_text' : 'submission_files') => [
-                    'محتوى المشروع أطول من مساحة المراجعة قلّل النص أو قسّمه بوضوح',
+                    "النص في تسليمك طويل\nاختصره وأعد الإرسال",
                 ],
             ]);
         }

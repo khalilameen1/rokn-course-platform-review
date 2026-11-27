@@ -1,3 +1,5 @@
+import {safeSupportCaseId} from '../navigation/deepLinks';
+import {isApiRecord, payload} from './api/common';
 import {publicRequest} from '../constants/api';
 import {
   assertAccountSessionBoundary,
@@ -16,4 +18,6 @@ export const reportAiResponse = async (target: AiReportTarget) => {
   }, {timeout: 15000});
   assertAccountSessionBoundary(boundary);
   if (response.data?.success !== true) throw new Error('AI_REPORT_FAILED');
+  const receipt = payload<unknown>(response);
+  return isApiRecord(receipt) ? safeSupportCaseId(receipt.public_id) : null;
 };

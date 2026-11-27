@@ -6,9 +6,12 @@ namespace Tests\Feature;
 
 use App\Contracts\StorePurchaseProviderGateway;
 use App\Data\VerifiedStorePurchase;
+use App\Events\CourseCompleted;
 use App\Exceptions\CourseCheckoutRejected;
+use App\Exceptions\KashierCheckoutConflict;
 use App\Http\Middleware\AppFrontNameSpace;
 use App\Http\Middleware\WebsiteVisitorCount;
+use App\Listeners\AwardLevelBadge;
 use App\Models\AdminNotification;
 use App\Models\AiEntitlementUsage;
 use App\Models\AiUsageEvent;
@@ -21,6 +24,7 @@ use App\Models\CourseEnrollment;
 use App\Models\CourseModule;
 use App\Models\CourseSection;
 use App\Models\Lesson;
+use App\Models\Level;
 use App\Models\Order;
 use App\Models\OutboxEvent;
 use App\Models\Package;
@@ -32,11 +36,13 @@ use App\Models\WalletTransaction;
 use App\Services\AdminCourseLifecycleService;
 use App\Services\CourseCheckoutService;
 use App\Services\CourseEnrollmentWriter;
+use App\Services\CourseEntitlementService;
 use App\Services\CoursePlanUpgradeAction;
 use App\Services\CoursePlanUpgradeEligibilityService;
 use App\Services\CoursePurchaseAction;
 use App\Services\FinancialProvenanceService;
 use App\Services\KashierCheckoutOrderService;
+use App\Services\KashierOrderSettlementService;
 use App\Services\OrderLifecycleService;
 use App\Services\PackageChannelPricingService;
 use App\Services\ProductEventService;
@@ -378,6 +384,37 @@ final class CourseCheckoutServiceTest extends TestCase
         self::assertSame(1, Order::query()->where('course_id', $course->id)->count());
         self::assertSame(180, (int) $user->fresh()->wallet_purchased_coins);
         self::assertSame(120, (int) $user->fresh()->wallet_reward_coins);
+    }
+
+    public function test_latest_receipt_confirms_only_a_current_financially_effective_enrollment(): void
+    {
+        [$user, $course, $service] = $this->fixture(500, 200);
+        $quote = $service->create($user, array_replace($this->input($course), ['channel' => 'direct']));
+        $completed = $service->authorize($user, $quote['id']);
+        self::assertSame('completed', $completed['status']);
+        $order = Order::query()->findOrFail($completed['purchase']['order_id']);
+        $enrollment = CourseEnrollment::query()->where('course_id', $course->id)->sole();
+
+        $this->actingAs($user, 'api');
+        $url = '/api/v1/course-checkouts?course_id='.$course->id;
+        $ledgerCount = WalletTransaction::query()->count();
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.id', $quote['id'])
+            ->assertJsonPath('data.purchase.access_active', true);
+        self::assertSame($ledgerCount, WalletTransaction::query()->count());
+
+        $enrollment->forceFill(['expires_at' => now()->subMinute()])->save();
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.status', 'completed')
+            ->assertJsonPath('data.purchase.access_active', false);
+
+        $enrollment->forceFill(['expires_at' => null])->save();
+        app(OrderLifecycleService::class)->registerReversal(
+            $order, Order::FINANCIAL_REFUNDED, 'Verified refund', 'checkout-reopen-refund'
+        );
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.status', 'completed')
+            ->assertJsonPath('data.purchase.access_active', false);
     }
 
     public function test_selected_topup_keeps_the_quoted_reward_discount_and_surplus(): void
@@ -816,6 +853,41 @@ final class CourseCheckoutServiceTest extends TestCase
         self::assertSame(1, CourseEnrollment::query()->where('user_id', $user->id)->count());
     }
 
+    public function test_cancelled_course_funding_returns_provider_recovery_before_allowing_fresh_intent(): void
+    {
+        [$user, $course, $service] = $this->fixture(20, 200);
+        $nextCourse = $this->course(true);
+        $this->plans($nextCourse);
+        $package = $this->storePackage(900);
+        $package->forceFill(['direct_enabled' => true, 'price' => '11.11'])->save();
+        $direct = ['channel' => 'direct', 'funding_mode' => 'exact_shortfall'];
+        $old = $service->create($user, array_replace($this->input($course), $direct));
+        $service->authorize($user, $old['id']);
+
+        $gateway = app(KashierCheckoutOrderService::class);
+        $requestKey = (string) Str::uuid();
+        $order = $gateway->beginCheckout($user, $package, $requestKey, 3.33, 300, $old['id'])['order'];
+        $service->bindFundingOrder($user, $old['id'], $order);
+        self::assertSame('cancelled', $service->cancel($user, $old['id'])['status']);
+
+        $next = $service->create($user, array_replace($this->input($nextCourse), $direct));
+        $service->authorize($user, $next['id']);
+        try {
+            $gateway->beginCheckout($user, $package, $requestKey, 3.33, 300, $next['id']);
+            self::fail('The old order must be reconciled before a fresh payment can open.');
+        } catch (KashierCheckoutConflict $conflict) {
+            self::assertSame('pending_checkout_exists', $conflict->reason);
+        }
+
+        app(KashierOrderSettlementService::class)->cancelPendingOrder($order);
+        $retired = $gateway->beginCheckout($user, $package, $requestKey, 3.33, 300, $next['id']);
+        self::assertSame('closed', $retired['closed']);
+        self::assertSame($order->id, $retired['order']->id);
+        self::assertNull(CourseCheckout::query()->where('public_id', $next['id'])->value('funding_order_id'));
+        $fresh = $gateway->beginCheckout($user, $package, (string) Str::uuid(), 3.33, 300, $next['id']);
+        self::assertNotSame($order->id, $fresh['order']->id);
+    }
+
     public function test_exact_direct_funding_is_not_capped_by_the_pricing_basis_denomination(): void
     {
         [$user, $course, $service] = $this->fixture(0, 200);
@@ -1056,6 +1128,52 @@ final class CourseCheckoutServiceTest extends TestCase
         self::assertSame('completed', $service->show($user, $quote['id'])['status']);
         $this->artisan('courses:resume-checkouts')->assertExitCode(0);
         self::assertSame(1, CourseEnrollment::query()->count());
+    }
+
+    public function test_returning_after_a_captured_kashier_payment_recovers_the_bound_course_once(): void
+    {
+        [$user, $course, $service] = $this->fixture(0, 200);
+        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        Http::preventStrayRequests();
+        $package = $this->storePackage(350);
+        $package->forceFill(['direct_enabled' => true])->save();
+        $input = array_replace($this->input($course), ['channel' => 'direct', 'package_id' => $package->id]);
+        $quote = $service->create($user, $input);
+        $service->authorize($user, $quote['id']);
+        $payment = $this->actingAs($user, 'api')->postJson('/api/v1/payment/initiate', [
+            'package_id' => $package->id, 'expected_coins' => 350, 'expected_amount' => 90,
+            'course_checkout_id' => $quote['id'], 'checkout_surface' => 'browser',
+            'idempotency_key' => 'course-return-test-0001',
+        ])->assertOk();
+        $reference = $payment->json('data.order_ref');
+        $order = Order::query()->where('order_ref', $reference)->firstOrFail();
+
+        $interruptEnrollment = true;
+        DB::connection()->beforeExecuting(static function (string $sql) use (&$interruptEnrollment): void {
+            if ($interruptEnrollment && preg_match('/^insert into [`"]course_enrollments[`"] /i', $sql)) {
+                $interruptEnrollment = false;
+                throw new \RuntimeException('Simulated enrollment write interruption');
+            }
+        });
+        app(OrderLifecycleService::class)->approve($order, null, null, true);
+        self::assertFalse($interruptEnrollment);
+        self::assertSame('pending_payment', $service->show($user, $quote['id'])['status']);
+        self::assertSame(350, (int) $user->fresh()->wallet_purchased_coins);
+        $this->getJson('/api/v1/payment/status/'.$reference)->assertOk()
+            ->assertJsonPath('data.financial_status', Order::FINANCIAL_SETTLED);
+        self::assertSame(0, CourseEnrollment::query()->where('user_id', $user->id)->count());
+
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $this->postJson('/api/v1/payment/reconcile/'.$reference)->assertOk()
+                ->assertJsonPath('data.financial_status', Order::FINANCIAL_SETTLED);
+            self::assertSame('completed', $service->show($user, $quote['id'])['status']);
+        }
+        self::assertSame(1, CourseEnrollment::query()->where('user_id', $user->id)->count());
+        self::assertSame(1, Order::query()->where('user_id', $user->id)->where('package_id', $package->id)->count());
+        self::assertSame(1, ProductEvent::query()->where('event_name', 'purchase_completed')->count());
+        self::assertSame(30, (int) $user->fresh()->wallet_purchased_coins);
+        self::assertSame(120, (int) $user->fresh()->wallet_reward_coins);
+        Http::assertNothingSent();
     }
 
     public function test_direct_http_binding_replays_completed_order_and_wrong_owner_rolls_back_new_order(): void
@@ -1396,6 +1514,45 @@ final class CourseCheckoutServiceTest extends TestCase
         self::assertSame(700, (int) $other->fresh()->wallet_coins);
     }
 
+    public function test_refund_hides_only_the_badge_for_the_suspended_course_until_repayment(): void
+    {
+        [$user, $course, $service] = $this->fixture(400, 0);
+        $funding = Order::query()->where('user_id', $user->id)->whereNotNull('package_id')->sole();
+        $otherCourse = $this->course(true);
+        $this->plans($otherCourse);
+        $this->creditPaid($user, 400);
+        $level = Level::query()->create([
+            'name_ar' => 'شارة اختبار',
+            'name_en' => 'Test badge',
+            'order' => 1,
+            'badge_image' => 'https://assets.example.test/test-badge.png',
+        ]);
+        foreach ([$course, $otherCourse] as $badgeCourse) {
+            $badgeCourse->forceFill(['awards_badge' => true, 'badge_track' => 'professional', 'level_id' => $level->id])->save();
+            $quote = $service->create($user, array_replace($this->input($badgeCourse), ['channel' => 'direct']));
+            self::assertSame('completed', $service->authorize($user, $quote['id'])['status']);
+            app(AwardLevelBadge::class)->handle(new CourseCompleted($user, $badgeCourse));
+        }
+
+        $profileUrl = '/api/v1/user/profile?include_badges=1';
+        $this->actingAs($user->fresh(), 'api')->getJson($profileUrl)->assertOk()->assertJsonCount(2, 'data.earned_badges');
+
+        $orders = app(OrderLifecycleService::class);
+        $refund = $orders->registerReversal($funding, Order::FINANCIAL_REFUNDED, 'Verified refund', 'badge:refund');
+        $access = app(CourseEntitlementService::class);
+        self::assertFalse($access->hasLearningAccess($user->id, $course->id));
+        self::assertTrue($access->hasLearningAccess($user->id, $otherCourse->id));
+        $this->actingAs($user->fresh(), 'api')->getJson($profileUrl)
+            ->assertOk()
+            ->assertJsonCount(1, 'data.earned_badges')
+            ->assertJsonPath('data.earned_badges.0.course_id', $otherCourse->id);
+        $this->assertDatabaseCount('user_level', 2);
+
+        $orders->resolveFinancialReview($refund, 'repaid', 'badge:repayment');
+        self::assertTrue($access->hasLearningAccess($user->id, $course->id));
+        $this->actingAs($user->fresh(), 'api')->getJson($profileUrl)->assertOk()->assertJsonCount(2, 'data.earned_badges');
+    }
+
     public function test_coupon_lookup_is_an_indexed_equality_on_the_stored_normalized_code(): void
     {
         [$user, $course, $service] = $this->fixture(1000, 0);
@@ -1663,7 +1820,7 @@ final class CourseCheckoutServiceTest extends TestCase
     private function course(bool $withSection): Course
     {
         $course = Course::query()->forceCreate([
-            'tenant_id' => 1,
+            ...(Schema::hasColumn('courses', 'tenant_id') ? ['tenant_id' => 1] : []),
             'name_ar' => 'Reward cap course',
             'name_en' => 'Reward cap course',
             'description_ar' => 'Test course',

@@ -3,6 +3,7 @@ import {Platform} from 'react-native';
 import appConfig from '../../app.json';
 import {getInstallationId} from '../services/installationIdentity';
 import {secureRandomUuid} from '../utils/secureRandom';
+import {refreshNativeSession} from '../services/nativeSessionRefresh';
 import {currentDeviceClass} from './deviceClass';
 import {
   assertResponseStillBelongsToSession,
@@ -79,6 +80,9 @@ export const responseConfig = async (config: InternalAxiosRequestConfig) => {
 
   config.headers.set('Accept-Language', 'ar');
   attachRequestIdentity(config);
+  if (method === 'post' && !config.headers.has('X-Rokn-Trainer-Flow')) {
+    config.headers.set('X-Rokn-Trainer-Flow', 'on-demand');
+  }
   config.headers.set('X-Rokn-Platform', Platform.OS);
   config.headers.set('X-Rokn-Device-Class', currentDeviceClass());
   const installationId = await getInstallationId();
@@ -95,7 +99,37 @@ export const responseConfig = async (config: InternalAxiosRequestConfig) => {
     ),
   );
 
-  const apiToken = requestConfig.roknSessionToken;
+  let apiToken = requestConfig.roknSessionToken;
+  if (
+    apiToken &&
+    requestConfig.roknSessionRotationKey &&
+    requestConfig.skipAuthorization !== true &&
+    requestConfig.skipPersistedSessionInvalidation !== true
+  ) {
+    const explicit = config.headers.get('Authorization');
+    if (!explicit || explicit === `Bearer ${apiToken}`) {
+      try {
+        apiToken = await refreshNativeSession(
+          requestConfig.roknSessionRotationKey,
+          apiToken,
+        );
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message === 'REFRESH_TOKEN_INVALID'
+        ) {
+          config.headers.set('Authorization', `Bearer ${apiToken}`);
+          throw Object.assign(error, {
+            config,
+            response: {status: 401, data: {code: 'refresh_token_invalid'}},
+          });
+        }
+        throw error;
+      }
+      requestConfig.roknSessionToken = apiToken;
+      config.headers.set('Authorization', `Bearer ${apiToken}`);
+    }
+  }
   if (
     apiToken &&
     requestConfig.skipAuthorization !== true &&

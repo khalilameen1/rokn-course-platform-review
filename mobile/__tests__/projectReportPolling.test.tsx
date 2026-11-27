@@ -47,10 +47,12 @@ const project: CourseProject = {
 describe('project report readiness polling', () => {
   beforeEach(() => {
     jest.useFakeTimers();
+    jest.spyOn(Math, 'random').mockReturnValue(0.6);
     mockLoadResolution.mockReset().mockResolvedValue(queuedResolution);
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     jest.useRealTimers();
   });
 
@@ -68,20 +70,36 @@ describe('project report readiness polling', () => {
       renderer = TestRenderer.create(<Harness />);
     });
 
-    while (mockLoadResolution.mock.calls.length < 31) {
-      await act(async () => {
-        jest.runOnlyPendingTimers();
-        await Promise.resolve();
+    try {
+      expect(mockLoadResolution).toHaveBeenCalledTimes(1);
+      for (let poll = 0; poll < 30; poll += 1) {
+        await act(async () => {
+          jest.runOnlyPendingTimers();
+        });
+      }
+      expect(mockLoadResolution).toHaveBeenCalledTimes(31);
+
+      mockLoadResolution.mockResolvedValueOnce({
+        ...queuedResolution,
+        reportStatus: 'ready',
       });
+      await act(async () => {
+        jest.advanceTimersByTime(29_999);
+      });
+      expect(mockLoadResolution).toHaveBeenCalledTimes(31);
+
+      await act(async () => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(mockLoadResolution).toHaveBeenCalledTimes(32);
+      expect(mockLoadResolution).toHaveBeenLastCalledWith(project.id);
+
+      await act(async () => {
+        jest.advanceTimersByTime(60_000);
+      });
+      expect(mockLoadResolution).toHaveBeenCalledTimes(32);
+    } finally {
+      act(() => renderer.unmount());
     }
-    expect(mockLoadResolution).toHaveBeenCalledTimes(31);
-
-    await act(async () => {
-      jest.runOnlyPendingTimers();
-      await Promise.resolve();
-    });
-    expect(mockLoadResolution).toHaveBeenCalledTimes(32);
-
-    act(() => renderer.unmount());
   });
 });

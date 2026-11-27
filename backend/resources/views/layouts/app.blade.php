@@ -39,7 +39,7 @@
                         <!-- Authentication Links -->
                         @guest
                             <li class="nav-item">
-                                <a class="nav-link" href="{{ route('login') }}">تسجيل الدخول</a>
+                                <a class="nav-link text-dark" href="{{ route('login') }}">تسجيل الدخول</a>
                             </li>
                         @else
                             <li class="nav-item dropdown">

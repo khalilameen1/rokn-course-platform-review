@@ -72,13 +72,69 @@ final class CourseResourceProjectSubmissionContractTest extends TestCase
         self::assertDoesNotMatchRegularExpression('/from\s+"project_feedback_messages"/i', $queries);
     }
 
+    public function test_course_map_reuses_the_enrollments_financial_check_for_ready_reports(): void
+    {
+        Bus::fake();
+        Http::preventStrayRequests();
+        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        [$user, $course, $project, $submission] = $this->reportedSubmission(discussionEnabled: true);
+        $this->actingAs($user, 'api');
+        $url = "/api/v1/courses/{$course->id}/details";
+        $financialReads = static fn (): int => collect(DB::getQueryLog())->filter(
+            fn (array $entry): bool => preg_match('/from\s+["`]?financial_anomalies\b/i', $entry['query']) === 1
+        )->count();
+
+        DB::enableQueryLog();
+        try {
+            DB::flushQueryLog();
+            $this->getJson($url)->assertOk()
+                ->assertJsonPath('data.modules.0.sections.0.content.latest_submission.can_reply', true);
+            $originalReads = $financialReads();
+            self::assertGreaterThan(0, $originalReads);
+
+            $originalSection = CourseSection::query()->where('course_id', $course->id)->sole();
+            $secondProject = Project::factory()->create([
+                'requirements_text_ar' => $project->requirements_text_ar,
+                'requirements_text_en' => $project->requirements_text_en,
+            ]);
+            $secondSection = $originalSection->replicate();
+            $secondSection->forceFill(['sectionable_id' => $secondProject->id, 'order' => 2])->save();
+            $thread = $submission->feedbackThread;
+            $enrollment = $thread->enrollment;
+            $secondSubmission = $submission->replicate(['public_id', 'idempotency_key']);
+            $secondSubmission->forceFill([
+                'public_id' => (string) Str::uuid(),
+                'project_id' => $secondProject->id,
+                'idempotency_key' => (string) Str::uuid(),
+                'evaluation_snapshot' => ProjectSubmissionEvaluationSnapshot::capture(
+                    $secondProject, $secondSection, $enrollment, $enrollment->access_plan_snapshot
+                ),
+            ])->save();
+            $secondThread = $thread->replicate(['public_id', 'submission_id']);
+            $secondThread->forceFill([
+                'public_id' => (string) Str::uuid(),
+                'project_id' => $secondProject->id,
+                'submission_id' => $secondSubmission->id,
+            ])->save();
+
+            DB::flushQueryLog();
+            $this->getJson($url)->assertOk()
+                ->assertJsonPath('data.modules.0.sections.0.content.latest_submission.can_reply', true)
+                ->assertJsonPath('data.modules.0.sections.1.content.latest_submission.can_reply', true);
+            self::assertSame($originalReads, $financialReads());
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+    }
+
     // An existing report uses the current reply capability after a plan upgrade:
     // ProjectSubmissionPresenterUpgradeTest::test_report_submission_exposes_current_enhanced_reply_capability_after_paid_upgrade
     // and ::test_report_submission_without_upgrade_stays_report_only (both assert feedback_level,
     // can_reply and reply_enabled with and without the transcript).
 
     /** @return array{0:User,1:Course,2:Project,3:ProjectSubmission} */
-    private function reportedSubmission(): array
+    private function reportedSubmission(bool $discussionEnabled = false): array
     {
         $user = new User;
         $user->forceFill(['name' => 'Map learner', 'email' => Str::uuid().'@test.rokn',
@@ -95,8 +151,13 @@ final class CourseResourceProjectSubmissionContractTest extends TestCase
             'sectionable_type' => Project::class, 'sectionable_id' => $project->id, 'order' => 1]);
         $plan = CourseAccessPlan::query()->create(['course_id' => $course->id, 'code' => 'guided',
             'name_ar' => 'تعلم', 'price_coins' => 400, 'minimum_paid_coins' => 100, 'is_active' => true,
-            'project_feedback_level' => 'report', 'project_feedback_token_budget' => 4000,
-            'project_feedback_budget_usd' => '.200000', 'project_feedback_reserve_usd' => '.020000']);
+            'project_feedback_level' => $discussionEnabled ? 'enhanced' : 'report',
+            'max_output_tokens' => 320, 'project_feedback_token_budget' => 4000,
+            'project_feedback_budget_usd' => '.200000', 'project_feedback_reserve_usd' => '.020000',
+            'project_followup_message_limit' => $discussionEnabled ? 10 : 0,
+            'project_followup_token_budget' => $discussionEnabled ? 4000 : 0,
+            'project_followup_budget_usd' => $discussionEnabled ? '.200000' : '0',
+            'project_followup_reserve_usd' => $discussionEnabled ? '.020000' : '0']);
         $terms = app(CourseAccessPlanService::class)->snapshot($plan->fresh());
         $order = Order::query()->create(['user_id' => $user->id, 'course_id' => $course->id,
             'access_plan_id' => $plan->id, 'access_plan_snapshot' => $terms,

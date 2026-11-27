@@ -24,8 +24,8 @@ export const isAccountScopedQueryKey = (queryKey: readonly unknown[]) =>
 export const publicQueryKeys = {
   all: [PUBLIC_QUERY_SCOPE] as const,
   catalogue: () => [PUBLIC_QUERY_SCOPE, 'catalogue'] as const,
-  cataloguePages: (search: string) =>
-    [PUBLIC_QUERY_SCOPE, 'catalogue', search] as const,
+  cataloguePages: (search: string, classificationId?: string) =>
+    [PUBLIC_QUERY_SCOPE, 'catalogue', classificationId ? {classificationId} : search] as const,
 };
 
 /**

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use League\CommonMark\Environment\Environment;
+use League\CommonMark\Node\Inline\Text;
+use League\CommonMark\Parser\MarkdownParser;
+
 /**
  * Last-mile shaping of learner-facing AI replies into a coach's chat message.
  *
@@ -33,6 +37,12 @@ final class CoachReplyText
             return '';
         }
 
+        // A stray opening fence before Arabic prose would otherwise shield the
+        // entire message from formatting. Leave real snippets and fences intact.
+        if (substr_count($original, '```') === 1) {
+            $original = (string) preg_replace('/\A\x60{3}[ \t]*\R\s*\R(?=[\x{0621}-\x{064A}])/u', '', $original);
+        }
+
         $protected = [];
         $text = self::protect($original, $protected);
         $a = self::ARABIC;
@@ -42,8 +52,7 @@ final class CoachReplyText
         $text = strtr($text, self::DIGITS);
         // Markdown is never rendered by the app, so markers show as noise.
         $text = (string) preg_replace('/^[ \t]*#{1,6}[ \t]+/mu', '', $text);
-        $text = (string) preg_replace('/\*\*(.+?)\*\*|__(.+?)__/u', '$1$2', $text);
-        $text = (string) preg_replace('/(?<![\*\w])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\*\w])/u', '$1', $text);
+        $text = implode("\n", array_map(self::withoutEmphasis(...), explode("\n", $text)));
         $text = (string) preg_replace(
             '/^[ \t]*(?:[-*•▪◦·]|\d{1,2}[.)]|[٠-٩]{1,2}[.)])[ \t]+/mu',
             '',
@@ -70,6 +79,24 @@ final class CoachReplyText
         $text = self::restore($text, $protected);
 
         return $text === '' ? $original : $text;
+    }
+
+    private static function withoutEmphasis(string $line): string
+    {
+        if (strpbrk($line, '*_') === false) {
+            return $line;
+        }
+
+        static $parser;
+        $parser ??= new MarkdownParser((new Environment)->addExtension(new CoachEmphasisExtension));
+        $plain = '';
+        foreach ($parser->parse($line)->iterator() as $node) {
+            if ($node instanceof Text) {
+                $plain .= $node->getLiteral();
+            }
+        }
+
+        return $plain;
     }
 
     /** @param array<int, string> $protected */

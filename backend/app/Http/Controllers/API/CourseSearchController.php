@@ -23,7 +23,7 @@ final class CourseSearchController extends Controller
         ApiResponseService $responses
     ): JsonResponse {
         $validated = $request->validate([
-            'q' => 'required|string|min:1|max:120',
+            'q' => 'required_without:classification_id|nullable|string|min:1|max:120',
             'page' => 'nullable|integer|min:1',
             'per_page' => 'nullable|integer|min:1|max:20',
             // This is a read filter, not a foreign key mutation. A learner can

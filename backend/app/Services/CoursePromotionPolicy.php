@@ -10,7 +10,14 @@ use App\Models\Setting;
 /** One lifetime allowance shared by coupons, earned coins and every upgrade. */
 final readonly class CoursePromotionPolicy
 {
+    public const MAX_PERCENT = 20;
+
     public function __construct(private WalletService $wallet) {}
+
+    public static function discountCap(int $price, int $percent): int
+    {
+        return intdiv(max(0, $price) * min(self::MAX_PERCENT, max(0, $percent)), 100);
+    }
 
     /** @return array{percent:int,cap:int,used:int,remaining:int,reward_used:int,coupon_used:int} */
     public function allowance(int $userId, int $courseId, int $targetPrice): array
@@ -18,9 +25,9 @@ final readonly class CoursePromotionPolicy
         // select(*) also supports an older rolling-upgrade/partial test schema;
         // an existing configured percentage is never silently ignored.
         $setting = Setting::query()->sharedLock()->first();
-        $percent = min(20, max(0, (int) ($setting?->getAttribute('max_course_promotion_percent')
-            ?? config('course_plans.max_promotion_percent', 20))));
-        $cap = intdiv(max(0, $targetPrice) * $percent, 100);
+        $percent = min(self::MAX_PERCENT, max(0, (int) ($setting?->getAttribute('max_course_promotion_percent')
+            ?? config('course_plans.max_promotion_percent', self::MAX_PERCENT))));
+        $cap = self::discountCap($targetPrice, $percent);
         // Lifetime debit history deliberately does not reset after a refund.
         $reward = $this->wallet->courseRewardContribution($userId, $courseId, $cap)['used'];
         $coupon = max(0, (int) Order::query()->where('user_id', $userId)

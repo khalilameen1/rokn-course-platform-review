@@ -34,5 +34,4 @@ counts, deleted parents, shared projections, read-only SQL, pagination and HTTP
 role/period behavior. Existing financial-isolation and report-period integration
 tests remain applicable. `FilamentContentWorkspaceTest` also checks native page
 changes, safe display fields and the default home's independence from the heavy
-financial owner. See `docs/DASHBOARD-MODERNIZATION-20261019-AR.md` at repository root
-for verification evidence and limits.
+financial owner.

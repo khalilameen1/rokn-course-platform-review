@@ -28,7 +28,13 @@ export const buildAccessibleFeed = (
   for (const location of orderedCourseSteps(course)) {
     const {module, step, stepIndex, steps} = location;
     const gate = courseLearningGateState(module, steps, stepIndex);
-    if (gate === 'locked_purchase' || gate === 'locked_project') return items;
+    if (gate === 'locked_purchase' || gate === 'locked_project') {
+      // A temporarily unavailable video stays visible in the index without
+      // blocking later playable steps.
+      if (step.type === 'reel' && step.reel.lockReason === 'media_not_ready')
+        continue;
+      return items;
+    }
     const item: CourseFeedItem =
       step.type === 'reel'
         ? {

@@ -55,8 +55,8 @@ jest.mock('../src/screens/home/HomeOverlays', () => ({
 }));
 jest.mock('../src/screens/appInitializer/StartupExperience', () => ({
   useStartupExperience: () => null,
+  useHomeStartupHandoff: () => undefined,
 }));
-jest.mock('../src/components/search/SearchAssist', () => () => null);
 jest.mock('../src/assets/SVG', () => ({
   SearchIcon: () => null,
   NotificationIcon: () => null,
@@ -171,6 +171,30 @@ describe('Home renders and records only settled search results', () => {
     await act(async () => renderer?.unmount());
     renderer = undefined;
     jest.useRealTimers();
+  });
+
+  it('presses a real category chip then types the same label as an independent search', async () => {
+    const browse = page('home');
+    browse.courses[0].homeRows = [{id: '17', title: 'إدارة الأعمال', order: 1}];
+    mockPage.mockResolvedValueOnce(browse).mockResolvedValueOnce(page('تسعير المنتجات'));
+    await mount();
+    await act(async () => input().props.onFocus());
+    const chip = renderer!.root.find(node =>
+      node.props.accessibilityLabel === 'ابحث عن إدارة الأعمال' &&
+      typeof node.props.onPress === 'function',
+    );
+    await act(async () => chip.props.onPress());
+    expect(mockPage).toHaveBeenLastCalledWith(expect.objectContaining({classificationId: '17'}));
+    await act(async () => jest.advanceTimersByTime(1));
+    expect(text()).toContain('تسعير المنتجات');
+
+    mockPage.mockResolvedValueOnce(page('نتيجة نصية'));
+    await type('اداره الاعمال');
+    expect(mockPage).toHaveBeenLastCalledWith(expect.objectContaining({
+      search: 'اداره الاعمال', classificationId: undefined,
+    }));
+    await act(async () => jest.advanceTimersByTime(1));
+    expect(text()).toContain('نتيجة نصية');
   });
 
   it.each([true, false])(

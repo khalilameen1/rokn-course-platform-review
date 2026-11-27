@@ -22,6 +22,8 @@ final class NotificationCampaign extends Model
     /** Withdrawn by staff before any recipient was selected; terminal. */
     public const STATUS_CANCELLED = 'cancelled';
 
+    public const COURSE_WITHDRAWN = 'course_withdrawn_before_delivery';
+
     protected $fillable = [
         'delivery_key',
         'notification_type',

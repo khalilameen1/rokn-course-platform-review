@@ -14,6 +14,8 @@ use Illuminate\Validation\ValidationException;
 /** Content-staff identity writes; session MFA and role authorization stay with their owners. */
 final class AdminModeratorAuthoringService
 {
+    public function __construct(private readonly AdminPasswordService $passwords) {}
+
     /** @param array<string,mixed> $validated @param Closure(User):void $complete */
     public function create(array $validated, Closure $complete): User
     {
@@ -45,6 +47,7 @@ final class AdminModeratorAuthoringService
             ];
             // A profile edit must not change credentials just because a
             // password manager submitted a filled email/password input.
+            $passwordHash = null;
             if ((bool) ($validated['manage_credentials'] ?? false)) {
                 if (array_key_exists('email', $validated)) {
                     $email = strtolower(trim((string) $validated['email']));
@@ -54,10 +57,15 @@ final class AdminModeratorAuthoringService
                     }
                 }
                 if (filled($validated['password'] ?? null)) {
-                    $updates['password'] = Hash::make((string) $validated['password']);
+                    $passwordHash = Hash::make((string) $validated['password']);
                 }
             }
-            $moderator->forceFill($updates)->save();
+            $moderator->forceFill($updates);
+            if ($passwordHash !== null) {
+                $this->passwords->replaceHashWithinTransaction($moderator, $passwordHash);
+            } else {
+                $moderator->save();
+            }
         }, 3);
     }
 

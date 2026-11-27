@@ -38,7 +38,7 @@ final class PlaybackController extends Controller
                     'client_capabilities',
                 ])),
                 'الفيديو جاهز للتشغيل'
-            );
+            )->header('Cache-Control', 'private, no-store');
         } catch (CourseRevisionChangedException $exception) {
             return $responses->error(
                 "تم تحديث الكورس\nنعيد تحميل أحدث نسخة",

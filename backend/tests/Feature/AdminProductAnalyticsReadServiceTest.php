@@ -46,9 +46,11 @@ final class AdminProductAnalyticsReadServiceTest extends TestCase
         CourseAuthoringRevision::query()->create(['canonical_course_id' => $canonical->id, 'revision_course_id' => $revision->id,
             'base_authoring_version' => 1, 'status' => CourseAuthoringRevision::DRAFT, 'active_slot' => 'course:'.$canonical->id, 'clone_key' => (string) Str::uuid()]);
         $canonical->delete();
-        $report = app(AdminProductAnalyticsReadService::class)->report((int) $revision->id, 'all');
+        $reports = app(AdminProductAnalyticsReadService::class);
+        $report = $reports->report((int) $revision->id, 'all');
         self::assertSame((int) $canonical->id, $report['filters']['course_id']);
-        self::assertSame([$canonical->id], $report['courses']->modelKeys());
+        self::assertSame([$canonical->id => 'كورس أصلي'], $reports->courseOptions());
+        self::assertSame([], $reports->courseOptions('نسخة تحرير'));
         self::assertNull($report['paymentChannelReport']);
         self::assertNull($report['invoiceReport']);
         self::assertSame('unavailable', $report['paymentChanges']['gross']['status']);

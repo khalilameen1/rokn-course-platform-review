@@ -8,6 +8,7 @@ use App\Filament\Resources\StudentProgressResource\Pages\ListStudentProgress;
 use App\Filament\Resources\StudentProgressResource\Pages\ViewStudentProgress;
 use App\Filament\Resources\StudentProgressResource\StudentProgressSchema;
 use App\Models\User;
+use App\Services\AdminContentInventoryReadService;
 use App\Services\AdminStudentProgressReadService;
 use App\Support\AdminStudentSearch;
 use App\Support\BusinessClock;
@@ -61,7 +62,14 @@ final class StudentProgressResource extends ReadResource
                 return $query;
             })
             ->filters([SelectFilter::make('course_id')->label('الكورس')->searchable()
-                ->options(fn (): array => app(AdminStudentProgressReadService::class)->courses()->mapWithKeys(fn ($course): array => [$course->id => $course->title])->all())
+                ->options(fn (): array => app(AdminContentInventoryReadService::class)->searchCourseOptions(''))
+                ->getSearchResultsUsing(fn (string $search): array => app(AdminContentInventoryReadService::class)->searchCourseOptions($search))
+                ->getOptionLabelUsing(fn ($value): ?string => app(AdminContentInventoryReadService::class)->selectedCourseLabel($value))
+                ->indicateUsing(function (array $state): ?string {
+                    $title = app(AdminContentInventoryReadService::class)->selectedCourseLabel($state['value'] ?? null);
+
+                    return $title === null ? null : 'الكورس: '.$title;
+                })
                 ->query(fn (Builder $query, array $data): Builder => app(AdminStudentProgressReadService::class)->applyFilters($query, ['course_id' => $data['value'] ?? null]))])
             ->recordActions([Action::make('progress')->label('التفاصيل')->url(fn (User $record): string => self::getUrl('view', ['record' => $record]))])
             ->recordUrl(null)->poll('30s')->defaultPaginationPageOption(25)->emptyStateHeading('لا يوجد طلاب بهذه التصفيات')->emptyStateDescription('');

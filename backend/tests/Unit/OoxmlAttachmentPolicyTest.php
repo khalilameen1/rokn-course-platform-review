@@ -9,8 +9,7 @@ use App\Support\DownloadFilename;
 use Illuminate\Http\UploadedFile;
 use PhpOffice\PhpWord\IOFactory as WordIOFactory;
 use PhpOffice\PhpWord\PhpWord;
-use PHPUnit\Framework\TestCase;
-use ReflectionClass;
+use Tests\TestCase;
 use ZipArchive;
 
 final class OoxmlAttachmentPolicyTest extends TestCase
@@ -24,15 +23,13 @@ final class OoxmlAttachmentPolicyTest extends TestCase
         $fake = $this->officePackage('docx', false);
         $word = $this->wordDocument();
         try {
-            $service = (new ReflectionClass(AiInputAttachmentService::class))
-                ->newInstanceWithoutConstructor();
+            $service = app(AiInputAttachmentService::class);
 
             self::assertSame(
                 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
                 $service->canonicalMime(new UploadedFile($valid, 'project.docx', 'application/zip', null, true))
             );
-            // A real package as PhpWord writes it: the token estimate below
-            // reads it back through PhpWord.
+            // Estimate tokens from the text Tika reads from a real Word package.
             $octetStream = new class($word, 'project.docx', 'application/octet-stream', null, true) extends UploadedFile
             {
                 public function getMimeType(): ?string
@@ -72,8 +69,7 @@ final class OoxmlAttachmentPolicyTest extends TestCase
         }
         $path = $this->officePackage('pptx', true);
         try {
-            $service = (new ReflectionClass(AiInputAttachmentService::class))
-                ->newInstanceWithoutConstructor();
+            $service = app(AiInputAttachmentService::class);
             self::assertSame(
                 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
                 $service->canonicalMime(new UploadedFile($path, 'slides.pptx', 'application/zip', null, true))

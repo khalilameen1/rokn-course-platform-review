@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
+use App\Support\AdminAuditChangeRecorder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -203,6 +204,7 @@ final class CourseStagedAuthoringService
             $oldCanonical = $this->editableAttributes($canonical);
             $newCanonical = $this->editableAttributes($lockedDraft);
 
+            $original = $canonical->getOriginal();
             $canonical->forceFill(array_merge($newCanonical, [
                 'path_id' => $publishedPathId,
                 'is_coming_soon' => false,
@@ -212,6 +214,7 @@ final class CourseStagedAuthoringService
                 'published_at' => now(),
                 'authoring_request_id' => null,
             ]))->saveQuietly();
+            AdminAuditChangeRecorder::recordQuietUpdate($canonical, $original);
             $this->lineage->finalizeWithinTransaction($revision);
             if ($canonical->is_main_course) {
                 Course::query()->where('id', '<>', $canonical->id)

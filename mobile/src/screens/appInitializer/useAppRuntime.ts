@@ -1,6 +1,6 @@
 import {useEffect} from 'react';
 import {AppState, Linking, Platform} from 'react-native';
-import {extractUserProfile} from '../../constants/helpers';
+import {extractUserProfile, sessionIdentityKey} from '../../constants/helpers';
 import {
   abandonPendingSecureSessionRestore,
   extractApiToken,
@@ -22,12 +22,13 @@ import {
 } from '../../components/VideoPlayer/courseLearningApi';
 import {CAN_START_NATIVE_CHECKOUT} from '../../constants/distribution';
 import {reconcilePendingCoinCheckout} from '../../services/coinCheckout';
+import {flushSessionRevocations} from '../../services/nativeSessionRefresh';
 import {flushProductEvents} from '../../services/productAnalytics';
 import {flushPendingAccountWrites} from '../../services/pendingAccountWrites';
 import {subscribeToConnectivityRecovery} from '../../services/playbackPreferenceConnectivity';
 import {flushOperationalTelemetry} from '../../services/operationalTelemetry';
 import {replayPendingPortfolioMediaUploads} from '../../services/portfolioMediaDelivery';
-import {networkFailureKind} from '../../services/networkExperience';
+import {isTransientAvailabilityFailure} from '../../services/networkExperience';
 import {setSentryUserId} from '../../services/sentryTelemetry';
 import {androidAuthSessionOwnsCallback} from '../../services/androidAuthSession';
 import {resumeCompleteGuestAccountMigration} from '../../services/guestAccountMigration';
@@ -48,6 +49,7 @@ export const useAppRuntime = ({
   resumePendingAuthentication,
 }: RuntimeInput) => {
   const hasSession = Boolean(extractApiToken(storedUser));
+  const accountKey = hasSession ? sessionIdentityKey(storedUser) : 'guest';
 
   useEffect(() => {
     void prepareNotificationChannels().catch(() => undefined);
@@ -83,27 +85,40 @@ export const useAppRuntime = ({
   useEffect(() => {
     if (!sessionReady || !hasSession) return;
     void replayPendingPortfolioMediaUploads().catch(() => undefined);
-  }, [hasSession, sessionReady]);
+  }, [accountKey, hasSession, sessionReady]);
 
   useEffect(() => {
     if (!sessionReady) return undefined;
     let active = true;
     let learningFlight: Promise<unknown> | null = null;
+    let learningReplayPending = false;
     let sessionFlight: Promise<void> | null = null;
     let storeFlight: Promise<void> | null = null;
+    let storeReplayPending = false;
     let storeTimer: ReturnType<typeof setTimeout> | null = null;
     let storeAttempt = 0;
     let lastLearningAt = 0;
+    let wasBackgrounded = AppState.currentState === 'background';
 
     const reconcileLearning = (force = false) => {
+      if (!active) return;
+      if (learningFlight) {
+        learningReplayPending ||= force;
+        return;
+      }
       const now = Date.now();
-      if (learningFlight || (!force && now - lastLearningAt < 60_000)) return;
+      if (!force && !learningReplayPending && now - lastLearningAt < 60_000)
+        return;
+      learningReplayPending = false;
       lastLearningAt = now;
       learningFlight = Promise.allSettled([
         retryPendingProjectSubmissions(),
         retryPendingPlaybackPositions().then(retryPendingSectionCompletions),
       ]).finally(() => {
         learningFlight = null;
+        if (learningReplayPending && AppState.currentState === 'active') {
+          reconcileLearning(true);
+        }
       });
     };
 
@@ -112,8 +127,17 @@ export const useAppRuntime = ({
       storeTimer = null;
     };
 
-    const reconcileStore = () => {
-      if (!hasSession || storeFlight) return;
+    const reconcileStore = (force = false) => {
+      if (!active || !hasSession) return;
+      if (force) {
+        clearStoreTimer();
+        storeAttempt = 0;
+      }
+      if (storeFlight) {
+        storeReplayPending ||= force;
+        return;
+      }
+      storeReplayPending = false;
       const external = reconcilePendingCoinCheckout();
       const native = CAN_START_NATIVE_CHECKOUT
         ? import('../../services/nativeStoreBilling').then(store =>
@@ -122,7 +146,7 @@ export const useAppRuntime = ({
         : Promise.resolve(null);
       storeFlight = Promise.allSettled([external, native])
         .then(results => {
-          if (!active) return;
+          if (!active || storeReplayPending) return;
           const pending = results.some(
             result =>
               result.status === 'fulfilled' && Boolean(result.value?.pending),
@@ -130,13 +154,7 @@ export const useAppRuntime = ({
           const retryableFailure = results.some(
             result =>
               result.status === 'rejected' &&
-              [
-                'offline',
-                'timeout',
-                'rate_limited',
-                'maintenance',
-                'server',
-              ].includes(networkFailureKind(result.reason)),
+              isTransientAvailabilityFailure(result.reason),
           );
           clearStoreTimer();
           if (
@@ -155,6 +173,9 @@ export const useAppRuntime = ({
         })
         .finally(() => {
           storeFlight = null;
+          if (storeReplayPending && AppState.currentState === 'active') {
+            reconcileStore(true);
+          }
         });
     };
 
@@ -184,6 +205,23 @@ export const useAppRuntime = ({
         });
     };
 
+    const resumePendingWork = ({
+      networkRestored = false,
+      returnedFromBackground = false,
+    }: {networkRestored?: boolean; returnedFromBackground?: boolean}) => {
+      if (!active) return;
+      const forceReplay = networkRestored || returnedFromBackground;
+      reconcileLearning(forceReplay);
+      reconcileStore(forceReplay);
+      void flushSessionRevocations().catch(() => undefined);
+      if (hasSession) {
+        void replayPendingPortfolioMediaUploads().catch(() => undefined);
+      }
+      void flushProductEvents().catch(() => undefined);
+      void flushOperationalTelemetry().catch(() => undefined);
+      void flushPendingAccountWrites().catch(() => undefined);
+    };
+
     const authLinkSubscription =
       Platform.OS === 'android' && !hasSession
         ? Linking.addEventListener('url', ({url}) => {
@@ -194,32 +232,27 @@ export const useAppRuntime = ({
 
     reconcileLearning(true);
     reconcileStore();
+    if (sessionReady) void flushSessionRevocations().catch(() => undefined);
     // Offline intents also replay when the network returns while the app stays
     // open, not only on the next foreground (TanStack Query onlineManager
     // model; debounced inside the subscription). Each flush is single-flight.
-    const unsubscribeConnectivity = subscribeToConnectivityRecovery(() => {
-      if (!active) return;
-      reconcileLearning();
-      void flushPendingAccountWrites().catch(() => undefined);
-      void flushProductEvents().catch(() => undefined);
-      void flushOperationalTelemetry().catch(() => undefined);
-    });
+    const unsubscribeConnectivity = subscribeToConnectivityRecovery(() =>
+      resumePendingWork({networkRestored: true}),
+    );
     const appStateSubscription = AppState.addEventListener('change', state => {
+      if (state === 'background') wasBackgrounded = true;
       if (state !== 'active') {
         clearStoreTimer();
         return;
       }
-      reconcileLearning();
-      reconcileStore();
-      if (hasSession) {
-        void replayPendingPortfolioMediaUploads().catch(() => undefined);
-      }
+      const returnedFromBackground = wasBackgrounded;
+      wasBackgrounded = false;
+      // iOS can miss the connectivity transition while suspended. Replay
+      // pending learning work on a real background return even within a minute.
+      resumePendingWork({returnedFromBackground});
       void reconcilePushRegistration();
-      void flushProductEvents().catch(() => undefined);
-      void flushOperationalTelemetry().catch(() => undefined);
       void refreshUpdateNotice();
       void flushPendingNotificationNavigation().catch(() => undefined);
-      void flushPendingAccountWrites().catch(() => undefined);
       restoreAfterUnlock();
     });
 
@@ -231,6 +264,7 @@ export const useAppRuntime = ({
       unsubscribeConnectivity();
     };
   }, [
+    accountKey,
     adoptAuthenticatedSession,
     hasSession,
     refreshUpdateNotice,

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<properties>
+  <parsers>
+    <parser class="org.apache.tika.parser.microsoft.ooxml.OOXMLParser">
+      <params>
+        <param name="useSAXPptxExtractor" type="bool">true</param>
+        <param name="includeSlideNotes" type="bool">false</param>
+        <param name="includeSlideMasterContent" type="bool">false</param>
+        <param name="includeHeadersAndFooters" type="bool">false</param>
+      </params>
+    </parser>
+  </parsers>
+</properties>

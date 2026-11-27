@@ -141,6 +141,7 @@ abstract class ApiTestCase extends TestCase
             $table->boolean('provider_request')->default(false);
             $table->boolean('notifications_status')->default(false);
             $table->boolean('watch_history_enabled')->default(true);
+            $table->unsignedBigInteger('watch_history_cleared_through_ms')->nullable();
             $table->boolean('marketing_notifications_enabled')->default(false);
             $table->timestamp('terms_accepted_at')->nullable();
             $table->timestamp('privacy_notice_acknowledged_at')->nullable();
@@ -284,6 +285,7 @@ abstract class ApiTestCase extends TestCase
             $table->float('progress')->default(0);
             $table->timestamp('completed_at')->nullable();
             $table->unsignedBigInteger('completed_curriculum_revision')->nullable();
+            $table->boolean('completed_with_projects')->nullable();
             $table->timestamp('curriculum_completed_at')->nullable();
             $table->timestamp('expires_at')->nullable();
             $table->timestamps();
@@ -759,6 +761,7 @@ abstract class ApiTestCase extends TestCase
             $table->timestamp('started_playing_at')->nullable();
             $table->unsignedInteger('startup_latency_ms')->nullable();
             $table->timestamp('last_heartbeat_at')->nullable();
+            $table->unsignedBigInteger('last_resume_observed_at_ms')->nullable();
             $table->timestamp('ended_at')->nullable();
             $table->timestamp('metrics_rolled_up_at')->nullable();
             $table->string('event_type', 24)->default('play');
@@ -816,6 +819,7 @@ abstract class ApiTestCase extends TestCase
             $table->unsignedBigInteger('course_section_id');
             $table->unsignedInteger('duration_seconds')->nullable();
             $table->unsignedInteger('verified_seconds')->default(0);
+            $table->json('watched_ranges')->nullable();
             $table->unsignedInteger('last_position_seconds')->default(0);
             $table->timestamp('last_heartbeat_at')->nullable();
             $table->timestamp('completed_at')->nullable();
@@ -931,6 +935,7 @@ abstract class ApiTestCase extends TestCase
         });
 
         Schema::create('watching_logs', function (Blueprint $table): void {
+            $table->unsignedBigInteger('resume_observed_at_ms')->nullable();
             $table->id();
             $table->unsignedBigInteger('user_id');
             $table->unsignedBigInteger('lesson_id');
@@ -1104,6 +1109,7 @@ abstract class ApiTestCase extends TestCase
         (require database_path('migrations/2026_09_12_230100_add_portfolio_sharing_suspension.php'))->up();
         (require database_path('migrations/2026_09_13_180000_add_portfolio_prepublication_review.php'))->up();
         (require database_path('migrations/2026_10_17_140500_add_portfolio_publications.php'))->up();
+        (require database_path('migrations/2026_11_26_000001_mark_temporary_portfolio_drafts.php'))->up();
         (require database_path('migrations/2026_09_01_000078_create_internal_signals_table.php'))->up();
         // Accepted learning evidence now owns product-event transitions too.
         // Reuse their real schemas, not mocks of the transactional event writer.

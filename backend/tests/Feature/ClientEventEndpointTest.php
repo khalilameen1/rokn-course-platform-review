@@ -98,6 +98,28 @@ class ClientEventEndpointTest extends TestCase
         self::assertSame(0, ClientEvent::query()->count());
     }
 
+    public function test_course_chat_failure_from_the_mobile_app_is_persisted(): void
+    {
+        $eventId = (string) Str::uuid();
+        $payload = [
+            ...$this->validPayload($eventId),
+            'event_name' => 'course_chat_failure',
+            'screen_key' => 'course_chat',
+            'error_code' => 'AI_TEMPORARILY_UNAVAILABLE',
+            'endpoint' => '/course-chat/turns',
+        ];
+
+        $this->postJson('/api/v1/client-events', $payload)->assertAccepted();
+        $this->postJson('/api/v1/client-events', $payload)->assertAccepted();
+
+        self::assertSame(1, ClientEvent::query()->where('client_event_id', $eventId)->count());
+        $this->assertDatabaseHas('client_events', [
+            'client_event_id' => $eventId,
+            'event_name' => 'course_chat_failure',
+            'error_code' => 'AI_TEMPORARILY_UNAVAILABLE',
+        ]);
+    }
+
     public function test_endpoint_is_rate_limited_per_source(): void
     {
         $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.77']);

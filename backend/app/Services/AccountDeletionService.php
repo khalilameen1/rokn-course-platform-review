@@ -21,7 +21,8 @@ final class AccountDeletionService
         private readonly StoredFileDeletionService $files,
         private readonly SocialIdentityGuardService $identityGuards,
         private readonly AppleService $apple,
-        private readonly CourseCatalogueRevisionService $catalogueRevisions
+        private readonly CourseCatalogueRevisionService $catalogueRevisions,
+        private readonly AccountDeletionReceiptService $receipts
     ) {}
 
     /**
@@ -30,7 +31,7 @@ final class AccountDeletionService
      *
      * @return array{local_cleanup_pending: bool, remote_portfolio_cleanup_pending: bool}
      */
-    public function delete(User $user): array
+    public function delete(User $user, #[\SensitiveParameter] ?string $receiptBearer = null): array
     {
         // Mark every currently linked provider before taking the user lock.
         // A provider callback already in flight can then be rejected without
@@ -41,6 +42,7 @@ final class AccountDeletionService
 
         DB::transaction(function () use (
             $user,
+            $receiptBearer,
             &$remotePortfolioCleanupPending,
             &$cleanupOutboxIds
         ): void {
@@ -222,6 +224,9 @@ final class AccountDeletionService
             // I/O. It has already been replaced above with transactional,
             // retriable outbox work, so suppress that hook here.
             $locked->deleteQuietly();
+            if ($receiptBearer !== null) {
+                $this->receipts->recordWithinDeletion($receiptBearer);
+            }
 
             if ($courseRatingsDeleted || $catalogueEnrollmentCountChanged) {
                 // A verified support request may own an outer transaction.

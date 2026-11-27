@@ -82,21 +82,16 @@ final class PublicPortfolioService
         if (! $user || ! Str::isUuid($mediaPublicId)) {
             return null;
         }
-        $live = $this->reviews->livePublication($user);
-        if (! $live
-            || (string) $live['publication']['revision'] !== $revision
-            || ! hash_equals($live['publication']['hash'], $hash)) {
+        $publication = $this->reviews->publication($user);
+        if (! $publication
+            || (string) $publication['revision'] !== $revision
+            || ! hash_equals($publication['hash'], $hash)) {
             return null;
         }
-        foreach ($live['projects'] as $entry) {
-            $approved = array_column($entry['content']['media'], 'public_id');
-            $media = $entry['item']->mediaFiles->first(fn (PortfolioMedia $media): bool => $media->public_id === $mediaPublicId && in_array($mediaPublicId, $approved, true));
-            if ($media) {
-                return $media;
-            }
-        }
 
-        return null;
+        $projects = $this->reviews->effectiveProjects($user, $publication['content'], $mediaPublicId);
+
+        return ($projects[0]['item'] ?? null)?->mediaFiles->first();
     }
 
     /** Only the admin-only preview controller may call this suspension bypass. */
@@ -288,9 +283,10 @@ final class PublicPortfolioService
         return $payload;
     }
 
-    /** First approved image for Open Graph / Twitter cards. */
+    /** Prefer an approved still image, then reuse the public video poster. */
     private function shareImage(array $projects): ?array
     {
+        $poster = null;
         foreach ($projects as $project) {
             $candidates = array_merge($project['cover'] ? [$project['cover']] : [], $project['media'] ?? []);
             foreach ($candidates as $media) {
@@ -302,9 +298,16 @@ final class PublicPortfolioService
                         'alt' => ($media['caption'] ?? null) ?: $project['title'],
                     ];
                 }
+
+                if ($poster === null && ! empty($media['poster_url'])) {
+                    $poster = [
+                        'url' => $media['poster_url'],
+                        'alt' => ($media['caption'] ?? null) ?: $project['title'],
+                    ];
+                }
             }
         }
 
-        return null;
+        return $poster;
     }
 }

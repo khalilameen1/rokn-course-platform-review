@@ -11,6 +11,30 @@ final class OpenRouterRequestPolicy
 {
     public function configuredModel(string $preferredKey = 'default_model'): string
     {
+        return $this->selectedModel($preferredKey) ?? throw new AiProviderUnavailableException(
+            false,
+            'No configured AI model is permitted by the production allowlist.',
+            providerCode: 'model_not_allowed'
+        );
+    }
+
+    /** Included in both the admission estimate and the outgoing request. */
+    public function interactiveOutputLimit(int $visibleTokens, string $preferredKey): int
+    {
+        $visibleLimit = max(80, min((int) config('openrouter.max_tokens', 800), $visibleTokens));
+
+        return $visibleLimit + $this->chatThinkingTokens($this->selectedModel($preferredKey));
+    }
+
+    private function chatThinkingTokens(?string $model): int
+    {
+        return $model !== null && $this->requiresReasoning($model)
+            ? max(0, min(2048, (int) config('openrouter.chat_thinking_tokens', 1024)))
+            : 0;
+    }
+
+    private function selectedModel(string $preferredKey): ?string
+    {
         $allowed = array_values(array_filter((array) config('openrouter.allowed_models', [])));
         $candidates = array_values(array_unique(array_filter([
             trim((string) config("openrouter.{$preferredKey}")),
@@ -23,11 +47,7 @@ final class OpenRouterRequestPolicy
             }
         }
 
-        throw new AiProviderUnavailableException(
-            false,
-            'No configured AI model is permitted by the production allowlist.',
-            providerCode: 'model_not_allowed'
-        );
+        return null;
     }
 
     /** Build one request; provider-side fallbacks never become local paid retries. */
@@ -39,7 +59,9 @@ final class OpenRouterRequestPolicy
         ?string $requestIdentity = null,
         bool $allowWebSearch = false,
         bool $stream = false,
-        ?string $reasoningEffort = null
+        ?string $reasoningEffort = null,
+        ?array $responseFormat = null,
+        bool $interactive = false
     ): array {
         $allowed = array_values(array_filter(config('openrouter.allowed_models', [])));
         if ($allowed === [] || ! in_array($model, $allowed, true)) {
@@ -72,14 +94,12 @@ final class OpenRouterRequestPolicy
                         && ! $this->requiresReasoning($candidate))
             ));
         }
+        $ceiling = (int) config('openrouter.max_tokens', 800) + ($interactive ? $this->chatThinkingTokens($model) : 0);
         $payload = [
             'messages' => $messages,
             // Use OpenRouter's shared output ceiling so strict parameter
             // routing retains the configured provider fallbacks.
-            'max_tokens' => max(
-                80,
-                min((int) config('openrouter.max_tokens', 800), $maxTokens)
-            ) + self::reasoningHeadroom($requestedEffort),
+            'max_tokens' => max(80, min($ceiling, $maxTokens)) + self::reasoningHeadroom($requestedEffort),
             'provider' => [
                 'require_parameters' => true,
                 'data_collection' => in_array(
@@ -96,6 +116,9 @@ final class OpenRouterRequestPolicy
         ];
         if ((bool) config('openrouter.provider_zdr', false)) {
             $payload['provider']['zdr'] = true;
+        }
+        if ($responseFormat !== null) {
+            $payload['response_format'] = $responseFormat;
         }
         if (count($models) > 1) {
             // OpenRouter owns failover inside one billable request. Retrying a
@@ -213,8 +236,8 @@ final class OpenRouterRequestPolicy
 
         if ($this->requiresReasoning($model) && in_array($effort, ['none', 'minimal'], true)) {
             // OpenRouter's model catalogue marks Sonnet 5.5 mandatory, unlike
-            // Sonnet 5 and Haiku 5.5. Keep the existing reserved output ceiling;
-            // translating legacy "none" must not add unreserved paid tokens.
+            // Sonnet 5 and Haiku 5.5. Interactive callers reserve thinking
+            // room before dispatch, so do not add it to the payload again.
             return 'low';
         }
 

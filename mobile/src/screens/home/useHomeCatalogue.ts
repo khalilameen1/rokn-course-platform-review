@@ -1,4 +1,5 @@
 import {useCallback, useMemo, useRef} from 'react';
+import {learningResumeTarget} from '../myCorner/model';
 import type {Course} from '../../types/Course';
 import {useCourseAccessOverlay} from './useCourseAccessOverlay';
 import {usePublishedCourseCatalogue} from './usePublishedCourseCatalogue';
@@ -8,6 +9,7 @@ type Params = {
   appIsActive: boolean;
   identityKey: string;
   searchQuery: string;
+  classificationId?: string;
 };
 
 const addAccess = (
@@ -35,11 +37,13 @@ export const useHomeCatalogue = ({
   appIsActive,
   identityKey,
   searchQuery,
+  classificationId,
 }: Params) => {
   const publicCatalogue = usePublishedCourseCatalogue({
     active,
     appIsActive,
     searchQuery,
+    classificationId,
   });
   const access = useCourseAccessOverlay({
     active,
@@ -57,6 +61,11 @@ export const useHomeCatalogue = ({
       ),
     [access.courses],
   );
+  const campaignPlaybackTarget = useCallback((id: Course['id']) => {
+    const course = accessByCourse.get(String(id));
+    if (!access.accessConfirmed || !course) return null;
+    return learningResumeTarget(course, true) ?? {courseId: course.id};
+  }, [access.accessConfirmed, accessByCourse]);
   const catalogue = useMemo(
     () => addAccess(publicCatalogue.browseCourses, accessByCourse),
     [accessByCourse, publicCatalogue.browseCourses],
@@ -82,6 +91,7 @@ export const useHomeCatalogue = ({
   }, [refreshAccess, refreshPublicCatalogue]);
 
   return {
+    campaignPlaybackTarget,
     catalogue,
     error: publicCatalogue.error,
     handleScroll: publicCatalogue.handleScroll,

@@ -85,6 +85,18 @@ final class CourseFinancialLedgerSummaryAggregationTest extends TestCase
         self::assertSame(1, $summary->get(12)['total_buy_count'] - $summary->get(12)['incomplete_orders']);
     }
 
+    public function test_global_totals_exclude_archived_courses_and_include_all_remaining_orders(): void
+    {
+        DB::table('courses')->where('id', 12)->update(['deleted_at' => now()]);
+        $service = app(CourseFinancialLedgerReportService::class);
+        $this->assertSame([
+            'total_coins' => 210,
+            'paid_coins' => 160,
+            'reward_coins' => 50,
+            'incomplete_orders' => 3,
+        ], $service->activeCourseTotals());
+    }
+
     public function test_aggregate_uses_one_query_regardless_of_order_volume(): void
     {
         $service = app(CourseFinancialLedgerReportService::class);

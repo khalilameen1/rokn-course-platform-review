@@ -161,19 +161,26 @@ final readonly class PortfolioReviewReadService
      * Approved projects minus anything the owner removed, hid or replaced
      * since approval (privacy wins). Ordering and featuring are owner
      * presentation choices and follow the live rows.
+     * Media delivery scopes both the approved selection and the live query.
      *
      * @return list<array{content:array,item:PortfolioItem}>
      */
-    public function effectiveProjects(User $user, array $content): array
+    public function effectiveProjects(User $user, array $content, ?string $mediaPublicId = null): array
     {
         $projects = array_values(array_filter((array) ($content['projects'] ?? []), 'is_array'));
+        if ($mediaPublicId !== null) {
+            $projects = array_filter($projects, static fn (array $project): bool => in_array(
+                $mediaPublicId, array_column((array) ($project['media'] ?? []), 'public_id'), true
+            ));
+        }
         $ids = array_values(array_unique(array_map(static fn (array $p): int => (int) ($p['item']['id'] ?? 0), $projects)));
         if ($ids === []) {
             return [];
         }
         $live = PortfolioItem::query()->where('user_id', $user->id)->whereIn('id', $ids)
             ->available()->whereNull('hidden_at')
-            ->with(['mediaFiles' => fn ($media) => $media->available()])
+            ->with(['mediaFiles' => fn ($media) => $media->available()
+                ->when($mediaPublicId !== null, fn ($query) => $query->where('public_id', $mediaPublicId))])
             ->get()->keyBy('id');
 
         $effective = [];

@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {toByteArray} from 'base64-js';
 import RNFS from 'react-native-fs';
 import {DetailedError, Upload} from 'tus-js-client';
 
@@ -9,6 +10,7 @@ import {
   type AccountSessionBoundary,
 } from '../constants/helpers';
 import {publicRequest} from '../constants/api';
+import {httpFailureOf} from '../constants/apiHttpError';
 import type {LearnerDraftFile} from './learnerDraftFiles';
 import {readJsonOrQuarantine} from './recoverableJsonStorage';
 import type {PortfolioTransferObserver} from './portfolioUploadProgress';
@@ -91,7 +93,9 @@ type StallWatchedRequest = {
 };
 
 const STORAGE_KEY = '@rokn/portfolio-direct-video/v1';
-export const PORTFOLIO_VIDEO_CHUNK_BYTES = 4 * 1024 * 1024;
+// RNFS and the native XHR bridge carry base64 temporarily. A 4 MiB read
+// could exhaust the managed heap on low-memory Android before the first PATCH.
+export const PORTFOLIO_VIDEO_CHUNK_BYTES = 1024 * 1024;
 const AUTHORIZATION_MARGIN_MS = 60_000;
 const STALL_TIMEOUT_MS = 120_000;
 
@@ -200,11 +204,7 @@ const readChunk = async (
 ): Promise<TransferChunk> => {
   const base64 =
     length > 0 ? await RNFS.read(path, length, offset, 'base64') : '';
-  const decoded = global.atob(base64);
-  const bytes = new Uint8Array(decoded.length);
-  for (let index = 0; index < decoded.length; index += 1) {
-    bytes[index] = decoded.charCodeAt(index);
-  }
+  const bytes = toByteArray(base64);
   // tus-js-client measures a chunk by `size` (the Blob contract) to detect a
   // source that ends before the declared upload length.
   return Object.assign(bytes, {size: bytes.byteLength});
@@ -621,14 +621,17 @@ export const uploadPortfolioVideo = async (
         await sendWithTus(session, context);
         return session.record.claim;
       } catch (error) {
-        // The provider no longer knows this video (deleted or expired):
-        // allocate once more, never loop.
-        if (providerLostVideo(error)) {
+        const failure = transferFailure(error);
+        const leaseExpired =
+          failure.roknHook && httpFailureOf(failure).status === 410;
+        // A missing provider upload or an expired Rokn lease needs a fresh
+        // allocation for the same idempotent file request.
+        if (providerLostVideo(error) || leaseExpired) {
           session = undefined;
           if (allocations < 1) continue;
           throw new Error('PORTFOLIO_VIDEO_UPLOAD_START_FAILED');
         }
-        throw transferFailure(error);
+        throw failure;
       }
     }
   };

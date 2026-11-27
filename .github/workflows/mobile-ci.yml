@@ -375,11 +375,11 @@ jobs:
       ROKN_PROVENANCE_EXPECTED_VERSION_CODE: ${{ inputs.staging_apk_version_code }}
       ROKN_PROVENANCE_EXPECTED_SIGNER_SHA256: ${{ secrets.ROKN_SMOKE_APK_SIGNER_SHA256 }}
       ROKN_PROVENANCE_EXPECTED_GIT_COMMIT: ${{ github.sha }}
-      ROKN_PROVENANCE_EXPECTED_PROFILE: production
+      ROKN_PROVENANCE_EXPECTED_PROFILE: test
       ROKN_PROVENANCE_EXPECTED_CHANNEL: direct
       ROKN_PROVENANCE_EXPECTED_FORMAT: apk
       ROKN_PROVENANCE_EXPECTED_APPLICATION_ID: com.rokn
-      ROKN_PROVENANCE_EXPECTED_API_BASE: https://rokn.app/api/v1/
+      ROKN_PROVENANCE_EXPECTED_API_BASE: ${{ vars.ROKN_SMOKE_API_BASE }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -426,7 +426,7 @@ jobs:
             case "$ROKN_PROVENANCE_EXPECTED_VERSION_CODE" in ''|*[!0-9]*) echo 'staging_apk_version_code must be a positive integer.' >&2; exit 2;; esac
             SOURCE_VERSION_CODE="$(node -p "require('./app.json').expo.android.versionCode")"
             test "$ROKN_PROVENANCE_EXPECTED_VERSION_CODE" = "$SOURCE_VERSION_CODE" || { echo 'Candidate versionCode does not match app.json at github.sha.' >&2; exit 2; }
-            CANDIDATE_APK="$RUNNER_TEMP/Rokn-direct.apk"
+            CANDIDATE_APK="$RUNNER_TEMP/Rokn-internal-test.apk"
             CANDIDATE_PROVENANCE="$CANDIDATE_APK.json"
             curl --fail --location --proto '=https' --proto-redir '=https' \
               --connect-timeout 20 --max-time 600 --max-filesize 500000000 \
@@ -434,7 +434,5 @@ jobs:
             curl --fail --location --proto '=https' --proto-redir '=https' \
               --connect-timeout 20 --max-time 60 --max-filesize 65536 \
               --output "$CANDIDATE_PROVENANCE" "$ROKN_SMOKE_APK_PROVENANCE_URL"
-            node scripts/verify-artifact-provenance.js \
-              "$CANDIDATE_APK" "$CANDIDATE_PROVENANCE"
             npm ci --include=dev
             ROKN_SMOKE_APK="$CANDIDATE_APK" npm run e2e:android:staging

@@ -6,6 +6,7 @@ import {
 } from '@gorhom/bottom-sheet';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Pressable,
   Text,
@@ -86,6 +87,18 @@ const FeedSideBar = ({
   const [pendingAttachments, setPendingAttachments] = useState(
     new Set<string>(),
   );
+  const attachmentVisit = useMemo(
+    () => ({courseId: course.id, feedKey: currentFeedKey}),
+    [course.id, currentFeedKey],
+  );
+  const [copyReceipt, setCopyReceipt] = useState<{key: string; visit: typeof attachmentVisit} | null>(null);
+  const activeAttachmentVisit = useRef(attachmentVisit);
+  activeAttachmentVisit.current = attachmentVisit;
+  useEffect(() => {
+    if (!copyReceipt) return;
+    const timer = setTimeout(() => setCopyReceipt(null), 2000);
+    return () => clearTimeout(timer);
+  }, [copyReceipt]);
   const mountedRef = useRef(true);
   const openSheetsRef = useRef(new Set<'index' | 'save' | 'attachment'>());
   const snapPoints = useMemo(() => ['78%', '94%'], []);
@@ -206,7 +219,11 @@ const FeedSideBar = ({
     pendingAttachmentsRef.current.add(key);
     setPendingAttachments(new Set(pendingAttachmentsRef.current));
     try {
-      await openCourseAttachment(attachment);
+      const result = await openCourseAttachment(attachment);
+      if (result.copied && mountedRef.current && activeAttachmentVisit.current === attachmentVisit) {
+        setCopyReceipt({key, visit: attachmentVisit});
+        AccessibilityInfo.announceForAccessibility('تم النسخ');
+      }
     } catch {
       // The attachment action owns error feedback; this row only owns its busy state.
     } finally {
@@ -368,6 +385,7 @@ const FeedSideBar = ({
           </Text>
           <View style={styles.attachmentList}>
             {attachments.map(attachment => {
+              const copied = copyReceipt?.visit === attachmentVisit && copyReceipt.key === `${course.id}:${attachment.id}`;
               const cancelDownload = cancellationForAttachment(attachment);
               const busy =
                 Boolean(cancelDownload) ||
@@ -382,6 +400,7 @@ const FeedSideBar = ({
                       ? 'نسخ رابط'
                       : 'تنزيل'
                   } ${attachment.title}`}
+                  accessibilityValue={copied ? {text: 'تم النسخ'} : undefined}
                   accessibilityState={{busy, disabled: busy && !cancelDownload}}
                   disabled={busy && !cancelDownload}
                   key={attachment.id}
@@ -401,7 +420,9 @@ const FeedSideBar = ({
                     </Text>
                     <Text style={styles.attachmentMeta}>
                       {attachment.platform === 'computer'
-                        ? 'يُفتح من الكمبيوتر'
+                        ? attachment.temporary && !(attachment.external && attachment.sourceUrl)
+                          ? 'افتحه على الكمبيوتر بنفس حساب رُكن'
+                          : 'يُفتح من الكمبيوتر'
                         : attachment.fileSize ||
                           attachment.fileType ||
                           'ملف مرفق'}
@@ -414,6 +435,8 @@ const FeedSideBar = ({
                       color={Palette.primaryTint}
                       size="small"
                     />
+                  ) : copied ? (
+                    <Text style={styles.attachmentAction}>تم النسخ</Text>
                   ) : attachment.platform === 'computer' ? (
                     <CopyIcon />
                   ) : (

@@ -11,6 +11,8 @@ use Illuminate\Console\Command;
 
 final class RetryStalledNotificationCampaigns extends Command
 {
+    private const MAX_RECOVERY_ATTEMPTS = 3;
+
     protected $signature = 'notifications:retry-campaigns {--limit=50}';
 
     protected $description = 'Requeue notification campaigns that never completed their durable inbox delivery';
@@ -24,7 +26,7 @@ final class RetryStalledNotificationCampaigns extends Command
         // ever.  Turning it into a durable dead letter makes the affected
         // audience visible to operations and prevents a retry storm.
         NotificationCampaign::query()
-            ->where('retry_count', '>=', 3)
+            ->where('retry_count', '>=', self::MAX_RECOVERY_ATTEMPTS)
             ->whereIn('status', [
                 NotificationCampaign::STATUS_QUEUED,
                 NotificationCampaign::STATUS_DELIVERING,
@@ -39,7 +41,14 @@ final class RetryStalledNotificationCampaigns extends Command
 
         $queued = 0;
         $candidates = NotificationCampaign::query()
-            ->where('retry_count', '<', 3)
+            ->where(function ($budget): void {
+                $budget->where('retry_count', '<', self::MAX_RECOVERY_ATTEMPTS)
+                    ->orWhere(function ($transportFailure): void {
+                        // Older rows charged a retry even when the broker rejected the write.
+                        $transportFailure->where('status', NotificationCampaign::STATUS_FAILED)
+                            ->whereRaw("failure_code LIKE ? ESCAPE '!'", ['recovery!_queue!_%']);
+                    });
+            })
             ->where(function ($query): void {
                 $query->where(function ($queued): void {
                     $queued->where('status', NotificationCampaign::STATUS_QUEUED)
@@ -60,14 +69,16 @@ final class RetryStalledNotificationCampaigns extends Command
             ->get();
 
         foreach ($candidates as $campaign) {
+            $previousAttempts = min($campaign->retry_count, self::MAX_RECOVERY_ATTEMPTS - 1);
+            $queuedAt = now();
             $claimed = NotificationCampaign::query()
                 ->whereKey($campaign->id)
                 ->where('status', $campaign->status)
                 ->where('retry_count', $campaign->retry_count)
                 ->update([
                     'status' => NotificationCampaign::STATUS_QUEUED,
-                    'retry_count' => $campaign->retry_count + 1,
-                    'queued_at' => now(),
+                    'retry_count' => $previousAttempts + 1,
+                    'queued_at' => $queuedAt,
                     'failed_at' => null,
                     'failure_code' => null,
                     'coordinator_finished_at' => null,
@@ -81,14 +92,19 @@ final class RetryStalledNotificationCampaigns extends Command
                 DurableJobDispatch::now($campaigns->jobForCampaign($campaign));
                 $queued++;
             } catch (\Throwable $exception) {
-                // A broken queue write for one campaign must not prevent the
-                // rest of the recovery batch from being considered.
-                NotificationCampaign::query()->whereKey($campaign->id)->update([
-                    'status' => NotificationCampaign::STATUS_FAILED,
-                    'failed_at' => now(),
-                    'failure_code' => 'recovery_queue_'.substr(hash('sha256', $exception::class), 0, 12),
-                    'updated_at' => now(),
-                ]);
+                // Release this attempt when dispatch fails, but never replace
+                // a newer claim or the state already advanced by a worker.
+                NotificationCampaign::query()->whereKey($campaign->id)
+                    ->where('status', NotificationCampaign::STATUS_QUEUED)
+                    ->where('queued_at', $queuedAt)
+                    ->where('retry_count', $previousAttempts + 1)
+                    ->update([
+                        'status' => NotificationCampaign::STATUS_FAILED,
+                        'retry_count' => $previousAttempts,
+                        'failed_at' => now(),
+                        'failure_code' => 'recovery_queue_'.substr(hash('sha256', $exception::class), 0, 12),
+                        'updated_at' => now(),
+                    ]);
                 report($exception);
             }
         }

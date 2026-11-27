@@ -14,6 +14,7 @@ import {
   CertificateDetailContent,
   CertificateNameForm,
   CertificateReadError,
+  CertificateUnavailableNotice,
 } from './Profile/certificates/CertificateContent';
 import {certificateStyles as styles} from './Profile/certificates/styles';
 import {useCertificatesController} from './Profile/certificates/useCertificatesController';
@@ -65,6 +66,13 @@ const CourseCertificateJourney = ({courseId}: {courseId: string}) => {
   let content: React.ReactNode;
   if (controller.selectedCertificate) {
     content = <CertificateDetailContent controller={controller} />;
+  } else if (controller.identityOwned && controller.unavailableCertificateCount > 0) {
+    content = (
+      <CertificateUnavailableNotice
+        count={1}
+        onContactSupport={() => navigation.navigate('Feedback')}
+      />
+    );
   } else if (controller.issueCourse) {
     content = (
       <View style={styles.detailCopy}>
@@ -73,6 +81,26 @@ const CourseCertificateJourney = ({courseId}: {courseId: string}) => {
           onCancel={() => goBackOrHome(navigation)}
         />
       </View>
+    );
+  } else if (pendingCertificate && controller.canRetryCertificate(pendingCertificate)) {
+    content = (
+      <StatusView state="error" title="لم يكتمل تجهيز الشهادة"
+        actionLabel="إعادة تجهيز الشهادة"
+        onAction={controller.mutationReady ? () => void controller.retryPendingCertificate(pendingCertificate) : undefined}
+      />
+    );
+  } else if (controller.identityOwned && pendingCertificate?.retryScheduledAt) {
+    content = (
+      <StatusView
+        state="empty"
+        title="سنعيد تجهيز الشهادة تلقائيًا"
+        actionLabel="تحديث الحالة"
+        onAction={
+          controller.mutationReady
+            ? () => void controller.loadCertificates()
+            : undefined
+        }
+      />
     );
   } else if (
     controller.loading ||
@@ -90,18 +118,8 @@ const CourseCertificateJourney = ({courseId}: {courseId: string}) => {
       <StatusView
         state="loading"
         title="شهادتك قيد التجهيز"
-        actionLabel="إعادة المحاولة"
-        onAction={
-          controller.mutationReady
-            ? () => {
-                if (pendingCertificate) {
-                  void controller.retryPendingCertificate(pendingCertificate);
-                } else {
-                  void controller.recoverPendingCertificates();
-                }
-              }
-            : undefined
-        }
+        actionLabel="تحديث الحالة"
+        onAction={controller.mutationReady ? controller.loadCertificates : undefined}
       />
     );
   } else {

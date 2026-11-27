@@ -88,6 +88,18 @@ describe('learner locale formatting', () => {
     );
   });
 
+  it.each([formatAuthoredDisplayText, formatArabicDisplayText])(
+    'preserves query parameters, fragments and encoded Arabic in one isolate per link',
+    format => {
+      const url = 'https://rokn.app/lesson?id=123&v=4#part-2';
+      const second = 'https://rokn.app/?q=%D8%B1';
+      const source = 'افتح ' + url + ' ثم ' + second + '.';
+      const expected = 'افتح \u2068' + url + '\u2069 ثم \u2068' + second + '\u2069.';
+      expect(format(source)).toBe(expected);
+      expect(format(expected)).toBe(expected);
+    },
+  );
+
   it('uses Arabic count forms instead of an English singular rule', () => {
     expect(formatArabicMinutes(1)).toBe('دقيقة');
     expect(formatArabicMinutes(2)).toBe('دقيقتان');

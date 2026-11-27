@@ -47,7 +47,19 @@ class RoknDownloadsModule(
     stableKey: String,
     expectedBytes: Double,
     promise: Promise,
-  ) = enqueueFile(url, title, fileName, mimeType, stableKey, expectedBytes, false, promise)
+  ) = enqueueFile(url, title, fileName, mimeType, stableKey, expectedBytes, false, null, promise)
+
+  @ReactMethod
+  fun enqueueProtected(
+    url: String,
+    title: String,
+    fileName: String,
+    mimeType: String,
+    stableKey: String,
+    expectedBytes: Double,
+    downloadProof: String,
+    promise: Promise,
+  ) = enqueueFile(url, title, fileName, mimeType, stableKey, expectedBytes, false, downloadProof, promise)
 
   @ReactMethod
   fun enqueueExternal(
@@ -58,7 +70,7 @@ class RoknDownloadsModule(
     stableKey: String,
     expectedBytes: Double,
     promise: Promise,
-  ) = enqueueFile(url, title, fileName, mimeType, stableKey, expectedBytes, true, promise)
+  ) = enqueueFile(url, title, fileName, mimeType, stableKey, expectedBytes, true, null, promise)
 
   private fun enqueueFile(
     url: String,
@@ -68,6 +80,7 @@ class RoknDownloadsModule(
     stableKey: String,
     expectedBytes: Double,
     external: Boolean,
+    downloadProof: String?,
     promise: Promise,
   ) {
     try {
@@ -126,6 +139,10 @@ class RoknDownloadsModule(
         )
         .setAllowedOverMetered(true)
         .setAllowedOverRoaming(true)
+
+      if (downloadProof != null) {
+        request.addRequestHeader("X-Rokn-Download-Proof", downloadProof)
+      }
 
       val explicitMime = mimeType.trim().lowercase().takeIf { it.contains('/') }
       val urlExtension = MimeTypeMap.getFileExtensionFromUrl(uri.toString()).lowercase()

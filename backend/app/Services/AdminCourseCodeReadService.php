@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\Course;
 use App\Models\CourseCode;
 use App\Models\DesignSetting;
 use App\Models\Lesson;
@@ -12,6 +11,7 @@ use App\Support\AdminStudentSearch;
 use App\Support\BusinessClock;
 use App\Support\CsvCell;
 use App\Support\UnicodeText;
+use Carbon\CarbonInterface;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -21,13 +21,13 @@ final class AdminCourseCodeReadService
 {
     public const PDF_LIMIT = 500;
 
-    public function __construct(private readonly AdminContentInventoryReadService $inventory) {}
-
-    /** @return Collection<int, Course> Original courses, including not-yet-published ones. */
-    public function courseOptions(): Collection
-    {
-        return $this->inventory->courses()->orderBy('name_ar')->orderBy('id')->get();
-    }
+    public const STATUS_LABELS = [
+        'active' => 'مفعّل',
+        'inactive' => 'موقوف',
+        'expired' => 'انتهت صلاحيته',
+        'not_yet_active' => 'لم يبدأ بعد',
+        'exhausted' => 'اكتمل عدد الاستخدامات',
+    ];
 
     public function designSettings(): DesignSetting
     {
@@ -51,15 +51,15 @@ final class AdminCourseCodeReadService
      * @param  array<string, mixed>  $filters  Validated scalar filters and local Y-m-d dates.
      * @return Builder<CourseCode>
      */
-    public function query(array $filters): Builder
+    public function query(array $filters, ?CarbonInterface $at = null): Builder
     {
         $query = CourseCode::query()->with(['course', 'lesson']);
 
-        return $this->applyFilters($query, $filters);
+        return $this->applyFilters($query, $filters, $at);
     }
 
     /** @param Builder<CourseCode> $query @return Builder<CourseCode> */
-    public function applyFilters(Builder $query, array $filters): Builder
+    public function applyFilters(Builder $query, array $filters, ?CarbonInterface $at = null): Builder
     {
         if (filled($filters['code'] ?? null)) {
             $query->whereRaw("code LIKE ? ESCAPE '!'", ['%'.AdminStudentSearch::escape(UnicodeText::identifier($filters['code'])).'%']);
@@ -80,11 +80,15 @@ final class AdminCourseCodeReadService
             $query->where($field, '>=', $from)->where($field, '<', $to);
         }
 
+        $at ??= now();
+
         return match ((string) ($filters['status'] ?? '')) {
-            'active' => $query->where('is_active', true),
+            'active' => $query->valid($at),
             'inactive' => $query->where('is_active', false),
-            'expired' => $query->where('expiry_date', '<', now()),
-            'not_yet_active' => $query->where('start_date', '>', now()),
+            'expired' => $query->active()->where('expiry_date', '<', $at),
+            'not_yet_active' => $query->active()->where('start_date', '>', $at)
+                ->where(fn (Builder $current) => $current->whereNull('expiry_date')->orWhere('expiry_date', '>=', $at)),
+            'exhausted' => $query->active()->withinAvailabilityWindow($at)->whereColumn('used_count', '>=', 'max_uses'),
             default => $query,
         };
     }
@@ -97,12 +101,13 @@ final class AdminCourseCodeReadService
      */
     public function csvRows(array $filters): Generator
     {
+        $at = now();
         yield [
             'الكود', 'الاسم', 'النوع', 'الدورة/الدرس', 'تاريخ البداية', 'تاريخ الانتهاء',
             'الاستخدامات', 'الحد الأقصى', 'منحة مؤسسية', 'نطاقات البريد', 'الحالة', 'تاريخ الإنشاء',
         ];
 
-        foreach ($this->query($filters)->lazyByIdDesc(500)->chunk(500) as $chunk) {
+        foreach ($this->query($filters, $at)->lazyByIdDesc(500)->chunk(500) as $chunk) {
             $codes = $chunk->collect();
             $lessonIds = $codes->where('type', 'multiple_lessons')->flatMap(fn (CourseCode $code): array => $code->lesson_ids ?? [])->unique()->values();
             $lessonTitles = $lessonIds->isEmpty() ? collect() : Lesson::query()->whereIn('id', $lessonIds)->orderBy('id')
@@ -111,6 +116,7 @@ final class AdminCourseCodeReadService
                 $target = $code->type === 'multiple_lessons'
                     ? ($lessonTitles->only($code->lesson_ids ?? [])->filter()->implode(', ') ?: 'غير محدد')
                     : $code->target_content_name;
+                $status = $code->availabilityStatus($at);
                 yield CsvCell::row([
                     $code->code,
                     $code->name,
@@ -124,7 +130,11 @@ final class AdminCourseCodeReadService
                     $code->max_uses,
                     $code->isInstitutionalGrant() ? 'نعم' : 'لا',
                     implode(', ', $code->allowed_email_domains ?? []),
-                    $code->is_active ? 'مفعل' : 'معطل',
+                    match ($status) {
+                        'active' => 'مفعل',
+                        'inactive' => 'معطل',
+                        default => self::STATUS_LABELS[$status],
+                    },
                     BusinessClock::format($code->created_at, 'Y-m-d H:i:s'),
                 ]);
             }

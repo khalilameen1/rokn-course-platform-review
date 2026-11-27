@@ -30,7 +30,7 @@ final class AdminAppSettingsAuthoringOwnershipTest extends TestCase
         app(AdminAppSettingsAuthoringService::class)->update([
             'editor_version' => $this->version(),
             'site_name_ar' => 'رُكن',
-            'support_whatsapp_url' => '+201001234567',
+            'support_whatsapp_url' => '+٢٠١٠٠١٢٣٤٥٦٧',
             'youtube_url' => 'https://www.youtube.com/@rokn',
             'bunny_api_key' => '',
             'bunny_storage_password' => 'new-test-storage-key',
@@ -43,6 +43,15 @@ final class AdminAppSettingsAuthoringOwnershipTest extends TestCase
         self::assertNotSame('new-test-storage-key', $settings->getRawOriginal('bunny_storage_password_secret'));
         self::assertStringContainsString('youtube.com/@rokn', DesignSetting::query()->firstOrFail()->youtube_url);
         Http::assertNothingSent();
+    }
+
+    public function test_invalid_international_support_number_is_refused(): void
+    {
+        $this->expectException(ValidationException::class);
+        app(AdminAppSettingsAuthoringService::class)->update([
+            'editor_version' => $this->version(),
+            'support_whatsapp_url' => 'https://wa.me/20123456',
+        ]);
     }
 
     public function test_stale_editor_cannot_overwrite_new_settings_or_design_fields(): void

@@ -328,6 +328,7 @@ describe('binary-safe iOS external attachment save', () => {
       openCourseAttachment({...file, platform: 'computer'}),
     ).resolves.toEqual({copied: true, downloaded: false});
     expect(Clipboard.setString).toHaveBeenCalledWith(file.sourceUrl);
+    expect(Alert.alert).not.toHaveBeenCalled();
     expect(inspect).not.toHaveBeenCalled();
     expect(RNFS.downloadFile).not.toHaveBeenCalled();
     expect(RNFS.read).not.toHaveBeenCalled();

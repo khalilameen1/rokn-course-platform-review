@@ -1,9 +1,10 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {Alert} from 'react-native';
+import {Alert, AppState} from 'react-native';
 import {useDispatch} from 'react-redux';
 import type {AppDispatch} from '../../store/store';
 import {LogOut, saveLoginData} from '../../store/reducers/auth';
 import {
+  abandonPendingSecureSessionRestore,
   extractApiToken,
   loadPendingSocialAuthAttempt,
   loadSecureSession,
@@ -251,47 +252,43 @@ export const useSessionBootstrap = () => {
       void resumePendingAfterGuestRestore(initialUrlFlight);
     };
 
-    const applyRestore = async (
-      restored: Awaited<ReturnType<typeof restoreSecureAuthState>>,
-      initialUrlFlight: Promise<string | null>,
-    ) => {
-      if (!active) return;
-      if (restored.isAuthenticated) {
+    const initialUrlFlight = getInitialAppUrl();
+    let restoreFlight: ReturnType<typeof restoreSecureAuthState>;
+    let subscription: ReturnType<typeof AppState.addEventListener> | undefined;
+
+    const restore = async () => {
+      const flight = restoreSecureAuthState();
+      restoreFlight = flight;
+      const restored = await flight.catch(() => null);
+      if (!active || restoreFlight !== flight) return;
+
+      subscription?.remove();
+      subscription = undefined;
+      if (restored?.isAuthenticated) {
         await adoptPending(restored.session);
-        return;
+      } else {
+        await settleAsGuest(initialUrlFlight);
       }
-      await settleAsGuest(initialUrlFlight);
+      if (active) setReady(true);
     };
 
-    void (async () => {
-      const restoreFlight = restoreSecureAuthState();
-      const initialUrlFlight = getInitialAppUrl();
-      const quickRestore = await settleByDeadline(restoreFlight, 3_500);
-      if (!active) return;
-
-      if (quickRestore.status === 'fulfilled') {
-        await applyRestore(quickRestore.value, initialUrlFlight);
-        if (active) setReady(true);
-        return;
+    // Home can render while the store is unavailable. Only resume
+    // account-owned work when the current native read has actually settled.
+    let wasBackgrounded = AppState.currentState === 'background';
+    subscription = AppState.addEventListener('change', state => {
+      if (state === 'background') wasBackgrounded = true;
+      if (state !== 'active') return;
+      const returnedFromBackground = wasBackgrounded;
+      wasBackgrounded = false;
+      if (returnedFromBackground && abandonPendingSecureSessionRestore()) {
+        void restore();
       }
-      if (quickRestore.status === 'rejected') {
-        await settleAsGuest(initialUrlFlight);
-        if (active) setReady(true);
-        return;
-      }
-      // Home is already mounted for the guest, so a slow keychain must not
-      // create a splash gate. Account-owned reconciliation, however, remains
-      // paused until the restore really resolves; a deadline is not a session.
-      void restoreFlight
-        .then(restored => applyRestore(restored, initialUrlFlight))
-        .catch(() => settleAsGuest(initialUrlFlight))
-        .finally(() => {
-          if (active) setReady(true);
-        });
-    })();
+    });
+    void restore();
 
     return () => {
       active = false;
+      subscription?.remove();
     };
   }, [adopt, adoptPending, dispatch, resumePendingAuthentication]);
 

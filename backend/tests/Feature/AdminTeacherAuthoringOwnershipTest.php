@@ -162,7 +162,11 @@ final class AdminTeacherAuthoringOwnershipTest extends TestCase
         } catch (ValidationException $error) {
             self::assertArrayHasKey('expected_active', $error->errors());
         }
-        $this->course($teacher);
+        $course = $this->course($teacher);
+        $course->teachers()->detach($teacher);
+        self::assertFalse($writer->delete($teacher->id));
+        $course->teachers()->attach($teacher);
+        $course->forceFill(['teacher_id' => null])->save();
         self::assertFalse($writer->delete($teacher->id));
         self::assertFalse($teacher->fresh()->trashed());
         $unassigned = $this->teacher();

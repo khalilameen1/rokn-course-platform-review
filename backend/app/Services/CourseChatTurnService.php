@@ -37,14 +37,18 @@ final class CourseChatTurnService
         string $question,
         string $language,
         string $promptVersion,
-        array $attachmentIds = []
-    ): CourseChatTurn {
-        $fingerprint = hash('sha256', json_encode([
+        array $attachmentIds = [],
+        bool $trainerRequested = false
+    ): ?CourseChatTurn {
+        $identity = [
             'course_id' => $courseId,
             'lesson_id' => $lessonId,
             'question' => $question,
             'language' => $language,
-            'prompt_version' => $promptVersion,
+        ];
+        $fingerprintForVersion = static fn (string $version): string => hash('sha256', json_encode([
+            ...$identity,
+            'prompt_version' => $version,
             'attachment_ids' => array_values($attachmentIds),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
@@ -57,9 +61,10 @@ final class CourseChatTurnService
             $question,
             $language,
             $promptVersion,
-            $fingerprint,
-            $attachmentIds
-        ): CourseChatTurn {
+            $fingerprintForVersion,
+            $attachmentIds,
+            $trainerRequested
+        ): ?CourseChatTurn {
             if (! User::query()->whereKey($userId)->where('active', true)->lockForUpdate()->exists()) {
                 throw new AuthorizationException('The learner account is no longer active.');
             }
@@ -69,11 +74,22 @@ final class CourseChatTurnService
                 ->lockForUpdate()
                 ->first();
             if ($existing) {
-                if (! hash_equals((string) $existing->request_fingerprint, $fingerprint)) {
+                if ($existing->hasExpired()) {
+                    return null;
+                }
+                // The stored version owns this request. A policy update does
+                // not turn an identical send retry into a different question.
+                if (! hash_equals((string) $existing->request_fingerprint, $fingerprintForVersion($existing->prompt_version))) {
                     throw new UnexpectedValueException('Course chat request identity conflict.');
                 }
 
                 return $existing;
+            }
+
+            // Usage survives history pruning for accounting. Its request id
+            // cannot create a new conversation or rehydrate a retired reply.
+            if ($this->hasUsageForRequest($userId, $clientRequestId)) {
+                return null;
             }
 
             $turn = CourseChatTurn::query()->createOrFirst(
@@ -86,21 +102,31 @@ final class CourseChatTurnService
                     'course_id' => $courseId,
                     'enrollment_id' => $enrollmentId,
                     'lesson_id' => $lessonId,
-                    'request_fingerprint' => $fingerprint,
+                    'request_fingerprint' => $fingerprintForVersion($promptVersion),
                     'prompt_version' => $promptVersion,
                     'language' => substr($language, 0, 12),
                     'status' => CourseChatTurn::QUEUED,
+                    ...($trainerRequested ? ['trainer_requested' => true] : []),
                     'attachment_count' => count($attachmentIds),
                     'question' => $question,
                     'expires_at' => now()->addDays(max(7, (int) config('openrouter.chat_history_days', 90))),
                 ]
             );
-            if (! hash_equals((string) $turn->request_fingerprint, $fingerprint)) {
+            if (! hash_equals((string) $turn->request_fingerprint, $fingerprintForVersion($turn->prompt_version))) {
                 throw new UnexpectedValueException('Course chat request identity conflict.');
             }
 
             return $turn;
         }, 3);
+    }
+
+    public function hasUsageForRequest(int $userId, string $clientRequestId): bool
+    {
+        return AiUsageEvent::query()
+            ->where('request_id', $clientRequestId)
+            ->where('user_id', $userId)
+            ->where('feature', 'course_chat')
+            ->exists();
     }
 
     /** @return list<array<string,mixed>> */
@@ -211,7 +237,12 @@ final class CourseChatTurnService
                 return false;
             }
             if ($locked->status === CourseChatTurn::COMPLETED) {
-                return $accepted !== '' && hash_equals((string) $locked->answer, $accepted);
+                if (! hash_equals((string) $locked->answer, $accepted)) {
+                    return false;
+                }
+                $this->paidCalls->markPresented($usage);
+
+                return true;
             }
             if (! in_array($locked->status, [
                 CourseChatTurn::QUEUED,
@@ -232,6 +263,9 @@ final class CourseChatTurnService
                 'usage_event_id' => $usage?->id,
                 'completed_at' => now(),
             ])->save();
+            // Publishing the answer and erasing its temporary ledger copy
+            // must commit together. The scheduler only recovers open turns.
+            $this->paidCalls->markPresented($usage);
 
             return true;
         }, 3);
@@ -625,7 +659,10 @@ final class CourseChatTurnService
                 ->lockForUpdate()
                 ->first();
             if (! $turn) {
-                return 'not_found';
+                return $this->hasUsageForRequest($userId, $clientRequestId) ? 'expired' : 'not_found';
+            }
+            if ($turn->hasExpired()) {
+                return 'expired';
             }
             if ($turn->status === CourseChatTurn::CANCELLED) {
                 return 'cancelled';

@@ -105,14 +105,19 @@ export const useSettingsPreferences = ({
     } as Record<string, boolean>,
   });
   const accountIdentity = sessionIdentityKey(userData);
+  const [historyNotice, setHistoryNotice] = useState('');
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const confirmationOwnerRef = useRef<SettingsFocusOwner | null>(null);
   useFocusEffect(
     useCallback(() => {
       const owner = {accountIdentity};
       confirmationOwnerRef.current = owner;
       return () => {
-        if (confirmationOwnerRef.current === owner)
+        if (confirmationOwnerRef.current === owner) {
           confirmationOwnerRef.current = null;
+          clearTimeout(noticeTimer.current);
+          setHistoryNotice('');
+        }
         if (choiceOwnerRef.current?.focusOwner === owner) {
           choiceOwnerRef.current = null;
           setChoicePresentation(null);
@@ -855,12 +860,11 @@ export const useSettingsPreferences = ({
                 }
               }
               if (confirmationOwnerRef.current !== owner) return;
-              Alert.alert(
-                'تم مسح السجل',
-                serverSynced
-                  ? 'بقي تقدمك في الكورسات محفوظًا'
-                  : 'مسحناه من هذا الجهاز\nوسيكتمل من حسابك عند عودة الاتصال',
-              );
+              clearTimeout(noticeTimer.current);
+              setHistoryNotice(serverSynced
+                ? 'تم مسح سجل المشاهدة'
+                : 'اتمسح من الجهاز وهتتم المزامنة لما الاتصال يرجع');
+              noticeTimer.current = setTimeout(() => setHistoryNotice(''), 5000);
             } catch (error) {
               if (
                 confirmationOwnerRef.current === owner &&
@@ -883,6 +887,7 @@ export const useSettingsPreferences = ({
     closeChoiceModal,
     closeNotificationPrimer: () => setNotificationPrimer(false),
     confirmClearWatchHistory,
+    historyNotice,
     confirmNotifications,
     marketingNotifications,
     notificationPrimer,

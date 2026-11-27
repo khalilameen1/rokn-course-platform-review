@@ -16,6 +16,7 @@ import {signInWithSocialProvider} from '../src/services/socialAuth';
 import {clearPendingLoginReturnTo} from '../src/navigation/authReturn';
 import {accountScopedStorageKey} from '../src/constants/helpers';
 import {learnerCopy} from '../src/constants/learnerCopy';
+import {getExceptionPayload} from '../src/constants/apiErrors';
 
 jest.mock('../src/store/actions/auth', () => ({
   deleteAccount: () => ({type: 'test/deleteAccount'}),
@@ -271,4 +272,48 @@ describe('settings durable local logout', () => {
     expect(hook.navigation.reset).toHaveBeenCalledTimes(1);
     expect(peekSecureSession().session).toBeNull();
   });
+
+  it.each([
+    {
+      name: 'a lost deletion response',
+      error: getExceptionPayload(new Error('Network Error')),
+      title: 'تعذّر تأكيد حذف الحساب',
+      message: 'تحقق من اتصالك أو تابع من صفحة الحذف',
+    },
+    {
+      name: 'an Apple revocation refusal',
+      error: getExceptionPayload({
+        response: {
+          data: {
+            status: 503,
+            code: 'apple_revocation_unavailable',
+            message:
+              'تعذّر إلغاء تفويض Apple الآن\nلم نحذف حسابك، حاول مرة أخرى',
+          },
+        },
+      }),
+      title: 'تعذّر حذف الحساب',
+      message: 'تعذّر إلغاء تفويض Apple الآن\nلم نحذف حسابك، حاول مرة أخرى',
+    },
+  ])(
+    'reports $name after successful identity verification',
+    async ({error, title, message}) => {
+      const hook = await mountActions();
+      mockDeleteOnServer.mockRejectedValueOnce(error);
+      hook.actions().confirmDelete();
+      await pressAlertAction('حذف الحساب');
+
+      expect(Alert.alert).toHaveBeenLastCalledWith(
+        title,
+        message,
+        expect.any(Array),
+      );
+      expect(signInWithSocialProvider).toHaveBeenCalledTimes(1);
+      expect(mockDeleteOnServer).toHaveBeenCalledTimes(1);
+      expect(hook.navigation.reset).not.toHaveBeenCalled();
+      expect(peekSecureSession().session).toMatchObject({
+        api_token: 'reauth-token',
+      });
+    },
+  );
 });

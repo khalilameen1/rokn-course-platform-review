@@ -218,8 +218,9 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
             return;
         }
 
-        $evaluationSnapshot = $thread->submission
-            ? ProjectSubmissionEvaluationSnapshot::fromSubmission($thread->submission)
+        $projectSubmission = $thread->submission;
+        $evaluationSnapshot = $projectSubmission
+            ? ProjectSubmissionEvaluationSnapshot::fromSubmission($projectSubmission)
             : null;
         if (! $evaluationSnapshot) {
             $this->markFailed($this->messageId, 'project_context_missing');
@@ -229,15 +230,32 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
         $projectPolicy = (array) $evaluationSnapshot['project'];
         $model = '';
         $maxTokens = AiRequestTokenEstimate::projectFollowupOutputLimit($terms);
-        $history = $this->boundedConversationHistory($thread, $terms);
         $requirements = UnicodeText::limit(
             UnicodeText::clean((string) ($projectPolicy['requirements_text'] ?? '')),
             6000
         );
         $submission = UnicodeText::limit(
-            UnicodeText::clean((string) $thread->submission?->submission_text),
+            UnicodeText::clean((string) $projectSubmission->submission_text),
             6000
         );
+        $reviewReference = [];
+        if (
+            $submission === ''
+            && data_get($projectSubmission->submission_metadata, 'files_purged_at')
+        ) {
+            $reviewReference['submission_status'] = 'removed_after_review';
+            if (in_array($projectSubmission->review_source, ['relevance_review', 'admin_manual'], true)) {
+                $observation = UnicodeText::limit(UnicodeText::clean((string) $projectSubmission->feedback), 240);
+                if ($observation !== '') {
+                    $reviewReference['review_observation'] = $observation;
+                }
+            }
+        }
+        $referenceCharacters = $reviewReference === [] ? 0 : mb_strlen(json_encode(
+            $reviewReference,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+        ));
+        $history = $this->boundedConversationHistory($thread, $terms, $referenceCharacters);
         $courseTitle = UnicodeText::limit(UnicodeText::clean((string) (
             data_get($evaluationSnapshot, 'course.title_ar')
             ?: data_get($evaluationSnapshot, 'course.title_en')
@@ -248,27 +266,24 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
             ?: ($projectPolicy['title'] ?? null)
         )), 240);
         $promptVersion = $promptPolicy->version('project-followup', [
+            'format' => 'user-reference-v2',
             'snapshot' => (string) $evaluationSnapshot['fingerprint'],
             'requirements' => $requirements,
             'feedback_level' => (string) $contract['project_feedback_level'],
             'course_title' => $courseTitle,
             'project_title' => $projectTitle,
         ]);
-        $prompt = [[
-            'role' => 'system',
-            'content' => $promptPolicy->projectFollowup(
-                $requirements,
-                $submission,
-                $courseTitle,
-                $projectTitle
-            ),
-        ], ...$history, [
-            'role' => 'user',
-            'content' => UnicodeText::limit(
-                UnicodeText::clean((string) $message->body),
-                2000
-            ),
-        ]];
+        $prompt = $promptPolicy->projectFollowupMessages(
+            UnicodeText::limit(UnicodeText::clean((string) $message->body), 2000),
+            [
+                'course_title' => $courseTitle,
+                'project_title' => $projectTitle,
+                'requirements' => $requirements,
+                'submission' => $submission,
+                ...$reviewReference,
+            ],
+            $history
+        );
         $messageAttachments = $attachments->forOwner(
             AiInputAttachment::OWNER_PROJECT_FEEDBACK_MESSAGE,
             (int) $message->id
@@ -278,6 +293,11 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
 
             return;
         }
+        $estimatedTokens = AiRequestTokenEstimate::forContents(
+            array_column($prompt, 'content'),
+            $maxTokens,
+            $attachments->estimatedInputTokens($messageAttachments)
+        );
         if ($messageAttachments->isNotEmpty()) {
             $last = count($prompt) - 1;
             $prompt[$last]['content'] = array_merge([[
@@ -285,12 +305,6 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
                 'text' => (string) $prompt[$last]['content'],
             ]], $attachments->providerParts($messageAttachments));
         }
-        $estimatedTokens = AiRequestTokenEstimate::forContents(
-            [(string) $prompt[0]['content'], (string) $message->body,
-                ...array_map(static fn (array $item): string => (string) ($item['content'] ?? ''), $history)],
-            $maxTokens,
-            $attachments->estimatedInputTokens($messageAttachments)
-        );
 
         $claimed = DB::transaction(function () use ($thread, $message, $estimatedTokens): bool {
             $lockedMessage = ProjectFeedbackMessage::query()->lockForUpdate()->find($message->id);
@@ -379,7 +393,8 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
                 return;
             }
             $callState = $paidCalls->beginForActiveUser(
-                $reservation, $this->executionId, (int) $thread->user_id
+                $reservation, $this->executionId, (int) $thread->user_id,
+                trainerRequested: (bool) $message->trainer_requested
             );
             if ($callState === PaidAiCallExecutionService::INACTIVE) {
                 $budget->release($reservation, 'account_deleted_before_provider');
@@ -439,7 +454,8 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
                 function (string $partial) use ($streamCheckpoints, $reply): void {
                     $streamCheckpoints->projectMessage($reply, $partial);
                 },
-                formatReply: CoachReplyText::format(...)
+                formatReply: CoachReplyText::format(...),
+                interactive: true
             );
             $result['request_context'] = [
                 'course_id' => (int) $thread->course_id,
@@ -564,7 +580,8 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
      */
     private function boundedConversationHistory(
         ProjectFeedbackThread $thread,
-        array $terms
+        array $terms,
+        int $referenceCharacters = 0
     ): array {
         $messages = ProjectFeedbackMessage::query()
             ->where('thread_id', $thread->id)
@@ -623,7 +640,7 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
         $characterBudget = max(4000, min(
             12000,
             (int) (($terms['project_followup_token_budget'] ?? 8000) * 1.5)
-        ));
+        )) - $referenceCharacters;
         $latestCharacters = $exchanges->last()?->sum(
             fn (array $item): int => mb_strlen($item['content'], 'UTF-8')
         ) ?? 0;
@@ -688,7 +705,7 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
         }
         if ($checkpointSummary !== '') {
             $history[] = [
-                'role' => 'system',
+                'role' => 'user',
                 'content' => $summaryPrefix.$checkpointSummary,
             ];
         }

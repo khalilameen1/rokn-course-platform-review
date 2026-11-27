@@ -13,16 +13,16 @@ final class RequireAiConsent
     public function handle(Request $request, Closure $next)
     {
         $user = auth('api')->user();
-        if (! $user || ! app(AiConsentService::class)->accepted((int) $user->id)) {
-            return response()->json([
-                'success' => false,
-                'status' => 403,
-                'code' => AiConsentService::REQUIRED,
-                'message' => AiConsentService::REQUIRED_MESSAGE,
-                'data' => ['consent_version' => AiConsentService::VERSION],
-            ], 403);
+        if ($user && (AiConsentService::onDemand($request) || app(AiConsentService::class)->accepted((int) $user->id))) {
+            return $next($request);
         }
 
-        return $next($request);
+        return response()->json([
+            'success' => false,
+            'status' => 403,
+            'code' => AiConsentService::REQUIRED,
+            'message' => AiConsentService::REQUIRED_MESSAGE,
+            'data' => ['consent_version' => AiConsentService::VERSION],
+        ], 403);
     }
 }

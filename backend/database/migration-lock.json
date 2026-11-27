@@ -402,6 +402,17 @@
         "2026_10_19_080000_create_pulse_tables.php": "eed4301287db5eceaa68a21b9648c60c5524f3d9b538f33d3ec3ee72b24bb4e5",
         "2026_10_19_081000_create_permission_tables.php": "cc2b868dc445849566a4ec2df5ca33434ab4beeec63559e610ddfba3d1569bc9",
         "2026_10_19_082000_create_staff_members_table.php": "f0d3a5ad9df00c5b0424b8daa6cc6b2acbea139d7211d08a421a2bd86b0ebbaf",
-        "2026_10_24_090000_preserve_financial_hold_purchase_lineage.php": "65f94baa61a85d080d92084fe103c0832ef4933315c92a6ec9d4bb4dc2678574"
+        "2026_10_24_090000_preserve_financial_hold_purchase_lineage.php": "65f94baa61a85d080d92084fe103c0832ef4933315c92a6ec9d4bb4dc2678574",
+        "2026_11_24_000001_order_watch_history_clears.php": "671be1b094602642d8f8b0ebb2ab0e2d1ea31130a94ada906477d38a89e03026",
+        "2026_11_24_000002_add_rotating_credentials_to_api_sessions.php": "cd62b17055bcdfea335df0ec38bf7e355f88fa8cc96cf68f39ac52d6a7b5b716",
+        "2026_11_24_000003_track_observed_time_on_playback_sessions.php": "87b152b9c696bbf46030af184334954b677099c4135bcbd58542299b4cd1da24",
+        "2026_11_24_000004_track_unique_lesson_watch_ranges.php": "098cca536094c87e76d32acaa8421f95f39b088d680629f9374f4b23a3c56d0e",
+        "2026_11_24_000005_index_watch_history_publish_batches.php": "b5dafe5d662982e957f1edb8fd665fe7c31f319b2203d06f4739254e262980bf",
+        "2026_11_24_000006_erase_project_feedback_for_deleted_accounts.php": "a1833c144fd9007d8a10fb6b0a08bec8768053adc0c2c8dc67ba2479c06f0e82",
+        "2026_11_25_000001_create_account_deletion_receipts.php": "f7e66a8066107b414671b1a2a9a238bdad0f5e089b211c485f8aab1b83ca23c1",
+        "2026_11_25_000002_add_native_reauthentication_receipt_to_api_tokens.php": "bb7284ba1ca1d60008694c682d9dc322952263dc0ee69f24cf6878966678f57b",
+        "2026_11_25_000003_index_watch_history_observation_order.php": "9d1fa8cdd0943bf1912e9d0f71ac120df77c2cc168e659d9b15a193a5e5c6e4a",
+        "2026_11_26_000001_mark_temporary_portfolio_drafts.php": "95f3a91994eb81a7e7f74732ae060e0cb6b34827e8a450b6e2e9f86c5b27459c",
+        "2026_11_27_000001_normalize_legacy_public_document_markup.php": "523145aa8982baf73709adbae63334eb32915a8fa1d8e3c4761359cf4a94f7c0"
     }
 }

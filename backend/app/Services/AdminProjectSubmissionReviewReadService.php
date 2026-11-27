@@ -15,7 +15,10 @@ final readonly class AdminProjectSubmissionReviewReadService
 {
     public const STATUSES = ['pending' => 'بانتظار المراجعة', 'passed' => 'مقبولة', 'needs_resubmission' => 'تحتاج إعادة إرسال'];
 
-    public function __construct(private ProjectSubmissionPresenter $presenter) {}
+    public function __construct(
+        private ProjectSubmissionPresenter $presenter,
+        private CourseRevisionLearnerReadService $revisionReads,
+    ) {}
 
     /**
      * @param  array{status?:string|null,search?:string|null}  $filters
@@ -31,6 +34,7 @@ final readonly class AdminProjectSubmissionReviewReadService
                     ? $userQuery->select(['id', 'name_ar', 'name_en', 'email', 'phone'])
                     : $userQuery->select(['id']),
             ])
+            ->orderByDesc('submission_metadata->human_review_requested_at')
             ->orderByRaw("CASE review_status WHEN 'pending' THEN 0 WHEN 'needs_resubmission' THEN 1 ELSE 2 END")
             ->latest('submitted_at')
             ->latest('id');
@@ -147,11 +151,7 @@ final readonly class AdminProjectSubmissionReviewReadService
             'submission' => $submission,
             'submissionState' => $this->presenter->present($submission, false),
             'threadMessages' => $threadMessages,
-            'isLatestAttempt' => ! ProjectSubmission::query()
-                ->where('user_id', $submission->user_id)
-                ->where('project_id', $submission->project_id)
-                ->where('id', '>', $submission->id)
-                ->exists(),
+            'isLatestAttempt' => $this->revisionReads->isLatestProjectSubmission($submission),
         ];
     }
 }

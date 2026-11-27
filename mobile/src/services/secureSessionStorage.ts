@@ -69,16 +69,65 @@ export const secureDeleteItem = (key: string) => {
   return module.deleteItem(key);
 };
 
-export const readSecureToken = async (): Promise<string | null> => {
-  const current = String((await secureGetItem(SECURE_TOKEN_KEY)) || '').trim();
-  return current || null;
+export type RotatingCredentials = {
+  apiToken: string;
+  refreshToken: string;
+  expiresAt: number;
 };
 
-export const writeSecureToken = async (token: string) => {
-  const normalized = token.trim();
-  if (!normalized) throw storageFailure('MISSING_TOKEN');
-  await secureSetItem(SECURE_TOKEN_KEY, normalized);
+export type SecureCredential = {apiToken: string; bindingHash: string} & (
+  | {rotation?: undefined}
+  | {rotation: {refreshToken: string; expiresAt: number; exchangeId?: string}}
+);
+
+export const rotatingCredentialsFromResponse = (
+  value: unknown,
+): RotatingCredentials | null => {
+  if (!value || typeof value !== 'object') return null;
+  const body = value as Record<string, unknown>;
+  const apiToken =
+    typeof body.api_token === 'string' ? body.api_token.trim() : '';
+  const refreshToken =
+    typeof body.refresh_token === 'string' ? body.refresh_token.trim() : '';
+  const expiresAt =
+    typeof body.access_expires_at === 'string'
+      ? Date.parse(body.access_expires_at)
+      : NaN;
+  return apiToken && refreshToken && Number.isFinite(expiresAt)
+    ? {apiToken, refreshToken, expiresAt}
+    : null;
 };
+
+export const readSecureCredential =
+  async (): Promise<SecureCredential | null> => {
+    const stored = (await secureGetItem(SECURE_TOKEN_KEY))?.trim();
+    if (!stored) return null;
+    if (!stored.startsWith('{')) {
+      return {apiToken: stored, bindingHash: sha256Hex(stored)};
+    }
+    let record: SecureCredential;
+    try {
+      record = JSON.parse(stored) as SecureCredential;
+    } catch {
+      return null;
+    }
+    if (!record || typeof record !== 'object') return null;
+    if (
+      !record.apiToken ||
+      !/^[a-f0-9]{64}$/.test(record.bindingHash) ||
+      !record.rotation?.refreshToken ||
+      !Number.isFinite(record.rotation.expiresAt)
+    ) {
+      return null;
+    }
+    return record;
+  };
+
+export const writeSecureCredential = (record: SecureCredential) =>
+  secureSetItem(
+    SECURE_TOKEN_KEY,
+    record.rotation ? JSON.stringify(record) : record.apiToken,
+  );
 
 export const deleteSecureTokens = async () => {
   // A failed native delete must not release the session mutation queue while
@@ -93,13 +142,13 @@ export const deleteSecureTokens = async () => {
   }
 };
 
-export const sessionBinding = async (owner: string, token: string) =>
-  JSON.stringify({owner, tokenHash: await sha256Hex(token)});
+export const sessionBinding = (owner: string, bindingHash: string) =>
+  JSON.stringify({owner, tokenHash: bindingHash});
 
-export const bindingMatches = async (
+export const bindingMatches = (
   rawBinding: string | null,
   owner: string,
-  token: string,
+  bindingHash: string,
 ) => {
   if (!rawBinding) return null;
   try {
@@ -107,9 +156,7 @@ export const bindingMatches = async (
       owner?: unknown;
       tokenHash?: unknown;
     };
-    return (
-      binding.owner === owner && binding.tokenHash === (await sha256Hex(token))
-    );
+    return binding.owner === owner && binding.tokenHash === bindingHash;
   } catch {
     return false;
   }

@@ -52,28 +52,14 @@ final readonly class KashierGatewayEvidenceService
 
         $reversals = $this->reversalEvents($response);
         if ($reversals !== []) {
-            $priority = ['CHARGEBACK' => 4, 'REVERSED' => 3, 'REFUNDED' => 2, 'PARTIAL_REFUND' => 1];
+            $priority = ['CHARGEBACK' => 4, 'REVERSED' => 3, 'REFUNDED' => 2, 'REFUND' => 1, 'PARTIAL_REFUND' => 1];
             usort($reversals, static fn (array $left, array $right): int => ($priority[$right['payment_status']] ?? 0) <=> ($priority[$left['payment_status']] ?? 0)
             );
 
             return $reversals[0]['payment_status'];
         }
 
-        $status = $response['response']['paymentStatus']
-            ?? $response['response']['payment_status']
-            ?? $response['response']['order']['paymentStatus']
-            ?? $response['response']['order']['payment_status']
-            ?? $response['response']['data'][0]['paymentStatus']
-            ?? $response['response']['data'][0]['payment_status']
-            ?? $response['data']['paymentStatus']
-            ?? $response['data']['payment_status']
-            ?? $response['paymentStatus']
-            ?? $response['payment_status']
-            ?? $response['response']['status']
-            ?? $response['data']['status']
-            ?? $response['status']
-            ?? null;
-        $status = strtoupper(trim((string) $status));
+        $status = $this->reportedStatus($response);
 
         if ($status === '') {
             $transactions = $response['response']['transactions']
@@ -134,6 +120,7 @@ final readonly class KashierGatewayEvidenceService
             return [];
         }
 
+        $orderPartiallyRefunded = in_array($this->reportedStatus($response), ['PARTIAL_REFUND', 'PARTIALLY_REFUNDED'], true);
         $events = [];
         foreach ($transactions as $transaction) {
             if (! is_array($transaction)) {
@@ -159,7 +146,11 @@ final readonly class KashierGatewayEvidenceService
             } elseif (str_contains($operation, 'REVERS') || str_contains($operation, 'VOID')) {
                 $paymentStatus = 'REVERSED';
             } elseif (str_contains($operation, 'REFUND')) {
-                $paymentStatus = str_contains($operation, 'FULL') ? 'REFUNDED' : 'PARTIAL_REFUND';
+                $paymentStatus = match (true) {
+                    $orderPartiallyRefunded, str_contains($operation, 'PARTIAL'), str_contains($transactionStatus, 'PARTIAL') => 'PARTIAL_REFUND',
+                    str_contains($operation, 'FULL') => 'REFUNDED',
+                    default => 'REFUND',
+                };
             } elseif (in_array($transactionStatus, ['CHARGEBACK', 'DISPUTED'], true)) {
                 $paymentStatus = 'CHARGEBACK';
             } elseif (in_array($transactionStatus, ['REVERSED', 'REVERSAL'], true)) {
@@ -218,6 +209,44 @@ final readonly class KashierGatewayEvidenceService
         return in_array(strtoupper(trim((string) $status)), [
             'PENDING', 'INITIATED', 'AUTHORIZED', 'PROCESSING',
         ], true);
+    }
+
+    private function reportedStatus(array $response): string
+    {
+        $status = $response['response']['paymentStatus']
+            ?? $response['response']['payment_status']
+            ?? $response['response']['order']['paymentStatus']
+            ?? $response['response']['order']['payment_status']
+            ?? $response['response']['data'][0]['paymentStatus']
+            ?? $response['response']['data'][0]['payment_status']
+            ?? $response['data']['paymentStatus']
+            ?? $response['data']['payment_status']
+            ?? $response['paymentStatus']
+            ?? $response['payment_status']
+            ?? $response['response']['status']
+            ?? $response['data']['status']
+            ?? $response['status']
+            ?? null;
+        return strtoupper(trim((string) $status));
+    }
+
+    /** @param array<string,mixed> $event @param array<string,mixed> $envelope */
+    public function refundStatusForOrder(Order $order, array $event, array $envelope): string
+    {
+        $amount = $this->normalizeAmount($event['amount'] ?? null);
+        $reference = $this->firstValue($envelope, [
+            'merchant_order_id', 'merchantOrderId', 'response.merchantOrderId',
+            'response.order.merchantOrderId', 'data.merchantOrderId',
+        ]);
+        $original = $event['original_transaction_id'] ?? null;
+        $matchesOrder = $reference !== null
+            ? (string) $reference === (string) $order->order_ref
+            : $original !== null && $original === $order->transaction_id;
+
+        return $matchesOrder && ($event['currency'] ?? null) === 'EGP'
+            && $amount !== null && $amount->isPositive() && $amount->equals($order->final_amount)
+            ? 'REFUNDED'
+            : 'PARTIAL_REFUND';
     }
 
     public function mayCaptureWithoutLearner(?string $status): bool

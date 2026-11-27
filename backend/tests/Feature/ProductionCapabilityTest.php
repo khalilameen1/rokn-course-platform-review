@@ -347,19 +347,46 @@ final class ProductionCapabilityTest extends TestCase
             'encryption_key_id' => 'production-key-v1',
         ];
         $evidence = app(RecoveryEvidenceService::class);
+        $snapshotAt = now();
         $evidence->write($this->backupEvidencePath, $common + [
-            'snapshot_at' => now()->toIso8601String(),
-            'rpo_seconds' => 30,
+            'snapshot_at' => $snapshotAt->toIso8601String(),
             'provider' => 'test',
         ]);
         $evidence->write($this->restoreEvidencePath, $common + [
             'verified_at' => now()->toIso8601String(),
+            'snapshot_at' => $snapshotAt->toIso8601String(),
+            'checkpoint_at' => $snapshotAt->copy()->subSeconds(30)->toIso8601String(),
             'rto_seconds' => 30,
             'pending_migrations' => 0,
             'financial_issues' => 0,
             'missing_objects' => 0,
             'orphan_records' => 0,
         ]);
+    }
+
+    public function test_recovery_readiness_uses_the_checkpoint_from_the_restored_backup(): void
+    {
+        config(['operations.recovery_rpo_minutes' => 15]);
+        $evidence = app(RecoveryEvidenceService::class);
+        $backup = $evidence->readSigned($this->backupEvidencePath);
+        $restore = $evidence->readSigned($this->restoreEvidencePath);
+        self::assertIsArray($backup);
+        self::assertIsArray($restore);
+        $snapshot = now()->subHours(3);
+        $evidence->write($this->backupEvidencePath, array_replace($backup, ['rpo_seconds' => 30]));
+        $evidence->write($this->restoreEvidencePath, array_replace($restore, [
+            'snapshot_at' => $snapshot->toIso8601String(),
+            'checkpoint_at' => $snapshot->copy()->subHours(2)->toIso8601String(),
+            'rpo_seconds' => 30,
+        ]));
+
+        $readiness = $evidence->readiness();
+
+        self::assertTrue($readiness['checks']['backup_recent']);
+        self::assertTrue($readiness['checks']['restore_drill_recent']);
+        self::assertFalse($readiness['checks']['rpo_verified']);
+        self::assertSame(7200, $readiness['rpo_seconds']);
+        self::assertFalse($readiness['ready']);
     }
 
     public function test_default_queue_heartbeat_alone_cannot_make_launch_ready(): void

@@ -9,6 +9,7 @@ use App\Http\Middleware\RequireAdminMfa;
 use App\Models\DesignSetting;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\AdminBunnyConnectionService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -79,14 +80,51 @@ final class FilamentAppSettingsWorkflowTest extends TestCase
 
     public function test_explicit_connection_test_uses_saved_key_without_returning_it_or_changing_settings(): void
     {
-        config(['bunny.stream_api_key' => null, 'bunny.library_id' => null]);
+        config(['bunny.stream_api_key' => null, 'bunny.library_id' => null, 'bunny.library_audit_key' => null]);
         $setting = Setting::query()->create(['bunny_api_key_secret' => 'private-test-key', 'bunny_library_id' => '123']);
         $before = $setting->fresh()->getRawOriginal();
-        Http::fake(['https://video.bunnycdn.com/library/123' => Http::response(['Name' => 'Test library'])]);
+        Http::fake(['https://video.bunnycdn.com/library/123/videos?*' => Http::response(['items' => []])]);
         Livewire::test(AppSettings::class)->callAction('testBunny', [])->assertHasNoActionErrors()->assertNotified('تم الاتصال بنجاح')
             ->assertSet('data.bunny_api_key', null)->assertDontSee('private-test-key');
         Http::assertSent(fn ($request): bool => $request->hasHeader('AccessKey', 'private-test-key'));
+        Http::assertSentCount(1);
         self::assertSame($before, $setting->fresh()->getRawOriginal());
+    }
+
+    public function test_bunny_audit_does_not_report_protected_delivery_when_originals_are_enabled(): void
+    {
+        config([
+            'bunny.library_id' => '123',
+            'bunny.stream_api_key' => 'stream-test-key',
+            'bunny.library_audit_key' => 'core-read-test-key',
+            'bunny.cdn_hostname' => 'rokn-video.example.test',
+            'bunny.token_auth_key' => 'cdn-test-key',
+        ]);
+        Http::fake([
+            'https://video.bunnycdn.com/library/123/videos?*' => Http::response(['items' => []]),
+            'https://api.bunny.net/videolibrary/123' => Http::response([
+                'Id' => 123, 'PullZoneId' => 456,
+                'ExposeOriginals' => true, 'AllowEarlyPlay' => false, 'EnableMP4Fallback' => true,
+                'PlayerTokenAuthenticationEnabled' => true, 'ApiKey' => 'must-not-be-returned',
+            ]),
+            'https://api.bunny.net/pullzone/456' => Http::response([
+                'Id' => 456, 'Hostnames' => [['Value' => 'rokn-video.example.test']],
+                'ZoneSecurityEnabled' => true, 'ZoneSecurityKey' => 'cdn-test-key',
+            ]),
+        ]);
+
+        $result = app(AdminBunnyConnectionService::class)->test([]);
+
+        self::assertTrue($result['success']);
+        self::assertFalse($result['delivery_settings_verified']);
+        self::assertSame(['إتاحة ملفات الفيديو الأصلية مفعّلة', 'إتاحة نسخ MP4 من الدروس مفعّلة'], $result['delivery_warnings']);
+        self::assertStringNotContainsString('must-not-be-returned', json_encode($result));
+        self::assertStringNotContainsString('cdn-test-key', json_encode($result));
+        Http::assertSentInOrder([
+            static fn ($request): bool => $request->method() === 'GET' && $request->hasHeader('AccessKey', 'stream-test-key'),
+            static fn ($request): bool => $request->method() === 'GET' && $request->hasHeader('AccessKey', 'core-read-test-key'),
+            static fn ($request): bool => $request->method() === 'GET' && $request->hasHeader('AccessKey', 'core-read-test-key'),
+        ]);
     }
 
     public function test_moderator_is_denied_both_settings_and_connection_test(): void

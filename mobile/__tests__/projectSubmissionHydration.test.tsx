@@ -9,13 +9,7 @@ const mockLoadDraft = jest.fn(async (..._args: unknown[]) => ({
 }));
 const mockSaveDraft = jest.fn(async (..._args: unknown[]) => undefined);
 const mockClearDraft = jest.fn(async (..._args: unknown[]) => undefined);
-const mockConsent = jest.fn(async (..._args: unknown[]) => true);
 
-jest.mock('../src/services/aiConsent', () => ({
-  requestAiConsent: (...args: unknown[]) => mockConsent(...args),
-  isAiConsentRequired: (error: {code?: string}) =>
-    error?.code === 'ai_consent_required',
-}));
 
 jest.mock('../src/constants/helpers', () => ({
   assertAccountSessionBoundary: jest.fn(),
@@ -42,6 +36,7 @@ jest.mock('../src/components/VideoPlayer/projectTransition/pickers', () => ({
 
 import {useProjectSubmission} from '../src/components/VideoPlayer/projectTransition/useProjectSubmission';
 import {pickProjectFilesOwned} from '../src/components/VideoPlayer/projectTransition/pickers';
+import {ApiError} from '../src/constants/apiHttpError';
 import {cacheProjectDraftFile} from '../src/services/projectSubmissionDraft';
 import type {CourseProject} from '../src/components/VideoPlayer/types';
 
@@ -67,39 +62,10 @@ describe('project submission draft hydration', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
-    mockConsent.mockReset().mockResolvedValue(true);
   });
 
   afterEach(() => {
     jest.useRealTimers();
-  });
-
-  it('keeps the saved draft and sends nothing when AI sharing is declined', async () => {
-    mockConsent.mockResolvedValueOnce(false);
-    const onSubmit = jest.fn();
-    let current!: ReturnType<typeof useProjectSubmission>;
-    const Harness = () => {
-      current = useProjectSubmission({
-        appIsActive: true, project: project(), status: 'draft',
-        submissionAllowed: true, onSubmit, onOutcome: jest.fn(),
-      });
-      return null;
-    };
-    let renderer!: TestRenderer.ReactTestRenderer;
-    try {
-      await act(async () => { renderer = TestRenderer.create(<Harness />); });
-      act(() => current.changeNote('مسودة لا ترسل دون موافقة'));
-      await act(async () => { await current.submit(); });
-      expect(mockConsent).toHaveBeenCalledWith(
-        {scope: 'user-a', epoch: 1}, expect.any(Function),
-      );
-      expect(mockSaveDraft).toHaveBeenCalled();
-      expect(onSubmit).not.toHaveBeenCalled();
-      expect(mockClearDraft).not.toHaveBeenCalled();
-      expect(current.note).toBe('مسودة لا ترسل دون موافقة');
-    } finally {
-      act(() => renderer.unmount());
-    }
   });
 
   it.each([
@@ -107,6 +73,7 @@ describe('project submission draft hydration', () => {
     'previous pass',
     'previous pending',
     'rate limited',
+    'validation error',
   ])('keeps editor ownership correct for %s', async outcomeKind => {
     const file = {
       uri: 'file:///new-work.docx',
@@ -122,6 +89,17 @@ describe('project submission draft hydration', () => {
         throw Object.assign(new Error('PROJECT_SUBMISSION_RATE_LIMITED'), {
           status: 429,
           retryAfterSeconds: 37,
+        });
+      }
+      if (outcomeKind === 'validation error') {
+        throw new ApiError({
+          status: 422,
+          data: {
+            message: 'راجع بيانات المشروع',
+            errors: {
+              submission_files: ['النص في ملفاتك طويل\nاختصره وأعد الإرسال'],
+            },
+          },
         });
       }
       return {
@@ -206,6 +184,12 @@ describe('project submission draft hydration', () => {
         expect(alert).toHaveBeenCalledWith(
           'نتحقق من المحاولة السابقة',
           expect.stringContaining('تعديلاتك الجديدة محفوظة'),
+        );
+      }
+      if (outcomeKind === 'validation error') {
+        expect(alert).toHaveBeenCalledWith(
+          'لم يكتمل التسليم',
+          'النص في ملفاتك طويل\nاختصره وأعد الإرسال',
         );
       }
     } finally {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API;
 
+use App\Auth\NativeReauthenticationAttempt;
 use App\Auth\SocialLoginCredentials;
 use App\Exceptions\SocialProviderUnavailableException;
 use App\Http\Controllers\Controller;
@@ -11,9 +12,11 @@ use App\Http\Responses\SocialLoginResponse;
 use App\Models\ApiToken;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\AccountDeletionReceiptService;
 use App\Services\AccountDeletionService;
 use App\Services\ApiResponseService;
 use App\Services\DeviceLoginService;
+use App\Services\NativeLoginSessionService;
 use App\Services\PushDeviceRegistrationService;
 use App\Services\SocialAuthProviderRegistry;
 use App\Services\SocialLoginAction;
@@ -42,8 +45,14 @@ class SignController extends Controller
      *
      * @return JsonResponse
      */
-    public function socialLogin(Request $request)
+    public function socialLogin(Request $request, NativeLoginSessionService $sessions)
     {
+        $reauthenticate = $request->routeIs('api.social-login.reauthenticate');
+        $bearer = $reauthenticate ? trim((string) $request->bearerToken()) : null;
+        if ($bearer === '') {
+            return $this->responses->error('سجّل الدخول أولًا لإثبات هويتك', 401);
+        }
+
         $nonceRules = $request->input('provider') === 'apple'
             ? ['bail', 'required', 'string', 'size:64', 'regex:/\A[a-f0-9]{64}\z/']
             : ['nullable', 'string', 'max:255'];
@@ -56,6 +65,7 @@ class SignController extends Controller
                 // decision. A declared but incomplete provider is not a login
                 // method and must never reach a verifier with half a config.
                 Rule::in($this->socialProviders->available()->all()),
+                ...($reauthenticate ? [Rule::in(['apple'])] : []),
             ],
             'token' => 'required|string|max:10000',
             'provider_name' => 'nullable|string|max:255',
@@ -65,6 +75,23 @@ class SignController extends Controller
             ...ClientDeviceInput::rules(),
             'preferred_locale' => 'nullable|string|in:ar,en',
         ]);
+
+        $ownerId = null;
+        $attempt = null;
+        if ($bearer !== null) {
+            $attempt = NativeReauthenticationAttempt::forApple(
+                $bearer, $validated['token'], $validated['nonce'], $validated['authorization_code']
+            );
+            if ($recovered = $sessions->recoverReauthentication($attempt)) {
+                return SocialLoginResponse::make($recovered, $request);
+            }
+
+            $owner = auth('api')->user();
+            if (! $owner instanceof User || ! $owner->isStudent()) {
+                return $this->responses->error('سجّل الدخول أولًا لإثبات هويتك', 401);
+            }
+            $ownerId = (int) $owner->id;
+        }
 
         $localeInput = $validated['preferred_locale']
             ?? ($request->hasHeader('Accept-Language') ? $request->header('Accept-Language') : null);
@@ -81,7 +108,9 @@ class SignController extends Controller
                 appleAuthorizationCode: $validated['authorization_code'] ?? null
             ),
             ClientDeviceInput::fromValidated($request, $validated),
-            $preferredLocale
+            $preferredLocale,
+            $ownerId,
+            $attempt
         ), $request);
     }
 
@@ -207,8 +236,9 @@ class SignController extends Controller
     public function deleteAccount(Request $request)
     {
         $user = auth('api')->user();
+        $bearer = $request->bearerToken();
 
-        if (! $this->devices->hasFreshSocialReauthentication($user, $request->bearerToken())) {
+        if (! $this->devices->hasFreshSocialReauthentication($user, $bearer)) {
             return $this->responses->error(
                 "أكد هويتك من جديد\nاستخدم حساب تسجيل الدخول نفسه",
                 403,
@@ -218,7 +248,7 @@ class SignController extends Controller
         }
 
         try {
-            $cleanup = $this->accountDeletion->delete($user);
+            $cleanup = $this->accountDeletion->delete($user, $bearer);
         } catch (SocialProviderUnavailableException) {
             return $this->responses->error(
                 "تعذّر إلغاء تفويض Apple الآن\nلم نحذف حسابك، حاول مرة أخرى",
@@ -245,6 +275,15 @@ class SignController extends Controller
             $cleanupPending ? 202 : 200,
             ['deletion_status' => $cleanupPending ? 'cleanup_pending' : 'completed']
         );
+    }
+
+    public function accountDeletionReceipt(Request $request, AccountDeletionReceiptService $receipts): JsonResponse
+    {
+        $response = $receipts->confirmed($request->bearerToken())
+            ? $this->responses->success(['deletion_committed' => true], 'تم إغلاق الحساب')
+            : $this->responses->error('لم نجد تأكيدًا لحذف الحساب', 404);
+
+        return $response->header('Cache-Control', 'no-store, private');
     }
 
     /**

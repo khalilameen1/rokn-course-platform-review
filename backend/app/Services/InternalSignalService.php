@@ -70,7 +70,8 @@ final class InternalSignalService
             throw new \UnexpectedValueException('Internal signal identity was reused for a different payload.');
         }
 
-        if ($signal->status !== InternalSignal::STATUS_HANDLED) {
+        // The monitor drains its own mail even when the broker or worker is down.
+        if ($type !== InternalSignal::OPERATIONAL_ALERT_EMAIL && $signal->status === InternalSignal::STATUS_PENDING) {
             $dispatch = static function () use ($signal): void {
                 try {
                     ProcessInternalSignal::dispatch((int) $signal->id, (string) $signal->type)

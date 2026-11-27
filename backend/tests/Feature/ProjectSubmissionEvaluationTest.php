@@ -13,6 +13,7 @@ use App\Models\CourseAccessPlan;
 use App\Models\CourseEnrollment;
 use App\Models\CourseModule;
 use App\Models\CourseSection;
+use App\Models\InternalSignal;
 use App\Models\Order;
 use App\Models\Project;
 use App\Models\ProjectSubmission;
@@ -25,8 +26,10 @@ use App\Services\CourseAccessPlanService;
 use App\Services\PaidAiCallExecutionService;
 use App\Services\ProjectSubmissionEvaluationScheduler;
 use App\Services\ProjectSubmissionEvaluationService;
+use App\Services\ProjectSubmissionFileRetentionService;
 use App\Services\ProjectSubmissionOrchestrator;
 use App\Services\ProjectSubmissionPresenter;
+use App\Services\ProjectSubmissionReviewService;
 use App\Services\ProjectSubmissionService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
@@ -71,6 +74,15 @@ final class ProjectSubmissionEvaluationTest extends TestCase
         self::assertStringContainsString('صمم شعار شجرة', $request['messages'][1]['content'][0]['text']);
         self::assertStringStartsWith('data:image/png;base64,', $request['messages'][1]['content'][1]['image_url']['url']);
         self::assertArrayNotHasKey('tools', $request->data());
+        $format = $request['response_format'];
+        self::assertSame('json_schema', $format['type']);
+        self::assertTrue($format['json_schema']['strict']);
+        self::assertTrue($request['provider']['require_parameters']);
+        $schema = $format['json_schema']['schema'];
+        self::assertSame(['decision', 'reason'], $schema['required']);
+        self::assertSame(['relevant_effort', 'needs_changes', 'unavailable'], $schema['properties']['decision']['enum']);
+        self::assertSame('string', $schema['properties']['reason']['type']);
+        self::assertFalse($schema['additionalProperties']);
         Bus::assertNotDispatched(GenerateProjectFeedback::class);
     }
 
@@ -108,11 +120,50 @@ final class ProjectSubmissionEvaluationTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_a_learner_can_request_staff_review_of_an_unavailable_attempt_once(): void
+    {
+        [$submission, $user] = $this->submit(image: true);
+        $endpoint = "/api/v1/project-submissions/{$submission->public_id}/review/request-human";
+        $this->actingAs($user, 'api')->postJson($endpoint)->assertStatus(409);
+
+        Storage::disk('local')->delete($submission->submission_file);
+        app()->call([new EvaluateProjectSubmission($submission->id), 'handle']);
+        $evaluations = app(ProjectSubmissionEvaluationService::class);
+        self::assertTrue($evaluations->canRetry($submission->fresh()));
+
+        $reviewer = User::query()->forceCreate([
+            'name' => 'Project reviewer', 'email' => 'reviewer@example.test',
+            'password' => bcrypt('fixture'), 'active' => true, 'role' => 'admin',
+        ]);
+        $this->actingAs($reviewer, 'api')->postJson($endpoint)->assertNotFound();
+        $this->actingAs($user, 'api')->postJson($endpoint)->assertStatus(202)
+            ->assertJsonPath('data.human_review_requested', true)
+            ->assertJsonPath('data.human_review_endpoint', null)
+            ->assertJsonPath('data.can_retry_review', false);
+        $requestedAt = data_get($submission->fresh()->submission_metadata, 'human_review_requested_at');
+        self::assertNotEmpty($requestedAt);
+        $this->travel(5)->seconds();
+        $this->postJson($endpoint)->assertStatus(202)->assertJsonPath('data.human_review_requested', true);
+        self::assertSame($requestedAt, data_get($submission->fresh()->submission_metadata, 'human_review_requested_at'));
+        self::assertSame(0, AiUsageEvent::query()->count());
+
+        $reviewed = app(ProjectSubmissionReviewService::class)
+            ->reviewByStaff($submission->fresh(), $reviewer, true, 'تمت المراجعة');
+        self::assertSame('admin_manual', $reviewed->review_source);
+        self::assertSame('passed', $reviewed->review_status);
+        $this->getJson("/api/v1/project-submissions/{$submission->public_id}")->assertOk()
+            ->assertJsonPath('data.human_review_requested', false)
+            ->assertJsonPath('data.can_continue', true);
+        Http::assertNothingSent();
+    }
+
     public static function unusableResponses(): array
     {
         $decision = '{"decision":"relevant_effort","reason":"محاولة مناسبة"}';
 
         return ['malformed' => ['not a decision'],
+            'missing reason' => ['{"decision":"relevant_effort"}'],
+            'non-text reason' => ['{"decision":"relevant_effort","reason":42}'],
             'prefixed prose' => ["النتيجة\n```json\n{$decision}\n```"],
             'suffixed prose' => ["```json\n{$decision}\n```\nتقدر تكمل"],
             'multiple blocks' => ["```json\n{$decision}\n```\n```json\n{$decision}\n```"],
@@ -123,6 +174,55 @@ final class ProjectSubmissionEvaluationTest extends TestCase
             'unreadable by model' => [json_encode([
                 'decision' => 'unavailable', 'reason' => 'مش قادر أشوف الملف بوضوح',
             ])]];
+    }
+
+    public static function appealDecisions(): array
+    {
+        return ['accepted' => [true, 'passed'], 'changes upheld' => [false, 'needs_changes']];
+    }
+
+    #[DataProvider('appealDecisions')]
+    public function test_a_staff_review_can_resolve_an_appeal_on_the_original_ai_rejection(bool $passed, string $status): void
+    {
+        $this->fakeDecision('needs_changes', 'ضيف ما يوضح تنفيذ الشعار');
+        [$submission, $user] = $this->submit(image: true);
+        app()->call([new EvaluateProjectSubmission($submission->id), 'handle']);
+        $submission->refresh();
+        $file = $submission->submission_file;
+        self::assertNotEmpty($file);
+        Storage::disk('local')->assertExists($file);
+
+        $uri = "/api/v1/project-submissions/{$submission->public_id}";
+        $endpoint = $uri.'/review/request-human';
+        $this->actingAs($user, 'api')->getJson($uri)->assertOk()
+            ->assertJsonPath('data.human_review_endpoint', $endpoint);
+        $this->postJson($endpoint)->assertStatus(202)
+            ->assertJsonPath('data.human_review_requested', true)
+            ->assertJsonPath('data.can_submit', false);
+
+        $reviews = app(ProjectSubmissionReviewService::class);
+        $oldAiRequest = (string) data_get($submission->submission_metadata, 'evaluation.request_id');
+        $reviews->applyEvaluationOutcome($submission->fresh(), $oldAiRequest, true, 'رد آلي متأخر');
+        self::assertTrue($submission->fresh()->awaitsHumanReview());
+        $this->travel(31)->days();
+        self::assertSame(0, app(ProjectSubmissionFileRetentionService::class)->purgeExpiredTerminalFailures(10));
+        Storage::disk('local')->assertExists($file);
+
+        $reviewer = User::query()->forceCreate([
+            'name' => 'Reviewer', 'email' => 'appeals@example.test',
+            'password' => bcrypt('fixture'), 'active' => true, 'role' => 'admin',
+        ]);
+        $reviews->reviewByStaff($submission->fresh(), $reviewer, $passed, 'نتيجة فريق ركن');
+        $this->getJson($uri)->assertOk()
+            ->assertJsonPath('data.submission_status', $status)
+            ->assertJsonPath('data.human_review_requested', false)
+            ->assertJsonPath('data.human_review_endpoint', null)
+            ->assertJsonPath('data.feedback', 'نتيجة فريق ركن');
+        self::assertSame('admin_manual', $submission->fresh()->review_source);
+        $notices = InternalSignal::query()->where('type', 'project.review.notification')->orderBy('id')->get();
+        self::assertCount(2, $notices);
+        self::assertTrue(data_get($notices->last()->payload, 'human_review'));
+        Http::assertSentCount(1);
     }
 
     public static function completeDecisionBlocks(): array
@@ -390,6 +490,61 @@ final class ProjectSubmissionEvaluationTest extends TestCase
         return ['text' => [false], 'Word' => [true]];
     }
 
+    public function test_arabic_text_upload_is_accepted_when_the_effort_sample_ends_inside_a_character(): void
+    {
+        $content = str_repeat('نفذت المشروع على ثلاث مراحل وحددت النتيجة ومن ثم راجعت العمل وكتبت أسباب اختياراتي. ', 550);
+        $upload = UploadedFile::fake()->createWithContent('project-notes.txt', $content);
+
+        [$submission] = $this->submit(file: $upload);
+
+        self::assertSame(ProjectSubmission::EFFORT_VALID, $submission->effort_status);
+        self::assertSame(ProjectSubmission::STATUS_PENDING, $submission->review_status);
+        self::assertSame($content, Storage::disk('local')->get($submission->submission_file));
+        Bus::assertDispatched(EvaluateProjectSubmission::class);
+    }
+
+    public static function projectReviewStages(): array
+    {
+        return [
+            'participation review' => [false],
+            'coach report' => [true],
+        ];
+    }
+
+    #[DataProvider('projectReviewStages')]
+    public function test_a_missing_attachment_registration_never_grades_only_the_remaining_files(bool $report): void
+    {
+        $file = UploadedFile::fake()->createWithContent('steps.txt', 'خطوات رسم الشعار باستخدام الأشكال');
+        [$submission] = $this->submit(image: true, report: $report, file: $file);
+        if ($report) {
+            $this->fakeDecision('relevant_effort', 'محاولة مناسبة');
+            app()->call([new EvaluateProjectSubmission($submission->id), 'handle']);
+            self::assertSame('passed', $submission->fresh()->review_status);
+        }
+
+        $missing = $submission->aiInputAttachments()->where('original_file_name', 'attempt.png')->sole();
+        $missing->delete();
+        Storage::disk($missing->storage_disk)->assertExists($missing->storage_path);
+        self::assertSame(1, $submission->aiInputAttachments()->count());
+
+        if ($report) {
+            app()->call([new GenerateProjectFeedback($submission->id), 'handle']);
+            $result = $submission->fresh();
+            self::assertSame('passed', $result->review_status);
+            self::assertSame('attachment_unavailable', data_get($result->submission_metadata, 'ai_feedback.reason'));
+            self::assertSame('project_review', AiUsageEvent::query()->sole()->feature);
+            Http::assertSentCount(1);
+        } else {
+            app()->call([new EvaluateProjectSubmission($submission->id), 'handle']);
+            $result = $submission->fresh();
+            self::assertSame('pending', $result->review_status);
+            self::assertSame('review_input_unavailable', data_get($result->submission_metadata, 'evaluation.reason'));
+            self::assertTrue(app(ProjectSubmissionEvaluationService::class)->canRetry($result));
+            self::assertSame(0, AiUsageEvent::query()->count());
+            Http::assertNothingSent();
+        }
+    }
+
     #[DataProvider('completeTextFormats')]
     public function test_reviewer_receives_the_end_of_text_files_beyond_the_report_excerpt_limit(bool $word): void
     {
@@ -477,8 +632,8 @@ final class ProjectSubmissionEvaluationTest extends TestCase
         $path = tempnam(sys_get_temp_dir(), 'review-test-');
         $zip = new \ZipArchive;
         $zip->open($path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
-        $zip->addFromString('[Content_Types].xml', '<?xml version="1.0"?><Types><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
-        $zip->addFromString('_rels/.rels', '<Relationships><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+        $zip->addFromString('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+        $zip->addFromString('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
         $zip->addFromString('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>'
             .htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8').'</w:t></w:r></w:p></w:body></w:document>');
         $zip->setCompressionName('word/document.xml', \ZipArchive::CM_STORE);

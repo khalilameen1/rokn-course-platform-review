@@ -32,13 +32,16 @@ final class ProjectReportRetryService
     }
 
     /** @return array{state: string, submission: ProjectSubmission} */
-    public function request(ProjectSubmission $submission, User $user): array
+    public function request(ProjectSubmission $submission, User $user, bool $trainerRequested = false): array
     {
-        $state = DB::transaction(function () use ($submission, $user): string {
+        $state = DB::transaction(function () use ($submission, $user, $trainerRequested): string {
             $locked = ProjectSubmission::query()->lockForUpdate()->findOrFail($submission->id);
             $decision = $this->decision($locked, $user, lockEvent: true);
             if ($decision['state'] !== 'allowed') {
                 return $decision['state'];
+            }
+            if ($trainerRequested || $locked->trainer_requested) {
+                $locked->trainer_requested = $trainerRequested;
             }
             $event = $decision['event'];
             $metadata = is_array($locked->submission_metadata) ? $locked->submission_metadata : [];

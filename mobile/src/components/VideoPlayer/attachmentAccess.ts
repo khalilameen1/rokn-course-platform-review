@@ -4,6 +4,7 @@ import {loadCourseLearningData} from './courseLearning/mapping';
 import {mapCourseAttachments} from './courseLearning/coursePayload';
 import {asRecord} from './courseLearning/shared';
 import {remainingServerMilliseconds} from '../../utils/serverClock';
+import {roknApiUrl} from '../../constants/apiBaseUrl';
 
 // Refresh access, not a transfer. The caller owns and validates the account generation.
 export const isAllowedRemoteUrl = (value: string) => {
@@ -23,6 +24,25 @@ export const isAllowedRemoteUrl = (value: string) => {
   } catch {
     return false;
   }
+};
+
+export const appDownloadProof = (attachment: CourseAttachment): string => {
+  try {
+    const download = new URL(attachment.url);
+    const api = new URL(roknApiUrl);
+    if (
+      !attachment.external &&
+      attachment.downloadProof &&
+      download.origin === api.origin &&
+      download.pathname ===
+        `${api.pathname}courses/${attachment.courseId}/pdfs/${attachment.id}/download`
+    ) {
+      return attachment.downloadProof;
+    }
+  } catch {
+    // Treat a malformed first-party URL as an unavailable transfer.
+  }
+  throw new Error('ATTACHMENT_DOWNLOAD_PROOF_UNAVAILABLE');
 };
 
 const attachmentUrlNeedsRefresh = (attachment: CourseAttachment) => {

@@ -18,22 +18,25 @@ final readonly class ProjectSubmissionPresenter
         private ProjectFeedbackThreadService $feedbackThreads,
         private AiFailurePolicy $failurePolicy,
         private ProjectSubmissionEvaluationService $evaluations,
-        private ProjectReportRetryService $reportRetries
+        private ProjectReportRetryService $reportRetries,
+        private CourseRevisionLearnerReadService $revisionReads,
     ) {}
 
     /** @return array<string,mixed> */
-    public function present(ProjectSubmission $submission, bool $includeThreadTranscript = true): array
-    {
+    public function present(
+        ProjectSubmission $submission,
+        bool $includeThreadTranscript = true,
+        ?bool $resolvedReplyEligibility = null
+    ): array {
         $submission->loadMissing(['aiInputAttachments', 'feedbackThread.enrollment']);
         $metadata = is_array($submission->submission_metadata)
             ? $submission->submission_metadata
             : [];
         $outcome = $submission->reviewOutcome();
         $reviewStatus = (string) $outcome['status'];
-        $submissionStatus = ProjectSubmissionLifecycle::submissionStatus(
-            $reviewStatus,
-            data_get($metadata, 'evaluation.status')
-        );
+        $submissionStatus = $submission->awaitsHumanReview()
+            ? ProjectSubmissionLifecycle::REVIEW_UNAVAILABLE
+            : ProjectSubmissionLifecycle::submissionStatus($reviewStatus, data_get($metadata, 'evaluation.status'));
         $reviewUnavailable = $submissionStatus === ProjectSubmissionLifecycle::REVIEW_UNAVAILABLE;
         $canRetryReview = $reviewUnavailable && $this->evaluations->canRetry($submission);
         $reviewFailure = $reviewUnavailable
@@ -53,7 +56,7 @@ final readonly class ProjectSubmissionPresenter
         if ($thread && $reportEnabled) {
             $threadPayload = $includeThreadTranscript
                 ? $this->feedbackThreads->payload($thread)
-                : $this->threadSummary($thread, $contract, $reportStatus);
+                : $this->threadSummary($thread, $contract, $reportStatus, $resolvedReplyEligibility);
         }
         // The report belongs to the captured submission contract, while a
         // later plan upgrade may legitimately unlock replies on its existing
@@ -77,6 +80,11 @@ final readonly class ProjectSubmissionPresenter
             'submission_status' => $submissionStatus,
             'can_submit' => $reviewStatus === ProjectSubmission::STATUS_NEEDS_RESUBMISSION,
             'can_continue' => $reviewStatus === ProjectSubmission::STATUS_PASSED,
+            'human_review_requested' => $submission->awaitsHumanReview(),
+            'human_review_endpoint' => $submission->canRequestHumanReview()
+                && $this->revisionReads->isLatestProjectSubmission($submission)
+                ? "/api/v1/project-submissions/{$submission->public_id}/review/request-human"
+                : null,
             'can_retry_review' => $canRetryReview,
             'review_failure_category' => $reviewFailure['category'] ?? null,
             'review_retry_endpoint' => $canRetryReview
@@ -138,18 +146,20 @@ final readonly class ProjectSubmissionPresenter
     private function threadSummary(
         ProjectFeedbackThread $thread,
         array $contract,
-        string $reportStatus
+        string $reportStatus,
+        ?bool $resolvedReplyEligibility
     ): array {
-        $replyContract = $this->feedbackThreads->activeReplyContract($thread);
+        $canReply = $thread->status === 'ready' && (
+            $resolvedReplyEligibility ?? ($this->feedbackThreads->activeReplyContract($thread) !== null)
+        );
 
         return [
             'id' => (string) $thread->public_id,
-            'feedback_level' => $replyContract
+            'feedback_level' => $canReply
                 ? 'enhanced'
                 : (string) $contract['project_feedback_level'],
-            'can_reply' => $replyContract !== null,
-            'reply_enabled' => $replyContract !== null
-                || (bool) $contract['project_thread_reply_enabled'],
+            'can_reply' => $canReply,
+            'reply_enabled' => $canReply || (bool) $contract['project_thread_reply_enabled'],
             'status' => (string) $thread->status,
             'report_status' => $reportStatus,
             'remaining_messages' => 0,

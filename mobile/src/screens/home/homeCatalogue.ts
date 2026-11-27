@@ -73,20 +73,25 @@ export const selectHeroCourses = (catalogue: Course[]): Course[] =>
     course => course.published !== false && course.isMainCourse === true,
   ).slice(0, 1);
 
+export type HomeSearchSuggestion = {label: string; classificationId?: string};
+
 export const buildQuickSearches = (
   catalogue: Course[],
   defaults: string[],
-): string[] =>
-  Array.from(
-    new Set([
-      ...catalogue.flatMap(course =>
-        (course.homeRows || []).map(row => row.title),
-      ),
-      ...defaults,
-    ]),
-  )
-    .filter(Boolean)
-    .slice(0, 6);
+): HomeSearchSuggestion[] => {
+  const suggestions = new Map<string, HomeSearchSuggestion>();
+  for (const course of catalogue) {
+    for (const row of course.homeRows ?? []) {
+      if (row.title && !suggestions.has(row.title)) {
+        suggestions.set(row.title, {label: row.title, classificationId: row.id});
+      }
+    }
+  }
+  for (const label of defaults) {
+    if (label && !suggestions.has(label)) suggestions.set(label, {label});
+  }
+  return [...suggestions.values()].slice(0, 6);
+};
 
 export const searchHomeCatalogue = ({
   catalogue,

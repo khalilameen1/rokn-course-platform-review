@@ -138,6 +138,7 @@ final readonly class CoursePlanAuthoringService
             $lockedCourse = Course::query()->lockForUpdate()->findOrFail($course->id);
             $lockedCourse->forceFill(['price' => (int) $prices[CourseAccessPlan::BASIC]])->save();
 
+            $offers = [];
             foreach ($allowedCodes as $position => $code) {
                 $row = is_array($input[$code] ?? null) ? $input[$code] : [];
                 $existingPlan = $lockedCourse->accessPlans()
@@ -160,10 +161,12 @@ final readonly class CoursePlanAuthoringService
                 foreach (CoursePlanDefinitionService::AI_RUNTIME_FIELDS as $field) {
                     $row[$field] = $runtime[$field] ?? null;
                 }
-                $lockedCourse->accessPlans()->updateOrCreate(
-                    ['code' => $code],
-                    $this->normalizeOffer($row, $existingPlan, $code, $position)
-                );
+                $offers[$code] = $this->normalizeOffer($row, $existingPlan, $code, $position);
+            }
+
+            $this->economics->assertUpgradePaths($offers);
+            foreach ($offers as $code => $offer) {
+                $lockedCourse->accessPlans()->updateOrCreate(['code' => $code], $offer);
             }
         }, 3);
     }

@@ -10,6 +10,7 @@ use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
 use App\Services\AdminClassificationAuthoringService;
 use App\Services\AdminClassificationReadService;
+use App\Services\AdminContentInventoryReadService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -44,7 +45,7 @@ final class AdminClassificationOwnershipTest extends TestCase
         DB::flushQueryLog();
         DB::enableQueryLog();
         try {
-            self::assertSame([$visible->id], $read->homeCourseOptions()->pluck('id')->all());
+            self::assertSame([$visible->id], array_keys(app(AdminContentInventoryReadService::class)->searchCourseOptions('', true)));
             self::assertSame([$visible->id], $read->visibleCanonicalCourseIds($row));
             self::assertSame([$visible->id, $hidden->id], $read->canonicalCourseIds($row));
             self::assertSame(1, (int) $read->rows()->sole()->home_courses_count);

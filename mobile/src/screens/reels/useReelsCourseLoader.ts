@@ -53,6 +53,15 @@ export type CourseReloadTarget = {
 
 type CourseLoadOutcome = {succeeded: boolean; reason?: 'project_changed'};
 
+const localPositionIsNewer = (
+  state: ReturnType<typeof emptyLocalLearningState>,
+  key: string,
+  observedAtMs?: number,
+) =>
+  Number.isFinite(state.positions[key]) &&
+  state.positions[key] >= 0 &&
+  Date.parse(state.lastWatchedAt[key] || '') > (observedAtMs ?? 0);
+
 export const useReelsCourseLoader = ({
   navigation,
   identityKey,
@@ -172,7 +181,9 @@ export const useReelsCourseLoader = ({
               `تعذّر تحديث محتوى الكورس\n${learnerCopy.retry} من زر الفيديو`,
             );
           } else {
-            setLoadError(`تعذّر فتح محتوى الكورس\nمكانك محفوظ\n${learnerCopy.retry}`);
+            setLoadError(
+              `تعذّر فتح محتوى الكورس\nمكانك محفوظ\n${learnerCopy.retry}`,
+            );
           }
           if (refs.loadAbort.current === controller) {
             refs.loadAbort.current = null;
@@ -258,7 +269,7 @@ export const useReelsCourseLoader = ({
         // older persisted sample. New course/account entry still resets it.
         refs.positions.current = hasCurrentCourse
           ? {...localState.positions, ...refs.positions.current}
-          : localState.positions;
+          : {...localState.positions};
         if (!hasCurrentCourse) {
           setSavedLessons(new Set(localState.savedLessons));
         }
@@ -309,7 +320,6 @@ export const useReelsCourseLoader = ({
               projectId: params.projectId,
               continueAfterReelId: pendingContinueAfterReelId,
             };
-        const requestedPosition = Number(params.initialPositionSeconds);
         const accessibleItems = previewMode
           ? buildPreviewFeed(withLocalState)
           : buildAccessibleFeed(withLocalState);
@@ -317,32 +327,82 @@ export const useReelsCourseLoader = ({
           accessibleItems,
           requestedAnchor,
         );
-        if (
-          !reloadTarget &&
-          resolvedAnchor?.item.type === 'reel' &&
-          Number.isFinite(requestedPosition) &&
-          requestedPosition > 0
-        ) {
-          refs.positions.current[
-            `${withLocalState.id}:${resolvedAnchor.item.reel.id}`
-          ] = requestedPosition;
-        }
-        const requestedIndex = Number(
-          reloadTarget?.index ?? params.initialReelIndex,
+        const requestedIndex = Math.floor(
+          Number(reloadTarget?.index ?? params.initialReelIndex),
         );
+        // A missing named step cannot be replaced by its old list offset:
+        // the revised ordering may put a different step there.
+        const hasRequestedAnchor = Object.values(requestedAnchor).some(
+          value => String(value ?? '').trim() !== '',
+        );
+        const hasUsableIndex =
+          !hasRequestedAnchor &&
+          requestedIndex >= 0 &&
+          requestedIndex < accessibleItems.length;
         const firstPendingIndex = accessibleItems.findIndex(item =>
           item.type === 'project'
             ? item.project.status !== 'passed'
             : !item.reel.isCompleted,
         );
         const initialIndex =
-          !resolvedAnchor && Number.isFinite(requestedIndex)
-            ? Math.max(0, Math.floor(requestedIndex))
+          !resolvedAnchor && hasUsableIndex
+            ? requestedIndex
             : !resolvedAnchor && accessibleItems.length
             ? firstPendingIndex >= 0
               ? firstPendingIndex
               : accessibleItems.length - 1
             : null;
+        const initialItem =
+          resolvedAnchor?.item ?? accessibleItems[initialIndex ?? -1];
+        let initialResume:
+          | {
+              key: string;
+              reelId: string;
+              position: number;
+              observedAtMs?: number;
+            }
+          | undefined;
+        if (
+          !hasCurrentCourse &&
+          !reloadTarget &&
+          initialItem?.type === 'reel'
+        ) {
+          const reel = initialItem.reel;
+          const routePosition = Number(params.initialPositionSeconds);
+          const routeResume =
+            resolvedAnchor &&
+            Number.isFinite(routePosition) &&
+            routePosition >= 0
+              ? {
+                  positionSeconds: routePosition,
+                  observedAtMs: params.initialPositionObservedAtMs,
+                }
+              : undefined;
+          const syncedResume =
+            !previewMode && withLocalState.resume?.lessonId === reel.lessonId
+              ? withLocalState.resume
+              : undefined;
+          const resume =
+            syncedResume &&
+            (!routeResume ||
+              (syncedResume.observedAtMs ?? 0) >
+                (routeResume.observedAtMs ?? 0))
+              ? syncedResume
+              : routeResume;
+          const key = `${withLocalState.id}:${reel.id}`;
+          if (
+            resume &&
+            !localPositionIsNewer(localState, key, resume.observedAtMs)
+          ) {
+            refs.positions.current[key] = resume.positionSeconds;
+            initialResume = {
+              key,
+              reelId: reel.id,
+              position: resume.positionSeconds,
+              observedAtMs: resume.observedAtMs,
+            };
+          }
+        }
         requestInitialPosition({
           key: resolvedAnchor?.item.key,
           ...(initialIndex !== null ? {index: initialIndex} : {}),
@@ -352,15 +412,30 @@ export const useReelsCourseLoader = ({
         }
         if (localState === localFallback) {
           // A slow read is not a lost read. Restore only untouched positions
-          // and presentation hints; never reposition the feed or overwrite a
-          // newer playback sample, explicit route position or bookmark command.
+          // and presentation hints. A dashboard snapshot can be replaced
+          // before the player has its own runtime position.
           void rawLocalStateFlight
             .then(lateState => {
               if (!isCurrentOwner()) return;
-              refs.positions.current = {
+              const positions = {
                 ...lateState.positions,
                 ...refs.positions.current,
               };
+              if (
+                initialResume &&
+                refs.positions.current[initialResume.key] ===
+                  initialResume.position &&
+                !refs.playbackRuntime.current[initialResume.reelId] &&
+                localPositionIsNewer(
+                  lateState,
+                  initialResume.key,
+                  initialResume.observedAtMs,
+                )
+              ) {
+                positions[initialResume.key] =
+                  lateState.positions[initialResume.key];
+              }
+              refs.positions.current = positions;
               setCourse(current => {
                 if (!isCurrentOwner() || current?.id !== requestedCourseId)
                   return current;
@@ -411,6 +486,7 @@ export const useReelsCourseLoader = ({
       params.continueAfterReelId,
       params.initialReelIndex,
       params.learningHandoffKey,
+      params.initialPositionObservedAtMs,
       params.initialPositionSeconds,
       params.lessonId,
       params.projectId,

@@ -86,6 +86,7 @@ export const usePortfolioProjectDetails = ({
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editSummary, setEditSummary] = useState('');
+  const [detailsExpanded, setDetailsExpanded] = useState(false);
   const [editRole, setEditRole] = useState('');
   const [editTools, setEditTools] = useState<string[]>([]);
   const [editToolInput, setEditToolInput] = useState('');
@@ -334,6 +335,9 @@ export const usePortfolioProjectDetails = ({
   const beginEdit = useCallback(() => {
     const current = selectedRef.current;
     if (!current || saving || mutationFlightRef.current) return;
+    setDetailsExpanded(
+      Boolean(current.role || current.tools.length || current.externalUrl),
+    );
     setEditTitle(current.title);
     setEditSummary(current.summary);
     setEditRole(current.role || '');
@@ -367,6 +371,7 @@ export const usePortfolioProjectDetails = ({
       return;
     const urlError = portfolioExternalUrlError(editExternalUrl);
     if (urlError) {
+      setDetailsExpanded(true);
       Alert.alert('راجع رابط المشروع', urlError);
       return;
     }
@@ -598,12 +603,10 @@ export const usePortfolioProjectDetails = ({
         await discardPortfolioMediaUploads(projectId, boundary).catch(
           () => undefined,
         );
-      } else if (mountedRef.current) {
+      } else if (publication === 'incomplete' && mountedRef.current) {
         Alert.alert(
-          publication === 'processing' ? 'يُجهز الفيديو' : 'المشروع غير مكتمل',
-          publication === 'processing'
-            ? 'ستتم مراجعة أعمالك بعد اكتمال التجهيز'
-            : `أضف صورة أو فيديو جاهزًا و${learnerCopy.retry}`,
+          'المشروع غير مكتمل',
+          `أضف صورة أو فيديو جاهزًا و${learnerCopy.retry}`,
         );
       }
     } catch (error: unknown) {
@@ -670,14 +673,9 @@ export const usePortfolioProjectDetails = ({
         );
       if (!interrupted && !paused) {
         try {
-          const publication = await finalizeAfterUpload(projectId, boundary, {
+          await finalizeAfterUpload(projectId, boundary, {
             ownsMutation: true,
           });
-          if (publication === 'processing' && mountedRef.current)
-            Alert.alert(
-              'يُجهز الفيديو',
-              'ستتم مراجعة أعمالك بعد اكتمال التجهيز',
-            );
         } catch (error) {
           if (isPortfolioAccountChangedError(error)) throw error;
           await reconcileProject(projectId, boundary, generation).catch(
@@ -974,6 +972,8 @@ export const usePortfolioProjectDetails = ({
     confirmDeleteSelectedProject,
     detailLoading,
     editExternalUrl,
+    detailsExpanded,
+    setDetailsExpanded,
     editRole,
     editSummary,
     editTitle,

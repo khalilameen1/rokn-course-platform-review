@@ -251,8 +251,21 @@ class RouteServiceProvider extends ServiceProvider
             ];
         });
 
+        // The app loads the inbox and the selected case before allowing a
+        // reply. Both reads share their own quota across the learner's devices.
+        RateLimiter::for('feedback-read', function (Request $request) {
+            $identity = $this->rateLimitIdentity($request, 'api');
+            $ip = $request->ip() ?: 'unknown';
+
+            return [
+                Limit::perMinute(30)->by('feedback-read:minute:'.$identity),
+                Limit::perDay(300)->by('feedback-read:day:'.$identity),
+                Limit::perDay(3000)->by('feedback-read:ip-day:'.$ip),
+            ];
+        });
+
         RateLimiter::for('feedback', function (Request $request) {
-            $identity = $this->rateLimitIdentity($request);
+            $identity = $this->rateLimitIdentity($request, 'api');
             $ip = $request->ip() ?: 'unknown';
 
             return [
@@ -272,9 +285,9 @@ class RouteServiceProvider extends ServiceProvider
         });
     }
 
-    private function rateLimitIdentity(Request $request): string
+    private function rateLimitIdentity(Request $request, ?string $guard = null): string
     {
-        $userId = optional($request->user())->getAuthIdentifier();
+        $userId = optional($request->user($guard))->getAuthIdentifier();
         if ($userId) {
             return 'user:'.$userId;
         }
@@ -297,7 +310,7 @@ class RouteServiceProvider extends ServiceProvider
 
     private function authAttemptIdentity(Request $request): string
     {
-        foreach (['state', 'code_challenge', 'code', 'token', 'email', 'device_id'] as $field) {
+        foreach (['state', 'code_challenge', 'code', 'token', 'refresh_token', 'email', 'device_id'] as $field) {
             $value = $request->input($field, $request->query($field));
             if (! is_scalar($value)) {
                 continue;

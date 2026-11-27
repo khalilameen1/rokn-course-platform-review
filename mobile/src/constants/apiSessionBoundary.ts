@@ -11,6 +11,8 @@ export type RoknRequestConfig = AxiosRequestConfig & {
   roknNetworkRetryCount?: number;
   roknNetworkRetryDeadlineAt?: number;
   roknSessionToken?: string;
+  roknSessionRotationKey?: string;
+  roknRetriedAfterRotation?: boolean;
   roknSessionEpoch?: number;
   roknSessionBoundAtCall?: boolean;
   roknSessionNeutral?: boolean;
@@ -38,6 +40,11 @@ export const assertResponseStillBelongsToSession = async (
     throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
   }
   if (!requestToken) return;
+  if (
+    activeSnapshot.rotationKey &&
+    activeSnapshot.rotationKey === config?.roknSessionRotationKey
+  )
+    return;
   const activeToken = extractApiToken(
     activeSnapshot.ready
       ? activeSnapshot.session
@@ -71,6 +78,7 @@ export const captureSessionAtApiCall = (
       roknSessionNeutral: true,
       roknSessionEpoch: undefined,
       roknSessionToken: undefined,
+      roknSessionRotationKey: undefined,
     };
   }
 
@@ -87,6 +95,9 @@ export const captureSessionAtApiCall = (
     roknSessionNeutral: false,
     roknSessionEpoch: settled.epoch,
     roknSessionToken: extractApiToken(settled.session) || undefined,
+    ...(settled.rotationKey
+      ? {roknSessionRotationKey: settled.rotationKey}
+      : {}),
   });
 
   if (snapshot.ready || config.optionalAuthorization === true) {

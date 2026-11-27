@@ -36,7 +36,10 @@ jest.mock('../src/services/api/courses', () => ({
 }));
 jest.mock('../src/services/roknApi', () => ({
   ...jest.requireActual('../src/services/api/learning'),
-  getCertificates: () => mockCertificates(),
+  getCertificates: async () => ({
+    certificates: await mockCertificates(),
+    unavailableCourseIds: [],
+  }),
   getCachedCertificates: async () => [],
   getLearningCourses: () => mockLearningCourses(),
   hasSession: async () => true,

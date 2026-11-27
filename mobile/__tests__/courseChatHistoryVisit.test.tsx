@@ -16,7 +16,6 @@ jest.mock('../src/constants/helpers', () => ({
   },
 }));
 jest.mock('../src/hooks/useAppActiveState', () => ({useAppForegroundState: () => mockForeground}));
-jest.mock('../src/services/aiConsent', () => ({requestAiConsent: jest.fn(async () => true)}));
 jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
   courseIncludesAssistant: (course: {chatAvailable?: boolean}) => course.chatAvailable === true,
   loadCourseAssistantHistory: jest.fn(),

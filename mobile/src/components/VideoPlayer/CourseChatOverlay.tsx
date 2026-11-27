@@ -50,7 +50,7 @@ const presenceLabel = (presence: AssistantPresence): string => {
     case 'checking':
       return 'نتحقق من الرد';
     case 'recoverable':
-      return 'الرد محفوظ';
+      return 'بنتأكد من حالة الرد';
     default:
       return 'اسأل عن الكورس';
   }
@@ -83,7 +83,7 @@ const CourseChatOverlay = ({
     answerPending,
     assistantPresence,
     assistantIncluded,
-    consentPending,
+    preparingSend,
     attachments,
     chatAccessUnavailable,
     input,
@@ -113,7 +113,7 @@ const CourseChatOverlay = ({
   const courseChatUnavailable = entryMode === 'unavailable';
   const hasSendableInput =
     cleanUnicodeText(input).length > 0 || attachments.length > 0;
-  const turnBusy = consentPending || sending || isSendInFlight();
+  const turnBusy = preparingSend || sending || isSendInFlight();
   const attachmentLimit = Math.max(0, course.chatAttachmentMaxFiles || 0);
 
   useEffect(() => {
@@ -197,24 +197,26 @@ const CourseChatOverlay = ({
                     <Text style={styles.title} numberOfLines={1}>
                       استفسارات الكورس
                     </Text>
-                    <View style={styles.presenceRow}>
-                      <View
-                        style={[
-                          styles.presenceDot,
-                          assistantPresence === 'connected' &&
-                            styles.presenceDotConnected,
-                          ['working', 'submitting', 'checking'].includes(
-                            assistantPresence,
-                          ) && styles.presenceDotWorking,
-                        ]}
-                      />
-                      <Text
-                        accessibilityLiveRegion="polite"
-                        numberOfLines={1}
-                        style={styles.presenceText}>
-                        {presenceLabel(assistantPresence)}
-                      </Text>
-                    </View>
+                    {assistantIncluded && hydrated && !planLimitReached && (
+                      <View style={styles.presenceRow}>
+                        <View
+                          style={[
+                            styles.presenceDot,
+                            assistantPresence === 'connected' &&
+                              styles.presenceDotConnected,
+                            ['working', 'submitting', 'checking'].includes(
+                              assistantPresence,
+                            ) && styles.presenceDotWorking,
+                          ]}
+                        />
+                        <Text
+                          accessibilityLiveRegion="polite"
+                          numberOfLines={1}
+                          style={styles.presenceText}>
+                          {presenceLabel(assistantPresence)}
+                        </Text>
+                      </View>
+                    )}
                   </View>
                   <Pressable
                     accessibilityRole="button"
@@ -270,6 +272,7 @@ const CourseChatOverlay = ({
                   />
                 ) : (
                   <CourseChatConversation
+                    onLeaveChat={onClose}
                     courseId={String(course.id)}
                     answerPending={answerPending}
                     assistantPresence={assistantPresence}
@@ -280,7 +283,7 @@ const CourseChatOverlay = ({
                     inputMaxHeight={sheetLayout.inputMaxHeight}
                     hasSendableInput={hasSendableInput}
                     input={input}
-                    composerLocked={consentPending}
+                    composerLocked={preparingSend}
                     messages={messages}
                     onInputChange={value =>
                       setInput(truncateGraphemes(value, 1600))

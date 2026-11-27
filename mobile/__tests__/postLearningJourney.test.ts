@@ -23,30 +23,6 @@ describe('post-learning journey contract', () => {
     expect(createFlow).not.toContain("source: 'local'");
   });
 
-  it('withdraws an edited share until every new file is finalized', () => {
-    const details = source(
-      'src/screens/Profile/gallery/usePortfolioProjectDetails.ts',
-    );
-    const publication = source(
-      'src/screens/Profile/gallery/usePortfolioPublication.ts',
-    );
-    const model = source('src/screens/Profile/gallery/portfolioModel.ts');
-
-    expect(model).toContain('shareReady: false');
-    expect(details).not.toContain('if (selected.shareReady)');
-    // Selection and explicit resume share one transfer/finalization owner.
-    // Assert that binding rather than the old order of function declarations.
-    expect(details).toMatch(
-      /const addSelectedMedia = useCallback\([\s\S]*?await stagePortfolioMediaFiles\([\s\S]*?await uploadSelectedEntries\(/,
-    );
-    expect(details).toMatch(
-      /const uploadSelectedEntries = useCallback\([\s\S]*?await uploadPortfolioMediaFiles\([\s\S]*?if \(!interrupted && !paused\)[\s\S]*?await finalizeAfterUpload\([\s\S]*?publication === 'processing'/,
-    );
-    expect(publication).toContain('await finalizePortfolioItem(');
-    expect(publication).toContain("return 'published'");
-    expect(publication).toContain("if (result === 'processing')");
-  });
-
   it('renders the immutable certificate wording and verification URL from the API', () => {
     const certificates = source('src/screens/Profile/Certificates.tsx');
     const officialPreview = source(

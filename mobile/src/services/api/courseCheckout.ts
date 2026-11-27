@@ -7,6 +7,7 @@ import {
   courseCheckoutTransport,
   checkoutPackageChannel,
 } from '../checkoutRouting';
+import {invalidateLearningProgress} from '../query/learningInvalidation';
 import {
   canonicalAccessPlanCode,
   numericCourseId,
@@ -31,6 +32,8 @@ export type CourseCheckout = {
   status: CourseCheckoutStatus;
   courseId: string;
   planCode: string;
+  requiredFeature?: CourseCheckoutFeature;
+  purchaseAccessActive?: boolean;
   courseRevision: number;
   originalPrice: number;
   discountAmount: number;
@@ -78,6 +81,7 @@ export function mapCourseCheckout(value: unknown): CourseCheckout {
   const rewardBalance = integer(value.reward_balance);
   const deficit = integer(value.deficit);
   const fundingMode = value.funding_mode ?? 'package';
+  const purchase = isApiRecord(value.purchase) ? value.purchase : undefined;
   if (
     !/^[a-zA-Z0-9-]{1,100}$/.test(id) ||
     ![
@@ -138,6 +142,13 @@ export function mapCourseCheckout(value: unknown): CourseCheckout {
     deficit,
     courseId: String(numericCourseId(String(value.course_id))),
     planCode: canonicalAccessPlanCode(String(value.access_plan_code)),
+    ...(value.required_feature === 'chat' ||
+    value.required_feature === 'project_discussion'
+      ? {requiredFeature: value.required_feature}
+      : {}),
+    ...(typeof purchase?.access_active === 'boolean'
+      ? {purchaseAccessActive: purchase.access_active}
+      : {}),
     courseRevision: integer(value.course_revision),
     remainingPaidCoins: integer(value.remaining_purchased_balance),
     remainingRewardCoins: integer(value.remaining_reward_balance),
@@ -153,11 +164,24 @@ export function mapCourseCheckout(value: unknown): CourseCheckout {
   };
 }
 
+const observeCourseCheckout = (
+  value: unknown,
+  scope: string,
+): CourseCheckout => {
+  const checkout = mapCourseCheckout(value);
+  if (checkout.status === 'completed') {
+    // A receipt can outlive the sheet and its access may since be refunded.
+    // Refresh current entitlements from the server for this account.
+    invalidateLearningProgress(scope, checkout.courseId);
+  }
+  return checkout;
+};
+
 const scoped = async (request: () => Promise<unknown>) => {
   const boundary = await captureAccountSessionBoundary();
   const response = await request();
   assertAccountSessionBoundary(boundary);
-  return mapCourseCheckout(payload(response));
+  return observeCourseCheckout(payload(response), boundary.scope);
 };
 
 export const quoteCourseCheckout = (input: {
@@ -210,7 +234,7 @@ export const getLatestCourseCheckout = async (
   });
   assertAccountSessionBoundary(boundary);
   const value = payload(response);
-  return value === null ? null : mapCourseCheckout(value);
+  return value === null ? null : observeCourseCheckout(value, boundary.scope);
 };
 export const authorizeCourseCheckout = (id: string) =>
   scoped(() =>

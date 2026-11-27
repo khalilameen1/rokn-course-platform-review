@@ -39,11 +39,8 @@ final readonly class KashierReconciliationService
             $checkpoint->refresh();
         }
 
-        $checkpoint->update([
-            'last_started_at' => now(),
-            'last_error_at' => null,
-            'last_error_code' => null,
-        ]);
+        // Starting a retry does not change the outcome of the last finished batch.
+        $checkpoint->update(['last_started_at' => now()]);
 
         // Two lanes, both on indexed columns. Pending orders are the ones a
         // late capture can still settle, so the newest of them are checked on
@@ -93,11 +90,12 @@ final readonly class KashierReconciliationService
         $errorCode = $stats['checked'] > 0 && $stats['unavailable'] === $stats['checked']
             ? 'provider_unavailable'
             : null;
+        $completedAt = now();
         $checkpoint->update([
             'cursor_order_id' => $stats['cursor'],
             'last_batch_size' => $stats['checked'],
-            'last_completed_at' => now(),
-            'last_error_at' => $errorCode ? now() : null,
+            'last_completed_at' => $completedAt,
+            'last_error_at' => $errorCode ? $completedAt : null,
             'last_error_code' => $errorCode,
             'metadata' => $stats,
         ]);
@@ -312,30 +310,7 @@ final readonly class KashierReconciliationService
 
         $reversalType = $this->evidence->reversalType($providerStatus);
         if ($reversalType !== null) {
-            $this->settlements->recordFinancialReversal(
-                $order,
-                $reversalType,
-                $providerStatus,
-                $transactionId,
-                $evidence
-            );
-            $reconciled = $order->fresh();
-            if ($reconciled->financial_status === Order::FINANCIAL_REVIEW_REQUIRED) {
-                $this->recordFinding(
-                    $reconciled,
-                    'provider_reversal_requires_review',
-                    $providerStatus,
-                    $transactionId,
-                    $evidence
-                );
-                Log::warning('Kashier reversal requires financial review', [
-                    'order_id' => $reconciled->id,
-                    'order_ref' => $reconciled->order_ref,
-                    'provider_status' => $providerStatus,
-                ]);
-            } else {
-                $this->resolveOpenFindings($reconciled);
-            }
+            $this->applyReversal($order, $reversalType, $providerStatus, $transactionId, $evidence);
 
             return 'reversed';
         }
@@ -415,6 +390,63 @@ final readonly class KashierReconciliationService
         );
 
         return 'findings';
+    }
+
+    public function confirmReversal(Order $order): bool
+    {
+        if ($order->payment_method !== Order::PAYMENT_METHOD_KASHIER) {
+            return false;
+        }
+
+        $response = $this->providerOrders->fetch((string) $order->order_ref);
+        $status = $this->evidence->status($response);
+        if ($response === null || $status === null || ($type = $this->evidence->reversalType($status)) === null) {
+            return false;
+        }
+
+        $transactionId = $this->evidence->transactionId($response);
+        $evidence = $this->safeEvidence($response, $status, $transactionId);
+        if ($evidence['merchant_order_id'] !== null && (string) $evidence['merchant_order_id'] !== $order->order_ref) {
+            return false;
+        }
+
+        $this->applyReversal($order, $type, $status, $transactionId, $evidence);
+
+        return true;
+    }
+
+    /** @param array<string, mixed> $evidence */
+    private function applyReversal(
+        Order $order,
+        string $reversalType,
+        string $providerStatus,
+        ?string $transactionId,
+        array $evidence
+    ): void {
+        $this->settlements->recordFinancialReversal(
+            $order,
+            $reversalType,
+            $providerStatus,
+            $transactionId,
+            $evidence
+        );
+        $reconciled = $order->fresh();
+        if ($reconciled->financial_status === Order::FINANCIAL_REVIEW_REQUIRED) {
+            $this->recordFinding(
+                $reconciled,
+                'provider_reversal_requires_review',
+                $providerStatus,
+                $transactionId,
+                $evidence
+            );
+            Log::warning('Kashier reversal requires financial review', [
+                'order_id' => $reconciled->id,
+                'order_ref' => $reconciled->order_ref,
+                'provider_status' => $providerStatus,
+            ]);
+        } else {
+            $this->resolveOpenFindings($reconciled);
+        }
     }
 
     /** @return array<string, mixed> */

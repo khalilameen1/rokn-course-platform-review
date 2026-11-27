@@ -4,6 +4,8 @@ export type SocialAuthPurpose = 'login' | 'reauth';
 
 export type SocialAuthOptions = {
   purpose?: SocialAuthPurpose;
+  /** Current account credential, kept in memory during reauthentication. */
+  reauthenticationBearer?: string;
   /** Presentation ownership applies only until the provider window opens. */
   canStart?: () => boolean;
   onProviderStarted?: () => void;

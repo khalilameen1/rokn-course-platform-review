@@ -54,6 +54,12 @@ const mapAttachment = (
       : undefined,
     downloadRefreshEndpoint:
       valueAsString(raw.download_refresh_endpoint) || undefined,
+    ...(valueAsBoolean(raw.download_proof_required)
+      ? {
+          downloadProofRequired: true,
+          downloadProof: valueAsString(raw.download_proof) || undefined,
+        }
+      : {}),
     fileType: raw.file_type ? valueAsString(raw.file_type) : undefined,
     mimeType: raw.mime_type ? valueAsString(raw.mime_type) : undefined,
     fileSize: raw.file_size ? valueAsString(raw.file_size) : undefined,

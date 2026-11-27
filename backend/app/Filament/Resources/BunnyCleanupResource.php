@@ -64,21 +64,23 @@ final class BunnyCleanupResource extends ReadResource
             Action::make('approve')->label('اعتماد التنظيف')->authorize(fn (): bool => self::allowsApproval())
                 ->visible(fn (BunnyVideoCleanupCandidate $record): bool => ! $record->getAttribute('reviewed_at') && ! $record->getAttribute('remote_deleted_at'))
                 ->requiresConfirmation()->modalDescription('سيعيد العامل فحص ارتباط الفيديو بالمحتوى قبل حذفه بعد فترة الاحتفاظ')
-                ->action(fn (BunnyVideoCleanupCandidate $record) => self::approve([$record->getKey()], false)),
+                ->mountUsing(fn (BunnyVideoCleanupCandidate $record, ListBunnyCleanup $livewire) => $livewire->rememberSelection(collect([$record]), false))
+                ->action(fn (ListBunnyCleanup $livewire) => $livewire->approveSelection(false)),
         ])->toolbarActions([
             BulkAction::make('approve')->label('اعتماد المحدد')->authorize(fn (): bool => self::allowsApproval(true))
                 ->requiresConfirmation()->modalDescription('لن تُحذف الملفات الآن ولن تُعتمد الفيديوهات المرتبطة بالمحتوى')
-                ->action(fn (Collection $records) => self::approve($records->modelKeys(), true))->deselectRecordsAfterCompletion(),
+                ->mountUsing(fn (Collection $records, ListBunnyCleanup $livewire) => $livewire->rememberSelection($records, true))
+                ->action(fn (ListBunnyCleanup $livewire) => $livewire->approveSelection(true))->deselectRecordsAfterCompletion(),
         ])->checkIfRecordIsSelectableUsing(fn (BunnyVideoCleanupCandidate $record): bool => ! $record->getAttribute('reviewed_at') && ! $record->getAttribute('remote_deleted_at'))
             ->selectCurrentPageOnly()->defaultSort('id', 'desc')->poll('30s')->defaultPaginationPageOption(25)->paginated([10, 25, 50, 100])
             ->recordUrl(null)->emptyStateHeading('لا توجد فيديوهات في قائمة التنظيف')->emptyStateDescription('');
     }
 
-    public static function approve(array $ids, bool $batch): void
+    public static function approve(array $ids, bool $batch, ?array $versions = null): void
     {
         abort_unless(self::allowsApproval($batch), 403);
         abort_if(count($ids) > 100, 422);
-        $result = app(AdminBunnyCleanupReviewService::class)->approveBatch($ids, (int) auth('web')->id());
+        $result = app(AdminBunnyCleanupReviewService::class)->approveBatch($ids, (int) auth('web')->id(), $versions);
         Notification::make()->title('تم اعتماد '.$result['approved'].' فيديو')->body('تجاوز الفيديوهات المرتبطة بالمحتوى '.$result['skipped_active'])->success()->send();
     }
 

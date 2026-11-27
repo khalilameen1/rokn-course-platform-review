@@ -117,25 +117,24 @@ final class ProjectUploadFailureResponseTest extends ApiTestCase
 
     public function test_extracted_document_over_review_budget_is_rejected_before_storage(): void
     {
+        app(AiConsentService::class)->record($this->user, true);
+        $this->withoutMiddleware(RequireProductFeature::class);
         config()->set('projects.evaluation_max_input_characters', 60000);
-        $project = Project::with('section')->findOrFail($this->createAccessibleProject());
+        $projectId = $this->createAccessibleProject();
         $document = UploadedFile::fake()->createWithContent(
             'long-project.txt',
             str_repeat('A', 60001)
         );
 
-        try {
-            app(ProjectSubmissionService::class)->submit(
-                $this->user,
-                $project,
-                null,
-                [$document],
-                'project-input-too-long-1'
-            );
-            self::fail('An input larger than the evaluator contract reached storage.');
-        } catch (ValidationException $exception) {
-            self::assertArrayHasKey('submission_files', $exception->errors());
-        }
+        $this->actingAs($this->user, 'api')->post(
+            "/api/v1/projects/{$projectId}/submissions",
+            [
+                'submission_files' => [$document],
+                'client_submission_id' => 'project-input-too-long-1',
+            ],
+            ['Accept' => 'application/json']
+        )->assertUnprocessable()
+            ->assertJsonPath('errors.submission_files.0', "النص في ملفاتك طويل\nاختصره وأعد الإرسال");
 
         self::assertSame(0, DB::table('project_submissions')->count());
         self::assertSame(0, DB::table('ai_usage_events')->count());

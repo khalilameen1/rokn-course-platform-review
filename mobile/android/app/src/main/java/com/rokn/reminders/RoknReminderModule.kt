@@ -160,6 +160,7 @@ class RoknReminderModule(
         alarmManager.cancel(pendingIntent)
         pendingIntent.cancel()
       }
+      NotificationManagerCompat.from(reactContext).cancel(notificationId)
       promise.resolve(null)
     } catch (error: Exception) {
       promise.reject("REMINDER_CANCEL_FAILED", error)

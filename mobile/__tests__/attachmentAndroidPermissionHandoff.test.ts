@@ -15,6 +15,9 @@ jest.mock('../src/components/VideoPlayer/courseLearning/mapping', () => ({
   loadCourseLearningData: jest.fn(),
 }));
 jest.mock('../src/constants/api', () => ({publicRequest: {get: jest.fn()}}));
+jest.mock('../src/constants/apiBaseUrl', () => ({
+  roknApiUrl: 'https://rokn.app/api/v1/',
+}));
 jest.mock('../src/constants/helpers', () => ({
   captureAccountSessionBoundary: async () => ({...mockBoundary}),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
@@ -50,6 +53,7 @@ const legacyPermission = PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE;
 describe('Android attachment permission and user handoff', () => {
   const enqueue = jest.fn();
   const enqueueExternal = jest.fn();
+  const enqueueProtected = jest.fn();
   const inspectMetadata = jest.fn();
   const originalVersion = Object.getOwnPropertyDescriptor(Platform, 'Version');
 
@@ -66,6 +70,7 @@ describe('Android attachment permission and user handoff', () => {
       .mockResolvedValue(PermissionsAndroid.RESULTS.GRANTED);
     enqueue.mockResolvedValue({id: 101, status: 'started'});
     enqueueExternal.mockResolvedValue({id: 102, status: 'started'});
+    enqueueProtected.mockResolvedValue({id: 103, status: 'started'});
     inspectMetadata.mockResolvedValue({
       url: 'https://files.example/final.pdf',
       statusCode: 200,
@@ -76,6 +81,7 @@ describe('Android attachment permission and user handoff', () => {
     NativeModules.RoknDownloads = {
       enqueue,
       enqueueExternal,
+      enqueueProtected,
       inspectMetadata,
       cancelAllActive: jest.fn(async () => true),
     };
@@ -138,7 +144,7 @@ describe('Android attachment permission and user handoff', () => {
       expect.any(String),
       1024,
     );
-    expect(Alert.alert).toHaveBeenCalledWith(
+    expect(Alert.alert).not.toHaveBeenCalledWith(
       'بدأ التنزيل',
       'تابع التقدم من إشعار التنزيل',
     );
@@ -200,6 +206,30 @@ describe('Android attachment permission and user handoff', () => {
     expect(enqueue).not.toHaveBeenCalled();
     expect(Linking.openURL).not.toHaveBeenCalled();
     expect(RNFS.downloadFile).not.toHaveBeenCalled();
+  });
+
+  it('passes the file proof to the system downloader for a first-party transfer', async () => {
+    const protectedFile = {
+      ...file,
+      url: 'https://rokn.app/api/v1/courses/31/pdfs/22/download?signature=signed',
+      downloadProofRequired: true,
+      downloadProof: 'file-specific-proof',
+    };
+
+    await expect(openCourseAttachment(protectedFile)).resolves.toMatchObject({
+      downloaded: true,
+      downloadId: 103,
+    });
+    expect(enqueueProtected).toHaveBeenCalledWith(
+      protectedFile.url,
+      file.title,
+      'workbook.pdf',
+      'application/pdf',
+      expect.any(String),
+      1024,
+      protectedFile.downloadProof,
+    );
+    expect(enqueue).not.toHaveBeenCalled();
   });
 
   it('copies a computer link without requesting file permission or starting a transfer', async () => {

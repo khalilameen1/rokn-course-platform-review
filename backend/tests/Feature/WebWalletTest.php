@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\Course;
+use App\Models\CoursePdf;
 use App\Models\Order;
 use App\Models\Package;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\CourseModuleAccessService;
 use App\Services\GoogleService;
 use App\Services\KashierCheckoutFlowService;
 use App\Services\SocialAuthProviderRegistry;
@@ -246,6 +249,26 @@ final class WebWalletTest extends TestCase
         self::assertSame($before, DB::table('api_tokens')->where('user_id', $this->student->id)->get()->toJson());
     }
 
+    public function test_browser_oauth_returns_to_the_signed_attachment_after_login(): void
+    {
+        $course = new Course;
+        $course->id = 7;
+        $attachment = new CoursePdf;
+        $attachment->id = 17;
+        $download = app(CourseModuleAccessService::class)->browserPdfUrl(
+            $this->student, $course, $attachment, now()->addMinutes(10)
+        );
+        $this->get($download)->assertOk()->assertSee('تنزيل مرفق الكورس');
+        $this->get('/recharge/auth/google?attachment=1')->assertRedirect();
+        [$code] = $this->oauthCompletion(session('wallet.oauth_verifier'));
+        $this->mock(GoogleService::class)->shouldReceive('verify')->once()->andReturn([
+            'id' => 'google-wallet-student', 'email_verified' => true,
+        ]);
+
+        $this->get('/recharge/auth/complete?code='.$code)->assertRedirect($download);
+        $this->assertAuthenticatedAs($this->student, 'student');
+    }
+
     public function test_web_completion_cannot_be_used_by_native_completion_endpoint(): void
     {
         [$code, $verifier] = $this->oauthCompletion();
@@ -298,11 +321,11 @@ final class WebWalletTest extends TestCase
         return Order::query()->latest('id')->firstOrFail();
     }
 
-    private function oauthCompletion(): array
+    private function oauthCompletion(?string $verifier = null): array
     {
         SocialAccount::create(['user_id' => $this->student->id, 'provider' => 'google',
             'provider_user_id' => 'google-wallet-student']);
-        $verifier = Str::random(64);
+        $verifier ??= Str::random(64);
         $service = app(SocialOAuthAttemptService::class);
         $attempt = $service->begin(Str::random(64), 'google',
             app(SocialAuthProviderRegistry::class)->webWalletReturnUrl(),

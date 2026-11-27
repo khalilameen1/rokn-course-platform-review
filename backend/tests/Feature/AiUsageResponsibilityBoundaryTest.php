@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Exceptions\AiChatDailyLimitReachedException;
 use App\Exceptions\AiProviderExposureLimitReachedException;
 use App\Models\AiEntitlementUsage;
 use App\Models\AiUsageEvent;
@@ -12,6 +13,7 @@ use App\Models\CourseAccessPlan;
 use App\Models\CourseEnrollment;
 use App\Models\InternalSignal;
 use App\Models\Order;
+use App\Models\StaffMember;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Services\AiEntitlementBudgetService;
@@ -19,14 +21,21 @@ use App\Services\AiUsageSettlementService;
 use App\Services\CourseAccessPlanService;
 use App\Services\CoursePlanAuthoringService;
 use App\Services\FinancialAnomalyService;
+use App\Services\InternalSignalHandler;
+use App\Services\InternalSignalService;
 use App\Services\OpenRouterService;
 use App\Services\PaidAiCallExecutionService;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Spatie\Permission\Models\Permission;
+use Symfony\Component\Mime\Email;
 use Tests\TestCase;
 
 final class AiUsageResponsibilityBoundaryTest extends TestCase
@@ -172,6 +181,86 @@ final class AiUsageResponsibilityBoundaryTest extends TestCase
         self::assertArrayNotHasKey('accepted_response', $event->fresh()->metadata);
     }
 
+    public function test_daily_chat_limit_is_shared_across_enrollments_and_resets_at_business_midnight(): void
+    {
+        config(['openrouter.chat_daily_request_limit_per_user' => 2, 'app.business_timezone' => 'Africa/Cairo']);
+        $this->travelTo(CarbonImmutable::parse('2026-11-24 23:59:55', 'Africa/Cairo'));
+        [$first, , $completed] = $this->reservation(true);
+        [$second, , $cancelled] = $this->reservation(true, $first->user);
+        app(AiUsageSettlementService::class)->settle($completed, $this->providerResult());
+        $budget = app(AiEntitlementBudgetService::class);
+        $budget->release($cancelled, 'course_chat_turn_closed');
+
+        $requestId = (string) Str::uuid();
+        $admitted = $budget->reserve($second, 'course_chat', 100, 'test/model', $requestId);
+        self::assertSame($admitted->id, $budget->reserve($second, 'course_chat', 100, 'test/model', $requestId)->id);
+
+        $nextId = (string) Str::uuid();
+        try {
+            $budget->reserve($first, 'course_chat', 100, 'test/model', $nextId);
+            self::fail('The account had already used both daily chat reservations.');
+        } catch (AiChatDailyLimitReachedException) {
+            self::assertFalse(AiUsageEvent::query()->where('request_id', $nextId)->exists());
+        }
+
+        $this->travel(10)->seconds();
+        self::assertSame('reserved', $budget->reserve($first, 'course_chat', 100, 'test/model', $nextId)->status);
+        Http::assertNothingSent();
+    }
+
+    public static function alertPermissions(): array
+    {
+        return [
+            'finance usage' => ['daily_tokens', 'finance.read'],
+            'provider operations' => ['unanswered_provider_requests', 'operations.read'],
+        ];
+    }
+
+    #[DataProvider('alertPermissions')]
+    public function test_ai_usage_alert_checks_staff_permissions_when_queued_and_delivered(
+        string $metric,
+        string $permission
+    ): void {
+        $staff = static fn (string $name, string $role): User => User::query()->forceCreate([
+            'name' => $name,
+            'email' => $name.'@example.test',
+            'password' => bcrypt('fixture'),
+            'role' => $role,
+            'active' => true,
+        ]);
+        $owner = $staff('owner', 'admin');
+        $operator = $staff('operator', 'moderator');
+        $restrictedAdmin = $staff('restricted', 'admin');
+        $member = StaffMember::query()->create(['user_id' => $operator->id]);
+        $member->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+        StaffMember::query()->create(['user_id' => $restrictedAdmin->id])
+            ->givePermissionTo(Permission::findOrCreate('portfolio.read', 'web'));
+
+        $handler = app(InternalSignalHandler::class);
+        $signal = app(InternalSignalService::class)->record(
+            'ai_usage.threshold',
+            'test:'.$metric,
+            ['metric' => $metric, 'period' => 'test-period', 'actual' => 120, 'threshold' => 100]
+        );
+        $handler->handle($signal);
+        $handler->handle($signal);
+
+        $deliveries = InternalSignal::query()->where('type', 'ai_usage.threshold_admin')
+            ->orderBy('id')->get();
+        self::assertSame([$owner->id, $operator->id], $deliveries
+            ->map(fn (InternalSignal $delivery): int => (int) $delivery->payload['admin_id'])->all());
+
+        // A queued notification does not bypass a permission revoked since
+        // the threshold was crossed.
+        $member->revokePermissionTo($permission);
+        Mail::shouldReceive('raw')->once()->andReturnUsing(function ($body, $configure) use ($owner): void {
+            $message = new Message(new Email);
+            $configure($message);
+            self::assertSame($owner->email, $message->getSymfonyMessage()->getTo()[0]->getAddress());
+        });
+        $deliveries->each(fn (InternalSignal $delivery) => $handler->handle($delivery));
+    }
+
     private function providerResult(): array
     {
         return ['message' => 'A completed answer', 'provider_request_id' => 'provider-one',
@@ -180,11 +269,11 @@ final class AiUsageResponsibilityBoundaryTest extends TestCase
     }
 
     /** @return array{CourseEnrollment, AiEntitlementUsage, AiUsageEvent} */
-    private function reservation(bool $withPlan = false): array
+    private function reservation(bool $withPlan = false, ?User $user = null): array
     {
         $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'Settlement fixture',
             'price' => 900, 'authoring_version' => 1, 'is_coming_soon' => true, 'is_catalog_visible' => false]);
-        $user = User::query()->forceCreate(['name' => 'Learner', 'email' => Str::uuid().'@example.test',
+        $user ??= User::query()->forceCreate(['name' => 'Learner', 'email' => Str::uuid().'@example.test',
             'password' => 'unused', 'role' => 'client', 'active' => true]);
         $terms = [];
         if ($withPlan) {

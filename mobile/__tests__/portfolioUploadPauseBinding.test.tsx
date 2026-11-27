@@ -1,3 +1,4 @@
+import {portfolioNeedsPublicationRecovery} from '../src/screens/Profile/portfolioState';
 import React, {useState} from 'react';
 import {Alert} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -201,6 +202,95 @@ describe('real portfolio selection, durable pause, transport abort and explicit 
     renderer = undefined;
     (AsyncStorage.setItem as jest.Mock).mockImplementation(originalSet);
     jest.restoreAllMocks();
+  });
+
+  it('opens a finalized project awaiting moderation without offering or replaying completion', async () => {
+    const pendingReview = {...item(true), is_live: false};
+    mockGet.mockResolvedValue({data: {data: pendingReview}});
+    await act(async () => {
+      owner.openProject(projects[0]);
+      await flush();
+    });
+    expect(owner.selected?.shareReady).toBe(false);
+    expect(owner.selectedAction).toBeNull();
+    expect(portfolioNeedsPublicationRecovery(projects[0])).toBe(false);
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('withdraws sharing after the first edit and restores it only when both uploads and finalization succeed', async () => {
+    const original = item(true);
+    mockGet.mockResolvedValueOnce({data: {data: original}});
+    await act(async () => {
+      owner.openProject(projects[0]);
+    });
+    const expectProject = (ids: string[], shareReady: boolean) => {
+      for (const project of [owner.selected, projects[0]]) {
+        expect(project?.media.map(file => file.id)).toEqual(ids);
+        expect(project?.shareReady).toBe(shareReady);
+      }
+    };
+    expectProject(['71'], true);
+
+    const secondPath = `${filePath}.second.jpg`;
+    files.set(secondPath, 'image bytes');
+    jest.mocked(launchImageLibrary).mockResolvedValueOnce({
+      assets: [filePath, secondPath].map(path => ({
+        uri: `file://${path}`,
+        type: 'image/jpeg',
+        fileSize: 11,
+      })),
+    });
+    const first = {...media, id: 72};
+    const second = {...media, id: 73};
+    const finalized = {
+      ...original,
+      media: [media, first, second],
+      uploaded_media_count: 3,
+      expected_media_count: 3,
+    };
+    const lastUpload = deferred<void>();
+    const confirmation = deferred<void>();
+    const secondStarted = deferred<void>();
+    const finalizeStarted = deferred<void>();
+    mockPost
+      .mockResolvedValueOnce({data: {data: first}})
+      .mockImplementationOnce(async () => {
+        secondStarted.resolve();
+        await lastUpload.promise;
+        return {data: {data: second}};
+      })
+      .mockImplementationOnce(async () => {
+        finalizeStarted.resolve();
+        await confirmation.promise;
+        return {data: {data: finalized}};
+      });
+
+    let editing!: Promise<void>;
+    await act(async () => {
+      editing = owner.addSelectedMedia();
+      await secondStarted.promise;
+    });
+    expect(mockPost.mock.calls.map(([url]) => url)).toEqual([
+      'portfolio/9/media',
+      'portfolio/9/media',
+    ]);
+    expectProject(['71', '72'], false);
+
+    await act(async () => {
+      lastUpload.resolve();
+      await finalizeStarted.promise;
+    });
+    expectProject(['71', '72', '73'], false);
+    await act(async () => {
+      confirmation.resolve();
+      await editing;
+    });
+    expect(mockPost.mock.calls.map(([url]) => url)).toEqual([
+      'portfolio/9/media',
+      'portfolio/9/media',
+      'portfolio/9/finalize',
+    ]);
+    expectProject(['71', '72', '73'], true);
   });
 
   it('Back stops the actual transfer, keeps its files and selection, and replays only after explicit resume', async () => {

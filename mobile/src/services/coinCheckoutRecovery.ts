@@ -10,8 +10,14 @@ import {
   abandonCoinCheckoutOrder,
   reconcileCoinCheckoutOrder,
 } from './coinCheckoutHttp';
+import {
+  isTransientAvailabilityFailure,
+  networkFailureKind,
+} from './networkExperience';
+import {reportClientError} from './operationalTelemetry';
 import type {
   CoinCheckoutAttempt,
+  CoinCheckoutRecoveryBatch,
   CoinCheckoutResult,
 } from './coinCheckoutTypes';
 
@@ -55,37 +61,39 @@ export const reconcileCoinCheckoutAttempt = async (
 
 export const reconcilePendingCoinCheckoutAttempts = async (
   boundary: AccountSessionBoundary,
-): Promise<CoinCheckoutResult | null> => {
+): Promise<CoinCheckoutRecoveryBatch | null> => {
   assertAccountSessionBoundary(boundary);
   const attempts = await readCoinCheckoutAttempts(boundary);
   if (attempts.length === 0) return null;
 
-  let pending: CoinCheckoutResult | null = null;
-  let approved: CoinCheckoutResult | null = null;
-  let firstFailure: unknown;
+  const credits: CoinCheckoutResult[] = [];
+  let pending = false;
   for (const attempt of attempts) {
     assertAccountSessionBoundary(boundary);
     try {
       const result = await reconcileCoinCheckoutAttempt(attempt, boundary);
-      if (result.success) approved = result;
-      else if (result.pending && !pending) pending = result;
+      if (result.success) credits.push(result);
+      pending ||= result.pending;
     } catch (error: unknown) {
       // A damaged or temporarily unavailable older order must not hide a
       // settled sibling. Account changes still escape through this assertion.
       assertAccountSessionBoundary(boundary);
-      firstFailure ??= error;
+      pending ||= isTransientAvailabilityFailure(error);
+      const failure = networkFailureKind(error);
+      if (failure !== 'cancelled' && failure !== 'offline') {
+        void reportClientError(
+          error instanceof Error ? error : new Error('payment_recovery_failed'),
+          {
+            source: 'coin_checkout_recovery',
+            endpoint: 'payment/reconcile',
+            orderRef: attempt.orderRef,
+          },
+        );
+      }
     }
   }
 
-  if (approved) return approved;
-  if (pending) return pending;
-  if (firstFailure) throw firstFailure;
-  return {
-    success: false,
-    pending: false,
-    cancelled: false,
-    coinsAdded: 0,
-  };
+  return {credits, pending};
 };
 
 export const retireCoinCheckoutAttempt = async (

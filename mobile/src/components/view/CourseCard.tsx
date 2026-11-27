@@ -55,11 +55,7 @@ const CourseCard = memo<CourseCardProps>(
           pressed && styles.pressed,
         ]}>
         <View style={styles.imageWrap}>
-          <CourseArtwork
-            fallback={require('../../assets/images/courseSlider.jpg')}
-            source={item.image}
-            style={styles.courseImage}
-          />
+          <CourseArtwork source={item.image} style={styles.courseImage} />
           {!!label && (
             <MetaPill
               label={label}

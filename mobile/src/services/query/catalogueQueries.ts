@@ -30,7 +30,7 @@ const BROWSE_GC_TIME_MS = 2 * 60 * 60 * 1000;
  */
 type CatalogueKey = ReturnType<typeof publicQueryKeys.cataloguePages>;
 
-export const catalogueQueryOptions = (search: string) =>
+export const catalogueQueryOptions = (search: string, classificationId?: string) =>
   infiniteQueryOptions<
     CataloguePage,
     Error,
@@ -38,7 +38,7 @@ export const catalogueQueryOptions = (search: string) =>
     CatalogueKey,
     CataloguePageParam
   >({
-    queryKey: publicQueryKeys.cataloguePages(search),
+    queryKey: publicQueryKeys.cataloguePages(search, classificationId),
     queryFn: restoreBeforeFailing(
       async ({
         pageParam,
@@ -52,6 +52,7 @@ export const catalogueQueryOptions = (search: string) =>
           perPage: 30,
           revision: pageParam.page > 1 ? pageParam.revision : undefined,
           search,
+          classificationId,
           signal,
         })),
         query: search,

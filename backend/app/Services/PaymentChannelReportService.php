@@ -13,6 +13,9 @@ use Illuminate\Support\Collection;
 
 final class PaymentChannelReportService
 {
+    /** Legacy Kashier amounts are EGP. Store receipts can await their currency. */
+    private const REPORT_CURRENCY_SQL = "COALESCE(UPPER(gateway_currency), CASE WHEN payment_method = 'kashier' THEN 'EGP' ELSE 'PENDING' END)";
+
     /** @return array<string, string> */
     public function labels(): array
     {
@@ -29,7 +32,10 @@ final class PaymentChannelReportService
         return array_keys($this->labels());
     }
 
-    /** @return array{count:int,egp_amount:float} */
+    /**
+     * @param  Builder<Order>|null  $scope
+     * @return array{count:int,egp_amount:float}
+     */
     public function pendingCheckoutSummary(?Builder $scope = null): array
     {
         $query = $scope ? clone $scope : Order::query();
@@ -40,19 +46,14 @@ final class PaymentChannelReportService
 
         $count = (clone $query)->count();
         $egpAmount = (float) (clone $query)
-            ->where(function ($currency): void {
-                $currency->whereRaw("UPPER(gateway_currency) = 'EGP'")
-                    ->orWhere(function ($legacyKashier): void {
-                        $legacyKashier->whereNull('gateway_currency')
-                            ->where('payment_method', Order::PAYMENT_METHOD_KASHIER);
-                    });
-            })
+            ->whereRaw(self::REPORT_CURRENCY_SQL.' = ?', ['EGP'])
             ->sum('final_amount');
 
         return ['count' => $count, 'egp_amount' => $egpAmount];
     }
 
     /**
+     * @param  Builder<Order>|null  $scope
      * @return array{
      *   rows: Collection<int, array<string, mixed>>,
      *   egp: array<string, float|int>,
@@ -78,7 +79,7 @@ final class PaymentChannelReportService
         }
 
         $aggregates = $query
-            ->selectRaw("payment_method, CASE WHEN gateway_currency IS NULL AND payment_method IN ('google_play', 'app_store') THEN 'PENDING' ELSE COALESCE(gateway_currency, 'EGP') END as report_currency")
+            ->selectRaw('payment_method, '.self::REPORT_CURRENCY_SQL.' as report_currency')
             ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') = 'test_purchase' THEN 1 ELSE 0 END) as test_count")
             ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') <> 'test_purchase' THEN 1 ELSE 0 END) as live_count")
             ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') <> 'test_purchase' THEN COALESCE(package_coins, 0) ELSE 0 END) as live_coins")
@@ -95,8 +96,7 @@ final class PaymentChannelReportService
             ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') <> 'test_purchase' AND gateway_net_amount IS NULL THEN 1 ELSE 0 END) as pending_settlement_count")
             ->selectRaw("SUM(CASE WHEN COALESCE(gateway_settlement_status, '') <> 'test_purchase' THEN COALESCE(gateway_net_amount, COALESCE(gateway_gross_amount, final_amount, 0) - COALESCE(gateway_fee_amount, 0)) ELSE 0 END) as estimated_net_amount")
             ->groupBy('payment_method', 'report_currency')
-            ->get()
-            ->keyBy(fn (Order $row): string => $row->payment_method.':'.strtoupper((string) $row->report_currency));
+            ->get();
 
         $rows = collect();
         foreach ($this->labels() as $method => $label) {
@@ -113,7 +113,7 @@ final class PaymentChannelReportService
                 $rows->push($this->row(
                     $method,
                     $label,
-                    strtoupper((string) $aggregate->report_currency),
+                    (string) $aggregate->report_currency,
                     $aggregate
                 ));
             }
@@ -162,7 +162,7 @@ final class PaymentChannelReportService
             ->financiallyEffective()
             ->where('approved_at', '>=', $from)
             ->where('approved_at', '<', $to)
-            ->whereRaw("UPPER(COALESCE(gateway_currency, 'EGP')) = 'EGP'")
+            ->whereRaw(self::REPORT_CURRENCY_SQL.' = ?', ['EGP'])
             ->whereNotNull('gateway_gross_amount')
             ->where(function ($query): void {
                 $query->whereNull('gateway_settlement_status')

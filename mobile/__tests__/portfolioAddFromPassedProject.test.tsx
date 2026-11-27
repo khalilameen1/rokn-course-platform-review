@@ -6,6 +6,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 const mockPicker = jest.fn();
 const mockCacheFile = jest.fn();
 const mockLoadSubmissionDraft = jest.fn();
+const mockEligibleProjects = jest.fn();
 const mockBoundary = {epoch: 1, scope: 'portfolio-handoff-owner'};
 
 jest.mock('../src/constants/helpers', () => ({
@@ -29,15 +30,7 @@ jest.mock('react-native-image-picker', () => ({
 }));
 jest.mock('../src/services/roknApi', () => ({
   assertPortfolioUploadAccess: async () => undefined,
-  getEligibleProjects: async () => [
-    {
-      projectId: '32',
-      courseId: '3',
-      title: 'هوية لمقهى',
-      summary: 'نفذ هوية كاملة لمقهى محلي حسب الشروط',
-      courseName: 'الهوية البصرية',
-    },
-  ],
+  getEligibleProjects: (...args: unknown[]) => mockEligibleProjects(...args),
   createPortfolioItem: jest.fn(),
 }));
 jest.mock('../src/services/portfolioMediaUpload', () => ({
@@ -57,6 +50,13 @@ const onMediaUploaded = jest.fn();
 const reconcileProject = jest.fn();
 const setLibraryProjects = jest.fn();
 const finalizeAfterUpload = jest.fn();
+const project = {
+  projectId: '32',
+  courseId: '3',
+  title: 'هوية لمقهى',
+  summary: 'نفذ هوية كاملة لمقهى محلي حسب الشروط',
+  courseName: 'الهوية البصرية',
+};
 
 describe('add to portfolio after passing a project (Domestika share-project flow)', () => {
   let flow!: ReturnType<typeof usePortfolioCreateFlow>;
@@ -101,6 +101,7 @@ describe('add to portfolio after passing a project (Domestika share-project flow
     jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     mockPicker.mockResolvedValue({didCancel: true});
     mockLoadSubmissionDraft.mockResolvedValue(null);
+    mockEligibleProjects.mockReset().mockResolvedValue([project]);
     mockCacheFile.mockImplementation(async (_kind, file) => ({
       uri: `file:///portfolio/${file.fileName}`,
       type: file.type,
@@ -154,6 +155,51 @@ describe('add to portfolio after passing a project (Domestika share-project flow
       {uri: 'file:///portfolio/a.jpg', type: 'image/jpeg', fileName: 'a.jpg', size: 10},
     ]);
     expect(mockPicker).not.toHaveBeenCalled();
+  });
+
+  it('keeps a manual draft and the original project when retrying failed suggestions', async () => {
+    mockEligibleProjects.mockRejectedValueOnce(new Error('503'));
+    await mount(project.projectId);
+    expect(flow.adding).toBe(true);
+    expect(flow.eligibleLoadFailed).toBe(true);
+    await act(async () => { flow.updateDraftSummary('ملخصي'); await flush(); });
+    await act(async () => { flow.retryEligibleProjects(); await flush(); });
+    expect(flow.eligibleLoadFailed).toBe(false);
+    expect(flow.selectedSourceProject?.projectId).toBe(project.projectId);
+    expect(flow.draftSummary).toBe('ملخصي');
+  });
+
+  it('looks up the originating project when it is outside the first page', async () => {
+    const firstPage = Array.from({length: 50}, (_, index) => ({
+      ...project,
+      projectId: String(200 + index),
+    }));
+    mockEligibleProjects.mockImplementation(async (_boundary, sourceId) =>
+      sourceId === project.projectId ? [project] : firstPage,
+    );
+
+    await mount(project.projectId);
+
+    expect(mockEligibleProjects).toHaveBeenCalledWith(
+      mockBoundary,
+      project.projectId,
+    );
+    expect(flow.selectedSourceProject?.projectId).toBe(project.projectId);
+    expect(flow.eligibleProjects).toEqual([project, ...firstPage]);
+  });
+
+  it('links to the current project while looking for submitted files under the original ID', async () => {
+    const currentProject = {...project, projectId: '83'};
+    mockEligibleProjects.mockResolvedValue([currentProject]);
+
+    await mount(project.projectId);
+
+    expect(flow.selectedSourceProject?.projectId).toBe(currentProject.projectId);
+    expect(flow.eligibleProjects).toEqual([currentProject]);
+    expect(mockLoadSubmissionDraft).toHaveBeenCalledWith(
+      project.projectId,
+      mockBoundary,
+    );
   });
 
   it('keeps what the learner wrote but never copies the teacher brief', async () => {

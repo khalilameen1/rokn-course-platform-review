@@ -1,4 +1,5 @@
 import {StyleSheet} from 'react-native';
+import {PixelPerfect} from '../../../constants/styleConstants';
 import {
   Accessibility,
   Palette,
@@ -10,7 +11,10 @@ import {
 } from '../../../constants/designSystem';
 
 export const galleryStyles = StyleSheet.create({
-  container: {paddingBottom: Spacing.xl},
+  galleryList: {flex: 1},
+  galleryContent: {flexGrow: 1, paddingBottom: PixelPerfect(100) + Spacing.xl},
+  galleryMeasurement: {width: '100%'},
+  moreProjects: {marginTop: Spacing.sm},
   loadNotice: {
     ...Type.caption,
     ...textDirection,
@@ -21,8 +25,6 @@ export const galleryStyles = StyleSheet.create({
     width: '100%',
     direction: 'rtl',
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginTop: Spacing.md,
   },
   projectCard: {
     maxWidth: '100%',
@@ -225,7 +227,24 @@ export const galleryStyles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  coverPickerLabel: {...Type.bodyStrong, color: Palette.textMuted},
+  requiredPicker: {
+    borderStyle: 'solid',
+    borderColor: Palette.primary,
+    backgroundColor: Palette.primarySoft,
+  },
+  coverPickerLabel: {...Type.bodyStrong, ...textDirection, color: Palette.text},
+  detailsToggle: {
+    ...rtlRowStyle,
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    minHeight: Accessibility.minTouchTarget,
+    marginVertical: Spacing.xs,
+  },
+  detailsToggleText: {
+    ...Type.bodyStrong,
+    ...textDirection,
+    color: Palette.primaryText,
+  },
   pickedMediaPreview: {width: '100%', position: 'relative'},
   eligibleSection: {marginTop: Spacing.sm},
   eligibleLoader: {alignSelf: 'flex-end', marginVertical: Spacing.md},

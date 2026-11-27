@@ -97,6 +97,10 @@ export function useCourseAccessCode({
         );
         return;
       }
+      if (!result.learningAccess) {
+        setNotice('الوصول للكورس غير متاح حاليًا');
+        return;
+      }
       setOwned(true);
       if (!result.alreadyEnrolled) {
         void trackProductEvent({

@@ -18,6 +18,10 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Intervention\Image\Drivers\Gd\Driver;
+use Intervention\Image\Encoders\WebpEncoder;
+use Intervention\Image\Exceptions\DecoderException;
+use Intervention\Image\ImageManager;
 use RuntimeException;
 use Throwable;
 
@@ -26,6 +30,10 @@ final class PortfolioMediaAuthoringService
     public const VIDEO_MAX_BYTES = PortfolioVideoUploadService::MAX_BYTES;
 
     public const VIDEO_MIMES = PortfolioVideoUploadService::MIMES;
+
+    private const MAX_IMAGE_DECODE_PIXELS = 12_000_000;
+
+    private const MAX_IMAGE_EDGE = 2560;
 
     public function __construct(
         private PortfolioVideoUploadService $videoUploads,
@@ -131,20 +139,13 @@ final class PortfolioMediaAuthoringService
             $this->uploadAccess->assertAllowed($user);
             $this->assertCapacityAvailable($item, $fingerprint['sha256']);
 
-            $path = $this->bunny->uploadFileToStorage(
-                $file,
-                'portfolio',
-                $clientRequestId,
-                'portfolio_upload_unpublished'
-            );
+            [$path, $width, $height] = $this->uploadPortfolioImage($file, $width, $height);
             if (! $path) {
                 throw new PortfolioOperationException(PortfolioOperationException::UPLOAD_FAILED);
             }
 
-            $replayed = false;
-            $pathConsumed = false;
             try {
-                $media = DB::transaction(function () use (
+                $result = DB::transaction(function () use (
                     $user,
                     $item,
                     $file,
@@ -153,10 +154,8 @@ final class PortfolioMediaAuthoringService
                     $caption,
                     $path,
                     $width,
-                    $height,
-                    &$replayed,
-                    &$pathConsumed
-                ): PortfolioMedia {
+                    $height
+                ): array {
                     User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
                     $lockedItem = PortfolioItem::query()
                         ->whereKey($item->id)
@@ -176,13 +175,8 @@ final class PortfolioMediaAuthoringService
                         ->first();
                     if ($existing) {
                         $this->assertReplayMatches($existing, $fingerprint, $caption);
-                        $replayed = true;
-                        if (hash_equals((string) $existing->file_path, (string) $path)) {
-                            $this->consumeImage($path);
-                            $pathConsumed = true;
-                        }
 
-                        return $existing;
+                        return ['media' => $existing, 'replayed' => true];
                     }
 
                     if ($lockedItem->mediaFiles()->where('content_sha256', $fingerprint['sha256'])->exists()) {
@@ -193,6 +187,8 @@ final class PortfolioMediaAuthoringService
                         'client_request_id' => $clientRequestId,
                         'file_path' => $path,
                         'file_type' => 'image',
+                        // Keep the input receipt so retries match older rows
+                        // and the original upload, even after transcoding.
                         'content_sha256' => $fingerprint['sha256'],
                         'mime_type' => $fingerprint['mime'],
                         'size_bytes' => $fingerprint['size'],
@@ -204,25 +200,64 @@ final class PortfolioMediaAuthoringService
                         'width' => $width,
                         'height' => $height,
                     ]);
-                    $this->consumeImage($path);
-                    $pathConsumed = true;
-                    $lockedItem->forceFill(['is_public' => false])->save();
+                    $this->mediaRegistry->consumeStorageCleanupCandidate($path);
+                    $lockedItem->forceFill(['is_public' => false])->touch();
 
-                    return $media;
+                    return ['media' => $media, 'replayed' => false];
                 }, 3);
             } catch (Throwable $exception) {
-                if (! $pathConsumed) {
-                    $this->cleanupImage($path);
-                }
+                $this->cleanupImage($path);
                 throw $exception;
             }
 
-            if ($replayed && ! $pathConsumed) {
+            if ($result['replayed']) {
                 $this->cleanupImage($path);
             }
 
-            return ['media' => $media, 'replayed' => $replayed];
+            return $result;
         });
+    }
+
+    /** @return array{0:?string,1:int,2:int} */
+    private function uploadPortfolioImage(UploadedFile $file, int $width, int $height): array
+    {
+        if ($width > intdiv(self::MAX_IMAGE_DECODE_PIXELS, $height)) {
+            throw ValidationException::withMessages(['file' => ['الصورة كبيرة جدًا. اختر نسخة أصغر منها.']]);
+        }
+        $manager = ImageManager::usingDriver(
+            config('intervention-image.driver', Driver::class),
+            autoOrientation: true,
+            decodeAnimation: false,
+        );
+        try {
+            $image = $manager->decodePath($file->getRealPath());
+        } catch (DecoderException) {
+            throw ValidationException::withMessages(['file' => ['تعذّرت قراءة الصورة. اختر صورة أخرى.']]);
+        }
+        $image = $image->scaleDown(self::MAX_IMAGE_EDGE, self::MAX_IMAGE_EDGE);
+        $width = $image->width();
+        $height = $image->height();
+        $temporary = tempnam(sys_get_temp_dir(), 'rokn-portfolio-');
+        if ($temporary === false) {
+            throw new PortfolioOperationException(PortfolioOperationException::UPLOAD_FAILED);
+        }
+        try {
+            $image->encode(new WebpEncoder(quality: 90, strip: true))->save($temporary);
+            unset($image);
+            if (! filesize($temporary)) {
+                throw new PortfolioOperationException(PortfolioOperationException::UPLOAD_FAILED);
+            }
+
+            $path = $this->bunny->uploadFileToStorage(
+                new UploadedFile($temporary, 'portfolio.webp', 'image/webp', test: true),
+                'portfolio',
+                'portfolio_upload_unpublished'
+            );
+
+            return [$path, $width, $height];
+        } finally {
+            unlink($temporary);
+        }
     }
 
     private function assertUploadNotDeleted(int $itemId, string $clientRequestId): void
@@ -290,14 +325,6 @@ final class PortfolioMediaAuthoringService
         if ($path !== '') {
             $this->mediaRegistry->queueStorageCleanup($path, 'portfolio_rollback', 5);
         }
-    }
-
-    private function consumeImage(string $path): void
-    {
-        if ($path === '') {
-            return;
-        }
-        $this->mediaRegistry->consumeStorageCleanupCandidate($path);
     }
 
     /** @param array{sha256:string,size:int,mime:string,file_type:string} $fingerprint */

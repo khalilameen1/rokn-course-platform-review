@@ -12,6 +12,7 @@ export type LearningResumeTarget =
       courseId: string;
       lessonId: string;
       initialPositionSeconds?: number;
+      initialPositionObservedAtMs?: number;
     }
   | {courseId: string; projectId: string};
 
@@ -39,13 +40,18 @@ export const learningResumeTarget = (
   const position =
     course.lastLessonId === course.nextSectionId &&
     Number.isSafeInteger(course.resumePositionSeconds) &&
-    Number(course.resumePositionSeconds) > 0
+    Number(course.resumePositionSeconds) >= 0
       ? Number(course.resumePositionSeconds)
       : undefined;
+  const watchedAt =
+    course.resumeObservedAtMs ?? Date.parse(course.lastWatchedAt || '');
   return {
     courseId: course.id,
     lessonId: course.nextSectionId,
     initialPositionSeconds: position,
+    ...(position !== undefined && Number.isFinite(watchedAt) && watchedAt > 0
+      ? {initialPositionObservedAtMs: watchedAt}
+      : {}),
   };
 };
 

@@ -10,7 +10,7 @@ import {
 } from '../../constants/designSystem';
 
 export const savedLibraryStyles = StyleSheet.create({
-  container: {paddingBottom: Spacing.xl},
+  container: {flexGrow: 1},
   createFolderCard: {
     marginTop: Spacing.sm,
     padding: Spacing.md,
@@ -118,7 +118,7 @@ export const savedLibraryStyles = StyleSheet.create({
     ...Type.caption,
     color: Palette.primaryText,
   },
-  folder: {marginTop: Spacing.lg},
+  folder: {paddingTop: Spacing.lg},
   folderTitle: {
     ...Type.bodyStrong,
     ...textDirection,
@@ -126,7 +126,7 @@ export const savedLibraryStyles = StyleSheet.create({
     paddingHorizontal: Spacing.xs,
     marginBottom: Spacing.xs,
   },
-  list: {
+  rowClip: {
     overflow: 'hidden',
   },
   row: {

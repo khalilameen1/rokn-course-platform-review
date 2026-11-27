@@ -42,6 +42,7 @@ export const getPublishedCoursesPage = async ({
   page = 1,
   perPage = 30,
   search = '',
+  classificationId,
   revision,
   signal,
   revisionConflictRetry = true,
@@ -49,25 +50,27 @@ export const getPublishedCoursesPage = async ({
   page?: number;
   perPage?: number;
   search?: string;
+  classificationId?: string;
   revision?: number;
   signal?: AbortSignal;
   revisionConflictRetry?: boolean;
 } = {}): Promise<PublishedCoursesPage> => {
   const safePage = Math.max(1, Math.floor(page));
   const normalizedSearch = truncateGraphemes(normalizeText(search), 120);
+  const searching = Boolean(classificationId || normalizedSearch);
   const expectedRevision =
     Number.isSafeInteger(revision) && Number(revision) > 0
       ? Number(revision)
       : undefined;
   const safePerPage = Math.max(
     1,
-    Math.min(normalizedSearch ? 20 : 50, Math.floor(perPage)),
+    Math.min(searching ? 20 : 50, Math.floor(perPage)),
   );
   const retryDeadlineAt = Date.now() + DEFAULT_READ_RECOVERY_BUDGET_MS;
 
   try {
     const response = await publicRequest.get(
-      normalizedSearch ? 'search/courses' : 'courses/list',
+      searching ? 'search/courses' : 'courses/list',
       {
         // Published discovery is account-neutral. Binding it to an optional
         // bearer makes a cold-start guest request fail if secure-session
@@ -79,7 +82,9 @@ export const getPublishedCoursesPage = async ({
         params: {
           page: safePage,
           per_page: safePerPage,
-          ...(normalizedSearch ? {q: normalizedSearch} : {}),
+          ...(classificationId
+            ? {classification_id: classificationId}
+            : normalizedSearch ? {q: normalizedSearch} : {}),
           ...(safePage > 1 && expectedRevision
             ? {catalogue_revision: expectedRevision}
             : {}),
@@ -100,7 +105,7 @@ export const getPublishedCoursesPage = async ({
         code: 'catalogue_changed',
       });
     }
-    const list = normalizedSearch ? data?.items : data?.courses;
+    const list = searching ? data?.items : data?.courses;
     const pagination = data?.pagination;
     if (!Array.isArray(list) || !pagination || typeof pagination !== 'object') {
       throw new Error('COURSE_CATALOGUE_CONTRACT_INVALID');
@@ -120,7 +125,7 @@ export const getPublishedCoursesPage = async ({
       throw new Error('COURSE_CATALOGUE_CONTRACT_INVALID');
     }
     return {
-      courses: mapCatalogueCoursesPayload(list, Boolean(normalizedSearch)),
+      courses: mapCatalogueCoursesPayload(list, searching),
       page: currentPage,
       hasMore: currentPage < lastPage,
       total,
@@ -135,6 +140,7 @@ export const getPublishedCoursesPage = async ({
         page: safePage > 1 ? 1 : safePage,
         perPage: safePerPage,
         search: normalizedSearch,
+        classificationId,
         signal,
         revisionConflictRetry: false,
       });

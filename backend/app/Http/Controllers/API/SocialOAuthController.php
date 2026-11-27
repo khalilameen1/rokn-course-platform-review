@@ -208,6 +208,12 @@ final class SocialOAuthController extends Controller
 
     public function complete(Request $request, SocialLoginAction $login)
     {
+        $reauthenticate = $request->routeIs('api.social.reauthenticate');
+        $bearer = $reauthenticate ? $request->bearerToken() : null;
+        if ($reauthenticate && ! $bearer) {
+            return $this->responses->error('سجّل الدخول أولًا لإثبات هويتك', 401);
+        }
+        $reauthenticationHash = $bearer === null ? null : hash('sha256', $bearer);
         $validated = $request->validate([
             'code' => 'required|string|min:32|max:200',
             'code_verifier' => ['required', 'string', 'min:43', 'max:128', 'regex:/^[A-Za-z0-9._~-]+$/'],
@@ -243,9 +249,13 @@ final class SocialOAuthController extends Controller
         }
 
         if ($attempt->completion_consumed_at) {
-            return $this->replayCompletedSession($attempt);
+            return $this->replayCompletedSession($attempt, $reauthenticationHash);
         }
 
+        $owner = $reauthenticate ? auth('api')->user() : null;
+        if ($reauthenticate && (! $owner instanceof User || ! $owner->isStudent())) {
+            return $this->responses->error('سجّل الدخول أولًا لإثبات هويتك', 401);
+        }
         if (empty($attempt->encrypted_token)) {
             return $this->loginExpired();
         }
@@ -277,7 +287,8 @@ final class SocialOAuthController extends Controller
             $response = SocialLoginResponse::make($login->login(
                 SocialLoginCredentials::fromClaimedAttempt($claimedAttempt, $providerToken),
                 ClientDeviceInput::fromValidated($request, $validated),
-                RoknLocale::fromRequest($request)
+                RoknLocale::fromRequest($request),
+                $owner instanceof User ? (int) $owner->id : null
             ), $request);
         } catch (\Throwable $exception) {
             $this->attempts->releaseCompletion($claimedAttempt);
@@ -291,6 +302,7 @@ final class SocialOAuthController extends Controller
                     Crypt::encryptString(json_encode([
                         'status' => $response->status(),
                         'body' => $response->getData(true),
+                        'reauthentication_hash' => $reauthenticationHash,
                     ], JSON_THROW_ON_ERROR))
                 );
                 if (! $finalized) {
@@ -324,7 +336,7 @@ final class SocialOAuthController extends Controller
         return $response;
     }
 
-    private function replayCompletedSession(SocialOAuthAttempt $attempt)
+    private function replayCompletedSession(SocialOAuthAttempt $attempt, ?string $reauthenticationHash)
     {
         if (empty($attempt->encrypted_session_response)) {
             return $this->loginExpired();
@@ -337,6 +349,9 @@ final class SocialOAuthController extends Controller
                 32,
                 JSON_THROW_ON_ERROR
             );
+            if (! hash_equals((string) ($replay['reauthentication_hash'] ?? ''), (string) $reauthenticationHash)) {
+                return $this->loginExpired();
+            }
             $body = is_array($replay['body'] ?? null) ? $replay['body'] : null;
             $status = (int) ($replay['status'] ?? 0);
             if ($body === null || $status < 200 || $status >= 300) {
@@ -357,12 +372,13 @@ final class SocialOAuthController extends Controller
             $activeUserExists = User::query()
                 ->whereKey($userId)
                 ->where('active', true)
+                ->students()
                 ->exists();
             if (! $sessionExists || ! $activeUserExists) {
                 throw new RuntimeException('Stored social session has been revoked.');
             }
 
-            return response()->json($body, $status);
+            return response()->json($body, $status)->header('Cache-Control', 'no-store');
         } catch (\Throwable $exception) {
             report($exception);
 

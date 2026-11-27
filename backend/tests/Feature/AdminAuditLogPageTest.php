@@ -7,8 +7,13 @@ namespace Tests\Feature;
 use App\Filament\Resources\AuditLogResource;
 use App\Filament\Resources\AuditLogResource\Pages\ListAuditLogs;
 use App\Filament\Resources\AuditLogResource\Pages\ViewAuditLog;
+use App\Filament\Resources\CourseCodeResource;
+use App\Filament\Resources\PackageResource;
+use App\Http\Middleware\AuditAdminMutation;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\AdminAuditLog;
+use App\Models\Course;
+use App\Models\CourseCode;
 use App\Models\Package;
 use App\Models\User;
 use App\Services\StudentAccountStateService;
@@ -17,8 +22,11 @@ use App\Support\BusinessClock;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
+use Tests\Support\ProductionCourseCodeSchema;
 use Tests\TestCase;
 
 final class AdminAuditLogPageTest extends TestCase
@@ -147,6 +155,89 @@ final class AdminAuditLogPageTest extends TestCase
         // Nothing is captured once the request's recorder has finished.
         $package->update(['coins' => 1700]);
         self::assertCount(1, $recorder->finish());
+    }
+
+    public function test_filament_price_change_is_audited_on_the_real_livewire_update(): void
+    {
+        $admin = $this->staff('admin', 'Owner Person');
+        $package = Package::query()->create([
+            'name_ar' => 'باقة', 'name_en' => 'Pack', 'price' => 100, 'coins' => 1000,
+            'is_active' => true, 'direct_enabled' => true, 'google_enabled' => false, 'apple_enabled' => false,
+            'sort_order' => 100,
+        ]);
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $page = $this->actingAs($admin, 'web')
+            ->get(PackageResource::getUrl('edit', ['record' => $package->id]))->assertOk();
+        $snapshot = $this->snapshot($page, 'editorVersion');
+
+        $update = app('livewire')->getUpdateUri();
+        $headers = ['X-Livewire' => 'true'];
+        $this->postJson($update, ['components' => [[
+            'snapshot' => $snapshot, 'updates' => [], 'calls' => [],
+        ]]], $headers)->assertOk();
+        self::assertSame(0, AdminAuditLog::query()->count());
+
+        $this->postJson($update, ['components' => [[
+            'snapshot' => $snapshot, 'updates' => ['data.price' => 130],
+            'calls' => [['path' => '', 'method' => 'save', 'params' => []]],
+        ]]], $headers)->assertOk();
+
+        self::assertSame('130.00', $package->fresh()->price);
+        $entry = AdminAuditLog::query()->where('route_name', AuditAdminMutation::LIVEWIRE_ROUTE)->sole();
+        self::assertSame((int) $admin->id, (int) $entry->actor_id);
+        self::assertSame([[
+            'subject' => 'Package', 'id' => (string) $package->id, 'event' => 'updated',
+            'old' => ['price' => '100.00'], 'attributes' => ['price' => '130.00'],
+        ]], $entry->changes);
+    }
+
+    public function test_filament_audits_every_code_in_a_full_scholarship_batch(): void
+    {
+        ProductionCourseCodeSchema::applySqliteBridge();
+        $admin = $this->staff('admin', 'Owner Person');
+        $legacyCourseFields = Schema::hasColumn('courses', 'tenant_id') ? ['tenant_id' => 1] : [];
+        $course = Course::query()->forceCreate(['name_ar' => 'كورس المنحة', 'authoring_version' => 1] + $legacyCourseFields);
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $page = $this->actingAs($admin, 'web')->get(CourseCodeResource::getUrl('create'))->assertOk();
+        $this->postJson(app('livewire')->getUpdateUri(), ['components' => [[
+            'snapshot' => $this->snapshot($page, 'creationIntent'),
+            'updates' => [
+                'data.type' => 'course',
+                'data.name' => 'دفعة المنحة',
+                'data.course_id' => $course->id,
+                'data.max_uses' => 10,
+                'data.number_of_codes' => 100,
+                'data.is_grant' => true,
+            ],
+            'calls' => [['path' => '', 'method' => 'create', 'params' => []]],
+        ]]], ['X-Livewire' => 'true'])->assertOk();
+
+        $issuedIds = CourseCode::query()->where('course_id', $course->id)->orderBy('id')->pluck('id')
+            ->map(fn ($id): string => (string) $id)->all();
+        self::assertCount(100, $issuedIds);
+        $entry = AdminAuditLog::query()->where('route_name', AuditAdminMutation::LIVEWIRE_ROUTE)->sole();
+        self::assertSame((int) $admin->id, (int) $entry->actor_id);
+        self::assertSame($issuedIds, array_column($entry->changes, 'id'));
+        foreach ($entry->changes as $change) {
+            self::assertSame('CourseCode', $change['subject']);
+            self::assertSame('created', $change['event']);
+            self::assertTrue($change['attributes']['is_grant']);
+            self::assertArrayNotHasKey('code', $change['attributes']);
+        }
+    }
+
+    private function snapshot(TestResponse $page, string $stateKey): string
+    {
+        $document = new \DOMDocument;
+        @$document->loadHTML('<?xml encoding="utf-8" ?>'.$page->getContent());
+        foreach ((new \DOMXPath($document))->query('//*[@*[name() = "wire:snapshot"]]') as $element) {
+            $candidate = $element->getAttribute('wire:snapshot');
+            if (isset(json_decode($candidate, true, flags: JSON_THROW_ON_ERROR)['data'][$stateKey])) {
+                return $candidate;
+            }
+        }
+
+        self::fail('Livewire editor snapshot was not rendered.');
     }
 
     private function entry(User $actor, string $route, \DateTimeInterface $at): AdminAuditLog

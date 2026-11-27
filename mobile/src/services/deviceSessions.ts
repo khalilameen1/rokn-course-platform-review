@@ -79,6 +79,8 @@ export const revokeCurrentDeviceSession = async (
     session?: {epoch: number; token: string};
   } = {},
 ) => {
+  const {revokeRotatingNativeSession} = await import('./nativeSessionRefresh');
+  if (await revokeRotatingNativeSession(options.session?.epoch)) return;
   const sessionToken = options.session?.token.trim();
   const config: RoknRequestConfig = {
     ...(options.preservePersistedSessionOnUnauthorized

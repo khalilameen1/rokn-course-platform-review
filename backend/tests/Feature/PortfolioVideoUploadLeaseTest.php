@@ -23,6 +23,7 @@ final class PortfolioVideoUploadLeaseTest extends TestCase
 
     public function test_renewal_slides_the_upload_and_cleanup_leases_and_returns_a_fresh_claim(): void
     {
+        $this->freezeSecond();
         $user = new User([
             'name' => 'Learner',
             'email' => 'learner@example.test',
@@ -34,7 +35,9 @@ final class PortfolioVideoUploadLeaseTest extends TestCase
             'title' => 'مشروع',
             'description' => 'وصف',
             'expected_media_count' => 1,
+            'is_temporary_draft' => true,
         ]);
+        $item->forceFill(['updated_at' => now()->subDays(31)])->save();
         $guid = '12345678-1234-4234-8234-123456789abc';
         $oldExpiry = now()->addHour();
         $session = PortfolioVideoUpload::query()->create([
@@ -89,10 +92,12 @@ final class PortfolioVideoUploadLeaseTest extends TestCase
         self::assertSame($renewed->expires_at->timestamp, $candidate->eligible_after->timestamp);
         self::assertSame($renewed->expires_at->timestamp, $renewedClaim['expires_at']);
         self::assertFalse($result['attached']);
+        self::assertSame(now()->timestamp, $item->fresh()->updated_at->timestamp);
     }
 
     public function test_attaching_the_last_expected_video_does_not_publish_the_item(): void
     {
+        $this->freezeSecond();
         $user = new User([
             'name' => 'Learner',
             'email' => 'portfolio-learner@example.test',
@@ -105,7 +110,9 @@ final class PortfolioVideoUploadLeaseTest extends TestCase
             'description' => 'وصف',
             'expected_media_count' => 1,
             'is_public' => false,
+            'is_temporary_draft' => true,
         ]);
+        $item->forceFill(['updated_at' => now()->subDays(31)])->save();
         $guid = '22345678-1234-4234-8234-123456789abc';
         $expiry = now()->addHour();
         $session = PortfolioVideoUpload::query()->create([
@@ -144,5 +151,6 @@ final class PortfolioVideoUploadLeaseTest extends TestCase
 
         self::assertFalse((bool) $item->fresh()->is_public);
         self::assertSame(1, $item->mediaFiles()->count());
+        self::assertSame(now()->timestamp, $item->fresh()->updated_at->timestamp);
     }
 }

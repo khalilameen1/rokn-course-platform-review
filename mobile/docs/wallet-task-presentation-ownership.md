@@ -42,26 +42,3 @@ The final gate must execute the task suites together, then verify navigation, ba
 Independent source review accepted the unit after correcting busy cleanup when a secure session changes without changing account identity. The follow-up review confirmed that the task's operation key releases only its own spinner and that the authored real-button case covers re-enabling and a new press. No remaining everyday blocker was identified in this unit by that source review.
 
 This acceptance covers source coherence only. It does not establish executed test results, native behavior, deployment or completion of the overall project goal.
-
-## Final gate — accessible task button fixture, 5 October 2026
-
-The whole task-presentation suite reproduced 17 passing cases and one failure
-before the real-button scenario could press its control. The installed React
-Native `Pressable` export is memo-wrapped; TestRenderer does not find that
-export identity as the rendered component type. The fixture now selects the
-actual control by its button role and the shipped label `متابعة تابع ركن`.
-No row, task label, command, busy state or financial behavior changed.
-
-The first selector attempt mistakenly expected the generic `ابدأ` label; the
-existing social-task action source returns `متابعة`. That intermediate failure
-is retained in `mobile/.cache/final-gate-20261005/mobile-wallet-task-button-final.log`.
-After correcting the expected social label, all 18 cases passed in
-`mobile-wallet-task-button-final-accepted.log`; the original import-identity
-baseline is `mobile-wallet-task-button-reproduction.log` in the same directory.
-
-Independent read-only review accepted the accessible selector and confirmed
-that the real handler, disabled/busy assertions, obsolete-response silence and
-fresh explicit tap are still exercised. This is mocked HTTP/OS and rendered
-component evidence, not a native spinner, financial settlement or full wallet
-acceptance. The complete release gate remains open; no build or deployment
-was performed for this correction.

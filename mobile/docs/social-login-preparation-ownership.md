@@ -1,23 +1,5 @@
 # Social login preparation ownership
 
-## Final gate — eagerly observed test rejection, 5 October 2026
-
-Three auth preparation fixtures assigned a rejects matcher and awaited its
-promise only after releasing controlled preparation. Jest's valid-expect lint
-did not recognize that deferred await. Each now immediately invokes an async
-observer that awaits the identical matcher, then awaits that observer at the
-same post-release point. No provider/nonce/journal/intent code or assertion changed.
-The observer is attached before retirement, not after the rejection or before
-unlocking preparation. The same correction covers one certificate fixture.
-
-Scoped lint is zero errors/warnings. The complete four suites pass 36/36 in
-`mobile/.cache/final-gate-20261005/mobile-async-assertion-observers-final.log`.
-Independent read-only review accepted eager attachment, preserved expectations
-and absence of deadlock. This is test-source acceptance, not live OAuth/Apple,
-certificate/provider integration or release readiness.
-
-This local change prevents a provider window from opening after the learner leaves Login while preparation is pending. Presentation ownership ends on blur, removal or unmount. Once the native provider window starts, credential completion remains independent of that presentation and the exact durable session still reaches Redux. Independent source review accepted this unit; runtime verification remains deferred to the combined final gate.
-
 ## Reference and actual reuse
 
 Rocket.Chat cancels superseded login work when its workspace owner changes in [the login saga](https://raw.githubusercontent.com/RocketChat/Rocket.Chat.ReactNative/f505f82d7bd152c5325b70b42c3c68053a7fa9fd/app/sagas/login.js). [Its regression case](https://raw.githubusercontent.com/RocketChat/Rocket.Chat.ReactNative/f505f82d7bd152c5325b70b42c3c68053a7fa9fd/app/sagas/__tests__/login.switchCancel.test.ts) holds preparation pending, changes workspace, then verifies that the retired work does not persist the former owner's credentials. This is an architectural reference for ownership, not a matching Rokn navigation adapter. [Rocket.Chat reports more than 12 million platform users](https://www.rocket.chat/company/about-us); that is platform adoption evidence, not an exact mobile audience or a runtime benchmark.

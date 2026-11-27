@@ -7,7 +7,9 @@ namespace App\Services;
 use App\Models\BunnyVideoCleanupCandidate;
 use App\Models\CourseSection;
 use App\Models\Lesson;
+use App\Support\AdminEditorVersion;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /** Reviews eligibility only. Remote deletion belongs to the cleanup worker. */
 final class AdminBunnyCleanupReviewService
@@ -21,6 +23,14 @@ final class AdminBunnyCleanupReviewService
         'section_type_changed',
         'section_deleted',
     ];
+
+    public static function reviewVersion(BunnyVideoCleanupCandidate $candidate): string
+    {
+        return AdminEditorVersion::for($candidate, [
+            'video_guid', 'lesson_id', 'reason', 'eligible_after',
+            'requires_review', 'reviewed_at', 'remote_deleted_at',
+        ]);
+    }
 
     /** Returns false when a course section still references the video. */
     public function approve(int $candidateId, int $reviewerId): bool
@@ -36,11 +46,12 @@ final class AdminBunnyCleanupReviewService
 
     /**
      * @param  list<int|string>  $ids  Validated distinct candidate IDs.
+     * @param  array<int|string, string>|null  $versions  Candidate versions captured at confirmation.
      * @return array{approved: int, skipped_active: int}
      */
-    public function approveBatch(array $ids, int $reviewerId): array
+    public function approveBatch(array $ids, int $reviewerId, ?array $versions = null): array
     {
-        return DB::transaction(function () use ($ids, $reviewerId): array {
+        return DB::transaction(function () use ($ids, $reviewerId, $versions): array {
             $candidates = BunnyVideoCleanupCandidate::query()
                 ->whereIn('id', $ids)
                 ->whereNull('remote_deleted_at')
@@ -48,6 +59,15 @@ final class AdminBunnyCleanupReviewService
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
+            if ($versions !== null && ($candidates->count() !== count($ids)
+                || $candidates->contains(fn (BunnyVideoCleanupCandidate $candidate): bool => ! hash_equals(
+                    self::reviewVersion($candidate), $versions[$candidate->getKey()] ?? ''
+                )))) {
+                throw ValidationException::withMessages([
+                    'cleanup_ids' => "تغيّر أحد الفيديوهات المحددة\nأعد فتح التأكيد",
+                ]);
+            }
+
             $result = ['approved' => 0, 'skipped_active' => 0];
             foreach ($candidates as $candidate) {
                 $result[$this->approveLockedCandidate($candidate, $reviewerId) ? 'approved' : 'skipped_active']++;

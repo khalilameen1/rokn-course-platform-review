@@ -124,11 +124,13 @@ export const retryableReadTransportFailure = (error: unknown): boolean => {
   );
 };
 
-/** Only availability failures may borrow a last-known-good read snapshot. */
-export const transientReadFailureAllowsCache = (error: unknown): boolean =>
+export const isTransientAvailabilityFailure = (error: unknown): boolean =>
   ['offline', 'timeout', 'rate_limited', 'maintenance', 'server'].includes(
     networkFailureKind(error),
   );
+
+/** Only availability failures may borrow a last-known-good read snapshot. */
+export const transientReadFailureAllowsCache = isTransientAvailabilityFailure;
 
 /**
  * RFC 9110 §10.2.3 Retry-After: either delay-seconds or an HTTP-date. Dates
@@ -183,6 +185,7 @@ export const friendlyNetworkMessage = (error: unknown, subject = 'المحتوى
     case 'timeout':
       return `الاتصال بطيء\nحاول تحميل ${subject} مرة أخرى`;
     case 'server':
+    case 'maintenance':
       return `الخدمة مشغولة الآن\nحاول فتح ${subject} بعد لحظات`;
     case 'unauthenticated':
       return 'انتهى تسجيل الدخول\nسجّل الدخول من جديد';
@@ -206,8 +209,6 @@ export const friendlyNetworkMessage = (error: unknown, subject = 'المحتوى
       }
       return `طلبات كثيرة في وقت قصير\n${learnerCopy.retryLater}`;
     }
-    case 'maintenance':
-      return `نجري تحديثًا قصيرًا\n${learnerCopy.retryLater}`;
     case 'contract':
       return `تعذّر قراءة ${subject}\nحدّث التطبيق إن استمرت المشكلة`;
     default:

@@ -14,10 +14,6 @@ final class StoreServerNotificationController extends Controller
 {
     public function google(Request $request, StoreServerNotificationService $service): Response
     {
-        if (strlen($request->getContent()) > 131072) {
-            return response()->json(['error' => 'notification_payload_too_large'], 413);
-        }
-
         try {
             $token = trim((string) $request->bearerToken());
             if ($token === '') {
@@ -37,10 +33,6 @@ final class StoreServerNotificationController extends Controller
 
     public function apple(Request $request, StoreServerNotificationService $service): Response
     {
-        if (strlen($request->getContent()) > 131072) {
-            return response()->json(['error' => 'notification_payload_too_large'], 413);
-        }
-
         try {
             $signedPayload = trim((string) $request->input('signedPayload'));
             if ($signedPayload === '') {

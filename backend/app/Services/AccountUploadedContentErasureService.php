@@ -80,6 +80,8 @@ final class AccountUploadedContentErasureService
                 'mime_type' => null,
                 'file_size' => null,
                 'submission_metadata' => null,
+                // Older workers stored the detailed personal report here.
+                'feedback' => null,
                 'updated_at' => now(),
             ]);
         }

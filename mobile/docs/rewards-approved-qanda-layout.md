@@ -58,20 +58,3 @@ history and server help. Existing ownership/settlement tests are preserved.
 Runtime tests, native visual inspection, build and deployment are not executed
 in this unit; they remain part of the user's final combined verification pass.
 Preview approval and source review do not prove native release readiness.
-
-## Final gate — rendered task coin selection, 5 October 2026
-
-The fresh presentation suite passed nine cases and failed one because exported
-memo-wrapper identity could not find `RoknCoin`. The test now inspects the real
-`AppArtwork` rendered inside that coin: exactly one `coin` asset at 18 by 18
-with `contain`. No coin/artwork mock, production change or design change was
-introduced. Signed reward numbers, task title/brand and original action,
-touch targets, stale-data lock, completed-task disclosure, earned-only balance,
-five viewport/font settings and absence of top-up remain asserted.
-
-The complete suite passes 10/10. Independent read-only review accepted the
-rendered-asset binding and preserved coverage without rerunning it. Evidence
-in `mobile/.cache/final-gate-20261005/`:
-`mobile-approved-wallet-presentation-reproduction.log` and
-`mobile-approved-wallet-presentation-final.log`. This closes the renderer
-selector failure, not native pixels, actual reward claims or release readiness.

@@ -42,7 +42,7 @@ class UsersController extends Controller
         return response()->streamDownload(function () use ($students, $filters): void {
             $file = fopen('php://output', 'wb');
             fwrite($file, "\xEF\xBB\xBF");
-            fputcsv($file, ['student_id', 'name', 'email', 'phone', 'active', 'marketing_opt_in', 'created_at']);
+            fputcsv($file, ['student_id', 'name', 'email', 'phone', 'active', 'marketing_opt_in', 'created_at'], escape: '');
             $students->eachForExport($filters, function (User $user) use ($file): void {
                 fputcsv($file, CsvCell::row([
                     $user->id,
@@ -52,7 +52,7 @@ class UsersController extends Controller
                     $user->active ? 1 : 0,
                     $user->marketing_notifications_enabled ? 1 : 0,
                     $user->created_at?->toIso8601String(),
-                ]));
+                ]), escape: '');
             });
             fclose($file);
         }, 'students-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

@@ -1,3 +1,4 @@
+import {secureRandomUuid} from '../utils/secureRandom';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {AppState} from 'react-native';
 import {publicRequest} from '../constants/api';
@@ -67,23 +68,13 @@ const productEventsOutbox = createDurableOutbox<QueuedEvent>({
   backoff: {baseMs: 2_000, maxMs: 60 * 60 * 1000},
 });
 
-const uuid = (): string => {
-  const seed = `${Date.now()}-${Math.random()}-${Math.random()}`;
-  let index = 0;
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, token => {
-    const source = seed.charCodeAt(index++ % seed.length) + Math.random() * 16;
-    const value = (Math.floor(source) + index) % 16;
-    return (token === 'x' ? value : 8 + (value % 4)).toString(16);
-  });
-};
-
 const queueKey = (boundary?: AccountSessionBoundary) =>
   accountScopedStorageKey(QUEUE_KEY, boundary);
 const sessionKeys = new Map<string, string>();
 const sessionKeyForQueue = (storageKey: string) => {
   const current = sessionKeys.get(storageKey);
   if (current) return current;
-  const created = uuid();
+  const created = secureRandomUuid();
   sessionKeys.set(storageKey, created);
   while (sessionKeys.size > 4) {
     const oldest = sessionKeys.keys().next().value;
@@ -165,7 +156,7 @@ export const trackProductEvent = async (event: ProductEvent): Promise<void> => {
     storageKey = await queueKey(boundary);
     const queued: QueuedEvent = {
       ...event,
-      event_id: uuid(),
+      event_id: secureRandomUuid(),
       session_key: sessionKeyForQueue(storageKey),
       occurred_at: new Date().toISOString(),
     };

@@ -146,22 +146,3 @@ preloading. Independent static review subsequently accepted the P1 player-adopti
 ordering and fluent-factory correction, then the P2 mixed-type factory availability.
 These acceptances are limited to source contracts; the native runtime cases above
 remain unexecuted and neither closes the overall speed defect.
-
-## Final gate — adjacent manifest and decoder contract, 5 October 2026
-
-The lifecycle suite freshly failed one stale source literal describing a single
-next-item declaration. The actual manifest owner now iterates both immediate
-neighbours. The corrected assertion requires that bounded loop, the session and
-preload guard, locked-reel exclusion and the actual manifest request. The decoder
-assertion also requires the native-preload pending fence and expiry check, and
-forbids an adjacent decoder in native-preload mode. No product source changed.
-
-The complete lifecycle, actual-hook manifest and controller/paging suites pass
-24/24 in `mobile/.cache/final-gate-20261005/mobile-reels-preload-contract-final.log`.
-The reproduction (`mobile-reels-lifecycle-reproduction.log`) was 14 passed/1
-failed. Existing paused-decoder identity, background teardown, source/buffer
-identity, recovery, viewability and playback-owner assertions remain intact.
-Independent read-only review accepted this source-contract alignment. Native
-player/bridge/network boundaries are doubles; these results do not prove sample
-adoption, speed, memory, physical-device playback or store readiness. The actual
-Media3/reference/license boundary above remains unchanged, not reimplemented.

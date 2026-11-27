@@ -1,17 +1,25 @@
 import {useFocusEffect} from '@react-navigation/native';
-import {useQuery, useQueryClient} from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryFunctionContext,
+} from '@tanstack/react-query';
 import {useCallback, useMemo, useRef} from 'react';
 import type {MutableRefObject, SetStateAction} from 'react';
 import type {AccountSessionBoundary} from '../../../constants/helpers';
 import {assertAccountSessionBoundary} from '../../../constants/helpers';
+import type {PortfolioPage} from '../../../services/api/portfolio';
 import {useAccountQueryScope} from '../../../services/query/accountQueryScope';
 import {accountQueryKeys} from '../../../services/query/queryKeys';
 import {restoreBeforeFailing} from '../../../services/query/queryPersistence';
 import {
-  getPortfolio,
+  getPortfolioPage,
   getPortfolioItem,
   hasSession,
 } from '../../../services/roknApi';
+import {isShareablePortfolioItem} from '../portfolioState';
 import {
   isPortfolioAccountChangedError,
   fallbackPortfolioCover,
@@ -28,6 +36,57 @@ type Params = {
 };
 
 const NO_PROJECTS: Project[] = [];
+type PortfolioPages = InfiniteData<PortfolioPage<Project>, string | null>;
+type PortfolioKey = ReturnType<
+  ReturnType<typeof accountQueryKeys>['portfolio']
+>;
+
+const portfolioProjects = (data?: PortfolioPages): Project[] =>
+  data
+    ? Array.from(
+        new Map(
+          data.pages.flatMap(page =>
+            page.items.map(item => [item.id, item] as const),
+          ),
+        ).values(),
+      )
+    : NO_PROJECTS;
+
+const updatePortfolioProjects = (
+  current: PortfolioPages | undefined,
+  update: SetStateAction<Project[]>,
+): PortfolioPages => {
+  const before = portfolioProjects(current);
+  const items = typeof update === 'function' ? update(before) : update;
+  // The first page supplies the server-wide count. A confirmed local edit
+  // changes only the visible work it touched, even with older pages unloaded.
+  const liveProjectCount = Math.max(
+    0,
+    (current?.pages[0]?.liveProjectCount ?? 0) +
+      items.filter(isShareablePortfolioItem).length -
+      before.filter(isShareablePortfolioItem).length,
+  );
+  if (!current?.pages.length) {
+    return {
+      pages: [{items, nextCursor: null, liveProjectCount}],
+      pageParams: [null],
+    };
+  }
+  let offset = 0;
+  return {
+    ...current,
+    pages: current.pages.map((page, index) => {
+      const end =
+        index === current.pages.length - 1
+          ? items.length
+          : offset + page.items.length;
+      const next = {...page, items: items.slice(offset, end)};
+      if (index === 0) next.liveProjectCount = liveProjectCount;
+      offset = end;
+      return next;
+    }),
+  };
+};
 
 /**
  * The owner's project list as one account-scoped query (ARCHITECTURE.md M1):
@@ -64,17 +123,30 @@ export function usePortfolioLibrary({
   });
   const signedIn = session.data === true;
 
-  const portfolio = useQuery({
+  const portfolio = useInfiniteQuery<
+    PortfolioPage<Project>,
+    Error,
+    PortfolioPages,
+    PortfolioKey,
+    string | null
+  >({
     queryKey: portfolioKey,
-    queryFn: restoreBeforeFailing(async (): Promise<Project[]> => {
-      const boundary = await captureBoundary();
-      if (boundary.scope !== scope) {
-        throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
-      }
-      const items = await getPortfolio(boundary);
-      assertAccountSessionBoundary(boundary);
-      return items.map(toPortfolioProject);
-    }),
+    queryFn: restoreBeforeFailing(
+      async ({
+        pageParam,
+        signal,
+      }: QueryFunctionContext<PortfolioKey, string | null>) => {
+        const boundary = await captureBoundary();
+        if (boundary.scope !== scope) {
+          throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+        }
+        const page = await getPortfolioPage(boundary, pageParam, signal);
+        assertAccountSessionBoundary(boundary);
+        return {...page, items: page.items.map(toPortfolioProject)};
+      },
+    ),
+    initialPageParam: null,
+    getNextPageParam: page => page.nextCursor ?? undefined,
     enabled: scope !== null && signedIn,
     // A device snapshot never counts as fresh: the mount read always asks
     // the server. Later reads happen when the gallery asks (focus,
@@ -83,7 +155,10 @@ export function usePortfolioLibrary({
     staleTime: 0,
     refetchOnWindowFocus: false,
   });
-  const projects = signedIn ? portfolio.data ?? NO_PROJECTS : NO_PROJECTS;
+  const projects = useMemo(
+    () => (signedIn ? portfolioProjects(portfolio.data) : NO_PROJECTS),
+    [signedIn, portfolio.data],
+  );
   // The latest stored list, synchronously after a write too.
   const projectsRef = useRef<Project[]>(projects);
   projectsRef.current = projects;
@@ -94,7 +169,10 @@ export function usePortfolioLibrary({
     const owner = scopeRef.current;
     if (owner === null) return;
     void client
-      .cancelQueries({queryKey: accountQueryKeys(owner).portfolio(), exact: true})
+      .cancelQueries({
+        queryKey: accountQueryKeys(owner).portfolio(),
+        exact: true,
+      })
       .catch(() => undefined);
   }, [client]);
 
@@ -113,10 +191,10 @@ export function usePortfolioLibrary({
       const owner = scopeRef.current;
       if (owner === null) return;
       const queryKey = accountQueryKeys(owner).portfolio();
-      client.setQueryData<Project[]>(queryKey, current =>
-        typeof update === 'function' ? update(current ?? []) : update,
+      const updated = client.setQueryData<PortfolioPages>(queryKey, current =>
+        updatePortfolioProjects(current, update),
       );
-      projectsRef.current = client.getQueryData<Project[]>(queryKey) ?? [];
+      projectsRef.current = portfolioProjects(updated);
     },
     [client],
   );
@@ -217,12 +295,24 @@ export function usePortfolioLibrary({
   );
 
   const serverSession = scope === null ? null : session.data ?? null;
+  const {
+    fetchNextPage,
+    hasNextPage,
+    isFetching,
+    isFetchingNextPage,
+    isFetchNextPageError,
+  } = portfolio;
+  const loadMore = useCallback(() => {
+    if (!isLoadBlocked() && hasNextPage && !isFetching) {
+      void fetchNextPage({cancelRefetch: false});
+    }
+  }, [fetchNextPage, hasNextPage, isFetching, isLoadBlocked]);
   const loading =
     scope === null
       ? !scopeFailed
       : !signedIn
       ? session.data === undefined && !session.isError
-      : portfolio.isFetching ||
+      : (portfolio.isFetching && !isFetchingNextPage) ||
         (portfolio.data === undefined && !portfolio.isError);
   let loadError = '';
   if (scopeFailed || (session.isError && !session.isFetching)) {
@@ -230,6 +320,7 @@ export function usePortfolioLibrary({
   } else if (
     signedIn &&
     portfolio.isError &&
+    !isFetchNextPageError &&
     !portfolio.isFetching &&
     !isPortfolioAccountChangedError(portfolio.error)
   ) {
@@ -239,7 +330,15 @@ export function usePortfolioLibrary({
   return {
     cancelLoad,
     loadError,
+    loadMore,
+    loadMoreError: isFetchNextPageError ? 'تعذّر تحميل باقي المشروعات' : '',
     loading,
+    loadingMore: isFetchingNextPage,
+    hasMore: signedIn && hasNextPage,
+    hasShareableProjects:
+      signedIn &&
+      ((portfolio.data?.pages[0]?.liveProjectCount ?? 0) > 0 ||
+        projects.some(isShareablePortfolioItem)),
     loadProjects,
     handleProjectCoverError,
     handleProjectCoverLoad,

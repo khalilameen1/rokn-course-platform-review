@@ -103,7 +103,7 @@ export const FeedbackConversation = ({
         {!!selectedCase && (
           <Pressable
             accessibilityRole="button"
-            disabled={casesBusy || replyBusy}
+            disabled={replyBusy}
             onPress={() => onSelectCase('')}
             style={styles.caseHeaderAction}>
             <Text style={styles.refreshCases}>كل الطلبات</Text>
@@ -134,7 +134,7 @@ export const FeedbackConversation = ({
                   CASE_STATUS[item.status] || 'قيد المتابعة'
                 }`}
                 accessibilityRole="button"
-                disabled={casesBusy || replyBusy}
+                disabled={replyBusy}
                 key={item.publicId}
                 onPress={() => onSelectCase(selected ? '' : item.publicId)}
                 style={({pressed}) => [
@@ -213,7 +213,7 @@ export const FeedbackConversation = ({
               <TextInput
                 accessibilityLabel="ردك على الحالة"
                 maxLength={2000}
-                editable={!casesBusy && !replyBusy}
+                editable={!replyBusy}
                 multiline
                 onChangeText={onReplyChange}
                 placeholder="اكتب ردك"

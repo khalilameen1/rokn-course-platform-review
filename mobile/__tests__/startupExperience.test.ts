@@ -147,17 +147,6 @@ describe('first-launch experience', () => {
       'appLoaded && sessionReady ? <Navigation />',
     );
     expect(navigation).toContain('fallback={<NavigationFallback />}');
-    expect(sessionBootstrap).toContain(
-      'const quickRestore = await settleByDeadline(restoreFlight, 3_500)',
-    );
-    expect(sessionBootstrap).toContain(
-      "if (quickRestore.status === 'fulfilled')",
-    );
-    expect(sessionBootstrap).toContain(
-      'await applyRestore(quickRestore.value, initialUrlFlight)',
-    );
-    expect(sessionBootstrap).toContain('if (active) setReady(true)');
-    expect(sessionBootstrap).toContain('peekSecureSession()');
     expect(linking).toContain(
       'initialAppUrlFlight = Linking.getInitialURL().catch(() => null)',
     );
@@ -206,37 +195,13 @@ describe('first-launch experience', () => {
     expect(androidSession).toContain("queryValue(candidate, 'attempt')");
   });
 
-  it('has one owner for session restore and the post-login return', () => {
-    const sessionBootstrap = readSource(
-      'src/screens/appInitializer/useSessionBootstrap.ts',
-    );
+  it('gates account effects and preserves the return after login', () => {
     const runtime = readSource('src/screens/appInitializer/useAppRuntime.ts');
     const login = readSource('src/components/auth/SocialAuthShell.tsx');
     const journey = readSource(
       'src/navigation/useInterruptedJourneyRestore.ts',
     );
 
-    const applyRestoreStart = sessionBootstrap.indexOf('const applyRestore');
-    const restoredSessionDecision = sessionBootstrap.slice(
-      applyRestoreStart,
-      sessionBootstrap.indexOf('void (async () =>', applyRestoreStart),
-    );
-    const guestRestoreDecision = sessionBootstrap.slice(
-      sessionBootstrap.indexOf('const settleAsGuest'),
-      sessionBootstrap.indexOf('const applyRestore'),
-    );
-    expect(
-      restoredSessionDecision.indexOf('restored.isAuthenticated'),
-    ).toBeLessThan(restoredSessionDecision.indexOf('settleAsGuest'));
-    expect(guestRestoreDecision).toContain('peekSecureSession()');
-    expect(guestRestoreDecision.indexOf('extractApiToken')).toBeLessThan(
-      guestRestoreDecision.indexOf('dispatch(LogOut())'),
-    );
-    expect(guestRestoreDecision.indexOf('dispatch(LogOut())')).toBeLessThan(
-      guestRestoreDecision.indexOf(
-        'resumePendingAfterGuestRestore(initialUrlFlight)',
-      ),
-    );
     expect(runtime).toContain("Platform.OS === 'android' && !hasSession");
     expect(runtime).not.toMatch(
       /restoreAfterUnlock\(\);\s*void resumePendingSocialAuth\(\)/,

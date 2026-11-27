@@ -4,11 +4,16 @@ namespace App\Models;
 
 use App\Services\CertificateArtworkRenderer;
 use App\Services\CertificateTextTemplateService;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
+/**
+ * @property CarbonInterface|null $recovery_failed_at
+ * @property CarbonInterface|null $recovery_next_attempt_at
+ */
 class Certificate extends Model
 {
     protected $fillable = [
@@ -137,6 +142,32 @@ class Certificate extends Model
     public function isActiveCredential(): bool
     {
         return $this->status === 'active' && ! $this->isRevokedCredential();
+    }
+
+    public static function artifactStaleBefore(): CarbonInterface
+    {
+        return now()->subMinutes(max(2, (int) config('operations.certificate_recovery_stale_minutes', 5)));
+    }
+
+    /** Called only for a pending artifact by its presenter. */
+    public function canRetryPendingArtifact(): bool
+    {
+        if (in_array($this->recovery_failure_code, ['subject_missing', 'snapshot_invalid'], true)
+            || $this->recovery_next_attempt_at?->isFuture()) {
+            return false;
+        }
+
+        $stale = $this->updated_at?->lte(self::artifactStaleBefore()) === true;
+        if (filled($this->generation_lease_id) && ! $stale) {
+            return false;
+        }
+
+        return $this->recovery_failed_at !== null || $stale;
+    }
+
+    public function scheduledArtifactRetryAt(): ?CarbonInterface
+    {
+        return $this->recovery_failed_at !== null ? $this->recovery_next_attempt_at : null;
     }
 
     public function hasCompleteCredentialSnapshot(): bool

@@ -55,11 +55,7 @@ final class WatchHistoryController extends Controller
                 'course.photo',
                 'courseSection:id,course_id,module_id,sectionable_type,sectionable_id,order,title,title_ar,title_en',
             ])
-            // Every write path sets watched_at, so recency is an indexed
-            // column: (user_id[, course_id], watched_at) + the InnoDB primary
-            // key suffix serves this order and stops at the page boundary.
-            ->orderByDesc('watching_logs.watched_at')
-            ->orderByDesc('watching_logs.id')
+            ->orderByRaw(WatchingLog::LATEST_OBSERVATION_ORDER)
             // The app reads the first page only and never a total. A
             // simple page avoids a COUNT over the nested visibility EXISTS.
             ->simplePaginate((int) ($validated['per_page'] ?? 20));
@@ -120,6 +116,8 @@ final class WatchHistoryController extends Controller
             'is_completed' => 'nullable|boolean',
             'playback_session_id' => 'required|uuid',
             'sequence' => 'required|integer|min:1|max:2147483647',
+            'observed_at_ms' => 'sometimes|integer|min:1|max:9007199254740991',
+            'seek_discontinuity' => 'sometimes|boolean',
             'event_type' => 'nullable|string|in:play,start,heartbeat,pause,background,stop,complete,error',
             'end_reason' => 'nullable|string|in:user_exit,navigation,lesson_changed,'
                 .'app_closed,playback_error,source_expired,replaced,unknown',

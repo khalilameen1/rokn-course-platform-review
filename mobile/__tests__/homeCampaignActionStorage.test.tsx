@@ -6,7 +6,7 @@ const mockSave = jest.fn();
 const mockReceiptKey = jest.fn();
 const mockReceipts = new Map<string, unknown>();
 const mockTrack = jest.fn();
-const mockOpenCourse = jest.fn(() => true);
+const mockOpenCourse = jest.fn((): 'reels' | 'course_details' | false => 'course_details');
 let mockBoundary = {scope: 'learner-a', epoch: 1};
 jest.mock('../src/services/roknApi', () => ({
   claimDailyReward: async () => ({}),
@@ -113,7 +113,7 @@ describe('Home campaign CTA is not owned by optional read receipts', () => {
         mockReceipts.set(key, value);
         return true;
       });
-    mockOpenCourse.mockReturnValue(true);
+    mockOpenCourse.mockReturnValue('course_details');
   });
   afterEach(async () => {
     if (renderer) await act(async () => renderer!.unmount());

@@ -20,10 +20,10 @@ final class ProjectSubmissionFileRetentionService
 
     public function purgeIfEligible(ProjectSubmission $submission, bool $expiredTerminalFailure = false): bool
     {
-        $purge = DB::transaction(function () use ($submission, $expiredTerminalFailure): array {
+        return DB::transaction(function () use ($submission, $expiredTerminalFailure): bool {
             $locked = ProjectSubmission::query()->lockForUpdate()->find($submission->id);
             if (! $locked || ! $this->eligible($locked, $expiredTerminalFailure)) {
-                return ['changed' => false, 'files' => []];
+                return false;
             }
 
             $metadata = is_array($locked->submission_metadata) ? $locked->submission_metadata : [];
@@ -63,19 +63,16 @@ final class ProjectSubmissionFileRetentionService
                 'submission_metadata' => $retained,
             ])->save();
 
-            return ['changed' => $hadPayload, 'files' => $this->uniquePaths($paths)];
+            $this->files->queueReleasedFiles($paths);
+
+            return $hadPayload;
         }, 3);
-
-        foreach ($purge['files'] as $file) {
-            $this->files->deleteOrQueue($file['disk'], $file['path']);
-        }
-
-        return $purge['changed'];
     }
 
     public function purgeExpiredTerminalFailures(int $limit): int
     {
         $cutoff = now()->subDays(max(1, (int) config('retention.project_submission_failed_files_days', 30)));
+        $now = now()->utc()->toIso8601String();
         $ids = ProjectSubmission::query()
             ->whereIn('review_status', [
                 ProjectSubmission::STATUS_PASSED,
@@ -86,8 +83,14 @@ final class ProjectSubmissionFileRetentionService
                     ->orWhereNotNull('submission_text')
                     ->orWhereHas('aiInputAttachments');
             })
-            ->where(function ($terminal) use ($cutoff): void {
-                $terminal->where('review_status', ProjectSubmission::STATUS_NEEDS_RESUBMISSION)
+            ->where(function ($terminal) use ($cutoff, $now): void {
+                $terminal->where(function ($rejected) use ($now): void {
+                    $rejected->where('review_status', ProjectSubmission::STATUS_NEEDS_RESUBMISSION)
+                        ->where(function ($deadline) use ($now): void {
+                            $deadline->whereNull('submission_metadata->human_review_until')
+                                ->orWhere('submission_metadata->human_review_until', '<=', $now);
+                        });
+                })
                     ->orWhere(function ($passed) use ($cutoff): void {
                         $passed->where('review_status', ProjectSubmission::STATUS_PASSED)
                             ->where(function ($report) use ($cutoff): void {
@@ -123,7 +126,7 @@ final class ProjectSubmissionFileRetentionService
     /** Remove temporary learner payloads before an unpublished project is deleted. */
     public function purgeForDeletedProject(Project $project): void
     {
-        $files = DB::transaction(function () use ($project): array {
+        DB::transaction(function () use ($project): void {
             $submissions = ProjectSubmission::query()
                 ->where('project_id', $project->id)
                 ->orderBy('id')
@@ -173,15 +176,14 @@ final class ProjectSubmissionFileRetentionService
             AiInputAttachment::query()->whereKey($attachments->modelKeys())->delete();
             ProjectSubmission::query()->whereKey($submissionIds)->delete();
 
-            return $this->uniquePaths($paths);
+            $this->files->queueReleasedFiles($paths);
         }, 3);
-
-        foreach ($files as $file) {
-            $this->files->deleteOrQueue($file['disk'], $file['path']);
-        }
     }
 
-    /** @param array<string,mixed> $metadata */
+    /**
+     * @param  array<string,mixed>  $metadata
+     * @return list<array{disk:string,path:string}>
+     */
     private function paths(ProjectSubmission $submission, array $metadata): array
     {
         $paths = [];
@@ -205,7 +207,7 @@ final class ProjectSubmissionFileRetentionService
     private function eligible(ProjectSubmission $submission, bool $expiredTerminalFailure): bool
     {
         if ($submission->review_status === ProjectSubmission::STATUS_NEEDS_RESUBMISSION) {
-            return true;
+            return ! $submission->hasHumanReviewWindow();
         }
         if ($submission->review_status !== ProjectSubmission::STATUS_PASSED) {
             return false;
@@ -228,20 +230,5 @@ final class ProjectSubmissionFileRetentionService
 
         return in_array($status, ['ready', 'not_applicable'], true)
             || ($expiredTerminalFailure && $status === 'unavailable');
-    }
-
-    private function uniquePaths(array $paths): array
-    {
-        $unique = [];
-        foreach ($paths as $file) {
-            $disk = trim((string) ($file['disk'] ?? ''));
-            $path = ltrim(trim((string) ($file['path'] ?? '')), '/');
-            if ($disk === '' || $path === '') {
-                continue;
-            }
-            $unique[$disk."\0".$path] = compact('disk', 'path');
-        }
-
-        return array_values($unique);
     }
 }

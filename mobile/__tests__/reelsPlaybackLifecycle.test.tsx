@@ -30,9 +30,27 @@ jest.mock('react-native-video', () => {
   };
 });
 jest.mock('react-native-linear-gradient', () => 'LinearGradient');
+jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+  flushPendingPlaybackPositions: jest.fn(async () => undefined),
+  openPlaybackSession: jest.fn(),
+  persistLocalPlaybackPosition: jest.fn(async () => undefined),
+  reportPlaybackSessionEvent: jest.fn(async () => true),
+}));
 
 import VideoComponent from '../src/components/VideoPlayer/VideoComponent';
-import type {CourseReel} from '../src/components/VideoPlayer/types';
+import {
+  openPlaybackSession,
+  persistLocalPlaybackPosition,
+  reportPlaybackSessionEvent,
+} from '../src/components/VideoPlayer/courseLearningApi';
+import type {
+  CourseLearningData,
+  CourseReel,
+} from '../src/components/VideoPlayer/types';
+import {usePlaybackManifest} from '../src/screens/reels/usePlaybackManifest';
+import {useReelsLifecycle} from '../src/screens/reels/useReelsLifecycle';
+import {useReelsPlaybackRuntime} from '../src/screens/reels/useReelsPlaybackRuntime';
+import {reportIosVideoCapture} from './helpers/iosVideoCapture';
 
 const reel: CourseReel = {
   id: 'reel-1',
@@ -61,6 +79,323 @@ describe('reels native playback lifecycle', () => {
     jest.useRealTimers();
   });
 
+  it('flushes only a measured playhead on background, preserving when it was measured', async () => {
+    jest.mocked(persistLocalPlaybackPosition).mockClear();
+    jest.mocked(reportPlaybackSessionEvent).mockClear();
+    const activeReel = {...reel, playbackSessionId: 'playback-session-1'};
+    const lifecycleRefs = {
+      delayedActions: {current: new Set<ReturnType<typeof setTimeout>>()},
+      loadAbort: {current: null},
+      loadRequest: {current: 0},
+      mounted: {current: false},
+      reviewWatcher: {current: 0},
+    };
+    const ownerGeneration = {current: 0};
+    const onForeground = jest.fn();
+    let runtime!: ReturnType<typeof useReelsPlaybackRuntime>;
+    const Player = () => {
+      runtime = useReelsPlaybackRuntime({
+        courseId: 'course-1',
+        currentReel: activeReel,
+        getPlaybackSpeed: () => 1,
+        isScreenFocused: true,
+        mounted: lifecycleRefs.mounted,
+        onSessionClosed: onForeground,
+        ownerGeneration,
+        scopeKey: 'learner-1:course-1',
+      });
+      useReelsLifecycle(lifecycleRefs, onForeground, runtime.reportBackground);
+      return null;
+    };
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(<Player />);
+    });
+    runtime.positions.current['course-1:reel-1'] = 41;
+    mockAppActive = false;
+    await ReactTestRenderer.act(() => renderer.update(<Player />));
+    expect(persistLocalPlaybackPosition).not.toHaveBeenCalled();
+    expect(reportPlaybackSessionEvent).not.toHaveBeenCalled();
+
+    mockAppActive = true;
+    await ReactTestRenderer.act(() => renderer.update(<Player />));
+    const watchedAt = Date.now();
+    runtime.observeProgress(activeReel, 0);
+    jest.setSystemTime(watchedAt + 4000);
+    mockAppActive = false;
+    await ReactTestRenderer.act(() => renderer.update(<Player />));
+    expect(persistLocalPlaybackPosition).toHaveBeenCalledWith(
+      'course-1',
+      'reel-1',
+      0,
+      undefined,
+      watchedAt,
+    );
+    expect(reportPlaybackSessionEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: 'background',
+        playbackSessionId: 'playback-session-1',
+        positionSeconds: 0,
+        observedAtMs: watchedAt,
+      }),
+    );
+    await ReactTestRenderer.act(() => renderer.unmount());
+  });
+
+  it.each([null, 17])(
+    'does not save the target position on exit before the decoder reaches it (last measured: %s)',
+    async measured => {
+      jest.mocked(persistLocalPlaybackPosition).mockClear();
+      jest.mocked(reportPlaybackSessionEvent).mockClear();
+      const activeReel = {...reel, playbackSessionId: 'playback-session-1'};
+      const onSessionClosed = jest.fn();
+      const mounted = {current: true};
+      const ownerGeneration = {current: 0};
+      let runtime!: ReturnType<typeof useReelsPlaybackRuntime>;
+      const Player = () => {
+        runtime = useReelsPlaybackRuntime({
+          courseId: 'course-1',
+          currentReel: activeReel,
+          getPlaybackSpeed: () => 1,
+          isScreenFocused: true,
+          mounted,
+          onSessionClosed,
+          ownerGeneration,
+          scopeKey: 'learner-1:course-1',
+        });
+        return null;
+      };
+      let renderer!: ReactTestRenderer.ReactTestRenderer;
+      await ReactTestRenderer.act(() => {
+        renderer = ReactTestRenderer.create(<Player />);
+      });
+      try {
+        const observedAtMs = Date.now();
+        if (measured !== null) runtime.observeProgress(activeReel, measured);
+        jest.setSystemTime(observedAtMs + 1000);
+        runtime.handlePlaybackEvent(activeReel, {
+          eventType: 'stop',
+          positionSeconds: measured === null ? 0 : 43,
+          recoveryCount: 0,
+          endReason: 'lesson_changed',
+        });
+
+        expect(onSessionClosed).toHaveBeenCalledTimes(1);
+        if (measured === null) {
+          expect(persistLocalPlaybackPosition).not.toHaveBeenCalled();
+          expect(reportPlaybackSessionEvent).not.toHaveBeenCalled();
+        } else {
+          expect(persistLocalPlaybackPosition).toHaveBeenCalledWith(
+            'course-1',
+            activeReel.id,
+            measured,
+            undefined,
+            observedAtMs,
+          );
+          expect(reportPlaybackSessionEvent).toHaveBeenCalledWith(
+            expect.objectContaining({
+              eventType: 'stop',
+              playbackSessionId: activeReel.playbackSessionId,
+              observedAtMs,
+              positionSeconds: measured,
+            }),
+          );
+        }
+      } finally {
+        await ReactTestRenderer.act(() => renderer.unmount());
+      }
+    },
+  );
+
+  it.each([undefined, 'playback-session-1'])(
+    'saves the measured position immediately when the learner pauses (%s)',
+    async playbackSessionId => {
+      jest.mocked(persistLocalPlaybackPosition).mockClear();
+      jest.mocked(reportPlaybackSessionEvent).mockClear();
+      const activeReel = {...reel, playbackSessionId};
+      const mounted = {current: true};
+      const ownerGeneration = {current: 0};
+      const onSessionClosed = jest.fn();
+      const Player = () => {
+        const runtime = useReelsPlaybackRuntime({
+          courseId: 'course-1',
+          currentReel: activeReel,
+          getPlaybackSpeed: () => 1,
+          isScreenFocused: true,
+          mounted,
+          onSessionClosed,
+          ownerGeneration,
+          scopeKey: 'learner-1:course-1',
+        });
+        return (
+          <VideoComponent
+            data={activeReel}
+            width={390}
+            height={844}
+            isVisible
+            onProgress={seconds => runtime.observeProgress(activeReel, seconds)}
+            onPlaybackEvent={event =>
+              runtime.handlePlaybackEvent(activeReel, event)
+            }
+          />
+        );
+      };
+      let renderer!: ReactTestRenderer.ReactTestRenderer;
+      await ReactTestRenderer.act(() => {
+        renderer = ReactTestRenderer.create(<Player />);
+      });
+      try {
+        await reportIosVideoCapture(renderer);
+        const player = renderer.root.findAllByProps({testID: 'native-video'})[0];
+        const observedAtMs = Date.now();
+        await ReactTestRenderer.act(() => {
+          player.props.onLoad({duration: 60});
+          player.props.onProgress({currentTime: 13, seekableDuration: 60});
+        });
+        jest.setSystemTime(observedAtMs + 1000);
+        await ReactTestRenderer.act(() => {
+          const pause = renderer.root.findAllByProps({
+            accessibilityLabel: 'إيقاف الفيديو',
+          })[0];
+          pause.props.onAccessibilityAction({
+            nativeEvent: {actionName: 'activate'},
+          });
+        });
+
+        expect(player.props.paused).toBe(true);
+        expect(persistLocalPlaybackPosition).toHaveBeenCalledTimes(1);
+        expect(persistLocalPlaybackPosition).toHaveBeenCalledWith(
+          'course-1',
+          activeReel.id,
+          13,
+          undefined,
+          observedAtMs,
+        );
+        expect(onSessionClosed).not.toHaveBeenCalled();
+        if (playbackSessionId) {
+          expect(reportPlaybackSessionEvent).toHaveBeenCalledWith(
+            expect.objectContaining({
+              eventType: 'pause',
+              playbackSessionId,
+              positionSeconds: 13,
+              observedAtMs,
+            }),
+          );
+        } else {
+          expect(reportPlaybackSessionEvent).not.toHaveBeenCalled();
+        }
+      } finally {
+        await ReactTestRenderer.act(() => renderer.unmount());
+      }
+    },
+  );
+
+  it.each([null, 17])(
+    'closes a replaced manifest using only its own measured playhead (%s)',
+    async measured => {
+      jest.mocked(persistLocalPlaybackPosition).mockClear();
+      jest.mocked(reportPlaybackSessionEvent).mockClear();
+      jest.mocked(openPlaybackSession).mockResolvedValueOnce({
+        playbackSessionId: 'new-session',
+        sourceUrl: 'https://cdn.example.com/renewed.m3u8',
+        protocol: 'hls',
+        availableQualities: ['auto'],
+        qualitySources: {},
+        mediaStatus: 'ready',
+      });
+      const activeReel = {...reel, playbackSessionId: 'old-session'};
+      const course: CourseLearningData = {
+        id: 'course-1',
+        title: 'كورس',
+        totalReels: 1,
+        accessType: 'paid',
+        attachments: [],
+        modules: [
+          {id: 'module-1', title: 'وحدة', order: 1, isLocked: false, reels: [activeReel]},
+        ],
+      };
+      const mounted = {current: true};
+      const ownerGeneration = {current: 0};
+      const setCourse = jest.fn();
+      const onSessionClosed = jest.fn();
+      let runtime!: ReturnType<typeof useReelsPlaybackRuntime>;
+      let refresh!: ReturnType<typeof usePlaybackManifest>;
+      const Harness = () => {
+        runtime = useReelsPlaybackRuntime({
+          courseId: course.id,
+          currentReel: activeReel,
+          getPlaybackSpeed: () => 1,
+          isScreenFocused: true,
+          mounted,
+          onSessionClosed,
+          ownerGeneration,
+          scopeKey: 'learner-1:course-1',
+        });
+        refresh = usePlaybackManifest({
+          closeReplacedSession: runtime.closeReplacedSession,
+          courseId: course.id,
+          dataSaver: false,
+          onCourseRevisionChanged: jest.fn(),
+          playbackPreferencesReady: true,
+          refs: {
+            activeReel: runtime.activeReel,
+            course: {current: course},
+            flights: {current: new Map()},
+            mounted,
+            ownerGeneration,
+            playbackActive: {current: true},
+            retries: {current: {}},
+            revisionReloadPending: {current: false},
+            versions: {current: {}},
+          },
+          scheduleDelayedAction: jest.fn(),
+          selectedQuality: 'auto',
+          serverSession: true,
+          setConnectionNote: jest.fn(),
+          setCourse,
+          setManifestRefreshNonce: jest.fn(),
+        });
+        return null;
+      };
+      let renderer!: ReactTestRenderer.ReactTestRenderer;
+      await ReactTestRenderer.act(() => {
+        renderer = ReactTestRenderer.create(<Harness />);
+      });
+      try {
+        const observedAtMs = Date.now();
+        if (measured !== null) runtime.observeProgress(activeReel, measured);
+        runtime.positions.current[`${course.id}:${activeReel.id}`] = 43;
+        jest.advanceTimersByTime(500);
+        await ReactTestRenderer.act(async () =>
+          refresh(activeReel, 'old-session'),
+        );
+
+        const updatedCourse = setCourse.mock.calls[0][0](course);
+        expect(updatedCourse.modules[0].reels[0].playbackSessionId).toBe('new-session');
+        expect(onSessionClosed).not.toHaveBeenCalled();
+        if (measured === null) {
+          expect(reportPlaybackSessionEvent).not.toHaveBeenCalled();
+          expect(persistLocalPlaybackPosition).not.toHaveBeenCalled();
+        } else {
+          expect(persistLocalPlaybackPosition).toHaveBeenCalledWith(
+            course.id, activeReel.id, measured, undefined, observedAtMs,
+          );
+          expect(reportPlaybackSessionEvent).toHaveBeenCalledWith(
+            expect.objectContaining({
+              playbackSessionId: 'old-session',
+              eventType: 'stop',
+              endReason: 'replaced',
+              positionSeconds: measured,
+              observedAtMs,
+            }),
+          );
+        }
+      } finally {
+        await ReactTestRenderer.act(() => renderer.unmount());
+      }
+    },
+  );
+
   it('shows initial preparation without claiming recovery before a stall occurs', async () => {
     const onRefreshSource = jest.fn();
     let renderer!: ReactTestRenderer.ReactTestRenderer;
@@ -84,6 +419,8 @@ describe('reels native playback lifecycle', () => {
     expect(
       renderer.root.findAllByProps({children: 'جارٍ استعادة المقطع'}),
     ).toHaveLength(0);
+    expect(renderer.root.findAllByProps({testID: 'native-video'})).toHaveLength(0);
+    await reportIosVideoCapture(renderer);
     const player = renderer.root.findAllByProps({testID: 'native-video'})[0];
     await ReactTestRenderer.act(() => jest.advanceTimersByTime(11_999));
     expect(onRefreshSource).not.toHaveBeenCalled();
@@ -105,6 +442,7 @@ describe('reels native playback lifecycle', () => {
     await ReactTestRenderer.act(() => {
       renderer = ReactTestRenderer.create(renderVideo());
     });
+    await reportIosVideoCapture(renderer);
     const player = renderer.root.findAllByProps({testID: 'native-video'})[0];
     expect(player.props.bufferConfig).toMatchObject({
       bufferForPlaybackMs: 600,
@@ -141,6 +479,7 @@ describe('reels native playback lifecycle', () => {
     await ReactTestRenderer.act(() => {
       renderer = ReactTestRenderer.create(renderVideo(false));
     });
+    await reportIosVideoCapture(renderer);
     const player = renderer.root.findAllByProps({testID: 'native-video'})[0];
     const bufferConfig = player.props.bufferConfig;
     const source = player.props.source;
@@ -171,6 +510,7 @@ describe('reels native playback lifecycle', () => {
     await ReactTestRenderer.act(() => {
       renderer = ReactTestRenderer.create(renderVideo(false));
     });
+    await reportIosVideoCapture(renderer);
     const player = renderer.root.findAllByProps({testID: 'native-video'})[0];
     const track = player.props.selectedVideoTrack;
     await ReactTestRenderer.act(() => renderer.update(renderVideo(true)));
@@ -191,6 +531,7 @@ describe('reels native playback lifecycle', () => {
           <VideoComponent data={reel} width={390} height={844} isVisible />,
         );
       });
+      await reportIosVideoCapture(renderer);
       const native = () =>
         renderer.root.findAllByProps({testID: 'native-video'})[0];
       await ReactTestRenderer.act(() => native().props.onLoad({duration: 60}));
@@ -291,11 +632,12 @@ describe('reels native playback lifecycle', () => {
       height: 844,
       isVisible: true,
     };
-    let renderer: ReactTestRenderer.ReactTestRenderer;
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
     await ReactTestRenderer.act(() => {
       renderer = ReactTestRenderer.create(<VideoComponent {...props} />);
     });
     try {
+      await reportIosVideoCapture(renderer);
       expect(
         renderer!.root.findAllByProps({testID: 'native-video'}).length,
       ).toBeGreaterThan(0);
@@ -321,13 +663,14 @@ describe('reels native playback lifecycle', () => {
   });
 
   it('does not carry a transient audio-focus pause back to an old row', async () => {
-    let renderer: ReactTestRenderer.ReactTestRenderer;
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
     await ReactTestRenderer.act(() => {
       renderer = ReactTestRenderer.create(
         <VideoComponent data={reel} width={390} height={844} isVisible />,
       );
     });
 
+    await reportIosVideoCapture(renderer);
     const player = renderer!.root.findByProps({testID: 'native-video'});
     await ReactTestRenderer.act(() => {
       player.props.onAudioFocusChanged({hasAudioFocus: false});

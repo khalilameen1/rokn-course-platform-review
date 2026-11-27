@@ -17,6 +17,17 @@ point back. This avoids cycles while keeping storage details out of callers.
   paginated history and guest-to-account adoption. It never manipulates raw
   storage keys, native storage or receipt/draft queues.
 
+## Mobile screens
+
+[Feedback](../../screens/Feedback.tsx) composes the support form and conversation. The [screen hooks](../../screens/feedback) own user interaction.
+
+- A new request has one draft. Replies belong to the account and case that created them. Persist edits when leaving the form and clear the draft after confirmed delivery.
+- Refresh the list independently of the selected case. Retain known requests when one read fails and let the student retry that read.
+- Attach a prepared screenshot only to the draft that requested it. Open a preview from the active case and renew expired URLs through that case's authorized read. A late response must not replace another conversation or discard a confirmed reply.
+
+The list and selection follow the [Rocket.Chat mobile rooms flow](https://github.com/RocketChat/Rocket.Chat.ReactNative/tree/develop/app/views/RoomsListView). Rokn owns its guest receipts and delivery protocol.
+
+
 ## Invariants when changing this feature
 
 Preserve idempotency keys and multipart identity across retries. Do not turn

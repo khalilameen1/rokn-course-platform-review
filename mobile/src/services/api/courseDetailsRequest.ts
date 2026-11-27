@@ -16,6 +16,7 @@ export const requestCourseAttachmentRenewal = (
   attachmentId: string,
 ) =>
   publicRequest.get(`courses/${courseId}/pdfs/${attachmentId}`, {
+    params: {transfer: 1},
     timeout: 10_000,
     roknNetworkRetryCount: Number.MAX_SAFE_INTEGER,
   } as RoknRequestConfig);

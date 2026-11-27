@@ -35,7 +35,7 @@ const mockChatState = {
   assistantIncluded: true,
   upgradeStatus: 'idle' as CourseChatUpgradeStatus,
   retryUpgradeQuote: jest.fn(),
-  consentPending: false,
+  preparingSend: false,
   assistantPresence: 'connected',
   attachments: [] as ChatAttachmentDraft[],
   input: 'سؤال مكتوب',
@@ -59,9 +59,6 @@ jest.mock('../src/constants/api', () => ({
   publicRequest: {post: jest.fn()},
 }));
 // Keyboard cases exercise an already-consented account.
-jest.mock('../src/services/aiConsent', () => ({
-  requestAiConsent: jest.fn(async () => true),
-}));
 jest.mock('../src/services/learnerDraftFiles', () => ({
   removeLearnerDraftFile: jest.fn(),
 }));
@@ -131,7 +128,7 @@ describe('course conversation keyboard ownership', () => {
     mockChatState.hydrationError = '';
     mockChatState.assistantIncluded = true;
     mockChatState.upgradeStatus = 'idle';
-    mockChatState.consentPending = false;
+    mockChatState.preparingSend = false;
     mockInsets.top = 0;
     mockInsets.bottom = 0;
   });
@@ -139,6 +136,17 @@ describe('course conversation keyboard ownership', () => {
     await act(async () => renderer?.unmount());
     jest.restoreAllMocks();
   });
+
+  it.each(['', 'سؤال مكتوب'])(
+    'keeps the composer free of sharing copy for draft %j',
+    async draft => {
+      mockChatState.input = draft;
+      await render();
+      expect(renderer.root.findAllByType(TextInput)).toHaveLength(1);
+      const copy = renderer.root.findAllByType(Text).map(node => node.props.children).join(' ');
+      expect(copy).not.toMatch(/بالإرسال توافق|مشاركة سؤالك|مزوّد الذكاء الاصطناعي/);
+    },
+  );
 
   it('offers a local restore retry instead of a usable empty composer after hydration failure', async () => {
     mockChatState.hydrated = false;
@@ -157,7 +165,7 @@ describe('course conversation keyboard ownership', () => {
   });
 
   it('locks only the consent preparation composer without replacing its draft or inventing a sent question', async () => {
-    mockChatState.consentPending = true;
+    mockChatState.preparingSend = true;
     mockChatState.attachments = [
       {
         uri: 'file:///work.pdf',

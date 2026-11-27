@@ -89,6 +89,17 @@ final class WhatsAppInboundRefusalTest extends TestCase
             ->assertJsonPath('code', 'task_unavailable');
     }
 
+    public function test_an_eight_digit_international_number_can_be_used_for_the_bot(): void
+    {
+        config()->set('whatsapp.linking.bot_phone', '+298 211234');
+        $student = $this->student('international-bot@rokn.test');
+        $method = $this->method();
+        $response = $this->withToken($student->generateApiToken())
+            ->postJson('/api/v1/coin-earning-methods/'.$method->id.'/start')
+            ->assertOk();
+        self::assertStringStartsWith('https://wa.me/298211234?', $response->json('data.action_url'));
+    }
+
     private function student(string $email): User
     {
         return User::query()->forceCreate([

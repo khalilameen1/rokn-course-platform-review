@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useMemo} from 'react';
 import {FlatList, StyleSheet, View} from 'react-native';
 import CourseChatOverlay from '../../components/VideoPlayer/CourseChatOverlay';
 import NotificationPermissionPrimer from '../../components/ui/NotificationPermissionPrimer';
@@ -10,9 +10,17 @@ import {
 } from './ReelsPresentation';
 import type {ReelsController} from './useReelsController';
 import {ReelsFeedContext} from './useReelsFeedRenderer';
+import {useReelsCaptureProtection} from './useReelsCaptureProtection';
 
 const ReelsSurface = (controller: ReelsController) => {
   const {course, feedItems, insets, layout, loadError, loading} = controller;
+  const containsPaidReels = useMemo(
+    () => feedItems.some(item => item.type === 'reel' && !item.reel.isPreview),
+    [feedItems],
+  );
+  const capture = useReelsCaptureProtection(
+    controller.feedState.screenFocused && containsPaidReels,
+  );
 
   return (
     <View style={styles.screen} onLayout={controller.onLayout}>
@@ -36,6 +44,17 @@ const ReelsSurface = (controller: ReelsController) => {
           secondaryLabel="فتح تفاصيل الكورس"
           title="لا يوجد مقطع متاح الآن"
         />
+      ) : capture.failed ? (
+        <ReelsUnavailableState
+          message="حاول فتح الدرس مرة تانية"
+          onPrimary={capture.retry}
+          onSecondary={controller.onBack}
+          primaryLabel="إعادة المحاولة"
+          secondaryLabel="العودة للكورسات"
+          title="تعذّر تشغيل الدرس"
+        />
+      ) : !capture.ready ? (
+        <ReelsLoadingState />
       ) : (
         <ReelsFeedContext.Provider value={controller.feedState}>
           <FlatList
@@ -89,7 +108,6 @@ const ReelsSurface = (controller: ReelsController) => {
               bottomInset={insets.bottom}
               onBackToDetails={() => controller.showCourseDetails(false)}
               onStartLearning={() => controller.showCourseDetails(true)}
-              previewCount={feedItems.length}
               topInset={insets.top}
             />
           )}
@@ -111,6 +129,7 @@ const ReelsSurface = (controller: ReelsController) => {
             />
           )}
           <NotificationPermissionPrimer
+            context="course"
             key={controller.reminderNudgeScopeKey}
             onClose={controller.closeReminderNudge}
             onEnable={controller.enableRemindersFromNudge}

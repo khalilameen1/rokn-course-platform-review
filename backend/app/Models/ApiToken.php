@@ -27,6 +27,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonInterface|null $expired_at
  * @property CarbonInterface|null $last_used_at
  * @property CarbonInterface|null $revoked_at
+ * @property CarbonInterface|null $access_expires_at
+ * @property int|null $refresh_generation
+ * @property string|null $refresh_exchange_hash
+ * @property string|null $refresh_exchange_response
+ * @property string|null $reauthentication_attempt_hash
+ * @property array{api_token:string,refresh_token?:string,access_expires_at?:string}|null $reauthentication_response
  */
 final class ApiToken extends Model
 {
@@ -40,11 +46,19 @@ final class ApiToken extends Model
 
     protected $keyType = 'string';
 
+    protected $hidden = [
+        'token', 'refresh_exchange_hash', 'refresh_exchange_response',
+        'reauthentication_attempt_hash', 'reauthentication_response',
+    ];
+
     protected $casts = [
         'issued_at' => 'immutable_datetime',
         'expired_at' => 'immutable_datetime',
         'last_used_at' => 'immutable_datetime',
         'revoked_at' => 'immutable_datetime',
+        'access_expires_at' => 'immutable_datetime',
+        'refresh_generation' => 'integer',
+        'reauthentication_response' => 'encrypted:array',
     ];
 
     public function __construct(array $attributes = [])
@@ -55,7 +69,7 @@ final class ApiToken extends Model
 
     public function shouldExtendLife(): bool
     {
-        if ($this->hasExpired()) {
+        if ($this->access_expires_at !== null || $this->hasExpired()) {
             return false;
         }
 
@@ -67,6 +81,11 @@ final class ApiToken extends Model
     public function hasExpired(): bool
     {
         return $this->expired_at === null || $this->expired_at->isPast();
+    }
+
+    public function accessHasExpired(): bool
+    {
+        return $this->access_expires_at !== null && $this->access_expires_at->lte(now());
     }
 
     public function scopeWhereHasExpired(Builder $query): Builder
@@ -81,7 +100,16 @@ final class ApiToken extends Model
 
     public function revoke(): void
     {
-        $this->forceFill(['revoked_at' => now()])->save();
+        $this->revoked_at = now();
+        if ($this->refresh_generation !== null) {
+            $this->refresh_exchange_hash = null;
+            $this->refresh_exchange_response = null;
+        }
+        if ($this->reauthentication_attempt_hash !== null) {
+            $this->reauthentication_attempt_hash = null;
+            $this->reauthentication_response = null;
+        }
+        $this->save();
     }
 
     public function user(): BelongsTo

@@ -7,8 +7,9 @@ namespace App\Services;
 use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
 use App\Models\Order;
+use App\Support\AdminStudentSearch;
 use App\Support\ReportPeriod;
-use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Builder;
 
 /** One read-only analytics composition for both dashboard transports. */
 final readonly class AdminProductAnalyticsReadService
@@ -17,6 +18,7 @@ final readonly class AdminProductAnalyticsReadService
         private ProductAnalyticsService $analytics,
         private PaymentChannelReportService $payments,
         private ProviderInvoiceReportService $invoices,
+        private AdminContentInventoryReadService $inventory,
     ) {}
 
     /** @return array<string, mixed> */
@@ -53,16 +55,37 @@ final readonly class AdminProductAnalyticsReadService
             ],
             'period' => $period,
             'invoiceReport' => $courseId === null ? $this->invoices->summary($period) : null,
-            'courses' => $this->courses(),
             'filters' => ['course_id' => $courseId, 'period' => $period->key],
         ];
     }
 
-    /** @return Collection<int, Course> */
-    public function courses(): Collection
+    /** @return array<int, string> */
+    public function courseOptions(string $search = ''): array
     {
-        return Course::withTrashed()->whereNotIn('id', CourseAuthoringRevision::query()->select('revision_course_id'))
-            ->orderBy('name_ar')->get(['id', 'name_ar', 'name_en']);
+        $search = trim($search);
+        $pattern = '%'.AdminStudentSearch::escape($search).'%';
+
+        return $this->inventory->courses()->withTrashed()
+            ->when($search !== '', fn (Builder $query) => $query->where(
+                fn (Builder $name) => $name->whereRaw("name_ar LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("name_en LIKE ? ESCAPE '!'", [$pattern])
+            ))
+            ->orderBy('name_ar')->orderBy('id')->limit(50)
+            ->get(['id', 'name_ar', 'name_en'])
+            ->mapWithKeys(fn (Course $course): array => [$course->id => $course->name_ar ?: ($course->name_en ?? '')])
+            ->all();
+    }
+
+    public function courseLabel(mixed $value): ?string
+    {
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false) {
+            return null;
+        }
+
+        $course = Course::withTrashed()->find($id, ['id', 'name_ar', 'name_en']);
+
+        return $course?->name_ar ?: $course?->name_en;
     }
 
     public function canonicalCourseId(?int $id): ?int

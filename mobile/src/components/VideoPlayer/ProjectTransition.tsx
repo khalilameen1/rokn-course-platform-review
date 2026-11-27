@@ -69,7 +69,7 @@ const StatusHeading = ({
   tone,
 }: {
   busy?: boolean;
-  description: string;
+  description?: string;
   title: string;
   tone: StatusTone;
 }) => {
@@ -114,7 +114,9 @@ const StatusHeading = ({
         <Text accessibilityRole="header" style={styles.statusTitle}>
           {title}
         </Text>
-        <Text style={styles.statusDescription}>{description}</Text>
+        {!!description && (
+          <Text style={styles.statusDescription}>{description}</Text>
+        )}
       </View>
     </View>
   );
@@ -246,13 +248,53 @@ const ProjectTransition = ({
       />
     ) : null;
   const canContinue = controller.canContinue && Boolean(onContinue);
-  const showProjectBrief = controller.journeyState !== 'draft';
+  const showProjectBrief =
+    controller.journeyState !== 'draft' &&
+    controller.journeyState !== 'submitting';
   const showSubmitAction =
     controller.journeyState === 'draft' &&
     !controller.submissionRevisionMessage;
   const showContinueAction =
     controller.journeyState === 'passed' && canContinue;
   const showEditAction = controller.journeyState === 'needs_changes';
+  const reviewActions = (
+    <>
+      {!!controller.reviewRecoveryError && (
+        <Text style={styles.reportError}>{controller.reviewRecoveryError}</Text>
+      )}
+      {(controller.reviewRetryAvailable || controller.reviewRecoveryRequired) && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{disabled: controller.reviewRetrying}}
+          disabled={controller.reviewRetrying}
+          style={[
+            styles.primaryButton,
+            controller.reviewRetrying && styles.disabledButton,
+          ]}
+          onPress={() => void controller.retryReview()}>
+          <Text style={styles.primaryButtonText}>
+            {controller.reviewRetrying
+              ? 'نحدّث المراجعة'
+              : controller.reviewRecoveryRequired
+              ? 'تحديث حالة المراجعة'
+              : 'إعادة المراجعة'}
+          </Text>
+        </Pressable>
+      )}
+      {controller.humanReviewAvailable && !controller.reviewRecoveryRequired && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{disabled: controller.reviewRetrying}}
+          disabled={controller.reviewRetrying}
+          style={styles.secondaryButton}
+          onPress={() => void controller.requestHumanReview()}>
+          <Text style={styles.secondaryButtonText}>
+            اطلب مراجعة من فريق ركن
+          </Text>
+        </Pressable>
+      )}
+    </>
+  );
 
   return (
     <>
@@ -329,28 +371,6 @@ const ProjectTransition = ({
                   <Text style={styles.syncNote}>{controller.syncNote}</Text>
                 )}
 
-                {project.outputEnabled && (
-                  <View style={styles.actionGroup}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="أضف مشروعك إلى البورتفوليو"
-                      style={styles.secondaryButton}
-                      onPress={() =>
-                        // Opens the add sheet with this project chosen and
-                        // its files (or the photo picker) instead of a blank
-                        // portfolio tab, like Coursera/Domestika "share project".
-                        openRootTab(navigation, 'Profile', {
-                          tab: 'portfolio',
-                          addPortfolioProjectId: project.id,
-                        })
-                      }>
-                      <Text style={styles.secondaryButtonText}>
-                        أضف مشروعك إلى البورتفوليو
-                      </Text>
-                    </Pressable>
-                  </View>
-                )}
-
                 {!controller.feedbackReadError &&
                   (controller.reportViewState === 'preparing' ||
                     controller.reportViewState === 'loading') && (
@@ -380,7 +400,9 @@ const ProjectTransition = ({
                       style={styles.reportRetry}>
                       <Text style={styles.reportRetryText}>
                         {controller.reportRetrying
-                          ? 'نحاول الآن'
+                          ? 'جارٍ التحديث'
+                          : controller.reportRecoveryRequired
+                          ? 'تحديث حالة التقرير'
                           : `تعذّر تجهيز التقرير  ${learnerCopy.retry}`}
                       </Text>
                     </Pressable>
@@ -392,18 +414,42 @@ const ProjectTransition = ({
                 {feedbackPanel && (
                   <View style={styles.reportSection}>{feedbackPanel}</View>
                 )}
+                {project.outputEnabled && (
+                  <View style={styles.actionGroup}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="أضف مشروعك إلى البورتفوليو"
+                      style={styles.secondaryButton}
+                      onPress={() =>
+                        // Opens the add sheet with this project chosen and
+                        // its files (or the photo picker) instead of a blank
+                        // portfolio tab, like Coursera/Domestika "share project".
+                        openRootTab(navigation, 'Profile', {
+                          tab: 'portfolio',
+                          addPortfolioProjectId: project.id,
+                        })
+                      }>
+                      <Text style={styles.secondaryButtonText}>
+                        أضف مشروعك إلى البورتفوليو
+                      </Text>
+                    </Pressable>
+                  </View>
+                )}
               </>
             ) : controller.journeyState === 'submitting' ? (
               <>
-                <StatusHeading
-                  busy
-                  description="نحفظ الملفات الآن"
-                  title="نسلّم مشروعك"
-                  tone="progress"
-                />
-                {uploadProgress && (
+                <Text accessibilityRole="header" style={styles.projectTitle}>
+                  {formatAuthoredDisplayText(project.title)}
+                </Text>
+                {uploadProgress ? (
                   <PortfolioUploadStatus
                     progress={projectUploadStatus(uploadProgress)}
+                  />
+                ) : (
+                  <StatusHeading
+                    busy
+                    title="جارٍ تسليم مشروعك"
+                    tone="progress"
                   />
                 )}
               </>
@@ -411,8 +457,8 @@ const ProjectTransition = ({
               <>
                 <StatusHeading
                   busy
-                  description="سنحدّث النتيجة هنا"
-                  title="مشروعك محفوظ"
+                  description="مشروعك قيد المراجعة"
+                  title="تم تسليم مشروعك"
                   tone="progress"
                 />
                 {!!controller.syncNote && (
@@ -422,53 +468,29 @@ const ProjectTransition = ({
             ) : controller.journeyState === 'review_unavailable' ? (
               <>
                 <StatusHeading
-                  description="تسليمك محفوظ ولم تكتمل مراجعته"
-                  title="تعذّرت مراجعة المشروع"
+                  description={controller.humanReviewRequested
+                    ? 'هتظهر النتيجة هنا بعد المراجعة'
+                    : 'تسليمك محفوظ ولم تكتمل مراجعته'}
+                  title={controller.humanReviewRequested
+                    ? 'طلب المراجعة عند فريق ركن'
+                    : 'تعذّرت مراجعة المشروع'}
                   tone="progress"
                 />
-                {!!controller.reviewRecoveryError && (
-                  <Text style={styles.reportError}>
-                    {controller.reviewRecoveryError}
-                  </Text>
-                )}
-                {(controller.reviewRetryAvailable ||
-                  controller.reviewRecoveryRequired) && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{disabled: controller.reviewRetrying}}
-                    disabled={controller.reviewRetrying}
-                    style={[
-                      styles.primaryButton,
-                      controller.reviewRetrying && styles.disabledButton,
-                    ]}
-                    onPress={() => void controller.retryReview()}>
-                    <Text style={styles.primaryButtonText}>
-                      {controller.reviewRetrying
-                        ? 'نحدّث المراجعة'
-                        : controller.reviewRecoveryRequired
-                        ? 'تحديث حالة المراجعة'
-                        : 'إعادة المراجعة'}
-                    </Text>
-                  </Pressable>
-                )}
+                {reviewActions}
               </>
             ) : controller.journeyState === 'needs_changes' ? (
               <>
                 <StatusHeading
-                  description="راجع الملاحظات ثم أرسل من جديد"
+                  description={
+                    controller.reviewFeedback
+                      ? formatAuthoredDisplayText(controller.reviewFeedback)
+                      : undefined
+                  }
                   title="يحتاج المشروع إلى تعديل"
                   tone="danger"
                 />
-                {!!controller.reviewFeedback && (
-                  <View style={styles.reviewFeedback}>
-                    <Text style={styles.reviewFeedbackText}>
-                      {formatAuthoredDisplayText(controller.reviewFeedback)}
-                    </Text>
-                  </View>
-                )}
-                {feedbackPanel && (
-                  <View style={styles.reportSection}>{feedbackPanel}</View>
-                )}
+                {reviewActions}
+
               </>
             ) : controller.journeyState === 'details' ? (
               <>
@@ -766,18 +788,6 @@ const styles = StyleSheet.create({
   reportRetryText: {
     ...textDirection,
     ...Type.bodyStrong,
-    color: Palette.text,
-  },
-  reviewFeedback: {
-    width: '100%',
-    paddingVertical: Spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Palette.lineSoft,
-    marginTop: Spacing.lg,
-  },
-  reviewFeedbackText: {
-    ...textDirection,
-    ...Type.body,
     color: Palette.text,
   },
   actionGroup: {

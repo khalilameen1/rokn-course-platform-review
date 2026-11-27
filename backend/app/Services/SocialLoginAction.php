@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Auth\ClientDeviceContext;
+use App\Auth\NativeReauthenticationAttempt;
 use App\Auth\SocialLoginCredentials;
 use App\Auth\SocialLoginResult;
 use App\Auth\VerifiedSocialIdentity;
+use App\Exceptions\SocialAccountNotLearnerException;
 use App\Exceptions\SocialProviderUnavailableException;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -34,7 +36,9 @@ final class SocialLoginAction
     public function login(
         #[\SensitiveParameter] SocialLoginCredentials $credentials,
         ClientDeviceContext $device,
-        ?string $preferredLocale = null
+        ?string $preferredLocale = null,
+        ?int $reauthenticationOwnerId = null,
+        ?NativeReauthenticationAttempt $nativeReauthentication = null
     ): SocialLoginResult {
         $provider = $credentials->provider;
         if ($this->providers->browserDeclared()->contains($provider)
@@ -96,7 +100,7 @@ final class SocialLoginAction
             $provider, $socialData, $credentials->displayName
         );
         try {
-            $user = $this->accountBinding->bind($identity, $attemptStartedAt, $preferredLocale);
+            $user = $this->accountBinding->bind($identity, $attemptStartedAt, $preferredLocale, $reauthenticationOwnerId);
         } catch (QueryException $exception) {
             report($exception);
 
@@ -104,7 +108,14 @@ final class SocialLoginAction
                 503, 'social_login_unavailable',
                 "تعذّر إكمال تسجيل الدخول\nحاول مرة أخرى"
             );
+        } catch (SocialAccountNotLearnerException) {
+            return SocialLoginResult::rejected(
+                403, 'staff_sign_in_required', 'استخدم لوحة التحكم لتسجيل الدخول بحساب الفريق'
+            );
         } catch (\DomainException $exception) {
+            if ($exception->getMessage() === 'social_reauthentication_identity_mismatch') {
+                return SocialLoginResult::rejected(403, 'social_reauthentication_identity_mismatch', 'اختر حساب ركن نفسه');
+            }
             report($exception);
 
             return match ($exception->getMessage()) {
@@ -131,7 +142,8 @@ final class SocialLoginAction
             userId: (int) $user->id,
             provider: $identity->provider,
             providerUserId: $identity->providerUserId,
-            metadata: $device->sessionMetadata()
+            metadata: $device->sessionMetadata(),
+            reauthentication: $nativeReauthentication
         );
 
         if ($credentials->isBrowserAttempt()) {
@@ -153,7 +165,7 @@ final class SocialLoginAction
         $deviceAccess = $deviceSession['access'];
         if (! $deviceAccess['allowed']) {
             return SocialLoginResult::rejected(
-                403, $deviceAccess['code'] ?? 'device_login_denied', $deviceAccess['message']
+                $deviceAccess['status'] ?? 403, $deviceAccess['code'] ?? 'device_login_denied', $deviceAccess['message']
             );
         }
 
@@ -164,11 +176,13 @@ final class SocialLoginAction
             report($exception);
         }
         $welcomeBonusGranted = 0;
-        try {
-            // Ledger-idempotent: retry on every login after a prior temporary outage.
-            $welcomeBonusGranted = $this->welcomeRewards->grant($user, $provider);
-        } catch (\Throwable $exception) {
-            report($exception);
+        if ($reauthenticationOwnerId === null) {
+            try {
+                // Ledger-idempotent: retry on every login after a prior temporary outage.
+                $welcomeBonusGranted = $this->welcomeRewards->grant($user, $provider);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
         }
         $user->refresh();
 
@@ -177,7 +191,8 @@ final class SocialLoginAction
             provider: $provider,
             apiToken: (string) $deviceSession['api_token'],
             deviceToken: $device->deviceToken ?? $user->deviceTokens()->latest()->value('device_token'),
-            welcomeBonusGranted: $welcomeBonusGranted
+            welcomeBonusGranted: $welcomeBonusGranted,
+            sessionCredentials: $deviceSession['credentials'] ?? null
         );
     }
 

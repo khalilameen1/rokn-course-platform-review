@@ -14,6 +14,8 @@ export interface CourseAttachment {
   sourceType?: 'upload' | 'external';
   sourceUrl?: string;
   downloadRefreshEndpoint?: string;
+  downloadProofRequired?: boolean;
+  downloadProof?: string;
   fileType?: string;
   mimeType?: string;
   fileSize?: string;
@@ -146,6 +148,8 @@ export interface CourseProject {
   reviewFeedback?: string;
   canRetryReport?: boolean;
   canRetryReview?: boolean;
+  humanReviewRequested?: boolean;
+  humanReviewEndpoint?: string;
   reviewRetryEndpoint?: string;
   reviewFailureCategory?: string;
   reportRetryEndpoint?: string;
@@ -185,6 +189,8 @@ export interface CourseLearningData {
   /** Download-only course files. They never belong to one module or project. */
   attachments: CourseAttachment[];
   modules: CourseLearningModule[];
+  /** Last synced position, only for the next unfinished lesson. */
+  resume?: {lessonId: string; positionSeconds: number; observedAtMs?: number};
   /** How this learner received access; supplied by the entitlement API. */
   accessType?: string;
   /** Course-chat availability from the entitlement API. */

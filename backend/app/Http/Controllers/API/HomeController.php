@@ -22,10 +22,12 @@ final class HomeController extends Controller
     {
         $settings = $this->publicSettings->snapshot(RoknLocale::fromRequest($request));
 
-        return $this->responses->success([$settings], 'تم تحميل إعدادات التطبيق')->withHeaders([
+        $response = $this->responses->success([$settings], 'تم تحميل إعدادات التطبيق')->withHeaders([
             'Cache-Control' => 'public, max-age=60, stale-if-error=300',
-            'ETag' => '"'.(string) $settings['revision'].'"',
-            'Vary' => 'Accept-Language',
         ]);
+        $response->setEtag((string) $settings['revision'], true);
+        $response->isNotModified($request);
+
+        return $response;
     }
 }

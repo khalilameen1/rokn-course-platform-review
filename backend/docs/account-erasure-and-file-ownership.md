@@ -17,7 +17,8 @@ The account owner delegates these independent responsibilities:
   AI input, support attachment, and legacy photo paths before scrubbing their
   database references. Its learning, support and legacy-photo entry points keep
   the existing deletion order around portfolio/AI erasure. It retains submission
-  review evidence, revokes certificates, and scopes every lookup to the learner
+  review outcomes and scores while erasing personal feedback text, including
+  legacy reports. It revokes certificates and scopes every lookup to the learner
   (including the photo model type). It does not own identity, the cleanup ledger,
   queue dispatch, or physical deletion. Returned disk/path pairs are admitted by
   the account owner into the same transaction's cleanup ledger.
@@ -31,6 +32,15 @@ The account owner delegates these independent responsibilities:
   deletion. It removes empty items immediately and registers remote cleanup only
   after the outer transaction commits. Failure to enqueue leaves those references
   available to `privacy:cleanup-portfolio-media`.
+  Before removing an unfinished video upload with a known Bunny GUID, it hands
+  the GUID to `bunny:cleanup-videos` and reports cleanup pending. Existing
+  deletion claims and review decisions stay in force.
+  Each new portfolio video records an independent allocation intent before
+  contacting Bunny. The intent uses a server-generated marker and survives
+  deletion of the account or draft. Once the upload authorization is ready,
+  the upload receipt and scheduled cleanup take ownership together. Unresolved
+  older uploads retain their original marker through the same recovery command;
+  rediscovered legacy objects require review before removal.
 - `StoredFileDeletionService` records local/disk cleanup intent in the existing
   encrypted `account_file_deletions` ledger. It does not upload or delete bytes.
 

@@ -32,21 +32,18 @@ final class FeedbackController extends Controller
     {
         $user = auth('api')->user();
         abort_unless($user, 401);
-        $validated = $request->validate(['page' => 'nullable|integer|min:1|max:100000']);
-        $reports = FeedbackReport::query()
-            ->where('user_id', $user->id)
-            ->latest('updated_at')->latest('id')
-            ->paginate(20, ['*'], 'page', (int) ($validated['page'] ?? 1));
+        $validated = $request->validate([
+            'page' => 'nullable|integer|min:1|max:100000',
+            'pagination_mode' => 'nullable|in:cursor',
+            'before_id' => 'nullable|integer|min:1|prohibited_unless:pagination_mode,cursor',
+        ]);
 
-        return $responses->success([
-            'items' => collect($reports->items())
-                ->map(fn (FeedbackReport $report) => $this->reads->customerPayload($report))->all(),
-            'pagination' => [
-                'current_page' => $reports->currentPage(),
-                'last_page' => $reports->lastPage(),
-                'has_more' => $reports->hasMorePages(),
-            ],
-        ], 'تم تحميل الحالات');
+        return $responses->success($this->reads->customerHistory(
+            $user,
+            (int) ($validated['page'] ?? 1),
+            ($validated['pagination_mode'] ?? null) === 'cursor',
+            isset($validated['before_id']) ? (int) $validated['before_id'] : null
+        ), 'تم تحميل الحالات');
     }
 
     public function store(

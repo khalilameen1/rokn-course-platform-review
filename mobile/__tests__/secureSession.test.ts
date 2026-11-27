@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import axios, {AxiosHeaders, type AxiosInstance} from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import {NativeModules, Platform} from 'react-native';
 import {
+  abandonPendingSecureSessionRestore,
   assertSecureSessionStorageAvailable,
   deleteSecureSession,
   deleteSecureSessionIfToken,
@@ -18,6 +20,18 @@ import {
   secureStoreOptionsForPlatform,
   sessionIdentityKey,
 } from '../src/services/secureSession';
+import {
+  flushSessionRevocations,
+  refreshNativeSession,
+  revokeRotatingNativeSession,
+} from '../src/services/nativeSessionRefresh';
+import {saveLoginData} from '../src/store/reducers/auth';
+import {responseConfig} from '../src/constants/apiRequestPolicy';
+import {captureSessionAtApiCall} from '../src/constants/apiSessionBoundary';
+
+jest.mock('../src/utils/secureRandom', () => ({
+  secureRandomUuid: () => '75574461-2808-472d-bca2-ba07649db4f7',
+}));
 
 jest.mock('../src/services/smartReminders', () => ({
   cancelLearningReminders: jest.fn(),
@@ -225,6 +239,74 @@ describe('secure mobile session persistence', () => {
     await expect(deleteSecureSession()).resolves.toBe(true);
 
     expect(secureValues.has('rokn.auth.api-token.v2')).toBe(false);
+    expect(await AsyncStorage.getItem('USER_DATA')).toBeNull();
+  });
+
+  it('recovers a lost rotation after restart and securely settles an offline logout', async () => {
+    const start = {
+      api_token: 'old-app-bearer',
+      refresh_token: 'old-refresh-credential',
+      access_expires_at: new Date(Date.now() - 1_000).toISOString(),
+      user: {id: 71},
+    };
+    const next = {
+      api_token: 'new-app-bearer',
+      refresh_token: 'new-refresh-credential',
+      access_expires_at: new Date(Date.now() + 900_000).toISOString(),
+    };
+    const post = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('response lost'))
+      .mockResolvedValueOnce({data: {data: next}, headers: {}})
+      .mockRejectedValueOnce(new Error('no connection'))
+      .mockResolvedValueOnce({data: {success: true}});
+    jest
+      .spyOn(axios, 'create')
+      .mockReturnValue({post} as unknown as AxiosInstance);
+    await saveSecureSession(start);
+    expect(saveLoginData(start).payload).not.toHaveProperty('refresh_token');
+    const rotationKey = peekSecureSession().rotationKey!;
+
+    await expect(
+      refreshNativeSession(rotationKey, start.api_token),
+    ).rejects.toThrow('SESSION_REFRESH_UNAVAILABLE');
+    const exchange = post.mock.calls[0][1];
+    resetSecureSessionForTests();
+    await loadSecureSession();
+    const restored = peekSecureSession();
+    const config = await captureSessionAtApiCall({method: 'get'}, 'get');
+    const [bearer, request] = await Promise.all([
+      refreshNativeSession(rotationKey, start.api_token),
+      responseConfig({...config, headers: new AxiosHeaders()}),
+    ]);
+    expect(bearer).toBe(next.api_token);
+    expect(request.headers.get('Authorization')).toBe('Bearer new-app-bearer');
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post).toHaveBeenNthCalledWith(2, 'session/refresh', exchange);
+    expect(peekSecureSession().epoch).toBe(restored.epoch);
+    expect(await AsyncStorage.getItem('USER_DATA')).not.toContain(
+      'refresh-credential',
+    );
+
+    await expect(revokeRotatingNativeSession(restored.epoch)).resolves.toBe(
+      true,
+    );
+    expect(post).toHaveBeenNthCalledWith(3, 'session/revoke', {
+      refresh_token: next.refresh_token,
+    });
+    expect(
+      secureValues.get('rokn.auth.pending-session-revocations.v1'),
+    ).toContain(next.refresh_token);
+    await expect(
+      deleteSecureSessionIfToken(start.api_token, rotationKey),
+    ).resolves.toBe(true);
+    await flushSessionRevocations();
+    expect(post).toHaveBeenNthCalledWith(4, 'session/revoke', {
+      refresh_token: next.refresh_token,
+    });
+    expect(secureValues.has('rokn.auth.pending-session-revocations.v1')).toBe(
+      false,
+    );
     expect(await AsyncStorage.getItem('USER_DATA')).toBeNull();
   });
 
@@ -454,6 +536,69 @@ describe('secure mobile session persistence', () => {
     expect(first.session).toEqual(second.session);
     expect(readsAfterHydration).toBeGreaterThan(0);
     expect(secureGet).toHaveBeenCalledTimes(readsAfterHydration);
+  });
+
+  it('preserves the restored credentials when a retired read returns incomplete storage data', async () => {
+    const bindingKey = 'rokn.auth.session-binding.v1';
+    const session = {api_token: 'restored-token', user: {id: 15}};
+    await saveSecureSession(session);
+    resetSecureSessionForTests();
+
+    let releaseRead!: (value: string | null) => void;
+    const readGate = new Promise<string | null>(resolve => {
+      releaseRead = resolve;
+    });
+    let readStarted!: () => void;
+    const started = new Promise<void>(resolve => {
+      readStarted = resolve;
+    });
+    let firstBindingRead = true;
+    secureGet.mockImplementation(async key => {
+      if (key === bindingKey && firstBindingRead) {
+        firstBindingRead = false;
+        readStarted();
+        return readGate;
+      }
+      return secureValues.get(key) ?? null;
+    });
+
+    const oldRestore = loadSecureSession();
+    await started;
+    expect(abandonPendingSecureSessionRestore()).toBe(true);
+    await expect(loadSecureSession()).resolves.toMatchObject(session);
+    releaseRead(null);
+    await expect(oldRestore).resolves.toMatchObject(session);
+
+    resetSecureSessionForTests();
+    await expect(loadSecureSession()).resolves.toMatchObject(session);
+  });
+
+  it('lets in-progress storage cleanup finish before another restore', async () => {
+    await saveSecureSession({api_token: 'old-token', user: {id: 15}});
+    secureValues.delete('rokn.auth.session-binding.v1');
+    resetSecureSessionForTests();
+
+    let releaseDelete!: () => void;
+    const deletionGate = new Promise<void>(resolve => {
+      releaseDelete = resolve;
+    });
+    let deletionStarted!: () => void;
+    const started = new Promise<void>(resolve => {
+      deletionStarted = resolve;
+    });
+    secureDelete.mockImplementationOnce(async key => {
+      deletionStarted();
+      await deletionGate;
+      secureValues.delete(key);
+    });
+
+    const restoring = loadSecureSession();
+    await started;
+    expect(abandonPendingSecureSessionRestore()).toBe(false);
+    const reread = loadSecureSession();
+    releaseDelete();
+    await expect(restoring).resolves.toBeNull();
+    await expect(reread).resolves.toBeNull();
   });
 
   it('rejects a bearer and profile mixed by process death during account replacement', async () => {

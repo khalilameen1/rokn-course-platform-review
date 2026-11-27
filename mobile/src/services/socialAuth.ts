@@ -30,6 +30,7 @@ let activeStart:
   | {
       key: string;
       canStart?: SocialAuthOptions['canStart'];
+      reauthenticationBearer?: string;
       promise: Promise<SocialAuthSession>;
     }
   | undefined;
@@ -46,7 +47,11 @@ export const signInWithSocialProvider = (
 ) => {
   const key = `${options.purpose ?? 'login'}:${provider}`;
   if (activeStart) {
-    if (activeStart.key === key && activeStart.canStart === options.canStart) {
+    if (
+      activeStart.key === key &&
+      activeStart.canStart === options.canStart &&
+      activeStart.reauthenticationBearer === options.reauthenticationBearer
+    ) {
       return activeStart.promise;
     }
     return Promise.reject(new Error('SOCIAL_LOGIN_IN_PROGRESS'));
@@ -68,6 +73,11 @@ export const signInWithSocialProvider = (
   })().finally(() => {
     if (activeStart?.promise === promise) activeStart = undefined;
   });
-  activeStart = {key, canStart: options.canStart, promise};
+  activeStart = {
+    key,
+    canStart: options.canStart,
+    reauthenticationBearer: options.reauthenticationBearer,
+    promise,
+  };
   return promise;
 };

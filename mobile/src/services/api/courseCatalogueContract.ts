@@ -1,3 +1,4 @@
+import {DEFAULT_MEDIA_COVER} from '../../assets/mediaArtwork';
 import type {Course} from '../../types/Course';
 import {isApiRecord, valueAsBoolean} from './common';
 import {courseCategory, usableCourseTags} from './courseContractShared';
@@ -10,8 +11,6 @@ import {
   displayText,
   nonNegativeNumberOr,
 } from './courseFields';
-
-const COURSE_COVER_FALLBACK = require('../../assets/images/courseSlider.jpg');
 
 type CatalogueCourseRecord = {
   id: string;
@@ -104,7 +103,7 @@ const mapCourse = (item: CatalogueCourseRecord): Course => ({
   title: item.title,
   description: item.description,
   instructor: item.instructor,
-  image: item.imageUrl ? {uri: item.imageUrl} : COURSE_COVER_FALLBACK,
+  image: item.imageUrl ? {uri: item.imageUrl} : DEFAULT_MEDIA_COVER,
   label:
     item.badgeLabel ||
     (item.isComingSoon ? 'قريبًا' : item.isMainCourse ? 'مختار لك' : undefined),

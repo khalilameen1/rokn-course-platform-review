@@ -17,6 +17,7 @@ export type CourseResumeDto = {
   duration_seconds?: unknown;
   progress_percentage?: unknown;
   watched_at?: unknown;
+  observed_at_ms?: unknown;
 };
 
 export type CourseSectionDto = ApiRecord & {content?: ApiRecord};
@@ -128,6 +129,7 @@ export type CourseProgress = {
   lastLessonId?: string;
   lastLessonTitle?: string;
   resumePositionSeconds?: number;
+  resumeObservedAtMs?: number;
   resumeDurationSeconds?: number;
   nextSectionId?: string;
   nextSectionTitle?: string;

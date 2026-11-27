@@ -11,6 +11,7 @@ use App\Jobs\GenerateProjectFeedback;
 use App\Jobs\GenerateProjectFeedbackReply;
 use App\Models\AiConversationContext;
 use App\Models\AiEntitlementUsage;
+use App\Models\AiInputAttachment;
 use App\Models\AiUsageEvent;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
@@ -18,6 +19,7 @@ use App\Models\CourseEnrollment;
 use App\Models\CourseModule;
 use App\Models\CourseSection;
 use App\Models\Order;
+use App\Models\ProductFeatureFlag;
 use App\Models\Project;
 use App\Models\ProjectFeedbackMessage;
 use App\Models\ProjectFeedbackThread;
@@ -35,8 +37,10 @@ use App\Services\ProjectSubmissionOrchestrator;
 use App\Services\ProjectSubmissionPresenter;
 use App\Support\ProjectSubmissionEvaluationSnapshot;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -127,6 +131,48 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
         self::assertSame(10, (int) AiEntitlementUsage::query()->sole()->used_requests);
         Http::assertNothingSent();
         Bus::assertNothingDispatched();
+    }
+
+    public function test_ai_switch_stops_new_project_discussion_writes_and_keeps_existing_reports_available(): void
+    {
+        Bus::fake();
+        Http::preventStrayRequests();
+        Storage::fake('local');
+        config(['projects.submission_disk' => 'local']);
+        $fixture = $this->submissionFixture(upgradedToEnhanced: true);
+        $thread = $fixture['submission']->feedbackThread;
+        $path = '/api/v1/project-feedback-threads/'.$thread->public_id;
+        $flag = ProductFeatureFlag::query()->create([
+            'key' => 'ai_chat', 'enabled' => false, 'rollout_percentage' => 0,
+            'owner' => 'operations', 'reason' => 'Provider outage in test',
+        ]);
+        $message = ['message' => 'كيف أحسن التنفيذ؟', 'client_request_id' => (string) Str::uuid()];
+        $uploadId = (string) Str::uuid();
+        $this->actingAs($fixture['user'], 'api');
+
+        $this->getJson($path)->assertOk()->assertJsonPath('data.messages.0.text', 'تقرير المشروع');
+        $send = $this->postJson($path.'/messages', $message);
+        $upload = $this->postJson($path.'/attachments', ['client_upload_id' => $uploadId]);
+        self::assertSame([503, 503], [$send->status(), $upload->status()]);
+        foreach ([$send, $upload] as $rejected) {
+            $rejected->assertJsonPath('code', 'feature_temporarily_unavailable')->assertJsonPath('feature', 'ai_chat');
+        }
+        $this->post($path.'/attachments', [
+            'attachment' => UploadedFile::fake()->createWithContent('notes.txt', 'Project feedback context'),
+            'client_upload_id' => $uploadId,
+        ], ['Accept' => 'application/json'])->assertServiceUnavailable();
+        self::assertSame(0, $thread->messages()->where('role', 'user')->count());
+        self::assertSame(0, AiInputAttachment::query()->count());
+        self::assertSame([], Storage::disk('local')->allFiles('ai_inputs'));
+        Bus::assertNotDispatched(GenerateProjectFeedbackReply::class);
+
+        $flag->update(['enabled' => true, 'rollout_percentage' => 100, 'reason' => 'Provider recovered in test']);
+        $this->postJson($path.'/attachments', ['client_upload_id' => $uploadId])
+            ->assertUnprocessable()->assertJsonValidationErrors('attachment');
+        $this->postJson($path.'/messages', $message)->assertAccepted();
+        self::assertSame(ProjectFeedbackMessage::QUEUED, $thread->messages()->where('role', 'user')->sole()->status);
+        Bus::assertDispatchedTimes(GenerateProjectFeedbackReply::class, 1);
+        Http::assertNothingSent();
     }
 
     public function test_upgrade_offer_counts_pending_followups_without_double_counting_sent_reservations(): void
@@ -568,14 +614,63 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
         Http::assertSentCount(1);
         $request = Http::recorded()->first()[0];
         $messages = $request['messages'];
-        self::assertStringContainsString(
-            "BEGIN PROJECT REQUIREMENTS\n{$requirements}\nEND PROJECT REQUIREMENTS",
-            $messages[0]['content']
-        );
-        self::assertStringContainsString($submissionCode, $messages[0]['content']);
+        self::assertSame('system', $messages[0]['role']);
+        self::assertSame(1, count(array_filter($messages, fn (array $item): bool => $item['role'] === 'system')));
+        self::assertStringNotContainsString($requirements, $messages[0]['content']);
+        self::assertStringNotContainsString($submissionCode, $messages[0]['content']);
+        $latest = $messages[array_key_last($messages)];
+        self::assertSame('user', $latest['role']);
+        $data = json_decode($latest['content'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame($requirements, $data['project']['requirements']);
+        self::assertSame($submissionCode, $data['project']['submission']);
+        self::assertSame('Explain the input attributes.', $data['question']);
         self::assertContains(['role' => 'user', 'content' => $prior['user']], $messages);
         self::assertContains(['role' => 'assistant', 'content' => $prior['assistant']], $messages);
         self::assertSame(ProjectFeedbackMessage::COMPLETED, $current->fresh()->status);
+    }
+
+    public function test_followup_reuses_review_observation_after_submission_payload_is_purged(): void
+    {
+        Bus::fake();
+        $this->fakeProjectProvider();
+        $fixture = $this->submissionFixture(upgradedToEnhanced: true);
+        $submission = $fixture['submission'];
+        $observation = 'عرض صفحة هبوط واحدة خلال ثلاثة أيام مع جولتين من التعديل';
+        $original = 'PRIVATE-SUBMISSION: عرض كامل مع تفاصيل التنفيذ';
+        $metadata = $submission->submission_metadata;
+        $metadata['ai_feedback']['status'] = 'ready';
+        $submission->forceFill([
+            'submission_text' => $original,
+            'submission_metadata' => $metadata,
+            'review_source' => 'relevance_review',
+            'feedback' => $observation,
+        ])->save();
+
+        self::assertTrue(app(ProjectSubmissionFileRetentionService::class)->purgeIfEligible($submission));
+        self::assertNull($submission->fresh()->submission_text);
+
+        $question = 'هل مدة التسليم اللي حددتها مناسبة؟';
+        $message = app(ProjectFeedbackThreadService::class)->queueReply(
+            $fixture['user'],
+            $submission->feedbackThread,
+            $question,
+            (string) Str::uuid()
+        );
+        app()->call([new GenerateProjectFeedbackReply($message->id), 'handle']);
+
+        Http::assertSentCount(1);
+        $messages = Http::recorded()->first()[0]['messages'];
+        self::assertStringNotContainsString($observation, $messages[0]['content']);
+        self::assertContains(['role' => 'assistant', 'content' => 'تقرير المشروع'], $messages);
+        $latest = $messages[array_key_last($messages)];
+        self::assertSame('user', $latest['role']);
+        self::assertStringNotContainsString($original, $latest['content']);
+        $context = json_decode($latest['content'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('', $context['project']['submission']);
+        self::assertSame('removed_after_review', $context['project']['submission_status']);
+        self::assertSame($observation, $context['project']['review_observation']);
+        self::assertSame($question, $context['question']);
+        self::assertSame(ProjectFeedbackMessage::COMPLETED, $message->fresh()->status);
     }
 
     public function test_followup_history_pins_report_and_latest_exchange_within_the_existing_total_text_budget(): void
@@ -649,6 +744,16 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
         self::assertStringStartsWith('التقرير', $history[0]['content']);
         self::assertStringStartsWith('السؤال الحالي', $history[1]['content']);
         self::assertStringStartsWith('الرد الحالي', $history[2]['content']);
+
+        $reservedForObservation = 240;
+        $historyWithObservation = $reader->invoke(new GenerateProjectFeedbackReply(0), $thread, [
+            'project_followup_token_budget' => 1000,
+        ], $reservedForObservation);
+        self::assertSame(4000, $reservedForObservation + array_sum(array_map(
+            fn (array $item): int => mb_strlen($item['content'], 'UTF-8'), $historyWithObservation
+        )));
+        self::assertStringStartsWith('التقرير', $historyWithObservation[0]['content']);
+        self::assertStringStartsWith('السؤال الحالي', $historyWithObservation[1]['content']);
         Http::assertNothingSent();
     }
 
@@ -676,11 +781,14 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
             fn (array $item): int => mb_strlen($item['content'], 'UTF-8'), $history
         )));
         self::assertSame('التقرير الأصلي', $history[0]['content']);
-        $pairs = array_values(array_filter(array_slice($history, 1), fn (array $item): bool => $item['role'] !== 'system'));
+        $reference = $history[1];
+        self::assertSame('user', $reference['role']);
+        self::assertStringStartsWith('مقتطفات مرجعية من رسائل أقدم في هذا المشروع', $reference['content']);
+        $pairs = array_slice($history, 2);
         self::assertSame(['user', 'assistant', 'user', 'assistant'], array_column($pairs, 'role'));
         self::assertStringStartsWith('round-7', $pairs[0]['content']);
         self::assertStringStartsWith('round-8', $pairs[2]['content']);
-        self::assertSame(1, count(array_filter($history, fn (array $item): bool => $item['role'] === 'system')));
+        self::assertNotContains('system', array_column($history, 'role'));
         Http::assertNothingSent();
     }
 
@@ -899,10 +1007,11 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
         $requestId = (string) Str::uuid();
         $threads = app(ProjectFeedbackThreadService::class);
 
-        $message = $threads->queueReply($fixture['user'], $thread, $question, $requestId);
+        $message = $threads->queueReply($fixture['user'], $thread, $question, $requestId, trainerRequested: true);
         $replay = $threads->queueReply($fixture['user'], $thread, $question, $requestId);
 
         self::assertSame($message->id, $replay->id);
+        self::assertTrue((bool) $replay->trainer_requested);
         self::assertSame(ProjectFeedbackMessage::QUEUED, $message->status);
         self::assertSame($question, $message->body);
         self::assertSame(1, $thread->messages()->where('role', 'user')->count());

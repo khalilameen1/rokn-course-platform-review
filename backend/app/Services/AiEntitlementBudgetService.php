@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\AiChatDailyLimitReachedException;
 use App\Exceptions\AiPlanLimitReachedException;
 use App\Models\AiEntitlementUsage;
 use App\Models\AiUsageEvent;
@@ -11,6 +12,7 @@ use App\Models\CourseEnrollment;
 use App\Models\ProjectFeedbackMessage;
 use App\Models\User;
 use App\Support\AiUsageCost;
+use App\Support\BusinessClock;
 use App\Support\DatabaseCapabilities;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -42,10 +44,17 @@ final readonly class AiEntitlementBudgetService
             $model,
             $requestId
         ): ?AiUsageEvent {
+            $isChat = $feature === AiEntitlementUsage::FEATURE_COURSE_CHAT;
+            // One learner can reserve against several enrollments. Serialize
+            // that account's chat admissions before taking enrollment locks.
+            if ($isChat && ! User::query()->whereKey($enrollment->user_id)
+                ->where('active', true)->lockForUpdate()->first(['id'])) {
+                throw new AiPlanLimitReachedException('The learner account is not active.');
+            }
             $lockedEnrollment = CourseEnrollment::query()
                 ->lockForUpdate()
                 ->findOrFail($enrollment->id);
-            if (! $lockedEnrollment->isActive()) {
+            if (! $lockedEnrollment->isActive() || (int) $lockedEnrollment->user_id !== (int) $enrollment->user_id) {
                 throw new AiPlanLimitReachedException('The course entitlement is not active.');
             }
             if (! $this->financialRisk->allowsVariableCostFeatures($lockedEnrollment)) {
@@ -103,7 +112,6 @@ final readonly class AiEntitlementBudgetService
             $usage->refresh();
 
             $estimatedTokens = max(1, $estimatedTokens);
-            $isChat = $feature === AiEntitlementUsage::FEATURE_COURSE_CHAT;
             $isFollowup = $feature === AiEntitlementUsage::FEATURE_PROJECT_FOLLOWUP;
             $tokenBudget = (int) ($isChat
                 ? ($terms['chat_token_budget'] ?? 0)
@@ -138,6 +146,10 @@ final readonly class AiEntitlementBudgetService
                 throw new AiPlanLimitReachedException('The selected plan AI budget is exhausted.');
             }
 
+            if ($isChat) {
+                $this->enforceDailyChatLimit((int) $lockedEnrollment->user_id);
+            }
+
             $usage->forceFill([
                 'access_plan_id' => $planId,
                 'reserved_requests' => $usage->reserved_requests + 1,
@@ -161,6 +173,22 @@ final readonly class AiEntitlementBudgetService
                 'reservation_expires_at' => now()->addSeconds($this->reservationTtlSeconds()),
             ]);
         }, 3);
+    }
+
+    private function enforceDailyChatLimit(int $userId): void
+    {
+        [$start, $end] = BusinessClock::localDayRangeUtc(BusinessClock::now()->toDateString());
+        $accepted = AiUsageEvent::query()
+            ->where('user_id', $userId)
+            ->where('feature', AiEntitlementUsage::FEATURE_COURSE_CHAT)
+            ->where('created_at', '>=', $start)
+            ->where('created_at', '<', $end)
+            ->whereIn('status', ['reserved', 'completed'])
+            ->count();
+
+        if ($accepted >= max(1, (int) config('openrouter.chat_daily_request_limit_per_user', 150))) {
+            throw new AiChatDailyLimitReachedException('The learner has reached the daily chat limit.');
+        }
     }
 
     /** Read-only offer eligibility. Existing consumption survives a plan upgrade. */

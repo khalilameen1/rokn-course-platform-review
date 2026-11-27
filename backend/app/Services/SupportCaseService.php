@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\FeedbackAttachment;
 use App\Models\FeedbackReport;
 use App\Models\SupportCaseEvent;
 use App\Models\SupportCaseMessage;
@@ -12,17 +13,48 @@ use App\Support\StudentNotificationIntent;
 use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 final class SupportCaseService
 {
     public const CUSTOMER_STATUSES = ['new', 'reviewing', 'waiting_for_user', 'resolved', 'closed', 'dismissed'];
 
+    private const CLOSED_STATUSES = ['resolved', 'closed', 'dismissed'];
+
     public function __construct(
         private readonly StudentNotificationService $notifications,
         private readonly SupportCaseScreenshotService $screenshots,
-        private readonly SupportCaseAccessService $access
+        private readonly SupportCaseAccessService $access,
+        private readonly StoredFileDeletionService $files
     ) {}
+
+    public function pruneExpired(int $limit): int
+    {
+        if (! Schema::hasTable('feedback_reports') || ! Schema::hasColumn('feedback_reports', 'retention_until')) {
+            return 0;
+        }
+        $hasAttachments = Schema::hasTable('feedback_attachments');
+
+        return DB::transaction(function () use ($limit, $hasAttachments): int {
+            $ids = FeedbackReport::query()->whereIn('status', self::CLOSED_STATUSES)
+                ->where('retention_until', '<=', now())
+                ->orderBy('id')->limit($limit)->lockForUpdate()->pluck('id');
+            if ($ids->isEmpty()) {
+                return 0;
+            }
+
+            if ($hasAttachments) {
+                $releasedFiles = FeedbackAttachment::query()->whereIn('feedback_report_id', $ids)
+                    ->orderBy('id')->lockForUpdate()->get(['disk', 'path'])
+                    ->map(fn (FeedbackAttachment $file): array => ['disk' => (string) $file->disk, 'path' => (string) $file->path])
+                    ->all();
+                $this->files->queueReleasedFiles($releasedFiles);
+            }
+
+            return FeedbackReport::query()->whereIn('id', $ids)->delete();
+        }, 3);
+    }
 
     public function appendLearnerMessage(
         FeedbackReport $report,
@@ -74,7 +106,7 @@ final class SupportCaseService
             }
 
             $fromStatus = (string) $locked->status;
-            $reopened = in_array($fromStatus, ['resolved', 'closed', 'dismissed'], true);
+            $reopened = in_array($fromStatus, self::CLOSED_STATUSES, true);
             $message = SupportCaseMessage::query()->create([
                 'public_id' => (string) Str::ulid(),
                 'feedback_report_id' => $locked->id,
@@ -189,7 +221,7 @@ final class SupportCaseService
             }
             $locked = FeedbackReport::query()->lockForUpdate()->findOrFail($feedback->id);
             $fromStatus = (string) $locked->status;
-            $closed = in_array($validated['status'], ['resolved', 'closed', 'dismissed'], true);
+            $closed = in_array($validated['status'], self::CLOSED_STATUSES, true);
             $desiredAssignedTo = isset($validated['assigned_to'])
                 ? (int) $validated['assigned_to']
                 : null;

@@ -2,6 +2,11 @@
 
 const requiredFlags = ['checkout', 'playback', 'project_uploads'];
 const requiredPlanCodes = ['basic', 'guided', 'mentor'];
+const productionHosts = new Set([
+  'rokn.app',
+  'www.rokn.app',
+  'rokn-course-platform-review-production-b7gpy1.laravel.cloud',
+]);
 
 const publicRoutes = [
   ['GET', 'auth-methods'],
@@ -42,6 +47,9 @@ const stagingApiBase = value => {
     );
   }
   if (url.pathname.endsWith('/api/')) url.pathname += 'v1/';
+  if (productionHosts.has(url.hostname.replace(/\.$/, ''))) {
+    throw new Error('ROKN_SMOKE_API_BASE must point to a staging backend.');
+  }
   return url;
 };
 

@@ -23,6 +23,7 @@ use App\Services\StoredFileReferenceService;
 use App\Support\ProjectSubmissionEvaluationSnapshot;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -84,8 +85,7 @@ final class ProjectSubmissionFileRetentionContractTest extends TestCase
         self::assertSame(ProjectSubmission::STATUS_NEEDS_RESUBMISSION, $retired->review_status);
         self::assertNull(AiInputAttachment::query()->find($attachment->id));
 
-        // Cleanup is admitted only for paths no row references any longer;
-        // the reference check would have skipped a still-referenced file.
+        // The worker checks references again before deleting the bytes.
         $ledger = AccountFileDeletion::query()->get();
         self::assertEqualsCanonicalizing($files, $ledger->map(
             static fn (AccountFileDeletion $row): array => ['disk' => $row->disk, 'path' => $row->path]
@@ -96,6 +96,98 @@ final class ProjectSubmissionFileRetentionContractTest extends TestCase
             (new DeleteAccountFile($row->id))->handle(app(StoredFileReferenceService::class));
             Storage::disk($row->disk)->assertMissing($row->path);
         }
+    }
+
+    public function test_retention_preserves_file_references_when_the_cleanup_ledger_write_fails(): void
+    {
+        $submission = $this->submission(ProjectSubmission::STATUS_NEEDS_RESUBMISSION, null);
+        $primary = 'projects/released-atomic.pdf';
+        $attachmentPath = 'ai-inputs/released-atomic.png';
+        Storage::disk('local')->put($primary, 'learner bytes');
+        $submission->forceFill(['submission_file' => $primary])->save();
+        $attachment = $this->attachment($submission, $attachmentPath);
+
+        $outage = new \RuntimeException('Synthetic cleanup ledger outage');
+        $admissions = 0;
+        AccountFileDeletion::creating(static function () use (&$admissions, $outage): void {
+            if (++$admissions === 2) {
+                throw $outage;
+            }
+        });
+
+        $retention = app(ProjectSubmissionFileRetentionService::class);
+        try {
+            $retention->purgeIfEligible($submission);
+            self::fail('The cleanup ledger did not accept the released file.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame($outage, $exception);
+        }
+        self::assertSame($primary, $submission->fresh()->submission_file);
+        self::assertNull(data_get($submission->fresh()->submission_metadata, 'files_purged_at'));
+        self::assertNotNull($attachment->fresh());
+        self::assertSame(0, AccountFileDeletion::query()->count());
+        Queue::assertNothingPushed();
+        Storage::disk('local')->assertExists([$primary, $attachmentPath]);
+
+        self::assertSame(1, $retention->purgeExpiredTerminalFailures(10));
+        self::assertSame(0, $retention->purgeExpiredTerminalFailures(10));
+        self::assertNull($submission->fresh()->submission_file);
+        self::assertNull($attachment->fresh());
+        $ledger = AccountFileDeletion::query()->get();
+        self::assertEqualsCanonicalizing([$primary, $attachmentPath], $ledger->pluck('path')->all());
+        Queue::assertPushed(DeleteAccountFile::class, 2);
+        foreach ($ledger as $record) {
+            $job = new DeleteAccountFile($record->id);
+            $job->handle(app(StoredFileReferenceService::class));
+            $job->handle(app(StoredFileReferenceService::class));
+            self::assertSame(AccountFileDeletion::STATUS_COMPLETED, $record->fresh()->status);
+            self::assertSame(1, $record->fresh()->attempts);
+        }
+        Storage::disk('local')->assertMissing([$primary, $attachmentPath]);
+    }
+
+    public function test_removing_project_payload_queues_one_cleanup_for_a_file_listed_twice(): void
+    {
+        $submission = $this->submission(ProjectSubmission::STATUS_PENDING, null);
+        $path = 'projects/discarded-upload.png';
+        $submission->forceFill(['submission_file' => $path])->save();
+        $attachment = $this->attachment($submission, $path);
+        $project = Project::query()->findOrFail($submission->project_id);
+
+        $retention = app(ProjectSubmissionFileRetentionService::class);
+        $retention->purgeForDeletedProject($project);
+        $retention->purgeForDeletedProject($project);
+
+        self::assertNull($submission->fresh());
+        self::assertNull($attachment->fresh());
+        $record = AccountFileDeletion::query()->sole();
+        self::assertSame($path, $record->path);
+        Queue::assertPushed(DeleteAccountFile::class, 1);
+        Storage::disk('local')->assertExists($path);
+        (new DeleteAccountFile($record->id))->handle(app(StoredFileReferenceService::class));
+        Storage::disk('local')->assertMissing($path);
+    }
+
+    public function test_ai_rejections_keep_evidence_until_the_unrequested_appeal_window_expires(): void
+    {
+        $submission = $this->submission(ProjectSubmission::STATUS_NEEDS_RESUBMISSION, null);
+        $metadata = (array) $submission->submission_metadata;
+        $metadata['human_review_until'] = now()->addDay()->utc()->toIso8601String();
+        $submission->forceFill([
+            'review_source' => 'relevance_review',
+            'submission_metadata' => $metadata,
+        ])->save();
+        $attachment = $this->attachment($submission, 'ai-inputs/appeal-evidence.png');
+        $retention = app(ProjectSubmissionFileRetentionService::class);
+        self::assertFalse($retention->purgeIfEligible($submission));
+        self::assertSame(0, $retention->purgeExpiredTerminalFailures(10));
+        self::assertNotNull($attachment->fresh());
+        self::assertTrue($submission->fresh()->canRequestHumanReview());
+
+        $this->travel(2)->days();
+        self::assertSame(1, $retention->purgeExpiredTerminalFailures(10));
+        self::assertNull($attachment->fresh());
+        self::assertFalse($submission->fresh()->canRequestHumanReview());
     }
 
     /** @return array<string,array{string,?string,int,bool}> */
@@ -166,7 +258,10 @@ final class ProjectSubmissionFileRetentionContractTest extends TestCase
         $user->forceFill(['name' => 'Retention learner', 'email' => Str::uuid().'@test.rokn',
             'password' => bcrypt('test'), 'active' => true, 'role' => 'client'])->save();
         $course = Course::factory()->make();
-        $course->forceFill(['tenant_id' => 1])->save();
+        if (Schema::hasColumn('courses', 'tenant_id')) {
+            $course->forceFill(['tenant_id' => 1]);
+        }
+        $course->save();
         $project = Project::factory()->create(['requirements_text_ar' => 'صمم شعار شجرة', 'requirements_text_en' => 'Draw a tree']);
         $module = CourseModule::query()->create(['course_id' => $course->id, 'title_ar' => 'الوحدة', 'order' => 1]);
         $section = CourseSection::factory()->project()->create(['course_id' => $course->id, 'module_id' => $module->id,
@@ -191,8 +286,12 @@ final class ProjectSubmissionFileRetentionContractTest extends TestCase
             'metadata' => ['order_id' => $order->id], 'occurred_at' => now()]);
         $order->forceFill(['wallet_transaction_id' => $transaction->id])->save();
         $enrollment = new CourseEnrollment;
-        $enrollment->forceFill(['tenant_id' => 1, 'user_id' => $user->id, 'course_id' => $course->id,
-            'order_id' => $order->id, 'access_plan_id' => $plan->id, 'access_plan_snapshot' => $terms,
+        if (Schema::hasColumn('course_enrollments', 'tenant_id')) {
+            $enrollment->forceFill(['tenant_id' => 1]);
+        }
+        $enrollment->forceFill(['user_id' => $user->id, 'course_id' => $course->id,
+            'order_id' => $order->id, 'access_plan_order_id' => $order->id,
+            'access_plan_id' => $plan->id, 'access_plan_snapshot' => $terms,
             'is_active' => true, 'enrolled_at' => now()])->save();
 
         return ProjectSubmission::query()->create(['public_id' => (string) Str::uuid(),

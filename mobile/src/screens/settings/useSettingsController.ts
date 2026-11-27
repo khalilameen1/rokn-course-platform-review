@@ -8,7 +8,6 @@ import {useAccountSettingsActions} from './useAccountSettingsActions';
 import {useSettingsPreferences} from './useSettingsPreferences';
 import {openGuestLogin} from '../../navigation/journeyNavigation';
 import {openRootTab} from '../../navigation/rootRoutes';
-import {manageAiConsent} from '../../services/aiConsent';
 
 export const useSettingsController = () => {
   const navigation = useNavigation<SettingsNavigation>();
@@ -40,6 +39,7 @@ export const useSettingsController = () => {
     quality: preferences.quality,
     reminderHour: preferences.reminderHour,
     watchHistory: preferences.watchHistory,
+    historyNotice: preferences.historyNotice,
     onAbout: () => navigation.navigate('AboutUs'),
     onClearWatchHistory: preferences.confirmClearWatchHistory,
     onDeleteAccount: account.confirmDelete,
@@ -53,7 +53,6 @@ export const useSettingsController = () => {
     onOpenReminderTime: preferences.openReminderChoice,
     onPortfolio: () => openRootTab(navigation, 'Profile'),
     onPrivacyPolicy: () => navigation.navigate('PrivacyPolicy'),
-    onAiConsent: () => void manageAiConsent().catch(() => undefined),
     onRateApp: account.openStoreRating,
     onTermsOfUse: () => navigation.navigate('TermsOfUse'),
     onToggleMarketing: preferences.toggleMarketing,

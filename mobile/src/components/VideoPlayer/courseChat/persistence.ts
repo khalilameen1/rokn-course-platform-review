@@ -14,7 +14,7 @@ import {
   retainLearnerDraftFiles,
 } from '../../../services/learnerDraftFiles';
 import {cleanUnicodeText, truncateGraphemes} from '../../../utils/unicodeText';
-import {courseChatTurnIsPolling, courseChatTurnIsUnresolved} from './policy';
+import {courseChatTurnHasRetryAction, courseChatTurnIsUnresolved} from './policy';
 
 const MAX_STORED_MESSAGES = 36;
 const writeFlights = new Map<string, Promise<void>>();
@@ -38,6 +38,50 @@ const referenceOwner = (courseId: string, lessonId?: string) =>
 
 const messageIdentity = (message: ChatMessage) =>
   `${message.role}:${message.clientRequestId || message.id}`;
+
+const resumableMessages = (messages: ChatMessage[]): ChatMessage[] => {
+  const replies = new Map(
+    messages
+      .filter(message => message.role === 'assistant' && message.clientRequestId)
+      .map(message => [message.clientRequestId, message] as const),
+  );
+  return messages
+    .filter(message => {
+      if (message.id.startsWith('welcome-')) return false;
+      const owner = replies.get(message.clientRequestId) ?? message;
+      if (
+        courseChatTurnIsUnresolved(owner.deliveryStatus) ||
+        courseChatTurnHasRetryAction(
+          owner.deliveryStatus,
+          owner.errorCode,
+          owner.canRetry,
+        )
+      ) {
+        return true;
+      }
+      // Older snapshots can contain the learner's draft without its reply.
+      if (owner !== message || message.role !== 'user') return false;
+      return (
+        (message.deliveryStatus === 'failed' && message.canRetry !== false) ||
+        (!message.deliveryStatus &&
+          message.attachments?.some(file => file.uri && !file.serverId))
+      );
+    })
+    .slice(-MAX_STORED_MESSAGES);
+};
+
+const serializeHistoryAccess = <T>(
+  key: string,
+  operation: () => Promise<T>,
+): Promise<T> => {
+  const result = (writeFlights.get(key) ?? Promise.resolve()).then(operation);
+  const tracked = result.then(() => undefined, () => undefined);
+  writeFlights.set(key, tracked);
+  void tracked.then(() => {
+    if (writeFlights.get(key) === tracked) writeFlights.delete(key);
+  });
+  return result;
+};
 
 /**
  * The server owns terminal truth while the phone owns questions not yet seen
@@ -98,7 +142,6 @@ const normaliseStoredMessage = (value: unknown): ChatMessage | null => {
     return null;
   }
 
-  const acceptedPending = courseChatTurnIsPolling(String(status || ''));
   const attachments = Array.isArray(record.attachments)
     ? record.attachments.flatMap(attachmentValue => {
         if (!attachmentValue || typeof attachmentValue !== 'object') return [];
@@ -125,10 +168,6 @@ const normaliseStoredMessage = (value: unknown): ChatMessage | null => {
             size: Number.isFinite(Number(file.size))
               ? Number(file.size)
               : undefined,
-            downloadUrl:
-              typeof file.downloadUrl === 'string'
-                ? file.downloadUrl.slice(0, 2048)
-                : undefined,
           },
         ];
       })
@@ -155,10 +194,7 @@ const normaliseStoredMessage = (value: unknown): ChatMessage | null => {
     retryAfterSeconds: Number.isFinite(Number(record.retryAfterSeconds))
       ? Math.max(0, Number(record.retryAfterSeconds))
       : undefined,
-    contextEligible:
-      !acceptedPending &&
-      status === 'completed' &&
-      record.contextEligible !== false,
+    contextEligible: false,
     attachments,
   };
 };
@@ -169,21 +205,36 @@ export const loadCourseChatHistory = async (
   ownerBoundary?: AccountSessionBoundary,
 ): Promise<ChatMessage[]> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
-  assertAccountSessionBoundary(boundary);
-  const raw = await readCourseChatHistory(
-    await historyKey(courseId, lessonId, boundary),
-  );
-  assertAccountSessionBoundary(boundary);
-  let parsed: unknown;
-  try {
-    parsed = raw ? JSON.parse(raw) : [];
-  } catch {
-    parsed = [];
-  }
-  const messages = (Array.isArray(parsed) ? parsed : [])
-    .map(normaliseStoredMessage)
-    .filter((message): message is ChatMessage => Boolean(message))
-    .slice(-MAX_STORED_MESSAGES);
+  const generation = persistenceGeneration;
+  const key = await historyKey(courseId, lessonId, boundary);
+  const messages = await serializeHistoryAccess(key, async () => {
+    assertAccountSessionBoundary(boundary);
+    const raw = await readCourseChatHistory(key);
+    assertAccountSessionBoundary(boundary);
+    let parsed: unknown;
+    try {
+      parsed = raw ? JSON.parse(raw) : [];
+    } catch {
+      parsed = [];
+    }
+    const stored = Array.isArray(parsed) ? parsed : [];
+    const retained = resumableMessages(
+      stored
+        .map(normaliseStoredMessage)
+        .filter((message): message is ChatMessage => Boolean(message)),
+    );
+    if (
+      generation === persistenceGeneration &&
+      stored.length !== retained.length
+    ) {
+      // Rewrite legacy snapshots in the same ordered slot as the read, so
+      // cleanup cannot overwrite a question sent while the screen hydrates.
+      await writeCourseChatHistory(key, JSON.stringify(retained)).catch(
+        () => undefined,
+      );
+    }
+    return retained;
+  });
   for (const message of messages) {
     if (!message.attachments?.length) continue;
     const readable = [];
@@ -217,67 +268,52 @@ export const saveCourseChatHistory = async (
 ): Promise<void> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   const generation = persistenceGeneration;
-  const durable = messages
-    .filter(message => !message.id.startsWith('welcome-'))
-    .slice(-MAX_STORED_MESSAGES)
-    .map(message => ({
-      id: message.id,
-      role: message.role,
-      text: truncateGraphemes(cleanUnicodeText(message.text), 12000),
-      createdAt: message.createdAt,
-      clientRequestId: message.clientRequestId,
-      deliveryStatus: message.deliveryStatus,
-      errorCode: message.errorCode,
-      canRetry: message.canRetry,
-      retryAfterSeconds: message.retryAfterSeconds,
-      contextEligible: message.contextEligible === true,
-      attachments: message.attachments?.map(file => ({
-        uri: file.serverId ? '' : file.uri,
-        name: file.name,
-        type: file.type,
-        size: file.size,
-        uploadId: file.uploadId,
-        serverId: file.serverId,
-        downloadUrl: file.downloadUrl,
-      })),
-    }));
+  const durable = resumableMessages(messages).map(message => ({
+    id: message.id,
+    role: message.role,
+    text: truncateGraphemes(cleanUnicodeText(message.text), 12000),
+    createdAt: message.createdAt,
+    clientRequestId: message.clientRequestId,
+    deliveryStatus: message.deliveryStatus,
+    errorCode: message.errorCode,
+    canRetry: message.canRetry,
+    retryAfterSeconds: message.retryAfterSeconds,
+    contextEligible: false,
+    attachments: message.attachments?.map(file => ({
+      uri: file.serverId ? '' : file.uri,
+      name: file.name,
+      type: file.type,
+      size: file.size,
+      uploadId: file.uploadId,
+      serverId: file.serverId,
+    })),
+  }));
   const key = await historyKey(courseId, lessonId, boundary);
-  const previous = writeFlights.get(key) || Promise.resolve();
-  const write = previous
-    .catch(() => undefined)
-    .then(async () => {
-      if (generation !== persistenceGeneration) return;
-      assertAccountSessionBoundary(boundary);
-      await writeCourseChatHistory(key, JSON.stringify(durable));
-      assertAccountSessionBoundary(boundary);
-      const localFiles = messages
-        .flatMap(message => message.attachments || [])
-        .filter(file => !file.serverId);
-      if (localFiles.length) {
-        await retainLearnerDraftFiles(
-          referenceOwner(courseId, lessonId),
-          localFiles,
-          boundary.scope,
-        );
-      } else {
-        // Once the durable transcript contains server ids only, releasing an
-        // obsolete cache reference is cleanup. A stalled registry must not
-        // hold an already-uploaded question. The file service still owns and
-        // orders this raw operation with later retention/removal requests.
-        void retainLearnerDraftFiles(
-          referenceOwner(courseId, lessonId),
-          [],
-          boundary.scope,
-        ).catch(() => undefined);
-      }
-      assertAccountSessionBoundary(boundary);
-    });
-  writeFlights.set(key, write);
-  try {
-    await write;
-  } finally {
-    if (writeFlights.get(key) === write) writeFlights.delete(key);
-  }
+  await serializeHistoryAccess(key, async () => {
+    if (generation !== persistenceGeneration) return;
+    assertAccountSessionBoundary(boundary);
+    await writeCourseChatHistory(key, JSON.stringify(durable));
+    assertAccountSessionBoundary(boundary);
+    const localFiles = durable
+      .flatMap(message => message.attachments || [])
+      .filter(file => !file.serverId);
+    if (localFiles.length) {
+      await retainLearnerDraftFiles(
+        referenceOwner(courseId, lessonId),
+        localFiles,
+        boundary.scope,
+      );
+    } else {
+      // Releasing obsolete cache references must not block a question whose
+      // files reached the server. The file service orders this cleanup.
+      void retainLearnerDraftFiles(
+        referenceOwner(courseId, lessonId),
+        [],
+        boundary.scope,
+      ).catch(() => undefined);
+    }
+    assertAccountSessionBoundary(boundary);
+  });
 };
 
 /**

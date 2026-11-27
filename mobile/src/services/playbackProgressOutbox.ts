@@ -11,6 +11,8 @@ import {invalidateLearningProgress} from './query/learningInvalidation';
 export type PendingWatchHistory = {
   lessonId: number;
   positionSeconds: number;
+  observedAtMs?: number;
+  seekDiscontinuity?: boolean;
   durationSeconds?: number;
   completed: boolean;
   playbackSessionId?: string;
@@ -47,7 +49,9 @@ export const isPendingWatchHistory = (
  * not the furthest point reached: a learner can rewind and leave before the
  * 30-second flush, and WatchHistoryController orders samples by session.
  * A closing sample retains an unsent completion; a rewind does not retain
- * the old playhead or completion claim. The longest known duration wins.
+ * the old playhead or completion claim. Keep a pending seek boundary when a
+ * later sample replaces its position so the server cannot credit across it.
+ * The longest known duration wins.
  */
 export const mergePendingWatchHistory = (
   previous: PendingWatchHistory | undefined,
@@ -57,6 +61,9 @@ export const mergePendingWatchHistory = (
     ? next
     : {
         ...next,
+        ...(previous?.seekDiscontinuity || next.seekDiscontinuity
+          ? {seekDiscontinuity: true}
+          : {}),
         positionSeconds: next.positionSeconds,
         durationSeconds:
           Math.max(previous?.durationSeconds || 0, next.durationSeconds || 0) ||

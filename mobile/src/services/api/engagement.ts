@@ -4,8 +4,7 @@ import {
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
 } from '../../constants/helpers';
-import {cleanUnicodeText} from '../../utils/unicodeText';
-import {formatAuthoredDisplayText} from '../../constants/arabicFormatting';
+import {formatNotificationCopy} from '../../constants/arabicFormatting';
 import {firstBoolean, payload} from './common';
 
 export type EngagementMessageKey =
@@ -55,11 +54,6 @@ type EngagementMessageDto = {
 const rawText = (value: unknown): string =>
   typeof value === 'string' ? value.trim() : '';
 
-const copyText = (value: unknown): string =>
-  typeof value === 'string'
-    ? formatAuthoredDisplayText(cleanUnicodeText(value).slice(0, 240))
-    : '';
-
 const imageUrl = (value: unknown) => {
   const url = rawText(value);
   return /^https:\/\//i.test(url) ? url : undefined;
@@ -70,10 +64,10 @@ const mapEngagementMessage = (
   expectedKey: EngagementMessageKey,
 ): EngagementMessage | null => {
   const id = rawText(item?.id);
-  const title = copyText(item?.title_ar);
-  const description = copyText(item?.description_ar);
-  const actionLabel = copyText(item?.action_label_ar);
-  const secondaryActionLabel = copyText(item?.secondary_action_label_ar);
+  const title = formatNotificationCopy(item?.title_ar);
+  const description = formatNotificationCopy(item?.description_ar);
+  const actionLabel = formatNotificationCopy(item?.action_label_ar);
+  const secondaryActionLabel = formatNotificationCopy(item?.secondary_action_label_ar);
   const dismissible = firstBoolean(item?.dismissible) ?? true;
   if (
     !item ||

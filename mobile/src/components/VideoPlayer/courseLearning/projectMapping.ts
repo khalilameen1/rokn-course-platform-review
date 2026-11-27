@@ -11,6 +11,7 @@ import {
   valueAsString,
 } from './shared';
 import {mapProjectFeedbackThread} from './projectFeedbackMapping';
+import {projectHumanReviewFields} from './projectRemote';
 import {reviewFeedbackForStatus} from './projectJourney';
 
 export const mapCourseProject = (
@@ -83,6 +84,7 @@ export const mapCourseProject = (
     ),
     canRetryReport: explicitBoolean(submission.can_retry_report),
     canRetryReview: submission.can_retry_review === true,
+    ...projectHumanReviewFields(submission),
     reviewRetryEndpoint:
       valueAsString(submission.review_retry_endpoint) || undefined,
     reviewFailureCategory:

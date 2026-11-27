@@ -44,6 +44,38 @@ final class FilamentCourseCodeListWorkflowTest extends TestCase
         $this->get($page->instance()->exportUrl('csv'))->assertOk()->assertStreamedContent($this->csv($filters));
     }
 
+    public function test_grant_status_filters_and_exports_follow_the_code_availability(): void
+    {
+        $at = now()->startOfSecond();
+        $this->travelTo($at);
+        $available = $this->code(['start_date' => $at, 'expiry_date' => $at->copy()->addDay()]);
+        $expired = $this->code(['expiry_date' => $at->copy()->subSecond()]);
+        $scheduled = $this->code(['start_date' => $at->copy()->addDay()]);
+        $exhausted = $this->code(['max_uses' => 1, 'used_count' => 1]);
+        $disabled = $this->code(['is_active' => false, 'expiry_date' => $at->copy()->subDay()]);
+        $cases = [
+            'active' => [$available, 'مفعل'],
+            'expired' => [$expired, 'انتهت صلاحيته'],
+            'not_yet_active' => [$scheduled, 'لم يبدأ بعد'],
+            'exhausted' => [$exhausted, 'اكتمل عدد الاستخدامات'],
+            'inactive' => [$disabled, 'معطل'],
+        ];
+        $all = collect($cases)->pluck(0);
+        $reader = app(AdminCourseCodeReadService::class);
+        $page = Livewire::test(ListCourseCodes::class);
+
+        foreach ($cases as $status => [$code, $csvStatus]) {
+            $filters = ['status' => $status];
+            $page->filterTable('criteria', $filters)->assertCanSeeTableRecords([$code])
+                ->assertCanNotSeeTableRecords($all->where('id', '!=', $code->id));
+            self::assertSame([$code->code], $reader->pdfRows($filters)->pluck('code')->all());
+            $csv = iterator_to_array($reader->csvRows($filters));
+            self::assertCount(2, $csv);
+            self::assertSame($code->code, $csv[1][0]);
+            self::assertSame($csvStatus, $csv[1][10]);
+        }
+    }
+
     public function test_native_single_delete_preserves_redeemed_codes_and_rejects_stale_versions(): void
     {
         $unused = $this->code();
@@ -98,7 +130,7 @@ final class FilamentCourseCodeListWorkflowTest extends TestCase
         $stream = fopen('php://temp', 'w+');
         fprintf($stream, chr(0xEF).chr(0xBB).chr(0xBF));
         foreach (app(AdminCourseCodeReadService::class)->csvRows($filters) as $row) {
-            fputcsv($stream, $row);
+            fputcsv($stream, $row, escape: '');
         }
         rewind($stream);
         $csv = stream_get_contents($stream);

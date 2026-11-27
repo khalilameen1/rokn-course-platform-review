@@ -133,6 +133,16 @@ class CoursePdf extends Model
         return $this->source_type === 'external';
     }
 
+    public function requiresAppDownloadProof(): bool
+    {
+        return ! $this->isExternal() && ! $this->requiresBrowserDownload();
+    }
+
+    public function requiresBrowserDownload(): bool
+    {
+        return ! $this->isExternal() && $this->platform === 'computer';
+    }
+
     public function getMimeTypeAttribute($value): ?string
     {
         return $this->isExternal() ? null : ($value ?: 'application/pdf');

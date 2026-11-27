@@ -7,11 +7,43 @@ namespace App\Services;
 use App\Models\FeedbackAttachment;
 use App\Models\FeedbackReport;
 use App\Models\SupportCaseMessage;
+use App\Models\User;
 use Illuminate\Support\Facades\URL;
 
 /** Customer-visible timeline and attachment links; no message or case writes. */
 final class SupportCaseReadService
 {
+    private const PAGE_SIZE = 20;
+
+    public function customerHistory(User $learner, int $page, bool $useCursor, ?int $beforeId): array
+    {
+        $query = FeedbackReport::query()->where('user_id', $learner->id);
+        if ($useCursor) {
+            // A reply updates the case timestamp but cannot move its ID
+            // across this boundary while the learner reads their history.
+            $reports = $query->when($beforeId, fn ($cases) => $cases->where('id', '<', $beforeId))
+                ->latest('id')
+                ->simplePaginate(self::PAGE_SIZE, ['*'], 'page', 1);
+            $pagination = [
+                'has_more' => $reports->hasMorePages(),
+                'next_before_id' => $reports->hasMorePages() ? (int) $reports->getCollection()->last()->id : null,
+            ];
+        } else {
+            $reports = $query->latest('updated_at')->latest('id')
+                ->paginate(self::PAGE_SIZE, ['*'], 'page', $page);
+            $pagination = [
+                'current_page' => $reports->currentPage(),
+                'last_page' => $reports->lastPage(),
+                'has_more' => $reports->hasMorePages(),
+            ];
+        }
+
+        return [
+            'items' => $reports->getCollection()->map(fn (FeedbackReport $report) => $this->customerPayload($report))->all(),
+            'pagination' => $pagination,
+        ];
+    }
+
     public function customerPayload(FeedbackReport $report): array
     {
         $report->load([

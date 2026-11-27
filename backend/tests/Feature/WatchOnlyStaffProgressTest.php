@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Services\AdminStudentProgressReadService;
 use App\Services\CourseAccessPlanService;
 use App\Services\CourseLeaderboardService;
+use App\Services\CourseLearningHealthService;
 use App\Services\StudentProgressSummaryService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -152,6 +153,39 @@ final class WatchOnlyStaffProgressTest extends TestCase
         self::assertSame(1, $students[$this->watcher->id]['rank']);
         self::assertSame(3, $students[$this->legacy->id]['progress']['total_sections']);
         self::assertFalse($students[$this->legacy->id]['progress']['is_fully_completed']);
+    }
+
+    public function test_course_health_averages_each_purchased_path_against_the_current_lessons(): void
+    {
+        $health = app(CourseLearningHealthService::class);
+        $original = $health->forCourse($this->course);
+        self::assertSame([
+            'enrolled_students' => 3,
+            'started_students' => 3,
+            'completed_students' => 1,
+            'not_started_students' => 0,
+            'average_progress_percentage' => 78,
+        ], $original);
+
+        $additionalLesson = Lesson::query()->create([
+            'list_id' => $this->course->id, 'title_ar' => 'مقطع جديد', 'duration_minutes' => 1,
+        ]);
+        $section = $this->course->sections()->create([
+            'module_id' => $this->course->modules()->sole()->id,
+            'sectionable_type' => Lesson::class, 'sectionable_id' => $additionalLesson->id,
+            'section_type' => 'lesson', 'title_ar' => 'مقطع جديد', 'order' => 4,
+        ]);
+        $afterAddingLesson = $health->forCourse($this->course);
+        self::assertSame(0, $afterAddingLesson['completed_students']);
+        self::assertSame(56, $afterAddingLesson['average_progress_percentage']);
+
+        $section->delete();
+        self::assertSame($original, $health->forCourse($this->course));
+
+        $this->course->sections()->delete();
+        $empty = $health->forCourse($this->course);
+        self::assertSame(0, $empty['completed_students']);
+        self::assertSame(0, $empty['average_progress_percentage']);
     }
 
     public function test_watching_completion_does_not_report_full_practical_progress_after_upgrade(): void

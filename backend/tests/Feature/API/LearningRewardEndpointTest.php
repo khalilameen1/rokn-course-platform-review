@@ -6,8 +6,10 @@ namespace Tests\Feature\API;
 
 use App\Models\RewardRule;
 use App\Services\LearningRewardService;
+use App\Services\WalletService;
 use App\Support\BusinessClock;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 final class LearningRewardEndpointTest extends ApiTestCase
@@ -58,6 +60,56 @@ final class LearningRewardEndpointTest extends ApiTestCase
         $this->assertSame(7, DB::table('user_reward_checkins')->count());
         $this->assertSame(7, DB::table('wallet_transactions')->where('category', 'daily_learning_reward')->count());
         $this->assertSame(1, DB::table('wallet_transactions')->where('category', 'streak_reward')->count());
+    }
+
+    public function test_daily_reward_cap_holds_until_the_utc_instant_of_cairo_calendar_expiry(): void
+    {
+        config()->set('app.business_timezone', 'Africa/Cairo');
+        DB::table('settings')->update(['reward_balance_cap' => 1000]);
+        DB::table('reward_rules')->where('event_key', 'daily_checkin')->update([
+            'coins_amount' => 10,
+            'rolling_30_day_cap' => 30,
+        ]);
+        DB::table('wallet_transactions')->where('user_id', $this->user->id)->delete();
+        $this->user->forceFill([
+            'wallet_coins' => 0,
+            'wallet_reward_coins' => 0,
+            'wallet_purchased_coins' => 0,
+        ])->save();
+
+        $grantedAt = CarbonImmutable::parse('2026-10-10 00:15:00', 'Africa/Cairo');
+        Carbon::setTestNow($grantedAt);
+        app(WalletService::class)->credit(
+            (int) $this->user->id,
+            25,
+            'daily_learning_reward',
+            'earlier-reward'
+        );
+        $lastCappedSecond = $grantedAt->addDays(30);
+        self::assertSame('2026-11-08 22:15:00', $lastCappedSecond->utc()->toDateTimeString());
+
+        Carbon::setTestNow($lastCappedSecond->startOfDay()->subSecond());
+        $this->withToken($this->user->generateApiToken());
+        $this->postJson('/api/v1/rewards/daily')->assertOk()
+            ->assertJsonPath('data.awarded', 0)
+            ->assertJsonPath('data.current_streak_days', 1);
+
+        Carbon::setTestNow($lastCappedSecond->startOfDay());
+        $this->postJson('/api/v1/rewards/daily')->assertOk()
+            ->assertJsonPath('data.awarded', 0)
+            ->assertJsonPath('data.current_streak_days', 2);
+
+        Carbon::setTestNow($lastCappedSecond);
+        $this->postJson('/api/v1/rewards/daily')->assertOk()->assertJsonPath('data.awarded', 0);
+
+        Carbon::setTestNow($lastCappedSecond->addSecond());
+        $this->postJson('/api/v1/rewards/daily')->assertOk()
+            ->assertJsonPath('data.awarded', 10)
+            ->assertJsonPath('data.reward_balance', 35);
+        $this->postJson('/api/v1/rewards/daily')->assertOk()->assertJsonPath('data.awarded', 0);
+
+        self::assertSame(2, DB::table('user_reward_checkins')->where('user_id', $this->user->id)->count());
+        self::assertSame(2, DB::table('wallet_transactions')->where('category', 'daily_learning_reward')->count());
     }
 
     public function test_study_day_finishes_its_frozen_contract_after_the_rule_is_disabled(): void

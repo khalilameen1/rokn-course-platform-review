@@ -1,4 +1,5 @@
-import {cleanUnicodeText} from '../utils/unicodeText';
+import {LinkifyIt} from 'linkify-it';
+import {cleanUnicodeText, truncateGraphemes} from '../utils/unicodeText';
 
 const ARABIC_INDIC_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'] as const;
 
@@ -9,10 +10,9 @@ const POP_DIRECTIONAL_ISOLATE = '\u2069';
 
 // Machine tokens remain ASCII so copying a URL, email, phone number or code
 // yields the original value. Isolates keep them visually intact inside RTL.
-const MIXED_DIRECTION_SEGMENT =
-  /(\u2068[^\u2069]*\u2069|(?:https?:\/\/|www\.)[^\s<>{}[\]()،؛!?,;]+|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[A-Za-z]{2,}|\+?\d(?:[\d\s()-]{5,}\d)|[A-Za-z0-9._:/@+-]*[A-Za-z][A-Za-z0-9._:/@+-]*(?:[ \t]+[A-Za-z0-9._:/@+-]*[A-Za-z][A-Za-z0-9._:/@+-]*)*)/giu;
-const IS_MIXED_DIRECTION_SEGMENT =
-  /^(?:\u2068[^\u2069]*\u2069|(?:https?:\/\/|www\.)[^\s<>{}[\]()،؛!?,;]+|[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[A-Za-z]{2,}|\+?\d(?:[\d\s()-]{5,}\d)|[A-Za-z0-9._:/@+-]*[A-Za-z][A-Za-z0-9._:/@+-]*(?:[ \t]+[A-Za-z0-9._:/@+-]*[A-Za-z][A-Za-z0-9._:/@+-]*)*)$/iu;
+const links = new LinkifyIt({fuzzyLink: true});
+const PHONE_OR_LATIN_PHRASE =
+  /(\+?\d(?:[\d\s()-]{5,}\d)|[A-Za-z0-9._:/@+-]*[A-Za-z][A-Za-z0-9._:/@+-]*(?:[ \t]+[A-Za-z0-9._:/@+-]*[A-Za-z][A-Za-z0-9._:/@+-]*)*)/g;
 
 /** Keeps a visible URL, code or mixed identifier intact inside Arabic copy. */
 export const isolateBidirectionalText = (value: VisibleValue): string => {
@@ -42,63 +42,54 @@ export const toArabicDigits = (value: VisibleValue): string => {
   );
 };
 
-const isolateDisplaySegment = (part: string): string => {
-  if (
-    part.startsWith(FIRST_STRONG_ISOLATE) &&
-    part.endsWith(POP_DIRECTIONAL_ISOLATE)
-  ) {
-    return part;
+const formatDisplayText = (value: VisibleValue, formatProse: (part: string) => string): string => {
+  const text = cleanUnicodeText(value);
+  const formatBetweenLinks = (part: string) =>
+    part.split(PHONE_OR_LATIN_PHRASE).map((piece, index) =>
+      index % 2 ? isolateBidirectionalText(piece) : formatProse(piece),
+    ).join('');
+
+  let result = '';
+  let offset = 0;
+  for (const match of links.match(text) || []) {
+    result += formatBetweenLinks(text.slice(offset, match.index));
+    result += isolateBidirectionalText(match.raw);
+    offset = match.lastIndex;
   }
-  const urlTrailingStop = /^(.*?)(\.+)$/.exec(part);
-  return urlTrailingStop && /^(?:https?:\/\/|www\.)/i.test(part)
-    ? `${isolateBidirectionalText(urlTrailingStop[1])}${urlTrailingStop[2]}`
-    : isolateBidirectionalText(part);
+  return result + formatBetweenLinks(text.slice(offset));
 };
 
 /** Preserve authored words and numbers; only normalize text and its RTL boundaries. */
 export const formatAuthoredDisplayText = (value: VisibleValue): string =>
-  cleanUnicodeText(value)
-    .split(MIXED_DIRECTION_SEGMENT)
-    .map(part =>
-      IS_MIXED_DIRECTION_SEGMENT.test(part) ? isolateDisplaySegment(part) : part,
-    )
-    .join('');
+  formatDisplayText(value, part => part);
 
-/** Localizes learner-facing copy without touching model, route or API names. */
-export const formatArabicDisplayText = (value: VisibleValue): string => {
-  // Text authored outside the app can contain invisible bidi controls that
-  // override the direction of one title while neighbouring titles look fine.
-  // Remove imported controls first, then add our own bounded isolates below.
-  return cleanUnicodeText(value)
-    .split(MIXED_DIRECTION_SEGMENT)
-    .map(part => {
-      if (IS_MIXED_DIRECTION_SEGMENT.test(part)) {
-        return isolateDisplaySegment(part);
-      }
-      const counted = part.replace(
-        /(\d+)\s+(?:الريلز|ريلز|الريلات|ريلات)(?=$|[^\u0621-\u064A])/g,
-        (_, rawCount: string) => {
-          const count = Number(rawCount);
-          const modulo = count % 100;
-          const noun =
-            count === 1
-              ? 'مقطع'
-              : count === 2
-                ? 'مقطعان'
-                : modulo >= 3 && modulo <= 10
-                  ? 'مقاطع'
-                  : 'مقطع';
-          return `${rawCount} ${noun}`;
-        },
-      );
-      const localized = LEARNING_TERM_REPLACEMENTS.reduce(
-        (text, [pattern, replacement]) => text.replace(pattern, replacement),
-        counted,
-      );
-      return toArabicDigits(localized);
-    })
-    .join('');
+const localizeProse = (part: string): string => {
+  const counted = part.replace(
+    /(\d+)\s+(?:الريلز|ريلز|الريلات|ريلات)(?=$|[^\u0621-\u064A])/g,
+    (_, rawCount: string) => {
+      const count = Number(rawCount);
+      const modulo = count % 100;
+      const noun =
+        count === 1
+          ? 'مقطع'
+          : count === 2
+            ? 'مقطعان'
+            : modulo >= 3 && modulo <= 10
+              ? 'مقاطع'
+              : 'مقطع';
+      return `${rawCount} ${noun}`;
+    },
+  );
+  const localized = LEARNING_TERM_REPLACEMENTS.reduce(
+    (text, [pattern, replacement]) => text.replace(pattern, replacement),
+    counted,
+  );
+  return toArabicDigits(localized);
 };
+
+/** Localize the surrounding copy while keeping every character of a link intact. */
+export const formatArabicDisplayText = (value: VisibleValue): string =>
+  formatDisplayText(value, localizeProse);
 
 /** Formats a finite number with Arabic digits and Arabic decimal/group separators. */
 export const formatArabicNumber = (
@@ -210,3 +201,8 @@ export const formatArabicCurrency = (
     maximumFractionDigits: 2,
   })} ${label}`;
 };
+
+export const formatNotificationCopy = (value: unknown): string =>
+  typeof value === 'string'
+    ? formatAuthoredDisplayText(truncateGraphemes(cleanUnicodeText(value), 240))
+    : '';

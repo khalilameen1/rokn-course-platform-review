@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Exceptions\AiChatDailyLimitReachedException;
 use App\Exceptions\AiPlanLimitReachedException;
 use App\Exceptions\AiProviderExposureLimitReachedException;
 use App\Exceptions\AiProviderUnavailableException;
@@ -12,9 +13,11 @@ use App\Jobs\GenerateCourseChatReply;
 use App\Models\AiInputAttachment;
 use App\Models\Course;
 use App\Models\CourseChatTurn;
+use App\Services\AiConsentService;
 use App\Services\AiEntitlementBudgetService;
 use App\Services\AiFailurePolicy;
 use App\Services\AiInputAttachmentService;
+use App\Services\AiPromptPolicy;
 use App\Services\ApiResponseService;
 use App\Services\CourseAccessPlanService;
 use App\Services\CourseChatAdmissionService;
@@ -33,6 +36,10 @@ use Illuminate\Support\Str;
 
 final class CourseChatController extends Controller
 {
+    private const DAILY_LIMIT_MESSAGE = "استخدمت رسائل اليوم\nيمكنك إرسال رسائل جديدة غدًا";
+
+    private const LESSON_LOCKED_MESSAGE = 'المقطع غير متاح دلوقتي';
+
     public function __construct(
         private readonly CourseAccessPlanService $accessPlans,
         private readonly AiEntitlementBudgetService $entitlementBudget,
@@ -133,9 +140,11 @@ final class CourseChatController extends Controller
         $attachmentsByTurn = AiInputAttachment::query()
             ->where('owner_type', AiInputAttachment::OWNER_COURSE_CHAT_TURN)
             ->whereIn('owner_id', $turnIds)
+            ->where('user_id', $user->id)
+            ->where('course_id', $course->id)
             ->where('status', AiInputAttachment::READY)
             ->orderBy('id')
-            ->get(['owner_id', 'public_id', 'original_file_name', 'mime_type', 'size_bytes'])
+            ->get(['owner_id', 'user_id', 'public_id', 'original_file_name', 'mime_type', 'size_bytes'])
             ->groupBy('owner_id');
         $messages = collect($page->items())
             ->reverse()
@@ -218,12 +227,19 @@ final class CourseChatController extends Controller
             abort(404);
         }
 
+        $userId = (int) auth('api')->id();
         $turn = CourseChatTurn::query()
-            ->where('user_id', auth('api')->id())
+            ->where('user_id', $userId)
             ->where('client_request_id', $clientRequestId)
             ->first();
         if (! $turn) {
+            if ($this->turns->hasUsageForRequest($userId, $clientRequestId)) {
+                return $this->expiredResponse();
+            }
             abort(404);
+        }
+        if ($turn->hasExpired()) {
+            return $this->expiredResponse();
         }
 
         if ($turn->status === CourseChatTurn::COMPLETED) {
@@ -261,6 +277,9 @@ final class CourseChatController extends Controller
         }
 
         $failureCode = (string) ($turn->error_code ?: 'chat_turn_failed');
+        if (in_array($failureCode, [AiChatDailyLimitReachedException::ERROR_CODE, 'chat_lesson_locked'], true)) {
+            return $this->terminalFailureResponse($turn, $clientRequestId);
+        }
         $failure = $this->failurePolicy->describe($failureCode);
         $failedAnswer = $this->failedAnswerText($turn);
 
@@ -294,6 +313,9 @@ final class CourseChatController extends Controller
             abort(404);
         }
         $state = $this->turns->cancelForUser((int) auth('api')->id(), $clientRequestId);
+        if ($state === 'expired') {
+            return $this->expiredResponse();
+        }
         if ($state === 'not_found') {
             abort(404);
         }
@@ -365,28 +387,26 @@ final class CourseChatController extends Controller
         $promptVersion = $this->promptContext->version($course);
         $questionHash = hash('sha256', $question.'|'.implode('|', $attachmentIds));
 
-        // Never let a client-authored display label become privileged model
-        // context. The lesson relation below is the only trusted source.
-        $currentStepTitle = '';
-        $currentStepDescription = '';
+        $lesson = null;
+        $lessonId = null;
         if (! empty($validated['lesson_id'])) {
             $lesson = $this->promptContext->currentLesson((int) $validated['lesson_id'], $course);
             if (! $lesson) {
                 return $this->responses->error('المقطع المختار لا ينتمي إلى هذا الكورس', 422, null, ['code' => 'lesson_course_mismatch']);
             }
-            $currentStepTitle = (string) $lesson->title;
-            $currentStepDescription = UnicodeText::limit(
-                UnicodeText::clean((string) $lesson->description, false),
-                500
-            );
+            if (! $this->promptContext->canUseLesson($user, $lesson)) {
+                return $this->responses->error(self::LESSON_LOCKED_MESSAGE, 403, null, ['code' => 'chat_lesson_locked']);
+            }
+            $lessonId = (int) $lesson->id;
         }
 
         $requestContext = [
             'course_id' => (int) $course->id,
             'question_hash' => $questionHash,
-            'lesson_id' => isset($lesson) ? (int) $lesson->id : null,
+            'lesson_id' => $lessonId,
             'language' => $language,
             'prompt_version' => $promptVersion,
+            'scope_policy' => AiPromptPolicy::COURSE_CHAT_SCOPE,
             'attachment_count' => count($attachmentIds),
         ];
         $enrollment = $chatEnrollment;
@@ -404,11 +424,15 @@ final class CourseChatController extends Controller
             return $this->responses->error('المرفقات غير متاحة في فئتك الحالية', 403, null, ['code' => 'chat_attachments_not_included']);
         }
         $admission = $this->admission->admit(
-            $user, $course, $enrollment, isset($lesson) ? (int) $lesson->id : null,
-            $clientRequestId, $question, $language, $promptVersion, $attachmentIds, $requestContext
+            $user, $course, $enrollment, $lessonId,
+            $clientRequestId, $question, $language, $promptVersion, $attachmentIds, $requestContext,
+            AiConsentService::onDemand($request)
         );
         $turn = $admission->turn;
         $claimedAttachments = $admission->attachments;
+        if ($admission->state === 'expired') {
+            return $this->expiredResponse();
+        }
         if ($admission->state === 'completed') {
             return $this->completedResponse((string) $admission->answer, $clientRequestId);
         }
@@ -436,19 +460,9 @@ final class CourseChatController extends Controller
                 (string) ($turn?->status ?: CourseChatTurn::QUEUED)
             );
         }
-        $messages = [[
-            'role' => 'system',
-            'content' => $this->promptContext->courseBrief($course),
-        ]];
-        if ($currentStepTitle !== '') {
-            $messages[] = [
-                'role' => 'system',
-                'content' => $this->promptContext->currentLessonPrompt(
-                    UnicodeText::limit($currentStepTitle, 160),
-                    $currentStepDescription
-                ),
-            ];
-        }
+        // A retry may find a turn created before a policy change, with no
+        // reservation yet. Keep its ledger identity and prepare fresh context.
+        $requestContext['prompt_version'] = $turn->prompt_version;
         // History is server-owned and scoped to this user/course/lesson. A
         // client cannot inject another account's transcript or turn a local
         // cache corruption into model context.
@@ -457,7 +471,7 @@ final class CourseChatController extends Controller
                 ? $this->turns->context(
                     (int) $user->id,
                     (int) $course->id,
-                    isset($lesson) ? (int) $lesson->id : null,
+                    $lessonId,
                     $language,
                     $promptVersion,
                     (int) $turn->id,
@@ -468,6 +482,7 @@ final class CourseChatController extends Controller
             // receipt may grant chat capacity, but must never carry an old
             // moderator-selected model into a learner request.
             $model = $this->promptContext->model();
+            $messages = $this->promptContext->messages($course, $question, $lesson, $history);
         } catch (AiProviderUnavailableException $exception) {
             report($exception);
             $code = $this->failurePolicy->providerCode($exception);
@@ -515,16 +530,9 @@ final class CourseChatController extends Controller
                 $clientRequestId
             );
         }
-        $messages = array_merge($messages, $history);
-        $messages[] = [
-            'role' => 'system',
-            'content' => $this->promptContext->responseContract(),
-        ];
-        $messages[] = ['role' => 'user', 'content' => $question];
-
         $maxTokens = AiRequestTokenEstimate::courseChatOutputLimit($planTerms ?? []);
         $estimatedTokens = AiRequestTokenEstimate::forContents(
-            array_map(static fn (array $message): string => (string) ($message['content'] ?? ''), $messages),
+            array_column($messages, 'content'),
             $maxTokens,
             $this->attachments->estimatedInputTokens($claimedAttachments)
         );
@@ -550,6 +558,16 @@ final class CourseChatController extends Controller
                 $maxTokens,
                 $requestContext
             ));
+        } catch (AiChatDailyLimitReachedException) {
+            $this->turns->failBeforeDispatch($turn, AiChatDailyLimitReachedException::ERROR_CODE);
+
+            return $this->gracefulUnavailable(
+                $turn,
+                self::DAILY_LIMIT_MESSAGE,
+                0,
+                AiChatDailyLimitReachedException::ERROR_CODE,
+                $clientRequestId
+            );
         } catch (AiPlanLimitReachedException) {
             $this->turns->failBeforeDispatch(
                 $turn,
@@ -620,6 +638,17 @@ final class CourseChatController extends Controller
         );
     }
 
+    private function expiredResponse(): JsonResponse
+    {
+        return $this->responses->error(
+            'انتهت مدة حفظ الرد',
+            410,
+            null,
+            ['code' => 'chat_turn_expired'],
+            ['Cache-Control' => 'private, no-store']
+        );
+    }
+
     private function completedResponse(
         string $answer,
         string $clientRequestId
@@ -676,12 +705,17 @@ final class CourseChatController extends Controller
 
         $code = (string) ($turn?->error_code ?: 'chat_turn_failed');
         $failure = $this->failurePolicy->describe($code);
+        $message = match ($code) {
+            AiChatDailyLimitReachedException::ERROR_CODE => self::DAILY_LIMIT_MESSAGE,
+            'chat_lesson_locked' => self::LESSON_LOCKED_MESSAGE,
+            default => $failure['can_retry']
+                ? "لم تكتمل الإجابة السابقة\nأرسل السؤال مرة أخرى"
+                : 'تعذّر تأكيد نتيجة الإجابة السابقة',
+        };
 
         return $this->gracefulUnavailable(
             $turn,
-            $failure['can_retry']
-                ? "لم تكتمل الإجابة السابقة\nأرسل السؤال مرة أخرى"
-                : 'تعذّر تأكيد نتيجة الإجابة السابقة',
+            $message,
             $failure['retry_after_seconds'],
             $code,
             $clientRequestId,

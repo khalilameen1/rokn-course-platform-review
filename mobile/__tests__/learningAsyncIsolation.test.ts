@@ -35,9 +35,6 @@ describe('learning async ownership contracts', () => {
     const chatUpgrade = source(
       'src/components/VideoPlayer/courseChat/useCourseChatUpgrade.ts',
     );
-    const chatPolling = source(
-      'src/components/VideoPlayer/courseChat/turnPolling.ts',
-    );
     const notifications = source(
       'src/screens/notifications/useNotificationsInbox.ts',
     );
@@ -69,9 +66,7 @@ describe('learning async ownership contracts', () => {
       'resumeInterruptedTurnRef.current = !cancelledAtServer',
     );
     expect(chat).toContain('setRecoverySignal(value => value + 1)');
-    expect(chatPolling).toContain(
-      'response = await pollCourseAssistantTurn(clientRequestId)',
-    );
+    // courseChatPolling verifies that status checks keep the same turn ID.
     expect(chat).toContain('sendGeneration === sendGenerationRef.current');
     expect(chat).toContain('if (!ownsTurn()) return;');
     expect(chat).toContain(
@@ -107,33 +102,8 @@ describe('learning async ownership contracts', () => {
   // text: projectSubmissionOutboxOwnership, playbackEvidenceStorageOrdering,
   // sectionCompletionOwnership and sectionCompletionAcknowledgement.
 
-  it('bounds chat polling while keeping one owned project report read alive at a reduced cadence', () => {
-    const chat = source('src/components/VideoPlayer/courseChat/turnPolling.ts');
-    const chatController = source(
-      'src/components/VideoPlayer/courseChat/useCourseChatTurn.ts',
-    );
-
-    expect(chat).toContain('COURSE_CHAT_DEFAULT_POLL_WINDOW_MS');
-    expect(chat).toContain('Number(response.pollWindowSeconds) * 1000');
-    expect(chat).toContain('Date.now() < currentDeadline()');
-    expect(chatController).toContain('attemptStartedAt,');
-    expect(chat).toContain('statusProbes < COURSE_CHAT_MAX_STATUS_PROBES');
-    expect(chatController).toContain('resumeInterruptedTurnRef.current = true');
-
-    const project = source(
-      'src/components/VideoPlayer/projectTransition/useProjectResolution.ts',
-    );
-    expect(project).toMatch(
-      /if \(\s*!active \|\|\s*!appIsActive[\s\S]*resolution\.reportStatus !== 'queued'/,
-    );
-    expect(project).toMatch(
-      /const next = await loadProjectResolution\(projectId\);[\s\S]*if \(cancelled \|\| !ownsProject\(projectId\)\) return;[\s\S]*if \(next\.reportStatus === 'queued'\) schedule\(2200\)/,
-    );
-    expect(project).toMatch(/attempts > 30\s*\? 30000/);
-    expect(project).not.toContain('attempts < 30');
-    expect(project).toContain("resolution.reportStatus !== 'queued'");
-    expect(project).toContain("next.reportStatus === 'queued'");
-  });
+  // The chat deadline and report polling cadence are exercised by
+  // courseChatPolling, projectReportPolling and projectReportRetryOrdering.
 
   it('does not apply device or paid-upgrade results after an account switch', () => {
     const devices = source('src/screens/DeviceSessions.tsx');

@@ -1,5 +1,5 @@
 import React from 'react';
-import {ScrollView, StyleSheet, Text} from 'react-native';
+import {FlatList, StyleSheet, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import {CourseShelf} from '../src/screens/myCorner/CourseShelf';
 import {styles} from '../src/screens/myCorner/styles';
@@ -126,7 +126,7 @@ describe('MyCorner continuation presentation', () => {
     (width, fontScale) => {
       mockDimensions = {...mockDimensions, width, fontScale};
       renderShelf({largeText: fontScale >= 1.3});
-      const rail = renderer.root.findByType(ScrollView);
+      const rail = renderer.root.findByType(FlatList);
       const cards = renderer.root.findAll(
         node =>
           Array.isArray(node.props.style) &&
@@ -146,7 +146,13 @@ describe('MyCorner continuation presentation', () => {
       ]);
       expect(rail.props.horizontal).toBe(true);
       expect(rail.props.nestedScrollEnabled).toBe(true);
+      expect(rail.props.data.map(rail.props.keyExtractor)).toEqual(['52', '53']);
       expect(rail.props.snapToInterval).toBe(cardWidth + Spacing.sm);
+      expect(rail.props.getItemLayout(rail.props.data, 1)).toEqual({
+        index: 1,
+        length: cardWidth,
+        offset: cardWidth + Spacing.sm,
+      });
       expect(
         StyleSheet.flatten(rail.props.contentContainerStyle),
       ).toMatchObject({
@@ -291,6 +297,7 @@ describe('MyCorner continuation presentation', () => {
         position_seconds: 34,
         duration_seconds: 120,
         watched_at: watchedAt,
+        observed_at_ms: Date.parse(watchedAt) + 7,
       },
       next_section: {id: 71, title: 'الخطوة التالية', type: nextType},
       last_activity_at: activityAt,
@@ -324,7 +331,14 @@ describe('MyCorner continuation presentation', () => {
     act(() => buttons[1].props.onPress());
     expect(onResume.mock.calls).toEqual([
       [{courseId: '52', projectId: '71'}],
-      [{courseId: '53', lessonId: '71', initialPositionSeconds: 34}],
+      [
+        {
+          courseId: '53',
+          lessonId: '71',
+          initialPositionSeconds: 34,
+          initialPositionObservedAtMs: Date.parse('2026-10-04T12:00:00Z') + 7,
+        },
+      ],
     ]);
     expect(onOpenCourse).not.toHaveBeenCalled();
   });
@@ -377,6 +391,7 @@ describe('MyCorner continuation presentation', () => {
       courseId: '1',
       lessonId: '71',
       initialPositionSeconds: 34,
+      initialPositionObservedAtMs: Date.parse('2026-10-01T12:00:00Z'),
     });
   });
 });

@@ -20,7 +20,11 @@ jest.mock('../src/constants/helpers', () => ({
 }));
 
 jest.mock('../src/services/roknApi', () => ({
-  getPortfolio: (...args: unknown[]) => mockGetPortfolio(...args),
+  getPortfolioPage: async (...args: unknown[]) => ({
+    items: await mockGetPortfolio(...args),
+    nextCursor: null,
+    liveProjectCount: 0,
+  }),
   getPortfolioItem: (...args: unknown[]) => mockGetPortfolioItem(...args),
   hasSession: (...args: unknown[]) => mockHasSession(...args),
 }));

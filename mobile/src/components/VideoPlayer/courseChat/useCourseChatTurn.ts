@@ -381,6 +381,12 @@ export const useCourseChatTurn = ({
           clientRequestId,
           initialResponse: response,
           attemptStartedAt,
+          recoverUnconfirmedAdmission:
+            retryIntent === 'recover' &&
+            Boolean(
+              existingAssistant &&
+                courseChatTurnIsUnresolved(existingAssistant.deliveryStatus),
+            ),
           isActive: () => interactiveRef.current && ownsTurn(),
           onStatus: turn => {
             commitMessages(rendered =>

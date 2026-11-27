@@ -9,17 +9,26 @@ use App\Models\PortfolioItem;
 use App\Models\User;
 use App\Services\BunnyMediaRegistry;
 use App\Services\ProjectSubmissionFileRetentionService;
-use App\Services\StoredFileDeletionService;
+use App\Services\SupportCaseService;
 use App\Support\PublicDiskUrl;
+use Closure;
 use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use League\Flysystem\FileAttributes;
 
 final class PruneOperationalData extends Command
 {
+    private const AI_INPUT_OWNER_TABLES = [
+        AiInputAttachment::OWNER_COURSE_CHAT_TURN => 'course_chat_turns',
+        AiInputAttachment::OWNER_PROJECT_SUBMISSION => 'project_submissions',
+        AiInputAttachment::OWNER_PROJECT_FEEDBACK_MESSAGE => 'project_feedback_messages',
+    ];
+
     protected $signature = 'data:prune-operational
         {--limit=5000 : Rows deleted per chunk}
         {--max-seconds=600 : Stop starting new chunks after this many seconds (0 = one chunk per table)}';
@@ -28,7 +37,7 @@ final class PruneOperationalData extends Command
 
     private float $deadline = 0.0;
 
-    public function handle(BunnyMediaRegistry $mediaRegistry, ProjectSubmissionFileRetentionService $submissionFiles): int
+    public function handle(BunnyMediaRegistry $mediaRegistry, ProjectSubmissionFileRetentionService $submissionFiles, SupportCaseService $supportCases): int
     {
         $limit = max(100, min(20000, (int) $this->option('limit')));
         $this->deadline = microtime(true) + max(0, (int) $this->option('max-seconds'));
@@ -80,7 +89,7 @@ final class PruneOperationalData extends Command
             $limit
         );
         $counts['student_notifications'] = $this->pruneStudentNotifications($limit);
-        $counts['support_cases'] = $this->pruneSupportCases($limit);
+        $counts['support_cases'] = $supportCases->pruneExpired($limit);
         $counts['notification_campaigns'] = $this->deleteByIds(
             'notification_campaigns',
             fn (Builder $query): Builder => $query
@@ -99,6 +108,11 @@ final class PruneOperationalData extends Command
                 $expired->where('state_expires_at', '<=', now()->subDay())
                     ->orWhere('completion_expires_at', '<=', now()->subDay());
             }),
+            $limit
+        );
+        $counts['account_deletion_receipts'] = $this->deleteByIds(
+            'account_deletion_receipts',
+            fn (Builder $query): Builder => $query->where('expires_at', '<=', now()),
             $limit
         );
         $counts['course_chat_turns'] = $this->deleteByIds(
@@ -219,7 +233,7 @@ final class PruneOperationalData extends Command
         if (! Schema::hasTable('ai_input_attachments')) {
             return 0;
         }
-        $candidateIds = DB::table('ai_input_attachments')
+        $candidates = DB::table('ai_input_attachments')
             ->where(function (Builder $query): void {
                 $query->where(function (Builder $ready): void {
                     $ready->where('status', AiInputAttachment::READY)
@@ -231,8 +245,21 @@ final class PruneOperationalData extends Command
                     $stuck->where('status', AiInputAttachment::DELETING)
                         ->where('updated_at', '<=', now()->subMinutes(15));
                 });
-            })
-            ->orderBy('id')->limit($limit)->pluck('id');
+            });
+        // The batch budget is for cleanup candidates. Live owners can stay
+        // in history indefinitely and must not occupy those slots.
+        foreach (self::AI_INPUT_OWNER_TABLES as $ownerType => $ownerTable) {
+            if (! Schema::hasTable($ownerTable)) {
+                $candidates->where(fn (Builder $query): Builder => $query->whereNull('owner_id')
+                    ->orWhereNull('owner_type')->orWhere('owner_type', '<>', $ownerType));
+
+                continue;
+            }
+            $candidates->whereNotExists(fn (Builder $owner): Builder => $owner->selectRaw('1')->from($ownerTable)
+                ->where('ai_input_attachments.owner_type', $ownerType)
+                ->whereColumn($ownerTable.'.id', 'ai_input_attachments.owner_id'));
+        }
+        $candidateIds = $candidates->orderBy('id')->limit($limit)->pluck('id');
         $deleted = 0;
         foreach ($candidateIds as $candidateId) {
             try {
@@ -262,13 +289,9 @@ final class PruneOperationalData extends Command
                         return null;
                     }
 
-                    $ownerExists = match ((string) $candidate->owner_type) {
-                        'course_chat_turn' => DB::table('course_chat_turns')->where('id', $candidate->owner_id)->exists(),
-                        'project_submission' => DB::table('project_submissions')->where('id', $candidate->owner_id)->exists(),
-                        'project_feedback_message' => DB::table('project_feedback_messages')->where('id', $candidate->owner_id)->exists(),
-                        default => false,
-                    };
-                    if ($candidate->owner_id !== null && $ownerExists) {
+                    $ownerTable = self::AI_INPUT_OWNER_TABLES[(string) $candidate->owner_type] ?? null;
+                    if ($candidate->owner_id !== null && $ownerTable !== null
+                        && DB::table($ownerTable)->where('id', $candidate->owner_id)->sharedLock()->first(['id']) !== null) {
                         return null;
                     }
                     $candidate->forceFill(['status' => AiInputAttachment::DELETING])->save();
@@ -318,27 +341,22 @@ final class PruneOperationalData extends Command
 
     private function prunePortfolioDrafts(int $limit, BunnyMediaRegistry $mediaRegistry): int
     {
-        if (
-            ! Schema::hasTable('portfolio_items')
-            || ! Schema::hasColumn('portfolio_items', 'expected_media_count')
-        ) {
+        if (! Schema::hasColumn('portfolio_items', 'is_temporary_draft')) {
             return 0;
         }
 
-        $ids = DB::table('portfolio_items')
-            ->where('expected_media_count', '>', 0)
-            ->where('is_public', false)
+        $staleBefore = now()->subDays(max(1, (int) config('retention.portfolio_drafts_days', 30)));
+        $ids = PortfolioItem::query()
+            ->where('is_temporary_draft', true)
             ->whereNull('deletion_started_at')
-            ->where('updated_at', '<=', now()->subDays(max(
-                1,
-                (int) config('retention.portfolio_drafts_days', 30)
-            )))
+            ->where('updated_at', '<=', $staleBefore)
+            ->orderBy('updated_at')
             ->orderBy('id')
             ->limit($limit)
             ->pluck('id');
         $deleted = 0;
         foreach ($ids as $id) {
-            $deleted += DB::transaction(function () use ($id, $mediaRegistry): int {
+            $deleted += DB::transaction(function () use ($id, $mediaRegistry, $staleBefore): int {
                 $observed = PortfolioItem::query()->find($id);
                 if (! $observed) {
                     return 0;
@@ -350,15 +368,13 @@ final class PruneOperationalData extends Command
                 $item = $user->portfolioItems()->lockForUpdate()->find($id);
                 if (
                     ! $item
-                    || $item->is_public
+                    || ! $item->is_temporary_draft
                     || $item->deletion_started_at
-                    || $item->updated_at?->isAfter(now()->subDays(max(
-                        1,
-                        (int) config('retention.portfolio_drafts_days', 30)
-                    )))
+                    || $item->updated_at?->isAfter($staleBefore)
                 ) {
                     return 0;
                 }
+                $mediaRegistry->retainUnresolvedPortfolioAllocations((int) $user->id, (int) $item->id);
                 $item->forceFill(['deletion_started_at' => now()])->save();
                 foreach ($item->mediaFiles()->lockForUpdate()->get() as $media) {
                     if ($media->file_type === 'video' && $media->file_path) {
@@ -397,24 +413,15 @@ final class PruneOperationalData extends Command
             return 0;
         }
         $disk = Storage::disk((string) config('certificate.disk', 'public'));
-        $deleted = 0;
-        foreach (array_slice($disk->files('certificates'), 0, $limit) as $path) {
-            if (
-                ! preg_match(
-                    '#^certificates/certificate_[a-f0-9-]{36}_[a-f0-9]{32}\.png$#i',
-                    $path
-                )
-                || $disk->lastModified($path) > now()->subDay()->timestamp
-                || DB::table('certificates')->where('image_path', $path)->exists()
-            ) {
-                continue;
-            }
-            if ($disk->delete($path)) {
-                $deleted++;
-            }
-        }
+        $cutoff = now()->subDay()->timestamp;
 
-        return $deleted;
+        return $this->pruneListedFiles($disk, 'certificates', $limit, static function (FileAttributes $file) use ($disk, $cutoff): bool {
+            $path = $file->path();
+
+            return preg_match('#^certificates/certificate_[a-f0-9-]{36}_[a-f0-9]{32}\.png$#i', $path) === 1
+                && ($file->lastModified() ?? $disk->lastModified($path)) <= $cutoff
+                && ! DB::table('certificates')->where('image_path', $path)->exists();
+        });
     }
 
     private function pruneStudentNotifications(int $limit): int
@@ -486,17 +493,30 @@ final class PruneOperationalData extends Command
 
         $disk = Storage::disk('public');
         $referencedAssets = $this->notificationAssetReferenceSet();
+        $cutoff = now()->subDay()->timestamp;
+
+        return $this->pruneListedFiles($disk, 'student-notifications', $limit, static function (FileAttributes $file) use ($disk, $referencedAssets, $cutoff): bool {
+            $path = $file->path();
+
+            return ! isset($referencedAssets[$path])
+                && ($file->lastModified() ?? $disk->lastModified($path)) <= $cutoff;
+        });
+    }
+
+    /** @param Closure(FileAttributes): bool $canDelete */
+    private function pruneListedFiles(FilesystemAdapter $disk, string $directory, int $limit, Closure $canDelete): int
+    {
         $deleted = 0;
-        foreach (array_slice($disk->files('student-notifications'), 0, $limit) as $path) {
-            if (
-                isset($referencedAssets[$path])
-                || $disk->lastModified($path) > now()->subDay()->timestamp
-            ) {
+        foreach ($disk->getDriver()->listContents($directory, false) as $entry) {
+            if (! $entry instanceof FileAttributes || ! $canDelete($entry)) {
                 continue;
             }
 
-            if ($disk->delete($path)) {
+            if ($disk->delete($entry->path())) {
                 $deleted++;
+            }
+            if (--$limit === 0) {
+                break;
             }
         }
 
@@ -534,29 +554,5 @@ final class PruneOperationalData extends Command
         }
 
         return $paths;
-    }
-
-    private function pruneSupportCases(int $limit): int
-    {
-        if (! Schema::hasTable('feedback_reports') || ! Schema::hasColumn('feedback_reports', 'retention_until')) {
-            return 0;
-        }
-        $ids = DB::table('feedback_reports')
-            ->whereIn('status', ['resolved', 'closed', 'dismissed'])
-            ->whereNotNull('retention_until')
-            ->where('retention_until', '<=', now())
-            ->orderBy('id')->limit($limit)->pluck('id');
-        if ($ids->isEmpty()) {
-            return 0;
-        }
-
-        $attachments = Schema::hasTable('feedback_attachments')
-            ? DB::table('feedback_attachments')->whereIn('feedback_report_id', $ids)->get(['disk', 'path'])
-            : collect();
-        $deleted = DB::transaction(fn (): int => DB::table('feedback_reports')->whereIn('id', $ids)->delete());
-        $attachments->each(fn (object $attachment) => app(StoredFileDeletionService::class)
-            ->deleteOrQueue((string) $attachment->disk, (string) $attachment->path));
-
-        return $deleted;
     }
 }

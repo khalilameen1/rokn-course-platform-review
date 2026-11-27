@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 import {RasterImage as Image} from '../../../components/ui/RasterImage';
 import {certificateStyles as styles} from './styles';
 
@@ -8,6 +8,9 @@ type CertificateArtifactPreviewProps = {
   courseTitle: string;
   compact?: boolean;
   pending?: boolean;
+  retryScheduled?: boolean;
+  onReload?: () => void;
+  onImageStatus?: (loaded: boolean) => void;
 };
 
 /** The issued backend artifact is the only full certificate preview. */
@@ -27,12 +30,42 @@ const CertificateArtifactImage = ({
   courseTitle,
   compact = false,
   pending = false,
+  retryScheduled = false,
+  onReload,
+  onImageStatus,
 }: CertificateArtifactPreviewProps) => {
   const [artifactFailed, setArtifactFailed] = useState(!certificateUrl);
   const [artifactLoaded, setArtifactLoaded] = useState(false);
   const [aspectRatio, setAspectRatio] = useState(
     styles.artifactPreview.aspectRatio,
   );
+
+  if (!compact && artifactFailed && !pending && !retryScheduled) {
+    return (
+      <View style={styles.previewError}>
+        <Text accessibilityRole="alert" style={styles.previewErrorText}>
+          تعذّر تحميل صورة الشهادة
+        </Text>
+        {(certificateUrl || onReload) && (
+          <Pressable
+            accessibilityRole="button"
+            style={({pressed}) => [
+              styles.primaryAction,
+              pressed && styles.primaryActionPressed,
+            ]}
+            onPress={() => {
+              if (certificateUrl) {
+                setArtifactLoaded(false);
+                setArtifactFailed(false);
+              }
+              onReload?.();
+            }}>
+            <Text style={styles.primaryActionText}>إعادة تحميل الشهادة</Text>
+          </Pressable>
+        )}
+      </View>
+    );
+  }
 
   return (
     <View
@@ -51,7 +84,9 @@ const CertificateArtifactImage = ({
               compact && styles.artifactStateTextCompact,
             ]}>
             {artifactFailed
-              ? pending
+              ? retryScheduled
+                ? 'سنعيد التجهيز تلقائيًا'
+                : pending
                 ? 'نجهّز الشهادة'
                 : 'تعذّر تحميل صورة الشهادة'
               : 'جارٍ تحميل الشهادة'}
@@ -62,7 +97,10 @@ const CertificateArtifactImage = ({
         <Image
           accessibilityLabel={`شهادة ${courseTitle}`}
           accessibilityRole="image"
-          onError={() => setArtifactFailed(true)}
+          onError={() => {
+            setArtifactFailed(true);
+            onImageStatus?.(false);
+          }}
           onLoad={({nativeEvent: {source}}) => {
             const imageAspectRatio = source.width / source.height;
             if (
@@ -76,6 +114,7 @@ const CertificateArtifactImage = ({
               setAspectRatio(imageAspectRatio);
             }
             setArtifactLoaded(true);
+            onImageStatus?.(true);
           }}
           progressiveRenderingEnabled
           resizeMethod="resize"

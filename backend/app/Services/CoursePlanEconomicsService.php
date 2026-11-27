@@ -81,6 +81,35 @@ final class CoursePlanEconomicsService
         return $result;
     }
 
+    /** Validate active plans in tier order across the full supported promotion range. */
+    public function assertUpgradePaths(array $plans): void
+    {
+        $maximumEarlierDiscount = 0;
+        foreach ($plans as $code => $plan) {
+            if (! $plan['is_active']) {
+                continue;
+            }
+
+            $price = $plan['price_coins'];
+            $paidFloor = $plan['minimum_paid_coins'];
+            $upgradePaidLimit = max(0, $price - $maximumEarlierDiscount);
+            if ($paidFloor > $upgradePaidLimit) {
+                throw ValidationException::withMessages([
+                    "access_plans.{$code}.minimum_paid_coins" => [
+                        "الحد المدفوع لهذا الاشتراك لا يزيد عن {$upgradePaidLimit} عملة حتى يظل فرق السعر كافيًا للترقية بعد الخصم",
+                    ],
+                ]);
+            }
+
+            // A paid upgrade adds only the difference, so it preserves the
+            // discount carried forward from any lower paid tier.
+            $maximumEarlierDiscount = max($maximumEarlierDiscount, min(
+                $price - $paidFloor,
+                CoursePromotionPolicy::discountCap($price, CoursePromotionPolicy::MAX_PERCENT)
+            ));
+        }
+    }
+
     public function assertCommercialFloor(array $terms, string $code, ?int $promotionPercent = null): void
     {
         $quote = $this->evaluate($terms, $promotionPercent);

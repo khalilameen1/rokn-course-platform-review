@@ -127,6 +127,7 @@ describe('social auth cold-start recovery', () => {
         timeout: 8_000,
         skipAuthorization: true,
         baseURL: 'https://identity.rokn.app/api/v1/',
+        headers: {'X-Rokn-Session-Protocol': 'rotating-v1'},
       },
     );
     expect(mockDelete).toHaveBeenCalledTimes(1);
@@ -160,6 +161,38 @@ describe('social auth cold-start recovery', () => {
     expect(mockDelete).toHaveBeenCalledTimes(1);
   });
 
+  it('completes reauthentication separately with the existing signed-in bearer', async () => {
+    mockLoad.mockResolvedValue({...pending, purpose: 'reauth'});
+    mockPost.mockResolvedValue({
+      data: {
+        status: 200,
+        success: true,
+        data: {
+          api_token: 'fresh-reauth-token',
+          user: {id: 7, name: 'Rokn Learner', social_provider: 'google'},
+        },
+      },
+    });
+
+    await expect(resumePendingSocialAuth(
+      `rokn://auth?code=reauth-code&attempt=${pending.challenge}`,
+      {purpose: 'reauth', reauthenticationBearer: 'current-bearer'},
+    )).resolves.toMatchObject({api_token: 'fresh-reauth-token'});
+    expect(mockPost).toHaveBeenCalledWith(
+      'social-auth/reauthenticate',
+      expect.objectContaining({code: 'reauth-code'}),
+      expect.objectContaining({
+        headers: {
+          'Authorization': 'Bearer current-bearer',
+          'X-Rokn-Session-Protocol': 'rotating-v1',
+        },
+        skipPersistedSessionInvalidation: true,
+      }),
+    );
+    expect(mockCommittedSession).toBeNull();
+    expect(mockSaveWelcomeBonus).not.toHaveBeenCalled();
+  });
+
   it('keeps the callback for a later retry when the API is unavailable', async () => {
     const timeout = jest
       .spyOn(global, 'setTimeout')
@@ -177,6 +210,52 @@ describe('social auth cold-start recovery', () => {
     expect(mockSave).toHaveBeenCalled();
     expect(mockDelete).not.toHaveBeenCalled();
     timeout.mockRestore();
+  });
+
+  it('retries Apple reauthentication with the original bearer and proof after losing the reply', async () => {
+    mockLoad.mockResolvedValue({
+      ...pending,
+      purpose: 'reauth',
+      provider: 'apple',
+      flow: 'native',
+      nativeToken: 'apple-identity',
+      authorizationCode: 'apple-code',
+    });
+    mockPost.mockRejectedValueOnce(new Error('response lost'));
+    mockPost.mockResolvedValueOnce({
+      data: {
+        status: 200,
+        success: true,
+        data: {
+          api_token: 'confirmed-session',
+          user: {id: 7, name: 'Rokn Learner', social_provider: 'apple'},
+        },
+      },
+    });
+
+    await expect(
+      resumePendingSocialAuth(null, {
+        purpose: 'reauth',
+        reauthenticationBearer: 'original-session',
+      }),
+    ).resolves.toMatchObject({api_token: 'confirmed-session'});
+    expect(mockPost).toHaveBeenCalledTimes(2);
+    for (const call of mockPost.mock.calls) {
+      expect(call).toEqual([
+        'social-login/reauthenticate',
+        expect.objectContaining({
+          token: 'apple-identity',
+          authorization_code: 'apple-code',
+        }),
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            Authorization: 'Bearer original-session',
+          }),
+          skipPersistedSessionInvalidation: true,
+        }),
+      ]);
+    }
+    expect(mockDelete).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a cold-start callback when durable device identity is temporarily unavailable', async () => {

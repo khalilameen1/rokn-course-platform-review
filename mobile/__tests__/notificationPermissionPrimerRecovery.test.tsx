@@ -48,6 +48,7 @@ describe('notification primer recovers according to permission versus activation
   const listeners = new Set<(state: AppStateStatus) => void>();
   const view = (visible = true) => (
     <NotificationPermissionPrimer
+      context="course"
       visible={visible}
       onEnable={enable}
       onClose={close}

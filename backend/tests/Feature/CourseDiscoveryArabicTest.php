@@ -5,15 +5,22 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Middleware\AppFrontNameSpace;
+use App\Http\Middleware\RequireAdminMfa;
 use App\Http\Middleware\WebsiteVisitorCount;
 use App\Models\Classification;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use App\Models\CourseModule;
 use App\Models\Lesson;
+use App\Models\Level;
+use App\Models\Path;
 use App\Models\User;
+use App\Services\AdminLevelAuthoringService;
+use App\Services\AdminPathAuthoringService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class CourseDiscoveryArabicTest extends TestCase
@@ -24,6 +31,24 @@ final class CourseDiscoveryArabicTest extends TestCase
     {
         parent::setUp();
         $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+    }
+
+    public function test_category_chip_and_arabic_spellings_find_the_same_public_course(): void
+    {
+        [$course] = $this->publishedCourse('تسعير المنتجات');
+        $category = $course->classifications()->firstOrFail();
+        $category->update(['name_ar' => 'إدارة الأعمال']);
+
+        $url = '/api/v1/search/courses?';
+        $this->getJson($url.http_build_query(['classification_id' => $category->id]))
+            ->assertOk()->assertJsonPath('data.items.0.course_id', $course->id);
+        $this->getJson($url.http_build_query(['classification_id' => $category->id + 1]))
+            ->assertOk()->assertJsonCount(0, 'data.items');
+        foreach (['اداره الاعمال', 'إدارة الأعمال', 'اداره الاعمال'] as $spelling) {
+            $this->getJson($url.http_build_query(['q' => $spelling]))
+                ->assertOk()->assertJsonPath('data.items.0.course_id', $course->id);
+        }
+        $this->getJson('/api/v1/search/courses')->assertUnprocessable();
     }
 
     public function test_arabic_variants_find_the_same_published_course(): void
@@ -93,6 +118,56 @@ final class CourseDiscoveryArabicTest extends TestCase
         self::assertTrue((bool) $restored->is_coming_soon);
         self::assertFalse((bool) $restored->is_main_course);
         $this->assertDatabaseHas('photos', ['id' => $photo->id]);
+    }
+
+    public static function restoredCourseAssociations(): array
+    {
+        return [
+            'badge level' => [Level::class, AdminLevelAuthoringService::class, 'level_id', ['name_ar' => 'Junior', 'name_en' => 'Junior', 'order' => 1]],
+            'learning path' => [Path::class, AdminPathAuthoringService::class, 'path_id', ['title_ar' => 'Design', 'title_en' => 'Design']],
+        ];
+    }
+
+    #[DataProvider('restoredCourseAssociations')]
+    public function test_an_archived_draft_keeps_its_relationship_on_restore(
+        string $modelClass,
+        string $authoringService,
+        string $foreignKey,
+        array $attributes
+    ): void {
+        $association = $modelClass::query()->create($attributes);
+        $course = Course::query()->forceCreate([
+            ...(Schema::hasColumn('courses', 'tenant_id') ? ['tenant_id' => 1] : []),
+            'name_ar' => 'Restorable draft',
+            'name_en' => 'Restorable draft',
+            'course_type' => 'online',
+            'price' => 100,
+            'is_coming_soon' => true,
+            'is_catalog_visible' => false,
+            'authoring_version' => 1,
+            $foreignKey => $association->id,
+        ]);
+        $admin = User::query()->forceCreate([
+            'name' => 'Rokn Admin',
+            'email' => 'archive-admin@example.test',
+            'role' => 'admin',
+            'active' => true,
+        ]);
+
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        $this->actingAs($admin, 'web')
+            ->delete(route('admin.courses.destroy', $course), ['authoring_version' => 1])
+            ->assertRedirect(route('admin.courses.index'));
+        $this->assertSoftDeleted($course);
+
+        $removed = app($authoringService)->deleteIfUnused((int) $association->id);
+        $this->post(route('admin.courses.restore', $course->id))
+            ->assertRedirect(route('admin.courses.show', $course->id));
+
+        $restored = Course::query()->findOrFail($course->id);
+        self::assertSame((int) $association->id, (int) $restored->getAttribute($foreignKey));
+        self::assertFalse($removed);
+        self::assertNotNull($association->fresh());
     }
 
     /** @return array{Course, Lesson} */

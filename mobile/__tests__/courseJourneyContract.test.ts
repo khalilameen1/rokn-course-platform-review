@@ -259,10 +259,8 @@ describe('course journey contract', () => {
     expect(progress).toContain('setPreviewGateVisible(true)');
   });
 
-  it('does not turn closing the payment surface into a pending payment', () => {
+  it('keeps a single owner for purchase entry, access and notices', () => {
     const details = source('src/screens/CourseDetails/index.tsx');
-    const purchase = source('src/hooks/useCourseSubscriptionCheckout.ts');
-    const coinCheckout = source('src/services/coinCheckout.ts');
     const selectors = source('src/screens/CourseDetails/details/selectors.ts');
     const purchaseOrchestration = source(
       'src/screens/CourseDetails/details/useCoursePurchase.ts',
@@ -277,13 +275,8 @@ describe('course journey contract', () => {
       'src/screens/CourseDetails/details/useCourseDetailsData.ts',
     );
 
-    // Returning from the hosted page without a callback is "not paid yet":
-    // one server read and a calm notice with resume, never a review state.
-    expect(coinCheckout).toContain('returnedWithoutCallback ? 1 : undefined');
-    expect(purchase).toContain(
-      "const UNPAID_NOTICE = 'لسه ما دفعتش؟\\nتقدر تكمل الدفع أو تختار طريقة تانية'",
-    );
-    expect(purchase).toContain('paymentReportedRef.current =');
+    // The hosted-payment return is exercised by coinCheckout and
+    // courseSubscriptionCheckout through the same learner actions.
     expect(purchaseFlow.match(/selectCoursePurchaseEntryStep\(/g)).toHaveLength(
       2,
     );

@@ -41,6 +41,7 @@ import {
 } from '../src/components/VideoPlayer/video/policy';
 import {clampVideoPan} from '../src/components/VideoPlayer/video/useVideoZoom';
 import {Type} from '../src/constants/designSystem';
+import {reportIosVideoCapture} from './helpers/iosVideoCapture';
 
 const reel: CourseReel = {
   id: 'reel-1',
@@ -137,6 +138,7 @@ describe('landscape lessons in the portrait stage', () => {
         />,
       );
     });
+    await reportIosVideoCapture(renderer);
     expect(nativeVideo(renderer).props.resizeMode).toBe('cover');
     await ReactTestRenderer.act(() =>
       nativeVideo(renderer).props.onLoad(loadEvent(1920, 1080)),
@@ -159,6 +161,7 @@ describe('landscape lessons in the portrait stage', () => {
         />,
       ),
     );
+    await reportIosVideoCapture(renderer);
     expect(nativeVideo(renderer).props.resizeMode).toBe('cover');
     expect(onContentFrameChange).toHaveBeenLastCalledWith(null);
     await ReactTestRenderer.act(() => renderer.unmount());
@@ -223,6 +226,7 @@ describe('captions', () => {
     expect(
       renderer.root.findAllByProps({testID: 'video-captions-toggle'}),
     ).toHaveLength(0);
+    await reportIosVideoCapture(renderer);
     expect(nativeVideo(renderer).props.selectedTextTrack).toBeUndefined();
 
     await ReactTestRenderer.act(() =>

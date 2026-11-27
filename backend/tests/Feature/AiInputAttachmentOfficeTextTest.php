@@ -16,7 +16,7 @@ use UnexpectedValueException;
 use ZipArchive;
 
 /**
- * Word attachments are read through PhpWord (fixtures written by PhpWord);
+ * Word fixtures are written by PhpWord and read through Apache Tika;
  * PowerPoint attachments are read in ECMA-376 slide order (fixtures laid out
  * as PowerPoint writes the package).
  */
@@ -53,7 +53,8 @@ final class AiInputAttachmentOfficeTextTest extends TestCase
         self::assertStringNotContainsString('FirstSecond', $text);
         self::assertStringNotContainsString('SecondThird', $text);
         self::assertStringContainsString("Third\nFourth & <fifth> خامس", $text);
-        self::assertStringContainsString("Bullet one\nCell A\nCell B\nHeading six", $text);
+        self::assertMatchesRegularExpression('/Bullet one\s+Cell A\tCell B\s+Heading six/u', $text);
+        self::assertMatchesRegularExpression('/Heading six\s+تفاصيل الميزانية داخل صندوق النص\s+خلاصة المشروع/u', $text);
         self::assertSame($text, $this->providerText($path, 'notes.docx', self::WORD, preserveFullText: true));
         self::assertSame(
             mb_strlen("FILE notes.docx\n".$text),
@@ -194,6 +195,8 @@ final class AiInputAttachmentOfficeTextTest extends TestCase
         $table->addCell(2000)->addText('Cell A');
         $table->addCell(2000)->addText('Cell B');
         $section->addTitle('Heading six', 1);
+        $section->addTextBox(['width' => 200, 'height' => 45])->addText('تفاصيل الميزانية داخل صندوق النص');
+        $section->addText('خلاصة المشروع');
         $path = $this->temporary();
         WordIOFactory::createWriter($document, 'Word2007')->save($path);
         // PhpWord writes a bare w:br and a literal tab; Word nests both in a

@@ -55,7 +55,9 @@ export default function Notifications() {
             {maxWidth: contentWidth, paddingHorizontal: gutter},
           ]}>
           <Pressable
-            accessibilityHint={item.link ? 'يفتح الإشعار' : undefined}
+            accessibilityHint={
+              item.link ? item.actionLabel || 'يفتح الإشعار' : undefined
+            }
             accessibilityLabel={[
               item.title,
               item.description,
@@ -64,80 +66,58 @@ export default function Notifications() {
             ]
               .filter(Boolean)
               .join('\n')}
-            accessibilityRole={actionable ? 'button' : undefined}
+            accessibilityRole={
+              item.link ? 'link' : actionable ? 'button' : undefined
+            }
             disabled={!actionable}
             onPress={() => openNotification(item, read)}
             style={({pressed}) => [
-              styles.cardPressable,
+              styles.row,
+              compactLayout && styles.rowCompact,
+              !read && styles.unreadRow,
               pressed && styles.pressed,
             ]}>
             <View
               style={[
-                styles.row,
-                compactLayout && styles.rowCompact,
-                !read && styles.unreadRow,
+                styles.mark,
+                item.tone === 'coins' && styles.coinMark,
+                item.tone === 'project' && styles.projectMark,
+                compactLayout && styles.markCompact,
+                Boolean(item.image) && !imageFailed && styles.courseMark,
               ]}>
-              <View
-                style={[
-                  styles.mark,
-                  item.tone === 'coins' && styles.coinMark,
-                  item.tone === 'project' && styles.projectMark,
-                  compactLayout && styles.markCompact,
-                  Boolean(item.image) && !imageFailed && styles.courseMark,
-                ]}>
-                {item.tone === 'coins' ? (
-                  <RoknCoinStack size={compactLayout ? 34 : 42} />
-                ) : item.image && !imageFailed ? (
-                  <Image
-                    accessibilityElementsHidden
-                    fadeDuration={120}
-                    importantForAccessibility="no"
-                    onError={() => markImageFailed(item.id, imageKey)}
-                    progressiveRenderingEnabled
-                    resizeMethod="resize"
-                    source={item.image}
-                    style={styles.courseImage}
-                  />
-                ) : (
-                  <NotificationIcon width={23} height={23} />
-                )}
-              </View>
-              <View style={styles.copy}>
-                <View style={styles.titleRow}>
-                  <Text numberOfLines={2} style={styles.title}>
-                    {formatAuthoredDisplayText(item.title)}
-                  </Text>
-                  {!read && (
-                    <View
-                      accessibilityLabel="غير مقروء"
-                      style={styles.unreadDot}
-                    />
-                  )}
-                </View>
-                <Text
-                  numberOfLines={compactLayout ? 4 : 3}
-                  style={styles.description}>
-                  {formatAuthoredDisplayText(item.description)}
+              {item.tone === 'coins' ? (
+                <RoknCoinStack size={compactLayout ? 34 : 42} />
+              ) : item.image && !imageFailed ? (
+                <Image
+                  accessibilityElementsHidden
+                  fadeDuration={120}
+                  importantForAccessibility="no"
+                  onError={() => markImageFailed(item.id, imageKey)}
+                  progressiveRenderingEnabled
+                  resizeMethod="resize"
+                  source={item.image}
+                  style={styles.courseImage}
+                />
+              ) : (
+                <NotificationIcon width={23} height={23} />
+              )}
+            </View>
+            <View style={styles.copy}>
+              <View style={styles.titleRow}>
+                <Text numberOfLines={2} style={styles.title}>
+                  {formatAuthoredDisplayText(item.title)}
                 </Text>
-                <View
-                  style={[
-                    styles.metaRow,
-                    compactLayout && styles.metaRowCompact,
-                  ]}>
-                  {!!item.link && !!item.actionLabel && (
-                    <View style={styles.actionPill}>
-                      <Text style={styles.actionLabel}>
-                        {formatAuthoredDisplayText(item.actionLabel)}
-                      </Text>
-                    </View>
-                  )}
-                  {!!item.time && (
-                    <Text style={styles.time}>
-                      {formatArabicDisplayText(item.time)}
-                    </Text>
-                  )}
-                </View>
               </View>
+              <Text
+                numberOfLines={compactLayout ? 4 : 3}
+                style={styles.description}>
+                {formatAuthoredDisplayText(item.description)}
+              </Text>
+              {!!item.time && (
+                <Text style={styles.time}>
+                  {formatArabicDisplayText(item.time)}
+                </Text>
+              )}
             </View>
           </Pressable>
         </View>
@@ -176,11 +156,13 @@ export default function Notifications() {
         ListHeaderComponent={
           <View style={[styles.headerFrame, frameStyle]}>
             <HeaderWithBack title="الإشعارات" />
-            <SectionHeading
-              actionLabel={hasUnread ? 'تحديد الكل كمقروء' : undefined}
-              onAction={markAllRead}
-              title="آخر التحديثات"
-            />
+            {source.length > 0 && (
+              <SectionHeading
+                actionLabel={hasUnread ? 'تحديد الكل كمقروء' : undefined}
+                onAction={markAllRead}
+                title="آخر التحديثات"
+              />
+            )}
             {showLoading ? (
               <StatusView
                 state="loading"
@@ -206,10 +188,7 @@ export default function Notifications() {
                 title="إشعاراتك مرتبطة بحسابك"
               />
             ) : !source.length ? (
-              <StatusView
-                description="ستظهر إشعاراتك هنا"
-                title="لا توجد إشعارات"
-              />
+              <Text style={styles.emptyTitle}>لا توجد إشعارات</Text>
             ) : notificationError && serverSession === true ? (
               <Pressable
                 accessibilityLiveRegion="polite"

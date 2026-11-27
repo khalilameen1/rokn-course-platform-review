@@ -18,7 +18,7 @@ final class CommercialLearnerSummaryService
     {
         $enrollments = $rows->count();
         $students = $rows->map(function (array $row): int {
-            return (int) ($row['enrollment']?->user_id ?? $row['user']?->id ?? 0);
+            return (int) ($row['user_id'] ?? data_get($row, 'enrollment.user_id') ?? data_get($row, 'user.id') ?? 0);
         })->filter()->unique()->count();
         $netComplete = $rows->every(fn (array $row): bool => (bool) $row['cash_net_complete']);
         $costComplete = $rows->every(fn (array $row): bool => (bool) $row['service_cost_complete']);
@@ -60,7 +60,7 @@ final class CommercialLearnerSummaryService
         return [
             'students' => $students,
             'active_students' => $rows->where('is_active', true)
-                ->map(fn (array $row): int => (int) ($row['enrollment']?->user_id ?? 0))
+                ->map(fn (array $row): int => (int) ($row['user_id'] ?? data_get($row, 'enrollment.user_id') ?? 0))
                 ->filter()
                 ->unique()
                 ->count(),

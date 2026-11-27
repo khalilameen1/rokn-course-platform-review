@@ -100,18 +100,6 @@ parameters:
 			path: app/Console/Commands/VerifyBackupArtifact.php
 
 		-
-			message: '#^Strict comparison using \!\=\= between '''' and '''' will always evaluate to false\.$#'
-			identifier: notIdentical.alwaysFalse
-			count: 1
-			path: app/Console/Commands/VerifyRestoreDrill.php
-
-		-
-			message: '#^Ternary operator condition is always false\.$#'
-			identifier: ternary.alwaysFalse
-			count: 1
-			path: app/Console/Commands/VerifyRestoreDrill.php
-
-		-
 			message: '#^PHPDoc type array of property App\\Exceptions\\Handler\:\:\$dontFlash is not covariant with PHPDoc type array\<int, string\> of overridden property Illuminate\\Foundation\\Exceptions\\Handler\:\:\$dontFlash\.$#'
 			identifier: property.phpDocType
 			count: 1
@@ -152,12 +140,6 @@ parameters:
 
 
 
-
-		-
-			message: '#^Parameter \#1 \$boolean of function abort_unless expects bool, App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/API/CoursePdfController.php
 
 		-
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:map\(\) expects callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: array\<string, mixed\>, Closure\(App\\Models\\CoursePdf\)\: array\<string, mixed\> given\.$#'
@@ -212,12 +194,6 @@ parameters:
 			identifier: identical.alwaysTrue
 			count: 1
 			path: app/Http/Controllers/API/OperationalHealthController.php
-
-		-
-			message: '#^Parameter \#1 \$courses of method App\\Services\\CourseDurationService\:\:attachMany\(\) expects Illuminate\\Support\\Collection\<int, App\\Models\\Course\>, Illuminate\\Database\\Eloquent\\Collection\<int, Illuminate\\Database\\Eloquent\\Model\> given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Http/Controllers/API/PathController.php
 
 
 
@@ -375,18 +351,6 @@ parameters:
 			path: app/Http/Controllers/Admin/CoursePdfController.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/Admin/CoursePdfController.php
-
-		-
-			message: '#^Parameter \#2 \$pdf of method App\\Services\\AdminCoursePdfPresenter\:\:one\(\) expects App\\Models\\CoursePdf, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Http/Controllers/Admin/CoursePdfController.php
-
-		-
 			message: '#^Parameter \#4 \$parents of method App\\Services\\AdminAuthoringCreateIntentService\:\:resourceReceipt\(\) expects array\<string, int\|string\>, array\<string, App\\Models\\Course\> given\.$#'
 			identifier: argument.type
 			count: 1
@@ -495,12 +459,6 @@ parameters:
 			identifier: return.type
 			count: 1
 			path: app/Http/Controllers/Auth/RegisterController.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>email" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Http/Controllers/Auth/ResetPasswordController.php
 
 		-
 			message: '#^Call to function is_string\(\) with string will always evaluate to true\.$#'
@@ -1429,7 +1387,7 @@ parameters:
 		-
 			message: '#^Using nullsafe property access "\?\-\>is_opened" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
-			count: 2
+			count: 1
 			path: app/Http/Resources/CourseResource.php
 
 		-
@@ -2645,12 +2603,6 @@ parameters:
 			path: app/Http/Resources/StudentProfileResource.php
 
 		-
-			message: '#^Access to an undefined property App\\Http\\Resources\\StudentProfileResource\:\:\$earnedLevels\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/StudentProfileResource.php
-
-		-
 			message: '#^Access to an undefined property App\\Http\\Resources\\StudentProfileResource\:\:\$email\.$#'
 			identifier: property.notFound
 			count: 1
@@ -2885,42 +2837,6 @@ parameters:
 			path: app/Jobs/CleanupDeletedAccountPortfolioMedia.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\NotificationCampaignRecipient\:\:\$inbox_count\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Jobs/DeliverStudentNotificationChunk.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\NotificationCampaignRecipient\:\:\$resolved_count\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Jobs/DeliverStudentNotificationChunk.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\NotificationCampaignRecipient\:\:\$skipped_count\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Jobs/DeliverStudentNotificationChunk.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>inbox_count" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Jobs/DeliverStudentNotificationChunk.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>resolved_count" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Jobs/DeliverStudentNotificationChunk.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>skipped_count" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Jobs/DeliverStudentNotificationChunk.php
-
-		-
 			message: '#^Right side of && is always true\.$#'
 			identifier: booleanAnd.rightAlwaysTrue
 			count: 2
@@ -2965,19 +2881,13 @@ parameters:
 		-
 			message: '#^Using nullsafe property access on non\-nullable type App\\Models\\ProjectSubmission\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
-			count: 3
+			count: 2
 			path: app/Jobs/GenerateProjectFeedbackReply.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$recovery_attempts\.$#'
 			identifier: property.notFound
 			count: 5
-			path: app/Jobs/RecoverPendingCertificate.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$recovery_next_attempt_at\.$#'
-			identifier: property.notFound
-			count: 2
 			path: app/Jobs/RecoverPendingCertificate.php
 
 		-
@@ -3948,12 +3858,6 @@ parameters:
 			count: 1
 			path: app/Services/AdminCoursePageService.php
 
-		-
-			message: '#^Parameter \#2 \$pdf of method App\\Services\\AdminCoursePdfPresenter\:\:one\(\) expects App\\Models\\CoursePdf, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/AdminCoursePageService.php
-
 
 
 
@@ -3966,18 +3870,6 @@ parameters:
 		-
 			message: '#^Access to an undefined property App\\Models\\CoursePdf\:\:\$content_sha256\.$#'
 			identifier: property.notFound
-			count: 1
-			path: app/Services/AdminCoursePdfApplicationService.php
-
-		-
-			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:first\(\) expects \(callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: bool\)\|null, Closure\(App\\Models\\CoursePdf\)\: bool given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/AdminCoursePdfApplicationService.php
-
-		-
-			message: '#^Parameter \#2 \$pdf of method App\\Services\\AdminCoursePdfPresenter\:\:one\(\) expects App\\Models\\CoursePdf, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
 			count: 1
 			path: app/Services/AdminCoursePdfApplicationService.php
 
@@ -4429,12 +4321,6 @@ parameters:
 			path: app/Services/CourseAccessPlanService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$payment_method\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CourseAccessPlanService.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\Course\:\:\$authoring_version\.$#'
 			identifier: property.notFound
 			count: 2
@@ -4501,29 +4387,11 @@ parameters:
 			path: app/Services/CourseChatPromptContextService.php
 
 		-
-			message: '#^Strict comparison using \!\=\= between non\-empty\-string and '''' will always evaluate to true\.$#'
-			identifier: notIdentical.alwaysTrue
-			count: 1
-			path: app/Services/CourseChatTurnService.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\Course\|Illuminate\\Database\\Eloquent\\Collection\<\(int\|string\), App\\Models\\Course\>\:\:\$authoring_version\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Services/CourseCheckoutQuoteService.php
 
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$access_plan_snapshot\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CourseCommercialReportService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$approved_at\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CourseCommercialReportService.php
 
 
 		-
@@ -4624,26 +4492,8 @@ parameters:
 			path: app/Services/CourseDurationService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$courseCode\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CourseEntitlementService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
 			identifier: property.notFound
-			count: 1
-			path: app/Services/CourseEntitlementService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$payment_method\.$#'
-			identifier: property.notFound
-			count: 4
-			path: app/Services/CourseEntitlementService.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:isFinanciallyEffective\(\)\.$#'
-			identifier: method.notFound
 			count: 1
 			path: app/Services/CourseEntitlementService.php
 
@@ -4693,12 +4543,6 @@ parameters:
 			message: '#^Parameter \#1 \$enrollments of method App\\Services\\FinancialAnomalyService\:\:variableCostDecisions\(\) expects Illuminate\\Support\\Collection\<int, App\\Models\\CourseEnrollment\>, Illuminate\\Database\\Eloquent\\Collection\<\(int\|string\), Illuminate\\Database\\Eloquent\\Model\> given\.$#'
 			identifier: argument.type
 			count: 1
-			path: app/Services/CourseEntitlementService.php
-
-		-
-			message: '#^Parameter \#1 \$order of method App\\Services\\CourseEntitlementService\:\:isPaidOrder\(\) expects App\\Models\\Order\|null, Illuminate\\Database\\Eloquent\\Model\|null given\.$#'
-			identifier: argument.type
-			count: 2
 			path: app/Services/CourseEntitlementService.php
 
 		-
@@ -4754,12 +4598,6 @@ parameters:
 			identifier: notIdentical.alwaysTrue
 			count: 1
 			path: app/Services/CoursePlanUpgradeAction.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$payment_method\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CoursePlanUpgradeEligibilityService.php
 
 
 		-
@@ -4880,24 +4718,6 @@ parameters:
 			path: app/Services/CoursePurchaseAction.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$bill\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CoursePurchaseAction.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:isFinanciallyEffective\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Services/CoursePurchaseAction.php
-
-		-
-			message: '#^Parameter \#1 \$callback of static method Illuminate\\Database\\Connection\:\:transaction\(\) contains unresolvable type\.$#'
-			identifier: argument.unresolvableType
-			count: 1
-			path: app/Services/CoursePurchaseAction.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\Course\:\:\$authoring_version\.$#'
 			identifier: property.notFound
 			count: 1
@@ -4943,12 +4763,6 @@ parameters:
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
 			identifier: property.notFound
 			count: 3
-			path: app/Services/CourseRevisionGraphService.php
-
-		-
-			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:each\(\) expects callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: mixed, Closure\(App\\Models\\CoursePdf\)\: void given\.$#'
-			identifier: argument.type
-			count: 1
 			path: app/Services/CourseRevisionGraphService.php
 
 		-
@@ -5482,36 +5296,6 @@ parameters:
 			path: app/Services/PaymentChannelReportService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$report_currency\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/PaymentChannelReportService.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\:\:financiallyEffective\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Services/PaymentChannelReportService.php
-
-		-
-			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<string,Illuminate\\Database\\Eloquent\\Model\>\:\:filter\(\) expects \(callable\(Illuminate\\Database\\Eloquent\\Model, string\)\: bool\)\|null, Closure\(App\\Models\\Order\)\: bool given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/PaymentChannelReportService.php
-
-		-
-			message: '#^Parameter \#1 \$keyBy of method Illuminate\\Support\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:keyBy\(\) expects \(callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: non\-falsy\-string\)\|list\<Closure\|string\>\|string, Closure\(App\\Models\\Order\)\: non\-falsy\-string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/PaymentChannelReportService.php
-
-		-
-			message: '#^Parameter \#4 \$aggregate of method App\\Services\\PaymentChannelReportService\:\:row\(\) expects App\\Models\\Order\|null, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/PaymentChannelReportService.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>catalog_estimated_gross_amount" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -5660,12 +5444,6 @@ parameters:
 			path: app/Services/PlaybackOperationsService.php
 
 		-
-			message: '#^Left side of && is always true\.$#'
-			identifier: booleanAnd.leftAlwaysTrue
-			count: 1
-			path: app/Services/PlaybackSessionService.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\PortfolioItem\:\:\$request_fingerprint\.$#'
 			identifier: property.notFound
 			count: 2
@@ -5736,12 +5514,6 @@ parameters:
 			identifier: method.notFound
 			count: 2
 			path: app/Services/PortfolioReviewReadService.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:isFinanciallyEffective\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Services/PortfolioUploadAccessService.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$actors\.$#'
@@ -5978,7 +5750,7 @@ parameters:
 		-
 			message: '#^Access to an undefined property App\\Models\\PortfolioMedia\:\:\$public_id\.$#'
 			identifier: property.notFound
-			count: 2
+			count: 1
 			path: app/Services/PublicPortfolioService.php
 
 		-

@@ -54,6 +54,9 @@ final class ProjectSubmissionResource extends ReadResource
                 ->description(fn (ProjectSubmission $record): string => ($record->project?->section?->title ?: 'مشروع #'.$record->project_id)
                     .' — '.(self::administrator() ? ($record->user?->getFilamentName() ?: 'حساب محذوف') : 'محاولة '.Str::limit($record->public_id, 12))),
             TextColumn::make('review_status')->label('المراجعة')->badge()
+                ->description(fn (ProjectSubmission $record): ?string => $record->awaitsHumanReview()
+                    ? 'طلب الطالب مراجعة من الفريق'
+                    : null)
                 ->formatStateUsing(fn (string $state): string => AdminProjectSubmissionReviewReadService::STATUSES[$state] ?? $state)
                 ->color(fn (string $state): string => match ($state) {
                     'passed' => 'success', 'needs_resubmission' => 'danger', default => 'warning'

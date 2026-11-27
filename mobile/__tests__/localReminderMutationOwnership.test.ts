@@ -9,6 +9,7 @@ let mockToken = '';
 let mockReadGate: Promise<void> | undefined;
 let mockScheduleGate: Promise<void> | undefined;
 const mockTimers = new Map<number, Timer>();
+const mockPresented = new Map<string, {request: Timer}>();
 const mockCancelGates = new Map<number, Promise<void>>();
 const mockCancelFailures = new Set<number>();
 const mockEvents: string[] = [];
@@ -52,6 +53,10 @@ jest.mock('react-native', () => ({
 jest.mock('expo-notifications', () => ({
   SchedulableTriggerInputTypes: {DATE: 'date'},
   getAllScheduledNotificationsAsync: async () => [...mockTimers.values()],
+  getPresentedNotificationsAsync: async () => [...mockPresented.values()],
+  dismissNotificationAsync: async (identifier: string) => {
+    mockPresented.delete(identifier);
+  },
   cancelScheduledNotificationAsync: async (identifier: string) => {
     const id = Number(identifier.replace('timer-', ''));
     await mockCancel(id);
@@ -96,6 +101,7 @@ describe.each(['native', 'expo'])('%s local reminder mutation ownership', adapte
     mockReadGate = undefined;
     mockScheduleGate = undefined;
     mockTimers.clear();
+    mockPresented.clear();
     mockCancelGates.clear();
     mockCancelFailures.clear();
     mockEvents.length = 0;
@@ -198,6 +204,23 @@ describe.each(['native', 'expo'])('%s local reminder mutation ownership', adapte
     expect(mockTimers.has(8191)).toBe(true);
     expect(mockTimers.has(9101)).toBe(true);
   });
+
+  if (adapter === 'expo') {
+    it('retires a delivered reminder without clearing other notifications', async () => {
+      const present = (identifier: string, reminderId: string) => {
+        mockPresented.set(identifier, {
+          request: {identifier, content: {data: {rokn_reminder_id: reminderId}}},
+        });
+      };
+      present('delivered-reminder', 'rokn-local-8101');
+      present('preview', 'rokn-local-8191');
+      present('course-announcement', 'provider-8101');
+
+      await service.cancelLearningReminders();
+
+      expect([...mockPresented.keys()]).toEqual(['preview', 'course-announcement']);
+    });
+  }
 
   it('keeps authenticated learning scheduling exclusively on the backend', async () => {
     mockToken = 'authenticated';

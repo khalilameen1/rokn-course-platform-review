@@ -26,6 +26,8 @@ class Level extends Model
 
     /**
      * Get the courses for this level.
+     *
+     * @return HasMany<Course, $this>
      */
     public function courses(): HasMany
     {

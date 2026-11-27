@@ -1,4 +1,9 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
+import {httpFailureOf} from '../constants/apiHttpError';
+import {sha256Hex} from '../utils/sha256';
+import {reportBackgroundWriteFailure} from './backgroundFailure';
+import {networkFailureKind} from './networkExperience';
 
 export type AccountDeletionResult = {
   cleanupPending: boolean;
@@ -8,23 +13,91 @@ export type AccountDeletionResult = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
+const pendingDeletionKey = (bearer: string, scope: string) =>
+  `@rokn/account-deletion-pending/v1:${sha256Hex(bearer)}:${scope}`;
+
+const deletionRequestConfig = (bearer: string): RoknRequestConfig => ({
+  headers: {Authorization: `Bearer ${bearer}`},
+  skipPersistedSessionInvalidation: true,
+});
+
+const readDeletionReceipt = async (
+  requestConfig: RoknRequestConfig,
+): Promise<'confirmed' | 'none' | 'unavailable'> => {
+  try {
+    const receipt = await publicRequest.get('account-deletion/receipt', {
+      ...requestConfig,
+      timeout: 4_000,
+    });
+    return receipt.data?.success === true &&
+      receipt.data.data?.deletion_committed === true
+      ? 'confirmed'
+      : 'unavailable';
+  } catch (error) {
+    return httpFailureOf(error).status === 404 ? 'none' : 'unavailable';
+  }
+};
+
+export const recoverPendingAccountDeletion = async (
+  bearer: string,
+  scope: string,
+) => {
+  const key = pendingDeletionKey(bearer, scope);
+  if (!(await AsyncStorage.getItem(key))) return 'none';
+  const result = await readDeletionReceipt(deletionRequestConfig(bearer));
+  if (result === 'none') {
+    await AsyncStorage.removeItem(key).catch(
+      reportBackgroundWriteFailure('account_deletion_receipt_marker'),
+    );
+  }
+  return result;
+};
+
 export const deleteRemoteAccount = async (
   reauthToken: string,
+  scope: string,
 ): Promise<AccountDeletionResult> => {
-  const requestConfig: RoknRequestConfig = {
-    headers: {Authorization: `Bearer ${reauthToken}`},
-    skipPersistedSessionInvalidation: true,
-  };
-  const response = await publicRequest.post<{data?: unknown}>(
-    'delete-account',
-    {},
-    requestConfig,
+  const requestConfig = deletionRequestConfig(reauthToken);
+  const pendingKey = pendingDeletionKey(reauthToken, scope);
+  await AsyncStorage.setItem(pendingKey, '1').catch(
+    reportBackgroundWriteFailure('account_deletion_receipt_marker'),
   );
-  const nested = response.data?.data;
+  try {
+    const response = await publicRequest.post<{data?: unknown}>(
+      'delete-account',
+      {},
+      requestConfig,
+    );
+    return deletionResult(response.data);
+  } catch (error) {
+    const {status, data} = httpFailureOf(error);
+    if (
+      networkFailureKind(error) === 'cancelled' ||
+      data.code === 'apple_revocation_unavailable' ||
+      (status > 0 && status < 500 && status !== 408)
+    ) {
+      await AsyncStorage.removeItem(pendingKey).catch(
+        reportBackgroundWriteFailure('account_deletion_receipt_marker'),
+      );
+      throw error;
+    }
+    // Read the original operation's receipt. The deleted bearer never
+    // authorizes another mutation, even if the first response was lost.
+    if ((await readDeletionReceipt(requestConfig)) === 'confirmed') {
+      return {cleanupPending: true};
+    }
+    throw error;
+  }
+};
+
+const deletionResult = (responseData: {
+  data?: unknown;
+}): AccountDeletionResult => {
+  const nested = responseData?.data;
   const body: Record<string, unknown> = isRecord(nested)
     ? nested
-    : isRecord(response.data)
-    ? response.data
+    : isRecord(responseData)
+    ? responseData
     : {};
   const deletionStatus = String(body.deletion_status || '').trim();
   if (
@@ -43,12 +116,8 @@ export const deleteRemoteAccount = async (
 export const revokeReauthenticationSession = async (token: string) => {
   const sessionToken = token.trim();
   if (!sessionToken) return;
-  await publicRequest.post(
-    'logout',
-    {},
-    {
-      headers: {Authorization: `Bearer ${sessionToken}`},
-      skipPersistedSessionInvalidation: true,
-    } as RoknRequestConfig,
-  );
+  await publicRequest.post('logout', {}, {
+    headers: {Authorization: `Bearer ${sessionToken}`},
+    skipPersistedSessionInvalidation: true,
+  } as RoknRequestConfig);
 };

@@ -100,6 +100,17 @@ describe('guest catalogue session boundary', () => {
     );
   });
 
+  it('sends the selected category ID without a text filter', async () => {
+    mockGet.mockResolvedValue({data: {data: {
+      items: [], catalogue_revision: 3,
+      pagination: {current_page: 1, last_page: 1, total: 0},
+    }}});
+    await getPublishedCoursesPage({search: 'إدارة الأعمال', classificationId: '17'});
+    expect(mockGet).toHaveBeenCalledWith('search/courses', expect.objectContaining({
+      params: {classification_id: '17', page: 1, per_page: 20},
+    }));
+  });
+
   it('requires the catalogue generation declared by the current API', async () => {
     mockGet.mockResolvedValue({
       data: {

@@ -10,7 +10,6 @@ import {
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
 } from '../../../constants/helpers';
-import {requireProductFeature} from '../../../services/productFeatures';
 import {deadlineFromServerTtl} from '../../../utils/serverClock';
 import {
   type PlaybackDiagnostics,
@@ -45,6 +44,7 @@ export type PlaybackSessionEvent = PlaybackEvidenceContext & {
   playbackSessionId: string;
   eventType: PlaybackLifecycleEventType;
   positionSeconds: number;
+  observedAtMs?: number;
   durationSeconds?: number;
   completed?: boolean;
   endReason?: PlaybackEndReason;
@@ -210,8 +210,6 @@ export const openPlaybackSession = async (
 
   const generation = runtimeGeneration;
   const boundary = await captureAccountSessionBoundary();
-  assertOwner(generation, boundary);
-  await requireProductFeature('playback');
   assertOwner(generation, boundary);
   const response = await requestPlaybackManifest(numericLessonId, {
     client: Platform.OS,

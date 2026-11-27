@@ -10,6 +10,7 @@ use App\Models\NotificationCampaign;
 use App\Models\NotificationCampaignRecipient;
 use App\Models\StudentNotification;
 use App\Models\User;
+use App\Services\NotificationCampaignService;
 use App\Services\NotificationDeliveryPolicy;
 use App\Support\DurableJobDispatch;
 use App\Support\NotificationAudience;
@@ -254,44 +255,7 @@ final class DeliverStudentNotificationChunk implements ShouldBeUnique, ShouldQue
             }
         }
 
-        $this->refreshCampaignProgress($campaign);
-    }
-
-    private function refreshCampaignProgress(NotificationCampaign $campaign): void
-    {
-        DB::transaction(function () use ($campaign): void {
-            // Serialize the derived counter write. Without the campaign lock,
-            // an older chunk can overwrite a just-completed status with its
-            // stale pre-final count.
-            $freshCampaign = NotificationCampaign::query()
-                ->whereKey($campaign->id)
-                ->lockForUpdate()
-                ->first();
-            if (! $freshCampaign) {
-                return;
-            }
-            $counts = NotificationCampaignRecipient::query()
-                ->where('notification_campaign_id', $campaign->id)
-                ->selectRaw("SUM(CASE WHEN status = 'inbox' THEN 1 ELSE 0 END) as inbox_count")
-                ->selectRaw("SUM(CASE WHEN status = 'skipped' THEN 1 ELSE 0 END) as skipped_count")
-                ->selectRaw("SUM(CASE WHEN status IN ('inbox', 'skipped') THEN 1 ELSE 0 END) as resolved_count")
-                ->first();
-            $inbox = (int) ($counts?->inbox_count ?? 0);
-            $skipped = (int) ($counts?->skipped_count ?? 0);
-            $resolved = (int) ($counts?->resolved_count ?? 0);
-            $complete = $freshCampaign->selection_finished_at !== null
-                && $resolved >= (int) $freshCampaign->recipients_count;
-
-            $freshCampaign->forceFill([
-                'inbox_count' => $inbox,
-                'skipped_count' => $skipped,
-                'resolved_count' => $resolved,
-                'status' => $complete ? NotificationCampaign::STATUS_COMPLETED : NotificationCampaign::STATUS_DELIVERING,
-                'completed_at' => $complete ? now() : null,
-                'failed_at' => null,
-                'failure_code' => $complete ? null : $freshCampaign->failure_code,
-            ])->save();
-        }, 3);
+        app(NotificationCampaignService::class)->refreshProgress((int) $campaign->id);
     }
 
     public function failed(\Throwable $exception): void
@@ -311,7 +275,7 @@ final class DeliverStudentNotificationChunk implements ShouldBeUnique, ShouldQue
                 'resolution_code' => 'worker_retry',
                 'updated_at' => now(),
             ]);
-        NotificationCampaign::query()->whereKey($campaign->id)->update([
+        NotificationCampaign::query()->whereKey($campaign->id)->where('status', NotificationCampaign::STATUS_DELIVERING)->update([
             'failure_code' => 'chunk_'.substr(hash('sha256', $exception::class), 0, 12),
             'updated_at' => now(),
         ]);

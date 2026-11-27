@@ -101,7 +101,6 @@ export const SavedPreview = ({
                 ]}>
                 {collection.coverUrl ? (
                   <CourseArtwork
-                    fallback={require('../../assets/images/courseSliderBackground.jpg')}
                     source={{uri: collection.coverUrl}}
                     style={styles.courseCover}
                   />

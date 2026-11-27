@@ -16,15 +16,32 @@ final class CourseAttachmentFilePolicyTest extends TestCase
     public function test_small_downloads_keep_their_real_format(): void
     {
         $policy = app(CourseMediaFilePolicy::class);
-        $pdf = $this->file('guide.pdf', "%PDF-1.4\n%%EOF");
+        $pdf = $this->file('guide.pdf', file_get_contents(__DIR__.'/../Fixtures/pdf/lesson-12-pages-standard.pdf'));
         $text = $this->file('readme.txt', "ملفات التدريب\nافتح المجلد لبدء المشروع");
-        $image = $this->file('reference.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jS1cAAAAASUVORK5CYII='));
+        $image = $this->file('reference.png', UploadedFile::fake()->image('ok.png', 2, 2)->getContent());
 
         foreach ([[$pdf, 'pdf', 'application/pdf'], [$text, 'txt', 'text/plain'], [$image, 'png', 'image/png']] as [$file, $extension, $mime]) {
             $metadata = $policy->attachment($file);
             self::assertSame($extension, $metadata['extension']);
             self::assertSame($mime, $metadata['mime']);
             self::assertSame(hash_file('sha256', $file->getRealPath()), $metadata['sha256']);
+        }
+    }
+
+    public function test_truncated_files_are_rejected_even_when_mime_matches(): void
+    {
+        $samples = [
+            'lesson.pdf' => substr(file_get_contents(__DIR__.'/../Fixtures/pdf/lesson-12-pages-standard.pdf'), 0, 72),
+            'cover.png' => substr(UploadedFile::fake()->image('ok.png', 2, 2)->getContent(), 0, 38),
+            'assets.zip' => substr($this->officeFile('docx', 'word/document.xml')->getContent(), 0, -22),
+        ];
+        foreach ($samples as $name => $bytes) {
+            try {
+                app(CourseMediaFilePolicy::class)->attachment($this->file($name, $bytes));
+                self::fail("Accepted truncated {$name}");
+            } catch (ValidationException $e) {
+                self::assertArrayHasKey('pdf_file', $e->errors());
+            }
         }
     }
 

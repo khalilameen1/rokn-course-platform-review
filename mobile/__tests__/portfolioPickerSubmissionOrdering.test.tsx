@@ -191,6 +191,14 @@ describe('portfolio picker versus create submission', () => {
     jest.restoreAllMocks();
   });
 
+  it('opens the local picker using the access already checked for this editor', async () => {
+    expect(mockUploadAccess).toHaveBeenCalledTimes(1);
+    mockUploadAccess.mockRejectedValue(new Error('offline'));
+    await act(async () => {await flow.pickDraftMedia();});
+    expect(mockPicker).toHaveBeenCalledTimes(1);
+    expect(mockUploadAccess).toHaveBeenCalledTimes(1);
+  });
+
   it('blocks a new form and the native picker when the subscription excludes certificates', async () => {
     const denied = {
       status: 403,

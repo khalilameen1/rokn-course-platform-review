@@ -320,7 +320,7 @@ export const useFeedbackCases = (
     retryReplyRestore: replyDraft.retryRestore,
     replyMessage: replyDraft.message,
     selectCase: (caseId: string) => {
-      if (!replyBusy && !casesBusy && replyFlightsRef.current.size === 0)
+      if (!replyBusy && replyFlightsRef.current.size === 0)
         setSelectedCaseId(caseId);
     },
     selectedCase,

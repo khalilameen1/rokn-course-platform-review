@@ -37,8 +37,9 @@ import {hasSession, type SavedLesson} from '../../services/roknApi';
 import type {RootState} from '../../store/store';
 
 type SavedGroup = {
+  key: string;
   name: string;
-  items: SavedLesson[];
+  data: SavedLesson[];
 };
 
 /** Where a row sat in each loaded list, for a rollback to its old place. */
@@ -549,13 +550,14 @@ export function useSavedLibrary(initialFolderId?: string) {
     const grouped = Array.from(
       visible.reduce((groups, item) => {
         const group = groups.get(item.folderId) ?? {
+          key: item.folderId,
           name: item.folderName,
-          items: [],
+          data: [],
         };
-        group.items.push(item);
+        group.data.push(item);
         groups.set(item.folderId, group);
         return groups;
-      }, new Map<string, SavedGroup>()),
+      }, new Map<string, SavedGroup>()).values(),
     );
     return {
       folderOptions: Array.from(folderMap.values()),

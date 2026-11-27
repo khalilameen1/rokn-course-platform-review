@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class CourseCode extends Model
@@ -84,25 +85,20 @@ class CourseCode extends Model
      */
     public function isValid(): bool
     {
-        if (! $this->is_active) {
-            return false;
-        }
+        return $this->availabilityStatus() === 'active';
+    }
 
-        if ($this->used_count >= $this->max_uses) {
-            return false;
-        }
+    public function availabilityStatus(?CarbonInterface $at = null): string
+    {
+        $at ??= now();
 
-        $now = now();
-
-        if ($this->start_date && $now->lt($this->start_date)) {
-            return false;
-        }
-
-        if ($this->expiry_date && $now->gt($this->expiry_date)) {
-            return false;
-        }
-
-        return true;
+        return match (true) {
+            ! $this->is_active => 'inactive',
+            $this->expiry_date?->lt($at) === true => 'expired',
+            $this->start_date?->gt($at) === true => 'not_yet_active',
+            $this->used_count >= $this->max_uses => 'exhausted',
+            default => 'active',
+        };
     }
 
     /**
@@ -202,27 +198,39 @@ class CourseCode extends Model
     }
 
     /**
-     * Scope for active codes
+     * @param  Builder<static>  $query
+     * @return Builder<static>
      */
-    public function scopeActive($query)
+    public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);
     }
 
     /**
-     * Scope for valid codes (not expired, not exceeded max uses)
+     * @param  Builder<static>  $query
+     * @return Builder<static>
      */
-    public function scopeValid($query)
+    public function scopeValid(Builder $query, ?CarbonInterface $at = null): Builder
     {
-        return $query->where('is_active', true)
-            ->where('used_count', '<', DB::raw('max_uses'))
-            ->where(function ($q) {
-                $q->whereNull('start_date')
-                    ->orWhere('start_date', '<=', now());
-            })
-            ->where(function ($q) {
+        return $query->active()->withinAvailabilityWindow($at)
+            ->whereColumn('used_count', '<', 'max_uses');
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopeWithinAvailabilityWindow(Builder $query, ?CarbonInterface $at = null): Builder
+    {
+        $at ??= now();
+
+        return $query->where(function (Builder $q) use ($at): void {
+            $q->whereNull('start_date')
+                ->orWhere('start_date', '<=', $at);
+        })
+            ->where(function (Builder $q) use ($at): void {
                 $q->whereNull('expiry_date')
-                    ->orWhere('expiry_date', '>=', now());
+                    ->orWhere('expiry_date', '>=', $at);
             });
     }
 

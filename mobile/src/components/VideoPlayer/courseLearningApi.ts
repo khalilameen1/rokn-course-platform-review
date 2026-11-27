@@ -51,6 +51,7 @@ export {
   loadProjectResolution,
   retryProjectReport,
   retryProjectReview,
+  requestProjectHumanReview,
   watchProjectResolution,
   openProjectInputAttachment,
   sendProjectFeedbackMessage,

@@ -73,6 +73,7 @@ jest.mock(
       activeCourseTitle: 'كورس تجريبي',
       activeCredential: '11111111-1111-4111-8111-111111111111',
       certificatePending: false,
+      unavailableCertificateCount: 0,
       certificates: [],
       closeIssueCertificate: jest.fn(),
       closeSelectedCertificate: mockCloseCertificate,
@@ -88,7 +89,7 @@ jest.mock(
       openCertificate: mockOpenCertificate,
       openIssueCertificate: jest.fn(),
       readyCourses: [],
-      recoverPendingCertificates: jest.fn(),
+      canRetryCertificate: jest.fn(() => false),
       retryPendingCertificate: jest.fn(),
       saveCertificate: mockSaveCertificate,
       cancelCertificateDownload: mockCancelDownload,
@@ -204,7 +205,7 @@ describe('certificate QR destination', () => {
       if (!found) throw new Error(`Missing certificate action: ${label}`);
       return found;
     };
-    const share = action('مشاركة الشهادة');
+    const share = action('مشاركة رابط الشهادة');
     const save = action('حفظ الشهادة');
     const verify = action('التحقق من الشهادة');
     const close = action('إغلاق تفاصيل الشهادة');
@@ -270,7 +271,7 @@ describe('certificate QR destination', () => {
     const actions = certificateActions(renderer);
     const labels = actions.map(node => node.props.accessibilityLabel);
     expect(labels).not.toContain('حفظ الشهادة');
-    expect(labels).toContain('مشاركة الشهادة');
+    expect(labels).toContain('مشاركة رابط الشهادة');
     expect(labels).toContain('التحقق من الشهادة');
     expect(
       renderer.root.findAll(

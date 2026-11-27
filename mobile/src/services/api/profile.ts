@@ -14,7 +14,7 @@ export {
   deletePortfolioMedia,
   finalizePortfolioItem,
   getEligibleProjects,
-  getPortfolio,
+  getPortfolioPage,
   getPortfolioItem,
   getPortfolioProfile,
   updatePortfolioItem,

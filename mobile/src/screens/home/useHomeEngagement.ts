@@ -37,7 +37,7 @@ type HomeEngagementInput = {
   identityKey: string;
   loading: boolean;
   navigation: RootNavigation;
-  openCourse: (course: Pick<Course, 'id'>) => boolean;
+  openCourse: (course: Pick<Course, 'id'>) => 'reels' | 'course_details' | false;
   serverSession: boolean | null;
 };
 
@@ -63,37 +63,47 @@ export const useHomeEngagement = ({
   const presentedIdentityRef = useRef<string | null>(null);
   const rewardFlightRef = useRef<{
     identityKey: string;
-    promise: Promise<boolean>;
+    promise: Promise<void>;
   } | null>(null);
   const rewardAttemptRef = useRef('');
 
   // Daily credit stays automatic and idempotent. Presentation never grants coins.
   useEffect(() => {
     if (!active || serverSession !== true) return;
-    const attempt = `${identityKey}:${roknCalendarDay(
-      new Date(serverNowMs()),
-    )}`;
-    if (
-      rewardFlightRef.current?.identityKey === identityKey ||
-      rewardAttemptRef.current === attempt
-    )
-      return;
-    rewardAttemptRef.current = attempt;
-    const promise = captureAccountSessionBoundary()
-      .then(boundary => claimDailyReward(boundary))
-      .then(
-        () => true,
-        () => {
-          if (rewardAttemptRef.current === attempt)
-            rewardAttemptRef.current = '';
-          return false;
-        },
-      );
-    rewardFlightRef.current = {identityKey, promise};
-    void promise.finally(() => {
-      if (rewardFlightRef.current?.promise === promise)
-        rewardFlightRef.current = null;
-    });
+    let current = true;
+    const claimForCurrentDay = () => {
+      if (!current) return;
+      const attempt = `${identityKey}:${roknCalendarDay(
+        new Date(serverNowMs()),
+      )}`;
+      if (rewardAttemptRef.current === attempt) return;
+      rewardAttemptRef.current = attempt;
+      const promise = captureAccountSessionBoundary()
+        .then(boundary => claimDailyReward(boundary))
+        .then(
+          () => undefined,
+          () => {
+            if (rewardAttemptRef.current === attempt)
+              rewardAttemptRef.current = '';
+          },
+        )
+        .finally(() => {
+          if (rewardFlightRef.current?.promise === promise)
+            rewardFlightRef.current = null;
+        });
+      rewardFlightRef.current = {identityKey, promise};
+    };
+    const pending = rewardFlightRef.current;
+    if (pending?.identityKey === identityKey) {
+      // Foreground may have returned on the next Cairo day while this reply
+      // was pending. Re-evaluate the day once the shared request settles.
+      void pending.promise.then(claimForCurrentDay);
+    } else {
+      claimForCurrentDay();
+    }
+    return () => {
+      current = false;
+    };
   }, [active, identityKey, serverSession]);
 
   useEffect(() => {
@@ -256,8 +266,9 @@ export const useHomeEngagement = ({
       // A failed/stalled disk write must not stop the existing server read,
       // either. A failed ACK may leave the inbox unread, not the Home card unseen.
       void markNotificationRead(selected.id, boundary).catch(() => undefined);
-      if (!open || !selected.courseId || !openCourse({id: selected.courseId}))
-        return;
+      if (!open || !selected.courseId) return;
+      const destination = openCourse({id: selected.courseId});
+      if (!destination) return;
       void trackProductEvent({
         event_name: 'notification_opened',
         source: 'notification',
@@ -268,7 +279,7 @@ export const useHomeEngagement = ({
       void trackProductEvent({
         event_name: 'course_opened',
         source: 'notification',
-        screen_key: 'course_details',
+        screen_key: destination,
         campaign_key: selected.id,
         course_id: selected.courseId,
       });

@@ -2,6 +2,7 @@ import React, {useEffect} from 'react';
 import {StyleSheet, View} from 'react-native';
 
 import {Palette} from '../constants/designSystem';
+import {useReportStartupContentReady} from '../screens/appInitializer/StartupExperience';
 import {safeLoginReturnToFromRoute} from './authReturn';
 import {rootResetState} from './rootRoutes';
 import type {RootNavigation} from './types';
@@ -31,6 +32,7 @@ export const AuthenticatedScreenBoundary = ({
   route,
   sessionReady,
 }: Props) => {
+  useReportStartupContentReady(sessionReady && authenticated);
   useEffect(() => {
     if (!sessionReady || authenticated) return;
     const returnTo = safeLoginReturnToFromRoute(route);

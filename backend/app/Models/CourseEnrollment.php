@@ -83,6 +83,8 @@ class CourseEnrollment extends Model
 
     /**
      * Get the order for this enrollment.
+     *
+     * @return BelongsTo<Order, $this>
      */
     public function order(): BelongsTo
     {

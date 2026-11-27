@@ -9,7 +9,12 @@ import {trackProductEvent} from '../../services/productAnalytics';
 import {learnerCopy} from '../../constants/learnerCopy';
 
 export const useHomeSearch = (identityKey: string) => {
-  const [query, setQuery] = useState('');
+  const [query, setQueryText] = useState('');
+  const [classificationId, setClassificationId] = useState<string>();
+  const setQuery = useCallback((value: string) => {
+    setClassificationId(undefined);
+    setQueryText(value);
+  }, []);
   const [focused, setFocused] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -39,11 +44,12 @@ export const useHomeSearch = (identityKey: string) => {
     [],
   );
 
-  const commit = useCallback((rawQuery: string) => {
+  const commit = useCallback((rawQuery: string, categoryId?: string) => {
     const value = rawQuery.trim().replace(/\s+/g, ' ');
     if (!value) return;
     const generation = ++historyGenerationRef.current;
-    setQuery(value);
+    setClassificationId(categoryId);
+    setQueryText(value);
     setFocused(false);
     void rememberSearch(value)
       .then(items => {
@@ -88,6 +94,7 @@ export const useHomeSearch = (identityKey: string) => {
 
   return {
     blur,
+    classificationId,
     clearHistory,
     commit,
     focus,

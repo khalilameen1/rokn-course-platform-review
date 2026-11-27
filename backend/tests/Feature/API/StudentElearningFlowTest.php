@@ -97,11 +97,15 @@ class StudentElearningFlowTest extends ApiTestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        DB::table('student_section_progress')->insert([
+            'user_id' => $this->user->id, 'course_section_id' => $this->sectionId,
+            'is_completed' => true, 'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
 
         $signal = app(LearningAchievementSignalService::class)->record(
             'course.completed',
             "user:{$this->user->id}:course:{$this->courseId}",
-            ['user_id' => $this->user->id, 'course_id' => $this->courseId]
+            ['user_id' => $this->user->id, 'course_id' => $this->courseId, 'curriculum_revision' => 1]
         );
 
         self::assertNull(data_get($signal->payload, 'curriculum_revision'));
@@ -141,12 +145,17 @@ class StudentElearningFlowTest extends ApiTestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        DB::table('lesson_watch_evidence')->insert([
+            'user_id' => $this->user->id, 'lesson_id' => 10, 'course_section_id' => $this->sectionId,
+            'duration_seconds' => 60, 'verified_seconds' => 60, 'completed_at' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
 
         $signals = app(LearningAchievementSignalService::class);
         $first = $signals->record(
             'course.completed',
             "user:{$this->user->id}:course:{$this->courseId}",
-            ['user_id' => $this->user->id, 'course_id' => $this->courseId]
+            ['user_id' => $this->user->id, 'course_id' => $this->courseId, 'curriculum_revision' => 6]
         );
 
         self::assertSame(7, (int) data_get($first->payload, 'curriculum_revision'));

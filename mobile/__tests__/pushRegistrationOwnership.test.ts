@@ -25,6 +25,7 @@ jest.mock('expo-notifications', () => ({
   getDevicePushTokenAsync: () => mockAcquireToken(),
   setNotificationChannelAsync: jest.fn(async () => null),
   getAllScheduledNotificationsAsync: jest.fn(async () => []),
+  getPresentedNotificationsAsync: jest.fn(async () => []),
   cancelScheduledNotificationAsync: jest.fn(async () => undefined),
   addPushTokenListener: jest.fn(() => ({remove: jest.fn()})),
 }));

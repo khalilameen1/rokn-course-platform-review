@@ -24,39 +24,3 @@ The independent reviewer accepted the source after the Reels caller checked loca
 Authored but not executed: real primer settings-return denial versus failure, shared manual retry, busy and duplicate prevention, settings launch failure and late launch result, hide and reopen with pending success or failure, retired settings return, unmount, unsupported devices. The Settings suite binds the real preference hook to the real primer for storage, server and device registration failures after settings return, verifies rollback without stacked alerts, and then successful retry. Its existing rejected-enable scenario now consumes the intentionally rejected activation promise. The Reels nudge suite separately covers actual OS denial without writes, failed local storage without remote activation and a successful retry, and a retired presentation without a permission request. A real nudge plus primer binding covers a guest returning from settings before the foreground hook updates, failed opt-in storage producing retry without scheduling or remote calls, and successful retry closing the primer.
 
 Before release, the combined gate must run these cases with the existing Settings and reminder suites, then exercise Android and iOS permission rejection, settings return, registration/network failure, retry and account change on devices. Tests, lint, typecheck, native build, commit, push and deployment have not been run for this unit. Source review cannot prove native rendering or actual notification delivery.
-
-## Final gate — Settings binding, 5 October 2026
-
-The complete Settings write-ordering suite now passes all 86 cases. Its fixture
-selects the real native choice row by its accessible name and radio role, and
-the real primer button by its role and existing text. React Native exports a
-memoized Pressable whose export identity is not the rendered row's type.
-The preset's existing Linking mock also needs its call history cleared before
-each parameterized settings-return case; restoring spies alone does not clear
-that history. The expected single settings launch per case remains unchanged.
-
-No application code, assertion, timeout or test case was removed or changed
-to accommodate these fixture corrections. Independent review accepted this
-limited correction, and ESLint passed for the changed Settings suite.
-Evidence: `mobile/.cache/final-gate-20261005/mobile-settings-accessible-control-final.log`.
-This does not prove native OS permission delivery, device appearance or release
-readiness; the standalone primer and Reels binding gates remain separate.
-
-The standalone primer suite subsequently passed all 11 cases, including busy
-actions, settings return, denied versus failed activation, late launch results,
-hide/reopen, unmount and unsupported devices. Its fixture uses the same actual
-button-role/text selector and resets the native Linking mock's call history
-before each case. No application code or expected outcome changed. Independent
-review accepted this limited fixture correction.
-Evidence: `mobile/.cache/final-gate-20261005/mobile-primer-native-control-final.log`.
-Native permissions and notification delivery still require device acceptance.
-
-The Reels reminder ownership suite also passed all 26 cases after its real
-guest-primer binding selected the actual accessible button rather than the
-memoized export type. Independent review accepted that single selector change.
-Failed guest storage still schedules nothing and registers no server device;
-the explicit successful retry schedules once and records one dismissal. The
-native AppState return still precedes the mocked foreground hook update.
-Evidence: `mobile/.cache/final-gate-20261005/mobile-reminder-native-control-final.log`.
-The 86 Settings, 11 standalone primer and 26 Reels cases were run as separate
-complete suites, not as a new full-project gate or live device acceptance.

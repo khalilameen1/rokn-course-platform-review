@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Course;
+use App\Models\CourseAccessPlan;
 use App\Models\CourseEnrollment;
 use App\Models\Order;
+use App\Support\DatabaseCapabilities;
 use App\Support\Money;
 use App\Support\ReportPeriod;
+use App\Support\RoknLocale;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /** Builds the administrator's auditable learner and cash-attribution report. */
@@ -25,21 +29,58 @@ final class CourseCommercialReportService
     /** @return array<string, mixed> */
     public function forCourse(Course $course, ?ReportPeriod $period = null, bool $withComparisons = true): array
     {
-        $period ??= ReportPeriod::fromKey('all');
-        $enrollments = CourseEnrollment::query()
-            ->where('course_id', $course->id)
-            ->with(['user', 'order.courseCode', 'accessPlanOrder.courseCode', 'accessPlan'])
-            ->orderByDesc('is_active')
-            ->orderByDesc('access_granted_at')
-            ->get();
+        $enrollments = $this->orderedEnrollments($course)->with('user')->get();
+        $report = $this->accountingReport($course, $period, $withComparisons, detailUsers: $enrollments->pluck('user_id'));
+        $report['rows'] = $this->displayRows($report['rows'], $enrollments);
 
-        // Load learner identities once. A learner who joined before the window
-        // can still incur a purchase or provider cost inside it.
-        $report = $this->periodReport($course, $enrollments, $period);
+        return $report;
+    }
+
+    public function forCoursePage(Course $course, ReportPeriod $period, int $page, int $perPage): array
+    {
+        $query = $this->orderedEnrollments($course)->with('user');
+        $total = $query->count();
+        $page = min(max(1, $page), max(1, (int) ceil($total / $perPage)));
+        $students = $query->paginate($perPage, ['*'], 'commercial_page', $page, $total);
+        $report = $this->accountingReport($course, $period, detailUsers: $students->getCollection()->pluck('user_id'));
+        $students->setCollection($this->displayRows($report['rows'], $students->getCollection()));
+        unset($report['rows']);
+        $report['student_rows'] = $students;
+
+        return $report;
+    }
+
+    /** @return Builder<CourseEnrollment> */
+    private function orderedEnrollments(Course $course): Builder
+    {
+        return CourseEnrollment::query()->where('course_id', $course->id)
+            ->orderByDesc('is_active')->orderByDesc('access_granted_at')->orderBy('id');
+    }
+
+    private function displayRows(Collection $facts, Collection $enrollments): Collection
+    {
+        $byId = $facts->keyBy('enrollment_id');
+
+        return $enrollments->filter(fn (CourseEnrollment $item): bool => $byId->has($item->id))
+            ->map(fn (CourseEnrollment $item): array => $byId[$item->id] + ['enrollment' => $item, 'user' => $item->user])
+            ->values();
+    }
+
+    /** Global ledger facts shared by totals, page details and full exports. */
+    public function accountingReport(
+        Course $course,
+        ?ReportPeriod $period = null,
+        bool $withComparisons = true,
+        bool $searchNames = false,
+        ?Collection $detailUsers = null,
+    ): array {
+        $period ??= ReportPeriod::fromKey('all');
+        $enrollments = $this->enrollmentFacts($course, $searchNames);
+        $report = $this->periodReport($course, $enrollments, $period, $detailUsers ?? collect());
         $previousPeriod = $withComparisons ? $period->previous() : null;
         $previous = $previousPeriod === null
             ? null
-            : $this->periodReport($course, $enrollments, $previousPeriod);
+            : $this->periodReport($course, $enrollments, $previousPeriod, collect());
         $report['comparisons'] = $this->comparisons($report, $previous);
         $previousPlans = $previous['plan_breakdown'] ?? collect();
         foreach ($previousPlans as $code => $priorPlan) {
@@ -78,14 +119,45 @@ final class CourseCommercialReportService
         return $report;
     }
 
-    /** @param Collection<int, CourseEnrollment> $enrollments */
-    private function periodReport(Course $course, Collection $enrollments, ReportPeriod $period): array
+    /** Read only contract and eligibility facts; identities and full models belong to display rows. */
+    private function enrollmentFacts(Course $course, bool $searchNames): Collection
+    {
+        $query = CourseEnrollment::query()->toBase()
+            ->from('course_enrollments as e')->where('e.course_id', $course->id)
+            ->leftJoin('users as u', 'u.id', '=', 'e.user_id')
+            ->leftJoin('orders as plan_order', fn ($join) => $join->on('plan_order.id', '=', 'e.access_plan_order_id')->whereNull('plan_order.deleted_at'))
+            ->leftJoin('orders as initial_order', fn ($join) => $join->on('initial_order.id', '=', 'e.order_id')->whereNull('initial_order.deleted_at'))
+            ->select(['e.id', 'e.user_id', 'e.access_plan_id', 'e.access_plan_snapshot', 'e.enrolled_at', 'e.created_at'])
+            ->selectRaw('CASE WHEN plan_order.id IS NULL THEN initial_order.access_plan_snapshot ELSE plan_order.access_plan_snapshot END AS order_snapshot')
+            ->selectRaw('COALESCE(CASE WHEN plan_order.id IS NULL THEN initial_order.approved_at ELSE plan_order.approved_at END, e.access_granted_at) AS purchased_at')
+            ->selectRaw("CASE WHEN e.is_active AND (e.expires_at IS NULL OR e.expires_at > ?) AND u.deleted_at IS NULL AND LOWER(u.role) = 'client' THEN 1 ELSE 0 END AS active", [now()])
+            ->orderByDesc('e.is_active')->orderByDesc('e.access_granted_at')->orderBy('e.id');
+        if ($searchNames) {
+            [$preferred, $fallback] = RoknLocale::isArabic() ? ['name_ar', 'name_en'] : ['name_en', 'name_ar'];
+            $legacy = DatabaseCapabilities::hasColumn('users', 'name') ? 'u.name' : "''";
+            $query->addSelect('u.email')->selectRaw("COALESCE(NULLIF(TRIM(u.{$preferred}), ''), NULLIF(TRIM(u.{$fallback}), ''), {$legacy}) AS search_name");
+        }
+        $facts = $query->get();
+        $planIds = $facts->pluck('access_plan_id')->filter()->unique();
+        $plans = $planIds->isEmpty() ? collect() : CourseAccessPlan::query()->whereIntegerInRaw('id', $planIds)
+            ->toBase()->get(['id', 'code', 'name_ar'])->keyBy('id');
+        foreach ($facts as $fact) {
+            $snapshot = json_decode((string) $fact->access_plan_snapshot, true);
+            $fact->snapshot = is_array($snapshot) ? $snapshot : (json_decode((string) $fact->order_snapshot, true) ?? []);
+            $fact->plan = $plans->get($fact->access_plan_id);
+        }
+
+        return $facts;
+    }
+
+    /** @param Collection<int, object> $enrollments */
+    private function periodReport(Course $course, Collection $enrollments, ReportPeriod $period, Collection $detailUsers): array
     {
 
         $orders = Order::query()
             ->where('course_id', $course->id)
             ->financiallyEffective()
-            ->with(['user', 'courseCode', 'accessPlan'])
+            ->with('courseCode')
             ->orderBy('approved_at')
             ->orderBy('id');
         $orders = $period->apply($orders, 'approved_at')->get();
@@ -96,9 +168,12 @@ final class CourseCommercialReportService
         $costReport = $this->costs->forCourse(
             $course,
             $enrollments->pluck('user_id')->map(fn ($id): int => (int) $id),
-            $period
+            $period,
+            $detailUsers,
         );
-        $rows = $enrollments->map(function (CourseEnrollment $enrollment) use (
+        $detailIds = $detailUsers->flip();
+        $rows = $enrollments->map(function (object $enrollment) use (
+            $detailIds,
             $ordersByUser,
             $allocationsByOrder,
             $coinAllocationsByOrder,
@@ -111,12 +186,7 @@ final class CourseCommercialReportService
                 $allocationsByOrder,
                 $coinAllocationsByOrder
             );
-            $currentOrder = $enrollment->accessPlanOrder ?: $enrollment->order;
-            $snapshot = is_array($enrollment->access_plan_snapshot)
-                ? $enrollment->access_plan_snapshot
-                : (is_array($currentOrder?->access_plan_snapshot)
-                    ? $currentOrder->access_plan_snapshot
-                    : []);
+            $snapshot = $enrollment->snapshot;
             $grantOrder = $learnerOrders->first(
                 fn (Order $order): bool => $order->payment_method === Order::PAYMENT_METHOD_COURSE_CODE
                     && (bool) $order->courseCode?->isInstitutionalGrant()
@@ -163,31 +233,16 @@ final class CourseCommercialReportService
             );
 
             $row = [
-                'enrollment' => $enrollment,
-                'user' => $enrollment->user,
-                'is_active' => $enrollment->isActive()
-                    && $enrollment->user !== null
-                    && ! $enrollment->user->trashed()
-                    && strtolower((string) $enrollment->user->role) === 'client',
+                'user_id' => (int) $enrollment->user_id,
+                'enrollment_id' => (int) $enrollment->id,
+                'search_name' => $enrollment->search_name ?? null,
+                'search_email' => $enrollment->email ?? null,
+                'is_active' => (bool) $enrollment->active,
                 'source' => $source,
                 'source_label' => $sourceLabel,
-                'plan_code' => (string) ($snapshot['code'] ?? $enrollment->accessPlan?->code ?? ''),
-                'plan_name' => (string) ($snapshot['name_ar'] ?? $enrollment->accessPlan?->name_ar ?? 'إتاحة قديمة'),
-                'contract_price_coins' => isset($snapshot['price_coins'])
-                    ? (int) $snapshot['price_coins']
-                    : null,
+                'plan_code' => (string) ($snapshot['code'] ?? $enrollment->plan?->code ?? ''),
+                'plan_name' => (string) ($snapshot['name_ar'] ?? $enrollment->plan?->name_ar ?? 'إتاحة قديمة'),
                 'discount_coins' => (int) $learnerOrders->sum('discount_amount'),
-                'coupon_codes' => $learnerOrders->pluck('coupon_code')
-                    ->filter()
-                    ->unique()
-                    ->values()
-                    ->all(),
-                'access_codes' => $learnerOrders
-                    ->map(fn (Order $order): ?string => $order->courseCode?->code)
-                    ->filter()
-                    ->unique()
-                    ->values()
-                    ->all(),
                 'total_coins' => (int) $learnerOrders->sum(
                     fn (Order $order): int => (int) data_get(
                         $coinAllocationsByOrder->get((int) $order->id),
@@ -216,8 +271,6 @@ final class CourseCommercialReportService
                         false
                     )
                 ),
-                'orders_count' => $learnerOrders->count(),
-                'purchased_at' => $currentOrder?->approved_at ?: $enrollment->access_granted_at,
             ] + $cash + $cost;
             $row['contribution_margin_egp'] = $row['cash_net_complete']
                 && $row['service_cost_complete']
@@ -228,11 +281,31 @@ final class CourseCommercialReportService
                 && $row['service_cost_with_estimates_egp'] !== null
                     ? Money::ofEgp($row['cash_net_known_egp'])->sub($row['service_cost_with_estimates_egp'])->toFloat()
                     : null;
-            $row += $this->summaries->unitEconomics(
-                $row['cash_net_complete'] ? (float) $row['cash_net_known_egp'] : null,
-                $row['service_cost_actual_egp'],
-                $row['contribution_margin_egp']
-            );
+            if ($detailIds->has($enrollment->user_id)) {
+                $row += [
+                    'contract_price_coins' => isset($snapshot['price_coins'])
+                        ? (int) $snapshot['price_coins']
+                        : null,
+                    'coupon_codes' => $learnerOrders->pluck('coupon_code')
+                        ->filter()
+                        ->unique()
+                        ->values()
+                        ->all(),
+                    'access_codes' => $learnerOrders
+                        ->map(fn (Order $order): ?string => $order->courseCode?->code)
+                        ->filter()
+                        ->unique()
+                        ->values()
+                        ->all(),
+                    'orders_count' => $learnerOrders->count(),
+                    'purchased_at' => $enrollment->purchased_at,
+                ];
+                $row += $this->summaries->unitEconomics(
+                    $row['cash_net_complete'] ? (float) $row['cash_net_known_egp'] : null,
+                    $row['service_cost_actual_egp'],
+                    $row['contribution_margin_egp']
+                );
+            }
 
             return $row;
         })->values();
@@ -295,7 +368,7 @@ final class CourseCommercialReportService
             'rows' => $rows,
             'active_students' => $rows->where('is_active', true)->count(),
             'historical_students' => $rows->count(),
-            'new_students' => $enrollments->filter(fn (CourseEnrollment $enrollment): bool => $period->contains($enrollment->enrolled_at ?: $enrollment->created_at)
+            'new_students' => $enrollments->filter(fn (object $enrollment): bool => $period->contains($enrollment->enrolled_at ?: $enrollment->created_at)
             )->count(),
             'grant_students' => $rows->filter(fn (array $row): bool => str_starts_with($row['source'], 'grant'))->count(),
             'code_students' => $rows->filter(fn (array $row): bool => str_contains($row['source'], 'code'))->count(),

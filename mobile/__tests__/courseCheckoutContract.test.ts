@@ -1,6 +1,10 @@
+const mockGet = jest.fn();
 const mockPost = jest.fn();
 jest.mock('../src/constants/api', () => ({
-  publicRequest: {post: (...args: unknown[]) => mockPost(...args)},
+  publicRequest: {
+    get: (...args: unknown[]) => mockGet(...args),
+    post: (...args: unknown[]) => mockPost(...args),
+  },
 }));
 jest.mock('../src/constants/helpers', () => ({
   captureAccountSessionBoundary: async () => ({scope: 'user-1', epoch: 1}),
@@ -22,11 +26,20 @@ jest.mock('../src/services/checkoutRouting', () => ({
     throw new Error('API_CONTRACT_INVALID_COURSE_CHECKOUT');
   },
 }));
+import {QueryObserver} from '@tanstack/react-query';
 import {
+  authorizeCourseCheckout,
+  getLatestCourseCheckout,
   mapCourseCheckout,
   selectCheckoutPackage,
   quoteCourseCheckout,
 } from '../src/services/api/courseCheckout';
+import {redeemCourseCode} from '../src/services/api/courseRedemption';
+import {queryClient} from '../src/services/query/queryClient';
+import {
+  accountQueryKeys,
+  publicQueryKeys,
+} from '../src/services/query/queryKeys';
 
 const data = {
   channel: 'google',
@@ -52,8 +65,155 @@ describe('authoritative course checkout contract', () => {
   beforeEach(() => {
     require('../src/services/checkoutRouting').courseCheckoutTransport.apiChannel =
       'google';
+    mockGet.mockReset();
     mockPost.mockReset();
   });
+  it.each([true, false, 'true', undefined] as const)(
+    'preserves only an explicit boolean current-access verdict %s',
+    access => {
+      const checkout = mapCourseCheckout({
+        ...data,
+        status: 'completed',
+        required_feature: 'chat',
+        purchase: {access_active: access},
+      });
+      expect(checkout.purchaseAccessActive).toBe(
+        typeof access === 'boolean' ? access : undefined,
+      );
+      expect(checkout.requiredFeature).toBe('chat');
+    },
+  );
+
+  it('refreshes the learning reads for the owner only after confirmed enrollment', async () => {
+    const owner = accountQueryKeys('user-1');
+    const other = accountQueryKeys('user-2');
+    const owningKeys = [
+      owner.learningCourses(),
+      owner.learningDashboard(),
+      owner.courseDetails('3'),
+    ];
+    const unrelatedKeys = [
+      other.learningCourses(),
+      other.courseDetails('3'),
+      owner.courseDetails('4'),
+      publicQueryKeys.cataloguePages(''),
+    ];
+    const keys = [...owningKeys, ...unrelatedKeys];
+    keys.forEach(queryKey => queryClient.setQueryData(queryKey, []));
+    const isStale = (queryKey: (typeof keys)[number]) =>
+      queryClient.getQueryState(queryKey)?.isInvalidated;
+    try {
+      mockPost.mockResolvedValueOnce({
+        data: {success: true, data: {...data, status: 'pending_payment'}},
+      });
+      await authorizeCourseCheckout(data.id);
+      keys.forEach(queryKey => expect(isStale(queryKey)).toBe(false));
+
+      mockPost.mockResolvedValueOnce({
+        data: {success: true, data: {...data, status: 'completed'}},
+      });
+      await authorizeCourseCheckout(data.id);
+      owningKeys.forEach(queryKey => expect(isStale(queryKey)).toBe(true));
+      unrelatedKeys.forEach(queryKey => expect(isStale(queryKey)).toBe(false));
+    } finally {
+      keys.forEach(queryKey =>
+        queryClient.removeQueries({queryKey, exact: true}),
+      );
+    }
+  });
+  it.each(['latest checkout', 'grant'] as const)(
+    'reads fresh course access after a confirmed %s without a purchase screen callback',
+    async source => {
+      const queryKey = accountQueryKeys('user-1').courseDetails('3');
+      const readCourse = jest.fn().mockResolvedValue({owned: true});
+      queryClient.setQueryData(queryKey, {owned: false});
+      const readDetails = () =>
+        queryClient.fetchQuery({
+          queryKey,
+          queryFn: readCourse,
+          staleTime: 60_000,
+        });
+      try {
+        await expect(readDetails()).resolves.toEqual({owned: false});
+        expect(readCourse).not.toHaveBeenCalled();
+
+        if (source === 'latest checkout') {
+          mockGet.mockResolvedValueOnce({data: {success: true, data: null}});
+          await expect(getLatestCourseCheckout('3')).resolves.toBeNull();
+          await expect(readDetails()).resolves.toEqual({owned: false});
+
+          mockGet.mockResolvedValueOnce({
+            data: {success: true, data: {...data, status: 'completed'}},
+          });
+          await expect(getLatestCourseCheckout('3')).resolves.toMatchObject({
+            status: 'completed',
+          });
+        } else {
+          mockPost.mockResolvedValueOnce({
+            data: {
+              success: true,
+              data: {learning_access: true, course: {id: 3}},
+            },
+          });
+          await expect(redeemCourseCode('1234567', '3')).resolves.toMatchObject(
+            {
+              learningAccess: true,
+            },
+          );
+        }
+
+        await expect(readDetails()).resolves.toEqual({owned: true});
+        expect(readCourse).toHaveBeenCalledTimes(1);
+      } finally {
+        queryClient.removeQueries({queryKey, exact: true});
+      }
+    },
+  );
+  it.each([
+    [
+      'home access',
+      accountQueryKeys('user-1').learningCourses(),
+      [],
+      [{id: '3'}],
+    ],
+    [
+      'course details',
+      accountQueryKeys('user-1').courseDetails('3'),
+      {owned: false},
+      {owned: true},
+    ],
+  ] as const)(
+    'refreshes the first %s read when a purchase completes before it returns',
+    async (_name, queryKey, beforePurchase, afterPurchase) => {
+      let releaseFirstRead!: (data: typeof beforePurchase) => void;
+      const firstRead = new Promise<typeof beforePurchase>(resolve => {
+        releaseFirstRead = resolve;
+      });
+      const queryFn = jest
+        .fn()
+        .mockReturnValueOnce(firstRead)
+        .mockResolvedValueOnce(afterPurchase);
+      const observer = new QueryObserver(queryClient, {queryKey, queryFn});
+      const unsubscribe = observer.subscribe(() => undefined);
+      try {
+        expect(queryFn).toHaveBeenCalledTimes(1);
+        expect(observer.getCurrentResult().isLoading).toBe(true);
+        mockPost.mockResolvedValueOnce({
+          data: {success: true, data: {...data, status: 'completed'}},
+        });
+        await authorizeCourseCheckout(data.id);
+        releaseFirstRead(beforePurchase);
+
+        await new Promise<void>(resolve => setImmediate(resolve));
+        expect(observer.getCurrentResult().data).toEqual(afterPurchase);
+        expect(queryFn).toHaveBeenCalledTimes(2);
+      } finally {
+        releaseFirstRead(beforePurchase);
+        unsubscribe();
+        queryClient.removeQueries({queryKey, exact: true});
+      }
+    },
+  );
   it('quotes Apple course access without negotiating external exact funding', async () => {
     require('../src/services/checkoutRouting').courseCheckoutTransport.apiChannel =
       'apple';

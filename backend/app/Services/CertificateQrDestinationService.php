@@ -19,6 +19,18 @@ final class CertificateQrDestinationService
     /** @return array{url:string,title:string,hint:string,type:string}|null */
     public function for(Certificate $certificate): ?array
     {
+        return $this->destination($certificate, prepareLegacyPortfolio: false);
+    }
+
+    /** @return array{url:string,title:string,hint:string,type:string}|null */
+    public function forRendering(Certificate $certificate): ?array
+    {
+        return $this->destination($certificate, prepareLegacyPortfolio: true);
+    }
+
+    /** @return array{url:string,title:string,hint:string,type:string}|null */
+    private function destination(Certificate $certificate, bool $prepareLegacyPortfolio): ?array
+    {
         if ($certificate->certificate_design_version !== null) {
             if (! $certificate->hasCompleteCredentialSnapshot()) {
                 return null;
@@ -39,27 +51,23 @@ final class CertificateQrDestinationService
                 return null;
             }
 
-            // A printed practical-certificate QR is a permanent reference, not
-            // an access token. PublicPortfolioService gates this destination
-            // and every media request on the currently approved snapshot.
-            // Switching it at PDF generation time would permanently remove
-            // the practical certificate's portfolio feature while pending.
-            $slug = $this->portfolioShares->ensure($user);
+            // Only artifact generation may provision a missing legacy link.
+            // PublicPortfolioService still requires an approved publication.
+            $slug = $prepareLegacyPortfolio
+                ? $this->portfolioShares->ensure($user)
+                : trim((string) $user->portfolio_slug);
 
-            return [
-                'url' => RoknPublicUrl::portfolio($slug),
-                'title' => 'شاهد الأعمال',
-                'hint' => 'امسح الرمز لعرضها',
-                'type' => 'portfolio',
-            ];
+            if ($this->portfolioShares->isValidUnlistedSlug($slug)) {
+                return [
+                    'url' => RoknPublicUrl::portfolio($slug),
+                    'title' => 'شاهد الأعمال',
+                    'hint' => 'امسح الرمز لعرضها',
+                    'type' => 'portfolio',
+                ];
+            }
         }
 
-        return [
-            'url' => RoknPublicUrl::certificate((string) $certificate->public_id),
-            'title' => 'تحقق من الشهادة',
-            'hint' => 'امسح الرمز لعرض بياناتها',
-            'type' => 'certificate',
-        ];
+        return $this->verificationDestination((string) $certificate->public_id);
     }
 
     /**
@@ -80,6 +88,12 @@ final class CertificateQrDestinationService
             ];
         }
 
+        return $this->verificationDestination($publicId);
+    }
+
+    /** @return array{url:string,title:string,hint:string,type:string} */
+    private function verificationDestination(string $publicId): array
+    {
         return [
             'url' => RoknPublicUrl::certificate($publicId),
             'title' => 'تحقق من الشهادة',

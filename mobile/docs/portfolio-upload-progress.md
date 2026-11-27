@@ -22,34 +22,3 @@ Independent source review accepted this unit within transfer-progress responsibi
 Authored but not run: weighted image/video percentage, unknown totals, legitimate retry rollback, discarded/late events, one foreground/replay flight with latest progress, old-account isolation, batch init/transfer/settlement observer errors with remaining-file continuation and account-change rejection, Axios image events/late callback retirement, resumed video chunk progress/exact-offset/claim separation, and shared Arabic/accessibility presentation. Existing recovery tests remain in the final gate.
 
 Before release: run these tests plus existing portfolio integration suite once at the combined gate; prove on Android and iOS over slow network that real native progress events arrive, upload percentages never imply published/playable media, a stalled native event remains indeterminate where necessary, and recovery/claim/idempotency/entitlement/dashboard review still work. Phone pixels, memory and runtime event delivery are not proven by source inspection. No tests, build, commit, push or deployment have been run for this unit.
-
-## Final combined gate update — 2026-10-05
-
-The six cases in `portfolioVideoUploadRecovery.test.ts` now pass, including
-resumed byte progress followed by validated PATCH completion and server claim.
-The Fetch fixture uses actual `Response` objects rather than incomplete objects
-cast to Fetch/Response. POST supplies Location; HEAD supplies Upload-Offset.
-The progress case awaits the actual XHR passed by its send callback, retaining
-the same cancellation/progress/load lifecycle. No transport implementation or
-test expectation was removed or weakened. Independent source review accepted
-these fixture corrections, not native transfer acceptance.
-
-Logs are `mobile/.cache/final-gate-20261005/mobile-video-response-fixture-recheck.log`
-and `mobile-typed-fixtures-final.log` (three suites, 36 tests). Targeted ESLint
-and the complete mobile typecheck exited zero. Actual Android/iOS progress,
-interrupted storage/claim integration and the broader failing portfolio suites
-are not thereby proven. The combined release gate is incomplete and no build,
-push or deployment was performed.
-
-## Final gate — batch progress callback contract, 5 October 2026
-
-The fresh profile recovery contract failed its old two-argument foreground
-delivery source literal. Foreground batching now passes its existing progress
-observer as the third argument. The corrected assertion requires the same
-delivery owner, entry and boundary plus `progress.transfer(index, value)`;
-the two-argument replay assertion remains unchanged. No transport or source
-code changed. Independent read-only review accepted this limited call-contract
-correction. The complete class has 4 passing cases and one separate mutation
-admission-count failure still open, not a fully passing suite. Evidence:
-`mobile/.cache/final-gate-20261005/mobile-profile-delivery-callback-recheck.log`.
-This does not prove native progress, physical upload or full release readiness.

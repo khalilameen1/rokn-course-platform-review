@@ -15,6 +15,20 @@ export type PlaybackFailure =
 
 export type VideoSourceType = 'm3u8' | 'mp4' | 'mpd';
 
+export const resolveResumePosition = (
+  position: number,
+  duration: number,
+  liveResume: boolean,
+) => {
+  const validPosition = Number.isFinite(position) ? Math.max(0, position) : 0;
+  const boundedPosition =
+    duration > 0 ? Math.min(validPosition, duration) : validPosition;
+  // Only a fresh reopen restarts a nearly finished lesson.
+  return !liveResume && duration > 0 && boundedPosition >= duration - 3
+    ? 0
+    : boundedPosition;
+};
+
 export const VIDEO_BITRATE_BY_QUALITY: Record<VideoQuality, number> = {
   auto: 0,
   '1080p': 5_000_000,

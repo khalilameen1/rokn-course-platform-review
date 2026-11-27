@@ -4,11 +4,13 @@ namespace App\Http\Middleware;
 
 use App\Models\AdminAuditLog;
 use App\Models\Course;
+use App\Models\User;
 use App\Services\AdminAuthoringCreateIntentService;
 use App\Support\AdminAuditChangeRecorder;
 use App\Support\DatabaseCapabilities;
 use App\Support\PrivacyFingerprint;
 use Closure;
+use Filament\Facades\Filament;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -16,6 +18,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class AuditAdminMutation
 {
+    public const LIVEWIRE_ROUTE = 'operations.livewire.update';
+
     private const MUTATING_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
     private const SENSITIVE_FIELDS = [
@@ -31,11 +35,19 @@ final class AuditAdminMutation
 
     public function handle(Request $request, Closure $next)
     {
+        $isLivewireUpdate = $request->routeIs(self::LIVEWIRE_ROUTE);
+        if ($isLivewireUpdate) {
+            $actor = $request->user();
+            if (! $actor instanceof User || ! $actor->canAccessPanel(Filament::getPanel('operations'))) {
+                return $next($request);
+            }
+        }
+
         $requestId = $this->requestId($request);
         $request->headers->set('X-Request-ID', $requestId);
 
         $request->attributes->remove(AdminAuthoringCreateIntentService::CLAIM_ATTRIBUTE);
-        $createIntent = $this->createIntents->claim($request);
+        $createIntent = $isLivewireUpdate ? null : $this->createIntents->claim($request);
         if ($createIntent instanceof Response) {
             $createIntent->headers->set('X-Request-ID', $requestId);
             $this->consumeDraftReceipt($request, $createIntent);
@@ -62,7 +74,7 @@ final class AuditAdminMutation
         $response->headers->set('X-Request-ID', $requestId);
         $this->createIntents->settleFromResponse($request, $response, $createIntent);
 
-        if (! in_array(strtoupper($request->method()), self::MUTATING_METHODS, true)) {
+        if (! $isMutation || ($isLivewireUpdate && $changes === [])) {
             return $response;
         }
 

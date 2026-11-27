@@ -6,8 +6,10 @@ namespace Tests\Feature;
 
 use App\Exceptions\AiProviderUnavailableException;
 use App\Services\OpenRouterService;
+use App\Support\CoachReplyText;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class OpenRouterCostAccountingTest extends TestCase
@@ -369,7 +371,52 @@ final class OpenRouterCostAccountingTest extends TestCase
         self::assertStringNotContainsString('private chain of thought', $result['message']);
     }
 
-    public function test_course_chat_uses_bounded_web_search_and_provider_fallbacks(): void
+    #[DataProvider('coachStreamEndings')]
+    public function test_inline_provider_thinking_never_reaches_coach_checkpoints_or_landing(string $finish, array $chunks): void
+    {
+        $frames = [];
+        foreach ([...$chunks, '<input required>'] as $chunk) {
+            $frames[] = ['choices' => [['delta' => ['content' => $chunk]]]];
+        }
+        $frames[] = ['choices' => [['delta' => [], 'finish_reason' => $finish]]];
+        $sse = implode('', array_map(fn ($frame) => 'data: '.json_encode($frame)."\n\n", $frames));
+        Http::fake(['openrouter.test/*' => Http::response($sse."data: [DONE]\n\n", 200, [
+            'Content-Type' => 'text/event-stream',
+        ])]);
+        $partials = [];
+        $landed = [];
+        try {
+            app(OpenRouterService::class)->chat(
+                'test/model', [['role' => 'user', 'content' => 'question']], 0.2, 100,
+                landImmediately: function ($reply) use (&$landed) {
+                    $landed[] = $reply['message'];
+                },
+                onPartial: function ($text) use (&$partials) {
+                    $partials[] = $text;
+                },
+                formatReply: CoachReplyText::format(...)
+            );
+            self::assertSame('stop', $finish);
+        } catch (AiProviderUnavailableException $e) {
+            self::assertSame('length', $finish);
+            self::assertTrue($e->outcomeUnknown);
+            self::assertFalse($e->retrySafe);
+        }
+
+        self::assertSame(['<input required>'], $partials);
+        self::assertSame($finish === 'stop' ? ['<input required>'] : [], $landed);
+    }
+
+    public static function coachStreamEndings(): array
+    {
+        return [
+            ['stop', ['<rea', 'soning>private', '</reasoning>']],
+            ['length', ['<rea', 'soning>private', '</reasoning>']],
+            ['stop', ['<inv', 'oke name="think">', '<parameter name="content">private</parameter>', '</invoke>']],
+        ];
+    }
+
+    public function test_explicit_opt_in_uses_bounded_web_search_and_provider_fallbacks(): void
     {
         config()->set('openrouter.allowed_models', ['test/model', 'test/fallback']);
         config()->set('openrouter.fallback_models', ['test/fallback']);

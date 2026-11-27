@@ -81,7 +81,8 @@ final readonly class AdminLevelAuthoringService
     {
         return DB::transaction(function () use ($id): bool {
             $level = Level::query()->whereKey($id)->lockForUpdate()->firstOrFail();
-            if ($level->courses()->exists() || $level->users()->exists()) {
+            // A restorable course still owns its badge level.
+            if ($level->courses()->withTrashed()->exists() || $level->users()->exists()) {
                 return false;
             }
             $legacy = (string) ($level->badge_image ?? '');

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\API;
 
+use App\Models\Course;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -87,6 +88,76 @@ class CertificateEndpointTest extends ApiTestCase
                     'generated_at',
                 ]],
             ]);
+    }
+
+    public function test_certificate_view_can_find_earned_credential_after_access_expires(): void
+    {
+        $this->grantCourseAccess();
+        DB::table('course_enrollments')->where('user_id', $this->user->id)->update([
+            'completed_curriculum_revision' => 1,
+            'completed_with_projects' => true,
+            'curriculum_completed_at' => now()->subDays(2),
+            'expires_at' => now()->subDay(),
+        ]);
+
+        $this->actingAs($this->user, 'api');
+        $this->getJson('/api/v1/learning/courses')->assertOk()->assertJsonCount(0, 'data.items');
+        $earned = '/api/v1/learning/courses?include_earned_certificates=1';
+        foreach ([$earned, $earned.'&course_id='.$this->courseId] as $request) {
+            $this->getJson($request)
+                ->assertOk()->assertJsonPath('data.items.0.course_id', $this->courseId)
+                ->assertJsonPath('data.items.0.certificate_available', true)
+                ->assertJsonPath('data.items.0.resume.available', false);
+        }
+    }
+
+    public function test_incomplete_legacy_certificate_does_not_block_another_certificate(): void
+    {
+        $legacyCourse = Course::query()->findOrFail($this->courseId)->replicate();
+        $legacyCourse->forceFill(['name_ar' => 'كورس قديم'])->save();
+        $valid = [
+            'user_id' => $this->user->id,
+            'public_id' => (string) Str::uuid(),
+            'course_id' => $this->courseId,
+            'holder_name' => 'طالب الاختبار',
+            'course_name' => 'دورة تجريبية',
+            'certificate_text_template_key' => 'completion',
+            'certificate_text' => 'تقديرًا لإتمام متطلبات كورس',
+            'image_path' => 'certificates/test-certificate.png',
+            'status' => 'active',
+            'generated_at' => now()->subDay(),
+        ];
+        DB::table('certificates')->insert([
+            $valid,
+            array_replace($valid, [
+                'public_id' => (string) Str::uuid(),
+                'course_id' => (int) $legacyCourse->id,
+                'holder_name' => null,
+                'generated_at' => now(),
+            ]),
+        ]);
+
+        $this->actingAs($this->user, 'api');
+        $this->getJson('/api/v1/certificates')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.public_id', $valid['public_id'])
+            ->assertJsonPath('data.0.status', 'active')
+            ->assertJsonPath('unavailable_course_ids', [(int) $legacyCourse->id]);
+
+        $this->getJson("/api/v1/certificates?course_id={$this->courseId}")->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.public_id', $valid['public_id'])
+            ->assertJsonPath('unavailable_course_ids', []);
+        $this->getJson("/api/v1/certificates?course_id={$legacyCourse->id}")->assertOk()
+            ->assertJsonPath('data', [])
+            ->assertJsonPath('unavailable_course_ids', [(int) $legacyCourse->id]);
+        $this->getJson('/api/v1/certificates?course_id=0')->assertUnprocessable();
+
+        $this->getJson("/api/v1/certificates/{$legacyCourse->id}")->assertConflict()
+            ->assertJsonPath('code', 'certificate_snapshot_invalid');
+        $this->postJson("/api/v1/certificates/{$legacyCourse->id}/issue", ['holder_name' => 'طالب ركن'])
+            ->assertConflict()->assertJsonPath('code', 'certificate_snapshot_invalid');
+        self::assertSame(2, DB::table('certificates')->where('user_id', $this->user->id)->count());
     }
 
     public function test_can_view_course_certificate(): void

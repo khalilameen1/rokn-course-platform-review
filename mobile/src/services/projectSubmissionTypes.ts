@@ -11,6 +11,7 @@ export type PendingProjectSubmission = {
   publicId?: string;
   pollAfterSeconds?: number;
   uploadAttempted?: boolean;
+  trainerRequested?: true;
 };
 
 export type SubmissionSyncResult = {
@@ -19,6 +20,8 @@ export type SubmissionSyncResult = {
   canContinue: boolean;
   reviewFeedback?: string;
   canRetryReview?: boolean;
+  humanReviewRequested?: boolean;
+  humanReviewEndpoint?: string;
   reviewRetryEndpoint?: string;
   reviewFailureCategory?: string;
 };

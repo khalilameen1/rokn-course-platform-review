@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import {Platform} from 'react-native';
 import {VideoRef} from 'react-native-video';
 import {CourseReel, VideoQuality} from '../types';
 import {
@@ -34,7 +35,11 @@ import {
   useCaptionsEnabled,
   type ReportedTextTrack,
 } from './captions';
-import {resolveVideoPresentation, type VideoContentFrame} from './policy';
+import {
+  resolveResumePosition,
+  resolveVideoPresentation,
+  type VideoContentFrame,
+} from './policy';
 
 export interface VideoComponentHandle {
   seekTo: (seconds: number) => void;
@@ -185,10 +190,72 @@ export const useVideoController = (
     data,
     preferredQuality: selectedQuality,
   });
+  const playerOwner = `${data.id}:${data.playbackSessionId || 'local'}:${
+    data.playbackManifestRevision || 0
+  }:${effectiveQuality}:${usingFallback ? 'fallback' : 'primary'}:${retryKey}`;
   const windowIsActive = useAppActiveState();
   const appIsActive = useAppForegroundState();
   const previousAppActiveRef = useRef(appIsActive);
-  const playbackEligible = isVisible && !playbackBlocked && windowIsActive;
+  const [nativeResume, setNativeResume] = useState<{
+    owner: string;
+    uri: string;
+    positionMs: number;
+  } | null>(() => {
+    const duration = declaredDurationRef.current;
+    // Only a prepared, signed HLS lesson has a reconciled duration when
+    // mounting. Legacy links and previews still restore after native load.
+    if (
+      Platform.OS !== 'android' ||
+      !data.playbackSessionId ||
+      data.mediaStatus !== 'ready' ||
+      data.playbackProtocol !== 'hls' ||
+      data.isPreview ||
+      duration <= 0
+    )
+      return null;
+    const position = resolveResumePosition(initialPosition, duration, false);
+    return position > 0
+      ? {
+          owner: playerOwner,
+          uri: source.uri,
+          positionMs: Math.round(position * 1000),
+        }
+      : null;
+  });
+  const nativeStartPositionMs =
+    nativeResume?.owner === playerOwner && nativeResume.uri === source.uri
+      ? nativeResume.positionMs
+      : undefined;
+  const needsCaptureCover = Platform.OS === 'ios' && !data.isPreview;
+  const captureOwner = useMemo(
+    () => (needsCaptureCover ? {reelId: data.id} : null),
+    [data.id, needsCaptureCover],
+  );
+  const [capture, setCapture] = useState<{
+    owner: NonNullable<typeof captureOwner>;
+    active: boolean;
+  } | null>(null);
+  const onCaptureChange = useCallback(
+    (active: boolean) => {
+      if (!captureOwner) return;
+      setCapture(previous =>
+        previous?.owner === captureOwner && previous.active === active
+          ? previous
+          : {owner: captureOwner, active},
+      );
+    },
+    [captureOwner],
+  );
+  const captureState =
+    capture && capture.owner === captureOwner ? capture.active : null;
+  const captureReady = !captureOwner || captureState !== null;
+  const captureActive = captureState === true;
+  const playbackEligible =
+    isVisible &&
+    !playbackBlocked &&
+    windowIsActive &&
+    captureReady &&
+    !captureActive;
   const {
     clearTransientInterruption,
     handleAudioBecomingNoisy,
@@ -365,27 +432,42 @@ export const useVideoController = (
   ]);
 
   useEffect(() => {
+    if (appIsActive === previousAppActiveRef.current) return;
+    previousAppActiveRef.current = appIsActive;
     if (!appIsActive) {
+      const position = lastPositionRef.current;
+      // Media3 can prepare a fresh decoder at the measured playhead. Keep
+      // that initial position fixed while this native source is mounted.
+      setNativeResume(
+        Platform.OS === 'android' &&
+          hasRestoredRef.current &&
+          position > 0 &&
+          position < durationRef.current
+          ? {
+              owner: playerOwner,
+              uri: source.uri,
+              positionMs: Math.round(position * 1000),
+            }
+          : null,
+      );
       clearTransientInterruption();
-      retireSourceGeneration(lastPositionRef.current);
+      retireSourceGeneration(position);
       activePlayerOwnerRef.current = '';
       setIsLoaded(false);
       setIsBuffering(false);
       setPreviewTime(null);
-    } else if (!previousAppActiveRef.current) {
-      // The native decoder is deliberately detached in the background on
-      // low-memory Android devices. Its fresh instance restores this exact
-      // position instead of replaying the reel from the beginning.
+    } else {
       setIsBuffering(true);
       setError(false);
       setFailureKind('source');
       setRecoveryMessage('');
     }
-    previousAppActiveRef.current = appIsActive;
   }, [
     appIsActive,
     clearTransientInterruption,
+    durationRef,
     lastPositionRef,
+    playerOwner,
     retireSourceGeneration,
     setError,
     setFailureKind,
@@ -393,6 +475,7 @@ export const useVideoController = (
     setIsLoaded,
     setPreviewTime,
     setRecoveryMessage,
+    source.uri,
   ]);
 
   useEffect(
@@ -436,16 +519,19 @@ export const useVideoController = (
   // whenever this prop's identity changes.
   const playerSource = useMemo(
     () =>
-      textTracks || nativePreloadOwner
+      textTracks || nativePreloadOwner || nativeStartPositionMs !== undefined
         ? {
             ...source,
+            ...(nativeStartPositionMs !== undefined
+              ? {startPosition: nativeStartPositionMs}
+              : {}),
             ...(textTracks ? {textTracks} : {}),
             ...(nativePreloadOwner
               ? {metadata: {title: data.title, description: nativePreloadOwner}}
               : {}),
           }
         : source,
-    [data.title, nativePreloadOwner, source, textTracks],
+    [data.title, nativePreloadOwner, nativeStartPositionMs, source, textTracks],
   );
   const subtitleStyle = useMemo(() => captionStyle(bottomInset), [bottomInset]);
   const toggleCaptions = useCallback(
@@ -477,9 +563,6 @@ export const useVideoController = (
   const zoom = useVideoZoom({active: isVisible, height, width});
 
   const sourceFailed = unsupportedSource || error;
-  const playerOwner = `${data.id}:${data.playbackSessionId || 'local'}:${
-    data.playbackManifestRevision || 0
-  }:${effectiveQuality}:${usingFallback ? 'fallback' : 'primary'}:${retryKey}`;
   activePlayerOwnerRef.current = playerOwner;
 
   stopOnRemovalRef.current = () => {
@@ -575,6 +658,7 @@ export const useVideoController = (
       lastPosition: lastPositionRef,
       loadStartedAt: loadStartedAtRef,
       longBufferTimer: longBufferTimerRef,
+      nativeStartPositionMs,
       onComplete: () => {
         pauseAtEnd();
         onComplete?.();
@@ -638,6 +722,7 @@ export const useVideoController = (
     lastPositionRef,
     loadStartedAtRef,
     markPlaybackHealthy,
+    nativeStartPositionMs,
     onComplete,
     onProgress,
     pauseAtEnd,
@@ -661,6 +746,10 @@ export const useVideoController = (
     appIsActive,
     captionsAvailable,
     captionsEnabled,
+    captureActive,
+    captureReady,
+    needsCaptureCover,
+    onCaptureChange,
     playerSource,
     resizeMode: presentation.resizeMode,
     selectedTextTrack,

@@ -1,10 +1,7 @@
 import {useCallback, useEffect, useRef} from 'react';
 
 import {useAppForegroundState} from '../../../hooks/useAppActiveState';
-import {
-  isShareablePortfolioItem,
-  portfolioNeedsPublicationRecovery,
-} from '../portfolioState';
+import {portfolioNeedsPublicationRecovery} from '../portfolioState';
 import type {GalleryProps} from './galleryProps';
 import type {Project} from './portfolioModel';
 import {usePortfolioCreateFlow} from './usePortfolioCreateFlow';
@@ -71,7 +68,7 @@ export const usePortfolioGalleryController = (props: GalleryProps) => {
     addFromProjectId: props.addFromProjectId,
     onAddFromProjectHandled: props.onAddFromProjectHandled,
   });
-  const loadProjects = library.loadProjects;
+  const {hasShareableProjects, loadProjects, projects} = library;
   const openProjectDetails = details.openProject;
   const refreshOpenProject = details.refreshOpenProject;
   const selectedRef = details.selectedRef;
@@ -96,14 +93,12 @@ export const usePortfolioGalleryController = (props: GalleryProps) => {
   }, []);
 
   useEffect(() => {
-    onShareablePortfolioChange?.(
-      library.projects.some(isShareablePortfolioItem),
-    );
-  }, [library.projects, onShareablePortfolioChange]);
+    onShareablePortfolioChange?.(hasShareableProjects);
+  }, [hasShareableProjects, projects, onShareablePortfolioChange]);
 
   useEffect(() => {
     if (library.serverSession !== true || portfolioMutationBusy) return;
-    const recoverableProjectIds = library.projects
+    const recoverableProjectIds = projects
       .filter(project => {
         if (!portfolioNeedsPublicationRecovery(project)) return false;
         const key = `${project.id}:${
@@ -119,7 +114,7 @@ export const usePortfolioGalleryController = (props: GalleryProps) => {
     if (recoverableProjectIds.length === 0) return;
     void settleUploadedProjects(recoverableProjectIds);
   }, [
-    library.projects,
+    projects,
     library.serverSession,
     portfolioMutationBusy,
     settleUploadedProjects,
@@ -159,13 +154,17 @@ export const usePortfolioGalleryController = (props: GalleryProps) => {
     appActive,
     shareSelectedProject,
     loadError: library.loadError,
+    hasMore: library.hasMore,
+    loadMore: library.loadMore,
+    loadMoreError: library.loadMoreError,
     loading: library.loading,
+    loadingMore: library.loadingMore,
     loadProjects,
     handleProjectCoverError: library.handleProjectCoverError,
     handleProjectCoverLoad: library.handleProjectCoverLoad,
     onSharePortfolio,
     openProject,
-    projects: library.projects,
+    projects,
     saving: portfolioMutationBusy,
     serverSession: library.serverSession,
   };

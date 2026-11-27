@@ -235,6 +235,17 @@ final readonly class OrderLifecycleService
 
             $locked->loadMissing('package');
             $wasFulfilled = $locked->status === Order::STATUS_APPROVED;
+            // Preserve the original review entry when later evidence establishes
+            // that the same provider event was a full refund.
+            if ($type === Order::FINANCIAL_REFUNDED && $externalEventId !== null && $provider !== null) {
+                $reviewId = $locked->financialEvents()->where('provider', $provider)
+                    ->where('external_event_id', $externalEventId)
+                    ->where('event_type', 'partial_refund_reported')->value('id');
+                if ($reviewId !== null) {
+                    $payload['resolves_review_event_id'] = $reviewId;
+                    $externalEventId = null;
+                }
+            }
             $atRisk = $locked->package_id
                 ? $locked->packageCoinAmount()
                 : max(0, (int) $locked->total_coins);
@@ -314,6 +325,12 @@ final readonly class OrderLifecycleService
                 ->where('event_key', $eventKey)
                 ->first();
             if ($existing) {
+                return $this->freshWithReceipt($locked);
+            }
+
+            if ($eventType === 'partial_refund_reported' && $externalEventId !== null && $provider !== null
+                && $locked->financialEvents()->where('provider', $provider)->where('external_event_id', $externalEventId)
+                    ->where('event_type', Order::FINANCIAL_REFUNDED)->exists()) {
                 return $this->freshWithReceipt($locked);
             }
 

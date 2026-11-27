@@ -32,7 +32,7 @@ const texts = (renderer: TestRenderer.ReactTestRenderer) =>
     .map(node => cleanUnicodeText(node.props.children));
 
 describe('authored notification rendering', () => {
-  it('keeps the inbox title body and authored action while opening the original item', () => {
+  it('keeps the inbox title body and accessible action while opening the original item', () => {
     const item = {
       id: '9',
       title: authored,
@@ -58,11 +58,11 @@ describe('authored notification rendering', () => {
       });
       expect(texts(renderer)).toContain(authored);
       expect(texts(renderer)).toContain(body);
-      expect(texts(renderer)).toContain(item.actionLabel);
+      expect(texts(renderer)).not.toContain(item.actionLabel);
       expect(texts(renderer)).toContain('منذ ٣ دقائق');
       act(() =>
         renderer.root
-          .findByProps({accessibilityHint: 'يفتح الإشعار'})
+          .findByProps({accessibilityHint: item.actionLabel})
           .props.onPress(),
       );
       expect(openNotification).toHaveBeenCalledWith(item, false);

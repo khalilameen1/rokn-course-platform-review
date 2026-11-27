@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Order;
 use App\Models\PaymentReconciliationFinding;
+use App\Models\User;
 use App\Support\BusinessClock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -38,8 +39,8 @@ final readonly class AdminPaymentOperationsReadService
         'payment_gateway_response->response->payment_status',
         'payment_gateway_response->response->order->paymentStatus',
         'payment_gateway_response->response->order->payment_status',
-        'payment_gateway_response->response->data->0->paymentStatus',
-        'payment_gateway_response->response->data->0->payment_status',
+        'payment_gateway_response->response->data[0]->paymentStatus',
+        'payment_gateway_response->response->data[0]->payment_status',
         'payment_gateway_response->data->paymentStatus',
         'payment_gateway_response->data->payment_status',
         'payment_gateway_response->paymentStatus',
@@ -58,8 +59,7 @@ final readonly class AdminPaymentOperationsReadService
     /** @param array<string, mixed> $filters @return array<string, mixed> */
     public function index(array $filters): array
     {
-        $query = $this->ordersQuery();
-        $this->applyFilters($query, $filters);
+        $query = $this->filteredOrders($filters);
         $filteredScope = clone $query;
 
         $orders = $query
@@ -75,14 +75,13 @@ final readonly class AdminPaymentOperationsReadService
     /** Financial summaries use the same filtered scope without loading a page of orders. */
     public function report(array $filters): array
     {
-        $query = $this->ordersQuery();
-        $this->applyFilters($query, $filters);
-
-        return $this->summary($query);
+        return $this->summary($this->filteredOrders($filters));
     }
 
     private function summary(Builder $filteredScope): array
     {
+        // Totals supply aggregate columns even when the filtered table selects orders.*.
+        $filteredScope->select([]);
         $paymentChannelReport = $this->channels->summary(null, null, clone $filteredScope);
         $rawStatusCounts = (clone $filteredScope)
             ->withoutEagerLoads()
@@ -118,8 +117,7 @@ final readonly class AdminPaymentOperationsReadService
      */
     public function eachForExport(array $filters, callable $each, int $limit = 50000): void
     {
-        $query = $this->ordersQuery();
-        $this->applyFilters($query, $filters);
+        $query = $this->filteredOrders($filters);
         $seen = 0;
         $query->reorder()->chunkById(500, function (Collection $orders) use ($each, $limit, &$seen): bool {
             $this->decorate($orders);
@@ -200,6 +198,48 @@ final readonly class AdminPaymentOperationsReadService
         ]);
     }
 
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Builder<Order>
+     */
+    private function filteredOrders(array $filters): Builder
+    {
+        $query = $this->ordersQuery();
+        $this->applyStudentFilter($query, $filters);
+        $this->applyFilters($query, $filters);
+
+        return $query;
+    }
+
+    /** @param array<string, mixed> $filters */
+    public function applyStudentFilter(Builder $query, array $filters): void
+    {
+        if (empty($filters['user_search'])) {
+            return;
+        }
+
+        $search = trim((string) $filters['user_search']);
+        $escaped = '%'.addcslashes($search, '%_\\').'%';
+        // Finance searches include soft-deleted users, like Order::user().
+        // Materialize matching IDs once instead of visiting users for every order.
+        $matchingStudents = User::withTrashed()->select('users.id as matching_user_id')
+            ->distinct()
+            ->where(static function (Builder $match) use ($escaped): void {
+                $match->where('name', 'like', $escaped)
+                    ->orWhere('name_ar', 'like', $escaped)
+                    ->orWhere('name_en', 'like', $escaped)
+                    ->orWhere('email', 'like', $escaped)
+                    ->orWhere('phone', 'like', $escaped);
+            });
+        $query->select('orders.*')->joinSub(
+            $matchingStudents,
+            'matching_students',
+            'matching_students.matching_user_id',
+            '=',
+            'orders.user_id',
+        );
+    }
+
     /** @param array<string, mixed> $filters */
     public function applyFilters(Builder $query, array $filters): void
     {
@@ -214,19 +254,6 @@ final readonly class AdminPaymentOperationsReadService
         }
         if (! empty($filters['package_id'])) {
             $query->where('package_id', (int) $filters['package_id']);
-        }
-        if (! empty($filters['user_search'])) {
-            $search = trim((string) $filters['user_search']);
-            $query->whereHas('user', static function (Builder $user) use ($search): void {
-                $escaped = '%'.addcslashes($search, '%_\\').'%';
-                $user->where(function (Builder $match) use ($escaped): void {
-                    $match->where('name', 'like', $escaped)
-                        ->orWhere('name_ar', 'like', $escaped)
-                        ->orWhere('name_en', 'like', $escaped)
-                        ->orWhere('email', 'like', $escaped)
-                        ->orWhere('phone', 'like', $escaped);
-                });
-            });
         }
         if (! empty($filters['course_search'])) {
             $search = '%'.addcslashes(trim((string) $filters['course_search']), '%_\\').'%';

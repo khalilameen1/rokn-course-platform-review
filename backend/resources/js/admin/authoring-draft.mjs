@@ -1,6 +1,8 @@
+import {createStore, get, set, del, entries, promisifyRequest} from 'idb-keyval';
+
 // Rokn's existing seven-day, account/route/tab-scoped authoring protocol.
 // The classic DOM and native Livewire adapters share this store and receipt identity.
-export function createDraftStore({ actor, path, formId, version = '', receipt, consumed = [] }, environment = window) {
+export function createDraftStore({ actor, path, formId, version = '', receipt, consumed = [], onFailure = () => {} }, environment = window) {
     const unavailableStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
     let storage = unavailableStorage;
     let session = unavailableStorage;
@@ -26,21 +28,66 @@ export function createDraftStore({ actor, path, formId, version = '', receipt, c
     const registryKey = `rokn:course-authoring-draft-index:${actor}`;
     const consumedReceipts = new Set(consumed);
     const fresh = saved => saved && now() - Number(saved.savedAt || 0) < 7 * 86400000;
-    const registry = () => {
-        const entries = parse(registryKey, []);
-        return Array.isArray(entries) ? entries.filter(entry => entry && typeof entry.key === 'string' && fresh(entry)) : [];
+    const database = createStore('rokn-authoring-' + actor, 'drafts');
+    const prefix = 'rokn:course-authoring-draft:' + actor + ':';
+    const lane = key.slice(0, -tabId.length);
+    let warned = false;
+    const failed = () => {
+        if (!warned) onFailure();
+        warned = true;
     };
-    const forget = (draftKey = key) => { remove(draftKey); write(registryKey, registry().filter(entry => entry.key !== draftKey)); };
-    const save = saved => {
-        write(key, saved);
-        write(registryKey, [...registry().filter(entry => entry.key !== key), {
-            key, tabId, path, formId, receipt: saved.receipt, savedAt: saved.savedAt,
-        }].slice(-120));
+    // One transaction per lane migration. Old tabs may still be writing.
+    const initialize = async () => {
+        const legacy = Array.from({length: storage.length || 0}, (_, i) => storage.key(i)).filter(k => k?.startsWith(prefix));
+        for (const k of legacy) {
+            const raw = storage.getItem(k);
+            const saved = parse(k, null);
+            if (fresh(saved)) {
+                await database('readwrite', store => {
+                    const req = store.get(k);
+                    req.onsuccess = () => {
+                        if (!req.result || req.result.savedAt < saved.savedAt) store.put(saved, k);
+                    };
+                    return promisifyRequest(store.transaction);
+                });
+            }
+            if (storage.getItem(k) === raw) remove(k);
+        }
+        remove(registryKey);
+        await database('readwrite', store => {
+            const live = [];
+            const req = store.openCursor();
+            req.onsuccess = () => {
+                const cursor = req.result;
+                if (cursor) {
+                    if (fresh(cursor.value)) live.push([cursor.key, cursor.value.savedAt]);
+                    else cursor.delete();
+                    cursor.continue();
+                } else {
+                    live.sort((a, b) => b[1] - a[1]);
+                    for (const [old] of live.slice(120)) store.delete(old);
+                }
+            };
+            return promisifyRequest(store.transaction);
+        });
     };
-    const current = () => {
-        const saved = parse(key, null);
-        if (saved && (!fresh(saved) || consumedReceipts.has(String(saved.receipt || '')))) { forget(); return null; }
-        return saved;
+    let pending = initialize().catch(failed);
+    const mutate = work => {
+        pending = pending.then(work).then(() => { warned = false; return true; }, () => { failed(); return false; });
+        return pending;
+    };
+    const forget = () => mutate(() => del(key, database));
+    const save = saved => mutate(() => set(key, saved, database));
+    const current = async () => {
+        await pending;
+        try {
+            const saved = await get(key, database);
+            if (saved && (!fresh(saved) || consumedReceipts.has(String(saved.receipt || '')))) {
+                await forget();
+                return null;
+            }
+            return saved ?? null;
+        } catch { failed(); return null; }
     };
     const renew = () => write(leaseKey(), { documentId, seenAt: now() });
     renew();
@@ -52,15 +99,19 @@ export function createDraftStore({ actor, path, formId, version = '', receipt, c
     environment.addEventListener('pagehide', close, { once: true });
     return {
         key, tabId, forget, save, current, close,
-        snapshot(values, hadFiles = false) { save({ version: String(version), savedAt: now(), hadFiles, receipt, values }); },
+        snapshot(values, hadFiles = false) { return save({ version: String(version), savedAt: now(), hadFiles, receipt, values }); },
         setIdentity(nextVersion, nextReceipt) { version = String(nextVersion); receipt = nextReceipt; },
-        recoverable() {
-            return registry().filter(entry => entry.key !== key && entry.path === path && entry.formId === formId)
-                .map(entry => ({ entry, saved: parse(entry.key, null) }))
-                .filter(({ saved }) => fresh(saved) && saved.version === String(version) && !consumedReceipts.has(String(saved.receipt || '')))
-                .sort((left, right) => right.saved.savedAt - left.saved.savedAt).slice(0, 3);
+        async recoverable() {
+            await pending;
+            try {
+                return (await entries(database)).filter(([name, saved]) =>
+                    name !== key && name.startsWith(lane) && name.length === key.length &&
+                    fresh(saved) && saved.version === String(version) && !consumedReceipts.has(String(saved.receipt || '')))
+                    .map(([name, saved]) => ({entry: {key: name}, saved}))
+                    .sort((a, b) => b.saved.savedAt - a.saved.savedAt).slice(0, 3);
+            } catch { failed(); return []; }
         },
-        adopt(saved) { save({ ...saved, receipt: uuid(), savedAt: now() }); },
+        adopt(saved) { return save({ ...saved, receipt: uuid(), savedAt: now() }); },
     };
 }
 
@@ -84,11 +135,11 @@ export default function authoringDraft(config) {
     return {
         recoverable: [],
         async init() {
-            store = createDraftStore({ ...config, path: location.pathname });
+            store = createDraftStore({ ...config, path: location.pathname, onFailure: () => notify('تعذّر حفظ آخر تعديل على الجهاز', true) });
             form = this.$el.closest('form');
             initialFiles = Object.fromEntries(config.fileFields.map(field => [field, JSON.stringify(this.$wire.data[field] || {})]));
-            await this.restore(store.current());
-            this.recoverable = store.recoverable();
+            await this.restore(await store.current());
+            this.recoverable = await store.recoverable();
             unwatch = this.$wire.$watch('data', () => {
                 if (!ready || restoring) return;
                 dirty = true;
@@ -126,7 +177,7 @@ export default function authoringDraft(config) {
             for (const field of config.fields) values[field] = JSON.parse(JSON.stringify(this.$wire.data[field] ?? null));
             const hadFiles = config.fileFields.some(field => Object.keys(this.$wire.data[field] || {}).length > 0
                 && JSON.stringify(this.$wire.data[field] || {}) !== initialFiles[field]);
-            store.snapshot(values, hadFiles);
+            return store.snapshot(values, hadFiles);
         },
         async restore(saved) {
             if (!saved || saved.version !== String(config.version)) return;
@@ -146,8 +197,8 @@ export default function authoringDraft(config) {
         async recover(index) {
             const candidate = this.recoverable[index];
             if (!candidate) return;
-            store.adopt(candidate.saved);
-            await this.restore(store.current());
+            if (!await store.adopt(candidate.saved)) return;
+            await this.restore(await store.current());
             this.recoverable = [];
         },
         destroy() {

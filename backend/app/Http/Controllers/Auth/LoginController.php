@@ -105,23 +105,7 @@ class LoginController extends Controller
 
         RateLimiter::clear($key);
         $request->session()->regenerate();
-        $request->session()->put(
-            AdminSessionIdentity::SESSION_KEY,
-            $this->sessionIdentity->fingerprint(auth()->user())
-        );
-
-        // Password authentication is only the first factor for dashboard
-        // roles. Never inherit a prior user's MFA state through a reused
-        // browser session.
-        $request->session()->forget([
-            'admin_mfa_verified_user_id',
-            'admin_mfa_verified_at',
-            'admin_mfa_secret_fingerprint',
-            'admin_mfa_setup_secret_ciphertext',
-            'admin_mfa_setup_user_id',
-            'admin_mfa_setup_started_at',
-            'admin_mfa_new_recovery_codes_ciphertext',
-        ]);
+        $this->sessionIdentity->pinPasswordSession($request, auth()->user());
 
         return $this->authenticated($request, auth()->user());
     }

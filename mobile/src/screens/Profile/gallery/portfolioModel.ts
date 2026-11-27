@@ -1,4 +1,5 @@
 import type {ImageSourcePropType} from 'react-native';
+import {DEFAULT_MEDIA_COVER} from '../../../assets/mediaArtwork';
 import type {PortfolioItem, PortfolioMedia} from '../../../services/roknApi';
 import {portfolioCoverMedia} from '../../../services/api/portfolioContract';
 import {trustedPortfolioShareUrl} from '../../../services/publicLinks';
@@ -22,12 +23,13 @@ export type Project = {
   courseId?: string;
   sourceProjectId?: string;
   media: PortfolioMedia[];
+  publicationState?: PortfolioItem['publicationState'];
   shareReady: boolean;
   uploadedMediaCount?: number;
   expectedMediaCount?: number;
 };
 
-export const fallbackPortfolioCover = require('../../../assets/images/courseSliderBackground.jpg');
+export const fallbackPortfolioCover = DEFAULT_MEDIA_COVER;
 
 export const portfolioProjectCoverUri = (
   project: Pick<Project, 'cover'>,
@@ -71,6 +73,7 @@ export const toPortfolioProject = (item: PortfolioItem): Project => ({
   sourceProjectId: item.sourceProjectId,
   media: item.media,
   // A project page 404s until review even when its files are published.
+  publicationState: item.publicationState,
   shareReady: item.publicationState === 'published' && item.live !== false,
   uploadedMediaCount: item.uploadedMediaCount,
   expectedMediaCount: item.expectedMediaCount,
@@ -82,11 +85,12 @@ export const appendPortfolioMediaToProject = (
 ): Project => {
   if (project.media.some(media => media.id === uploaded.id)) return project;
   const media = [...project.media, uploaded];
-  const next = {
+  const next: Project = {
     ...project,
     media,
     // A newly-added file changes the public aggregate. The backend unpublishes
     // it until every file is deliverable and finalize succeeds again.
+    publicationState: 'uploading',
     shareReady: false,
     uploadedMediaCount: Math.max(media.length, project.uploadedMediaCount || 0),
   };

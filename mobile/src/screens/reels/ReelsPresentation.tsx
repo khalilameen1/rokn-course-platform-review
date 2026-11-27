@@ -7,10 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import {
-  formatArabicDisplayText,
-  formatArabicNumber,
-} from '../../constants/arabicFormatting';
+import {formatArabicDisplayText} from '../../constants/arabicFormatting';
 import {
   Palette,
   Type,
@@ -73,13 +70,11 @@ export const ReelsPreviewGate = ({
   bottomInset,
   onBackToDetails,
   onStartLearning,
-  previewCount,
   topInset,
 }: {
   bottomInset: number;
   onBackToDetails: () => void;
   onStartLearning: () => void;
-  previewCount: number;
   topInset: number;
 }) => (
   <View
@@ -99,15 +94,11 @@ export const ReelsPreviewGate = ({
       showsVerticalScrollIndicator={false}
       style={styles.previewGateScroll}>
       <View style={styles.previewGateContent}>
-        <View style={styles.previewBadge}>
-          <Text style={styles.previewBadgeText}>معاينة الكورس</Text>
-        </View>
         <Text accessibilityRole="header" style={styles.previewGateTitle}>
           انتهت المعاينة المجانية
         </Text>
         <Text style={styles.previewGateText}>
-          شاهدت {formatArabicNumber(previewCount)} مقطع مجانًا
-          {'\n'}افتح الكورس للمتابعة من المقطع التالي
+          اشترك عشان تكمّل من المقطع الجاي
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -116,7 +107,7 @@ export const ReelsPreviewGate = ({
             styles.previewGatePrimary,
             pressed && styles.previewGatePrimaryPressed,
           ]}>
-          <Text style={styles.previewGatePrimaryText}>اختر الفئة المناسبة</Text>
+          <Text style={styles.previewGatePrimaryText}>اختر الاشتراك</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -249,15 +240,6 @@ const styles = StyleSheet.create({
     maxWidth: 480,
     alignItems: 'center',
     paddingVertical: 12,
-  },
-  previewBadge: {
-    minHeight: 32,
-    justifyContent: 'center',
-  },
-  previewBadgeText: {
-    ...Type.caption,
-    ...textDirection,
-    color: Palette.textMuted,
   },
   previewGateTitle: {
     ...Type.title,

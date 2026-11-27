@@ -86,6 +86,7 @@ final class OrderResource extends ReadResource
             ->searchUsing(fn (Builder $query, string $search) => app(AdminPaymentOperationsReadService::class)->applySearch($query, $search))
             ->filters([
                 Filter::make('criteria')->label('تصفية الطلبات')->schema(self::filterSchema())
+                    ->baseQuery(fn (Builder $query, array $data) => app(AdminPaymentOperationsReadService::class)->applyStudentFilter($query, $data))
                     ->query(fn (Builder $query, array $data) => app(AdminPaymentOperationsReadService::class)->applyFilters($query, $data))
                     ->indicateUsing(fn (array $data): array => self::filterIndicators($data)),
             ], layout: FiltersLayout::Modal)->filtersFormColumns(2)->recordActions([ActionGroup::make([

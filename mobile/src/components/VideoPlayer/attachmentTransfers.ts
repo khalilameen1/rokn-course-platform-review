@@ -22,7 +22,11 @@ export const hasLocalSpace = async (expectedBytes?: number) => {
   }
 };
 
-export const downloadPrivateFile = (fromUrl: string, toFile: string) => {
+export const downloadPrivateFile = (
+  fromUrl: string,
+  toFile: string,
+  downloadProof?: string,
+) => {
   let settled = false;
   let jobId: number | undefined;
   let resolveTransfer!: (
@@ -57,6 +61,9 @@ export const downloadPrivateFile = (fromUrl: string, toFile: string) => {
   const task = RNFS.downloadFile({
     fromUrl,
     toFile,
+    ...(downloadProof
+      ? {headers: {'X-Rokn-Download-Proof': downloadProof}, cacheable: false}
+      : {}),
     background: true,
     discretionary: true,
     readTimeout: 45_000,
@@ -160,6 +167,7 @@ type NativeDownloadRequest = {
   stableKey: string;
   expectedBytes: number;
   external: boolean;
+  downloadProof?: string;
 };
 
 export const enqueueNativeDownload = (
@@ -180,18 +188,21 @@ export const enqueueNativeDownload = (
 
     let enqueueResult: Promise<unknown>;
     try {
-      const enqueue = request.external
-        ? NativeModules.RoknDownloads.enqueueExternal
-        : NativeModules.RoknDownloads.enqueue;
+      const downloads = NativeModules.RoknDownloads;
+      const urlAndFile = [
+        request.url,
+        request.title,
+        request.fileName,
+        request.mimeType,
+        request.stableKey,
+        request.expectedBytes,
+      ] as const;
       enqueueResult = Promise.resolve(
-        enqueue(
-          request.url,
-          request.title,
-          request.fileName,
-          request.mimeType,
-          request.stableKey,
-          request.expectedBytes,
-        ),
+        request.downloadProof
+          ? downloads.enqueueProtected(...urlAndFile, request.downloadProof)
+          : request.external
+            ? downloads.enqueueExternal(...urlAndFile)
+            : downloads.enqueue(...urlAndFile),
       );
     } catch (error) {
       clearTimeout(timer);

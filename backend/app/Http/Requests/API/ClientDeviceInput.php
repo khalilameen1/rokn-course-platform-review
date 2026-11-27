@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\API;
 
 use App\Auth\ClientDeviceContext;
+use App\Services\NativeSessionRotationService;
 use Illuminate\Http\Request;
 
 /** HTTP-only device validation and header mapping shared by login entry points. */
@@ -37,6 +38,7 @@ final class ClientDeviceInput
             deviceClass: $request->header('X-Rokn-Device-Class'),
             appVersion: $request->header('X-Rokn-App-Version'),
             appBuild: $request->header('X-Rokn-App-Build'),
+            rotatingSession: $request->header('X-Rokn-Session-Protocol') === NativeSessionRotationService::CONTRACT,
         );
     }
 }

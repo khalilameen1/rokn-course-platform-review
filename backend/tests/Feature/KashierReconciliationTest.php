@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\OperationalIncident;
 use App\Models\Order;
 use App\Models\Package;
 use App\Models\PaymentReconciliationCheckpoint;
@@ -12,6 +13,7 @@ use App\Models\User;
 use App\Services\KashierGatewayEvidenceService;
 use App\Services\KashierOrderSettlementService;
 use App\Services\KashierReconciliationService;
+use App\Services\OperationalRuntimeService;
 use App\Services\StudentNotificationService;
 use Illuminate\Console\Command;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -333,6 +335,47 @@ final class KashierReconciliationTest extends TestCase
 
         self::assertSame(Command::FAILURE, $exitCode);
         self::assertStringContainsString('unavailable for the entire batch', Artisan::output());
+    }
+
+    public function test_failed_reconciliation_remains_alertable_until_a_batch_succeeds(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        $order = $this->pendingOrder('PKG-RECON-ALERT');
+        $runtime = app(OperationalRuntimeService::class);
+        $providerRecovered = false;
+        $failureDuringRetry = null;
+        Http::fake([
+            'https://test-api.kashier.io/*' => function () use ($order, $runtime, &$providerRecovered, &$failureDuringRetry) {
+                if (! $providerRecovered) {
+                    return Http::response([], 503);
+                }
+
+                $failureDuringRetry = $runtime->snapshot()['payment_callbacks']['reconciliation_failed'];
+
+                return Http::response($this->providerPayload($order, 'CAPTURED', 'TXN-RECON-ALERT'));
+            },
+        ]);
+
+        self::assertSame(Command::FAILURE, Artisan::call('payments:reconcile-kashier', ['--limit' => 1]));
+        self::assertSame(Order::STATUS_PENDING, $order->fresh()->status);
+        self::assertSame(0, (int) $this->user->fresh()->wallet_coins);
+        self::assertSame(1, $runtime->snapshot()['payment_callbacks']['reconciliation_failed']);
+        Artisan::call('ops:monitor-runtime');
+        $this->assertDatabaseHas('operational_incidents', [
+            'code' => 'payment.reconciliation_failed',
+            'status' => OperationalIncident::STATUS_OPEN,
+        ]);
+
+        $providerRecovered = true;
+        self::assertSame(Command::SUCCESS, Artisan::call('payments:reconcile-kashier', ['--limit' => 1]));
+        self::assertSame(1, $failureDuringRetry);
+        self::assertSame(500, (int) $this->user->fresh()->wallet_coins);
+        self::assertSame(0, $runtime->snapshot()['payment_callbacks']['reconciliation_failed']);
+        Artisan::call('ops:monitor-runtime');
+        $this->assertDatabaseHas('operational_incidents', [
+            'code' => 'payment.reconciliation_failed',
+            'status' => OperationalIncident::STATUS_RESOLVED,
+        ]);
     }
 
     public function test_sweep_polls_orders_that_can_still_change_not_ancient_history(): void

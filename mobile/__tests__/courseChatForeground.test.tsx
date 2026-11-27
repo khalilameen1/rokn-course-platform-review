@@ -10,9 +10,6 @@ jest.mock('react-native/Libraries/AppState/AppState', () => ({
 
 jest.mock('react-redux', () => ({useSelector: () => ({id: 7})}));
 jest.mock('expo-document-picker', () => ({getDocumentAsync: jest.fn()}));
-jest.mock('../src/services/aiConsent', () => ({
-  requestAiConsent: jest.fn(async () => true),
-}));
 jest.mock('../src/constants/helpers', () => ({
   sessionIdentityKey: () => 'user-7',
   captureAccountSessionBoundary: async () => ({epoch: 1, scope: 'user-7'}),

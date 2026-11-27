@@ -178,8 +178,12 @@ body.rokn-login .input-icon {
 }
 
 body.rokn-login .password-toggle {
-    left: 15px;
+    left: 2px;
+    display: grid;
+    width: 44px;
+    height: 44px;
     padding: 0;
+    place-items: center;
     background: transparent;
     border: 0;
     cursor: pointer;
@@ -193,7 +197,6 @@ body.rokn-login .password-toggle:focus-visible {
 
 body.rokn-login .password-toggle:focus-visible {
     outline: 2px solid var(--rokn-login-primary);
-    outline-offset: 4px;
 }
 
 body.rokn-login .password-toggle:active {
@@ -213,7 +216,7 @@ body.rokn-login .form-control {
 }
 
 body.rokn-login .form-control.has-toggle {
-    padding: 14px 45px;
+    padding-left: 50px;
 }
 
 body.rokn-login .form-control:focus {

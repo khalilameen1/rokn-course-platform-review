@@ -4,6 +4,7 @@ import {serverNowMs} from '../../utils/serverClock';
 export type PlaybackLifecycleEventType =
   | 'start'
   | 'heartbeat'
+  | 'seek'
   | 'pause'
   | 'background'
   | 'stop'

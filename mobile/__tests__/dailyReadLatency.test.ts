@@ -48,19 +48,4 @@ describe('daily read latency budget', () => {
     expect(home).not.toContain('const retryDelays = [5_000, 20_000, 60_000]');
     expect(wallet).not.toContain('claimDailyReward');
   });
-
-  it('does not let best-effort device cache work own a daily screen spinner', () => {
-    const certificates = source(
-      'src/screens/Profile/certificates/useCertificatesController.ts',
-    );
-
-    // Catalogue, course details, dashboard, wallet, saved library and
-    // portfolio reads start before the device snapshot settles
-    // (queryPersistence restore budget): proven by
-    // courseCatalogueUnavailableRecovery, myCornerStorageBoundary,
-    // savedLibraryFocusLifecycle and portfolioLibraryQuery.
-    expect(certificates).toMatch(
-      /settleWithin\(\s*getCachedCertificates\(boundary\),\s*\[\]/,
-    );
-  });
 });

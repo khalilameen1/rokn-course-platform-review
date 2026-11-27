@@ -29,6 +29,8 @@ export type Certificate = {
   holderName: string;
   courseName: string;
   status: 'active' | 'pending' | 'revoked';
+  retryScheduledAt?: string;
+  canRetry?: boolean;
   verificationLevel: 'completion' | 'reviewed_project';
   verificationLabel: string;
   certificateTextTemplateKey: string;
@@ -41,7 +43,16 @@ export type Certificate = {
   } | null;
 };
 
+export type CertificateInventory = {
+  certificates: Certificate[];
+  unavailableCourseIds: string[];
+};
+
 const CERTIFICATES_CACHE_KEY = '@rokn/certificates-cache/v2';
+const certificateCacheKey = (courseId?: string) =>
+  courseId
+    ? `${CERTIFICATES_CACHE_KEY}:course:${courseId}`
+    : CERTIFICATES_CACHE_KEY;
 
 type CertificatesCache = {
   version: 2;
@@ -73,6 +84,10 @@ const isCachedCertificate = (value: unknown): value is Certificate => {
     ) &&
     activeArtifactIsValid &&
     ['active', 'pending', 'revoked'].includes(status) &&
+    (value.retryScheduledAt === undefined ||
+      (status === 'pending' &&
+        typeof value.retryScheduledAt === 'string' &&
+        Number.isFinite(Date.parse(value.retryScheduledAt)))) &&
     ['completion', 'reviewed_project'].includes(verificationLevel) &&
     typeof value.holderName === 'string' &&
     value.holderName.trim().length > 0 &&
@@ -106,12 +121,26 @@ const migrateLegacyCachedCertificate = (value: unknown): Certificate | null => {
 
 export const getCachedCertificates = async (
   ownerBoundary?: AccountSessionBoundary,
+  courseId?: string,
 ): Promise<Certificate[]> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(boundary);
-  const key = await accountScopedStorageKey(CERTIFICATES_CACHE_KEY, boundary);
+  const key = await accountScopedStorageKey(
+    certificateCacheKey(courseId),
+    boundary,
+  );
   assertAccountSessionBoundary(boundary);
-  const cached = await getItem<Partial<CertificatesCache>>(key);
+  let cached = await getItem<Partial<CertificatesCache>>(key);
+  assertAccountSessionBoundary(boundary);
+  // An earlier visit to the full inventory may be the only offline copy.
+  if (!cached && courseId) {
+    const inventoryKey = await accountScopedStorageKey(
+      CERTIFICATES_CACHE_KEY,
+      boundary,
+    );
+    assertAccountSessionBoundary(boundary);
+    cached = await getItem<Partial<CertificatesCache>>(inventoryKey);
+  }
   assertAccountSessionBoundary(boundary);
   if (cached?.version !== 2 || !Array.isArray(cached.certificates)) {
     return [];
@@ -122,7 +151,9 @@ export const getCachedCertificates = async (
   return certificates.every(
     (certificate): certificate is Certificate => certificate !== null,
   )
-    ? certificates
+    ? certificates.filter(
+        certificate => !courseId || certificate.courseId === courseId,
+      )
     : [];
 };
 
@@ -135,6 +166,8 @@ type CertificateDto = {
   certificate_url?: unknown;
   certificate_pdf_url?: unknown;
   status?: unknown;
+  retry_scheduled_at?: unknown;
+  can_retry?: unknown;
   verification_level?: unknown;
   verification_label?: unknown;
   certificate_text_template_key?: unknown;
@@ -200,6 +233,12 @@ const mapCertificate = (value: unknown): Certificate => {
     throw new Error('CERTIFICATE_STATUS_CONTRACT_INVALID');
   }
   const status = rawStatus as Certificate['status'];
+  const retryScheduledAt =
+    status === 'pending' &&
+    typeof item.retry_scheduled_at === 'string' &&
+    Number.isFinite(Date.parse(item.retry_scheduled_at))
+      ? item.retry_scheduled_at
+      : undefined;
   const rawVerification = String(item.verification_level || '').toLowerCase();
   if (!['completion', 'reviewed_project'].includes(rawVerification)) {
     throw new Error('CERTIFICATE_VERIFICATION_CONTRACT_INVALID');
@@ -252,6 +291,8 @@ const mapCertificate = (value: unknown): Certificate => {
     holderName,
     courseName,
     status,
+    ...(status === 'pending' && item.can_retry === true ? {canRetry: true} : {}),
+    ...(retryScheduledAt ? {retryScheduledAt} : {}),
     verificationLevel,
     verificationLabel,
     certificateTextTemplateKey,
@@ -262,21 +303,33 @@ const mapCertificate = (value: unknown): Certificate => {
 
 export const getCertificates = async (
   ownerBoundary?: AccountSessionBoundary,
-): Promise<Certificate[]> => {
+  courseId?: string,
+): Promise<CertificateInventory> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(boundary);
-  const data = payload<CertificateDto[] | {data?: CertificateDto[]}>(
-    await publicRequest.get('certificates'),
-  );
+  const response = courseId
+    ? await publicRequest.get('certificates', {params: {course_id: courseId}})
+    : await publicRequest.get('certificates');
+  const data = payload<CertificateDto[] | {data?: CertificateDto[]}>(response);
   assertAccountSessionBoundary(boundary);
   if (!isResourceListPayload(data)) {
     throw new Error('CERTIFICATES_CONTRACT_INVALID');
   }
   const list = resourceList<CertificateDto>(data);
-  const certificates = list.map(mapCertificate);
+  const certificates = list
+    .map(mapCertificate)
+    .filter(certificate => !courseId || certificate.courseId === courseId);
+  const unavailable = responseEnvelope(response).unavailable_course_ids;
+  const unavailableCourseIds = Array.isArray(unavailable)
+    ? unavailable
+        .map(value => String(value))
+        .filter(
+          value => /^[1-9]\d*$/.test(value) && (!courseId || value === courseId),
+        )
+    : [];
   assertAccountSessionBoundary(boundary);
   const cacheKey = await accountScopedStorageKey(
-    CERTIFICATES_CACHE_KEY,
+    certificateCacheKey(courseId),
     boundary,
   );
   assertAccountSessionBoundary(boundary);
@@ -285,7 +338,7 @@ export const getCertificates = async (
     certificates,
   } satisfies CertificatesCache).catch(() => undefined);
   assertAccountSessionBoundary(boundary);
-  return certificates;
+  return {certificates, unavailableCourseIds};
 };
 
 const submitCertificateRequest = async (

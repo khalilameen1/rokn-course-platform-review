@@ -1,0 +1,31 @@
+<?php
+
+return [
+    'title' => 'Delete your Rokn account',
+    'description' => 'Request deletion of your Rokn account and associated data',
+    'kicker' => 'Your privacy',
+    'heading' => 'Request account deletion',
+    'intro' => 'You can send a request even if you can no longer sign in. We verify account ownership before deletion. To protect your privacy, this page does not confirm whether the email you enter belongs to an account.',
+    'removed_title' => 'What gets deleted?',
+    'removed_body' => 'We remove profile data, linked sign-in details, sessions, notification devices, watch history and personal attachments that can be deleted. Your profile, portfolio and certificates are removed from public view.',
+    'retained_title' => 'What might we keep?',
+    'retained_body' => 'We may keep limited records of payments, invoices and balance transactions for settlements, fraud prevention or legal requirements. These records are kept separate from your public profile and are not used for marketing.',
+    'received' => 'We received your request',
+    'reference_label' => 'Keep your reference number',
+    'follow_up' => 'Support may contact you to verify account ownership before deletion.',
+    'leave_blank' => 'Leave this field blank',
+    'name' => 'Name on the account',
+    'email' => 'Email address on the account',
+    'phone' => 'Phone number on the account',
+    'reason' => 'Note for support',
+    'optional' => '(optional)',
+    'confirm' => 'I understand that account deletion is permanent and that limited financial records may be retained for legal requirements or settlements.',
+    'submit' => 'Send deletion request',
+    'validation' => [
+        'name.required' => 'Enter the name on the account',
+        'email.required' => 'Enter the email address on the account',
+        'email.email' => 'Enter a valid email address',
+        'confirm.accepted' => 'Confirm that you want to request account deletion',
+        'website.max' => 'The request could not be submitted',
+    ],
+];

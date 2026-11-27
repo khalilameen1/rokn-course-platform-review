@@ -35,6 +35,7 @@ import {sessionIdentityKey} from '../../constants/helpers';
 import {useSelector} from 'react-redux';
 import type {RootState} from '../../store/store';
 import {hasCourseLearningAccess} from '../../components/VideoPlayer/courseEntitlements';
+import {retireDeniedCourseDetails} from '../../services/query/learningInvalidation';
 
 export const useReelsController = () => {
   const route = useRoute();
@@ -234,12 +235,14 @@ export const useReelsController = () => {
   });
   const {
     activeReel: activeReelRef,
+    closeReplacedSession,
     closedSessions: closedPlaybackSessionsRef,
     completionSent: completionSentRef,
     durations: playbackDurationRef,
     handlePlaybackEvent,
     handlePlaybackMetrics,
     lastPersisted: lastPersistedRef,
+    observeProgress,
     positions: positionsRef,
     reportBackground,
     runtime: playbackRuntimeRef,
@@ -271,26 +274,46 @@ export const useReelsController = () => {
   const handleCourseRevisionChanged = useCallback(() => {
     courseRevisionReloadHandlerRef.current();
   }, []);
+  const handleCourseAccessLost = useCallback(() => {
+    const currentCourseId = loadedCourseRef.current?.id;
+    if (!currentCourseId || currentCourseId !== requestedCourseId) return;
+
+    // The denial applies to the entire course. Retire this view and any
+    // outstanding manifest or course load before returning to its details.
+    accountViewGenerationRef.current += 1;
+    loadRequestRef.current += 1;
+    loadAbortRef.current?.abort();
+    setCourse(null);
+    retireDeniedCourseDetails(identityKey, currentCourseId);
+    navigation.replace('CourseDetails', {courseId: currentCourseId});
+  }, [
+    accountViewGenerationRef,
+    identityKey,
+    loadAbortRef,
+    loadedCourseRef,
+    loadRequestRef,
+    navigation,
+    requestedCourseId,
+    setCourse,
+  ]);
   const manifestOwner = useReelsManifestOwner({
     activeReel: activeReelRef,
     appIsActive,
+    closeReplacedSession,
     course,
     courseRef: loadedCourseRef,
     currentIndex,
     currentReel,
     dataSaver,
-    durations: playbackDurationRef,
     feedItems,
-    getPlaybackSpeed,
     interactionLocked,
     isScreenFocused,
     mounted: mountedRef,
+    onCourseAccessLost: previewMode ? undefined : handleCourseAccessLost,
     onCourseRevisionChanged: handleCourseRevisionChanged,
     ownerGeneration: accountViewGenerationRef,
     playbackPreferencesReady,
-    positions: positionsRef,
     revisionReloadPending: courseRevisionPendingRef,
-    runtime: playbackRuntimeRef,
     scheduleDelayedAction,
     scopeKey: `${identityKey}:${requestedCourseViewKey}`,
     selectedQuality,
@@ -470,7 +493,7 @@ export const useReelsController = () => {
     load,
     setLearningMapRetryIndex,
   ]);
-  const {completeAndAdvance, persistProgress} = useReelsProgress({
+  const {completeAndAdvance, persistProgress: saveProgress} = useReelsProgress({
     autoplay,
     course,
     currentIndex,
@@ -486,6 +509,13 @@ export const useReelsController = () => {
     setCourse,
     setPreviewGateVisible,
   });
+  const persistProgress = useCallback(
+    (reel: CourseReel, positionSeconds: number, durationSeconds: number) => {
+      observeProgress(reel, positionSeconds);
+      saveProgress(reel, positionSeconds, durationSeconds);
+    },
+    [observeProgress, saveProgress],
+  );
 
   const submitProject = useCallback(
     async (projectId: string, files: SelectedProjectFile[], note?: string) => {
@@ -527,6 +557,8 @@ export const useReelsController = () => {
                           canContinue: false,
                           canSubmit: false,
                           canRetryReview: result.canRetryReview,
+                          humanReviewRequested: result.humanReviewRequested,
+                          humanReviewEndpoint: result.humanReviewEndpoint,
                           reviewRetryEndpoint: result.reviewRetryEndpoint,
                           reviewFailureCategory: result.reviewFailureCategory,
                         }

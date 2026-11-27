@@ -38,7 +38,7 @@ final class ProductEventService
             'event_id' => $this->transitionId('course-checkout:'.$checkout->public_id, $event),
             'session_key' => null,
             'event_name' => $event,
-            'source' => 'server',
+            'source' => ProductEvent::SOURCE_SERVER,
             'screen_key' => 'course_checkout',
             'course_id' => (int) $checkout->course_id,
             'occurred_at' => $occurredAt->toIso8601String(),
@@ -56,7 +56,7 @@ final class ProductEventService
             'event_id' => $this->transitionId('lesson-evidence:'.$evidence->id, $event),
             'session_key' => null,
             'event_name' => $event,
-            'source' => 'server',
+            'source' => ProductEvent::SOURCE_SERVER,
             'screen_key' => 'player',
             'course_id' => $courseId,
             // Actual media identity, not a current lesson projected on read.
@@ -78,7 +78,7 @@ final class ProductEventService
             $clientOccurredAt = CarbonImmutable::parse((string) $data['occurred_at'])
                 ->utc()
                 ->setMicrosecond(0);
-            $serverEvent = ($data['source'] ?? null) === 'server';
+            $serverEvent = ($data['source'] ?? null) === ProductEvent::SOURCE_SERVER;
             $occurredAt = $serverEvent || $clientOccurredAt->between(
                 $receivedAt->subDays(7),
                 $receivedAt->addMinutes(5),

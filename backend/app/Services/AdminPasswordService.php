@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
+
+final class AdminPasswordService
+{
+    /** @return array{status: string, user: User|null} */
+    public function reset(string $email, #[\SensitiveParameter] string $token, #[\SensitiveParameter] string $password): array
+    {
+        return DB::transaction(function () use ($email, $token, $password): array {
+            $user = User::query()
+                ->whereRaw('LOWER(email) = ?', [Str::lower(trim($email))])
+                ->where('active', true)
+                ->whereRaw('LOWER(role) IN (?, ?)', ['admin', 'moderator'])
+                ->lockForUpdate()
+                ->first();
+
+            if (! $user) {
+                return ['status' => Password::INVALID_TOKEN, 'user' => null];
+            }
+
+            // Keep Laravel's token validation and consumption inside the same
+            // account lock as the password write and bearer revocation.
+            $status = Password::broker()->reset([
+                'email' => $user->email,
+                'role' => $user->getRawOriginal('role'),
+                'active' => true,
+                'token' => $token,
+                'password' => $password,
+            ], function () use ($user, $password): void {
+                $this->replaceHashWithinTransaction($user, Hash::make($password));
+            });
+
+            return ['status' => $status, 'user' => $status === Password::PASSWORD_RESET ? $user : null];
+        }, 3);
+    }
+
+    /** The caller owns the transaction and the staff account lock. */
+    public function replaceHashWithinTransaction(User $user, #[\SensitiveParameter] string $passwordHash): void
+    {
+        $user->password = $passwordHash;
+        $user->setRememberToken(Str::random(60));
+        $user->save();
+        $user->purgeApiTokens();
+    }
+}

@@ -5,6 +5,11 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {AuthenticatedScreenBoundary} from '../AuthenticatedScreenBoundary';
 import type {RootNavigation} from '../types';
 
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useIsFocused: () => true,
+}));
+
 const navigation = () =>
   ({
     canGoBack: jest.fn(() => true),

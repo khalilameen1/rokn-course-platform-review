@@ -10,7 +10,6 @@ import {
   captureAccountSessionBoundary,
   sessionIdentityKey,
 } from '../../../constants/helpers';
-import {requestAiConsent} from '../../../services/aiConsent';
 import type {RootState} from '../../../store/store';
 import {assistantPresenceFor} from './conversation';
 export type {AssistantPresence} from './conversation';
@@ -96,40 +95,40 @@ export const useCourseChat = ({
   } = turn;
   inFlightRequestIdRef.current = turn.getInFlightRequestId;
   const available = interactive && assistantIncluded && conversation.hydrated;
-  const consentVisitRef = useRef({scope: conversationScope, available});
+  const sendVisitRef = useRef({scope: conversationScope, available});
   if (
-    consentVisitRef.current.scope !== conversationScope ||
-    consentVisitRef.current.available !== available
+    sendVisitRef.current.scope !== conversationScope ||
+    sendVisitRef.current.available !== available
   ) {
-    consentVisitRef.current = {scope: conversationScope, available};
+    sendVisitRef.current = {scope: conversationScope, available};
   }
-  const consentVisit = consentVisitRef.current;
-  const consentMountedRef = useRef(false);
-  const consentFlightRef = useRef<{visit: typeof consentVisit} | null>(null);
-  const [consentPending, setConsentPending] = useState(false);
+  const sendVisit = sendVisitRef.current;
+  const sendMountedRef = useRef(false);
+  const sendFlightRef = useRef<{visit: typeof sendVisit} | null>(null);
+  const [preparingSend, setPreparingSend] = useState(false);
   useEffect(() => {
-    consentMountedRef.current = true;
-    setConsentPending(false);
+    sendMountedRef.current = true;
+    setPreparingSend(false);
     return () => {
-      consentMountedRef.current = false;
-      if (consentFlightRef.current?.visit === consentVisit)
-        consentFlightRef.current = null;
+      sendMountedRef.current = false;
+      if (sendFlightRef.current?.visit === sendVisit)
+        sendFlightRef.current = null;
     };
-  }, [consentVisit]);
+  }, [sendVisit]);
 
   const isSendInFlight = useCallback(
-    () => Boolean(consentFlightRef.current) || turnIsSendInFlight(),
+    () => Boolean(sendFlightRef.current) || turnIsSendInFlight(),
     [turnIsSendInFlight],
   );
   const setInput = useCallback(
     (value: Parameters<typeof setConversationInput>[0]) => {
-      if (!consentFlightRef.current) setConversationInput(value);
+      if (!sendFlightRef.current) setConversationInput(value);
     },
     [setConversationInput],
   );
   const setAttachments = useCallback(
     (value: Parameters<typeof commitAttachments>[0]) => {
-      if (!consentFlightRef.current) commitAttachments(value);
+      if (!sendFlightRef.current) commitAttachments(value);
     },
     [commitAttachments],
   );
@@ -148,50 +147,38 @@ export const useCourseChat = ({
     visible,
   });
 
-  // Consent is preparation, not a paid turn. Own it by this conversation visit
-  // so closing/reopening cannot dispatch the earlier tap into a later visit.
-  const withConsent = useCallback(
+  // A closed conversation cannot hand a pending tap to the next visit.
+  const prepareSend = useCallback(
     async (action: () => void) => {
-      const visit = consentVisitRef.current;
+      const visit = sendVisitRef.current;
       if (
-        !consentMountedRef.current ||
+        !sendMountedRef.current ||
         !visit.available ||
-        consentFlightRef.current ||
+        sendFlightRef.current ||
         turnIsSendInFlight() ||
         pickerIsActive()
       )
         return;
       const flight = {visit};
       const generation = conversationGenerationRef.current;
-      consentFlightRef.current = flight;
-      setConsentPending(true);
+      sendFlightRef.current = flight;
+      setPreparingSend(true);
       const ownsAction = () =>
-        consentMountedRef.current &&
-        consentVisitRef.current === visit &&
-        consentFlightRef.current === flight &&
+        sendMountedRef.current &&
+        sendVisitRef.current === visit &&
+        sendFlightRef.current === flight &&
         conversationGenerationRef.current === generation;
       try {
         const boundary = await captureAccountSessionBoundary();
         if (!ownsAction() || activeAccountScopeRef.current !== boundary.scope)
           return;
-        const ownsConsent = () => {
-          if (!ownsAction()) return false;
-          try {
-            assertAccountSessionBoundary(boundary);
-            return true;
-          } catch {
-            return false;
-          }
-        };
-        if (!(await requestAiConsent(boundary, ownsConsent)) || !ownsConsent())
-          return;
-        // The turn owner now takes over delivery and recovery. Retiring this
-        // consent visit afterward must not cancel an already dispatched question.
+        if (!boundary.scope.startsWith('user-')) return;
+        assertAccountSessionBoundary(boundary);
         action();
       } finally {
-        if (consentFlightRef.current === flight) {
-          consentFlightRef.current = null;
-          setConsentPending(false);
+        if (sendFlightRef.current === flight) {
+          sendFlightRef.current = null;
+          setPreparingSend(false);
         }
       }
     },
@@ -203,13 +190,13 @@ export const useCourseChat = ({
     ],
   );
   const send = useCallback(() => {
-    void withConsent(sendTurn).catch(() => undefined);
-  }, [sendTurn, withConsent]);
+    void prepareSend(sendTurn).catch(() => undefined);
+  }, [sendTurn, prepareSend]);
   const retry = useCallback(
     (requestId: string) => {
-      void withConsent(() => retryTurn(requestId)).catch(() => undefined);
+      void prepareSend(() => retryTurn(requestId)).catch(() => undefined);
     },
-    [retryTurn, withConsent],
+    [retryTurn, prepareSend],
   );
   const answerPending = conversation.messages.some(
     message =>
@@ -222,7 +209,7 @@ export const useCourseChat = ({
     answerPending,
     assistantPresence: assistantPresenceFor(conversation.messages),
     assistantIncluded,
-    consentPending,
+    preparingSend,
     attachments: conversation.attachments,
     chatAccessUnavailable: [
       'course_not_available',

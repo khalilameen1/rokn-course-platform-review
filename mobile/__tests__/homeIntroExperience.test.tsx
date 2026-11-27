@@ -105,7 +105,7 @@ const page = (
 describe('approved first Home presentation', () => {
   let engagement!: ReturnType<typeof useHomeEngagement>;
   let renderer: TestRenderer.ReactTestRenderer | undefined;
-  const openCourse = jest.fn(() => true);
+  const openCourse = jest.fn(() => 'course_details' as const);
   const Harness = ({
     authenticated = false,
     active = true,

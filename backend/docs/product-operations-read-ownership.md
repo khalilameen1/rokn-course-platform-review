@@ -1,13 +1,16 @@
 # Product operations dashboard report
 
 `AdminProductOperationsReadService::report` owns composition of the operations
-dashboard data. It combines the existing capability, release, financial ledger,
+dashboard totals. It combines the existing capability, release, financial ledger,
 payment, playback, recovery evidence, feature flag and runtime readers. Its
 dependencies are explicit constructor arguments; it takes no HTTP request and
 does not choose a view, redirect or execute recovery commands.
 
-`ProductOperationsController::index` renders the same `admin.product_operations`
-view with the report's existing named fields. `AdminOperationalRecoveryService`
+The Filament page reads course rows separately through `coursePage`. Search,
+ordering and pagination run in the database. Report totals span all active
+catalogue records regardless of the search or current page.
+
+`AdminOperationalRecoveryService`
 owns retry, skip and failed-job acknowledgement. `AdminProductFeatureAuthoringService`
 owns locked feature updates; `ProductFeatureFlagService` remains the reader.
 The controller validates HTTP input, supplies the operator identity and renders

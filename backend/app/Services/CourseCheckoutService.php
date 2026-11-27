@@ -23,7 +23,8 @@ final readonly class CourseCheckoutService
 {
     public function __construct(private CourseCheckoutQuoteService $quotes, private WalletService $wallet,
         private CoursePlanUpgradeAction $upgrades, private CoursePurchaseAction $purchases,
-        private ProductEventService $productEvents) {}
+        private ProductEventService $productEvents, private CourseEntitlementService $access,
+        private FinancialEntitlementHoldReadService $holds) {}
 
     public function create(User $user, array $input): array
     {
@@ -59,7 +60,24 @@ final readonly class CourseCheckoutService
             ->orderByRaw("CASE WHEN status = 'pending_payment' THEN 0 ELSE 1 END")
             ->latest('id')->first();
 
-        return $checkout ? $this->payload($checkout) : null;
+        if (! $checkout) {
+            return null;
+        }
+
+        $payload = $this->payload($checkout);
+        if ($checkout->status === 'completed' && $checkout->course_order_id) {
+            // The completed checkout is a historical receipt. Only the
+            // enrollment currently funded by that receipt can resume access.
+            $enrollment = $user->active ? $this->access->activeEnrollmentFor((int) $user->id, $courseId) : null;
+            $payload['purchase']['access_active'] = $enrollment !== null
+                && $enrollment->access_plan_order_id === (int) $checkout->course_order_id
+                && data_get($enrollment->access_plan_snapshot, 'code') === data_get($checkout->terms, 'access_plan_code')
+                && $enrollment->order?->isFinanciallyEffective() === true
+                && $enrollment->accessPlanOrder?->isFinanciallyEffective() === true
+                && ! $this->holds->enrollmentHasActiveHold($enrollment, ['chat', 'plan']);
+        }
+
+        return $payload;
     }
 
     /**

@@ -4,6 +4,7 @@ import {hide} from 'expo-splash-screen';
 import {
   StartupExperience,
   useStartupExperience,
+  useHomeStartupHandoff,
 } from '../src/screens/appInitializer/StartupExperience';
 
 describe('one native startup surface covers mounted content loading', () => {
@@ -11,6 +12,7 @@ describe('one native startup surface covers mounted content loading', () => {
   let startup!: NonNullable<ReturnType<typeof useStartupExperience>>;
   const Home = () => {
     startup = useStartupExperience()!;
+    useHomeStartupHandoff(true, true);
     return <React.Fragment>Home is mounted</React.Fragment>;
   };
   const render = (sessionReady: boolean) => act(() => {
@@ -29,15 +31,26 @@ describe('one native startup surface covers mounted content loading', () => {
     act(() => renderer?.unmount());
     jest.useRealTimers();
   });
-  it('mounts Home immediately and hides native launch only when content and session are ready', () => {
+  it('reveals ready public Home immediately while secure-session restore is pending', () => {
+    render(false);
+    act(() => startup.initialContentReady());
+    expect(hide).toHaveBeenCalledTimes(1);
+    expect(startup.readyForPrompts).toBe(false);
+    act(() => jest.advanceTimersByTime(8_000));
+    expect(hide).toHaveBeenCalledTimes(1);
+    setSessionReady(true);
+    expect(startup.readyForPrompts).toBe(true);
+    expect(hide).toHaveBeenCalledTimes(1);
+  });
+  it('keeps native launch until public content is committed even if session is ready first', () => {
     render(false);
     expect(renderer.root.findAllByType(Home)).toHaveLength(1);
     expect(renderer.root.findAllByProps({testID: 'startup-cover'})).toHaveLength(0);
     expect(hide).not.toHaveBeenCalled();
-    act(() => startup.initialContentReady());
-    expect(hide).not.toHaveBeenCalled();
     expect(startup.readyForPrompts).toBe(false);
     setSessionReady(true);
+    expect(hide).not.toHaveBeenCalled();
+    act(() => startup.initialContentReady());
     expect(hide).toHaveBeenCalledTimes(1);
     expect(startup.readyForPrompts).toBe(true);
   });
@@ -54,27 +67,17 @@ describe('one native startup surface covers mounted content loading', () => {
     expect(hide).toHaveBeenCalledTimes(1);
     expect(startup.readyForPrompts).toBe(true);
   });
-  it.each([false, true])('never exposes loading Home because eight seconds elapsed (sessionReady=%s)', sessionReady => {
+  it.each([false, true])('reveals mounted Home within eight seconds and waits for content before prompting (sessionReady=%s)', sessionReady => {
     render(sessionReady);
-    act(() => jest.advanceTimersByTime(8_000));
+    act(() => jest.advanceTimersByTime(1000));
     expect(hide).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(8_000));
+    expect(hide).toHaveBeenCalledTimes(1);
     expect(startup.readyForPrompts).toBe(false);
     // Catalogue settles independently to content/cache or its offline retry UI.
     act(() => startup.initialContentReady());
     expect(hide).toHaveBeenCalledTimes(1);
     expect(startup.readyForPrompts).toBe(sessionReady);
-  });
-  it('releases ready public content at the existing session deadline but defers prompts until restore', () => {
-    render(false);
-    act(() => startup.initialContentReady());
-    act(() => jest.advanceTimersByTime(7_999));
-    expect(hide).not.toHaveBeenCalled();
-    act(() => jest.advanceTimersByTime(1));
-    expect(hide).toHaveBeenCalledTimes(1);
-    expect(startup.readyForPrompts).toBe(false);
-    setSessionReady(true);
-    expect(hide).toHaveBeenCalledTimes(1);
-    expect(startup.readyForPrompts).toBe(true);
   });
   it('does not release an unready splash from cleanup or leak its timer after unmount', () => {
     render(false);

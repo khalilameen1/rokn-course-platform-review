@@ -10,6 +10,7 @@ import {
   issueCertificate,
   recoverCertificate,
   type Certificate as CertificateDto,
+  type CertificateInventory,
   type CourseProgress,
 } from '../../../services/roknApi';
 import {openExternalUrlOnce, shareOnce} from '../../../services/systemActions';
@@ -27,11 +28,15 @@ import type {CourseAttachment} from '../../../components/VideoPlayer/types';
 import {useAppForegroundState} from '../../../hooks/useAppActiveState';
 import {settleWithin} from '../../../utils/settleWithin';
 import {learnerCopy} from '../../../constants/learnerCopy';
+import {remainingServerMilliseconds} from '../../../utils/serverClock';
 
 type CertificateMutationFlight = {
   presentation: number;
   dispatched: boolean;
 };
+
+const isCertificatePreparing = (certificate: CertificateDto) =>
+  certificate.status === 'pending' && !certificate.retryScheduledAt;
 
 /** A course-scoped caller must key its controller by account + course. */
 export function useCertificatesController(
@@ -51,6 +56,7 @@ export function useCertificatesController(
   const [certificatePending, setCertificatePending] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [certificates, setCertificates] = useState<CertificateDto[]>([]);
+  const [unavailableCertificateCount, setUnavailableCertificateCount] = useState(0);
   const [readyCourses, setReadyCourses] = useState<CourseProgress[]>([]);
   const [grantCourses, setGrantCourses] = useState<CourseProgress[]>([]);
   const [selectedGrantId, setSelectedGrantId] = useState<string | null>(null);
@@ -61,7 +67,8 @@ export function useCertificatesController(
   const loadGeneration = useRef(0);
   const issueFlight = useRef<CertificateMutationFlight | null>(null);
   const presentationGeneration = useRef(0);
-  const canonicalReadReady = useRef(false);
+  // Null until a fresh inventory confirms which artifacts can be retried.
+  const retryableArtifacts = useRef<Map<string, string> | null>(null);
   const eligibilityReadReady = useRef(false);
   const certificateReadSettled = useRef(false);
   const pendingPollAttempts = useRef(0);
@@ -103,7 +110,7 @@ export function useCertificatesController(
     return () => {
       mountedRef.current = false;
       loadGeneration.current += 1;
-      canonicalReadReady.current = false;
+      retryableArtifacts.current = null;
       eligibilityReadReady.current = false;
       certificateReadSettled.current = false;
       issueFlight.current = null;
@@ -112,7 +119,7 @@ export function useCertificatesController(
 
   useEffect(() => {
     loadGeneration.current += 1;
-    canonicalReadReady.current = false;
+    retryableArtifacts.current = null;
     eligibilityReadReady.current = false;
     certificateReadSettled.current = false;
     issueFlight.current = null;
@@ -124,6 +131,7 @@ export function useCertificatesController(
     setCertificatePending(false);
     setSelectedId(null);
     setCertificates([]);
+    setUnavailableCertificateCount(0);
     setReadyCourses([]);
     setGrantCourses([]);
     setSelectedGrantId(null);
@@ -137,7 +145,7 @@ export function useCertificatesController(
   const loadCertificates = useCallback(async () => {
     if (!ownsPresentation(identityKey)) return;
     const generation = ++loadGeneration.current;
-    canonicalReadReady.current = false;
+    retryableArtifacts.current = null;
     eligibilityReadReady.current = false;
     certificateReadSettled.current = false;
     const isCurrent = () =>
@@ -156,12 +164,13 @@ export function useCertificatesController(
       if (!isCurrent()) return;
       if (isCurrent()) setServerSession(sessionAvailable);
       if (sessionAvailable) {
-        const certificatesFlight = getCertificates(boundary);
-        let certificatesResult: PromiseSettledResult<CertificateDto[]> | null =
+        const certificatesFlight = getCertificates(boundary, courseId);
+        let certificatesResult: PromiseSettledResult<CertificateInventory> | null =
           null;
         let learningResult: PromiseSettledResult<CourseProgress[]> | null =
           null;
         let remoteCertificates: CertificateDto[] = [];
+        const unavailable = new Set<string>();
         const publishReadError = () => {
           if (!isCurrent()) return;
           if (
@@ -179,6 +188,20 @@ export function useCertificatesController(
         const publishEligibility = () => {
           if (!isCurrent()) return;
           eligibilityReadReady.current = learningResult?.status === 'fulfilled';
+          if (learningResult?.status === 'fulfilled') {
+            setGrantCourses(
+              learningResult.value.filter(
+                course =>
+                  (!courseId || course.id === courseId) &&
+                  !unavailable.has(course.id) &&
+                  course.accessType === 'scholarship' &&
+                  !course.certificateAvailable &&
+                  (course.progress >= 100 ||
+                    (course.totalSections > 0 &&
+                      course.completedSections >= course.totalSections)),
+              ),
+            );
+          }
           if (
             certificatesResult?.status !== 'fulfilled' ||
             learningResult?.status !== 'fulfilled'
@@ -202,6 +225,7 @@ export function useCertificatesController(
               .filter(
                 course =>
                   !certificateByCourse.has(course.id) &&
+                  !unavailable.has(course.id) &&
                   !acceptedIssueCourseIds.current.has(course.id),
               ),
           );
@@ -213,26 +237,13 @@ export function useCertificatesController(
           assertAccountSessionBoundary(boundary);
           learningResult = result;
           setEligibilityLoading(false);
-          if (result.status === 'fulfilled') {
-            setGrantCourses(
-              result.value.filter(
-                course =>
-                  (!courseId || course.id === courseId) &&
-                  course.accessType === 'scholarship' &&
-                  !course.certificateAvailable &&
-                  (course.progress >= 100 ||
-                    (course.totalSections > 0 &&
-                      course.completedSections >= course.totalSections)),
-              ),
-            );
-          }
           publishEligibility();
           publishReadError();
         };
         learningStarted = true;
         // Eligibility enriches this visit independently. Its late result cannot
         // mutate a newer visit, while existing artifacts need only their read.
-        void getLearningCourses()
+        void getLearningCourses({includeEarnedCertificates: true, courseId})
           .then(
             value => publishLearningResult({status: 'fulfilled', value}),
             reason => publishLearningResult({status: 'rejected', reason}),
@@ -242,9 +253,9 @@ export function useCertificatesController(
             eligibilityReadReady.current = false;
             setEligibilityLoading(false);
           });
-        void settleWithin(getCachedCertificates(boundary), [])
+        void settleWithin(getCachedCertificates(boundary, courseId), [])
           .then(cached => {
-            if (!isCurrent() || canonicalReadReady.current) return;
+            if (!isCurrent() || retryableArtifacts.current !== null) return;
             assertAccountSessionBoundary(boundary);
             const scoped = cached.filter(
               item => !courseId || item.courseId === courseId,
@@ -253,7 +264,7 @@ export function useCertificatesController(
             setCertificates(scoped.filter(item => item.status !== 'revoked'));
             setCertificatePending(
               acceptedIssueCourseIds.current.size > 0 ||
-                scoped.some(item => item.status === 'pending'),
+                scoped.some(isCertificatePreparing),
             );
           })
           .catch(() => undefined);
@@ -264,18 +275,27 @@ export function useCertificatesController(
         assertAccountSessionBoundary(boundary);
         if (!isCurrent()) return;
         if (certificatesResult.status === 'fulfilled') {
-          canonicalReadReady.current = true;
-          remoteCertificates = certificatesResult.value.filter(
+          remoteCertificates = certificatesResult.value.certificates.filter(
             item => !courseId || item.courseId === courseId,
           );
+          retryableArtifacts.current = new Map(remoteCertificates
+            .filter(item => item.status === 'pending' && item.canRetry === true)
+            .map(item => [item.publicId, item.courseId]));
+          for (const id of certificatesResult.value.unavailableCourseIds) {
+            if (!courseId || id === courseId) {
+              unavailable.add(id);
+              acceptedIssueCourseIds.current.delete(id);
+            }
+          }
           remoteCertificates.forEach(item => {
             acceptedIssueCourseIds.current.delete(item.courseId);
           });
           const hasPendingCertificate =
             acceptedIssueCourseIds.current.size > 0 ||
-            remoteCertificates.some(item => item.status === 'pending');
+            remoteCertificates.some(isCertificatePreparing);
           if (isCurrent()) {
             setCertificatePending(hasPendingCertificate);
+            setUnavailableCertificateCount(unavailable.size);
             if (!hasPendingCertificate) pendingPollAttempts.current = 0;
             setCertificates(
               remoteCertificates.filter(item => item.status !== 'revoked'),
@@ -291,6 +311,7 @@ export function useCertificatesController(
         setReadyCourses([]);
         setCertificatePending(false);
         setCertificates([]);
+        setUnavailableCertificateCount(0);
       }
     } catch (error: unknown) {
       if (isCurrent()) {
@@ -340,97 +361,33 @@ export function useCertificatesController(
       return () => {
         loadGeneration.current += 1;
         presentationGeneration.current += 1;
-        canonicalReadReady.current = false;
+        retryableArtifacts.current = null;
         eligibilityReadReady.current = false;
         certificateReadSettled.current = false;
       };
     }, [appIsActive, loadCertificates]),
   );
 
-  const recoverPendingCertificates = useCallback(async () => {
-    if (
-      issueFlight.current ||
-      !certificateReadSettled.current ||
-      !ownsPresentation(identityKey)
-    )
-      return;
-    const flight = {
-      presentation: presentationGeneration.current,
-      dispatched: false,
-    };
-    issueFlight.current = flight;
-    setIssuing(true);
-    pendingPollAttempts.current = 0;
-    try {
-      const boundary = await captureAccountSessionBoundary();
-      assertAccountSessionBoundary(boundary);
-      if (!ownsIssue(flight, identityKey)) return;
-      const pendingCourseIds = Array.from(
-        new Set([
-          ...certificates
-            .filter(certificate => certificate.status === 'pending')
-            .map(certificate => certificate.courseId),
-          ...acceptedIssueCourseIds.current,
-        ]),
-      );
-      // POST issue is idempotent for user + course. For an existing pending
-      // row it only re-enqueues artifact recovery; one controller flight keeps
-      // repeated taps from wasting the mutation throttle.
-      flight.dispatched = pendingCourseIds.length > 0;
-      const recoveryResults = pendingCourseIds.length
-        ? await Promise.allSettled(
-            pendingCourseIds.map(pendingCourseId =>
-              recoverCertificate(pendingCourseId, boundary),
-            ),
-          )
-        : [];
-      assertAccountSessionBoundary(boundary);
-      if (!ownsIssue(flight, identityKey)) return;
-      await loadCertificates();
-      if (
-        recoveryResults.length > 0 &&
-        recoveryResults.every(result => result.status === 'rejected') &&
-        ownsIssue(flight, identityKey)
-      ) {
-        setLoadError(`تعذّر تحديث الشهادة الآن\n${learnerCopy.retry}`);
-      }
-    } catch (error: unknown) {
-      if (!ownsIssue(flight, identityKey)) return;
-      if (
-        error instanceof Error &&
-        error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-      ) {
-        return;
-      }
-      setLoadError(`تعذّر تحديث الشهادة الآن\n${learnerCopy.retry}`);
-    } finally {
-      await finishIssueFlight(flight);
-    }
-  }, [
-    certificates,
-    finishIssueFlight,
-    identityKey,
-    loadCertificates,
-    ownsPresentation,
-    ownsIssue,
-  ]);
 
   useEffect(() => {
-    if (
-      !screenFocused ||
-      !appIsActive ||
-      !certificatePending ||
-      loading ||
-      pendingPollAttempts.current >= 5
-    ) {
+    if (!screenFocused || !appIsActive || loading) {
       return undefined;
     }
+    const pollPreparing = certificatePending && pendingPollAttempts.current < 5;
+    const nextScheduledRead = certificates.reduce((next, certificate) => {
+      const waitMs = remainingServerMilliseconds(certificate.retryScheduledAt);
+      if (waitMs === null) return next;
+      return Math.min(next, waitMs > 0 ? Math.max(3000, waitMs) : 30_000);
+    }, Infinity);
     const delayMs = Math.min(
-      20000,
-      3000 * Math.pow(1.7, pendingPollAttempts.current),
+      nextScheduledRead,
+      pollPreparing
+        ? Math.min(20000, 3000 * Math.pow(1.7, pendingPollAttempts.current))
+        : Infinity,
     );
+    if (!Number.isFinite(delayMs)) return undefined;
     const timer = setTimeout(() => {
-      pendingPollAttempts.current += 1;
+      if (pollPreparing) pendingPollAttempts.current += 1;
       // Polling is a read journey. Re-enqueueing certificate generation is a
       // write and remains behind the learner's explicit retry action below.
       void loadCertificates();
@@ -439,6 +396,7 @@ export function useCertificatesController(
   }, [
     appIsActive,
     certificatePending,
+    certificates,
     loadCertificates,
     loading,
     screenFocused,
@@ -512,7 +470,7 @@ export function useCertificatesController(
     if (
       !ownsPresentation(identityKey) ||
       !certificateReadSettled.current ||
-      !canonicalReadReady.current ||
+      retryableArtifacts.current === null ||
       !eligibilityReadReady.current ||
       issuing ||
       issueFlight.current
@@ -534,7 +492,7 @@ export function useCertificatesController(
       issuing ||
       issueFlight.current ||
       !certificateReadSettled.current ||
-      !canonicalReadReady.current ||
+      retryableArtifacts.current === null ||
       !eligibilityReadReady.current ||
       !ownsPresentation(identityKey)
     )
@@ -609,6 +567,9 @@ export function useCertificatesController(
     }
   };
 
+  const canRetryCertificate = (certificate: CertificateDto) =>
+    retryableArtifacts.current?.get(certificate.publicId) === certificate.courseId;
+
   const retryPendingCertificate = async (certificate: CertificateDto) => {
     if (
       issueFlight.current ||
@@ -616,6 +577,7 @@ export function useCertificatesController(
       !ownsPresentation(identityKey)
     )
       return;
+    if (!canRetryCertificate(certificate)) return;
     const flight = {
       presentation: presentationGeneration.current,
       dispatched: false,
@@ -657,7 +619,7 @@ export function useCertificatesController(
     activeCourseTitle,
     activeCredential,
     issueReady:
-      canonicalReadReady.current &&
+      retryableArtifacts.current !== null &&
       eligibilityReadReady.current &&
       certificateReadSettled.current &&
       !loading &&
@@ -687,7 +649,7 @@ export function useCertificatesController(
     openCertificate,
     openIssueCertificate,
     readyCourses,
-    recoverPendingCertificates,
+    canRetryCertificate,
     retryPendingCertificate,
     saveCertificate,
     cancelCertificateDownload,
@@ -698,5 +660,6 @@ export function useCertificatesController(
     shareCertificate,
     setIssueName,
     serverSession,
+    unavailableCertificateCount,
   };
 }

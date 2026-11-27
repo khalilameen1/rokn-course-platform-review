@@ -43,7 +43,10 @@ import {
 import type {PortfolioPublicationResult} from './usePortfolioPublication';
 import type {PortfolioUploadProgress} from '../../../services/portfolioUploadProgress';
 import {usePortfolioUploadSession} from './usePortfolioUploadSession';
-import {MAX_PORTFOLIO_MEDIA_COUNT} from '../../../services/portfolioMediaPolicy';
+import {
+  MAX_PORTFOLIO_MEDIA_COUNT,
+  portfolioMediaByteLimit,
+} from '../../../services/portfolioMediaPolicy';
 import {learnerCopy} from '../../../constants/learnerCopy';
 
 type Options = {
@@ -94,7 +97,6 @@ const discardPickerFiles = (files: PortfolioDraftAsset[]) => {
 };
 
 const PORTFOLIO_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-const PORTFOLIO_DRAFT_FILE_MAX_BYTES = 50 * 1024 * 1024;
 
 /**
  * Submitted project images still kept on this device (an unsent or restored
@@ -121,7 +123,7 @@ const submittedProjectImages = async (
         await cacheLearnerDraftFile(
           'portfolio',
           {uri: file.uri, type: file.type, fileName: file.name, size: file.size},
-          PORTFOLIO_DRAFT_FILE_MAX_BYTES,
+          portfolioMediaByteLimit('image/jpeg'),
           boundary,
         ),
       );
@@ -153,7 +155,8 @@ export const usePortfolioCreateFlow = ({
   addFromProjectId,
   onAddFromProjectHandled,
 }: Options) => {
-  const [adding, setAdding] = useState(false);
+  const [editorOwner, setEditorOwner] = useState<AccountSessionBoundary | null>(null);
+  const adding = editorOwner !== null;
   const [saving, setSaving] = useState(false);
   const [pickingMedia, setPickingMedia] = useState(false);
   const uploadSession = usePortfolioUploadSession(mountedRef);
@@ -168,14 +171,17 @@ export const usePortfolioCreateFlow = ({
     [],
   );
   const [eligibleLoading, setEligibleLoading] = useState(false);
+  const [eligibleLoadFailed, setEligibleLoadFailed] = useState(false);
+  const requestedSource = useRef<string | undefined>(undefined);
   const eligibleGenerationRef = useRef(0);
   const pickerFlightRef = useRef(false);
   const pickerGenerationRef = useRef(0);
   // "Add to portfolio" after a passed project: preselect that project, then
   // its files or the photo picker once the sheet is on screen.
-  const [pendingSourceProjectId, setPendingSourceProjectId] = useState<
-    string | null
-  >(null);
+  const [pendingSource, setPendingSource] = useState<{
+    projectId: string;
+    draftProjectId: string;
+  } | null>(null);
   const [autoPickMedia, setAutoPickMedia] = useState(false);
   const [addSheetShown, setAddSheetShown] = useState(false);
   const {
@@ -209,25 +215,54 @@ export const usePortfolioCreateFlow = ({
     [busyRef],
   );
 
-  const openAddProject = useCallback(() => {
+  const openAddProjectFrom = useCallback((sourceProjectId?: string) => {
     if (serverSession !== true || busyRef.current || isDetailBusy()) return;
     const generation = ++eligibleGenerationRef.current;
+    requestedSource.current = sourceProjectId;
+    setPendingSource(null);
+    setEligibleLoadFailed(false);
     setEligibleLoading(true);
     void captureBoundary()
       .then(async boundary => {
         await assertPortfolioUploadAccess(boundary);
-        if (!mountedRef.current || eligibleGenerationRef.current !== generation)
-          return [];
-        setAdding(true);
+        if (
+          !mountedRef.current ||
+          eligibleGenerationRef.current !== generation
+        )
+          return;
+        setEditorOwner(boundary);
         // Suggestions are optional and do not determine upload entitlement.
-        return getEligibleProjects(boundary).catch(() => []);
-      })
-      .then(items => {
+        let items: EligibleProject[];
+        let source: EligibleProject | undefined;
+        try {
+          items = await getEligibleProjects(boundary);
+          if (!mountedRef.current || eligibleGenerationRef.current !== generation) return;
+          source = items.find(item => item.projectId === sourceProjectId);
+          if (sourceProjectId && !source) {
+            [source] = await getEligibleProjects(boundary, sourceProjectId);
+          }
+        } catch (error) {
+          if (mountedRef.current && eligibleGenerationRef.current === generation) {
+            if (isPortfolioAccountChangedError(error)) setEditorOwner(null);
+            else setEligibleLoadFailed(true);
+          }
+          return;
+        }
         if (
           mountedRef.current &&
           eligibleGenerationRef.current === generation
         ) {
-          setEligibleProjects(items);
+          const selectedId = source?.projectId;
+          setPendingSource(
+            selectedId && sourceProjectId
+              ? {projectId: selectedId, draftProjectId: sourceProjectId}
+              : null,
+          );
+          setEligibleProjects(
+            source && !items.some(item => item.projectId === selectedId)
+              ? [source, ...items]
+              : items,
+          );
         }
       })
       .catch((error: unknown) => {
@@ -239,7 +274,7 @@ export const usePortfolioCreateFlow = ({
           if (!isPortfolioAccountChangedError(error)) {
             if (
               showPortfolioUploadGate(error, onSubscriptions, () =>
-                setAdding(false),
+                setEditorOwner(null),
               )
             )
               return;
@@ -270,6 +305,11 @@ export const usePortfolioCreateFlow = ({
     onSubscriptions,
   ]);
 
+  const openAddProject = useCallback(
+    () => openAddProjectFrom(),
+    [openAddProjectFrom],
+  );
+
   const closeAddProject = useCallback(() => {
     if (busyRef.current) {
       void pauseUpload();
@@ -278,20 +318,11 @@ export const usePortfolioCreateFlow = ({
     eligibleGenerationRef.current += 1;
     pickerGenerationRef.current += 1;
     setEligibleLoading(false);
-    setPendingSourceProjectId(null);
+    setPendingSource(null);
     setAutoPickMedia(false);
     setAddSheetShown(false);
-    setAdding(false);
+    setEditorOwner(null);
   }, [busyRef, pauseUpload]);
-
-  const openAddProjectFrom = useCallback(
-    (sourceProjectId: string) => {
-      if (serverSession !== true || busyRef.current || isDetailBusy()) return;
-      setPendingSourceProjectId(sourceProjectId);
-      openAddProject();
-    },
-    [busyRef, isDetailBusy, openAddProject, serverSession],
-  );
 
   const markAddSheetShown = useCallback(() => setAddSheetShown(true), []);
 
@@ -318,6 +349,7 @@ export const usePortfolioCreateFlow = ({
 
   const pickDraftMedia = useCallback(async () => {
     if (
+      !editorOwner ||
       !draftReady ||
       draftMediaAssets.length >= MAX_PORTFOLIO_MEDIA_COUNT ||
       pickerFlightRef.current ||
@@ -332,7 +364,7 @@ export const usePortfolioCreateFlow = ({
     const generation = ++pickerGenerationRef.current;
     try {
       const boundary = await captureBoundary();
-      await assertPortfolioUploadAccess(boundary);
+      assertAccountSessionBoundary(editorOwner);
       assertAccountSessionBoundary(boundary);
       if (!mountedRef.current || pickerGenerationRef.current !== generation)
         return;
@@ -369,7 +401,7 @@ export const usePortfolioCreateFlow = ({
                 fileName: asset.fileName,
                 size: asset.fileSize,
               },
-              50 * 1024 * 1024,
+              portfolioMediaByteLimit(asset.type),
               boundary,
             ),
           );
@@ -404,17 +436,11 @@ export const usePortfolioCreateFlow = ({
       });
     } catch (error: unknown) {
       if (!isPortfolioAccountChangedError(error) && mountedRef.current) {
-        if (
-          !showPortfolioUploadGate(error, onSubscriptions, () =>
-            setAdding(false),
-          )
-        ) {
-          showMediaPickerFailure(
-            typeof error === 'object' && error && 'errorCode' in error
-              ? String(error.errorCode)
-              : undefined,
-          );
-        }
+        showMediaPickerFailure(
+          typeof error === 'object' && error && 'errorCode' in error
+            ? String(error.errorCode)
+            : undefined,
+        );
       }
     } finally {
       pickerFlightRef.current = false;
@@ -428,7 +454,7 @@ export const usePortfolioCreateFlow = ({
     draftReady,
     isDetailBusy,
     mountedRef,
-    onSubscriptions,
+    editorOwner,
     saving,
     setDraftCover,
     setDraftCoverAsset,
@@ -526,7 +552,7 @@ export const usePortfolioCreateFlow = ({
 
   useEffect(() => {
     if (
-      !pendingSourceProjectId ||
+      !pendingSource ||
       !adding ||
       eligibleLoading ||
       !draftReady ||
@@ -534,10 +560,10 @@ export const usePortfolioCreateFlow = ({
       pickerFlightRef.current
     )
       return;
-    const sourceProjectId = pendingSourceProjectId;
-    setPendingSourceProjectId(null);
+    const {projectId, draftProjectId} = pendingSource;
+    setPendingSource(null);
     const project = eligibleProjects.find(
-      candidate => candidate.projectId === sourceProjectId,
+      candidate => candidate.projectId === projectId,
     );
     if (!project) return;
     chooseSourceProject(project);
@@ -545,7 +571,7 @@ export const usePortfolioCreateFlow = ({
     pickerFlightRef.current = true;
     setPickingMedia(true);
     void captureBoundary()
-      .then(boundary => submittedProjectImages(sourceProjectId, boundary))
+      .then(boundary => submittedProjectImages(draftProjectId, boundary))
       .then(files => {
         if (!mountedRef.current || pickerGenerationRef.current !== generation) {
           discardPickerFiles(files);
@@ -580,7 +606,7 @@ export const usePortfolioCreateFlow = ({
     eligibleLoading,
     eligibleProjects,
     mountedRef,
-    pendingSourceProjectId,
+    pendingSource,
     saving,
     setDraftCover,
     setDraftCoverAsset,
@@ -733,13 +759,7 @@ export const usePortfolioCreateFlow = ({
       }
       if (!interrupted && !paused) {
         try {
-          const publication = await finalizeAfterUpload(item.id, boundary);
-          if (publication === 'processing' && mountedRef.current) {
-            Alert.alert(
-              'يُجهز الفيديو',
-              'ستتم مراجعة أعمالك بعد اكتمال التجهيز',
-            );
-          }
+          await finalizeAfterUpload(item.id, boundary);
         } catch (error) {
           if (isPortfolioAccountChangedError(error)) throw error;
           await reconcileProject(item.id, boundary).catch(() => undefined);
@@ -757,12 +777,12 @@ export const usePortfolioCreateFlow = ({
       // for native storage/file housekeeping.
       await settleWithin(clearDraft(boundary), undefined);
       assertAccountSessionBoundary(boundary);
-      if (mountedRef.current) setAdding(false);
+      if (mountedRef.current) setEditorOwner(null);
     } catch (error: unknown) {
       if (!isPortfolioAccountChangedError(error) && mountedRef.current) {
         if (
           showPortfolioUploadGate(error, onSubscriptions, () =>
-            setAdding(false),
+            setEditorOwner(null),
           )
         )
           return;
@@ -823,6 +843,8 @@ export const usePortfolioCreateFlow = ({
     eligibleLoading,
     eligibleProjects,
     openAddProject,
+    eligibleLoadFailed,
+    retryEligibleProjects: () => openAddProjectFrom(requestedSource.current),
     pickDraftMedia,
     removeDraftMedia,
     pickingMedia,

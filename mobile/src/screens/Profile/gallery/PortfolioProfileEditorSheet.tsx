@@ -23,6 +23,7 @@ export const PortfolioProfileEditorSheet = ({
   const {
     addSkill,
     closeProfileEditor,
+    openProfileEditor,
     profileEditor: editor,
     removeSkill,
     saveProfile,
@@ -55,21 +56,19 @@ export const PortfolioProfileEditorSheet = ({
               <Text style={styles.detailTitle}>مهاراتك</Text>
               {editor.loading ? (
                 <StatusView state="loading" title="بنحمّل بياناتك" />
-              ) : (
-                <>
-                  <PortfolioChipEditor
-                    addLabel="ضيف مهارة"
-                    chips={editor.skills}
-                    disabled={busy}
-                    input={editor.skillInput}
-                    label="المهارات"
-                    onAdd={addSkill}
-                    onChangeInput={setSkillInput}
-                    onRemove={removeSkill}
-                    placeholder="تصميم هوية"
-                  />
-                </>
-              )}
+              ) : editor.ready ? (
+                <PortfolioChipEditor
+                  addLabel="ضيف مهارة"
+                  chips={editor.skills}
+                  disabled={busy}
+                  input={editor.skillInput}
+                  label="المهارات"
+                  onAdd={addSkill}
+                  onChangeInput={setSkillInput}
+                  onRemove={removeSkill}
+                  placeholder="تصميم هوية"
+                />
+              ) : null}
               {!!editor.error && (
                 <Text accessibilityRole="alert" style={styles.draftError}>
                   {editor.error}
@@ -78,8 +77,8 @@ export const PortfolioProfileEditorSheet = ({
               <Button
                 disable={busy}
                 loader={editor.saving}
-                onPress={() => void saveProfile()}
-                title="حفظ"
+                onPress={editor.ready ? () => void saveProfile() : openProfileEditor}
+                title={editor.ready || editor.loading ? 'حفظ' : 'حاول تاني'}
               />
               <Button
                 disable={editor.saving}

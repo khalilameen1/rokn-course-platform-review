@@ -92,12 +92,12 @@ final class AdminTeacherAuthoringService
         }
     }
 
-    /** Returns false when courses must be reassigned before deleting this profile. */
+    /** Returns false while a current or restorable course still has this teacher. */
     public function delete(int $teacherId): bool
     {
         return DB::transaction(function () use ($teacherId): bool {
             $teacher = User::query()->where('role', 'teacher')->whereKey($teacherId)->lockForUpdate()->firstOrFail();
-            if ($teacher->teachingCourses()->exists()) {
+            if (Course::withTrashed()->assignedToTeacher($teacherId)->exists()) {
                 return false;
             }
             $teacher->delete();
@@ -151,10 +151,7 @@ final class AdminTeacherAuthoringService
     {
         $publishedCourses = Course::query()
             ->where('is_coming_soon', false)
-            ->where(function ($courses) use ($teacher): void {
-                $courses->where('teacher_id', $teacher->id)
-                    ->orWhereHas('teachers', fn ($teachers) => $teachers->whereKey($teacher->id));
-            })
+            ->assignedToTeacher((int) $teacher->id)
             ->orderBy('id')
             ->lockForUpdate()
             ->get();

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Auth\VerifiedSocialIdentity;
+use App\Exceptions\SocialAccountNotLearnerException;
 use App\Models\SocialAccount;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -23,9 +24,10 @@ final class SocialAccountBindingService
     public function bind(
         VerifiedSocialIdentity $identity,
         CarbonInterface $attemptStartedAt,
-        ?string $preferredLocale = null
+        ?string $preferredLocale = null,
+        ?int $reauthenticationOwnerId = null
     ): User {
-        return DB::transaction(function () use ($identity, $attemptStartedAt, $preferredLocale): User {
+        return DB::transaction(function () use ($identity, $attemptStartedAt, $preferredLocale, $reauthenticationOwnerId): User {
             $this->identityGuards->assertLoginStartedAfterLastDeletion(
                 $identity->provider,
                 $identity->providerUserId,
@@ -46,8 +48,27 @@ final class SocialAccountBindingService
                     ->lockForUpdate()
                     ->first()
                 : null;
+            if ($reauthenticationOwnerId !== null) {
+                if (! $socialAccount) {
+                    $legacyOwner = User::query()->lockForUpdate()->find($reauthenticationOwnerId);
+                    if ($legacyOwner && $legacyOwner->social_provider === $identity->provider
+                        && hash_equals((string) $legacyOwner->social_id, $identity->providerUserId)) {
+                        $user = $legacyOwner;
+                    }
+                }
+                if (! $user || (int) $user->id !== $reauthenticationOwnerId
+                    || ($socialAccount && ! hash_equals((string) $socialAccount->provider_user_id, $identity->providerUserId))) {
+                    throw new \DomainException('social_reauthentication_identity_mismatch');
+                }
+                if (! $user->active || $user->trashed()) {
+                    throw new \DomainException('social_account_disabled');
+                }
+            }
             if ($socialAccount && (! $user || $user->trashed() || ! (bool) $user->active)) {
                 throw new \DomainException('social_account_disabled');
+            }
+            if ($user && ! $user->isStudent()) {
+                throw new SocialAccountNotLearnerException;
             }
 
             // Linking by email is allowed only when the provider itself verified that email.
@@ -59,7 +80,7 @@ final class SocialAccountBindingService
                 if ($emailOwner && ($emailOwner->trashed() || ! (bool) $emailOwner->active)) {
                     throw new \DomainException('social_account_disabled');
                 }
-                if ($emailOwner && strtolower((string) $emailOwner->role) !== 'client') {
+                if ($emailOwner && ! $emailOwner->isStudent()) {
                     throw new \DomainException('social_account_email_reserved');
                 }
                 if ($emailOwner && ! $emailOwner->email_verified_at) {

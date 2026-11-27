@@ -26,6 +26,6 @@ module.exports = {
   // ships that module as ESM, so the React Native Jest preset must transform it
   // instead of trying to execute the raw `export` in CommonJS mode.
   transformIgnorePatterns: [
-    'node_modules/(?!((jest-)?react-native|@react-native(-community)?|@react-navigation/.*|@reduxjs/.*|immer|redux|react-native-(?:gesture-handler|safe-area-context|screens)|expo|@expo/.*)/)',
+    'node_modules/(?!((jest-)?react-native|@react-native(-community)?|@react-navigation/.*|@reduxjs/.*|mime|immer|redux|react-native-(?:gesture-handler|safe-area-context|screens)|expo|@expo/.*)/)',
   ],
 };

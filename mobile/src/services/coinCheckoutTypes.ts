@@ -19,6 +19,12 @@ export type CoinCheckoutOrderStatus = {
   coinsAdded: number;
 };
 
+/** Account-wide recovery. Individual checkout receipts keep their own state. */
+export type CoinCheckoutRecoveryBatch = {
+  credits: CoinCheckoutResult[];
+  pending: boolean;
+};
+
 export type CoinCheckoutAttempt = {
   idempotencyKey: string;
   packageId: number;

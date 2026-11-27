@@ -18,7 +18,6 @@ jest.mock('../src/constants/helpers', () => ({
 }));
 jest.mock('../src/components/containers/Containers', () => ({
   Container: ({children}: {children: React.ReactNode}) => children,
-  Content: ({children}: {children: React.ReactNode}) => children,
 }));
 jest.mock('../src/components/view/HeaderWithBack', () => () => null);
 jest.mock('../src/screens/savedLibrary/SavedVideos', () => () => null);

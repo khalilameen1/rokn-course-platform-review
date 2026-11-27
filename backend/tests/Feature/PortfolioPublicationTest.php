@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\BunnyStorageCleanupCandidate;
 use App\Models\Course;
+use App\Models\CourseEnrollment;
 use App\Models\PortfolioItem;
+use App\Models\PortfolioMedia;
 use App\Models\Project;
 use App\Models\User;
 use App\Services\BunnyDeliveryService;
+use App\Services\BunnyMediaRegistry;
 use App\Services\BunnyService;
 use App\Services\CertificateQrDestinationService;
 use App\Services\PortfolioModerationService;
@@ -16,15 +20,38 @@ use App\Services\PortfolioReviewReadService;
 use App\Services\PublicPortfolioService;
 use App\Support\RoknPublicUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /** Draft/published portfolio, share previews and project pages: the learner's own work, without course labels or contact links. */
 final class PortfolioPublicationTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_portfolio_page_keeps_sharing_availability_when_live_work_is_on_a_later_page(): void
+    {
+        $owner = $this->owner();
+        $approved = $this->work($owner, 'Approved work');
+        $this->approve($owner);
+        $draft = $owner->portfolioItems()->create([
+            'title' => 'Pinned draft', 'is_featured' => true, 'is_public' => false,
+        ]);
+        $this->actingAs($owner->fresh(), 'api');
+        $url = '/api/v1/portfolio?summary=1&pagination_mode=cursor&per_page=1';
+
+        $first = $this->getJson($url)->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $draft->id)
+            ->assertJsonPath('data.0.is_live', false)
+            ->assertJsonPath('pagination.live_project_count', 1);
+        $this->getJson($url.'&cursor='.rawurlencode($first->json('pagination.next_cursor')))
+            ->assertOk()->assertJsonPath('data.0.id', $approved->id)
+            ->assertJsonPath('data.0.is_live', true);
+    }
 
     public function test_approved_version_stays_public_while_an_edit_and_a_new_image_wait_for_review(): void
     {
@@ -57,6 +84,121 @@ final class PortfolioPublicationTest extends TestCase
         $this->get(route('portfolio.public', $owner->portfolio_slug))->assertOk()
             ->assertSee('Edited title')->assertDontSee('Approved title');
         self::assertCount(2, app(PublicPortfolioService::class)->find($owner->portfolio_slug)['projects'][0]['media']);
+    }
+
+    public function test_pruning_a_stalled_upload_preserves_a_previously_finalized_project(): void
+    {
+        config(['retention.portfolio_drafts_days' => 30]);
+        $owner = $this->owner();
+        $this->enrollPortfolioOwner($owner);
+
+        $this->fakePortfolioImages(['portfolio/original.webp', 'portfolio/new-edit.webp', 'portfolio/abandoned.webp']);
+        $this->actingAs($owner, 'api');
+        $create = fn (string $title): int => $this->postJson('/api/v1/portfolio', [
+            'title' => $title,
+            'expected_media_count' => 2,
+        ])->assertOk()->json('data.id');
+        $add = function (int $id, int $width): void {
+            $this->post("/api/v1/portfolio/{$id}/media", [
+                'file' => UploadedFile::fake()->image('work.jpg', $width, 10)->size(2),
+                'file_type' => 'image',
+            ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('data.status', 'ready');
+        };
+
+        $established = $create('Finished work');
+        $add($established, 10);
+        $this->postJson("/api/v1/portfolio/{$established}/finalize")
+            ->assertOk()->assertJsonPath('data.upload_state', 'ready');
+        $this->approve($owner);
+        $this->mock(BunnyDeliveryService::class)->shouldReceive('storageUrl')->andReturn('https://cdn.rokn.test/work.webp');
+
+        $add($established, 11);
+        $this->getJson("/api/v1/portfolio/{$established}")
+            ->assertOk()->assertJsonPath('data.upload_state', 'uploading');
+
+        $abandoned = $create('Abandoned first upload');
+        $add($abandoned, 12);
+        $this->travel(31)->days();
+
+        $this->artisan('data:prune-operational', ['--limit' => 100, '--max-seconds' => 0])
+            ->assertSuccessful();
+
+        $this->getJson("/api/v1/portfolio/{$established}")
+            ->assertOk()->assertJsonCount(2, 'data.media');
+        $this->get(route('portfolio.public', $owner->portfolio_slug))->assertOk()->assertSee('Finished work');
+        $this->assertDatabaseMissing('portfolio_items', ['id' => $abandoned]);
+        self::assertSame([
+            ['path' => 'portfolio/abandoned.webp', 'reason' => 'portfolio_draft_abandoned'],
+        ], BunnyStorageCleanupCandidate::query()->get(['path', 'reason'])->toArray());
+    }
+
+    #[DataProvider('temporaryDraftMediaChanges')]
+    public function test_pruning_uses_the_last_media_change_in_a_temporary_draft(bool $removeImage): void
+    {
+        config(['retention.portfolio_drafts_days' => 30]);
+        $this->freezeSecond();
+        $owner = $this->owner();
+        $this->enrollPortfolioOwner($owner);
+        $this->fakePortfolioImages($removeImage
+            ? ['portfolio/first.webp', 'portfolio/second.webp']
+            : ['portfolio/first.webp', 'portfolio/second.webp', 'portfolio/third.webp']);
+        $this->actingAs($owner, 'api');
+        $item = $this->postJson('/api/v1/portfolio', [
+            'title' => 'Work in progress',
+            'expected_media_count' => 3,
+        ])->assertOk()->json('data.id');
+        $url = "/api/v1/portfolio/{$item}";
+        $append = fn (int $width): int => $this->post("{$url}/media", [
+            'file' => UploadedFile::fake()->image('work.jpg', $width, 10)->size(2),
+            'file_type' => 'image',
+        ], ['Accept' => 'application/json'])->assertOk()->json('data.id');
+        $append(10);
+        $second = $append(11);
+
+        $this->travel(29)->days();
+        if ($removeImage) {
+            $this->deleteJson("{$url}/media/{$second}")->assertOk();
+        } else {
+            $append(12);
+        }
+        $this->travel(2)->days();
+        $prune = fn () => $this->artisan('data:prune-operational', ['--limit' => 100, '--max-seconds' => 0])
+            ->assertSuccessful();
+        $prune();
+        $this->getJson($url)->assertOk()->assertJsonCount($removeImage ? 1 : 3, 'data.media');
+
+        $this->travel(29)->days();
+        $prune();
+        $this->getJson($url)->assertNotFound();
+    }
+
+    public static function temporaryDraftMediaChanges(): array
+    {
+        return [
+            'append image' => [false],
+            'remove image' => [true],
+        ];
+    }
+
+    public function test_migration_keeps_legacy_work_with_an_uncertain_upload_history(): void
+    {
+        $owner = $this->owner();
+        $migration = require database_path('migrations/2026_11_26_000001_mark_temporary_portfolio_drafts.php');
+        $migration->down();
+        $legacy = $this->work($owner, 'Legacy work');
+        $legacy->forceFill([
+            'is_public' => false,
+            'expected_media_count' => 2,
+            'updated_at' => now()->subDays(31),
+        ])->save();
+
+        $migration->up();
+        $migration->up();
+        $this->artisan('data:prune-operational', ['--limit' => 100, '--max-seconds' => 0])
+            ->expectsOutputToContain('portfolio_drafts=0')->assertSuccessful();
+
+        $this->assertDatabaseHas('portfolio_items', ['id' => $legacy->id, 'is_temporary_draft' => false]);
+        self::assertSame(1, $legacy->mediaFiles()->count());
     }
 
     public function test_hiding_and_deleting_a_project_apply_immediately_without_another_review(): void
@@ -121,6 +263,79 @@ final class PortfolioPublicationTest extends TestCase
             ->assertSee('<meta property="og:type" content="article">', false)
             ->assertSee('<meta property="og:url" content="'.e($project['url']).'">', false)
             ->assertSee('<meta property="og:image" content="'.e($image).'">', false);
+    }
+
+    public function test_public_media_reads_only_the_project_that_owns_the_approved_file(): void
+    {
+        $owner = $this->owner();
+        $target = $this->work($owner, 'Selected publication', ['file_path' => 'portfolio/selected.jpg']);
+        $requested = $target->mediaFiles->first();
+        $target->mediaFiles()->create([
+            'file_path' => 'portfolio/sibling.jpg', 'file_type' => 'image', 'content_sha256' => str_repeat('c', 64),
+        ]);
+        for ($index = 1; $index < 24; $index++) {
+            $other = $this->work($owner, "Other approved project {$index}");
+            $other->mediaFiles()->create([
+                'file_path' => "portfolio/other-{$index}.jpg", 'file_type' => 'image', 'content_sha256' => str_repeat('d', 64),
+            ]);
+        }
+        $this->approve($owner);
+        $page = app(PublicPortfolioService::class)->project($owner->portfolio_slug, $target->public_id);
+        $url = $page['project']['media'][0]['image_url'];
+        $this->mock(BunnyDeliveryService::class)->shouldReceive('storageUrl')->once()
+            ->with('portfolio/selected.jpg', 600, 3600)->andReturn('https://cdn.rokn.test/selected.jpg');
+
+        $loadedProjects = [];
+        $loadedMedia = [];
+        PortfolioItem::retrieved(function (PortfolioItem $item) use (&$loadedProjects): void {
+            $loadedProjects[] = $item->id;
+        });
+        PortfolioMedia::retrieved(function (PortfolioMedia $media) use (&$loadedMedia): void {
+            $loadedMedia[] = $media->id;
+        });
+
+        $this->get($url)->assertRedirect('https://cdn.rokn.test/selected.jpg');
+        self::assertSame([1, 1], [count($loadedProjects), count($loadedMedia)]);
+        self::assertSame([$target->id], $loadedProjects);
+        self::assertSame([$requested->id], $loadedMedia);
+
+        $requested->update(['file_path' => 'portfolio/replaced.jpg']);
+        $this->get($url)->assertNotFound();
+        $this->get($page['project']['url'])->assertOk()->assertSee('Selected publication');
+    }
+
+    public function test_video_only_share_pages_use_the_approved_poster_until_the_project_is_hidden(): void
+    {
+        $owner = $this->owner();
+        $guid = (string) Str::uuid();
+        $item = $this->work($owner, 'مقدمة موشن', [
+            'file_path' => $guid, 'file_type' => 'video', 'width' => 1080, 'height' => 1920,
+        ]);
+        $this->approveWithReadyVideo($owner);
+
+        $portfolioUrl = RoknPublicUrl::portfolio($owner->portfolio_slug);
+        $projectUrl = RoknPublicUrl::portfolioProject($owner->portfolio_slug, $item->public_id);
+        $profile = $this->get($portfolioUrl)->assertOk();
+        $poster = $this->metaContent((string) $profile->getContent(), 'og:image');
+        self::assertStringStartsWith(RoknPublicUrl::portfolioMedia($owner->portfolio_slug, $item->mediaFiles->first()->public_id).'?', $poster);
+        self::assertStringContainsString('variant=poster', $poster);
+
+        foreach ([$profile, $this->get($projectUrl)->assertOk()] as $page) {
+            $page->assertSee('<meta property="og:image" content="'.e($poster).'">', false)
+                ->assertSee('<meta name="twitter:image" content="'.e($poster).'">', false)
+                ->assertDontSee('property="og:image:width"', false)
+                ->assertDontSee('property="og:image:height"', false);
+        }
+
+        $this->mock(BunnyDeliveryService::class)->shouldReceive('videoThumbnail')->once()
+            ->with($guid, 'thumbnail.jpg', 3600)->andReturn(['url' => 'https://stream.rokn.test/poster.jpg']);
+        $redirect = $this->get($poster)->assertRedirect('https://stream.rokn.test/poster.jpg');
+        self::assertTrue($redirect->headers->hasCacheControlDirective('no-store'));
+
+        $this->actingAs($owner, 'api')->postJson('/api/v1/portfolio/'.$item->id, ['is_public' => false])->assertOk();
+        auth('api')->forgetUser();
+        $this->get($projectUrl)->assertNotFound();
+        $this->get($poster)->assertNotFound();
     }
 
     public function test_project_page_is_shareable_only_for_approved_visible_projects_and_lazy_loads_video(): void
@@ -197,7 +412,7 @@ final class PortfolioPublicationTest extends TestCase
         self::assertSame(['certificate', RoknPublicUrl::certificate($publicId)], [$qr['type'], $qr['url']]);
     }
 
-    public function test_media_redirect_is_publicly_cacheable_cookie_free_and_poster_uses_the_stream_thumbnail(): void
+    public function test_media_redirects_are_not_cached_or_setting_cookies_and_poster_uses_the_stream_thumbnail(): void
     {
         $owner = $this->owner();
         $item = $this->work($owner, 'Reel');
@@ -212,11 +427,44 @@ final class PortfolioPublicationTest extends TestCase
             ->andReturn(['url' => 'https://stream.rokn.test/thumb.jpg']);
 
         $image = $this->get($media[0]['image_url'])->assertRedirect('https://cdn.rokn.test/original.jpg');
-        self::assertMatchesRegularExpression('/^(max-age=\d+, public|public, max-age=\d+)$/', (string) $image->headers->get('Cache-Control'));
-        self::assertSame([], $image->headers->getCookies());
-        $this->get($media[1]['poster_url'])->assertRedirect('https://stream.rokn.test/thumb.jpg');
+        $poster = $this->get($media[1]['poster_url'])->assertRedirect('https://stream.rokn.test/thumb.jpg');
+        foreach ([$image, $poster] as $redirect) {
+            self::assertTrue($redirect->headers->hasCacheControlDirective('no-store'));
+            self::assertFalse($redirect->headers->hasCacheControlDirective('public'));
+            self::assertSame([], $redirect->headers->getCookies());
+        }
         $this->get($media[0]['image_url'].'&variant=original')->assertNotFound();
         $this->get(route('portfolio.media', [$owner->portfolio_slug, $item->mediaFiles->first()->public_id]))->assertNotFound();
+    }
+
+    public function test_browsing_public_portfolio_media_does_not_use_the_visitor_report_quota(): void
+    {
+        $owner = $this->owner();
+        for ($index = 1; $index <= 4; $index++) {
+            $this->work($owner, "Project {$index}");
+        }
+        $this->approve($owner);
+
+        $profileUrl = RoknPublicUrl::portfolio($owner->portfolio_slug);
+        $page = $this->get($profileUrl)->assertOk();
+        $projects = app(PublicPortfolioService::class)->find($owner->portfolio_slug)['projects'];
+        self::assertCount(4, $projects);
+        $this->mock(BunnyDeliveryService::class)->shouldReceive('storageUrl')->times(4)
+            ->with('portfolio/original.jpg', 600, 3600)->andReturn('https://cdn.rokn.test/original.jpg');
+        foreach ($projects as $project) {
+            $imageUrl = $project['cover']['image_url'];
+            $page->assertSee(e($imageUrl), false);
+            $this->get($imageUrl)->assertRedirect('https://cdn.rokn.test/original.jpg');
+        }
+
+        $reportUrl = route('portfolio.report', $owner->portfolio_slug);
+        $payload = ['message' => 'محتوى يحتاج مراجعة فريق ركن'];
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->post($reportUrl, $payload)->assertRedirect($profileUrl);
+        }
+        $this->post($reportUrl, $payload)->assertStatus(429)->assertHeader('Retry-After');
+        $this->assertDatabaseCount('feedback_reports', 1);
+        $this->get($profileUrl)->assertOk();
     }
 
     public function test_public_pages_present_the_work_without_course_or_review_labels(): void
@@ -392,6 +640,30 @@ final class PortfolioPublicationTest extends TestCase
             $owner->fresh(), $this->owner(['role' => 'admin']), $snapshot['revision'], $snapshot['hash'], $decision, $reason
         );
         $this->app->forgetInstance(BunnyDeliveryService::class);
+    }
+
+    private function enrollPortfolioOwner(User $owner): void
+    {
+        $course = Course::factory()->create(Schema::hasColumn('courses', 'tenant_id') ? ['tenant_id' => 1] : []);
+        CourseEnrollment::query()->forceCreate([
+            ...(Schema::hasColumn('course_enrollments', 'tenant_id') ? ['tenant_id' => 1] : []),
+            'user_id' => $owner->id,
+            'course_id' => $course->id,
+            'enrolled_at' => now(),
+            'is_active' => true,
+        ]);
+    }
+
+    private function fakePortfolioImages(array $paths): void
+    {
+        $this->mock(BunnyService::class)->shouldReceive('uploadFileToStorage')->times(count($paths))
+            ->andReturnUsing(function () use (&$paths): string {
+                $path = array_shift($paths);
+                self::assertTrue(app(BunnyMediaRegistry::class)->queueStorageCleanup($path, 'portfolio_upload_unpublished'));
+
+                return $path;
+            });
+        $this->mock(BunnyDeliveryService::class)->shouldReceive('storageUrl')->andReturn('https://cdn.rokn.test/work.webp');
     }
 
     private function owner(array $attributes = []): User

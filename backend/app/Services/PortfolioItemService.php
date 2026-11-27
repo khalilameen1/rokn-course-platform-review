@@ -47,9 +47,9 @@ final readonly class PortfolioItemService
      * The owner's items, newest featured first. Without a page request the
      * established unpaginated mobile response is kept.
      *
-     * @return array{items: AnonymousResourceCollection, pagination: ?array{current_page:int,last_page:int,per_page:int,total:int}}
+     * @return array{items: AnonymousResourceCollection, pagination: ?array<string, int|string|bool|null>}
      */
-    public function list(User $user, bool $summary, ?int $page, ?int $perPage): array
+    public function list(User $user, bool $summary, ?int $page, ?int $perPage, bool $cursorMode = false): array
     {
         $query = $user->portfolioItems()
             ->available()
@@ -69,7 +69,15 @@ final readonly class PortfolioItemService
             ->orderBy('sort_order')
             ->latest('id');
         $pagination = null;
-        if ($page !== null || $perPage !== null) {
+        if ($cursorMode) {
+            $paginator = $query->cursorPaginate($perPage ?? 30);
+            $items = $paginator->getCollection();
+            $pagination = [
+                'per_page' => $paginator->perPage(),
+                'has_more_pages' => $paginator->hasMorePages(),
+                'next_cursor' => $paginator->nextCursor()?->encode(),
+            ];
+        } elseif ($page !== null || $perPage !== null) {
             $paginator = $query->paginate($perPage ?? 30, ['*'], 'page', $page ?? 1);
             $items = collect($paginator->items());
             $pagination = [
@@ -83,6 +91,9 @@ final readonly class PortfolioItemService
         }
 
         $liveItemIds = $this->liveItemIds($user);
+        if ($cursorMode) {
+            $pagination['live_project_count'] = count($liveItemIds);
+        }
         $resources = PortfolioItemResource::collection($items);
         $resources->collection->each(
             fn (PortfolioItemResource $resource) => $resource->withLiveItemIds($liveItemIds)
@@ -96,25 +107,37 @@ final readonly class PortfolioItemService
      *
      * @return array{items: list<array<string, mixed>>, pagination: array<string, int>}
      */
-    public function eligibleProjects(User $user, int $page, int $perPage): array
+    public function eligibleProjects(User $user, int $page, int $perPage, ?int $sourceProjectId = null): array
     {
+        $currentSourceId = $sourceProjectId === null
+            ? null
+            : ($this->revisionResolver->currentLearnerEntityMap(Project::class, [$sourceProjectId])[$sourceProjectId]
+                ?? $sourceProjectId);
+        $sourceAliases = $currentSourceId === null
+            ? null
+            : $this->revisionResolver->equivalentEntityIds(Project::class, $currentSourceId);
         $usedProjectIds = $user->portfolioItems()
             ->whereNotNull('source_project_id')
+            ->when($sourceAliases, fn ($query, array $aliases) => $query->whereIn('source_project_id', $aliases))
             ->pluck('source_project_id');
         $usedCurrentProjectIds = collect($this->revisionResolver->currentLearnerEntityMap(
             Project::class,
             $usedProjectIds
         ))->values()->unique()->values();
 
-        $submissionProjectIds = ProjectSubmission::query()
-            ->where('user_id', $user->id)
-            ->where('review_status', ProjectSubmission::STATUS_PASSED)
-            ->distinct()
-            ->pluck('project_id');
-        $candidateProjectIds = collect($this->revisionResolver->currentLearnerEntityMap(
-            Project::class,
-            $submissionProjectIds
-        ))->values()->unique()->values();
+        if ($currentSourceId === null) {
+            $submissionProjectIds = ProjectSubmission::query()
+                ->where('user_id', $user->id)
+                ->where('review_status', ProjectSubmission::STATUS_PASSED)
+                ->distinct()
+                ->pluck('project_id');
+            $candidateProjectIds = array_unique($this->revisionResolver->currentLearnerEntityMap(
+                Project::class,
+                $submissionProjectIds
+            ));
+        } else {
+            $candidateProjectIds = [$currentSourceId];
+        }
 
         $projects = Project::query()
             ->whereIn('id', $candidateProjectIds)
@@ -379,6 +402,7 @@ final readonly class PortfolioItemService
                     'is_featured' => $input['is_featured'],
                     'sort_order' => $input['sort_order'],
                     'expected_media_count' => $input['expected_media_count'],
+                    'is_temporary_draft' => $input['expected_media_count'] > 0,
                     'is_public' => false,
                 ]);
             }, 3);

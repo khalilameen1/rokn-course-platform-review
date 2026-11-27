@@ -7,7 +7,9 @@ namespace Tests\Feature;
 use App\Models\Order;
 use App\Models\Package;
 use App\Models\User;
+use App\Services\AdminHomeReadService;
 use App\Services\PaymentChannelReportService;
+use App\Support\ReportPeriod;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -73,7 +75,7 @@ final class PaymentChannelReportTest extends TestCase
         self::assertSame(0.0, $rows[Order::PAYMENT_METHOD_APP_STORE]['gross_amount']);
     }
 
-    public function test_it_groups_monthly_gross_without_breaking_the_dashboard(): void
+    public function test_monthly_chart_and_dashboard_total_use_the_same_confirmed_egp_orders(): void
     {
         $user = User::query()->forceCreate([
             'name' => 'Monthly Finance Student',
@@ -98,13 +100,44 @@ final class PaymentChannelReportTest extends TestCase
             'gateway_settlement_status' => 'settled',
             'approved_at' => $approvedAt,
         ]);
+        $this->approvedPackageOrder($user, $package, [
+            'payment_method' => Order::PAYMENT_METHOD_KASHIER,
+            'gateway_currency' => null,
+            'gateway_gross_amount' => 25,
+            'gateway_settlement_status' => 'settled',
+            'approved_at' => $approvedAt,
+        ]);
+        foreach ([Order::PAYMENT_METHOD_APP_STORE, Order::PAYMENT_METHOD_GOOGLE_PLAY] as $method) {
+            $this->approvedPackageOrder($user, $package, [
+                'payment_method' => $method,
+                'gateway_currency' => null,
+                'gateway_gross_amount' => 60,
+                'gateway_settlement_status' => 'provider_verified',
+                'approved_at' => $approvedAt,
+            ]);
+        }
+        $this->approvedPackageOrder($user, $package, [
+            'payment_method' => Order::PAYMENT_METHOD_APP_STORE,
+            'gateway_currency' => 'USD',
+            'gateway_gross_amount' => 12,
+            'gateway_settlement_status' => 'settled',
+            'approved_at' => $approvedAt,
+        ]);
+        $this->approvedPackageOrder($user, $package, [
+            'gateway_gross_amount' => 42,
+            'gateway_settlement_status' => 'settled',
+            'approved_at' => $approvedAt,
+            'financial_status' => Order::FINANCIAL_REFUNDED,
+            'reversed_at' => $approvedAt->addHour(),
+        ]);
 
-        $totals = app(PaymentChannelReportService::class)->monthlyEgpGross(
-            $approvedAt->startOfMonth(),
-            $approvedAt->addMonth()->startOfMonth(),
-        );
+        $period = ReportPeriod::fromKey('30d', $approvedAt->addDay());
+        $dashboard = app(AdminHomeReadService::class)->read($period);
+        $rows = $dashboard['paymentChannelReport']['rows'];
 
-        self::assertSame(400.0, $totals->get('2026-08'));
+        self::assertSame(425.0, $dashboard['revenueStats']['total_revenue']);
+        self::assertSame(2, $rows->where('currency', 'PENDING')->count());
+        self::assertSame(425.0, array_sum(array_column($dashboard['monthlyRevenue'], 'course_revenue')));
     }
 
     /** @param array<string, mixed> $overrides */

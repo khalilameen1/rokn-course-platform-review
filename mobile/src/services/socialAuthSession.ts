@@ -1,5 +1,6 @@
 import {savePendingWelcomeBonus} from './pendingWelcomeBonus';
 import {settleWithin} from '../utils/settleWithin';
+import {sha256Hex} from '../utils/sha256';
 import {captureAccountSessionBoundary} from '../constants/helpers';
 import {
   deletePendingSocialAuthAttempt,
@@ -22,6 +23,15 @@ const sameAttempt = (
   left.startedAt === right.startedAt &&
   (left.purpose ?? 'login') === (right.purpose ?? 'login');
 
+const belongsToCommittedLogin = (bearer: string) => {
+  const snapshot = peekSecureSession();
+  return (
+    extractApiToken(snapshot.session) === bearer ||
+    (snapshot.rotationKey !== undefined &&
+      snapshot.rotationKey === sha256Hex(bearer))
+  );
+};
+
 /**
  * Commits a completed login exactly once. The encrypted attempt is the small
  * recovery journal between the one-time provider exchange and the durable app
@@ -34,14 +44,16 @@ export const persistCompletedSocialLogin = async (
   const current = await loadPendingSocialAuthAttempt();
   if (!current || !sameAttempt(current, pending)) {
     const committed = await loadSecureSession().catch(() => null);
-    return extractApiToken(committed) === session.api_token;
+    return (
+      extractApiToken(committed) === session.api_token ||
+      belongsToCommittedLogin(session.api_token)
+    );
   }
 
   // A retained post-commit journal may be resumed while optional receipt
   // cleanup is still pending. The exact bearer is already durable; committing
   // it again would advance the epoch and invalidate the new account's reads.
-  const alreadyCommitted =
-    extractApiToken(peekSecureSession().session) === session.api_token;
+  const alreadyCommitted = belongsToCommittedLogin(session.api_token);
   if (!alreadyCommitted) {
     const staged = await replacePendingSocialAuthAttempt(current, {
       ...current,
@@ -51,7 +63,10 @@ export const persistCompletedSocialLogin = async (
     });
     if (!staged) {
       const committed = await loadSecureSession().catch(() => null);
-      return extractApiToken(committed) === session.api_token;
+      return (
+        extractApiToken(committed) === session.api_token ||
+        belongsToCommittedLogin(session.api_token)
+      );
     }
 
     await saveSecureSession(session);
@@ -66,9 +81,7 @@ export const persistCompletedSocialLogin = async (
     if (!alreadyCommitted) {
       try {
         const owner = await captureAccountSessionBoundary();
-        if (
-          extractApiToken(peekSecureSession().session) === session.api_token
-        ) {
+        if (belongsToCommittedLogin(session.api_token)) {
           await savePendingWelcomeBonus(session.welcome_bonus_granted, owner);
         }
       } catch {
@@ -83,5 +96,5 @@ export const persistCompletedSocialLogin = async (
     }
   })();
   await settleWithin(cleanup, undefined);
-  return extractApiToken(peekSecureSession().session) === session.api_token;
+  return belongsToCommittedLogin(session.api_token);
 };

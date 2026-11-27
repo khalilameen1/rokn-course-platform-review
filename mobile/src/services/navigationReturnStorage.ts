@@ -3,6 +3,7 @@ import {
   accountScopedStorageKey,
   type AccountSessionBoundary,
 } from '../constants/helpers';
+import {reportBackgroundWriteFailure} from './backgroundFailure';
 
 /**
  * Device storage for in-app return destinations: the device-wide login
@@ -26,11 +27,22 @@ export const removeLoginReturn = () =>
 export const checkoutReturnStorageKey = (boundary: AccountSessionBoundary) =>
   accountScopedStorageKey(CHECKOUT_RETURN_KEY, boundary);
 
+const reportCheckoutReturnFailure =
+  (operation: 'read' | 'write' | 'remove') =>
+  (error: unknown): never => {
+    reportBackgroundWriteFailure(`checkout_return_${operation}`)(error);
+    throw error;
+  };
+
 export const readCheckoutReturn = (storageKey: string) =>
-  AsyncStorage.getItem(storageKey);
+  AsyncStorage.getItem(storageKey).catch(reportCheckoutReturnFailure('read'));
 
 export const writeCheckoutReturn = (storageKey: string, receipt: string) =>
-  AsyncStorage.setItem(storageKey, receipt);
+  AsyncStorage.setItem(storageKey, receipt).catch(
+    reportCheckoutReturnFailure('write'),
+  );
 
 export const removeCheckoutReturn = (storageKey: string) =>
-  AsyncStorage.removeItem(storageKey);
+  AsyncStorage.removeItem(storageKey).catch(
+    reportCheckoutReturnFailure('remove'),
+  );

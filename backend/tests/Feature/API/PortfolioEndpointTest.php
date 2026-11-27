@@ -40,6 +40,45 @@ class PortfolioEndpointTest extends ApiTestCase
         $this->assertNotEquals(404, $response->status());
     }
 
+    public function test_cursor_continues_past_a_removed_work_without_skipping_the_next_work(): void
+    {
+        $ownerId = $this->user->id;
+        $classmateId = DB::table('users')->insertGetId([
+            'name' => 'Synthetic classmate', 'active' => true, 'role' => 'client',
+        ]);
+        $first = DB::table('portfolio_items')->insertGetId([
+            'user_id' => $ownerId, 'title' => 'Featured', 'is_featured' => true, 'sort_order' => 1,
+        ]);
+        $next = DB::table('portfolio_items')->insertGetId([
+            'user_id' => $ownerId, 'title' => 'After seed', 'sort_order' => 10,
+        ]);
+        $last = DB::table('portfolio_items')->insertGetId([
+            'user_id' => $ownerId, 'title' => 'Last', 'sort_order' => 11,
+        ]);
+        DB::table('portfolio_items')->insert([
+            'user_id' => $classmateId, 'title' => 'Private classmate work', 'sort_order' => 1,
+        ]);
+
+        $this->actingAs($this->user, 'api');
+        $url = '/api/v1/portfolio?summary=1&pagination_mode=cursor&per_page=2';
+        $page = $this->getJson($url)->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $first)->assertJsonPath('data.1.id', 1)
+            ->assertJsonPath('pagination.has_more_pages', true)
+            ->assertJsonPath('pagination.live_project_count', 0);
+        $cursor = $page->json('pagination.next_cursor');
+        self::assertNotEmpty($cursor);
+        DB::table('portfolio_items')->where('id', $first)->delete();
+
+        $this->getJson($url.'&cursor='.rawurlencode($cursor))
+            ->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $next)->assertJsonPath('data.1.id', $last)
+            ->assertJsonPath('pagination.has_more_pages', false)
+            ->assertJsonPath('pagination.next_cursor', null);
+        $this->getJson('/api/v1/portfolio?summary=1&page=2&per_page=2')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $last)
+            ->assertJsonPath('pagination.total', 3);
+    }
+
     public function test_portfolio_course_covers_are_loaded_in_one_query_for_multiple_courses(): void
     {
         $original = Course::query()->findOrFail($this->courseId);
@@ -231,7 +270,30 @@ class PortfolioEndpointTest extends ApiTestCase
         $bunny = Mockery::mock(BunnyService::class);
         $mediaRegistry = Mockery::mock(BunnyMediaRegistry::class);
         $this->app->instance(BunnyMediaRegistry::class, $mediaRegistry);
-        $bunny->shouldReceive('uploadFileToStorage')->once()->andReturn('portfolio/new-image.webp');
+        $upload = UploadedFile::fake()->image('work.jpg', 3200, 1600);
+        $sourcePath = $upload->getRealPath();
+        $jpeg = file_get_contents($sourcePath);
+        // A phone JPEG can store a 90-degree rotation in EXIF.
+        $orientation = "Exif\0\0".pack('vvVv', 0x4949, 42, 8, 1)
+            .pack('vvVvvV', 0x0112, 3, 1, 6, 0, 0);
+        file_put_contents($sourcePath, substr($jpeg, 0, 2)."\xFF\xE1"
+            .pack('n', strlen($orientation) + 2).$orientation.substr($jpeg, 2));
+        self::assertSame(6, (int) exif_read_data($sourcePath)['Orientation']);
+        $sourceHash = hash_file('sha256', $sourcePath);
+        $requestId = '33333333-3333-4333-8333-333333333333';
+        $stagedPath = null;
+        $bunny->shouldReceive('uploadFileToStorage')->once()->with(
+            Mockery::on(function (UploadedFile $image) use (&$stagedPath): bool {
+                $stagedPath = $image->getRealPath();
+                $dimensions = getimagesize($stagedPath);
+                self::assertSame('image/webp', $image->getMimeType());
+                self::assertSame([1280, 2560], array_slice($dimensions, 0, 2));
+                self::assertStringNotContainsString("Exif\0\0", file_get_contents($stagedPath));
+
+                return true;
+            }),
+            'portfolio', 'portfolio_upload_unpublished'
+        )->andReturn('portfolio/new-image.webp');
         $mediaRegistry->shouldReceive('consumeStorageCleanupCandidate')->once()->with('portfolio/new-image.webp');
         $delivery->shouldReceive('storageUrl')
             ->once()
@@ -241,8 +303,8 @@ class PortfolioEndpointTest extends ApiTestCase
 
         $this->actingAs($this->user, 'api')
             ->post('/api/v1/portfolio/1/media', [
-                'client_request_id' => '33333333-3333-4333-8333-333333333333',
-                'file' => UploadedFile::fake()->image('work.jpg', 10, 10)->size(2),
+                'client_request_id' => $requestId,
+                'file' => $upload,
                 'file_type' => 'image',
             ])
             ->assertOk()
@@ -252,12 +314,15 @@ class PortfolioEndpointTest extends ApiTestCase
             'id' => 1,
             'is_public' => false,
         ]);
-        // Natural size is stored so public pages render without cropping or layout shift.
+        self::assertFileDoesNotExist($stagedPath);
+        // The public image's size controls layout. The receipt keeps its input hash.
         $this->assertDatabaseHas('portfolio_media', [
             'portfolio_item_id' => 1,
             'file_path' => 'portfolio/new-image.webp',
-            'width' => 10,
-            'height' => 10,
+            'client_request_id' => $requestId,
+            'content_sha256' => $sourceHash,
+            'width' => 1280,
+            'height' => 2560,
         ]);
     }
 
@@ -381,7 +446,6 @@ class PortfolioEndpointTest extends ApiTestCase
             ->with(
                 Mockery::type(UploadedFile::class),
                 'portfolio',
-                Mockery::type('string'),
                 'portfolio_upload_unpublished'
             )
             ->andReturnNull();
@@ -559,12 +623,11 @@ class PortfolioEndpointTest extends ApiTestCase
 
         $mediaResponse = $this->get($deliveryUrl);
         $mediaResponse->assertRedirect('https://cdn.example.test/public-work');
-        $cacheControl = (string) $mediaResponse->headers->get('Cache-Control');
-        self::assertStringContainsString('public', $cacheControl);
-        self::assertStringNotContainsString('no-store', $cacheControl);
-        self::assertMatchesRegularExpression('/max-age=(\d+)/', $cacheControl);
-        preg_match('/max-age=(\d+)/', $cacheControl, $maxAge);
-        self::assertLessThanOrEqual(3600, (int) $maxAge[1]);
+        self::assertTrue($mediaResponse->headers->hasCacheControlDirective('no-store'));
+        self::assertFalse($mediaResponse->headers->hasCacheControlDirective('public'));
         self::assertEmpty($mediaResponse->headers->getCookies());
+
+        DB::table('portfolio_items')->where('id', 1)->update(['hidden_at' => now()]);
+        $this->get($deliveryUrl)->assertNotFound();
     }
 }

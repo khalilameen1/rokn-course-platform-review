@@ -16,7 +16,9 @@ use App\Services\AiConsentService;
 use App\Services\PaidAiCallExecutionService;
 use Carbon\CarbonImmutable;
 use Dotenv\Dotenv;
+use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -72,6 +74,28 @@ final class ProductionQueueTopologyTest extends TestCase
             '--queue=ai-feedback --sleep=1 --tries=3 --timeout=90',
             $this->runbook()
         );
+    }
+
+    public function test_course_chat_text_is_encrypted_in_the_stored_queue_payload(): void
+    {
+        $messages = [
+            ['role' => 'user', 'content' => 'How do I align this caption?'],
+            ['role' => 'assistant', 'content' => 'Use the left edge of the image.'],
+            ['role' => 'user', 'content' => 'How do I keep the spacing even?'],
+        ];
+        $job = new GenerateCourseChatReply(1, 1, 'test/model', $messages, .3, 420, []);
+        $id = Queue::connection('database')->push($job, '', $job->queue);
+
+        $payload = (string) DB::table('jobs')->where('id', $id)->value('payload');
+        foreach ($messages as $message) {
+            self::assertStringNotContainsString($message['content'], $payload);
+        }
+
+        $data = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
+        $decoded = unserialize(app(Encrypter::class)->decrypt($data['data']['command']));
+        self::assertInstanceOf(GenerateCourseChatReply::class, $decoded);
+        self::assertSame($messages, $decoded->messages);
+        self::assertSame($job->executionId, $decoded->executionId);
     }
 
     public function test_each_paid_ai_worker_attempt_renews_its_reservation_lease(): void

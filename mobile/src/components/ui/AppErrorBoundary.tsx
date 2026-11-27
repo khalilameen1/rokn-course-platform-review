@@ -13,12 +13,14 @@ import {
 } from '../../constants/designSystem';
 import {reportClientError} from '../../services/operationalTelemetry';
 
-type Props = {children: ReactNode};
+type Props = {
+  children: ReactNode;
+  screen?: {name: string; renderFallback: (retry: () => void) => ReactNode};
+};
 type State = {hasError: boolean};
 
 /**
- * A last-resort recovery surface for rendering faults. Operational crash
- * reporting can be attached in componentDidCatch without changing the UX.
+ * Catch render failures at either the screen or application boundary.
  */
 export default class AppErrorBoundary extends React.Component<Props, State> {
   state: State = {hasError: false};
@@ -28,16 +30,20 @@ export default class AppErrorBoundary extends React.Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    // React has committed the recovery surface. Never leave it hidden behind
-    // native launch if a render fault unmounted StartupExperience before ready.
-    hideNativeSplash();
+    const {screen} = this.props;
+    if (!screen) {
+      // StartupExperience may have unmounted before it released native launch.
+      hideNativeSplash();
+    }
     if (__DEV__) {
       console.error('Rokn render failure', error, info.componentStack);
     }
     reportClientError(error, {
-      source: 'react_error_boundary',
+      source: screen
+        ? `react_screen_boundary.${screen.name}`
+        : 'react_error_boundary',
       componentStack: info.componentStack,
-      fatal: true,
+      fatal: !screen,
     });
   }
 
@@ -46,6 +52,9 @@ export default class AppErrorBoundary extends React.Component<Props, State> {
   render() {
     if (!this.state.hasError) {
       return this.props.children;
+    }
+    if (this.props.screen) {
+      return this.props.screen.renderFallback(this.retry);
     }
 
     return (

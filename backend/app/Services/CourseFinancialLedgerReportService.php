@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\WalletTransaction;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 
 /** Reads course coin spend from the immutable wallet ledger. */
@@ -124,6 +125,40 @@ final class CourseFinancialLedgerReportService
         ?CarbonInterface $periodStart = null,
         ?CarbonInterface $periodEnd = null
     ): Collection {
+        $rows = $this->summaryQuery($periodStart, $periodEnd)
+            ->when($courseIds !== null, fn ($query) => $query->whereIn('orders.course_id', $courseIds))
+            ->addSelect('orders.course_id')
+            ->groupBy('orders.course_id')
+            ->orderByRaw('MIN(orders.id)')
+            ->get();
+
+        return $rows->mapWithKeys(fn (object $row): array => [(int) $row->course_id => [
+            'total_buy_count' => (int) $row->total_buy_count,
+            'current_period_buy_count' => (int) $row->current_period_buy_count,
+            'total_coins' => (int) $row->total_coins,
+            'paid_coins' => (int) $row->paid_coins,
+            'reward_coins' => (int) $row->reward_coins,
+            'incomplete_orders' => (int) $row->incomplete_orders,
+        ]]);
+    }
+
+    /** @return array{total_coins:int,paid_coins:int,reward_coins:int,incomplete_orders:int} */
+    public function activeCourseTotals(): array
+    {
+        $row = $this->summaryQuery()
+            ->whereIn('orders.course_id', Course::query()->select('id'))
+            ->first();
+
+        return [
+            'total_coins' => (int) $row->total_coins,
+            'paid_coins' => (int) $row->paid_coins,
+            'reward_coins' => (int) $row->reward_coins,
+            'incomplete_orders' => (int) $row->incomplete_orders,
+        ];
+    }
+
+    private function summaryQuery(?CarbonInterface $periodStart = null, ?CarbonInterface $periodEnd = null): Builder
+    {
         // Aggregate in the database: one grouped statement instead of walking
         // every wallet course order in PHP. The joined ledger row is admitted
         // only under the exact rules of belongsToOrder(), and a debit linked
@@ -143,7 +178,7 @@ final class CourseFinancialLedgerReportService
             ? [$this->databaseInstant($periodStart), $this->databaseInstant($periodEnd)]
             : [];
 
-        $rows = Order::query()
+        return Order::query()
             ->leftJoin('wallet_transactions as wallet_ledger', function ($join): void {
                 $join->on('wallet_ledger.id', '=', 'orders.wallet_transaction_id')
                     ->on('wallet_ledger.source_id', '=', 'orders.course_id')
@@ -164,14 +199,6 @@ final class CourseFinancialLedgerReportService
             // The scope's unqualified columns exist only on orders, never on
             // wallet_transactions, so they stay unambiguous after the join.
             ->financiallyEffective()
-            ->when(
-                $courseIds !== null,
-                fn ($orders) => $orders->whereIn('orders.course_id', $courseIds)
-            )
-            ->groupBy('orders.course_id')
-            // Preserve the first-seen course order of the former id-ordered walk.
-            ->orderByRaw('MIN(orders.id)')
-            ->selectRaw('orders.course_id AS course_id')
             ->selectRaw('COUNT(*) AS total_buy_count')
             ->selectRaw(
                 $countsPeriod
@@ -186,17 +213,7 @@ final class CourseFinancialLedgerReportService
             ->selectRaw(
                 "SUM(CASE WHEN NOT {$linked} AND {$coinClaim} THEN 1 ELSE 0 END) AS incomplete_orders"
             )
-            ->toBase()
-            ->get();
-
-        return $rows->mapWithKeys(fn (object $row): array => [(int) $row->course_id => [
-            'total_buy_count' => (int) $row->total_buy_count,
-            'current_period_buy_count' => (int) $row->current_period_buy_count,
-            'total_coins' => (int) $row->total_coins,
-            'paid_coins' => (int) $row->paid_coins,
-            'reward_coins' => (int) $row->reward_coins,
-            'incomplete_orders' => (int) $row->incomplete_orders,
-        ]]);
+            ->toBase();
     }
 
     /** Stored timestamps use the application timezone (see config/app.php). */

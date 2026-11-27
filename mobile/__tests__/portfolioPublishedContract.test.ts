@@ -1,7 +1,9 @@
+const mockGet = jest.fn();
 const mockPut = jest.fn();
 const mockPost = jest.fn();
 jest.mock('../src/constants/api', () => ({
   publicRequest: {
+    get: (...args: unknown[]) => mockGet(...args),
     put: (...args: unknown[]) => mockPut(...args),
     post: (...args: unknown[]) => mockPost(...args),
   },
@@ -20,6 +22,8 @@ import {
   normalizePortfolioChips,
 } from '../src/services/api/portfolioContract';
 import {
+  getEligibleProjects,
+  getPortfolioPage,
   portfolioItemPatchBody,
   updatePortfolioItem,
   updatePortfolioProfile,
@@ -49,6 +53,66 @@ const itemDto = (fields: Record<string, unknown> = {}) => ({
 
 describe('published portfolio contract (backend 510b9e76)', () => {
   beforeEach(() => jest.clearAllMocks());
+
+  it('requests only one portfolio page and rejects a missing continuation', async () => {
+    const boundary = {scope: 'a', epoch: 1};
+    const signal = new AbortController().signal;
+    const page = {
+      data: [itemDto()],
+      pagination: {
+        has_more_pages: true,
+        next_cursor: 'after-9',
+        live_project_count: 2,
+      },
+    };
+    mockGet.mockResolvedValueOnce({data: page});
+    await expect(
+      getPortfolioPage(boundary, null, signal),
+    ).resolves.toMatchObject({
+      items: [{id: '9'}],
+      nextCursor: 'after-9',
+      liveProjectCount: 2,
+    });
+    expect(mockGet).toHaveBeenLastCalledWith('portfolio', {
+      signal,
+      params: {summary: 1, pagination_mode: 'cursor', per_page: 20},
+    });
+
+    mockGet.mockResolvedValueOnce({
+      data: {
+        ...page,
+        pagination: {...page.pagination, next_cursor: null},
+      },
+    });
+    await expect(getPortfolioPage(boundary, 'after-9', signal)).rejects.toThrow(
+      'PORTFOLIO_LIST_CONTRACT_INVALID',
+    );
+    expect(mockGet).toHaveBeenLastCalledWith('portfolio', {
+      signal,
+      params: {
+        summary: 1,
+        pagination_mode: 'cursor',
+        per_page: 20,
+        cursor: 'after-9',
+      },
+    });
+  });
+
+  it('accepts a current revision only for a confirmed source lookup', async () => {
+    const items = [{project_id: 83, course: {id: 3}}];
+    mockGet.mockResolvedValueOnce({data: {data: {items}}});
+    await expect(getEligibleProjects(undefined, '32')).resolves.toEqual([]);
+
+    mockGet.mockResolvedValueOnce({
+      data: {data: {items, source_project_id: 32}},
+    });
+    await expect(getEligibleProjects(undefined, '32')).resolves.toMatchObject([
+      {projectId: '83', courseId: '3'},
+    ]);
+    expect(mockGet).toHaveBeenLastCalledWith('portfolio/eligible-projects', {
+      params: {source_project_id: '32'},
+    });
+  });
 
   it('keeps the live link while newer edits wait for review', () => {
     const profile = mapPortfolioProfile({

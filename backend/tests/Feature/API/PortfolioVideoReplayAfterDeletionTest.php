@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\API;
 
+use App\Models\BunnyVideoAllocationIntent;
 use App\Models\BunnyVideoCleanupCandidate;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
@@ -11,9 +12,11 @@ use App\Models\PortfolioDeletedUpload;
 use App\Models\PortfolioItem;
 use App\Models\PortfolioVideoUpload;
 use App\Models\User;
+use App\Services\BunnyConfiguration;
 use App\Services\BunnyDeliveryService;
 use App\Services\BunnyMediaRegistry;
 use App\Services\BunnyService;
+use App\Services\PortfolioMediaMutationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
@@ -88,6 +91,67 @@ final class PortfolioVideoReplayAfterDeletionTest extends TestCase
         $this->delivery->shouldReceive('videoEmbed')->andReturn(['url' => 'https://video.example.test/embed']);
         $this->delivery->shouldReceive('videoPlayback')->andReturn(['url' => 'https://video.example.test/play.m3u8']);
         $this->app->instance(BunnyService::class, $this->bunny);
+    }
+
+    public function test_large_video_enters_the_resumable_upload_only_within_the_video_limit(): void
+    {
+        $this->freezeSecond();
+        $this->item->forceFill([
+            'is_temporary_draft' => true,
+            'updated_at' => now()->subDays(31),
+        ])->save();
+        $route = '/api/v1/portfolio/'.$this->item->id.'/media/video-uploads';
+        $file = [
+            'idempotency_key' => self::REQUEST_ID,
+            'mime' => 'video/mp4',
+            'original_name' => 'large.mp4',
+            'sha256' => str_repeat('a', 64),
+        ];
+
+        $headers = ['Idempotency-Key' => self::REQUEST_ID];
+        $this->postJson($route, $file + ['size' => 129 * 1024 * 1024], $headers)
+            ->assertUnprocessable()->assertJsonValidationErrors('size');
+        self::assertSame(now()->subDays(31)->timestamp, $this->item->fresh()->updated_at->timestamp);
+        $this->postJson($route, $file + ['size' => 110 * 1024 * 1024], $headers)
+            ->assertOk()->assertJsonStructure(['data' => ['claim']]);
+        self::assertSame(now()->timestamp, $this->item->fresh()->updated_at->timestamp);
+        $this->bunny->shouldHaveReceived('createVideo')->once();
+    }
+
+    public function test_interrupted_bunny_creation_stays_recoverable_after_the_draft_is_deleted(): void
+    {
+        $this->app->instance(BunnyMediaRegistry::class, new BunnyMediaRegistry(app(BunnyConfiguration::class)));
+        $bunny = $this->mock(BunnyService::class);
+        $bunny->shouldReceive('createVideo')->once()->andReturnUsing(function (string $marker): ?array {
+            $intent = BunnyVideoAllocationIntent::query()->sole();
+            self::assertSame('allocating', $intent->status);
+            self::assertSame($intent->providerMarker(), $marker);
+            self::assertStringNotContainsString(self::REQUEST_ID, $marker);
+            self::assertTrue(app(PortfolioMediaMutationService::class)->deleteItem(
+                User::query()->findOrFail($this->item->user_id),
+                $this->item->id,
+            ));
+
+            return null;
+        });
+
+        $this->issue()->assertServerError();
+        $this->assertDatabaseMissing('portfolio_video_uploads', ['portfolio_item_id' => $this->item->id]);
+        $intent = BunnyVideoAllocationIntent::query()->sole();
+        self::assertSame('allocating', $intent->status);
+        self::assertNull($intent->video_guid);
+
+        $this->travel(6)->minutes();
+        $bunny->shouldReceive('findVideoGuidsByTitleMarker')->once()
+            ->with($intent->providerMarker())->andReturn([self::VIDEO_ID]);
+        $this->artisan('bunny:recover-allocations')->assertSuccessful();
+
+        self::assertSame('recovered', $intent->fresh()->status);
+        $this->assertDatabaseHas('bunny_video_cleanup_candidates', [
+            'video_guid' => self::VIDEO_ID,
+            'requires_review' => false,
+            'remote_deleted_at' => null,
+        ]);
     }
 
     #[DataProvider('replayOperations')]
@@ -185,6 +249,28 @@ final class PortfolioVideoReplayAfterDeletionTest extends TestCase
         $this->bunny->shouldHaveReceived('createVideo')->once();
         $this->bunny->shouldHaveReceived('directUploadAuthorization')->times(3);
         $this->bunny->shouldNotHaveReceived('verifyDirectUpload');
+    }
+
+    public function test_expired_pending_video_reissues_with_the_same_request_and_only_one_media_row(): void
+    {
+        $oldClaim = $this->issue()->assertOk()->json('data.claim');
+        $uploadId = PortfolioVideoUpload::query()->sole()->id;
+        $this->travel(25)->hours();
+        $this->renew($oldClaim)->assertStatus(410);
+
+        $replacement = $this->issue()->assertOk()
+            ->assertJsonPath('data.attached', false)
+            ->assertJsonPath('data.video_id', '44444444-4444-4444-8444-444444444444');
+        $replacementClaim = $replacement->json('data.claim');
+        $this->claim($oldClaim)->assertStatus(410);
+
+        $mediaId = $this->claim($replacementClaim)->assertOk()->json('data.id');
+        $this->claim($replacementClaim)->assertOk()->assertJsonPath('data.id', $mediaId);
+
+        self::assertSame($uploadId, PortfolioVideoUpload::query()->sole()->id);
+        self::assertSame(self::REQUEST_ID, $this->item->mediaFiles()->sole()->client_request_id);
+        $this->bunny->shouldHaveReceived('createVideo')->twice();
+        $this->bunny->shouldHaveReceived('verifyDirectUpload')->once();
     }
 
     public function test_an_explicit_new_request_can_upload_the_same_video_after_deletion(): void

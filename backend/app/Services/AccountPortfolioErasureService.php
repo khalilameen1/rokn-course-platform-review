@@ -5,16 +5,21 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Jobs\CleanupDeletedAccountPortfolioMedia;
+use App\Models\BunnyVideoCleanupCandidate;
+use App\Models\PortfolioVideoUpload;
 use App\Support\DurableJobDispatch;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
+use RuntimeException;
 use Throwable;
 
 /** Owns private portfolio erasure and the durable references for remote cleanup. */
 final class AccountPortfolioErasureService
 {
+    public function __construct(private readonly BunnyMediaRegistry $mediaRegistry) {}
+
     /**
      * The account owner holds the learner lock and erases identity in this
      * transaction. No remote bytes may be removed before it commits.
@@ -25,6 +30,8 @@ final class AccountPortfolioErasureService
             throw new LogicException('Portfolio erasure must share the account-deletion transaction.');
         }
 
+        $unresolvedAllocations = $this->mediaRegistry->retainUnresolvedPortfolioAllocations($userId);
+        $unattachedVideoCleanupPending = $this->retireUnattachedVideos($userId);
         $remotePortfolioCleanupPending = false;
         // The approved public copy holds the same personal content.
         if (Schema::hasTable('portfolio_publications')) {
@@ -98,6 +105,49 @@ final class AccountPortfolioErasureService
             });
         }
 
-        return $remotePortfolioCleanupPending;
+        return $remotePortfolioCleanupPending || $unattachedVideoCleanupPending || $unresolvedAllocations;
+    }
+
+    private function retireUnattachedVideos(int $userId): bool
+    {
+        if (! Schema::hasTable('portfolio_video_uploads')) {
+            return false;
+        }
+
+        // An empty portfolio item can cascade-delete its upload receipts.
+        // Hand off any known provider object before deleting the item.
+        $guids = PortfolioVideoUpload::query()
+            ->where('user_id', $userId)
+            ->where('status', '<>', 'attached')
+            ->whereNotNull('video_guid')
+            ->lockForUpdate()
+            ->pluck('video_guid');
+
+        $pending = false;
+        foreach ($guids as $guid) {
+            $candidate = BunnyVideoCleanupCandidate::query()
+                ->where('video_guid', $guid)
+                ->lockForUpdate()
+                ->first();
+            if ($candidate?->remote_deleted_at !== null) {
+                continue;
+            }
+
+            $candidate ??= $this->mediaRegistry->queueVideoCleanup(
+                (string) $guid, null, 'portfolio_account_deleted', 1, false
+            );
+            if (! $candidate) {
+                throw new RuntimeException('Unable to retain unfinished portfolio video cleanup.');
+            }
+            // Release the remaining upload window without disturbing a
+            // claimed deletion, retry delay, or existing review decision.
+            if (! $candidate->requires_review && $candidate->reviewed_at !== null
+                && $candidate->last_attempt_at === null && $candidate->eligible_after->isFuture()) {
+                $candidate->forceFill(['eligible_after' => now()])->save();
+            }
+            $pending = true;
+        }
+
+        return $pending;
     }
 }

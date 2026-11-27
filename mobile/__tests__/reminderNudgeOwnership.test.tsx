@@ -89,6 +89,7 @@ describe('optional reminder presentation owns its route and account', () => {
     api = useReminderNudge(input);
     return mockRenderPrimer ? (
       <NotificationPermissionPrimer
+        context="course"
         visible={api.reminderNudgeVisible}
         onEnable={api.enableRemindersFromNudge}
         onClose={api.closeReminderNudge}

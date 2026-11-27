@@ -44,6 +44,7 @@ export const withUploadStallTimeout = async <T>(
 ): Promise<T> => {
   const controller = new AbortController();
   let stalled = false;
+  let settled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const arm = (milliseconds: number) => {
     if (timer) clearTimeout(timer);
@@ -63,7 +64,7 @@ export const withUploadStallTimeout = async <T>(
       signal: controller.signal,
       timeout: 0,
       onUploadProgress: event => {
-        if (controller.signal.aborted) return;
+        if (settled || controller.signal.aborted) return;
         const total = Number(event.total);
         const sent =
           Number.isFinite(total) && total > 0 && Number(event.loaded) >= total;
@@ -86,6 +87,7 @@ export const withUploadStallTimeout = async <T>(
     }
     throw error;
   } finally {
+    settled = true;
     if (timer) clearTimeout(timer);
     signal?.removeEventListener?.('abort', forwardAbort);
   }

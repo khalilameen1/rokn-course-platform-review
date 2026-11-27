@@ -236,6 +236,63 @@ describe('course progression boundaries', () => {
     ]);
   });
 
+  it('opens ready lessons even when the first video is processing on an older server', () => {
+    const course = mapCoursePayload({
+      data: {
+        course: {
+          id: 'course-1',
+          access_type: 'paid',
+          modules: [
+            {
+              id: 'module-1',
+              is_locked: true,
+              sections: [
+                {
+                  id: 'section-1',
+                  content_id: 'lesson-1',
+                  type: 'lesson',
+                  order: 1,
+                  is_locked: true,
+                  lock_reason: 'media_not_ready',
+                },
+                {
+                  id: 'section-2',
+                  type: 'lesson',
+                  order: 2,
+                  content: {id: 'lesson-2'},
+                },
+                {
+                  id: 'section-3',
+                  type: 'project',
+                  order: 3,
+                  content: {id: 'project-1'},
+                },
+                {
+                  id: 'section-4',
+                  content_id: 'lesson-4',
+                  type: 'lesson',
+                  order: 4,
+                  is_locked: true,
+                  lock_reason: 'module_project_not_passed',
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+
+    expect(course?.modules[0].isLocked).toBe(false);
+    expect(course?.modules[0].reels[0]).toMatchObject({
+      isLocked: true,
+      lockReason: 'media_not_ready',
+    });
+    expect(buildAccessibleFeed(course!).map(item => item.key)).toEqual([
+      'reel-lesson-2',
+      'project-project-1',
+    ]);
+  });
+
   it('does not hide a first crossing project because every later reel is locked', () => {
     const course = mapCoursePayload({
       data: {
@@ -781,6 +838,7 @@ describe('course progression boundaries', () => {
     expect(apiPost).toHaveBeenCalledTimes(2);
     expect(apiPost).toHaveBeenLastCalledWith('user/watch-history', {
       lesson_id: 101,
+      observed_at_ms: expect.any(Number),
       position_seconds: 25,
       duration_seconds: 120,
       is_completed: false,
@@ -799,6 +857,7 @@ describe('course progression boundaries', () => {
 
     expect(apiPost).toHaveBeenCalledWith('user/watch-history', {
       lesson_id: 202,
+      observed_at_ms: expect.any(Number),
       position_seconds: 20,
       duration_seconds: 90,
       is_completed: false,
@@ -823,11 +882,13 @@ describe('course progression boundaries', () => {
 
     expect(apiPost).toHaveBeenLastCalledWith('user/watch-history', {
       lesson_id: 303,
+      observed_at_ms: expect.any(Number),
       position_seconds: 12,
       duration_seconds: 60,
       is_completed: false,
       event_type: 'heartbeat',
     });
+    expect(apiPost.mock.lastCall?.[1]).toEqual(apiPost.mock.calls[0][1]);
     expect(
       (await AsyncStorage.getAllKeys()).some(key =>
         key.startsWith('@rokn/watch-evidence/'),

@@ -4,12 +4,15 @@ namespace App\Http\Resources;
 
 use App\Models\Course;
 use App\Models\CourseSection;
+use App\Models\Level;
 use App\Services\CourseDurationService;
 use App\Services\CourseEntitlementService;
 use App\Services\CourseRevisionLearnerReadService;
+use App\Services\FinancialEntitlementHoldReadService;
 use App\Services\PortfolioShareIdentityService;
 use App\Services\WalletService;
 use App\Support\LearningReminderSchedule;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -142,11 +145,9 @@ class StudentProfileResource extends JsonResource
             'earnedLevels:id,name_ar,name_en,badge_image,order',
             'enrollments.course',
         ]);
-        $courses = $user->enrollments
-            ->pluck('course')
-            ->filter()
-            ->unique('id')
-            ->values();
+        $courses = new EloquentCollection(
+            $user->enrollments->pluck('course')->filter()->unique('id')->values()->all()
+        );
         $courses->loadMissing([
             'photo',
             'classifications',
@@ -199,19 +200,25 @@ class StudentProfileResource extends JsonResource
     /** Get earned badges from the prepared profile graph. */
     protected function getEarnedBadgesSafely()
     {
-        $levels = $this->earnedLevels ?: collect();
+        $levels = $this->earnedLevels ?? new EloquentCollection;
+        $courseIds = $levels->pluck('pivot.course_id')->filter()->unique()->values();
+        $heldCourseIds = app(FinancialEntitlementHoldReadService::class)
+            ->courseIdsHeldForCurrentEnrollment((int) $this->resource->getKey(), $courseIds);
         $courses = Course::query()
-            ->whereIn('id', $levels->pluck('pivot.course_id')->filter()->unique())
+            ->whereIn('id', $courseIds)
+            ->whereNotIn('id', $heldCourseIds)
             ->get(['id', 'name_ar', 'name_en', 'badge_track'])
             ->keyBy('id');
 
-        return $levels
-            ->filter(function ($level) use ($courses) {
-                $course = $courses->get($level->pivot->course_id);
+        $visibleLevels = $levels->filter(function ($level) use ($courses) {
+            $course = $courses->get($level->pivot->course_id);
 
-                return $course
-                    && in_array($course->badge_track, ['professional', 'freelance'], true);
-            })
+            return $course
+                && in_array($course->badge_track, ['professional', 'freelance'], true);
+        });
+        $visibleLevels->filter(fn (Level $level): bool => ! $level->badge_image)->loadMissing('photo');
+
+        return $visibleLevels
             ->map(function ($level) use ($courses) {
                 $course = $courses->get($level->pivot->course_id);
 

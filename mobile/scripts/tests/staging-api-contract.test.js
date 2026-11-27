@@ -204,3 +204,16 @@ test('requires a credential-free HTTPS api base ending in api', () => {
     'https://staging.rokn.app/api/v1/',
   );
 });
+
+test('rejects production hostnames for staging', () => {
+  for (const hostname of [
+    'rokn.app',
+    'www.rokn.app.',
+    'rokn-course-platform-review-production-b7gpy1.laravel.cloud',
+  ]) {
+    assert.throws(
+      () => stagingApiBase(`https://${hostname}/api/v1/`),
+      /must point to a staging backend/,
+    );
+  }
+});

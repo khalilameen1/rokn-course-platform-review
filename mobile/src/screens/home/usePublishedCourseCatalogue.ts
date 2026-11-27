@@ -25,6 +25,7 @@ type Params = {
   active: boolean;
   appIsActive: boolean;
   searchQuery: string;
+  classificationId?: string;
 };
 
 const CACHE_NOTICE = 'نعرض النسخة المحفوظة\nسنحدّثها عند عودة الاتصال';
@@ -51,6 +52,7 @@ export const usePublishedCourseCatalogue = ({
   active,
   appIsActive,
   searchQuery,
+  classificationId,
 }: Params) => {
   const client = useQueryClient();
   const currentQuery = normalizeText(searchQuery);
@@ -73,11 +75,12 @@ export const usePublishedCourseCatalogue = ({
   });
   // Browsing has no search observer: two observers with different options
   // on the browse entry would keep re-applying their options to it.
+  const activeSearch = classificationId ? currentQuery : requestedQuery;
   const search = useInfiniteQuery({
-    ...catalogueQueryOptions(requestedQuery || IDLE_SEARCH),
-    enabled: requestedQuery !== '',
+    ...catalogueQueryOptions(activeSearch || IDLE_SEARCH, classificationId),
+    enabled: activeSearch !== '',
     subscribed: active,
-    placeholderData: keepPreviousData,
+    placeholderData: classificationId ? undefined : keepPreviousData,
   });
 
   // Typing waits 350 ms before asking the server. Clearing the field, or
@@ -86,8 +89,9 @@ export const usePublishedCourseCatalogue = ({
   useEffect(() => {
     if (currentQuery === requestedQuery) return;
     const cached =
+      Boolean(classificationId) ||
       currentQuery === '' ||
-      client.getQueryData(publicQueryKeys.cataloguePages(currentQuery)) !==
+      client.getQueryData(publicQueryKeys.cataloguePages(currentQuery, classificationId)) !==
         undefined;
     if (cached) {
       setRequestedQuery(currentQuery);
@@ -98,12 +102,12 @@ export const usePublishedCourseCatalogue = ({
       SEARCH_DEBOUNCE_MS,
     );
     return () => clearTimeout(timer);
-  }, [client, currentQuery, requestedQuery]);
+  }, [classificationId, client, currentQuery, requestedQuery]);
 
   // The result owner for the typed query: the observer once it follows that
   // query, otherwise that query's cached result (returning to an earlier
   // search shows it on the very first render, before the observer switches).
-  const observerFollowsInput = requestedQuery === currentQuery;
+  const observerFollowsInput = activeSearch === currentQuery;
   const currentSearchData = !currentQuery
     ? undefined
     : observerFollowsInput
@@ -111,7 +115,7 @@ export const usePublishedCourseCatalogue = ({
       ? undefined
       : search.data
     : client.getQueryData<CatalogueData>(
-        publicQueryKeys.cataloguePages(currentQuery),
+        publicQueryKeys.cataloguePages(currentQuery, classificationId),
       );
 
   const browseCoursesList = useMemo(
@@ -179,12 +183,12 @@ export const usePublishedCourseCatalogue = ({
 
   const refreshCurrent = useCallback(async () => {
     const target = currentQuery ? search : browse;
-    if (currentQuery && requestedQuery !== currentQuery) {
+    if (currentQuery && !observerFollowsInput) {
       setRequestedQuery(currentQuery);
       return;
     }
     await target.refetch();
-  }, [browse, currentQuery, requestedQuery, search]);
+  }, [browse, currentQuery, observerFollowsInput, search]);
 
   const refresh = useCallback(() => {
     if (refreshFlightRef.current) return refreshFlightRef.current;
@@ -244,7 +248,7 @@ export const usePublishedCourseCatalogue = ({
       ) {
         return;
       }
-      const key = publicQueryKeys.cataloguePages(currentQuery);
+      const key = publicQueryKeys.cataloguePages(currentQuery, classificationId);
       void current.fetchNextPage({cancelRefetch: false}).then(result => {
         // A revision change answers with page one: that page starts over.
         const data = result.data;
@@ -253,6 +257,7 @@ export const usePublishedCourseCatalogue = ({
       });
     },
     [
+      classificationId,
       client,
       current,
       currentQuery,

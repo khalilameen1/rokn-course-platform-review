@@ -41,6 +41,7 @@ export default function Settings() {
         reminderHour={controller.reminderHour}
       />
       <NotificationPermissionPrimer
+        context="settings"
         onClose={controller.closeNotificationPrimer}
         onEnable={controller.confirmNotifications}
         visible={controller.notificationPrimer}

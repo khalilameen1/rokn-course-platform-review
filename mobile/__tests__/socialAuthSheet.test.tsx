@@ -105,6 +105,9 @@ describe('social sign-in sheet', () => {
     expect(
       renderer.root.findAllByType(Text).map(node => node.props.children),
     ).toContain(props.recommendationText);
+    expect(renderer.root.findAllByProps({
+      accessibilityLabel: 'بتسجيل الدخول توافق على سياسة الخصوصية وشروط الاستخدام',
+    }).length).toBeGreaterThan(0);
     act(() => providers[1].props.onPress());
     expect(props.onContinue).toHaveBeenCalledWith('google');
     expect(props.onExplore).not.toHaveBeenCalled();

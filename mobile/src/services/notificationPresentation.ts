@@ -8,6 +8,8 @@ const PUSH_CHANNELS = {
   offers: 'rokn-offers',
 } as const;
 
+let channelPreparation: Promise<void> | undefined;
+
 export const configureNotificationPresentation = () => {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
@@ -21,7 +23,7 @@ export const configureNotificationPresentation = () => {
 
 export const prepareNotificationChannels = async () => {
   if (Platform.OS !== 'android') return;
-  await Promise.all([
+  channelPreparation ??= Promise.all([
     Notifications.setNotificationChannelAsync(PUSH_CHANNELS.updates, {
       name: 'تحديثات الحساب',
       description: 'نتائج المشاريع والشهادات وحركة الرصيد',
@@ -43,5 +45,53 @@ export const prepareNotificationChannels = async () => {
       vibrationPattern: [0, 160],
       lightColor: BrandColors.primary,
     }),
-  ]);
+  ])
+    .then(() => undefined)
+    .finally(() => {
+      channelPreparation = undefined;
+    });
+  return channelPreparation;
+};
+
+// Session prompt guard adapted from bluesky-social/social-app (MIT).
+// Reuse active OS prompts. Read native settings again on every explicit attempt.
+let deniedThisSession = false;
+let permissionRequest:
+  | ReturnType<typeof Notifications.requestPermissionsAsync>
+  | undefined;
+
+/** Prepare Android channels before Expo opens the runtime permission prompt. */
+export const resolveNotificationPermission = async ({
+  requestPermission,
+  ownsRequest,
+  assertPreparation,
+}: {
+  requestPermission: boolean;
+  ownsRequest: () => boolean;
+  assertPreparation?: () => void;
+}) => {
+  const current = await Notifications.getPermissionsAsync();
+  if (!ownsRequest()) return false;
+  assertPreparation?.();
+  if (current.granted || current.status === 'granted') {
+    deniedThisSession = false;
+    return true;
+  }
+  if (!requestPermission || !current.canAskAgain || deniedThisSession)
+    return false;
+
+  await prepareNotificationChannels();
+  if (!ownsRequest()) return false;
+  assertPreparation?.();
+  if (deniedThisSession) return false;
+  permissionRequest ??= Notifications.requestPermissionsAsync()
+    .then(permission => {
+      deniedThisSession = permission.status === 'denied';
+      return permission;
+    })
+    .finally(() => {
+      permissionRequest = undefined;
+    });
+  const requested = await permissionRequest;
+  return ownsRequest() && (requested.granted || requested.status === 'granted');
 };

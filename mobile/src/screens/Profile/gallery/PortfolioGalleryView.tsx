@@ -259,22 +259,23 @@ export const PortfolioDetailActions = ({
             onPress={toggleSelectedFeatured}
             stacked={fontScale >= 1.3}
           />
-          {moveSelectedProject && (canMoveSelectedUp || canMoveSelectedDown) && (
-            <>
-              <SecondaryAction
-                disabled={actionsBusy || !canMoveSelectedUp}
-                label="طلّعه لفوق"
-                onPress={() => void moveSelectedProject(-1)}
-                stacked={fontScale >= 1.3}
-              />
-              <SecondaryAction
-                disabled={actionsBusy || !canMoveSelectedDown}
-                label="نزّله لتحت"
-                onPress={() => void moveSelectedProject(1)}
-                stacked={fontScale >= 1.3}
-              />
-            </>
-          )}
+          {moveSelectedProject &&
+            (canMoveSelectedUp || canMoveSelectedDown) && (
+              <>
+                <SecondaryAction
+                  disabled={actionsBusy || !canMoveSelectedUp}
+                  label="طلّعه لفوق"
+                  onPress={() => void moveSelectedProject(-1)}
+                  stacked={fontScale >= 1.3}
+                />
+                <SecondaryAction
+                  disabled={actionsBusy || !canMoveSelectedDown}
+                  label="نزّله لتحت"
+                  onPress={() => void moveSelectedProject(1)}
+                  stacked={fontScale >= 1.3}
+                />
+              </>
+            )}
         </View>
       )}
       {selected?.hidden && (
@@ -322,8 +323,10 @@ export const PortfolioDetailActions = ({
 
 export const PortfolioGalleryView = ({
   controller,
+  header,
 }: {
   controller: PortfolioGalleryController;
+  header?: React.ReactNode;
 }) => {
   const navigation = useNavigation<RootNavigation>();
   const insets = useSafeAreaInsets();
@@ -357,13 +360,19 @@ export const PortfolioGalleryView = ({
     editTools,
     editing,
     eligibleLoading,
+    eligibleLoadFailed,
+    retryEligibleProjects,
     eligibleProjects,
     handleMediaDeliveryError,
     handleMediaDeliverySuccess,
     handleProjectCoverError,
     handleProjectCoverLoad,
+    hasMore,
     loadError,
+    loadMore,
+    loadMoreError,
     loading,
+    loadingMore,
     loadProjects,
     markAddSheetShown,
     openAddProject,
@@ -395,8 +404,9 @@ export const PortfolioGalleryView = ({
   const selectedCoverId = selected
     ? portfolioCoverMedia(selected.media, selected.coverMediaId)?.id
     : undefined;
-  return (
-    <View style={styles.container}>
+  const listHeader = (
+    <>
+      {header}
       <SectionHeading
         actionLabel={
           loading || serverSession === false ? undefined : 'إضافة مشروع'
@@ -436,28 +446,49 @@ export const PortfolioGalleryView = ({
           state="empty"
           title="بورتفوليوك مرتبط بحسابك"
         />
-      ) : !projects.length ? (
+      ) : !projects.length && !hasMore ? (
         <StatusView
           description="أضف عملًا أو اختر مشروعًا أكملته"
           title="لا توجد مشروعات"
         />
-      ) : (
-        <>
-          {!!loadError && (
-            <Text accessibilityRole="alert" style={styles.loadNotice}>
-              {loadError}
-            </Text>
-          )}
-          <PortfolioProjectGrid
-            fontScale={fontScale}
-            gap={gridGap}
-            onCoverError={handleProjectCoverError}
-            onCoverLoad={handleProjectCoverLoad}
-            onOpen={openProject}
-            projects={projects}
-          />
-        </>
+      ) : loadError ? (
+        <Text accessibilityRole="alert" style={styles.loadNotice}>
+          {loadError}
+        </Text>
+      ) : null}
+    </>
+  );
+  const listFooter = hasMore ? (
+    <View style={styles.moreProjects}>
+      {!!loadMoreError && (
+        <Text accessibilityRole="alert" style={styles.loadNotice}>
+          {loadMoreError}
+        </Text>
       )}
+      <Button
+        accessibilityLabel={
+          loadingMore ? 'جارٍ تحميل المشروعات' : 'عرض المزيد من المشروعات'
+        }
+        loader={loadingMore}
+        onPress={loadMore}
+        title={loadMoreError ? 'إعادة المحاولة' : 'عرض المزيد'}
+        useGradient={false}
+      />
+    </View>
+  ) : null;
+
+  return (
+    <>
+      <PortfolioProjectGrid
+        fontScale={fontScale}
+        footer={listFooter}
+        gap={gridGap}
+        header={listHeader}
+        onCoverError={handleProjectCoverError}
+        onCoverLoad={handleProjectCoverLoad}
+        onOpen={openProject}
+        projects={projects}
+      />
 
       <Modal
         animationType={reducedMotion ? 'none' : 'slide'}
@@ -558,9 +589,7 @@ export const PortfolioGalleryView = ({
                           {media.type === 'image' &&
                             !!media.uri &&
                             (selectedCoverId === media.id ? (
-                              <Text style={styles.mediaThumbLabel}>
-                                الغلاف
-                              </Text>
+                              <Text style={styles.mediaThumbLabel}>الغلاف</Text>
                             ) : (
                               <Pressable
                                 accessibilityLabel="خليها صورة الغلاف"
@@ -632,41 +661,65 @@ export const PortfolioGalleryView = ({
                           style={[styles.input, styles.multiline]}
                           value={editSummary}
                         />
-                        <Text style={styles.fieldLabel}>دورك في المشروع</Text>
-                        <TextInput
-                          accessibilityLabel="دورك في المشروع"
-                          editable={!saving}
-                          maxLength={255}
-                          onChangeText={setEditRole}
-                          placeholder="صممت الهوية كاملة"
-                          placeholderTextColor={Palette.textFaint}
-                          style={styles.input}
-                          value={editRole}
-                        />
-                        <PortfolioChipEditor
-                          addLabel="ضيف أداة"
-                          chips={editTools}
-                          disabled={saving}
-                          input={editToolInput}
-                          label="الأدوات"
-                          onAdd={addEditTool}
-                          onChangeInput={setEditToolInput}
-                          onRemove={removeEditTool}
-                          placeholder="فوتوشوب"
-                        />
-                        <Text style={styles.fieldLabel}>رابط المشروع</Text>
-                        <TextInput
-                          accessibilityLabel="رابط المشروع"
-                          autoCapitalize="none"
-                          autoCorrect={false}
-                          editable={!saving}
-                          keyboardType="url"
-                          onChangeText={setEditExternalUrl}
-                          placeholder="https://"
-                          placeholderTextColor={Palette.textFaint}
-                          style={styles.input}
-                          value={editExternalUrl}
-                        />
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityState={{
+                            expanded: controller.detailsExpanded,
+                          }}
+                          onPress={() =>
+                            controller.setDetailsExpanded(value => !value)
+                          }
+                          style={styles.detailsToggle}>
+                          <Text style={styles.detailsToggleText}>
+                            تفاصيل المشروع
+                          </Text>
+                          <Text
+                            accessible={false}
+                            style={styles.detailsToggleText}>
+                            {controller.detailsExpanded ? '−' : '+'}
+                          </Text>
+                        </Pressable>
+                        {controller.detailsExpanded && (
+                          <>
+                            <Text style={styles.fieldLabel}>
+                              دورك في المشروع
+                            </Text>
+                            <TextInput
+                              accessibilityLabel="دورك في المشروع"
+                              editable={!saving}
+                              maxLength={255}
+                              onChangeText={setEditRole}
+                              placeholder="صممت الهوية كاملة"
+                              placeholderTextColor={Palette.textFaint}
+                              style={styles.input}
+                              value={editRole}
+                            />
+                            <PortfolioChipEditor
+                              addLabel="ضيف أداة"
+                              chips={editTools}
+                              disabled={saving}
+                              input={editToolInput}
+                              label="الأدوات"
+                              onAdd={addEditTool}
+                              onChangeInput={setEditToolInput}
+                              onRemove={removeEditTool}
+                              placeholder="فوتوشوب"
+                            />
+                            <Text style={styles.fieldLabel}>رابط المشروع</Text>
+                            <TextInput
+                              accessibilityLabel="رابط المشروع"
+                              autoCapitalize="none"
+                              autoCorrect={false}
+                              editable={!saving}
+                              keyboardType="url"
+                              onChangeText={setEditExternalUrl}
+                              placeholder="https://"
+                              placeholderTextColor={Palette.textFaint}
+                              style={styles.input}
+                              value={editExternalUrl}
+                            />
+                          </>
+                        )}
                       </>
                     ) : (
                       <>
@@ -774,6 +827,13 @@ export const PortfolioGalleryView = ({
                         color={Palette.primary}
                         style={styles.eligibleLoader}
                       />
+                    ) : eligibleLoadFailed ? (
+                      <StatusView
+                        state="error"
+                        title="تعذّر تحميل مشروعاتك"
+                        actionLabel="إعادة المحاولة"
+                        onAction={retryEligibleProjects}
+                      />
                     ) : eligibleProjects.length ? (
                       <ScrollView
                         horizontal
@@ -848,17 +908,6 @@ export const PortfolioGalleryView = ({
                   style={styles.input}
                   value={draftTitle}
                 />
-                <Text style={styles.fieldLabel}>وصف مختصر</Text>
-                <TextInput
-                  accessibilityLabel="وصف المشروع"
-                  editable={!saving && draftReady}
-                  multiline
-                  onChangeText={updateDraftSummary}
-                  placeholder="احكي عملت ايه وليه"
-                  placeholderTextColor={Palette.textFaint}
-                  style={[styles.input, styles.multiline]}
-                  value={draftSummary}
-                />
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="اختيار صور وفيديوهات المشروع"
@@ -877,7 +926,10 @@ export const PortfolioGalleryView = ({
                       draftMediaAssets.length >= MAX_PORTFOLIO_MEDIA_COUNT,
                   }}
                   onPress={pickDraftMedia}
-                  style={styles.coverPicker}>
+                  style={[
+                    styles.coverPicker,
+                    !draftMediaAssets.length && styles.requiredPicker,
+                  ]}>
                   {pickingMedia ? (
                     <View style={styles.pickedMediaPreview}>
                       <ActivityIndicator color={Palette.primary} />
@@ -889,7 +941,9 @@ export const PortfolioGalleryView = ({
                     <Text style={styles.coverPickerLabel}>
                       {draftMediaAssets.length >= MAX_PORTFOLIO_MEDIA_COUNT
                         ? 'اكتمل عدد الملفات'
-                        : 'إضافة صور أو فيديوهات'}
+                        : draftMediaAssets.length
+                        ? 'إضافة صور أو فيديوهات'
+                        : 'أضف صورة أو فيديو للمتابعة'}
                     </Text>
                   )}
                 </Pressable>
@@ -897,6 +951,17 @@ export const PortfolioGalleryView = ({
                   files={draftMediaAssets}
                   disabled={saving || pickingMedia || !draftReady}
                   onRemove={removeDraftMedia}
+                />
+                <Text style={styles.fieldLabel}>وصف مختصر (اختياري)</Text>
+                <TextInput
+                  accessibilityLabel="وصف المشروع"
+                  editable={!saving && draftReady}
+                  multiline
+                  onChangeText={updateDraftSummary}
+                  placeholder="احكي عملت ايه وليه"
+                  placeholderTextColor={Palette.textFaint}
+                  style={[styles.input, styles.multiline]}
+                  value={draftSummary}
                 />
                 <Button
                   disable={
@@ -939,7 +1004,7 @@ export const PortfolioGalleryView = ({
       {!!controller.profileEditor && (
         <PortfolioProfileEditorSheet controller={controller} />
       )}
-    </View>
+    </>
   );
 };
 

@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Course;
 use App\Models\Lesson;
+use App\Models\User;
 use App\Support\UnicodeText;
 use Illuminate\Support\Facades\Cache;
 
@@ -14,7 +15,8 @@ final readonly class CourseChatPromptContextService
     public function __construct(
         private CourseRevisionResolver $revisionResolver,
         private AiPromptPolicy $promptPolicy,
-        private OpenRouterRequestPolicy $requestPolicy
+        private OpenRouterRequestPolicy $requestPolicy,
+        private CourseSectionAccessService $sectionAccess
     ) {}
 
     public function currentLesson(int $lessonId, Course $course): ?Lesson
@@ -27,44 +29,56 @@ final readonly class CourseChatPromptContextService
         return Lesson::query()
             ->whereKey($currentId)
             ->where('list_id', $course->id)
-            ->whereHas('courseSection', fn ($sections) => $sections->where('course_id', $course->id)
+            ->withWhereHas('courseSection', fn ($sections) => $sections->where('course_id', $course->id)
             )
             ->first();
     }
 
-    public function courseBrief(Course $course): string
+    public function canUseLesson(User $user, Lesson $lesson): bool
     {
-        $version = $this->version($course);
+        $section = $lesson->courseSection;
 
+        return $section !== null
+            && ($lesson->is_opened || $this->sectionAccess->canAccessSection($user, $section));
+    }
+
+    /**
+     * @param  list<array{role:string,content:string}>  $history
+     * @return list<array{role:string,content:string}>
+     */
+    public function messages(Course $course, string $question, ?Lesson $lesson = null, array $history = []): array
+    {
+        return [
+            [
+                'role' => 'system',
+                'content' => $this->promptPolicy->courseChatInstructions()
+                    ."\n".$this->promptPolicy->courseChatResponseContract(),
+            ],
+            ...$history,
+            $this->promptPolicy->studentQuestion($question, [
+                'course' => $this->courseReference($course),
+                'lesson' => $lesson === null ? null : [
+                    'title' => UnicodeText::limit(UnicodeText::clean($lesson->title, false), 160),
+                    'description' => UnicodeText::limit(UnicodeText::clean($lesson->description, false), 500),
+                ],
+            ]),
+        ];
+    }
+
+    /** @return array{name:string,description:string,outline:string} */
+    private function courseReference(Course $course): array
+    {
         return Cache::remember(
-            sprintf('course-chat:brief:v6:%d:%s', $course->id, $version),
+            sprintf('course-chat:reference:%d:%s', $course->id, $this->version($course)),
             now()->addHours(12),
-            function () use ($course): string {
-                $courseName = UnicodeText::clean(
-                    $course->name_ar ?: $course->name_en,
-                    false
-                );
-                $description = UnicodeText::limit(UnicodeText::clean((string) (
+            fn (): array => [
+                'name' => UnicodeText::clean($course->name_ar ?: $course->name_en, false),
+                'description' => UnicodeText::limit(UnicodeText::clean(
                     $course->description_ar ?: $course->description_en
-                )), 600);
-
-                return $this->promptPolicy->courseChat(
-                    $courseName,
-                    $this->outline($course),
-                    $description
-                );
-            }
+                ), 600),
+                'outline' => $this->outline($course),
+            ]
         );
-    }
-
-    public function currentLessonPrompt(string $title, string $description): string
-    {
-        return $this->promptPolicy->currentLesson($title, $description);
-    }
-
-    public function responseContract(): string
-    {
-        return $this->promptPolicy->courseChatResponseContract();
     }
 
     public function model(): string
@@ -75,6 +89,7 @@ final readonly class CourseChatPromptContextService
     public function version(Course $course): string
     {
         return $this->promptPolicy->version('course-chat', [
+            'scope_policy' => AiPromptPolicy::COURSE_CHAT_SCOPE,
             'name_ar' => (string) $course->name_ar,
             'name_en' => (string) $course->name_en,
             'description_ar' => (string) $course->description_ar,

@@ -75,12 +75,12 @@ final class BunnyDeliveryOwnershipTest extends TestCase
     public static function lifetimes(): array
     {
         return [
-            'configured' => [1200, null, 1200],
+            'configured' => [750, null, 750],
             'low configuration' => [0, null, 600],
-            'high configuration' => [99999, null, 7200],
-            'portfolio override floor' => [1200, 300, 600],
-            'explicit' => [1200, 1800, 1800],
-            'explicit ceiling' => [1200, 99999, 7200],
+            'legacy configuration' => [3600, null, 900],
+            'portfolio override floor' => [900, 300, 600],
+            'explicit' => [900, 750, 750],
+            'explicit ceiling' => [900, 99999, 900],
         ];
     }
 
@@ -103,19 +103,30 @@ final class BunnyDeliveryOwnershipTest extends TestCase
 
         $thumbnail = $delivery->videoThumbnail(self::GUID, 'thumbnail.jpg');
         self::assertNotNull($thumbnail);
-        self::assertStringEndsWith('/'.self::GUID.'/thumbnail.jpg', $thumbnail['url']);
-        self::assertStringContainsString('token_path='.rawurlencode('/'.self::GUID.'/'), $thumbnail['url']);
+        $thumbnailPath = '/'.self::GUID.'/thumbnail.jpg';
+        self::assertSame($thumbnailPath, parse_url($thumbnail['url'], PHP_URL_PATH));
+        parse_str((string) parse_url($thumbnail['url'], PHP_URL_QUERY), $thumbnailQuery);
+        self::assertSame([
+            'token' => BunnyDeliveryService::advancedToken('stream-key', $thumbnailPath, (int) $thumbnailQuery['expires']),
+            'expires' => $thumbnailQuery['expires'],
+        ], $thumbnailQuery);
         self::assertNull($delivery->videoThumbnail(self::GUID, 'invalid?.jpg'));
 
-        // Bunny Stream serves captions under the same signed directory.
-        $caption = $delivery->videoCaption(self::GUID, 'ar', 1800);
+        $playback = $delivery->videoPlayback(self::GUID);
+        self::assertNotNull($playback);
+        $expires = strtotime($playback['expires_at']);
+        $caption = $delivery->videoCaption(self::GUID, 'ar', $expires);
         self::assertNotNull($caption);
-        self::assertStringEndsWith('/'.self::GUID.'/captions/ar.vtt', $caption['url']);
-        self::assertStringContainsString('token_path='.rawurlencode('/'.self::GUID.'/'), $caption['url']);
-        $expires = strtotime($caption['expires_at']);
-        self::assertGreaterThanOrEqual($before + 1800, $expires);
-        self::assertNull($delivery->videoCaption(self::GUID, '../x'));
-        self::assertNull($delivery->videoCaption(self::GUID, 'ara'));
+        $captionPath = '/'.self::GUID.'/captions/ar.vtt';
+        self::assertSame($captionPath, parse_url($caption['url'], PHP_URL_PATH));
+        parse_str((string) parse_url($caption['url'], PHP_URL_QUERY), $captionQuery);
+        self::assertSame([
+            'token' => BunnyDeliveryService::advancedToken('stream-key', $captionPath, $expires),
+            'expires' => (string) $expires,
+        ], $captionQuery);
+        self::assertSame($playback['expires_at'], $caption['expires_at']);
+        self::assertNull($delivery->videoCaption(self::GUID, '../x', $expires));
+        self::assertNull($delivery->videoCaption(self::GUID, 'ara', $expires));
     }
 
     #[DataProvider('incompleteStreamConfiguration')]
@@ -126,7 +137,7 @@ final class BunnyDeliveryOwnershipTest extends TestCase
         self::assertNull($delivery->videoPlayback(self::GUID));
         self::assertNull($delivery->videoEmbed(self::GUID));
         self::assertNull($delivery->videoThumbnail(self::GUID, 'thumbnail.jpg'));
-        self::assertNull($delivery->videoCaption(self::GUID, 'ar'));
+        self::assertNull($delivery->videoCaption(self::GUID, 'ar', time() + 900));
     }
 
     public static function incompleteStreamConfiguration(): array

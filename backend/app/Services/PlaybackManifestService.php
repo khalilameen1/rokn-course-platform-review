@@ -10,6 +10,7 @@ use App\Models\Lesson;
 use App\Models\LessonMediaState;
 use App\Models\PlaybackSession;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +29,9 @@ final class PlaybackManifestService
 
     public function issue(User $user, Lesson $lesson, array $clientContext = []): array
     {
-        [$lesson, $state] = $this->mediaGeneration((int) $lesson->id);
+        $lesson = Lesson::query()
+            ->with(['courseSection.module', 'course'])
+            ->findOrFail($lesson->id);
 
         $section = $lesson->courseSection;
         $course = $lesson->course;
@@ -42,8 +45,7 @@ final class PlaybackManifestService
                 $clientContext['playback_session_id'] ?? null
             )
             : null;
-        $graceSession = $graceContext['session'] ?? null;
-        if ($graceRevision && ! $graceSession) {
+        if ($graceRevision && ! $graceContext) {
             $canonical = $graceRevision->canonicalCourse()->firstOrFail();
             throw new CourseRevisionChangedException(
                 (int) $canonical->id,
@@ -51,7 +53,7 @@ final class PlaybackManifestService
             );
         }
         $publishedOrGrace = $course
-            && ($course->isPublishedForLearning() || $graceSession !== null);
+            && ($course->isPublishedForLearning() || $graceContext !== null);
 
         // Route model binding can still resolve a legacy Lesson after its
         // section/course was removed from the authored graph. Never let the
@@ -68,63 +70,6 @@ final class PlaybackManifestService
             throw new AuthorizationException('This lesson is not published.');
         }
 
-        // A session issued before an atomic publish may refresh its old signed
-        // media during the short archive grace. It cannot be discovered or
-        // opened as a new session, and no archived curriculum is resurrected.
-        $isPublicPreview = (bool) $lesson->is_opened;
-        $allowed = $isPublicPreview;
-        if ($graceSession !== null && ! $allowed) {
-            $allowed = $this->courseAccess->hasLearningAccess(
-                (int) $user->id,
-                (int) $graceContext['canonical_course']->id
-            );
-        }
-        if (! $allowed) {
-            $accessState = $this->sectionAccess->sectionAccessState($user, $section);
-            $allowed = $accessState['can_access'];
-        }
-        if (! $allowed) {
-            throw new AuthorizationException(
-                (string) ($accessState['lock_reason'] ?? 'lesson_locked')
-            );
-        }
-        if (! $lesson->usesBunnyVideo()) {
-            throw new RuntimeException('The lesson video is not ready for secure playback.');
-        }
-
-        // Bunny's control-plane API is deliberately kept out of the playback
-        // request. The scheduled media reconciliation owns remote probes;
-        // learners receive the last durable readiness result immediately.
-        // A stale `ready` row is still playable because the signed delivery
-        // URL is the data-plane source of truth, while unknown/processing rows
-        // fail closed until reconciliation promotes them.
-        if ($state->status === 'failed' || $state->integrity_status === 'quarantined') {
-            throw new RuntimeException('The lesson video is unavailable.');
-        }
-        if ($state->status !== 'ready') {
-            throw new RuntimeException('The lesson video is still being prepared.');
-        }
-        if ($state->last_reconciled_at === null) {
-            throw new RuntimeException('The lesson video is still being prepared for secure delivery.');
-        }
-        if ((int) $state->duration_seconds <= 0) {
-            throw new RuntimeException('The lesson video metadata is still being prepared.');
-        }
-
-        // Signing is stateless and remains outside the database transaction.
-        // Superseded objects are retained for seven days, so a manifest issued
-        // immediately before an authoring replacement stays valid for its TTL.
-        $source = $this->delivery->videoPlayback((string) $lesson->bunny_video_id);
-        if (! $source || empty($source['url'])) {
-            throw new RuntimeException('A secure playback source could not be issued.');
-        }
-        $qualities = collect($state->available_qualities ?: ['auto'])
-            ->filter(fn ($quality) => in_array($quality, ['auto', '1080p', '720p', '480p', '360p'], true))
-            ->unique()->values()->all();
-        if (! in_array('auto', $qualities, true)) {
-            array_unshift($qualities, 'auto');
-        }
-
         $clientCapabilities = $this->capabilities->normalize(
             isset($clientContext['client_capabilities']) && is_array($clientContext['client_capabilities'])
                 ? $clientContext['client_capabilities']
@@ -138,30 +83,15 @@ final class PlaybackManifestService
             $playbackReason
         );
 
-        $sourceExpiresAt = null;
-        if (! empty($source['expires_at'])) {
-            try {
-                $sourceExpiresAt = Carbon::parse((string) $source['expires_at']);
-            } catch (\Throwable) {
-                $sourceExpiresAt = null;
-            }
-        }
-        $refreshAfter = $this->refreshAfter($sourceExpiresAt);
-        $sessionAttributes['source_expires_at'] = $sourceExpiresAt;
-        $sourceHost = parse_url((string) $source['url'], PHP_URL_HOST);
-        $sessionAttributes['source_host'] = is_string($sourceHost) && $sourceHost !== ''
-            ? $sourceHost
-            : null;
-
-        $session = DB::transaction(function () use (
+        [$session, $state, $source] = DB::transaction(function () use (
             $user,
             $course,
             $lesson,
             $section,
             $sessionAttributes,
             $clientContext,
-            $graceSession
-        ): PlaybackSession {
+            $graceContext
+        ): array {
             // One lock order for every learner write: user, then course, then
             // dependent rows (completion, purchase, rating and certificate
             // issuance use the same order). The user lock also serializes the
@@ -169,7 +99,10 @@ final class PlaybackManifestService
             // session only when the client names it; two fresh players must
             // never share a sequence namespace merely because they opened the
             // same lesson within a short time window.
-            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if (! $lockedUser->active) {
+                throw new AuthorizationException('lesson_locked');
+            }
 
             // Publishing takes an exclusive lock on the canonical course
             // before swapping its graph. A shared lock waits for that publish
@@ -183,9 +116,8 @@ final class PlaybackManifestService
                 ->whereKey($course->id)
                 ->sharedLock()
                 ->first();
-            $stillCurrent = $lockedCourse
-                && ($graceSession !== null || $lockedCourse->isPublishedForLearning())
-                && Lesson::query()
+            $currentLesson = $lockedCourse && ($graceContext !== null || $lockedCourse->isPublishedForLearning())
+                ? Lesson::query()
                     ->whereKey($lesson->id)
                     ->where('list_id', $lockedCourse->id)
                     ->whereHas('courseSection', fn ($sections) => $sections
@@ -193,8 +125,9 @@ final class PlaybackManifestService
                         ->where('course_id', $lockedCourse->id)
                         ->where('sectionable_type', Lesson::class)
                         ->where('sectionable_id', $lesson->id))
-                    ->exists();
-            if (! $stillCurrent) {
+                    ->first()
+                : null;
+            if (! $lockedCourse || ! $currentLesson) {
                 throw new CourseRevisionChangedException(
                     (int) ($lockedCourse?->id ?? $course->id),
                     (int) (
@@ -204,6 +137,21 @@ final class PlaybackManifestService
                     )
                 );
             }
+
+            if (! $currentLesson->is_opened) {
+                if ($graceContext !== null) {
+                    if (! $this->courseAccess->hasLearningAccess($lockedUser->id, $graceContext['canonical_course']->id)) {
+                        throw new AuthorizationException('course_purchase_required');
+                    }
+                } else {
+                    $section->setRelation('course', $lockedCourse);
+                    $access = $this->sectionAccess->sectionAccessState($lockedUser, $section);
+                    if (! $access['can_access']) {
+                        throw new AuthorizationException($access['lock_reason'] ?? 'lesson_locked');
+                    }
+                }
+            }
+
             // Playback only reads the media generation; probes and
             // reconciliation own its writes under an exclusive lock. A shared
             // lock still reads the latest committed row and holds a concurrent
@@ -213,50 +161,58 @@ final class PlaybackManifestService
                 ->where('lesson_id', $lesson->id)
                 ->sharedLock()
                 ->first();
-            $lessonGuid = strtolower(trim((string) $lesson->bunny_video_id));
+            $lessonGuid = strtolower(trim((string) $currentLesson->bunny_video_id));
             $stateGuid = strtolower(trim((string) $lockedState?->provider_media_id));
-            if (
-                ! $lockedState
-                || $lessonGuid === ''
-                || $stateGuid === ''
-                || ! hash_equals($lessonGuid, $stateGuid)
-                || $lockedState->status !== 'ready'
-                || $lockedState->integrity_status === 'quarantined'
-                || $lockedState->last_reconciled_at === null
-                || (int) $lockedState->duration_seconds < 1
-            ) {
-                throw new RuntimeException('The lesson video became unavailable during manifest allocation.');
+            if (! $currentLesson->usesBunnyVideo() || ! $lockedState || ! hash_equals($lessonGuid, $stateGuid)
+                || $lockedState->status === 'failed' || $lockedState->integrity_status === 'quarantined') {
+                throw new RuntimeException('The lesson video is unavailable.');
+            }
+            if ($lockedState->status !== 'ready' || ! $lockedState->last_reconciled_at || (int) $lockedState->duration_seconds < 1) {
+                throw new RuntimeException('The lesson video is still being prepared.');
             }
 
             $requestedSessionId = (string) ($clientContext['playback_session_id'] ?? '');
-            if ($requestedSessionId !== '') {
-                $requested = PlaybackSession::query()
+            $requested = $requestedSessionId !== ''
+                ? PlaybackSession::query()
                     ->whereKey($requestedSessionId)
                     ->where('user_id', $user->id)
                     ->where('lesson_id', $lesson->id)
                     ->whereNull('ended_at')
                     ->lockForUpdate()
-                    ->first();
-                if ($requested) {
-                    // A screen can remain in the Android/iOS back stack for
-                    // hours. Never renew the signed source onto a session that
-                    // the evidence endpoint will reject as expired; close it
-                    // and allocate one fresh sequence namespace instead.
-                    if ($requested->started_at?->lt(now()->subHours(12))) {
-                        $requested->forceFill([
-                            'event_type' => 'stop',
-                            'ended_at' => now(),
-                            'end_reason' => 'session_expired',
-                        ])->save();
-                    } else {
-                        $requested->forceFill($sessionAttributes)->save();
-
-                        return $requested;
-                    }
-                }
+                    ->first()
+                : null;
+            $sessionExpired = $requested && $requested->started_at?->lt(now()->subHours(12));
+            if ($graceContext !== null && (! $requested || $sessionExpired)) {
+                $canonical = $graceContext['canonical_course'];
+                throw new CourseRevisionChangedException(
+                    (int) $canonical->id,
+                    (int) ($canonical->last_published_authoring_version ?: $canonical->getAttribute('authoring_version'))
+                );
             }
 
-            return PlaybackSession::query()->create([
+            // Bunny's signer performs no remote I/O. Allocate the URL only
+            // after the current entitlement and the named session are known.
+            $source = $this->delivery->videoPlayback((string) $currentLesson->bunny_video_id);
+            if (! $source || empty($source['url']) || empty($source['expires_at'])) {
+                throw new RuntimeException('A secure playback source could not be issued.');
+            }
+            $sessionAttributes['source_expires_at'] = Carbon::parse((string) $source['expires_at']);
+            $sessionAttributes['source_host'] = parse_url((string) $source['url'], PHP_URL_HOST) ?: null;
+
+            if ($requested && ! $sessionExpired) {
+                $requested->forceFill($sessionAttributes)->save();
+
+                return [$requested, $lockedState, $source];
+            }
+            if ($requested) {
+                $requested->forceFill([
+                    'event_type' => 'stop',
+                    'ended_at' => now(),
+                    'end_reason' => 'session_expired',
+                ])->save();
+            }
+
+            $session = PlaybackSession::query()->create([
                 'id' => (string) Str::uuid(),
                 'user_id' => $user->id,
                 'lesson_id' => $lesson->id,
@@ -265,7 +221,18 @@ final class PlaybackManifestService
                 'event_type' => 'play',
                 'source_protocol' => 'hls',
             ] + $sessionAttributes);
+
+            return [$session, $lockedState, $source];
         }, 3);
+
+        $sourceExpiresAt = $session->source_expires_at;
+        $refreshAfter = $this->refreshAfter($sourceExpiresAt);
+        $qualities = collect($state->available_qualities ?: ['auto'])
+            ->filter(fn ($quality) => in_array($quality, ['auto', '1080p', '720p', '480p', '360p'], true))
+            ->unique()->values()->all();
+        if (! in_array('auto', $qualities, true)) {
+            array_unshift($qualities, 'auto');
+        }
 
         $expiresInSeconds = $sourceExpiresAt
             ? (int) max(0, now()->diffInSeconds($sourceExpiresAt, false))
@@ -295,7 +262,9 @@ final class PlaybackManifestService
         $captionTracks = [];
         foreach ((array) data_get($state->manifest, 'captions', []) as $caption) {
             $language = (string) ($caption['language'] ?? '');
-            $file = $this->delivery->videoCaption((string) $lesson->bunny_video_id, $language, $expiresInSeconds);
+            $file = $sourceExpiresAt
+                ? $this->delivery->videoCaption((string) $lesson->bunny_video_id, $language, $sourceExpiresAt->getTimestamp())
+                : null;
             if ($file !== null) {
                 $captionTracks[] = [
                     'url' => $file['url'],
@@ -311,12 +280,12 @@ final class PlaybackManifestService
             'lesson_id' => $lesson->id,
             'source_url' => $source['url'],
             'protocol' => 'hls',
-            'expires_at' => $source['expires_at'] ?? null,
+            'expires_at' => $source['expires_at'],
             'expires_in_seconds' => $expiresInSeconds,
             'refresh_after' => $refreshAfter?->toIso8601String(),
             'refresh_in_seconds' => $refreshInSeconds,
             'poster_url' => $poster,
-            'poster_expires_at' => $poster ? ($source['expires_at'] ?? null) : null,
+            'poster_expires_at' => $poster ? $source['expires_at'] : null,
             'duration_seconds' => $state->duration_seconds,
             'available_qualities' => $qualities,
             'quality_sources' => (object) [],
@@ -328,40 +297,20 @@ final class PlaybackManifestService
         ];
     }
 
-    /** @return array{0:Lesson,1:LessonMediaState} */
-    private function mediaGeneration(int $lessonId): array
+    private function refreshAfter(?CarbonInterface $expiresAt): ?CarbonInterface
     {
-        // Publishing and the media probe own this row. Learner playback is a
-        // read-only consumer: a missing or mismatched generation must fail
-        // closed instead of reconstructing state from a legacy lesson pointer.
-        $lesson = Lesson::query()
-            ->with(['courseSection.module', 'course', 'mediaState'])
-            ->whereKey($lessonId)
-            ->firstOrFail();
-        $state = $lesson->mediaState;
-        if (! $state) {
-            throw new RuntimeException('The lesson video has no published media state.');
-        }
-        $lessonGuid = strtolower(trim((string) $lesson->bunny_video_id));
-        $stateGuid = strtolower(trim((string) $state->provider_media_id));
-        if ($lessonGuid === '' || $stateGuid === '' || ! hash_equals($lessonGuid, $stateGuid)) {
-            throw new RuntimeException('The lesson media generation is not published.');
-        }
-
-        return [$lesson, $state];
-    }
-
-    private function refreshAfter(?Carbon $expiresAt): ?Carbon
-    {
-        if (! $expiresAt || $expiresAt->isPast()) {
+        $secondsLeft = $expiresAt ? (int) now()->diffInSeconds($expiresAt, false) : 0;
+        if (! $expiresAt || $secondsLeft <= 0) {
             return null;
         }
 
-        $margin = max(60, min(3600, (int) config('playback.manifest_refresh_margin_seconds', 900)));
-        $refreshAt = $expiresAt->copy()->subSeconds($margin);
+        // Never interpret a legacy one-hour lead time as a request to renew
+        // a fresh short-lived URL immediately.
+        $margin = min(
+            max(60, (int) config('playback.manifest_refresh_margin_seconds', 120)),
+            max(1, intdiv($secondsLeft, 4))
+        );
 
-        return $refreshAt->isAfter(now()->addMinute())
-            ? $refreshAt
-            : now()->addMinute();
+        return $expiresAt->copy()->subSeconds($margin);
     }
 }

@@ -84,6 +84,8 @@ jest.mock('../src/services/smartReminders', () => ({
   REMINDER_ENABLED_KEY: 'reminder',
 }));
 jest.mock('expo-notifications', () => ({
+  AndroidImportance: {DEFAULT: 3},
+  setNotificationChannelAsync: jest.fn(async () => null),
   getPermissionsAsync: () => mockOsPermissionRead(),
   requestPermissionsAsync: () => mockOsPermissionRequest(),
 }));
@@ -166,6 +168,7 @@ const PreferencesHarness = () => {
       )}
       {mockRenderPrimer && (
         <NotificationPermissionPrimer
+          context="settings"
           visible={preferences.notificationPrimer}
           onEnable={preferences.confirmNotifications}
           onClose={preferences.closeNotificationPrimer}
@@ -981,6 +984,7 @@ describe('settings optimistic changes retain the last saved value', () => {
       // RN's preset already provides a jest.fn; restoreAllMocks does not
       // clear that native mock's call history between parameterized cases.
       jest.spyOn(Linking, 'openSettings').mockClear().mockResolvedValue(undefined);
+      mockPermission.mockResolvedValueOnce(false);
       mockRenderPrimer = true;
       mockAuthenticated = true;
       await act(async () => renderer.update(<Harness />));
@@ -997,8 +1001,7 @@ describe('settings optimistic changes retain the last saved value', () => {
           button.props.onPress();
         });
       };
-      mockPermission.mockResolvedValueOnce(false);
-      await press('فعّل الإشعارات');
+      expect(mockPermission).toHaveBeenCalledTimes(1);
       expect(mockNotificationUpdate).not.toHaveBeenCalled();
       await press('فتح إعدادات الهاتف');
       if (failure === 'storage') mockWrite.mockResolvedValueOnce(false);

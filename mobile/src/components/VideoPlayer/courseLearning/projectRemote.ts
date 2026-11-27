@@ -123,6 +123,15 @@ export const loadProjectResolution = async (projectId: string) => {
   }
 };
 
+export const projectHumanReviewFields = (submission: DataRecord) =>
+  'human_review_requested' in submission
+    ? {
+        humanReviewRequested: submission.human_review_requested === true,
+        humanReviewEndpoint:
+          valueAsString(submission.human_review_endpoint) || undefined,
+      }
+    : {};
+
 const projectResolutionFromSubmission = (submission: DataRecord) => {
   if (!submission.id) throw new Error('PROJECT_SUBMISSION_CONTRACT_INVALID');
   const status = parseProjectSubmissionStatus(
@@ -148,6 +157,7 @@ const projectResolutionFromSubmission = (submission: DataRecord) => {
     ),
     canRetryReport: valueAsBoolean(submission.can_retry_report),
     canRetryReview: submission.can_retry_review === true,
+    ...projectHumanReviewFields(submission),
     reviewRetryEndpoint:
       valueAsString(submission.review_retry_endpoint) || undefined,
     reviewFailureCategory:
@@ -162,12 +172,19 @@ export type ProjectResolution = ReturnType<
   typeof projectResolutionFromSubmission
 >;
 
-export const retryProjectReview = async (
+const postProjectReviewAction = async (
   endpoint: string,
+  action: 'retry' | 'request-human',
 ): Promise<ProjectResolution> => {
   const route = endpoint.replace(/^\/?api\/v1\//, '');
-  const match = /^project-submissions\/([^/]+)\/review\/retry$/.exec(route);
-  if (!match) throw new Error('INVALID_PROJECT_REVIEW_RETRY_ENDPOINT');
+  const match = /^project-submissions\/([^/]+)\/review\/(retry|request-human)$/.exec(route);
+  if (match?.[2] !== action) {
+    throw new Error(
+      action === 'retry'
+        ? 'INVALID_PROJECT_REVIEW_RETRY_ENDPOINT'
+        : 'INVALID_PROJECT_HUMAN_REVIEW_ENDPOINT',
+    );
+  }
   const submissionId = publicId(match[1], 'PROJECT_SUBMISSION');
   const boundary = await captureAccountSessionBoundary();
   const response = await postProjectSubmissionAction(route, 30000);
@@ -178,6 +195,12 @@ export const retryProjectReview = async (
   }
   return projectResolutionFromSubmission(payload);
 };
+
+export const retryProjectReview = (endpoint: string) =>
+  postProjectReviewAction(endpoint, 'retry');
+
+export const requestProjectHumanReview = (endpoint: string) =>
+  postProjectReviewAction(endpoint, 'request-human');
 
 export const retryProjectReport = async (
   endpoint: string,

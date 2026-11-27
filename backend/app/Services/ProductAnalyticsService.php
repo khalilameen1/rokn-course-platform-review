@@ -20,7 +20,6 @@ final class ProductAnalyticsService
     public function overview(?int $courseId = null, ?ReportPeriod $period = null): array
     {
         $period ??= ReportPeriod::fromKey('30d');
-        $scope = $this->eventScope($courseId, $period);
         $quality = $this->quality($courseId, $period);
         $previousPeriod = $period->previous();
         $previousQuality = $previousPeriod ? $this->quality($courseId, $previousPeriod) : null;
@@ -37,7 +36,7 @@ final class ProductAnalyticsService
             ]
         )->all();
 
-        $attribution = (clone $scope)
+        $attribution = $this->activityScope($courseId, $period)
             ->whereIn('event_name', ['course_opened', 'purchase_started', 'purchase_completed'])
             ->selectRaw("source, COALESCE(campaign_key, '') as campaign, event_name, COUNT(*) as total, COUNT(DISTINCT actor_key) as actors")
             ->groupBy('source', 'campaign_key', 'event_name')
@@ -79,30 +78,35 @@ final class ProductAnalyticsService
     {
         $events = [
             'course_opened', 'sample_started', 'sample_completed',
-            'paywall_viewed', 'earn_tasks_opened', 'checkout_quoted', 'purchase_started', 'purchase_completed',
+            'paywall_viewed', 'earn_tasks_opened', ...ProductEvent::CHECKOUT_TRANSITIONS,
             'project_submitted', 'project_passed', 'certificate_issued',
         ];
 
-        $query = $this->eventScope($courseId, $period)
-            ->whereIn('event_name', $events);
-
-        $counts = $query->selectRaw('event_name, COUNT(*) as total')
+        $counts = $this->activityScope($courseId, $period)
+            ->whereIn('event_name', $events)
+            ->selectRaw('event_name, COUNT(*) as total, COUNT(DISTINCT actor_key) as unique_actors')
             ->groupBy('event_name')
-            ->pluck('total', 'event_name');
+            ->toBase()->get()->keyBy('event_name');
 
-        $uniqueActors = $this->eventScope($courseId, $period)
-            ->whereNotNull('actor_key')
-            ->selectRaw('event_name, COUNT(DISTINCT actor_key) as total')
-            ->groupBy('event_name')
-            ->pluck('total', 'event_name');
+        return collect($events)->map(function (string $event) use ($counts) {
+            $row = $counts->get($event);
 
-        return collect($events)->map(function (string $event) use ($counts, $uniqueActors) {
             return [
                 'event' => $event,
-                'total' => (int) ($counts[$event] ?? 0),
-                'unique_actors' => (int) ($uniqueActors[$event] ?? 0),
+                'total' => (int) ($row->total ?? 0),
+                'unique_actors' => (int) ($row->unique_actors ?? 0),
             ];
         })->values()->all();
+    }
+
+    private function activityScope(?int $courseId, ReportPeriod $period): Builder
+    {
+        // Legacy client checkout events stay in raw telemetry. In reports,
+        // each checkout transition must come from the committed server flow.
+        return $this->eventScope($courseId, $period)
+            ->where(fn (Builder $query) => $query
+                ->whereNotIn('event_name', ProductEvent::CHECKOUT_TRANSITIONS)
+                ->orWhere('source', ProductEvent::SOURCE_SERVER));
     }
 
     /** @return Collection<int, array{date:string,actors:int}> */

@@ -205,6 +205,8 @@ describe('attachment row preparation feedback', () => {
     await act(async () => {
       computer.resolve({copied: true, downloaded: false});
     });
+    expect(row('ملف الكمبيوتر').props.accessibilityValue).toEqual({text: 'تم النسخ'});
+    expect(row('ملف الهاتف').props.accessibilityValue).toBeUndefined();
     expect(row('ملف الكمبيوتر').findAllByType(ActivityIndicator)).toHaveLength(
       0,
     );

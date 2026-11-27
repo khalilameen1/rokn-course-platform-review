@@ -39,6 +39,36 @@ test('real Istanbul YAML resolution and patched tool versions match the lock', (
   assert.ok(!lock.packages['node_modules/@istanbuljs/load-nyc-config/node_modules/js-yaml']);
 });
 
+test('Expo CLI DevTools schemas keep their command and output contracts on Zod 4', () => {
+  const fromExpo = createRequire(require.resolve('expo/package.json'));
+  const cliPackage = fromExpo.resolve('@expo/cli/package.json');
+  const fromCli = createRequire(cliPackage);
+  const server = path.join(path.dirname(cliPackage), 'build', 'src', 'start', 'server');
+  const {PluginSchema, DevToolsPluginOutputSchema} = require(path.join(server, 'DevToolsPlugin.schema.js'));
+  const {createMCPDevToolsExtensionSchema} = require(path.join(server, 'createMCPDevToolsExtensionSchema.js'));
+  const plugin = PluginSchema.parse({
+    packageName: 'rokn-test-plugin',
+    packageRoot: 'fixtures/rokn-test-plugin',
+    cliExtensions: {
+      description: 'Local DevTools compatibility fixture',
+      entryPoint: './index.js',
+      commands: [{
+        name: 'preview',
+        title: 'Preview',
+        environments: ['mcp', 'cli'],
+        parameters: [{name: 'limit', type: 'number'}],
+      }],
+    },
+  });
+  const command = createMCPDevToolsExtensionSchema(plugin);
+  const lines = [{type: 'text', text: 'Ready', level: 'info'}];
+
+  assert.equal(fromCli('zod/package.json').version, '4.6.7');
+  assert.deepEqual(command.parse({command: 'preview', limit: 2}), {command: 'preview', limit: 2});
+  assert.equal(command.safeParse({command: 'preview', limit: '2'}).success, false);
+  assert.deepEqual(DevToolsPluginOutputSchema.parse(lines), lines);
+});
+
 test('real loader preserves JSON and both YAML extensions, scalar arrays and camelCase', async t => {
   for (const extension of ['json', 'yaml', 'yml']) {
     const file = `.nycrc.${extension}`;

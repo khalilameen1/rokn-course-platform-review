@@ -26,6 +26,9 @@ class BaseCourseResource extends JsonResource
 
     private ?bool $entitlementLearningStarted = null;
 
+    /** @var array{lesson_id:int, position_seconds:int, observed_at_ms:int|null}|null */
+    private ?array $resume = null;
+
     private bool $includeAccessPlans = false;
 
     public function withAccessPlans(): static
@@ -39,19 +42,23 @@ class BaseCourseResource extends JsonResource
      * Attach request-specific access without mutating or serialising it on the
      * Course model. Catalogue resources therefore keep describing the course,
      * while the details response describes the current learner's entitlement.
+     *
+     * @param  array{lesson_id:int, position_seconds:int, observed_at_ms:int|null}|null  $resume
      */
     public function withEntitlement(
         string $accessType,
         bool $chatAvailable,
         bool $certificateIncluded = false,
         bool $certificateAvailable = false,
-        bool $learningStarted = false
+        bool $learningStarted = false,
+        ?array $resume = null
     ): static {
         $this->entitlementAccessType = $accessType;
         $this->entitlementChatAvailable = $chatAvailable;
         $this->entitlementCertificateIncluded = $certificateIncluded;
         $this->entitlementCertificateAvailable = $certificateAvailable;
         $this->entitlementLearningStarted = $learningStarted;
+        $this->resume = $resume;
 
         return $this;
     }
@@ -147,6 +154,7 @@ class BaseCourseResource extends JsonResource
                 $this->entitlementLearningStarted !== null,
                 $this->entitlementLearningStarted
             ),
+            'resume' => $this->when($this->resume !== null, $this->resume),
             'title' => (string) $this->title,
             'description' => $this->description,
             'image' => $this->catalogue_image,

@@ -21,6 +21,8 @@ final class ProjectSubmissionDetailsSchema
         return $schema->columns(2)->components([
             Section::make('بيانات المحاولة')->columns(2)->schema([
                 TextEntry::make('review_status')->label('المراجعة')->badge()->formatStateUsing(fn (string $state): string => AdminProjectSubmissionReviewReadService::STATUSES[$state] ?? $state),
+                TextEntry::make('human_review')->label('طلب الطالب')->state('مراجعة من فريق ركن')
+                    ->visible(fn (ProjectSubmission $record): bool => $record->awaitsHumanReview()),
                 TextEntry::make('effort_status')->label('حالة التسليم')->formatStateUsing(fn (string $state): string => ['valid' => 'صالح للمراجعة', 'invalid' => 'غير كافٍ', 'unknown' => 'لم يُفحص بعد'][$state] ?? $state),
                 TextEntry::make('student')->label('الطالب')->state(fn (ProjectSubmission $record): string => ProjectSubmissionResource::administrator() ? ($record->user?->getFilamentName() ?: 'حساب محذوف') : 'هوية مخفية'),
                 TextEntry::make('email')->label('البريد')->state(fn (ProjectSubmission $record): ?string => $record->user?->email)->visible(fn (): bool => ProjectSubmissionResource::administrator()),

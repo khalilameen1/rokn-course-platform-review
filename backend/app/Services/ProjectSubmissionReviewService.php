@@ -42,6 +42,7 @@ final class ProjectSubmissionReviewService
             if (
                 ! $active
                 || $locked->review_status !== ProjectSubmission::STATUS_PENDING
+                || $locked->awaitsHumanReview()
                 || data_get($locked->submission_metadata, 'evaluation.request_id') !== $requestId
             ) {
                 return $locked;
@@ -66,6 +67,32 @@ final class ProjectSubmissionReviewService
         $this->fileRetention->purgeIfEligible($reviewed);
 
         return $reviewed->fresh();
+    }
+
+    public function requestHumanReview(ProjectSubmission $submission, User $user): ?ProjectSubmission
+    {
+        return DB::transaction(function () use ($submission, $user): ?ProjectSubmission {
+            if ((int) $submission->user_id !== (int) $user->id
+                || ! User::query()->whereKey($user->id)->where('active', true)->lockForUpdate()->exists()) {
+                throw new AuthorizationException;
+            }
+            $locked = ProjectSubmission::query()->lockForUpdate()->findOrFail($submission->id);
+            if ((! $locked->canRequestHumanReview() && ! $locked->awaitsHumanReview())
+                || ! $this->revisionReads->isLatestProjectSubmission($locked)) {
+                return null;
+            }
+            if (! $locked->awaitsHumanReview()) {
+                $metadata = (array) $locked->submission_metadata;
+                $metadata['human_review_requested_at'] = now()->toIso8601String();
+                $locked->forceFill([
+                    'review_status' => ProjectSubmission::STATUS_PENDING,
+                    'submission_metadata' => $metadata,
+                    'auto_pass_at' => null,
+                ])->save();
+            }
+
+            return $locked;
+        }, 3);
     }
 
     public function reviewByStaff(
@@ -95,11 +122,7 @@ final class ProjectSubmissionReviewService
                 ]);
             }
             $locked = ProjectSubmission::query()->lockForUpdate()->findOrFail($submission->id);
-            $latestAttemptId = ProjectSubmission::query()
-                ->where('user_id', $locked->user_id)
-                ->where('project_id', $locked->project_id)
-                ->max('id');
-            if ((int) $latestAttemptId !== (int) $locked->id) {
+            if (! $this->revisionReads->isLatestProjectSubmission($locked)) {
                 throw ValidationException::withMessages([
                     'submission' => ['هذه محاولة قديمة. راجع أحدث محاولة للطالب قبل تسجيل القرار.'],
                 ]);
@@ -164,6 +187,14 @@ final class ProjectSubmissionReviewService
         $metadata = is_array($locked->submission_metadata)
             ? $locked->submission_metadata
             : [];
+        $resolvedHumanRequest = $source === 'admin_manual' && $locked->awaitsHumanReview();
+        if (! $passed && $source === 'relevance_review') {
+            $metadata['human_review_until'] = $reviewedAt->copy()
+                ->addDays(max(1, (int) config('retention.project_submission_failed_files_days', 30)))
+                ->utc()->toIso8601String();
+        } else {
+            unset($metadata['human_review_until'], $metadata['human_review_requested_at']);
+        }
         $metadata['assessment_type'] = $isParticipationAcceptance
             ? 'participation'
             : ($source === 'admin_manual' ? 'human_review' : ($source === 'relevance_review' ? 'relevance_review' : 'effort_guard'));
@@ -207,9 +238,10 @@ final class ProjectSubmissionReviewService
             ->where('sectionable_type', Project::class)
             ->where('sectionable_id', $currentProjectId ?: $locked->project_id)
             ->first();
+        $noticeType = $resolvedHumanRequest ? ':human_review' : '';
         $this->internalSignals->record(
             'project.review.notification',
-            "submission:{$locked->public_id}:status:{$status}",
+            "submission:{$locked->public_id}:status:{$status}{$noticeType}",
             [
                 'submission_id' => (int) $locked->id,
                 'user_id' => (int) $locked->user_id,
@@ -219,6 +251,7 @@ final class ProjectSubmissionReviewService
                     ?? data_get($locked->evaluation_snapshot, 'course_id', 0)
                 ),
                 'status' => $status,
+                ...($resolvedHumanRequest ? ['human_review' => true] : []),
             ],
             ProjectSubmission::class,
             (int) $locked->id

@@ -19,9 +19,24 @@ const authSlice = createSlice({
       state.userData = {};
       state.isLogin = false;
     },
-    saveLoginData: (state, action: PayloadAction<unknown>) => {
-      state.userData = action.payload;
-      state.isLogin = true;
+    saveLoginData: {
+      prepare: (session: unknown) => {
+        if (
+          !session ||
+          typeof session !== 'object' ||
+          !('refresh_token' in session)
+        ) {
+          return {payload: session};
+        }
+        const snapshot = {...session} as Record<string, unknown>;
+        delete snapshot.refresh_token;
+        delete snapshot.access_expires_at;
+        return {payload: snapshot};
+      },
+      reducer: (state, action: PayloadAction<unknown>) => {
+        state.userData = action.payload;
+        state.isLogin = true;
+      },
     },
   },
 });

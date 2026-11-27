@@ -15,10 +15,11 @@ final readonly class ClientDeviceContext
         public ?string $platform = null,
         public ?string $deviceClass = null,
         public ?string $appVersion = null,
-        public ?string $appBuild = null
+        public ?string $appBuild = null,
+        public bool $rotatingSession = false
     ) {}
 
-    /** @return array{device_id:?string,platform:?string,device_class:?string,app_version:?string,app_build:?string} */
+    /** @return array{device_id:?string,platform:?string,device_class:?string,app_version:?string,app_build:?string,rotating_session:bool} */
     public function sessionMetadata(): array
     {
         return [
@@ -27,6 +28,7 @@ final readonly class ClientDeviceContext
             'device_class' => $this->deviceClass,
             'app_version' => $this->appVersion,
             'app_build' => $this->appBuild,
+            'rotating_session' => $this->rotatingSession,
         ];
     }
 }

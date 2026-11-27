@@ -1,4 +1,5 @@
 import React from 'react';
+import {AppState, type AppStateStatus} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useCourseSubscriptionCheckout} from '../src/hooks/useCourseSubscriptionCheckout';
 import {emitNativeStoreCreditOnce} from '../src/services/nativeStoreCredits';
@@ -7,6 +8,8 @@ import type {CourseCheckout} from '../src/services/api/courseCheckout';
 
 let mockAccount = 'user-7';
 let mockEpoch = 1;
+let mockBrowserCheckout = false;
+let mockOnAppStateChange: (state: AppStateStatus) => void;
 const mockLatest = jest.fn();
 const mockResume = jest.fn();
 const mockAuthorize = jest.fn();
@@ -23,10 +26,10 @@ jest.mock('../src/constants/helpers', () => ({
   accountScopedStorageKey: async (key: string) => `${key}:${mockAccount}`,
 }));
 jest.mock('../src/services/checkoutRouting', () => ({
-  courseCheckoutTransport: {
-    kind: 'native',
-    channel: 'appstore',
-    apiChannel: 'apple',
+  get courseCheckoutTransport() {
+    return mockBrowserCheckout
+      ? {kind: 'external', channel: 'direct', apiChannel: 'direct', surface: 'browser'}
+      : {kind: 'native', channel: 'appstore', apiChannel: 'apple'};
   },
 }));
 jest.mock('../src/services/coinCheckout', () => ({
@@ -93,6 +96,11 @@ describe('course checkout credit observers share authoritative reconciliation', 
     jest.clearAllMocks();
     mockAccount = 'user-7';
     mockEpoch = 1;
+    mockBrowserCheckout = false;
+    jest.mocked(AppState.addEventListener).mockImplementation((_event, listener) => {
+      mockOnAppStateChange = listener;
+      return {remove: jest.fn()};
+    });
     mockLatest.mockReset().mockResolvedValue(pending);
     mockResume.mockReset().mockResolvedValue(pending);
   });
@@ -160,6 +168,52 @@ describe('course checkout credit observers share authoritative reconciliation', 
     }
   });
 
+  it('checks a verified browser settlement that arrived during an older pending read', async () => {
+    mockBrowserCheckout = true;
+    const browserPending: CourseCheckout = {
+      ...pending,
+      id: 'browser-course-checkout',
+      channel: 'direct',
+      canResumePayment: true,
+    };
+    mockLatest.mockResolvedValue(browserPending);
+    mockResume.mockResolvedValue(browserPending);
+    const screen = await mount();
+    const earlierRead = deferred<CourseCheckout>();
+    mockResume
+      .mockReturnValueOnce(earlierRead.promise)
+      .mockResolvedValueOnce({...browserPending, status: 'completed'});
+    try {
+      await act(async () => {
+        mockOnAppStateChange('active');
+      });
+      expect(mockResume).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        emitCoinCheckoutCreditOnce({scope: 'user-7', epoch: 1}, {
+          ...credit,
+          orderRef: 'settled-during-pending-read',
+        });
+      });
+      expect(mockResume).toHaveBeenCalledTimes(1);
+      expect(screen.completed).not.toHaveBeenCalled();
+
+      await act(async () => {
+        earlierRead.resolve(browserPending);
+      });
+      expect(mockResume.mock.calls).toEqual([
+        [browserPending.id],
+        [browserPending.id],
+      ]);
+      expect(screen.current.pending).toBe(false);
+      expect(screen.completed).toHaveBeenCalledTimes(1);
+      expect(mockAuthorize).not.toHaveBeenCalled();
+      expect(mockOpenPayment).not.toHaveBeenCalled();
+    } finally {
+      earlierRead.resolve(browserPending);
+      await act(async () => screen.renderer.unmount());
+    }
+  });
+
   it('does not treat the credited coins as enrollment if the server is still pending', async () => {
     const screen = await mount();
     try {
@@ -221,11 +275,18 @@ describe('course checkout credit observers share authoritative reconciliation', 
         await emitNative();
       });
       expect(mockResume).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        emitCoinCheckoutCreditOnce({scope: 'user-7', epoch: 1}, {
+          ...credit,
+          orderRef: 'queued-before-account-switch',
+        });
+      });
       mockAccount = 'user-8';
       mockEpoch += 1;
       await act(async () => {
         reconciliation.resolve({...pending, status: 'completed'});
       });
+      expect(mockResume).toHaveBeenCalledTimes(1);
       expect(screen.completed).not.toHaveBeenCalled();
       expect(screen.current.pending).toBe(true);
     } finally {

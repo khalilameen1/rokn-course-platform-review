@@ -31,6 +31,7 @@ final class PortfolioMediaMutationService
                 return false;
             }
 
+            $this->mediaRegistry->retainUnresolvedPortfolioAllocations((int) $lockedUser->id, $itemId);
             $item->forceFill(['is_public' => false, 'deletion_started_at' => now()])->save();
             foreach ($item->mediaFiles()->lockForUpdate()->get() as $media) {
                 $media->forceFill([
@@ -80,9 +81,7 @@ final class PortfolioMediaMutationService
             if (! $item->mediaFiles()->exists()) {
                 $item->forceFill(['is_public' => false]);
             }
-            if ($item->isDirty()) {
-                $item->save();
-            }
+            $item->touch();
 
             return true;
         }, 3);
@@ -124,7 +123,11 @@ final class PortfolioMediaMutationService
             if (! hash_equals($mediaFingerprint, $this->mediaFingerprint($media))) {
                 throw new PortfolioOperationException(PortfolioOperationException::MEDIA_NOT_READY);
             }
-            $item->forceFill(['expected_media_count' => $uploadedCount, 'is_public' => true])->save();
+            $item->forceFill([
+                'expected_media_count' => $uploadedCount,
+                'is_public' => true,
+                'is_temporary_draft' => false,
+            ])->save();
 
             return $item->fresh(['mediaFiles', 'course'])->loadCount('mediaFiles');
         }, 3);

@@ -93,8 +93,10 @@ final readonly class KashierCallbackSignatureService
                 return null;
             }
             $value = $source[$key];
-            $pairs[] = rawurlencode($key).'='.rawurlencode($value === null ? '' : (string) $value);
+            $pairs[$key] = rawurlencode($key).'='.rawurlencode($value === null ? '' : (string) $value);
         }
+
+        ksort($pairs, SORT_STRING);
 
         return implode('&', $pairs);
     }

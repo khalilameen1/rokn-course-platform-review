@@ -21,6 +21,7 @@ import {
   notificationDefaultAction,
   safeNotificationImageUrl,
 } from './notificationCampaigns';
+import {resolveNotificationPermission} from './notificationPresentation';
 
 export const REMINDER_ENABLED_KEY = 'PREF_NOTIFICATIONS';
 export const REMINDER_HOUR_KEY = 'PREF_REMINDER_HOUR';
@@ -143,7 +144,7 @@ const scheduleExpoReminder = async ({
   triggerAt?: number;
 }) => {
   const identifier = expoReminderId(id);
-  await cancelReminderIds([id]);
+  await cancelReminderIds([id], {dismissDelivered: false});
   await Notifications.scheduleNotificationAsync({
     content: {
       title,
@@ -167,7 +168,10 @@ const scheduleExpoReminder = async ({
   return true;
 };
 
-const cancelReminderIds = async (ids: number[]) => {
+const cancelReminderIds = async (
+  ids: number[],
+  {dismissDelivered = true} = {},
+) => {
   const scheduled = nativeReminders
     ? []
     : await Notifications.getAllScheduledNotificationsAsync();
@@ -184,6 +188,17 @@ const cancelReminderIds = async (ids: number[]) => {
   // A rejection must not release the device queue while another cancellation
   // from this batch can still erase the next account's replacement timer.
   const results = await Promise.allSettled(cancellations);
+  if (!nativeReminders && dismissDelivered) {
+    // Check the tray after cancelling the timers so a reminder delivered while
+    // cancellation was in progress is also removed.
+    const delivered = await Notifications.getPresentedNotificationsAsync();
+    const dismissals = delivered
+      .filter(({request}) =>
+        identifiers.has(String(request.content.data?.rokn_reminder_id)),
+      )
+      .map(({request}) => Notifications.dismissNotificationAsync(request.identifier));
+    results.push(...(await Promise.allSettled(dismissals)));
+  }
   for (const result of results) {
     if (result.status === 'rejected') throw result.reason;
   }
@@ -249,24 +264,16 @@ export const enableSmartReminders = async (
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(boundary);
   assertPreparation?.();
-  type PermissionSnapshot = {
-    granted?: boolean;
-    status?: string;
-    canAskAgain?: boolean;
-  };
-  const current =
-    (await Notifications.getPermissionsAsync()) as PermissionSnapshot;
-  assertAccountSessionBoundary(boundary);
-  // Permission reads are still preparation. Closing/replacing the prompt's
-  // caller while that read waits must not launch a late OS dialog. Once the
-  // native request starts, only its captured account owns settlement.
-  assertPreparation?.();
-  if (current.granted || current.status === 'granted') return true;
-  if (!current.canAskAgain) return false;
-  const requested =
-    (await Notifications.requestPermissionsAsync()) as PermissionSnapshot;
-  assertAccountSessionBoundary(boundary);
-  return requested.granted || requested.status === 'granted';
+  return resolveNotificationPermission({
+    requestPermission: true,
+    // The view can retire preparation before the OS prompt. After launch the
+    // answer belongs to the captured account even if the learner leaves.
+    assertPreparation,
+    ownsRequest: () => {
+      assertAccountSessionBoundary(boundary);
+      return true;
+    },
+  });
 };
 
 export const previewSmartReminder = async () => {

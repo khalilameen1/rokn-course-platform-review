@@ -1,5 +1,4 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {requestAiConsent} from '../../../services/aiConsent';
 import * as DocumentPicker from 'expo-document-picker';
 
 import {
@@ -217,8 +216,6 @@ export const useProjectFeedback = ({
         ) {
           throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
         }
-        if (!ownsPreparation()) return;
-        if (!(await requestAiConsent(boundary, ownsPreparation))) return;
         assertAccountSessionBoundary(boundary);
         if (!ownsPreparation()) return;
         const uploaded = await Promise.all(

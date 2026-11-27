@@ -34,6 +34,15 @@ final class AiInputAttachmentTokenEstimateTest extends TestCase
         );
     }
 
+    public function test_pdf_estimate_uses_the_same_page_count_with_compressed_page_objects(): void
+    {
+        foreach (['standard', 'compressed'] as $encoding) {
+            $path = base_path("tests/Fixtures/pdf/lesson-12-pages-{$encoding}.pdf");
+            $file = new UploadedFile($path, 'assignment.pdf', 'application/pdf', null, true);
+            self::assertSame(13500, app(AiInputAttachmentService::class)->estimatedUploadedFileTokens($file));
+        }
+    }
+
     public function test_two_phone_photos_fit_a_plus_report_budget(): void
     {
         $service = app(AiInputAttachmentService::class);

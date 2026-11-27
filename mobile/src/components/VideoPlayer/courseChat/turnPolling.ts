@@ -47,6 +47,7 @@ export const pollAcceptedCourseChatTurn = async ({
   clientRequestId,
   initialResponse,
   attemptStartedAt = Date.now(),
+  recoverUnconfirmedAdmission = false,
   isActive,
   onPartial,
   onStatus,
@@ -54,11 +55,30 @@ export const pollAcceptedCourseChatTurn = async ({
   clientRequestId: string;
   initialResponse: CourseAssistantTurnResponse;
   attemptStartedAt?: number;
+  recoverUnconfirmedAdmission?: boolean;
   isActive: () => boolean;
   onPartial: (text: string) => void;
   onStatus: (response: CourseAssistantTurnResponse) => void;
 }) => {
-  let response = initialResponse;
+  let missingReadsRemaining =
+    initialResponse.admissionUnconfirmed || recoverUnconfirmedAdmission ? 2 : 0;
+  const statusDuringAdmission = (status: CourseAssistantTurnResponse) => {
+    // A timeout can release the phone while the original send is still
+    // committing. Recheck an absent turn on the existing polling clock.
+    if (status.code === 'chat_turn_not_found' && missingReadsRemaining > 0) {
+      missingReadsRemaining -= 1;
+      return {
+        ...status,
+        text: '',
+        turnStatus: 'queued' as const,
+        code: 'chat_answer_in_progress',
+        retryAfterSeconds: 1,
+      };
+    }
+    if (!status.offline && !status.admissionUnconfirmed) missingReadsRemaining = 0;
+    return status;
+  };
+  let response = statusDuringAdmission(initialResponse);
   let consecutiveNoProgress = 0;
   let statusProbes = 0;
   const startedAt = attemptStartedAt;
@@ -103,7 +123,9 @@ export const pollAcceptedCourseChatTurn = async ({
     consecutiveNoProgress += 1;
     statusProbes += 1;
     if (!isActive() || Date.now() >= currentDeadline()) break;
-    response = await pollCourseAssistantTurn(clientRequestId);
+    response = statusDuringAdmission(
+      await pollCourseAssistantTurn(clientRequestId),
+    );
     if (!isActive()) break;
     if (!response.offline) lastReachableAt = Date.now();
     // A lost send response has no server window yet. Adopt it when the first

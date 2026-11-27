@@ -1,8 +1,7 @@
 # Rokn mobile
 
 Rokn is an Arabic-first learning app built around short vertical course reels.
-The intended journey is simple: watch a short reel, apply it in a small project,
-save useful reels for later, earn or buy Rokn coins, then unlock the next course.
+Students can save lessons, use rewards toward course access and submit projects in eligible courses.
 
 ## Run locally
 
@@ -49,13 +48,11 @@ EXPO_PUBLIC_API_URL=https://api.example.com/api/v1/
 ```
 
 The URL must expose `GET /auth-methods` and the authenticated routes in
-`rokn-backend/routes/api.php`. Do not ship a build pointed at a development URL
+[the backend API routes](../backend/routes/api.php). Do not ship a build pointed at a development URL
 unless it returns those routes successfully.
 
 ## Login and notifications
 
-- Login is social-only: Google, TikTok, and Facebook. OTP and phone/password
-  are legacy routes and are intentionally not offered by the new mobile flow.
 - The server controls which providers appear as available through
   `GET /auth-methods`; an unavailable provider is disabled instead of letting
   a student go through a failing provider screen.
@@ -67,7 +64,7 @@ unless it returns those routes successfully.
 
 `npm run apk` creates a debug-signed internal APK against the configured API.
 `npm run apk:direct` creates the production direct-distribution APK, while
-`npm run aab:play` creates the consumption-only Google Play AAB. The app uses
+`npm run aab:play` creates the Google Play AAB. The app uses
 `EXPO_PUBLIC_DISTRIBUTION_CHANNEL` at bundle time, so always rebuild after
 changing channels or API configuration.
 
@@ -86,12 +83,11 @@ npm run verify:ios-lock
 The iOS CI job runs the same verifier, then uses `pod install --deployment` so
 a stale, incomplete, or silently rewritten lock file cannot reach Xcode.
 
-## Demo content
+## Feature guides
 
-The no-account demo deliberately includes a complete thirty-step freelance
-course, local coin tasks, saved reels, projects, and a course-opening flow. It
-is for evaluating the journey only; real accounts read published courses and
-wallet data from the API.
+- [Saved lessons and folders](docs/saved-collections-boundaries.md)
+- [Student support and attachments](src/services/productFeedback/README.md)
+- [Project submissions](docs/project-submission-boundaries.md)
 
 ## Verification
 

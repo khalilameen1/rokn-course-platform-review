@@ -80,7 +80,11 @@ final class NotificationCampaignResource extends DomainResource
 
     public static function statusLabel(NotificationCampaign $campaign): string
     {
-        return $campaign->failure_code === 'course_withdrawn_before_delivery' ? 'لم تُرسل — الكورس غير متاح' : (self::STATES[$campaign->status] ?? 'حالة غير معروفة');
+        if ($campaign->failure_code === NotificationCampaign::COURSE_WITHDRAWN) {
+            return $campaign->inbox_count > 0 ? 'توقّف الإرسال — الكورس غير متاح' : 'لم تُرسل — الكورس غير متاح';
+        }
+
+        return self::STATES[$campaign->status] ?? 'حالة غير معروفة';
     }
 
     public static function audienceLabel(NotificationCampaign $campaign): string
@@ -90,7 +94,7 @@ final class NotificationCampaignResource extends DomainResource
 
     public static function failureDescription(NotificationCampaign $campaign): ?string
     {
-        if ($campaign->status !== NotificationCampaign::STATUS_FAILED || $campaign->failure_code === 'course_withdrawn_before_delivery') {
+        if ($campaign->status !== NotificationCampaign::STATUS_FAILED || $campaign->failure_code === NotificationCampaign::COURSE_WITHDRAWN) {
             return null;
         }
         $code = (string) $campaign->failure_code;

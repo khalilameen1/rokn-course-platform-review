@@ -363,6 +363,26 @@ describe('portfolio resumable video upload through tus-js-client', () => {
     global.XMLHttpRequest = originalXhr;
   });
 
+  it('sends the original binary bytes when the native runtime has no atob', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(global, 'atob');
+    Object.defineProperty(global, 'atob', {configurable: true, value: undefined});
+    const file = videoFile(5);
+    const expected = [0, 128, 255, 31, 254];
+    mockFileBytes.set(expected);
+    const bodies: number[][] = [];
+    tusServer((xhr, body) => {
+      if (xhr.method === 'PATCH') bodies.push(Array.from(body as Uint8Array));
+      return null;
+    });
+    try {
+      await expect(upload(file)).resolves.toMatchObject({id: 11});
+      expect(bodies).toEqual([expected]);
+    } finally {
+      if (descriptor) Object.defineProperty(global, 'atob', descriptor);
+      else Reflect.deleteProperty(global, 'atob');
+    }
+  });
+
   it('creates the upload with Bunny headers and metadata, sends bounded chunks, then claims', async () => {
     const size = 2 * CHUNK + 5;
     const file = videoFile(size);
@@ -461,6 +481,33 @@ describe('portfolio resumable video upload through tus-js-client', () => {
     expect(server.log[1].headers['Upload-Offset']).toBe(String(CHUNK));
     expect(mockReads).toEqual([{offset: CHUNK, length: 5}]);
     expect(calls('/claim')[0][1]).toEqual({claim: 'claim-2'});
+    expect(mockStorage.has(STORAGE)).toBe(false);
+  });
+
+  it('reissues an expired upload lease once with the same file request', async () => {
+    const file = videoFile(5);
+    seedRecord();
+    api({
+      renew: () => {
+        throw Object.assign(new Error('Upload lease expired'), {
+          response: {status: 410},
+        });
+      },
+      issue: () => issued({claim: 'replacement-claim'}),
+    });
+    const server = tusServer();
+
+    await expect(upload(file)).resolves.toMatchObject({id: 11});
+
+    expect(calls('/renew')).toHaveLength(1);
+    expect(calls('/video-uploads')).toHaveLength(1);
+    expect(calls('/video-uploads')[0][1]).toMatchObject({
+      idempotency_key: REQUEST_ID,
+      size: 5,
+    });
+    expect(server.methods()).toEqual(['POST', 'PATCH']);
+    expect(calls('/claim')).toHaveLength(1);
+    expect(calls('/claim')[0][1]).toEqual({claim: 'replacement-claim'});
     expect(mockStorage.has(STORAGE)).toBe(false);
   });
 

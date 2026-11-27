@@ -68,6 +68,7 @@ export type SettingsSectionsProps = {
   quality: string;
   reminderHour: number;
   watchHistory: boolean;
+  historyNotice?: string;
   onAbout: () => void;
   onClearWatchHistory: () => void;
   onDeleteAccount: () => void;
@@ -80,7 +81,6 @@ export type SettingsSectionsProps = {
   onOpenReminderTime: () => void;
   onPortfolio: () => void;
   onPrivacyPolicy: () => void;
-  onAiConsent?: () => void;
   onRateApp: () => void;
   onTermsOfUse: () => void;
   onToggleMarketing: (value: boolean) => void;
@@ -174,6 +174,7 @@ export const buildSettingsSections = (
     },
     {
       id: 'learning.clear-history',
+      subtitle: props.historyNotice,
       destructive: true,
       icon: SettingsClearHistoryIcon,
       isLast: true,
@@ -183,12 +184,6 @@ export const buildSettingsSections = (
   ];
 
   const privacyRows: SettingRowModel[] = [
-    ...(props.authenticated && props.onAiConsent
-      ? [{
-          id: 'privacy.ai-consent', icon: SettingsPrivacyIcon,
-          title: 'مشاركة البيانات للذكاء الاصطناعي', onPress: props.onAiConsent,
-        } satisfies SettingRowModel]
-      : []),
     ...(props.authenticated
       ? [
           {

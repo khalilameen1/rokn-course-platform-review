@@ -132,7 +132,7 @@ const Harness = () => {
   return null;
 };
 async function mount(pending = false) {
-  if (pending) mockRemote.set(mockIdentity, [pendingDto]);
+  if (pending) mockRemote.set(mockIdentity, [{...pendingDto, can_retry: true}]);
   await act(async () => {
     renderer = TestRenderer.create(<Harness />);
   });
@@ -246,17 +246,15 @@ describe('certificate issue and recovery presentation ownership', () => {
     },
   );
 
-  it.each(['single', 'all'] as const)(
-    'does not send %s recovery after teardown during session capture',
-    async kind => {
+  it(
+    'does not send artifact recovery after teardown during session capture',
+    async () => {
       await mount(true);
       const capture = deferNextCapture();
       let action!: Promise<void>;
       await act(async () => {
         action =
-          kind === 'single'
-            ? controller.retryPendingCertificate(controller.certificates[0])
-            : controller.recoverPendingCertificates();
+          controller.retryPendingCertificate(controller.certificates[0]);
       });
       await depart('unmount');
       await act(async () => {
@@ -281,7 +279,7 @@ describe('certificate issue and recovery presentation ownership', () => {
     expect(controller.issuing).toBe(false);
   });
 
-  it.each(['issue', 'single', 'all'] as const)(
+  it.each(['issue', 'single'] as const)(
     'ignores the late %s failure without alerting or reloading the next account',
     async kind => {
       await mount(kind !== 'issue');
@@ -293,9 +291,7 @@ describe('certificate issue and recovery presentation ownership', () => {
         action =
           kind === 'issue'
             ? controller.confirmIssueCertificate()
-            : kind === 'single'
-            ? controller.retryPendingCertificate(controller.certificates[0])
-            : controller.recoverPendingCertificates();
+            : controller.retryPendingCertificate(controller.certificates[0]);
       });
       expect(mockPost).toHaveBeenCalledTimes(1);
       await changeAccount();
@@ -370,11 +366,10 @@ describe('certificate issue and recovery presentation ownership', () => {
     await act(async () =>
       controller.retryPendingCertificate(controller.certificates[0]),
     );
-    // Recovery addresses the reserved user/course row, never a new name.
-    expect(mockPost).toHaveBeenLastCalledWith('certificates/52/issue');
+    expect(mockPost).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['issue', 'single', 'all'] as const)(
+  it.each(['issue', 'single'] as const)(
     'keeps a dispatched %s locked through return, its response and post-response reconciliation',
     async kind => {
       await mount(kind !== 'issue');
@@ -388,9 +383,7 @@ describe('certificate issue and recovery presentation ownership', () => {
         action =
           kind === 'issue'
             ? controller.confirmIssueCertificate()
-            : kind === 'single'
-            ? controller.retryPendingCertificate(pendingCertificate)
-            : controller.recoverPendingCertificates();
+            : controller.retryPendingCertificate(pendingCertificate);
       });
       expect(mockPost).toHaveBeenCalledTimes(1);
       await depart('background');
@@ -404,7 +397,6 @@ describe('certificate issue and recovery presentation ownership', () => {
       await act(async () => {
         await controller.confirmIssueCertificate();
         await controller.retryPendingCertificate(pendingCertificate);
-        await controller.recoverPendingCertificates();
       });
       expect(mockPost).toHaveBeenCalledTimes(1);
 
@@ -424,7 +416,6 @@ describe('certificate issue and recovery presentation ownership', () => {
       await act(async () => {
         await controller.confirmIssueCertificate();
         await controller.retryPendingCertificate(pendingCertificate);
-        await controller.recoverPendingCertificates();
       });
       expect(mockPost).toHaveBeenCalledTimes(1);
       await act(async () => {
@@ -440,7 +431,7 @@ describe('certificate issue and recovery presentation ownership', () => {
     },
   );
 
-  it('keeps a receipt accepted while away when the return read fails and allows explicit recovery', async () => {
+  it('keeps a receipt accepted while away when the return read fails and allows refreshing its status', async () => {
     await mount();
     await openIssue();
     const post = deferred<typeof acceptedResponse>();
@@ -460,12 +451,11 @@ describe('certificate issue and recovery presentation ownership', () => {
     expect(controller.readyCourses).toEqual([]);
     expect(controller.issueReady).toBe(false);
     expect(controller.mutationReady).toBe(true);
-    await act(async () => controller.recoverPendingCertificates());
-    expect(mockPost).toHaveBeenCalledTimes(2);
-    expect(mockPost).toHaveBeenLastCalledWith('certificates/52/issue');
+    await act(async () => controller.loadCertificates());
+    expect(mockPost).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a current accepted issue single-flight and recovers only that course', async () => {
+  it('keeps a current accepted issue single-flight while its status is refreshed', async () => {
     await mount();
     await openIssue();
     const capture = deferNextCapture();
@@ -482,9 +472,8 @@ describe('certificate issue and recovery presentation ownership', () => {
     expect(mockPost).toHaveBeenCalledTimes(1);
     expect(controller.certificatePending).toBe(true);
     expect(controller.readyCourses).toEqual([]);
-    await act(async () => controller.recoverPendingCertificates());
-    expect(mockPost).toHaveBeenCalledTimes(2);
-    expect(mockPost).toHaveBeenLastCalledWith('certificates/52/issue');
+    await act(async () => controller.loadCertificates());
+    expect(mockPost).toHaveBeenCalledTimes(1);
   });
 
   it.each(['issue', 'recover', 'read', 'cache'] as const)(

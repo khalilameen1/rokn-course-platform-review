@@ -23,13 +23,13 @@ const testClients = new Set<QueryClient>();
 
 const ownTestQueryClient = (client: QueryClient) => {
   if (testClients.has(client)) return;
-  // Apply the documented testing policy to explicit clients too. Disabled
-  // identity queries can leave the cache before their observer detaches; their
-  // default five-minute GC timer cannot then be reached by client.clear().
+  // An observer can detach after an entry was removed from its cache. Avoid
+  // scheduling a GC timer that client.clear() can no longer reach.
   const defaults = client.getDefaultOptions();
   client.setDefaultOptions({
     ...defaults,
     queries: {...defaults.queries, gcTime: Number.POSITIVE_INFINITY},
+    mutations: {...defaults.mutations, gcTime: Number.POSITIVE_INFINITY},
   });
   testClients.add(client);
 };
@@ -59,11 +59,10 @@ export const createTestQueryClient = () => {
       queries: {
         ...config.defaultOptions?.queries,
         retry: false,
-        gcTime: Number.POSITIVE_INFINITY,
       },
     },
   });
-  testClients.add(client);
+  ownTestQueryClient(client);
   return client;
 };
 

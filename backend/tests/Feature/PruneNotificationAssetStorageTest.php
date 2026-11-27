@@ -4,56 +4,84 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Console\Commands\PruneOperationalData;
-use Illuminate\Database\Schema\Blueprint;
+use App\Models\NotificationCampaign;
+use App\Models\User;
+use App\Support\PublicDiskUrl;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
-use ReflectionMethod;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 final class PruneNotificationAssetStorageTest extends TestCase
 {
-    protected function setUp(): void
+    use RefreshDatabase;
+
+    public function test_cleanup_reaches_orphans_past_a_batch_of_referenced_and_recent_images(): void
     {
-        parent::setUp();
-        Schema::create('student_notifications', function (Blueprint $table): void {
-            $table->id();
-            $table->text('image_url')->nullable();
-        });
-        Schema::create('notification_campaigns', function (Blueprint $table): void {
-            $table->id();
-            $table->text('image_url')->nullable();
-        });
         Storage::fake('public');
-    }
-
-    protected function tearDown(): void
-    {
-        Schema::dropIfExists('notification_campaigns');
-        Schema::dropIfExists('student_notifications');
-        parent::tearDown();
-    }
-
-    public function test_cleanup_keeps_encoded_queried_references_and_deletes_only_orphans(): void
-    {
-        $kept = 'student-notifications/keep image.png';
-        $orphan = 'student-notifications/orphan.png';
-        Storage::disk('public')->put($kept, 'kept');
-        Storage::disk('public')->put($orphan, 'orphan');
-        touch(Storage::disk('public')->path($kept), now()->subDays(2)->timestamp);
-        touch(Storage::disk('public')->path($orphan), now()->subDays(2)->timestamp);
-
-        DB::table('student_notifications')->insert([
-            'image_url' => '/storage/student-notifications/keep%20image.png?v=2#preview',
+        $disk = Storage::disk('public');
+        $user = User::query()->forceCreate([
+            'name' => 'Notification cleanup learner', 'email' => 'notification-cleanup@rokn.test', 'role' => 'client', 'active' => true,
+        ]);
+        $old = now()->subDays(2)->timestamp;
+        $campaignImage = 'student-notifications/a-campaign.png';
+        $recentImage = 'student-notifications/a-recent.png';
+        $disk->put($campaignImage, 'campaign image');
+        $disk->put($recentImage, 'recent upload');
+        touch($disk->path($campaignImage), $old);
+        NotificationCampaign::query()->create([
+            'delivery_key' => (string) Str::uuid(), 'notification_type' => 'service_notice', 'audience' => 'all',
+            'title_ar' => 'حملة لها صورة', 'message_ar' => 'النص', 'image_url' => PublicDiskUrl::from($campaignImage),
+            'status' => NotificationCampaign::STATUS_SCHEDULED,
         ]);
 
-        $method = new ReflectionMethod(PruneOperationalData::class, 'pruneNotificationAssets');
-        $method->setAccessible(true);
-        $deleted = $method->invoke(app(PruneOperationalData::class), 100);
+        $protectedPaths = [$campaignImage, $recentImage];
+        $inboxRows = [];
+        for ($index = 1; $index <= 98; $index++) {
+            $filename = sprintf('b-%03d protected.png', $index);
+            $path = 'student-notifications/'.$filename;
+            $disk->put($path, 'inbox image');
+            touch($disk->path($path), $old);
+            $protectedPaths[] = $path;
+            $inboxRows[] = [
+                'user_id' => $user->id, 'notification_type' => 'service_notice', 'is_read' => false,
+                'title_ar' => 'عنوان', 'title_en' => 'Title', 'message_ar' => 'نص', 'message_en' => 'Body',
+                'image_url' => '/storage/student-notifications/'.rawurlencode($filename).'?v=2#preview',
+                'created_at' => now(), 'updated_at' => now(),
+            ];
+        }
+        DB::table('student_notifications')->insert($inboxRows);
 
-        self::assertSame(1, $deleted);
-        Storage::disk('public')->assertExists($kept);
-        Storage::disk('public')->assertMissing($orphan);
+        $orphanPaths = ['student-notifications/z-orphan-first.png', 'student-notifications/z-orphan-second.png'];
+        foreach ($orphanPaths as $path) {
+            $disk->put($path, 'old orphan');
+            touch($disk->path($path), $old);
+        }
+
+        $this->artisan('data:prune-operational', ['--limit' => 100, '--max-seconds' => 0])->assertSuccessful();
+
+        $disk->assertExists($protectedPaths)->assertMissing($orphanPaths);
+        self::assertSame(98, DB::table('student_notifications')->count());
+        self::assertSame(1, NotificationCampaign::query()->count());
+    }
+
+    public function test_cleanup_stays_within_the_number_of_deletion_attempts_requested(): void
+    {
+        Storage::fake('public');
+        $disk = Storage::disk('public');
+        $old = now()->subDays(2)->timestamp;
+        for ($index = 1; $index <= 101; $index++) {
+            $path = 'student-notifications/orphan-'.$index.'.png';
+            $disk->put($path, 'old orphan');
+            touch($disk->path($path), $old);
+        }
+
+        $this->artisan('data:prune-operational', ['--limit' => 100, '--max-seconds' => 0])
+            ->expectsOutputToContain('notification_assets=100')->assertSuccessful();
+        self::assertCount(1, $disk->files('student-notifications'));
+        $this->artisan('data:prune-operational', ['--limit' => 100, '--max-seconds' => 0])
+            ->expectsOutputToContain('notification_assets=1')->assertSuccessful();
+        self::assertSame([], $disk->files('student-notifications'));
     }
 }

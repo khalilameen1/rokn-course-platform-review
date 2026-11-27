@@ -126,9 +126,8 @@ production as an application rollback.
    Verified store test purchases retain coin attribution but record zero cash
    income. Do not mark internal/sandbox receipts as live revenue.
 
-For the September 13 store rollout, also follow
-`../mobile/docs/STORE_ROLLOUT.md`: the new migration preserves private projects and
-defaults existing shared works to pending. Confirm every old web/worker instance
+When enabling portfolio moderation, verify private projects remain private and
+previously shared works enter the expected review state. Confirm every old web/worker instance
 has drained, then wait the existing public media URL lifetime before the first
 administrator approval. There is no separate public-portfolio maintenance switch;
 do not treat file-local `artisan down` as a multi-instance ingress control.
@@ -191,8 +190,9 @@ Verify social sign-in, the two free preview reels, reward-first course purchase,
 - After the provider finishes a snapshot, download/export the artifact to a
   controlled operator machine and run:
   `php artisan ops:verify-backup --artifact=/absolute/backup.sql.gz --snapshot-at=2026-09-01T10:00:00Z --provider=provider-name`.
-  The command reads the complete artifact, measures checkpoint lag, hashes it
-  and writes HMAC-signed evidence. Preserve `RECOVERY_EVIDENCE_SIGNING_KEY`
+  Use the point in time captured by the backup for `--snapshot-at`. The command
+  checks the artifact, hashes it and writes HMAC-signed evidence.
+  Preserve `RECOVERY_EVIDENCE_SIGNING_KEY`
   outside the database and outside the same failure domain. Never mark a backup
   healthy by manually editing a timestamp.
 - At least every 90 days, use an isolated MySQL host and the exact artifact from
@@ -201,9 +201,11 @@ Verify social sign-in, the two free preview reels, reward-first course purchase,
   The command refuses the primary database, verifies the artifact hash and
   encryption probe before migration, applies current migrations only to the
   disposable database, checks wallet/order/enrollment/store/certificate
-  references, and samples private objects and Bunny videos. It records measured
-  RPO/RTO and fails on missing objects, orphan rows, ledger drift or stale
-  schema. Store the signed evidence file on durable shared storage and copy it
+  references, and samples private objects and Bunny videos. It measures the
+  gap between the captured snapshot time and the checkpoint read from the
+  restored data. It records restore duration and fails on excess checkpoint
+  lag, missing objects, orphan rows, ledger drift or stale schema.
+  Store the signed evidence file on durable shared storage and copy it
   with the operational evidence archive.
 
 ### Disaster recovery order

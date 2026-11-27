@@ -11,6 +11,10 @@ use RuntimeException;
 /** Protected delivery URLs only; no provider requests or media lifecycle writes. */
 class BunnyDeliveryService
 {
+    public const MIN_PLAYBACK_LIFETIME = 600;
+
+    public const MAX_PLAYBACK_LIFETIME = 900;
+
     public function __construct(private readonly BunnyConfiguration $configuration) {}
 
     /**
@@ -49,34 +53,26 @@ class BunnyDeliveryService
     }
 
     /**
-     * A caption file Bunny Stream serves at /{guid}/captions/{lang}.vtt, signed
-     * with the same directory token and lifetime as the HLS source.
+     * Sign only the WebVTT file, using the same expiry as the HLS source.
      */
-    public function videoCaption(string $videoGuid, string $language, ?int $expiresInSeconds = null): ?array
+    public function videoCaption(string $videoGuid, string $language, int $expiresAt): ?array
     {
         if (! $this->playbackIsSecurelyConfigured() || preg_match('/^[a-z]{2}$/', $language) !== 1) {
             return null;
         }
-        $cdnHostname = $this->configuration->getCdnHostname();
-        if (! $cdnHostname) {
-            return null;
-        }
-
-        $expiresAt = time() + $this->playbackLifetime($expiresInSeconds);
-        $directoryPath = "/{$videoGuid}/";
 
         return [
-            'url' => $this->generateSignedDirectoryUrl(
-                $cdnHostname,
-                "{$directoryPath}captions/{$language}.vtt",
-                $directoryPath,
+            'url' => $this->generateSignedFileUrl(
+                (string) $this->configuration->getCdnHostname(),
+                "/{$videoGuid}/captions/{$language}.vtt",
+                (string) $this->configuration->getSecurityKey(),
                 $expiresAt
             ),
             'expires_at' => date('c', $expiresAt),
         ];
     }
 
-    /** Issue a thumbnail URL in the same protected Stream directory. */
+    /** Issue an exact-file thumbnail URL without granting access to the stream directory. */
     public function videoThumbnail(string $videoGuid, string $fileName, int $bucketSeconds = 0): ?array
     {
         if (! $this->playbackIsSecurelyConfigured()) {
@@ -88,14 +84,12 @@ class BunnyDeliveryService
         }
 
         $expiresAt = self::expiry($this->playbackLifetime(), $bucketSeconds);
-        $directoryPath = "/{$videoGuid}/";
-        $filePath = $directoryPath.$fileName;
 
         return [
-            'url' => $this->generateSignedDirectoryUrl(
+            'url' => $this->generateSignedFileUrl(
                 (string) $this->configuration->getCdnHostname(),
-                $filePath,
-                $directoryPath,
+                "/{$videoGuid}/{$fileName}",
+                (string) $this->configuration->getSecurityKey(),
                 $expiresAt
             ),
             'expires_at' => date('c', $expiresAt),
@@ -135,8 +129,10 @@ class BunnyDeliveryService
 
     private function playbackLifetime(?int $requestedSeconds = null): int
     {
-        return max(600, min(7200, $requestedSeconds
-            ?? (int) config('playback.signed_url_ttl_seconds', 3600)));
+        return max(self::MIN_PLAYBACK_LIFETIME, min(
+            self::MAX_PLAYBACK_LIFETIME,
+            $requestedSeconds ?? (int) config('playback.signed_url_ttl_seconds', self::MAX_PLAYBACK_LIFETIME)
+        ));
     }
 
     /**
@@ -184,6 +180,13 @@ class BunnyDeliveryService
             $expiresAt,
             $filePath
         );
+    }
+
+    private function generateSignedFileUrl(string $hostname, string $path, #[\SensitiveParameter] string $securityKey, int $expires): string
+    {
+        $token = self::advancedToken($securityKey, $path, $expires);
+
+        return "https://{$hostname}".$path.'?token='.rawurlencode($token).'&expires='.$expires;
     }
 
     private function playbackIsSecurelyConfigured(): bool
@@ -236,11 +239,7 @@ class BunnyDeliveryService
         if ($objectPath === null) {
             return null;
         }
-        $path = '/'.$objectPath;
-        $token = self::advancedToken($securityKey, $path, $expires);
 
-        return rtrim("https://{$hostname}", '/').$path
-            .'?token='.rawurlencode($token)
-            .'&expires='.$expires;
+        return $this->generateSignedFileUrl($hostname, '/'.$objectPath, $securityKey, $expires);
     }
 }

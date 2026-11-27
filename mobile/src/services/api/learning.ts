@@ -123,8 +123,10 @@ const mapPathLevel = (
   };
 };
 
-const getLearningPaths = async (): Promise<LearningPathProgress[]> => {
-  const data = payload<unknown>(await publicRequest.get('user/paths'));
+const getLearningPaths = async (
+  signal?: AbortSignal,
+): Promise<LearningPathProgress[]> => {
+  const data = payload<unknown>(await publicRequest.get('user/paths', {signal}));
   if (!isResourceListPayload(data)) {
     throw new Error('LEARNING_PATHS_CONTRACT_INVALID');
   }
@@ -186,6 +188,7 @@ const getLearningPaths = async (): Promise<LearningPathProgress[]> => {
 };
 
 type LearningDashboardReadOptions = {
+  signal?: AbortSignal;
   /** Courses own the learning entry; enrichment never delays them. */
   onCoursesReady?: (courses: LearningCourse[]) => void;
   /**
@@ -196,18 +199,20 @@ type LearningDashboardReadOptions = {
 };
 
 export const getLearningDashboard = async ({
+  signal,
   onCoursesReady,
   previous = null,
 }: LearningDashboardReadOptions = {}): Promise<LearningDashboard> => {
   const accountBoundary = await captureAccountSessionBoundary();
   const cachedDashboard = previous;
-  const coursesRequest = getLearningCourses();
+  const coursesRequest = getLearningCourses({signal});
   const secondaryRequest = Promise.allSettled([
     publicRequest.get('user/profile', {
       params: {include_learning: 0, include_badges: 1},
+      signal,
     }),
-    publicRequest.get('streaks'),
-    getLearningPaths(),
+    publicRequest.get('streaks', {signal}),
+    getLearningPaths(signal),
   ]);
   // Publish the authoritative library (including an empty one) independently.
   // Secondary failures are observed from the start, even if courses reject.

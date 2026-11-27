@@ -24,4 +24,9 @@ final class CourseChatTurn extends Model
         'completed_at' => 'datetime',
         'expires_at' => 'datetime',
     ];
+
+    public function hasExpired(): bool
+    {
+        return $this->expires_at->lte(now());
+    }
 }

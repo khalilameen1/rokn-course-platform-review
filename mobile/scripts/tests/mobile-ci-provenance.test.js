@@ -82,7 +82,7 @@ test('iOS privacy declares account-linked crash and nonfatal diagnostics', () =>
 test('iOS privacy declares retained account-linked playback performance', () => {
   const manifest = readPrivacyManifest();
   const sender = fs.readFileSync(path.join(root,
-    'src/components/VideoPlayer/courseLearning/playbackSession.ts'), 'utf8');
+    'src/components/VideoPlayer/courseLearning/playbackProgress.ts'), 'utf8');
   const receiver = fs.readFileSync(path.join(root,
     '../backend/app/Services/PlaybackSessionService.php'), 'utf8');
   const model = fs.readFileSync(path.join(root,
@@ -565,6 +565,40 @@ test('strict candidate verification binds sidecar, binary inspection and protect
         .verify(artifact, metadata, inspectors)
         .failures.includes('Pinned Git commit does not match the candidate.'),
     );
+
+    const stagingBase = 'https://staging.rokn.app/api/v1/';
+    const productionEvidence = JSON.parse(fs.readFileSync(metadata, 'utf8'));
+    Object.assign(process.env, {
+      ROKN_PROVENANCE_EXPECTED_GIT_COMMIT: gitCommit,
+      ROKN_PROVENANCE_EXPECTED_PROFILE: 'test',
+      ROKN_PROVENANCE_EXPECTED_API_BASE: 'https://staging.rokn.app/api/',
+    });
+    assert.ok(
+      provenance.verifyStagingArtifact(artifact, stagingBase, inspectors).failures
+        .includes(`Staging API base must be ${stagingBase}.`),
+    );
+    const stagingEvidence = {
+      ...productionEvidence,
+      profile: 'test',
+      publicDistributionEligible: false,
+      signerRole: 'internal-debug',
+      apiHost: 'staging.rokn.app',
+      apiBase: stagingBase,
+      apiBaseSha256: provenance.sha256(stagingBase),
+    };
+    fs.writeFileSync(metadata, JSON.stringify(stagingEvidence));
+    assert.deepEqual(
+      provenance.verifyStagingArtifact(artifact, stagingBase, inspectors).failures,
+      [],
+    );
+    fs.writeFileSync(
+      metadata,
+      JSON.stringify({...stagingEvidence, apiSource: 'source-default'}),
+    );
+    assert.ok(
+      provenance.verifyStagingArtifact(artifact, stagingBase, inspectors).failures
+        .includes('Staging API base must be explicitly configured at build time.'),
+    );
   } finally {
     pinNames.forEach(name => {
       if (previous[name] === undefined) delete process.env[name];
@@ -651,11 +685,14 @@ test('workflow verifies the pinned candidate before install and smoke', () => {
     path.join(root, 'scripts', 'run-android-staging-smoke.js'),
     'utf8',
   );
-  const verifyAt = workflow.indexOf(
-    'node scripts/verify-artifact-provenance.js',
-  );
+  const contractAt = workflow.indexOf('node scripts/verify-staging-api-contract.js');
   const smokeAt = workflow.indexOf('npm run e2e:android:staging');
-  assert.ok(verifyAt > 0 && verifyAt < smokeAt);
+  assert.ok(contractAt > 0 && contractAt < smokeAt);
+  const verifyAt = runner.indexOf('const candidate = verifyStagingArtifact(');
+  const installAt = runner.indexOf("adb([...serial, 'install', '-r', apk])");
+  assert.ok(verifyAt > 0 && verifyAt < installAt);
+  assert.match(workflow, /ROKN_PROVENANCE_EXPECTED_PROFILE: test/);
+  assert.match(workflow, /ROKN_PROVENANCE_EXPECTED_API_BASE: \$\{\{ vars\.ROKN_SMOKE_API_BASE \}\}/);
   [
     'ROKN_PROVENANCE_EXPECTED_SHA256',
     'ROKN_PROVENANCE_EXPECTED_VERSION_CODE',

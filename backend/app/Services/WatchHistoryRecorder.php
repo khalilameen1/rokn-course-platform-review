@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Lesson;
+use App\Models\PlaybackSession;
 use App\Models\User;
 use App\Models\WatchingLog;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
@@ -52,6 +54,10 @@ final readonly class WatchHistoryRecorder
      */
     public function record(User $user, array $sample): array
     {
+        $receivedAtMs = now()->getTimestampMs();
+        if (isset($sample['observed_at_ms'])) {
+            $sample['observed_at_ms'] = min($receivedAtMs, (int) $sample['observed_at_ms']);
+        }
         $lesson = Lesson::query()
             ->with('mediaState:id,lesson_id,duration_seconds')
             ->whereKey($sample['lesson_id'])
@@ -140,18 +146,17 @@ final readonly class WatchHistoryRecorder
             $hasLearningAccess
         );
         $sessionResult = $playbackState['sessionResult'];
-        $duplicate = false;
-        if (! $sessionResult['accepted']) {
-            if ($sessionResult['reason'] === 'invalid_session') {
-                return ['state' => self::INVALID_SESSION, 'data' => [
-                    'recorded' => false,
-                    'duplicate' => false,
-                    'reason' => $sessionResult['reason'],
-                    'credited_seconds' => 0,
-                ]];
-            }
-            $duplicate = true;
+        if ($sessionResult['reason'] === 'invalid_session') {
+            return ['state' => self::INVALID_SESSION, 'data' => [
+                'recorded' => false,
+                'duplicate' => false,
+                'reason' => $sessionResult['reason'],
+                'credited_seconds' => 0,
+            ]];
         }
+        $resumeOnly = $sessionResult['resume_only'] ?? false;
+        $duplicate = ! $sessionResult['accepted'] && ! $resumeOnly;
+        $reason = $sessionResult['accepted'] ? null : $sessionResult['reason'];
 
         // Preview playback has its own operational session, but it is not an
         // enrollment fact. It must not create watch history, academic
@@ -160,7 +165,7 @@ final readonly class WatchHistoryRecorder
             return ['state' => self::PREVIEW, 'data' => [
                 'recorded' => false,
                 'duplicate' => $duplicate,
-                'reason' => $duplicate ? $sessionResult['reason'] : null,
+                'reason' => $reason,
                 'preview' => true,
                 'tracking_enabled' => false,
                 'credited_seconds' => 0,
@@ -176,7 +181,7 @@ final readonly class WatchHistoryRecorder
             ?? $this->learningEvidence->evidenceFor($user, $lesson);
         $reward = $playbackState['reward'];
         $currentLesson = $archiveContinuation['current_lesson'] ?? null;
-        $currentEvidence = $currentLesson
+        $currentEvidence = $currentLesson && ! $resumeOnly
             ? $this->learningEvidence->carryCompletedRevisionForward(
                 $user,
                 $lesson,
@@ -190,7 +195,7 @@ final readonly class WatchHistoryRecorder
             $archiveContinuation['current_section']->id
             ?? $section->id
         );
-        if ((bool) ($completionEvidence['eligible_for_completion'] ?? false)) {
+        if (! $resumeOnly && (bool) ($completionEvidence['eligible_for_completion'] ?? false)) {
             try {
                 $completionResult = $this->completion->complete(
                     $user,
@@ -208,7 +213,7 @@ final readonly class WatchHistoryRecorder
             return ['state' => self::UNTRACKED, 'data' => [
                 'recorded' => false,
                 'duplicate' => $duplicate,
-                'reason' => $duplicate ? $sessionResult['reason'] : null,
+                'reason' => $reason,
                 'tracking_enabled' => false,
                 'learning_evidence' => $evidence,
                 'current_learning_evidence' => $currentEvidence,
@@ -221,10 +226,16 @@ final readonly class WatchHistoryRecorder
             ]];
         }
 
-        $acceptedSession = $sessionResult['session'] ?? null;
-        if ($duplicate && $acceptedSession) {
-            $position = (int) $acceptedSession->last_position_seconds;
-            $duration = max(1, (int) ($acceptedSession->duration_seconds ?? $duration));
+        /** @var PlaybackSession $acceptedSession */
+        $acceptedSession = $sessionResult['session'];
+        if ($resumeOnly) {
+            $observedAtMs = (int) $sample['observed_at_ms'];
+            $sequence = (int) $sample['sequence'];
+        } else {
+            $position = min($duration, (int) $acceptedSession->last_position_seconds);
+            $observedAtMs = $acceptedSession->last_resume_observed_at_ms
+                ?? ($acceptedSession->last_heartbeat_at ?? $acceptedSession->started_at)->getTimestampMs();
+            $sequence = (int) $acceptedSession->last_sequence;
         }
         $resumeLesson = $currentLesson ?? $lesson;
         $courseName = (string) (
@@ -241,13 +252,10 @@ final readonly class WatchHistoryRecorder
             $courseName,
             $position,
             $duration,
-            $acceptedSession?->id,
-            $acceptedSession?->started_at,
-            $acceptedSession->last_heartbeat_at ?? $acceptedSession?->started_at,
-            $duplicate && $acceptedSession
-                ? (int) $acceptedSession->last_sequence
-                : (int) $sample['sequence'],
-            $evidence
+            $acceptedSession,
+            $observedAtMs,
+            $sequence,
+            ! $resumeOnly && (bool) ($evidence['eligible_for_completion'] ?? false)
         );
         if ($created) {
             // A heartbeat that read its lesson before a publish committed can
@@ -264,16 +272,17 @@ final readonly class WatchHistoryRecorder
         return ['state' => self::RECORDED, 'data' => [
             'recorded' => $resumeRecorded,
             'duplicate' => $duplicate,
-            'reason' => $duplicate ? $sessionResult['reason'] : null,
+            'reason' => $reason,
+            'resume_only' => $resumeOnly,
             'resume_ignored_as_stale_session' => ! $resumeRecorded,
             'tracking_enabled' => true,
-            'history_id' => $log->id,
+            'history_id' => $log?->id,
             'course_id' => $courseId,
             'lesson_id' => $lesson->id,
-            'course_section_id' => $log->course_section_id,
-            'position_seconds' => $log->position_seconds,
-            'duration_seconds' => $log->duration_seconds,
-            'watched_at' => $log->watched_at,
+            'course_section_id' => $log->course_section_id ?? $resumeLesson->getRelationValue('courseSection')?->id,
+            'position_seconds' => $log->position_seconds ?? $position,
+            'duration_seconds' => $log->duration_seconds ?? $duration,
+            'watched_at' => $log?->watched_at,
             'learning_evidence' => $evidence,
             'current_learning_evidence' => $currentEvidence,
             'course_revision_changed' => $archiveContinuation !== null,
@@ -290,9 +299,27 @@ final readonly class WatchHistoryRecorder
      *
      * @return int the number of resume rows removed
      */
-    public function clear(User $user): int
+    public function clear(User $user, ?int $requestedThroughMs = null): int
     {
-        return WatchingLog::query()->where('user_id', $user->id)->delete();
+        $throughMs = $requestedThroughMs ?? now()->getTimestampMs();
+
+        return DB::transaction(function () use ($user, $throughMs): int {
+            $owner = User::query()->lockForUpdate()->findOrFail($user->id);
+            if ($throughMs <= (int) $owner->watch_history_cleared_through_ms) {
+                return 0;
+            }
+            $owner->forceFill(['watch_history_cleared_through_ms' => $throughMs])->saveQuietly();
+
+            return WatchingLog::query()->where('user_id', $owner->id)
+                ->where(function ($history) use ($throughMs): void {
+                    $history->where('resume_observed_at_ms', '<=', $throughMs)
+                        ->orWhere(fn ($legacy) => $legacy->whereNull('resume_observed_at_ms')
+                            ->whereRaw(
+                                'COALESCE(watched_at, updated_at, created_at) <= ?',
+                                [Carbon::createFromTimestampMs($throughMs, now()->timezone)]
+                            ));
+                })->delete();
+        }, 3);
     }
 
     /**
@@ -326,7 +353,8 @@ final readonly class WatchHistoryRecorder
             // lock. Taking it first prevents a heartbeat from recreating
             // progress or rewards while that account is being removed.
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-            $sessionResult = $this->sessions->accept($user, (int) $lesson->id, $sample + [
+            $sessionResult = $this->sessions->accept($user, (int) $lesson->id, [
+                ...$sample,
                 'position_seconds' => $position,
                 'duration_seconds' => $duration,
             ]);
@@ -360,8 +388,7 @@ final readonly class WatchHistoryRecorder
     }
 
     /**
-     * @param  array<string, mixed>  $evidence
-     * @return array{0: WatchingLog, 1: bool, 2: bool} the row, whether resume state was recorded, whether the row was created
+     * @return array{0: WatchingLog|null, 1: bool, 2: bool} the row, whether resume state was recorded, whether the row was created
      */
     private function writeResume(
         User $user,
@@ -371,12 +398,16 @@ final readonly class WatchHistoryRecorder
         string $courseName,
         int $position,
         int $duration,
-        mixed $incomingSessionId,
-        mixed $incomingSessionStartedAt,
-        mixed $incomingObservedAt,
-        int $incomingSequence,
-        array $evidence
+        PlaybackSession $session,
+        int $observedAtMs,
+        int $sequence,
+        bool $completedFromEvidence
     ): array {
+        if ($sequence < 1) {
+            return [null, false, false];
+        }
+        $observedAt = Carbon::createFromTimestampMs($observedAtMs, now()->timezone);
+
         return DB::transaction(function () use (
             $user,
             $resumeLesson,
@@ -385,13 +416,16 @@ final readonly class WatchHistoryRecorder
             $courseName,
             $position,
             $duration,
-            $incomingSessionId,
-            $incomingSessionStartedAt,
-            $incomingObservedAt,
-            $incomingSequence,
-            $evidence
+            $session,
+            $observedAt,
+            $observedAtMs,
+            $sequence,
+            $completedFromEvidence
         ): array {
-            $resumeRecorded = true;
+            $owner = User::query()->lockForUpdate()->findOrFail($user->id);
+            if (! $owner->watch_history_enabled || $observedAtMs <= (int) $owner->watch_history_cleared_through_ms) {
+                return [null, false, false];
+            }
             // Steady-state heartbeats find their row on the unique
             // (user_id, lesson_id) key, so the locking read takes a record
             // lock and no insert is attempted. Only a learner's first sample
@@ -413,7 +447,7 @@ final readonly class WatchHistoryRecorder
                     'course_name' => $courseName,
                     'position_seconds' => 0,
                     'duration_seconds' => null,
-                    'watched_at' => $incomingObservedAt ?? now(),
+                    'watched_at' => $observedAt,
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]) > 0;
@@ -425,75 +459,28 @@ final readonly class WatchHistoryRecorder
                     ->firstOrFail();
             }
 
-            $storedObservedAt = $log->watched_at ?? $log->updated_at;
-            if (! $created && $incomingSessionId && $incomingObservedAt && $storedObservedAt) {
-                $incomingTime = $incomingObservedAt->format('Y-m-d H:i:s.u');
-                $storedTime = $storedObservedAt->format('Y-m-d H:i:s.u');
-                $sameSession = (string) $log->playback_session_id === (string) $incomingSessionId;
-                $timeOrder = strcmp($incomingTime, $storedTime);
-                if ($timeOrder < 0) {
-                    $resumeRecorded = false;
-                } elseif (
-                    $timeOrder === 0
-                    && $sameSession
-                    && $log->last_playback_sequence !== null
-                    && $incomingSequence <= (int) $log->last_playback_sequence
-                ) {
-                    $resumeRecorded = false;
-                } elseif (
-                    $timeOrder === 0
-                    && ! $sameSession
-                    && strcmp((string) $incomingSessionId, (string) $log->playback_session_id) < 0
-                ) {
-                    // SQL timestamps may be second-precision. UUID order is
-                    // only a deterministic tie-break for two genuinely
-                    // simultaneous devices; it is never treated as time.
-                    $resumeRecorded = false;
-                }
-            }
+            // Milliseconds retain observation order even on second-precision
+            // SQL timestamps. Session and sequence only resolve ties.
+            $incomingOrder = [$observedAtMs, (string) $session->id, $sequence];
+            $resumeRecorded = $created || $incomingOrder > $log->resumeOrder();
 
             if ($resumeRecorded) {
-                $resumeAttributes = [
+                $log->fill([
                     'lesson_name' => (string) $resumeLesson->title,
                     'course_id' => $courseId,
                     'course_section_id' => $resumeSectionId,
                     'course_name' => $courseName,
                     'position_seconds' => $position,
                     'duration_seconds' => $duration,
-                    'watched_at' => $incomingObservedAt ?? now(),
-                ];
-                if ($incomingSessionId && $incomingSessionStartedAt) {
-                    $resumeAttributes += [
-                        'playback_session_id' => $incomingSessionId,
-                        'playback_session_started_at' => $incomingSessionStartedAt,
-                        'last_playback_sequence' => $incomingSequence,
-                    ];
-                }
-                $ownedBySameSession = ! $created
-                    && $incomingSessionId
-                    && $log->watched_at !== null
-                    && (string) $log->playback_session_id === (string) $incomingSessionId;
-                $log->fill($resumeAttributes);
-
-                // A newer sample from the player that already owns this row,
-                // at the same position, only moves its clock and sequence.
-                // No other device wrote in between (the session would differ),
-                // so there is no resume state to persist. The playback session
-                // and learning evidence still advance their own clocks; this
-                // row is resume UX, not evidence.
-                $clockOnly = array_diff(
-                    array_keys($log->getDirty()),
-                    ['watched_at', 'last_playback_sequence']
-                ) === [];
-                if ($ownedBySameSession && $clockOnly) {
-                    $log->discardChanges();
-                }
+                    'watched_at' => $observedAt,
+                    'resume_observed_at_ms' => $observedAtMs,
+                    'playback_session_id' => $session->id,
+                    'playback_session_started_at' => $session->started_at,
+                    'last_playback_sequence' => $sequence,
+                ]);
             }
 
-            if (
-                (bool) ($evidence['eligible_for_completion'] ?? false)
-                && $log->completed_at === null
-            ) {
+            if ($completedFromEvidence && $log->completed_at === null) {
                 $log->completed_at = now();
             }
 

@@ -67,6 +67,30 @@ final class CourseCheckoutPolicyEditorTest extends TestCase
         self::assertTrue($plans->publicPayloadFromTerms($legacy)['projects_enabled']);
     }
 
+    public function test_editor_refuses_a_paid_floor_above_the_price_difference_after_promotions(): void
+    {
+        $course = $this->course();
+        $authoring = app(CoursePlanAuthoringService::class);
+        $authoring->createDefaults($course);
+        $offers = $this->input($course);
+        $offers['basic']['price_coins'] = 400;
+        $offers['basic']['minimum_paid_coins'] = 0;
+        $offers['guided']['price_coins'] = 650;
+        $offers['guided']['minimum_paid_coins'] = 600;
+        $offers['mentor']['price_coins'] = 900;
+        $offers['mentor']['minimum_paid_coins'] = 700;
+
+        try {
+            $authoring->syncAdminPlans($course, $offers);
+            self::fail('A valid first purchase must not silently lose its paid upgrade path.');
+        } catch (ValidationException $exception) {
+            self::assertArrayHasKey('access_plans.guided.minimum_paid_coins', $exception->errors());
+        }
+        $offers['guided']['minimum_paid_coins'] = 570;
+        $authoring->syncAdminPlans($course, $offers);
+        self::assertSame(570, (int) $course->accessPlans()->where('code', 'guided')->value('minimum_paid_coins'));
+    }
+
     public function test_missing_cost_or_unverified_net_value_is_not_treated_as_zero(): void
     {
         config(['course_plans.economics_configured' => true]);

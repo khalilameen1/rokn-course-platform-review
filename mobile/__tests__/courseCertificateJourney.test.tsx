@@ -6,6 +6,7 @@ let mockCourseId = '52';
 let mockIdentity = 'account-a';
 let mockFocused = true;
 let mockForeground = true;
+let mockUnavailableCourseIds: string[] = [];
 const mockCertificates = jest.fn();
 const mockLearning = jest.fn();
 const mockIssue = jest.fn();
@@ -46,7 +47,10 @@ jest.mock('../src/constants/helpers', () => ({
   },
 }));
 jest.mock('../src/services/roknApi', () => ({
-  getCertificates: () => mockCertificates(),
+  getCertificates: async (...args: unknown[]) => ({
+    certificates: await mockCertificates(...args),
+    unavailableCourseIds: mockUnavailableCourseIds,
+  }),
   getCachedCertificates: async () => [],
   getLearningCourses: () => mockLearning(),
   hasSession: async () => true,
@@ -204,6 +208,7 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
     mockIdentity = 'account-a';
     mockFocused = true;
     mockForeground = true;
+    mockUnavailableCourseIds = [];
     mockCertificates.mockReset().mockResolvedValue([]);
     mockLearning.mockReset().mockResolvedValue([course()]);
     mockIssue.mockReset().mockResolvedValue(credential());
@@ -222,6 +227,7 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
     ]);
     mockLearning.mockResolvedValue([course(), course('71')]);
     await mount();
+    expect(mockCertificates).toHaveBeenCalledWith({scope: 'account-a'}, '52');
     expect(
       renderer!.root.findByProps({testID: 'issued-artifact'}).props
         .certificateUrl,
@@ -246,6 +252,26 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
       renderer!.root.findByProps({testID: 'issued-artifact'}).props
         .certificateUrl,
     ).toBe(credential().certificateUrl);
+  });
+
+  it('keeps healthy certificates visible and routes an unavailable one to support', async () => {
+    mockCertificates.mockResolvedValue([credential('71')]);
+    mockUnavailableCourseIds = ['52'];
+    mockLearning.mockResolvedValue([course(), course('71')]);
+    await act(async () => {
+      renderer = TestRenderer.create(<Certificates />);
+    });
+    expect(texts()).toContain('كورس 71');
+    expect(texts()).toContain('تعذّر عرض الشهادة');
+    expect(texts()).not.toContain('جاهزة للإصدار');
+    await act(async () => renderer!.unmount());
+    await mount();
+    expect(texts()).toContain('تعذّر عرض الشهادة');
+    expect(renderer!.root.findAllByType(TextInput)).toHaveLength(0);
+    await press('تواصل مع الدعم');
+    expect(mockNavigate).toHaveBeenCalledWith('Feedback');
+    expect(mockIssue).not.toHaveBeenCalled();
+    expect(mockRecover).not.toHaveBeenCalled();
   });
 
   it('opens the issued artifact before the unrelated eligibility read finishes', async () => {
@@ -287,7 +313,7 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
         .certificateUrl,
     ).toBe(credential().certificateUrl);
     expect(renderer!.root.findAllByType(TextInput)).toHaveLength(0);
-    await press('مشاركة الشهادة');
+    await press('مشاركة رابط الشهادة');
     await press('حفظ الشهادة');
     expect(mockIssue).toHaveBeenCalledTimes(1);
   });
@@ -328,14 +354,77 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
 
   it('recovers only the requested pending credential after an explicit retry', async () => {
     mockCertificates.mockResolvedValue([
-      credential('52', 'pending'),
+      {...credential('52', 'pending'), canRetry: true},
       credential('71', 'pending'),
     ]);
     await mount();
-    await press('إعادة المحاولة');
+    await press('إعادة تجهيز الشهادة');
     expect(mockRecover).toHaveBeenCalledTimes(1);
     expect(mockRecover).toHaveBeenCalledWith('52', {scope: 'account-a'});
     expect(mockIssue).not.toHaveBeenCalled();
+  });
+
+  it('shows a scheduled certificate retry without polling or posting before its time', async () => {
+    const waitMs = 30 * 60 * 1000;
+    mockCertificates.mockResolvedValue([
+      {
+        ...credential('52', 'pending'),
+        retryScheduledAt: new Date(Date.now() + waitMs).toISOString(),
+      },
+    ]);
+
+    await mount();
+    expect(texts()).toContain('سنعيد تجهيز الشهادة تلقائيًا');
+    expect(texts()).not.toContain('شهادتك قيد التجهيز');
+
+    const initialReads = mockCertificates.mock.calls.length;
+    await act(async () => {
+      jest.advanceTimersByTime(waitMs - 10_000);
+    });
+    expect(mockCertificates).toHaveBeenCalledTimes(initialReads);
+
+    await press('تحديث الحالة');
+    expect(mockCertificates).toHaveBeenCalledTimes(initialReads + 1);
+    expect(mockRecover).not.toHaveBeenCalled();
+
+    await act(async () => {
+      jest.advanceTimersByTime(10_000);
+    });
+    expect(mockCertificates).toHaveBeenCalledTimes(initialReads + 2);
+    expect(texts()).toContain('سنعيد تجهيز الشهادة تلقائيًا');
+    await act(async () => {
+      jest.advanceTimersByTime(29_999);
+    });
+    expect(mockCertificates).toHaveBeenCalledTimes(initialReads + 2);
+
+    mockCertificates.mockResolvedValue([credential()]);
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(mockCertificates).toHaveBeenCalledTimes(initialReads + 3);
+    expect(
+      renderer!.root.findByProps({testID: 'issued-artifact'}).props
+        .certificateUrl,
+    ).toBe(credential().certificateUrl);
+    expect(mockIssue).not.toHaveBeenCalled();
+    expect(mockRecover).not.toHaveBeenCalled();
+  });
+
+  it('uses a read refresh when a scheduled certificate is selected from Profile', async () => {
+    mockCertificates.mockResolvedValue([
+      {
+        ...credential('52', 'pending'),
+        retryScheduledAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+      },
+    ]);
+    await act(async () => {
+      renderer = TestRenderer.create(<Certificates />);
+    });
+    const initialReads = mockCertificates.mock.calls.length;
+    expect(texts()).not.toContain('هناك شهادة قيد التجهيز');
+    await press('تحديث حالة شهادة كورس 52');
+    expect(mockCertificates).toHaveBeenCalledTimes(initialReads + 1);
+    expect(mockRecover).not.toHaveBeenCalled();
   });
 
   it('keeps an accepted 202 receipt pending even when its row is not readable yet', async () => {
@@ -345,10 +434,11 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
     expect(texts()).toContain('شهادتك قيد التجهيز');
     expect(renderer!.root.findAllByType(TextInput)).toHaveLength(0);
     expect(mockIssue).toHaveBeenCalledTimes(1);
-    await press('إعادة المحاولة');
-    expect(mockRecover).toHaveBeenCalledWith('52', {scope: 'account-a'});
+    await press('تحديث الحالة');
+    expect(mockRecover).not.toHaveBeenCalled();
     expect(mockIssue).toHaveBeenCalledTimes(1);
   });
+
 
   it('retries a failed canonical read without issuing from progress alone', async () => {
     mockCertificates.mockRejectedValue(new Error('offline'));
@@ -423,7 +513,7 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
   });
 
   it('keeps Profile pending controls read-only after an offline refresh until a successful status read', async () => {
-    mockCertificates.mockResolvedValue([credential('52', 'pending')]);
+    mockCertificates.mockResolvedValue([{...credential('52', 'pending'), canRetry: true}]);
     await act(async () => {
       renderer = TestRenderer.create(<Certificates />);
     });
@@ -442,13 +532,15 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
     expect(mockCertificates).toHaveBeenCalledTimes(readsBeforeCard + 1);
     expect(mockRecover).not.toHaveBeenCalled();
     expect(mockIssue).not.toHaveBeenCalled();
-    mockCertificates.mockResolvedValue([credential('52', 'pending')]);
+    mockCertificates.mockResolvedValue([{...credential('52', 'pending'), canRetry: true}]);
     mockLearning.mockResolvedValue([course()]);
     await press('إعادة المحاولة');
     expect(mockRecover).not.toHaveBeenCalled();
     expect(mockIssue).not.toHaveBeenCalled();
     expect(texts()).not.toContain('تعذّر تحديث الشهادة');
     await press('تحديث حالة شهادة كورس 52');
+    expect(mockRecover).not.toHaveBeenCalled();
+    await press('إعادة تجهيز شهادة كورس 52');
     expect(mockRecover).toHaveBeenCalledTimes(1);
     expect(mockRecover).toHaveBeenCalledWith('52', {scope: 'account-a'});
     expect(mockIssue).not.toHaveBeenCalled();

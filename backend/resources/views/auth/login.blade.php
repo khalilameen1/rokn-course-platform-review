@@ -17,7 +17,7 @@
     >
 </head>
 <body class="rokn-login">
-    <div class="login-container">
+    <main class="login-container">
         <div class="login-card">
             <div class="login-header">
                 <div class="logo-icon">
@@ -93,12 +93,12 @@
                             >
                                 <i class="fa fa-eye" aria-hidden="true"></i>
                             </button>
-                            @error('password')
-                                <span class="invalid-feedback" id="password-error">
-                                    <strong>{{ $message }}</strong>
-                                </span>
-                            @enderror
                         </div>
+                        @error('password')
+                            <span class="invalid-feedback" id="password-error">
+                                <strong>{{ $message }}</strong>
+                            </span>
+                        @enderror
                     </div>
 
                     <div class="remember-section">
@@ -121,7 +121,7 @@
                 </form>
             </div>
         </div>
-    </div>
+    </main>
 
     <script>
         // Toggle password visibility

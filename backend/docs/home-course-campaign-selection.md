@@ -90,28 +90,3 @@ Separate local source unit: dismissal now persists its seen receipt independentl
 of the network read ACK. This selection unit does not claim that correction or
 its runtime acceptance; see
 [Home campaign dismissal](../../mobile/docs/home-campaign-dismissal.md).
-
-## Final gate — legacy SQLite fixture columns, 5 October 2026
-
-The real migrated campaign suite initially failed six of seven cases while
-creating courses without the legacy required `tenant_id`. The SQLite migration
-retains that column, whereas the production MySQL migration drops it. A local
-fixture helper now supplies the legacy tenant only when the column exists,
-including the two enrollment fixtures that previously hardcoded it. No global
-factory, schema or presentation/eligibility code changed. Independent review
-accepted the limited correction. Five cases now pass; two localized-title
-expectations remain open.
-Evidence: `mobile/.cache/final-gate-20261005/backend-home-campaign-fixture-recheck.log`.
-This is not MySQL, native campaign presentation or full-project acceptance.
-
-The suite now sends the real mobile transport's `Accept-Language: ar` header.
-Symfony's synthetic request defaults to English, which correctly overrides a
-test's earlier application-locale setting in the existing API middleware.
-Production localization was unchanged. An added HTTP case requests English
-then Arabic, verifies both response language and the live course title, and
-keeps the originally authored campaign translations intact. Independent review
-accepted this limited fixture correction and the real middleware coverage.
-All eight cases now pass with 61 assertions; PHP syntax validation also passed.
-Evidence: `mobile/.cache/final-gate-20261005/backend-home-campaign-locale-final.log`.
-This does not establish MySQL locking, native pixels or delivered dashboard
-campaign acceptance; the full project gate is still incomplete.

@@ -8,12 +8,13 @@ use App\Models\DesignSetting;
 use App\Models\Setting;
 use App\Support\AfterCommitCacheInvalidation;
 use App\Support\RoknLocale;
+use App\Support\WhatsAppPhone;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 final class PublicAppSettingsService
 {
-    private const CACHE_KEY_PREFIX = 'public-app-settings:v5:';
+    private const CACHE_KEY_PREFIX = 'public-app-settings:v6:';
 
     private const CACHE_GENERATION_KEY = 'public-app-settings:generation';
 
@@ -184,14 +185,12 @@ final class PublicAppSettingsService
             ) {
                 return null;
             }
-            $digits = trim((string) ($parts['path'] ?? ''), '/');
-        } else {
-            $digits = preg_replace('/[\s()+.\-]+/', '', $raw) ?? '';
+            $raw = trim((string) ($parts['path'] ?? ''), '/');
         }
 
-        return preg_match('/^[1-9][0-9]{7,14}$/', $digits) === 1
-            ? 'https://wa.me/'.$digits
-            : null;
+        $number = WhatsAppPhone::e164($raw);
+
+        return $number === null ? null : 'https://wa.me/'.substr($number, 1);
     }
 
     public function embedVideoUrl(mixed $value): ?string
@@ -203,35 +202,32 @@ final class PublicAppSettingsService
         }
         $host = preg_replace('/^www\./', '', strtolower((string) ($parts['host'] ?? ''))) ?? '';
         $path = trim((string) ($parts['path'] ?? ''), '/');
-        $videoId = null;
+        parse_str($parts['query'] ?? '', $query);
 
-        if ($host === 'youtu.be') {
-            $videoId = explode('/', $path)[0] ?? null;
-        } elseif (in_array($host, ['youtube.com', 'm.youtube.com'], true)) {
-            if ($path === 'watch') {
-                parse_str((string) ($parts['query'] ?? ''), $query);
-                $videoId = $query['v'] ?? null;
-            } elseif (str_starts_with($path, 'embed/')) {
-                $videoId = explode('/', substr($path, 6))[0] ?? null;
-            }
-        } elseif ($host === 'youtube-nocookie.com' && str_starts_with($path, 'embed/')) {
-            $videoId = explode('/', substr($path, 6))[0] ?? null;
+        // MediaEmbed's youtube.xml and vimeo.xml path rules, restricted to our
+        // two providers. See resources/legal/s9e-mediaembed-LICENSE.txt.
+        if (in_array($host, ['youtube.com', 'm.youtube.com', 'youtube-nocookie.com', 'youtu.be'], true)) {
+            $videoId = match (true) {
+                $host === 'youtu.be' => $path,
+                $path === 'watch' && $host !== 'youtube-nocookie.com' => $query['v'] ?? null,
+                preg_match('~^(?:embed|live|shorts|v)/([-\w]+)$~D', $path, $match) === 1 => $match[1],
+                default => null,
+            };
+
+            return is_string($videoId) && preg_match('/^[-a-zA-Z0-9_]{6,20}$/D', $videoId)
+                ? 'https://www.youtube-nocookie.com/embed/'.$videoId : null;
         }
 
-        if (is_string($videoId) && preg_match('/^[A-Za-z0-9_-]{6,20}$/', $videoId) === 1) {
-            return 'https://www.youtube-nocookie.com/embed/'.$videoId;
+        if (! in_array($host, ['vimeo.com', 'player.vimeo.com'], true)
+            || ! preg_match('~^(?:channels/[^/]+/|video/)?(?<id>[0-9]{5,15})(?:/(?<h>\w+))?$~D', $path, $match)) {
+            return null;
+        }
+        $hash = $match['h'] ?? $query['h'] ?? null;
+        if ($hash !== null && (! is_string($hash) || ! preg_match('/^\w+$/D', $hash))) {
+            return null;
         }
 
-        $vimeoId = null;
-        if ($host === 'vimeo.com') {
-            $vimeoId = explode('/', $path)[0] ?? null;
-        } elseif ($host === 'player.vimeo.com' && str_starts_with($path, 'video/')) {
-            $vimeoId = explode('/', substr($path, 6))[0] ?? null;
-        }
-
-        return is_string($vimeoId) && preg_match('/^[0-9]{5,15}$/', $vimeoId) === 1
-            ? 'https://player.vimeo.com/video/'.$vimeoId
-            : null;
+        return 'https://player.vimeo.com/video/'.$match['id'].($hash === null ? '' : '?h='.$hash);
     }
 
     /** @param list<string> $allowedRoots */

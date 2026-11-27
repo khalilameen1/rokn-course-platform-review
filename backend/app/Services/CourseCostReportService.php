@@ -34,13 +34,15 @@ final class CourseCostReportService
         return [self::OPENROUTER_SERVICE => 'OpenRouter'] + OperatingCostPool::SERVICES;
     }
 
-    public function forCourse(Course $course, Collection $userIds, ?ReportPeriod $period = null): array
+    public function forCourse(Course $course, Collection $userIds, ?ReportPeriod $period = null, ?Collection $detailUsers = null): array
     {
         $period ??= ReportPeriod::fromKey();
         $userIds = $userIds->map(fn ($id): int => (int) $id)->filter()->unique()->values();
         $summary = $this->usage->summary($period, (int) $course->id);
         $byUser = $this->usage->byUser($period, (int) $course->id, $userIds);
-        $features = $this->usage->byFeature($period, (int) $course->id, $userIds)->groupBy('user_id');
+        $detailUsers ??= $userIds;
+        $features = $detailUsers->isEmpty() ? collect()
+            : $this->usage->byFeature($period, (int) $course->id, $detailUsers)->groupBy('user_id');
         $playback = $this->playbackMinutes((int) $course->id, $period);
         $unknownServices = array_fill_keys(array_keys(self::serviceLabels()), null);
         $rows = $userIds->mapWithKeys(function (int $id) use ($byUser, $features, $playback, $unknownServices): array {

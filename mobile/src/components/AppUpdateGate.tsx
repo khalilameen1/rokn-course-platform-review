@@ -83,18 +83,19 @@ const AppUpdateGate: FC<Props> = ({notice, onDismiss}) => {
               />
             </View>
             <Text accessibilityRole="header" style={styles.title}>
-              {notice.isBlocking ? 'حدّث ركن للمتابعة' : 'يتوفر تحديث جديد'}
+              {unavailable
+                ? 'تعذّر فتح رابط التحديث'
+                : notice.isBlocking
+                ? 'حدّث ركن للمتابعة'
+                : 'يتوفر تحديث جديد'}
             </Text>
-            <Text accessibilityLiveRegion="polite" style={styles.message}>
-              {notice.message}
-            </Text>
-            {!!notice.releaseNotes && (
-              <Text style={styles.notes}>{notice.releaseNotes}</Text>
-            )}
-            {unavailable && (
-              <Text accessibilityRole="alert" style={styles.error}>
-                رابط التحديث غير متاح الآن
+            {!unavailable && (
+              <Text accessibilityLiveRegion="polite" style={styles.message}>
+                {notice.message}
               </Text>
+            )}
+            {!unavailable && !!notice.releaseNotes && (
+              <Text style={styles.notes}>{notice.releaseNotes}</Text>
             )}
             {!!notice.downloadUrl && (
               <Pressable
@@ -109,7 +110,9 @@ const AppUpdateGate: FC<Props> = ({notice, onDismiss}) => {
                 {opening ? (
                   <ActivityIndicator color={Palette.text} />
                 ) : (
-                  <Text style={styles.primaryLabel}>حدّث الآن</Text>
+                  <Text style={styles.primaryLabel}>
+                    {linkError ? 'إعادة المحاولة' : 'حدّث الآن'}
+                  </Text>
                 )}
               </Pressable>
             )}
@@ -119,7 +122,7 @@ const AppUpdateGate: FC<Props> = ({notice, onDismiss}) => {
                 onPress={onDismiss}
                 style={styles.secondaryButton}>
                 <Text style={styles.secondaryLabel}>
-                  {unavailable ? 'المتابعة' : 'لاحقًا'}
+                  {unavailable ? 'متابعة التصفح' : 'لاحقًا'}
                 </Text>
               </Pressable>
             )}
@@ -173,12 +176,6 @@ const styles = StyleSheet.create({
     ...Type.caption,
     ...textDirection,
     color: Palette.textFaintOnRaised,
-    marginTop: Spacing.md,
-  },
-  error: {
-    ...Type.caption,
-    ...textDirection,
-    color: Palette.danger,
     marginTop: Spacing.md,
   },
   primaryButton: {

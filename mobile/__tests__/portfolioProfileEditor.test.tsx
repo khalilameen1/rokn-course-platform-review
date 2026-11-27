@@ -76,4 +76,17 @@ describe('portfolio profile skills', () => {
     await step(() => editor.saveProfile());
     expect(mockUpdateProfile).toHaveBeenCalledWith({skills: []}, boundary);
   });
+
+  it('requires a fresh successful read before replacing the skills', async () => {
+    mockGetProfile.mockRejectedValueOnce(new Error('offline'));
+    await step(() => editor.openProfileEditor());
+    expect(editor.profileEditor.ready).toBe(false);
+    await step(() => editor.setSkillInput('مونتاج'));
+    await step(() => editor.saveProfile());
+    expect(mockUpdateProfile).not.toHaveBeenCalled();
+    await step(() => editor.openProfileEditor());
+    await step(() => editor.setSkillInput('مونتاج'));
+    await step(() => editor.saveProfile());
+    expect(mockUpdateProfile).toHaveBeenCalledWith({skills: ['تصميم', 'مونتاج']}, boundary);
+  });
 });

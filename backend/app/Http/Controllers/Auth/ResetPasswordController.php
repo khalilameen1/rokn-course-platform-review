@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Auth\AdminSessionIdentity;
 use App\Http\Controllers\Controller;
-use App\Models\User;
+use App\Services\AdminPasswordService;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Foundation\Auth\ResetsPasswords;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rules;
 
 class ResetPasswordController extends Controller
@@ -45,22 +46,18 @@ class ResetPasswordController extends Controller
         ];
     }
 
-    protected function credentials(Request $request)
+    public function reset(Request $request, AdminPasswordService $passwords, AdminSessionIdentity $sessionIdentity)
     {
-        $email = Str::lower(trim((string) $request->input('email')));
-        $user = User::query()
-            ->whereRaw('LOWER(email) = ?', [$email])
-            ->where('active', true)
-            ->whereRaw('LOWER(role) IN (?, ?)', ['admin', 'moderator'])
-            ->first(['email', 'role']);
+        $input = $request->validate($this->rules());
+        ['status' => $status, 'user' => $user] = $passwords->reset($input['email'], $input['token'], $input['password']);
+        if (! $user) {
+            return $this->sendResetFailedResponse($request, $status);
+        }
 
-        return [
-            'email' => $user?->email ?? $email,
-            'role' => $user?->getRawOriginal('role') ?? '__dashboard_only__',
-            'active' => true,
-            'password' => $request->input('password'),
-            'password_confirmation' => $request->input('password_confirmation'),
-            'token' => $request->input('token'),
-        ];
+        event(new PasswordReset($user));
+        $this->guard()->login($user);
+        $sessionIdentity->pinPasswordSession($request, $user);
+
+        return $this->sendResetResponse($request, $status);
     }
 }

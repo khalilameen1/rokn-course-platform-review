@@ -296,8 +296,8 @@ describe('compact course subscription sheet', () => {
         node.props.accessibilityRole === 'radio' &&
         typeof node.props.onPress === 'function',
     );
-    expect(radios[0].props.accessibilityState.checked).toBe(true);
-    expect(radios[1].props.accessibilityState.checked).toBe(false);
+    expect(radios).toHaveLength(0);
+    expect(JSON.stringify(view.renderer.toJSON())).toContain('Basic');
     expect(JSON.stringify(view.renderer.toJSON())).toContain(
       'إلغاء طلب الاشتراك',
     );
@@ -328,7 +328,7 @@ describe('compact course subscription sheet', () => {
       1,
     );
     expect(copy).toContain('تم تفعيل المنحة');
-    expect(copy).toContain('بدون شهادة اجتياز للكورس');
+    expect(copy).not.toContain('بدون شهادة اجتياز للكورس');
     expect(copy).not.toContain('المطلوب دفعه');
     expect(copy).not.toContain('حصلت على خصم');
     expect(copy).not.toContain('Plus');

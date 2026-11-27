@@ -26,9 +26,9 @@ final class CertificateController extends Controller
     ) {}
 
     /**
-     * List all certificates for the authenticated user with course minimum details.
+     * List the authenticated user's certificates, optionally for one course.
      */
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         $user = auth('api')->user();
 
@@ -36,18 +36,30 @@ final class CertificateController extends Controller
             return $this->responses->error('سجّل الدخول أولًا', 401);
         }
 
+        $validated = $request->validate(['course_id' => 'sometimes|integer|min:1']);
         // Revoked credentials stay in the owner's contract even though the
         // app does not render them as usable certificates. Omitting them made
         // the learning screen mistake a terminal credential for a course that
         // had never been issued and offer a second, impossible issue action.
         $certificates = Certificate::where('user_id', $user->id)
+            ->when(isset($validated['course_id']), fn ($query) => $query->where('course_id', (int) $validated['course_id']))
             ->orderBy('generated_at', 'desc')
             ->orderByDesc('id')
-            ->get()
-            ->each(fn (Certificate $certificate) => $certificate->setRelation('user', $user)
-            );
+            ->get();
+        [$presentable, $unavailable] = $certificates->partition(
+            static fn (Certificate $certificate): bool => $certificate->hasCompleteCredentialSnapshot()
+        );
+        $presentable->each(static fn (Certificate $certificate) => $certificate->setRelation('user', $user));
 
-        return $this->responses->success(CertificateResource::collection($certificates), 'تم تحميل الشهادات');
+        return $this->responses->success(
+            CertificateResource::collection($presentable->values()),
+            'تم تحميل الشهادات',
+            additional: [
+                'unavailable_course_ids' => $unavailable
+                    ->map(static fn (Certificate $certificate): int => (int) $certificate->course_id)
+                    ->values()->all(),
+            ]
+        );
     }
 
     /**
@@ -106,9 +118,7 @@ final class CertificateController extends Controller
                 return $this->invalidSnapshotResponse();
             }
             if (! $certificate->hasStoredArtifact()) {
-                $this->queueGeneration($certificate);
-
-                return $this->pendingResponse($certificate);
+                return $this->pendingResponse($certificate, requestRecovery: true);
             }
 
             return $this->responses->success(new CertificateResource($certificate), 'تم تحميل الشهادة');
@@ -171,18 +181,14 @@ final class CertificateController extends Controller
                 ->whereNotNull('certificate_text')
                 ->first();
             if ($pending && ! $pending->hasStoredArtifact()) {
-                $this->queueGeneration($pending);
-
-                return $this->pendingResponse($pending);
+                return $this->pendingResponse($pending, requestRecovery: true);
             }
 
             return $this->responses->error("تعذّر إصدار الشهادة الآن\nحاول مرة أخرى", 500);
         }
 
         if (! $certificate->hasStoredArtifact()) {
-            $this->queueGeneration($certificate);
-
-            return $this->pendingResponse($certificate);
+            return $this->pendingResponse($certificate, requestRecovery: true);
         }
 
         return $this->responses->success(new CertificateResource($certificate), 'تم إصدار الشهادة');
@@ -210,18 +216,32 @@ final class CertificateController extends Controller
     /**
      * A stable non-null contract lets mobile distinguish accepted background
      * work from a failed issue request and poll the read endpoint safely.
+     * Only an explicit issue POST can request recovery when due.
      */
-    private function pendingResponse(Certificate $certificate): JsonResponse
+    private function pendingResponse(Certificate $certificate, bool $requestRecovery = false): JsonResponse
     {
         $courseId = (int) $certificate->course_id;
+        $retryAt = $certificate->scheduledArtifactRetryAt();
+        $secondsUntilRetry = $retryAt === null ? null : $retryAt->getTimestamp() - now()->getTimestamp();
+        if ($requestRecovery && ($secondsUntilRetry === null || $secondsUntilRetry <= 0)) {
+            $this->queueGeneration($certificate);
+        }
+        $pollAfter = match (true) {
+            $secondsUntilRetry === null => 3,
+            $secondsUntilRetry > 0 => max(3, $secondsUntilRetry),
+            default => 30,
+        };
 
         return $this->responses->success([
             'public_id' => (string) $certificate->public_id,
             'course_id' => $courseId,
-            'status' => 'generating',
+            'status' => $retryAt === null ? 'generating' : 'retry_scheduled',
             'ready' => false,
-            'poll_after_seconds' => 3,
+            'poll_after_seconds' => $pollAfter,
+            'can_retry' => $certificate->canRetryPendingArtifact(),
+            'retry_scheduled_at' => $retryAt?->toIso8601String(),
             'status_endpoint' => "/api/v1/certificates/{$courseId}",
-        ], 'نجهّز شهادتك الآن', 202, ['code' => 'certificate_generating']);
+        ], $retryAt === null ? 'نجهّز شهادتك الآن' : 'سنعيد تجهيز الشهادة تلقائيًا', 202, ['code' => 'certificate_generating'])
+            ->header('Retry-After', (string) $pollAfter);
     }
 }

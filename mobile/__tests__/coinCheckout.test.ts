@@ -197,13 +197,14 @@ describe('coin checkout boundary', () => {
     process.env.EXPO_PUBLIC_BUILD_PROFILE = 'production';
     jest.resetModules();
     const checkoutId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const openBrowser = jest.fn(async () => '');
     jest.doMock('../src/services/coursePaymentUrl', () => ({
       isCoursePaymentUrl: () => true,
     }));
     jest.doMock('../src/services/coinCheckoutProvider', () => ({
       ...jest.requireActual('../src/services/coinCheckoutProvider'),
       // The learner backs out of the hosted page: no rokn://payment-result.
-      openCourseBrowserCheckoutSurface: jest.fn(async () => ''),
+      openCourseBrowserCheckoutSurface: openBrowser,
     }));
     const {publicRequest} = require('../src/constants/api') as {
       publicRequest: {post: jest.Mock};
@@ -251,6 +252,10 @@ describe('coin checkout boundary', () => {
       orderRef: 'PKG-BACKED-OUT',
       paymentReported: false,
     });
+    expect(openBrowser).toHaveBeenCalledWith(
+      `https://rokn.app/course-payment/${checkoutId}`,
+      'PKG-BACKED-OUT',
+    );
     expect(
       publicRequest.post.mock.calls.filter(([path]) =>
         String(path).startsWith('payment/reconcile/'),
@@ -581,9 +586,14 @@ describe('coin checkout boundary', () => {
     await expect(
       checkout.reconcilePendingCoinCheckout(),
     ).resolves.toMatchObject({
-      success: true,
-      coinsAdded: 600,
-      orderRef: 'PKG-FOREGROUND-CREDIT',
+      credits: [
+        {
+          success: true,
+          coinsAdded: 600,
+          orderRef: 'PKG-FOREGROUND-CREDIT',
+        },
+      ],
+      pending: false,
     });
     expect(listener).toHaveBeenCalledTimes(1);
     expect(listener).toHaveBeenCalledWith(
@@ -594,37 +604,49 @@ describe('coin checkout boundary', () => {
     unsubscribe();
   });
 
-  it('recovers a settled sibling when an older checkout cannot be read', async () => {
-    process.env.EXPO_PUBLIC_BUILD_PROFILE = 'production';
-    jest.resetModules();
+  it.each([false, true])(
+    'retains a settled receipt beside an older unresolved checkout (pending %s)',
+    async pending => {
+      process.env.EXPO_PUBLIC_BUILD_PROFILE = 'production';
+      jest.resetModules();
 
-    const {publicRequest} = require('../src/constants/api') as {
-      publicRequest: {post: jest.Mock};
-    };
-    const helpers = require('../src/constants/helpers') as {getItem: jest.Mock};
-    helpers.getItem.mockResolvedValue({
-      attempts: [
-        {
-          idempotencyKey: '22222222-2222-4222-8222-222222222222',
-          packageId: 2,
-          expectedPrice: 99,
-          expectedCoins: 1200,
-          createdAt: new Date().toISOString(),
-          orderRef: 'PKG-UNREADABLE-OLDER',
-        },
-        {
-          idempotencyKey: '33333333-3333-4333-8333-333333333333',
-          packageId: 3,
-          expectedPrice: 149,
-          expectedCoins: 2400,
-          createdAt: new Date().toISOString(),
-          orderRef: 'PKG-SETTLED-SIBLING',
-        },
-      ],
-    });
-    publicRequest.post
-      .mockRejectedValueOnce({status: 422, data: {code: 'invalid_order_state'}})
-      .mockResolvedValueOnce({
+      const {publicRequest} = require('../src/constants/api') as {
+        publicRequest: {post: jest.Mock};
+      };
+      const helpers = require('../src/constants/helpers') as {
+        getItem: jest.Mock;
+      };
+      helpers.getItem.mockResolvedValue({
+        attempts: [
+          {
+            idempotencyKey: '22222222-2222-4222-8222-222222222222',
+            packageId: 2,
+            expectedPrice: 99,
+            expectedCoins: 1200,
+            createdAt: new Date().toISOString(),
+            orderRef: 'PKG-UNREADABLE-OLDER',
+          },
+          {
+            idempotencyKey: '33333333-3333-4333-8333-333333333333',
+            packageId: 3,
+            expectedPrice: 149,
+            expectedCoins: 2400,
+            createdAt: new Date().toISOString(),
+            orderRef: 'PKG-SETTLED-SIBLING',
+          },
+        ],
+      });
+      if (pending) {
+        publicRequest.post.mockResolvedValueOnce({
+          data: {data: {status: 'pending', financial_status: 'unverified'}},
+        });
+      } else {
+        publicRequest.post.mockRejectedValueOnce({
+          status: 422,
+          data: {code: 'invalid_order_state'},
+        });
+      }
+      publicRequest.post.mockResolvedValueOnce({
         data: {
           data: {
             status: 'approved',
@@ -634,21 +656,39 @@ describe('coin checkout boundary', () => {
         },
       });
 
-    const {reconcilePendingCoinCheckout} =
-      require('../src/services/coinCheckout') as {
-        reconcilePendingCoinCheckout: () => Promise<unknown>;
-      };
+      const {reconcilePendingCoinCheckout} =
+        require('../src/services/coinCheckout') as {
+          reconcilePendingCoinCheckout: () => Promise<unknown>;
+        };
 
-    await expect(reconcilePendingCoinCheckout()).resolves.toMatchObject({
-      success: true,
-      coinsAdded: 2400,
-      orderRef: 'PKG-SETTLED-SIBLING',
-    });
-    expect(publicRequest.post.mock.calls.map(call => call[0])).toEqual([
-      'payment/reconcile/PKG-UNREADABLE-OLDER',
-      'payment/reconcile/PKG-SETTLED-SIBLING',
-    ]);
-  });
+      await expect(reconcilePendingCoinCheckout()).resolves.toMatchObject({
+        credits: [
+          {
+            success: true,
+            coinsAdded: 2400,
+            orderRef: 'PKG-SETTLED-SIBLING',
+          },
+        ],
+        pending,
+      });
+      expect(publicRequest.post.mock.calls.map(call => call[0])).toEqual([
+        'payment/reconcile/PKG-UNREADABLE-OLDER',
+        'payment/reconcile/PKG-SETTLED-SIBLING',
+      ]);
+      const {reportClientError} = jest.requireMock(
+        '../src/services/operationalTelemetry',
+      );
+      if (pending) {
+        expect(reportClientError).not.toHaveBeenCalled();
+      } else {
+        expect(reportClientError).toHaveBeenCalledWith(expect.any(Error), {
+          source: 'coin_checkout_recovery',
+          endpoint: 'payment/reconcile',
+          orderRef: 'PKG-UNREADABLE-OLDER',
+        });
+      }
+    },
+  );
 
   it('does not manufacture a pending payment from a client-only intent during recovery', async () => {
     process.env.EXPO_PUBLIC_BUILD_PROFILE = 'production';
@@ -675,15 +715,12 @@ describe('coin checkout boundary', () => {
 
     const {reconcilePendingCoinCheckout} =
       require('../src/services/coinCheckout') as {
-        reconcilePendingCoinCheckout: () => Promise<{
-          pending: boolean;
-          success: boolean;
-        } | null>;
+        reconcilePendingCoinCheckout: () => Promise<unknown>;
       };
 
     await expect(reconcilePendingCoinCheckout()).resolves.toMatchObject({
       pending: false,
-      success: false,
+      credits: [],
     });
     expect(publicRequest.post).not.toHaveBeenCalled();
     expect(helpers.removeItem).toHaveBeenCalled();

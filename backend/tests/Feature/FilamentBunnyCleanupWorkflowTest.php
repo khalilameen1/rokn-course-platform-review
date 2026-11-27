@@ -9,6 +9,7 @@ use App\Filament\Resources\BunnyCleanupResource\Pages\ListBunnyCleanup;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\BunnyVideoCleanupCandidate;
 use App\Models\User;
+use App\Services\BunnyMediaRegistry;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -55,6 +56,25 @@ final class FilamentBunnyCleanupWorkflowTest extends TestCase
         self::assertNull($outside->fresh()->reviewed_at);
         self::assertFalse(BunnyCleanupResource::canCreate());
         self::assertFalse(BunnyCleanupResource::canDelete($selected));
+        Http::assertNothingSent();
+    }
+
+    public function test_bulk_confirmation_rejects_a_changed_cleanup_candidate_before_approving_any(): void
+    {
+        $first = $this->candidate('first');
+        $second = $this->candidate('second');
+        $page = Livewire::test(ListBunnyCleanup::class)->mountTableBulkAction('approve', [$first, $second]);
+
+        $requeued = app(BunnyMediaRegistry::class)->queueVideoCleanup(
+            $second->video_guid, null, 'section_deleted', 72
+        );
+        self::assertSame($second->id, $requeued?->id);
+
+        $page->callMountedTableBulkAction();
+        self::assertNull($first->fresh()->reviewed_at);
+        self::assertNull($second->fresh()->reviewed_at);
+        self::assertTrue($second->fresh()->requires_review);
+        $page->assertNotified("تغيّر أحد الفيديوهات المحددة\nأعد فتح التأكيد");
         Http::assertNothingSent();
     }
 

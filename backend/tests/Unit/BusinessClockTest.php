@@ -16,6 +16,14 @@ final class BusinessClockTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_native_immutable_date_is_formatted_in_the_business_timezone(): void
+    {
+        config()->set('app.business_timezone', 'Africa/Cairo');
+        $date = new \DateTimeImmutable('2026-07-01T12:00:00+03:00');
+        self::assertSame('09:00', BusinessClock::toUtc($date)?->format('H:i'));
+        self::assertSame('2026-07-01T12:00', BusinessClock::forDateTimeInput($date));
+    }
+
     public function test_visible_instants_use_cairo_and_arabic_digits(): void
     {
         config()->set('app.timezone', 'UTC');

@@ -336,6 +336,7 @@ const runCoinCheckout = async (
         cancelled: false,
         coinsAdded: 0,
         orderRef: failure.orderRef,
+        paymentReported: true,
       };
     }
 
@@ -454,7 +455,7 @@ const runCoinCheckout = async (
   try {
     assertAccountSessionBoundary(boundary);
     const callbackUrl = browser
-      ? await openCourseBrowserCheckoutSurface(paymentUrl)
+      ? await openCourseBrowserCheckoutSurface(paymentUrl, orderRef)
       : await openCoinCheckoutSurface(paymentUrl);
     assertAccountSessionBoundary(boundary);
     const callback = parseCoinCheckoutCallback(callbackUrl);
@@ -527,8 +528,8 @@ export const reconcilePendingCoinCheckout = async () => {
   return runCoinCheckoutReconciliationSingleFlight(ownerKey, async () => {
     const result = await reconcilePendingCoinCheckoutAttempts(boundary);
     assertAccountSessionBoundary(boundary);
-    if (result?.success) {
-      emitCoinCheckoutCreditOnce(boundary, result);
+    if (result?.credits.length) {
+      emitCoinCheckoutCreditOnce(boundary, ...result.credits);
     }
     return result;
   });

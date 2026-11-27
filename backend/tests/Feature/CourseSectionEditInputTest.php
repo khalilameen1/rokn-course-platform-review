@@ -216,7 +216,7 @@ final class CourseSectionEditInputTest extends TestCase
         $bunny = Mockery::mock(BunnyService::class);
         $bunny->shouldReceive('verifyDirectUpload')->once()->with($guid, 1024)->andReturn(true);
         $bunny->shouldReceive('uploadFileToStorage')->once()
-            ->with($image, 'lessons/thumbnails', $intent, 'section_thumbnail_unpublished')
+            ->with($image, 'lessons/thumbnails', 'section_thumbnail_unpublished')
             ->andReturn('lessons/thumbnails/verified.webp');
         $this->app->instance(BunnyService::class, $bunny);
         $media = app(CourseSectionMediaService::class);

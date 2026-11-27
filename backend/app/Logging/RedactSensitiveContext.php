@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Logging;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Log\Logger as IlluminateLogger;
 use Monolog\Logger as MonologLogger;
 use Monolog\LogRecord;
@@ -62,13 +63,13 @@ final class RedactSensitiveContext
     {
         if ($record instanceof LogRecord) {
             return $record->with(
-                message: $this->redactText($record->message),
+                message: $this->recordMessage($record->message, $record->context),
                 context: $this->redactValue($record->context),
                 extra: $this->redactValue($record->extra)
             );
         }
 
-        $record['message'] = $this->redactText((string) ($record['message'] ?? ''));
+        $record['message'] = $this->recordMessage((string) ($record['message'] ?? ''), $record['context'] ?? []);
         $record['context'] = $this->redactValue($record['context'] ?? []);
         $record['extra'] = $this->redactValue($record['extra'] ?? []);
 
@@ -95,7 +96,7 @@ final class RedactSensitiveContext
 
         if ($value instanceof Throwable) {
             $rawMessage = $value->getMessage();
-            $isDatabaseFailure = is_a($value, 'Illuminate\\Database\\QueryException');
+            $isDatabaseFailure = $this->containsQueryFailure($value);
 
             return [
                 'class' => $value::class,
@@ -137,6 +138,27 @@ final class RedactSensitiveContext
             || str_ends_with($normalized, '_secret')
             || str_ends_with($normalized, '_access_token')
             || str_ends_with($normalized, '_refresh_token');
+    }
+
+    private function recordMessage(string $message, array $context): string
+    {
+        $exception = $context['exception'] ?? null;
+
+        return $exception instanceof Throwable && $this->containsQueryFailure($exception)
+            ? 'Database query failed'
+            : $this->redactText($message);
+    }
+
+    private function containsQueryFailure(Throwable $exception): bool
+    {
+        do {
+            if ($exception instanceof QueryException) {
+                return true;
+            }
+            $exception = $exception->getPrevious();
+        } while ($exception !== null);
+
+        return false;
     }
 
     private function redactText(string $value): string

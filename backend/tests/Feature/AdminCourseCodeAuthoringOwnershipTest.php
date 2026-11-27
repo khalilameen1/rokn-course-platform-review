@@ -12,7 +12,7 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\AdminAuthoringCreateIntentService;
 use App\Services\AdminCourseCodeAuthoringService;
-use App\Services\AdminCourseCodeReadService;
+use App\Services\AdminContentInventoryReadService;
 use App\Services\CourseStagedAuthoringService;
 use App\Support\CourseCodeEditorVersion;
 use Illuminate\Support\Facades\DB;
@@ -195,7 +195,7 @@ final class AdminCourseCodeAuthoringOwnershipTest extends TestCase
                     ? CourseAuthoringRevision::draftSlot((int) $course->id) : null,
             ]);
             self::assertEqualsCanonicalizing([$course->id, $unpublished->id],
-                app(AdminCourseCodeReadService::class)->courseOptions()->modelKeys());
+                array_keys(app(AdminContentInventoryReadService::class)->searchCourseOptions('')));
             foreach ([$draft->id, $deleted->id, null, 999999] as $invalidId) {
                 try {
                     $writer->createBatch($payload + ['course_id' => $invalidId], 3, static function (): never {

@@ -48,6 +48,20 @@ final class FilamentProductOperationsTest extends TestCase
             ->assertCanNotSeeTableRecords([$other->id])->assertDontSee('PRIVATE-DESCRIPTION-NEVER-TABLE');
     }
 
+    public function test_second_page_links_to_the_displayed_course(): void
+    {
+        $courses = collect(range(1, 11))->map(fn (int $i): Course => Course::query()->forceCreate([
+            'tenant_id' => 1, 'name_ar' => 'كورس '.$i, 'is_coming_soon' => true,
+        ]));
+        $first = $courses->first();
+        Livewire::test(ProductOperations::class)
+            ->assertCanNotSeeTableRecords([$first->id])
+            ->call('setPage', 2)
+            ->assertCanSeeTableRecords([$first->id])
+            ->assertCanNotSeeTableRecords([$courses->last()->id])
+            ->assertSee(route('admin.courses.show', $first->id));
+    }
+
     public function test_probe_calls_same_reconciliation_owner_only_after_an_authorized_action(): void
     {
         $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس الفحص', 'is_coming_soon' => true]);

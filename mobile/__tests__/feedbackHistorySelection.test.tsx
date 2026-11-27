@@ -417,3 +417,17 @@ it('initial boundary capture cannot launch the former route after navigation cha
   expect(publicRequest.get).toHaveBeenCalledTimes(1);
   expect(view.current.selectedCase?.publicId).toBe(b.public_id);
 });
+
+it('can read a loaded case and return to the list during a pending refresh', async () => {
+  const view = await mount();
+  const read = deferred<ReturnType<typeof indexResponse>>();
+  jest.mocked(publicRequest.get).mockReturnValueOnce(read.promise as never);
+  await act(async () => { void view.current.reloadCases(); await drain(); });
+  expect(view.current.casesBusy).toBe(true);
+  await act(async () => view.current.selectCase(b.public_id));
+  expect(view.current.selectedCase?.publicId).toBe(b.public_id);
+  await act(async () => view.current.selectCase(''));
+  expect(view.current.selectedCase).toBeUndefined();
+  await act(async () => { read.resolve(indexResponse()); await drain(); });
+  expect(view.current.selectedCaseId).toBe('');
+});

@@ -52,12 +52,22 @@ describe('recovered course chat checkpoint arrival', () => {
   afterEach(() => {
     jest.useRealTimers();
   });
-  it.each(['foreground', 'hydration'] as const)(
-    'renders the first status checkpoint during %s recovery before another poll or paid request',
+  it.each(['foreground', 'hydration', 'hydration before admission'] as const)(
+    'renders the first available checkpoint during %s recovery without another paid request',
     async mode => {
       jest.useFakeTimers();
       jest.clearAllMocks();
       mockPoll.mockResolvedValue(checkpoint);
+      if (mode === 'hydration before admission') {
+        mockPoll.mockResolvedValueOnce({
+          text: 'لم يصل سؤالك',
+          clientRequestId: requestId,
+          turnStatus: 'failed',
+          code: 'chat_turn_not_found',
+          canRetry: true,
+          offline: false,
+        });
+      }
       const messagesRef: {current: ChatMessage[]} = {
         current: [
           {
@@ -92,7 +102,7 @@ describe('recovered course chat checkpoint arrival', () => {
           chatAvailable: true,
         } as CourseLearningData,
         hydratedConversation: {current: scope},
-        hydrationRecoveryRevision: mode === 'hydration' ? 1 : 0,
+        hydrationRecoveryRevision: mode === 'foreground' ? 0 : 1,
         inFlightAttachmentIds: {current: new Set<string>()},
         input: '',
         messagesRef,
@@ -121,12 +131,16 @@ describe('recovered course chat checkpoint arrival', () => {
       try {
         await act(async () => {
           renderer = TestRenderer.create(
-            <Harness interactive={mode === 'hydration'} />,
+            <Harness interactive={mode !== 'foreground'} />,
           );
         });
         if (mode === 'foreground')
           await act(async () => renderer.update(<Harness interactive />));
         expect(mockPoll).toHaveBeenCalledTimes(1);
+        if (mode === 'hydration before admission') {
+          await act(async () => jest.advanceTimersByTimeAsync(1300));
+          expect(mockPoll.mock.calls).toEqual([[requestId], [requestId]]);
+        }
         expect(renderer.root.findByType(Text).props.children).toBe(
           checkpoint.text,
         );

@@ -102,8 +102,8 @@ describe('home catalogue presentation', () => {
     });
 
     expect(buildQuickSearches([first, second], ['العمل الحر'])).toEqual([
-      'المهارات',
-      'العمل الحر',
+      {label: 'المهارات', classificationId: 'skills'},
+      {label: 'العمل الحر'},
     ]);
   });
 

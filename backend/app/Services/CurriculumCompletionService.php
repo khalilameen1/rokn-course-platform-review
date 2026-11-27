@@ -20,15 +20,13 @@ final class CurriculumCompletionService
     public function __construct(
         private readonly CourseSectionSequenceService $sectionSequence,
         private readonly CourseRevisionLearnerReadService $revisionReads,
+        private readonly LearningEvidenceService $learningEvidence,
         private readonly CourseAccessPlanService $plans
     ) {}
 
-    public function markCompleted(
-        int $userId,
-        int $courseId,
-        ?int $requestedRevision = null
-    ): ?int {
-        return DB::transaction(function () use ($userId, $courseId, $requestedRevision): ?int {
+    public function markCompleted(int $userId, int $courseId): ?int
+    {
+        return DB::transaction(function () use ($userId, $courseId): ?int {
             // The course is only read here (its published revision); the
             // enrollment row below is the one written, under its own exclusive
             // lock. A shared lock still excludes a concurrent publish and
@@ -39,21 +37,11 @@ final class CurriculumCompletionService
                 return null;
             }
 
-            $revision = max(
-                1,
-                (int) ($requestedRevision
-                    ?: $course->last_published_authoring_version
-                    ?: $course->authoring_version
-                    ?: 1)
-            );
-
-            // Rolling-deploy compatibility: version the signal immediately;
-            // persistence starts as soon as the additive migration is present.
             if (! Schema::hasColumns('course_enrollments', [
                 'completed_curriculum_revision',
                 'curriculum_completed_at',
             ])) {
-                return $revision;
+                return null;
             }
 
             $enrollment = CourseEnrollment::query()
@@ -71,23 +59,35 @@ final class CurriculumCompletionService
             if ($earnedRevision > 0 && ! ($watchOnlyCompletion && $projectsEnabled)) {
                 return $earnedRevision;
             }
+            if ($course->is_coming_soon) {
+                return null;
+            }
 
-            // The durable marker is itself the authority. Never trust a
-            // caller merely because it named its signal `course.completed`.
-            $learningSectionIds = $this->sectionSequence->learning(
+            // Progress rows capture the learner's completed steps, with
+            // project outcomes resolved from their reviews. Check playback
+            // evidence before making those steps an immutable course award.
+            $sections = $this->sectionSequence->learning(
                 CourseSection::query()->where('course_id', $courseId)->get(),
                 $projectsEnabled
-            )->pluck('id');
-            if ($learningSectionIds->isEmpty()) {
+            );
+            if ($sections->isEmpty()) {
                 return null;
             }
             $completedSections = $this->revisionReads
-                ->completedSectionIds($userId, $learningSectionIds)
+                ->completedSectionIds($userId, $sections->pluck('id'))
                 ->count();
-            if ($completedSections !== $learningSectionIds->count()) {
+            if ($completedSections !== $sections->count()) {
                 return null;
             }
 
+            $requiredLessons = $sections
+                ->filter(fn (CourseSection $section): bool => $section->getSectionType() === 'lesson')
+                ->pluck('sectionable_id')->unique();
+            if ($this->learningEvidence->verifiedLessonIds($userId, $requiredLessons)->count() !== $requiredLessons->count()) {
+                return null;
+            }
+
+            $revision = max(1, (int) ($course->last_published_authoring_version ?: $course->authoring_version ?: 1));
             $completion = [
                 'completed_curriculum_revision' => $revision,
                 'curriculum_completed_at' => now(),

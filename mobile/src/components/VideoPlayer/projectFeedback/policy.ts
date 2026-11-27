@@ -34,7 +34,7 @@ export const projectFeedbackFailureText = (
     return 'اكتملت رسائل متابعة المشروع في هذه الفئة';
   }
   if (normalized === 'ai_consent_required') {
-    return 'أكد اختيارك لمشاركة المشروع مع خدمة الذكاء الاصطناعي ثم أعد المحاولة';
+    return 'أعد طلب مراجعة المشروع';
   }
   if (normalized === 'provider_outcome_unknown') {
     return 'تعذّر تأكيد الرد الآن';

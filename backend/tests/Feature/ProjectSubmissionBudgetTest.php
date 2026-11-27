@@ -72,9 +72,10 @@ final class ProjectSubmissionBudgetTest extends TestCase
         }
 
         $result = app(ProjectSubmissionOrchestrator::class)->submit(
-            $user, $project, null, [$image], 'budget-retry', [], UploadBudget::start(16, $clock)
+            $user, $project, null, [$image], 'budget-retry', [], UploadBudget::start(16, $clock), trainerRequested: true
         );
         self::assertSame('submitted', $result['state']);
+        self::assertTrue((bool) $result['submission']->fresh()->trainer_requested);
         self::assertSame(1, DB::table('project_submissions')->count());
         self::assertCount(1, Storage::disk('project-budget-local')->allFiles());
 

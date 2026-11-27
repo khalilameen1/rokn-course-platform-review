@@ -1,0 +1,66 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {deleteRemoteAccount} from '../src/services/accountDeletion';
+
+const mockPost = jest.fn();
+const mockGet = jest.fn();
+
+jest.mock('../src/constants/api', () => ({
+  publicRequest: {
+    post: (...args: unknown[]) => mockPost(...args),
+    get: (...args: unknown[]) => mockGet(...args),
+  },
+}));
+
+describe('account deletion receipt recovery', () => {
+  beforeEach(async () => {
+    mockPost.mockReset();
+    mockGet.mockReset();
+    await AsyncStorage.clear();
+  });
+
+  it('reads the committed outcome without replaying a destructive request', async () => {
+    mockPost.mockRejectedValueOnce(new Error('Network Error'));
+    mockGet.mockResolvedValueOnce({
+      data: {success: true, data: {deletion_committed: true}},
+    });
+
+    await expect(
+      deleteRemoteAccount('reauth-token', 'user-1'),
+    ).resolves.toEqual({
+      cleanupPending: true,
+    });
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(mockGet).toHaveBeenCalledWith(
+      'account-deletion/receipt',
+      expect.objectContaining({
+        headers: {Authorization: 'Bearer reauth-token'},
+        skipPersistedSessionInvalidation: true,
+      }),
+    );
+  });
+
+  it('preserves uncertainty if the server has no confirmation yet', async () => {
+    const failure = new Error('Network Error');
+    mockPost.mockRejectedValueOnce(failure);
+    mockGet.mockRejectedValueOnce({response: {status: 404}});
+
+    await expect(deleteRemoteAccount('reauth-token', 'user-1')).rejects.toBe(
+      failure,
+    );
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves a definitive Apple revocation refusal', async () => {
+    const failure = {
+      response: {status: 503, data: {code: 'apple_revocation_unavailable'}},
+    };
+    mockPost.mockRejectedValueOnce(failure);
+
+    await expect(deleteRemoteAccount('reauth-token', 'user-1')).rejects.toBe(
+      failure,
+    );
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+});

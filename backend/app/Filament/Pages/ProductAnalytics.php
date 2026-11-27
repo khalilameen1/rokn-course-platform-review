@@ -52,11 +52,15 @@ final class ProductAnalytics extends Page
 
     public function form(Schema $schema): Schema
     {
+        $reports = app(AdminProductAnalyticsReadService::class);
+
         return $schema->statePath('filters')->components([
             Section::make('نطاق التقرير')->columns(2)->schema([
                 Select::make('period')->label('الفترة')->options(ReportPeriod::labels())->required()->rules(['string']),
                 Select::make('course_id')->label('الكورس')->placeholder('كل المنصة')->searchable()
-                    ->options(fn (): array => app(AdminProductAnalyticsReadService::class)->courses()->mapWithKeys(fn ($course): array => [$course->id => $course->name_ar ?: $course->name_en])->all())
+                    ->options(fn (): array => $reports->courseOptions())
+                    ->getSearchResultsUsing(fn (string $search): array => $reports->courseOptions($search))
+                    ->getOptionLabelUsing(fn ($value): ?string => $reports->courseLabel($value))
                     ->rules(['nullable', 'integer', 'exists:courses,id']),
             ]),
         ]);

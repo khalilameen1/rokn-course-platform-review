@@ -8,7 +8,7 @@ import {
   type PlaybackPlayerEvent,
   type PlaybackRuntimeMetrics,
 } from '../playbackTelemetry';
-import {sourceHostForLog} from './policy';
+import {resolveResumePosition, sourceHostForLog} from './policy';
 
 type VideoProps = React.ComponentProps<typeof Video>;
 type VideoEventHandlers = Pick<
@@ -49,6 +49,7 @@ type VideoEventContext = {
   lastPosition: MutableValue<number>;
   loadStartedAt: MutableValue<number | null>;
   longBufferTimer: MutableValue<ReturnType<typeof setTimeout> | null>;
+  nativeStartPositionMs?: number;
   onComplete?: () => void;
   onPlaybackHealthy: () => void;
   onProgressChange?: (currentTime: number, duration: number) => void;
@@ -122,27 +123,22 @@ export const createVideoEventHandlers = (
       const isLiveResume = context.retryPosition.current !== null;
       const requestedPosition =
         context.retryPosition.current ?? context.reelInitialPosition.current;
-      const validPosition = Number.isFinite(requestedPosition)
-        ? Math.max(0, requestedPosition)
-        : 0;
-      const boundedPosition =
-        loadedDuration > 0
-          ? Math.min(validPosition, loadedDuration)
-          : validPosition;
-      // Only a fresh reopen applies the near-end replay policy. Background,
-      // quality and manifest remounts continue the live position, including 0.
-      const resumeAt =
-        !isLiveResume &&
-        loadedDuration > 0 &&
-        boundedPosition >= loadedDuration - 3
-          ? 0
-          : boundedPosition;
+      const resumeAt = resolveResumePosition(
+        requestedPosition,
+        loadedDuration,
+        isLiveResume,
+      );
       // A native source remount starts a new decoder generation. A seek that
       // belonged to the detached decoder cannot remain authoritative when
       // the new source intentionally resumes from the beginning.
       context.pendingSeek.current = null;
       context.pendingSeekStartedAt.current = null;
-      if (resumeAt > 0) {
+      const needsSeek =
+        context.nativeStartPositionMs !== undefined
+          ? !Number.isFinite(event.currentTime) ||
+            Math.abs(event.currentTime - resumeAt) > 0.5
+          : resumeAt > 0;
+      if (needsSeek) {
         context.pendingSeek.current = resumeAt;
         context.pendingSeekStartedAt.current = Date.now();
         context.videoRef.current?.seek(resumeAt);
@@ -205,6 +201,7 @@ export const createVideoEventHandlers = (
     }
     context.lastPosition.current = nextTime;
     context.setCurrentTime(nextTime);
+    if (pendingSeek !== null) context.emitPlaybackEvent('seek');
     context.onProgressChange?.(nextTime, nextDuration);
   },
   onSeek: event => {
@@ -225,10 +222,13 @@ export const createVideoEventHandlers = (
       0,
       Number(event.currentTime ?? event.seekTime ?? pendingTarget) || 0,
     );
+    const moved =
+      pendingTarget !== null || Math.abs(nextTime - context.lastPosition.current) > 2;
     context.pendingSeek.current = null;
     context.pendingSeekStartedAt.current = null;
     context.lastPosition.current = nextTime;
     context.setCurrentTime(nextTime);
+    if (moved) context.emitPlaybackEvent('seek');
     context.onProgressChange?.(nextTime, context.durationRef.current);
   },
   onBandwidthUpdate: event => {

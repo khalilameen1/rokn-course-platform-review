@@ -8,10 +8,10 @@ let mockLibrary: ReturnType<typeof useSavedLibrary>;
 jest.mock('react-native', () =>
   Object.create(jest.requireActual('react-native'), {
     Pressable: {value: 'Pressable'},
-    ScrollView: {value: 'ScrollView'},
   }),
 );
 jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => ({navigate: jest.fn()}),
 }));
 jest.mock('react-native-gesture-handler', () => ({Swipeable: 'Swipeable'}));
@@ -117,7 +117,7 @@ describe('saved folder navigation during scoped reads', () => {
     };
     mockLibrary.saved = [lesson];
     mockLibrary.visibleSaved = [lesson];
-    mockLibrary.groupedSaved = [['7', {name: 'قائمتي', items: [lesson]}]];
+    mockLibrary.groupedSaved = [{key: '7', name: 'قائمتي', data: [lesson]}];
     mockLibrary.folderLoadError = 'تعذّر تحديث القوائم';
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {

@@ -1,6 +1,8 @@
 jest.mock('react-native', () => ({Platform: {OS: 'android'}}));
 jest.mock('expo-notifications', () => ({
   AndroidImportance: {DEFAULT: 3},
+  getPermissionsAsync: jest.fn(),
+  requestPermissionsAsync: jest.fn(),
   setNotificationHandler: jest.fn(),
   setNotificationChannelAsync: jest.fn(async () => null),
 }));
@@ -21,6 +23,7 @@ import * as Notifications from 'expo-notifications';
 import {
   configureNotificationPresentation,
   prepareNotificationChannels,
+  resolveNotificationPermission,
 } from '../src/services/notificationPresentation';
 
 describe('native notification presentation', () => {
@@ -72,5 +75,70 @@ describe('native notification presentation', () => {
     (Platform as {OS: string}).OS = 'ios';
     await prepareNotificationChannels();
     expect(Notifications.setNotificationChannelAsync).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    'waits for Android channels and checks ownership before showing the OS prompt (retired %s)',
+    async retired => {
+      type Permission = Awaited<
+        ReturnType<typeof Notifications.getPermissionsAsync>
+      >;
+      jest.mocked(Notifications.getPermissionsAsync).mockResolvedValueOnce({
+        granted: false,
+        canAskAgain: true,
+      } as Permission);
+      jest.mocked(Notifications.requestPermissionsAsync).mockResolvedValue({
+        granted: true,
+      } as Permission);
+      let finishChannels!: (value: null) => void;
+      jest.mocked(Notifications.setNotificationChannelAsync).mockReturnValueOnce(
+        new Promise(resolve => {
+          finishChannels = resolve;
+        }),
+      );
+      const startup = prepareNotificationChannels();
+      let ownerActive = true;
+      const permission = resolveNotificationPermission({
+        requestPermission: true,
+        ownsRequest: () => ownerActive,
+      });
+      await Promise.resolve();
+      expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledTimes(3);
+      expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+
+      ownerActive = !retired;
+      finishChannels(null);
+      await startup;
+      await expect(permission).resolves.toBe(!retired);
+      expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(
+        retired ? 0 : 1,
+      );
+    },
+  );
+  it('does not ask twice after denial and detects permission granted in settings', async () => {
+    type Permission = Awaited<
+      ReturnType<typeof Notifications.getPermissionsAsync>
+    >;
+    const denied = {
+      status: 'denied',
+      granted: false,
+      canAskAgain: true,
+    } as Permission;
+    jest.mocked(Notifications.getPermissionsAsync).mockResolvedValue(denied);
+    jest
+      .mocked(Notifications.requestPermissionsAsync)
+      .mockResolvedValue(denied);
+    const enable = () =>
+      resolveNotificationPermission({
+        requestPermission: true,
+        ownsRequest: () => true,
+      });
+    await expect(enable()).resolves.toBe(false);
+    await expect(enable()).resolves.toBe(false);
+    expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+    jest
+      .mocked(Notifications.getPermissionsAsync)
+      .mockResolvedValue({...denied, granted: true});
+    await expect(enable()).resolves.toBe(true);
   });
 });

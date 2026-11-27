@@ -36,10 +36,10 @@ final class SocialLoginResponse
             'message' => $result->message,
             'data' => [
                 'user' => $profile,
-                'api_token' => $result->apiToken,
+                ...($result->sessionCredentials ?? ['api_token' => $result->apiToken]),
                 'device_token' => $result->deviceToken,
                 'welcome_bonus_granted' => $result->welcomeBonusGranted,
             ],
-        ]);
+        ])->header('Cache-Control', 'no-store');
     }
 }

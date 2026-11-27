@@ -1,8 +1,8 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {requestAiConsent} from '../../../services/aiConsent';
 
 import {
   loadProjectResolution,
+  requestProjectHumanReview,
   retryProjectReport,
   retryProjectReview,
   type ProjectSubmissionOutcome,
@@ -35,6 +35,8 @@ export type ProjectRuntimeContract = {
   canRetryReport: boolean;
   reportRetryEndpoint?: string;
   canRetryReview: boolean;
+  humanReviewRequested: boolean;
+  humanReviewEndpoint?: string;
   reviewRetryEndpoint?: string;
   reviewFailureCategory?: string;
 };
@@ -56,6 +58,8 @@ type ContractSource = {
   canRetryReport?: boolean;
   reportRetryEndpoint?: string;
   canRetryReview?: boolean;
+  humanReviewRequested?: boolean;
+  humanReviewEndpoint?: string;
   reviewRetryEndpoint?: string;
   reviewFailureCategory?: string;
 };
@@ -72,6 +76,8 @@ const runtimeContract = (source: ContractSource): ProjectRuntimeContract => ({
   canRetryReport: source.canRetryReport === true,
   reportRetryEndpoint: source.reportRetryEndpoint,
   canRetryReview: source.canRetryReview === true,
+  humanReviewRequested: source.humanReviewRequested === true,
+  humanReviewEndpoint: source.humanReviewEndpoint,
   reviewRetryEndpoint: source.reviewRetryEndpoint,
   reviewFailureCategory: source.reviewFailureCategory,
 });
@@ -126,7 +132,14 @@ export const useProjectResolution = ({
     state: ProjectResolutionState;
   } | null>(null);
   const [reportRetrying, setReportRetrying] = useState(false);
+  const [reportRecovery, setReportRecovery] = useState<{
+    projectId: string;
+    boundary: AccountSessionBoundary;
+  } | null>(null);
+  const pendingReportRecovery =
+    reportRecovery?.projectId === project.id ? reportRecovery : null;
   const retryFlightRef = useRef<PreparedMutationFlight | null>(null);
+  const reportReadGenerationRef = useRef(0);
   const reviewFlightRef = useRef<PreparedMutationFlight | null>(null);
   const reviewReadOnlyRef = useRef(false);
   const [reviewRetrying, setReviewRetrying] = useState(false);
@@ -134,6 +147,7 @@ export const useProjectResolution = ({
   const [reviewRecoveryError, setReviewRecoveryError] = useState('');
   const pollJitterRef = useRef(0.82 + Math.random() * 0.3);
   const ownsVisit = usePreparationOwner(project.id, active && appIsActive);
+  const lastReportVisitRef = useRef({projectId: project.id, ownsVisit});
   useEffect(() => {
     const report = retryFlightRef.current;
     if (report?.phase === 'preparing' && !report.ownsVisit()) {
@@ -153,6 +167,7 @@ export const useProjectResolution = ({
   );
 
   const applyResolution = useCallback((next: ProjectResolution) => {
+    setReportRecovery(null);
     setResolution(stateFromResolution(next));
   }, []);
 
@@ -206,6 +221,7 @@ export const useProjectResolution = ({
   }, [project]);
 
   useEffect(() => {
+    setReportRecovery(null);
     reviewReadOnlyRef.current = false;
     setReviewRecoveryRequired(false);
     setReviewRecoveryError('');
@@ -270,20 +286,35 @@ export const useProjectResolution = ({
   ]);
 
   useEffect(() => {
+    const projectId = project.id;
+    const previousVisit = lastReportVisitRef.current;
+    const returning =
+      previousVisit.projectId === projectId &&
+      previousVisit.ownsVisit !== ownsVisit;
+    lastReportVisitRef.current = {projectId, ownsVisit};
+    const queued = resolution.reportStatus === 'queued';
+    const refreshFailure =
+      resolution.reportStatus === 'failed' &&
+      (returning || !resolution.contract.canRetryReport);
     if (
-      !active ||
-      !appIsActive ||
+      !ownsVisit() ||
+      retryFlightRef.current ||
       resolution.status !== 'passed' ||
       !resolution.contract.reportEnabled ||
-      resolution.reportStatus !== 'queued'
+      (!queued && !refreshFailure)
     ) {
       return;
     }
 
-    const projectId = project.id;
+    const generation = reportReadGenerationRef.current;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
+    const ownsRead = () =>
+      !cancelled &&
+      ownsVisit() &&
+      ownsProject(projectId) &&
+      generation === reportReadGenerationRef.current;
     const schedule = (minimumMs: number) => {
       attempts += 1;
       const backoff =
@@ -299,15 +330,14 @@ export const useProjectResolution = ({
       );
     };
     const refresh = async () => {
+      if (!ownsRead()) return;
       try {
         const next = await loadProjectResolution(projectId);
-        if (cancelled || !ownsProject(projectId)) return;
+        if (!ownsRead()) return;
         applyResolution(next);
-        if (next.reportStatus === 'queued') schedule(2200);
+        if (queued && next.reportStatus === 'queued') schedule(2200);
       } catch {
-        if (!cancelled && ownsProject(projectId)) {
-          schedule(3500);
-        }
+        if (queued && ownsRead()) schedule(3500);
       }
     };
     void refresh();
@@ -316,42 +346,9 @@ export const useProjectResolution = ({
       if (timer) clearTimeout(timer);
     };
   }, [
-    active,
-    appIsActive,
     applyResolution,
     ownsProject,
-    project.id,
-    resolution.contract.reportEnabled,
-    resolution.reportStatus,
-    resolution.status,
-  ]);
-
-  useEffect(() => {
-    if (
-      !active ||
-      !appIsActive ||
-      resolution.status !== 'passed' ||
-      !resolution.contract.reportEnabled ||
-      resolution.reportStatus !== 'failed' ||
-      resolution.contract.canRetryReport
-    ) {
-      return;
-    }
-    const projectId = project.id;
-    let cancelled = false;
-    void loadProjectResolution(projectId)
-      .then(next => {
-        if (!cancelled && ownsProject(projectId)) applyResolution(next);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    active,
-    appIsActive,
-    applyResolution,
-    ownsProject,
+    ownsVisit,
     project.id,
     resolution.contract.canRetryReport,
     resolution.contract.reportEnabled,
@@ -371,6 +368,8 @@ export const useProjectResolution = ({
           canContinue:
             outcome.submissionStatus === 'passed' && outcome.canContinue,
           canRetryReview: outcome.canRetryReview === true,
+          humanReviewRequested: outcome.humanReviewRequested === true,
+          humanReviewEndpoint: outcome.humanReviewEndpoint,
           reviewRetryEndpoint: outcome.reviewRetryEndpoint,
           reviewFailureCategory: outcome.reviewFailureCategory,
         },
@@ -395,8 +394,7 @@ export const useProjectResolution = ({
     if (
       !ownsVisit() ||
       !ownsProject(project.id) ||
-      !reportRetryEndpoint ||
-      !canRetryReport ||
+      (!pendingReportRecovery && (!reportRetryEndpoint || !canRetryReport)) ||
       retryFlightRef.current
     ) {
       return;
@@ -404,6 +402,8 @@ export const useProjectResolution = ({
     const projectId = project.id;
     const flight: PreparedMutationFlight = {phase: 'preparing', ownsVisit};
     retryFlightRef.current = flight;
+    // A return read started before this retry cannot publish over its result.
+    reportReadGenerationRef.current += 1;
     const ownsFlight = () =>
       ownsProject(projectId) && retryFlightRef.current === flight;
     const ownsPreparation = () => ownsFlight() && flight.ownsVisit();
@@ -412,25 +412,47 @@ export const useProjectResolution = ({
     try {
       boundary = await captureAccountSessionBoundary();
       if (!ownsPreparation()) return;
-      if (!(await requestAiConsent(boundary, ownsPreparation))) return;
+      if (pendingReportRecovery) {
+        if (
+          pendingReportRecovery.boundary.scope !== boundary.scope ||
+          pendingReportRecovery.boundary.epoch !== boundary.epoch
+        ) {
+          setReportRecovery(null);
+          return;
+        }
+      }
       assertAccountSessionBoundary(boundary);
       if (!ownsPreparation()) return;
       flight.phase = 'dispatched';
-      const next = await retryProjectReport(reportRetryEndpoint);
+      const next = pendingReportRecovery
+        ? await loadProjectResolution(projectId)
+        : await retryProjectReport(reportRetryEndpoint!);
       assertAccountSessionBoundary(boundary);
       // Only the committed retry response starts polling. Reading while the
       // POST is still pending can return the previous failure and stop it.
       if (ownsFlight()) applyResolution(next);
     } catch {
+      if (
+        pendingReportRecovery ||
+        !boundary ||
+        !ownsFlight() ||
+        flight.phase !== 'dispatched'
+      ) return;
       try {
-        if (!boundary || !ownsFlight() || flight.phase !== 'dispatched') return;
         assertAccountSessionBoundary(boundary);
         const next = await loadProjectResolution(projectId);
         assertAccountSessionBoundary(boundary);
         if (ownsFlight()) applyResolution(next);
       } catch {
-        // Keep the last confirmed failure if recovery is also unavailable.
-        // A lost ACK may be queued; a later explicit retry reconciles it.
+        if (!ownsFlight()) return;
+        try {
+          assertAccountSessionBoundary(boundary);
+        } catch {
+          return;
+        }
+        // The retry may already be queued. Until we read its state, the
+        // learner's next action checks the report instead of posting again.
+        setReportRecovery({projectId, boundary});
       }
     } finally {
       if (ownsFlight()) {
@@ -442,20 +464,26 @@ export const useProjectResolution = ({
     applyResolution,
     ownsProject,
     ownsVisit,
+    pendingReportRecovery,
     project.id,
     resolution.contract,
   ]);
 
-  const retryReview = useCallback(async () => {
-    const {canRetryReview, reviewRetryEndpoint} = resolution.contract;
+  const updateReview = useCallback(async (action: 'retry' | 'human') => {
+    const {canRetryReview, reviewRetryEndpoint, humanReviewEndpoint} =
+      resolution.contract;
+    const readOnly = reviewReadOnlyRef.current;
+    const endpoint = action === 'human' ? humanReviewEndpoint : reviewRetryEndpoint;
     if (
       !ownsVisit() ||
       !ownsProject(project.id) ||
       reviewFlightRef.current ||
-      (!reviewReadOnlyRef.current &&
-        (!canRetryReview ||
-          !reviewRetryEndpoint ||
-          resolution.status !== 'review_unavailable'))
+      (!readOnly &&
+        (!endpoint ||
+          (action === 'retry' &&
+            (!canRetryReview || resolution.status !== 'review_unavailable')) ||
+          (action === 'human' &&
+            !['review_unavailable', 'needs_changes'].includes(resolution.status))))
     )
       return;
     const projectId = project.id;
@@ -477,18 +505,14 @@ export const useProjectResolution = ({
     let boundary: AccountSessionBoundary | undefined;
     try {
       boundary = await captureAccountSessionBoundary();
-      if (!ownsPreparation()) return;
-      if (
-        !reviewReadOnlyRef.current &&
-        !(await requestAiConsent(boundary, ownsPreparation))
-      )
-        return;
       assertAccountSessionBoundary(boundary);
       if (!ownsPreparation()) return;
       flight.phase = 'dispatched';
-      const next = reviewReadOnlyRef.current
+      const next = readOnly
         ? await loadProjectResolution(projectId)
-        : await retryProjectReview(reviewRetryEndpoint!);
+        : action === 'human'
+        ? await requestProjectHumanReview(endpoint!)
+        : await retryProjectReview(endpoint!);
       assertAccountSessionBoundary(boundary);
       apply(next);
     } catch {
@@ -500,6 +524,9 @@ export const useProjectResolution = ({
         const next = await loadProjectResolution(projectId);
         assertAccountSessionBoundary(boundary);
         apply(next);
+        if (ownsFlight() && action === 'human' && next.humanReviewEndpoint) {
+          setReviewRecoveryError('تعذّر إرسال طلب المراجعة  حاول مرة أخرى');
+        }
       } catch {
         if (ownsFlight()) {
           reviewReadOnlyRef.current = true;
@@ -523,12 +550,16 @@ export const useProjectResolution = ({
     resolution.status,
   ]);
 
+  const retryReview = useCallback(() => updateReview('retry'), [updateReview]);
+  const requestHumanReview = useCallback(() => updateReview('human'), [updateReview]);
+
   return {
     ...resolution,
     applySubmissionOutcome,
     reportRetryAvailable:
       resolution.contract.canRetryReport &&
       Boolean(resolution.contract.reportRetryEndpoint),
+    reportRecoveryRequired: pendingReportRecovery !== null,
     reportRetrying,
     retryReport,
     reviewRetryAvailable:
@@ -538,5 +569,6 @@ export const useProjectResolution = ({
     reviewRecoveryRequired,
     reviewRecoveryError,
     retryReview,
+    requestHumanReview,
   };
 };

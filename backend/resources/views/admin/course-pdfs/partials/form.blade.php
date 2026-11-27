@@ -48,25 +48,13 @@
 <p class="form-text attachment-delivery-hint" data-attachment-delivery-hint>سيحفظ الطالب الملف على الهاتف</p>
 
 <div class="form-group" data-attachment-upload-fields>
-    <label class="form-label">
+    <label class="form-label" for="pdfFile">
         اختر الملف
         <span class="required" data-studio-pdf-file-required>*</span>
     </label>
-    <div class="file-upload-area" id="dropZone">
-        <div class="file-upload-icon"><i class="fa fa-cloud-upload"></i></div>
-        <p class="file-upload-text" data-studio-pdf-file-help>اسحب الملف هنا أو انقر للاختيار</p>
-        <p class="file-upload-hint">مستندات أو صور أو ZIP حتى 50 ميجابايت</p>
-        <input type="file" name="pdf_file" class="file-input @error('pdf_file') is-invalid @enderror"
-               id="pdfFile" accept="{{ implode(',', array_map(fn ($extension) => '.'.$extension, config('course_attachments.allowed_upload_extensions', ['pdf']))) }}" required>
-    </div>
-    <div class="file-preview" id="filePreview">
-        <div class="file-preview-icon"><i class="fa fa-file-o"></i></div>
-        <div class="file-preview-info">
-            <div class="file-preview-name" id="fileName"></div>
-            <div class="file-preview-size" id="fileSize"></div>
-        </div>
-        <button type="button" class="file-preview-remove" id="removeFile" aria-label="إزالة الملف المختار"><i class="fa fa-times"></i></button>
-    </div>
+    <input type="file" name="pdf_file" id="pdfFile"
+           accept="{{ implode(',', array_map(fn ($extension) => '.'.$extension, config('course_attachments.allowed_upload_extensions', ['pdf']))) }}" required>
+    <div role="alert" class="text-danger" data-picker-error></div>
     @error('pdf_file')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
 </div>
 

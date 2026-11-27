@@ -131,19 +131,35 @@ final readonly class CoursePresentationService
             : ['included' => $certificateIncludedByPlan, 'available' => false];
         $certificateIncluded = (bool) $certificateStatus['included'];
         $certificateAvailable = (bool) $certificateStatus['available'];
-        $learningStarted = $hasAccess && (
-            $completedSectionIds->isNotEmpty()
-            || $this->latestResume
-                ->forUser((int) $user->id, [(int) $course->id])
-                ->has((int) $course->id)
-        );
+        $latestResume = $user && $hasAccess
+            ? $this->latestResume->forUser((int) $user->id, [(int) $course->id])->get((int) $course->id)
+            : null;
+        $learningStarted = $completedSectionIds->isNotEmpty() || $latestResume !== null;
+        $resume = null;
+        if ($user?->watch_history_enabled && $latestResume) {
+            $learningSections = $this->sectionSequence->learning(
+                $courseSections,
+                (bool) ($resolvedEntitlement['projects_available'] ?? true)
+            );
+            $next = $this->progressState->summarize($learningSections, $completedSectionIds)['next_section'];
+            // Follow the same progression as My Corner. A recent watch on a
+            // different lesson must never move the learner across a gate.
+            if (($next['type'] ?? null) === 'lesson' && $next['id'] === (int) $latestResume->lesson_id) {
+                $resume = [
+                    'lesson_id' => (int) $latestResume->lesson_id,
+                    'position_seconds' => max(0, (int) $latestResume->position_seconds),
+                    'observed_at_ms' => $latestResume->resumeOrder()[0] ?: null,
+                ];
+            }
+        }
 
         return $resource->withAccessPlans()->withEntitlement(
             (string) $entitlement['access_type'],
             (bool) $entitlement['chat_available'],
             $certificateIncluded,
             $certificateAvailable,
-            $learningStarted
+            $learningStarted,
+            $resume
         );
     }
 

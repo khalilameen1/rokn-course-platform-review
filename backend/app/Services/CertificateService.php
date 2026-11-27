@@ -190,10 +190,7 @@ class CertificateService
         }
 
         $leaseId = (string) Str::uuid();
-        $leaseStaleBefore = now()->subMinutes(max(
-            2,
-            (int) config('operations.certificate_recovery_stale_minutes', 5)
-        ));
+        $leaseStaleBefore = Certificate::artifactStaleBefore();
         $certificate = DB::transaction(function () use (
             $certificate,
             $leaseId,
@@ -332,7 +329,7 @@ class CertificateService
         string $generationLeaseId
     ): ?string {
         try {
-            $destination = $this->qrDestinations->for($certificate);
+            $destination = $this->qrDestinations->forRendering($certificate);
             if ($destination === null) {
                 return null;
             }

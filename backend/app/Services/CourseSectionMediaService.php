@@ -53,7 +53,6 @@ final readonly class CourseSectionMediaService
             $thumbnailPath = $this->bunny->uploadFileToStorage(
                 $edit->thumbnail,
                 'lessons/thumbnails',
-                $edit->requestId,
                 'section_thumbnail_unpublished'
             );
             if (! $thumbnailPath) {

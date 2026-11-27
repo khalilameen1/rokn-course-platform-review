@@ -7,7 +7,6 @@ namespace App\Services;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\CourseSection;
-use App\Models\Lesson;
 use App\Models\Order;
 use App\Models\Project;
 use App\Models\User;
@@ -60,7 +59,11 @@ final readonly class CertificateEligibilityService
         foreach ($courses as $courseId => $course) {
             $courseId = (int) $courseId;
             $enrollment = $enrollments->get($courseId);
+            $earnedRevision = $enrollment ? $earnedRevisions->get((int) $enrollment->id) : null;
             $included = (bool) ($entitlements[$courseId]['certificate_available'] ?? false);
+            if (! $included && $earnedRevision !== null) {
+                $included = $this->courseAccess->enrollmentHasCertificateAccess($enrollment);
+            }
             if (! $enrollment || ! $included) {
                 $result[$courseId] = [
                     'included' => false,
@@ -71,7 +74,6 @@ final readonly class CertificateEligibilityService
                 continue;
             }
 
-            $earnedRevision = $earnedRevisions->get((int) $enrollment->id);
             if ($earnedRevision === null && ! $enrollment->isActive()) {
                 $result[$courseId] = [
                     'included' => true,
@@ -139,15 +141,10 @@ final readonly class CertificateEligibilityService
         $lessonSections = $allSections->filter(
             fn (CourseSection $section): bool => $section->getSectionType() === 'lesson'
         );
-        $lessons = Lesson::query()
-            ->whereIn('id', $lessonSections->pluck('sectionable_id'))
-            ->with('mediaState:id,lesson_id,duration_seconds')
-            ->get()
-            ->keyBy('id');
-        $lessonEvidence = $this->revisionReads->lessonEvidenceMap(
+        $verifiedLessonIds = $this->learningEvidence->verifiedLessonIds(
             (int) $user->id,
-            $lessons->keys()
-        );
+            $lessonSections->pluck('sectionable_id')
+        )->flip();
 
         $projectSections = $allSections->filter(
             fn (CourseSection $section): bool => $section->getSectionType() === 'project'
@@ -182,24 +179,7 @@ final readonly class CertificateEligibilityService
                 ->filter(
                     fn (CourseSection $section): bool => $section->getSectionType() === 'lesson'
                 )
-                ->contains(function (CourseSection $section) use (
-                    $lessons,
-                    $lessonEvidence
-                ): bool {
-                    $lesson = $lessons->get($section->sectionable_id);
-                    $evidence = $lesson
-                        ? $lessonEvidence->get((int) $lesson->id)
-                        : null;
-                    $requiredSeconds = $lesson && $evidence
-                        ? $this->learningEvidence->requiredSeconds(
-                            $lesson,
-                            $evidence->duration_seconds
-                        )
-                        : null;
-
-                    return $requiredSeconds === null
-                        || (int) $evidence->verified_seconds < $requiredSeconds;
-                });
+                ->contains(fn (CourseSection $section): bool => ! $verifiedLessonIds->has((int) $section->sectionable_id));
             if ($hasIncompleteLessonEvidence) {
                 $result[$courseId] = [
                     'included' => true,
@@ -294,28 +274,12 @@ final readonly class CertificateEligibilityService
         $lessonSections = $sections->filter(
             fn (CourseSection $section): bool => $section->getSectionType() === 'lesson'
         );
-        if ($lessonSections->isNotEmpty()) {
-            $lessons = Lesson::query()
-                ->whereIn('id', $lessonSections->pluck('sectionable_id'))
-                ->with('mediaState:id,lesson_id,duration_seconds')
-                ->get()
-                ->keyBy('id');
-            $evidence = $this->revisionReads->lessonEvidenceMap(
-                (int) $user->id,
-                $lessons->keys()
-            );
-            foreach ($lessonSections as $section) {
-                $lesson = $lessons->get($section->sectionable_id);
-                $row = $lesson
-                    ? $evidence->get((int) $lesson->id)
-                    : null;
-                $required = $lesson && $row
-                    ? $this->learningEvidence->requiredSeconds($lesson, $row->duration_seconds)
-                    : null;
-                if ($required === null || (int) $row->verified_seconds < $required) {
-                    return ['included' => true, 'available' => false, 'reason' => 'learning_evidence_incomplete'];
-                }
-            }
+        $verifiedLessonIds = $this->learningEvidence->verifiedLessonIds(
+            (int) $user->id,
+            $lessonSections->pluck('sectionable_id')
+        )->flip();
+        if ($lessonSections->contains(fn (CourseSection $section): bool => ! $verifiedLessonIds->has((int) $section->sectionable_id))) {
+            return ['included' => true, 'available' => false, 'reason' => 'learning_evidence_incomplete'];
         }
 
         $graduationProjectIds = $sections

@@ -10,6 +10,14 @@ import {
 } from '../src/components/VideoPlayer/courseChat/turnPolling';
 
 const requestId = 'b1644f1f-21ff-4a52-bfc3-cf98fd87a388';
+const missingTurn = {
+  text: 'لم يصل سؤالك',
+  offline: false,
+  turnStatus: 'failed' as const,
+  code: 'chat_turn_not_found',
+  canRetry: true,
+  clientRequestId: requestId,
+};
 
 describe('course chat foreground polling', () => {
   beforeEach(() => {
@@ -19,6 +27,71 @@ describe('course chat foreground polling', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  it.each([false, true])(
+    'recovers the same delayed admission after an initial missing status (reopened: %s)',
+    async reopened => {
+      jest.mocked(pollCourseAssistantTurn)
+        .mockResolvedValueOnce(missingTurn)
+        .mockResolvedValueOnce({
+          text: 'الإجابة وصلت',
+          offline: false,
+          turnStatus: 'completed',
+          clientRequestId: requestId,
+        });
+      const result = pollAcceptedCourseChatTurn({
+        clientRequestId: requestId,
+        initialResponse: reopened
+          ? missingTurn
+          : {
+              text: '',
+              offline: true,
+              turnStatus: 'queued',
+              code: 'chat_answer_in_progress',
+              admissionUnconfirmed: true,
+            },
+        recoverUnconfirmedAdmission: reopened,
+        isActive: () => true,
+        onPartial: jest.fn(),
+        onStatus: jest.fn(),
+      });
+
+      await jest.runAllTimersAsync();
+      await expect(result).resolves.toEqual({
+        foregroundWaitExpired: false,
+        response: expect.objectContaining({
+          clientRequestId: requestId,
+          turnStatus: 'completed',
+        }),
+      });
+      expect(jest.mocked(pollCourseAssistantTurn).mock.calls).toEqual([
+        [requestId],
+        [requestId],
+      ]);
+    },
+  );
+
+  it('returns an explicit retry on the same identity when admission remains missing', async () => {
+    jest.mocked(pollCourseAssistantTurn).mockResolvedValue(missingTurn);
+    const result = pollAcceptedCourseChatTurn({
+      clientRequestId: requestId,
+      initialResponse: missingTurn,
+      recoverUnconfirmedAdmission: true,
+      isActive: () => true,
+      onPartial: jest.fn(),
+      onStatus: jest.fn(),
+    });
+
+    await jest.runAllTimersAsync();
+    await expect(result).resolves.toEqual({
+      foregroundWaitExpired: false,
+      response: missingTurn,
+    });
+    expect(jest.mocked(pollCourseAssistantTurn).mock.calls).toEqual([
+      [requestId],
+      [requestId],
+    ]);
   });
 
   it('keeps one accepted turn alive beyond the former ten-probe cutoff', async () => {

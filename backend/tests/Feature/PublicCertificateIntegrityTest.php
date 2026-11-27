@@ -88,11 +88,9 @@ final class PublicCertificateIntegrityTest extends TestCase
         self::assertArrayNotHasKey('download_url', $payload);
         self::assertArrayNotHasKey('portfolio_url', $payload);
         self::assertArrayNotHasKey('share_url', $payload);
-        self::assertSame('portfolio', $payload['qr_destination']['type']);
-        self::assertSame(
-            RoknPublicUrl::portfolio((string) $user->fresh()->portfolio_slug),
-            $payload['qr_destination']['url']
-        );
+        self::assertSame('certificate', $payload['qr_destination']['type']);
+        self::assertSame($permanentUrl, $payload['qr_destination']['url']);
+        self::assertSame('new-profile-slug', $user->fresh()->portfolio_slug);
         self::assertSame('applied', $payload['certificate_text_template_key']);
         self::assertSame(
             'تقديرًا لإتمام المتطلبات التطبيقية لكورس',
@@ -246,11 +244,22 @@ final class PublicCertificateIntegrityTest extends TestCase
 
     public function test_qr_destination_follows_the_immutable_certificate_template_family(): void
     {
-        [$user, , $practical] = $this->credential();
+        [$user, $course, $practical] = $this->credential();
         $destinations = app(CertificateQrDestinationService::class);
 
+        $this->actingAs($user, 'api');
+        $verificationUrl = RoknPublicUrl::certificate($practical->public_id);
+        $this->getJson('/api/v1/certificates')->assertOk()
+            ->assertJsonPath('data.0.qr_destination.type', 'certificate')
+            ->assertJsonPath('data.0.qr_destination.url', $verificationUrl);
+        $this->getJson("/api/v1/certificates/{$course->id}")->assertOk()
+            ->assertJsonPath('data.qr_destination.url', $verificationUrl);
+        self::assertSame('old-profile', $user->fresh()->portfolio_slug);
+
+        $renderDestination = $destinations->forRendering($practical);
         $practicalDestination = $destinations->for($practical);
         self::assertNotNull($practicalDestination);
+        self::assertSame($renderDestination, $practicalDestination);
         self::assertSame('portfolio', $practicalDestination['type']);
         self::assertSame('شاهد الأعمال', $practicalDestination['title']);
         self::assertMatchesRegularExpression(

@@ -8,15 +8,43 @@ import React, {
   useState,
 } from 'react';
 import {hide as hideNativeSplash} from 'expo-splash-screen';
+import {useIsFocused} from '@react-navigation/native';
 import {createHomePresentationSession} from './homePresentationSession';
 
 type StartupContextValue = {
   readyForPrompts: boolean;
   initialContentReady: () => void;
+  showLoadingHome: () => void;
   presentationSession: ReturnType<typeof createHomePresentationSession>;
 };
 const StartupContext = createContext<StartupContextValue | null>(null);
 export const useStartupExperience = () => useContext(StartupContext);
+
+/** A slow catalogue can finish on the mounted Home screen after the splash budget. */
+export const useHomeStartupHandoff = (focused: boolean, loading: boolean) => {
+  const startup = useStartupExperience();
+  const reportReady = startup?.initialContentReady;
+  const showLoading = startup?.showLoadingHome;
+  useEffect(() => {
+    if (!focused) return;
+    if (!loading) {
+      reportReady?.();
+      return;
+    }
+    if (!showLoading) return;
+    const timeout = setTimeout(showLoading, 6000);
+    return () => clearTimeout(timeout);
+  }, [focused, loading, reportReady, showLoading]);
+};
+
+/** Only a committed, focused destination can release the native splash. */
+export const useReportStartupContentReady = (ready: boolean) => {
+  const focused = useIsFocused();
+  const report = useStartupExperience()?.initialContentReady;
+  useEffect(() => {
+    if (focused && ready) report?.();
+  }, [focused, ready, report]);
+};
 
 export const StartupExperience = ({
   children,
@@ -26,34 +54,25 @@ export const StartupExperience = ({
   sessionReady: boolean;
 }) => {
   const [contentReady, setContentReady] = useState(false);
-  const [deadlineReached, setDeadlineReached] = useState(false);
-  const [released, setReleased] = useState(false);
   const releaseStarted = useRef(false);
   const presentationSession = useRef(createHomePresentationSession()).current;
-  const initialContentReady = useCallback(() => setContentReady(true), []);
-  useEffect(() => {
-    if (released) return;
-    // A stalled session restore may not trap a ready public catalogue. This
-    // deadline never exposes Home's loader; its bounded request must first
-    // settle to content, a cached view, or the ordinary retry/offline state.
-    const timer = setTimeout(() => setDeadlineReached(true), 8_000);
-    return () => clearTimeout(timer);
-  }, [released]);
-  useEffect(() => {
-    if (releaseStarted.current || !contentReady || (!sessionReady && !deadlineReached)) return;
+  const release = useCallback(() => {
+    if (releaseStarted.current) return;
     releaseStarted.current = true;
-    // Expo owns the only launch screen. No second React logo, fade, or minimum
-    // duration; with fade disabled the committed ready screen is the handoff.
     hideNativeSplash();
-    setReleased(true);
-  }, [contentReady, deadlineReached, sessionReady]);
+  }, []);
+  const initialContentReady = useCallback(() => {
+    release();
+    setContentReady(true);
+  }, [release]);
   const value = useMemo(
     () => ({
-      readyForPrompts: released && sessionReady,
+      readyForPrompts: contentReady && sessionReady,
       initialContentReady,
+      showLoadingHome: release,
       presentationSession,
     }),
-    [initialContentReady, presentationSession, sessionReady, released],
+    [initialContentReady, presentationSession, sessionReady, contentReady, release],
   );
   return (
     <StartupContext.Provider value={value}>

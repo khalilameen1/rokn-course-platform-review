@@ -12,6 +12,7 @@ use App\Http\Middleware\AuditAdminMutation;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Http\Middleware\VerifyDashboardSession;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
+use Filament\Actions\Action;
 use Filament\FontProviders\LocalFontProvider;
 use Filament\Forms\Components\FileUpload;
 use Filament\Http\Middleware\Authenticate;
@@ -20,12 +21,34 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Illuminate\Routing\Route as HttpRoute;
+use Illuminate\Support\Facades\Route;
 use Livewire\Component;
+use Livewire\Livewire;
 
 final class OperationsPanelProvider extends PanelProvider
 {
     public function boot(): void
     {
+        if (! $this->app->routesAreCached()) {
+            // Persistent middleware replays the initial GET for authorization.
+            // The recorder must wrap the POST that actually executes actions.
+            Livewire::setUpdateRoute(static fn (array $handler, string $path): HttpRoute => Route::post($path, $handler)
+                ->middleware(['web', AuditAdminMutation::class])
+                ->name(AuditAdminMutation::LIVEWIRE_ROUTE));
+        }
+
+        // The SSR page can paint before Livewire attaches its handlers.
+        // Let Livewire expose server actions when it initializes each element.
+        Action::configureUsing(static function (Action $action): void {
+            $action->extraAttributes(
+                static fn (Action $renderedAction): array => $renderedAction->getLivewireClickHandler() !== null
+                    ? ['wire:cloak' => 'wire:cloak']
+                    : [],
+                merge: true
+            );
+        });
+
         // FilePond's async initial reads must start after draft restoration.
         // Otherwise their older Livewire snapshots can replace restored values.
         FileUpload::configureUsing(static function (FileUpload $field): void {
@@ -63,7 +86,7 @@ final class OperationsPanelProvider extends PanelProvider
                 VerifyDashboardSession::class,
                 Authenticate::class,
                 RequireAdminMfa::class,
-                AuditAdminMutation::class,
-            ], isPersistent: true);
+            ], isPersistent: true)
+            ->authMiddleware([AuditAdminMutation::class]);
     }
 }

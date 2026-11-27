@@ -11,6 +11,7 @@ use App\Models\Project;
 use App\Models\ProjectSubmission;
 use App\Models\StudentSectionProgress;
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /** Reads immutable learner facts through semantically continuous revisions. */
@@ -143,6 +144,33 @@ final readonly class CourseRevisionLearnerReadService
             ->values();
     }
 
+    public function isLatestProjectSubmission(ProjectSubmission $submission): bool
+    {
+        $projectId = (int) $submission->project_id;
+        $currentId = $this->revisions->currentLearnerEntityMap(Project::class, [$projectId])[$projectId];
+        $latest = $this->projectSubmissions((int) $submission->user_id, [$currentId])->get($currentId);
+
+        return $latest !== null && $latest->is($submission);
+    }
+
+    /** @param list<int> $equivalentProjectIds */
+    public function activeProjectSubmission(int $userId, array $equivalentProjectIds): ?ProjectSubmission
+    {
+        $attempts = ProjectSubmission::query()
+            ->where('user_id', $userId)
+            ->whereIn('project_id', $equivalentProjectIds);
+        $latestAttemptId = (clone $attempts)->selectRaw('MAX(id)');
+
+        // An earned pass stays final. Pending work only blocks a new upload
+        // while it is the latest submission across equivalent revisions.
+        return $attempts->where(function (Builder $active) use ($latestAttemptId): void {
+            $active->where('review_status', ProjectSubmission::STATUS_PASSED)
+                ->orWhere(fn (Builder $pending) => $pending
+                    ->where('review_status', ProjectSubmission::STATUS_PENDING)
+                    ->where('id', '=', $latestAttemptId));
+        })->latest('id')->first();
+    }
+
     /**
      * Latest canonical submission keyed by the current published project ID.
      *
@@ -226,6 +254,11 @@ final readonly class CourseRevisionLearnerReadService
         return LessonWatchEvidence::query()
             ->where('user_id', $userId)
             ->whereIn('lesson_id', array_keys($reverse))
+            // A predecessor can establish an earned completion. Its partial
+            // watch time must never be measured against the new duration.
+            ->where(fn ($query) => $query->whereNotNull('completed_at')
+                ->orWhereIn('lesson_id', array_keys($aliases)))
+            ->orderByRaw('CASE WHEN completed_at IS NULL THEN 1 ELSE 0 END')
             ->orderByDesc('completed_at')
             ->orderByDesc('verified_seconds')
             ->orderByDesc('id')

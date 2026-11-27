@@ -28,6 +28,8 @@ import {
   signInWithSocialProvider,
   type SocialAuthSession,
 } from '../../services/socialAuth';
+import {socialAuthResponseCode} from '../../services/socialAuthContract';
+import {refreshNativeSession} from '../../services/nativeSessionRefresh';
 import {toArabicDigits} from '../../constants/arabicFormatting';
 import {revokeCurrentDeviceSession} from '../../services/deviceSessions';
 import {
@@ -49,6 +51,7 @@ import {
   updateSecureSessionForOwner,
 } from '../../services/secureSession';
 import {learnerCopy} from '../../constants/learnerCopy';
+import type {APIError} from '../../constants/apiErrors';
 
 export const useAccountSettingsActions = ({
   dispatch,
@@ -134,10 +137,11 @@ export const useAccountSettingsActions = ({
     sessionToken: string,
     accountScope: string,
     preserveFinancialRecovery = false,
+    rotationKey?: string,
   ) => {
     // False is an ownership change, while failed durable deletion rejects and
     // leaves the same account available for an explicit logout retry.
-    if (!(await deleteSecureSessionIfToken(sessionToken))) return false;
+    if (!(await deleteSecureSessionIfToken(sessionToken, rotationKey))) return false;
     const deletedEpoch = peekSecureSession().epoch;
     const stillLoggedOut = () => {
       const current = peekSecureSession();
@@ -175,7 +179,9 @@ export const useAccountSettingsActions = ({
           if (accountExitFlightRef.current) return;
           accountExitFlightRef.current = 'logout';
           try {
-            const sessionToken = extractApiToken(userData);
+            const snapshot = peekSecureSession();
+            const rotationKey = snapshot.rotationKey;
+            const sessionToken = extractApiToken(rotationKey ? snapshot.session : userData);
             const boundary = await captureAccountSessionBoundary();
             if (
               !sessionToken ||
@@ -200,6 +206,10 @@ export const useAccountSettingsActions = ({
                 });
                 serverSessionRevoked = true;
               } catch {
+                if (rotationKey) {
+                  Alert.alert('لم يكتمل تسجيل الخروج', learnerCopy.retry);
+                  return;
+                }
                 // The local session still closes when the API is unavailable.
               }
             }
@@ -215,7 +225,7 @@ export const useAccountSettingsActions = ({
             // Secure credential deletion is the durable device-side logout
             // boundary. Do not reset the UI while a bearer or completed OAuth
             // receipt may still be recoverable on the next cold start.
-            await completeLocalLogout(sessionToken, accountScope, true);
+            await completeLocalLogout(sessionToken, accountScope, true, rotationKey);
           } catch (error) {
             if (
               !(
@@ -252,6 +262,7 @@ export const useAccountSettingsActions = ({
     accountExitFlightRef.current = 'delete';
     setDeletingAccount(true);
     let accountDeleted = false;
+    let deletionRequested = false;
     let reauthenticationToken = '';
     let reauthenticatedSession: SocialAuthSession | null = null;
     let reauthenticationMatchesCurrentAccount = false;
@@ -266,12 +277,27 @@ export const useAccountSettingsActions = ({
     try {
       const provider = socialProviderForSession(userData);
       if (!provider) throw new Error('ACCOUNT_REAUTH_PROVIDER_MISSING');
+      const originalBoundary = await captureAccountSessionBoundary();
+      const snapshot = peekSecureSession();
+      const currentProfile = extractUserProfile(snapshot.session);
+      const currentOwner = String(
+        currentProfile.id ?? currentProfile.user_id ?? '',
+      ).trim();
+      const currentBearer = extractApiToken(snapshot.session);
+      if (!deletionOwner || currentOwner !== deletionOwner || !currentBearer) {
+        throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+      }
+      const bearer = snapshot.rotationKey
+        ? await refreshNativeSession(snapshot.rotationKey, currentBearer)
+        : currentBearer;
+      assertAccountSessionBoundary(originalBoundary);
       reauthenticatedSession = await signInWithSocialProvider(
         provider,
         undefined,
-        {purpose: 'reauth'},
+        {purpose: 'reauth', reauthenticationBearer: bearer},
       );
       reauthenticationToken = reauthenticatedSession.api_token?.trim() || '';
+      assertAccountSessionBoundary(originalBoundary);
       const reauthToken = accountDeletionCredential(
         userData,
         reauthenticatedSession,
@@ -280,7 +306,6 @@ export const useAccountSettingsActions = ({
       // The backend's one-device policy has already retired the old bearer at
       // this point. Commit the verified replacement before any concurrent
       // request can interpret the old token's 401 as a logout.
-      if (!deletionOwner) throw new Error('ACCOUNT_REAUTH_IDENTITY_MISMATCH');
       await updateSecureSessionForOwner(
         deletionOwner,
         () => reauthenticatedSession,
@@ -289,7 +314,10 @@ export const useAccountSettingsActions = ({
       reauthenticationCommitted = true;
       const deletionBoundary = await captureAccountSessionBoundary();
       const accountScope = deletionBoundary.scope;
-      const deletion = await dispatch(deleteAccount({reauthToken})).unwrap();
+      deletionRequested = true;
+      const deletion = await dispatch(
+        deleteAccount({reauthToken, scope: accountScope}),
+      ).unwrap();
       accountDeleted = true;
       deletedSessionToken = reauthToken;
       deletedAccountScope = accountScope;
@@ -318,8 +346,8 @@ export const useAccountSettingsActions = ({
         reauthenticationMatchesCurrentAccount &&
         !accountDeleted
       ) {
-        // Social reauthentication is a real login at the backend. Under the
-        // one-device policy it replaces the previous bearer before deletion is
+        // Reauthentication uses the existing device session policy, which can
+        // replace the previous bearer before deletion is
         // attempted. If deletion then fails, keep that verified replacement as
         // the live session instead of revoking it and stranding the UI on a
         // locally cached token the server has already retired.
@@ -369,18 +397,31 @@ export const useAccountSettingsActions = ({
         }
       } else {
         const mismatch =
-          error instanceof Error &&
-          error.message === 'ACCOUNT_REAUTH_IDENTITY_MISMATCH';
-        Alert.alert(
-          'تعذّر حذف الحساب',
-          mismatch
-            ? `اختر حساب ركن نفسه\nو${learnerCopy.retry}`
-            : 'أكد هويتك من جديد\nأو استخدم صفحة الحذف',
-          [
-            {text: 'إلغاء', style: 'cancel'},
-            {text: 'صفحة الحذف', onPress: openAccountDeletionPage},
-          ],
-        );
+          socialAuthResponseCode(error) ===
+            'SOCIAL_REAUTHENTICATION_IDENTITY_MISMATCH' ||
+          (error instanceof Error &&
+            error.message === 'ACCOUNT_REAUTH_IDENTITY_MISMATCH');
+        let title = 'تعذّر حذف الحساب';
+        let message = mismatch
+          ? `اختر حساب ركن نفسه\nو${learnerCopy.retry}`
+          : 'أكد هويتك من جديد\nأو استخدم صفحة الحذف';
+        if (deletionRequested) {
+          const failure =
+            error && typeof error === 'object'
+              ? (error as Partial<APIError>)
+              : undefined;
+          const status = failure?.code ?? 0;
+          if (failure?.diagnostic_code === 'apple_revocation_unavailable') {
+            message = failure.message ?? learnerCopy.retry;
+          } else if (status <= 0 || status === 408 || status >= 500) {
+            title = 'تعذّر تأكيد حذف الحساب';
+            message = 'تحقق من اتصالك أو تابع من صفحة الحذف';
+          }
+        }
+        Alert.alert(title, message, [
+          {text: 'إلغاء', style: 'cancel'},
+          {text: 'صفحة الحذف', onPress: openAccountDeletionPage},
+        ]);
       }
     } finally {
       accountExitFlightRef.current = null;

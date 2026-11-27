@@ -229,8 +229,8 @@ export const useCourseChatConversation = ({
         setRecoveryRevision(value => value + 1);
       }
     })().catch(() => {
-      // Local history stays usable during an outage. A new open/foreground
-      // visit retries this read, not hydration and not question delivery.
+      // Keep the current conversation and recoverable requests during an
+      // outage. Opening or returning to the app retries the history fetch.
     });
     return () => {
       ownsRead = false;

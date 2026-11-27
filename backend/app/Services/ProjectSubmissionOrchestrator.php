@@ -34,7 +34,8 @@ final class ProjectSubmissionOrchestrator
         array $files,
         ?string $idempotencyKey,
         array $metadata,
-        ?UploadBudget $uploadBudget = null
+        ?UploadBudget $uploadBudget = null,
+        bool $trainerRequested = false
     ): array {
         $uploadBudget ??= UploadBudget::start((float) config('projects.submission_request_budget_seconds', 16));
         $idempotencyKey = trim((string) $idempotencyKey);
@@ -105,7 +106,8 @@ final class ProjectSubmissionOrchestrator
                 $files,
                 $idempotencyKey ?: (string) Str::uuid(),
                 $metadata,
-                $uploadBudget
+                $uploadBudget,
+                $trainerRequested
             ),
         ];
     }

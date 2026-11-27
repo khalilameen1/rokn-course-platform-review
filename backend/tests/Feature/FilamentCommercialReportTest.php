@@ -10,6 +10,9 @@ use App\Models\AiUsageEvent;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\User;
+use App\Services\CourseCommercialReportService;
+use App\Services\PlatformCommercialReportService;
+use App\Support\ReportPeriod;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Infolists\Components\TextEntry;
@@ -52,7 +55,7 @@ final class FilamentCommercialReportTest extends TestCase
             'course_id' => $course->id, 'feature' => 'course_chat', 'status' => 'completed', 'total_tokens' => 100, 'cost_usd' => .025,
             'metadata' => ['cost_usage_source' => 'reservation_fallback'], 'completed_at' => now()]);
         $page = Livewire::test(CommercialReport::class)->assertOk()->assertSee('بانتظار التأكيد')->assertDontSee('$0.025000');
-        $page->mountAction(TestAction::make('details')->table(1))->assertSee('طالب التكلفة')->assertSee('إشعارات مقروءة')->assertSee('0')->unmountAction();
+        $page->mountAction(TestAction::make('details')->table($student->id))->assertSee('طالب التكلفة')->assertSee('إشعارات مقروءة')->assertSee('0')->unmountAction();
         $usage->update(['cost_usd' => 0, 'metadata' => ['cost_usage_source' => 'provider']]);
         $confirmed = Livewire::test(CommercialReport::class)->assertSee('$0.000000');
         self::assertTrue($confirmed->instance()->report()['ai_cost_complete']);
@@ -60,6 +63,40 @@ final class FilamentCommercialReportTest extends TestCase
         $courseEntry = $confirmed->instance()->getSchema('infolist')->getComponentByStatePath('courses.0.name', withHidden: true);
         self::assertInstanceOf(TextEntry::class, $courseEntry);
         self::assertSame(route('admin.courses.show', ['course' => $course->id, 'tab' => 'commercial-report', 'period' => 'all']).'#commercial-report', $courseEntry->getUrl());
+    }
+
+    public function test_second_student_page_fetches_only_visible_identities_and_exports_all_results(): void
+    {
+        $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس التقرير', 'is_coming_soon' => true]);
+        $ids = [];
+        for ($i = 1; $i <= 31; $i++) {
+            $user = User::query()->forceCreate(['role' => 'client', 'active' => true, 'name_ar' => 'طالب '.$i]);
+            $ids[] = $user->id;
+            CourseEnrollment::query()->forceCreate(['tenant_id' => 1, 'user_id' => $user->id, 'course_id' => $course->id,
+                'is_active' => true, 'enrolled_at' => now()]);
+        }
+        $read = [];
+        User::retrieved(static function (User $user) use (&$read): void {
+            if ($user->role === 'client') {
+                $read[$user->id] = true;
+            }
+        });
+        $service = app(PlatformCommercialReportService::class);
+        $overview = $service->overview();
+        $page = $service->studentPage($overview, 2, 30);
+        self::assertSame(31, $overview['unique_students']);
+        self::assertSame(31, $page->total());
+        self::assertSame([$ids[30]], array_keys($read));
+        self::assertSame([$ids[30]], $page->getCollection()->keys()->all());
+        $read = [];
+        $filtered = $service->overview(['q' => 'طالب 31']);
+        self::assertSame(1, $filtered['unique_students']);
+        self::assertSame([$ids[30]], $service->studentPage($filtered, 1, 30)->getCollection()->keys()->all());
+        self::assertSame([$ids[30]], array_keys($read));
+        self::assertCount(31, $service->report()['student_rows']);
+        $individual = app(CourseCommercialReportService::class)->forCoursePage($course, ReportPeriod::fromKey('all'), 2, 25);
+        self::assertSame(31, $individual['historical_students']);
+        self::assertCount(6, $individual['student_rows']);
     }
 
     public function test_content_operator_cannot_open_financial_report(): void

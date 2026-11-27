@@ -153,6 +153,50 @@ class CourseEndpointTest extends ApiTestCase
             ->assertNotFound();
     }
 
+    public function test_details_only_expose_the_current_learner_resume_for_the_next_unfinished_lesson(): void
+    {
+        $observedAt = now()->getTimestampMs();
+        DB::table('course_enrollments')->insert([
+            'user_id' => $this->user->id,
+            'course_id' => $this->courseId,
+            'is_active' => true,
+            'enrolled_at' => now(),
+        ]);
+        DB::table('watching_logs')->insert([
+            'user_id' => $this->user->id,
+            'course_id' => $this->courseId,
+            'course_section_id' => $this->sectionId,
+            'lesson_id' => 10,
+            'lesson_name' => 'Lesson 10',
+            'course_name' => 'Test Course',
+            'position_seconds' => 42,
+            'resume_observed_at_ms' => $observedAt,
+            'watched_at' => now(),
+        ]);
+        $path = "/api/v1/courses/{$this->courseId}/details";
+
+        $this->getJson($path)->assertOk()->assertJsonMissingPath('data.resume');
+        $this->actingAs($this->user, 'api')->getJson($path)->assertOk()
+            ->assertJsonPath('data.learning_started', true)
+            ->assertJsonPath('data.resume', [
+                'lesson_id' => 10,
+                'position_seconds' => 42,
+                'observed_at_ms' => $observedAt,
+            ]);
+
+        $this->user->forceFill(['watch_history_enabled' => false])->save();
+        $this->getJson($path)->assertOk()->assertJsonMissingPath('data.resume');
+
+        $this->user->forceFill(['watch_history_enabled' => true])->save();
+        DB::table('student_section_progress')->insert([
+            'user_id' => $this->user->id,
+            'course_section_id' => $this->sectionId,
+            'is_completed' => true,
+            'completed_at' => now(),
+        ]);
+        $this->getJson($path)->assertOk()->assertJsonMissingPath('data.resume');
+    }
+
     public function test_course_details_serve_the_public_student_count_from_a_short_cache(): void
     {
         $enrol = function (string $email): void {

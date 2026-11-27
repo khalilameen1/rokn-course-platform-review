@@ -13,6 +13,7 @@ use App\Http\Middleware\RequireAdminMfa;
 use App\Models\Order;
 use App\Models\Package;
 use App\Models\User;
+use App\Services\AdminPaymentOperationsReadService;
 use App\Services\OrderLifecycleService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -86,6 +87,63 @@ final class AdminPaymentOperationsContractTest extends TestCase
         foreach (['user', 'course', 'package'] as $relation) {
             self::assertTrue($orders->first()->relationLoaded($relation), $relation);
         }
+    }
+
+    public function test_dashboard_filters_honor_the_first_provider_array_entry(): void
+    {
+        $admin = $this->admin();
+        [$user, $package] = $this->fixtures();
+        $authorized = $this->order($user, $package, [
+            'checkout_expires_at' => now()->subMinute(),
+            'payment_gateway_response' => [
+                'response' => ['data' => [['paymentStatus' => 'AUTHORIZED']]],
+                'status' => 'EXPIRED',
+            ],
+        ]);
+        $expired = $this->order($user, $package, [
+            'checkout_expires_at' => now()->addMinute(),
+            'payment_gateway_response' => [
+                'response' => ['data' => [['payment_status' => 'EXPIRED']]],
+            ],
+        ]);
+        $this->actingAs($admin, 'web');
+        $page = Livewire::test(ListOrders::class);
+        $page->filterTable('criteria', ['state' => 'expired'])
+            ->assertCanSeeTableRecords([$expired])
+            ->assertCanNotSeeTableRecords([$authorized]);
+        $page->filterTable('criteria', ['state' => 'pending'])
+            ->assertCanSeeTableRecords([$authorized])
+            ->assertCanNotSeeTableRecords([$expired]);
+    }
+
+    public function test_student_filter_keeps_matching_historical_orders_in_the_table_report_and_export(): void
+    {
+        $admin = $this->admin();
+        [$student, $package] = $this->fixtures();
+        $student->forceFill(['email' => 'learner-active@orders.example.test'])->save();
+        $erased = User::query()->forceCreate([
+            'name' => 'Former learner', 'email' => 'learner-closed@orders.example.test',
+            'role' => 'client', 'active' => true,
+        ]);
+        [$unrelated] = $this->fixtures();
+        $currentOrder = $this->order($student, $package, []);
+        $historicalOrder = $this->order($erased, $package, []);
+        $otherOrder = $this->order($unrelated, $package, []);
+        $erased->forceFill(['deleted_at' => now()])->save();
+
+        $filters = ['user_search' => '@orders.example.test'];
+        $this->actingAs($admin, 'web');
+        Livewire::test(ListOrders::class)
+            ->filterTable('criteria', $filters)
+            ->assertCanSeeTableRecords([$currentOrder, $historicalOrder])
+            ->assertCanNotSeeTableRecords([$otherOrder]);
+        $read = app(AdminPaymentOperationsReadService::class);
+        self::assertSame(2, $read->report($filters)['stats']['total']);
+        $exported = [];
+        $read->eachForExport($filters, static function (Order $order) use (&$exported): void {
+            $exported[] = $order->id;
+        });
+        self::assertSame([$currentOrder->id, $historicalOrder->id], $exported);
     }
 
     public function test_provider_orders_have_no_manual_status_or_bulk_backdoor(): void

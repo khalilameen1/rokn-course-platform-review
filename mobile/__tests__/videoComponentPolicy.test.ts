@@ -36,6 +36,7 @@ describe('VideoComponent facade', () => {
 
 describe('video component policy', () => {
   it('acknowledges a seek from progress when older Android omits onSeek', () => {
+    const emitPlaybackEvent = jest.fn();
     const pendingSeek = {current: 40 as number | null};
     const onProgressChange = jest.fn();
     const setCurrentTime = jest.fn();
@@ -47,7 +48,7 @@ describe('video component policy', () => {
       data: {id: 'android-7-reel'},
       diagnosticRequest: {current: 0},
       durationRef: {current: 90},
-      emitPlaybackEvent: jest.fn(),
+      emitPlaybackEvent,
       hasRestored: {current: true},
       hasStarted: {current: true},
       isFallbackSource: false,
@@ -88,6 +89,7 @@ describe('video component policy', () => {
     } as never);
 
     expect(pendingSeek.current).toBeNull();
+    expect(emitPlaybackEvent.mock.calls).toEqual([['seek']]);
     expect(setCurrentTime).toHaveBeenLastCalledWith(44);
     expect(onProgressChange).toHaveBeenLastCalledWith(44, 90);
   });

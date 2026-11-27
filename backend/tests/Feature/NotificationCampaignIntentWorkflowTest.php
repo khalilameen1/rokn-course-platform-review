@@ -6,14 +6,18 @@ namespace Tests\Feature;
 
 use App\Jobs\SendStudentNotification;
 use App\Models\NotificationCampaign;
+use App\Models\StudentNotification;
+use App\Models\User;
 use App\Services\NotificationCampaignService;
 use App\Support\NotificationAudience;
 use App\Support\NotificationCampaignIntent;
+use Illuminate\Bus\Dispatcher as LaravelDispatcher;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -178,6 +182,71 @@ final class NotificationCampaignIntentWorkflowTest extends TestCase
         self::assertSame(NotificationCampaign::STATUS_QUEUED, $campaign->fresh()->status);
         Bus::assertDispatchedTimes(SendStudentNotification::class, 1);
         Bus::assertDispatched(SendStudentNotification::class, fn ($job) => $job->uniqueId() === 'intent-workflow');
+    }
+
+    public function test_campaign_recovers_automatically_after_three_rejected_queue_writes(): void
+    {
+        $learner = User::query()->forceCreate([
+            'name' => 'Campaign recipient', 'email' => 'campaign-outage@example.test', 'role' => 'client', 'active' => true,
+        ]);
+        $intent = $this->intent([
+            'audience' => new NotificationAudience(selector: NotificationAudience::ALL, userIds: [$learner->id]),
+        ]);
+        $this->mock(Dispatcher::class)->shouldReceive('dispatch')->times(4)
+            ->andThrow(new \RuntimeException('test queue unavailable'));
+        app(NotificationCampaignService::class)->queue($intent);
+
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $this->travel(16)->minutes();
+            $this->artisan('notifications:retry-campaigns')->expectsOutput('Queued 0 stalled notification campaign(s).')->assertSuccessful();
+        }
+        self::assertSame(0, StudentNotification::query()->count());
+
+        // Exercise a real database queue and worker once its transport has returned.
+        config(['queue.default' => 'database']);
+        Bus::swap(new LaravelDispatcher($this->app, fn ($connection) => $this->app['queue']->connection($connection)));
+        $this->travel(16)->minutes();
+        $this->artisan('notifications:retry-campaigns')->expectsOutput('Queued 1 stalled notification campaign(s).')->assertSuccessful();
+        for ($job = 0; $job < 3; $job++) {
+            $this->artisan('queue:work', ['connection' => 'database', '--queue' => 'notifications', '--once' => true, '--sleep' => 0])->assertSuccessful();
+        }
+        $this->artisan('notifications:retry-campaigns')->expectsOutput('Queued 0 stalled notification campaign(s).')->assertSuccessful();
+        self::assertSame(0, Queue::connection('database')->size('notifications'));
+
+        $campaign = NotificationCampaign::query()->sole();
+        self::assertSame(NotificationCampaign::STATUS_COMPLETED, $campaign->status);
+        self::assertSame(1, $campaign->retry_count);
+        self::assertSame(1, $campaign->inbox_count);
+        self::assertSame($intent->deliveryKey, $campaign->delivery_key);
+        $delivered = StudentNotification::query()->sole();
+        self::assertSame($learner->id, (int) $delivered->user_id);
+        self::assertSame($intent->deliveryKey, $delivered->delivery_key);
+    }
+
+    public function test_recovery_unblocks_previously_exhausted_queue_failures_but_keeps_worker_failures_terminal(): void
+    {
+        $service = app(NotificationCampaignService::class);
+        foreach (['transport-outage' => 'recovery_queue_fedcba987654', 'worker-exhausted' => 'recovery_exhausted'] as $key => $failureCode) {
+            $service->queue($this->intent(['deliveryKey' => $key]));
+            NotificationCampaign::query()->where('delivery_key', $key)->update([
+                'status' => NotificationCampaign::STATUS_FAILED,
+                'retry_count' => 3,
+                'failed_at' => now(),
+                'failure_code' => $failureCode,
+            ]);
+        }
+        Bus::fake();
+        $this->travel(16)->minutes();
+        $this->artisan('notifications:retry-campaigns')->expectsOutput('Queued 1 stalled notification campaign(s).')->assertSuccessful();
+
+        Bus::assertDispatchedTimes(SendStudentNotification::class, 1);
+        Bus::assertDispatched(SendStudentNotification::class, fn ($job) => $job->uniqueId() === 'transport-outage');
+        $resumed = NotificationCampaign::query()->where('delivery_key', 'transport-outage')->sole();
+        self::assertSame(NotificationCampaign::STATUS_QUEUED, $resumed->status);
+        self::assertSame(3, $resumed->retry_count);
+        $exhausted = NotificationCampaign::query()->where('delivery_key', 'worker-exhausted')->sole();
+        self::assertSame(NotificationCampaign::STATUS_FAILED, $exhausted->status);
+        self::assertSame('recovery_exhausted', $exhausted->failure_code);
     }
 
     private function intent(array $overrides = []): NotificationCampaignIntent

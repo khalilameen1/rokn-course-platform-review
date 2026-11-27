@@ -931,9 +931,7 @@ final class BackendHardeningTest extends TestCase
         $this->grantProjectAccess($student, $project);
         $file = UploadedFile::fake()->createWithContent(
             'answer.pdf',
-            "%PDF-1.4\n1 0 obj\n<< /Type /Page >>\nendobj\n"
-                .str_repeat("% learner project evidence\n", 32)
-                .'%%EOF'
+            file_get_contents(__DIR__.'/../Fixtures/pdf/lesson-12-pages-standard.pdf')
         );
 
         $submission = app(ProjectSubmissionService::class)->submit(
@@ -1131,10 +1129,16 @@ final class BackendHardeningTest extends TestCase
         $this->assertDatabaseHas('users', ['id' => $account->id, 'email' => 'still-active@example.com']);
     }
 
-    public function test_course_code_grant_cannot_consume_ai_but_paid_enrollment_can(): void
+    #[\PHPUnit\Framework\Attributes\TestWith([false])]
+    #[\PHPUnit\Framework\Attributes\TestWith([true])]
+    public function test_course_code_grant_cannot_consume_ai_but_paid_enrollment_can(bool $onDemand): void
     {
         $user = $this->user();
-        app(AiConsentService::class)->record($user, true);
+        if ($onDemand) {
+            $this->withHeader('X-Rokn-Trainer-Flow', 'on-demand');
+        } else {
+            app(AiConsentService::class)->record($user, true);
+        }
         $course = $this->course();
         $grantOrder = $this->order($user, $course, Order::PAYMENT_METHOD_COURSE_CODE, 0, 0);
         $grantCode = CourseCode::query()->create([
@@ -1322,6 +1326,7 @@ final class BackendHardeningTest extends TestCase
         config()->set('openrouter.api_key', 'test-key');
         config()->set('openrouter.default_model', 'test/model');
         config()->set('openrouter.allowed_models', ['test/model']);
+        config()->set('openrouter.web_search_enabled', true);
         Http::fake([
             '*' => Http::response(['choices' => [['message' => ['content' => 'رد']]]], 200),
         ]);
@@ -1350,6 +1355,9 @@ final class BackendHardeningTest extends TestCase
             ->assertJsonPath('code', 'chat_answer_in_progress')
             ->assertJsonPath('data.poll_window_seconds', 95);
         Http::assertSentCount(2);
+        foreach (Http::recorded() as [$request]) {
+            self::assertSame('openrouter:web_search', data_get($request->data(), 'tools.0.type'));
+        }
     }
 
     public function test_course_chat_context_is_server_owned_and_scoped(): void
@@ -1420,8 +1428,7 @@ final class BackendHardeningTest extends TestCase
         ]);
         $requestId = '4e52629a-8452-4636-8e8f-84d3ed611cf4';
         $question = 'أعد لي النتيجة المحفوظة';
-        $promptVersion = app(CourseChatPromptContextService::class)
-            ->version($course);
+        $promptVersion = sha1('previous course chat policy');
         $turn = app(CourseChatTurnService::class)->begin(
             $user->id,
             $course->id,
@@ -1465,6 +1472,32 @@ final class BackendHardeningTest extends TestCase
         self::assertSame(CourseChatTurn::COMPLETED, $turn->fresh()->status);
         self::assertNull(data_get($usage->fresh()->metadata, 'accepted_response'));
         self::assertNotNull(data_get($usage->fresh()->metadata, 'presentation_completed_at'));
+
+        // Simulate a duplicate left by an older worker that stopped between
+        // publishing its answer and erasing the temporary ledger copy.
+        $usage->refresh();
+        $metadata = $usage->metadata;
+        $metadata['accepted_response'] = 'هذه هي الإجابة المحفوظة';
+        $usage->forceFill(['metadata' => $metadata])->save();
+        $this->freezeSecond(function () use ($course, $question, $requestId, $turn): void {
+            $turn->forceFill(['expires_at' => now()])->save();
+            $uri = '/api/v1/course-chat/turns/'.$requestId;
+            foreach (['retained', 'pruned'] as $state) {
+                if ($state === 'pruned') {
+                    $turn->delete();
+                }
+                $this->getJson($uri)->assertStatus(410)->assertJsonPath('code', 'chat_turn_expired')
+                    ->assertJsonPath('data', null);
+                $this->deleteJson($uri)->assertStatus(410)->assertJsonPath('code', 'chat_turn_expired');
+                $this->postJson('/api/v1/courses/'.$course->id.'/chat', [
+                    'message' => $question,
+                    'client_request_id' => $requestId,
+                ])->assertStatus(410)->assertJsonPath('code', 'chat_turn_expired')
+                    ->assertJsonPath('data', null);
+            }
+            $this->assertDatabaseMissing('course_chat_turns', ['client_request_id' => $requestId]);
+        });
+
         Http::assertNothingSent();
     }
 
@@ -1492,6 +1525,12 @@ final class BackendHardeningTest extends TestCase
         app(AiConsentService::class)->record($user, true);
         $lessonDescription = 'Explain <label for="email"> and <input id="email">.';
         $course = $this->course(['description_ar' => $courseDescription]);
+        $module = $course->modules()->create(['title_ar' => 'الوحدة', 'order' => 1]);
+        $crossing = Project::query()->create(['requirements_text' => 'نفّذ المطلوب']);
+        $course->sections()->whereNull('sectionable_type')->update([
+            'module_id' => $module->id, 'section_type' => 'project',
+            'sectionable_type' => Project::class, 'sectionable_id' => $crossing->id,
+        ]);
         $lessonId = DB::table('lessons')->insertGetId([
             'list_id' => $course->id,
             'title' => 'HTML forms',
@@ -1501,10 +1540,12 @@ final class BackendHardeningTest extends TestCase
         ]);
         DB::table('course_sections')->insert([
             'course_id' => $course->id,
+            'module_id' => $module->id,
             'sectionable_type' => Lesson::class,
             'sectionable_id' => $lessonId,
             'section_type' => 'lesson',
             'title' => 'HTML forms',
+            'order' => 2,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -1520,6 +1561,18 @@ final class BackendHardeningTest extends TestCase
             'access_granted_at' => now(),
             'created_at' => now(),
             'updated_at' => now(),
+        ]);
+        $this->actingAs($user, 'api')
+            ->postJson('/api/v1/courses/'.$course->id.'/chat', [
+                'message' => $question, 'client_request_id' => (string) Str::uuid(), 'lesson_id' => $lessonId,
+            ])->assertStatus(403)->assertJsonPath('code', 'chat_lesson_locked');
+        Bus::assertNotDispatched(GenerateCourseChatReply::class);
+        $this->assertDatabaseCount('ai_usage_events', 0);
+
+        ProjectSubmission::create([
+            'public_id' => (string) Str::uuid(), 'user_id' => $user->id, 'project_id' => $crossing->id,
+            'idempotency_key' => (string) Str::uuid(), 'effort_status' => 'valid',
+            'review_status' => ProjectSubmission::STATUS_PASSED, 'submitted_at' => now(), 'reviewed_at' => now(),
         ]);
         $promptVersion = app(CourseChatPromptContextService::class)->version($course);
         $turns = app(CourseChatTurnService::class);
@@ -1563,49 +1616,63 @@ final class BackendHardeningTest extends TestCase
             'lesson_id' => $lessonId,
         ])->assertStatus(409)->assertJsonPath('code', 'chat_request_identity_conflict');
 
+        config(['openrouter.chat_daily_request_limit_per_user' => 1]);
+        $blockedRequest = (string) Str::uuid();
+        $this->postJson('/api/v1/courses/'.$course->id.'/chat', [
+            'message' => 'ما وظيفة هذا الحقل؟',
+            'client_request_id' => $blockedRequest,
+            'lesson_id' => $lessonId,
+        ])->assertOk()
+            ->assertJsonPath('code', 'chat_daily_limit_reached')
+            ->assertJsonPath('data.can_retry', false);
+        $this->getJson('/api/v1/course-chat/turns/'.$blockedRequest)->assertOk()
+            ->assertJsonPath('code', 'chat_daily_limit_reached')
+            ->assertJsonPath('data.message', "استخدمت رسائل اليوم\nيمكنك إرسال رسائل جديدة غدًا");
+
         Bus::assertDispatched(GenerateCourseChatReply::class, function ($job) use (
             $technicalQuestion, $technicalAnswer, $question, $courseDescription, $lessonDescription
         ): bool {
-            self::assertSame('system', $job->messages[0]['role']);
+            self::assertSame(['system', 'user', 'assistant', 'user'], array_column($job->messages, 'role'));
+            $instructions = $job->messages[0]['content'];
             self::assertStringContainsString(
                 'بالعامية المصرية الطبيعية حتى لو الطالب كتب فصحى',
-                $job->messages[0]['content']
+                $instructions
             );
-            self::assertStringContainsString(
-                'ما تكتبش فاصلة ولا نقطة',
-                $job->messages[count($job->messages) - 2]['content']
-            );
+            self::assertStringContainsString('ما تكتبش فاصلة ولا نقطة', $instructions);
             self::assertStringContainsString(
                 'الردود اللي فاتت مرجع للمعلومة مش للطول ولا للشكل',
-                $job->messages[count($job->messages) - 2]['content']
+                $instructions
             );
             self::assertStringContainsString(
                 'الكود والمصطلحات والروابط والمعادلات اكتبها بعلاماتها الصحيحة',
-                $job->messages[count($job->messages) - 2]['content']
+                $instructions
             );
-            self::assertStringContainsString(
-                "BEGIN COURSE DESCRIPTION\n{$courseDescription}\nEND COURSE DESCRIPTION",
-                $job->messages[0]['content']
-            );
-            self::assertStringContainsString(
-                "BEGIN CURRENT LESSON CONTEXT\n{$lessonDescription}\nEND CURRENT LESSON CONTEXT",
-                $job->messages[1]['content']
-            );
-            self::assertSame('system', $job->messages[count($job->messages) - 2]['role']);
-            self::assertSame('user', $job->messages[count($job->messages) - 1]['role']);
-            $conversation = array_values(array_filter(
-                $job->messages,
-                static fn (array $message): bool => $message['role'] !== 'system'
-            ));
+            self::assertStringNotContainsString($courseDescription, $instructions);
+            self::assertStringNotContainsString($lessonDescription, $instructions);
+            self::assertStringNotContainsString('HTML forms', $instructions);
             self::assertSame([
                 ['role' => 'user', 'content' => $technicalQuestion],
                 ['role' => 'assistant', 'content' => $technicalAnswer],
-                ['role' => 'user', 'content' => $question],
-            ], $conversation);
+            ], array_slice($job->messages, 1, 2));
+
+            $data = json_decode($job->messages[3]['content'], true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame($courseDescription, $data['course']['description']);
+            self::assertStringContainsString('HTML forms', $data['course']['outline']);
+            self::assertSame(['title' => 'HTML forms', 'description' => $lessonDescription], $data['lesson']);
+            self::assertSame($question, $data['question']);
 
             return true;
         });
         Bus::assertDispatchedTimes(GenerateCourseChatReply::class, 1);
+        $newCrossing = Project::query()->create(['requirements_text' => 'نفّذ مشروع العبور الجديد']);
+        $course->sections()->create([
+            'module_id' => $module->id, 'section_type' => 'project',
+            'sectionable_type' => Project::class, 'sectionable_id' => $newCrossing->id, 'order' => 1,
+        ]);
+        app()->call([Bus::dispatched(GenerateCourseChatReply::class)->sole(), 'handle']);
+        $this->getJson('/api/v1/course-chat/turns/'.$requestId)->assertOk()
+            ->assertJsonPath('code', 'chat_lesson_locked');
+        self::assertSame('failed', AiUsageEvent::query()->where('request_id', $requestId)->sole()->status);
         Http::assertNothingSent();
     }
 
@@ -1721,7 +1788,16 @@ final class BackendHardeningTest extends TestCase
             ->assertJsonPath('data.turn_status', CourseChatTurn::FAILED);
     }
 
-    public function test_stalled_course_chat_recovers_an_already_settled_answer(): void
+    public static function settledCourseChatDeliveryPaths(): array
+    {
+        return [
+            'regular worker completion' => [false],
+            'stalled turn recovery' => [true],
+        ];
+    }
+
+    #[DataProvider('settledCourseChatDeliveryPaths')]
+    public function test_course_chat_delivers_a_settled_answer_and_scrubs_its_temporary_copy(bool $stalled): void
     {
         $user = $this->user();
         $course = $this->course();
@@ -1755,21 +1831,51 @@ final class BackendHardeningTest extends TestCase
             'course_id' => $course->id,
             'feature' => 'course_chat',
             'status' => 'completed',
+            'total_tokens' => 80,
+            'cost_usd' => '0.012500',
             'metadata' => json_encode([
                 'accepted_response' => 'الإجابة محفوظة بالفعل',
+                'provider_file_annotations' => [['name' => 'learner attachment']],
+                'usage_source' => 'provider',
             ], JSON_THROW_ON_ERROR),
             'completed_at' => now()->subMinutes(5),
             'created_at' => now()->subMinutes(6),
             'updated_at' => now()->subMinutes(5),
         ]);
-        $turn->forceFill(['updated_at' => now()->subMinutes(10)])->save();
+        $usageEvent = AiUsageEvent::query()->findOrFail($usageId);
+        if ($stalled) {
+            $turn->forceFill(['updated_at' => now()->subMinutes(10)])->save();
+            self::assertSame(1, $turns->failStalled());
+        } else {
+            $simulateWriteFailure = true;
+            AiUsageEvent::updating(static function (AiUsageEvent $event) use ($usageId, &$simulateWriteFailure): void {
+                if ((int) $event->id === $usageId && $simulateWriteFailure) {
+                    throw new \RuntimeException('Test ledger write failure');
+                }
+            });
+            try {
+                $turns->complete($turn, 'الإجابة محفوظة بالفعل', $usageEvent);
+                self::fail('Expected ledger cleanup to fail');
+            } catch (\RuntimeException $exception) {
+                self::assertSame('Test ledger write failure', $exception->getMessage());
+            }
+            self::assertSame(CourseChatTurn::STREAMING, $turn->fresh()->status);
+            self::assertSame('الإجابة محفوظة بالفعل', $usageEvent->fresh()->metadata['accepted_response']);
 
-        self::assertSame(1, $turns->failStalled());
+            $simulateWriteFailure = false;
+            self::assertTrue($turns->complete($turn, 'الإجابة محفوظة بالفعل', $usageEvent));
+        }
         $recovered = $turn->fresh();
         self::assertSame('completed', $recovered->status);
         self::assertSame('الإجابة محفوظة بالفعل', $recovered->answer);
         self::assertSame($usageId, (int) $recovered->usage_event_id);
         self::assertNull($recovered->error_code);
+        $usageEvent->refresh();
+        self::assertArrayNotHasKey('accepted_response', $usageEvent->metadata);
+        self::assertArrayNotHasKey('provider_file_annotations', $usageEvent->metadata);
+        self::assertSame('provider', $usageEvent->metadata['usage_source']);
+        self::assertSame(80, $usageEvent->total_tokens);
+        self::assertSame('0.012500', $usageEvent->cost_usd);
         self::assertSame(
             'completed',
             $turns->begin(
@@ -1897,8 +2003,10 @@ final class BackendHardeningTest extends TestCase
         self::assertFalse((bool) data_get($event->fresh()->metadata, 'entitlement_delivered'));
     }
 
-    public function test_failed_course_chat_keeps_its_durable_partial_in_status_and_history(): void
+    public function test_failed_course_chat_keeps_its_partial_response_and_owner_attachment(): void
     {
+        Storage::fake('local');
+        config()->set('projects.submission_disk', 'local');
         $user = $this->user();
         $course = $this->course();
         $order = $this->order($user, $course, Order::PAYMENT_METHOD_WALLET_COINS, 4000, 4000);
@@ -1926,6 +2034,23 @@ final class BackendHardeningTest extends TestCase
             'ar',
             'prompt-v1'
         );
+        $uploads = app(AiInputAttachmentService::class);
+        $contents = 'Course question context';
+        $attachment = $uploads->store(
+            $user,
+            $course,
+            UploadedFile::fake()->createWithContent('question.txt', $contents),
+            AiInputAttachment::PURPOSE_COURSE_CHAT,
+            (string) Str::uuid()
+        );
+        $uploads->claim(
+            $user,
+            $course,
+            [$attachment->public_id],
+            AiInputAttachment::PURPOSE_COURSE_CHAT,
+            AiInputAttachment::OWNER_COURSE_CHAT_TURN,
+            $turn->id
+        );
         $turns->markStreaming($turn);
         app(AiStreamCheckpointService::class)->courseChat(
             $turn->fresh(),
@@ -1942,13 +2067,16 @@ final class BackendHardeningTest extends TestCase
             ->assertJsonPath('data.partial', true)
             ->assertJsonPath('data.can_retry', false);
 
-        $this->actingAs($user, 'api')
+        $history = $this->actingAs($user, 'api')
             ->getJson('/api/v1/course-chat/messages?course_id='.$course->id)
             ->assertOk()
             ->assertJsonPath('data.messages.1.delivery_status', CourseChatTurn::FAILED)
             ->assertJsonPath('data.messages.1.text', $expected)
             ->assertJsonPath('data.messages.1.partial', true)
             ->assertJsonPath('data.messages.1.context_eligible', false);
+        $history->assertJsonPath('data.messages.0.attachments.0.id', $attachment->public_id);
+        $download = $this->get($history->json('data.messages.0.attachments.0.download_url'))->assertOk();
+        self::assertSame($contents, $download->streamedContent());
     }
 
     public function test_cancelled_course_chat_status_remains_a_clean_terminal_result(): void
@@ -2784,6 +2912,7 @@ final class BackendHardeningTest extends TestCase
             $table->timestamps();
         });
         Schema::create('course_chat_turns', function (Blueprint $table): void {
+            $table->boolean('trainer_requested')->default(false);
             $table->id();
             $table->uuid('public_id')->unique();
             $table->unsignedBigInteger('user_id');

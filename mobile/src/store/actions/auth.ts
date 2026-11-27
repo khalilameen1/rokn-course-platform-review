@@ -14,11 +14,11 @@ export type {AccountDeletionResult} from '../../services/accountDeletion';
  */
 export const deleteAccount = createAsyncThunk<
   AccountDeletionResult,
-  {reauthToken: string},
+  {reauthToken: string; scope: string},
   {rejectValue: APIError}
->('auth/deleteAccount', async ({reauthToken}, {rejectWithValue}) => {
+>('auth/deleteAccount', async ({reauthToken, scope}, {rejectWithValue}) => {
   try {
-    return await deleteRemoteAccount(reauthToken);
+    return await deleteRemoteAccount(reauthToken, scope);
   } catch (error) {
     return rejectWithValue(getExceptionPayload(error));
   }

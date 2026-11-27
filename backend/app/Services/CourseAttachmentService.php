@@ -8,20 +8,32 @@ use App\Models\Course;
 use App\Models\CoursePdf;
 use App\Models\User;
 use App\Support\DownloadFilename;
+use DateTimeInterface;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Storage;
 
 final class CourseAttachmentService
 {
-    public function __construct(private readonly CourseModuleAccessService $access) {}
+    public function __construct(
+        private readonly CourseModuleAccessService $access,
+        private readonly CourseRevisionResolver $revisions
+    ) {}
+
+    public function currentPublishedFile(Course $course, int $attachmentId): ?CoursePdf
+    {
+        $currentId = $this->revisions->currentEntityId(CoursePdf::class, $attachmentId) ?? $attachmentId;
+
+        return $course->pdfs()->whereKey($currentId)->first();
+    }
 
     /** @return array<string,mixed> */
     public function pdfPayload(
         User $user,
         Course $course,
-        CoursePdf $pdf
+        CoursePdf $pdf,
+        ?string $sessionId = null
     ): array {
-        $download = $this->access->temporaryPdfDownloadContract($user, $course, $pdf);
+        $download = $this->access->temporaryPdfDownloadContract($user, $course, $pdf, $sessionId);
 
         return [
             'id' => (int) $pdf->id,
@@ -54,8 +66,8 @@ final class CourseAttachmentService
         ];
     }
 
-    /** @return array{disk:FilesystemAdapter,disk_name:string,path:string,name:string,mime:string,expires_at:\DateTimeInterface}|null */
-    public function pdfFile(CoursePdf $pdf): ?array
+    /** @return array{disk:FilesystemAdapter,disk_name:string,path:string,name:string,mime:string,expires_at:DateTimeInterface}|null */
+    public function pdfFile(CoursePdf $pdf, DateTimeInterface $expiresAt): ?array
     {
         if ($pdf->isExternal()) {
             return null;
@@ -71,18 +83,20 @@ final class CourseAttachmentService
             (string) ($pdf->original_filename ?: $pdf->title),
             'rokn-file',
             (string) $pdf->file_extension,
-            (string) $pdf->mime_type
+            (string) $pdf->mime_type,
+            $expiresAt
         );
     }
 
-    /** @return array{disk:FilesystemAdapter,disk_name:string,path:string,name:string,mime:string,expires_at:\DateTimeInterface}|null */
+    /** @return array{disk:FilesystemAdapter,disk_name:string,path:string,name:string,mime:string,expires_at:DateTimeInterface}|null */
     private function storedFile(
         string $diskName,
         string $inputPath,
         string $inputName,
         string $fallbackName,
         string $extension,
-        string $mime
+        string $mime,
+        DateTimeInterface $expiresAt
     ): ?array {
         $diskName = trim($diskName);
         $path = ltrim(str_replace('\\', '/', trim($inputPath)), '/');
@@ -113,7 +127,7 @@ final class CourseAttachmentService
             'path' => $path,
             'name' => DownloadFilename::safe($inputName, $fallbackName, $extension),
             'mime' => $mime,
-            'expires_at' => now()->addMinutes($this->access->downloadLifetimeMinutes()),
+            'expires_at' => $expiresAt,
         ];
     }
 

@@ -45,6 +45,44 @@ final class FilamentProductAnalyticsTest extends TestCase
         self::assertNull($page->instance()->report()['invoiceReport']);
     }
 
+    public function test_course_search_can_find_and_select_archived_courses_outside_the_first_fifty_options(): void
+    {
+        foreach (range(1, 50) as $number) {
+            Course::query()->forceCreate([
+                'tenant_id' => 1,
+                'name_ar' => sprintf('تجربة %03d', $number),
+                'is_coming_soon' => true,
+            ]);
+        }
+        $archived = Course::query()->forceCreate([
+            'tenant_id' => 1,
+            'name_ar' => 'نهائي 100%',
+            'name_en' => 'Analytics target 100%',
+            'is_coming_soon' => true,
+        ]);
+        $archived->delete();
+        Course::query()->forceCreate([
+            'tenant_id' => 1,
+            'name_ar' => 'نهائي 1000',
+            'name_en' => 'Analytics target 1000',
+            'is_coming_soon' => true,
+        ]);
+
+        $page = Livewire::test(ProductAnalytics::class)->assertOk();
+        $field = $page->instance()->form->getFlatFields()['course_id'];
+        $initial = $field->getOptionsForJs();
+        self::assertCount(50, $initial);
+        self::assertNotContains((string) $archived->id, array_column($initial, 'value'));
+
+        $page->call('callSchemaComponentMethod', $field->getKey(), 'getSearchResultsForJs', ['Analytics target 100%'])
+            ->assertReturned([['label' => 'نهائي 100%', 'value' => (string) $archived->id, 'isDisabled' => false]]);
+
+        $page->fillForm(['course_id' => $archived->id])
+            ->call('applyReportFilters')->assertHasNoFormErrors();
+        self::assertSame($archived->id, $page->instance()->report()['filters']['course_id']);
+        self::assertSame('نهائي 100%', $page->instance()->form->getFlatFields()['course_id']->getOptionLabel());
+    }
+
     public function test_content_operator_cannot_open_product_analytics(): void
     {
         $this->actingAs(User::query()->forceCreate(['role' => 'moderator', 'active' => true]), 'web');

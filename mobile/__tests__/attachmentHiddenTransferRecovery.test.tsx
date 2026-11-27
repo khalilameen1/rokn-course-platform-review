@@ -131,16 +131,19 @@ jest.mock('../src/services/roknApi', () => ({
   hasSession: async () => true,
   getCachedCertificates: async () => [],
   getLearningCourses: async () => [],
-  getCertificates: async () => [
-    {
-      publicId: 'credential-1',
-      courseId: '10',
-      courseName: 'الكورس',
-      status: 'ready',
-      certificateUrl: 'https://example.com/certificate.png',
-      certificatePdfUrl: 'https://example.com/certificate.pdf',
-    },
-  ],
+  getCertificates: async () => ({
+    certificates: [
+      {
+        publicId: 'credential-1',
+        courseId: '10',
+        courseName: 'الكورس',
+        status: 'ready',
+        certificateUrl: 'https://example.com/certificate.png',
+        certificatePdfUrl: 'https://example.com/certificate.pdf',
+      },
+    ],
+    unavailableCourseIds: [],
+  }),
 }));
 let mockOwner = {scope: 'user-a', epoch: 1};
 let mockAttempt = 0;

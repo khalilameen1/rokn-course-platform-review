@@ -20,9 +20,9 @@
 @if($draftFormId)
 <script type="module">
 import { createDraftStore } from '{{ versioned_asset('js/authoring-draft.js') }}';
-document.addEventListener('DOMContentLoaded', function () {
+document.addEventListener('DOMContentLoaded', async function () {
     const form = document.getElementById(@json($draftFormId));
-    if (!form || !window.localStorage || !window.sessionStorage) return;
+    if (!form) return;
     const submitControls = () => Array.from(new Set([
         ...form.querySelectorAll('button[type="submit"], input[type="submit"]'),
         ...document.querySelectorAll('[form="' + CSS.escape(form.id) + '"][type="submit"]'),
@@ -85,6 +85,15 @@ document.addEventListener('DOMContentLoaded', function () {
         actor: @json((string) auth()->id()), path: location.pathname, formId: form.id,
         version: String(versionInput?.value || ''), receipt: receiptInput.value,
         consumed: [...consumedReceipts],
+        onFailure() {
+            if (form.querySelector('[data-draft-warning]')) return;
+            const warning = document.createElement('div');
+            warning.dataset.draftWarning = '';
+            warning.setAttribute('role', 'alert');
+            warning.className = 'alert alert-warning';
+            warning.textContent = 'تعذّر حفظ آخر تعديل على الجهاز';
+            form.prepend(warning);
+        },
     });
     const forgetDraft = () => store.forget();
 
@@ -133,7 +142,7 @@ document.addEventListener('DOMContentLoaded', function () {
     };
 
     try {
-        const saved = store.current();
+        const saved = await store.current();
         const currentVersion = String(versionInput?.value || '');
         if (saved && consumedReceipts.has(String(saved.receipt || ''))) {
             forgetDraft();
@@ -174,7 +183,7 @@ document.addEventListener('DOMContentLoaded', function () {
         forgetDraft();
     }
 
-    const recoverableDrafts = store.recoverable();
+    const recoverableDrafts = await store.recoverable();
     if (recoverableDrafts.length) {
         const recovery = document.createElement('div');
         recovery.className = 'alert alert-info mb-3';
@@ -186,8 +195,8 @@ document.addEventListener('DOMContentLoaded', function () {
             button.type = 'button';
             button.className = 'btn btn-sm btn-outline-primary mt-2 ml-2';
             button.textContent = index === 0 ? 'استعادة أحدث مسودة' : 'استعادة المسودة ' + (index + 1);
-            button.addEventListener('click', () => {
-                store.adopt(candidate.saved);
+            button.addEventListener('click', async () => {
+                if (!await store.adopt(candidate.saved)) return;
                 location.reload();
             });
             recovery.appendChild(button);

@@ -1,21 +1,39 @@
 import fs from 'fs';
 import path from 'path';
+import {createElement} from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+import Gallery from '../src/screens/Profile/Gallery';
+import {PortfolioGalleryView} from '../src/screens/Profile/gallery/PortfolioGalleryView';
+
+const mockController = {projects: []};
+const mockControllerHook = jest.fn((_props: unknown) => mockController);
+jest.mock('../src/screens/Profile/gallery/usePortfolioGalleryController', () => ({
+  usePortfolioGalleryController: (props: unknown) => mockControllerHook(props),
+}));
+jest.mock('../src/screens/Profile/gallery/PortfolioGalleryView', () => ({
+  PortfolioGalleryView: () => null,
+}));
 
 const source = (relativePath: string) =>
   fs.readFileSync(path.resolve(__dirname, '..', relativePath), 'utf8');
 
 describe('portfolio gallery architecture', () => {
-  it('keeps the public screen as a small controller-to-view boundary', () => {
-    const screen = source('src/screens/Profile/Gallery.tsx');
-
-    expect(screen.split('\n').length).toBeLessThan(40);
-    expect(screen).toContain('usePortfolioGalleryController(props)');
-    expect(screen).toContain(
-      '<PortfolioGalleryView controller={controller} />',
-    );
-    expect(screen).not.toContain('useState');
-    expect(screen).not.toContain('roknApi');
-    expect(screen).not.toContain('StyleSheet.create');
+  it('passes the profile header to the view and only gallery inputs to its controller', () => {
+    const header = createElement('ProfileHeader');
+    const props = {identityKey: 'account-one', addFromProjectId: '42'};
+    let renderer!: TestRenderer.ReactTestRenderer;
+    try {
+      act(() => {
+        renderer = TestRenderer.create(createElement(Gallery, {...props, header}));
+      });
+      expect(mockControllerHook).toHaveBeenCalledWith(props);
+      expect(renderer.root.findByType(PortfolioGalleryView).props).toEqual({
+        controller: mockController,
+        header,
+      });
+    } finally {
+      act(() => renderer?.unmount());
+    }
   });
 
   it('keeps network, owner and draft state out of the presentation layer', () => {

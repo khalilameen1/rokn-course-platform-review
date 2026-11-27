@@ -17,7 +17,6 @@ jest.mock('../src/constants/helpers', () => ({
 }));
 jest.mock('../src/hooks/useAppActiveState', () => ({useAppForegroundState: () => mockForeground}));
 jest.mock('../src/constants/api', () => ({publicRequest: {delete: jest.fn(), get: jest.fn()}}));
-jest.mock('../src/services/aiConsent', () => ({requestAiConsent: jest.fn(async () => true)}));
 jest.mock('../src/services/productFeatures', () => ({isProductFeatureEnabled: async () => true}));
 jest.mock('../src/services/systemActions', () => ({openExternalUrlOnce: jest.fn()}));
 jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({

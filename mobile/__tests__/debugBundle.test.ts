@@ -73,6 +73,14 @@ describe('debug bundle privacy boundary', () => {
           attempts: 1,
         },
         {
+          event: 'course_chat_failure',
+          severity: 'error',
+          code: 'AI_TEMPORARILY_UNAVAILABLE',
+          occurred_at: '2026-08-12T09:57:30.000Z',
+          attempts: 1,
+          message: 'Private question from the learner',
+        },
+        {
           event: 'learner@example.com',
           severity: 'error',
           code: 'SECRET',
@@ -129,12 +137,19 @@ describe('debug bundle privacy boundary', () => {
           occurred_at: '2026-08-12T09:58:00.000Z',
           attempts: 1,
         },
+        {
+          event: 'course_chat_failure',
+          severity: 'error',
+          code: 'COURSE_CHAT_ERROR',
+          occurred_at: '2026-08-12T09:57:30.000Z',
+          attempts: 1,
+        },
       ],
     });
 
     const serialized = formatDebugBundle(bundle).toLowerCase();
     expect(serialized).not.toMatch(
-      /learner@example\.com|very-secret|private\.example/,
+      /learner@example\.com|very-secret|private\.example|private question/,
     );
     expect(serialized).not.toMatch(
       /"(?:token|email|url|stack|message|fingerprint)"/,

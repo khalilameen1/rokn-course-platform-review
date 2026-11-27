@@ -38,6 +38,10 @@ final class FilamentPathWorkflowTest extends TestCase
     public function test_create_uses_schema_and_owning_service_to_attach_courses_and_interests(): void
     {
         $interest = Classification::query()->create(['name_ar' => 'التصميم', 'name_en' => 'Design']);
+        // Selected courses outside the initial search window must survive validation and saving.
+        for ($i = 0; $i < 50; $i++) {
+            $this->course();
+        }
         $course = $this->course();
         Livewire::test(CreatePath::class)->fillForm([
             'title_ar' => 'تصميم البراند', 'title_en' => 'Brand design',

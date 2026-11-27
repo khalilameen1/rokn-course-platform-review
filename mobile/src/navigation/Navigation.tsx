@@ -8,26 +8,9 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
 
-import {navigationRef} from './RootNavigationHelper';
+import {goBackOrHome, navigationRef} from './RootNavigationHelper';
 
-import Reels from '../screens/Reels';
 import Home from '../screens/Home';
-import Login from '../screens/Login';
-import CourseDetails from '../screens/CourseDetails';
-import CourseCertificate from '../screens/CourseCertificate';
-import MyCorner from '../screens/MyCorner';
-import Wallet from '../screens/Wallet';
-import Profile from '../screens/Profile';
-import Settings from '../screens/Settings';
-import AboutUs from '../screens/Informations/AboutUs';
-import PrivacyPolicy from '../screens/Informations/PrivacyPolicy';
-import TermsOfUse from '../screens/Informations/TermsOfUse';
-import ReturnsPolicy from '../screens/Informations/ReturnsPolicy';
-import Notifications from '../screens/Notifications';
-import EditAccount from '../screens/EditAccount';
-import Feedback from '../screens/Feedback';
-import DeviceSessions from '../screens/DeviceSessions';
-import SavedLibrary from '../screens/SavedLibrary';
 import type {
   RootNavigation,
   RootStackParamList,
@@ -46,11 +29,15 @@ import {
 } from './roknLinking';
 import {useInterruptedJourneyRestore} from './useInterruptedJourneyRestore';
 import {AuthenticatedScreenBoundary} from './AuthenticatedScreenBoundary';
+import {ScreenRenderBoundary} from './ScreenRenderBoundary';
 import {extractApiToken} from '../constants/helpers';
 import {useSelector} from 'react-redux';
 import type {RootState} from '../store/store';
-import {useStartupExperience} from '../screens/appInitializer/StartupExperience';
+import {useReportStartupContentReady} from '../screens/appInitializer/StartupExperience';
 import {openGuestLogin} from './journeyNavigation';
+// React Navigation's getComponent defers module evaluation until the route
+// is rendered. `lazy: true` alone only defers mounting: static imports still
+// evaluated every offscreen screen before Home could draw.
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<RootTabParamList>();
 
@@ -61,6 +48,12 @@ const styles = StyleSheet.create({
 });
 
 const renderTabBar = (props: BottomTabBarProps) => <TabBar {...props} />;
+const renderTabScreen = ({
+  children,
+  route,
+}: React.ComponentProps<typeof ScreenRenderBoundary>) => (
+  <ScreenRenderBoundary route={route}>{children}</ScreenRenderBoundary>
+);
 
 type AccountGate = {authenticated: boolean; sessionReady: boolean};
 
@@ -79,6 +72,7 @@ const RootTabs = ({
   <Tab.Navigator
     backBehavior="initialRoute"
     initialRouteName="Home"
+    screenLayout={renderTabScreen}
     screenListeners={({route}) => ({
       // A guest's private tab opens the login sheet over the current tab and
       // returns to the chosen tab after login, without mounting its content.
@@ -92,21 +86,39 @@ const RootTabs = ({
     tabBar={renderTabBar}>
     <Tab.Screen name="Home" component={Home} />
     <Tab.Group
-      screenLayout={({children, route}) => (
-        <AuthenticatedScreenBoundary
-          authenticated={authenticated}
-          navigation={navigation}
-          route={route}
-          sessionReady={sessionReady}>
-          {children}
-        </AuthenticatedScreenBoundary>
+      screenLayout={({children, navigation: tabNavigation, route}) => (
+        <ScreenRenderBoundary
+          onLeave={() => tabNavigation.navigate('Home')}
+          route={route}>
+          <AuthenticatedScreenBoundary
+            authenticated={authenticated}
+            navigation={navigation}
+            route={route}
+            sessionReady={sessionReady}>
+            {children}
+          </AuthenticatedScreenBoundary>
+        </ScreenRenderBoundary>
       )}>
-      <Tab.Screen name="MyCorner" component={MyCorner} />
-      <Tab.Screen name="Wallet" component={Wallet} />
-      <Tab.Screen name="Profile" component={Profile} />
+      <Tab.Screen
+        name="MyCorner"
+        getComponent={() => require('../screens/MyCorner').default}
+      />
+      <Tab.Screen
+        name="Wallet"
+        getComponent={() => require('../screens/Wallet').default}
+      />
+      <Tab.Screen
+        name="Profile"
+        getComponent={() => require('../screens/Profile').default}
+      />
     </Tab.Group>
   </Tab.Navigator>
 );
+
+const PublicScreenLayout = ({children}: React.PropsWithChildren) => {
+  useReportStartupContentReady(true);
+  return <>{children}</>;
+};
 
 const Stacks = ({sessionReady}: {sessionReady: boolean}) => {
   const reducedMotion = useReducedMotion();
@@ -121,7 +133,16 @@ const Stacks = ({sessionReady}: {sessionReady: boolean}) => {
         headerShown: false,
         statusBarStyle: 'light',
       }}
-      initialRouteName="Tabs">
+      initialRouteName="Tabs"
+      screenLayout={({children, navigation, route}) =>
+        route.name === 'Tabs' ? children : (
+          <ScreenRenderBoundary
+            onLeave={() => goBackOrHome(navigation)}
+            route={route}>
+            <PublicScreenLayout>{children}</PublicScreenLayout>
+          </ScreenRenderBoundary>
+        )
+      }>
       <Stack.Screen name="Tabs">
         {({navigation}) => (
           <RootTabs
@@ -133,7 +154,7 @@ const Stacks = ({sessionReady}: {sessionReady: boolean}) => {
       </Stack.Screen>
       <Stack.Screen
         name="Login"
-        component={Login}
+        getComponent={() => require('../screens/Login').default}
         options={{
           presentation: 'transparentModal',
           animation: reducedMotion ? 'none' : 'fade',
@@ -141,36 +162,78 @@ const Stacks = ({sessionReady}: {sessionReady: boolean}) => {
           gestureEnabled: false,
         }}
       />
-      <Stack.Screen name="Feedback" component={Feedback} />
-      <Stack.Screen name="Reels" component={Reels} />
-      <Stack.Screen name="CourseDetails" component={CourseDetails} />
-      <Stack.Screen name="AboutUs" component={AboutUs} />
-      <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicy} />
-      <Stack.Screen name="TermsOfUse" component={TermsOfUse} />
-      <Stack.Screen name="ReturnsPolicy" component={ReturnsPolicy} />
-      <Stack.Screen name="Settings" component={Settings} />
+      <Stack.Screen
+        name="Feedback"
+        getComponent={() => require('../screens/Feedback').default}
+      />
+      <Stack.Screen
+        name="Reels"
+        getComponent={() => require('../screens/Reels').default}
+      />
+      <Stack.Screen
+        name="CourseDetails"
+        getComponent={() => require('../screens/CourseDetails').default}
+      />
+      <Stack.Screen
+        name="AboutUs"
+        getComponent={() => require('../screens/Informations/AboutUs').default}
+      />
+      <Stack.Screen
+        name="PrivacyPolicy"
+        getComponent={() => require('../screens/Informations/PrivacyPolicy').default}
+      />
+      <Stack.Screen
+        name="TermsOfUse"
+        getComponent={() => require('../screens/Informations/TermsOfUse').default}
+      />
+      <Stack.Screen
+        name="ReturnsPolicy"
+        getComponent={() => require('../screens/Informations/ReturnsPolicy').default}
+      />
+      <Stack.Screen
+        name="Settings"
+        getComponent={() => require('../screens/Settings').default}
+      />
       <Stack.Group
         screenLayout={({children, navigation, route}) => (
-          <AuthenticatedScreenBoundary
-            authenticated={authenticated}
-            navigation={navigation}
-            route={route}
-            sessionReady={sessionReady}>
-            {children}
-          </AuthenticatedScreenBoundary>
+          <ScreenRenderBoundary
+            onLeave={() => goBackOrHome(navigation)}
+            route={route}>
+            <AuthenticatedScreenBoundary
+              authenticated={authenticated}
+              navigation={navigation}
+              route={route}
+              sessionReady={sessionReady}>
+              {children}
+            </AuthenticatedScreenBoundary>
+          </ScreenRenderBoundary>
         )}>
-        <Stack.Screen name="EditAccount" component={EditAccount} />
-        <Stack.Screen name="CourseCertificate" component={CourseCertificate} />
-        <Stack.Screen name="Notifications" component={Notifications} />
-        <Stack.Screen name="DeviceSessions" component={DeviceSessions} />
-        <Stack.Screen name="SavedLibrary" component={SavedLibrary} />
+        <Stack.Screen
+          name="EditAccount"
+          getComponent={() => require('../screens/EditAccount').default}
+        />
+        <Stack.Screen
+          name="CourseCertificate"
+          getComponent={() => require('../screens/CourseCertificate').default}
+        />
+        <Stack.Screen
+          name="Notifications"
+          getComponent={() => require('../screens/Notifications').default}
+        />
+        <Stack.Screen
+          name="DeviceSessions"
+          getComponent={() => require('../screens/DeviceSessions').default}
+        />
+        <Stack.Screen
+          name="SavedLibrary"
+          getComponent={() => require('../screens/SavedLibrary').default}
+        />
       </Stack.Group>
     </Stack.Navigator>
   );
 };
 
 const Navigation = ({sessionReady}: {sessionReady: boolean}) => {
-  const startup = useStartupExperience();
   const {run: restoreInterruptedJourney, sessionKey} =
     useInterruptedJourneyRestore();
 
@@ -181,10 +244,6 @@ const Navigation = ({sessionReady}: {sessionReady: boolean}) => {
       onReady={() => {
         void restoreInterruptedJourney().finally(() => {
           markRoknNavigationReady();
-          const initialRoute = navigationRef.getCurrentRoute()?.name;
-          if (initialRoute && initialRoute !== 'Home') {
-            startup?.initialContentReady();
-          }
           flushLateInitialDestination();
           setNotificationNavigationReady(true);
           void flushPendingNotificationNavigation();

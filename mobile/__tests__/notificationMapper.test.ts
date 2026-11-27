@@ -2,6 +2,11 @@ import {mapNotification} from '../src/services/notificationMapper';
 import {cleanUnicodeText} from '../src/utils/unicodeText';
 
 describe('production notification language boundary', () => {
+  it('preserves the last complete emoji in an Arabic notification', () => {
+    const text = 'ب'.repeat(239) + '🙂';
+    expect(mapNotification({id: 7, title_ar: text + 'ب'}).title).toBe(text);
+  });
+
   it('prefers explicit Arabic copy over generic and English fields', () => {
     const notification = mapNotification({
       id: 7,

@@ -22,6 +22,7 @@ const nativeCheckout = NativeModules.RoknCheckout as
  * Listeners are installed before launch; cold starts use the durable order. */
 export const openCourseBrowserCheckoutSurface = (
   url: string,
+  orderRef: string,
 ): Promise<string> => {
   if (!isCoursePaymentUrl(url))
     return Promise.reject(new Error('PAYMENT_URL_INVALID'));
@@ -50,7 +51,8 @@ export const openCourseBrowserCheckoutSurface = (
       else resolve(value);
     };
     const links = Linking.addEventListener('url', event => {
-      if (parseCoinCheckoutCallback(event.url).valid) finish(event.url);
+      const callback = parseCoinCheckoutCallback(event.url);
+      if (callback.valid && callback.orderRef === orderRef) finish(event.url);
     });
     const states = AppState.addEventListener('change', state => {
       if (state !== 'active') backgrounded = true;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Middleware\RequireAdminMfa;
+use App\Models\AdminAuditLog;
 use App\Models\Classification;
 use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
@@ -87,6 +88,31 @@ final class CourseStudioPublishReadinessRecoveryTest extends TestCase
             ->where('revision_course_id', $draft->id)
             ->where('status', CourseAuthoringRevision::ARCHIVED)->exists());
         Http::assertNothingSent();
+    }
+
+    public function test_publishing_to_hidden_records_the_canonical_catalogue_change(): void
+    {
+        [$canonical, $draft] = $this->readyPublishedCourseAndDraft();
+        $moderator = auth('web')->id();
+
+        $this->patchJson(route('admin.courses.update', $draft), [
+            'authoring_version' => (int) $draft->authoring_version,
+            'publishing_intent' => 'publish',
+            'is_catalog_visible' => false,
+        ])->assertOk()
+            ->assertJsonPath('published', true)
+            ->assertJsonPath('course.id', $canonical->id);
+
+        self::assertFalse($canonical->fresh()->is_catalog_visible);
+        $entry = AdminAuditLog::query()->where('route_name', 'admin.courses.update')->sole();
+        self::assertSame((int) $moderator, (int) $entry->actor_id);
+        self::assertContains([
+            'subject' => 'Course',
+            'id' => (string) $canonical->id,
+            'event' => 'updated',
+            'old' => ['is_catalog_visible' => true],
+            'attributes' => ['is_catalog_visible' => false],
+        ], $entry->changes ?? []);
     }
 
     public function test_real_publication_version_conflicts_are_not_reported_as_readiness_warnings(): void

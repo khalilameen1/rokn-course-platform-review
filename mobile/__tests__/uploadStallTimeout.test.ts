@@ -103,6 +103,39 @@ describe('upload stall timeout (Uppy XHRUpload progress-timeout model)', () => {
     expect(onUploadProgress).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['success', 'failure'])(
+    'ignores late transfer progress after %s',
+    async outcome => {
+      let transport!: UploadTransport;
+      const onUploadProgress = jest.fn();
+      const failure = new Error('upload rejected');
+      const result = withUploadStallTimeout(
+        async next => {
+          transport = next;
+          if (outcome === 'failure') throw failure;
+          return 'done';
+        },
+        {onUploadProgress},
+      );
+      if (outcome === 'failure') {
+        await expect(result).rejects.toBe(failure);
+      } else {
+        await expect(result).resolves.toBe('done');
+      }
+
+      transport.onUploadProgress({
+        loaded: 10,
+        total: 100,
+        bytes: 10,
+        lengthComputable: true,
+      });
+      expect(jest.getTimerCount()).toBe(0);
+      expect(onUploadProgress).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(30_000);
+      expect(transport.signal.aborted).toBe(false);
+    },
+  );
+
   it('reports whole percentages only when the total is known', () => {
     expect(uploadProgressPercent({loaded: 1, total: 3})).toBe(33);
     expect(uploadProgressPercent({loaded: 5, total: undefined})).toBeNull();

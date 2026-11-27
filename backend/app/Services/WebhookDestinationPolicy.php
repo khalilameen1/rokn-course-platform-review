@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\IpUtils;
 
 final class WebhookDestinationPolicy
 {
@@ -100,12 +101,9 @@ final class WebhookDestinationPolicy
         return array_values(array_unique($addresses));
     }
 
-    private function isPublicAddress(string $address): bool
+    public function isPublicAddress(string $address): bool
     {
-        return filter_var(
-            $address,
-            FILTER_VALIDATE_IP,
-            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
-        ) !== false;
+        return filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) === $address
+            && ! IpUtils::isPrivateIp($address);
     }
 }

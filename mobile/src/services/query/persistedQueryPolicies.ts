@@ -1,9 +1,11 @@
+import {DEFAULT_MEDIA_COVER} from '../../assets/mediaArtwork';
 import type {CoinTask} from '../api/coinTasks';
 import type {CourseDetails} from '../api/courseContractTypes';
 import type {PublishedCoursesPage} from '../api/courseContractTypes';
 import {isApiRecord} from '../api/common';
 import {displayImageUrl} from '../api/courseFields';
 import {normalizeCachedLearningDashboard} from '../api/learningDashboardSnapshot';
+import {PORTFOLIO_PAGE_SIZE} from '../api/portfolioContract';
 import type {WalletSnapshot} from '../api/walletEconomy';
 import type {Course} from '../../types/Course';
 import {isAccountScope, PUBLIC_QUERY_SCOPE} from './queryKeys';
@@ -28,8 +30,6 @@ export type PersistedQueryPolicy = {
 
 const HOUR = 60 * 60 * 1000;
 const CATALOGUE_PAGE_LIMIT = 4;
-const COURSE_COVER_FALLBACK = require('../../assets/images/courseSlider.jpg');
-const PORTFOLIO_COVER_FALLBACK = require('../../assets/images/courseSliderBackground.jpg');
 
 type InfinitePages<T> = {pages: T[]; pageParams: unknown[]};
 
@@ -108,7 +108,7 @@ const cataloguePolicy: PersistedQueryPolicy = {
         courses: (page.courses as Array<Record<string, unknown>>).map(
           course => ({
             ...course,
-            image: remoteImage(course.image) ?? COURSE_COVER_FALLBACK,
+            image: remoteImage(course.image) ?? DEFAULT_MEDIA_COVER,
             owned: false,
           }),
         ),
@@ -345,6 +345,8 @@ const validPortfolioProject = (value: unknown) =>
   Array.isArray(value.media) &&
   value.media.every(validPortfolioMedia) &&
   typeof value.shareReady === 'boolean' &&
+  (value.publicationState === undefined ||
+    ['draft', 'uploading', 'published', 'deleting'].includes(String(value.publicationState))) &&
   optional(value.publicId, isString) &&
   optional(value.coverMediaId, isString) &&
   optional(value.role, isString) &&
@@ -362,35 +364,72 @@ const remoteCover = (cover: unknown) =>
   isApiRecord(cover) && nonEmptyString(cover.uri) ? {uri: cover.uri} : undefined;
 
 /**
- * Portfolio gallery: the owner's project list with no age limit, as the
- * previous `@rokn/portfolio-cache/v1` record. Covers are kept as remote URLs
- * only; the bundled fallback artwork is build-specific and restored by id.
- * `shareReady` (publication state and `is_live`) travels as the screen
- * computed it, so an offline gallery shows the same share actions as before.
+ * Keep one bounded portfolio page and migrate the previous flat snapshot.
+ * Cursor continuation always starts from a fresh server page. Covers retain
+ * only remote URLs because bundled artwork ids change between builds.
  */
+const portfolioSnapshotPage = (data: unknown) => {
+  if (Array.isArray(data)) {
+    return {
+      items: data.slice(0, PORTFOLIO_PAGE_SIZE),
+      liveProjectCount: data.filter(
+        project => isApiRecord(project) && project.shareReady === true,
+      ).length,
+    };
+  }
+  if (!isInfinitePages(data) || data.pageParams[0] !== null) return null;
+  const first = data.pages[0];
+  return isApiRecord(first) &&
+    Array.isArray(first.items) &&
+    isCount(first.liveProjectCount)
+    ? {
+        items: first.items.slice(0, PORTFOLIO_PAGE_SIZE),
+        liveProjectCount: first.liveProjectCount,
+      }
+    : null;
+};
+
 const portfolioPolicy: PersistedQueryPolicy = {
   maxAgeMs: Number.POSITIVE_INFINITY,
   accepts: queryKey =>
     isAccountScope(queryKey[0]) && queryKey[1] === 'portfolio',
-  dehydrate: data =>
-    Array.isArray(data)
-      ? data.map(project =>
-          isApiRecord(project)
-            ? {...project, cover: remoteCover(project.cover)}
-            : project,
-        )
-      : data,
+  dehydrate: data => {
+    const page = portfolioSnapshotPage(data);
+    if (!page) return data;
+    return {
+      pages: [
+        {
+          items: page.items.map(project =>
+            isApiRecord(project)
+              ? {...project, cover: remoteCover(project.cover)}
+              : project,
+          ),
+          liveProjectCount: page.liveProjectCount,
+          nextCursor: null,
+        },
+      ],
+      pageParams: [null],
+    };
+  },
   revive: data => {
-    if (!Array.isArray(data) || !data.every(validPortfolioProject)) {
-      return null;
-    }
-    const ids = new Set(data.map(project => String(project.id)));
-    if (ids.size !== data.length) return null;
-    return data.map(project => ({
-      ...project,
-      cover: remoteCover(project.cover) ?? PORTFOLIO_COVER_FALLBACK,
-      source: 'remote',
-    }));
+    const page = portfolioSnapshotPage(data);
+    if (!page || !page.items.every(validPortfolioProject)) return null;
+    const ids = new Set(page.items.map(project => String(project.id)));
+    if (ids.size !== page.items.length) return null;
+    return {
+      pages: [
+        {
+          items: page.items.map(project => ({
+            ...project,
+            cover: remoteCover(project.cover) ?? DEFAULT_MEDIA_COVER,
+            source: 'remote',
+          })),
+          liveProjectCount: page.liveProjectCount,
+          nextCursor: null,
+        },
+      ],
+      pageParams: [null],
+    };
   },
 };
 

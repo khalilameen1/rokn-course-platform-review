@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountDeletionRequestController;
 use App\Http\Controllers\API\PaymentController;
 use App\Http\Controllers\AppAssociationController;
 use App\Http\Controllers\AppLinkFallbackController;
+use App\Http\Controllers\CourseAttachmentDownloadController;
 use App\Http\Controllers\CourseBrowserPaymentController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LandingPageController;
@@ -48,6 +49,10 @@ Route::get('/course-payment/{checkoutId}', CourseBrowserPaymentController::class
     ->whereUuid('checkoutId')
     ->middleware(['signed', 'throttle:60,1'])
     ->name('course-payment.show');
+Route::get('/course-attachments/{course}/{pdf}', CourseAttachmentDownloadController::class)
+    ->whereNumber(['course', 'pdf'])
+    ->middleware([StudentWalletSession::class, 'signed:relative', 'throttle:30,1'])
+    ->name('course-attachment.download');
 Route::get('/downloads/rokn-preview.apk', PreviewAppDownloadController::class)
     ->name('app-download.preview');
 // Separate from /wallet, which is an installed-app link. The website uses
@@ -125,7 +130,7 @@ Route::get('/@{slug}/media/{mediaId}', [PublicPortfolioMediaController::class, '
     ->where('slug', '[a-z0-9-]+')
     ->whereUuid('mediaId')
     ->middleware('throttle:240,1')
-    // Cookie-free so the approved-media redirect can be cached publicly.
+    // Public approval checks and link previews require no browser session.
     ->withoutMiddleware([
         EncryptCookies::class,
         AddQueuedCookiesToResponse::class,

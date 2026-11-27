@@ -30,6 +30,8 @@ class Path extends Model
 
     /**
      * Get the courses for this path.
+     *
+     * @return HasMany<Course, $this>
      */
     public function courses(): HasMany
     {

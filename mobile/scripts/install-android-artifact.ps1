@@ -48,6 +48,8 @@ function Invoke-Tool {
         [string]$FailureMessage = 'Android tool failed.'
     )
 
+    # ADB writes successful file transfer summaries to stderr.
+    $ErrorActionPreference = 'Continue'
     $output = (& $Command @Arguments 2>&1 | Out-String)
     if ($LASTEXITCODE -ne 0) {
         throw "$FailureMessage`n$output"

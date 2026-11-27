@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const {spawnSync} = require('child_process');
+const {stagingApiBase} = require('./verify-staging-api-contract');
 
 const PRODUCTION_API_BASE =
   'https://rokn.app/api/v1/';
@@ -92,7 +93,7 @@ const runApkSigner = (command, args) => {
   return run(process.env.ROKN_JAVA || 'java', ['-jar', jar, ...args]);
 };
 
-const inspectApk = artifact => {
+const inspectApk = (artifact, staging) => {
   const apkSigner = process.env.ROKN_APKSIGNER || newestBuildTool('apksigner');
   const signature = runApkSigner(apkSigner, [
     'verify',
@@ -107,15 +108,19 @@ const inspectApk = artifact => {
       }`,
     );
   }
-  if (/certificate DN:.*CN=Android Debug/i.test(signature.output)) {
+  const isDebugSigner = /certificate DN:.*CN=Android Debug/i.test(signature.output);
+  if (!staging && isDebugSigner) {
     throw new Error('Production APK is signed with the Android debug key.');
+  }
+  if (staging && !isDebugSigner) {
+    throw new Error('Staging APK must be signed with the Android debug key.');
   }
   const signerSha256 = signerDigestsFromOutput(signature.output);
   if (!signerSha256.length) {
     throw new Error('apksigner did not report an APK signer SHA-256 digest.');
   }
   if (signerSha256.length !== 1) {
-    throw new Error('Production APK must have exactly one current signer.');
+    throw new Error('APK must have exactly one current signer.');
   }
 
   const aapt = process.env.ROKN_AAPT || newestBuildTool('aapt');
@@ -174,26 +179,29 @@ const readPinnedValues = () =>
     ]),
   );
 
-const apiEvidenceFailures = evidence => {
-  if (evidence.apiBase !== PRODUCTION_API_BASE) {
-    return [`Production API base must be ${PRODUCTION_API_BASE}.`];
+const apiEvidenceFailures = (evidence, expectedBase = PRODUCTION_API_BASE) => {
+  const label = expectedBase === PRODUCTION_API_BASE ? 'Production' : 'Staging';
+  if (evidence.apiBase !== expectedBase) {
+    return [`${label} API base must be ${expectedBase}.`];
   }
   const failures = [];
   const apiUrl = new URL(evidence.apiBase);
   if (normalizeSha256(evidence.apiBaseSha256) !== sha256(evidence.apiBase)) {
-    failures.push('Production API base SHA-256 does not match apiBase.');
+    failures.push(`${label} API base SHA-256 does not match apiBase.`);
   }
   if (normalizeSha256(evidence.apiPathHash) !== sha256(apiUrl.pathname)) {
-    failures.push('Production API path SHA-256 does not match apiBase.');
+    failures.push(`${label} API path SHA-256 does not match apiBase.`);
   }
   return failures;
 };
 
-const verify = (
+const verifyCandidate = (
   artifactArgument,
   metadataArgument,
-  inspectors = {inspectAabSigner, inspectApk},
+  inspectors,
+  stagingBase,
 ) => {
+  const staging = Boolean(stagingBase);
   const artifact = path.resolve(artifactArgument);
   const metadata = path.resolve(metadataArgument || `${artifact}.json`);
   const failures = [];
@@ -219,6 +227,13 @@ const verify = (
   const basename = path.basename(artifact);
   const extension = path.extname(artifact).slice(1).toLowerCase();
   const pinned = readPinnedValues();
+  if (staging && pinned.apiBase) {
+    try {
+      pinned.apiBase = stagingApiBase(pinned.apiBase).href;
+    } catch {
+      failures.push('Pinned staging API base is invalid.');
+    }
+  }
   const requirePinned = process.env.ROKN_PROVENANCE_REQUIRE_PINNED === '1';
 
   if (requirePinned) {
@@ -242,20 +257,26 @@ const verify = (
   if (evidence.gitDirty !== false) {
     failures.push('Only artifacts built from a clean tree may be promoted.');
   }
-  if (evidence.profile !== 'production') {
-    failures.push('Only production-profile artifacts may be promoted.');
+  const expectedProfile = staging ? 'test' : 'production';
+  if (evidence.profile !== expectedProfile) {
+    failures.push(`Artifact profile must be ${expectedProfile}.`);
   }
-  if (!['play', 'direct'].includes(evidence.channel)) {
-    failures.push('Artifact channel must be play or direct.');
+  const allowedChannels = staging ? ['direct'] : ['play', 'direct'];
+  if (!allowedChannels.includes(evidence.channel)) {
+    failures.push(`Artifact channel must be ${allowedChannels.join(' or ')}.`);
   }
   if (evidence.applicationId !== PRODUCTION_APPLICATION_ID) {
     failures.push(`Production application id must be ${PRODUCTION_APPLICATION_ID}.`);
   }
-  if (evidence.publicDistributionEligible !== true) {
-    failures.push('Artifact is not marked eligible for public distribution.');
+  const publicDistributionEligible = !staging;
+  if (evidence.publicDistributionEligible !== publicDistributionEligible) {
+    failures.push('Artifact has the wrong public distribution eligibility.');
   }
-  const expectedSignerRole =
-    evidence.channel === 'direct' ? 'release-app-signing' : 'play-upload';
+  const expectedSignerRole = staging
+    ? 'internal-debug'
+    : evidence.channel === 'direct'
+    ? 'release-app-signing'
+    : 'play-upload';
   if (evidence.signerRole !== expectedSignerRole) {
     failures.push(
       `Artifact signer role must be ${expectedSignerRole} for ${evidence.channel}.`,
@@ -270,7 +291,7 @@ const verify = (
     failures.push('Android versionCode is missing or invalid.');
   }
   if (
-    !['apk', 'aab'].includes(evidence.format) ||
+    !(staging ? ['apk'] : ['apk', 'aab']).includes(evidence.format) ||
     evidence.format !== extension
   ) {
     failures.push('Artifact format does not match the file extension.');
@@ -278,13 +299,17 @@ const verify = (
   if (!normalizeSha256(evidence.signerSha256)) {
     failures.push('Provenance lacks a valid signer SHA-256 digest.');
   }
-  if (evidence.apiHost !== PRODUCTION_API_HOST) {
-    failures.push(`Production API host must be ${PRODUCTION_API_HOST}.`);
+  const expectedApiHost = stagingBase?.hostname ?? PRODUCTION_API_HOST;
+  if (evidence.apiHost !== expectedApiHost) {
+    failures.push(`Artifact API host must be ${expectedApiHost}.`);
+  }
+  if (staging && evidence.apiSource !== 'environment') {
+    failures.push('Staging API base must be explicitly configured at build time.');
   }
   if (!Number.isFinite(Date.parse(evidence.builtAtUtc))) {
     failures.push('Provenance lacks a valid UTC build timestamp.');
   }
-  failures.push(...apiEvidenceFailures(evidence));
+  failures.push(...apiEvidenceFailures(evidence, stagingBase?.href));
 
   const pinnedComparisons = [
     ['sha256', digest, normalizeSha256(pinned.sha256)],
@@ -313,7 +338,7 @@ const verify = (
   let inspected;
   try {
     if (extension === 'apk') {
-      inspected = inspectors.inspectApk(artifact);
+      inspected = inspectors.inspectApk(artifact, staging);
       if (inspected.versionCode !== String(evidence.versionCode)) {
         failures.push('APK manifest versionCode does not match provenance.');
       }
@@ -339,7 +364,7 @@ const verify = (
       if (expectedSigner && !inspected.signerSha256.includes(expectedSigner)) {
         failures.push('APK signer does not match the pinned release signer.');
       }
-    } else if (extension === 'aab') {
+    } else if (extension === 'aab' && !staging) {
       const signerSha256 = inspectors.inspectAabSigner(artifact);
       inspected = {signerSha256: [signerSha256]};
       if (signerSha256 !== normalizeSha256(evidence.signerSha256)) {
@@ -370,6 +395,14 @@ const verify = (
     },
   };
 };
+
+const defaultInspectors = {inspectAabSigner, inspectApk};
+
+const verify = (artifact, metadata, inspectors = defaultInspectors) =>
+  verifyCandidate(artifact, metadata, inspectors);
+
+const verifyStagingArtifact = (artifact, apiBase, inspectors = defaultInspectors) =>
+  verifyCandidate(artifact, undefined, inspectors, stagingApiBase(apiBase));
 
 const main = () => {
   const [artifactArgument, metadataArgument] = process.argv.slice(2);
@@ -402,4 +435,5 @@ module.exports = {
   sha256,
   signerDigestsFromOutput,
   verify,
+  verifyStagingArtifact,
 };

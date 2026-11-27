@@ -17,7 +17,8 @@ final readonly class SocialLoginResult
         public ?string $provider = null,
         public ?string $apiToken = null,
         public ?string $deviceToken = null,
-        public int $welcomeBonusGranted = 0
+        public int $welcomeBonusGranted = 0,
+        public ?array $sessionCredentials = null
     ) {}
 
     public static function rejected(int $status, string $code, string $message): self
@@ -30,7 +31,8 @@ final readonly class SocialLoginResult
         string $provider,
         #[\SensitiveParameter] string $apiToken,
         ?string $deviceToken,
-        int $welcomeBonusGranted
+        int $welcomeBonusGranted,
+        #[\SensitiveParameter] ?array $sessionCredentials = null
     ): self {
         return new self(
             status: 200,
@@ -39,7 +41,8 @@ final readonly class SocialLoginResult
             provider: $provider,
             apiToken: $apiToken,
             deviceToken: $deviceToken,
-            welcomeBonusGranted: $welcomeBonusGranted
+            welcomeBonusGranted: $welcomeBonusGranted,
+            sessionCredentials: $sessionCredentials
         );
     }
 

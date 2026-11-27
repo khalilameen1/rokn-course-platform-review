@@ -13,10 +13,10 @@ use Illuminate\Http\Request;
 final class PublicPortfolioMediaController extends Controller
 {
     /** Signed URLs are identical within one bucket so browsers and the CDN can reuse them. */
-    public const CACHE_BUCKET_SECONDS = 3600;
+    private const SIGNING_BUCKET_SECONDS = 3600;
 
-    /** A cached redirect always points at a URL that is still valid this long after it expires. */
-    public const SIGNATURE_GRACE_SECONDS = 600;
+    /** Give the CDN signature this much lifetime beyond the signing bucket. */
+    private const SIGNATURE_GRACE_SECONDS = 600;
 
     public function portfolio(
         string $slug,
@@ -34,7 +34,7 @@ final class PublicPortfolioMediaController extends Controller
         $variant = $request->query('variant');
         abort_unless($variant === null || $variant === 'poster', 404);
 
-        $bucket = self::CACHE_BUCKET_SECONDS;
+        $bucket = self::SIGNING_BUCKET_SECONDS;
         $grace = self::SIGNATURE_GRACE_SECONDS;
         $url = null;
         if ($media->file_type === 'image') {
@@ -47,19 +47,12 @@ final class PublicPortfolioMediaController extends Controller
         }
         abort_unless(is_string($url) && str_starts_with($url, 'https://'), 404);
 
-        return $this->cacheableRedirect($url, BunnyDeliveryService::bucketEnd($bucket) - time());
-    }
-
-    /**
-     * Only approved public media reach this point. The redirect may be cached
-     * publicly until the signed URL changes at the end of the bucket.
-     */
-    private function cacheableRedirect(string $url, int $maxAge): RedirectResponse
-    {
+        // Match the share page: every new request must check whether the
+        // owner hid the project or the publication was suspended.
         return redirect()
             ->away($url, 302)
             ->header('X-Robots-Tag', 'noindex, nofollow, noarchive')
-            ->header('Cache-Control', 'public, max-age='.max(0, min(self::CACHE_BUCKET_SECONDS, $maxAge)))
+            ->header('Cache-Control', 'no-store, max-age=0')
             ->header('Referrer-Policy', 'no-referrer');
     }
 }

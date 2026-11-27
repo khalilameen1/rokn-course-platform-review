@@ -215,7 +215,6 @@ export const CourseHero = ({
         accessibilityRole="image"
         style={[styles.heroArtwork, {height: heroHeight}]}>
         <CourseArtwork
-          fallback={require('../../../assets/images/courseSliderBackground.jpg')}
           source={
             remoteCourse?.imageUrl ? {uri: remoteCourse.imageUrl} : undefined
           }

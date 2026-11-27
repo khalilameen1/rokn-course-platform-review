@@ -24,6 +24,7 @@ class ProjectSubmission extends Model
     public const EFFORT_UNKNOWN = 'unknown';
 
     protected $fillable = [
+        'trainer_requested',
         'public_id',
         'user_id',
         'project_id',
@@ -78,6 +79,32 @@ class ProjectSubmission extends Model
     public function feedbackThread(): HasOne
     {
         return $this->hasOne(ProjectFeedbackThread::class, 'submission_id');
+    }
+
+    public function awaitsHumanReview(): bool
+    {
+        return $this->review_status === self::STATUS_PENDING
+            && filled(data_get($this->submission_metadata, 'human_review_requested_at'));
+    }
+
+    public function hasHumanReviewWindow(): bool
+    {
+        $deadline = data_get($this->submission_metadata, 'human_review_until');
+
+        return $this->review_status === self::STATUS_NEEDS_RESUBMISSION
+            && $this->review_source === 'relevance_review'
+            && ! data_get($this->submission_metadata, 'files_purged_at')
+            && is_string($deadline)
+            && $deadline > now()->utc()->toIso8601String();
+    }
+
+    public function canRequestHumanReview(): bool
+    {
+        return ! $this->awaitsHumanReview() && (
+            ($this->review_status === self::STATUS_PENDING
+                && data_get($this->submission_metadata, 'evaluation.status') === 'unavailable')
+            || $this->hasHumanReviewWindow()
+        );
     }
 
     /**

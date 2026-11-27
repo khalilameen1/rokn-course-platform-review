@@ -212,6 +212,86 @@ describe('first reel metadata critical path', () => {
     expect(mockLoad).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['the open lesson was removed', {lessonId: '2', index: 1}],
+    ['the prior index no longer exists', {index: 3}],
+  ] as const)(
+    'selects the first unfinished lesson when %s',
+    async (_reason, target) => {
+      const previous = makeCourse();
+      previous.modules[0].reels[1].isLocked = false;
+      const revised = makeCourse();
+      const [completed, replacement] = revised.modules[0].reels;
+      revised.modules[0].reels = [
+        {
+          ...replacement,
+          id: '3',
+          lessonId: '3',
+          sectionId: '3',
+          sectionOrder: 1,
+          reelNumber: 1,
+          isLocked: false,
+        },
+        {...completed, sectionOrder: 2, reelNumber: 2, isCompleted: true},
+      ];
+      params.params.lessonId = '2';
+      mockLoad.mockResolvedValueOnce({course: previous});
+      await mount();
+      expect(params.requestInitialPosition).toHaveBeenLastCalledWith({
+        key: 'reel-2',
+      });
+
+      mockLoad.mockResolvedValueOnce({course: revised});
+      await act(async () => {
+        await reload(target);
+      });
+
+      expect(params.requestInitialPosition).toHaveBeenLastCalledWith({index: 0});
+    },
+  );
+
+  it.each([
+    [undefined, undefined, 34],
+    [12, 999, 34],
+    [0, 1001, 0],
+  ])(
+    'uses the newest position when continuing from course details (%s at %s)',
+    async (position, observedAt, expected) => {
+      params.params.learningHandoffKey = learningNavigationHandoff.prepare({
+        course: {
+          ...makeCourse(),
+          resume: {lessonId: '1', positionSeconds: 34, observedAtMs: 1000},
+        },
+        boundary: mockBoundary,
+        receivedAt: Date.now(),
+      });
+      if (position !== undefined && observedAt !== undefined) {
+        mockLocalState.mockResolvedValue({
+          ...emptyLocalLearningState(),
+          positions: {'3:1': position},
+          lastWatchedAt: {'3:1': new Date(observedAt).toISOString()},
+        });
+      }
+      await mount();
+      expect(params.refs.positions.current['3:1']).toBe(expected);
+      expect(params.requestInitialPosition).toHaveBeenCalledWith({index: 0});
+      expect(mockLoad).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps the selected reel from a route even when the server resume belongs to a different one', async () => {
+    mockLoad.mockResolvedValue({
+      course: {
+        ...makeCourse(),
+        resume: {lessonId: '2', positionSeconds: 34, observedAtMs: 1000},
+      },
+    });
+    params.params.lessonId = '1';
+    await mount();
+    expect(params.refs.positions.current).toEqual({});
+    expect(params.requestInitialPosition).toHaveBeenCalledWith({key: 'reel-1'});
+  });
+
   it('starts the server read alongside optional storage and never stalls on it', async () => {
     mockLocalState.mockReturnValue(new Promise(() => undefined));
     await mount();
@@ -241,6 +321,65 @@ describe('first reel metadata critical path', () => {
     expect(params.refs.loadedCourse.current?.modules[0].reels[1]).toMatchObject(
       {isCompleted: true, isLocked: true, videoUrl: ''},
     );
+  });
+
+  it.each([
+    [12, 1001, 12],
+    [12, 999, 34],
+    [0, 1001, 0],
+  ])(
+    'continues from the newest observation with local position %d at %d',
+    async (localPosition, localTime, expected) => {
+      params.params = {
+        courseId: '3',
+        lessonId: '1',
+        initialPositionSeconds: 34,
+        initialPositionObservedAtMs: 1000,
+      };
+      mockLocalState.mockResolvedValue({
+        ...emptyLocalLearningState(),
+        positions: {'3:1': localPosition},
+        lastWatchedAt: {'3:1': new Date(localTime).toISOString()},
+      });
+
+      await mount();
+
+      expect(params.refs.positions.current['3:1']).toBe(expected);
+      expect(params.requestInitialPosition).toHaveBeenCalledWith({
+        key: 'reel-1',
+      });
+    },
+  );
+
+  it('restores a newer local point after the storage budget when the player has not started', async () => {
+    let finish!: (value: ReturnType<typeof emptyLocalLearningState>) => void;
+    params.params = {
+      courseId: '3',
+      lessonId: '1',
+      initialPositionSeconds: 34,
+      initialPositionObservedAtMs: 1000,
+    };
+    mockLocalState.mockReturnValueOnce(
+      new Promise(resolve => {
+        finish = resolve;
+      }),
+    );
+    await mount();
+    await act(async () => {
+      jest.advanceTimersByTime(250);
+    });
+    expect(params.refs.positions.current['3:1']).toBe(34);
+
+    await act(async () => {
+      finish({
+        ...emptyLocalLearningState(),
+        positions: {'3:1': 12},
+        lastWatchedAt: {'3:1': new Date(1001).toISOString()},
+      });
+    });
+
+    expect(params.refs.positions.current['3:1']).toBe(12);
+    expect(params.requestInitialPosition).toHaveBeenCalledTimes(1);
   });
 
   it('does not turn a fresh public outline into owned learning access', async () => {

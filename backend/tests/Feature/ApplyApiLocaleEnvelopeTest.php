@@ -106,6 +106,23 @@ final class ApplyApiLocaleEnvelopeTest extends TestCase
         self::assertSame($before, $this->handle($response)->getContent());
     }
 
+    public function test_public_page_validators_distinguish_locales_and_return_an_empty_304(): void
+    {
+        $url = '/api/v1/content/pages/about';
+        $headers = ['Accept-Language' => 'en', 'locale' => 'ar'];
+        $arabic = $this->getJson($url, $headers)->assertOk();
+        $tag = $arabic->headers->get('ETag');
+        self::assertStringStartsWith('W/', $tag);
+        self::assertContains('locale', $arabic->baseResponse->getVary());
+        self::assertContains('Accept-Language', $arabic->baseResponse->getVary());
+        $headers['If-None-Match'] = $tag;
+        $same = $this->getJson($url, $headers)->assertStatus(304)->assertHeader('ETag', $tag);
+        self::assertSame('', $same->getContent());
+        $headers['locale'] = 'en';
+        $english = $this->getJson($url, $headers)->assertOk()->assertHeader('Content-Language', 'en');
+        self::assertNotSame($tag, $english->headers->get('ETag'));
+    }
+
     private function handle(JsonResponse $response): JsonResponse
     {
         $request = Request::create('/api/v1/_contract', 'GET', server: ['HTTP_ACCEPT_LANGUAGE' => 'ar']);

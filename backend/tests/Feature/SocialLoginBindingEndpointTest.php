@@ -98,6 +98,45 @@ final class SocialLoginBindingEndpointTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_reauthentication_with_wrong_google_account_does_not_start_a_new_login(): void
+    {
+        $owner = $this->learner('another-provider-subject');
+        $token = $owner->generateApiToken('google', 'another-provider-subject');
+        $beforeTokens = DB::table('api_tokens')->count();
+        $beforeWallet = DB::table('wallet_transactions')->count();
+        $this->verifiedGoogle();
+
+        $this->withToken($token)->postJson('/api/v1/social-auth/reauthenticate', $this->completionPayload())
+            ->assertForbidden()
+            ->assertJsonPath('code', 'social_reauthentication_identity_mismatch');
+        self::assertSame(1, User::query()->count());
+        self::assertSame(1, SocialAccount::query()->count());
+        self::assertSame($beforeTokens, DB::table('api_tokens')->count());
+        self::assertSame($beforeWallet, DB::table('wallet_transactions')->count());
+    }
+
+    public function test_matching_reauthentication_reply_replays_only_with_the_original_bearer(): void
+    {
+        $owner = $this->learner('google-native-id');
+        $original = $owner->generateApiToken('google', 'google-native-id');
+        $payload = $this->completionPayload();
+        $this->verifiedGoogle();
+
+        $response = $this->withToken($original)->postJson('/api/v1/social-auth/reauthenticate', $payload)
+            ->assertOk()
+            ->assertJsonPath('data.user.id', $owner->id)
+            ->assertJsonPath('data.welcome_bonus_granted', 0);
+        $replacement = $response->json('data.api_token');
+        self::assertNotSame($original, $replacement);
+        self::assertSame(0, DB::table('wallet_transactions')->count());
+        $this->app['auth']->forgetGuards();
+        $this->withToken($replacement)->postJson('/api/v1/social-auth/reauthenticate', $payload)->assertGone();
+        $this->withToken($original)->postJson('/api/v1/social-auth/complete', $payload)->assertGone();
+        $this->withToken($original)->postJson('/api/v1/social-auth/reauthenticate', $payload)
+            ->assertOk()
+            ->assertJsonPath('data.api_token', $replacement);
+    }
+
     public function test_transient_session_failure_does_not_burn_social_completion_code(): void
     {
         config([
@@ -176,6 +215,20 @@ final class SocialLoginBindingEndpointTest extends TestCase
             'id' => 'google-native-id', 'name' => 'Provider learner',
             'email' => 'LEARNER@example.test', 'email_verified' => true,
         ]);
+    }
+
+    private function learner(string $subject): User
+    {
+        $user = User::query()->forceCreate([
+            'name' => 'Existing learner', 'email' => 'owner@example.test',
+            'password' => 'unused', 'role' => 'client', 'active' => true,
+            'social_provider' => 'google', 'social_id' => $subject,
+        ]);
+        SocialAccount::query()->create([
+            'user_id' => $user->id, 'provider' => 'google', 'provider_user_id' => $subject,
+        ]);
+
+        return $user;
     }
 
     private function completionPayload(): array

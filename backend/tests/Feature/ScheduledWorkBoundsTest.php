@@ -4,11 +4,18 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\AiInputAttachment;
+use App\Models\Course;
+use App\Models\Project;
+use App\Models\ProjectFeedbackMessage;
+use App\Models\ProjectFeedbackThread;
+use App\Models\ProjectSubmission;
 use App\Models\User;
 use App\Services\OperationalRuntimeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -38,6 +45,67 @@ final class ScheduledWorkBoundsTest extends TestCase
             ->assertSuccessful();
 
         self::assertSame(150, DB::table('product_events')->count());
+    }
+
+    public function test_retained_project_replies_do_not_block_the_cleanup_batch_for_abandoned_uploads(): void
+    {
+        Storage::fake('local');
+        $learner = User::query()->forceCreate([
+            'name' => 'Attachment cleanup learner', 'email' => 'retention-scan@rokn.test', 'active' => true, 'role' => 'client',
+        ]);
+        $course = Course::factory()->create(Schema::hasColumn('courses', 'tenant_id') ? ['tenant_id' => 1] : []);
+        $project = Project::factory()->create();
+        $submission = ProjectSubmission::query()->create([
+            'public_id' => (string) Str::uuid(), 'user_id' => $learner->id, 'project_id' => $project->id,
+            'idempotency_key' => (string) Str::uuid(), 'review_status' => ProjectSubmission::STATUS_PENDING, 'submitted_at' => now()->subDays(3),
+        ]);
+        $thread = ProjectFeedbackThread::query()->create([
+            'public_id' => (string) Str::uuid(), 'user_id' => $learner->id, 'project_id' => $project->id,
+            'submission_id' => $submission->id, 'course_id' => $course->id, 'feedback_level' => 'enhanced',
+        ]);
+        $base = [
+            'user_id' => $learner->id, 'course_id' => $course->id, 'purpose' => AiInputAttachment::PURPOSE_PROJECT_FOLLOWUP,
+            'storage_disk' => 'local', 'original_file_name' => 'feedback.txt', 'mime_type' => 'text/plain',
+            'size_bytes' => 8, 'sha256' => hash('sha256', 'evidence'), 'status' => AiInputAttachment::READY,
+            'created_at' => now()->subDays(2), 'updated_at' => now()->subDays(2),
+        ];
+        $attachments = [];
+        $retainedPaths = [];
+        for ($index = 1; $index <= 100; $index++) {
+            $message = $thread->messages()->create(['public_id' => (string) Str::uuid(), 'role' => 'user',
+                'status' => ProjectFeedbackMessage::COMPLETED, 'body' => 'راجع التعديل', 'completed_at' => now()->subDays(2)]);
+            $path = 'ai_inputs/retained-'.$index.'.txt';
+            Storage::disk('local')->put($path, 'evidence');
+            $retainedPaths[] = $path;
+            $attachments[] = $base + [
+                'public_id' => (string) Str::uuid(), 'client_upload_id' => (string) Str::uuid(), 'storage_path' => $path,
+                'owner_type' => AiInputAttachment::OWNER_PROJECT_FEEDBACK_MESSAGE, 'owner_id' => $message->id,
+            ];
+        }
+        foreach (array_chunk($attachments, 25) as $batch) {
+            AiInputAttachment::query()->insert($batch);
+        }
+
+        $abandoned = [
+            'unclaimed' => [],
+            'deleted-message' => ['owner_type' => AiInputAttachment::OWNER_PROJECT_FEEDBACK_MESSAGE, 'owner_id' => $message->id + 1],
+            'abandoned-allocation' => ['status' => AiInputAttachment::ALLOCATING],
+            'stale-cleanup' => ['status' => AiInputAttachment::DELETING],
+        ];
+        $abandonedPaths = [];
+        foreach ($abandoned as $name => $overrides) {
+            $path = 'ai_inputs/'.$name.'.txt';
+            Storage::disk('local')->put($path, 'evidence');
+            $abandonedPaths[] = $path;
+            AiInputAttachment::query()->create($overrides + $base + [
+                'public_id' => (string) Str::uuid(), 'client_upload_id' => (string) Str::uuid(), 'storage_path' => $path,
+            ]);
+        }
+
+        $this->artisan('data:prune-operational', ['--limit' => 100, '--max-seconds' => 0])
+            ->assertSuccessful();
+        self::assertSame(100, AiInputAttachment::query()->count());
+        Storage::disk('local')->assertExists($retainedPaths)->assertMissing($abandonedPaths);
     }
 
     public function test_resume_reaches_new_checkouts_while_old_ones_stay_stuck(): void

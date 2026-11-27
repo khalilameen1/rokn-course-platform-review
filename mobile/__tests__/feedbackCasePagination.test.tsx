@@ -197,6 +197,39 @@ describe('support history across account index pages', () => {
     expect(publicRequest.get).toHaveBeenCalledTimes(2);
   });
 
+  it('follows the stable history boundary and displays a case updated on the later page first', async () => {
+    const updatedOlder = {...older, updated_at: '2026-09-09T13:00:00Z'};
+    const cursorPage = (items: ReturnType<typeof report>[], nextBeforeId: number | null) => ({
+      data: {
+        data: {
+          items,
+          pagination: {
+            has_more: nextBeforeId !== null,
+            next_before_id: nextBeforeId,
+          },
+        },
+      },
+    });
+    jest.mocked(publicRequest.get).mockImplementation(async (_url, config) => {
+      const params = config?.params as {before_id?: number} | undefined;
+      return params?.before_id === 20
+        ? cursorPage([updatedOlder], null)
+        : cursorPage(firstPage, 20);
+    });
+
+    const loaded = await loadProductFeedbackCases();
+    expect(loaded.map(item => item.publicId)).toEqual([
+      older.public_id,
+      ...firstPage.map(item => item.public_id),
+    ]);
+    expect(publicRequest.get).toHaveBeenNthCalledWith(1, 'feedback', {
+      params: {pagination_mode: 'cursor'},
+    });
+    expect(publicRequest.get).toHaveBeenNthCalledWith(2, 'feedback', {
+      params: {pagination_mode: 'cursor', before_id: 20},
+    });
+  });
+
   it('returns an empty account history without requesting another page', async () => {
     jest.mocked(publicRequest.get).mockResolvedValue(page(1, 1, []));
     await expect(loadProductFeedbackCases()).resolves.toEqual([]);

@@ -13,6 +13,7 @@ use App\Models\UserWhatsAppConnection;
 use App\Models\WhatsAppLinkToken;
 use App\Support\BusinessClock;
 use App\Support\StudentNotificationIntent;
+use App\Support\WhatsAppPhone;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -38,8 +39,8 @@ final readonly class WhatsAppLinkService
             throw new CoinTaskRejected(CoinTaskRejected::TASK_UNAVAILABLE);
         }
 
-        $botPhone = $this->normalizeBotPhone((string) config('whatsapp.linking.bot_phone'));
-        if ($botPhone === null) {
+        $botPhone = ltrim(WhatsAppPhone::e164((string) config('whatsapp.linking.bot_phone')) ?? '', '+');
+        if ($botPhone === '') {
             throw new CoinTaskRejected(CoinTaskRejected::WHATSAPP_BOT_UNAVAILABLE);
         }
 
@@ -167,7 +168,7 @@ final readonly class WhatsAppLinkService
     public function consumeInbound(string $sender, string $message): array
     {
         $rawToken = $this->extractToken($message);
-        $phone = $this->normalizeSenderPhone($sender);
+        $phone = WhatsAppPhone::e164($sender, localSender: true);
         if ($rawToken === null || $phone === null) {
             return $this->unmatched();
         }
@@ -364,28 +365,6 @@ final readonly class WhatsAppLinkService
         }
 
         return strtolower($matches[1]);
-    }
-
-    private function normalizeBotPhone(string $value): ?string
-    {
-        $digits = preg_replace('/\D+/', '', $value) ?: '';
-        if (str_starts_with($digits, '00')) {
-            $digits = substr($digits, 2);
-        }
-
-        return preg_match('/^[1-9][0-9]{9,14}$/', $digits) ? $digits : null;
-    }
-
-    private function normalizeSenderPhone(string $value): ?string
-    {
-        $digits = preg_replace('/\D+/', '', $value) ?: '';
-        if (str_starts_with($digits, '00')) {
-            $digits = substr($digits, 2);
-        } elseif (str_starts_with($digits, '0')) {
-            $digits = '20'.substr($digits, 1);
-        }
-
-        return preg_match('/^[1-9][0-9]{9,14}$/', $digits) ? '+'.$digits : null;
     }
 
     /** @return array{matched:false,already_claimed:false,user:null,method_id:null,coins:0,earned_coins:0,balance:0,reward_deferred:false,reward_unavailable:false} */

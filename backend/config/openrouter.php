@@ -24,6 +24,9 @@ return [
     'project_report_reasoning_effort' => env('OPENROUTER_PROJECT_REPORT_REASONING_EFFORT', 'medium'),
     'project_report_reasoning_headroom_tokens' => (int) env('OPENROUTER_PROJECT_REPORT_REASONING_HEADROOM_TOKENS', 2048),
     'max_tokens' => (int) env('OPENROUTER_MAX_TOKENS', 800),
+    // Only models with mandatory reasoning need a separate allowance for chat.
+    // This is reserved with the plan's visible reply allowance before dispatch.
+    'chat_thinking_tokens' => (int) env('OPENROUTER_CHAT_THINKING_TOKENS', 1024),
     'temperature' => (float) env('OPENROUTER_TEMPERATURE', 0.35),
     'timeout_seconds' => (int) env('OPENROUTER_TIMEOUT_SECONDS', 45),
     'connect_timeout_seconds' => (int) env('OPENROUTER_CONNECT_TIMEOUT_SECONDS', 5),
@@ -45,6 +48,7 @@ return [
     'web_search_max_total_results' => (int) env('OPENROUTER_WEB_SEARCH_MAX_TOTAL_RESULTS', 5),
     'billing_circuit_open_seconds' => (int) env('OPENROUTER_BILLING_CIRCUIT_OPEN_SECONDS', 900),
     'global_daily_request_limit' => (int) env('OPENROUTER_GLOBAL_DAILY_REQUEST_LIMIT', 5000),
+    'chat_daily_request_limit_per_user' => (int) env('OPENROUTER_CHAT_DAILY_REQUEST_LIMIT_PER_USER', 150),
     'global_daily_token_budget' => (int) env('OPENROUTER_GLOBAL_DAILY_TOKEN_BUDGET', 2100000),
     'global_monthly_token_budget' => (int) env('OPENROUTER_GLOBAL_MONTHLY_TOKEN_BUDGET', 50000000),
     'chat_history_days' => (int) env('OPENROUTER_CHAT_HISTORY_DAYS', 90),

@@ -8,6 +8,7 @@ use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
 use App\Services\CoursePublishingService;
 use App\Services\CourseStagedAuthoringService;
+use App\Support\AdminAuditChangeRecorder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Mockery;
@@ -58,16 +59,20 @@ final class CourseStagedPublishAfterCommitTest extends TestCase
         Cache::forever('courses:catalog-revision', 10);
         self::assertSame(0, DB::transactionLevel());
 
+        $recorder = AdminAuditChangeRecorder::begin();
         try {
             $service->publish(
                 $draft,
                 (int) $draft->authoring_version,
-                true
+                false
             );
             self::fail('Notification preparation failure must fail the transaction.');
         } catch (\RuntimeException $exception) {
             self::assertSame('notification preparation unavailable', $exception->getMessage());
+        } finally {
+            $entries = $recorder->finish();
         }
+        self::assertSame([], $entries);
         self::assertSame(0, DB::transactionLevel());
 
         self::assertSame('النسخة المنشورة', $canonical->fresh()->name_ar);

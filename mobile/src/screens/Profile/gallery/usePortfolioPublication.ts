@@ -105,10 +105,8 @@ export const usePortfolioPublication = ({
         assertAccountSessionBoundary(boundary);
         if (!isCurrent()) return 'processing';
         commit(current);
-        return portfolioPublicationDisposition(toPortfolioProject(current)) ===
-          'retry'
-          ? 'processing'
-          : 'incomplete';
+        const disposition = portfolioPublicationDisposition(toPortfolioProject(current));
+        return disposition === 'retry' ? 'processing' : disposition;
       }
     },
     [commit, isMutationActive, mountedRef],

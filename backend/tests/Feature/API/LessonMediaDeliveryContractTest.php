@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\API;
 
 use App\Http\Middleware\RequireProductFeature;
+use App\Models\CourseAuthoringRevision;
 use App\Models\Lesson;
 use App\Models\Project;
 use App\Services\BunnyDeliveryService;
@@ -89,7 +90,7 @@ final class LessonMediaDeliveryContractTest extends ApiTestCase
         ]);
         $this->app->instance(BunnyDeliveryService::class, $this->delivery);
 
-        $data = $this->manifest()->assertOk()->json('data');
+        $data = $this->manifest()->assertOk()->assertHeader('Cache-Control', 'max-age=0, no-store, private')->json('data');
         self::assertSame(self::SIGNED_URL, $data['source_url']);
         self::assertSame('hls', $data['protocol']);
         self::assertArrayNotHasKey('fallback_url', $data);
@@ -170,6 +171,88 @@ final class LessonMediaDeliveryContractTest extends ApiTestCase
         $refreshed = $this->manifest(['playback_session_id' => $first])->assertOk()->json('data.playback_session_id');
         self::assertSame($first, $refreshed);
         self::assertSame(2, DB::table('playback_sessions')->count());
+    }
+
+    public function test_a_legacy_refresh_lead_cannot_force_a_short_grant_to_renew_immediately(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        config(['playback.manifest_refresh_margin_seconds' => 900]);
+        $this->readyLesson();
+        $this->delivery->shouldReceive('videoPlayback')->once()->with(self::GUID)->andReturn([
+            'url' => self::SIGNED_URL,
+            'expires_at' => now()->addMinutes(15)->toIso8601String(),
+        ]);
+
+        $this->manifest()->assertOk()
+            ->assertJsonPath('data.expires_in_seconds', 900)
+            ->assertJsonPath('data.refresh_in_seconds', 675);
+    }
+
+    public function test_a_paid_session_is_not_renewed_when_enrollment_ends_before_admission(): void
+    {
+        $this->readyLesson();
+        DB::table('lessons')->where('id', 10)->update(['is_opened' => false]);
+        DB::table('course_sections')->where('id', $this->sectionId)->update(['is_free' => false]);
+        $this->enroll();
+        $this->delivery->shouldReceive('videoPlayback')->once()->with(self::GUID)->andReturn([
+            'url' => self::SIGNED_URL,
+            'expires_at' => now()->addMinutes(15)->toIso8601String(),
+        ]);
+        $sessionId = $this->manifest()->assertOk()->json('data.playback_session_id');
+        $before = (array) DB::table('playback_sessions')->where('id', $sessionId)->sole();
+
+        $ended = false;
+        DB::listen(function (QueryExecuted $query) use (&$ended): void {
+            if (! $ended && str_contains($query->sql, '"users"') && str_ends_with(rtrim($query->sql), '/* lock:update */')) {
+                $ended = true;
+                DB::table('course_enrollments')->where('user_id', $this->user->id)->update(['is_active' => false]);
+            }
+        });
+
+        $this->recordLocks(function () use ($sessionId): void {
+            $this->manifest(['playback_session_id' => $sessionId])
+                ->assertForbidden()->assertJsonPath('code', 'course_purchase_required');
+        });
+        self::assertTrue($ended);
+        self::assertSame($before, (array) DB::table('playback_sessions')->sole());
+    }
+
+    public function test_a_closed_archive_session_cannot_allocate_another_session(): void
+    {
+        $this->readyLesson();
+        $this->delivery->shouldReceive('videoPlayback')->twice()->with(self::GUID)->andReturn([
+            'url' => self::SIGNED_URL,
+            'expires_at' => now()->addMinutes(15)->toIso8601String(),
+        ]);
+        $sessionId = $this->manifest()->assertOk()->json('data.playback_session_id');
+        $canonicalId = DB::table('courses')->insertGetId(['name_ar' => 'النسخة الحالية', 'authoring_version' => 2]);
+        DB::table('courses')->where('id', $this->courseId)->update(['is_coming_soon' => true]);
+        DB::table('course_authoring_revisions')->insert([
+            'canonical_course_id' => $canonicalId,
+            'revision_course_id' => $this->courseId,
+            'base_authoring_version' => 1,
+            'status' => CourseAuthoringRevision::ARCHIVED,
+            'clone_key' => (string) Str::uuid(),
+            'published_at' => now(),
+            'retain_until' => now()->addDay(),
+        ]);
+        $this->manifest(['playback_session_id' => $sessionId])
+            ->assertOk()->assertJsonPath('data.playback_session_id', $sessionId);
+
+        $ended = false;
+        DB::listen(function (QueryExecuted $query) use ($sessionId, &$ended): void {
+            if (! $ended && str_contains($query->sql, '"users"') && str_ends_with(rtrim($query->sql), '/* lock:update */')) {
+                $ended = true;
+                DB::table('playback_sessions')->where('id', $sessionId)->update(['ended_at' => now()]);
+            }
+        });
+
+        $this->recordLocks(function () use ($sessionId): void {
+            $this->manifest(['playback_session_id' => $sessionId])
+                ->assertStatus(409)->assertJsonPath('code', 'course_revision_changed');
+        });
+        self::assertTrue($ended);
+        self::assertSame(1, DB::table('playback_sessions')->count());
     }
 
     // Lesson completion locks the learner before sharing the course, and
@@ -265,19 +348,27 @@ final class LessonMediaDeliveryContractTest extends ApiTestCase
         $refresh = "/api/v1/courses/{$this->courseId}/pdfs/{$pdfId}";
         self::assertSame($pdfId, $attachment['id']);
         self::assertTrue($attachment['download_only']);
+        self::assertTrue($attachment['download_proof_required']);
+        self::assertArrayNotHasKey('download_proof', $attachment);
         self::assertSame($refresh, $attachment['download_refresh_endpoint']);
         foreach ($details['modules'] as $module) {
             self::assertArrayNotHasKey('attachments_link', $module);
         }
 
         // The refresh endpoint renews the same download-only contract.
-        $renewed = $this->getJson($refresh)->assertOk()->json('data');
+        $this->app['auth']->forgetGuards();
+        $renewed = $this->withToken($this->user->generateApiToken())
+            ->getJson($refresh.'?transfer=1')->assertOk()->json('data');
         self::assertSame($pdfId, $renewed['id']);
         self::assertTrue($renewed['download_only']);
         self::assertSame($refresh, $renewed['download_refresh_endpoint']);
         self::assertSame($attachment['download_version'], $renewed['download_version']);
-        $download = $this->get($renewed['download_url'])->assertOk();
+        $headers = ['X-Rokn-Download-Proof' => $renewed['download_proof']];
+        $this->withoutToken()->get($renewed['download_url'])->assertForbidden();
+        $download = $this->get($renewed['download_url'], $headers)->assertOk();
         self::assertSame('%PDF-workbook', $this->downloadedBytes($download));
+        $this->user->apiTokens()->sole()->revoke();
+        $this->get($renewed['download_url'], $headers)->assertForbidden();
     }
 
     public function test_missing_attachment_storage_never_falls_back_to_a_public_disk(): void
@@ -286,17 +377,20 @@ final class LessonMediaDeliveryContractTest extends ApiTestCase
         Storage::fake('local');
         Storage::fake('public');
         $this->enroll();
+        $this->withToken($this->user->generateApiToken());
 
         foreach (['local', 'public', 'unconfigured-disk', ''] as $disk) {
             $path = 'courses/files/'.Str::uuid().'.pdf';
             Storage::disk('local')->put($path, '%PDF-private');
             Storage::disk('public')->put($path, '%PDF-public');
             $pdfId = $this->coursePdf($disk, $path, null);
-            $url = $this->actingAs($this->user, 'api')
-                ->getJson("/api/v1/courses/{$this->courseId}/pdfs/{$pdfId}")
-                ->assertOk()->json('data.download_url');
+            $this->app['auth']->forgetGuards();
+            $attachment = $this->getJson("/api/v1/courses/{$this->courseId}/pdfs/{$pdfId}?transfer=1")
+                ->assertOk()->json('data');
 
-            $this->get($url)->assertNotFound();
+            $this->get($attachment['download_url'], [
+                'X-Rokn-Download-Proof' => $attachment['download_proof'],
+            ])->assertNotFound();
         }
         self::assertFalse(class_exists('App\\Models\\Attachment'));
     }

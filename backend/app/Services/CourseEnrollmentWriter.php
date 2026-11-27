@@ -181,10 +181,13 @@ final readonly class CourseEnrollmentWriter
      */
     public function suspendForReversedPayment(CourseEnrollment $enrollment, DateTimeInterface $at): void
     {
-        $enrollment->forceFill([
-            'is_active' => false,
-            'updated_at' => $at,
-        ])->save();
+        // The financial hold must match this timestamp even when it equals the enrollment's original updated_at.
+        CourseEnrollment::withoutTimestamps(function () use ($enrollment, $at): void {
+            $enrollment->forceFill([
+                'is_active' => false,
+                'updated_at' => $at,
+            ])->save();
+        });
     }
 
     /** The reversal was resolved in the learner's favour. */

@@ -1,4 +1,8 @@
-import {isAllowedRemoteUrl, usableAttachment} from './attachmentAccess';
+import {
+  appDownloadProof,
+  isAllowedRemoteUrl,
+  usableAttachment,
+} from './attachmentAccess';
 import {
   hasLocalSpace,
   downloadPrivateFile,
@@ -14,6 +18,7 @@ import {
   Linking,
   NativeModules,
   PermissionsAndroid,
+  ToastAndroid,
   Platform,
 } from 'react-native';
 import RNFS from 'react-native-fs';
@@ -37,7 +42,6 @@ import {
   cancelAttachmentDownloadNotices,
 } from './attachmentDownloadNotice';
 import {
-  MIME_EXTENSIONS,
   mimeTypeFor,
   safeFileName,
   attachmentHeaderFilename,
@@ -247,14 +251,6 @@ const openCourseAttachmentInternal = async (
       Alert.alert('تعذّر نسخ الرابط', learnerCopy.retry);
       return emptyResult();
     }
-    const temporaryLink =
-      currentAttachment.temporary && computerUrl === currentAttachment.url;
-    Alert.alert(
-      'تم نسخ الرابط',
-      temporaryLink
-        ? 'افتحه على الكمبيوتر الآن\nوإذا انتهى الرابط انسخه من جديد'
-        : 'افتح الرابط على الكمبيوتر لتنزيل الملفات',
-    );
     return {copied: true, downloaded: false};
   }
 
@@ -298,9 +294,6 @@ const openCourseAttachmentInternal = async (
           attachmentHeaderFilename(metadata.contentDisposition) ||
           currentAttachment.fileName,
         mimeType: metadata.contentType.split(';')[0].trim(),
-        fileType:
-          MIME_EXTENSIONS[metadata.contentType.split(';')[0].trim()] ||
-          undefined,
         fileSizeBytes:
           metadata.contentLength && metadata.contentLength > 0
             ? metadata.contentLength
@@ -312,6 +305,15 @@ const openCourseAttachmentInternal = async (
     }
   }
 
+  let downloadProof: string | undefined;
+  if (transferAttachment.downloadProofRequired) {
+    try {
+      downloadProof = appDownloadProof(transferAttachment);
+    } catch {
+      Alert.alert('تعذّر تجهيز الملف', learnerCopy.networkRetry);
+      return emptyResult();
+    }
+  }
   const fileName = safeFileName(transferAttachment);
   if (Platform.OS === 'android' && NativeModules.RoknDownloads?.enqueue) {
     try {
@@ -335,6 +337,7 @@ const openCourseAttachmentInternal = async (
           stableKey: nativeStableKey(currentAttachment, operation.boundary.scope),
           expectedBytes: transferAttachment.fileSizeBytes || 0,
           external: Boolean(currentAttachment.external),
+          downloadProof,
         },
         () => attachmentOwnerIsActive(operation),
       );
@@ -350,11 +353,11 @@ const openCourseAttachmentInternal = async (
         return emptyResult();
       }
       if (status === 'running') {
-        Alert.alert('التنزيل مستمر', 'تابع التقدم من إشعار التنزيل');
+        ToastAndroid.show('التنزيل مستمر', ToastAndroid.SHORT);
       } else if (status === 'completed') {
         Alert.alert('الملف في التنزيلات', 'افتحه بأي تطبيق مناسب');
       } else if (status !== 'opened') {
-        Alert.alert('بدأ التنزيل', 'تابع التقدم من إشعار التنزيل');
+        ToastAndroid.show('بدأ تنزيل الملف', ToastAndroid.SHORT);
       }
       return {
         copied: false,
@@ -479,7 +482,11 @@ const openCourseAttachmentInternal = async (
     } else {
       await RNFS.unlink(target).catch(() => undefined);
       assertAttachmentOwner(operation);
-      const download = downloadPrivateFile(transferAttachment.url, target);
+      const download = downloadPrivateFile(
+        transferAttachment.url,
+        target,
+        downloadProof,
+      );
       downloadNotice = beginAttachmentDownloadNotice(
         currentAttachment.title,
         currentAttachment.fileSize,

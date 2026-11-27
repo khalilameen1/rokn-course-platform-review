@@ -14,6 +14,7 @@ use App\Models\Project;
 use App\Models\ProjectFeedbackThread;
 use App\Models\ProjectSubmission;
 use App\Models\User;
+use App\Services\AiConsentService;
 use App\Services\ApiResponseService;
 use App\Services\CourseAccessPlanService;
 use App\Services\CourseEntitlementService;
@@ -23,11 +24,11 @@ use App\Services\CourseSectionAccessService;
 use App\Services\ProjectAttachmentDownloadService;
 use App\Services\ProjectFeedbackThreadService;
 use App\Services\ProjectReportRetryService;
-use App\Services\ProjectSubmissionEvaluationScheduler;
 use App\Services\ProjectSubmissionEvaluationService;
 use App\Services\ProjectSubmissionFilePolicy;
 use App\Services\ProjectSubmissionOrchestrator;
 use App\Services\ProjectSubmissionPresenter;
+use App\Services\ProjectSubmissionReviewService;
 use App\Support\DownloadFilename;
 use App\Support\UploadBudget;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -43,7 +44,6 @@ use Symfony\Component\HttpFoundation\Response;
 final class ProjectController extends Controller
 {
     public function __construct(
-        private ProjectSubmissionEvaluationScheduler $evaluationScheduler,
         private ProjectSubmissionPresenter $submissions,
         private CourseSectionAccessService $sectionAccess,
         private ProjectFeedbackThreadService $feedbackThreads,
@@ -86,9 +86,6 @@ final class ProjectController extends Controller
         $latestSubmission = $this->revisionReads
             ->projectSubmissions((int) $user->id, [(int) $project->id])
             ->get((int) $project->id);
-        if ($latestSubmission) {
-            $latestSubmission = $this->evaluationScheduler->dispatchIfDue($latestSubmission);
-        }
 
         $enrollment = $this->courseAccess->activeProjectEnrollmentFor((int) $user->id, $courseId);
         $terms = $enrollment ? $this->accessPlans->termsForEnrollment($enrollment) : null;
@@ -175,7 +172,8 @@ final class ProjectController extends Controller
                 $files,
                 (string) ($request->header('Idempotency-Key') ?: $request->input('client_submission_id')),
                 (array) $request->input('metadata', []),
-                $uploadBudget
+                $uploadBudget,
+                AiConsentService::onDemand($request)
             );
         } catch (AuthorizationException $exception) {
             // Publication can win while files are staged, after the first
@@ -272,8 +270,6 @@ final class ProjectController extends Controller
             return $this->responses->error('التسليم غير متاح', 404);
         }
 
-        $submission = $this->evaluationScheduler->dispatchIfDue($submission);
-
         return $this->responses->success($this->submissions->present($submission), 'تم تحميل حالة التسليم');
     }
 
@@ -302,7 +298,8 @@ final class ProjectController extends Controller
                 $thread,
                 (string) ($validated['message'] ?? ''),
                 (string) $validated['client_request_id'],
-                array_values($validated['attachment_ids'] ?? [])
+                array_values($validated['attachment_ids'] ?? []),
+                AiConsentService::onDemand($request)
             );
         } catch (AiPlanLimitReachedException) {
             return $this->responses->error(
@@ -420,7 +417,7 @@ final class ProjectController extends Controller
         }
 
         try {
-            $submission = $this->evaluations->retryEvaluation($submission, $user);
+            $submission = $this->evaluations->retryEvaluation($submission, $user, AiConsentService::onDemand(request()));
         } catch (ValidationException) {
             // A concurrent retry can already own this submission. Return its
             // current state rather than making the client upload it again.
@@ -438,6 +435,28 @@ final class ProjectController extends Controller
             : $this->responses->success($payload, 'تم تحديث حالة المراجعة', 202);
     }
 
+    public function requestHumanReview(
+        ProjectSubmission $submission,
+        ProjectSubmissionReviewService $reviews
+    ): JsonResponse {
+        $user = auth('api')->user();
+        if (! $user || (int) $submission->user_id !== (int) $user->id) {
+            return $this->responses->error('التسليم غير متاح', 404);
+        }
+
+        $requested = $reviews->requestHumanReview($submission, $user);
+        if (! $requested) {
+            return $this->responses->error(
+                'لا يمكن طلب مراجعة لهذه المحاولة الآن',
+                409,
+                $this->submissions->present($submission->fresh()),
+                ['code' => 'human_review_unavailable']
+            );
+        }
+
+        return $this->responses->success($this->submissions->present($requested), 'تم طلب مراجعة من فريق ركن', 202);
+    }
+
     public function retryInitialReport(ProjectSubmission $submission): JsonResponse
     {
         $user = auth('api')->user();
@@ -445,7 +464,7 @@ final class ProjectController extends Controller
             return $this->responses->error('التسليم غير متاح', 404);
         }
 
-        $retry = $this->reportRetries->request($submission, $user);
+        $retry = $this->reportRetries->request($submission, $user, AiConsentService::onDemand(request()));
         if ($retry['state'] === 'unavailable') {
             return $this->responses->error(
                 'لا يمكن إعادة التقرير لهذه المحاولة',

@@ -3,6 +3,8 @@ import {TextInput} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockNavigate = jest.fn();
+const mockCampaignTarget = jest.fn();
+let mockOpenCampaign: (course: {id: string}) => unknown;
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({navigate: mockNavigate}),
   useIsFocused: () => true,
@@ -28,6 +30,7 @@ jest.mock('../src/hooks/useAppActiveState', () => ({
 }));
 jest.mock('../src/screens/home/useHomeCatalogue', () => ({
   useHomeCatalogue: () => ({
+    campaignPlaybackTarget: mockCampaignTarget,
     catalogue: [],
     remoteCourses: [],
     loading: false,
@@ -45,7 +48,10 @@ jest.mock('../src/screens/home/useHomeScrollMemory', () => ({
   }),
 }));
 jest.mock('../src/screens/home/useHomeEngagement', () => ({
-  useHomeEngagement: () => ({}),
+  useHomeEngagement: ({openCourse}: {openCourse: typeof mockOpenCampaign}) => {
+    mockOpenCampaign = openCourse;
+    return {};
+  },
 }));
 jest.mock('../src/screens/home/HomeCatalogueFeed', () => () => null);
 jest.mock('../src/screens/home/HomeOverlays', () => ({
@@ -74,6 +80,21 @@ describe('Home search focus', () => {
     await act(async () => renderer?.unmount());
     renderer = undefined;
     jest.useRealTimers();
+  });
+
+  it.each([
+    [{courseId: '9', lessonId: '7', initialPositionSeconds: 12}, 'Reels'],
+    [{courseId: '9'}, 'Reels'],
+    [null, 'CourseDetails'],
+  ] as const)('opens the matching campaign destination for %j', async (target, route) => {
+    mockCampaignTarget.mockReturnValue(target);
+    mockNavigate.mockClear();
+    await act(async () => { renderer = TestRenderer.create(<Home />); });
+    mockOpenCampaign({id: '9'});
+    mockOpenCampaign({id: '9'});
+    expect(mockCampaignTarget).toHaveBeenCalledWith('9');
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).toHaveBeenCalledWith(route, target ?? {courseId: '9'});
   });
 
   it('refocuses the existing query input after blur without clearing or remounting it', async () => {

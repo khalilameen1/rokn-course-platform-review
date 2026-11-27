@@ -61,7 +61,7 @@ export const useProjectTransitionController = ({
     reportStatus: resolution.reportStatus,
     hydrating: feedback.hydrating,
     thread: feedback.thread,
-    retryAvailable: resolution.reportRetryAvailable,
+    retryAvailable: resolution.reportRecoveryRequired || resolution.reportRetryAvailable,
   });
 
   return {
@@ -95,11 +95,15 @@ export const useProjectTransitionController = ({
     pickFeedbackAttachments: feedback.pickAttachments,
     removeFeedbackAttachment: feedback.removeAttachment,
     removeSubmissionFile: submission.removeSubmissionFile,
+    reportRecoveryRequired: resolution.reportRecoveryRequired,
     reportRetrying: resolution.reportRetrying,
     reportViewState,
     retryFeedbackMessage: feedback.retryMessage,
     retryReport: resolution.retryReport,
     retryReview: resolution.retryReview,
+    requestHumanReview: resolution.requestHumanReview,
+    humanReviewRequested: resolution.contract.humanReviewRequested,
+    humanReviewAvailable: Boolean(resolution.contract.humanReviewEndpoint),
     reviewRetryAvailable: resolution.reviewRetryAvailable,
     reviewRetrying: resolution.reviewRetrying,
     reviewRecoveryRequired: resolution.reviewRecoveryRequired,

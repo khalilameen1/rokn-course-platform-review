@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "generatedFrom": "package-lock.json production dependency closure",
-  "packageCount": 754,
-  "packagePathCount": 839,
-  "inventoryHash": "d06ccc10a812abe43ab9ffe6827c922cf641db290a45be16182e1680dcfa4dc6",
+  "packageCount": 758,
+  "packagePathCount": 835,
+  "inventoryHash": "a83f873a5d1689d6c52f41539c10a0ad007a85af86e7663adb454a6b3337f4e7",
   "packages": [
     {
       "name": "@babel/code-frame",
@@ -967,10 +967,10 @@
     },
     {
       "name": "@expo/cli",
-      "version": "55.0.36",
+      "version": "55.0.37",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/%40expo%2Fcli/v/55.0.36",
+      "sourceUrl": "https://www.npmjs.com/package/%40expo%2Fcli/v/55.0.37",
       "legalSource": "reviewed-metadata-fallback",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -991,6 +991,16 @@
       "license": "MIT",
       "declaredLicense": "MIT",
       "sourceUrl": "https://www.npmjs.com/package/%40expo%2Fconfig-plugins/v/55.0.11",
+      "legalSource": "package-root",
+      "legalFileCount": 1,
+      "apacheNotice": null
+    },
+    {
+      "name": "@expo/config-plugins",
+      "version": "55.0.12",
+      "license": "MIT",
+      "declaredLicense": "MIT",
+      "sourceUrl": "https://www.npmjs.com/package/%40expo%2Fconfig-plugins/v/55.0.12",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -1017,11 +1027,11 @@
     },
     {
       "name": "@expo/devcert",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/%40expo%2Fdevcert/v/1.2.1",
-      "legalSource": "reviewed-metadata-fallback",
+      "sourceUrl": "https://www.npmjs.com/package/%40expo%2Fdevcert/v/1.2.2",
+      "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
     },
@@ -1107,10 +1117,10 @@
     },
     {
       "name": "@expo/json-file",
-      "version": "11.0.1",
+      "version": "11.2.1",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/%40expo%2Fjson-file/v/11.0.1",
+      "sourceUrl": "https://www.npmjs.com/package/%40expo%2Fjson-file/v/11.2.1",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -1157,20 +1167,20 @@
     },
     {
       "name": "@expo/osascript",
-      "version": "2.7.1",
+      "version": "2.8.1",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/%40expo%2Fosascript/v/2.7.1",
+      "sourceUrl": "https://www.npmjs.com/package/%40expo%2Fosascript/v/2.8.1",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
     },
     {
       "name": "@expo/package-manager",
-      "version": "1.13.1",
+      "version": "1.14.2",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/%40expo%2Fpackage-manager/v/1.13.1",
+      "sourceUrl": "https://www.npmjs.com/package/%40expo%2Fpackage-manager/v/1.14.2",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -1277,11 +1287,11 @@
     },
     {
       "name": "@expo/xcpretty",
-      "version": "4.4.4",
-      "license": "BSD-3-Clause",
-      "declaredLicense": "BSD-3-Clause",
-      "sourceUrl": "https://www.npmjs.com/package/%40expo%2Fxcpretty/v/4.4.4",
-      "legalSource": "reviewed-metadata-fallback",
+      "version": "4.4.7",
+      "license": "MIT",
+      "declaredLicense": "MIT",
+      "sourceUrl": "https://www.npmjs.com/package/%40expo%2Fxcpretty/v/4.4.7",
+      "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
     },
@@ -1774,6 +1784,16 @@
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": "not-published"
+    },
+    {
+      "name": "@isaacs/nonrecursive-glob-match",
+      "version": "1.1.0",
+      "license": "BlueOak-1.0.0",
+      "declaredLicense": "BlueOak-1.0.0",
+      "sourceUrl": "https://www.npmjs.com/package/%40isaacs%2Fnonrecursive-glob-match/v/1.1.0",
+      "legalSource": "package-root",
+      "legalFileCount": 1,
+      "apacheNotice": null
     },
     {
       "name": "@isaacs/ttlcache",
@@ -3187,10 +3207,10 @@
     },
     {
       "name": "brace-expansion",
-      "version": "5.0.12",
+      "version": "5.1.0",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/brace-expansion/v/5.0.12",
+      "sourceUrl": "https://www.npmjs.com/package/brace-expansion/v/5.1.0",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -4057,20 +4077,20 @@
     },
     {
       "name": "expo-modules-autolinking",
-      "version": "55.0.27",
+      "version": "55.0.28",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/expo-modules-autolinking/v/55.0.27",
+      "sourceUrl": "https://www.npmjs.com/package/expo-modules-autolinking/v/55.0.28",
       "legalSource": "reviewed-metadata-fallback",
       "legalFileCount": 1,
       "apacheNotice": null
     },
     {
       "name": "expo-modules-core",
-      "version": "55.0.26",
+      "version": "55.0.27",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/expo-modules-core/v/55.0.26",
+      "sourceUrl": "https://www.npmjs.com/package/expo-modules-core/v/55.0.27",
       "legalSource": "reviewed-metadata-fallback",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -4127,10 +4147,10 @@
     },
     {
       "name": "expo",
-      "version": "55.0.31",
+      "version": "55.0.32",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/expo/v/55.0.31",
+      "sourceUrl": "https://www.npmjs.com/package/expo/v/55.0.32",
       "legalSource": "reviewed-metadata-fallback",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -4257,10 +4277,10 @@
     },
     {
       "name": "follow-redirects",
-      "version": "1.16.0",
+      "version": "1.16.3",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/follow-redirects/v/1.16.0",
+      "sourceUrl": "https://www.npmjs.com/package/follow-redirects/v/1.16.3",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -4387,10 +4407,10 @@
     },
     {
       "name": "glob",
-      "version": "13.0.6",
+      "version": "14.0.6",
       "license": "BlueOak-1.0.0",
       "declaredLicense": "BlueOak-1.0.0",
-      "sourceUrl": "https://www.npmjs.com/package/glob/v/13.0.6",
+      "sourceUrl": "https://www.npmjs.com/package/glob/v/14.0.6",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -4597,10 +4617,10 @@
     },
     {
       "name": "i18next",
-      "version": "25.7.3",
+      "version": "26.3.4",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/i18next/v/25.7.3",
+      "sourceUrl": "https://www.npmjs.com/package/i18next/v/26.3.4",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -5116,6 +5136,16 @@
       "apacheNotice": null
     },
     {
+      "name": "linkify-it",
+      "version": "6.1.0",
+      "license": "MIT",
+      "declaredLicense": "MIT",
+      "sourceUrl": "https://www.npmjs.com/package/linkify-it/v/6.1.0",
+      "legalSource": "package-root",
+      "legalFileCount": 1,
+      "apacheNotice": null
+    },
+    {
       "name": "locate-path",
       "version": "5.0.0",
       "license": "MIT",
@@ -5267,10 +5297,10 @@
     },
     {
       "name": "lru-cache",
-      "version": "11.5.2",
+      "version": "11.5.3",
       "license": "BlueOak-1.0.0",
       "declaredLicense": "BlueOak-1.0.0",
-      "sourceUrl": "https://www.npmjs.com/package/lru-cache/v/11.5.2",
+      "sourceUrl": "https://www.npmjs.com/package/lru-cache/v/11.5.3",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -5447,30 +5477,10 @@
     },
     {
       "name": "metro-source-map",
-      "version": "0.83.7",
-      "license": "MIT",
-      "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/metro-source-map/v/0.83.7",
-      "legalSource": "reviewed-metadata-fallback",
-      "legalFileCount": 1,
-      "apacheNotice": null
-    },
-    {
-      "name": "metro-source-map",
       "version": "0.83.8",
       "license": "MIT",
       "declaredLicense": "MIT",
       "sourceUrl": "https://www.npmjs.com/package/metro-source-map/v/0.83.8",
-      "legalSource": "reviewed-metadata-fallback",
-      "legalFileCount": 1,
-      "apacheNotice": null
-    },
-    {
-      "name": "metro-symbolicate",
-      "version": "0.83.7",
-      "license": "MIT",
-      "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/metro-symbolicate/v/0.83.7",
       "legalSource": "reviewed-metadata-fallback",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -5576,6 +5586,16 @@
       "apacheNotice": null
     },
     {
+      "name": "mime",
+      "version": "4.1.2",
+      "license": "MIT",
+      "declaredLicense": "MIT",
+      "sourceUrl": "https://www.npmjs.com/package/mime/v/4.1.2",
+      "legalSource": "package-root",
+      "legalFileCount": 1,
+      "apacheNotice": null
+    },
+    {
       "name": "mimic-fn",
       "version": "1.2.0",
       "license": "MIT",
@@ -5587,10 +5607,10 @@
     },
     {
       "name": "minimatch",
-      "version": "10.2.6",
+      "version": "11.0.9",
       "license": "BlueOak-1.0.0",
       "declaredLicense": "BlueOak-1.0.0",
-      "sourceUrl": "https://www.npmjs.com/package/minimatch/v/10.2.6",
+      "sourceUrl": "https://www.npmjs.com/package/minimatch/v/11.0.9",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -5707,10 +5727,10 @@
     },
     {
       "name": "node-forge",
-      "version": "1.4.0",
+      "version": "1.4.4",
       "license": "BSD-3-Clause",
       "declaredLicense": "(BSD-3-Clause OR GPL-2.0)",
-      "sourceUrl": "https://www.npmjs.com/package/node-forge/v/1.4.0",
+      "sourceUrl": "https://www.npmjs.com/package/node-forge/v/1.4.4",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -5772,16 +5792,6 @@
       "declaredLicense": "MIT",
       "sourceUrl": "https://www.npmjs.com/package/nullthrows/v/1.1.1",
       "legalSource": "package-root",
-      "legalFileCount": 1,
-      "apacheNotice": null
-    },
-    {
-      "name": "ob1",
-      "version": "0.83.7",
-      "license": "MIT",
-      "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/ob1/v/0.83.7",
-      "legalSource": "reviewed-metadata-fallback",
       "legalFileCount": 1,
       "apacheNotice": null
     },
@@ -5967,10 +5977,10 @@
     },
     {
       "name": "path-scurry",
-      "version": "2.0.2",
+      "version": "3.0.0",
       "license": "BlueOak-1.0.0",
       "declaredLicense": "BlueOak-1.0.0",
-      "sourceUrl": "https://www.npmjs.com/package/path-scurry/v/2.0.2",
+      "sourceUrl": "https://www.npmjs.com/package/path-scurry/v/3.0.0",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -6037,10 +6047,10 @@
     },
     {
       "name": "postcss",
-      "version": "8.5.26",
+      "version": "8.5.31",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/postcss/v/8.5.26",
+      "sourceUrl": "https://www.npmjs.com/package/postcss/v/8.5.31",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -6157,10 +6167,10 @@
     },
     {
       "name": "re2js",
-      "version": "2.8.6",
+      "version": "2.10.0",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/re2js/v/2.8.6",
+      "sourceUrl": "https://www.npmjs.com/package/re2js/v/2.10.0",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -7116,6 +7126,16 @@
       "apacheNotice": null
     },
     {
+      "name": "uc.micro",
+      "version": "3.0.0",
+      "license": "MIT",
+      "declaredLicense": "MIT",
+      "sourceUrl": "https://www.npmjs.com/package/uc.micro/v/3.0.0",
+      "legalSource": "package-root",
+      "legalFileCount": 1,
+      "apacheNotice": null
+    },
+    {
       "name": "undici-types",
       "version": "7.16.0",
       "license": "MIT",
@@ -7161,6 +7181,16 @@
       "license": "MIT",
       "declaredLicense": "MIT",
       "sourceUrl": "https://www.npmjs.com/package/unicode-property-aliases-ecmascript/v/2.2.0",
+      "legalSource": "package-root",
+      "legalFileCount": 1,
+      "apacheNotice": null
+    },
+    {
+      "name": "unicode-segmenter",
+      "version": "0.17.3",
+      "license": "MIT",
+      "declaredLicense": "MIT",
+      "sourceUrl": "https://www.npmjs.com/package/unicode-segmenter/v/0.17.3",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -7437,10 +7467,10 @@
     },
     {
       "name": "ws",
-      "version": "8.21.3",
+      "version": "8.22.0",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/ws/v/8.21.3",
+      "sourceUrl": "https://www.npmjs.com/package/ws/v/8.22.0",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -7451,6 +7481,16 @@
       "license": "Apache-2.0",
       "declaredLicense": "Apache-2.0",
       "sourceUrl": "https://www.npmjs.com/package/xcode/v/3.0.1",
+      "legalSource": "package-root",
+      "legalFileCount": 2,
+      "apacheNotice": "included"
+    },
+    {
+      "name": "xcode",
+      "version": "4.0.0",
+      "license": "Apache-2.0",
+      "declaredLicense": "Apache-2.0",
+      "sourceUrl": "https://www.npmjs.com/package/xcode/v/4.0.0",
       "legalSource": "package-root",
       "legalFileCount": 2,
       "apacheNotice": "included"
@@ -7537,10 +7577,10 @@
     },
     {
       "name": "zod",
-      "version": "3.25.76",
+      "version": "4.6.7",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/zod/v/3.25.76",
+      "sourceUrl": "https://www.npmjs.com/package/zod/v/4.6.7",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null

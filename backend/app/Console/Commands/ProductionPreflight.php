@@ -398,7 +398,7 @@ class ProductionPreflight extends Command
                 'completion_claim_id', 'encrypted_completion_code',
                 'encrypted_session_response',
             ],
-            'portfolio_items' => ['client_request_id', 'request_fingerprint'],
+            'portfolio_items' => ['client_request_id', 'request_fingerprint', 'is_temporary_draft'],
             'portfolio_media' => [
                 'client_request_id',
                 'content_sha256',

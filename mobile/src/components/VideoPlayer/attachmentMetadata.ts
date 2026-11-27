@@ -1,3 +1,4 @@
+import mime from 'mime';
 import type {CourseAttachment} from './types';
 import {safeFilenameStem} from '../../utils/unicodeText';
 
@@ -9,9 +10,9 @@ export type AttachmentMetadata = {
   contentLength?: number;
 };
 
-export const attachmentResponseIsHtml = (mime?: string): boolean =>
+export const attachmentResponseIsHtml = (contentType?: string): boolean =>
   ['text/html', 'application/xhtml+xml'].includes(
-    String(mime || '')
+    String(contentType || '')
       .split(';')[0]
       .trim()
       .toLowerCase(),
@@ -28,23 +29,36 @@ export const attachmentPrefixIsHtml = (prefix: string): boolean => {
   );
 };
 
+/**
+ * Quoted-string handling adapted from Mozilla PDF.js, Copyright 2017 Mozilla
+ * Foundation, Apache-2.0 (scripts/licenses/pdfjs-LICENSE). Upstream revision
+ * cd8c463ed968de8fe10e138fa73e982e11645acd, src/display/content_disposition.js.
+ * Walk parameters in order so a semicolon inside a quoted value stays literal.
+ * Use decodeURIComponent for UTF-8 extended names on Hermes.
+ */
 export const attachmentHeaderFilename = (
   disposition?: string,
 ): string | undefined => {
-  const value = String(disposition || '');
-  const encoded = /filename\*\s*=\s*UTF-8'[^']*'([^;\r\n]+)/i.exec(value)?.[1];
-  if (encoded) {
-    try {
-      return decodeURIComponent(encoded.trim().replace(/^"|"$/g, ''));
-    } catch {
-      // A malformed extended value may still include a usable plain filename.
+  if (!disposition || /[\r\n]/.test(disposition)) return undefined;
+  const parameters = /(?:^|;)\s*([^;=\s]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^";]*))/g;
+  let plain: string | undefined;
+  for (const match of disposition.matchAll(parameters)) {
+    const key = match[1].toLowerCase();
+    const value = match[2] !== undefined
+      ? match[2].replace(/\\(.)/g, '$1')
+      : match[3].trim();
+    if (key === 'filename' && value) plain ??= value;
+    if (key !== 'filename*') continue;
+    const encoded = /^utf-8'[^']*'(.+)$/i.exec(value)?.[1];
+    if (encoded) {
+      try {
+        return decodeURIComponent(encoded);
+      } catch {
+        // Keep looking for the plain name if the extended value is malformed.
+      }
     }
   }
-  return /filename\s*=\s*(?:"([^"\r\n]+)"|([^;\r\n]+))/i
-    .exec(value)
-    ?.slice(1)
-    .find(Boolean)
-    ?.trim();
+  return plain;
 };
 
 export const safeAttachmentName = (value: string): string => {
@@ -58,75 +72,45 @@ export const safeAttachmentName = (value: string): string => {
   }`;
 };
 
-export const MIME_EXTENSIONS: Record<string, string> = {
-  'application/pdf': 'pdf',
-  'application/zip': 'zip',
-  'application/x-zip-compressed': 'zip',
-  'application/msword': 'doc',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
-    'docx',
-  'application/vnd.ms-excel': 'xls',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
-  'application/vnd.ms-powerpoint': 'ppt',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation':
-    'pptx',
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'text/plain': 'txt',
-};
-const EXTENSION_MIME: Record<string, string> = Object.fromEntries(
-  Object.entries(MIME_EXTENSIONS).map(([mime, extension]) => [extension, mime]),
-);
+const genericMime = 'application/octet-stream';
 
-const normalizeExtension = (value?: string) => {
-  const normalized = String(value || '')
-    .trim()
-    .toLowerCase()
-    .split(';')[0];
-  if (MIME_EXTENSIONS[normalized]) return MIME_EXTENSIONS[normalized];
-  const tail = normalized.includes('/')
-    ? normalized.split('/').pop() || ''
-    : normalized;
-  const clean = tail.replace(/^\./, '').replace(/[^a-z0-9]/g, '');
-  if (!clean || clean.length > 8) {
-    return '';
+const mediaType = (value?: string) =>
+  (value || '').split(';', 1)[0].trim().toLowerCase();
+
+const attachmentExtension = (value?: string) => {
+  const type = mediaType(value);
+  if (!type.includes('/')) {
+    const ext = type.replace(/^\./, '');
+    if (ext === 'jpeg') return 'jpg';
+    if (ext === 'plain') return 'txt';
+    return /^[a-z0-9]{1,8}$/.test(ext) ? ext : '';
   }
-  return clean === 'jpeg' ? 'jpg' : clean === 'plain' ? 'txt' : clean;
+  if (type === genericMime) return '';
+  if (type === 'application/x-zip-compressed') return 'zip';
+  const extension = mime.getExtension(type);
+  return extension === 'jpeg' ? 'jpg' : extension || '';
 };
 
 export const mimeTypeFor = (attachment: CourseAttachment, fileName: string) => {
-  const supplied = String(attachment.mimeType || attachment.fileType || '')
-    .trim()
-    .toLowerCase()
-    .split(';')[0];
-  if (supplied.includes('/')) return supplied;
-  const extension = normalizeExtension(fileName.split('.').pop());
-  return EXTENSION_MIME[extension] || 'application/octet-stream';
+  const supplied = mediaType(attachment.mimeType || attachment.fileType);
+  if (supplied.includes('/') && supplied !== genericMime) return supplied;
+  return mime.getType(fileName) || genericMime;
 };
 
 export const safeFileName = (attachment: CourseAttachment) => {
-  if (attachment.fileName) return safeAttachmentName(attachment.fileName);
-  const fromUrl = attachment.url.split('?')[0].split('/').pop();
-  const extensionFromUrl = fromUrl?.includes('.')
-    ? normalizeExtension(fromUrl.split('.').pop())
-    : '';
-  if (fromUrl && extensionFromUrl) {
+  const fromUrl = attachment.url.split(/[?#]/, 1)[0].split('/').pop() || '';
+  let name = attachment.fileName;
+  if (!name && /\.[a-z0-9]{1,8}$/i.test(fromUrl)) {
     try {
-      return safeAttachmentName(decodeURIComponent(fromUrl));
+      name = decodeURIComponent(fromUrl);
     } catch {
-      return safeAttachmentName(fromUrl);
+      name = fromUrl;
     }
   }
+  name = name || attachment.title || `rokn-${attachment.id}`;
+  if (/\.[a-z0-9]{1,10}$/i.test(name)) return safeAttachmentName(name);
   const extension =
-    extensionFromUrl ||
-    normalizeExtension(attachment.fileType) ||
-    MIME_EXTENSIONS[String(attachment.mimeType || '').split(';')[0]] ||
-    '';
-  if (/\.[a-z0-9]{1,10}$/i.test(attachment.title)) {
-    return safeAttachmentName(attachment.title);
-  }
-  const cleanTitle = safeFilenameStem(attachment.title);
-  return `${cleanTitle || `rokn-${attachment.id}`}${
-    extension ? `.${extension}` : ''
-  }`;
+    attachmentExtension(attachment.mimeType) || attachmentExtension(attachment.fileType);
+  const stem = safeAttachmentName(name);
+  return extension ? `${stem}.${extension}` : stem;
 };

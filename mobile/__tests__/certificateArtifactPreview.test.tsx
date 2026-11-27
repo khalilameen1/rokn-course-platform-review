@@ -118,6 +118,12 @@ describe('server-issued certificate artwork', () => {
     await act(async () => image().props.onError());
     expect(renderer.root.findAllByType(Image)).toHaveLength(0);
     expect(text()).toContain('تعذّر تحميل صورة الشهادة');
+    const retry = renderer.root.findAll(
+      node => node.props.accessibilityRole === 'button' && node.props.onPress,
+    )[0];
+    await act(async () => retry.props.onPress());
+    expect(image().props.source).toEqual({uri: firstUrl});
+    await act(async () => image().props.onError());
     await act(async () => {
       renderer.update(
         <CertificateArtifactPreview

@@ -337,6 +337,7 @@ export const isValidPortfolioList = (
 
 // Limits mirror PortfolioController (tools) and PortfolioProfileController.
 export const PORTFOLIO_TOOLS_MAX = 20;
+export const PORTFOLIO_PAGE_SIZE = 20;
 export const PORTFOLIO_SKILLS_MAX = 30;
 export const PORTFOLIO_CHIP_MAX_LENGTH = 80;
 

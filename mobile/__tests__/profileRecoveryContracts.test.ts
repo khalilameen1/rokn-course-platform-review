@@ -21,19 +21,8 @@ describe('profile recovery contracts', () => {
     expect(certificateView).toContain('certificatePending &&');
     expect(certificateView).toContain('!readyCourses.length &&');
     expect(certificateView).toContain('!grantCourses.length ?');
-    expect(certificates).toContain('recoverPendingCertificates');
-    expect(certificates).toMatch(
-      /pendingCourseIds\.map\(pendingCourseId =>\s*recoverCertificate\(pendingCourseId, boundary\)/,
-    );
-    expect(certificates).toContain(
-      'await recoverCertificate(certificate.courseId, boundary)',
-    );
-    // A failed GET must remain a read retry. Explicit artifact recovery is
-    // offered again only after a successful read still reports pending.
-    expect(certificateView).toContain('certificatePending && !loadError &&');
-    expect(certificateView).toMatch(
-      /certificate\.status === 'pending'\s*\? loadError\s*\? void loadCertificates\(\)\s*:\s*void retryPendingCertificate\(certificate\)/,
-    );
+    expect(certificateView).toContain('canRetryCertificate(certificate)');
+    expect(certificateView).toMatch(/certificate.status === 'pending'\s*\? void loadCertificates\(\)/);
     expect(
       source('src/screens/Profile/certificates/CertificateContent.tsx'),
     ).toMatch(

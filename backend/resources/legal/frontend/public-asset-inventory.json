@@ -65,6 +65,12 @@
       "classification": "first_party"
     },
     {
+      "path": "public/admin/assets/css/filepond.min.css",
+      "sha256": "a6aa4f1f02add070c7c844b3ae059ba07bc0d7d07fe8d5d68d5e3b5b28fb3c98",
+      "classification": "third_party",
+      "family": "filepond"
+    },
+    {
       "path": "public/admin/assets/css/font-awesome.min.css",
       "sha256": "799aeb25cc0373fdee0e1b1db7ad6c2f6a0e058dfadaa3379689f583213190bd",
       "classification": "third_party",
@@ -72,7 +78,7 @@
     },
     {
       "path": "public/admin/assets/css/login.css",
-      "sha256": "2fd82a9d2d4e4ab4a4143e5db5221381e49dedcce05e576fc59e9fc08093693c",
+      "sha256": "6f5f076aab6652156cbb728c7fce9075878d5af9418e4a33c9c4254778a0982b",
       "classification": "first_party"
     },
     {
@@ -160,7 +166,7 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-attachments.js",
-      "sha256": "7b51148606fbf669f49ce31c040722411adc9a5a3c0d9600333b00f7f6aad987",
+      "sha256": "24ddaf9f616fdb050f8d4e5ced592d66b6872d5270bf92356894f94086f2851d",
       "classification": "first_party"
     },
     {
@@ -208,6 +214,12 @@
       "path": "public/admin/assets/js/course-studio-outline.js",
       "sha256": "29a439c426328241fbc8c2ea13b48e6c9798e4503fac707bdd5c7fd0669f1797",
       "classification": "first_party"
+    },
+    {
+      "path": "public/admin/assets/js/course-studio-picker.js",
+      "sha256": "0ccb2303ffbc1c1eaaae88698de40ac1b1b6149a9b4ecfac2445fa059f0c1ca4",
+      "classification": "third_party",
+      "family": "filepond"
     },
     {
       "path": "public/admin/assets/js/course-studio-reel-queue.js",
@@ -466,7 +478,7 @@
     },
     {
       "path": "public/index.php",
-      "sha256": "bdf51e508c611deac126c9bdef3fb327b324dafd346bcd8d0c361dcf371acbb0",
+      "sha256": "ee376f494441d4ed258f4be1ef72397d0466a6b72226ba9bcd4e85996d49b217",
       "classification": "deployment"
     },
     {
@@ -483,8 +495,9 @@
     },
     {
       "path": "public/js/authoring-draft.js",
-      "sha256": "5a770dd873d8dadcb050b5249f1d2dc24127452ccbf865106418a893073d00bd",
-      "classification": "first_party"
+      "sha256": "ac11a56b037337c6595cb32366694d99a44046df5becc74472c2b30a9ba8e831",
+      "classification": "third_party",
+      "family": "idb-keyval"
     },
     {
       "path": "public/js/landing.js",
@@ -567,7 +580,7 @@
     },
     {
       "path": "public/THIRD_PARTY_NOTICES.frontend.md",
-      "sha256": "61407320b6f63bce2ef420c3b173d362dd1c6def30e6c5dd9bcb85e7c68c51f8",
+      "sha256": "0d13a0a8b248a1d42ac270714c2c520c3cce46c9dbd8952f531c9d63e3af8194",
       "classification": "generated"
     },
     {

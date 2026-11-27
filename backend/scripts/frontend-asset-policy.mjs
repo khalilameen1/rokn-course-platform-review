@@ -119,6 +119,20 @@ export const thirdPartyFamilies = [
         modifications: 'None; active CSS and JavaScript match the 4.0.13 distribution.',
     },
     {
+        id: 'filepond', name: 'FilePond', version: '4.32.14', license: 'MIT',
+        source: 'https://github.com/pqina/filepond',
+        artifacts: ['public/admin/assets/css/filepond.min.css', 'public/admin/assets/js/course-studio-picker.js'],
+        legal: [['FilePond', 'node_modules/filepond/LICENSE']],
+        modifications: 'Unmodified CSS and bundled picker with Arabic locale and Rokn attachment adapter.',
+    },
+    {
+        id: 'idb-keyval', name: 'idb-keyval', version: '6.3.0', license: 'Apache-2.0',
+        source: 'https://github.com/jakearchibald/idb-keyval',
+        artifacts: ['public/js/authoring-draft.js'],
+        legal: [['idb-keyval', 'node_modules/idb-keyval/LICENCE']],
+        modifications: 'Bundled with the Rokn authoring draft store.',
+    },
+    {
         id: 'sortablejs', name: 'SortableJS', version: '1.15.0', license: 'MIT',
         source: 'https://github.com/SortableJS/Sortable/tree/1.15.0',
         artifacts: ['public/admin/assets/js/vendor/sortablejs/Sortable.min.js'],

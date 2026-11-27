@@ -206,7 +206,8 @@ final class ProjectFeedbackThreadService
         ProjectFeedbackThread $thread,
         string $body,
         string $clientRequestId,
-        array $attachmentIds = []
+        array $attachmentIds = [],
+        bool $trainerRequested = false
     ): ProjectFeedbackMessage {
         $body = $this->safeBody($body, 2000);
         if ($body === '' && $attachmentIds === []) {
@@ -217,7 +218,7 @@ final class ProjectFeedbackThreadService
         }
 
         sort($attachmentIds);
-        $message = DB::transaction(function () use ($user, $thread, $body, $clientRequestId, $attachmentIds): ProjectFeedbackMessage {
+        $message = DB::transaction(function () use ($user, $thread, $body, $clientRequestId, $attachmentIds, $trainerRequested): ProjectFeedbackMessage {
             if (! User::query()->whereKey($user->id)->where('active', true)->lockForUpdate()->exists()) {
                 throw new AuthorizationException('Project thread not found.');
             }
@@ -282,6 +283,7 @@ final class ProjectFeedbackThreadService
             }
 
             $message = ProjectFeedbackMessage::query()->create([
+                ...($trainerRequested ? ['trainer_requested' => true] : []),
                 'public_id' => (string) Str::uuid(),
                 'thread_id' => $locked->id,
                 'role' => 'user',
@@ -400,7 +402,7 @@ final class ProjectFeedbackThreadService
             'reply_limit_reached' => $canReply && ! $this->budget->hasProjectFollowupCapacity(
                 $terms ?? [],
                 AiRequestTokenEstimate::minimumProjectFollowup(
-                    $terms ?? [], $this->promptPolicy->projectFollowup('', '')
+                    $terms ?? [], $this->promptPolicy->projectFollowupMessages('؟')
                 ),
                 $thread->enrollment
             ),

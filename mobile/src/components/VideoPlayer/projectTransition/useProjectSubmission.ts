@@ -10,6 +10,7 @@ import {
 import {assertAccountSessionBoundary} from '../../../constants/helpers';
 import {removeLearnerDraftFile} from '../../../services/learnerDraftFiles';
 import {cacheProjectDraftFile} from '../../../services/projectSubmissionDraft';
+import {errorStatus, learnerErrorMessage} from '../../../utils/errorPayload';
 import {cleanUnicodeText, truncateGraphemes} from '../../../utils/unicodeText';
 import {resolveProjectJourneyState} from '../courseLearning/projectJourney';
 import type {ProjectSubmissionOutcome} from '../courseLearningApi';
@@ -17,10 +18,6 @@ import type {CourseProject, ProjectStatus, SelectedProjectFile} from '../types';
 import {pickProjectFilesOwned} from './pickers';
 import {formatArabicNumber} from '../../../constants/arabicFormatting';
 import {publishCourseRevisionChange} from '../courseLearning/playbackRevision';
-import {
-  isAiConsentRequired,
-  requestAiConsent,
-} from '../../../services/aiConsent';
 
 import {useProjectDraftEditor} from './useProjectDraftEditor';
 import {
@@ -286,20 +283,24 @@ export const useProjectSubmission = ({
 
       if (
         Platform.OS === 'android' &&
-        NativeModules.RoknMediaInspector?.inspect
+        NativeModules.RoknMediaInspector?.inspect &&
+        !(textSubmissionEnabled && normalizedNote.length >= 10) &&
+        files.length > 0 &&
+        files.every(file => file.type.startsWith('image/'))
       ) {
         try {
-          for (const file of files.filter(candidate =>
-            candidate.type.startsWith('image/'),
-          )) {
-            const inspection = await NativeModules.RoknMediaInspector.inspect(
-              file.uri,
-            );
+          let allBlank = true;
+          for (const file of files) {
+            const inspection = await NativeModules.RoknMediaInspector.inspect(file.uri);
             if (!ownsPreparation()) return;
-            if (inspection?.isBlank) {
-              Alert.alert('الصورة غير واضحة', 'اختر صورة واضحة لعملك');
-              return;
+            if (inspection?.isBlank !== true) {
+              allBlank = false;
+              break;
             }
+          }
+          if (allBlank) {
+            Alert.alert('الصورة غير واضحة', 'اختر صورة واضحة لعملك');
+            return;
           }
         } catch {
           // A failed local hint never blocks a real project submission.
@@ -313,8 +314,7 @@ export const useProjectSubmission = ({
         // attempt: its result may refresh the project and close this screen.
         await draftSession.persist({files, note});
         if (!ownsPreparation()) return;
-        if (!(await requestAiConsent(boundary, ownsPreparation))) return;
-        if (!ownsPreparation()) return;
+        assertAccountSessionBoundary(boundary);
         // This handoff gives the durable service delivery ownership. A later blur must
         // neither cancel it nor let a second tap replace its uncertain attempt.
         flight.phase = 'dispatched';
@@ -351,13 +351,6 @@ export const useProjectSubmission = ({
           return;
         }
         const changed = projectDraftRevision(error, id);
-        if (isAiConsentRequired(error)) {
-          Alert.alert(
-            'تأكيد استخدام المراجعة',
-            'أعد المحاولة لتأكيد اختيارك. مشروعك محفوظ',
-          );
-          return;
-        }
         if (changed) {
           setRevision(changed);
           setRevisionError('');
@@ -392,13 +385,7 @@ export const useProjectSubmission = ({
           );
           return;
         }
-        const responseStatus = Number(
-          error && typeof error === 'object'
-            ? (error as {status?: unknown; response?: {status?: unknown}})
-                .status ??
-                (error as {response?: {status?: unknown}}).response?.status
-            : 0,
-        );
+        const responseStatus = errorStatus(error);
         setSyncNote('');
         Alert.alert(
           'لم يكتمل التسليم',
@@ -409,7 +396,7 @@ export const useProjectSubmission = ({
             : responseStatus === 409
             ? `أكمل المحتوى السابق و${learnerCopy.retry}`
             : responseStatus === 422
-            ? `راجع الملف المختار و${learnerCopy.retry}`
+            ? learnerErrorMessage(error, `راجع تسليمك و${learnerCopy.retry}`)
             : 'حاول تسليم المشروع مرة أخرى',
         );
       }

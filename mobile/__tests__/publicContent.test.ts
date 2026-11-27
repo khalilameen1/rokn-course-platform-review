@@ -21,12 +21,13 @@ import {
 } from '../src/services/publicContent';
 
 describe('shared public documents', () => {
-  it('explains AI consent withdrawal using the actual settings labels in the offline policy', () => {
+  it('explains when questions and projects are sent in the offline policy', () => {
     const privacy = bundledPublicContent('privacy');
     const body = privacy.sections.flatMap(section => section.body).join('\n');
-    expect(body).toContain('الإعدادات ← الخصوصية والتواصل ← مشاركة البيانات للذكاء الاصطناعي ← إيقاف المشاركة');
-    expect(body).toContain('تبقى ردودك المحفوظة وقد يكتمل طلب بدأ قبل الإيقاف');
-    expect(privacy.last_updated).toContain('١٢ سبتمبر ٢٠٢٦');
+    expect(body).toContain('نرسل سؤالك عند الضغط على إرسال');
+    expect(body).toContain('فتح الشات أو قراءة تقرير محفوظ لا يرسل طلبًا جديدًا');
+    expect(body).toContain('إلى خدمة بحث خارجية');
+    expect(privacy.last_updated).toContain('٢٧ نوفمبر ٢٠٢٦');
   });
 
   beforeEach(() => {
@@ -55,7 +56,7 @@ describe('shared public documents', () => {
         data: {
           source: 'dashboard',
           title: 'سياسة الخصوصية',
-          managed_body: '<p>نص منشور</p><p>فقرة أخرى</p>',
+          managed_body: 'نص منشور\n2 < 5 and 7 > 3 &copy;',
         },
       },
     });
@@ -63,7 +64,7 @@ describe('shared public documents', () => {
       intro_text: '',
       last_updated: '',
       closing: '',
-      sections: [{title: '', body: ['نص منشور', 'فقرة أخرى']}],
+      sections: [{title: '', body: ['نص منشور', '2 < 5 and 7 > 3 &copy;']}],
     });
   });
 
@@ -84,13 +85,9 @@ describe('shared public documents', () => {
   });
 
   it('keeps a fresh cached document without fetching again', async () => {
-    mockRead.mockResolvedValue({
-      document: bundledPublicContent('about'),
-      savedAt: 990_000,
-    });
-    expect(await getPublicContent('about')).toMatchObject(
-      bundledPublicContent('about'),
-    );
+    const document = {...bundledPublicContent('about'), intro_text: '2 < 5 and 7 > 3 &copy;'};
+    mockRead.mockResolvedValue({document, savedAt: 990_000});
+    expect(await getPublicContent('about')).toEqual(document);
     expect(mockGet).not.toHaveBeenCalled();
   });
 

@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\StoreNotificationIngress;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 
 /**
  * Laravel - A PHP Framework For Web Artisans
@@ -50,10 +52,17 @@ $app = require_once __DIR__.'/../bootstrap/app.php';
 |
 */
 
+Request::enableHttpMethodParameterOverride();
+$incoming = SymfonyRequest::createFromGlobals();
+if ($rejection = StoreNotificationIngress::rejectOversized($incoming)) {
+    $rejection->send();
+
+    return;
+}
 $kernel = $app->make(Kernel::class);
 
 $response = $kernel->handle(
-    $request = Request::capture()
+    $request = Request::createFromBase($incoming)
 );
 
 $response->send();

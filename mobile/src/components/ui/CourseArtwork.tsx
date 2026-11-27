@@ -9,6 +9,8 @@ import {
 import {RasterImage as Image} from './RasterImage';
 import {Image as CachedImage} from 'expo-image';
 import {SvgUri} from 'react-native-svg';
+import {DEFAULT_MEDIA_COVER} from '../../assets/mediaArtwork';
+import {Palette} from '../../constants/designSystem';
 
 const sourceUri = (source?: ImageSourcePropType) =>
   source && typeof source === 'object' && !Array.isArray(source)
@@ -19,7 +21,6 @@ export const isSvgCourseArtwork = (source?: ImageSourcePropType) =>
   /\.svg(?:$|[?#])/i.test(sourceUri(source) || '');
 
 type CourseArtworkProps = {
-  fallback: ImageSourcePropType;
   source?: ImageSourcePropType;
   style: StyleProp<ImageStyle>;
 };
@@ -33,19 +34,22 @@ export const CourseArtwork = (props: CourseArtworkProps) => (
   />
 );
 
-const CourseArtworkFrame = ({fallback, source, style}: CourseArtworkProps) => {
+const ArtworkPlaceholder = ({style}: Pick<CourseArtworkProps, 'style'>) => (
+  <Image
+    accessibilityElementsHidden
+    importantForAccessibility="no"
+    resizeMode="contain"
+    source={DEFAULT_MEDIA_COVER}
+    style={[style, styles.placeholder]}
+  />
+);
+
+const CourseArtworkFrame = ({source, style}: CourseArtworkProps) => {
   const uri = sourceUri(source);
   const [failed, setFailed] = useState(false);
 
-  if (failed || !source) {
-    return (
-      <Image
-        accessibilityElementsHidden
-        importantForAccessibility="no"
-        source={fallback}
-        style={style}
-      />
-    );
+  if (failed || !source || source === DEFAULT_MEDIA_COVER) {
+    return <ArtworkPlaceholder style={style} />;
   }
 
   if (isSvgCourseArtwork(source) && uri) {
@@ -55,7 +59,7 @@ const CourseArtworkFrame = ({fallback, source, style}: CourseArtworkProps) => {
         importantForAccessibility="no-hide-descendants"
         style={[style, styles.svgClip]}>
         <SvgUri
-          fallback={<Image source={fallback} style={StyleSheet.absoluteFill} />}
+          fallback={<ArtworkPlaceholder style={StyleSheet.absoluteFill} />}
           height="100%"
           onError={() => setFailed(true)}
           preserveAspectRatio="xMidYMid slice"
@@ -85,5 +89,6 @@ const CourseArtworkFrame = ({fallback, source, style}: CourseArtworkProps) => {
 };
 
 const styles = StyleSheet.create({
+  placeholder: {backgroundColor: Palette.surfaceRaised},
   svgClip: {overflow: 'hidden'},
 });

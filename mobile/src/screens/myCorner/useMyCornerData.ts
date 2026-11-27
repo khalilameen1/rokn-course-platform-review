@@ -1,5 +1,9 @@
 import {useFocusEffect} from '@react-navigation/native';
-import {useQuery, useQueryClient} from '@tanstack/react-query';
+import {
+  useQuery,
+  useQueryClient,
+  type QueryFunctionContext,
+} from '@tanstack/react-query';
 import {useCallback, useMemo, useRef, useState} from 'react';
 
 import {assertAccountSessionBoundary} from '../../constants/helpers';
@@ -46,6 +50,8 @@ export const useMyCornerData = (identityKey: string) => {
   const {scope, failed: scopeFailed} = useAccountQueryScope(identityKey);
   const keys = useMemo(() => accountQueryKeys(scope), [scope]);
   const dashboardKey = useMemo(() => keys.learningDashboard(), [keys]);
+  const [readyScope, setReadyScope] = useState<string | null>(null);
+  const focusRef = useRef<symbol | null>(null);
   /** Serial of the latest read; its courses are the fresh ownership facts. */
   const readSerialRef = useRef(0);
   const coursesReadSerialRef = useRef(0);
@@ -62,64 +68,81 @@ export const useMyCornerData = (identityKey: string) => {
 
   const dashboard = useQuery({
     queryKey: dashboardKey,
-    queryFn: restoreBeforeFailing(async () => {
-      // Synchronous with the fetch start, before React sees `isFetching`.
-      const read = ++readSerialRef.current;
-      const boundary = await captureScopedBoundary(scope!);
-      return getLearningDashboard({
-        previous: client.getQueryData<LearningDashboard>(dashboardKey) ?? null,
-        onCoursesReady: courses => {
-          try {
-            assertAccountSessionBoundary(boundary);
-          } catch {
-            return;
-          }
-          client.setQueryData<LearningDashboard>(dashboardKey, current => ({
-            ...EMPTY_PANELS,
-            ...current,
-            courses,
-            partialError: undefined,
-          }));
-          if (readSerialRef.current === read) {
+    queryFn: restoreBeforeFailing(
+      async ({signal}: QueryFunctionContext<typeof dashboardKey>) => {
+        const read = ++readSerialRef.current;
+        const boundary = await captureScopedBoundary(scope!);
+        return getLearningDashboard({
+          signal,
+          previous: client.getQueryData<LearningDashboard>(dashboardKey) ?? null,
+          onCoursesReady: courses => {
+            // The early publication is a separate cache write, so it must
+            // observe TanStack's cancellation as well as the account boundary.
+            if (signal.aborted || read !== readSerialRef.current) return;
+            try {
+              assertAccountSessionBoundary(boundary);
+            } catch {
+              return;
+            }
+            client.setQueryData<LearningDashboard>(dashboardKey, current => ({
+              ...EMPTY_PANELS,
+              ...current,
+              courses,
+              partialError: undefined,
+            }));
             coursesReadSerialRef.current = read;
             setCoursesReadSerial(read);
-          }
-        },
-      });
-    }),
-    // A manual query (TanStack "Disabling/Pausing Queries"): ركني reads on
-    // every focus, foreground return and retry (below), never on its own.
-    enabled: false,
+          },
+        });
+      },
+    ),
+    // A focused, verified dashboard must participate in learning invalidation.
+    // For example, a queued project report can settle while its first read runs.
+    enabled:
+      scope !== null && readyScope === scope && signedIn && appIsActive,
     staleTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 
   const refetchSession = session.refetch;
   const refetchDashboard = dashboard.refetch;
-  // A retry button rendered before blur or unmount must not read afterwards.
-  const focusedRef = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      const focus = Symbol();
+      focusRef.current = focus;
+      if (scope !== null && appIsActive) {
+        void refetchSession({cancelRefetch: false}).then(result => {
+          if (focusRef.current === focus && result.data === true) {
+            setReadyScope(scope);
+          }
+        });
+      }
+      return () => {
+        focusRef.current = null;
+        setReadyScope(null);
+      };
+    }, [appIsActive, refetchSession, scope]),
+  );
+
   const reload = useCallback(() => {
-    if (scope === null || !focusedRef.current) return;
+    const focus = focusRef.current;
+    if (scope === null || !focus || !appIsActive) return;
     void refetchSession({cancelRefetch: false}).then(result => {
-      if (result.data !== true) return;
-      // Focus, foreground and retry share one read. Once that read has
-      // delivered the courses, an explicit refresh replaces it instead of
-      // waiting for its slower secondary panels.
+      if (focusRef.current !== focus || result.data !== true) return;
+      if (readyScope !== scope) {
+        setReadyScope(scope);
+        return;
+      }
+      // Join an outstanding course read, but replace a read whose courses
+      // already arrived and is still waiting for the secondary panels.
       const coursesDelivered =
         coursesReadSerialRef.current === readSerialRef.current &&
         client.isFetching({queryKey: dashboardKey, exact: true}) > 0;
       void refetchDashboard({cancelRefetch: coursesDelivered});
     });
-  }, [client, dashboardKey, refetchDashboard, refetchSession, scope]);
-
-  useFocusEffect(
-    useCallback(() => {
-      focusedRef.current = true;
-      if (appIsActive) reload();
-      return () => {
-        focusedRef.current = false;
-      };
-    }, [appIsActive, reload]),
-  );
+  }, [appIsActive, client, dashboardKey, readyScope, refetchDashboard, refetchSession, scope]);
 
   const dashboardQuery = client
     .getQueryCache()

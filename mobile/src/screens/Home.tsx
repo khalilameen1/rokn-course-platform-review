@@ -1,5 +1,5 @@
 import {useIsFocused, useNavigation} from '@react-navigation/native';
-import type {RootNavigation} from '../navigation/types';
+import type {ReelsRouteParams, RootNavigation} from '../navigation/types';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   Alert,
@@ -53,7 +53,7 @@ import type {RootState} from '../store/store';
 import {useHomeScrollMemory} from './home/useHomeScrollMemory';
 import {useHomeEngagement} from './home/useHomeEngagement';
 import {useHomeSearch} from './home/useHomeSearch';
-import {useStartupExperience} from './appInitializer/StartupExperience';
+import {useHomeStartupHandoff} from './appInitializer/StartupExperience';
 
 const QUICK_SEARCHES = [
   'العمل الحر',
@@ -71,7 +71,6 @@ const Home = () => {
   const storedUser = useSelector((state: RootState) => state.auth.userData);
   const identityKey = sessionIdentityKey(storedUser);
   const {t} = useTranslation();
-  const startup = useStartupExperience();
   const search = useHomeSearch(identityKey);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef<TextInput>(null);
@@ -81,19 +80,19 @@ const Home = () => {
     if (screenFocused) courseNavigationFlightRef.current = false;
   }, [screenFocused]);
 
-  const openCourseDetailsOnce = useCallback(
-    (course: Pick<Course, 'id'>) => {
+  const navigateToCourseOnce = useCallback(
+    (course: Pick<Course, 'id'>, playback?: ReelsRouteParams | null) => {
       if (courseNavigationFlightRef.current) return false;
       courseNavigationFlightRef.current = true;
-      navigation.navigate('CourseDetails', {
-        courseId: course.id,
-      });
+      if (playback) navigation.navigate('Reels', playback);
+      else navigation.navigate('CourseDetails', {courseId: course.id});
       return true;
     },
     [navigation],
   );
 
   const {
+    campaignPlaybackTarget,
     catalogue,
     error: catalogueError,
     handleScroll: handleCatalogueScroll,
@@ -113,6 +112,7 @@ const Home = () => {
     appIsActive,
     identityKey,
     searchQuery: search.query,
+    classificationId: search.classificationId,
   });
   const homeScroll = useHomeScrollMemory({
     active: screenFocused && appIsActive,
@@ -121,18 +121,20 @@ const Home = () => {
     searchQuery: search.query,
     setSearchQuery: search.setQuery,
   });
+  const openCampaignCourse = useCallback((course: Pick<Course, 'id'>) => {
+    const target = campaignPlaybackTarget(course.id);
+    if (!navigateToCourseOnce(course, target)) return false;
+    return target ? 'reels' as const : 'course_details' as const;
+  }, [campaignPlaybackTarget, navigateToCourseOnce]);
   const engagement = useHomeEngagement({
     active: screenFocused && appIsActive,
     identityKey,
     loading: catalogueLoading,
     navigation,
-    openCourse: openCourseDetailsOnce,
+    openCourse: openCampaignCourse,
     serverSession,
   });
-  const initialContentReady = startup?.initialContentReady;
-  useEffect(() => {
-    if (!catalogueLoading) initialContentReady?.();
-  }, [catalogueLoading, initialContentReady]);
+  useHomeStartupHandoff(screenFocused, catalogueLoading);
 
   useEffect(() => {
     void trackProductEvent({event_name: 'home_viewed', screen_key: 'home'});
@@ -188,14 +190,14 @@ const Home = () => {
         Alert.alert('قريبًا', 'هذا الكورس قيد الإعداد');
         return;
       }
-      if (!openCourseDetailsOnce(course)) return;
+      if (!navigateToCourseOnce(course)) return;
       void trackProductEvent({
         event_name: 'course_opened',
         screen_key: 'home',
         course_id: course.id,
       });
     },
-    [openCourseDetailsOnce],
+    [navigateToCourseOnce],
   );
 
   return (
@@ -258,7 +260,7 @@ const Home = () => {
                 onBlur={search.blur}
                 onChangeText={search.setQuery}
                 onFocus={search.focus}
-                onSubmitEditing={() => search.commit(search.query)}
+                onSubmitEditing={() => search.commit(search.query, search.classificationId)}
                 placeholder="ابحث عن مهارة أو كورس"
                 placeholderTextColor={Palette.textFaint}
                 returnKeyType="search"

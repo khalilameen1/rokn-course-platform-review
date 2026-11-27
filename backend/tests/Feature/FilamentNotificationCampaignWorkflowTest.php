@@ -8,16 +8,23 @@ use App\Filament\Resources\NotificationCampaignResource;
 use App\Filament\Resources\NotificationCampaignResource\Pages\ListNotificationCampaigns;
 use App\Filament\Resources\NotificationCampaignResource\Pages\ViewNotificationCampaign;
 use App\Http\Middleware\RequireAdminMfa;
+use App\Jobs\DeliverStudentNotificationChunk;
 use App\Jobs\SendStudentNotification;
+use App\Models\Course;
+use App\Models\CourseModule;
+use App\Models\CourseSection;
+use App\Models\Lesson;
 use App\Models\NotificationCampaign;
 use App\Models\NotificationCampaignRecipient;
 use App\Models\StudentNotification;
 use App\Models\User;
+use App\Services\AdminCourseLifecycleService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -94,6 +101,47 @@ final class FilamentNotificationCampaignWorkflowTest extends TestCase
         $page->callMountedTableAction();
         self::assertSame(NotificationCampaign::STATUS_DELIVERING, $campaign->fresh()->status);
         Queue::assertNothingPushed();
+    }
+
+    public function test_hiding_a_course_preserves_notifications_already_delivered_and_skips_the_rest(): void
+    {
+        $legacyFields = Schema::hasColumn('courses', 'tenant_id') ? ['tenant_id' => 1] : [];
+        $course = Course::query()->forceCreate(['name_ar' => 'كورس تجريبي', 'authoring_version' => 1,
+            'is_catalog_visible' => true, 'is_coming_soon' => false, ...$legacyFields]);
+        $module = CourseModule::query()->create(['course_id' => $course->id, 'title_ar' => 'الوحدة الأولى', 'order' => 1]);
+        $lesson = Lesson::query()->create(['list_id' => $course->id, 'title_ar' => 'الدرس', 'is_opened' => true]);
+        CourseSection::query()->create(['course_id' => $course->id, 'module_id' => $module->id,
+            'title_ar' => 'الدرس', 'sectionable_type' => Lesson::class, 'sectionable_id' => $lesson->id, 'order' => 1]);
+
+        $learners = collect(['الطالب الأول', 'الطالب الثاني'])->map(fn (string $name): User => User::query()->forceCreate([
+            'name_ar' => $name, 'email' => Str::uuid().'@rokn.test', 'role' => 'client', 'active' => true, 'marketing_notifications_enabled' => true,
+        ]));
+        $campaign = $this->campaign(['notification_type' => 'course_promotion', 'audience' => 'not_enrolled', 'course_id' => $course->id,
+            'title_en' => 'Course announcement', 'message_en' => 'A new course is available']);
+        $coordinator = new SendStudentNotification($campaign->delivery_key);
+        $coordinator->handle();
+        self::assertSame(2, $campaign->recipients()->count());
+        (new DeliverStudentNotificationChunk([$learners[0]->id], $campaign->delivery_key))->handle();
+        self::assertSame(1, $campaign->notifications()->count());
+        self::assertSame(NotificationCampaign::STATUS_DELIVERING, $campaign->fresh()->status);
+
+        app(AdminCourseLifecycleService::class)->archive($course, 1);
+        $coordinator->handle();
+        $pending = new DeliverStudentNotificationChunk([$learners[1]->id], $campaign->delivery_key);
+        $pending->handle();
+        $pending->failed(new \RuntimeException('A previously queued chunk failed after the course was withdrawn'));
+
+        $campaign->refresh();
+        self::assertSame(NotificationCampaign::STATUS_COMPLETED, $campaign->status);
+        self::assertSame(2, $campaign->recipients_count);
+        self::assertSame(1, $campaign->inbox_count);
+        self::assertSame(1, $campaign->skipped_count);
+        self::assertSame(2, $campaign->resolved_count);
+        self::assertSame('course_withdrawn_before_delivery', $campaign->failure_code);
+        self::assertSame($learners[0]->id, (int) $campaign->notifications()->sole()->user_id);
+        self::assertSame(NotificationCampaignRecipient::STATUS_SKIPPED, $campaign->recipients()->where('user_id', $learners[1]->id)->sole()->status);
+        Livewire::test(ViewNotificationCampaign::class, ['record' => $campaign->id])->assertSee('توقّف الإرسال — الكورس غير متاح');
+        Http::assertNothingSent();
     }
 
     public function test_details_escape_the_copy_and_do_not_expose_provider_internal_failure_codes(): void

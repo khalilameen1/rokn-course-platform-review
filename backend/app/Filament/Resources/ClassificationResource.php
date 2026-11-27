@@ -7,6 +7,7 @@ namespace App\Filament\Resources;
 use App\Models\Classification;
 use App\Services\AdminClassificationAuthoringService;
 use App\Services\AdminClassificationReadService;
+use App\Services\AdminContentInventoryReadService;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\EditAction;
@@ -60,7 +61,9 @@ final class ClassificationResource extends DomainResource
             TextInput::make('home_order')->label('الترتيب')->integer()->required()->minValue(0)->maxValue(10000)->default(0),
             Toggle::make('show_on_home')->label('يظهر في الرئيسية')->default(true),
             Select::make('course_ids')->label('الكورسات')->multiple()->searchable()->columnSpanFull()->maxItems(500)->default([])
-                ->options(fn (): array => app(AdminClassificationReadService::class)->homeCourseOptions()->pluck('name_ar', 'id')->all())
+                ->options(fn (): array => app(AdminContentInventoryReadService::class)->searchCourseOptions('', true))
+                ->getSearchResultsUsing(fn (string $search): array => app(AdminContentInventoryReadService::class)->searchCourseOptions($search, true))
+                ->getOptionLabelsUsing(fn (array $values): array => app(AdminContentInventoryReadService::class)->selectedCourseLabels($values, true))
                 ->nestedRecursiveRules(['integer', 'distinct', Rule::exists('courses', 'id')]),
         ]);
     }
@@ -85,6 +88,7 @@ final class ClassificationResource extends DomainResource
                     ->authorize(fn (Classification $record): bool => self::canDelete($record))->action(fn (Classification $record) => self::removeRows(collect([$record]))),
             ])->toolbarActions([
                 BulkAction::make('remove')->label('حذف الصفوف المحددة')->color('danger')->requiresConfirmation()->deselectRecordsAfterCompletion()
+                    ->databaseTransaction()
                     ->authorize(fn (): bool => self::canDeleteAny())->action(fn (Collection $records) => self::removeRows($records)),
             ]);
     }
@@ -92,7 +96,7 @@ final class ClassificationResource extends DomainResource
     private static function removeRows(Collection $records): void
     {
         $blocked = 0;
-        foreach ($records as $record) {
+        foreach ($records->sortBy('id') as $record) {
             $blocked += app(AdminClassificationAuthoringService::class)->delete($record) ? 0 : 1;
         }
         Notification::make()->title($blocked ? 'بقيت صفوف مرتبطة بكورسات' : 'تم الحذف')

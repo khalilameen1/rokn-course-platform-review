@@ -21,11 +21,13 @@ use App\Models\LessonWatchEvidence;
 use App\Models\Project;
 use App\Models\ProjectSubmission;
 use App\Models\User;
+use App\Services\AdminProjectSubmissionReviewReadService;
 use App\Services\AiConsentService;
 use App\Services\CourseCompletionService;
 use App\Services\CoursePublishingService;
 use App\Services\CourseStagedAuthoringService;
 use App\Services\ProjectSubmissionOrchestrator;
+use App\Services\ProjectSubmissionReviewService;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\Grammars\SQLiteGrammar;
@@ -34,7 +36,9 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -52,6 +56,84 @@ final class ProjectRevisionLineageTest extends TestCase
         Http::preventStrayRequests();
     }
 
+    public static function projectStatusReads(): array
+    {
+        return [
+            'project details' => ['project'],
+            'submission status' => ['submission'],
+        ];
+    }
+
+    public function test_pending_submission_is_acknowledged_by_server_id_without_aliasing_a_second_device_key(): void
+    {
+        [$student, , $project] = $this->fixture();
+        $url = "/api/v1/projects/{$project->id}/submissions";
+        $firstKey = (string) Str::uuid();
+        $secondKey = (string) Str::uuid();
+        $this->actingAs($student, 'api');
+        $first = $this->postJson($url, [
+            'submission_text' => 'نفذت المحاولة الأولى وسجلت خطوات التطبيق والنتيجة.',
+            'client_submission_id' => $firstKey,
+        ])->assertAccepted();
+        $id = $first->json('data.id');
+
+        $this->postJson($url, [
+            'submission_text' => 'هذه محاولة مختلفة أعددتها على الجهاز الثاني.',
+            'client_submission_id' => $secondKey,
+        ])->assertAccepted()->assertJsonPath('data.id', $id);
+        $this->getJson($url.'/lookup?'.http_build_query(['client_submission_id' => $secondKey]))
+            ->assertNotFound();
+        $this->getJson('/api/v1/project-submissions/'.$id)
+            ->assertOk()->assertJsonPath('data.submission_status', 'evaluating');
+        self::assertSame(1, ProjectSubmission::query()->count());
+    }
+
+    #[DataProvider('projectStatusReads')]
+    public function test_project_reads_leave_due_review_recovery_to_the_scheduled_command(string $read): void
+    {
+        [$student, , $project] = $this->fixture();
+        $requestId = (string) Str::uuid();
+        $submission = ProjectSubmission::query()->create([
+            'public_id' => (string) Str::uuid(),
+            'user_id' => $student->id,
+            'project_id' => $project->id,
+            'idempotency_key' => (string) Str::uuid(),
+            'review_status' => ProjectSubmission::STATUS_PENDING,
+            'submission_metadata' => ['evaluation' => ['status' => 'queued', 'request_id' => $requestId]],
+            'submitted_at' => now()->subMinutes(2),
+            'auto_pass_at' => now()->subMinute(),
+        ]);
+        $before = $submission->fresh()->getRawOriginal();
+        $url = $read === 'project'
+            ? '/api/v1/projects/'.$project->id
+            : '/api/v1/project-submissions/'.$submission->public_id;
+        $payload = $read === 'project' ? 'data.latest_submission' : 'data';
+
+        $this->actingAs($student, 'api');
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $this->getJson($url)->assertOk()
+                ->assertJsonPath($payload.'.id', $submission->public_id)
+                ->assertJsonPath($payload.'.submission_status', 'evaluating');
+            self::assertSame($before, $submission->fresh()->getRawOriginal());
+        }
+        Bus::assertNotDispatched(EvaluateProjectSubmission::class);
+        self::assertSame(0, AiUsageEvent::query()->count());
+
+        $this->artisan('projects:finalize-pending')->assertSuccessful();
+        $this->artisan('projects:finalize-pending')->assertSuccessful();
+
+        Bus::assertDispatchedTimes(EvaluateProjectSubmission::class, 1);
+        Bus::assertDispatched(
+            EvaluateProjectSubmission::class,
+            fn (EvaluateProjectSubmission $job): bool => $job->submissionId === $submission->id
+        );
+        $recovered = $submission->fresh();
+        self::assertTrue($recovered->auto_pass_at->isFuture());
+        self::assertSame($requestId, data_get($recovered->submission_metadata, 'evaluation.request_id'));
+        self::assertSame(ProjectSubmission::STATUS_PENDING, $recovered->review_status);
+        Http::assertNothingSent();
+    }
+
     public static function publications(): array
     {
         return [
@@ -62,6 +144,109 @@ final class ProjectRevisionLineageTest extends TestCase
             'retyped in first publication' => [1, 'retype'],
             'retyped after an earlier surviving publication' => [2, 'retype'],
         ];
+    }
+
+    public static function supersededReviewStates(): array
+    {
+        return [
+            'new appeal refused' => [false],
+            'legacy appeal already pending' => [true],
+        ];
+    }
+
+    #[DataProvider('supersededReviewStates')]
+    public function test_a_superseded_human_review_does_not_block_the_next_attempt(bool $legacyAppeal): void
+    {
+        [$student, $course, $source] = $this->fixture();
+        $reviews = app(ProjectSubmissionReviewService::class);
+        $this->actingAs($student, 'api');
+        $submit = function (int $projectId): ProjectSubmission {
+            $response = $this->postJson("/api/v1/projects/{$projectId}/submissions", [
+                'submission_text' => 'نفذت المشروع وسجلت خطوات التطبيق والنتيجة في هذا التسليم.',
+                'client_submission_id' => (string) Str::uuid(),
+            ])->assertAccepted();
+
+            return ProjectSubmission::query()->where('public_id', $response->json('data.id'))->firstOrFail();
+        };
+        $reject = fn (ProjectSubmission $submission): ProjectSubmission => $reviews->applyEvaluationOutcome(
+            $submission,
+            data_get($submission->submission_metadata, 'evaluation.request_id'),
+            false,
+            'المحاولة تحتاج تطبيق آخر خطوة',
+        );
+
+        $old = $reject($submit($source->id));
+        $appealUrl = "/api/v1/project-submissions/{$old->public_id}/review/request-human";
+        $this->getJson("/api/v1/project-submissions/{$old->public_id}")->assertOk()
+            ->assertJsonPath('data.human_review_endpoint', $appealUrl);
+        $currentProjectId = (int) $this->publish($course)->sectionable_id;
+        $current = $reject($submit($currentProjectId));
+        self::assertNotSame($old->id, $current->id);
+
+        $staleStatus = $this->getJson("/api/v1/project-submissions/{$old->public_id}")->assertOk();
+        $staleAppeal = $this->postJson($appealUrl);
+        self::assertSame(ProjectSubmission::STATUS_NEEDS_RESUBMISSION, $old->fresh()->review_status);
+        if ($legacyAppeal) {
+            // The previous release accepted this late appeal against the archived project ID.
+            $metadata = $old->submission_metadata;
+            $metadata['human_review_requested_at'] = now()->toIso8601String();
+            $old->forceFill([
+                'review_status' => ProjectSubmission::STATUS_PENDING,
+                'submission_metadata' => $metadata,
+                'auto_pass_at' => null,
+            ])->save();
+        }
+        $before = $old->fresh()->getRawOriginal();
+        $next = $submit($currentProjectId);
+
+        $staleAppeal->assertConflict()->assertJsonPath('code', 'human_review_unavailable');
+        $staleStatus->assertJsonPath('data.human_review_endpoint', null);
+        self::assertGreaterThan($current->id, $next->id);
+        self::assertSame($currentProjectId, (int) $next->project_id);
+        self::assertSame($next->id, $submit($currentProjectId)->id);
+        self::assertSame($before, $old->fresh()->getRawOriginal());
+        self::assertSame(3, ProjectSubmission::query()->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_staff_and_dashboard_use_the_latest_attempt_across_published_revisions(): void
+    {
+        [$student, $course, $source] = $this->fixture();
+        $staff = User::query()->forceCreate([
+            'name_ar' => 'فريق ركن', 'email' => Str::uuid().'@example.test',
+            'role' => 'admin', 'active' => true,
+        ]);
+        $original = ProjectSubmission::query()->create([
+            'public_id' => (string) Str::uuid(),
+            'user_id' => $student->id,
+            'project_id' => $source->id,
+            'idempotency_key' => (string) Str::uuid(),
+            'review_status' => ProjectSubmission::STATUS_PENDING,
+            'submitted_at' => now(),
+        ]);
+        $current = $original->replicate(['public_id', 'idempotency_key']);
+        $current->forceFill([
+            'public_id' => (string) Str::uuid(),
+            'project_id' => $this->publish($course)->sectionable_id,
+            'idempotency_key' => (string) Str::uuid(),
+        ])->save();
+
+        $read = app(AdminProjectSubmissionReviewReadService::class);
+        $reviews = app(ProjectSubmissionReviewService::class);
+        $oldView = $read->show($original, true);
+        $errors = null;
+        try {
+            $reviews->reviewByStaff($original, $staff, false, 'راجع خطوات المشروع');
+        } catch (ValidationException $exception) {
+            $errors = $exception->errors();
+        }
+        self::assertSame(['هذه محاولة قديمة. راجع أحدث محاولة للطالب قبل تسجيل القرار.'], $errors['submission'] ?? null);
+        self::assertFalse($oldView['isLatestAttempt']);
+        self::assertTrue($read->show($current, true)['isLatestAttempt']);
+        self::assertSame(ProjectSubmission::STATUS_PENDING, $original->fresh()->review_status);
+        self::assertSame(ProjectSubmission::STATUS_NEEDS_RESUBMISSION, $reviews->reviewByStaff(
+            $current, $staff, false, 'راجع خطوات المشروع'
+        )->review_status);
     }
 
     #[DataProvider('publications')]
@@ -424,7 +609,8 @@ final class ProjectRevisionLineageTest extends TestCase
         app(AiConsentService::class)->record($student, true);
         $course = new Course;
         $course->forceFill([
-            'tenant_id' => 1, 'name_ar' => 'كورس المشروع', 'description_ar' => 'وصف الكورس',
+            ...(Schema::hasColumn('courses', 'tenant_id') ? ['tenant_id' => 1] : []),
+            'name_ar' => 'كورس المشروع', 'description_ar' => 'وصف الكورس',
             'price' => 800, 'is_coming_soon' => false, 'is_catalog_visible' => true,
             'authoring_version' => 4, 'last_published_authoring_version' => 4, 'published_at' => now(),
         ])->save();
@@ -439,7 +625,8 @@ final class ProjectRevisionLineageTest extends TestCase
         ]);
         $enrollment = new CourseEnrollment;
         $enrollment->forceFill([
-            'tenant_id' => 1, 'user_id' => $student->id, 'course_id' => $course->id, 'is_active' => true,
+            ...(Schema::hasColumn('course_enrollments', 'tenant_id') ? ['tenant_id' => 1] : []),
+            'user_id' => $student->id, 'course_id' => $course->id, 'is_active' => true,
             'enrolled_at' => now(), 'access_granted_at' => now(),
         ])->save();
 

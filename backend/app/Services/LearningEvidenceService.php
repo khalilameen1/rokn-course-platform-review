@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Lesson;
 use App\Models\LessonWatchEvidence;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final readonly class LearningEvidenceService
@@ -104,7 +105,16 @@ final readonly class LearningEvidenceService
                 $maxRate = max(1.0, min(2.5, (float) config('learning_evidence.maximum_playback_rate', 2.0)));
                 $maxCredit = max(5, (int) config('learning_evidence.maximum_credit_per_heartbeat', (int) ceil($maxGap * $maxRate)));
 
-                if ($elapsed >= 1 && $elapsed <= $maxGap && $positionDelta > 0) {
+                // Arrival jitter and concurrent devices can shorten the
+                // credit window for legitimate playback. The event clock is
+                // used only to classify jumps; credit still uses server time.
+                $observedGap = min($maxGap, (int) ($previousPlaybackSample['observed_gap_seconds'] ?? 0));
+                $largestContinuousDelta = (int) ceil((max($sessionElapsed, $observedGap) + 1) * $maxRate) + 1;
+                if (
+                    ! ($previousPlaybackSample['is_discontinuous'] ?? false)
+                    && $elapsed >= 1 && $elapsed <= $maxGap
+                    && $positionDelta > 0 && $positionDelta <= $largestContinuousDelta
+                ) {
                     $credited = min(
                         $positionDelta,
                         (int) floor($elapsed * $maxRate),
@@ -113,7 +123,21 @@ final readonly class LearningEvidenceService
                 }
 
                 $evidence->duration_seconds = $observedDuration;
-                $evidence->verified_seconds = (int) $evidence->verified_seconds + $credited;
+                if ($credited > 0) {
+                    // A shortened credit window covers the latest part of the sample.
+                    $ranges = $this->mergeWatchedRange(
+                        $evidence->watched_ranges ?? [],
+                        $positionSeconds - $credited,
+                        $positionSeconds
+                    );
+                    $covered = array_sum(array_map(static fn (array $range): int => $range[1] - $range[0], $ranges));
+                    $evidence->watched_ranges = $ranges;
+                    // Old totals cannot tell us which parts were watched. Keep
+                    // earned completion, and count only known coverage going forward.
+                    $evidence->verified_seconds = $wasCompleted
+                        ? max((int) $evidence->verified_seconds, $covered)
+                        : $covered;
+                }
                 $evidence->last_position_seconds = max(0, $positionSeconds);
                 $evidence->last_heartbeat_at = $now;
             }
@@ -144,8 +168,7 @@ final readonly class LearningEvidenceService
                 'verified_seconds' => (int) $evidence->verified_seconds,
                 'required_seconds' => $required,
                 'credited_seconds' => $credited,
-                'eligible_for_completion' => $required !== null
-                    && (int) $evidence->verified_seconds >= $required,
+                'eligible_for_completion' => $this->qualifiesForCompletion($evidence, $required),
             ];
         });
     }
@@ -160,9 +183,37 @@ final readonly class LearningEvidenceService
             'verified_seconds' => (int) ($evidence?->verified_seconds ?? 0),
             'required_seconds' => $required,
             'credited_seconds' => 0,
-            'eligible_for_completion' => $required !== null && $evidence !== null
-                && (int) $evidence->verified_seconds >= $required,
+            'eligible_for_completion' => $this->qualifiesForCompletion($evidence, $required),
         ];
+    }
+
+    /** @return Collection<int,int> Lessons with completion supported by playback evidence. */
+    public function verifiedLessonIds(int $userId, Collection $lessonIds): Collection
+    {
+        if ($lessonIds->isEmpty()) {
+            return collect();
+        }
+
+        $lessons = Lesson::query()->whereIn('id', $lessonIds->unique())
+            ->with('mediaState:id,lesson_id,duration_seconds')->get()->keyBy('id');
+        $evidence = $this->revisionReads->lessonEvidenceMap($userId, $lessons->keys());
+
+        return $lessons->filter(fn (Lesson $lesson): bool => $this->qualifiesForCompletion(
+            $evidence->get($lesson->id),
+            $this->requiredSeconds($lesson)
+        ))->keys();
+    }
+
+    private function qualifiesForCompletion(?LessonWatchEvidence $evidence, ?int $required): bool
+    {
+        if (! $evidence) {
+            return false;
+        }
+
+        // A completed row is an achievement captured against the duration
+        // that was authoritative when the learner watched that publication.
+        return $evidence->completed_at !== null
+            || ($required !== null && (int) $evidence->verified_seconds >= $required);
     }
 
     /**
@@ -267,6 +318,29 @@ final readonly class LearningEvidenceService
         }
 
         return null;
+    }
+
+    /**
+     * Merge overlapping or adjacent intervals on the media timeline.
+     *
+     * @param  list<array{int, int}>  $ranges
+     * @return list<array{int, int}>
+     */
+    private function mergeWatchedRange(array $ranges, int $start, int $end): array
+    {
+        $ranges[] = [$start, $end];
+        usort($ranges, static fn (array $left, array $right): int => $left[0] <=> $right[0]);
+        $merged = [];
+        foreach ($ranges as [$start, $end]) {
+            $last = array_key_last($merged);
+            if ($last !== null && $start <= $merged[$last][1]) {
+                $merged[$last][1] = max($end, $merged[$last][1]);
+            } else {
+                $merged[] = [$start, $end];
+            }
+        }
+
+        return $merged;
     }
 
     private function emptyResult(): array

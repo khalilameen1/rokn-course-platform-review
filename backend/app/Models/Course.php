@@ -7,12 +7,15 @@ use App\Support\PublicDiskUrl;
 use App\Traits\HasPhoto;
 use App\Traits\InvalidatesCourseCatalogue;
 use App\Traits\ResolvesLocalizedAttributes;
+use Illuminate\Contracts\Database\Query\Expression;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 class Course extends Model
 {
@@ -182,6 +185,8 @@ class Course extends Model
 
     /**
      * Get the PDFs associated with this course.
+     *
+     * @return HasMany<CoursePdf, $this>
      */
     public function pdfs(): HasMany
     {
@@ -310,6 +315,20 @@ class Course extends Model
     /**
      * Get the teachers associated with this course.
      */
+    /** Match the primary teacher and the multi-teacher assignments without counting either twice. */
+    public function scopeAssignedToTeacher(Builder $query, int|Expression $teacherId): Builder
+    {
+        return $query->where(function (Builder $courses) use ($teacherId): void {
+            $courses->where('courses.teacher_id', $teacherId)
+                ->orWhereExists(function (QueryBuilder $assignments) use ($teacherId): void {
+                    $assignments->selectRaw('1')
+                        ->from('course_teacher')
+                        ->whereColumn('course_teacher.course_id', 'courses.id')
+                        ->where('course_teacher.teacher_id', $teacherId);
+                });
+        });
+    }
+
     public function teachers(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'course_teacher', 'course_id', 'teacher_id')

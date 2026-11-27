@@ -136,13 +136,13 @@ final readonly class CoursePlanUpgradeEligibilityService
         return match ($feature) {
             'chat' => (bool) $contract['chat_enabled']
                 && $this->budgets->hasChatCapacity($terms, AiRequestTokenEstimate::forContents(
-                    [$this->chatContext->courseBrief($course), $this->chatContext->responseContract(), '؟'],
+                    array_column($this->chatContext->messages($course, '؟'), 'content'),
                     AiRequestTokenEstimate::courseChatOutputLimit($terms)
                 ), $enrollment),
             'project_discussion' => (bool) $contract['projects_enabled']
                 && (bool) $contract['project_thread_reply_enabled']
                 && $this->budgets->hasProjectFollowupCapacity($terms, AiRequestTokenEstimate::minimumProjectFollowup(
-                    $terms, $this->promptPolicy->projectFollowup('', '')
+                    $terms, $this->promptPolicy->projectFollowupMessages('؟')
                 ), $enrollment),
             default => false,
         };

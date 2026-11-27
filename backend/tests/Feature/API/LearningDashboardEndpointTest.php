@@ -111,6 +111,17 @@ final class LearningDashboardEndpointTest extends TestCase
             $secondPage->json('data.items.0.course_id'),
         ]);
 
+        $olderCourseId = array_key_first($expected);
+        $scope = '/api/v1/learning/courses?per_page=1&include_earned_certificates=1&course_id='.$olderCourseId;
+        $this->getJson($scope)
+            ->assertOk()
+            ->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.course_id', $olderCourseId)
+            ->assertJsonPath('data.pagination.has_more', false);
+        $this->actingAs($teacher, 'api')->getJson($scope)
+            ->assertOk()
+            ->assertJsonCount(0, 'data.items');
+
         $this->actingAs($teacher, 'api')->getJson('/api/v1/learning/courses')
             ->assertOk()
             ->assertJsonCount(0, 'data.items');

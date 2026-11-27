@@ -85,8 +85,9 @@ final class ProductOperations extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table->heading('الكورسات كما يديرها المنتج')->records(function (?string $search, int $page, int $recordsPerPage): LengthAwarePaginator {
+            $courses = app(AdminProductOperationsReadService::class)->coursePage($search, $page, $recordsPerPage);
             // Display-only projection; never serialize private course configuration into table records.
-            $rows = $this->report()['courses']->filter(fn (Course $course): bool => blank($search) || mb_stripos($course->name_ar.' '.$course->name_en, $search) !== false)
+            $rows = $courses->getCollection()
                 ->mapWithKeys(fn (Course $course): array => [$course->id => [
                     'id' => $course->id, 'name' => $course->name_ar ?: $course->name_en,
                     'state' => ($course->is_coming_soon ? ($course->is_catalog_visible ? 'قريبًا ظاهر' : 'مسودة مخفية') : 'منشور').($course->is_main_course ? ' · الكورس الرئيسي' : ''),
@@ -99,7 +100,7 @@ final class ProductOperations extends Page implements HasTable
                     'ai' => (int) $course->getAttribute('ai_plans_count') > 0 ? 'حسب الفئة' : 'غير مشمول',
                 ]]);
 
-            return new LengthAwarePaginator($rows->forPage($page, $recordsPerPage), $rows->count(), $recordsPerPage, $page);
+            return $courses->setCollection($rows);
         })->searchable()->searchPlaceholder('اسم الكورس')->paginated([10, 25, 50])->defaultPaginationPageOption(10)->poll(null)->columns([
             TextColumn::make('name')->label('الكورس')->wrap()->description(fn (array $record): string => $record['state'].' · '.$record['price']),
             TextColumn::make('map')->label('الخريطة')->visibleFrom('md'),

@@ -1,3 +1,5 @@
+import type {NotificationResponse} from 'expo-notifications';
+
 const mockGetItem = jest.fn(async (_key: string): Promise<any> => null);
 const mockSaveItem = jest.fn(async (_key: string, _value: unknown) => true);
 const mockRemoveItem = jest.fn(async (_key: string) => true);
@@ -23,6 +25,7 @@ const mockFirebaseOnTokenRefresh = jest.fn(
 );
 const mockOpenUrl = jest.fn(async (_url?: unknown) => true);
 let mockAccountScope = 'account-1';
+let mockLastNativeResponse: NotificationResponse | null = null;
 let mockSessionSnapshot: {ready: boolean; session: unknown} = {
   ready: true,
   session: {api_token: 'session-token'},
@@ -41,6 +44,7 @@ jest.mock('expo-notifications', () => ({
   SchedulableTriggerInputTypes: {DATE: 'date'},
   cancelScheduledNotificationAsync: jest.fn(async () => undefined),
   getAllScheduledNotificationsAsync: jest.fn(async () => []),
+  getPresentedNotificationsAsync: jest.fn(async () => []),
   scheduleNotificationAsync: jest.fn(async () => 'scheduled-notification'),
   setNotificationHandler: jest.fn(),
   setNotificationChannelAsync: jest.fn(async () => null),
@@ -51,8 +55,14 @@ jest.mock('expo-notifications', () => ({
   addNotificationResponseReceivedListener: jest.fn(() => ({
     remove: jest.fn(),
   })),
-  getLastNotificationResponseAsync: jest.fn(async () => null),
-  clearLastNotificationResponseAsync: jest.fn(async () => undefined),
+  getLastNotificationResponseAsync: jest.fn(async () => mockLastNativeResponse),
+  getLastNotificationResponse: jest.fn(() => mockLastNativeResponse),
+  clearLastNotificationResponse: jest.fn(() => {
+    mockLastNativeResponse = null;
+  }),
+  clearLastNotificationResponseAsync: jest.fn(async () => {
+    mockLastNativeResponse = null;
+  }),
   dismissAllNotificationsAsync: jest.fn(async () => undefined),
   setBadgeCountAsync: jest.fn(async () => true),
 }));
@@ -91,6 +101,10 @@ jest.mock('../src/constants/api', () => ({
 
 jest.mock('../src/services/secureSession', () => ({
   peekSecureSession: () => mockSessionSnapshot,
+}));
+
+jest.mock('../src/services/operationalTelemetry', () => ({
+  reportClientError: jest.fn(),
 }));
 
 jest.mock('../src/navigation/RootNavigationHelper', () => ({
@@ -393,14 +407,13 @@ describe('notification tap navigation ownership', () => {
       },
     },
   });
-  const drain = async () => {
-    for (let i = 0; i < 30; i += 1) await Promise.resolve();
-  };
+  const drain = () => new Promise<void>(resolve => setImmediate(resolve));
   beforeEach(() => {
     jest.clearAllMocks();
     mockGet.mockReset();
     mockAccountScope = 'account-1';
     mockSessionSnapshot = {ready: true, session: {api_token: 'session-token'}};
+    mockLastNativeResponse = null;
     mockGetItem.mockResolvedValue(null);
     mockSaveItem.mockResolvedValue(true);
     mockRemoveItem.mockResolvedValue(true);
@@ -456,6 +469,44 @@ describe('notification tap navigation ownership', () => {
     await Promise.all([first, second]);
     expect(mockNavigate).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['before', 'during'] as const)(
+    'prefers the newest native tap arriving %s the startup marker read',
+    async arrival => {
+      await clearAccountPushState();
+      jest.clearAllMocks();
+
+      let finishMarkerRead!: (value: string) => void;
+      mockGetItem.mockImplementation(async key => {
+        if (!key.includes('push-open-pending')) return null;
+        return arrival === 'before'
+          ? '211'
+          : new Promise<string>(resolve => {
+              finishMarkerRead = resolve;
+            });
+      });
+      mockGet.mockImplementation(async endpoint =>
+        delivery(Number(endpoint.split('/').at(-1))),
+      );
+
+      // Navigation may become ready before the effect subscribes to native
+      // notifications. Exercise that real entry point directly.
+      if (arrival === 'before') mockLastNativeResponse = response(212);
+      const opened = flushPendingNotificationNavigation();
+      if (arrival === 'during') {
+        await drain();
+        mockLastNativeResponse = response(212);
+        finishMarkerRead('211');
+      }
+      await expect(opened).resolves.toBe(true);
+
+      expect(mockGet.mock.calls).toEqual([['notifications/212']]);
+      expect(mockNavigate.mock.calls).toEqual([
+        ['CourseDetails', {courseId: '212'}],
+      ]);
+      expect(mockLastNativeResponse).toBeNull();
+    },
+  );
 
   it('retries a durable cold-start identity after its first read cannot open navigation', async () => {
     await clearAccountPushState();
@@ -591,6 +642,70 @@ describe('notification tap navigation ownership', () => {
     unsubscribe();
   });
 
+  it('consumes the live tap so a new listener cannot reopen it after deduplication expires', async () => {
+    const notifications = jest.requireMock('expo-notifications');
+    mockGet.mockResolvedValue(delivery(116));
+    const stop = subscribeToPushResponses();
+    await drain();
+    const listener =
+      notifications.addNotificationResponseReceivedListener.mock.calls.at(
+        -1,
+      )[0];
+    mockLastNativeResponse = response(116);
+    listener(mockLastNativeResponse);
+    await drain();
+    stop();
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+    expect(mockLastNativeResponse).toBeNull();
+
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 9_000);
+    const stopNewListener = subscribeToPushResponses();
+    try {
+      await drain();
+      expect(mockNavigate).toHaveBeenCalledTimes(1);
+    } finally {
+      stopNewListener();
+      clock.mockRestore();
+    }
+  });
+
+  it('preserves a newer native tap that arrives while the previous inbox read is pending', async () => {
+    const notifications = jest.requireMock('expo-notifications');
+    let finish!: (value: ReturnType<typeof delivery>) => void;
+    mockGet.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve;
+        }),
+    );
+    const stop = subscribeToPushResponses();
+    try {
+      await drain();
+      const listener =
+        notifications.addNotificationResponseReceivedListener.mock.calls.at(
+          -1,
+        )[0];
+      mockLastNativeResponse = response(117);
+      listener(mockLastNativeResponse);
+      await drain();
+      expect(finish).toBeDefined();
+
+      const next = response(118);
+      mockLastNativeResponse = next;
+      finish(delivery(117));
+      await drain();
+      expect(mockNavigate).toHaveBeenCalledWith('CourseDetails', {
+        courseId: '117',
+      });
+      expect(mockLastNativeResponse).toBe(next);
+      expect(
+        notifications.clearLastNotificationResponse,
+      ).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+  });
+
   it('keeps the latest cold-start tap while an older marker write is delayed', async () => {
     const notifications = jest.requireMock('expo-notifications');
     setNotificationNavigationReady(false);
@@ -713,16 +828,12 @@ describe('notification tap navigation ownership', () => {
     jest.clearAllMocks();
     mockSessionSnapshot = {ready: false, session: null};
     const notifications = jest.requireMock('expo-notifications');
-    notifications.getLastNotificationResponseAsync.mockResolvedValueOnce(
-      response(202),
-    );
+    mockLastNativeResponse = response(202);
     const unsubscribe = subscribeToPushResponses();
     await drain();
     expect(mockGet).not.toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalled();
-    expect(
-      notifications.clearLastNotificationResponseAsync,
-    ).not.toHaveBeenCalled();
+    expect(notifications.clearLastNotificationResponse).not.toHaveBeenCalled();
 
     mockSessionSnapshot = {ready: true, session: {api_token: 'session-token'}};
     mockGet.mockResolvedValueOnce(delivery(202));
@@ -730,9 +841,9 @@ describe('notification tap navigation ownership', () => {
     expect(mockNavigate).toHaveBeenCalledWith('CourseDetails', {
       courseId: '202',
     });
-    expect(
-      notifications.clearLastNotificationResponseAsync,
-    ).toHaveBeenCalledTimes(1);
+    expect(notifications.clearLastNotificationResponse).toHaveBeenCalledTimes(
+      1,
+    );
     unsubscribe();
   });
 
@@ -741,18 +852,16 @@ describe('notification tap navigation ownership', () => {
     jest.clearAllMocks();
     mockSessionSnapshot = {ready: false, session: null};
     const notifications = jest.requireMock('expo-notifications');
-    notifications.getLastNotificationResponseAsync.mockResolvedValueOnce(
-      response(203),
-    );
+    mockLastNativeResponse = response(203);
     const unsubscribe = subscribeToPushResponses();
     await drain();
     mockSessionSnapshot = {ready: true, session: null};
     await expect(flushPendingNotificationNavigation()).resolves.toBe(true);
     expect(mockGet).not.toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalled();
-    expect(
-      notifications.clearLastNotificationResponseAsync,
-    ).toHaveBeenCalledTimes(1);
+    expect(notifications.clearLastNotificationResponse).toHaveBeenCalledTimes(
+      1,
+    );
     unsubscribe();
   });
 

@@ -20,7 +20,10 @@ jest.mock('react-redux', () => ({
 }));
 
 jest.mock('../src/services/roknApi', () => ({
-  getCertificates: (...args: unknown[]) => mockGetCertificates(...args),
+  getCertificates: async (...args: unknown[]) => ({
+    certificates: await mockGetCertificates(...args),
+    unavailableCourseIds: [],
+  }),
   getCachedCertificates: (...args: unknown[]) => mockGetCachedCertificates(...args),
   getLearningCourses: (...args: unknown[]) => mockGetLearningCourses(...args),
   hasSession: jest.fn(async () => true),
@@ -140,12 +143,9 @@ describe('accepted certificate issue recovery', () => {
     expect(controller.certificatePending).toBe(true);
     expect(controller.readyCourses).toEqual([]);
     await act(async () => {
-      await controller.recoverPendingCertificates();
+      await controller.loadCertificates();
     });
-    expect(mockRecoverCertificate).toHaveBeenCalledWith(
-      '52',
-      expect.objectContaining({scope: 'account-a'}),
-    );
+    expect(mockRecoverCertificate).not.toHaveBeenCalled();
     expect(mockIssueCertificate).toHaveBeenCalledTimes(1);
 
     await act(async () => renderer.unmount());
@@ -180,11 +180,8 @@ describe('accepted certificate issue recovery', () => {
       expect(controller.readyCourses).toEqual([]);
       expect(mockIssueCertificate).toHaveBeenCalledTimes(1);
       mockGetCertificates.mockResolvedValue([]);
-      await act(async () => controller.recoverPendingCertificates());
-      expect(mockRecoverCertificate).toHaveBeenCalledWith(
-        '52',
-        expect.objectContaining({scope: 'account-a'}),
-      );
+      await act(async () => controller.loadCertificates());
+      expect(mockRecoverCertificate).not.toHaveBeenCalled();
       expect(mockIssueCertificate).toHaveBeenCalledTimes(1);
 
       const completedCertificate = {

@@ -132,4 +132,50 @@ describe('home daily reward recovery', () => {
     expect(mockClaimDailyReward).toHaveBeenCalledTimes(2);
     await act(async () => renderer.unmount());
   });
+
+  it.each(['foreground', 'left Home'] as const)(
+    'handles a return across midnight while the previous claim is pending (%s)',
+    async visibility => {
+      const response = {awarded: 20, balance: 120, rewardBalance: 20};
+      let finishPrevious!: (result: typeof response) => void;
+      mockClaimDailyReward
+        .mockImplementationOnce(
+          () =>
+            new Promise(resolve => {
+              finishPrevious = resolve;
+            }),
+        )
+        .mockResolvedValue(response);
+
+      let renderer!: TestRenderer.ReactTestRenderer;
+      await act(async () => {
+        renderer = TestRenderer.create(<Harness active />);
+        await flush();
+      });
+      try {
+        expect(mockClaimDailyReward).toHaveBeenCalledTimes(1);
+        await act(async () => renderer.update(<Harness active={false} />));
+        mockServerNowMs += 60 * 60 * 1000;
+        await act(async () => renderer.update(<Harness active />));
+        expect(mockClaimDailyReward).toHaveBeenCalledTimes(1);
+
+        if (visibility === 'left Home') {
+          await act(async () => renderer.update(<Harness active={false} />));
+        }
+        await act(async () => {
+          finishPrevious(response);
+          await flush();
+        });
+        expect(mockClaimDailyReward).toHaveBeenCalledTimes(
+          visibility === 'foreground' ? 2 : 1,
+        );
+
+        await act(async () => renderer.update(<Harness active={false} />));
+        await act(async () => renderer.update(<Harness active />));
+        expect(mockClaimDailyReward).toHaveBeenCalledTimes(2);
+      } finally {
+        await act(async () => renderer.unmount());
+      }
+    },
+  );
 });

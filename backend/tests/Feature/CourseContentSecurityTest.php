@@ -158,6 +158,7 @@ final class CourseContentSecurityTest extends TestCase
             $table->unsignedBigInteger('course_section_id');
             $table->unsignedInteger('duration_seconds')->nullable();
             $table->unsignedInteger('verified_seconds')->default(0);
+            $table->json('watched_ranges')->nullable();
             $table->unsignedInteger('last_position_seconds')->default(0);
             $table->timestamp('last_heartbeat_at')->nullable();
             $table->timestamp('completed_at')->nullable();
@@ -244,8 +245,11 @@ final class CourseContentSecurityTest extends TestCase
         $openLesson = $this->lesson(11, false, 'open-guid');
         $lockedLesson = $this->lesson(12, false, 'locked-guid');
         $previewLesson = $this->lesson(13, true, 'preview-guid');
+        $processingLesson = $this->lesson(14, false, 'processing-guid');
+        $processingLesson->mediaState->status = 'processing';
 
-        $first = $this->section(101, 1, 201, $openLesson, 'الخطوة الأولى');
+        $processing = $this->section(105, 1, 201, $processingLesson, 'مقطع قيد التجهيز');
+        $first = $this->section(101, 2, 201, $openLesson, 'مقطع متاح للمشاهدة');
         $locked = $this->section(102, 2, 202, $lockedLesson, 'عنوان الخطوة المقفولة');
         $preview = $this->section(103, 3, 203, $previewLesson, 'معاينة مجانية');
         $projectGate = new CourseSection;
@@ -257,13 +261,13 @@ final class CourseContentSecurityTest extends TestCase
             'section_type' => 'project',
             'sectionable_type' => Project::class,
             'sectionable_id' => 401,
-            'order' => 2,
+            'order' => 3,
         ]);
         $projectGate->exists = true;
         $projectGate->setRelation('sectionable', null);
 
         $openModule = $this->module(201, 1, $first);
-        $openModule->setRelation('sections', collect([$first, $projectGate]));
+        $openModule->setRelation('sections', collect([$processing, $first, $projectGate]));
         $lockedModule = $this->module(202, 2, $locked);
         $previewModule = $this->module(203, 3, $preview);
         foreach ([$openModule, $lockedModule, $previewModule] as $module) {
@@ -293,7 +297,10 @@ final class CourseContentSecurityTest extends TestCase
         self::assertSame('عنوان الخطوة المقفولة', $payload['modules'][1]['sections'][0]['title']);
         self::assertTrue($payload['modules'][1]['sections'][0]['is_locked']);
         self::assertArrayNotHasKey('content', $payload['modules'][1]['sections'][0]);
-        self::assertNull($payload['modules'][0]['sections'][0]['content']['bunny_video_url']);
+        self::assertSame('media_not_ready', $payload['modules'][0]['sections'][0]['lock_reason']);
+        self::assertArrayNotHasKey('content', $payload['modules'][0]['sections'][0]);
+        self::assertFalse($payload['modules'][0]['sections'][1]['is_locked']);
+        self::assertNull($payload['modules'][0]['sections'][1]['content']['bunny_video_url']);
 
         // An explicit free preview is the only locked step allowed to carry a
         // playable URL.

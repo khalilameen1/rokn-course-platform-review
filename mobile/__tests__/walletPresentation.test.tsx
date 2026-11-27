@@ -185,9 +185,12 @@ describe('rewards presentation', () => {
       controller.displayedTasks[0],
     );
   });
-  it('disables task mutations when the task snapshot is stale', async () => {
-    await render(makeController({tasksStatus: 'error'}));
-    expect(taskButton().props.disabled).toBe(true);
+  it('lets the server validate a visible task after a failed refresh', async () => {
+    const controller = makeController({tasksStatus: 'error'});
+    await render(controller);
+    expect(taskButton().props.disabled).toBe(false);
+    await act(async () => taskButton().props.onPress());
+    expect(controller.handleTask).toHaveBeenCalledWith(controller.displayedTasks[0]);
   });
   it('places completed tasks behind a disclosure and never exposes welcome as a claim', async () => {
     const controller = makeController();

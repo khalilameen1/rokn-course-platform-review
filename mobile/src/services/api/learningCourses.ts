@@ -14,7 +14,12 @@ import {
 } from './courseContracts';
 
 export const getLearningCourses = async (
-  options: {signal?: AbortSignal; retryDeadlineAt?: number} = {},
+  options: {
+    signal?: AbortSignal;
+    retryDeadlineAt?: number;
+    includeEarnedCertificates?: boolean;
+    courseId?: string;
+  } = {},
 ): Promise<CourseProgress[]> => {
   const accountBoundary = await captureAccountSessionBoundary();
   const retryDeadlineAt =
@@ -29,7 +34,14 @@ export const getLearningCourses = async (
     const data = payload<unknown>(
       await publicRequest.get('learning/courses', {
         signal: options.signal,
-        params: {per_page: 100, ...(cursor ? {cursor} : {})},
+        params: {
+          per_page: 100,
+          ...(options.courseId ? {course_id: options.courseId} : {}),
+          ...(cursor ? {cursor} : {}),
+          ...(options.includeEarnedCertificates
+            ? {include_earned_certificates: 1}
+            : {}),
+        },
         roknNetworkRetryDeadlineAt: retryDeadlineAt,
       } as RoknRequestConfig),
     );
@@ -56,7 +68,13 @@ export const getLearningCourses = async (
       courses.push(course);
     });
 
-    if (!hasMore) return courses;
+    if (options.courseId) {
+      // Older servers can return unscoped pages. Once the requested course
+      // has arrived, its eligibility no longer depends on any later page.
+      const course = pageCourses.find(item => item.id === options.courseId);
+      if (course) return [course];
+    }
+    if (!hasMore) return options.courseId ? [] : courses;
     if (cursors.has(nextCursor)) {
       throw new Error('LEARNING_COURSES_PAGINATION_CONTRACT_INVALID');
     }

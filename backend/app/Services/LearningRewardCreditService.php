@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Support\BusinessClock;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /** All-or-nothing settlement for an earned learning reward, under the learner lock. */
@@ -59,12 +60,14 @@ final class LearningRewardCreditService
             }
 
             $configuredBalanceCap = $this->configuration->balanceCap();
-            $rollingTotal = (int) WalletTransaction::query()
+            $businessNow = BusinessClock::now();
+            $windowStart = $businessNow->subDays(30)->utc();
+            $recentCredits = WalletTransaction::query()
                 ->where('user_id', $lockedUser->id)
                 ->where('category', $category)
                 ->where('direction', WalletTransaction::DIRECTION_CREDIT)
-                ->where('occurred_at', '>=', BusinessClock::now()->subDays(30))
-                ->sum('amount');
+                ->where('occurred_at', '>=', $windowStart);
+            $rollingTotal = (int) $recentCredits->sum('amount');
             $rollingRoom = max(0, $rollingCap - $rollingTotal);
             $balances = $this->wallet->balances($lockedUser);
             $balanceRoom = max(
@@ -78,16 +81,13 @@ final class LearningRewardCreditService
                 $balanceCap = max(0, $configuredBalanceCap);
                 $canEverFit = $requested <= $rollingCap && $requested <= $balanceCap;
                 if ($deferOnCap && $canEverFit) {
-                    $retryAt = BusinessClock::now()
+                    $retryAt = $businessNow
                         ->addHours(self::TEMPORARY_BALANCE_CAP_RETRY_HOURS)
                         ->utc();
                     if ($requested > $rollingRoom) {
                         $rollingRetryAt = $this->rollingCapRetryAt(
-                            (int) $lockedUser->id,
-                            $category,
-                            $requested,
-                            $rollingCap,
-                            $rollingTotal
+                            $recentCredits,
+                            $rollingTotal + $requested - $rollingCap
                         );
                         if ($rollingRetryAt && $rollingRetryAt->greaterThan($retryAt)) {
                             $retryAt = $rollingRetryAt;
@@ -117,24 +117,11 @@ final class LearningRewardCreditService
         }, 3);
     }
 
-    private function rollingCapRetryAt(
-        int $userId,
-        string $category,
-        int $requested,
-        int $rollingCap,
-        int $rollingTotal
-    ): ?CarbonImmutable {
-        $amountThatMustExpire = max(0, $rollingTotal + $requested - $rollingCap);
-        if ($amountThatMustExpire === 0) {
-            return null;
-        }
-
+    /** @param Builder<WalletTransaction> $recentCredits */
+    private function rollingCapRetryAt(Builder $recentCredits, int $amountThatMustExpire): ?CarbonImmutable
+    {
         $expiringAmount = 0;
-        $credits = WalletTransaction::query()
-            ->where('user_id', $userId)
-            ->where('category', $category)
-            ->where('direction', WalletTransaction::DIRECTION_CREDIT)
-            ->where('occurred_at', '>=', BusinessClock::now()->subDays(30))
+        $credits = $recentCredits
             ->orderBy('occurred_at')
             ->orderBy('id')
             ->get(['amount', 'occurred_at']);

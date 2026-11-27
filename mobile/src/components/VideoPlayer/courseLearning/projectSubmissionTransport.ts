@@ -1,9 +1,10 @@
+import {requireProductFeature} from '../../../services/productFeatures';
+import {retryAfterMs} from '../../../services/networkExperience';
 import {
   getProjectSubmission,
   lookupProjectSubmission,
   postProjectSubmission,
 } from '../../../services/api/projectSubmissions';
-import {requireAiConsent} from '../../../services/aiConsent';
 import {withUploadStallTimeout} from '../../../services/uploadStallTimeout';
 import {publishProjectUploadProgress} from './projectSubmissionProgress';
 import {
@@ -12,7 +13,10 @@ import {
   valueAsBoolean,
   valueAsString,
 } from './shared';
-import {parseProjectSubmissionStatus} from './projectRemote';
+import {
+  parseProjectSubmissionStatus,
+  projectHumanReviewFields,
+} from './projectRemote';
 import {
   assertProjectSubmissionOwner,
   runSubmissionSync,
@@ -69,6 +73,7 @@ const parseSubmissionResult = (payload: DataRecord): SubmissionSyncResult => {
             valueAsString(payload.review_failure_category) || undefined,
         }
       : {}),
+    ...projectHumanReviewFields(payload),
     ...(reviewFeedback ? {reviewFeedback} : {}),
   };
 };
@@ -107,23 +112,6 @@ const unconfirmedSubmission = (): SubmissionSyncResult => ({
   accepted: false,
   canContinue: false,
 });
-
-const submissionRetryAfterSeconds = (error: unknown) => {
-  const root = asRecord(error);
-  const response = asRecord(root.response || error);
-  const headers = asRecord(response.headers);
-  const raw =
-    typeof headers.get === 'function'
-      ? headers.get.call(response.headers, 'retry-after')
-      : headers['retry-after'] ?? headers['Retry-After'];
-  const seconds = Number(raw);
-  if (raw !== undefined && Number.isFinite(seconds) && seconds > 0)
-    return Math.ceil(seconds);
-  const date = Date.parse(String(raw || ''));
-  return Number.isFinite(date) && date > Date.now()
-    ? Math.ceil((date - Date.now()) / 1000)
-    : 60;
-};
 
 const pollProjectSubmission = async (
   pending: PendingProjectSubmission,
@@ -217,6 +205,13 @@ export const recoverSubmissionAcknowledgement = async (
   | {kind: 'found'; result: SubmissionSyncResult}
   | {kind: 'missing' | 'unavailable'}
 > => {
+  if (pending.publicId) {
+    // A second device can be given an existing submission whose upload key
+    // belongs to the first device. Read that acknowledged submission by ID.
+    const result = await pollProjectSubmission(pending, operation, 1);
+    return {kind: 'found', result};
+  }
+
   // A response can be lost before the server transaction commits. Bound the
   // complete read recovery, including short 404 waits, to one read budget.
   const deadline = Date.now() + 12000;
@@ -319,9 +314,8 @@ const performProjectSubmissionSync = async (
     if (recovered.kind === 'unavailable') return unconfirmedSubmission();
   }
 
-  // Replaying an old outbox must not send new input before this account has
-  // consented. History/ack recovery above remains available without consent.
-  await requireAiConsent(operation.boundary);
+  assertProjectSubmissionOwner(operation);
+  await requireProductFeature('project_uploads');
   assertProjectSubmissionOwner(operation);
   pending.uploadAttempted = true;
   await savePendingProjectSubmission(pending, operation);
@@ -340,24 +334,27 @@ const performProjectSubmissionSync = async (
           headers: {
             'Content-Type': 'multipart/form-data',
             'Idempotency-Key': pending.clientSubmissionId,
+            'X-Rokn-Trainer-Flow': pending.trainerRequested ? 'on-demand' : 'legacy',
           },
         }),
       {
-        onUploadProgress: event =>
+        onUploadProgress: event => {
+          assertProjectSubmissionOwner(operation);
           publishProjectUploadProgress(pending.projectId, {
             loaded: Math.max(0, Number(event.loaded) || 0),
             total:
               Number.isFinite(Number(event.total)) && Number(event.total) > 0
                 ? Number(event.total)
                 : null,
-          }),
+          });
+        },
       },
     );
-    publishProjectUploadProgress(pending.projectId, null);
     assertProjectSubmissionOwner(operation);
+    publishProjectUploadProgress(pending.projectId, null);
   } catch (error) {
-    publishProjectUploadProgress(pending.projectId, null);
     assertProjectSubmissionOwner(operation);
+    publishProjectUploadProgress(pending.projectId, null);
     const errorResponse = asRecord(asRecord(error).response || error);
     if (
       hasUnconfirmedUpload &&
@@ -391,7 +388,7 @@ const performProjectSubmissionSync = async (
       // so taps, resume and process restart cannot bypass it.
       throw Object.assign(new Error('PROJECT_SUBMISSION_RATE_LIMITED'), {
         status: 429,
-        retryAfterSeconds: submissionRetryAfterSeconds(error),
+        retryAfterSeconds: Math.ceil((retryAfterMs(error) ?? 60_000) / 1000),
       });
     }
     if (retryableProjectSubmissionFailure(error)) {

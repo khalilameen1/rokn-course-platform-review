@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Models\Contact;
 use App\Models\DesignSetting;
 use App\Models\Setting;
+use App\Support\RoknLocale;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -14,19 +15,20 @@ use Illuminate\View\View;
 
 class AccountDeletionRequestController extends Controller
 {
-    public function show(): View
+    public function show(Request $request): View
     {
-        app()->setLocale('ar');
+        $this->applyRequestedLocale($request);
 
         return view('static.account-deletion', [
             'setting' => Setting::first(),
             'designSetting' => DesignSetting::getDefaultSettings(),
-            'locale' => 'ar',
+            'locale' => app()->getLocale(),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
+        $this->applyRequestedLocale($request);
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email:rfc', 'max:255'],
@@ -35,13 +37,7 @@ class AccountDeletionRequestController extends Controller
             'confirm' => ['accepted'],
             // Intentionally invisible to humans. A value marks automated spam.
             'website' => ['nullable', 'string', 'max:0'],
-        ], [
-            'name.required' => 'اكتب الاسم الموجود على الحساب',
-            'email.required' => 'اكتب البريد المرتبط بالحساب',
-            'email.email' => 'اكتب بريدًا إلكترونيًا صحيحًا',
-            'confirm.accepted' => 'أكد أنك تريد بدء طلب حذف الحساب',
-            'website.max' => 'تعذر إرسال الطلب',
-        ]);
+        ], __('account-deletion.validation'));
 
         $reference = 'DEL-'.now()->format('Ymd').'-'.Str::upper(Str::random(8));
         $email = Str::lower(trim($validated['email']));
@@ -69,5 +65,14 @@ class AccountDeletionRequestController extends Controller
             ->route('account-deletion.show')
             ->with('deletion_request_submitted', true)
             ->with('deletion_reference', $reference);
+    }
+
+    private function applyRequestedLocale(Request $request): void
+    {
+        $locale = RoknLocale::normalize($request->query('lang'));
+        if ($locale !== null) {
+            $request->session()->put('locale', $locale);
+            app()->setLocale($locale);
+        }
     }
 }

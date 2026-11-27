@@ -2,11 +2,33 @@ import {
   attachmentHeaderFilename,
   attachmentPrefixIsHtml,
   attachmentResponseIsHtml,
+  mimeTypeFor,
   safeAttachmentName,
+  safeFileName,
 } from '../src/components/VideoPlayer/attachmentMetadata';
 import {mapCourseAttachments} from '../src/components/VideoPlayer/courseLearning/coursePayload';
 
 describe('attachment source and download metadata', () => {
+  const externalFile = {
+    id: '7', title: 'صورة الدرس', platform: 'mobile' as const,
+    url: 'https://files.example/download/7',
+  };
+
+  it.each([
+    ['IMAGE/WEBP; version=1', 'webp'], ['application/x-zip-compressed', 'zip'],
+    ['image/jpeg', 'jpg'],
+    ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'pptx'],
+  ])('names a download from its reported MIME type %s', (mimeType, ext) => {
+    expect(safeFileName({...externalFile, mimeType})).toBe('صورة-الدرس.' + ext);
+  });
+
+  it('opens WebP and ZIP by their standard types when the host omits a useful type', () => {
+    expect(mimeTypeFor(externalFile, 'lesson.webp')).toBe('image/webp');
+    expect(mimeTypeFor({...externalFile, mimeType: 'application/octet-stream'}, 'lesson.zip')).toBe('application/zip');
+    expect(safeFileName({...externalFile, mimeType: 'application/octet-stream'})).toBe('صورة-الدرس');
+    expect(mimeTypeFor(externalFile, 'unknown.rokn')).toBe('application/octet-stream');
+  });
+
   it('maps source independently of device and preserves unknown external metadata', () => {
     const [external, computer, uploaded] = mapCourseAttachments(
       [
@@ -73,6 +95,27 @@ describe('attachment source and download metadata', () => {
       'lesson-files.zip',
     );
     expect(safeAttachmentName('lesson files')).toBe('lesson-files');
+  });
+
+  it('keeps the extension when a downloaded name has quoted punctuation', () => {
+    const fileName = attachmentHeaderFilename(
+      'attachment; filename="Lesson \\"Final\\"; revision.pdf"',
+    );
+    expect(fileName).toBe('Lesson "Final"; revision.pdf');
+    expect(safeFileName({...externalFile, fileName})).toMatch(/\.pdf$/);
+  });
+
+  it('honors Arabic extended names and recovers a plain name after malformed encoding', () => {
+    const arabic = 'درس رُكن.pdf';
+    expect(attachmentHeaderFilename(
+      "attachment; filename*=UTF-8'ar'" + encodeURIComponent(arabic) + '; filename=lesson.pdf',
+    )).toBe(arabic);
+    expect(attachmentHeaderFilename(
+      "attachment; filename*=UTF-8''%E0%A4; filename=fallback.pdf",
+    )).toBe('fallback.pdf');
+    expect(attachmentHeaderFilename(
+      'attachment; note="example; filename=wrong.zip"; filename=right.pdf',
+    )).toBe('right.pdf');
   });
 
   it('rejects HTML by MIME or bounded prefix while accepting a binary prefix', () => {

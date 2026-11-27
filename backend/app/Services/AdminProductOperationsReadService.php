@@ -21,7 +21,10 @@ use App\Models\ProjectSubmission;
 use App\Models\Setting;
 use App\Models\StoreNotificationEvent;
 use App\Models\StudentNotification;
+use App\Support\AdminStudentSearch;
 use App\Support\BusinessClock;
+use Illuminate\Database\SQLiteConnection;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Schema;
 
 /** Read-only dashboard composition. Recovery commands are never executed by this report. */
@@ -40,13 +43,17 @@ final class AdminProductOperationsReadService
         private readonly OperationalRuntimeService $operationalRuntime,
     ) {}
 
-    /** @return array<string, mixed> */
-    public function report(): array
+    /** @return LengthAwarePaginator<int, Course> */
+    public function coursePage(?string $search, int $page, int $perPage): LengthAwarePaginator
     {
-        [$todayStart, $todayEnd] = BusinessClock::localDayRangeUtc(
-            BusinessClock::now()->format('Y-m-d')
-        );
-        $courses = Course::query()
+        $query = Course::query();
+        if (filled($search)) {
+            $names = $query->getConnection() instanceof SQLiteConnection
+                ? "COALESCE(name_ar, '') || ' ' || COALESCE(name_en, '')"
+                : "CONCAT(COALESCE(name_ar, ''), ' ', COALESCE(name_en, ''))";
+            $query->whereRaw("({$names}) LIKE ? ESCAPE '!'", ['%'.AdminStudentSearch::escape($search).'%']);
+        }
+        $courses = $query
             ->withCount([
                 'sections',
                 'modules',
@@ -61,9 +68,9 @@ final class AdminProductOperationsReadService
             ->withAvg('ratings', 'rating')
             ->orderByDesc('is_main_course')
             ->orderByDesc('id')
-            ->get();
-        $courseCoinSummaries = $this->financialLedger->courseSummaries(collect($courses->modelKeys()));
-        $courses->each(function (Course $course) use ($courseCoinSummaries): void {
+            ->paginate($perPage, ['*'], 'page', $page);
+        $courseCoinSummaries = $this->financialLedger->courseSummaries($courses->getCollection()->pluck('id'));
+        $courses->getCollection()->each(function (Course $course) use ($courseCoinSummaries): void {
             $summary = $courseCoinSummaries->get((int) $course->id, []);
             $course->setAttribute('total_coins_spent', (int) ($summary['total_coins'] ?? 0));
             $course->setAttribute('paid_coins_spent', (int) ($summary['paid_coins'] ?? 0));
@@ -74,6 +81,15 @@ final class AdminProductOperationsReadService
             );
         });
 
+        return $courses;
+    }
+
+    /** @return array<string, mixed> */
+    public function report(): array
+    {
+        [$todayStart, $todayEnd] = BusinessClock::localDayRangeUtc(
+            BusinessClock::now()->format('Y-m-d')
+        );
         $settings = Setting::query()->first() ?? new Setting;
         $capabilityReport = $this->capabilities->report();
         $mobileRelease = $this->releasePolicy->launchReadiness();
@@ -206,10 +222,15 @@ final class AdminProductOperationsReadService
                 $query->where('status', 'revoked')->orWhereNotNull('revoked_at');
             });
 
+        $catalogueCounts = Course::query()->toBase()
+            ->selectRaw('COUNT(*) AS courses')
+            ->selectRaw('COUNT(CASE WHEN is_coming_soon = 0 THEN 1 END) AS published')
+            ->selectRaw('COUNT(CASE WHEN is_coming_soon = 1 AND is_catalog_visible = 1 THEN 1 END) AS coming_soon')
+            ->first();
         $counts = [
-            'courses' => $courses->count(),
-            'published' => $courses->where('is_coming_soon', false)->count(),
-            'coming_soon' => $courses->where('is_coming_soon', true)->where('is_catalog_visible', true)->count(),
+            'courses' => (int) $catalogueCounts->courses,
+            'published' => (int) $catalogueCounts->published,
+            'coming_soon' => (int) $catalogueCounts->coming_soon,
             'packages' => Package::query()->count(),
             'reward_tasks' => CoinEarningMethod::query()->active()->count(),
             'grants' => CourseCode::query()
@@ -285,18 +306,17 @@ final class AdminProductOperationsReadService
         });
 
         $paymentChannelReport = $this->paymentChannels->summary();
+        $courseTotals = $this->financialLedger->activeCourseTotals();
         $finance = [
             'cash_revenue' => (float) $paymentChannelReport['egp']['confirmed_gross_amount'],
             'cash_revenue_catalog_estimate' => (float) $paymentChannelReport['egp']['catalog_estimated_gross_amount'],
             'confirmed_net_revenue' => (float) $paymentChannelReport['egp']['confirmed_net_amount'],
             'estimated_net_revenue' => (float) $paymentChannelReport['egp']['estimated_net_amount'],
             'pending_settlements' => (int) $paymentChannelReport['egp']['pending_settlement_count'],
-            'course_coins' => (int) $courses->sum('total_coins_spent'),
-            'course_paid_coins' => (int) $courses->sum('paid_coins_spent'),
-            'course_reward_coins' => (int) $courses->sum('reward_coins_spent'),
-            'course_ledger_incomplete_orders' => (int) $courses->sum(
-                'coin_ledger_incomplete_orders'
-            ),
+            'course_coins' => $courseTotals['total_coins'],
+            'course_paid_coins' => $courseTotals['paid_coins'],
+            'course_reward_coins' => $courseTotals['reward_coins'],
+            'course_ledger_incomplete_orders' => $courseTotals['incomplete_orders'],
             'refunds' => Order::query()->whereIn('financial_status', [
                 Order::FINANCIAL_REFUNDED,
                 Order::FINANCIAL_CHARGEBACK,
@@ -348,7 +368,7 @@ final class AdminProductOperationsReadService
             : 0;
 
         return compact(
-            'courses', 'settings', 'readiness', 'counts', 'finance', 'capabilityReport', 'mediaAttention',
+            'settings', 'readiness', 'counts', 'finance', 'capabilityReport', 'mediaAttention',
             'playbackOperations', 'mediaReconcileStatus', 'backupReadiness', 'featureFlags',
             'financialAnomalies', 'paymentChannelReport', 'storeNotificationReviews', 'providerEvidence',
             'runtime', 'operationalIncidents', 'runtimeHeartbeatFailures', 'launchReady',

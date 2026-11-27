@@ -9,9 +9,11 @@ import {
   removeLearnerDraftFile,
   retainLearnerDraftFiles,
 } from './learnerDraftFiles';
+import {requireProductFeature} from './productFeatures';
+import {sha256Hex} from '../utils/sha256';
+import {errorCode} from '../utils/errorPayload';
 import {cleanUnicodeText} from '../utils/unicodeText';
 import type {SelectedProjectFile} from '../components/VideoPlayer/types';
-import {isAiConsentRequired} from './aiConsent';
 import {
   createDurableOutbox,
   type DurableOutboxItem,
@@ -80,7 +82,7 @@ const classifyForegroundSubmissionFailure = (
 ): DurableOutboxOutcome => {
   const retryAt = rateLimitedUntil(error);
   if (retryAt) return {retryAt};
-  return retryableProjectSubmissionFailure(error) || isAiConsentRequired(error)
+  return retryableProjectSubmissionFailure(error) || errorCode(error) === 'ai_consent_required'
     ? 'keep'
     : 'drop';
 };
@@ -176,39 +178,57 @@ export const projectSubmissionOutbox = createDurableOutbox<
   },
 });
 
-const hashText = (value: string) => {
+const submissionFingerprint = (
+  projectId: string,
+  files: SelectedProjectFile[],
+  text: string,
+) =>
+  sha256Hex(JSON.stringify([
+    projectId,
+    files.map(file => [file.uri, file.name, file.type, file.size || 0]),
+    text,
+  ]));
+
+// Old receipts keep their server idempotency key. Their original file URIs
+// are in the legacy digest, while the durable file copies may have new URIs.
+const legacyFingerprint = (
+  projectId: string,
+  files: SelectedProjectFile[],
+  text: string,
+) => {
+  const input = [
+    projectId,
+    ...files.flatMap(file => [file.uri, file.name, file.type, file.size || 0]),
+    text,
+  ].join('|');
   let hash = 5381;
-  for (let index = 0; index < value.length; index += 1) {
-    hash = (hash * 33 + value.charCodeAt(index)) % 2147483647;
+  for (let i = 0; i < input.length; i++) {
+    hash = (hash * 33 + input.charCodeAt(i)) % 2147483647;
   }
   return hash.toString(36);
 };
 
-const submissionFingerprint = (
-  projectId: string,
-  selectedFiles: SelectedProjectFile[] = [],
-  submissionText?: string,
-) =>
-  hashText(
-    [
-      projectId,
-      ...selectedFiles.flatMap(file => [
-        file.uri,
-        file.name,
-        file.type,
-        file.size || 0,
-      ]),
-      cleanUnicodeText(submissionText || ''),
-    ].join('|'),
-  );
-
 export const pendingSubmissionMatchesInput = (
   pending: PendingProjectSubmission,
-  selectedFiles: SelectedProjectFile[],
+  files: SelectedProjectFile[],
   submissionText?: string,
-) =>
-  pending.fingerprint ===
-  submissionFingerprint(pending.projectId, selectedFiles, submissionText);
+) => {
+  const text = cleanUnicodeText(submissionText || '');
+  if ((pending.submissionText || '') !== text) return false;
+  if (pending.fingerprint.length === 64) {
+    return pending.fingerprint === submissionFingerprint(pending.projectId, files, text);
+  }
+  const saved = pending.selectedFiles ?? [];
+  return (
+    saved.length === files.length &&
+    files.every((file, index) =>
+      file.name === saved[index].name &&
+      file.type === saved[index].type &&
+      (!file.size || file.size === saved[index].size)
+    ) &&
+    pending.fingerprint === legacyFingerprint(pending.projectId, files, text)
+  );
+};
 
 const createClientSubmissionId = (projectId: string, fingerprint: string) =>
   `rokn-${projectId
@@ -320,20 +340,28 @@ export const getOrCreatePendingProjectSubmission = async (
 ): Promise<DurableOutboxItem<PendingProjectSubmission>> => {
   assertProjectSubmissionOwner(operation);
   const normalizedSubmissionText = cleanUnicodeText(submissionText || '');
+  const existing = await readPendingProjectSubmission(projectId, operation);
+  assertProjectSubmissionOwner(operation);
+  if (
+    existing &&
+    (existing.payload.publicId ||
+      pendingSubmissionMatchesInput(existing.payload, selectedFiles, normalizedSubmissionText))
+  ) {
+    if (!existing.payload.publicId && !existing.payload.trainerRequested) {
+      existing.payload.trainerRequested = true;
+      await savePendingProjectSubmission(existing.payload, operation);
+    }
+    return existing;
+  }
+
+  // Do not retain files or enqueue a new upload while submissions are paused.
+  await requireProductFeature('project_uploads');
+  assertProjectSubmissionOwner(operation);
   const fingerprint = submissionFingerprint(
     projectId,
     selectedFiles,
     normalizedSubmissionText,
   );
-  const existing = await readPendingProjectSubmission(projectId, operation);
-  assertProjectSubmissionOwner(operation);
-  if (
-    existing &&
-    (existing.payload.fingerprint === fingerprint || existing.payload.publicId)
-  ) {
-    return existing;
-  }
-
   const cachedSelectedFiles: SelectedProjectFile[] = [];
   try {
     for (const file of selectedFiles) {
@@ -352,6 +380,7 @@ export const getOrCreatePendingProjectSubmission = async (
         fingerprint,
         clientSubmissionId: createClientSubmissionId(projectId, fingerprint),
         uploadAttempted: false,
+        trainerRequested: true,
       },
       {boundary: operation.boundary},
     );

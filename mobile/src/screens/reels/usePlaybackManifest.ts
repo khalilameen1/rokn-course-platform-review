@@ -1,15 +1,11 @@
 import {useCallback} from 'react';
 import type {Dispatch, MutableRefObject, SetStateAction} from 'react';
-import {
-  openPlaybackSession,
-  reportPlaybackSessionEvent,
-} from '../../components/VideoPlayer/courseLearningApi';
+import {openPlaybackSession} from '../../components/VideoPlayer/courseLearningApi';
 import type {
   CourseLearningData,
   CourseReel,
   VideoQuality,
 } from '../../components/VideoPlayer/types';
-import type {PlaybackRuntimeMetrics} from '../../components/VideoPlayer/playbackTelemetry';
 import {PLAYBACK_PREFERENCE_BITRATE_KBPS} from './presentation';
 import {
   applyPlaybackManifest,
@@ -22,24 +18,22 @@ import {learnerCopy} from '../../constants/learnerCopy';
 type PlaybackManifestRefs = {
   activeReel: MutableRefObject<CourseReel | undefined>;
   course: MutableRefObject<CourseLearningData | null>;
-  durations: MutableRefObject<Record<string, number>>;
   flights: MutableRefObject<Map<string, Promise<void>>>;
   mounted: MutableRefObject<boolean>;
   ownerGeneration: MutableRefObject<number>;
-  positions: MutableRefObject<Record<string, number>>;
   playbackActive: MutableRefObject<boolean>;
   retries: MutableRefObject<Record<string, number>>;
   revisionReloadPending: MutableRefObject<boolean>;
-  runtime: MutableRefObject<Record<string, PlaybackRuntimeMetrics>>;
   versions: MutableRefObject<Record<string, number>>;
 };
 
 const MAX_AUTOMATIC_MANIFEST_RETRIES = 3;
 
 export const usePlaybackManifest = ({
+  closeReplacedSession,
   courseId,
   dataSaver,
-  getPlaybackSpeed,
+  onCourseAccessLost,
   onCourseRevisionChanged,
   playbackPreferencesReady,
   refs,
@@ -50,9 +44,10 @@ export const usePlaybackManifest = ({
   setCourse,
   setManifestRefreshNonce,
 }: {
+  closeReplacedSession: (reel: CourseReel, sessionId: string) => void;
   courseId?: string;
   dataSaver: boolean;
-  getPlaybackSpeed: () => number;
+  onCourseAccessLost?: () => void;
   onCourseRevisionChanged: () => void;
   playbackPreferencesReady: boolean;
   refs: PlaybackManifestRefs;
@@ -147,18 +142,7 @@ export const usePlaybackManifest = ({
             expectedSessionId &&
             expectedSessionId !== manifest.playbackSessionId
           ) {
-            const runtime = refs.runtime.current[reel.id];
-            void reportPlaybackSessionEvent({
-              lessonId,
-              playbackSessionId: expectedSessionId,
-              eventType: 'stop',
-              endReason: 'replaced',
-              positionSeconds:
-                refs.positions.current[`${sourceCourseId}:${reel.id}`] || 0,
-              durationSeconds: refs.durations.current[reel.id],
-              playbackRate: getPlaybackSpeed(),
-              ...runtime,
-            });
+            closeReplacedSession(reel, expectedSessionId);
           }
 
           if (ownsVisibleLesson()) {
@@ -202,6 +186,10 @@ export const usePlaybackManifest = ({
             return;
           }
           if (code === 'course_purchase_required') {
+            if (onCourseAccessLost) {
+              onCourseAccessLost();
+              return;
+            }
             if (ownsVisibleLesson()) {
               setConnectionNote('اختر فئة الكورس لتشغيل هذا المقطع');
             }
@@ -275,9 +263,10 @@ export const usePlaybackManifest = ({
       return flight;
     },
     [
+      closeReplacedSession,
       courseId,
       dataSaver,
-      getPlaybackSpeed,
+      onCourseAccessLost,
       onCourseRevisionChanged,
       playbackPreferencesReady,
       refs,

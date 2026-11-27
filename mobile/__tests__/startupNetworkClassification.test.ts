@@ -17,6 +17,12 @@ describe('startup network failure classification', () => {
     // only adds load. The API client replays it only on short guidance.
     expect(retryableReadTransportFailure(maintenance)).toBe(false);
     expect(transientReadFailureAllowsCache(maintenance)).toBe(true);
+    expect(friendlyNetworkMessage(maintenance, 'كورساتك')).toBe(
+      'الخدمة مشغولة الآن\nحاول فتح كورساتك بعد لحظات',
+    );
+    expect(friendlyNetworkMessage({code: 'ENETUNREACH'}, 'كورساتك')).toBe(
+      'لا يوجد اتصال الآن\nتحقق من الإنترنت ثم افتح كورساتك مرة أخرى',
+    );
     expect(networkFailureKind(contract)).toBe('contract');
     expect(transientReadFailureAllowsCache(contract)).toBe(false);
     expect(friendlyNetworkMessage(contract, 'الكورسات')).toContain(

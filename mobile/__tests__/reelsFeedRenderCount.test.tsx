@@ -5,6 +5,8 @@ const mockNoop = () => undefined;
 const mockRef = <T,>(current: T) => ({current});
 let mockPaging = false;
 let mockIndex = 0;
+let mockCourseAccessLost: (() => void) | undefined;
+const mockReplace = jest.fn();
 const mockReels = [1, 2, 3].map(index => ({
   id: `reel-${index}`,
   lessonId: `lesson-${index}`,
@@ -68,13 +70,14 @@ const mockRuntime = {
   lastPersisted: mockRef({}),
   handlePlaybackEvent: mockNoop,
   handlePlaybackMetrics: mockNoop,
+  observeProgress: mockNoop,
   reportBackground: mockNoop,
 };
 
 jest.mock('@react-navigation/native', () => ({
   useIsFocused: () => true,
   useRoute: () => ({params: {courseId: 'course-1'}}),
-  useNavigation: () => ({}),
+  useNavigation: () => ({replace: mockReplace}),
 }));
 jest.mock('react-redux', () => ({useSelector: () => ({id: 1})}));
 jest.mock('react-native-safe-area-context', () => ({
@@ -82,6 +85,10 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 jest.mock('../src/constants/helpers', () => ({
   sessionIdentityKey: () => 'user-1',
+  captureAccountSessionBoundary: async () => ({
+    scope: 'learner-scope-1',
+    epoch: 1,
+  }),
 }));
 jest.mock('../src/navigation/RootNavigationHelper', () => ({
   goBackOrHome: jest.fn(),
@@ -149,12 +156,15 @@ jest.mock('../src/screens/reels/useReelsLifecycle', () => ({
   useReelsLifecycle: () => true,
 }));
 jest.mock('../src/screens/reels/useReelsManifestOwner', () => ({
-  useReelsManifestOwner: () => ({
-    refreshSources: mockNoop,
-    invalidateManifests: mockNoop,
-    requestPlaybackManifest: mockNoop,
-    canPreloadAdjacentVideo: true,
-  }),
+  useReelsManifestOwner: ({onCourseAccessLost}: {onCourseAccessLost?: () => void}) => {
+    mockCourseAccessLost = onCourseAccessLost;
+    return {
+      refreshSources: mockNoop,
+      invalidateManifests: mockNoop,
+      requestPlaybackManifest: mockNoop,
+      canPreloadAdjacentVideo: true,
+    };
+  },
 }));
 jest.mock('../src/screens/reels/useReelsCourseLoader', () => ({
   useReelsCourseLoader: () => mockNoop,
@@ -217,6 +227,9 @@ jest.mock('../src/components/VideoPlayer/ProjectTransition', () => ({
 
 import {useReelsController} from '../src/screens/reels/useReelsController';
 import {ReelsFeedContext} from '../src/screens/reels/useReelsFeedRenderer';
+import {requestAccountQueryScope} from '../src/services/query/accountQueryScope';
+import {queryClient} from '../src/services/query/queryClient';
+import {accountQueryKeys} from '../src/services/query/queryKeys';
 
 // Reference: React docs, "Skipping re-rendering when props are unchanged"
 // (memo) and "Separating events from effects". A swipe may re-render only
@@ -298,4 +311,55 @@ it('re-renders only the rows whose state changes across one swipe', async () => 
   });
   expect(mockChromeRenders['reel-2']).toBe(chromeBeforeChat['reel-2'] + 1);
   await act(() => renderer.unmount());
+});
+
+it('retires the owned details and their in-flight fetch before returning after an access denial', async () => {
+  const keys = accountQueryKeys('learner-scope-1');
+  const deniedKey = keys.courseDetails('course-1');
+  const unrelatedKey = keys.courseDetails('course-2');
+  const otherAccountKey = accountQueryKeys('learner-scope-2').courseDetails('course-1');
+  const owned = {course: {id: 'course-1', owned: true}, learning: mockCourse};
+  await act(async () => requestAccountQueryScope(queryClient, 'user-1'));
+  // The cancelled fetch can run TanStack's final GC scheduling even after
+  // removal. This fixture owns the entry's cleanup below.
+  queryClient.setQueryDefaults(deniedKey, {gcTime: Infinity});
+  queryClient.setQueryData(deniedKey, owned);
+  queryClient.setQueryData(unrelatedKey, {course: {id: 'course-2', owned: true}});
+  queryClient.setQueryData(otherAccountKey, owned);
+  let finishRead!: (value: typeof owned) => void;
+  const pendingRead = queryClient.fetchQuery({
+    queryKey: deniedKey,
+    queryFn: () => new Promise<typeof owned>(resolve => {
+      finishRead = resolve;
+    }),
+  }).catch(() => undefined);
+  const Harness = () => {
+    useReelsController();
+    return null;
+  };
+  let renderer!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<Harness />);
+  });
+  try {
+    let cachedWhenNavigating: unknown;
+    mockReplace.mockImplementationOnce(() => {
+      cachedWhenNavigating = queryClient.getQueryData(deniedKey);
+    });
+    await act(async () => mockCourseAccessLost?.());
+    expect(mockReplace).toHaveBeenCalledWith('CourseDetails', {courseId: 'course-1'});
+    expect(cachedWhenNavigating).toBeUndefined();
+    finishRead(owned);
+    await pendingRead;
+    expect(queryClient.getQueryData(deniedKey)).toBeUndefined();
+    expect(queryClient.getQueryData(unrelatedKey)).toMatchObject({course: {owned: true}});
+    expect(queryClient.getQueryData(otherAccountKey)).toBe(owned);
+  } finally {
+    finishRead(owned);
+    await pendingRead;
+    queryClient.clear();
+    queryClient.setQueryDefaults(deniedKey, {});
+    mockReplace.mockReset();
+    await act(() => renderer.unmount());
+  }
 });

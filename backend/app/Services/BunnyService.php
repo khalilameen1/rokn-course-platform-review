@@ -394,8 +394,7 @@ class BunnyService
     public function uploadFileToStorage(
         UploadedFile $file,
         string $folder = 'general',
-        ?string $objectKey = null,
-        ?string $cleanupReason = 'unpublished_storage_upload'
+        string $cleanupReason = 'unpublished_storage_upload'
     ): ?string {
         if (! $this->isEnabled()) {
             return null;
@@ -418,21 +417,12 @@ class BunnyService
 
         $mimeType = strtolower(trim((string) ($file->getMimeType() ?: 'application/octet-stream')));
         $extension = $this->extensionForMimeType($mimeType);
-        // A cryptographically random, server-owned object key prevents
-        // same-second collisions and never exposes or trusts the client name.
-        $fileName = ($objectKey && Str::isUuid($objectKey)
-            ? strtolower($objectKey)
-            : Str::uuid()->toString()).'.'.$extension;
+        $fileName = Str::uuid()->toString().'.'.$extension;
         $path = "{$folder}/{$fileName}";
-        if ($cleanupReason !== null) {
-            // The deterministic path and cleanup row are durable before the
-            // external PUT, closing the process-death gap after Bunny accepts
-            // bytes but before the application publishes a reference.
-            if (! $this->mediaRegistry->queueStorageCleanup($path, $cleanupReason, 24 * 60)) {
-                // A cleanup worker has already claimed this deterministic key.
-                // Never overwrite an object whose delete outcome is uncertain.
-                return null;
-            }
+        // Record cleanup before the PUT so an interrupted save leaves a
+        // recoverable orphan until the caller commits its file reference.
+        if (! $this->mediaRegistry->queueStorageCleanup($path, $cleanupReason, 24 * 60)) {
+            return null;
         }
         $stream = null;
         try {
@@ -541,21 +531,24 @@ class BunnyService
     /**
      * Test connection to Bunny.net API
      */
-    public static function testConnection(string $apiKey, string $libraryId): array
+    public static function testConnection(#[\SensitiveParameter] string $apiKey, string $libraryId): array
     {
         try {
             $response = Http::connectTimeout(max(1, (int) config('bunny.connect_timeout_seconds', 15)))
                 ->timeout(max(1, (int) config('bunny.request_timeout_seconds', 30)))
+                ->withoutRedirecting()
+                ->acceptJson()
                 ->withHeaders(['AccessKey' => $apiKey])
-                ->get("https://video.bunnycdn.com/library/{$libraryId}");
+                ->get("https://video.bunnycdn.com/library/{$libraryId}/videos", ['page' => 1, 'itemsPerPage' => 10]);
 
             if ($response->successful()) {
-                $data = $response->json();
+                if (! is_array($response->json('items'))) {
+                    return ['success' => false, 'message' => 'تعذّر التحقق من استجابة مكتبة Bunny'];
+                }
 
                 return [
                     'success' => true,
                     'message' => 'تم الاتصال بنجاح',
-                    'library_name' => $data['Name'] ?? 'Unknown',
                 ];
             }
 

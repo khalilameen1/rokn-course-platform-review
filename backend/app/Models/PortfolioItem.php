@@ -57,6 +57,7 @@ class PortfolioItem extends Model
         'is_featured',
         'sort_order',
         'expected_media_count',
+        'is_temporary_draft',
         'deletion_started_at',
     ];
 
@@ -69,6 +70,7 @@ class PortfolioItem extends Model
         'is_featured' => 'boolean',
         'sort_order' => 'integer',
         'expected_media_count' => 'integer',
+        'is_temporary_draft' => 'boolean',
         'deletion_started_at' => 'datetime',
     ];
 

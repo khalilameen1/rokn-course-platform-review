@@ -32,6 +32,7 @@ jest.mock('react-native-linear-gradient', () => 'LinearGradient');
 
 import VideoComponent from '../src/components/VideoPlayer/VideoComponent';
 import type {CourseReel} from '../src/components/VideoPlayer/types';
+import {reportIosVideoCapture} from './helpers/iosVideoCapture';
 
 const reel: CourseReel = {
   id: 'replay-reel',
@@ -65,6 +66,7 @@ async function mount() {
   await act(() => {
     renderer = TestRenderer.create(render());
   });
+  await reportIosVideoCapture(renderer);
   const native = () => renderer.root.findByProps({testID: 'native-video'});
   await act(() => native().props.onLoad({duration: 20}));
   return {
@@ -236,6 +238,7 @@ describe('explicit replay after a reel finishes on screen', () => {
       await h.update({
         data: {...reel, id: 'next-reel', lessonId: 'next-lesson'},
       });
+      await reportIosVideoCapture(h.renderer);
       await act(() => h.native().props.onLoad({duration: 20}));
       expect(h.native().props.paused).toBe(false);
       await act(() => oldEnd());

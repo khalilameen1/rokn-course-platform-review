@@ -69,7 +69,7 @@ final class CourseAttachmentLearnerLifecycleTest extends TestCase
             'course_id' => $this->course->id, 'user_id' => $user->id,
             'is_active' => true, 'expires_at' => now()->addDay(),
         ])->save();
-        $this->actingAs($user, 'api');
+        $this->withToken($user->generateApiToken());
         Storage::disk('learner-attachments')->put('original.txt', 'original bytes');
         $this->original = $this->course->pdfs()->create([
             'title' => 'ملف الدرس', 'source_type' => 'upload', 'platform' => 'mobile',
@@ -82,6 +82,7 @@ final class CourseAttachmentLearnerLifecycleTest extends TestCase
     public function test_original_signed_link_and_refresh_id_follow_two_publications_without_exposing_the_draft(): void
     {
         $before = $this->metadata($this->original->id);
+        $beforeHeaders = ['X-Rokn-Download-Proof' => $before['download_proof']];
         $draft = $this->revisions->draftFor($this->course);
         $draft->pdfs()->firstOrFail()->forceFill([
             'source_type' => 'external', 'platform' => 'computer',
@@ -90,7 +91,7 @@ final class CourseAttachmentLearnerLifecycleTest extends TestCase
             'file_extension' => null, 'mime_type' => null, 'file_size' => null,
         ])->save();
         self::assertSame('upload', $this->metadata($this->original->id)['source_type']);
-        $this->get($before['download_url'])->assertOk()->assertHeader('Content-Type', 'text/plain; charset=utf-8');
+        $this->get($before['download_url'], $beforeHeaders)->assertOk()->assertHeader('Content-Type', 'text/plain; charset=utf-8');
         $this->publish($draft);
 
         $external = $this->metadata($this->original->id);
@@ -100,7 +101,8 @@ final class CourseAttachmentLearnerLifecycleTest extends TestCase
         self::assertNull($external['mime_type']);
         self::assertNull($external['file_size_bytes']);
         self::assertNotSame($before['download_version'], $external['download_version']);
-        $this->get($before['download_url'])->assertRedirect('https://files.example.test/large.zip');
+        $this->get($before['download_url'], $beforeHeaders)->assertGone();
+        $this->get($external['download_url'])->assertRedirect('https://files.example.test/large.zip');
 
         Storage::disk('learner-attachments')->put('replacement.txt', 'replacement bytes');
         $draft = $this->revisions->draftFor($this->course->fresh());
@@ -110,7 +112,7 @@ final class CourseAttachmentLearnerLifecycleTest extends TestCase
             'original_filename' => 'replacement.txt', 'file_extension' => 'txt',
             'mime_type' => 'text/plain', 'file_size' => 17,
         ])->save();
-        $this->get($before['download_url'])->assertRedirect('https://files.example.test/large.zip');
+        $this->get($before['download_url'], $beforeHeaders)->assertGone();
         $this->publish($draft);
 
         $latest = $this->metadata($this->original->id);
@@ -120,8 +122,11 @@ final class CourseAttachmentLearnerLifecycleTest extends TestCase
         self::assertNull($latest['external_url']);
         self::assertSame('replacement.txt', $latest['file_name']);
         self::assertNotSame($external['download_version'], $latest['download_version']);
-        foreach ([$before['download_url'], $external['download_url']] as $url) {
-            $response = $this->get($url)->assertOk()->assertHeader('Content-Type', 'text/plain; charset=utf-8');
+        $this->get($external['download_url'])->assertForbidden();
+        foreach ([$before, $latest] as $published) {
+            $response = $this->get($published['download_url'], [
+                'X-Rokn-Download-Proof' => $published['download_proof'],
+            ])->assertOk()->assertHeader('Content-Type', 'text/plain; charset=utf-8');
             self::assertSame('replacement bytes', $response->streamedContent());
         }
         $this->getJson('/api/v1/courses/'.$this->course->id.'/pdfs')
@@ -151,7 +156,9 @@ final class CourseAttachmentLearnerLifecycleTest extends TestCase
         }
         $this->getJson('/api/v1/courses/'.$this->course->id.'/pdfs/'.$this->original->id)
             ->assertStatus(in_array($reason, ['hidden', 'deleted'], true) ? 404 : 403);
-        $this->get($before['download_url'])->assertStatus($reason === 'deleted' ? 404 : 403);
+        $this->get($before['download_url'], [
+            'X-Rokn-Download-Proof' => $before['download_proof'],
+        ])->assertStatus($reason === 'deleted' ? 404 : 403);
         Http::assertNothingSent();
     }
 
@@ -162,7 +169,9 @@ final class CourseAttachmentLearnerLifecycleTest extends TestCase
 
     private function metadata(int $id): array
     {
-        return $this->getJson('/api/v1/courses/'.$this->course->id.'/pdfs/'.$id)
+        $this->app['auth']->forgetGuards();
+
+        return $this->getJson('/api/v1/courses/'.$this->course->id.'/pdfs/'.$id.'?transfer=1')
             ->assertOk()->json('data');
     }
 

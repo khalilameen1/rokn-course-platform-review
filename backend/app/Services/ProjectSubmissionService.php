@@ -30,6 +30,7 @@ final class ProjectSubmissionService
         private readonly CourseEntitlementService $courseAccess,
         private readonly CourseAccessPlanService $accessPlans,
         private readonly CourseRevisionResolver $revisionResolver,
+        private readonly CourseRevisionLearnerReadService $revisionReads,
         private readonly ProjectSubmissionFileRetentionService $fileRetention,
         private readonly ProjectSubmissionEvaluationScheduler $evaluations
     ) {}
@@ -73,7 +74,8 @@ final class ProjectSubmissionService
         ?array $files,
         string $idempotencyKey,
         array $metadata = [],
-        ?UploadBudget $uploadBudget = null
+        ?UploadBudget $uploadBudget = null,
+        bool $trainerRequested = false
     ): ProjectSubmission {
         $uploadBudget ??= UploadBudget::start((float) config('projects.submission_request_budget_seconds', 16));
         [$text, $files] = $this->inputs->normalize($text, $files);
@@ -104,17 +106,7 @@ final class ProjectSubmissionService
             return $this->evaluations->dispatchIfDue($existing);
         }
 
-        // A passed project is final, and a pending upload is resumed instead of duplicated.
-        // This keeps retries/offline replays from ever locking the learner again.
-        $activeSubmission = ProjectSubmission::query()
-            ->where('user_id', $user->id)
-            ->whereIn('project_id', $equivalentProjectIds)
-            ->whereIn('review_status', [
-                ProjectSubmission::STATUS_PENDING,
-                ProjectSubmission::STATUS_PASSED,
-            ])
-            ->latest('id')
-            ->first();
+        $activeSubmission = $this->revisionReads->activeProjectSubmission((int) $user->id, $equivalentProjectIds);
         if ($activeSubmission) {
             return $this->evaluations->dispatchIfDue($activeSubmission);
         }
@@ -174,6 +166,7 @@ final class ProjectSubmissionService
                 $storedPaths,
                 $idempotencyKey,
                 $metadata,
+                $trainerRequested,
                 $effortStatus,
                 $requestFingerprint,
                 $submissionDisk,
@@ -216,15 +209,7 @@ final class ProjectSubmissionService
                     return $existing;
                 }
 
-                $activeSubmission = ProjectSubmission::query()
-                    ->where('user_id', $user->id)
-                    ->whereIn('project_id', $equivalentProjectIds)
-                    ->whereIn('review_status', [
-                        ProjectSubmission::STATUS_PENDING,
-                        ProjectSubmission::STATUS_PASSED,
-                    ])
-                    ->latest('id')
-                    ->first();
+                $activeSubmission = $this->revisionReads->activeProjectSubmission((int) $user->id, $equivalentProjectIds);
                 if ($activeSubmission) {
                     return $activeSubmission;
                 }
@@ -279,6 +264,7 @@ final class ProjectSubmissionService
                     ? "المحاولة غير واضحة بما يكفي للمراجعة\nارفع صورة أو ملفًا يوضح ما نفذته"
                     : null;
                 $submission = ProjectSubmission::create([
+                    ...($trainerRequested ? ['trainer_requested' => true] : []),
                     'public_id' => (string) Str::uuid(),
                     'user_id' => $user->id,
                     'project_id' => $project->id,

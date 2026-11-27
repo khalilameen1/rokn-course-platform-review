@@ -186,10 +186,6 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
             UnicodeText::clean((string) $submission->submission_text),
             8000
         );
-        $ownedAttachments = $attachments->forOwner(
-            AiInputAttachment::OWNER_PROJECT_SUBMISSION,
-            (int) $submission->id
-        );
         $claimed = DB::transaction(function () use ($submission): bool {
             $locked = ProjectSubmission::query()->lockForUpdate()->findOrFail($submission->id);
             if ($locked->review_status !== ProjectSubmission::STATUS_PASSED) {
@@ -230,12 +226,6 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
         if (! $claimed) {
             return;
         }
-        if ($text === '' && $ownedAttachments->isEmpty() && ! $hasKnownReport) {
-            $this->markUnavailable($submission->id, 'report_input_missing');
-
-            return;
-        }
-
         $model = '';
         $maxTokens = max(80, min(
             (int) config('openrouter.max_tokens', 800),
@@ -268,8 +258,17 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
         $providerResultKnown = false;
         $reportMessage = null;
         $inputParts = null;
+        $ownedAttachments = collect();
         try {
             $reservation = $knownEvent;
+            $ownedAttachments = $hasKnownReport
+                ? $attachments->forOwner(AiInputAttachment::OWNER_PROJECT_SUBMISSION, (int) $submission->id)
+                : $attachments->forProjectSubmission($submission);
+            if (! $hasKnownReport && $text === '' && $ownedAttachments->isEmpty()) {
+                $this->markUnavailable($submission->id, 'report_input_missing');
+
+                return;
+            }
             $inputParts = $hasKnownReport ? [] : $attachments->providerParts($ownedAttachments);
             $messages = $hasKnownReport ? [] : [[
                 'role' => 'system',
@@ -345,7 +344,8 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
                     $callState = $paidCalls->beginForActiveUser(
                         $reservation,
                         $this->executionId,
-                        (int) $submission->user_id
+                        (int) $submission->user_id,
+                        trainerRequested: (bool) $submission->trainer_requested
                     );
                     if ($callState === PaidAiCallExecutionService::INACTIVE) {
                         $budget->release($reservation, 'account_deleted_before_provider');

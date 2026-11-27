@@ -1,6 +1,6 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Image, StyleSheet, View} from 'react-native';
+import {FlatList, Image, StyleSheet, View} from 'react-native';
 import type {ImageStyle} from 'react-native';
 import {PortfolioProjectGrid} from '../src/screens/Profile/gallery/PortfolioProjectGrid';
 import type {Project} from '../src/screens/Profile/gallery/portfolioModel';
@@ -19,6 +19,61 @@ const projects: Project[] = [1, 2, 3].map(id => ({
 }));
 
 describe('portfolio grid allocated width', () => {
+  it('shows processing on the project card until the video is ready', () => {
+    const grid = (status: 'ready' | 'processing') => (
+      <PortfolioProjectGrid fontScale={1} gap={12} onOpen={jest.fn()}
+        onCoverError={jest.fn()} onCoverLoad={jest.fn()}
+        projects={[{...projects[0], media: [{id: '1', type: 'video', status}]}]} />
+    );
+    let renderer!: TestRenderer.ReactTestRenderer;
+    try {
+      act(() => { renderer = TestRenderer.create(grid('processing')); });
+      const card = () => renderer.root.findByProps({accessibilityLabel: 'فتح مشروع مشروع 1'});
+      expect(card().props.accessibilityHint).toBe('جارٍ تجهيز الفيديو');
+      act(() => renderer.update(grid('ready')));
+      expect(card().props.accessibilityHint).toBeUndefined();
+    } finally {
+      act(() => renderer?.unmount());
+    }
+  });
+
+  it('keeps all project keys addressable and mounts only the initial rows', () => {
+    const works = Array.from({length: 200}, (_, index) => ({
+      ...projects[0],
+      id: String(index + 1),
+      title: `مشروع ${index + 1}`,
+    }));
+    let renderer!: TestRenderer.ReactTestRenderer;
+    try {
+      act(() => {
+        renderer = TestRenderer.create(
+          <PortfolioProjectGrid
+            fontScale={1}
+            gap={12}
+            projects={works}
+            onOpen={jest.fn()}
+            onCoverError={jest.fn()}
+            onCoverLoad={jest.fn()}
+          />,
+        );
+      });
+      const mountedCards = renderer.root.findAll(
+        node =>
+          node.props.accessibilityRole === 'button' &&
+          typeof node.props.style === 'function',
+      );
+      expect(mountedCards).toHaveLength(4);
+      const list = renderer.root.findByType(FlatList);
+      const rows = list.props.data as Project[][];
+      expect(rows.flat().map(work => work.id)).toEqual(
+        works.map(work => work.id),
+      );
+      expect(list.props.keyExtractor(rows[199])).toBe('200');
+    } finally {
+      act(() => renderer?.unmount());
+    }
+  });
+
   it.each([
     {name: 'portfolio detail', style: galleryStyles.detailCover, ratio: 1.5},
     {
@@ -77,7 +132,8 @@ describe('portfolio grid allocated width', () => {
           StyleSheet.flatten(cards()[0].props.style({pressed: false}));
         const grid = renderer.root
           .findAllByType(View)
-          .find(node => node.props.onLayout)!;
+          .find(node => node.props.testID === 'portfolio-grid-frame')!;
+        const list = renderer.root.findByType(FlatList).instance;
         expect(cardStyle().width).toBe('100%');
         expect(StyleSheet.flatten(grid.props.style).width).toBe('100%');
         act(() => {
@@ -112,6 +168,7 @@ describe('portfolio grid allocated width', () => {
         });
         expect(cardStyle().width).toBe(240);
         expect(cards()).toHaveLength(projects.length);
+        expect(renderer.root.findByType(FlatList).instance).toBe(list);
       } finally {
         act(() => renderer?.unmount());
       }

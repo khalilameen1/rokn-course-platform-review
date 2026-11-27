@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Jobs\SendStudentNotification;
 use App\Models\NotificationCampaign;
+use App\Models\NotificationCampaignRecipient;
 use App\Models\StudentNotification;
 use App\Support\DurableJobDispatch;
 use App\Support\NotificationCampaignIntent;
@@ -203,6 +204,74 @@ final class NotificationCampaignService
     public function jobForCampaign(NotificationCampaign $campaign): SendStudentNotification
     {
         return new SendStudentNotification((string) $campaign->delivery_key);
+    }
+
+    public function refreshProgress(int $campaignId): void
+    {
+        DB::transaction(function () use ($campaignId): void {
+            $campaign = NotificationCampaign::query()->whereKey($campaignId)
+                ->where('status', NotificationCampaign::STATUS_DELIVERING)->lockForUpdate()->first();
+            if ($campaign) {
+                $this->recordProgress($campaign);
+            }
+        }, 3);
+    }
+
+    public function finishWithdrawnCourse(int $campaignId): void
+    {
+        DB::transaction(function () use ($campaignId): void {
+            $campaign = NotificationCampaign::query()->whereKey($campaignId)->whereIn('status', [
+                NotificationCampaign::STATUS_QUEUED,
+                NotificationCampaign::STATUS_SCHEDULED,
+                NotificationCampaign::STATUS_DELIVERING,
+            ])->lockForUpdate()->first();
+            if (! $campaign) {
+                return;
+            }
+
+            $now = now();
+            $campaign->recipients()->whereIn('status', [
+                NotificationCampaignRecipient::STATUS_PENDING,
+                NotificationCampaignRecipient::STATUS_DELIVERING,
+            ])->update([
+                'status' => NotificationCampaignRecipient::STATUS_SKIPPED,
+                'resolved_at' => $now,
+                'resolution_code' => NotificationCampaign::COURSE_WITHDRAWN,
+                'updated_at' => $now,
+            ]);
+            $campaign->forceFill([
+                'selection_finished_at' => $campaign->selection_finished_at ?? $now,
+                'coordinator_finished_at' => $now,
+                'failure_code' => NotificationCampaign::COURSE_WITHDRAWN,
+            ]);
+            $this->recordProgress($campaign, withdrawn: true);
+        }, 3);
+    }
+
+    /** Recount while holding the campaign lock so concurrent chunks cannot overwrite newer progress. */
+    private function recordProgress(NotificationCampaign $campaign, bool $withdrawn = false): void
+    {
+        $counts = $campaign->recipients()->getQuery()->toBase()
+            ->selectRaw('COUNT(*) AS selected_count')
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS inbox_count', [NotificationCampaignRecipient::STATUS_INBOX])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS skipped_count', [NotificationCampaignRecipient::STATUS_SKIPPED])
+            ->firstOrFail();
+        $inbox = (int) $counts->inbox_count;
+        $skipped = (int) $counts->skipped_count;
+        $resolved = $inbox + $skipped;
+        $selected = $withdrawn ? (int) $counts->selected_count : $campaign->recipients_count;
+        $complete = $campaign->selection_finished_at !== null && $resolved >= $selected;
+
+        $campaign->forceFill([
+            'recipients_count' => $selected,
+            'inbox_count' => $inbox,
+            'skipped_count' => $skipped,
+            'resolved_count' => $resolved,
+            'status' => $complete ? NotificationCampaign::STATUS_COMPLETED : NotificationCampaign::STATUS_DELIVERING,
+            'completed_at' => $complete ? now() : null,
+            'failed_at' => null,
+            'failure_code' => $complete && ! $withdrawn ? null : $campaign->failure_code,
+        ])->save();
     }
 
     /** @param array<string,mixed> $expected */

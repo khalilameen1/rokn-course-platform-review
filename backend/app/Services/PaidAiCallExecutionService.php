@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\AiUsageEvent;
 use App\Models\User;
+use Closure;
 use Illuminate\Support\Facades\DB;
 
 /** One durable paid-provider attempt per logical usage event. */
@@ -25,12 +26,16 @@ final class PaidAiCallExecutionService
 
     public const CONSENT_REQUIRED = 'ai_consent_required';
 
+    public const ACCESS_CHANGED = 'access_changed';
+
     public function beginForActiveUser(
         AiUsageEvent $event,
         string $executionId,
-        int $userId
+        int $userId,
+        ?Closure $authorizeNewCall = null,
+        bool $trainerRequested = false
     ): string {
-        return DB::transaction(function () use ($event, $executionId, $userId): string {
+        return DB::transaction(function () use ($event, $executionId, $userId, $authorizeNewCall, $trainerRequested): string {
             if (! User::query()->whereKey($userId)->where('active', true)
                 ->lockForUpdate()->exists()) {
                 return self::INACTIVE;
@@ -40,7 +45,7 @@ final class PaidAiCallExecutionService
                 return self::TERMINAL;
             }
 
-            return $this->beginLocked($locked, $executionId);
+            return $this->beginLocked($locked, $executionId, $authorizeNewCall, $trainerRequested);
         }, 3);
     }
 
@@ -106,7 +111,7 @@ final class PaidAiCallExecutionService
         }, 3), 200);
     }
 
-    private function beginLocked(AiUsageEvent $locked, string $executionId): string
+    private function beginLocked(AiUsageEvent $locked, string $executionId, ?Closure $authorizeNewCall = null, bool $trainerRequested = false): string
     {
         if ($locked->status !== 'reserved') {
             return self::TERMINAL;
@@ -127,8 +132,13 @@ final class PaidAiCallExecutionService
         if (! in_array($state, ['', 'retry_safe'], true)) {
             return self::TERMINAL;
         }
-        if (! app(AiConsentService::class)->accepted((int) $locked->user_id)) {
+        if (! $trainerRequested && ! app(AiConsentService::class)->accepted((int) $locked->user_id)) {
             return self::CONSENT_REQUIRED;
+        }
+        // Recheck the content only before a new provider attempt. A call
+        // already sent still needs its original settlement and recovery path.
+        if ($authorizeNewCall && ! $authorizeNewCall()) {
+            return self::ACCESS_CHANGED;
         }
         $metadata['worker_execution_id'] = $executionId;
         $metadata['provider_call_state'] = 'started';

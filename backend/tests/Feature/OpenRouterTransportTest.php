@@ -443,6 +443,38 @@ final class OpenRouterTransportTest extends TestCase
         self::assertSame(1, substr_count($this->server->process->getOutput(), 'REQUEST'));
     }
 
+    public static function streamPreambles(): array
+    {
+        return [
+            'without BOM' => [[]],
+            'whole BOM attached to first frame' => [["\xEF\xBB\xBF"]],
+            'split after first byte' => [["\xEF", "\xBB\xBF"]],
+            'split after second byte' => [["\xEF\xBB", "\xBF"]],
+            'one byte per write' => [["\xEF", "\xBB", "\xBF"]],
+        ];
+    }
+
+    #[DataProvider('streamPreambles')]
+    public function test_optional_bom_preserves_first_event_and_visible_reply(array $preamble): void
+    {
+        $partials = [];
+        $decoder = new OpenRouterEventStream(static function (string $text) use (&$partials): void {
+            $partials[] = $text;
+        }, 'test/model');
+        $answer = "شرح\u{FEFF} الدرس";
+        $frame = json_encode(['choices' => [['delta' => ['content' => $answer]]]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $last = array_pop($preamble) ?? '';
+        foreach ($preamble as $fragment) {
+            $decoder->append($fragment);
+        }
+        $decoder->append($last."data: ".$frame."\r\n\r\n");
+        $decoder->append("data: [DONE]\r\n\r\n");
+
+        self::assertSame($answer, $decoder->finish()['choices'][0]['message']['content']);
+        self::assertSame([$answer], $partials);
+        self::assertTrue($decoder->completed());
+    }
+
     public function test_json_detection_does_not_treat_answer_text_or_incomplete_data_as_rejection(): void
     {
         $decoder = new OpenRouterEventStream(static function (): void {}, 'test/model');

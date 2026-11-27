@@ -37,10 +37,14 @@ export type WatchHistory = {
 
 export const clearWatchHistory = async (
   ownerBoundary?: AccountSessionBoundary,
+  throughMs?: number,
 ): Promise<void> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(boundary);
-  await publicRequest.delete('user/watch-history');
+  await publicRequest.delete(
+    'user/watch-history',
+    throughMs === undefined ? undefined : {params: {through_ms: throughMs}},
+  );
   assertAccountSessionBoundary(boundary);
 };
 

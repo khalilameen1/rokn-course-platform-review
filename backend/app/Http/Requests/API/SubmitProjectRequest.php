@@ -45,10 +45,14 @@ final class SubmitProjectRequest extends FormRequest
         $message = 'اختر ملفًا بحجم '
             .ProjectSubmissionFilePolicy::maximumFileMegabytesLabel()
             .' ميجابايت أو أقل';
+        $unsupportedFormat = 'صيغة الملف غير متاحة للتسليم';
 
         return [
+            'submission_text.max' => "النص في تسليمك طويل\nاختصره وأعد الإرسال",
             'submission_file.max' => $message,
             'submission_files.*.max' => $message,
+            'submission_file.mimetypes' => $unsupportedFormat,
+            'submission_files.*.mimetypes' => $unsupportedFormat,
         ];
     }
 }

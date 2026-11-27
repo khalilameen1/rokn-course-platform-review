@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Auth\StaffAccess;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
@@ -33,6 +35,18 @@ final class SendAiUsageThresholdAlert implements ShouldQueue
         public ?int $adminId = null
     ) {
         $this->onQueue((string) config('queue.channels.operations', 'operations'));
+    }
+
+    /** @return Builder<User> */
+    public static function eligibleRecipients(string $metric): Builder
+    {
+        $permission = $metric === 'unanswered_provider_requests'
+            ? 'operations.read'
+            : 'finance.read';
+
+        return app(StaffAccess::class)->usersWithPermission($permission)
+            ->whereNotNull('email')
+            ->where('email', '<>', '');
     }
 
     public function handle(): void
@@ -65,13 +79,9 @@ final class SendAiUsageThresholdAlert implements ShouldQueue
             'threshold' => $this->threshold,
         ]);
 
-        User::query()
-            ->where('role', 'admin')
-            ->where('active', true)
-            ->whereNotNull('email')
-            ->when($this->adminId, fn ($query) => $query->whereKey($this->adminId))
+        self::eligibleRecipients($this->metric)
+            ->when($this->adminId !== null, fn ($query) => $query->whereKey($this->adminId))
             ->pluck('email')
-            ->filter()
             ->unique()
             ->each(function ($email) use ($body): void {
                 $messageId = hash('sha256', implode('|', [

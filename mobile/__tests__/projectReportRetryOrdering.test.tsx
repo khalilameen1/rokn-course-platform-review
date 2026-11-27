@@ -3,10 +3,6 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 const mockGet = jest.fn();
 const mockPost = jest.fn();
-const mockConsent = jest.fn(async (..._args: unknown[]) => true);
-jest.mock('../src/services/aiConsent', () => ({
-  requestAiConsent: (...args: unknown[]) => mockConsent(...args),
-}));
 let mockEpoch = 1;
 jest.mock('../src/constants/api', () => ({
   publicRequest: {
@@ -114,26 +110,34 @@ const deferred = <T,>() => {
   });
   return {promise, resolve, reject};
 };
+type HarnessProps = {
+  value: CourseProject;
+  active: boolean;
+  appIsActive: boolean;
+};
+
 const mount = (input = project) => {
   let current!: ReturnType<typeof useProjectResolution>;
-  function Harness({value}: {value: CourseProject}) {
-    current = useProjectResolution({
-      active: true,
-      appIsActive: true,
-      project: value,
-    });
+  let props: HarnessProps = {value: input, active: true, appIsActive: true};
+  function Harness({value, active, appIsActive}: HarnessProps) {
+    current = useProjectResolution({active, appIsActive, project: value});
     return null;
   }
   let renderer!: TestRenderer.ReactTestRenderer;
   act(() => {
-    renderer = TestRenderer.create(<Harness value={input} />);
+    renderer = TestRenderer.create(<Harness {...props} />);
   });
+  const render = (changes: Partial<HarnessProps>) => {
+    props = {...props, ...changes};
+    act(() => renderer.update(<Harness {...props} />));
+  };
   return {
     get current() {
       return current;
     },
-    update: (value: CourseProject) =>
-      act(() => renderer.update(<Harness value={value} />)),
+    update: (value: CourseProject) => render({value}),
+    setVisit: (visibility: Partial<Pick<HarnessProps, 'active' | 'appIsActive'>>) =>
+      render(visibility),
     close: () => act(() => renderer.unmount()),
   };
 };
@@ -146,24 +150,65 @@ describe('report retry acknowledgement ordering', () => {
       .mockReset()
       .mockResolvedValue(response({latest_submission: submission()}));
     mockPost.mockReset();
-    mockConsent.mockReset().mockResolvedValue(true);
   });
   afterEach(() => jest.useRealTimers());
 
-  it('does not retry or poll when AI sharing is declined', async () => {
-    mockConsent.mockResolvedValueOnce(false);
+  it.each(['active', 'appIsActive'] as const)(
+    'refreshes the report from the server when %s returns after a remote retry',
+    async visibility => {
+      const screen = mount();
+      try {
+        expect(mockGet).not.toHaveBeenCalled();
+        screen.setVisit({[visibility]: false});
+        mockGet.mockResolvedValue(
+          response({latest_submission: submission('ready')}),
+        );
+        screen.setVisit({[visibility]: true});
+        await act(async () => undefined);
+
+        expect(mockGet).toHaveBeenCalledTimes(1);
+        expect(mockGet).toHaveBeenCalledWith('projects/7');
+        expect(screen.current.reportStatus).toBe('ready');
+        expect(screen.current.reportRetryAvailable).toBe(false);
+        expect(mockPost).not.toHaveBeenCalled();
+      } finally {
+        screen.close();
+      }
+    },
+  );
+
+  it('stops a return read from starting polling before a manual retry acknowledges', async () => {
+    const returningRead = deferred<ReturnType<typeof response>>();
+    const post = deferred<ReturnType<typeof response>>();
+    mockGet.mockReturnValueOnce(returningRead.promise);
+    mockPost.mockReturnValue(post.promise);
     const screen = mount();
+    let retry: Promise<void> | undefined;
     try {
-      await act(async () => screen.current.retryReport());
-      expect(mockConsent).toHaveBeenCalledWith(
-        {scope: 'user-a', epoch: mockEpoch},
-        expect.any(Function),
-      );
-      expect(mockPost).not.toHaveBeenCalled();
-      expect(mockGet).not.toHaveBeenCalled();
-      expect(screen.current.reportRetrying).toBe(false);
+      screen.setVisit({appIsActive: false});
+      screen.setVisit({appIsActive: true});
+      await act(async () => undefined);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        retry = screen.current.retryReport();
+      });
+      expect(mockPost).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        returningRead.resolve(response({latest_submission: submission('queued')}));
+      });
       expect(screen.current.reportStatus).toBe('failed');
+      expect(screen.current.reportRetrying).toBe(true);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        post.resolve(response(submission('ready')));
+        await retry;
+      });
+      expect(screen.current.reportStatus).toBe('ready');
+      expect(screen.current.reportRetryAvailable).toBe(false);
     } finally {
+      post.resolve(response(submission('ready')));
+      await act(async () => retry);
       screen.close();
     }
   });
@@ -406,6 +451,29 @@ describe('report retry acknowledgement ordering', () => {
       );
       await act(async () => jest.runOnlyPendingTimers());
       expect(screen.current.reportStatus).toBe('ready');
+      expect(mockPost).toHaveBeenCalledTimes(1);
+    } finally {
+      screen.close();
+    }
+  });
+
+  it('checks the existing report when the retry response and first status read were both lost', async () => {
+    mockPost.mockRejectedValue(new Error('timeout'));
+    mockGet.mockRejectedValueOnce(new Error('connection lost'));
+    const screen = mount();
+    try {
+      await act(async () => screen.current.retryReport());
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(screen.current.reportRecoveryRequired).toBe(true);
+
+      mockGet.mockResolvedValue(
+        response({latest_submission: submission('ready')}),
+      );
+      await act(async () => screen.current.retryReport());
+
+      expect(screen.current.reportStatus).toBe('ready');
+      expect(screen.current.reportRecoveryRequired).toBe(false);
+      expect(mockGet).toHaveBeenCalledTimes(2);
       expect(mockPost).toHaveBeenCalledTimes(1);
     } finally {
       screen.close();

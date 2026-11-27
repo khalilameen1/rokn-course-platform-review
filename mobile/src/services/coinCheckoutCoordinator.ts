@@ -1,5 +1,8 @@
 import type {AccountSessionBoundary} from '../constants/helpers';
-import type {CoinCheckoutResult} from './coinCheckoutTypes';
+import type {
+  CoinCheckoutRecoveryBatch,
+  CoinCheckoutResult,
+} from './coinCheckoutTypes';
 import {notifyWalletSettlement} from './walletSettlement';
 
 type CoinCheckoutFlight = {
@@ -10,7 +13,7 @@ type CoinCheckoutFlight = {
 const checkoutFlights = new Map<string, CoinCheckoutFlight>();
 const reconciliationFlights = new Map<
   string,
-  Promise<CoinCheckoutResult | null>
+  Promise<CoinCheckoutRecoveryBatch | null>
 >();
 const emittedCredits = new Set<string>();
 const MAX_EMITTED_CREDITS = 128;
@@ -36,10 +39,11 @@ export const runCoinCheckoutSingleFlight = (
     reconciliation
       ? reconciliation
           .catch(() => null)
-          .then(recovered =>
-            // This tap was made against the balance before recovery settled.
-            // Deliver that credit before offering another explicit payment.
-            recovered?.success ? recovered : operation(),
+          .then(
+            recovered =>
+              // This tap was made against the balance before recovery settled.
+              // Deliver that credit before offering another explicit payment.
+              recovered?.credits.at(-1) ?? operation(),
           )
       : operation()
   ).finally(() => {
@@ -53,21 +57,20 @@ export const runCoinCheckoutSingleFlight = (
 
 export const runCoinCheckoutReconciliationSingleFlight = (
   ownerKey: string,
-  operation: () => Promise<CoinCheckoutResult | null>,
+  operation: () => Promise<CoinCheckoutRecoveryBatch | null>,
 ) => {
   const current = reconciliationFlights.get(ownerKey);
   if (current) return current;
   const checkout = checkoutFlights.get(ownerKey);
-  if (checkout) {
-    // Foreground recovery must not race the checkout which owns the provider
-    // surface. The checkout operation emits its successful credit; pending
-    // state and failures still reach the runtime for a later recovery pass.
-    // Do not replay the checkout or emit its successful credit a second time.
-    return checkout.promise.then(result => (result.pending ? result : null));
-  }
-
-  let flight: Promise<CoinCheckoutResult | null>;
-  flight = operation().finally(() => {
+  // A live checkout owns the payment surface. Once it reaches a terminal
+  // result, the existing recovery pass can check any other saved attempts.
+  // A pending result still uses the runtime's bounded retry delay.
+  const reconciliation = checkout
+    ? checkout.promise.then(result =>
+        result.pending ? {credits: [], pending: true} : operation(),
+      )
+    : operation();
+  const flight = reconciliation.finally(() => {
     if (reconciliationFlights.get(ownerKey) === flight) {
       reconciliationFlights.delete(ownerKey);
     }
@@ -76,17 +79,20 @@ export const runCoinCheckoutReconciliationSingleFlight = (
   return flight;
 };
 
-/** Announces a verified credit once per account and order on the one wallet
- * channel every balance reader listens to. */
+/** Remember each verified order once and refresh the account once per batch. */
 export const emitCoinCheckoutCreditOnce = (
   boundary: AccountSessionBoundary,
-  result: CoinCheckoutResult,
+  ...results: CoinCheckoutResult[]
 ) => {
-  if (!result.success || !result.orderRef) return;
-  const creditKey = `${boundary.scope}:${result.orderRef}`;
-  if (emittedCredits.has(creditKey)) return;
-
-  emittedCredits.add(creditKey);
+  let addedCredit = false;
+  for (const result of results) {
+    if (!result.success || !result.orderRef) continue;
+    const creditKey = `${boundary.scope}:${result.orderRef}`;
+    if (emittedCredits.has(creditKey)) continue;
+    emittedCredits.add(creditKey);
+    addedCredit = true;
+  }
+  if (!addedCredit) return;
   while (emittedCredits.size > MAX_EMITTED_CREDITS) {
     const oldest = emittedCredits.values().next().value;
     if (typeof oldest !== 'string') break;

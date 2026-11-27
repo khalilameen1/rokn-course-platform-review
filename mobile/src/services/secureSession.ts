@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {sha256Hex} from '../utils/sha256';
+import {secureRandomUuid} from '../utils/secureRandom';
 import {
   resetSecureSessionMutationForTests,
   serializeSecureSessionMutation as serializeSessionMutation,
@@ -8,14 +9,17 @@ import {
   bindingMatches,
   deleteSecureTokens,
   PENDING_SOCIAL_AUTH_KEY,
-  readSecureToken,
+  readSecureCredential,
+  rotatingCredentialsFromResponse,
   resetSecureSessionStorageForTests,
   SECURE_SESSION_BINDING_KEY,
   secureDeleteItem,
   secureGetItem,
   secureSetItem,
   sessionBinding,
-  writeSecureToken,
+  writeSecureCredential,
+  type RotatingCredentials,
+  type SecureCredential,
 } from './secureSessionStorage';
 import {reportBackgroundWriteFailure} from './backgroundFailure';
 
@@ -226,8 +230,14 @@ const revokeReplacedBearerForSameAccount = async () => {
 };
 
 let cachedSession: unknown = null;
+let cachedCredential: SecureCredential | null = null;
 let sessionCacheReady = false;
-let sessionLoadPromise: Promise<unknown> | null = null;
+type SessionLoadFlight = {
+  promise: Promise<unknown>;
+  reading: boolean;
+};
+
+let sessionLoadFlight: SessionLoadFlight | null = null;
 let sessionCacheEpoch = 0;
 
 /**
@@ -239,6 +249,9 @@ export const peekSecureSession = () => ({
   ready: sessionCacheReady,
   session: sessionCacheReady ? cachedSession : null,
   epoch: sessionCacheEpoch,
+  ...(cachedCredential?.rotation
+    ? {rotationKey: cachedCredential.bindingHash}
+    : {}),
 });
 
 const persistSecureSession = async (session: unknown) => {
@@ -261,8 +274,28 @@ const persistSecureSession = async (session: unknown) => {
     await clearPreviousAccountBeforeReplacement();
   }
   const sanitized = sanitizeSessionForStorage(session);
-  const previousToken = await readSecureToken();
-  const tokenChanged = Boolean(apiToken && apiToken !== previousToken);
+  const previousCredential = await readSecureCredential();
+  const previousToken = previousCredential?.apiToken;
+  const tokenChanged = apiToken !== previousToken;
+  const suppliedRotation = rotatingCredentialsFromResponse(session);
+  if (isRecord(session) && 'refresh_token' in session && !suppliedRotation) {
+    throw new Error('SESSION_STORAGE_UNAVAILABLE_INVALID_CREDENTIAL');
+  }
+  const credential: SecureCredential =
+    !tokenChanged && previousCredential
+      ? previousCredential
+      : {
+          apiToken,
+          bindingHash: sha256Hex(apiToken),
+          ...(suppliedRotation
+            ? {
+                rotation: {
+                  refreshToken: suppliedRotation.refreshToken,
+                  expiresAt: suppliedRotation.expiresAt,
+                },
+              }
+            : {}),
+        };
 
   if (
     tokenChanged &&
@@ -276,8 +309,8 @@ const persistSecureSession = async (session: unknown) => {
     await revokeReplacedBearerForSameAccount();
   }
 
-  if (tokenChanged && apiToken) {
-    await writeSecureToken(apiToken);
+  if (tokenChanged) {
+    await writeSecureCredential(credential);
   }
 
   try {
@@ -285,8 +318,8 @@ const persistSecureSession = async (session: unknown) => {
   } catch (error) {
     // Avoid pairing a newly written token with another account's old profile.
     if (tokenChanged) {
-      if (previousToken) {
-        await writeSecureToken(previousToken);
+      if (previousCredential) {
+        await writeSecureCredential(previousCredential);
       } else {
         await deleteSecureTokens();
       }
@@ -300,14 +333,15 @@ const persistSecureSession = async (session: unknown) => {
   // process-death mix of account A's profile and account B's bearer.
   await secureSetItem(
     SECURE_SESSION_BINDING_KEY,
-    await sessionBinding(nextOwner, apiToken),
+    sessionBinding(nextOwner, credential.bindingHash),
   );
 
   // The credential and matching profile are now durable.
   sessionCacheEpoch += 1;
+  cachedCredential = credential;
   cachedSession = attachTokenInMemory(sanitized, apiToken);
   sessionCacheReady = true;
-  sessionLoadPromise = null;
+  sessionLoadFlight = null;
 };
 
 export const saveSecureSession = (session: unknown) =>
@@ -336,38 +370,47 @@ export const loadSecureSession = async () => {
   if (sessionCacheReady) {
     return cachedSession;
   }
-  if (sessionLoadPromise) {
-    return sessionLoadPromise;
+  if (sessionLoadFlight) {
+    return sessionLoadFlight.promise;
   }
 
   const loadEpoch = sessionCacheEpoch;
+  let flight: SessionLoadFlight;
   const load = async () => {
-    const [rawProfile, apiToken, rawBinding] = await Promise.all([
+    const [rawProfile, credential, rawBinding] = await Promise.all([
       AsyncStorage.getItem(USER_DATA_KEY),
-      readSecureToken(),
+      readSecureCredential(),
       secureGetItem(SECURE_SESSION_BINDING_KEY),
     ]);
+    if (loadEpoch !== sessionCacheEpoch) {
+      return sessionCacheReady ? cachedSession : null;
+    }
+    flight.reading = false;
     const storedProfile = parseJson(rawProfile);
 
     let restoredSession: unknown = null;
     if (rawProfile === null || !isRecord(storedProfile)) {
       // A secure token without its profile can only be a partially completed
       // logout. Remove it instead of resurrecting an ownerless session.
-      if (apiToken) {
+      if (credential) {
         await deleteSecureTokens();
       }
       if (rawProfile !== null) {
         await AsyncStorage.removeItem(USER_DATA_KEY);
       }
-    } else if (!apiToken) {
+    } else if (!credential) {
       // A profile is not a session. Android backup/key rotation or an
       // interrupted logout can leave the non-secret half behind; keeping it
       // would make guest caches use the previous learner's account scope.
       await AsyncStorage.removeItem(USER_DATA_KEY);
     } else {
-      restoredSession = attachTokenInMemory(storedProfile, apiToken);
+      restoredSession = attachTokenInMemory(storedProfile, credential.apiToken);
       const owner = sessionOwnerKey(restoredSession);
-      const bindingValid = await bindingMatches(rawBinding, owner, apiToken);
+      const bindingValid = bindingMatches(
+        rawBinding,
+        owner,
+        credential.bindingHash,
+      );
       if (!owner) {
         await Promise.all([
           deleteSecureTokens(),
@@ -389,27 +432,30 @@ export const loadSecureSession = async () => {
       return sessionCacheReady ? cachedSession : null;
     }
     cachedSession = restoredSession;
+    cachedCredential = restoredSession ? credential : null;
     sessionCacheReady = true;
     sessionCacheEpoch += 1;
     return restoredSession;
   };
-  let trackedLoad: Promise<unknown>;
-  trackedLoad = load().finally(() => {
-    if (sessionLoadPromise === trackedLoad) sessionLoadPromise = null;
-  });
-  sessionLoadPromise = trackedLoad;
-  return trackedLoad;
+  flight = {
+    reading: true,
+    promise: load().finally(() => {
+      if (sessionLoadFlight === flight) sessionLoadFlight = null;
+    }),
+  };
+  sessionLoadFlight = flight;
+  return flight.promise;
 };
 
 /**
  * Let a foreground retry replace a native keychain read that never settled.
- * The epoch prevents the abandoned read from restoring an older owner if the
- * OS eventually calls it back after a logout, login or replacement attempt.
+ * Only a read can be retired. Once storage cleanup starts, its writes have
+ * to finish before another read can inspect the same keys.
  */
 export const abandonPendingSecureSessionRestore = () => {
-  if (sessionCacheReady || !sessionLoadPromise) return false;
+  if (sessionCacheReady || !sessionLoadFlight?.reading) return false;
   sessionCacheEpoch += 1;
-  sessionLoadPromise = null;
+  sessionLoadFlight = null;
   return true;
 };
 
@@ -428,7 +474,7 @@ const performDeleteSecureSession = async () => {
   // partial failure must allow the same token-guarded logout to be retried,
   // even when its token or profile has already been removed from storage.
   sessionCacheReady = true;
-  sessionLoadPromise = null;
+  sessionLoadFlight = null;
   const results = await Promise.allSettled([
     Promise.resolve().then(deleteSecureTokens),
     Promise.resolve().then(() => secureDeleteItem(PENDING_SOCIAL_AUTH_KEY)),
@@ -438,6 +484,7 @@ const performDeleteSecureSession = async () => {
   // Invalidate requests which started while deletion was in progress too.
   sessionCacheEpoch += 1;
   cachedSession = null;
+  cachedCredential = null;
   return true;
 };
 
@@ -452,22 +499,78 @@ export const deleteSecureSession = () =>
  * False means the bearer no longer owns this session. Storage failure rejects
  * so callers keep their retry path instead of treating it as an account switch.
  */
-export const deleteSecureSessionIfToken = (expectedToken: string) =>
+export const deleteSecureSessionIfToken = (
+  expectedToken: string,
+  expectedRotationKey?: string,
+) =>
   serializeSessionMutation(async () => {
     const normalized = expectedToken.trim();
     const current = await loadSecureSession();
-    if (!normalized || extractApiToken(current) !== normalized) return false;
+    const sameRotation =
+      expectedRotationKey &&
+      expectedRotationKey === cachedCredential?.bindingHash &&
+      cachedCredential.rotation;
+    if (
+      !normalized ||
+      (!sameRotation && extractApiToken(current) !== normalized)
+    )
+      return false;
     if (!(await performDeleteSecureSession())) {
       throw new Error('SESSION_STORAGE_UNAVAILABLE_DELETE');
     }
     return true;
   });
 
+export const readCurrentRotation = (bindingHash: string) =>
+  cachedCredential?.bindingHash === bindingHash && cachedCredential.rotation
+    ? cachedCredential
+    : null;
+
+export const prepareCredentialExchange = (
+  bindingHash: string,
+  bearer: string,
+) =>
+  serializeSessionMutation(async () => {
+    const current = readCurrentRotation(bindingHash);
+    if (current?.apiToken !== bearer || !current.rotation) return null;
+    const rotation = current.rotation;
+    const exchangeId = rotation.exchangeId ?? secureRandomUuid();
+    if (!rotation.exchangeId) {
+      const next = {...current, rotation: {...rotation, exchangeId}};
+      await writeSecureCredential(next);
+      cachedCredential = next;
+    }
+    return {refreshToken: rotation.refreshToken, exchangeId};
+  });
+
+export const completeCredentialExchange = (
+  bindingHash: string,
+  exchangeId: string,
+  credentials: RotatingCredentials,
+) =>
+  serializeSessionMutation(async () => {
+    const current = readCurrentRotation(bindingHash);
+    if (!current || current.rotation?.exchangeId !== exchangeId) return null;
+    const updated = {
+      bindingHash,
+      apiToken: credentials.apiToken,
+      rotation: {
+        refreshToken: credentials.refreshToken,
+        expiresAt: credentials.expiresAt,
+      },
+    };
+    await writeSecureCredential(updated);
+    cachedCredential = updated;
+    cachedSession = attachTokenInMemory(cachedSession, updated.apiToken);
+    return updated.apiToken;
+  });
+
 /** Reset module-level session state between isolated tests. */
 export const resetSecureSessionForTests = () => {
   cachedSession = null;
+  cachedCredential = null;
   sessionCacheReady = false;
-  sessionLoadPromise = null;
+  sessionLoadFlight = null;
   sessionCacheEpoch = 0;
   resetSecureSessionStorageForTests();
   resetSecureSessionMutationForTests();

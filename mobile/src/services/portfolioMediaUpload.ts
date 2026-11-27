@@ -14,6 +14,7 @@ import {
   type PortfolioMediaOutboxEntry,
 } from './portfolioMediaOutbox';
 import {deliverPortfolioMedia} from './portfolioMediaDelivery';
+import {portfolioMediaByteLimit} from './portfolioMediaPolicy';
 import {
   createPortfolioUploadProgress,
   type PortfolioUploadProgress,
@@ -60,7 +61,7 @@ export const stagePortfolioMediaFiles = async ({
       : await cacheLearnerDraftFile(
           'portfolio',
           source,
-          50 * 1024 * 1024,
+          portfolioMediaByteLimit(source.type),
           boundary,
         );
     assertAccountSessionBoundary(boundary);

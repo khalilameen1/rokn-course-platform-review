@@ -1,7 +1,10 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useCourseSubscriptionCheckout} from '../src/hooks/useCourseSubscriptionCheckout';
-import type {CourseCheckout} from '../src/services/api/courseCheckout';
+import type {
+  CourseCheckout,
+  CourseCheckoutFeature,
+} from '../src/services/api/courseCheckout';
 
 const mockQuote = jest.fn();
 const mockAuthorize = jest.fn();
@@ -38,7 +41,10 @@ jest.mock('../src/services/coinCheckout', () => ({
   openCoinCheckout: (...args: unknown[]) => mockPayment(...args),
   releaseCoinCheckoutPackage: (...args: unknown[]) => mockRelease(...args),
 }));
-import {subscribeWalletSettlements} from '../src/services/walletSettlement';
+import {
+  notifyWalletSettlement,
+  subscribeWalletSettlements,
+} from '../src/services/walletSettlement';
 import {learnerCopy} from '../src/constants/learnerCopy';
 jest.mock('../src/services/api/courseCheckout', () => ({
   quoteCourseCheckout: (...args: unknown[]) => mockQuote(...args),
@@ -130,6 +136,7 @@ describe('same-sheet course checkout authorization', () => {
   async function mount(
     onPaymentRecovery?: () => void,
     mode: 'purchase' | 'upgrade' = 'purchase',
+    requiredFeature?: CourseCheckoutFeature,
   ) {
     let current!: ReturnType<typeof useCourseSubscriptionCheckout>;
     const complete = jest.fn();
@@ -144,6 +151,7 @@ describe('same-sheet course checkout authorization', () => {
         courseId: '3',
         mode,
         planCode: plan,
+        requiredFeature,
         visible,
         onCompleted: complete,
         onPaymentRecovery,
@@ -303,7 +311,7 @@ describe('same-sheet course checkout authorization', () => {
         data: {active_checkout: {id: 'older-checkout', course_id: 8}},
       },
     };
-    const UNPAID = 'لسه ما دفعتش؟\nتقدر تكمل الدفع أو تختار طريقة تانية';
+    const UNPAID = 'تقدر تكمّل من صفحة الدفع';
     beforeEach(() => {
       require('../src/services/checkoutRouting').courseCheckoutTransport = {
         kind: 'external',
@@ -379,7 +387,41 @@ describe('same-sheet course checkout authorization', () => {
       await act(async () => view.renderer.unmount());
     });
 
-    it('keeps the confirmation notice only for a provider-reported payment', async () => {
+    it('keeps the course authorization until the unresolved provider payment settles', async () => {
+      mockPayment.mockResolvedValue(unpaid);
+      mockRelease.mockResolvedValueOnce({...unpaid, orderRef: 'PKG-PENDING-1'});
+      const view = await mount();
+      try {
+        await act(async () => {
+          await view.current().confirm();
+        });
+        await act(async () => {
+          await view.current().cancelPending();
+        });
+
+        expect(mockRelease).toHaveBeenCalledWith(directPackage);
+        expect(mockCancel).not.toHaveBeenCalled();
+        expect(view.current().quote).toMatchObject({
+          id: direct.id,
+          status: 'pending_payment',
+        });
+        expect(view.complete).not.toHaveBeenCalled();
+
+        mockResume.mockResolvedValue({...direct, status: 'completed'});
+        await act(async () => {
+          notifyWalletSettlement({scope: 'user-1', epoch: 1});
+        });
+
+        expect(view.complete).toHaveBeenCalledTimes(1);
+        expect(mockQuote).toHaveBeenCalledTimes(1);
+        expect(mockAuthorize).toHaveBeenCalledTimes(1);
+        expect(mockPayment).toHaveBeenCalledTimes(1);
+      } finally {
+        await act(() => view.renderer.unmount());
+      }
+    });
+
+    it('checks the same order after a reported payment without reopening the browser', async () => {
       mockPayment.mockResolvedValue({...unpaid, paymentReported: true});
       const view = await mount();
       await act(async () => {
@@ -387,10 +429,53 @@ describe('same-sheet course checkout authorization', () => {
       });
       expect(view.current().awaitingPayment).toBe(false);
       expect(view.current().notice).toBe(
-        'الدفع قيد التأكيد\nسيُفعّل الاشتراك بعد التأكيد',
+        'سيُفعّل الاشتراك بعد التأكيد',
       );
+      const couldReopenPayment = view.current().canResumePayment;
+      mockResume.mockResolvedValue({...direct, status: 'completed'});
+      await act(async () => {
+        await view.current().confirm();
+      });
+      expect(mockPayment).toHaveBeenCalledTimes(1);
+      expect(mockAuthorize).toHaveBeenCalledTimes(1);
+      expect(mockResume.mock.calls).toEqual([[direct.id], [direct.id]]);
+      expect(couldReopenPayment).toBe(false);
+      expect(view.complete).toHaveBeenCalledTimes(1);
       await act(async () => view.renderer.unmount());
     });
+
+    it.each(['on return', 'after an unpaid return'] as const)(
+      'uses the server payment window when it closes %s',
+      async timing => {
+        const closedWindow: CourseCheckout = {
+          ...direct,
+          status: 'pending_payment',
+          canResumePayment: false,
+        };
+        mockPayment.mockResolvedValue(unpaid);
+        if (timing === 'on return') mockResume.mockResolvedValue(closedWindow);
+        const view = await mount();
+        try {
+          await act(async () => view.current().confirm());
+          if (timing === 'after an unpaid return') {
+            expect(view.current().awaitingPayment).toBe(true);
+            mockResume.mockResolvedValue(closedWindow);
+            await act(async () => {
+              notifyWalletSettlement({scope: 'user-1', epoch: 1});
+            });
+          }
+
+          expect(view.current().awaitingPayment).toBe(false);
+          expect(view.current().canResumePayment).toBe(false);
+          expect(view.current().notice).toBe(
+            'لا تدفع مرة أخرى',
+          );
+          expect(mockPayment).toHaveBeenCalledTimes(1);
+        } finally {
+          await act(async () => view.renderer.unmount());
+        }
+      },
+    );
 
     it('shows the calm state when reopening an uncaptured hosted order', async () => {
       mockLatest.mockResolvedValue({...direct, status: 'pending_payment'});
@@ -765,6 +850,129 @@ describe('same-sheet course checkout authorization', () => {
     await act(() => view.renderer.unmount());
   });
 
+  it('recovers the saved order when settlement arrives after the opening check timed out', async () => {
+    mockLatest.mockResolvedValue({...base, status: 'pending_payment'});
+    mockResume
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce({...base, status: 'completed'});
+    const view = await mount();
+    try {
+      expect(view.current().quote).toBeNull();
+      expect(view.complete).not.toHaveBeenCalled();
+      await act(async () => {
+        notifyWalletSettlement({scope: 'user-1', epoch: 1});
+      });
+
+      expect(mockResume.mock.calls).toEqual([[base.id], [base.id]]);
+      expect(view.complete).toHaveBeenCalledTimes(1);
+      expect(mockQuote).not.toHaveBeenCalled();
+      expect(mockAuthorize).not.toHaveBeenCalled();
+      expect(mockPayment).not.toHaveBeenCalled();
+    } finally {
+      await act(() => view.renderer.unmount());
+    }
+  });
+
+  it('keeps manual retry on the same browser order until its unpaid status is verified', async () => {
+    require('../src/services/checkoutRouting').courseCheckoutTransport = {
+      kind: 'external',
+      channel: 'direct',
+      apiChannel: 'direct',
+      surface: 'browser',
+    };
+    const directPackage = {...coinPackage, price: 18, displayPrice: undefined};
+    const pendingDirect: CourseCheckout = {
+      ...base,
+      channel: 'direct',
+      status: 'pending_payment',
+      fundingMode: 'exact_shortfall',
+      packages: [directPackage],
+      selectedPackage: directPackage,
+      canResumePayment: true,
+    };
+    mockLatest.mockResolvedValue(pendingDirect);
+    mockResume
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce(pendingDirect);
+    const view = await mount();
+    try {
+      expect(view.current().canResumePayment).toBe(false);
+      await act(async () => {
+        view.current().retry();
+      });
+
+      expect(mockLatest).toHaveBeenCalledTimes(1);
+      expect(mockResume.mock.calls).toEqual([[base.id], [base.id]]);
+      expect(view.current().canResumePayment).toBe(true);
+      expect(view.current().coinPackage?.price).toBe(18);
+      expect(view.complete).not.toHaveBeenCalled();
+      expect(mockAuthorize).not.toHaveBeenCalled();
+      expect(mockPayment).not.toHaveBeenCalled();
+    } finally {
+      await act(() => view.renderer.unmount());
+    }
+  });
+
+  it('continues a settled browser purchase whose receipt still owns the selected plan', async () => {
+    mockLatest.mockResolvedValue({
+      ...base,
+      status: 'completed',
+      channel: 'direct',
+      purchaseAccessActive: true,
+    });
+    mockQuote.mockRejectedValueOnce({
+      response: {status: 409, data: {code: 'course_access_changed'}},
+    });
+    const view = await mount();
+    try {
+      expect(view.current().quote?.status).toBe('completed');
+      expect(view.complete).toHaveBeenCalledTimes(1);
+      expect(mockQuote).not.toHaveBeenCalled();
+      expect(mockResume).not.toHaveBeenCalled();
+      expect(mockAuthorize).not.toHaveBeenCalled();
+      expect(mockPayment).not.toHaveBeenCalled();
+    } finally {
+      await act(() => view.renderer.unmount());
+    }
+  });
+
+  it.each([
+    ['a refunded receipt', {purchaseAccessActive: false}, undefined],
+    ['a receipt from an older backend', {}, undefined],
+    ['a different plan', {purchaseAccessActive: true, planCode: 'basic'}, undefined],
+    [
+      'a different upgrade feature',
+      {purchaseAccessActive: true, requiredFeature: 'project_discussion'},
+      'chat',
+    ],
+  ] as const)(
+    'still obtains a current quote for %s',
+    async (_kind, oldReceipt, requiredFeature) => {
+      mockLatest.mockResolvedValue({
+        ...base,
+        status: 'completed',
+        ...oldReceipt,
+      });
+      const view = await mount(
+        undefined,
+        requiredFeature ? 'upgrade' : 'purchase',
+        requiredFeature,
+      );
+      try {
+        expect(view.complete).not.toHaveBeenCalled();
+        expect(view.current().quote).toMatchObject({
+          status: 'quoted',
+          planCode: 'guided',
+        });
+        expect(mockQuote).toHaveBeenCalled();
+        expect(mockAuthorize).not.toHaveBeenCalled();
+        expect(mockPayment).not.toHaveBeenCalled();
+      } finally {
+        await act(() => view.renderer.unmount());
+      }
+    },
+  );
+
   it('recovers a lost authorization response without a duplicate payment or debit', async () => {
     mockAuthorize.mockRejectedValue(new Error('timeout'));
     mockGet.mockResolvedValue({...base, status: 'completed'});
@@ -830,4 +1038,41 @@ describe('same-sheet course checkout authorization', () => {
     expect(view.complete).not.toHaveBeenCalled();
     await act(() => view.renderer.unmount());
   });
+
+  it.each(['on reopen', 'after checking the pending payment'])(
+    'quotes the selected upgrade when the previous plan settles %s',
+    async completion => {
+      const view = await mount(undefined, 'upgrade');
+      const previous = {...base, status: 'pending_payment'} as const;
+      const settled = {...previous, status: 'completed'} as const;
+      const upgrade = {...base, id: 'checkout-2', planCode: 'full', deficit: 0};
+      try {
+        await act(() => view.renderer.update(<view.Probe visible={false} />));
+        mockLatest.mockResolvedValueOnce(previous).mockResolvedValue(settled);
+        mockQuote.mockResolvedValue(upgrade);
+        mockResume.mockReset();
+        if (completion !== 'on reopen')
+          mockResume.mockResolvedValueOnce(previous);
+        mockResume.mockResolvedValueOnce(settled);
+
+        await act(() => view.renderer.update(<view.Probe plan="full" />));
+        if (completion !== 'on reopen') {
+          expect(view.current().pending).toBe(true);
+          await act(async () => view.current().confirm());
+        }
+
+        expect(view.complete).not.toHaveBeenCalled();
+        expect(view.current().quote).toMatchObject({
+          id: 'checkout-2',
+          status: 'quoted',
+          planCode: 'full',
+        });
+        expect(mockAuthorize).not.toHaveBeenCalled();
+        expect(mockPayment).not.toHaveBeenCalled();
+        expect(mockCancel).not.toHaveBeenCalled();
+      } finally {
+        await act(() => view.renderer.unmount());
+      }
+    },
+  );
 });

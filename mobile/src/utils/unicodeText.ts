@@ -1,3 +1,5 @@
+import {splitGraphemes} from 'unicode-segmenter/grapheme';
+
 const DIRECTIONAL_AND_INVISIBLE_CONTROLS =
   /[\u00AD\u034F\u061C\u180E\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF\uFFFC]/g;
 /* eslint-disable no-control-regex -- these are the exact unsafe C0 ranges */
@@ -85,41 +87,13 @@ export const truncateGraphemes = (value: string, maximum: number): string => {
     }
   }
 
-  const clusters: string[] = [];
-  let current = '';
-  let previousWasJoiner = false;
-  let regionalIndicators = 0;
-  for (const symbol of Array.from(value)) {
-    const codePoint = symbol.codePointAt(0) || 0;
-    const isMark = /\p{M}/u.test(symbol);
-    const isVariation = codePoint >= 0xfe00 && codePoint <= 0xfe0f;
-    const isEmojiModifier = codePoint >= 0x1f3fb && codePoint <= 0x1f3ff;
-    const isEmojiTag = codePoint >= 0xe0020 && codePoint <= 0xe007f;
-    const isJoiner = codePoint === 0x200d;
-    const isRegional = codePoint >= 0x1f1e6 && codePoint <= 0x1f1ff;
-    const joinsCurrent =
-      current !== '' &&
-      (isMark ||
-        isVariation ||
-        isEmojiModifier ||
-        isEmojiTag ||
-        isJoiner ||
-        previousWasJoiner ||
-        (isRegional && regionalIndicators === 1));
-
-    if (!joinsCurrent && current) {
-      clusters.push(current);
-      if (clusters.length >= maximum) return clusters.join('');
-      current = '';
-    }
-    current += symbol;
-    previousWasJoiner = isJoiner;
-    regionalIndicators = isRegional
-      ? (regionalIndicators + 1) % 2
-      : 0;
+  let count = 0;
+  let end = 0;
+  for (const grapheme of splitGraphemes(value)) {
+    end += grapheme.length;
+    if (++count >= maximum) break;
   }
-  if (current && clusters.length < maximum) clusters.push(current);
-  return clusters.join('');
+  return value.slice(0, end);
 };
 
 export const safeFilenameStem = (value: unknown, maximum = 80): string =>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Exceptions\PortfolioOperationException;
+use App\Models\BunnyVideoAllocationIntent;
 use App\Models\BunnyVideoCleanupCandidate;
 use App\Models\PortfolioDeletedUpload;
 use App\Models\PortfolioItem;
@@ -22,7 +23,7 @@ use Throwable;
 
 final readonly class PortfolioVideoUploadService
 {
-    public const MAX_BYTES = 50 * 1024 * 1024;
+    public const MAX_BYTES = 128 * 1024 * 1024;
 
     public const MIMES = ['video/mp4', 'video/quicktime', 'video/webm'];
 
@@ -175,6 +176,14 @@ final readonly class PortfolioVideoUploadService
                         'expires_at' => $expiresAt,
                         'attached_at' => null,
                     ];
+                    BunnyVideoAllocationIntent::query()->create([
+                        'marker' => $lease,
+                        'context' => 'portfolio_upload',
+                        'status' => 'allocating',
+                    ]);
+                    if ($lockedItem->is_temporary_draft) {
+                        $lockedItem->touch();
+                    }
                     if ($session) {
                         $session->forceFill($values)->save();
 
@@ -186,44 +195,53 @@ final readonly class PortfolioVideoUploadService
 
                 $videoGuid = null;
                 try {
-                    $marker = '[rokn-portfolio:'.strtolower($idempotencyKey).']';
-                    $remote = $this->bunny->createVideo(mb_substr((string) $item->title, 0, 190).' '.$marker);
+                    $intent = BunnyVideoAllocationIntent::query()->where('marker', $lease)->firstOrFail();
+                    $remote = $this->bunny->createVideo($intent->providerMarker());
                     $videoGuid = strtolower(trim((string) ($remote['guid'] ?? '')));
                     if (! $this->validGuid($videoGuid)) {
                         throw new RuntimeException('Bunny allocation failed.');
                     }
-                    $advanced = PortfolioVideoUpload::query()
-                        ->whereKey($session->id)
-                        ->where('status', 'allocating')
-                        ->where('allocation_token', $lease)
-                        ->update(['video_guid' => $videoGuid, 'updated_at' => now()]);
-                    if ($advanced !== 1) {
-                        throw new RuntimeException('Upload allocation was superseded.');
-                    }
-                    $candidate = $this->mediaRegistry->queueVideoCleanup(
-                        $videoGuid, null, 'portfolio_direct_upload_pending', 24, false
-                    );
-                    if (! $candidate) {
-                        throw new RuntimeException('Cleanup allocation failed.');
-                    }
-                    $candidate->forceFill(['requires_review' => false, 'reviewed_at' => now()])->save();
-                    PortfolioVideoUpload::query()
-                        ->whereKey($session->id)
-                        ->where('allocation_token', $lease)
-                        ->update([
+                    $session = DB::transaction(function () use ($user, $session, $intent, $lease, $videoGuid): PortfolioVideoUpload {
+                        User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+                        $locked = PortfolioVideoUpload::query()
+                            ->whereKey($session->id)
+                            ->where('status', 'allocating')
+                            ->where('allocation_token', $lease)
+                            ->lockForUpdate()
+                            ->firstOrFail();
+                        $allocation = BunnyVideoAllocationIntent::query()
+                            ->whereKey($intent->id)
+                            ->where('status', 'allocating')
+                            ->lockForUpdate()
+                            ->firstOrFail();
+                        if (! $this->mediaRegistry->queueVideoCleanup(
+                            $videoGuid, null, 'portfolio_direct_upload_pending', 24, false
+                        )) {
+                            throw new RuntimeException('Cleanup allocation failed.');
+                        }
+                        $locked->forceFill([
+                            'video_guid' => $videoGuid,
                             'status' => 'pending',
                             'allocation_token' => null,
-                            'updated_at' => now(),
-                        ]);
+                        ])->save();
+                        $allocation->forceFill(['video_guid' => $videoGuid, 'status' => 'uploaded'])->save();
 
-                    return $this->payload($session->fresh());
+                        return $locked;
+                    }, 3);
+
+                    return $this->payload($session);
                 } catch (Throwable $exception) {
+                    if ($this->validGuid((string) $videoGuid)) {
+                        BunnyVideoAllocationIntent::query()
+                            ->where('marker', $lease)
+                            ->where('status', 'allocating')
+                            ->update(['video_guid' => $videoGuid]);
+                    }
+                    // Keep the link to the independent recovery record.
                     PortfolioVideoUpload::query()->whereKey($session->id)
                         ->where('allocation_token', $lease)
-                        ->update(['status' => 'failed', 'allocation_token' => null]);
-                    if ($videoGuid && $this->validGuid($videoGuid)) {
-                        $this->queueAbandoned($videoGuid, (int) $user->id, 'portfolio_direct_upload_failed');
-                    }
+                        ->update(['status' => 'failed']);
+
                     throw $exception;
                 }
             });
@@ -272,6 +290,9 @@ final readonly class PortfolioVideoUploadService
             $expiresAt = now()->addHours(24);
             $locked->forceFill(['expires_at' => $expiresAt])->save();
             $candidate->forceFill(['eligible_after' => $expiresAt])->save();
+            if ($item->is_temporary_draft) {
+                $item->touch();
+            }
 
             return $locked->fresh();
         }, 3);
@@ -348,7 +369,7 @@ final readonly class PortfolioVideoUploadService
             // A new file changes the published aggregate. It must pass the
             // same explicit readiness gate as the original upload before the
             // unlisted share can expose it.
-            $item->forceFill(['is_public' => false])->save();
+            $item->forceFill(['is_public' => false])->touch();
             $locked->forceFill(['status' => 'attached', 'attached_at' => now()])->save();
             $candidate->delete();
 
@@ -445,6 +466,11 @@ final readonly class PortfolioVideoUploadService
 
     private function retireAllocation(PortfolioVideoUpload $session, int $userId): void
     {
+        if ($session->allocation_token && BunnyVideoAllocationIntent::query()
+            ->where('marker', $session->allocation_token)->exists()) {
+            return;
+        }
+
         if ($this->validGuid((string) $session->video_guid)) {
             $this->queueAbandoned((string) $session->video_guid, $userId, 'portfolio_direct_upload_stale');
         } else {

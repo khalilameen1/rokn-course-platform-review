@@ -21,6 +21,21 @@ type CertificateReadState = Pick<
   'loadError' | 'loading' | 'mutationReady' | 'loadCertificates'
 >;
 
+export const CertificateUnavailableNotice = ({
+  count,
+  onContactSupport,
+}: {
+  count: number;
+  onContactSupport: () => void;
+}) => (
+  <StatusView
+    state="error"
+    title={count === 1 ? 'تعذّر عرض الشهادة' : 'تعذّر عرض بعض الشهادات'}
+    actionLabel="تواصل مع الدعم"
+    onAction={onContactSupport}
+  />
+);
+
 /** A failed status read is retried as a read, never as artifact generation. */
 export const CertificateReadError = ({
   controller,
@@ -94,11 +109,10 @@ export const CertificateNameForm = ({
 );
 
 /** Profile and course entry display the same server artifact and native actions. */
-export const CertificateDetailContent = ({
-  controller,
-}: {
+type CertificateDetailProps = {
   controller: Pick<
     Controller,
+    | 'loadCertificates'
     | 'selectedCertificate'
     | 'activeCourseTitle'
     | 'activeCredential'
@@ -108,7 +122,13 @@ export const CertificateDetailContent = ({
     | 'cancelCertificateDownload'
     | 'openCertificate'
   >;
-}) => {
+};
+export const CertificateDetailContent = (props: CertificateDetailProps) => (
+  <IssuedCertificateDetail key={props.controller.activeCredential} {...props} />
+);
+
+const IssuedCertificateDetail = ({controller}: CertificateDetailProps) => {
+  const [failedImage, setFailedImage] = React.useState<string>();
   const insets = useSafeAreaInsets();
   const {largeText} = useResponsiveLayout();
   const {
@@ -121,10 +141,14 @@ export const CertificateDetailContent = ({
     cancelCertificateDownload,
     openCertificate,
   } = controller;
+  const imageUrl = selectedCertificate?.certificateUrl;
+  const previewUnavailable = !imageUrl || failedImage === imageUrl;
   return (
     <>
       <CertificateArtifactPreview
-        certificateUrl={selectedCertificate?.certificateUrl}
+        certificateUrl={imageUrl}
+        onImageStatus={loaded => setFailedImage(loaded ? undefined : imageUrl)}
+        onReload={() => void controller.loadCertificates()}
         courseTitle={activeCourseTitle}
       />
       <View
@@ -145,13 +169,20 @@ export const CertificateDetailContent = ({
         <View style={styles.detailActions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="مشاركة الشهادة"
+            accessibilityLabel="مشاركة رابط الشهادة"
             onPress={() => void shareCertificate()}
             style={({pressed}) => [
-              styles.shareAction,
-              pressed && styles.shareActionPressed,
+              previewUnavailable ? styles.secondaryAction : styles.primaryAction,
+              pressed && styles.primaryActionPressed,
             ]}>
-            <Text style={styles.shareActionText}>مشاركة الشهادة</Text>
+            <Text
+              style={
+                previewUnavailable
+                  ? styles.secondaryActionText
+                  : styles.primaryActionText
+              }>
+              مشاركة رابط الشهادة
+            </Text>
           </Pressable>
           <View
             style={[

@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\AuditLogResource;
 use App\Filament\Resources\OrderResource;
 use App\Filament\Resources\OrderResource\Pages\ViewOrder;
+use App\Http\Middleware\AuditAdminMutation;
 use App\Http\Middleware\RequireAdminMfa;
+use App\Models\AdminAuditLog;
 use App\Models\Course;
 use App\Models\Order;
+use App\Models\OrderFinancialEvent;
 use App\Models\Package;
 use App\Models\StaffRole;
 use App\Models\User;
@@ -21,6 +25,7 @@ use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -74,19 +79,72 @@ final class FilamentOrderDetailsWorkflowTest extends TestCase
         Livewire::test(ViewOrder::class, ['record' => $test->id])->assertActionHidden('settlement')->assertSee('اختبار — لا يدخل في الإيراد');
     }
 
+    public function test_dashboard_audits_a_recorded_settlement_without_copying_provider_evidence(): void
+    {
+        $order = $this->packageOrder();
+        $this->submitFinancialAction($order, 'settlement', $this->statement());
+        self::assertSame('97.00', $order->fresh()->gateway_net_amount);
+
+        $entry = $this->financialAuditEntry();
+        self::assertCount(1, $entry->changes);
+        $change = $entry->changes[0];
+        self::assertSame('Order', $change['subject']);
+        self::assertSame((string) $order->id, $change['id']);
+        self::assertSame('updated', $change['event']);
+        self::assertSame('captured', $change['old']['gateway_settlement_status']);
+        self::assertNull($change['old']['gateway_net_amount']);
+        self::assertSame('settled', $change['attributes']['gateway_settlement_status']);
+        self::assertSame('3.00', $change['attributes']['gateway_fee_amount']);
+        self::assertSame('97.00', $change['attributes']['gateway_net_amount']);
+        self::assertArrayNotHasKey('payment_gateway_response', $change['attributes']);
+        self::assertStringNotContainsString('statement-test', json_encode($entry->changes, JSON_THROW_ON_ERROR));
+    }
+
     public function test_compensation_uses_the_original_ledger_and_current_remaining_limit(): void
     {
         $student = $this->user();
-        $course = Course::factory()->create(['tenant_id' => 1, 'is_coming_soon' => true]);
+        $course = Course::factory()->create(['is_coming_soon' => true]
+            + (Schema::hasColumn('courses', 'tenant_id') ? ['tenant_id' => 1] : []));
         $wallet = app(WalletService::class);
         $wallet->credit($student->id, 500, 'test-credit', (string) Str::uuid());
         $debit = $wallet->debit($student->id, 500, 'course_purchase', (string) Str::uuid(), $course);
         $order = Order::query()->create(['user_id' => $student->id, 'course_id' => $course->id, 'wallet_transaction_id' => $debit->id,
             'payment_method' => Order::PAYMENT_METHOD_WALLET_COINS, 'amount' => 500, 'final_amount' => 500, 'total_coins' => 500,
             'status' => Order::STATUS_APPROVED, 'financial_status' => Order::FINANCIAL_SETTLED]);
-        Livewire::test(ViewOrder::class, ['record' => $order->id])->assertActionVisible('compensate')
-            ->callAction('compensate', ['amount' => 200, 'note' => 'تعويض عن عطل تشغيل موثق'])->assertHasNoActionErrors();
-        self::assertSame(200, (int) WalletTransaction::query()->where('category', 'course_service_compensation')->sum('amount'));
+        $note = 'تعويض عن عطل تشغيل موثق';
+        $this->submitFinancialAction($order, 'compensate', ['amount' => 200, 'note' => $note]);
+        $credit = WalletTransaction::query()->where('category', 'course_service_compensation')->sole();
+        self::assertSame(200, $credit->amount);
+        $financialEvent = OrderFinancialEvent::query()->where('order_id', $order->id)->sole();
+        $audit = $this->financialAuditEntry();
+        self::assertSame((int) $audit->actor_id, (int) $financialEvent->actor_id);
+        $changes = array_column($audit->changes, null, 'subject');
+        self::assertArrayHasKey('WalletTransaction', $changes);
+        self::assertCount(2, $audit->changes);
+        $walletChange = $changes['WalletTransaction'];
+        self::assertSame((string) $credit->id, $walletChange['id']);
+        self::assertSame('created', $walletChange['event']);
+        self::assertSame([], $walletChange['old']);
+        $walletAttributes = $walletChange['attributes'];
+        ksort($walletAttributes);
+        self::assertSame([
+            'amount' => 200, 'category' => 'course_service_compensation',
+            'direction' => WalletTransaction::DIRECTION_CREDIT, 'source_id' => $order->id, 'source_type' => Order::class,
+        ], $walletAttributes);
+        $change = $changes['OrderFinancialEvent'];
+        self::assertSame('OrderFinancialEvent', $change['subject']);
+        self::assertSame((string) $financialEvent->id, $change['id']);
+        self::assertSame('created', $change['event']);
+        self::assertSame([], $change['old']);
+        $attributes = $change['attributes'];
+        ksort($attributes);
+        self::assertSame([
+            'event_type' => 'course_compensation', 'order_id' => $order->id,
+            'recovered_coins' => 0, 'unrecovered_coins' => 0,
+        ], $attributes);
+        self::assertStringNotContainsString($note, json_encode($audit->changes, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $this->get(AuditLogResource::getUrl('view', ['record' => $audit->id]))->assertOk()
+            ->assertSee('WalletTransaction #'.$credit->id)->assertSee('course_service_compensation');
         Livewire::test(ViewOrder::class, ['record' => $order->id])->callAction('compensate', ['amount' => 301, 'note' => 'تعويض يتجاوز المتبقي من الطلب'])
             ->assertHasActionErrors(['amount' => 'max']);
         self::assertSame(200, (int) WalletTransaction::query()->where('category', 'course_service_compensation')->sum('amount'));
@@ -103,11 +161,21 @@ final class FilamentOrderDetailsWorkflowTest extends TestCase
         $order = $this->packageOrder(['financial_status' => Order::FINANCIAL_REVIEW_REQUIRED]);
         $credit = app(WalletService::class)->credit($order->user_id, 500, 'package_purchase', (string) Str::uuid(), $order, [], WalletTransaction::BUCKET_PAID);
         app(FinancialProvenanceService::class)->recordPaidPackageCredit($order, $credit);
-        Livewire::test(ViewOrder::class, ['record' => $order->id])
-            ->callAction('resolve', ['resolution' => 'waived', 'note' => 'إعفاء موثق بمرجع مراجعة داخلي'])->assertHasNoActionErrors()
-            ->assertActionHidden('resolve');
+        $note = 'إعفاء موثق بمرجع مراجعة داخلي';
+        $this->submitFinancialAction($order, 'resolve', ['resolution' => 'waived', 'note' => $note]);
         self::assertSame(Order::FINANCIAL_REVERSED, $order->fresh()->financial_status);
-        $this->assertDatabaseHas('order_financial_events', ['order_id' => $order->id, 'event_type' => 'resolution_waived']);
+        $event = OrderFinancialEvent::query()->where('order_id', $order->id)->sole();
+        self::assertSame('resolution_waived', $event->event_type);
+        self::assertSame($note, $event->reason);
+        $audit = $this->financialAuditEntry();
+        self::assertSame((int) $audit->actor_id, (int) $event->actor_id);
+        $changes = array_column($audit->changes, null, 'subject');
+        self::assertSame((string) $order->id, $changes['Order']['id']);
+        self::assertSame(Order::FINANCIAL_REVIEW_REQUIRED, $changes['Order']['old']['financial_status']);
+        self::assertSame(Order::FINANCIAL_REVERSED, $changes['Order']['attributes']['financial_status']);
+        self::assertSame((string) $event->id, $changes['OrderFinancialEvent']['id']);
+        self::assertSame('resolution_waived', $changes['OrderFinancialEvent']['attributes']['event_type']);
+        self::assertStringNotContainsString($note, json_encode($audit->changes, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
     public function test_read_only_finance_staff_never_get_write_actions(): void
@@ -128,6 +196,47 @@ final class FilamentOrderDetailsWorkflowTest extends TestCase
     {
         return ['gross_amount' => '100.00', 'fee_amount' => '3.00', 'net_amount' => '97.00', 'currency' => 'EGP',
             'settled_at' => BusinessClock::now()->subHour()->format('Y-m-d H:i:s'), 'provider_reference' => 'statement-test'];
+    }
+
+    private function submitFinancialAction(Order $order, string $action, array $data): void
+    {
+        $page = $this->get(OrderResource::getUrl('view', ['record' => $order->id]))->assertOk();
+        $document = new \DOMDocument;
+        @$document->loadHTML('<?xml encoding="utf-8" ?>'.$page->getContent());
+        $snapshot = null;
+        foreach ((new \DOMXPath($document))->query('//*[@*[name() = "wire:snapshot"]]') as $element) {
+            $candidate = $element->getAttribute('wire:snapshot');
+            $state = json_decode($candidate, true, flags: JSON_THROW_ON_ERROR);
+            if (isset($state['data']['record'], $state['data']['mountedActions'])) {
+                $snapshot = $candidate;
+                break;
+            }
+        }
+        self::assertNotNull($snapshot);
+        $call = fn (string $snapshot, string $method, array $params, array $updates = []) => $this->postJson(
+            app('livewire')->getUpdateUri(),
+            ['components' => [[
+                'snapshot' => $snapshot, 'updates' => $updates,
+                'calls' => [['path' => '', 'method' => $method, 'params' => $params]],
+            ]]],
+            ['X-Livewire' => 'true'],
+        )->assertOk();
+        $mounted = $call($snapshot, 'mountAction', [$action])->json('components.0.snapshot');
+        $updates = [];
+        foreach ($data as $field => $value) {
+            $updates['mountedActions.0.data.'.$field] = $value;
+        }
+        $call($mounted, 'callMountedAction', [], $updates);
+    }
+
+    private function financialAuditEntry(): AdminAuditLog
+    {
+        $entries = AdminAuditLog::query()->where('route_name', AuditAdminMutation::LIVEWIRE_ROUTE)->get();
+        self::assertCount(1, $entries);
+        $entry = $entries->sole();
+        self::assertSame((int) auth('web')->id(), (int) $entry->actor_id);
+
+        return $entry;
     }
 
     private function packageOrder(array $overrides = []): Order

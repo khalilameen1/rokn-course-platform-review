@@ -10,10 +10,13 @@ use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use App\Models\CourseCode;
 use App\Models\OperatingCostPool;
+use App\Models\Order;
+use App\Models\OrderFinancialEvent;
 use App\Models\Package;
 use App\Models\RewardRule;
 use App\Models\Setting;
 use App\Models\User;
+use App\Models\WalletTransaction;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Event;
 
@@ -38,6 +41,14 @@ final class AdminAuditChangeRecorder
             'ai_budget_usd', 'project_feedback_budget_usd', 'project_followup_budget_usd',
         ],
         Package::class => ['price', 'coins', 'is_active', 'direct_enabled'],
+        Order::class => [
+            'status', 'financial_status', 'amount', 'final_amount',
+            'gateway_gross_amount', 'gateway_fee_amount', 'gateway_net_amount',
+            'gateway_currency', 'gateway_settlement_status', 'gateway_settled_at',
+            'recovered_coins', 'unrecovered_coins',
+        ],
+        OrderFinancialEvent::class => ['order_id', 'event_type', 'recovered_coins', 'unrecovered_coins'],
+        WalletTransaction::class => ['direction', 'category', 'amount', 'source_type', 'source_id'],
         Coupon::class => ['code', 'course_id', 'balance', 'max_redemptions', 'starts_at', 'expiry_date', 'active'],
         CourseCode::class => ['type', 'course_id', 'max_uses', 'expiry_date', 'is_active', 'is_grant'],
         CoinEarningMethod::class => ['coins_amount', 'total_claim_limit', 'is_active', 'is_repeatable'],
@@ -54,8 +65,6 @@ final class AdminAuditChangeRecorder
         ],
         User::class => ['role', 'active'],
     ];
-
-    private const MAX_ENTRIES = 50;
 
     /** Dispatcher the listener is registered on (one per application instance). */
     private static ?\WeakReference $listeningOn = null;
@@ -93,10 +102,21 @@ final class AdminAuditChangeRecorder
         return $this->entries;
     }
 
-    private function capture(string $event, Model $model): void
+    /**
+     * Preserve the audit trail for a deliberately event-free Eloquent save.
+     *
+     * @param  array<string,mixed>  $original  The model's cast original values before it was saved.
+     */
+    public static function recordQuietUpdate(Model $model, array $original): void
+    {
+        self::$current?->capture('updated', $model, $original);
+    }
+
+    /** @param array<string,mixed>|null $original */
+    private function capture(string $event, Model $model, ?array $original = null): void
     {
         $fields = self::FIELDS[$model::class] ?? null;
-        if ($fields === null || count($this->entries) >= self::MAX_ENTRIES) {
+        if ($fields === null) {
             return;
         }
 
@@ -106,7 +126,8 @@ final class AdminAuditChangeRecorder
             // Cast values on both sides so a boolean column reads true/false
             // before and after, not a raw 1 against a cast false.
             foreach (array_intersect($fields, array_keys($model->getChanges())) as $field) {
-                $old[$field] = $this->scalar($model->getOriginal($field));
+                $value = $original === null ? $model->getOriginal($field) : ($original[$field] ?? null);
+                $old[$field] = $this->scalar($value);
                 $new[$field] = $this->scalar($model->getAttribute($field));
             }
         } else {
@@ -129,13 +150,10 @@ final class AdminAuditChangeRecorder
             'old' => $old,
             'attributes' => $new,
         ];
-        // Inside a transaction the entry is kept only if it commits, so a
-        // rolled-back write (stale version, failed validation) is not logged
-        // as a change. Outside a transaction this runs immediately.
+        // Keep every allowed change in a committed batch. Laravel discards
+        // callbacks for rolled-back writes and runs this immediately outside a transaction.
         $model->getConnection()->afterCommit(function () use ($entry): void {
-            if (count($this->entries) < self::MAX_ENTRIES) {
-                $this->entries[] = $entry;
-            }
+            $this->entries[] = $entry;
         });
     }
 

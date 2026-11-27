@@ -390,6 +390,12 @@ class DeviceLoginService
     public function signOutCurrentSession(User $user, ?ApiToken $currentToken, ?string $deviceToken): void
     {
         DB::transaction(function () use ($user, $currentToken, $deviceToken): void {
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            // The bearer may have rotated while this request was waiting.
+            // Its stable session ID still selects the same installation.
+            $session = $currentToken?->session_id
+                ? $user->apiTokens()->where('session_id', $currentToken->session_id)->lockForUpdate()->first()
+                : $currentToken;
             $pushTokens = UserDeviceToken::query()
                 ->where('user_id', $user->id);
             $currentDeviceId = trim((string) $currentToken?->device_id);
@@ -397,7 +403,7 @@ class DeviceLoginService
                 && $currentDeviceId !== ''
                 && $user->apiTokens()
                     ->whereHasNotExpired()
-                    ->where('token', '<>', $currentToken->getKey())
+                    ->where('token', '<>', $session?->getKey() ?? $currentToken->getKey())
                     ->where('device_id', $currentDeviceId)
                     ->exists();
             if ($currentDeviceId !== '' && ! $hasReplacementOnCurrentDevice) {
@@ -406,6 +412,7 @@ class DeviceLoginService
                 $pushTokens->where('device_token', $deviceToken)->delete();
             }
 
+            $session?->revoke();
             $this->auth->guard('api')->logout();
         });
     }

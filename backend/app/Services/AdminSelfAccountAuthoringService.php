@@ -13,6 +13,8 @@ use Illuminate\Validation\ValidationException;
 /** One credential writer; Filament supplies its already-hashed password. */
 final class AdminSelfAccountAuthoringService
 {
+    public function __construct(private readonly AdminPasswordService $passwords) {}
+
     public function fromPlaintext(int $staffId, #[\SensitiveParameter] array $data): User
     {
         return $this->change($staffId, $data['email'], filled($data['password'] ?? null) ? Hash::make($data['password']) : null, $data['current_password']);
@@ -29,9 +31,10 @@ final class AdminSelfAccountAuthoringService
                 }
                 $staff->email = strtolower(trim($email));
                 if ($passwordHash !== null) {
-                    $staff->password = $passwordHash;
+                    $this->passwords->replaceHashWithinTransaction($staff, $passwordHash);
+                } else {
+                    $staff->save();
                 }
-                $staff->save();
 
                 return $staff;
             }, 3);

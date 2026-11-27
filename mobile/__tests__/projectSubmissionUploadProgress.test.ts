@@ -25,10 +25,6 @@ jest.mock('../src/constants/helpers', () => ({
 jest.mock('../src/services/productFeatures', () => ({
   requireProductFeature: jest.fn(async () => undefined),
 }));
-jest.mock('../src/services/aiConsent', () => ({
-  requireAiConsent: jest.fn(async () => undefined),
-  isAiConsentRequired: () => false,
-}));
 jest.mock('../src/services/operationalTelemetry', () => ({
   reportClientError: jest.fn(async () => undefined),
 }));
@@ -58,6 +54,7 @@ describe('project submission upload: stall timeout and progress', () => {
   beforeEach(async () => {
     jest.useRealTimers();
     jest.clearAllMocks();
+    Object.assign(mockActiveBoundary, {epoch: 1, scope: 'user-a'});
     await AsyncStorage.clear();
     quiesceProjectSubmissionRuntime();
   });
@@ -125,6 +122,54 @@ describe('project submission upload: stall timeout and progress', () => {
     expect(mockPost.mock.calls[0][2].signal.aborted).toBe(true);
     await expect(attempt).resolves.toMatchObject({submissionStatus: 'passed'});
     expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(readProjectUploadProgress('42')).toBeNull();
+  });
+
+  it('isolates progress for two accounts submitting the same project across a session change', async () => {
+    jest.useFakeTimers();
+    const transfers: Array<{
+      progress: (loaded: number) => void;
+      finish: () => void;
+    }> = [];
+    mockPost.mockImplementation(
+      (_url, _form, config) =>
+        new Promise(resolve => {
+          transfers.push({
+            progress: loaded => config.onUploadProgress({loaded, total: 10}),
+            finish: () => resolve(passed),
+          });
+        }),
+    );
+
+    const first = submitProjectAttempt('42', null, 'المحاولة الأولى').catch(
+      (error: Error) => error.message,
+    );
+    await jest.advanceTimersByTimeAsync(1);
+    transfers[0].progress(4);
+
+    Object.assign(mockActiveBoundary, {epoch: 2, scope: 'user-b'});
+    quiesceProjectSubmissionRuntime();
+    const afterAccountSwitch = readProjectUploadProgress('42');
+
+    const second = submitProjectAttempt('42', null, 'محاولة الحساب الثاني');
+    await jest.advanceTimersByTimeAsync(1);
+    transfers[1].progress(2);
+    transfers[0].progress(10);
+    const afterOldProgress = readProjectUploadProgress('42');
+    transfers[0].finish();
+    await expect(first).resolves.toBe('ACCOUNT_SESSION_CHANGED');
+    const afterOldResponse = readProjectUploadProgress('42');
+
+    transfers[1].finish();
+    await expect(second).resolves.toMatchObject({
+      submissionStatus: 'passed',
+      accepted: true,
+    });
+    expect({afterAccountSwitch, afterOldProgress, afterOldResponse}).toEqual({
+      afterAccountSwitch: null,
+      afterOldProgress: {loaded: 2, total: 10},
+      afterOldResponse: {loaded: 2, total: 10},
+    });
     expect(readProjectUploadProgress('42')).toBeNull();
   });
 

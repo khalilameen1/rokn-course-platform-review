@@ -34,7 +34,9 @@ final readonly class LearningDashboardService
     public function forUser(
         User $user,
         int $perPage = self::MAX_ACTIVE_COURSES,
-        ?string $cursor = null
+        ?string $cursor = null,
+        bool $includeEarnedCertificates = false,
+        ?int $courseId = null
     ): array {
         $perPage = max(1, min(self::MAX_ACTIVE_COURSES, $perPage));
         $decodedCursor = $cursor ? Cursor::fromEncoded($cursor) : null;
@@ -45,26 +47,36 @@ final readonly class LearningDashboardService
         }
         $enrollmentPage = CourseEnrollment::query()
             ->where('user_id', $user->id)
-            ->where('is_active', true)
-            ->where(function (Builder $active): void {
-                $active->whereNull('expires_at')->orWhere('expires_at', '>', now());
+            ->when($courseId !== null, fn (Builder $enrollments) => $enrollments->where('course_id', $courseId))
+            ->where(function (Builder $eligible) use ($includeEarnedCertificates): void {
+                $eligible->where(function (Builder $current): void {
+                    $current->where('is_active', true)
+                        ->where(fn (Builder $active) => $active->whereNull('expires_at')
+                            ->orWhere('expires_at', '>', now()))
+                        ->whereHas('course', fn (Builder $courses) => $courses
+                            ->where('is_coming_soon', false)->whereHas('sections'));
+                });
+
+                // Only the certificates surface includes earned achievements
+                // whose learning access has ended. The learning list still
+                // offers only currently playable courses.
+                if ($includeEarnedCertificates) {
+                    $eligible->orWhere(fn (Builder $earned) => $earned
+                        ->where('completed_curriculum_revision', '>', 0)
+                        ->whereHas('course'));
+                }
             })
             ->whereDoesntHave('financialHolds', static function (Builder $holds): void {
                 $holds->where('status', FinancialEntitlementHold::STATUS_ACTIVE)
                     ->where('entitlement_scope', 'course');
-            })
-            // Filter before applying the bounded window. Otherwise an
-            // unpublished or nested enrollment can consume one of the first
-            // 101 rows, hide an older valid course and make has_more false.
-            ->whereHas('course', static function (Builder $courses): void {
-                $courses->where('is_coming_soon', false)
-                    ->whereHas('sections');
             })
             ->with([
                 'course' => fn ($courses) => $courses->withCount('sections'),
                 'course.photo',
                 'course.classifications',
             ])
+            ->when($includeEarnedCertificates, fn (Builder $query) => $query
+                ->with(['order.courseCode', 'accessPlanOrder', 'accessPlan']))
             // The cursor must be based on a non-null immutable column. Legacy
             // enrollments can have no access_granted_at timestamp.
             ->latest('id')
@@ -165,8 +177,9 @@ final readonly class LearningDashboardService
                 'included' => false, 'available' => false, 'reason' => 'upgrade_required',
             ];
 
+            $hasLearningAccess = $entitlement['access_type'] !== 'none';
             /** @var WatchingLog|null $resumeLog */
-            $resumeLog = $resumeByCourse->get($courseId);
+            $resumeLog = $hasLearningAccess ? $resumeByCourse->get($courseId) : null;
             $resume = ['available' => false];
             $watchActivity = null;
             if ($resumeLog) {
@@ -196,6 +209,7 @@ final readonly class LearningDashboardService
                         ? min(100, round(($position / $duration) * 100, 2))
                         : null,
                     'watched_at' => $watchActivity?->toIso8601String(),
+                    'observed_at_ms' => $resumeLog->resume_observed_at_ms ?? $watchActivity?->getTimestampMs(),
                 ];
             }
 
@@ -212,7 +226,7 @@ final readonly class LearningDashboardService
                 'is_completed' => $state['is_completed'],
                 'learning_started' => $state['completed_sections'] > 0 || $resumeLog !== null,
                 'resume' => $resume,
-                'next_section' => $state['next_section'],
+                'next_section' => $hasLearningAccess ? $state['next_section'] : null,
                 'last_activity_at' => $lastActivity
                     ? Carbon::parse($lastActivity)->toIso8601String()
                     : null,

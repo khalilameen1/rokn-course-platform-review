@@ -75,3 +75,6 @@ Thumbs.db
 !/.cursor/rules/proven-reference-first.mdc
 **/.agents/
 **/.codex/
+
+# Private engineering notes and local review handoffs
+/docs/LOCAL-*.md

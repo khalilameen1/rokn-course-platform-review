@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Auth;
 
 use App\Models\ApiToken;
+use App\Models\User;
 use Illuminate\Auth\GuardHelpers;
 use Illuminate\Contracts\Auth\Guard;
 use Illuminate\Contracts\Auth\UserProvider;
@@ -38,9 +39,13 @@ final class ApiTokenGuard implements Guard
             return null;
         }
 
-        $user = $this->provider->retrieveById($apiToken->user_id);
-        if (! $user || ! (bool) $user->getAuthIdentifier() || ! (bool) ($user->active ?? false)) {
-            $apiToken->revoke();
+        $user = $this->resolveOwner($apiToken);
+        if (! $user) {
+            return null;
+        }
+
+        if ($apiToken->accessHasExpired()) {
+            $this->request->attributes->set('rokn_access_token_expired', true);
 
             return null;
         }
@@ -61,18 +66,11 @@ final class ApiTokenGuard implements Guard
     {
         $plainToken = trim((string) ($credentials['token'] ?? ''));
         $apiToken = $plainToken === '' ? null : $this->findToken($plainToken);
-        if (! $apiToken) {
+        if (! $apiToken || $apiToken->accessHasExpired()) {
             return false;
         }
 
-        $user = $this->provider->retrieveById($apiToken->user_id);
-        if (! $user || ! (bool) ($user->active ?? false)) {
-            $apiToken->revoke();
-
-            return false;
-        }
-
-        return true;
+        return $this->resolveOwner($apiToken) !== null;
     }
 
     public function logout()
@@ -91,6 +89,18 @@ final class ApiTokenGuard implements Guard
             ->where('token', hash('sha256', $plainToken))
             ->whereHasNotExpired()
             ->first();
+    }
+
+    private function resolveOwner(ApiToken $apiToken): ?User
+    {
+        $owner = $this->provider->retrieveById($apiToken->user_id);
+        if (! $owner instanceof User || ! $owner->active || ($apiToken->auth_provider !== null && ! $owner->isStudent())) {
+            $apiToken->revoke();
+
+            return null;
+        }
+
+        return $owner;
     }
 
     private function markSessionActive(ApiToken $apiToken): void

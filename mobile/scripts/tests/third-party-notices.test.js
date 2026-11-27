@@ -19,6 +19,7 @@ const root = path.resolve(__dirname, '../..');
 const lock = JSON.parse(
   fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'),
 );
+const nodeForgeVersion = lock.packages['node_modules/node-forge'].version;
 
 test('production closure follows runtime, optional and required peer edges only', () => {
   const fixture = {
@@ -57,7 +58,7 @@ test('documented exceptional package licenses fail closed', () => {
   assert.equal(
     selectLicense({
       name: 'node-forge',
-      version: '1.4.0',
+      version: nodeForgeVersion,
       declaredLicense: '(BSD-3-Clause OR GPL-2.0)',
     }),
     'BSD-3-Clause',
@@ -138,17 +139,24 @@ test('retains every package legal file and every reviewed absence record', () =>
       ALLOWED_LICENSES.has(item.license),
     ),
   );
-  assert.equal(artifacts.snapshot.packages.length, 754);
+  assert.equal(
+    artifacts.snapshot.packages.length,
+    artifacts.inventory.packages.length,
+  );
+  assert.deepEqual(
+    new Set(artifacts.snapshot.packages.map(item => item.coordinate)),
+    new Set(artifacts.inventory.packages.map(item => item.coordinate)),
+  );
   assert.equal(
     artifacts.snapshot.packages.filter(
       item => item.legalSource === 'package-root',
     ).length,
-    624,
+    artifacts.inventory.packages.length - LEGAL_FILE_ABSENCE_ALLOWLIST.size,
   );
   const fallbacks = artifacts.snapshot.packages.filter(
     item => item.legalSource === 'reviewed-metadata-fallback',
   );
-  assert.equal(fallbacks.length, 130);
+  assert.equal(fallbacks.length, LEGAL_FILE_ABSENCE_ALLOWLIST.size);
   assert.deepEqual(
     new Set(fallbacks.map(item => item.coordinate)),
     LEGAL_FILE_ABSENCE_ALLOWLIST,
@@ -206,7 +214,7 @@ test('retains every package legal file and every reviewed absence record', () =>
   assert.equal(base64.selectedLicense, 'MIT');
   assert.ok(base64.files.some(file => file.path === 'LICENSE-MIT.txt'));
 
-  const nodeForge = byCoordinate.get('node-forge@1.4.0');
+  const nodeForge = byCoordinate.get(`node-forge@${nodeForgeVersion}`);
   assert.equal(nodeForge.selectedLicense, 'BSD-3-Clause');
   assert.match(nodeForge.files[0].text, /New BSD License \(3-clause\)/);
   assert.match(nodeForge.files[0].text, /Digital Bazaar/);
@@ -231,7 +239,7 @@ test('retains every package legal file and every reviewed absence record', () =>
 
   const appData = JSON.parse(artifacts.appData);
   assert.equal(appData.schemaVersion, 2);
-  assert.equal(appData.packages.length, 754);
+  assert.equal(appData.packages.length, artifacts.inventory.packages.length);
   assert.equal(appData.licenseTexts, undefined);
   assert.ok(Buffer.byteLength(artifacts.appData) < 250000);
 

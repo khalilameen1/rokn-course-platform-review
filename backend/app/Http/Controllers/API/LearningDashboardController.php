@@ -23,6 +23,8 @@ final class LearningDashboardController extends Controller
         $validated = $request->validate([
             'per_page' => 'nullable|integer|min:1|max:100',
             'cursor' => 'nullable|string|max:2048',
+            'include_earned_certificates' => 'sometimes|boolean',
+            'course_id' => 'sometimes|integer|min:1',
         ]);
         /** @var User $user */
         $user = auth('api')->user();
@@ -31,7 +33,9 @@ final class LearningDashboardController extends Controller
             $this->dashboard->forUser(
                 $user,
                 (int) ($validated['per_page'] ?? 100),
-                $validated['cursor'] ?? null
+                $validated['cursor'] ?? null,
+                $request->boolean('include_earned_certificates'),
+                isset($validated['course_id']) ? (int) $validated['course_id'] : null
             ),
             'تم تحميل كورساتك'
         );

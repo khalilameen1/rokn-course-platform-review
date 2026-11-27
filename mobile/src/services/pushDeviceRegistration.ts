@@ -1,5 +1,4 @@
 import {Platform} from 'react-native';
-import * as Notifications from 'expo-notifications';
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
 import {
   AsyncKeys,
@@ -27,7 +26,10 @@ import {
   getBackendPushToken,
   subscribeToBackendPushTokenRefresh,
 } from './nativePushTokens';
-import {prepareNotificationChannels} from './notificationPresentation';
+import {
+  prepareNotificationChannels,
+  resolveNotificationPermission,
+} from './notificationPresentation';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 
 // Firebase can rotate twice while an earlier registration request is still in
@@ -92,28 +94,6 @@ const removeTokenFromCapturedSession = async (
     headers: {Authorization: `Bearer ${sessionToken}`},
     skipPersistedSessionInvalidation: true,
   } as RoknRequestConfig);
-};
-
-const permissionGranted = async (
-  requestPermission: boolean,
-  boundary: AccountSessionBoundary,
-  generation: number,
-) => {
-  type PermissionSnapshot = {
-    granted?: boolean;
-    status?: string;
-    canAskAgain?: boolean;
-  };
-  const current =
-    (await Notifications.getPermissionsAsync()) as PermissionSnapshot;
-  assertAccountSessionBoundary(boundary);
-  if (generation !== pushRegistrationGeneration) return false;
-  if (current.granted || current.status === 'granted') return true;
-  if (!requestPermission || !current.canAskAgain) return false;
-  const requested =
-    (await Notifications.requestPermissionsAsync()) as PermissionSnapshot;
-  assertAccountSessionBoundary(boundary);
-  return requested.granted || requested.status === 'granted';
 };
 
 const registerTokenForCurrentAccountNow = async (
@@ -229,8 +209,14 @@ export const registerPushDeviceIfEligible = ({
     if (!(await currentSessionToken())) return false;
     assertAccountSessionBoundary(boundary);
     if (!(await getSmartRemindersEnabled(boundary))) return false;
-    if (!(await permissionGranted(requestPermission, boundary, generation)))
-      return false;
+    const granted = await resolveNotificationPermission({
+      requestPermission,
+      ownsRequest: () => {
+        assertAccountSessionBoundary(boundary);
+        return generation === pushRegistrationGeneration;
+      },
+    });
+    if (!granted) return false;
     assertAccountSessionBoundary(boundary);
     if (generation !== pushRegistrationGeneration) return false;
 

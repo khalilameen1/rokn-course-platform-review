@@ -25,6 +25,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -636,6 +637,35 @@ final class FinancialProvenanceTest extends ApiTestCase
             WalletCreditLot::STATUS_WAIVED,
             WalletCreditLot::query()->where('source_order_id', $waivedPackage->id)->value('status')
         );
+    }
+
+    public function test_financial_resolution_restores_access_when_suspending_enrollment_crosses_a_second(): void
+    {
+        $heldAt = $this->freezeSecond();
+
+        try {
+            $package = $this->paidPackage(500);
+            [, $enrollment, $certificate] = $this->courseSpend(300);
+            $lifecycle = app(OrderLifecycleService::class);
+
+            // The hold has already recorded its timestamp when Eloquent starts saving the enrollment.
+            Event::listen('eloquent.updating: '.CourseEnrollment::class, function (CourseEnrollment $updated) use ($heldAt): void {
+                if ($updated->isDirty('is_active') && ! $updated->is_active) {
+                    $this->travelTo($heldAt->copy()->addSecond());
+                }
+            });
+
+            $review = $lifecycle->registerReversal($package, Order::FINANCIAL_CHARGEBACK, 'Temporary dispute', 'gateway:chargeback:clock-boundary');
+            self::assertFalse((bool) $enrollment->fresh()->is_active);
+            self::assertSame('revoked', $certificate->fresh()->status);
+
+            $lifecycle->resolveFinancialReview($review, 'repaid', 'finance:resolution:clock-boundary');
+
+            self::assertTrue((bool) $enrollment->fresh()->is_active);
+            self::assertSame('active', $certificate->fresh()->status);
+        } finally {
+            $this->travelBack();
+        }
     }
 
     public function test_repeated_refund_cycles_recover_and_restore_only_their_own_coins(): void

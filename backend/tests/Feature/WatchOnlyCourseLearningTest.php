@@ -11,6 +11,7 @@ use App\Models\CourseEnrollment;
 use App\Models\CourseModule;
 use App\Models\CourseSection;
 use App\Models\Lesson;
+use App\Models\LessonWatchEvidence;
 use App\Models\Order;
 use App\Models\Project;
 use App\Models\ProjectSubmission;
@@ -343,6 +344,11 @@ final class WatchOnlyCourseLearningTest extends TestCase
     private function completeLessons(): void
     {
         foreach ($this->course->sections()->where('section_type', 'lesson')->get() as $section) {
+            LessonWatchEvidence::query()->create([
+                'user_id' => $this->learner->id, 'lesson_id' => $section->sectionable_id,
+                'course_section_id' => $section->id, 'duration_seconds' => 60,
+                'verified_seconds' => 60, 'completed_at' => now(),
+            ]);
             DB::table('student_section_progress')->insert([
                 'user_id' => $this->learner->id, 'course_section_id' => $section->id,
                 'is_completed' => true, 'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),

@@ -1,4 +1,5 @@
 import {AxiosHeaders} from 'axios';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const mockGetItem = jest.fn();
 const mockPeekSession = jest.fn();
@@ -17,6 +18,12 @@ jest.mock('../src/constants/helpers', () => ({
   getItem: (...args: unknown[]) => mockGetItem(...args),
   removeItem: jest.fn(),
   rotateGuestStorageScope: jest.fn(),
+  captureAccountSessionBoundary: jest.fn(async () => ({
+    epoch: 5,
+    scope: 'user-deleted',
+  })),
+  assertAccountSessionBoundary: jest.fn(),
+  clearAccountScopedStorage: jest.fn(async () => []),
 }));
 jest.mock('../src/services/secureSession', () => ({
   peekSecureSession: (...args: unknown[]) => mockPeekSession(...args),
@@ -26,9 +33,11 @@ jest.mock('../src/services/secureSession', () => ({
 jest.mock('../src/navigation/RootNavigationHelper', () => ({
   getLoginReturnToSnapshot: jest.fn(),
   navigate: jest.fn(),
+  openRoknDestination: jest.fn(),
 }));
 jest.mock('../src/navigation/authReturn', () => ({
   savePendingLoginReturnTo: jest.fn(),
+  clearPendingLoginReturnTo: jest.fn(async () => undefined),
 }));
 jest.mock('../src/store/store', () => ({store: {dispatch: jest.fn()}}));
 jest.mock('../src/store/reducers/auth', () => ({LogOut: jest.fn()}));
@@ -41,6 +50,10 @@ jest.mock('../src/services/pushDeviceState', () => ({
 }));
 jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
   quiesceLearningRuntime: jest.fn(),
+  clearCurrentAccountLearningFiles: jest.fn(async () => undefined),
+}));
+jest.mock('../src/utils/fileCache', () => ({
+  clearTransientChatCache: jest.fn(async () => undefined),
 }));
 jest.mock('../src/components/VideoPlayer/courseChat/persistence', () => ({
   quiesceCourseChatPersistence: jest.fn(),
@@ -90,9 +103,13 @@ const expectApiErrorFor = (rejected: unknown, response: {status: number}) => {
   });
 };
 import {deleteSecureSessionIfToken} from '../src/services/secureSession';
-import {navigate} from '../src/navigation/RootNavigationHelper';
-import {rotateGuestStorageScope} from '../src/constants/helpers';
+import {navigate, openRoknDestination} from '../src/navigation/RootNavigationHelper';
+import {
+  clearAccountScopedStorage,
+  rotateGuestStorageScope,
+} from '../src/constants/helpers';
 import {store} from '../src/store/store';
+import {deleteRemoteAccount} from '../src/services/accountDeletion';
 
 describe('public request session boundary', () => {
   beforeEach(() => {
@@ -204,6 +221,72 @@ describe('public request session boundary', () => {
       retryable: false,
     });
     expect(mockGetItem).not.toHaveBeenCalledWith('USER_DATA');
+  });
+
+  it('uses a durable deletion marker when a restored bearer first receives 401', async () => {
+    const bearer = 'deleted-account-after-restart';
+    const post = jest
+      .spyOn(publicRequest, 'post')
+      .mockRejectedValue(new Error('Network Error'));
+    const get = jest
+      .spyOn(publicRequest, 'get')
+      .mockRejectedValueOnce(new Error('Network Error'))
+      .mockRejectedValueOnce(new Error('Network Error'))
+      .mockResolvedValueOnce({
+        data: {success: true, data: {deletion_committed: true}},
+      });
+    mockPeekSession.mockReturnValue({
+      ready: true,
+      session: {api_token: bearer},
+      epoch: 5,
+    });
+    jest.mocked(deleteSecureSessionIfToken).mockImplementationOnce(async () => {
+      mockPeekSession.mockReturnValue({ready: true, session: null, epoch: 6});
+      return true;
+    });
+    try {
+      await expect(deleteRemoteAccount(bearer, 'user-deleted')).rejects.toThrow(
+        'Network Error',
+      );
+      const pendingMarker = (await AsyncStorage.getAllKeys()).find(key =>
+        key.startsWith('@rokn/account-deletion-pending/v1:'),
+      );
+      expect(pendingMarker).toBeDefined();
+      expect(pendingMarker).not.toContain(bearer);
+      await expect(AsyncStorage.getItem(pendingMarker!)).resolves.toBe('1');
+
+      const response = {status: 401};
+      const failure = {
+        response,
+        config: {
+          method: 'get',
+          headers: new AxiosHeaders({Authorization: `Bearer ${bearer}`}),
+        },
+      };
+      await expect(onRejectedResponse(failure)).rejects.toBeInstanceOf(
+        ApiError,
+      );
+      expect(deleteSecureSessionIfToken).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+
+      const rejected = await onRejectedResponse(failure).catch(error => error);
+      expectApiErrorFor(rejected, response);
+      expect(get).toHaveBeenCalledTimes(3);
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(clearAccountScopedStorage).toHaveBeenCalledWith('user-deleted');
+      expect(
+        jest.mocked(clearAccountScopedStorage).mock.invocationCallOrder[0],
+      ).toBeLessThan(
+        jest.mocked(deleteSecureSessionIfToken).mock.invocationCallOrder[0],
+      );
+      expect(openRoknDestination).toHaveBeenCalledTimes(1);
+      expect(openRoknDestination).toHaveBeenCalledWith({name: 'Home'});
+      expect(navigate).not.toHaveBeenCalled();
+    } finally {
+      get.mockRestore();
+      post.mockRestore();
+      await AsyncStorage.clear();
+    }
   });
 
   it('does not log out on a failed durable 401 cleanup and retries the same bearer later', async () => {

@@ -4,9 +4,9 @@
  * Runs the release smoke suite against a real staging Android device. Missing
  * credentials stop the run instead of producing incomplete evidence.
  */
-const {existsSync} = require('fs');
 const {spawnSync} = require('child_process');
 const path = require('path');
+const {verifyStagingArtifact} = require('./verify-artifact-provenance');
 
 const root = path.resolve(__dirname, '..');
 const e2eRoot = path.join(root, 'e2e', 'maestro');
@@ -264,21 +264,26 @@ const runForcedUpdateFlow = async () => {
 
 const main = async () => {
   failForMissing(coreSelectors, 'Core staging smoke');
-  requireTooling();
+  failForMissing(
+    ['ROKN_SMOKE_APK', 'ROKN_SMOKE_API_BASE', 'ROKN_SMOKE_APK_VERSION_CODE'],
+    'Staging APK verification',
+  );
 
   const apk = process.env.ROKN_SMOKE_APK;
-  if (apk) {
-    if (!existsSync(apk)) {
-      const error = new Error(`ROKN_SMOKE_APK does not exist: ${apk}`);
-      error.code = 2;
-      throw error;
-    }
-    adb([...serial, 'install', '-r', apk]);
+  const candidate = verifyStagingArtifact(apk, process.env.ROKN_SMOKE_API_BASE);
+  if (candidate.failures.length) {
+    throw new Error(`Staging APK verification failed:\n- ${candidate.failures.join('\n- ')}`);
   }
+  if (String(candidate.summary.versionCode) !== process.env.ROKN_SMOKE_APK_VERSION_CODE) {
+    throw new Error('Staging APK versionCode does not match ROKN_SMOKE_APK_VERSION_CODE.');
+  }
+
+  requireTooling();
+  adb([...serial, 'install', '-r', apk]);
   const packagePath = adb([...serial, 'shell', 'pm', 'path', packageName]);
   if (!packagePath.includes('package:')) {
     const error = new Error(
-      `The staging artifact is not installed (${packageName}). Set ROKN_SMOKE_APK or install it first.`,
+      `The verified staging artifact is not installed (${packageName}).`,
     );
     error.code = 2;
     throw error;

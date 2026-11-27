@@ -92,6 +92,48 @@ final class PlatformReportPeriodTest extends TestCase
         self::assertSame(3, app(ProductAnalyticsService::class)->overview(null, $period)['quality']['events']);
     }
 
+    public function test_checkout_activity_and_attribution_only_use_server_transitions(): void
+    {
+        $course = $this->course();
+        $period = ReportPeriod::fromKey('7d');
+        $previous = $period->previous()->start;
+        $current = $period->start;
+        foreach ([
+            ['purchase_completed', 'server', 'buyer', null, $previous],
+            ['purchase_completed', 'app', 'legacy', 'old-campaign', $previous],
+            ['checkout_quoted', 'server', 'buyer', null, $current],
+            ['purchase_started', 'server', 'buyer', null, $current->addMinute()],
+            ['purchase_completed', 'server', 'buyer', null, $current->addMinutes(2)],
+            ['purchase_started', 'app', 'other', 'old-campaign', $current->addMinute()],
+            ['purchase_completed', 'app', 'buyer', 'old-campaign', $current->addMinutes(2)],
+            ['purchase_completed', 'app', 'other', 'old-campaign', $current->addMinutes(2)],
+            ['course_opened', 'app', 'other', 'discovery-campaign', $current],
+        ] as [$event, $source, $actor, $campaign, $at]) {
+            ProductEvent::create([
+                'event_id' => Str::uuid(), 'actor_key' => hash('sha256', $actor),
+                'event_name' => $event, 'course_id' => $course->id, 'source' => $source,
+                'campaign_key' => $campaign, 'occurred_at' => $at, 'received_at' => $at,
+            ]);
+        }
+
+        $this->actingAs($this->user('admin'), 'web');
+        $page = $this->analytics(['course_id' => $course->id, 'period' => '7d'])->assertOk();
+        $overview = $page->instance()->report()['analytics'];
+        $activity = collect($overview['activity'])->keyBy('event');
+        foreach (['checkout_quoted', 'purchase_started', 'purchase_completed', 'course_opened'] as $event) {
+            self::assertSame(1, $activity[$event]['total'], $event);
+            self::assertSame(1, $activity[$event]['unique_actors'], $event);
+        }
+        self::assertSame(1.0, $activity['purchase_completed']['change']['previous']);
+        self::assertSame(0.0, $activity['purchase_completed']['change']['percentage']);
+        self::assertSame([1, 1, 1], array_column($overview['purchase_funnel']['steps'], 'actors'));
+        $checkoutAttribution = $overview['attribution']->whereIn('event', ['purchase_started', 'purchase_completed']);
+        self::assertCount(2, $checkoutAttribution);
+        self::assertSame(['server'], $checkoutAttribution->pluck('source')->unique()->values()->all());
+        self::assertSame('discovery-campaign', $overview['attribution']->firstWhere('event', 'course_opened')['campaign']);
+        self::assertSame(7, $overview['quality']['events']);
+    }
+
     public function test_dashboard_renders_verified_lesson_names_and_counts_for_the_selected_canonical_course(): void
     {
         $canonical = $this->course();
@@ -278,7 +320,8 @@ final class PlatformReportPeriodTest extends TestCase
             ])->assertOk();
             self::assertSame($canonical->id, $response->instance()->report()['filters']['course_id']);
             self::assertSame(1, $response->instance()->report()['analytics']['quality']['events']);
-            self::assertEqualsCanonicalizing([$canonical->id, $independentDraft->id], $response->instance()->report()['courses']->modelKeys());
+            $courseOptions = $response->instance()->form->getFlatFields()['course_id']->getOptions();
+            self::assertEqualsCanonicalizing([$canonical->id, $independentDraft->id], array_keys($courseOptions));
         }
         $canonical->delete();
         foreach ([$canonical, $archive] as $selected) {
@@ -287,7 +330,8 @@ final class PlatformReportPeriodTest extends TestCase
             ])->assertOk();
             self::assertSame($canonical->id, $response->instance()->report()['filters']['course_id']);
             self::assertSame(1, $response->instance()->report()['analytics']['quality']['events']);
-            self::assertContains($canonical->id, $response->instance()->report()['courses']->modelKeys());
+            $courseOptions = $response->instance()->form->getFlatFields()['course_id']->getOptions();
+            self::assertArrayHasKey($canonical->id, $courseOptions);
         }
     }
 

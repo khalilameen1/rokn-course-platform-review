@@ -204,10 +204,7 @@ describe('course attachment operation ownership', () => {
     });
     expect(Clipboard.setString).toHaveBeenCalledWith(file.url);
     expect(enqueue).not.toHaveBeenCalled();
-    expect(Alert.alert).toHaveBeenCalledWith(
-      'تم نسخ الرابط',
-      'افتح الرابط على الكمبيوتر لتنزيل الملفات',
-    );
+    expect(Alert.alert).not.toHaveBeenCalled();
   });
 
   it('reports a clipboard failure as copying failure and permits another tap', async () => {

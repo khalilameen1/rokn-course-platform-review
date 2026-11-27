@@ -50,6 +50,9 @@ final class CoachReplyTextTest extends TestCase
                 'د. أحمد شرح الجزء ده',
                 'د. أحمد شرح الجزء ده',
             ],
+            'python powers are literal operators' => ['احسب 2 ** 3 + 3 ** 2', 'احسب 2 ** 3 + 3 ** 2'],
+            'css identifier inside emphasis' => ['اكتب **.course__card__title**', 'اكتب .course__card__title'],
+            'unquoted CSS identifier' => ['اكتب .course__card__title', 'اكتب .course__card__title'],
             'english prose keeps its punctuation' => [
                 'Use one font, then vary size. That keeps hierarchy clear.',
                 'Use one font, then vary size. That keeps hierarchy clear.',
@@ -57,6 +60,10 @@ final class CoachReplyTextTest extends TestCase
             'decimals times links code and file names are untouched' => [
                 "خليه 1.5 ثانية الساعة 10:30\nشوف https://rokn.app/help, والملف logo.png\n`a, b; c.`",
                 "خليه 1.5 ثانية الساعة 10:30\nشوف https://rokn.app/help, والملف logo.png\n`a, b; c.`",
+            ],
+            'a lone opening fence before an Arabic paragraph is not a snippet' => [
+                "```\n\nفي تسليمك عندك حقل إجباري، وده صحيح.",
+                'في تسليمك عندك حقل إجباري وده صحيح',
             ],
             'fenced code keeps every character' => [
                 "اكتب كده.\n```css\n.title { margin: 0; }\n```",

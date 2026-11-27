@@ -121,6 +121,7 @@ export const CourseChatConversation = ({
   messages,
   onInputChange,
   onOpenAttachment,
+  onLeaveChat,
   onPickAttachments,
   onRemoveAttachment,
   onRetry,
@@ -142,6 +143,7 @@ export const CourseChatConversation = ({
   inputMaxHeight?: number;
   messages: ChatMessage[];
   onInputChange: (text: string) => void;
+  onLeaveChat?: () => void;
   onOpenAttachment: (file: ChatAttachmentDraft) => void;
   onPickAttachments: () => void;
   onRemoveAttachment: (file: ChatAttachmentDraft) => void;
@@ -233,7 +235,7 @@ export const CourseChatConversation = ({
                   message.clientRequestId &&
                   message.deliveryStatus === 'completed' &&
                   cleanUnicodeText(message.text) && (
-                    <AiResponseReportButton target={{
+                    <AiResponseReportButton beforeFollow={onLeaveChat} target={{
                       scope: 'course_chat', course_id: courseId,
                       client_request_id: message.clientRequestId,
                     }} />

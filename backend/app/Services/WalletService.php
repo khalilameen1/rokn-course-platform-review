@@ -173,10 +173,7 @@ final readonly class WalletService
         ): ?WalletTransaction {
             /** @var User $user */
             $user = User::withTrashed()->whereKey($userId)->lockForUpdate()->firstOrFail();
-            $existing = WalletTransaction::query()
-                ->where('user_id', $userId)
-                ->where('idempotency_key', $idempotencyKey)
-                ->first();
+            $existing = $this->lockedLedgerEntry($userId, $idempotencyKey);
             if ($existing) {
                 $storedRequested = data_get($existing->metadata, 'requested_amount');
                 if (
@@ -272,10 +269,7 @@ final readonly class WalletService
             }
             $refundSource = $source ?? $lockedDebit;
 
-            $existing = WalletTransaction::query()
-                ->where('user_id', $userId)
-                ->where('idempotency_key', $idempotencyKey)
-                ->first();
+            $existing = $this->lockedLedgerEntry($userId, $idempotencyKey);
             if ($existing) {
                 $this->assertRefundReplay(
                     $existing,
@@ -292,6 +286,7 @@ final readonly class WalletService
                 ->where('user_id', $userId)
                 ->where('direction', WalletTransaction::DIRECTION_CREDIT)
                 ->where('metadata->refunded_transaction_id', $lockedDebit->public_id)
+                ->sharedLock()
                 ->get(['paid_amount', 'reward_amount']);
             $remainingReward = max(
                 0,
@@ -398,26 +393,12 @@ final readonly class WalletService
             $maxRewardDebitAmount,
             $fingerprint
         ): WalletTransaction {
-            $existing = WalletTransaction::query()
-                ->where('user_id', $userId)
-                ->where('idempotency_key', $idempotencyKey)
-                ->first();
-            if ($existing) {
-                $this->assertIdempotentReplay($existing, $fingerprint, $amount, $direction, $category, $source);
-
-                return $existing;
-            }
-
             /** @var User $user */
             // Retained financial orders can settle or reverse after account deletion.
             // The user row is anonymized and soft-deleted, but its ledger must remain balanced.
             $user = User::withTrashed()->lockForUpdate()->findOrFail($userId);
 
-            // Recheck idempotency after acquiring the aggregate lock.
-            $existing = WalletTransaction::query()
-                ->where('user_id', $userId)
-                ->where('idempotency_key', $idempotencyKey)
-                ->first();
+            $existing = $this->lockedLedgerEntry($userId, $idempotencyKey);
             if ($existing) {
                 $this->assertIdempotentReplay($existing, $fingerprint, $amount, $direction, $category, $source);
 
@@ -514,7 +495,17 @@ final readonly class WalletService
                 'metadata' => $metadata ?: null,
                 'occurred_at' => now(),
             ]);
-        });
+        }, 3);
+    }
+
+    /** Read the current ledger after the user lock, even inside an older outer transaction. */
+    private function lockedLedgerEntry(int $userId, string $idempotencyKey): ?WalletTransaction
+    {
+        return WalletTransaction::query()
+            ->where('user_id', $userId)
+            ->where('idempotency_key', $idempotencyKey)
+            ->sharedLock()
+            ->first();
     }
 
     private function assertIdempotentReplay(
@@ -665,6 +656,7 @@ final readonly class WalletService
         $tail = WalletTransaction::query()
             ->where('user_id', $user->getKey())
             ->latest('id')
+            ->sharedLock()
             ->first(['balance_after', 'paid_balance_after', 'reward_balance_after']);
 
         return $this->validatedLedgerProjection(

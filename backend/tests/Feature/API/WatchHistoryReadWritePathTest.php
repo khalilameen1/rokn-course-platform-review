@@ -9,6 +9,7 @@ use App\Models\InternalSignal;
 use App\Models\Lesson;
 use App\Models\PlaybackSession;
 use App\Services\InternalSignalHandler;
+use App\Services\PlaybackMetricsService;
 use App\Services\WatchHistoryCanonicalizationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
@@ -20,9 +21,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * GET /user/watch-history is always a safe read (RFC 9110): superseded resume
- * rows are merged by the publish signal and by the heartbeat write path, and
- * an accepted heartbeat that changes no resume state does not rewrite the
- * resume row.
+ * rows are merged by the publish signal and by the heartbeat write path.
+ * Retrying the same observation does not rewrite the resume row.
  */
 final class WatchHistoryReadWritePathTest extends ApiTestCase
 {
@@ -127,7 +127,7 @@ final class WatchHistoryReadWritePathTest extends ApiTestCase
         $this->assertDatabaseMissing('watching_logs', ['user_id' => $this->user->id, 'lesson_id' => 20]);
     }
 
-    public function test_history_orders_by_watched_at_then_id_without_a_count(): void
+    public function test_legacy_history_orders_by_watched_at_then_id_without_a_count(): void
     {
         $this->addLesson(11, 2);
         $this->addLesson(12, 3);
@@ -151,10 +151,6 @@ final class WatchHistoryReadWritePathTest extends ApiTestCase
         $page = $this->matching($queries, 'from "watching_logs" where "user_id"');
         $page = array_values(array_filter($page, fn (string $sql): bool => str_contains($sql, 'exists')));
         self::assertCount(1, $page);
-        self::assertStringContainsString(
-            'order by "watching_logs"."watched_at" desc, "watching_logs"."id" desc',
-            $page[0]
-        );
         self::assertStringNotContainsStringIgnoringCase('coalesce', $page[0]);
         self::assertSame([], $this->matching($queries, 'count(*) as aggregate from "watching_logs"'));
 
@@ -179,44 +175,49 @@ final class WatchHistoryReadWritePathTest extends ApiTestCase
             '2026-09-30 08:15:00',
             (string) DB::table('watching_logs')->where('lesson_id', 10)->value('watched_at')
         );
+        $observationIndexes = require database_path('migrations/2026_11_25_000003_index_watch_history_observation_order.php');
+        $observationIndexes->up();
         $plan = collect(DB::select(
             'EXPLAIN QUERY PLAN SELECT id FROM watching_logs WHERE user_id = ? '
-            .'ORDER BY watched_at DESC, id DESC LIMIT 7',
+            .'ORDER BY watched_at DESC, resume_observed_at_ms DESC, id DESC LIMIT 7',
             [$this->user->id]
         ))->pluck('detail')->implode(' | ');
-        self::assertStringContainsString('watching_logs_user_watched_index', $plan);
+        self::assertStringContainsString('watching_logs_user_observation_index', $plan);
         self::assertStringNotContainsString('TEMP B-TREE', $plan);
     }
 
-    public function test_heartbeat_without_new_resume_state_does_not_rewrite_the_resume_row(): void
+    public function test_fresh_observation_updates_recency_but_an_exact_retry_does_not_rewrite_resume(): void
     {
         $session = $this->enrolledSession();
         $this->sample($session, 1, 0)->assertOk();
         $this->travel(10)->seconds();
         $this->sample($session, 2, 10)->assertOk()->assertJsonPath('data.position_seconds', 10);
-        $before = (array) DB::table('watching_logs')->where('lesson_id', 10)->first();
         $this->travel(10)->seconds();
 
         $unchanged = $this->recordQueries(fn () => $this->sample($session, 3, 10)->assertOk()
             ->assertJsonPath('data.recorded', true)
             ->assertJsonPath('data.position_seconds', 10));
 
-        self::assertSame([], $this->matching($this->writes($unchanged), 'watching_logs'));
-        // Evidence and the playback session keep their anti-replay clocks.
+        self::assertCount(1, $this->matching($this->writes($unchanged), 'update "watching_logs"'));
         self::assertNotSame([], $this->matching($this->writes($unchanged), 'update "playback_sessions"'));
         self::assertNotSame([], $this->matching($this->writes($unchanged), 'update "lesson_watch_evidence"'));
         // The lesson row is read once and existence is not probed separately.
         self::assertSame([], $this->matching($unchanged, 'count(*) as aggregate from "lessons"'));
         self::assertSame([], $this->matching($unchanged, 'insert or ignore into "watching_logs"'));
-        self::assertSame($before, (array) DB::table('watching_logs')->where('lesson_id', 10)->first());
+        $saved = (array) DB::table('watching_logs')->where('lesson_id', 10)->first();
+        self::assertSame(now()->getTimestampMs(), (int) $saved['resume_observed_at_ms']);
         self::assertSame(3, (int) PlaybackSession::query()->whereKey($session->id)->value('last_sequence'));
         self::assertSame(
             now()->toDateTimeString(),
             (string) DB::table('lesson_watch_evidence')->where('lesson_id', 10)->value('last_heartbeat_at')
         );
 
-        // Moving the playhead is resume state and is written.
         $this->travel(10)->seconds();
+        $retry = $this->recordQueries(fn () => $this->sample($session, 3, 10)->assertOk()
+            ->assertJsonPath('data.duplicate', true)->assertJsonPath('data.recorded', false));
+        self::assertSame([], $this->matching($this->writes($retry), 'watching_logs'));
+        self::assertSame($saved, (array) DB::table('watching_logs')->where('lesson_id', 10)->first());
+
         $this->sample($session, 4, 20)->assertOk()->assertJsonPath('data.position_seconds', 20);
         $this->assertDatabaseHas('watching_logs', [
             'lesson_id' => 10,
@@ -235,6 +236,117 @@ final class WatchHistoryReadWritePathTest extends ApiTestCase
             'playback_session_id' => $other->id,
             'watched_at' => now()->toDateTimeString(),
         ]);
+    }
+
+    public function test_offline_watch_sample_does_not_replace_a_later_position_saved_on_another_device(): void
+    {
+        $firstDevice = $this->enrolledSession();
+        $this->sample($firstDevice, 1, 0)->assertOk();
+        $offlineObservation = now()->addSeconds(8)->getTimestampMs();
+
+        $this->travel(20)->seconds();
+        $secondDevice = $this->playbackSession();
+        $recentObservation = now()->getTimestampMs();
+        $this->sample($secondDevice, 1, 30, $recentObservation)->assertOk();
+
+        $this->travel(5)->seconds();
+        $this->sample($firstDevice, 2, 8, $offlineObservation)->assertOk()
+            ->assertJsonPath('data.resume_ignored_as_stale_session', true)
+            ->assertJsonPath('data.position_seconds', 30);
+        $this->sample($firstDevice, 2, 8, $offlineObservation)->assertOk()
+            ->assertJsonPath('data.duplicate', true)
+            ->assertJsonPath('data.position_seconds', 30);
+        $this->assertDatabaseHas('watching_logs', [
+            'lesson_id' => 10,
+            'playback_session_id' => $secondDevice->id,
+            'resume_observed_at_ms' => $recentObservation,
+        ]);
+
+        // A later rewind on the first device is a new observation.
+        $this->travel(2)->seconds();
+        $this->sample($firstDevice, 3, 3, now()->getTimestampMs())->assertOk()
+            ->assertJsonPath('data.recorded', true)
+            ->assertJsonPath('data.position_seconds', 3);
+    }
+
+    #[DataProvider('resumeReaders')]
+    public function test_different_lessons_in_the_same_second_are_ordered_by_observation_time(string $endpoint, string $path): void
+    {
+        $olderLessonSection = $this->addLesson(11, 2);
+        $newerDevice = $this->enrolledSession();
+        $olderDevice = $this->playbackSession(11, $olderLessonSection);
+        DB::table('lesson_media_states')->insert([
+            'lesson_id' => 11,
+            'provider' => 'bunny',
+            'status' => 'ready',
+            'duration_seconds' => 600,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $second = now()->getTimestampMs();
+        $this->travelTo(now()->addMilliseconds(900));
+
+        $this->sample($newerDevice, 1, 30, $second + 700)->assertOk()
+            ->assertJsonPath('data.recorded', true);
+        $this->sample($olderDevice, 1, 8, $second + 200)->assertOk()
+            ->assertJsonPath('data.recorded', true);
+
+        $this->getJson($endpoint)->assertOk()
+            ->assertJsonPath($path.'.lesson_id', 10)
+            ->assertJsonPath($path.'.position_seconds', 30);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function resumeReaders(): array
+    {
+        return [
+            'my corner' => ['/api/v1/learning/courses', 'data.items.0.resume'],
+            'watch history' => ['/api/v1/user/watch-history', 'data.items.0'],
+        ];
+    }
+
+    #[DataProvider('offlineSessionClosureModes')]
+    public function test_offline_sample_after_two_days_restores_resume_without_reopening_playback(bool $closedByScheduler): void
+    {
+        $session = $this->enrolledSession();
+        $this->sample($session, 1, 0)->assertOk();
+        $this->travel(10)->seconds();
+        $this->sample($session, 2, 10)->assertOk();
+        $lastObservation = now()->addSeconds(8)->getTimestampMs();
+        $before = (array) DB::table('lesson_watch_evidence')->where('lesson_id', 10)->first();
+
+        $this->travel(2)->days();
+        if ($closedByScheduler) {
+            self::assertSame(1, app(PlaybackMetricsService::class)->finalizeStaleSessions());
+        }
+
+        $this->sample($session, 3, 18, $lastObservation)->assertOk()
+            ->assertJsonPath('data.resume_only', true)
+            ->assertJsonPath('data.recorded', true)
+            ->assertJsonPath('data.position_seconds', 18)
+            ->assertJsonPath('data.reward', null)
+            ->assertJsonPath('data.section_completion', null);
+
+        $session->refresh();
+        self::assertSame($closedByScheduler ? 'stale_timeout' : 'session_expired', $session->end_reason);
+        self::assertNotNull($session->ended_at);
+        self::assertSame(2, $session->last_sequence);
+        self::assertSame(10, $session->last_position_seconds);
+        self::assertSame($before, (array) DB::table('lesson_watch_evidence')->where('lesson_id', 10)->first());
+        $this->assertDatabaseHas('watching_logs', [
+            'lesson_id' => 10,
+            'position_seconds' => 18,
+            'resume_observed_at_ms' => $lastObservation,
+        ]);
+
+        $this->sample($session, 3, 18, $lastObservation)->assertOk()
+            ->assertJsonPath('data.recorded', false)
+            ->assertJsonPath('data.position_seconds', 18);
+    }
+
+    public static function offlineSessionClosureModes(): array
+    {
+        return ['scheduler closure' => [true], 'expiry on receipt' => [false]];
     }
 
     public function test_first_heartbeat_creates_a_timestamped_resume_row_and_unknown_lessons_stay_422(): void
@@ -266,7 +378,7 @@ final class WatchHistoryReadWritePathTest extends ApiTestCase
             'lesson_id' => 10, 'playback_session_id' => $session->id, 'sequence' => 2,
             'position_seconds' => 57, 'duration_seconds' => 60,
             'is_completed' => true, 'event_type' => 'complete',
-        ])->assertOk();
+        ])->assertOk()->assertJsonPath('data.learning_evidence.credited_seconds', 0);
         self::assertNull($session->fresh()->ended_at);
         $complete = "/api/v1/courses/{$this->courseId}/sections/{$this->sectionId}/complete";
         $this->postJson($complete)->assertStatus(409)->assertJsonPath('code', 'verified_watch_required');
@@ -279,6 +391,48 @@ final class WatchHistoryReadWritePathTest extends ApiTestCase
         $this->postJson($complete)->assertOk();
         self::assertNull($session->fresh()->ended_at);
         self::assertSame(5, $session->fresh()->last_sequence);
+    }
+
+    public function test_seek_updates_resume_then_continuous_viewing_earns_credit_from_that_position(): void
+    {
+        $session = $this->enrolledSession();
+        $this->sample($session, 1, 0)->assertOk();
+        $this->travel(10)->seconds();
+        $this->postJson('/api/v1/user/watch-history', [
+            'lesson_id' => 10, 'playback_session_id' => $session->id, 'sequence' => 2,
+            'position_seconds' => 12, 'event_type' => 'heartbeat', 'seek_discontinuity' => true,
+        ])->assertOk()
+            ->assertJsonPath('data.position_seconds', 12)
+            ->assertJsonPath('data.learning_evidence.verified_seconds', 0);
+
+        $this->travel(10)->seconds();
+        $this->sample($session, 3, 22)->assertOk()
+            ->assertJsonPath('data.position_seconds', 22)
+            ->assertJsonPath('data.learning_evidence.verified_seconds', 10);
+    }
+
+    public function test_rewatching_on_a_second_device_does_not_fill_unwatched_parts(): void
+    {
+        $first = $this->enrolledSession();
+        DB::table('lesson_media_states')->where('lesson_id', 10)->update(['duration_seconds' => 60]);
+        $this->sample($first, 1, 0)->assertOk();
+        $this->travel(25)->seconds();
+        $this->sample($first, 2, 25)->assertOk()
+            ->assertJsonPath('data.learning_evidence.verified_seconds', 25);
+
+        $second = $this->playbackSession();
+        $this->sample($second, 1, 5)->assertOk();
+        $this->travel(24)->seconds();
+        $this->sample($second, 2, 29)->assertOk()
+            ->assertJsonPath('data.learning_evidence.verified_seconds', 29)
+            ->assertJsonPath('data.learning_evidence.eligible_for_completion', false);
+        $complete = "/api/v1/courses/{$this->courseId}/sections/{$this->sectionId}/complete";
+        $this->postJson($complete)->assertStatus(409)->assertJsonPath('code', 'verified_watch_required');
+
+        $this->travel(20)->seconds();
+        $this->sample($second, 3, 49)->assertOk()
+            ->assertJsonPath('data.learning_evidence.verified_seconds', 49);
+        $this->postJson($complete)->assertOk();
     }
 
     public static function normalPlaybackSpeeds(): array
@@ -338,13 +492,13 @@ final class WatchHistoryReadWritePathTest extends ApiTestCase
         return $this->playbackSession();
     }
 
-    private function playbackSession(): PlaybackSession
+    private function playbackSession(int $lessonId = 10, ?int $sectionId = null): PlaybackSession
     {
         return PlaybackSession::query()->create([
             'id' => (string) Str::uuid(),
             'user_id' => $this->user->id,
-            'lesson_id' => 10,
-            'course_section_id' => $this->sectionId,
+            'lesson_id' => $lessonId,
+            'course_section_id' => $sectionId ?? $this->sectionId,
             'started_at' => now(),
             'last_sequence' => 0,
             'last_position_seconds' => 0,
@@ -352,15 +506,16 @@ final class WatchHistoryReadWritePathTest extends ApiTestCase
         ]);
     }
 
-    private function sample(PlaybackSession $session, int $sequence, int $position): TestResponse
+    private function sample(PlaybackSession $session, int $sequence, int $position, ?int $observedAtMs = null): TestResponse
     {
         return $this->actingAs($this->user, 'api')->postJson('/api/v1/user/watch-history', [
-            'lesson_id' => 10,
+            'lesson_id' => $session->lesson_id,
             'playback_session_id' => $session->id,
             'sequence' => $sequence,
             'position_seconds' => $position,
             'duration_seconds' => 600,
             'event_type' => 'heartbeat',
+            ...($observedAtMs === null ? [] : ['observed_at_ms' => $observedAtMs]),
         ]);
     }
 

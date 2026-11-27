@@ -40,7 +40,7 @@ export const RewardsTaskList = ({
       </Text>
       {active.map(task => {
         const busy = taskLoadingIds.includes(task.id);
-        const disabled = tasksStatus !== 'ready' || busy;
+        const disabled = (tasksStatus !== 'ready' && tasksStatus !== 'error') || busy;
         return (
           <View key={task.id} style={styles.rewardTaskDivider}>
             <View style={[styles.taskRow, stacked && styles.taskRowStacked]}>

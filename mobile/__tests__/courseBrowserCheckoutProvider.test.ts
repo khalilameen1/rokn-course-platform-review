@@ -39,6 +39,7 @@ import {openAuthSessionAsync} from 'expo-web-browser';
 const url = `https://rokn.app/course-payment/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa?order=12&expires=1900000000&signature=${'a'.repeat(
   64,
 )}`;
+const expectedOrder = 'PKG-12345678';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -51,7 +52,7 @@ it.each(['android', 'ios'] as const)(
   'opens an external browser on %s and reconciles manual return without cancellation',
   async platform => {
     Platform.OS = platform;
-    const pending = openCourseBrowserCheckoutSurface(url);
+    const pending = openCourseBrowserCheckoutSurface(url, expectedOrder);
     expect(
       platform === 'android' ? mockOpenBrowser : mockOpenUrl,
     ).toHaveBeenCalledWith(url);
@@ -68,16 +69,21 @@ it.each(['android', 'ios'] as const)(
 );
 
 it.each(['android', 'ios'] as const)(
-  'accepts a callback on %s but ignores unrelated app links',
+  'accepts the active order callback on %s and ignores an earlier checkout',
   async platform => {
     Platform.OS = platform;
-    const pending = openCourseBrowserCheckoutSurface(url);
+    const pending = openCourseBrowserCheckoutSurface(url, expectedOrder);
     mockLinkHandler({url: 'rokn://course/5'});
+    mockLinkHandler({
+      url: 'rokn://payment-result?status=success&order_ref=PKG-87654321&coins=350',
+    });
     expect(mockLinkRemove).not.toHaveBeenCalled();
-    const callback =
-      'rokn://payment-result?status=success&order_ref=PKG-12345678&coins=350';
+    expect(mockStateRemove).not.toHaveBeenCalled();
+    const callback = `rokn://payment-result?status=success&order_ref=${expectedOrder}&coins=350`;
     mockLinkHandler({url: callback});
     await expect(pending).resolves.toBe(callback);
+    expect(mockLinkRemove).toHaveBeenCalledTimes(1);
+    expect(mockStateRemove).toHaveBeenCalledTimes(1);
   },
 );
 
@@ -88,9 +94,9 @@ it.each(['android', 'ios'] as const)(
     (platform === 'android' ? mockOpenBrowser : mockOpenUrl).mockRejectedValue(
       new Error('no browser'),
     );
-    await expect(openCourseBrowserCheckoutSurface(url)).rejects.toThrow(
-      'no browser',
-    );
+    await expect(
+      openCourseBrowserCheckoutSurface(url, expectedOrder),
+    ).rejects.toThrow('no browser');
     expect(mockLinkRemove).toHaveBeenCalledTimes(1);
   },
 );
@@ -100,7 +106,7 @@ it.each(['android', 'ios'] as const)(
   async platform => {
     Platform.OS = platform;
     await expect(
-      openCourseBrowserCheckoutSurface('https://evil.example/'),
+      openCourseBrowserCheckoutSurface('https://evil.example/', expectedOrder),
     ).rejects.toThrow('PAYMENT_URL_INVALID');
     expect(mockOpenBrowser).not.toHaveBeenCalled();
     expect(mockOpenUrl).not.toHaveBeenCalled();

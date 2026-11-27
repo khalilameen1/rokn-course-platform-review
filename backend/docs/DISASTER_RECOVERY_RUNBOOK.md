@@ -10,9 +10,11 @@ developer workstation.
 
 - A readable `.sql` or `.sql.gz` backup made from the intended production
   database, with its backup-system retention identifier recorded separately.
-- A disposable database name beginning `rokn_restore_verify_` on the isolated
-  restore server; it must not equal `DB_DATABASE`.
-- MySQL client available on the worker (`MYSQL_BINARY` may override its path).
+- An unused disposable database name beginning `rokn_restore_verify_` on the
+  isolated restore server. Use a new run suffix for each drill.
+- Bash and the MySQL client on the restore worker (`MYSQL_BINARY` may override
+  the client path). For compressed backups, install `gzip` on both workers that
+  verify and restore artifacts.
 - The production-compatible `APP_KEY`, `RECOVERY_ENCRYPTION_KEY_ID` and the
   separate `RECOVERY_EVIDENCE_SIGNING_KEY`. The command decrypts only the
   random recovery probe and exports counts/fingerprints, never row contents.
@@ -28,15 +30,23 @@ php artisan ops:verify-restore \
   --evidence=/secure/restore-evidence/rokn-20260812.json
 ```
 
-The command refuses the configured primary database, requires the exact
-confirmation and restores only the disposable database. It verifies that the
-artifact hash matches signed backup evidence, decrypts the restored random
-probe, applies current migrations with the default connection temporarily
-bound to the disposable database, checks financial and foreign-reference
-invariants, and samples durable files and Bunny media. The signed JSON contains
-only checksums, counts, provider identity and measured RPO/RTO. By default it
-drops the disposable database after evidence is written; use `--keep` only
-while investigating a failed drill and remove it afterward.
+The command refuses the configured primary database and any existing database
+name, requires the exact confirmation and restores only the database it
+created. If a previous drill retained its database, use a fresh name.
+The command checks the artifact hash against signed backup evidence, requires
+both the backup reader and MySQL to complete successfully, decrypts the restored
+random probe, and applies current migrations with the default connection bound
+to the disposable database. It runs the release database schema preflight on the
+restored connection, checks financial and foreign-reference invariants, and
+samples durable files and Bunny media. The signed JSON contains
+checksums, counts, provider identity, restore duration and the lag measured
+from the checkpoint inside the restored data. The command records the measured
+values and exits with a failure if either recovery target is missed. The RPO
+check uses the timestamps in the signed evidence. Review backup cadence and
+available recovery points separately when assessing how much data a real outage
+could lose. By default the command drops the disposable database after writing
+the evidence. Use `--keep` only while investigating a failed drill and remove
+the database afterward.
 
 ## First reconciled-baseline cutover
 

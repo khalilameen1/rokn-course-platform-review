@@ -16,9 +16,9 @@ final class OpenRouterResponseDecoder
         ?string $generationId = null,
         ?string $cacheStatus = null
     ): array {
-        $content = $this->learnerVisibleContent(
+        $content = self::withoutReasoningPrefix($this->learnerVisibleContent(
             data_get($body, 'choices.0.message.content')
-        );
+        ));
         if ($content === '') {
             Log::warning('OpenRouter returned no learner-visible answer.', [
                 'provider_request_id' => data_get($body, 'id'),
@@ -98,6 +98,39 @@ final class OpenRouterResponseDecoder
         ];
 
         return $result;
+    }
+
+    /** Some providers wrap private thinking in message.content even with exclude enabled. */
+    public static function withoutReasoningPrefix(string $text, bool $partial = false): string
+    {
+        $text = ltrim($text);
+        // Only protocol prefixes are special. HTML in a lesson or a code block
+        // stays intact. A stream can split even the opening token across frames.
+        $wrappers = [
+            '<reasoning>' => '</reasoning>',
+            '<think>' => '</think>',
+            '<invoke name="think">' => '</invoke>',
+        ];
+        do {
+            $stripped = false;
+            foreach ($wrappers as $opening => $closing) {
+                if ($partial && str_starts_with($opening, $text)) {
+                    return '';
+                }
+                if (! str_starts_with($text, $opening)) {
+                    continue;
+                }
+                $end = strpos($text, $closing);
+                if ($end === false) {
+                    return '';
+                }
+                $text = ltrim(substr($text, $end + strlen($closing)));
+                $stripped = true;
+                break;
+            }
+        } while ($stripped);
+
+        return $text;
     }
 
     private function learnerVisibleContent(mixed $content): string

@@ -157,6 +157,32 @@ describe('signed-in daily journey', () => {
     );
   });
 
+  it('requests only the selected course for eligibility and stops once it has that course', async () => {
+    mockGet.mockImplementation(async (_route, config) => {
+      if (config.params.cursor) throw new Error('Unrelated page unavailable');
+      return {
+        data: {
+          data: {
+            ...learningCoursesResponse.data.data,
+            pagination: {has_more: true, next_cursor: 'unrelated-courses'},
+          },
+        },
+      };
+    });
+
+    await expect(getLearningCourses({
+      courseId: '52',
+      includeEarnedCertificates: true,
+    })).resolves.toEqual([expect.objectContaining({id: '52'})]);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(mockGet).toHaveBeenCalledWith(
+      'learning/courses',
+      expect.objectContaining({
+        params: {per_page: 100, course_id: '52', include_earned_certificates: 1},
+      }),
+    );
+  });
+
   it('rejects a profile response that settles after an account switch', async () => {
     const request = deferred<{
       data: {data: {id: number; name: string; email: string}};

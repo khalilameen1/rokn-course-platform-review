@@ -105,7 +105,7 @@ final readonly class AdminSupportCaseReadService
         return response()->streamDownload(function () use ($query): void {
             $file = fopen('php://output', 'wb');
             fwrite($file, "\xEF\xBB\xBF");
-            fputcsv($file, ['case_number', 'status', 'category', 'priority', 'student', 'email', 'course', 'order_id', 'assignee', 'created_at', 'updated_at']);
+            fputcsv($file, ['case_number', 'status', 'category', 'priority', 'student', 'email', 'course', 'order_id', 'assignee', 'created_at', 'updated_at'], escape: '');
             $query->reorder('id')->chunkById(500, function ($reports) use ($file): void {
                 foreach ($reports as $report) {
                     fputcsv($file, CsvCell::row([
@@ -117,7 +117,7 @@ final readonly class AdminSupportCaseReadService
                         $report->assignee?->name,
                         $report->created_at?->toIso8601String(),
                         $report->updated_at?->toIso8601String(),
-                    ]));
+                    ]), escape: '');
                 }
             });
             fclose($file);

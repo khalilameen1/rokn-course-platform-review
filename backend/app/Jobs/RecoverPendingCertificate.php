@@ -73,10 +73,7 @@ final class RecoverPendingCertificate implements ShouldBeUnique, ShouldQueue
 
             $generationLeaseId = trim((string) $row->generation_lease_id);
             if ($generationLeaseId !== '') {
-                $leaseStaleBefore = now()->subMinutes(max(
-                    2,
-                    (int) config('operations.certificate_recovery_stale_minutes', 5)
-                ));
+                $leaseStaleBefore = Certificate::artifactStaleBefore();
                 if ($row->updated_at?->isAfter($leaseStaleBefore)) {
                     // A live renderer still owns this credential. Recovery must
                     // not steal its work or touch updated_at, because that

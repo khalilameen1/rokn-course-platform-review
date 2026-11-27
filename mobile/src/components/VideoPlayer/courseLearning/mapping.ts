@@ -96,18 +96,23 @@ export const mapCoursePayload = (
         });
       });
 
-      const firstSection = sections[0];
-      const firstSectionLocked = valueAsBoolean(firstSection?.is_locked);
+      // Older payloads could mark an entire module locked based on its first
+      // lesson. The server's explicit section flags own availability.
+      const isLocked = sections.every(
+        section =>
+          valueAsBoolean(section.is_locked) &&
+          !valueAsBoolean(section.is_preview),
+      );
       return {
         id: moduleId,
         title: valueAsString(module.title, `الوحدة ${moduleIndex + 1}`),
         order: Number(module.order || moduleIndex + 1),
-        isLocked: valueAsBoolean(module.is_locked) || firstSectionLocked,
-        lockReason:
-          valueAsString(module.lock_reason).trim() ||
-          (firstSectionLocked
-            ? valueAsString(firstSection?.lock_reason).trim() || undefined
-            : undefined),
+        isLocked,
+        lockReason: isLocked
+          ? valueAsString(module.lock_reason).trim() ||
+            valueAsString(sections[0]?.lock_reason).trim() ||
+            undefined
+          : undefined,
         reels,
         projects,
       };
@@ -123,6 +128,10 @@ export const mapCoursePayload = (
   const attachmentPrompt = courseRecord(rawCourse.attachment_prompt);
   const certificateAvailable = explicitBoolean(rawCourse.certificate_available);
   const certificateIncluded = explicitBoolean(rawCourse.certificate_included);
+  const resume = courseRecord(rawCourse.resume);
+  const lessonId = stableCourseContentId(resume.lesson_id);
+  const position = resume.position_seconds;
+  const observedAt = resume.observed_at_ms;
 
   return {
     id: courseId,
@@ -131,6 +140,23 @@ export const mapCoursePayload = (
     totalReels: reelNumber,
     attachments,
     modules,
+    ...(lessonId &&
+    typeof position === 'number' &&
+    Number.isSafeInteger(position) &&
+    position >= 0
+      ? {
+          resume: {
+            lessonId,
+            positionSeconds: position,
+            observedAtMs:
+              typeof observedAt === 'number' &&
+              Number.isSafeInteger(observedAt) &&
+              observedAt > 0
+                ? observedAt
+                : undefined,
+          },
+        }
+      : {}),
     accessType:
       valueAsString(rawCourse.access_type).trim().toLowerCase() || undefined,
     chatAvailable: explicitBoolean(rawCourse.chat_available),

@@ -31,7 +31,8 @@ final readonly class InternalSignalHandler
         private CourseRevisionResolver $revisionResolver,
         private readonly StudentNotificationService $notifications,
         private WatchHistoryCanonicalizationService $watchHistory,
-        private PortfolioModerationService $portfolioModeration
+        private PortfolioModerationService $portfolioModeration,
+        private OperationalIncidentMail $incidentMail,
     ) {}
 
     public function handle(InternalSignal $signal): void
@@ -86,6 +87,10 @@ final readonly class InternalSignalHandler
                     max(0, (int) ($payload['threshold'] ?? 0)),
                     (int) ($payload['admin_id'] ?? 0)
                 ))->handle();
+
+                return;
+            case InternalSignal::OPERATIONAL_ALERT_EMAIL:
+                $this->incidentMail->send($signal);
 
                 return;
             case 'course.attachments.grant':
@@ -241,9 +246,11 @@ final readonly class InternalSignalHandler
         }
 
         $status = (string) ($payload['status'] ?? '');
+        $humanReview = ($payload['human_review'] ?? false) === true;
         if (
             (int) $submission->user_id !== (int) $user->id
             || ! hash_equals((string) $submission->review_status, $status)
+            || ($humanReview && $submission->review_source !== 'admin_manual')
         ) {
             return;
         }
@@ -281,7 +288,7 @@ final readonly class InternalSignalHandler
                     : RoknAppLink::course((int) $course->id),
                 notifiableType: Course::class,
                 notifiableId: (int) $course->id,
-                deliveryKey: 'project-review:'.$submission->public_id.':'.$status,
+                deliveryKey: 'project-review:'.$submission->public_id.':'.$status.($humanReview ? ':human_review' : ''),
                 templateVariables: [
                     'course' => (string) $course->title,
                     'project' => (string) ($section?->title ?: 'مشروع العبور'),
@@ -293,9 +300,11 @@ final readonly class InternalSignalHandler
 
     private function fanOutAiAlert(array $payload): void
     {
-        foreach ($this->adminIds() as $adminId) {
+        $metric = (string) ($payload['metric'] ?? '');
+        $recipientIds = SendAiUsageThresholdAlert::eligibleRecipients($metric)->orderBy('id')->pluck('id');
+        foreach ($recipientIds as $adminId) {
             $identity = hash('sha256', json_encode([
-                $payload['metric'] ?? '',
+                $metric,
                 $payload['period'] ?? '',
                 $payload['actual'] ?? 0,
                 $payload['threshold'] ?? 0,

@@ -37,14 +37,9 @@ final readonly class LearningAchievementSignalService
         if ($type === 'course.completed') {
             $userId = (int) ($payload['user_id'] ?? 0);
             $courseId = (int) ($payload['course_id'] ?? 0);
+            unset($payload['curriculum_revision']);
             if ($userId > 0 && $courseId > 0) {
-                $revision = $this->curriculumCompletion->markCompleted(
-                    $userId,
-                    $courseId,
-                    isset($payload['curriculum_revision'])
-                        ? (int) $payload['curriculum_revision']
-                        : null
-                );
+                $revision = $this->curriculumCompletion->markCompleted($userId, $courseId);
                 if ($revision !== null) {
                     $payload['curriculum_revision'] = $revision;
                     // The first earned revision is grandfathered forever. A

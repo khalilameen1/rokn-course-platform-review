@@ -27,12 +27,15 @@ class ApplyAPILocale
             $this->normalizeEnvelope($response);
         }
         $response->headers->set('Content-Language', $locale);
-        $vary = array_filter(array_map('trim', explode(',', (string) $response->headers->get('Vary'))));
-        $normalizedVary = array_map('strtolower', $vary);
-        if (! in_array('*', $vary, true) && ! in_array('accept-language', $normalizedVary, true)) {
-            $vary[] = 'Accept-Language';
+        $vary = $response->getVary();
+        if (! in_array('*', $vary, true)) {
+            foreach (['Accept-Language', 'locale'] as $header) {
+                if (! in_array(strtolower($header), array_map('strtolower', $vary), true)) {
+                    $vary[] = $header;
+                }
+            }
+            $response->setVary(implode(', ', $vary));
         }
-        $response->headers->set('Vary', implode(', ', $vary));
 
         return $response;
     }

@@ -38,7 +38,7 @@ class OrdersController extends Controller
                 'payment_method', 'operation_state', 'status', 'financial_status',
                 'amount', 'discount_amount', 'final_amount', 'gateway_currency',
                 'total_coins', 'paid_coins', 'reward_coins', 'coupon_code',
-            ]);
+            ], escape: '');
             $payments->eachForExport($filters, function (Order $order) use ($file, $labels): void {
                 fputcsv($file, CsvCell::row([
                     $order->id,
@@ -60,7 +60,7 @@ class OrdersController extends Controller
                     $order->paid_coins,
                     $order->reward_coins,
                     $order->coupon_code,
-                ]));
+                ]), escape: '');
             });
             fclose($file);
         }, 'orders-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

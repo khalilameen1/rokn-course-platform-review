@@ -34,14 +34,14 @@ final readonly class CourseCatalogueQueryService
         $perPage = (int) ($filters['per_page'] ?? 15);
         $revision = $this->revision();
         $key = 'courses:mobile:'.md5((string) json_encode([
-            'catalog_contract' => 9,
+            'catalog_contract' => 10,
             'catalog_revision' => $revision,
             'page' => $page,
             'per_page' => $perPage,
             'grade_id' => $filters['grade_id'] ?? null,
             'type' => $filters['type'] ?? null,
             'course_type' => $filters['course_type'] ?? null,
-            'search' => $this->normalizedSearchKey($filters['search'] ?? null),
+            'search' => $filters['search'],
         ]));
 
         $build = function () use ($filters, $page, $perPage): LengthAwarePaginator {
@@ -196,13 +196,6 @@ final readonly class CourseCatalogueQueryService
     public function revision(): int
     {
         return $this->revisions->current();
-    }
-
-    private function normalizedSearchKey(mixed $value): ?string
-    {
-        $normalized = $this->searchNormalizer->normalize((string) $value);
-
-        return $normalized !== '' ? $normalized : null;
     }
 
     public function catalogueQuery(): Builder
@@ -396,7 +389,11 @@ final readonly class CourseCatalogueQueryService
             fn (string $variant): string => addcslashes($variant, '\\%_'),
             $this->searchNormalizer->relatedNameVariants($raw)
         );
-        $courses->where(function (Builder $search) use ($normalized, $tokens, $relatedLiterals): void {
+        $classificationIds = $this->publicClassifications()
+            ->filter(fn (Classification $row): bool => str_contains($this->searchNormalizer->normalize($row->name_ar), $normalized)
+                || str_contains($this->searchNormalizer->normalize($row->name_en), $normalized))
+            ->modelKeys();
+        $courses->where(function (Builder $search) use ($normalized, $tokens, $relatedLiterals, $classificationIds): void {
             $search->where('search_title_normalized', 'like', "%{$normalized}%")
                 ->orWhere('search_terms_normalized', 'like', "%{$normalized}%")
                 ->orWhereHas('teachers', function (Builder $teachers) use ($relatedLiterals): void {
@@ -412,13 +409,7 @@ final readonly class CourseCatalogueQueryService
                             $this->whereRelatedNameMatches($names, $relatedLiterals);
                         });
                 })
-                ->orWhereHas('classifications', function (Builder $classifications) use ($relatedLiterals): void {
-                    $this->whereRelatedNameMatches(
-                        $classifications,
-                        $relatedLiterals,
-                        ['name_ar', 'name_en']
-                    );
-                });
+                ->orWhereHas('classifications', fn (Builder $categories) => $categories->whereKey($classificationIds));
             if ($tokens !== []) {
                 $search->orWhere(function (Builder $allTokens) use ($tokens): void {
                     foreach ($tokens as $token) {

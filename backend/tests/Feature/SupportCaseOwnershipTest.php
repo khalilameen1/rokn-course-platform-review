@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Jobs\DeleteAccountFile;
+use App\Models\AccountFileDeletion;
 use App\Models\FeedbackReport;
 use App\Models\SupportCaseMessage;
 use App\Models\User;
+use App\Services\StoredFileReferenceService;
 use App\Services\SupportCaseAccessService;
 use App\Services\SupportCaseReadService;
 use App\Services\SupportCaseScreenshotService;
 use App\Services\SupportCaseService;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -73,6 +77,35 @@ final class SupportCaseOwnershipTest extends TestCase
         $this->withToken($token)->getJson('/api/v1/feedback/'.$report->public_id)
             ->assertOk()->assertJsonCount(1, 'data.messages')->assertDontSee('Private staff note');
         $this->withToken($token)->getJson('/api/v1/feedback')->assertOk()->assertJsonCount(1, 'data.items');
+    }
+
+    public function test_support_reads_and_replies_have_separate_account_quotas(): void
+    {
+        $owner = $this->owner();
+        $this->withToken($owner->generateApiToken());
+        $report = $this->report(['user_id' => $owner->id]);
+        $url = '/api/v1/feedback/'.$report->public_id;
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->getJson($attempt % 2 === 0 ? '/api/v1/feedback' : $url)->assertOk();
+        }
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->postJson($url.'/messages', [
+                'client_request_id' => (string) Str::uuid(),
+                'message' => 'تفاصيل البلاغ رقم '.$attempt,
+            ])->assertOk();
+        }
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($owner->generateApiToken());
+        $this->postJson($url.'/messages', [
+            'client_request_id' => (string) Str::uuid(),
+            'message' => 'تحديث من جهاز آخر لنفس الحساب',
+        ])->assertStatus(429)->assertHeader('Retry-After');
+        $this->getJson($url)->assertOk()->assertJsonCount(5, 'data.messages');
+        $this->getJson('/api/v1/feedback')->assertOk();
+        self::assertSame(5, $report->messages()->count());
     }
 
     public function test_guest_credential_header_and_claim_keep_the_existing_access_contract(): void
@@ -178,6 +211,58 @@ final class SupportCaseOwnershipTest extends TestCase
         self::assertSame(0, $report->messages()->count());
         self::assertSame(0, $report->attachments()->count());
         self::assertSame([], Storage::disk('feedback')->allFiles());
+    }
+
+    public function test_expired_support_case_keeps_its_screenshots_recoverable_when_cleanup_cannot_be_recorded(): void
+    {
+        $expired = $this->report(['status' => 'closed', 'retention_until' => now()->subMinute()]);
+        $open = $this->report(['status' => 'reviewing', 'retention_until' => now()->subMinute()]);
+        $unexpired = $this->report(['status' => 'resolved', 'retention_until' => now()->addMinute()]);
+        $message = $this->message($expired, 'customer', 'Support answer');
+        $paths = ['support/expired-first.jpg', 'support/expired-reply.jpg'];
+        foreach ($paths as $index => $path) {
+            Storage::disk('feedback')->put($path, 'synthetic screenshot');
+            $expired->attachments()->create([
+                'support_case_message_id' => $index === 1 ? $message->id : null,
+                'disk' => 'feedback', 'path' => $path, 'mime_type' => 'image/jpeg', 'size_bytes' => 20, 'scan_status' => 'sanitized',
+            ]);
+        }
+        $outage = new \RuntimeException('Synthetic cleanup ledger outage');
+        $admissions = 0;
+        AccountFileDeletion::creating(static function () use (&$admissions, $outage): void {
+            if (++$admissions === 2) {
+                throw $outage;
+            }
+        });
+
+        try {
+            Artisan::call('data:prune-operational', ['--limit' => 100]);
+            self::fail('The cleanup ledger did not accept the screenshot.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame($outage, $exception);
+        }
+        self::assertNotNull($expired->fresh());
+        self::assertSame(2, $expired->attachments()->count());
+        self::assertNotNull($message->fresh());
+        self::assertSame(0, AccountFileDeletion::query()->count());
+        Queue::assertNothingPushed();
+        Storage::disk('feedback')->assertExists($paths);
+
+        $this->artisan('data:prune-operational', ['--limit' => 100])->expectsOutputToContain('support_cases=1')->assertSuccessful();
+        $this->artisan('data:prune-operational', ['--limit' => 100])->expectsOutputToContain('support_cases=0')->assertSuccessful();
+        self::assertNull($expired->fresh());
+        self::assertSame(0, $expired->attachments()->count());
+        self::assertNull($message->fresh());
+        self::assertNotNull($open->fresh());
+        self::assertNotNull($unexpired->fresh());
+        $ledger = AccountFileDeletion::query()->get();
+        self::assertEqualsCanonicalizing($paths, $ledger->pluck('path')->all());
+        Queue::assertPushed(DeleteAccountFile::class, 2);
+        foreach ($ledger as $record) {
+            (new DeleteAccountFile($record->id))->handle(app(StoredFileReferenceService::class));
+            self::assertSame(AccountFileDeletion::STATUS_COMPLETED, $record->fresh()->status);
+        }
+        Storage::disk('feedback')->assertMissing($paths);
     }
 
     private function report(array $extra = []): FeedbackReport

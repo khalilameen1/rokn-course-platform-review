@@ -1,3 +1,4 @@
+import { build } from 'esbuild';
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,3 +20,10 @@ mkdirSync(dirname(tusTarget), { recursive: true });
 copyFileSync(tusSource, tusTarget);
 
 console.log('Published exact Select2, SortableJS and tus-js-client distribution assets.');
+
+copyFileSync(resolve(root, 'node_modules/filepond/dist/filepond.min.css'), resolve(root, 'public/admin/assets/css/filepond.min.css'));
+await build({
+    entryPoints: [resolve(root, 'resources/js/admin/attachment-picker.js')],
+    bundle: true, minify: true, platform: 'browser', target: 'es2020',
+    legalComments: 'none', outfile: resolve(root, 'public/admin/assets/js/course-studio-picker.js'),
+});

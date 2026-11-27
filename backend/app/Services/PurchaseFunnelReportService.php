@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\ProductEvent;
 use App\Support\BusinessClock;
 use App\Support\ReportPeriod;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,7 @@ final class PurchaseFunnelReportService
     // A valid requested quote is the common commerce entry, not proof of a
     // human impression. Modal/preview/task activity stays separate. All three
     // transitions use server time: device clock skew cannot reverse the flow.
-    private const STEPS = ['checkout_quoted', 'purchase_started', 'purchase_completed'];
+    private const STEPS = ProductEvent::CHECKOUT_TRANSITIONS;
 
     /** @return array<string, mixed> */
     public function report(?int $courseId, ReportPeriod $period): array

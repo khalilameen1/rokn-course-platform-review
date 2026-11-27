@@ -12,6 +12,10 @@ use Throwable;
 /** Incremental SSE decoding shared by live HTTP fragments and buffered responses. */
 final class OpenRouterEventStream
 {
+    private const UTF8_BOM = "\xEF\xBB\xBF";
+
+    private bool $atStreamStart = true;
+
     private string $buffer = '';
 
     private string $content = '';
@@ -49,6 +53,16 @@ final class OpenRouterEventStream
             return;
         }
         $this->buffer .= $chunk;
+        if ($this->atStreamStart) {
+            // WHATWG event streams may start with one BOM, split across transport writes.
+            if (strlen($this->buffer) < 3 && str_starts_with(self::UTF8_BOM, $this->buffer)) {
+                return;
+            }
+            if (str_starts_with($this->buffer, self::UTF8_BOM)) {
+                $this->buffer = substr($this->buffer, 3);
+            }
+            $this->atStreamStart = false;
+        }
         // Some gateways return a JSON rejection after opening an SSE response.
         // Only a complete, explicit error envelope is authoritative here.
         if (str_starts_with(ltrim($this->buffer), '{')) {
@@ -306,7 +320,7 @@ final class OpenRouterEventStream
         $partial = (string) preg_replace(
             '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u',
             '',
-            $this->content
+            OpenRouterResponseDecoder::withoutReasoningPrefix($this->content, partial: true)
         );
         if ($partial === '') {
             return;

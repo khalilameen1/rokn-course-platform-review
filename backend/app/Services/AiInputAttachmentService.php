@@ -8,9 +8,11 @@ use App\Models\AiInputAttachment;
 use App\Models\Course;
 use App\Models\CourseChatTurn;
 use App\Models\ProjectFeedbackMessage;
+use App\Models\ProjectSubmission;
 use App\Models\User;
 use App\Support\DownloadFilename;
 use App\Support\OfficeDocumentText;
+use App\Support\PdfPageCount;
 use App\Support\UnicodeText;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -397,6 +399,47 @@ final class AiInputAttachmentService
             ->get();
     }
 
+    /** @return Collection<int, AiInputAttachment> */
+    public function forProjectSubmission(ProjectSubmission $submission): Collection
+    {
+        $ready = $submission->aiInputAttachments()
+            ->where('user_id', $submission->user_id)
+            ->where('purpose', AiInputAttachment::PURPOSE_PROJECT_SUBMISSION)
+            ->where('status', AiInputAttachment::READY)
+            ->orderBy('id')
+            ->get();
+        $files = data_get($submission->submission_metadata, 'files');
+        if ($files === null || $files === []) {
+            // Earlier submissions only recorded the primary object on the row.
+            if ($submission->submission_file && ! $ready->contains('storage_path', $submission->submission_file)) {
+                throw new UnexpectedValueException('The primary project attachment is not available for review.');
+            }
+
+            return $ready;
+        }
+        if (! is_array($files) || count($files) !== $ready->count()) {
+            throw new UnexpectedValueException('The project attachment list is incomplete.');
+        }
+
+        $byPath = $ready->keyBy('storage_path');
+        $ordered = collect();
+        foreach ($files as $file) {
+            $attachment = $byPath->pull((string) ($file['path'] ?? ''));
+            if (
+                ! $attachment
+                || (isset($file['storage_disk']) && $file['storage_disk'] !== $attachment->storage_disk)
+                || (isset($file['sha256']) && $file['sha256'] !== $attachment->sha256)
+                || (isset($file['mime_type']) && $file['mime_type'] !== $attachment->mime_type)
+                || (isset($file['size_bytes']) && (int) $file['size_bytes'] !== (int) $attachment->size_bytes)
+            ) {
+                throw new UnexpectedValueException('A registered attachment does not match the submitted project.');
+            }
+            $ordered->push($attachment);
+        }
+
+        return $ordered;
+    }
+
     /** @return list<array<string,mixed>> */
     public function providerParts(Collection $attachments, bool $preserveFullText = false): array
     {
@@ -553,10 +596,8 @@ final class AiInputAttachmentService
             return min(4784, max(1, (int) ceil(($width * $scale) * ($height * $scale) / 750)));
         }
         if ($mime === 'application/pdf') {
-            preg_match_all('/\/Type\s*\/Page\b/', $bytes, $matches);
-            // Compressed PDFs can hide page dictionaries. The byte-derived
-            // floor prevents a large scan from masquerading as one page.
-            $pages = max(count($matches[0]), (int) ceil(strlen($bytes) / 200000), 1);
+            $pages = PdfPageCount::fromBytes($bytes)
+                ?? throw new UnexpectedValueException('AI PDF page count is unreadable.');
 
             return min(60000, 300 + ($pages * 1100));
         }
@@ -569,13 +610,11 @@ final class AiInputAttachmentService
     }
 
     /**
-     * Text of a Word attachment through PhpWord, or of a PowerPoint
-     * attachment through the ECMA-376 slide order (App\Support\OfficeDocumentText).
+     * Apache Tika extracts Word text and reads PowerPoint slides in presentation order.
      * The package is bounded before any reader opens it: at most 10000 entries
      * and 100 MB expanded (the upload gate's limits), every XML part at most
      * 2 MB and all XML parts together at most 8 MB, and at most 100 slides.
-     * Full-text review throws when the file does not fit; other callers get
-     * what fits, as before.
+     * Full-text review refuses unsupported sizes; previews cap the slide count.
      */
     private function officeTextFromBytes(string $bytes, string $mime, bool $preserveFullText = false): string
     {
@@ -635,29 +674,17 @@ final class AiInputAttachmentService
                 }
             }
 
-            $slides = OfficeDocumentText::slideParts($zip, self::MAX_PART_BYTES);
-            if ($preserveFullText && count($slides) > self::MAX_SLIDES) {
-                throw new UnexpectedValueException('The whole presentation exceeds the review extraction limit.');
-            }
-            $slideXml = [];
-            $slideBytes = 0;
-            foreach (array_slice($slides, 0, self::MAX_SLIDES) as $slide) {
-                $size = $sizes[$slide] ?? 0;
-                $xml = $size > 0 && $size <= self::MAX_PART_BYTES && $slideBytes + $size <= self::MAX_TEXT_PARTS_BYTES
-                    ? $zip->getFromName($slide)
-                    : false;
-                if (! is_string($xml)) {
-                    if ($preserveFullText) {
-                        throw new UnexpectedValueException('The whole document cannot be extracted within the review limit.');
-                    }
-
-                    continue;
+            if (! $readerFits) {
+                if ($preserveFullText) {
+                    throw new UnexpectedValueException('The whole presentation exceeds the review extraction limit.');
                 }
-                $slideBytes += $size;
-                $slideXml[] = $xml;
-            }
 
-            return OfficeDocumentText::slideText($slideXml);
+                return '';
+            }
+            $zip->close();
+            $open = false;
+
+            return OfficeDocumentText::presentation($temporary, self::MAX_SLIDES, $preserveFullText);
         } finally {
             if ($open) {
                 $zip->close();

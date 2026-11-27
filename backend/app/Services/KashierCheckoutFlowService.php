@@ -25,6 +25,7 @@ final readonly class KashierCheckoutFlowService
         private KashierGatewayEvidenceService $evidence,
         private KashierProviderOrderService $providerOrders,
         private KashierCheckoutOrderService $checkoutOrders,
+        private CourseCheckoutService $courseCheckouts,
         private PaymentApiResponseService $responses,
         private KashierConfigurationService $configuration
     ) {}
@@ -137,7 +138,7 @@ final readonly class KashierCheckoutFlowService
                     isset($validated['expected_coins']) ? (int) $validated['expected_coins'] : null,
                     $validated['course_checkout_id'] ?? null
                 );
-                if (! empty($validated['course_checkout_id'])) {
+                if ($checkout['closed'] === null && ! empty($validated['course_checkout_id'])) {
                     // Bind before returning any payment URL. A rejected binding
                     // rolls back the local order and cannot leave a phantom payment.
                     app(CourseCheckoutService::class)->bindFundingOrder(
@@ -362,6 +363,17 @@ final readonly class KashierCheckoutFlowService
         if ($reconcile && $order->status === Order::STATUS_PENDING) {
             $order = $this->reconcileProviderOrder($order);
         }
+        if ($reconcile && $order->payment_method === Order::PAYMENT_METHOD_KASHIER && $order->isFinanciallyEffective()) {
+            // The capture can commit before course fulfillment runs. A return
+            // from the app resumes the same authorized checkout by funding ID.
+            try {
+                $this->courseCheckouts->resumeFundingOrder($order);
+            } catch (\Throwable $exception) {
+                // Payment is confirmed. The scheduled checkout recovery still
+                // owns the pending course if this attempt cannot complete it.
+                report($exception);
+            }
+        }
 
         Log::info('Kashier status poll', [
             'order_ref' => $orderRef,
@@ -585,9 +597,11 @@ final readonly class KashierCheckoutFlowService
             }
         }
 
+        $unavailableForCurrentCourse = $browserCheckoutId !== null && $paymentUrl === null;
+
         return $this->responses->make(
             false,
-            'لديك محاولة دفع مفتوحة',
+            $unavailableForCurrentCourse ? 'نراجع عملية الدفع السابقة' : 'لديك محاولة دفع مفتوحة',
             [
                 'order_ref' => (string) $order->order_ref,
                 'status' => (string) $order->status,
@@ -601,7 +615,7 @@ final readonly class KashierCheckoutFlowService
                 ],
             ],
             409,
-            'pending_checkout_exists'
+            $unavailableForCurrentCourse ? 'payment_under_review' : 'pending_checkout_exists'
         );
     }
 

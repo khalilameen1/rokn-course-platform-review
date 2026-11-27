@@ -9,6 +9,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 /**
  * GET /certificates/{course} only reads (RFC 9110 safe method). A pending
@@ -39,6 +40,7 @@ final class CertificateReadWritePathTest extends ApiTestCase
                 ->getJson("/api/v1/certificates/{$this->courseId}")
                 ->assertStatus(202)
                 ->assertJsonPath('code', 'certificate_generating')
+                ->assertJsonPath('data.can_retry', false)
                 ->assertJsonPath('data.public_id', $publicId)
                 ->assertJsonPath('data.status_endpoint', "/api/v1/certificates/{$this->courseId}");
         }
@@ -66,9 +68,43 @@ final class CertificateReadWritePathTest extends ApiTestCase
     {
         $this->pendingCertificate(now()->subMinutes(10));
 
+        $this->actingAs($this->user, 'api')->getJson('/api/v1/certificates')
+            ->assertOk()->assertJsonPath('data.0.can_retry', true);
+
         $this->artisan('certificates:recover-pending', ['--limit' => 10])->assertSuccessful();
 
         Queue::assertPushed(RecoverPendingCertificate::class, 1);
+    }
+
+    public function test_a_failed_render_reports_its_next_retry_and_does_not_enqueue_before_it_is_due(): void
+    {
+        $this->freezeTime(function (): void {
+            $publicId = $this->pendingCertificate(now()->subMinutes(10));
+            $certificateId = (int) DB::table('certificates')->where('public_id', $publicId)->value('id');
+            (new RecoverPendingCertificate($certificateId))->failed(new RuntimeException('Test storage unavailable'));
+            $retryAt = now()->addMinutes(30)->toIso8601String();
+            $endpoint = "/api/v1/certificates/{$this->courseId}";
+            $this->actingAs($this->user, 'api');
+
+            $this->getJson('/api/v1/certificates')->assertOk()
+                ->assertJsonPath('data.0.status', 'pending')
+                ->assertJsonPath('data.0.retry_scheduled_at', $retryAt)
+                ->assertJsonPath('data.0.can_retry', false);
+            $this->getJson($endpoint)->assertAccepted()
+                ->assertJsonPath('data.retry_scheduled_at', $retryAt)
+                ->assertHeader('Retry-After', '1800');
+            $this->postJson($endpoint.'/issue')->assertAccepted()
+                ->assertJsonPath('data.retry_scheduled_at', $retryAt)
+                ->assertHeader('Retry-After', '1800');
+            Queue::assertNotPushed(RecoverPendingCertificate::class);
+
+            $this->travel(30)->minutes();
+            $this->postJson($endpoint.'/issue')->assertAccepted()
+                ->assertJsonPath('data.retry_scheduled_at', $retryAt)
+                ->assertHeader('Retry-After', '30');
+            Queue::assertPushed(RecoverPendingCertificate::class, 1);
+            self::assertSame(1, DB::table('certificates')->where('user_id', $this->user->id)->count());
+        });
     }
 
     private function pendingCertificate(mixed $updatedAt): string

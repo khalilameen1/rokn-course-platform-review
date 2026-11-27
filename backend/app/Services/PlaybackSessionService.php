@@ -27,27 +27,45 @@ final class PlaybackSessionService
             if (! $session || (int) $session->user_id !== (int) $user->id || (int) $session->lesson_id !== $lessonId) {
                 return ['accepted' => false, 'reason' => 'invalid_session'];
             }
-            if ($session->ended_at !== null) {
-                return ['accepted' => false, 'reason' => 'session_ended', 'session' => $session];
-            }
-            if ($session->started_at && $session->started_at->lt(now()->subHours(12))) {
+            $now = now();
+            $sessionAgeLimit = $session->started_at->copy()->addHours(12);
+            $expiredNow = $session->ended_at === null && $sessionAgeLimit->lt($now);
+            if ($expiredNow) {
                 $session->forceFill([
                     'event_type' => 'stop',
-                    'ended_at' => now(),
+                    'ended_at' => $now,
                     'end_reason' => 'session_expired',
                 ])->save();
-
-                return ['accepted' => false, 'reason' => 'invalid_session'];
             }
 
             $sequence = (int) ($sample['sequence'] ?? 0);
+            if ($session->ended_at !== null) {
+                // Analytics and verified-watch time stop here. A learner's
+                // queued observation may still restore their resume pointer.
+                $observedAtMs = (int) ($sample['observed_at_ms'] ?? 0);
+                $resumeOnly = in_array($session->end_reason, ['stale_timeout', 'session_expired'], true)
+                    && $sequence > (int) $session->last_sequence
+                    && $observedAtMs >= max($session->started_at->getTimestampMs(), $session->last_resume_observed_at_ms ?? 0)
+                    && $observedAtMs <= min($session->ended_at->getTimestampMs(), $sessionAgeLimit->getTimestampMs());
+
+                return $expiredNow && ! $resumeOnly
+                    ? ['accepted' => false, 'reason' => 'invalid_session']
+                    : ['accepted' => false, 'reason' => 'session_ended', 'session' => $session, 'resume_only' => $resumeOnly];
+            }
             if ($sequence <= (int) $session->last_sequence) {
                 return ['accepted' => false, 'reason' => 'stale_sequence', 'session' => $session];
             }
 
+            $nowMs = $now->getTimestampMs();
+            $observedAtMs = min($nowMs, (int) ($sample['observed_at_ms'] ?? $nowMs));
+            $previousObservation = $session->last_resume_observed_at_ms;
             $previousSample = [
                 'position_seconds' => (int) $session->last_position_seconds,
                 'recorded_at' => $session->last_heartbeat_at,
+                'is_discontinuous' => (bool) ($sample['seek_discontinuity'] ?? false),
+                'observed_gap_seconds' => isset($sample['observed_at_ms'], $previousObservation)
+                    ? intdiv(max(0, $observedAtMs - $previousObservation), 1000)
+                    : 0,
             ];
 
             $position = max(0, (int) ($sample['position_seconds'] ?? 0));
@@ -76,7 +94,10 @@ final class PlaybackSessionService
                 // verified progress until the learner crossed the old peak.
                 'last_position_seconds' => $position,
                 'duration_seconds' => $sample['duration_seconds'] ?? $session->duration_seconds,
-                'last_heartbeat_at' => now(),
+                'last_heartbeat_at' => $now,
+                // Keep the observation with the accepted sequence so the
+                // outbox can replay it without adopting the retry's clock.
+                'last_resume_observed_at_ms' => max($observedAtMs, $session->last_resume_observed_at_ms ?? 0),
                 'event_type' => $eventType,
                 'effective_quality' => $sample['effective_quality'] ?? $session->effective_quality,
                 'effective_bitrate_kbps' => $sample['effective_bitrate_kbps'] ?? $session->effective_bitrate_kbps,
@@ -86,14 +107,14 @@ final class PlaybackSessionService
                 'buffer_duration_ms' => max((int) $session->buffer_duration_ms, (int) ($sample['buffer_duration_ms'] ?? 0)),
                 'startup_latency_ms' => $session->startup_latency_ms ?? ($sample['startup_latency_ms'] ?? null),
                 'started_playing_at' => $session->started_playing_at
-                    ?? (in_array($eventType, ['play', 'start', 'heartbeat'], true) ? now() : null),
+                    ?? (in_array($eventType, ['play', 'start', 'heartbeat'], true) ? $now : null),
                 'last_error_code' => isset($sample['error_code'])
                     ? $this->errorCode((string) $sample['error_code'])
                     : $session->last_error_code,
                 'diagnostics' => isset($sample['diagnostics'])
                     ? $this->diagnostics((array) $sample['diagnostics'])
                     : $session->diagnostics,
-                'ended_at' => $isTerminal ? now() : null,
+                'ended_at' => $isTerminal ? $now : null,
                 'end_reason' => $endReason,
             ];
 

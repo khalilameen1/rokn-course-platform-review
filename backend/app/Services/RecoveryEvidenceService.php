@@ -24,9 +24,12 @@ final class RecoveryEvidenceService
         $keyId = trim((string) config('operations.recovery_encryption_key_id'));
         $backupAge = max(1, (int) config('operations.backup_max_age_hours', 26));
         $drillAge = max(1, (int) config('operations.restore_drill_max_age_days', 90));
-        $rpo = max(1, (int) config('operations.recovery_rpo_minutes', 15)) * 60;
-        $rto = max(1, (int) config('operations.recovery_rto_minutes', 60)) * 60;
+        $checkpointLag = $this->checkpointLagSeconds(
+            $restore['snapshot_at'] ?? null,
+            $restore['checkpoint_at'] ?? null,
+        );
         $recoveryMode = (bool) config('operations.disaster_recovery_mode', false);
+        $restoreDuration = isset($restore['rto_seconds']) ? (int) $restore['rto_seconds'] : null;
 
         $checks = [
             'marker_decryptable' => (bool) ($marker['ready'] ?? false),
@@ -40,12 +43,8 @@ final class RecoveryEvidenceService
             'encryption_key_matches' => $keyId !== ''
                 && hash_equals($keyId, (string) ($backup['encryption_key_id'] ?? ''))
                 && hash_equals($keyId, (string) ($restore['encryption_key_id'] ?? '')),
-            'rpo_verified' => isset($backup['rpo_seconds'])
-                && (int) $backup['rpo_seconds'] >= 0
-                && (int) $backup['rpo_seconds'] <= $rpo,
-            'rto_verified' => isset($restore['rto_seconds'])
-                && (int) $restore['rto_seconds'] > 0
-                && (int) $restore['rto_seconds'] <= $rto,
+            'rpo_verified' => $this->checkpointLagWithinTarget($checkpointLag),
+            'rto_verified' => $this->restoreDurationWithinTarget($restoreDuration),
             'schema_current' => isset($restore['pending_migrations']) && (int) $restore['pending_migrations'] === 0,
             'financial_consistent' => isset($restore['financial_issues']) && (int) $restore['financial_issues'] === 0,
             'sampled_objects_present' => isset($restore['missing_objects']) && (int) $restore['missing_objects'] === 0,
@@ -68,10 +67,35 @@ final class RecoveryEvidenceService
             'provider' => $backup['provider'] ?? null,
             'last_backup_at' => $this->date($backup['snapshot_at'] ?? null),
             'last_restore_drill_at' => $this->date($restore['verified_at'] ?? null),
-            'rpo_seconds' => isset($backup['rpo_seconds']) ? (int) $backup['rpo_seconds'] : null,
-            'rto_seconds' => isset($restore['rto_seconds']) ? (int) $restore['rto_seconds'] : null,
+            'rpo_seconds' => $checkpointLag,
+            'rto_seconds' => $restoreDuration,
             'marker' => $marker,
         ];
+    }
+
+    public function checkpointLagSeconds(mixed $snapshot, mixed $checkpoint): ?int
+    {
+        $snapshotAt = $this->date($snapshot);
+        $checkpointAt = $this->date($checkpoint);
+        if ($snapshotAt === null || $checkpointAt === null || $checkpointAt->gt($snapshotAt->copy()->addMinutes(5))) {
+            return null;
+        }
+
+        return max(0, (int) ceil($checkpointAt->diffInSeconds($snapshotAt)));
+    }
+
+    public function checkpointLagWithinTarget(?int $seconds): bool
+    {
+        $target = max(1, (int) config('operations.recovery_rpo_minutes', 15)) * 60;
+
+        return $seconds !== null && $seconds >= 0 && $seconds <= $target;
+    }
+
+    public function restoreDurationWithinTarget(?int $seconds): bool
+    {
+        $target = max(1, (int) config('operations.recovery_rto_minutes', 60)) * 60;
+
+        return $seconds !== null && $seconds > 0 && $seconds <= $target;
     }
 
     /** @return array<string,mixed>|null */

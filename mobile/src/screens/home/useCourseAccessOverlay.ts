@@ -1,4 +1,4 @@
-import {useQuery} from '@tanstack/react-query';
+import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useCallback} from 'react';
 import {assertAccountSessionBoundary} from '../../constants/helpers';
 import {getLearningCourses, hasSession} from '../../services/roknApi';
@@ -6,6 +6,7 @@ import {
   captureScopedBoundary,
   useAccountQueryScope,
 } from '../../services/query/accountQueryScope';
+import {isRestoredSnapshot} from '../../services/query/queryClient';
 import {accountQueryKeys} from '../../services/query/queryKeys';
 
 type Params = {
@@ -28,6 +29,7 @@ const NO_COURSES: never[] = [];
 export const useCourseAccessOverlay = ({active, identityKey}: Params) => {
   const {scope} = useAccountQueryScope(identityKey);
   const keys = accountQueryKeys(scope);
+  const client = useQueryClient();
 
   const session = useQuery({
     queryKey: keys.session(),
@@ -61,6 +63,14 @@ export const useCourseAccessOverlay = ({active, identityKey}: Params) => {
   }, [refetchCourses, refetchSession, scope]);
 
   return {
+    accessConfirmed:
+      scope !== null &&
+      session.data === true &&
+      session.isSuccess &&
+      courses.isSuccess &&
+      courses.isFetchedAfterMount &&
+      courses.fetchStatus === 'idle' &&
+      !isRestoredSnapshot(client.getQueryCache().find({queryKey: keys.learningCourses(), exact: true})),
     courses: session.data === true ? courses.data ?? NO_COURSES : NO_COURSES,
     refresh,
     session: scope === null ? null : session.data ?? null,

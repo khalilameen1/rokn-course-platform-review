@@ -30,8 +30,7 @@ final readonly class CourseSectionEdit
         public array $projectChanges = [],
         public ?array $projectSubmissionTypes = null,
         public ?string $videoClaim = null,
-        public ?UploadedFile $thumbnail = null,
-        public ?string $requestId = null
+        public ?UploadedFile $thumbnail = null
     ) {
         if (! in_array($type, ['lesson', 'project'], true)) {
             throw new InvalidArgumentException('Unsupported course section type.');

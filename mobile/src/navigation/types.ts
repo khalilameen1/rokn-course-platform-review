@@ -22,6 +22,7 @@ export type ReelsRouteParams = {
   continueAfterReelId?: string | number;
   initialReelIndex?: number;
   initialPositionSeconds?: number;
+  initialPositionObservedAtMs?: number;
   preview?: boolean;
   previewCount?: number;
   openCourseChatUpgrade?: boolean;

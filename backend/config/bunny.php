@@ -2,6 +2,7 @@
 
 return [
     'stream_api_key' => env('BUNNY_STREAM_API_KEY'),
+    'library_audit_key' => env('BUNNY_LIBRARY_AUDIT_KEY'),
     'library_id' => env('BUNNY_STREAM_LIBRARY_ID'),
     'cdn_hostname' => env('BUNNY_CDN_HOSTNAME'),
     'storage_zone' => env('BUNNY_STORAGE_ZONE'),

@@ -19,12 +19,8 @@
 
         const pdfs = new Map((graph.pdfs || []).map(pdf => [Number(pdf.id), pdf]));
         const feedback = form.querySelector('[data-pdf-feedback]');
-        const fileInput = form.elements.pdf_file;
         const submitLabel = form.querySelector('[data-studio-pdf-submit-label]');
         const deleteButton = form.querySelector('[data-studio-pdf-delete]');
-        const filePreview = document.getElementById('filePreview');
-        const fileName = document.getElementById('fileName');
-        const fileSize = document.getElementById('fileSize');
         const activeInput = form.querySelector('input[type="checkbox"][name="is_active"]');
         const activeStatus = document.getElementById('statusBadge');
         const createUrl = String(graph.store_url || '');
@@ -44,10 +40,12 @@
         const clearPendingSave = () => {
             if (pendingSave) pendingSave.controls.forEach((disabled, control) => { control.disabled = disabled; });
             pendingSave = null;
+            form.dispatchEvent(new CustomEvent('rokn:attachment-locked', {detail: false}));
             reviewLink.hidden = true;
         };
         const syncPendingSave = () => {
             if (!pendingSave) return;
+            form.dispatchEvent(new CustomEvent('rokn:attachment-locked', {detail: true}));
             pendingSave.controls.forEach((_, control) => {
                 const canAct = control.matches('button[type="submit"], [data-studio-pdf-cancel]');
                 control.disabled = !canAct || (control.type === 'submit' && pendingSave.state === 'conflict');
@@ -95,13 +93,6 @@
             const override = form.elements._method;
             override.value = method;
             override.disabled = method === 'POST';
-        };
-        const clearFileSelection = () => {
-            fileInput.value = '';
-            fileInput.setCustomValidity('');
-            filePreview?.classList.remove('show');
-            if (fileName) fileName.textContent = '';
-            if (fileSize) fileSize.textContent = '';
         };
         const setAttachmentContext = pdf => {
             form.elements.source_type.value = sourceType(pdf);
@@ -162,7 +153,6 @@
         };
         const resetCreate = () => {
             form.reset();
-            clearFileSelection();
             form.action = createUrl;
             setMethod('POST');
             editingId = null;
@@ -188,7 +178,6 @@
             if (!pdf) return;
             openPanel();
             form.reset();
-            clearFileSelection();
             editingId = Number(pdf.id);
             form.action = pdf.update_url;
             setMethod('PATCH');

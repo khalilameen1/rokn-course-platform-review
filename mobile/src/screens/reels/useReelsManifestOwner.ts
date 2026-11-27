@@ -5,7 +5,6 @@ import {Platform} from 'react-native';
 import {
   manifestRefreshDelayMs,
   scheduledManifestRefreshDelayMs,
-  type PlaybackRuntimeMetrics,
 } from '../../components/VideoPlayer/playbackTelemetry';
 import type {
   CourseFeedItem,
@@ -18,23 +17,21 @@ import {usePlaybackManifest} from './usePlaybackManifest';
 type Params = {
   activeReel: MutableRefObject<CourseReel | undefined>;
   appIsActive: boolean;
+  closeReplacedSession: (reel: CourseReel, sessionId: string) => void;
   course: CourseLearningData | null;
   courseRef: MutableRefObject<CourseLearningData | null>;
   currentIndex: number;
   currentReel?: CourseReel;
   dataSaver: boolean;
-  durations: MutableRefObject<Record<string, number>>;
   feedItems: CourseFeedItem[];
-  getPlaybackSpeed: () => number;
   interactionLocked: boolean;
   isScreenFocused: boolean;
   mounted: MutableRefObject<boolean>;
+  onCourseAccessLost?: () => void;
   onCourseRevisionChanged: () => void;
   ownerGeneration: MutableRefObject<number>;
   playbackPreferencesReady: boolean;
-  positions: MutableRefObject<Record<string, number>>;
   revisionReloadPending: MutableRefObject<boolean>;
-  runtime: MutableRefObject<Record<string, PlaybackRuntimeMetrics>>;
   scheduleDelayedAction: (action: () => void, delayMs: number) => void;
   scopeKey: string;
   selectedQuality: VideoQuality;
@@ -51,23 +48,21 @@ type Params = {
 export const useReelsManifestOwner = ({
   activeReel,
   appIsActive,
+  closeReplacedSession,
   course,
   courseRef,
   currentIndex,
   currentReel,
   dataSaver,
-  durations,
   feedItems,
-  getPlaybackSpeed,
   interactionLocked,
   isScreenFocused,
   mounted,
+  onCourseAccessLost,
   onCourseRevisionChanged,
   ownerGeneration,
   playbackPreferencesReady,
-  positions,
   revisionReloadPending,
-  runtime,
   scheduleDelayedAction,
   scopeKey,
   selectedQuality,
@@ -97,33 +92,28 @@ export const useReelsManifestOwner = ({
     () => ({
       activeReel,
       course: courseRef,
-      durations,
       flights,
       mounted,
       ownerGeneration,
-      positions,
       playbackActive,
       retries,
       revisionReloadPending,
-      runtime,
       versions,
     }),
     [
       activeReel,
       courseRef,
-      durations,
       mounted,
       ownerGeneration,
-      positions,
       revisionReloadPending,
-      runtime,
     ],
   );
 
   const requestPlaybackManifest = usePlaybackManifest({
+    closeReplacedSession,
     courseId: course?.id,
     dataSaver,
-    getPlaybackSpeed,
+    onCourseAccessLost,
     onCourseRevisionChanged,
     playbackPreferencesReady,
     refs,

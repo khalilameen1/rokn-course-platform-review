@@ -7,6 +7,7 @@ namespace App\Filament\Resources;
 use App\Auth\AdminPermissionMatrix;
 use App\Filament\Resources\CourseCodeResource\Pages\ListCourseCodes;
 use App\Models\CourseCode;
+use App\Services\AdminContentInventoryReadService;
 use App\Services\AdminCourseCodeReadService;
 use App\Support\BusinessClock;
 use App\Support\UnicodeText;
@@ -36,7 +37,7 @@ use Illuminate\Validation\Rule;
 /** @extends DomainResource<CourseCode> */
 final class CourseCodeResource extends DomainResource
 {
-    public const STATES = ['active' => 'مفعّل', 'inactive' => 'موقوف', 'expired' => 'انتهت صلاحيته', 'not_yet_active' => 'لم يبدأ بعد'];
+    public const STATES = AdminCourseCodeReadService::STATUS_LABELS;
 
     protected static bool $isDiscovered = true;
 
@@ -77,7 +78,9 @@ final class CourseCodeResource extends DomainResource
                     ->mutateStateForValidationUsing(fn ($state) => UnicodeText::clean($state, false))
                     ->dehydrateStateUsing(fn ($state) => UnicodeText::clean($state, false)),
                 Select::make('course_id')->label('الكورس')->required()->searchable()
-                    ->options(fn (): array => app(AdminCourseCodeReadService::class)->courseOptions()->mapWithKeys(fn ($course): array => [$course->id => $course->title])->all())
+                    ->options(fn (): array => app(AdminContentInventoryReadService::class)->searchCourseOptions(''))
+                    ->getSearchResultsUsing(fn (string $search): array => app(AdminContentInventoryReadService::class)->searchCourseOptions($search))
+                    ->getOptionLabelUsing(fn ($value): ?string => app(AdminContentInventoryReadService::class)->selectedCourseLabel($value))
                     ->rules(['integer', Rule::exists('courses', 'id')]),
                 TextInput::make('number_of_codes')->label('عدد الأكواد')->default(1)->required()->integer()->minValue(1)->maxValue(100)->visibleOn('create')->dehydrated(fn (string $operation): bool => $operation === 'create'),
                 TextInput::make('max_uses')->label('عدد المستخدمين لكل كود')->default(1)->required()->integer()
@@ -128,7 +131,7 @@ final class CourseCodeResource extends DomainResource
 
     public static function state(CourseCode $record): string
     {
-        return ! $record->is_active ? 'inactive' : ($record->is_expired ? 'expired' : ($record->is_not_yet_active ? 'not_yet_active' : 'active'));
+        return $record->availabilityStatus();
     }
 
     private static function dateEntry(string $field, string $label, string $placeholder = 'غير مسجل'): TextEntry
@@ -163,7 +166,9 @@ final class CourseCodeResource extends DomainResource
         ])->searchable(false)->filters([Filter::make('criteria')->schema([
             TextInput::make('code')->label('الكود')->maxLength(120)->extraInputAttributes(['dir' => 'ltr']),
             TextInput::make('name')->label('اسم الدفعة')->maxLength(255),
-            Select::make('course_id')->label('الكورس')->searchable()->options(fn (): array => app(AdminCourseCodeReadService::class)->courseOptions()->mapWithKeys(fn ($course): array => [$course->id => $course->title])->all()),
+            Select::make('course_id')->label('الكورس')->searchable()->options(fn (): array => app(AdminContentInventoryReadService::class)->searchCourseOptions(''))
+                ->getSearchResultsUsing(fn (string $search): array => app(AdminContentInventoryReadService::class)->searchCourseOptions($search))
+                ->getOptionLabelUsing(fn ($value): ?string => app(AdminContentInventoryReadService::class)->selectedCourseLabel($value)),
             Select::make('status')->label('الحالة')->options(self::STATES),
             DatePicker::make('start_date')->label('يوم البداية بتوقيت القاهرة')->native(),
             DatePicker::make('expiry_date')->label('يوم الانتهاء بتوقيت القاهرة')->native(),

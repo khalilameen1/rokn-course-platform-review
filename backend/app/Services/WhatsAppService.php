@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -58,44 +59,15 @@ final class WhatsAppService
             return false;
         }
 
-        $curl = null;
         try {
-            $payload = json_encode($data, JSON_THROW_ON_ERROR);
-            $curl = curl_init();
-            if ($curl === false) {
-                Log::error('WhatsApp API client initialization failed');
+            $response = Http::acceptJson()->withToken($this->apiKey)
+                ->withoutRedirecting()
+                ->connectTimeout(max(1, (int) config('whatsapp.whatspie.connect_timeout_seconds', 5)))
+                ->timeout(max(1, (int) config('whatsapp.whatspie.timeout_seconds', 15)))
+                ->post($this->apiUrl, $data);
 
-                return false;
-            }
-
-            curl_setopt_array($curl, [
-                CURLOPT_URL => $this->apiUrl,
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_POST => true,
-                CURLOPT_POSTFIELDS => $payload,
-                CURLOPT_CONNECTTIMEOUT => max(
-                    1,
-                    (int) config('whatsapp.whatspie.connect_timeout_seconds', 5)
-                ),
-                CURLOPT_TIMEOUT => max(1, (int) config('whatsapp.whatspie.timeout_seconds', 15)),
-                CURLOPT_HTTPHEADER => [
-                    'Authorization: Bearer '.$this->apiKey,
-                    'Content-Type: application/json',
-                    'Accept: application/json',
-                ],
-            ]);
-
-            $response = curl_exec($curl);
-            $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-
-            if ($response === false || curl_errno($curl) !== 0) {
-                Log::error('WhatsApp API request failed');
-
-                return false;
-            }
-
-            if ($status < 200 || $status >= 300) {
-                Log::warning('WhatsApp API rejected a message', ['status' => $status]);
+            if (! $response->successful()) {
+                Log::warning('WhatsApp API rejected a message', ['status' => $response->status()]);
 
                 return false;
             }
@@ -107,10 +79,6 @@ final class WhatsAppService
             Log::error('WhatsApp API exception', ['exception' => $exception::class]);
 
             return false;
-        } finally {
-            if ($curl !== null && $curl !== false) {
-                curl_close($curl);
-            }
         }
     }
 }

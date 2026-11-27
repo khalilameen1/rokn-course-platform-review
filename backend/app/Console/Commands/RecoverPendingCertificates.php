@@ -30,10 +30,7 @@ final class RecoverPendingCertificates extends Command
         }
 
         $limit = max(1, min(500, (int) $this->option('limit')));
-        $staleBefore = now()->subMinutes(max(
-            2,
-            (int) config('operations.certificate_recovery_stale_minutes', 5)
-        ));
+        $staleBefore = Certificate::artifactStaleBefore();
 
         $candidates = Certificate::query()
             ->where('status', 'active')

@@ -20,6 +20,7 @@ import {
   CertificateDetailContent,
   CertificateNameForm,
   CertificateReadError,
+  CertificateUnavailableNotice,
 } from './certificates/CertificateContent';
 import {certificateStyles as styles} from './certificates/styles';
 import {useCertificatesController} from './certificates/useCertificatesController';
@@ -50,20 +51,30 @@ export default function Certificates({
     mutationReady,
     openIssueCertificate,
     readyCourses,
-    recoverPendingCertificates,
+    canRetryCertificate,
     retryPendingCertificate,
     selectCertificate,
     selectedCertificate,
     selectedGrantCourse,
     selectGrantCourse,
     serverSession,
+    unavailableCertificateCount,
   } = controller;
+  const hasUnavailableCertificates =
+    identityOwned && unavailableCertificateCount > 0;
 
   return (
     <View style={styles.container}>
       <SectionHeading title="شهاداتي" />
+      {hasUnavailableCertificates && (
+        <CertificateUnavailableNotice
+          count={unavailableCertificateCount}
+          onContactSupport={() => navigation.navigate('Feedback')}
+        />
+      )}
 
       {(loading || (!loadError && eligibilityLoading) || !identityOwned) &&
+      !hasUnavailableCertificates &&
       !certificates.length &&
       !readyCourses.length &&
       !grantCourses.length ? (
@@ -78,15 +89,15 @@ export default function Certificates({
         !readyCourses.length &&
         !grantCourses.length ? (
         <StatusView
-          actionLabel="إعادة المحاولة"
-          description="سنحدّث حالتها تلقائيًا"
-          onAction={mutationReady ? recoverPendingCertificates : undefined}
+          actionLabel="تحديث الحالة"
+          onAction={mutationReady ? loadCertificates : undefined}
           state="loading"
           title="شهادتك قيد التجهيز"
         />
       ) : !certificates.length &&
         !readyCourses.length &&
-        !grantCourses.length ? (
+        !grantCourses.length &&
+        !hasUnavailableCertificates ? (
         <StatusView
           actionLabel={
             serverSession === false ? 'تسجيل الدخول' : 'استكشف الكورسات'
@@ -116,85 +127,82 @@ export default function Certificates({
       ) : (
         <>
           <CertificateReadError controller={controller} />
-          {certificatePending && !loadError && (
-            <Pressable
-              accessibilityState={{disabled: !mutationReady}}
-              accessibilityRole="button"
-              disabled={!mutationReady}
-              onPress={() => void recoverPendingCertificates()}
-              style={styles.pendingNotice}>
-              <Text accessibilityRole="alert" style={styles.partialNotice}>
-                هناك شهادة قيد التجهيز
-              </Text>
-              <Text style={styles.pendingAction}>إعادة المحاولة</Text>
-            </Pressable>
+          {certificatePending && !certificates.some(item => item.status === 'pending') && (
+            <Text accessibilityLiveRegion="polite" style={styles.partialNotice}>هناك شهادة قيد التجهيز</Text>
           )}
           <View style={styles.grid}>
             {certificates.map(certificate => (
-              <Pressable
-                accessibilityState={{
-                  disabled: certificate.status === 'pending' && !mutationReady,
-                }}
-                disabled={certificate.status === 'pending' && !mutationReady}
-                accessibilityLabel={
-                  certificate.status === 'pending'
-                    ? `تحديث حالة شهادة ${certificate.courseName}`
-                    : `عرض شهادة ${certificate.courseName}`
-                }
-                accessibilityRole="button"
-                key={certificate.publicId}
-                onPress={() =>
-                  certificate.status === 'pending'
-                    ? loadError
+              <View key={certificate.publicId} style={[styles.card, contentWidth < 700 && styles.cardNarrow]}>
+                <Pressable
+                  accessibilityState={{
+                    disabled: certificate.status === 'pending' && !mutationReady,
+                  }}
+                  disabled={certificate.status === 'pending' && !mutationReady}
+                  accessibilityLabel={
+                    certificate.status === 'pending'
+                      ? `تحديث حالة شهادة ${certificate.courseName}`
+                      : `عرض شهادة ${certificate.courseName}`
+                  }
+                  accessibilityRole="button"
+                  onPress={() =>
+                    certificate.status === 'pending'
                       ? void loadCertificates()
-                      : void retryPendingCertificate(certificate)
-                    : selectCertificate(certificate.publicId)
-                }
-                style={({pressed}) => [
-                  styles.card,
-                  contentWidth < 700 && styles.cardNarrow,
-                  largeText && styles.cardLargeText,
-                  pressed && styles.pressed,
-                ]}>
-                <View
-                  style={[
-                    styles.artifactThumb,
-                    largeText && styles.artifactThumbLargeText,
-                  ]}>
-                  <CertificateArtifactPreview
-                    compact={!largeText}
-                    certificateUrl={certificate.certificateUrl}
-                    courseTitle={certificate.courseName}
-                    pending={certificate.status === 'pending'}
-                  />
-                </View>
-                <View style={styles.cardCopy}>
-                  <MetaPill
-                    label={
-                      certificate.status === 'pending'
-                        ? 'قيد التجهيز'
-                        : 'شهادة موثقة'
-                    }
-                    tone={
-                      certificate.status === 'pending' ? 'neutral' : 'success'
-                    }
-                  />
-                  <Text style={styles.title}>{certificate.courseName}</Text>
-                  <View style={styles.verifiedRow}>
-                    <View style={styles.verifiedDot} />
-                    <Text numberOfLines={1} style={styles.verified}>
-                      {certificate.status === 'pending' ? (
-                        'اضغط لتحديث الحالة'
-                      ) : (
-                        <>
-                          رقم الشهادة ·{' '}
-                          {isolateBidirectionalText(certificate.publicId)}
-                        </>
-                      )}
-                    </Text>
+                      : selectCertificate(certificate.publicId)
+                  }
+                  style={({pressed}) => [styles.cardRow, largeText && styles.cardLargeText, pressed && styles.pressed]}>
+                  <View
+                    style={[
+                      styles.artifactThumb,
+                      largeText && styles.artifactThumbLargeText,
+                    ]}>
+                    <CertificateArtifactPreview
+                      compact={!largeText}
+                      certificateUrl={certificate.certificateUrl}
+                      courseTitle={certificate.courseName}
+                      pending={certificate.status === 'pending'}
+                      retryScheduled={Boolean(certificate.retryScheduledAt)}
+                    />
                   </View>
-                </View>
-              </Pressable>
+                  <View style={styles.cardCopy}>
+                    <MetaPill
+                      label={
+                        canRetryCertificate(certificate)
+                        ? 'لم يكتمل التجهيز'
+                        : certificate.retryScheduledAt
+                          ? 'إعادة المحاولة مجدولة'
+                          : certificate.status === 'pending'
+                            ? 'قيد التجهيز'
+                            : 'شهادة موثقة'
+                      }
+                      tone={
+                        certificate.status === 'pending' ? 'neutral' : 'success'
+                      }
+                    />
+                    <Text style={styles.title}>{certificate.courseName}</Text>
+                    <View style={styles.verifiedRow}>
+                      <View style={styles.verifiedDot} />
+                      <Text numberOfLines={1} style={styles.verified}>
+                        {certificate.status === 'pending' ? (
+                          'اضغط لتحديث الحالة'
+                        ) : (
+                          <>
+                            رقم الشهادة ·{' '}
+                            {isolateBidirectionalText(certificate.publicId)}
+                          </>
+                        )}
+                      </Text>
+                    </View>
+                  </View>
+                </Pressable>
+                {canRetryCertificate(certificate) && (
+                  <Pressable accessibilityRole="button" disabled={!mutationReady}
+                    accessibilityLabel={`إعادة تجهيز شهادة ${certificate.courseName}`}
+                    onPress={() => void retryPendingCertificate(certificate)}
+                    style={styles.pendingNotice}>
+                    <Text style={styles.pendingAction}>إعادة تجهيز الشهادة</Text>
+                  </Pressable>
+                )}
+              </View>
             ))}
           </View>
           {!!readyCourses.length && (

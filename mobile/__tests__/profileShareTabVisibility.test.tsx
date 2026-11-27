@@ -40,7 +40,9 @@ jest.mock('../src/components/containers/Containers', () => {
   const {View} = require('react-native');
   const Wrapper = ({children}: {children?: React.ReactNode}) =>
     ReactModule.createElement(View, null, children);
-  return {Container: Wrapper, Content: Wrapper};
+  const Content = ({children}: {children?: React.ReactNode}) =>
+    ReactModule.createElement(View, {testID: 'profile-scroll-content'}, children);
+  return {Container: Wrapper, Content};
 });
 jest.mock('../src/components/ui/PremiumUI', () => {
   const ReactModule = require('react');
@@ -50,7 +52,7 @@ jest.mock('../src/components/ui/PremiumUI', () => {
   return {MetaPill: Wrapper, PremiumCard: Wrapper, ResponsiveFrame: Wrapper};
 });
 jest.mock('../src/components/view/HeaderWithBack', () => () => null);
-jest.mock('../src/screens/Profile/Gallery', () => () => null);
+jest.mock('../src/screens/Profile/Gallery', () => ({header}: {header?: React.ReactNode}) => header);
 jest.mock('../src/screens/Profile/Certificates', () => () => null);
 jest.mock('../src/components/ui/QRCode', () => () => null);
 jest.mock('../src/assets/SVG', () => ({
@@ -124,6 +126,25 @@ describe('profile portfolio share visibility', () => {
         .findAllByType(Text)
         .some(node => node.props.children === 'المحفوظات'),
     ).toBe(false);
+    await act(async () => renderer.unmount());
+  });
+
+  it('lets the gallery own vertical scrolling and retains the certificate frame', async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<Profile />);
+    });
+    expect(
+      renderer.root.findAllByProps({testID: 'profile-scroll-content'}),
+    ).toHaveLength(0);
+    await act(async () => {
+      renderer.root
+        .findByProps({accessibilityLabel: 'الشهادات', accessibilityRole: 'tab'})
+        .props.onPress();
+    });
+    expect(
+      renderer.root.findAllByProps({testID: 'profile-scroll-content'}).length,
+    ).toBeGreaterThan(0);
     await act(async () => renderer.unmount());
   });
 

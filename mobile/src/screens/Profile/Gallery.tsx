@@ -7,7 +7,10 @@ import {
 
 export type {GalleryProps};
 
-export default function Gallery(props: GalleryProps) {
+export default function Gallery({
+  header,
+  ...props
+}: GalleryProps & {header?: React.ReactNode}) {
   const controller = usePortfolioGalleryController(props);
-  return <PortfolioGalleryView controller={controller} />;
+  return <PortfolioGalleryView controller={controller} header={header} />;
 }

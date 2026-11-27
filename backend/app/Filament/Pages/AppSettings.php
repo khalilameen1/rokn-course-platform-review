@@ -86,7 +86,11 @@ final class AppSettings extends Page
             ->action(function (array $data): void {
                 abort_unless($this->canTestBunny(), 403);
                 $result = app(AdminBunnyConnectionService::class)->test($data);
-                Notification::make()->title($result['message'])->status($result['success'] ? 'success' : 'warning')->send();
+                $warnings = $result['delivery_warnings'] ?? [];
+                $verified = $result['delivery_settings_verified'] ?? false;
+                Notification::make()->title($result['message'])
+                    ->body($verified ? 'تم التحقق من إعدادات حماية الفيديو' : (implode(' · ', $warnings) ?: null))
+                    ->status($verified ? 'success' : 'warning')->send();
             })];
     }
 

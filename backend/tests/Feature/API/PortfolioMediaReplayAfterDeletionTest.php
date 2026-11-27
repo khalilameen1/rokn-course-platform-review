@@ -103,6 +103,8 @@ final class PortfolioMediaReplayAfterDeletionTest extends ApiTestCase
         self::assertSame(0, DB::table('portfolio_media')->where('portfolio_item_id', 1)->count());
         $bunny->shouldHaveReceived('uploadFileToStorage')->twice();
 
+        $this->mediaRegistry->shouldReceive('retainUnresolvedPortfolioAllocations')
+            ->once()->with((int) $this->user->id, 1)->andReturnFalse();
         $this->deleteJson('/api/v1/portfolio/1')->assertOk();
         self::assertSame(0, DB::table('portfolio_deleted_uploads')->count());
     }

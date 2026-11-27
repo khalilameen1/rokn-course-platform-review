@@ -187,14 +187,14 @@ describe('chat draft account ownership', () => {
     expect(retainLearnerDraftFiles).not.toHaveBeenCalled();
   });
 
-  it('keeps readable history visible when cache-reference repair fails', async () => {
+  it('keeps an unfinished reply visible when cache-reference repair fails', async () => {
     await saveCourseChatHistory('52', [
       {
         id: 'assistant-readable',
         role: 'assistant',
-        text: 'إجابة محفوظة',
+        text: 'جزء من الرد',
         createdAt: 1,
-        deliveryStatus: 'completed',
+        deliveryStatus: 'streaming',
       },
     ]);
     jest
@@ -202,8 +202,58 @@ describe('chat draft account ownership', () => {
       .mockRejectedValueOnce(new Error('REFERENCE_REGISTRY_UNAVAILABLE'));
 
     await expect(loadCourseChatHistory('52')).resolves.toEqual([
-      expect.objectContaining({id: 'assistant-readable', text: 'إجابة محفوظة'}),
+      expect.objectContaining({id: 'assistant-readable', text: 'جزء من الرد'}),
     ]);
+  });
+
+  it('removes settled turns from device storage without discarding interrupted requests', async () => {
+    const key = '@rokn/course-chat-history/v2:user-b:52:course';
+    const messages = [
+      {
+        id: 'user-old',
+        role: 'user' as const,
+        text: 'سؤال قديم',
+        createdAt: 1,
+        clientRequestId: 'settled',
+        deliveryStatus: 'sent' as const,
+      },
+      {
+        id: 'assistant-old',
+        role: 'assistant' as const,
+        text: 'رد مكتمل',
+        createdAt: 2,
+        clientRequestId: 'settled',
+        deliveryStatus: 'completed' as const,
+      },
+      {
+        id: 'user-pending',
+        role: 'user' as const,
+        text: 'السؤال اللي لسه مستني الرد',
+        createdAt: 3,
+        clientRequestId: 'pending',
+        deliveryStatus: 'sent' as const,
+      },
+      {
+        id: 'assistant-pending',
+        role: 'assistant' as const,
+        text: '',
+        createdAt: 4,
+        clientRequestId: 'pending',
+        deliveryStatus: 'interrupted' as const,
+      },
+    ];
+    await AsyncStorage.setItem(key, JSON.stringify(messages));
+    const expected = ['user-pending', 'assistant-pending'];
+
+    const restored = await loadCourseChatHistory('52');
+    expect(restored.map(message => message.id)).toEqual(expected);
+    expect(JSON.parse((await AsyncStorage.getItem(key))!)).toMatchObject(
+      expected.map(id => ({id})),
+    );
+    await saveCourseChatHistory('52', messages);
+    expect(JSON.parse((await AsyncStorage.getItem(key))!)).toMatchObject(
+      expected.map(id => ({id})),
+    );
   });
 
   it('keeps an accepted turn pending so reopening reconciles the same request', async () => {

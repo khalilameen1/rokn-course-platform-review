@@ -3,14 +3,18 @@ import {BackHandler} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import {configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
+import {hide} from 'expo-splash-screen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import authReducer, {saveLoginData} from '../src/store/reducers/auth';
 import type {RootNavigation} from '../src/navigation/types';
+import {reportClientError} from '../src/services/operationalTelemetry';
 
 let mockInitialUrl: string | null = null;
+let mockRenderFault: string | null = null;
 const mockMounts: Record<string, number> = {};
 const mockUnmounts: Record<string, number> = {};
 const mockParams: Record<string, unknown> = {};
+const mockEvaluatedScreens: string[] = [];
 
 jest.mock('react-redux', () =>
   jest.requireActual(
@@ -20,6 +24,9 @@ jest.mock('react-redux', () =>
 jest.mock('../src/services/pushNotificationNavigation', () => ({
   flushPendingNotificationNavigation: async () => undefined,
   setNotificationNavigationReady: jest.fn(),
+}));
+jest.mock('../src/services/operationalTelemetry', () => ({
+  reportClientError: jest.fn(),
 }));
 jest.mock('../src/services/secureSession', () => ({
   sessionIdentityKey: (value: {user?: {id?: number}}) =>
@@ -78,9 +85,10 @@ jest.mock('@react-navigation/native-stack', () => {
 });
 
 const tabScreen = (name: string) => () => {
+  mockEvaluatedScreens.push(name);
   const ReactModule = require('react');
   const {useRoute} = require('@react-navigation/native');
-  return function MockTabScreen() {
+  const MockTabScreen = () => {
     const route = useRoute();
     mockParams[name] = route.params;
     ReactModule.useEffect(() => {
@@ -89,8 +97,10 @@ const tabScreen = (name: string) => () => {
         mockUnmounts[name] = (mockUnmounts[name] || 0) + 1;
       };
     }, []);
+    if (mockRenderFault === name) throw new Error('screen render fixture');
     return null;
   };
+  return {__esModule: true, default: MockTabScreen};
 };
 for (const screen of ['Home', 'MyCorner', 'Wallet', 'Profile']) {
   jest.doMock(`../src/screens/${screen}`, tabScreen(screen));
@@ -104,15 +114,26 @@ for (const screen of [
   'Informations/AboutUs',
   'Informations/PrivacyPolicy',
   'Informations/TermsOfUse',
+  'Informations/ReturnsPolicy',
   'Notifications',
   'EditAccount',
   'Feedback',
   'DeviceSessions',
   'SavedLibrary',
 ]) {
-  jest.doMock(`../src/screens/${screen}`, () => () => null);
+  jest.doMock(`../src/screens/${screen}`, () => {
+    mockEvaluatedScreens.push(screen);
+    return {
+      __esModule: true,
+      default: () => {
+        if (mockRenderFault === screen) throw new Error('screen render fixture');
+        return null;
+      },
+    };
+  });
 }
 const Navigation = require('../src/navigation/Navigation').default;
+const mockScreensEvaluatedAtImport = [...mockEvaluatedScreens];
 const {
   navigationRef,
   openRoknDestination,
@@ -162,6 +183,8 @@ describe('root bottom tabs', () => {
   beforeEach(async () => {
     await AsyncStorage.clear();
     mockInitialUrl = null;
+    mockRenderFault = null;
+    jest.mocked(reportClientError).mockClear();
     for (const record of [mockMounts, mockUnmounts, mockParams]) {
       for (const key of Object.keys(record)) delete record[key];
     }
@@ -178,6 +201,19 @@ describe('root bottom tabs', () => {
     if (renderer) await act(async () => renderer!.unmount());
     renderer = undefined;
     jest.restoreAllMocks();
+  });
+
+  it('does not evaluate offscreen screen modules during startup', async () => {
+    expect(mockScreensEvaluatedAtImport).toEqual(['Home']);
+    await open();
+    expect(mockEvaluatedScreens).toEqual(['Home']);
+    await pressTab('Wallet');
+    expect(mockEvaluatedScreens).toEqual(['Home', 'Wallet']);
+    await act(async () => {
+      navigationRef.navigate('CourseDetails', {courseId: 'startup-course'});
+    });
+    expect(mockEvaluatedScreens).toEqual(['Home', 'Wallet', 'CourseDetails']);
+    expect(currentRoute()?.name).toBe('CourseDetails');
   });
 
   it('renders one RTL tab bar with the approved order and selected state', async () => {
@@ -218,6 +254,47 @@ describe('root bottom tabs', () => {
     // Tab switches never push or replace root-stack screens.
     expect(rootRoutes()).toEqual(['Tabs']);
   });
+
+  it.each(['Wallet', 'CourseDetails'] as const)(
+    'keeps the navigator usable after a %s render error',
+    async screen => {
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      await open();
+      const tabsKey = navigationRef.getRootState().routes[0].key;
+      mockRenderFault = screen;
+
+      if (screen === 'Wallet') {
+        await pressTab('Wallet');
+      } else {
+        await act(async () => {
+          navigationRef.navigate('CourseDetails', {courseId: '12'});
+        });
+      }
+
+      expect(currentRoute()?.name).toBe(screen);
+      expect(reportClientError).toHaveBeenCalledWith(
+        expect.any(Error),
+        expect.objectContaining({
+          source: `react_screen_boundary.${screen}`,
+          fatal: false,
+        }),
+      );
+      const backButton = renderer!.root.findAll(
+        node =>
+          node.props.accessibilityRole === 'button' &&
+          node.props.accessibilityLabel === 'رجوع' &&
+          typeof node.props.onPress === 'function' &&
+          typeof node.type !== 'string',
+        {deep: false},
+      )[0];
+      expect(backButton).toBeDefined();
+      await act(async () => backButton!.props.onPress());
+
+      expect(currentRoute()?.name).toBe('Home');
+      expect(navigationRef.getRootState().routes[0].key).toBe(tabsKey);
+      if (screen === 'Wallet') expect(mockMounts.Home).toBe(1);
+    },
+  );
 
   it('opens guest login from a private tab and returns to it after login', async () => {
     const store = await open(configureStore({reducer: {auth: authReducer}}));
@@ -323,4 +400,71 @@ describe('root bottom tabs', () => {
     });
     expect(rootRoutes()).toEqual(['Tabs', 'CourseDetails']);
   });
+});
+
+
+it.each(['https://rokn.app/wallet', 'https://rokn.app/profile/certificates'])(
+  'releases the native splash when the cold account destination renders: %s',
+  async initialUrl => {
+    const {StartupExperience} = require('../src/screens/appInitializer/StartupExperience');
+    jest.mocked(hide).mockClear();
+    await AsyncStorage.clear();
+    mockInitialUrl = initialUrl;
+    const screen = initialUrl.endsWith('/wallet') ? 'Wallet' : 'Profile';
+    delete mockMounts[screen];
+    const store = signedIn();
+    const render = (sessionReady: boolean) => (
+      <Provider store={store}>
+        <StartupExperience sessionReady={sessionReady}>
+          <Navigation sessionReady={sessionReady} />
+        </StartupExperience>
+      </Provider>
+    );
+    let renderer!: TestRenderer.ReactTestRenderer;
+    try {
+      await act(async () => {
+        renderer = TestRenderer.create(render(false));
+      });
+      expect(currentRoute()?.name).toBe(screen);
+      expect(mockMounts[screen]).toBeUndefined();
+      expect(hide).not.toHaveBeenCalled();
+
+      await act(async () => renderer.update(render(true)));
+      expect(mockMounts[screen]).toBe(1);
+      expect(hide).toHaveBeenCalledTimes(1);
+    } finally {
+      if (renderer) await act(async () => renderer.unmount());
+      mockInitialUrl = null;
+    }
+  },
+);
+
+it('reveals the local recovery screen if Home fails during cold start', async () => {
+  const {StartupExperience} = require('../src/screens/appInitializer/StartupExperience');
+  await AsyncStorage.clear();
+  jest.mocked(hide).mockClear();
+  mockRenderFault = 'Home';
+  const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+  let renderer: TestRenderer.ReactTestRenderer | undefined;
+  try {
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <Provider store={signedIn()}>
+          <StartupExperience sessionReady>
+            <Navigation sessionReady />
+          </StartupExperience>
+        </Provider>,
+      );
+    });
+    expect(currentRoute()?.name).toBe('Home');
+    expect(hide).toHaveBeenCalledTimes(1);
+    expect(reportClientError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({source: 'react_screen_boundary.Home', fatal: false}),
+    );
+  } finally {
+    if (renderer) await act(async () => renderer!.unmount());
+    mockRenderFault = null;
+    consoleError.mockRestore();
+  }
 });

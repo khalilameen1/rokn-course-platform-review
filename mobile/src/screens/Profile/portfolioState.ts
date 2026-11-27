@@ -1,4 +1,4 @@
-import type {PortfolioProfile} from '../../services/api/portfolioContract';
+import type {PortfolioItem, PortfolioProfile} from '../../services/api/portfolioContract';
 
 const MAX_PORTFOLIO_MEDIA = 12;
 
@@ -6,6 +6,8 @@ type PortfolioMediaState = {
   media: Array<{id: string; status?: 'ready' | 'processing' | 'failed'}>;
   uploadedMediaCount?: number;
   expectedMediaCount?: number;
+  // Older offline snapshots have no owner publication state.
+  publicationState?: PortfolioItem['publicationState'];
   shareReady: boolean;
 };
 
@@ -22,25 +24,30 @@ export type PortfolioAction = 'upload' | 'complete' | 'share';
 export const portfolioAction = (
   item: Pick<
     PortfolioMediaState,
-    'media' | 'uploadedMediaCount' | 'shareReady'
+    'media' | 'uploadedMediaCount' | 'shareReady' | 'publicationState'
   >,
-): PortfolioAction => {
+): PortfolioAction | null => {
   const hasUploadedWork = portfolioMediaCount(item) > 0;
   if (item.shareReady && hasUploadedWork) return 'share';
+  if (item.publicationState !== 'draft' && item.publicationState !== 'uploading') {
+    return null;
+  }
   return hasUploadedWork ? 'complete' : 'upload';
 };
 
 export const isShareablePortfolioItem = (
   item: Pick<
     PortfolioMediaState,
-    'media' | 'uploadedMediaCount' | 'shareReady'
+    'media' | 'uploadedMediaCount' | 'shareReady' | 'publicationState'
   >,
 ) => portfolioAction(item) === 'share';
 
 export const portfolioPublicationDisposition = (
   item: PortfolioMediaState,
 ): 'published' | 'retry' | 'incomplete' => {
-  if (isShareablePortfolioItem(item)) return 'published';
+  if (item.publicationState === 'published' || isShareablePortfolioItem(item)) {
+    return 'published';
+  }
   return item.media.some(media => media.status === 'processing')
     ? 'retry'
     : 'incomplete';
@@ -51,12 +58,12 @@ export const portfolioPublicationDisposition = (
  * entry but a server draft that still needs its idempotent finalize call.
  */
 export const portfolioNeedsPublicationRecovery = (item: PortfolioMediaState) =>
-  !item.shareReady && portfolioMediaCount(item) > 0;
+  portfolioAction(item) === 'complete';
 
 export const portfolioLifecycleAfterMediaRemoval = (
   item: PortfolioMediaState,
   remainingVisibleMediaCount: number,
-): Pick<PortfolioMediaState, 'uploadedMediaCount' | 'shareReady'> => {
+): Pick<PortfolioMediaState, 'uploadedMediaCount' | 'shareReady' | 'publicationState'> => {
   const uploadedMediaCount = Math.max(
     0,
     remainingVisibleMediaCount,
@@ -65,6 +72,7 @@ export const portfolioLifecycleAfterMediaRemoval = (
 
   return {
     uploadedMediaCount,
+    publicationState: uploadedMediaCount > 0 ? item.publicationState : 'draft',
     shareReady: uploadedMediaCount > 0 && item.shareReady,
   };
 };

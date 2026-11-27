@@ -31,6 +31,12 @@ export const publishProjectUploadProgress = (
 export const readProjectUploadProgress = (projectId: string) =>
   progressByProject.get(projectId) ?? null;
 
+export const resetProjectUploadProgress = () => {
+  if (!progressByProject.size) return;
+  progressByProject.clear();
+  notify();
+};
+
 export const useProjectUploadProgress = (projectId: string) => {
   const [progress, setProgress] = useState(() =>
     readProjectUploadProgress(projectId),

@@ -288,6 +288,11 @@ class User extends Authenticatable implements FilamentUser, HasName
         return $builder->whereRaw('LOWER(role) = ?', ['client']);
     }
 
+    public function isStudent(): bool
+    {
+        return strtolower((string) $this->role) === 'client';
+    }
+
     public function scopeAdministrators(Builder $builder): Builder
     {
         return $builder->whereRaw('LOWER(role) = ?', ['admin']);

@@ -6,12 +6,17 @@ namespace Tests\Feature;
 
 use App\Jobs\DeleteAccountFile;
 use App\Models\AccountFileDeletion;
+use App\Models\BunnyVideoAllocationIntent;
+use App\Models\BunnyVideoCleanupCandidate;
 use App\Models\Course;
+use App\Models\PortfolioItem;
+use App\Models\PortfolioVideoUpload;
 use App\Models\Project;
 use App\Models\ProjectSubmission;
 use App\Models\User;
 use App\Services\AccountDeletionService;
 use App\Services\AccountUploadedContentErasureService;
+use App\Services\BunnyService;
 use App\Services\StoredFileReferenceService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -35,7 +40,7 @@ final class AccountUploadedContentErasureTest extends TestCase
             Storage::fake($disk);
         }
         config(['certificate.disk' => 'certificates']);
-        $this->freezeTime();
+        $this->freezeSecond();
     }
 
     public function test_deletion_releases_all_owned_uploads_without_erasing_another_learners_content(): void
@@ -53,7 +58,7 @@ final class AccountUploadedContentErasureTest extends TestCase
             self::assertNull(DB::table($table)->find($owned['rows'][$table]));
         }
         $submission = ProjectSubmission::query()->findOrFail($owned['rows']['project_submissions']);
-        foreach (['submission_text', 'submission_file', 'original_file_name', 'mime_type', 'file_size', 'submission_metadata'] as $field) {
+        foreach (['submission_text', 'submission_file', 'original_file_name', 'mime_type', 'file_size', 'submission_metadata', 'feedback'] as $field) {
             self::assertNull($submission->$field);
         }
         self::assertSame('passed', $submission->review_status);
@@ -82,6 +87,95 @@ final class AccountUploadedContentErasureTest extends TestCase
             Storage::disk($file['disk'])->assertExists($file['path']);
         }
         Http::assertNothingSent();
+    }
+
+    public function test_backfill_erases_legacy_feedback_only_for_already_anonymized_deleted_accounts(): void
+    {
+        $erased = $this->fixture('erased');
+        $active = $this->fixture('active');
+        $softDeleted = $this->fixture('soft-deleted');
+        $erased['user']->forceFill([
+            'email' => 'deleted-123-archived@deleted.rokn.local',
+            'deleted_at' => now(),
+        ])->save();
+        $softDeleted['user']->forceFill(['deleted_at' => now()])->save();
+        $activeBefore = $this->snapshot($active);
+        $softDeletedBefore = $this->snapshot($softDeleted);
+
+        $migration = require database_path('migrations/2026_11_24_000006_erase_project_feedback_for_deleted_accounts.php');
+        $migration->up();
+
+        $submission = ProjectSubmission::query()->findOrFail($erased['rows']['project_submissions']);
+        self::assertNull($submission->feedback);
+        self::assertSame(90, $submission->score);
+        self::assertSame('passed', $submission->review_status);
+        self::assertSame($activeBefore, $this->snapshot($active));
+        self::assertSame($softDeletedBefore, $this->snapshot($softDeleted));
+    }
+
+    public function test_unattached_video_references_survive_account_deletion_until_bunny_confirms_cleanup(): void
+    {
+        $user = User::query()->forceCreate([
+            'name' => 'Portfolio learner', 'email' => 'video-erasure@example.test',
+            'password' => 'unused', 'role' => 'client', 'active' => true,
+        ]);
+        $item = PortfolioItem::query()->create(['user_id' => $user->id, 'title' => 'Video draft']);
+        $guids = [];
+        foreach (['pending', 'allocating', 'allocating_without_guid'] as $phase) {
+            $guid = $phase === 'allocating_without_guid' ? null : (string) Str::uuid();
+            if ($guid !== null) {
+                $guids[] = $guid;
+            }
+            PortfolioVideoUpload::query()->create([
+                'user_id' => $user->id,
+                'portfolio_item_id' => $item->id,
+                'idempotency_key' => (string) Str::uuid(),
+                'request_hash' => str_repeat('a', 64),
+                'content_sha256' => str_repeat('b', 64),
+                'size_bytes' => 1024,
+                'mime_type' => 'video/mp4',
+                'original_name' => 'private.mp4',
+                'video_guid' => $guid,
+                'status' => $phase === 'pending' ? 'pending' : 'allocating',
+                'expires_at' => now()->addDay(),
+            ]);
+        }
+        $previousCandidate = BunnyVideoCleanupCandidate::query()->create([
+            'video_guid' => $guids[0],
+            'reason' => 'portfolio_direct_upload_pending',
+            'requires_review' => false,
+            'reviewed_at' => now(),
+            'eligible_after' => now()->addDay(),
+        ]);
+
+        $result = app(AccountDeletionService::class)->delete($user);
+
+        self::assertTrue($result['remote_portfolio_cleanup_pending']);
+        $this->assertDatabaseMissing('portfolio_items', ['id' => $item->id]);
+        $this->assertDatabaseMissing('portfolio_video_uploads', ['portfolio_item_id' => $item->id]);
+        self::assertTrue($previousCandidate->fresh()->eligible_after->equalTo(now()));
+        self::assertSame(2, BunnyVideoCleanupCandidate::query()->whereIn('video_guid', $guids)
+            ->whereNull('remote_deleted_at')->count());
+        $legacyIntent = BunnyVideoAllocationIntent::query()->sole();
+        self::assertSame(BunnyVideoAllocationIntent::LEGACY_PORTFOLIO_CLEANUP, $legacyIntent->context);
+        Http::assertNothingSent();
+
+        $bunny = $this->mock(BunnyService::class);
+        $legacyGuid = (string) Str::uuid();
+        $this->travel(6)->minutes();
+        $bunny->shouldReceive('findVideoGuidsByTitleMarker')->once()
+            ->with($legacyIntent->providerMarker())->andReturn([$legacyGuid]);
+        $this->artisan('bunny:recover-allocations')->assertSuccessful();
+        $this->assertDatabaseHas('bunny_video_cleanup_candidates', [
+            'video_guid' => $legacyGuid,
+            'requires_review' => true,
+        ]);
+        foreach ($guids as $guid) {
+            $bunny->shouldReceive('deleteVideo')->once()->with($guid)->andReturn(true);
+        }
+        $this->artisan('bunny:cleanup-videos')->assertSuccessful();
+        self::assertSame(2, BunnyVideoCleanupCandidate::query()->whereIn('video_guid', $guids)
+            ->whereNotNull('remote_deleted_at')->count());
     }
 
     public function test_identity_failure_restores_content_and_discards_cleanup_before_a_successful_retry(): void
@@ -203,6 +297,7 @@ final class AccountUploadedContentErasureTest extends TestCase
             'idempotency_key' => (string) Str::uuid(), 'submitted_at' => now(),
             'submission_text' => 'Private learner text', 'submission_file' => $key.'/project.pdf',
             'original_file_name' => 'private.pdf', 'mime_type' => 'application/pdf', 'file_size' => 10,
+            'feedback' => 'Private project report for '.$user->email,
             'submission_metadata' => ['storage_disk' => 'local', 'files' => [
                 ['path' => $key.'/project.pdf', 'storage_disk' => 'local'],
                 ['path' => $key.'/extra.jpg', 'storage_disk' => 'public'],

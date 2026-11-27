@@ -76,6 +76,8 @@ final class ProcessInternalSignal implements ShouldQueue
                 ->update([
                     'status' => InternalSignal::STATUS_PENDING,
                     'available_at' => $exception->retryAt,
+                    // A scheduled business deferral is not a processing failure.
+                    'attempts' => (int) $signal->attempts - 1,
                     'dispatched_at' => null,
                     'locked_at' => null,
                     'lease_id' => null,
@@ -83,14 +85,15 @@ final class ProcessInternalSignal implements ShouldQueue
                     'updated_at' => now(),
                 ]);
         } catch (\Throwable $exception) {
+            $exhausted = $signal->attempts >= InternalSignal::MAX_ATTEMPTS;
             $delay = min(3600, 15 * (2 ** min(8, max(0, (int) $signal->attempts - 1))));
             InternalSignal::query()
                 ->whereKey($signal->id)
                 ->where('status', InternalSignal::STATUS_PROCESSING)
                 ->where('lease_id', $leaseId)
                 ->update([
-                    'status' => InternalSignal::STATUS_PENDING,
-                    'available_at' => now()->addSeconds($delay),
+                    'status' => $exhausted ? InternalSignal::STATUS_FAILED : InternalSignal::STATUS_PENDING,
+                    'available_at' => $exhausted ? null : now()->addSeconds($delay),
                     'dispatched_at' => null,
                     'locked_at' => null,
                     'lease_id' => null,
@@ -100,7 +103,7 @@ final class ProcessInternalSignal implements ShouldQueue
                     ),
                     'updated_at' => now(),
                 ]);
-            Log::warning('Durable internal signal will be retried.', [
+            Log::log($exhausted ? 'error' : 'warning', 'Durable internal signal processing failed.', [
                 'signal_id' => $signal->id,
                 'signal_type' => $signal->type,
                 'attempt' => $signal->attempts,
@@ -113,7 +116,7 @@ final class ProcessInternalSignal implements ShouldQueue
     {
         return DB::transaction(function () use ($leaseId): ?InternalSignal {
             $signal = InternalSignal::query()->lockForUpdate()->find($this->signalId);
-            if (! $signal || $signal->status === InternalSignal::STATUS_HANDLED) {
+            if (! $signal || ! in_array($signal->status, [InternalSignal::STATUS_PENDING, InternalSignal::STATUS_PROCESSING], true)) {
                 return null;
             }
             if ($signal->available_at?->isFuture()) {
@@ -125,6 +128,15 @@ final class ProcessInternalSignal implements ShouldQueue
                 && $signal->locked_at
                 && $signal->locked_at->gt($staleBefore)
             ) {
+                return null;
+            }
+
+            if ($signal->attempts >= InternalSignal::MAX_ATTEMPTS) {
+                $signal->forceFill([
+                    'status' => InternalSignal::STATUS_FAILED,
+                    'locked_at' => null, 'lease_id' => null, 'available_at' => null,
+                ])->save();
+
                 return null;
             }
 

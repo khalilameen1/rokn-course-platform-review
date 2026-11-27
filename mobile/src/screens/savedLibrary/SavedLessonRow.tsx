@@ -1,6 +1,7 @@
 import React from 'react';
 import {Pressable, Text, View} from 'react-native';
 import {PlayInSavedVideosIcon} from '../../assets/SVG';
+import {DEFAULT_MEDIA_COVER} from '../../assets/mediaArtwork';
 import {RasterImage as Image} from '../../components/ui/RasterImage';
 import {
   formatAuthoredDisplayText,
@@ -27,11 +28,8 @@ export const SavedLessonRow = ({item, onPress, trailing}: Props) => (
       <Image
         progressiveRenderingEnabled
         resizeMethod="resize"
-        source={
-          item.imageUrl
-            ? {uri: item.imageUrl}
-            : require('../../assets/images/courseSliderBackground.jpg')
-        }
+        resizeMode={item.imageUrl ? 'cover' : 'contain'}
+        source={item.imageUrl ? {uri: item.imageUrl} : DEFAULT_MEDIA_COVER}
         style={styles.thumb}
       />
       <View style={styles.playMark}>

@@ -22,7 +22,7 @@ return [
         'ai_chat' => [
             'default_enabled' => env('PRODUCT_AI_CHAT_ENABLED', true),
             'safe_default' => false,
-            'description' => 'Course AI assistant requests',
+            'description' => 'New course assistant and project discussion requests',
         ],
     ],
 ];

@@ -221,6 +221,56 @@ describe('MyCorner authoritative courses with unavailable native cache', () => {
     }
   });
 
+  it('replaces an invalidated first course read and never publishes its late snapshot', async () => {
+    const firstRead = deferred();
+    const normalGet = mockGet.getMockImplementation()!;
+    let primaryReads = 0;
+    mockGet.mockImplementation(async (route: string) => {
+      const response = await normalGet(route);
+      if (route === 'learning/courses' && ++primaryReads === 1) {
+        await firstRead.promise;
+      }
+      return response;
+    });
+    let current!: ReturnType<typeof useMyCornerData>;
+    const Harness = () => {
+      current = useMyCornerData(mockBoundary.scope);
+      return null;
+    };
+    let renderer: TestRenderer.ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        renderer = TestRenderer.create(withQueryClient(<Harness />, client));
+        await flush();
+      });
+      expect(primaryReads).toBe(1);
+      expect(current.dashboard).toBeNull();
+
+      mockCourseTitle = 'Updated course';
+      const queryKey = accountQueryKeys(mockBoundary.scope).learningDashboard();
+      await act(async () => {
+        await client.cancelQueries({queryKey, exact: true});
+        await client.invalidateQueries({queryKey, exact: true});
+        await flush();
+      });
+
+      await act(async () => {
+        firstRead.resolve();
+        await flush();
+      });
+      expect(current.dashboard?.courses[0].title).toBe('Updated course');
+      expect(savedDashboard()?.courses[0].title).toBe('Updated course');
+      expect(current.learningOwnershipFresh).toBe(true);
+      expect(primaryReads).toBe(2);
+    } finally {
+      await act(async () => {
+        renderer?.unmount();
+        firstRead.resolve();
+        await flush();
+      });
+    }
+  });
+
   it('retires old enrichment after refreshing a delivered library and keeps one active primary read', async () => {
     const oldStreak = deferred();
     const normalGet = mockGet.getMockImplementation()!;

@@ -46,7 +46,6 @@ const CarouselItem = ({
         ]}>
         <CourseArtwork
           source={course.image}
-          fallback={require('../../assets/images/courseSlider.jpg')}
           style={styles.artwork}
         />
         <LinearGradient

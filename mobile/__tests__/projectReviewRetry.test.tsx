@@ -1,12 +1,9 @@
+import {captureAccountSessionBoundary} from '../src/constants/helpers';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockGet = jest.fn();
 const mockPost = jest.fn();
-const mockConsent = jest.fn(async (..._args: unknown[]) => true);
-jest.mock('../src/services/aiConsent', () => ({
-  requestAiConsent: (...args: unknown[]) => mockConsent(...args),
-}));
 jest.mock('../src/constants/api', () => ({
   publicRequest: {
     get: (...args: unknown[]) => mockGet(...args),
@@ -102,35 +99,11 @@ describe('retrying an unavailable saved review', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(assertAccountSessionBoundary).mockReset();
-    mockConsent.mockReset().mockResolvedValue(true);
-  });
-
-  it('does not restart hidden assessment when AI sharing is declined', async () => {
-    mockConsent.mockResolvedValueOnce(false);
-    const screen = mount();
-    try {
-      await act(async () => screen.current.retryReview());
-      expect(mockConsent).toHaveBeenCalledWith(
-        {scope: 'user-a', epoch: 1},
-        expect.any(Function),
-      );
-      expect(mockPost).not.toHaveBeenCalled();
-      expect(mockGet).not.toHaveBeenCalled();
-      expect(screen.current.reviewRetrying).toBe(false);
-      expect(screen.current.status).toBe('review_unavailable');
-    } finally {
-      screen.close();
-    }
   });
 
   it('retires old preparation across close and reopen without letting its finally clear a newer request', async () => {
-    let approveOld!: (value: boolean) => void;
+    let approveOld!: (value: {scope: string; epoch: number}) => void;
     let acknowledgeNew!: (value: unknown) => void;
-    mockConsent.mockReturnValueOnce(
-      new Promise<boolean>(resolve => {
-        approveOld = resolve;
-      }),
-    );
     mockPost.mockReturnValueOnce(
       new Promise(resolve => {
         acknowledgeNew = resolve;
@@ -152,24 +125,27 @@ describe('retrying an unavailable saved review', () => {
       await act(async () => {
         renderer = TestRenderer.create(<Harness />);
       });
+      jest.mocked(captureAccountSessionBoundary).mockReturnValueOnce(
+        new Promise<{scope: string; epoch: number}>(resolve => {
+          approveOld = resolve;
+        }),
+      );
       await act(async () => {
         oldRequest = current.retryReview();
       });
-      const retiredOwner = mockConsent.mock.calls[0][1] as () => boolean;
       await act(async () => {
         renderer.update(<Harness away />);
       });
       await act(async () => {
         renderer.update(<Harness />);
       });
-      expect(retiredOwner()).toBe(false);
       expect(current.reviewRetrying).toBe(false);
       await act(async () => {
         newRequest = current.retryReview();
       });
       expect(mockPost).toHaveBeenCalledTimes(1);
       await act(async () => {
-        approveOld(true);
+        approveOld({scope: 'user-a', epoch: 1});
         await oldRequest;
       });
       expect(current.reviewRetrying).toBe(true);
@@ -184,7 +160,7 @@ describe('retrying an unavailable saved review', () => {
       expect(current.status).toBe('evaluating');
       expect(current.reviewRetrying).toBe(false);
     } finally {
-      approveOld?.(false);
+      approveOld?.({scope: 'user-a', epoch: 1});
       acknowledgeNew?.(response(submission()));
       if (renderer) await act(async () => renderer.unmount());
     }
@@ -432,7 +408,7 @@ describe('retrying an unavailable saved review', () => {
 
     mockPost.mockRejectedValueOnce(new Error('offline'));
     // A replaced account invalidates this boundary permanently, including the
-    // new pre-send consent boundary and any attempted status recovery.
+    // pre-send account check and any attempted status recovery.
     jest.mocked(assertAccountSessionBoundary).mockImplementation(() => {
       throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
     });

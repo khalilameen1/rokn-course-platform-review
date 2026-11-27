@@ -31,7 +31,8 @@ final class CourseChatAdmissionService
         string $language,
         string $promptVersion,
         array $attachmentIds,
-        array $requestContext
+        array $requestContext,
+        bool $trainerRequested = false
     ): CourseChatAdmissionResult {
         try {
             $turn = $this->turns->begin(
@@ -43,10 +44,14 @@ final class CourseChatAdmissionService
                 $question,
                 $language,
                 $promptVersion,
-                $attachmentIds
+                $attachmentIds,
+                $trainerRequested
             );
         } catch (\UnexpectedValueException) {
             return new CourseChatAdmissionResult('identity_conflict', null);
+        }
+        if (! $turn) {
+            return new CourseChatAdmissionResult('expired', null);
         }
 
         try {
@@ -105,7 +110,7 @@ final class CourseChatAdmissionService
         $sameRequest = ($priorContext['question_hash'] ?? null) === ($requestContext['question_hash'] ?? null)
             && (int) ($priorContext['lesson_id'] ?? 0) === (int) ($requestContext['lesson_id'] ?? 0)
             && ($priorContext['language'] ?? null) === ($requestContext['language'] ?? null)
-            && ($priorContext['prompt_version'] ?? null) === ($requestContext['prompt_version'] ?? null);
+            && ($priorContext['prompt_version'] ?? null) === $turn->prompt_version;
         if (! $sameRequest && ! ($prior->status === 'reserved' && $priorContext === [])) {
             $this->turns->failBeforeDispatch($turn, 'chat_usage_identity_mismatch');
 
@@ -115,8 +120,6 @@ final class CourseChatAdmissionService
         $accepted = trim((string) ($metadata['accepted_response'] ?? ''));
         if ($prior->status === 'completed' && $accepted !== '') {
             if ($this->turns->complete($turn, $accepted, $prior)) {
-                $this->paidCalls->markPresented($prior->fresh());
-
                 return new CourseChatAdmissionResult(
                     'completed',
                     $turn->fresh(),

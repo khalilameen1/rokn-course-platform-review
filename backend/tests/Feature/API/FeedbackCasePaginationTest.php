@@ -69,6 +69,37 @@ final class FeedbackCasePaginationTest extends TestCase
         $this->withToken($token)->getJson('/api/v1/feedback/'.$guestCase->public_id)->assertNotFound();
     }
 
+    public function test_cursor_keeps_an_older_case_that_support_updates_between_reads(): void
+    {
+        $learner = $this->learner('support-cursor@rokn.test');
+        $olderCase = $this->report($learner, 'Original support case');
+        $recentIds = [];
+        for ($index = 0; $index < 20; $index++) {
+            $recentIds[] = $this->report($learner, 'Other case '.$index)->public_id;
+        }
+        $this->withToken($learner->generateApiToken());
+        $first = $this->getJson('/api/v1/feedback?pagination_mode=cursor')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.has_more', true);
+        self::assertSame(array_reverse($recentIds), array_column($first->json('data.items'), 'public_id'));
+
+        $this->travel(1)->minute();
+        $olderCase->update(['status' => 'waiting_for_user']);
+        $this->report($learner, 'New case from another device');
+
+        // Numeric pages can now shift the old case to a page the learner
+        // already read. The immutable boundary must still include it.
+        $next = $first->json('data.pagination.next_before_id');
+        self::assertIsInt($next);
+        $this->getJson('/api/v1/feedback?pagination_mode=cursor&before_id='.$next)
+            ->assertOk()
+            ->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.public_id', $olderCase->public_id)
+            ->assertJsonPath('data.items.0.status', 'waiting_for_you')
+            ->assertJsonPath('data.pagination.has_more', false)
+            ->assertJsonPath('data.pagination.next_before_id', null);
+    }
+
     public function test_empty_requested_page_is_terminal(): void
     {
         $learner = $this->learner('support-empty-page@rokn.test');

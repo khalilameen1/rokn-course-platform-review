@@ -30,12 +30,12 @@ final class ResilientThrottleRequests extends ThrottleRequests
     {
         $identity = parent::resolveRequestSignature($request);
         $route = $request->route();
-        if (! $request->is('api/*') || ! $route) {
+        if (! $route) {
             return $identity;
         }
 
         // Laravel's numeric limiter otherwise shares one counter across all
-        // routes for this user/IP. Polling must not exhaust submission limits.
+        // routes for this user/IP. Reads must not exhaust write limits.
         // Controller aliases share a quota; resource IDs never create new ones.
         // Named limiters do not call this method and retain their shared keys.
         $action = $route->getActionName();

@@ -11,7 +11,6 @@ use Illuminate\Pagination\LengthAwarePaginator;
 final readonly class CourseSearchService
 {
     public function __construct(
-        private ArabicSearchNormalizer $normalizer,
         private CourseCatalogueQueryService $catalogue,
         private CourseDurationService $duration
     ) {}
@@ -21,9 +20,9 @@ final readonly class CourseSearchService
      */
     public function results(array $filters): LengthAwarePaginator
     {
-        $key = 'course-search:v5:'.hash('sha256', (string) json_encode([
+        $key = 'course-search:v6:'.hash('sha256', (string) json_encode([
             'revision' => $this->catalogue->revision(),
-            'q' => $this->normalizer->normalize((string) ($filters['q'] ?? '')),
+            'q' => $filters['q'] ?? null,
             'page' => (int) ($filters['page'] ?? 1),
             'per_page' => (int) ($filters['per_page'] ?? 12),
             'classification_id' => $filters['classification_id'] ?? null,
@@ -53,9 +52,11 @@ final readonly class CourseSearchService
                 fn (Builder $courses, $type) => $courses->where('course_type', $type)
             );
 
-        $results = $this->catalogue->orderForDiscovery(
-            $this->catalogue->applySearch($query, (string) $filters['q'])
-        )
+        if (isset($filters['q'])) {
+            $this->catalogue->applySearch($query, $filters['q']);
+        }
+
+        $results = $this->catalogue->orderForDiscovery($query)
             ->paginate(
                 (int) ($filters['per_page'] ?? 12),
                 ['*'],

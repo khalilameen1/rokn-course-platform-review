@@ -17,10 +17,12 @@ export const certificateStyles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: Spacing.md,
   },
-  card: {
+  cardRow: {
     ...rtlRowStyle,
     alignItems: 'center',
     gap: Spacing.md,
+  },
+  card: {
     flexBasis: 320,
     flexGrow: 1,
     maxWidth: 620,
@@ -121,6 +123,13 @@ export const certificateStyles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#fcfcfa',
   },
+  previewError: {
+    padding: Spacing.lg,
+    gap: Spacing.sm,
+    alignItems: 'center',
+    backgroundColor: Palette.surface,
+  },
+  previewErrorText: {...Type.bodyStrong, ...textDirection, color: Palette.text},
   artifactImage: {
     ...StyleSheet.absoluteFillObject,
     width: '100%',
@@ -220,7 +229,7 @@ export const certificateStyles = StyleSheet.create({
   qrDestinationLargeText: {flexDirection: 'column', alignItems: 'flex-start'},
   qrTitle: {...Type.bodyStrong, ...textDirection, color: Palette.text},
   detailActions: {marginTop: Spacing.lg, gap: Spacing.sm},
-  shareAction: {
+  primaryAction: {
     minHeight: Accessibility.minTouchTarget,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
@@ -229,8 +238,8 @@ export const certificateStyles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Palette.primary,
   },
-  shareActionPressed: {backgroundColor: Palette.primaryPressed},
-  shareActionText: {
+  primaryActionPressed: {backgroundColor: Palette.primaryPressed},
+  primaryActionText: {
     ...Type.button,
     ...textDirection,
     textAlign: 'center',

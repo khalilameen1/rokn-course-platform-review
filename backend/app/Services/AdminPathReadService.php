@@ -45,11 +45,6 @@ final readonly class AdminPathReadService
         return Classification::query()->orderBy('name_ar')->pluck('name_ar', 'id')->all();
     }
 
-    public function courseOptions(): array
-    {
-        return $this->courses()->orderBy('name_ar')->orderBy('id')->pluck('name_ar', 'id')->all();
-    }
-
     public function selectedCourseIds(int $pathId): array
     {
         return $this->courses()->where('path_id', $pathId)->pluck('id')->all();

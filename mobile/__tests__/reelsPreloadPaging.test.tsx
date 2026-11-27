@@ -3,6 +3,9 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 const mockNoop = () => undefined;
 const mockRef = <T,>(current: T) => ({current});
+const mockOpenPlaybackSession = jest.fn(() => new Promise(() => {}));
+const mockReplace = jest.fn();
+const mockSetCourse = jest.fn();
 let mockPaging = false;
 let mockIndex = 0;
 const mockReels = [1, 2].map(index => ({
@@ -15,7 +18,7 @@ const mockReels = [1, 2].map(index => ({
   caption: '',
   videoUrl: `https://cdn.example/reel-${index}.m3u8`,
   isLocked: false,
-  isPreview: true,
+  isPreview: false,
   isCompleted: false,
   reelNumber: index,
 }));
@@ -51,7 +54,7 @@ const mockCourseState = {
   loadedCourseRef: mockRef(mockCourse),
   serverSession: true,
   setConnectionNote: mockNoop,
-  setCourse: mockNoop,
+  setCourse: mockSetCourse,
   setCourseRevisionRefreshing: mockNoop,
   setLearningMapRetryIndex: mockNoop,
   setLoadError: mockNoop,
@@ -68,13 +71,14 @@ const mockRuntime = {
   lastPersisted: mockRef({}),
   handlePlaybackEvent: mockNoop,
   handlePlaybackMetrics: mockNoop,
+  observeProgress: mockNoop,
   reportBackground: mockNoop,
 };
 
 jest.mock('@react-navigation/native', () => ({
   useIsFocused: () => true,
   useRoute: () => ({params: {courseId: 'course-1'}}),
-  useNavigation: () => ({}),
+  useNavigation: () => ({replace: mockReplace}),
 }));
 jest.mock('react-redux', () => ({useSelector: () => ({id: 1})}));
 jest.mock('react-native-safe-area-context', () => ({
@@ -88,6 +92,8 @@ jest.mock('../src/navigation/RootNavigationHelper', () => ({
   openGuestLogin: jest.fn(),
 }));
 jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+  openPlaybackSession: () => mockOpenPlaybackSession(),
+  reportPlaybackSessionEvent: jest.fn(),
   submitProjectAttempt: jest.fn(),
 }));
 jest.mock('../src/screens/reels/useReelsCourseState', () => ({
@@ -148,14 +154,6 @@ jest.mock('../src/screens/reels/useReelsPlaybackRuntime', () => ({
 jest.mock('../src/screens/reels/useReelsLifecycle', () => ({
   useReelsLifecycle: () => true,
 }));
-jest.mock('../src/screens/reels/useReelsManifestOwner', () => ({
-  useReelsManifestOwner: () => ({
-    refreshSources: mockNoop,
-    invalidateManifests: mockNoop,
-    requestPlaybackManifest: mockNoop,
-    canPreloadAdjacentVideo: true,
-  }),
-}));
 jest.mock('../src/screens/reels/useReelsCourseLoader', () => ({
   useReelsCourseLoader: () => mockNoop,
 }));
@@ -196,6 +194,38 @@ jest.mock('../src/components/VideoPlayer/FeedRow', () => {
 
 import {useReelsController} from '../src/screens/reels/useReelsController';
 import {ReelsFeedContext} from '../src/screens/reels/useReelsFeedRenderer';
+
+it('returns to course details once when playback reports that the subscription ended', async () => {
+  mockPaging = false;
+  mockIndex = 0;
+  mockSetCourse.mockClear();
+  mockReplace.mockClear();
+  mockOpenPlaybackSession.mockClear();
+  for (const reel of mockReels) {
+    mockOpenPlaybackSession.mockRejectedValueOnce({
+      status: 403,
+      data: {code: 'course_purchase_required', lesson_id: reel.lessonId},
+    });
+  }
+  const Harness = () => {
+    useReelsController();
+    return null;
+  };
+  let renderer!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<Harness />);
+  });
+  try {
+    expect(mockOpenPlaybackSession).toHaveBeenCalledTimes(2);
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith('CourseDetails', {
+      courseId: 'course-1',
+    });
+    expect(mockSetCourse.mock.calls).toEqual([[null]]);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
 
 it('keeps the preloaded next row mounted through paging while playback stays blocked', async () => {
   mockPaging = false;

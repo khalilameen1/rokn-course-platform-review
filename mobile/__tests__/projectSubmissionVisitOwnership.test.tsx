@@ -7,17 +7,12 @@ let mockBoundary = {scope: 'user-a', epoch: 1};
 const mockLoad = jest.fn();
 const mockSave = jest.fn();
 const mockClear = jest.fn();
-const mockConsent = jest.fn();
 jest.mock('../src/constants/helpers', () => ({
   captureAccountSessionBoundary: jest.fn(async () => ({...mockBoundary})),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (boundary.scope !== mockBoundary.scope || boundary.epoch !== mockBoundary.epoch)
       throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
   },
-}));
-jest.mock('../src/services/aiConsent', () => ({
-  requestAiConsent: (...args: unknown[]) => mockConsent(...args),
-  isAiConsentRequired: () => false,
 }));
 jest.mock('../src/services/projectSubmissionDraft', () => ({
   cacheProjectDraftFile: jest.fn(async file => file),
@@ -83,7 +78,6 @@ describe('project submission preparation versus durable delivery', () => {
     mockLoad.mockReset().mockResolvedValue({files: [file], note, updatedAt: 1});
     mockSave.mockReset().mockResolvedValue(undefined);
     mockClear.mockReset().mockResolvedValue(undefined);
-    mockConsent.mockReset().mockResolvedValue(true);
     onSubmit.mockReset().mockResolvedValue(outcome);
     jest.replaceProperty(Platform, 'OS', 'android');
     NativeModules.RoknMediaInspector = {inspect: jest.fn(async () => ({isBlank: false}))};
@@ -97,16 +91,26 @@ describe('project submission preparation versus durable delivery', () => {
     jest.useRealTimers();
   });
 
-  it.each(['validation', 'inspection', 'draft save', 'consent'])(
+  it.each(['text', 'second image', 'blank only'])('assesses the whole submission with %s', async kind => {
+    const files = kind === 'second image' ? [file, {...file, uri: 'file:///diagram.png', name: 'diagram.png'}] : [file];
+    mockLoad.mockResolvedValue({files, note: kind === 'text' ? note : '', updatedAt: 1});
+    NativeModules.RoknMediaInspector.inspect.mockImplementation(async (uri: string) => ({isBlank: uri === file.uri}));
+    await mount();
+    await act(async () => {await current.submit();});
+    expect(onSubmit).toHaveBeenCalledTimes(kind === 'blank only' ? 0 : 1);
+    if (kind === 'blank only') expect(Alert.alert).toHaveBeenCalledWith('الصورة غير واضحة', expect.any(String));
+  });
+
+  it.each(['validation', 'inspection', 'draft save'])(
     'retires %s on departure without sending or reopening it on return', async stage => {
       const held = deferred<unknown>();
       if (stage === 'validation') {
         mockLoad.mockResolvedValue({files: [{...file, size: undefined}], note, updatedAt: 1});
         jest.spyOn(RNFS, 'stat').mockImplementation(() => held.promise as ReturnType<typeof RNFS.stat>);
       } else if (stage === 'inspection') {
+        mockLoad.mockResolvedValue({files: [file], note: '', updatedAt: 1});
         NativeModules.RoknMediaInspector.inspect.mockReturnValueOnce(held.promise);
-      } else if (stage === 'draft save') mockSave.mockReturnValueOnce(held.promise);
-      else mockConsent.mockReturnValueOnce(held.promise);
+      } else mockSave.mockReturnValueOnce(held.promise);
       await mount();
       let sending!: Promise<void>;
       await act(async () => {sending = current.submit();});
@@ -122,7 +126,7 @@ describe('project submission preparation versus durable delivery', () => {
       expect(onOutcome).not.toHaveBeenCalled();
       expect(mockClear).not.toHaveBeenCalled();
       expect(Alert.alert).not.toHaveBeenCalled();
-      expect(current.note).toBe(note);
+      expect(current.note).toBe(stage === 'inspection' ? '' : note);
       expect(current.selectedFiles).toHaveLength(1);
       // A new explicit tap belongs to the new visit, never to the old continuation.
       await act(async () => {await current.submit();});
@@ -131,21 +135,18 @@ describe('project submission preparation versus durable delivery', () => {
   );
 
   it.each(['background', 'unmount', 'different project', 'different account'])(
-    'does not dispatch after %s while consent is pending', async departure => {
+    'does not dispatch after %s while saving the draft', async departure => {
       const held = deferred<boolean>();
-      mockConsent.mockReturnValueOnce(held.promise);
+      mockSave.mockReturnValueOnce(held.promise);
       await mount();
       let sending!: Promise<void>;
       await act(async () => {sending = current.submit();});
-      const owns = mockConsent.mock.calls[0][1] as () => boolean;
-      expect(owns()).toBe(true);
       await act(async () => {
         if (departure === 'background') renderer!.update(<Harness appIsActive={false} />);
         else if (departure === 'unmount') renderer!.unmount();
         else if (departure === 'different project') renderer!.update(<Harness id="42" />);
         else mockBoundary = {scope: 'user-b', epoch: 2};
       });
-      expect(owns()).toBe(false);
       await act(async () => {held.resolve(true); await sending;});
       expect(onSubmit).not.toHaveBeenCalled();
       expect(mockClear).not.toHaveBeenCalled();
@@ -156,7 +157,7 @@ describe('project submission preparation versus durable delivery', () => {
   it('an old preparation finally cannot unlock a new visit delivery', async () => {
     const preparation = deferred<boolean>();
     const receipt = deferred<ProjectSubmissionOutcome>();
-    mockConsent.mockReturnValueOnce(preparation.promise);
+    mockSave.mockReturnValueOnce(preparation.promise);
     onSubmit.mockReturnValueOnce(receipt.promise);
     await mount();
     let oldSending!: Promise<void>;
@@ -239,7 +240,6 @@ describe('project submission preparation versus durable delivery', () => {
     await act(async () => {renderer!.update(<Harness appIsActive={false} />);});
     expect(current.submitDisabled).toBe(true);
     await act(async () => {await current.submit();});
-    expect(mockConsent).not.toHaveBeenCalled();
     await act(async () => {renderer!.update(<Harness />);});
     let sending!: Promise<void>;
     await act(async () => {sending = current.submit();});

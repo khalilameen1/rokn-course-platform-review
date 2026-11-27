@@ -219,7 +219,7 @@ class CourseCodeController extends Controller
             try {
                 fprintf($file, chr(0xEF).chr(0xBB).chr(0xBF));
                 foreach ($this->reader->csvRows($filters) as $row) {
-                    fputcsv($file, $row);
+                    fputcsv($file, $row, escape: '');
                 }
             } finally {
                 fclose($file);

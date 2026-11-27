@@ -49,6 +49,10 @@ class CertificateResource extends JsonResource
             'verification_url' => $verificationUrl,
             'qr_destination' => $qrDestination,
             'status' => $status,
+            'can_retry' => $status === 'pending' && $this->resource->canRetryPendingArtifact(),
+            'retry_scheduled_at' => $status === 'pending'
+                ? $this->resource->scheduledArtifactRetryAt()?->toIso8601String()
+                : null,
             'verification_level' => $this->verification_level ?? 'completion',
             'verification_label' => ($this->verification_level ?? 'completion') === 'reviewed_project'
                 ? 'إتمام الكورس ومراجعة المشروع'

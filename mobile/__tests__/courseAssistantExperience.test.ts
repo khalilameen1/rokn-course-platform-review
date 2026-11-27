@@ -10,6 +10,7 @@ import fs from 'fs';
 import path from 'path';
 
 import {publicRequest} from '../src/constants/api';
+import {ApiError} from '../src/constants/apiHttpError';
 import {isProductFeatureEnabled} from '../src/services/productFeatures';
 import {
   askCourseAssistant,
@@ -17,6 +18,8 @@ import {
   loadCourseAssistantHistory,
   pollCourseAssistantTurn,
 } from '../src/components/VideoPlayer/courseLearning/assistant';
+import {pollAcceptedCourseChatTurn} from '../src/components/VideoPlayer/courseChat/turnPolling';
+import {courseChatTurnHasRetryAction} from '../src/components/VideoPlayer/courseChat/policy';
 import type {CourseLearningData} from '../src/components/VideoPlayer/types';
 
 const course = {
@@ -76,6 +79,49 @@ describe('course assistant waiting experience', () => {
     );
   });
 
+  it('keeps one send when the gateway times out before the turn becomes visible', async () => {
+    jest.useFakeTimers();
+    try {
+      const clientRequestId = 'b1644f1f-21ff-4a52-bfc3-cf98fd87a388';
+      jest.mocked(isProductFeatureEnabled).mockResolvedValue(true);
+      jest.mocked(publicRequest.post).mockRejectedValueOnce({status: 504});
+      jest.mocked(publicRequest.get)
+        .mockRejectedValueOnce({status: 404})
+        .mockResolvedValueOnce({
+          data: {
+            data: {
+              client_request_id: clientRequestId,
+              turn_status: 'completed',
+              message: 'إجابة مرتبطة بالكورس',
+            },
+          },
+        });
+      const initialResponse = await askCourseAssistant({
+        course,
+        clientRequestId,
+        message: 'اشرح الخطوة',
+      });
+      const result = pollAcceptedCourseChatTurn({
+        clientRequestId,
+        initialResponse,
+        isActive: () => true,
+        onPartial: jest.fn(),
+        onStatus: jest.fn(),
+      });
+      await jest.runAllTimersAsync();
+      await expect(result).resolves.toMatchObject({
+        response: {clientRequestId, turnStatus: 'completed'},
+      });
+      expect(publicRequest.post).toHaveBeenCalledTimes(1);
+      const statusUrl = `course-chat/turns/${clientRequestId}`;
+      expect(
+        jest.mocked(publicRequest.get).mock.calls.map(([url]) => url),
+      ).toEqual([statusUrl, statusUrl]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('never turns an empty successful response into a completed answer', async () => {
     jest.mocked(isProductFeatureEnabled).mockResolvedValue(true);
     jest.mocked(publicRequest.post).mockResolvedValue({data: {data: {}}});
@@ -89,6 +135,50 @@ describe('course assistant waiting experience', () => {
         unavailable: true,
       }),
     );
+  });
+
+  it('keeps a throttled question available for manual retry', async () => {
+    const clientRequestId = 'b1644f1f-21ff-4a52-bfc3-cf98fd87a388';
+    jest.mocked(isProductFeatureEnabled).mockResolvedValue(true);
+    jest.mocked(publicRequest.post).mockRejectedValueOnce(
+      new ApiError({
+        status: 429,
+        data: {message: 'Too Many Attempts.'},
+        headers: {'retry-after': '15'},
+      }),
+    );
+
+    const turn = await askCourseAssistant({
+      course,
+      clientRequestId,
+      message: 'اشرح الخطوة',
+    });
+
+    expect(turn).toMatchObject({
+      clientRequestId,
+      turnStatus: 'failed',
+      offline: false,
+    });
+    expect(turn.text).toContain('١٥');
+    expect(
+      courseChatTurnHasRetryAction(turn.turnStatus, turn.code, turn.canRetry),
+    ).toBe(true);
+    expect(publicRequest.post).toHaveBeenCalledTimes(1);
+    expect(publicRequest.get).not.toHaveBeenCalled();
+  });
+
+  it('keeps the daily allowance separate from a short transport throttle', async () => {
+    jest.mocked(isProductFeatureEnabled).mockResolvedValue(true);
+    jest.mocked(publicRequest.post).mockRejectedValueOnce(
+      new ApiError({status: 429, data: {code: 'chat_daily_limit_reached'}}),
+    );
+
+    const turn = await askCourseAssistant({course, message: 'اشرح الخطوة'});
+
+    expect(turn.code).toBe('chat_daily_limit_reached');
+    expect(
+      courseChatTurnHasRetryAction(turn.turnStatus, turn.code, turn.canRetry),
+    ).toBe(false);
   });
 
   it('applies the same server state contract to the initial send and later polls', async () => {

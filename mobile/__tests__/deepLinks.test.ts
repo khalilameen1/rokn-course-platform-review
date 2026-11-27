@@ -22,6 +22,12 @@ describe('Rokn deep links', () => {
     expect(parseRoknDestination(url)).toBeNull();
   });
 
+  it('ignores query-like text inside a URL fragment', () => {
+    expect(parseRoknDestination('https://rokn.app/course/7/watch#notes?lessonId=9')).toEqual({
+      name: 'Reels', params: {courseId: '7'},
+    });
+  });
+
   it('opens only the canonical course link', () => {
     expect(parseRoknDestination('rokn://course/42')).toEqual({
       name: 'CourseDetails',

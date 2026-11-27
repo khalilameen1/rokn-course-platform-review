@@ -64,6 +64,7 @@ describe('course learning facade', () => {
       reconcileServerSavedLessons: savedCollections.reconcileServerSavedLessons,
       removeLessonFromSavedFolder: savedCollections.removeLessonFromSavedFolder,
       reportPlaybackSessionEvent: playback.reportPlaybackSessionEvent,
+      requestProjectHumanReview: projects.requestProjectHumanReview,
       retryPendingPlaybackPositions: playback.retryPendingPlaybackPositions,
       retryPendingProjectSubmissions: projects.retryPendingProjectSubmissions,
       retryProjectReport: projects.retryProjectReport,

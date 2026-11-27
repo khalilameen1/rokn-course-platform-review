@@ -1,4 +1,3 @@
-import {requireProductFeature} from '../../../services/productFeatures';
 import type {AccountSessionBoundary} from '../../../constants/helpers';
 import type {SelectedProjectFile} from '../types';
 import type {
@@ -6,6 +5,7 @@ import type {
   DurableOutboxItem,
 } from '../../../services/durableOutbox';
 import {invalidateLearningProgress} from '../../../services/query/learningInvalidation';
+import {resetProjectUploadProgress} from './projectSubmissionProgress';
 import {
   assertProjectSubmissionOwner,
   beginProjectSubmissionOperation,
@@ -185,8 +185,6 @@ const performForegroundSubmission = async (
 ): Promise<ProjectSubmissionOutcome> =>
   withProjectSubmissionLock(projectId, operation, async () => {
     assertProjectSubmissionOwner(operation);
-    await requireProductFeature('project_uploads');
-    assertProjectSubmissionOwner(operation);
 
     const previousItem = await readPendingProjectSubmission(
       projectId,
@@ -342,4 +340,5 @@ export const retryPendingProjectSubmissions = async (): Promise<
 export const quiesceProjectSubmissionRuntime = () => {
   latestRecovery = undefined;
   quiesceProjectSubmissionOwnership();
+  resetProjectUploadProgress();
 };

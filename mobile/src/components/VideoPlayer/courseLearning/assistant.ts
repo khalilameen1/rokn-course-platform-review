@@ -17,6 +17,7 @@ import {
   type AccountSessionBoundary,
 } from '../../../constants/helpers';
 import {openExternalUrlOnce} from '../../../services/systemActions';
+import {friendlyNetworkMessage} from '../../../services/networkExperience';
 import {withUploadStallTimeout} from '../../../services/uploadStallTimeout';
 import {cleanUnicodeText} from '../../../utils/unicodeText';
 import {includesCourseAssistant} from '../courseEntitlements';
@@ -48,7 +49,20 @@ export type CourseAssistantTurnResponse = {
   retryAfterSeconds?: number;
   pollWindowSeconds?: number;
   partial?: boolean;
+  admissionUnconfirmed?: boolean;
 };
+
+const expiredCourseAssistantTurn = (
+  clientRequestId?: string,
+): CourseAssistantTurnResponse => ({
+  text: 'انتهت مدة حفظ الرد',
+  offline: false,
+  unavailable: true,
+  clientRequestId,
+  turnStatus: 'failed',
+  code: 'chat_turn_expired',
+  canRetry: false,
+});
 
 const COURSE_CHAT_TURN_STATUSES = new Set([
   'queued',
@@ -95,7 +109,7 @@ const mapCourseAssistantTurn = (
   const blocked = COURSE_CHAT_BLOCK_CODES.has(code);
   const responseText =
     (code === 'ai_consent_required'
-      ? 'أكد اختيارك لمشاركة السؤال مع خدمة الذكاء الاصطناعي ثم أعد المحاولة'
+      ? 'أعد إرسال سؤالك'
       : blocked && code === 'chat_plan_limit_reached'
       ? subscriptionMessageText(subscriptionMessages.chatExhausted)
       : code === 'chat_upgrade_required'
@@ -197,7 +211,7 @@ export const loadCourseAssistantHistory = async (
     const text =
       cleanUnicodeText(valueAsString(message.text)) ||
       (role === 'assistant' && message.error_code === 'ai_consent_required'
-        ? 'أكد اختيارك لمشاركة السؤال مع خدمة الذكاء الاصطناعي ثم أعد المحاولة'
+        ? 'أعد إرسال سؤالك'
         : role === 'assistant' && status === 'failed'
         ? canRetry
           ? `لم تكتمل الإجابة\n${learnerCopy.retry}`
@@ -315,7 +329,10 @@ export const pollCourseAssistantTurn = async (
     const failure = asRecord(error);
     const errorResponse = asRecord(failure.response);
     const status = Number(errorResponse.status || failure.status || 0);
-    if (status === 404 || status === 410) {
+    if (status === 410) {
+      return expiredCourseAssistantTurn(clientRequestId);
+    }
+    if (status === 404) {
       return {
         text: 'لم يصل سؤالك\nأرسله مرة أخرى',
         offline: false,
@@ -436,9 +453,12 @@ export const askCourseAssistant = async ({
       asRecord(failure.data).code,
       valueAsString(asRecord(response.data).code),
     ).toLowerCase();
+    if (status === 410 && errorCode === 'chat_turn_expired') {
+      return expiredCourseAssistantTurn(clientRequestId);
+    }
     if (errorCode === 'ai_consent_required') {
       return {
-        text: 'أكد اختيارك لمشاركة السؤال مع خدمة الذكاء الاصطناعي ثم أعد المحاولة',
+        text: 'أعد إرسال سؤالك',
         offline: false,
         unavailable: true,
         turnStatus: 'failed',
@@ -460,6 +480,17 @@ export const askCourseAssistant = async ({
         offline: false,
         blocked: true,
         code: errorCode,
+      };
+    }
+    if (errorCode === 'chat_lesson_locked') {
+      return {
+        text: 'المقطع غير متاح دلوقتي',
+        offline: false,
+        unavailable: true,
+        canRetry: false,
+        code: errorCode,
+        clientRequestId,
+        turnStatus: 'failed',
       };
     }
     if (
@@ -493,14 +524,15 @@ export const askCourseAssistant = async ({
         turnStatus: 'failed',
       };
     }
-    if (errorCode === 'chat_rate_limited') {
+    if (status === 429) {
       return {
-        text: 'انتظر قليلًا\nثم أرسل سؤالك مرة أخرى',
+        text: friendlyNetworkMessage(error),
         offline: false,
         unavailable: true,
-        code: errorCode,
+        code: 'chat_rate_limited',
         clientRequestId,
         turnStatus: 'failed',
+        canRetry: true,
       };
     }
 
@@ -517,6 +549,7 @@ export const askCourseAssistant = async ({
         turnStatus: 'queued',
         code: 'chat_answer_in_progress',
         retryAfterSeconds: 2,
+        admissionUnconfirmed: true,
       };
     }
 

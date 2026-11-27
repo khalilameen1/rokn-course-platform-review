@@ -147,6 +147,14 @@ it.each([false, true])(
       });
       expect(imageButton.props.disabled).toBe(true);
       act(() => {
+        renderer.update(<FeedbackConversation {...props} casesBusy replyAttachmentBusy={false} />);
+      });
+      const input = renderer.root.findByType(TextInput);
+      expect(input.props.editable).toBe(true);
+      act(() => input.props.onChangeText('مسودة أثناء التحديث'));
+      expect(props.onReplyChange).toHaveBeenCalledWith('مسودة أثناء التحديث');
+      expect(renderer.root.findByProps({onPress: props.onSendReply}).props.disabled).toBe(true);
+      act(() => {
         renderer.update(
           <FeedbackConversation
             {...props}

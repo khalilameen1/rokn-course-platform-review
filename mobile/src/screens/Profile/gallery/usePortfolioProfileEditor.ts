@@ -33,7 +33,8 @@ export const usePortfolioProfileEditor = ({
   onProfileChange?: (profile: PortfolioProfile) => void;
 }) => {
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [readState, setReadState] = useState<'loading' | 'failed' | 'ready'>('loading');
+  const loadedBoundary = useRef<AccountSessionBoundary | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [skills, setSkills] = useState<string[]>([]);
@@ -43,7 +44,8 @@ export const usePortfolioProfileEditor = ({
   const openProfileEditor = useCallback(() => {
     const generation = ++generationRef.current;
     setOpen(true);
-    setLoading(true);
+    loadedBoundary.current = null;
+    setReadState('loading');
     setError('');
     setSkillInput('');
     void captureBoundary()
@@ -52,7 +54,8 @@ export const usePortfolioProfileEditor = ({
         assertAccountSessionBoundary(boundary);
         if (!mountedRef.current || generation !== generationRef.current) return;
         setSkills(profile.skills);
-        setLoading(false);
+        loadedBoundary.current = boundary;
+        setReadState('ready');
       })
       .catch(readError => {
         if (!mountedRef.current || generation !== generationRef.current) return;
@@ -60,14 +63,15 @@ export const usePortfolioProfileEditor = ({
           setOpen(false);
           return;
         }
-        setLoading(false);
-        setError('تعذّر تحميل بياناتك\nاقفل وافتح تاني');
+        setReadState('failed');
+        setError('تعذّر تحميل مهاراتك');
       });
   }, [captureBoundary, mountedRef]);
 
   const closeProfileEditor = useCallback(() => {
     if (saving) return;
     generationRef.current += 1;
+    loadedBoundary.current = null;
     setOpen(false);
   }, [saving]);
 
@@ -86,12 +90,13 @@ export const usePortfolioProfileEditor = ({
   }, []);
 
   const saveProfile = useCallback(async () => {
-    if (loading || saving) return;
+    const boundary = loadedBoundary.current;
+    if (!boundary || saving) return;
     const generation = generationRef.current;
     setSaving(true);
     setError('');
     try {
-      const boundary = await captureBoundary();
+      assertAccountSessionBoundary(boundary);
       const profile = await updatePortfolioProfile(
         {
           skills: normalizePortfolioChips(
@@ -113,8 +118,6 @@ export const usePortfolioProfileEditor = ({
       if (mountedRef.current) setSaving(false);
     }
   }, [
-    captureBoundary,
-    loading,
     mountedRef,
     onProfileChange,
     saving,
@@ -125,7 +128,8 @@ export const usePortfolioProfileEditor = ({
   return {
     profileEditor: {
       open,
-      loading,
+      loading: readState === 'loading',
+      ready: readState === 'ready',
       saving,
       error,
       skills,

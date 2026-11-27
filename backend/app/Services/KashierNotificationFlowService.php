@@ -18,7 +18,8 @@ final readonly class KashierNotificationFlowService
         private KashierGatewayEvidenceService $evidence,
         private KashierProviderOrderService $providerOrders,
         private PaymentApiResponseService $responses,
-        private KashierCallbackSignatureService $signatures
+        private KashierCallbackSignatureService $signatures,
+        private KashierReconciliationService $reconciliation
     ) {}
 
     public function callback(Request $request): View
@@ -308,16 +309,23 @@ final readonly class KashierNotificationFlowService
         array $params,
         string $source
     ): array {
-        if ($reversalType = $this->evidence->reversalType($paymentStatus)) {
-            $this->settlements->recordFinancialReversal(
-                $order,
-                $reversalType,
-                $paymentStatus,
-                $transactionId,
-                $params
-            );
+        $operation = strtolower(trim((string) $this->firstScalar($params, ['event'])));
+        $reversalOperation = in_array($operation, ['refund', 'partial_refund', 'void', 'reversal'], true);
+        if ($reversalOperation && $this->evidence->isFailureStatus($paymentStatus)) {
+            return $this->notificationResult('reversal_ignored', $order, $orderRef, $transactionId);
+        }
 
-            return $this->notificationResult('reversal', $order->fresh(['user', 'package']), $orderRef, $transactionId);
+        if ($reversalOperation || $this->evidence->reversalType($paymentStatus) !== null) {
+            // The event names the operation, not the outcome. Confirm the
+            // reversal independently of the notification's unsigned fields.
+            $confirmed = $this->reconciliation->confirmReversal($order);
+
+            return $this->notificationResult(
+                $confirmed ? 'reversal' : 'pending',
+                $order->fresh(['user', 'package']),
+                $orderRef,
+                $transactionId
+            );
         }
 
         $isCapture = $this->evidence->isCaptureStatus($paymentStatus);
@@ -475,6 +483,7 @@ final readonly class KashierNotificationFlowService
             'settled' => $this->responses->make(true, 'Already processed'),
             'pending' => $this->responses->make(true, 'Payment state accepted for reconciliation', [], 202),
             'reversal' => $this->responses->make(true, 'Financial reversal queued for review'),
+            'reversal_ignored' => $this->responses->make(true, 'Failed reversal ignored'),
             'conflict' => $this->responses->make(true, 'Conflicting payment event queued for review'),
             'capture_review' => $this->responses->make(true, 'Payment capture queued for review'),
             'fulfillment_error' => $this->responses->make(false, 'Fulfillment error', [], 500, 'fulfillment_error'),

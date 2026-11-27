@@ -1,3 +1,7 @@
+import {IDBFactory} from 'fake-indexeddb';
+import {beforeEach} from 'node:test';
+import {createStore, entries} from 'idb-keyval';
+beforeEach(() => { globalThis.indexedDB = new IDBFactory(); });
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -5,7 +9,7 @@ import authoringDraft, { createDraftStore } from '../../resources/js/admin/autho
 
 function storage() {
     const values = new Map();
-    return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
+    return { get length() { return values.size; }, key: i => [...values.keys()][i], getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
 }
 function environment(local = storage(), session = storage(), navigation = 'navigate') {
     let time = 1000000;
@@ -18,62 +22,62 @@ function environment(local = storage(), session = storage(), navigation = 'navig
 }
 const config = () => ({ actor: '12', path: '/operations/paths/create', formId: 'native-authoring', receipt: randomUUID() });
 
-test('hard reload keeps one lane, values and create receipt', () => {
+test('hard reload keeps one lane, values and create receipt', async () => {
     const env = environment();
     const first = createDraftStore(config(), env);
-    first.snapshot({ title_ar: 'مسار محفوظ', course_ids: [1, 2] }, true);
-    const saved = first.current();
+    await first.snapshot({ title_ar: 'مسار محفوظ', course_ids: [1, 2] }, true);
+    const saved = (await first.current());
     const next = createDraftStore(config(), environment(env.localStorage, env.sessionStorage, 'reload'));
     assert.equal(next.key, first.key);
-    assert.deepEqual(next.current(), saved);
-    next.forget();
-    assert.equal(next.current(), null);
+    assert.deepEqual((await next.current()), saved);
+    await next.forget();
+    assert.equal((await next.current()), null);
 });
 
-test('a live cloned tab gets a separate lane and explicit recoverable draft', () => {
+test('a live cloned tab gets a separate lane and explicit recoverable draft', async () => {
     const env = environment();
     const first = createDraftStore(config(), env);
-    first.snapshot({ title_ar: 'تبويب أول' });
+    await first.snapshot({ title_ar: 'تبويب أول' });
     const clone = createDraftStore(config(), environment(env.localStorage, env.sessionStorage));
     assert.notEqual(first.key, clone.key);
-    assert.equal(clone.current(), null);
-    assert.equal(clone.recoverable().length, 1);
-    clone.adopt(clone.recoverable()[0].saved);
-    assert.equal(clone.current().values.title_ar, 'تبويب أول');
-    assert.notEqual(clone.current().receipt, first.current().receipt);
+    assert.equal((await clone.current()), null);
+    assert.equal((await clone.recoverable()).length, 1);
+    await clone.adopt((await clone.recoverable())[0].saved);
+    assert.equal((await clone.current()).values.title_ar, 'تبويب أول');
+    assert.notEqual((await clone.current()).receipt, (await first.current()).receipt);
 });
 
-test('account, route and revision are isolated and consumed receipts are discarded', () => {
+test('account, route and revision are isolated and consumed receipts are discarded', async () => {
     const env = environment();
     const initial = config();
     const first = createDraftStore({ ...initial, version: 'v1' }, env);
-    first.snapshot({ title_ar: 'أصل' });
-    assert.equal(createDraftStore({ ...initial, actor: '99' }, environment(env.localStorage)).recoverable().length, 0);
-    assert.equal(createDraftStore({ ...initial, path: '/other' }, environment(env.localStorage)).recoverable().length, 0);
-    assert.equal(createDraftStore({ ...initial, version: 'v2' }, environment(env.localStorage)).recoverable().length, 0);
+    await first.snapshot({ title_ar: 'أصل' });
+    assert.equal((await createDraftStore({ ...initial, actor: '99' }, environment(env.localStorage)).recoverable()).length, 0);
+    assert.equal((await createDraftStore({ ...initial, path: '/other' }, environment(env.localStorage)).recoverable()).length, 0);
+    assert.equal((await createDraftStore({ ...initial, version: 'v2' }, environment(env.localStorage)).recoverable()).length, 0);
     const reloaded = createDraftStore({ ...initial, consumed: [initial.receipt] }, environment(env.localStorage, env.sessionStorage, 'reload'));
-    assert.equal(reloaded.current(), null);
+    assert.equal((await reloaded.current()), null);
 });
 
-test('expired drafts and broken/full/private storage do not block authoring', () => {
+test('expired drafts and broken/full/private storage do not block authoring', async () => {
     const env = environment();
     const store = createDraftStore(config(), env);
-    store.snapshot({ title_ar: 'قديم' });
+    await store.snapshot({ title_ar: 'قديم' });
     env.advance(8 * 86400000);
-    assert.equal(store.current(), null);
+    assert.equal((await store.current()), null);
     Object.defineProperty(env, 'localStorage', { get() { throw new Error('blocked'); } });
-    assert.doesNotThrow(() => createDraftStore(config(), env).snapshot({ title_ar: 'جديد' }));
+    assert.equal(await createDraftStore(config(), env).snapshot({ title_ar: 'جديد' }), true);
 });
 
-test('the saved revision changes only after a successful acknowledgement', () => {
+test('the saved revision changes only after a successful acknowledgement', async () => {
     const env = environment();
     const store = createDraftStore({ ...config(), version: 'first' }, env);
-    store.snapshot({ name_ar: 'قبل' });
-    assert.equal(store.current().version, 'first');
+    await store.snapshot({ name_ar: 'قبل' });
+    assert.equal((await store.current()).version, 'first');
     store.setIdentity('second', randomUUID());
-    store.forget();
-    store.snapshot({ name_ar: 'بعد' });
-    assert.equal(store.current().version, 'second');
+    await store.forget();
+    await store.snapshot({ name_ar: 'بعد' });
+    assert.equal((await store.current()).version, 'second');
 });
 
 test('the native adapter adopts the next singleton save receipt only after acknowledgement', async () => {
@@ -92,12 +96,11 @@ test('the native adapter adopts the next singleton save receipt only after ackno
     component.$wire = { $id: 'singleton-editor', data: { name_ar: 'قبل الحفظ' }, $watch: () => () => {}, $set: () => {} };
     try {
         await component.init();
-        component.snapshot();
+        await component.snapshot();
         listeners.get('authoring-draft-saved')({ detail: { editorId: 'singleton-editor', version: 'saved', receipt: nextReceipt } });
         component.$wire.data.name_ar = 'بعد الحفظ';
-        component.snapshot();
-        const [entry] = JSON.parse(env.localStorage.getItem('rokn:course-authoring-draft-index:12'));
-        const saved = JSON.parse(env.localStorage.getItem(entry.key));
+        await component.snapshot();
+        const [[, saved]] = await entries(createStore('rokn-authoring-12', 'drafts'));
         assert.equal(saved.version, 'saved');
         assert.equal(saved.receipt, nextReceipt);
         assert.equal(saved.values.name_ar, 'بعد الحفظ');
@@ -122,20 +125,22 @@ test('native file readers remain hidden until the draft restore request settles'
     globalThis.window = env;
     globalThis.location = { pathname: '/operations/app-artwork' };
     const settings = { ...config(), path: location.pathname, version: 'same', fields: ['name_ar'], fileFields: [] };
-    createDraftStore(settings, env).snapshot({ name_ar: 'المسودة' });
+    await createDraftStore(settings, env).snapshot({ name_ar: 'المسودة' });
     const component = authoringDraft(settings);
     component.$el = { closest: () => ({ addEventListener() {}, removeEventListener() {} }), dataset: {} };
     const updates = [];
-    let finishRestore;
+    let finishRestore, began;
+    const restoring = new Promise(resolve => { began = resolve; });
     component.$wire = {
         data: {}, $watch: () => () => {},
         $set: (...args) => updates.push(args),
-        restoreAuthoringDraft: () => new Promise(resolve => { finishRestore = resolve; }),
+        restoreAuthoringDraft: () => new Promise(resolve => { finishRestore = resolve; began(); }),
     };
     try {
         const initializing = component.init();
         assert.deepEqual(updates, []);
         assert.equal(component.$el.dataset.draftReady, undefined);
+        await restoring;
         finishRestore({ state: 'restored' });
         await initializing;
         assert.deepEqual(updates, [['authoringDraftReady', true, false]]);
@@ -145,4 +150,31 @@ test('native file readers remain hidden until the draft restore request settles'
         if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
         if (previousLocation === undefined) delete globalThis.location; else globalThis.location = previousLocation;
     }
+});
+
+test('legacy copies are retired only after migration and expired abandoned lanes are removed', async () => {
+    const env = environment();
+    const opts = config();
+    const prefix = 'rokn:course-authoring-draft:12:' + opts.path + ':' + opts.formId + ':';
+    const liveKey = prefix + randomUUID();
+    const oldKey = prefix + randomUUID();
+    const saved = {version: '', savedAt: env.Date.now(), receipt: opts.receipt, values: {name: 'مسودة'}};
+    env.localStorage.setItem(liveKey, JSON.stringify(saved));
+    env.localStorage.setItem(oldKey, JSON.stringify({...saved, savedAt: saved.savedAt - 8 * 86400000}));
+    const store = createDraftStore(opts, env);
+    assert.deepEqual((await store.recoverable()).map(row => row.saved), [saved]);
+    assert.equal(env.localStorage.getItem(liveKey), null);
+    assert.equal(env.localStorage.getItem(oldKey), null);
+    env.advance(8 * 86400000);
+    assert.deepEqual(await createDraftStore(opts, env).recoverable(), []);
+    assert.deepEqual(await entries(createStore('rokn-authoring-12', 'drafts')), []);
+});
+test('a failed write reports the failure and preserves the previous draft', async () => {
+    const env = environment();
+    let failures = 0;
+    const store = createDraftStore({...config(), onFailure: () => failures++}, env);
+    await store.snapshot({name: 'first'});
+    assert.equal(await store.snapshot({uncloneable: () => {}}), false);
+    assert.equal(failures, 1);
+    assert.deepEqual((await store.current()).values, {name: 'first'});
 });

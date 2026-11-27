@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {QueryClient} from '@tanstack/react-query';
 import {createTestQueryClient} from './helpers/queryClient';
+import {DEFAULT_MEDIA_COVER} from '../src/assets/mediaArtwork';
 
 let mockScope = 'user-a';
 jest.mock('../src/constants/helpers', () => ({
@@ -143,10 +144,23 @@ describe('device snapshot of reads (persistQueryClient)', () => {
   });
 
   it('restores the public catalogue and an account snapshot on cold start', async () => {
+    const cataloguePage = coursePage(['1', '2']);
+    const snapshot = catalogueData([cataloguePage]);
     await writeSnapshot(PUBLIC_QUERY_CACHE_KEY, [
       {
         queryKey: [...publicQueryKeys.cataloguePages('')],
-        data: catalogueData([coursePage(['1'])]),
+        data: {
+          ...snapshot,
+          pages: [
+            {
+              ...cataloguePage,
+              courses: [
+                cataloguePage.courses[0],
+                {...cataloguePage.courses[1], image: 42},
+              ],
+            },
+          ],
+        },
       },
     ]);
     await writeSnapshot(accountQueryCacheKey('user-a'), [
@@ -179,8 +193,11 @@ describe('device snapshot of reads (persistQueryClient)', () => {
     // Ownership is the account's, never part of the public snapshot.
     expect(
       (client.getQueryData(publicQueryKeys.cataloguePages('')) as any).pages[0]
-        .courses[0],
-    ).toMatchObject({id: '1', owned: false});
+        .courses,
+    ).toMatchObject([
+      {id: '1', owned: false, image: {uri: 'https://cdn.example.test/cover.jpg'}},
+      {id: '2', owned: false, image: DEFAULT_MEDIA_COVER},
+    ]);
   });
 
   it.each([

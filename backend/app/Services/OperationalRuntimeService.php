@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Jobs\RecordQueueHeartbeat;
+use App\Models\Certificate;
 use App\Models\InternalSignal;
 use App\Models\OperationalIncident;
 use App\Models\OutboxEvent;
@@ -20,6 +21,8 @@ use Throwable;
 
 final class OperationalRuntimeService
 {
+    public function __construct(private readonly OperationalIncidentMail $incidentMail) {}
+
     /** Bounded recovery projection; never exposes or deserializes queued payloads. @return array<string, array<string, mixed>> */
     public function recoveryRecords(): array
     {
@@ -93,14 +96,14 @@ final class OperationalRuntimeService
             return ['alerts' => [], 'resolved' => []];
         }
         $detected = collect($this->detect($this->snapshot()))->keyBy('code');
-        $alerts = [];
         $now = now();
         $repeatAfter = $now->copy()->subMinutes(max(
             5,
             (int) config('operations.alert_repeat_minutes', 30)
         ));
 
-        DB::transaction(function () use ($detected, $now, $repeatAfter, &$alerts): void {
+        $alerts = DB::transaction(function () use ($detected, $now, $repeatAfter): array {
+            $alerts = [];
             foreach ($detected as $code => $item) {
                 $incident = OperationalIncident::query()->lockForUpdate()->firstOrNew(['code' => $code]);
                 $wasOpen = $incident->exists && $incident->status === OperationalIncident::STATUS_OPEN;
@@ -128,9 +131,13 @@ final class OperationalRuntimeService
                     'last_alerted_at' => $shouldAlert ? $now : $incident->last_alerted_at,
                 ])->save();
                 if ($shouldAlert) {
-                    $alerts[] = $incident->fresh();
+                    $alerts[] = $incident;
                 }
             }
+
+            $this->incidentMail->record($alerts, $now);
+
+            return $alerts;
         }, 3);
 
         $resolved = [];
@@ -340,7 +347,7 @@ final class OperationalRuntimeService
                 $query->where(function ($pending) use ($staleBefore): void {
                     $pending->where('status', InternalSignal::STATUS_PENDING)
                         ->where('created_at', '<=', $staleBefore);
-                })->orWhere(function ($processing) use ($staleBefore): void {
+                })->orWhere('status', InternalSignal::STATUS_FAILED)->orWhere(function ($processing) use ($staleBefore): void {
                     $processing->where('status', InternalSignal::STATUS_PROCESSING)
                         ->where(function ($lease) use ($staleBefore): void {
                             $lease->whereNull('locked_at')->orWhere('locked_at', '<=', $staleBefore);
@@ -460,10 +467,7 @@ final class OperationalRuntimeService
             return $empty;
         }
 
-        $staleBefore = now()->subMinutes(max(
-            2,
-            (int) config('operations.certificate_recovery_stale_minutes', 5)
-        ));
+        $staleBefore = Certificate::artifactStaleBefore();
         $active = static fn ($query) => $query
             ->where(fn ($status) => $status->whereNull('status')->orWhere('status', 'active'));
         $pending = $active(DB::table('certificates'))
@@ -612,7 +616,8 @@ final class OperationalRuntimeService
                 $reconciliationStale = 1;
                 $reconciliationOldest = $completedAt;
             }
-            if ($checkpoint?->last_error_at && (! $completedAt || $checkpoint->last_error_at > $completedAt)) {
+            // A failed batch records completion and failure at the same instant.
+            if ($checkpoint?->last_error_at) {
                 $reconciliationFailed = 1;
                 $reconciliationOldest = $checkpoint->last_error_at;
             }

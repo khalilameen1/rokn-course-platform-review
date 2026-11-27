@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Course;
-use Illuminate\Support\Facades\DB;
+use App\Models\CourseEnrollment;
+use App\Models\StudentSectionProgress;
 
 final class CourseLearningHealthService
 {
     public function __construct(
         private readonly CourseSectionSequenceService $sectionSequence,
-        private readonly CourseRevisionLearnerReadService $revisionReads
+        private readonly CourseRevisionLearnerReadService $revisionReads,
+        private readonly CourseAccessPlanService $plans
     ) {}
 
     /**
@@ -28,47 +30,51 @@ final class CourseLearningHealthService
      */
     public function forCourse(Course $course): array
     {
-        $learningSectionIds = $this->sectionSequence
+        $sections = $this->sectionSequence
             ->learning($course->sections()->get([
                 'id', 'course_id', 'module_id', 'section_type',
                 'sectionable_type', 'order',
-            ]))
-            ->pluck('id')
-            ->values();
-        $sectionCount = $learningSectionIds->count();
-        $activeStudentIds = DB::table('course_enrollments')
-            ->join('users', 'users.id', '=', 'course_enrollments.user_id')
-            ->where('course_enrollments.course_id', $course->id)
-            ->where('course_enrollments.is_active', true)
-            ->whereNull('users.deleted_at')
-            ->whereRaw('LOWER(users.role) = ?', ['client'])
-            ->where(static function ($active): void {
-                $active->whereNull('course_enrollments.expires_at')
-                    ->orWhere('course_enrollments.expires_at', '>', now());
-            })
-            ->distinct()
-            ->pluck('course_enrollments.user_id')
-            ->map(fn ($id): int => (int) $id);
-        $completedCounts = $this->revisionReads
-            ->sectionProgressRowsForUsers($activeStudentIds, $learningSectionIds)
+            ]));
+        $sectionIds = $sections->pluck('id')->flip();
+        $watchOnlyIds = $this->sectionSequence->forProjectsPolicy($sections, false)->pluck('id')->flip();
+        $enrollments = CourseEnrollment::query()
+            ->where('course_id', $course->id)
+            ->active()
+            ->whereHas('user', fn ($users) => $users->whereNull('deleted_at')->whereRaw('LOWER(role) = ?', ['client']))
+            ->with('order:id,payment_method')
+            ->get(['id', 'user_id', 'order_id', 'access_plan_id', 'access_plan_snapshot']);
+        $completedByStudent = $this->revisionReads
+            ->sectionProgressRowsForUsers($enrollments->pluck('user_id'), $sectionIds->keys())
             ->where('is_completed', true)
-            ->groupBy('user_id')
-            ->map->count();
+            ->groupBy('user_id');
 
-        $enrolled = $activeStudentIds->count();
-        $started = $completedCounts->filter(fn (int $count): bool => $count > 0)->count();
-        $completed = $sectionCount > 0
-            ? $completedCounts->filter(fn (int $count): bool => $count >= $sectionCount)->count()
-            : 0;
-        $averageCompleted = $enrolled > 0 ? $completedCounts->sum() / $enrolled : 0;
+        $started = 0;
+        $completed = 0;
+        $sumProgress = 0.0;
+        foreach ($enrollments as $enrollment) {
+            $entitledIds = $this->plans->projectsEnabledForEnrollment($enrollment) ? $sectionIds : $watchOnlyIds;
+            $total = $entitledIds->count();
+            if ($total === 0) {
+                continue;
+            }
+
+            $count = $completedByStudent->get((int) $enrollment->user_id, collect())
+                ->filter(fn (StudentSectionProgress $progress): bool => $entitledIds->has((int) $progress->course_section_id))
+                ->count();
+            $started += (int) ($count > 0);
+            $completed += (int) ($count === $total);
+            $sumProgress += $count / $total;
+        }
+
+        $enrolled = $enrollments->count();
 
         return [
             'enrolled_students' => $enrolled,
-            'started_students' => min($enrolled, $started),
-            'completed_students' => min($enrolled, $completed),
-            'not_started_students' => max(0, $enrolled - $started),
-            'average_progress_percentage' => $sectionCount > 0
-                ? min(100, max(0, (int) round(($averageCompleted / $sectionCount) * 100)))
+            'started_students' => $started,
+            'completed_students' => $completed,
+            'not_started_students' => $enrolled - $started,
+            'average_progress_percentage' => $enrolled > 0
+                ? (int) round(($sumProgress / $enrolled) * 100)
                 : 0,
         ];
     }

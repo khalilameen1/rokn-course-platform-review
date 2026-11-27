@@ -82,6 +82,10 @@ const UPSTREAM_LICENSE_SOURCES = new Map(
   [
     ['expo-image@55.0.11', 'bb1d4bd298e5bcaff86b04aabca7c56659e57138'],
     ['expo-splash-screen@55.0.25', '856b99321eeb04bd528b33f90c0e7fa2859a1fcb'],
+    ['expo@55.0.32', '0cf0c5a69371bf46b796226ab69a20a77a344e91'],
+    ['@expo/cli@55.0.37', '0cf0c5a69371bf46b796226ab69a20a77a344e91'],
+    ['expo-modules-core@55.0.27', '0cf0c5a69371bf46b796226ab69a20a77a344e91'],
+    ['expo-modules-autolinking@55.0.28', '0cf0c5a69371bf46b796226ab69a20a77a344e91'],
   ].map(([coordinate, gitHead]) => [
     coordinate,
     {
@@ -99,6 +103,10 @@ const UPSTREAM_LICENSE_SOURCES = new Map(
 // coordinate fails closed and requires a fresh review instead of inheriting a
 // broad family exception.
 const LEGAL_FILE_ABSENCE_ALLOWLIST = new Set([
+  '@expo/cli@55.0.37',
+  'expo@55.0.32',
+  'expo-modules-autolinking@55.0.28',
+  'expo-modules-core@55.0.27',
   '@firebase/ai@2.14.0',
   '@firebase/analytics-compat@0.2.29',
   '@firebase/analytics-types@0.8.4',
@@ -143,15 +151,12 @@ const LEGAL_FILE_ABSENCE_ALLOWLIST = new Set([
   '@firebase/storage@0.14.4',
   '@firebase/util@1.15.2',
   '@firebase/webchannel-wrapper@1.0.6',
-  '@expo/cli@55.0.36',
-  '@expo/devcert@1.2.1',
   '@expo/dom-webview@55.0.6',
   '@expo/log-box@55.0.13',
   '@expo/plist@0.5.4',
   '@expo/router-server@55.0.19',
   '@expo/sdk-runtime-versions@1.0.0',
   '@expo/ws-tunnel@1.0.6',
-  '@expo/xcpretty@4.4.4',
   '@react-native/assets-registry@0.83.10',
   '@react-native/babel-plugin-codegen@0.83.10',
   '@react-native/babel-preset@0.83.10',
@@ -180,7 +185,6 @@ const LEGAL_FILE_ABSENCE_ALLOWLIST = new Set([
   'bser@2.1.1',
   'combine-errors@3.0.3',
   'custom-error-instance@2.1.1',
-  'expo@55.0.31',
   'expo-apple-authentication@55.0.17',
   'expo-application@55.0.19',
   'expo-asset@55.0.20',
@@ -191,8 +195,6 @@ const LEGAL_FILE_ABSENCE_ALLOWLIST = new Set([
   'expo-font@55.0.8',
   'expo-image@55.0.11',
   'expo-keep-awake@55.0.8',
-  'expo-modules-autolinking@55.0.27',
-  'expo-modules-core@55.0.26',
   'expo-notifications@55.0.27',
   'expo-secure-store@55.0.18',
   'expo-server@55.0.12',
@@ -215,14 +217,11 @@ const LEGAL_FILE_ABSENCE_ALLOWLIST = new Set([
   'metro-minify-terser@0.83.8',
   'metro-resolver@0.83.8',
   'metro-runtime@0.83.8',
-  'metro-source-map@0.83.7',
   'metro-source-map@0.83.8',
-  'metro-symbolicate@0.83.7',
   'metro-symbolicate@0.83.8',
   'metro-transform-plugins@0.83.8',
   'metro-transform-worker@0.83.8',
   'metro@0.83.8',
-  'ob1@0.83.7',
   'ob1@0.83.8',
   'react-devtools-core@6.1.5',
   'standard-navigation@0.0.8',
@@ -330,7 +329,7 @@ const selectLicense = ({name, version, declaredLicense}) => {
   }
   if (
     name === 'node-forge' &&
-    version === '1.4.0' &&
+    version === '1.4.4' &&
     declaredLicense === '(BSD-3-Clause OR GPL-2.0)'
   ) {
     return 'BSD-3-Clause';
@@ -1048,7 +1047,7 @@ const renderMarkdown = (inventory, snapshot) => {
     '',
     '- `base-64@0.1.0`: MIT, based on its legacy manifest and `LICENSE-MIT.txt`.',
     '- `combine-errors@3.0.3`: MIT, based on the License section of its published README (no manifest license field or legal file).',
-    '- `node-forge@1.4.0`: BSD-3-Clause is selected from its BSD-3-Clause/GPL-2.0 choice; the original package legal file is retained unmodified below.',
+    '- `node-forge@1.4.4`: BSD-3-Clause is selected from its BSD-3-Clause/GPL-2.0 choice; the original package legal file is retained unmodified below.',
     '- Packages offering MIT or another listed license are used under MIT.',
     '',
     '## License summary',
@@ -1058,6 +1057,19 @@ const renderMarkdown = (inventory, snapshot) => {
     ...[...counts.entries()]
       .sort(([left], [right]) => compareText(left, right))
       .map(([license, count]) => `| ${escapeMarkdown(license)} | ${count} |`),
+    '',
+    '## Bluesky Social App — notification rows and permission prompts',
+    '',
+    'Adapted for Rokn from https://github.com/bluesky-social/social-app.',
+    '',
+    fs.readFileSync(path.join(ROOT, 'scripts/licenses/bluesky-LICENSE'), 'utf8').trim(),
+    '',
+    '## Mozilla PDF.js — Content-Disposition filename parsing',
+    '',
+    'Copyright 2017 Mozilla Foundation. The quoted parameter reader in attachmentMetadata.ts adapts the PDF.js parser for UTF-8 mobile downloads.',
+    'Source: https://github.com/mozilla/pdf.js/blob/cd8c463ed968de8fe10e138fa73e982e11645acd/src/display/content_disposition.js',
+    '',
+    fs.readFileSync(path.join(ROOT, 'scripts/licenses/pdfjs-LICENSE'), 'utf8').trim(),
     '',
     '## Package notices',
     '',

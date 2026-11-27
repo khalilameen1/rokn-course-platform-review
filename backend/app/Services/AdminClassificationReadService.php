@@ -42,17 +42,6 @@ final class AdminClassificationReadService
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
-    /** @return Collection<int, Course> */
-    public function homeCourseOptions(): Collection
-    {
-        return $this->selectableCourses()
-            ->select(['id', 'name_ar', 'name_en', 'home_sort_order', 'is_coming_soon'])
-            ->orderBy('home_sort_order')
-            ->orderBy('name_ar')
-            ->orderBy('id')
-            ->get();
-    }
-
     /** @return array<int, int> */
     public function canonicalCourseIds(Classification $classification): array
     {

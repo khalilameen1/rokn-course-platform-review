@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class FilamentTeacherWorkflowTest extends TestCase
@@ -105,6 +106,42 @@ final class FilamentTeacherWorkflowTest extends TestCase
         $this->assertSoftDeleted('users', ['id' => $unused->id]);
     }
 
+    public static function archivedTeacherAssignments(): array
+    {
+        return ['primary teacher' => [true], 'teaching team' => [false]];
+    }
+
+    #[DataProvider('archivedTeacherAssignments')]
+    public function test_bulk_deletion_keeps_the_teacher_of_a_restorable_course(bool $primary): void
+    {
+        $teacher = $this->teacher();
+        $course = Course::query()->forceCreate([
+            'tenant_id' => 1,
+            'name_ar' => 'Restorable course',
+            'is_coming_soon' => true,
+            'is_catalog_visible' => false,
+            'authoring_version' => 1,
+            'teacher_id' => $primary ? $teacher->id : null,
+        ]);
+        if (! $primary) {
+            $course->teachers()->attach($teacher);
+        }
+
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        $this->delete(route('admin.courses.destroy', $course), ['authoring_version' => 1])
+            ->assertRedirect(route('admin.courses.index'));
+        $this->assertSoftDeleted($course);
+
+        Livewire::test(ListTeachers::class)->callTableBulkAction('remove', [$teacher]);
+
+        $this->post(route('admin.courses.restore', $course->id))
+            ->assertRedirect(route('admin.courses.show', $course->id));
+        $restored = Course::query()->findOrFail($course->id);
+        $restoredTeacher = $primary ? $restored->teacher : $restored->teachers()->first();
+        self::assertSame($teacher->id, $restoredTeacher?->id);
+        $this->assertNotSoftDeleted($teacher);
+    }
+
     public function test_existing_bookmarks_redirect_and_phone_keeps_its_ltr_presentation(): void
     {
         $teacher = $this->teacher();
@@ -137,7 +174,11 @@ final class FilamentTeacherWorkflowTest extends TestCase
             $course->teachers()->attach($teacher);
             $courses[] = $course;
         }
+        $courses[0]->forceFill(['teacher_id' => $teacher->id])->save();
+        $courses[0]->teachers()->detach($teacher);
+        $courses[11]->forceFill(['teacher_id' => $teacher->id])->save();
         $other = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس آخر', 'is_coming_soon' => true]);
+        self::assertSame(12, (int) TeacherResource::getEloquentQuery()->findOrFail($teacher->id)->teaching_courses_count);
         $page = Livewire::test(CoursesRelationManager::class, ['ownerRecord' => $teacher, 'pageClass' => ViewTeacher::class]);
         $page->assertCountTableRecords(12)->assertCanSeeTableRecords([$courses[11]])->assertCanNotSeeTableRecords([$courses[0], $other]);
         $page->searchTable('كورس 1')->assertCanSeeTableRecords([$courses[0]])->assertCanNotSeeTableRecords([$courses[1], $other]);

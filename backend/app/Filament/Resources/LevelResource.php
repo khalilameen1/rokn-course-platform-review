@@ -88,6 +88,7 @@ final class LevelResource extends DomainResource
                     ->authorize(fn (Level $record): bool => self::canDelete($record))->action(fn (Level $record) => self::removeLevels(collect([$record]))),
             ])->toolbarActions([
                 BulkAction::make('remove')->label('حذف الشارات المحددة')->color('danger')->requiresConfirmation()->deselectRecordsAfterCompletion()
+                    ->databaseTransaction()
                     ->authorize(fn (): bool => self::canDeleteAny())->action(fn (Collection $records) => self::removeLevels($records)),
             ]);
     }
@@ -95,7 +96,7 @@ final class LevelResource extends DomainResource
     private static function removeLevels(Collection $records): void
     {
         $blocked = 0;
-        foreach ($records as $record) {
+        foreach ($records->sortBy('id') as $record) {
             $blocked += app(AdminLevelAuthoringService::class)->deleteIfUnused((int) $record->getKey()) ? 0 : 1;
         }
         Notification::make()->title($blocked ? 'بقيت شارات مرتبطة بكورسات أو طلاب' : 'تم الحذف')

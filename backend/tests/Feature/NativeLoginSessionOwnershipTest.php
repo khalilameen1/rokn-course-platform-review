@@ -108,6 +108,18 @@ final class NativeLoginSessionOwnershipTest extends ApiTestCase
         self::assertSame($device, $this->user->fresh()->locked_device_id);
     }
 
+    public function test_staff_role_is_rechecked_under_the_session_lock(): void
+    {
+        $this->user->forceFill(['role' => 'admin'])->save();
+
+        $result = DB::transaction(fn () => $this->issue((string) Str::uuid()));
+
+        self::assertSame('staff_sign_in_required', $result['access']['code']);
+        self::assertNull($result['api_token']);
+        self::assertSame(0, DB::table('api_tokens')->count());
+        self::assertNull($this->user->fresh()->locked_device_id);
+    }
+
     public function test_reclaimed_oauth_attempt_cannot_issue_a_bearer_from_the_stale_request(): void
     {
         $attempts = app(SocialOAuthAttemptService::class);

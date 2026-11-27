@@ -76,6 +76,27 @@ final class AiConsentAndReportingTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_on_demand_provider_start_does_not_read_or_change_a_sharing_preference(): void
+    {
+        $learner = $this->learner();
+        $course = Course::factory()->create(['tenant_id' => 1]);
+        $enrollment = CourseEnrollment::query()->forceCreate([
+            'tenant_id' => 1, 'user_id' => $learner->id, 'course_id' => $course->id,
+            'is_active' => true, 'enrolled_at' => now(),
+        ]);
+        $event = AiUsageEvent::query()->create([
+            'request_id' => (string) Str::uuid(), 'user_id' => $learner->id,
+            'course_id' => $course->id, 'enrollment_id' => $enrollment->id,
+            'feature' => 'course_chat', 'status' => 'reserved',
+        ]);
+        $calls = app(PaidAiCallExecutionService::class);
+        self::assertSame($calls::ACCESS_CHANGED, $calls->beginForActiveUser($event, 'first', $learner->id, fn () => false, true));
+        self::assertSame($calls::START, $calls->beginForActiveUser($event, 'first', $learner->id, trainerRequested: true));
+        self::assertSame($calls::LIVE, $calls->beginForActiveUser($event, 'again', $learner->id, trainerRequested: true));
+        self::assertNull($learner->fresh()->ai_consent_accepted_at);
+        Http::assertNothingSent();
+    }
+
     public function test_every_new_learner_ai_route_requires_consent_and_read_routes_do_not(): void
     {
         $actions = [

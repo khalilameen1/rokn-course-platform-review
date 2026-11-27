@@ -1,3 +1,4 @@
+import {serverNowMs} from '../../../utils/serverClock';
 import {AppState} from 'react-native';
 import {
   assertAccountSessionBoundary,
@@ -72,6 +73,8 @@ const ownedBy = (generation: number, boundary: AccountSessionBoundary) => {
 const sampleBody = (pending: PendingWatchHistory) => ({
   lesson_id: pending.lessonId,
   position_seconds: pending.positionSeconds,
+  ...(pending.observedAtMs ? {observed_at_ms: pending.observedAtMs} : {}),
+  ...(pending.seekDiscontinuity ? {seek_discontinuity: true} : {}),
   ...(pending.durationSeconds && pending.durationSeconds > 0
     ? {duration_seconds: pending.durationSeconds}
     : {}),
@@ -229,6 +232,7 @@ const enqueueWatchHistory = async (
   context: PlaybackEvidenceContext | undefined,
   owner: AccountSessionBoundary,
   generation: number,
+  observedAtMs: number,
   event?: PlaybackSessionEvent,
 ) => {
   assertWatchHistoryOwner(generation, owner);
@@ -260,8 +264,11 @@ const enqueueWatchHistory = async (
     }
   }
   const diagnostics = sanitizePlaybackDiagnostics(context?.diagnostics);
+  const seekDiscontinuity = event?.eventType === 'seek';
+  const eventType = seekDiscontinuity ? 'heartbeat' : event?.eventType;
   const next: PendingWatchHistory = {
     lessonId,
+    observedAtMs,
     positionSeconds: Math.max(0, Math.floor(seconds)),
     ...(durationSeconds && durationSeconds > 0
       ? {durationSeconds: Math.floor(durationSeconds)}
@@ -315,7 +322,8 @@ const enqueueWatchHistory = async (
           ),
         }
       : {}),
-    eventType: completed ? 'complete' : event?.eventType || 'heartbeat',
+    eventType: completed ? 'complete' : eventType || 'heartbeat',
+    ...(seekDiscontinuity ? {seekDiscontinuity: true} : {}),
     ...(event?.endReason ? {endReason: event.endReason} : {}),
     ...(sanitizePlaybackErrorCode(event?.errorCode)
       ? {errorCode: sanitizePlaybackErrorCode(event?.errorCode)}
@@ -425,6 +433,7 @@ export const persistLocalPlaybackPosition = async (
   reelId: string,
   seconds: number,
   boundary?: AccountSessionBoundary,
+  observedAtMs = Math.floor(serverNowMs()),
 ) => {
   const owner = boundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(owner);
@@ -433,17 +442,21 @@ export const persistLocalPlaybackPosition = async (
   const historyKey = `${courseId}:${reelId}`;
   await updatePlayerStateForScope(
     owner.scope,
-    state => ({
-      ...state,
-      positions: {
-        ...state.positions,
-        [historyKey]: Math.max(0, Math.floor(seconds)),
-      },
-      lastWatchedAt: {
-        ...state.lastWatchedAt,
-        [historyKey]: new Date().toISOString(),
-      },
-    }),
+    state => {
+      if (Date.parse(state.lastWatchedAt[historyKey] || '') > observedAtMs)
+        return state;
+      return {
+        ...state,
+        positions: {
+          ...state.positions,
+          [historyKey]: Math.max(0, Math.floor(seconds)),
+        },
+        lastWatchedAt: {
+          ...state.lastWatchedAt,
+          [historyKey]: new Date(observedAtMs).toISOString(),
+        },
+      };
+    },
     owner,
   );
 };
@@ -458,6 +471,7 @@ export const savePlaybackPosition = (
   context?: PlaybackEvidenceContext,
 ): Promise<void> => {
   const generation = playbackRuntimeGeneration;
+  const observedAtMs = Math.floor(serverNowMs());
   const boundary = captureAccountSessionBoundary();
   // Queue remote evidence before awaiting the independent local resume mirror.
   // A stop invoked next cannot overtake an earlier completion on slow storage.
@@ -485,12 +499,19 @@ export const savePlaybackPosition = (
         context,
         owner,
         generation,
+        observedAtMs,
       );
     },
   );
   const local = boundary.then(owner => {
     assertWatchHistoryOwner(generation, owner);
-    return persistLocalPlaybackPosition(courseId, reelId, seconds, owner);
+    return persistLocalPlaybackPosition(
+      courseId,
+      reelId,
+      seconds,
+      owner,
+      observedAtMs,
+    );
   });
   return Promise.all([
     local,
@@ -502,6 +523,7 @@ export const reportPlaybackSessionEvent = async (
   event: PlaybackSessionEvent,
 ): Promise<boolean> => {
   const generation = playbackRuntimeGeneration;
+  const observedAtMs = event.observedAtMs ?? Math.floor(serverNowMs());
   // Observe a failed capture immediately, even while an earlier native write
   // owns the queue. The lifecycle caller receives false, never an unhandled rejection.
   const boundary = captureAccountSessionBoundary().catch(() => null);
@@ -536,6 +558,7 @@ export const reportPlaybackSessionEvent = async (
           event,
           owner,
           generation,
+          observedAtMs,
           event,
         );
       },

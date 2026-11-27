@@ -8,6 +8,7 @@ let mockBoundary = {epoch: 1, scope: 'user-1'};
 let mockFocused = true;
 const mockCapture = jest.fn();
 const mockDirty = new Set<string>();
+const mockQueuePrivacy = async () => undefined;
 const mockClearLocal = jest.fn();
 const mockClearRemote = jest.fn();
 const mockSave = jest.fn();
@@ -32,7 +33,8 @@ jest.mock('../src/constants/helpers', () => ({
     `${boundary.scope}:${key}`,
   sessionIdentityKey: (user: typeof mockUser) => `user-${user.id}`,
   extractApiToken: (user: typeof mockUser) => user.api_token,
-  getItem: async () => null,
+  AsyncKeys: {USER_DATA: 'user-data'},
+  getItem: async (key: string) => key === 'user-data' ? mockUser : null,
   saveItem: (...args: unknown[]) => mockSave(...args),
   removeItem: async () => undefined,
 }));
@@ -57,7 +59,7 @@ jest.mock('../src/screens/settings/settingsData', () => ({}));
 jest.mock('../src/screens/settings/usePrivacyPreferenceSync', () => ({
   usePrivacyPreferenceSync: () => ({
     dirtyKeys: mockDirty,
-    queue: async () => undefined,
+    queue: mockQueuePrivacy,
   }),
   readPendingPrivacyPreferences: async () => ({}),
   MARKETING_NOTIFICATIONS_KEY: 'marketing',
@@ -75,7 +77,8 @@ const Harness = () => {
 };
 
 describe('watch-history destructive confirmation ownership', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
     mockUser = {id: 1, api_token: 'token-a'};
     mockBoundary = {epoch: 1, scope: 'user-1'};
     mockFocused = true;
@@ -179,8 +182,13 @@ describe('watch-history destructive confirmation ownership', () => {
         expect(mockClearLocal).toHaveBeenCalledTimes(1);
         expect(mockClearLocal).toHaveBeenCalledWith(mockBoundary);
         expect(mockClearRemote).toHaveBeenCalledTimes(1);
-        expect(mockClearRemote).toHaveBeenCalledWith(mockBoundary);
-        expect(alert).toHaveBeenCalledWith('تم مسح السجل', expect.any(String));
+        const throughMs = mockClearRemote.mock.calls[0][1];
+        expect(Number.isSafeInteger(throughMs)).toBe(true);
+        expect(mockClearRemote).toHaveBeenCalledWith(mockBoundary, throughMs);
+        expect(alert).toHaveBeenCalledTimes(1);
+        expect(preferences.historyNotice).toBe(network === 'offline'
+          ? 'اتمسح من الجهاز وهتتم المزامنة لما الاتصال يرجع'
+          : 'تم مسح سجل المشاهدة');
         if (network === 'offline') {
           // The deletion intent waits in the account-write outbox.
           const queued = JSON.parse(
@@ -189,7 +197,7 @@ describe('watch-history destructive confirmation ownership', () => {
           expect(queued).toEqual([
             expect.objectContaining({
               id: 'watch_history_clear',
-              payload: {kind: 'watch_history_clear'},
+              payload: {kind: 'watch_history_clear', throughMs},
             }),
           ]);
         }

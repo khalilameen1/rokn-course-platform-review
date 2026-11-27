@@ -68,7 +68,7 @@ final class AdminProductOperationsReadServiceTest extends TestCase
         self::assertFalse($report['featureFlags']['checkout']['enabled']);
         self::assertSame('Keep checkout closed', $report['featureFlags']['checkout']['reason']);
         self::assertEqualsCanonicalizing([
-            'courses', 'settings', 'readiness', 'counts', 'finance', 'capabilityReport', 'mediaAttention',
+            'settings', 'readiness', 'counts', 'finance', 'capabilityReport', 'mediaAttention',
             'playbackOperations', 'mediaReconcileStatus', 'backupReadiness', 'featureFlags',
             'financialAnomalies', 'paymentChannelReport', 'storeNotificationReviews', 'providerEvidence',
             'runtime', 'operationalIncidents', 'runtimeHeartbeatFailures', 'launchReady',
@@ -76,6 +76,28 @@ final class AdminProductOperationsReadServiceTest extends TestCase
         ], array_keys($report));
         Bus::assertNothingDispatched();
         Http::assertNothingSent();
+    }
+
+    public function test_course_table_reads_only_requested_rows_and_searches_both_names_literally(): void
+    {
+        $hero = $this->course();
+        $hero->forceFill(['is_main_course' => true, 'name_ar' => 'تصميم', 'name_en' => 'Studio 50%_'])->save();
+        $older = $this->course();
+        $newer = $this->course();
+        $reader = app(AdminProductOperationsReadService::class);
+        $hydrated = [];
+        Course::retrieved(static function (Course $course) use (&$hydrated): void {
+            $hydrated[] = $course->id;
+        });
+
+        $first = $reader->coursePage(null, 1, 2);
+        $this->assertSame([$hero->id, $newer->id], $hydrated);
+        $this->assertSame(3, $first->total());
+        $this->assertSame([$older->id], $reader->coursePage(null, 2, 2)->getCollection()->pluck('id')->all());
+        $this->assertSame([$hero->id], $reader->coursePage('ميم stu', 1, 2)->getCollection()->pluck('id')->all());
+        $this->assertSame(1, $reader->coursePage('%_', 1, 2)->total());
+        $this->assertSame(0, $reader->coursePage('o_', 1, 2)->total());
+        $this->assertSame(3, $reader->report()['counts']['courses']);
     }
 
     public function test_media_report_distinguishes_playable_metadata_warnings_from_blocking_failures(): void

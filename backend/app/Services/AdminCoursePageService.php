@@ -15,7 +15,6 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Support\ReportPeriod;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Pagination\LengthAwarePaginator;
 
 final readonly class AdminCoursePageService
 {
@@ -211,22 +210,9 @@ final readonly class AdminCoursePageService
     /** @return array<string, mixed> */
     private function paginatedCommercialReport(Course $course, int $page, ReportPeriod $period): array
     {
-        $report = $this->commercialReports->forCourse($course, $period);
-        $rows = collect($report['rows']);
-        $perPage = 25;
-        $lastPage = max(1, (int) ceil($rows->count() / $perPage));
-        $page = min(max(1, $page), $lastPage);
-        $report['student_rows'] = (new LengthAwarePaginator(
-            $rows->forPage($page, $perPage)->values(),
-            $rows->count(),
-            $perPage,
-            $page,
-            [
-                'path' => route('admin.courses.show', $course),
-                'pageName' => 'commercial_page',
-            ]
-        ))->appends(['tab' => 'commercial-report', 'period' => $period->key])->fragment('commercial-report');
-        unset($report['rows']);
+        $report = $this->commercialReports->forCoursePage($course, $period, $page, 25);
+        $report['student_rows']->withPath(route('admin.courses.show', $course))
+            ->appends(['tab' => 'commercial-report', 'period' => $period->key])->fragment('commercial-report');
 
         return $report;
     }

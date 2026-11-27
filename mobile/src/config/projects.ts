@@ -1,3 +1,4 @@
+import mimeTypes from 'mime';
 import RNFS from 'react-native-fs';
 
 // Legacy fallback only. Current project payloads carry their upload limit.
@@ -29,17 +30,6 @@ const allowedMimeTypes = new Set([
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 ]);
 
-const canonicalMimeByExtension: Record<string, string> = {
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-  pdf: 'application/pdf',
-  txt: 'text/plain',
-  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-};
-
 const canonicalMime = (value?: string) => {
   const mime = String(value || '')
     .trim()
@@ -48,11 +38,8 @@ const canonicalMime = (value?: string) => {
 };
 
 const canonicalMimeFromName = (value?: string) => {
-  const extension = String(value || '')
-    .trim()
-    .toLowerCase()
-    .match(/\.([a-z0-9]+)$/)?.[1];
-  return canonicalMimeByExtension[extension || ''] || '';
+  const name = (value || '').trim();
+  return /\.[a-z0-9]+$/i.test(name) ? mimeTypes.getType(name) || '' : '';
 };
 
 /**

@@ -22,9 +22,12 @@ jest.mock('react-redux', () => ({
   useSelector: () => ({api_token: 'token-a', user: {id: 7, name: 'طالب ركن'}}),
 }));
 jest.mock('../src/services/roknApi', () => ({
-  getCertificates: () => mockGetCertificates(),
-  getCachedCertificates: () => mockGetCachedCertificates(),
-  getLearningCourses: () => mockGetLearningCourses(),
+  getCertificates: async () => ({
+    certificates: await mockGetCertificates(),
+    unavailableCourseIds: [],
+  }),
+  getCachedCertificates: (...args: unknown[]) => mockGetCachedCertificates(...args),
+  getLearningCourses: (...args: unknown[]) => mockGetLearningCourses(...args),
   hasSession: async () => true,
   issueCertificate: (...args: unknown[]) => mockIssueCertificate(...args),
   recoverCertificate: jest.fn(),
@@ -88,10 +91,12 @@ describe('certificate screen read ownership', () => {
     'publishes issued artifacts while eligibility remains pending (course scope=%s)',
     async courseId => {
       const learning = deferred<unknown[]>();
+      const cached = deferred<unknown[]>();
       const issued = {publicId: 'issued-52', courseId: '52', status: 'active'};
       const other = {publicId: 'issued-71', courseId: '71', status: 'active'};
       mockGetCertificates.mockResolvedValue([issued, other]);
       mockGetLearningCourses.mockReturnValueOnce(learning.promise);
+      mockGetCachedCertificates.mockReturnValueOnce(cached.promise);
       const Probe = () => {
         controller = useCertificatesController(undefined, courseId);
         return null;
@@ -103,6 +108,16 @@ describe('certificate screen read ownership', () => {
         });
         expect(controller.certificates).toEqual(
           courseId ? [issued] : [issued, other],
+        );
+        expect(mockGetLearningCourses).toHaveBeenCalledWith(
+          expect.objectContaining({
+            includeEarnedCertificates: true,
+            ...(courseId ? {courseId} : {}),
+          }),
+        );
+        expect(mockGetCachedCertificates).toHaveBeenCalledWith(
+          {epoch: 1, scope: 'account-a'},
+          courseId,
         );
         expect(controller.loading).toBe(false);
         expect(controller.eligibilityLoading).toBe(true);
@@ -125,6 +140,7 @@ describe('certificate screen read ownership', () => {
       } finally {
         await act(async () => {
           renderer.unmount();
+          cached.resolve([]);
           learning.resolve([]);
         });
       }

@@ -310,23 +310,23 @@ export default function SocialAuthView({
             )}
 
             <View
-              accessibilityLabel="بالمتابعة أنت توافق على شروط الاستخدام وسياسة الخصوصية"
+              accessibilityLabel="بتسجيل الدخول توافق على سياسة الخصوصية وشروط الاستخدام"
               style={styles.legal}>
-              <Text style={styles.legalCopy}>بالمتابعة أنت توافق على</Text>
-              <Pressable
-                accessibilityLabel="فتح شروط الاستخدام"
-                accessibilityRole="link"
-                onPress={onOpenTerms}
-                style={styles.legalLinkButton}>
-                <Text style={styles.legalLink}>شروط الاستخدام</Text>
-              </Pressable>
-              <Text style={styles.legalCopy}>و</Text>
+              <Text style={styles.legalCopy}>بتسجيل الدخول توافق على</Text>
               <Pressable
                 accessibilityLabel="فتح سياسة الخصوصية"
                 accessibilityRole="link"
                 onPress={onOpenPrivacy}
                 style={styles.legalLinkButton}>
                 <Text style={styles.legalLink}>سياسة الخصوصية</Text>
+              </Pressable>
+              <Text style={styles.legalCopy}>و</Text>
+              <Pressable
+                accessibilityLabel="فتح شروط الاستخدام"
+                accessibilityRole="link"
+                onPress={onOpenTerms}
+                style={styles.legalLinkButton}>
+                <Text style={styles.legalLink}>شروط الاستخدام</Text>
               </Pressable>
             </View>
           </View>

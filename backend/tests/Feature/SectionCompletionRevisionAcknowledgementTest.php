@@ -16,6 +16,7 @@ use App\Services\CourseStagedAuthoringService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -61,7 +62,7 @@ final class SectionCompletionRevisionAcknowledgementTest extends TestCase
         return [$course, $section, $user];
     }
 
-    private function publish(Course $course, bool $deleteSection = false): void
+    private function publish(Course $course, bool $deleteSection = false, ?int $replacementDuration = null): void
     {
         $publishing = Mockery::mock(CoursePublishingService::class);
         $publishing->shouldReceive('audit')->once()->andReturn(['ready' => true, 'issues' => []]);
@@ -76,6 +77,14 @@ final class SectionCompletionRevisionAcknowledgementTest extends TestCase
             $draft->sections()->create([
                 'module_id' => $removed->module_id, 'sectionable_type' => Lesson::class,
                 'sectionable_id' => $replacement->id, 'order' => 1,
+            ]);
+        }
+        if ($replacementDuration !== null) {
+            $lesson = Lesson::query()->findOrFail($draft->sections()->sole()->sectionable_id);
+            $mediaId = (string) Str::uuid();
+            $lesson->forceFill(['video_source_type' => 'bunny', 'bunny_video_id' => $mediaId])->save();
+            LessonMediaState::query()->updateOrCreate(['lesson_id' => $lesson->id], [
+                'provider_media_id' => $mediaId, 'status' => 'ready', 'duration_seconds' => $replacementDuration,
             ]);
         }
         $revisions->publish($draft, (int) $draft->authoring_version, true);
@@ -113,6 +122,34 @@ final class SectionCompletionRevisionAcknowledgementTest extends TestCase
         self::assertSame(1, DB::table('student_section_progress')->count());
         self::assertSame($section->id, (int) DB::table('student_section_progress')->value('course_section_id'));
         Http::assertNothingSent();
+    }
+
+    public function test_an_unfinished_old_video_does_not_complete_its_shorter_replacement(): void
+    {
+        [$course, $section, $user] = $this->fixture();
+        LessonWatchEvidence::query()->update(['verified_seconds' => 40, 'completed_at' => null]);
+        $this->publish($course, replacementDuration: 30);
+        $replacement = $course->sections()->sole();
+        self::assertNotSame($section->sectionable_id, $replacement->sectionable_id);
+        self::assertSame(30, $replacement->sectionable->mediaState->duration_seconds);
+
+        $this->actingAs($user, 'api');
+        $this->postJson('/api/v1/courses/'.$course->id.'/sections/'.$replacement->id.'/complete')
+            ->assertStatus(409)->assertJsonPath('code', 'verified_watch_required');
+        self::assertSame(0, DB::table('student_section_progress')->count());
+    }
+
+    public function test_a_verified_watch_remains_complete_after_a_longer_video_is_published(): void
+    {
+        [$course, $section, $user] = $this->fixture();
+        $this->publish($course, replacementDuration: 120);
+        $replacement = $course->sections()->sole();
+        self::assertSame(120, $replacement->sectionable->mediaState->duration_seconds);
+
+        $this->actingAs($user, 'api');
+        $this->postJson('/api/v1/courses/'.$course->id.'/sections/'.$section->id.'/complete')
+            ->assertOk()->assertJsonPath('data.section.is_completed', true);
+        self::assertSame(1, DB::table('student_section_progress')->count());
     }
 
     #[DataProvider('rejections')]

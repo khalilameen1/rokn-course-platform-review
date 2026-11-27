@@ -28,7 +28,9 @@ final class CoursesRelationManager extends RelationManager
     {
         $counts = app(AdminPermissionMatrix::class)->isAdministrator(auth('web')->user());
 
-        return $table->modifyQueryUsing(fn (Builder $query): Builder => app(AdminTeacherReadService::class)->profileCourses($query, $counts))
+        return $table
+            ->relationship(null)
+            ->query(fn (): Builder => app(AdminTeacherReadService::class)->profileCourses((int) $this->getOwnerRecord()->getKey(), $counts))
             ->columns([
                 TextColumn::make('name_ar')->label('الكورس')->wrap()->searchable(),
                 TextColumn::make('active_enrollments_count')->label('عدد الطلاب')->numeric()->visible($counts)->visibleFrom('md'),

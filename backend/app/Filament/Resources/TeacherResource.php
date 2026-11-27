@@ -167,6 +167,7 @@ final class TeacherResource extends DomainResource
                     ->authorize(fn (User $record): bool => self::canDelete($record))->action(fn (User $record) => self::removeTeachers(collect([$record]))),
             ])->toolbarActions([
                 BulkAction::make('remove')->label('حذف المحاضرين المحددين')->color('danger')->requiresConfirmation()->deselectRecordsAfterCompletion()
+                    ->databaseTransaction()
                     ->authorize(fn (): bool => self::canDeleteAny())->action(fn (Collection $records) => self::removeTeachers($records)),
             ]);
     }
@@ -174,7 +175,7 @@ final class TeacherResource extends DomainResource
     private static function removeTeachers(Collection $records): void
     {
         $blocked = 0;
-        foreach ($records as $record) {
+        foreach ($records->sortBy('id') as $record) {
             $blocked += app(AdminTeacherAuthoringService::class)->delete((int) $record->getKey()) ? 0 : 1;
         }
         Notification::make()->title($blocked ? 'بقي محاضرون مرتبطون بكورسات' : 'تم الحذف')

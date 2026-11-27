@@ -70,6 +70,13 @@ API key (`KASHIER_*_API_KEY`) signs checkout and webhook payloads; the Secret
 API key (`KASHIER_*_SECRET_KEY`) authenticates order-status and reconciliation
 requests to Kashier's API. Neither credential belongs in the mobile app.
 
+## Project attachment readers
+
+Install Java 17, curl and Poppler (`pdfinfo`) on web and queue runtimes. Run
+`php scripts/install-document-tools.php` after Composer installs dependencies.
+The installer verifies the Apache Tika download. Include the resulting JAR from
+`vendor/bin/` in the deployed artifact.
+
 ## Verification
 
 ```bash

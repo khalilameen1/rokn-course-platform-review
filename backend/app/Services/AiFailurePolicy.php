@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\AiChatDailyLimitReachedException;
 use App\Exceptions\AiProviderUnavailableException;
 
 final class AiFailurePolicy
@@ -15,14 +16,17 @@ final class AiFailurePolicy
 
         return match ($code) {
             'ai_consent_required' => $this->result('consent', true, 0),
+            'chat_context_updated' => $this->result('transient', true, 0),
             'chat_provider_outcome_unknown',
             'provider_outcome_unknown' => $this->result('unknown_outcome', false, 0),
 
             'chat_plan_limit_reached',
             'plan_limit_reached',
             'plan_budget_reached' => $this->result('plan_limit', false, 0),
+            AiChatDailyLimitReachedException::ERROR_CODE => $this->result('daily_limit', false, 0),
 
             'chat_entitlement_unavailable',
+            'chat_lesson_locked',
             'entitlement_unavailable',
             'account_unavailable',
             'review_access_unavailable',

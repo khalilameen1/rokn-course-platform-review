@@ -15,7 +15,9 @@ jest.mock('../src/constants/api', () => ({
   publicRequest: {get: jest.fn(), post: jest.fn()},
 }));
 
-import {getCachedCertificates} from '../src/services/api/certificates';
+import {publicRequest} from '../src/constants/api';
+import {saveItem} from '../src/constants/helpers';
+import {getCachedCertificates, getCertificates} from '../src/services/api/certificates';
 
 const legacyCertificate = {
   publicId: '11111111-1111-4111-8111-111111111111',
@@ -35,6 +37,39 @@ const legacyCertificate = {
 };
 
 describe('certificate cache QR migration', () => {
+  it('reads the valid certificate and the affected course identity from the same response', async () => {
+    jest.mocked(publicRequest.get).mockResolvedValueOnce({
+      data: {
+        data: [{
+          public_id: legacyCertificate.publicId,
+          course_id: 52,
+          verification_url: legacyCertificate.verificationUrl,
+          certificate_url: legacyCertificate.certificateUrl,
+          certificate_pdf_url: legacyCertificate.certificatePdfUrl,
+          holder_name: legacyCertificate.holderName,
+          course_name: legacyCertificate.courseName,
+          status: 'active',
+          verification_level: 'completion',
+          verification_label: legacyCertificate.verificationLabel,
+          certificate_text_template_key: legacyCertificate.certificateTextTemplateKey,
+          certificate_text: legacyCertificate.certificateText,
+          qr_destination: {
+            type: 'certificate',
+            url: legacyCertificate.verificationUrl,
+            title: 'تحقق من الشهادة',
+            hint: 'امسح الرمز',
+          },
+        }],
+        unavailable_course_ids: [71],
+      },
+    });
+
+    await expect(getCertificates()).resolves.toMatchObject({
+      certificates: [{courseId: '52', status: 'active'}],
+      unavailableCourseIds: ['71'],
+    });
+  });
+
   it('keeps a valid legacy certificate offline while hiding its unknown QR', async () => {
     mockGetItem.mockResolvedValue({
       version: 2,
@@ -48,6 +83,38 @@ describe('certificate cache QR migration', () => {
         qrDestination: null,
       }),
     ]);
+  });
+
+  it('preserves the full inventory cache when a course-scoped response arrives', async () => {
+    jest.mocked(saveItem).mockClear();
+    jest.mocked(publicRequest.get).mockResolvedValueOnce({
+      data: {data: [], unavailable_course_ids: [52, 71]},
+    });
+
+    await expect(getCertificates(undefined, '52')).resolves.toEqual({
+      certificates: [],
+      unavailableCourseIds: ['52'],
+    });
+    expect(publicRequest.get).toHaveBeenLastCalledWith('certificates', {
+      params: {course_id: '52'},
+    });
+    expect(saveItem).toHaveBeenCalledWith(
+      '@rokn/certificates-cache/v2:course:52:account-a',
+      {version: 2, certificates: []},
+    );
+  });
+
+  it('finds the requested course in the legacy inventory when its own cache is absent', async () => {
+    mockGetItem
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        version: 2,
+        certificates: [legacyCertificate, {...legacyCertificate, courseId: '71'}],
+      });
+
+    await expect(
+      getCachedCertificates({epoch: 1, scope: 'account-a'}, '52'),
+    ).resolves.toEqual([expect.objectContaining({courseId: '52'})]);
   });
 
   it('does not hide a malformed current destination behind the legacy fallback', async () => {
