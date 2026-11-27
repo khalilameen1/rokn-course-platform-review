@@ -1,0 +1,124 @@
+diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/RNVExoplayerPlugin.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/RNVExoplayerPlugin.kt
+index 0e4250b21f28cf55fe91d2e0959c325feea81d33..b1dfbcbdbb8063fc63332e2f52fed71a69a7fc95 100644
+--- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/RNVExoplayerPlugin.kt
++++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/RNVExoplayerPlugin.kt
+@@ -3,6 +3,10 @@
+ import androidx.media3.common.MediaItem
+ import androidx.media3.datasource.DataSource
+ import androidx.media3.exoplayer.ExoPlayer
++import android.os.Looper
++import androidx.media3.exoplayer.RenderersFactory
++import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
++import androidx.media3.exoplayer.upstream.DefaultAllocator
+ import androidx.media3.exoplayer.drm.DrmSessionManager
+ import androidx.media3.exoplayer.source.MediaSource
+ import com.brentvatne.common.api.Source
+@@ -13,6 +17,19 @@
+  * It extends the RNVPlugin interface
+  */
+ interface RNVExoplayerPlugin : RNVPlugin {
++    /** Rokn extension: optional shared resources; null preserves upstream behavior. */
++    data class PlaybackResources(
++        val allocator: DefaultAllocator,
++        val bandwidthMeter: DefaultBandwidthMeter,
++        val playbackLooper: Looper,
++    )
++    fun overridePlaybackResources(
++        source: Source,
++        allocator: DefaultAllocator,
++        bandwidthMeter: DefaultBandwidthMeter,
++        renderersFactory: RenderersFactory,
++    ): PlaybackResources? = null
++
+     /**
+      * Optional function that allows plugin to provide custom DRM manager
+      * Only one plugin can provide DRM manager at a time
+diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/ReactNativeVideoManager.kt b/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/ReactNativeVideoManager.kt
+index e4240efbbbe69b13de9b8164a39f0337b71f67b8..6f77674fba43913904cc734e1ebf806ab8f929cf 100644
+--- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/ReactNativeVideoManager.kt
++++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/react/ReactNativeVideoManager.kt
+@@ -8,6 +8,9 @@
+ import com.brentvatne.common.toolbox.DebugLog
+ import com.brentvatne.exoplayer.DRMManagerSpec
+ import com.brentvatne.exoplayer.RNVExoplayerPlugin
++import androidx.media3.exoplayer.RenderersFactory
++import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
++import androidx.media3.exoplayer.upstream.DefaultAllocator
+ 
+ /**
+  * ReactNativeVideoManager is a singleton class which allows to manipulate / the global state of the app
+@@ -78,6 +81,20 @@
+     }
+ 
+     // ----------------------- RNV Exoplayer plugin specific methods -----------------------
++    fun overridePlaybackResources(
++        source: Source,
++        allocator: DefaultAllocator,
++        bandwidthMeter: DefaultBandwidthMeter,
++        renderersFactory: RenderersFactory,
++    ): RNVExoplayerPlugin.PlaybackResources? {
++        for (plugin in pluginList) {
++            if (plugin !is RNVExoplayerPlugin) continue
++            val resources = plugin.overridePlaybackResources(source, allocator, bandwidthMeter, renderersFactory)
++            if (resources != null) return resources
++        }
++        return null
++    }
++
+     fun getDRMManager(): DRMManagerSpec? = customDRMManager
+ 
+     fun overrideDrmSessionManager(source: Source, drmSessionManager: DrmSessionManager): DrmSessionManager? {
+diff --git a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
+index 539ecfd1e86c811085fe60631fa97e190817cb6b..7beac86830a2aa5a078f1767adb0dad415a31d76 100644
+--- a/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
++++ b/node_modules/react-native-video/android/src/main/java/com/brentvatne/exoplayer/ReactExoplayerView.java
+@@ -713,12 +713,6 @@
+         self.trackSelector.setParameters(trackSelector.buildUponParameters()
+                 .setMaxVideoBitrate(maxBitRate == 0 ? Integer.MAX_VALUE : maxBitRate));
+ 
+-        DefaultAllocator allocator = new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE);
+-        RNVLoadControl loadControl = new RNVLoadControl(
+-                allocator,
+-                source.getBufferConfig()
+-        );
+-
+         long initialBitrate = source.getBufferConfig().getInitialBitrate();
+         if (initialBitrate > 0) {
+             config.setInitialBitrate(initialBitrate);
+@@ -731,6 +725,17 @@
+                         .setEnableDecoderFallback(true)
+                         .forceEnableMediaCodecAsynchronousQueueing();
+ 
++        // Rokn shared resource extension: preserve RNVLoadControl with the selected allocator.
++        DefaultAllocator allocator = new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE);
++        com.brentvatne.exoplayer.RNVExoplayerPlugin.PlaybackResources sharedResources =
++                ReactNativeVideoManager.Companion.getInstance().overridePlaybackResources(
++                        source, allocator, bandwidthMeter, renderersFactory);
++        if (sharedResources != null) {
++            allocator = sharedResources.getAllocator();
++            this.bandwidthMeter = sharedResources.getBandwidthMeter();
++        }
++        RNVLoadControl loadControl = new RNVLoadControl(allocator, source.getBufferConfig());
++
+         DefaultMediaSourceFactory mediaSourceFactory = new DefaultMediaSourceFactory(mediaDataSourceFactory);
+         if (useCache && !disableCache) {
+             mediaSourceFactory.setDataSourceFactory(RNVSimpleCache.INSTANCE.getCacheFactory(buildHttpDataSourceFactory(true)));
+@@ -738,12 +743,15 @@
+ 
+         mediaSourceFactory.setLocalAdInsertionComponents(unusedAdTagUri -> adsLoader, exoPlayerView.getPlayerView());
+ 
+-        player = new ExoPlayer.Builder(getContext(), renderersFactory)
++        ExoPlayer.Builder playerBuilder = new ExoPlayer.Builder(getContext(), renderersFactory)
+                 .setTrackSelector(self.trackSelector)
+                 .setBandwidthMeter(bandwidthMeter)
+                 .setLoadControl(loadControl)
+-                .setMediaSourceFactory(mediaSourceFactory)
+-                .build();
++                .setMediaSourceFactory(mediaSourceFactory);
++        if (sharedResources != null) {
++            playerBuilder.setPlaybackLooper(sharedResources.getPlaybackLooper());
++        }
++        player = playerBuilder.build();
+         ReactNativeVideoManager.Companion.getInstance().onInstanceCreated(instanceId, player);
+         refreshDebugState();
+         player.addListener(self);

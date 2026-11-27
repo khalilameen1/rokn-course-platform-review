@@ -17,3 +17,6 @@
 *.apk binary
 *.aab binary
 *.ipa binary
+
+# Unified diff context preserves upstream whitespace.
+patches/*.patch text eol=lf whitespace=-trailing-space,-space-before-tab

@@ -8,11 +8,11 @@ const vm = require('node:vm');
 const {transformSync} = require('@babel/core');
 const path = require('node:path');
 const os = require('node:os');
-const {
-  applyFix,
-  fixedSource,
-  SUPPORTED_VERSION,
-} = require('../apply-rnfs-download-cleanup-fix');
+const {verifyPatch} = require('../verify-native-patches');
+const patch = path.resolve(
+  __dirname,
+  '../../patches/react-native-fs+2.20.0.patch',
+);
 
 const sourcePath = require.resolve('react-native-fs');
 const packageRequire = createRequire(sourcePath);
@@ -114,26 +114,7 @@ const request = {
   resumable: () => {},
 };
 
-test('the version-checked cleanup remains installed and reapplication is idempotent', () => {
-  const root = path.resolve(__dirname, '..', '..');
-  const manifest = JSON.parse(
-    fs.readFileSync(path.join(root, 'package.json'), 'utf8'),
-  );
-  assert.ok(
-    manifest.scripts.postinstall
-      .split(' && ')
-      .includes('node scripts/apply-rnfs-download-cleanup-fix.js'),
-  );
-  assert.deepEqual(applyFix({root, check: true}), {version: SUPPORTED_VERSION});
-  const source = fs.readFileSync(sourcePath, 'utf8').replace(/\r\n/g, '\n');
-  assert.equal(fixedSource(source), source);
-  assert.throws(
-    () => fixedSource('unexpected upstream implementation'),
-    /Unexpected RNFS/,
-  );
-});
-
-test('an unknown native source or package version aborts before any dependency file is changed', () => {
+test('an unknown native source or package version fails native patch verification', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rokn-rnfs-lifecycle-'));
   const packageRoot = path.join(root, 'node_modules', 'react-native-fs');
   const installed = path.dirname(sourcePath);
@@ -150,20 +131,15 @@ test('an unknown native source or package version aborts before any dependency f
     ];
     for (const name of files)
       fs.copyFileSync(path.join(installed, name), path.join(packageRoot, name));
-    const jsPath = path.join(packageRoot, 'FS.common.js');
-    const installedJs = fs.readFileSync(jsPath, 'utf8');
-    const needsRepair = installedJs.replace(
-      '          subscriptions.forEach(sub => sub.remove());',
-      '',
-    );
-    assert.notEqual(needsRepair, installedJs);
-    fs.writeFileSync(jsPath, needsRepair);
+    verifyPatch(patch, root);
     for (const name of ['RNFSManager.m', 'RNFSManager.h']) {
       const nativePath = path.join(packageRoot, name);
       const nativeSource = fs.readFileSync(nativePath, 'utf8');
       fs.appendFileSync(nativePath, '\n// Unreviewed source change\n');
-      assert.throws(() => applyFix({root}), /Unexpected RNFS iOS source/);
-      assert.equal(fs.readFileSync(jsPath, 'utf8'), needsRepair);
+      assert.throws(
+        () => verifyPatch(patch, root),
+        /Unexpected patched source/,
+      );
       fs.writeFileSync(nativePath, nativeSource);
     }
     const manifestPath = path.join(packageRoot, 'package.json');
@@ -172,8 +148,7 @@ test('an unknown native source or package version aborts before any dependency f
       manifestPath,
       JSON.stringify({...manifest, version: '2.21.0'}),
     );
-    assert.throws(() => applyFix({root}), /not the audited/);
-    assert.equal(fs.readFileSync(jsPath, 'utf8'), needsRepair);
+    assert.throws(() => verifyPatch(patch, root), /Re-audit/);
   } finally {
     assert.equal(path.dirname(root), path.resolve(os.tmpdir()));
     assert.ok(path.basename(root).startsWith('rokn-rnfs-lifecycle-'));

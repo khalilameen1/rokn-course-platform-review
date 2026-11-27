@@ -4,7 +4,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const {transformNativeSources} = require('../rnfs-ios-download-lifecycle-fix');
 
 const nativeRoot = path.dirname(require.resolve('react-native-fs'));
 const names = [
@@ -19,32 +18,8 @@ const installed = Object.fromEntries(
     fs.readFileSync(path.join(nativeRoot, name), 'utf8').replace(/\r\n/g, '\n'),
   ]),
 );
-const fixed = transformNativeSources(installed);
-
-// These are source-transform contracts, not a simulator or NSURLSession test.
-test('the exact native source transform is pure, idempotent and refuses drift', () => {
-  assert.deepEqual(transformNativeSources(fixed), fixed);
-  for (const name of names) {
-    assert.equal(
-      installed[name],
-      fs
-        .readFileSync(path.join(nativeRoot, name), 'utf8')
-        .replace(/\r\n/g, '\n'),
-    );
-    assert.throws(
-      () =>
-        transformNativeSources({
-          ...installed,
-          [name]: installed[name] + '\n// changed\n',
-        }),
-      /Unexpected RNFS iOS source/,
-    );
-  }
-  assert.throws(() => transformNativeSources({}), /Missing RNFS iOS source/);
-});
-
 test('terminal abandonment and the destination move share a native lock and old tasks cannot complete', () => {
-  const source = fixed['Downloader.m'];
+  const source = installed['Downloader.m'];
   const move = source.slice(
     source.indexOf('didFinishDownloadingToURL:'),
     source.indexOf('didCompleteWithError:'),
@@ -81,7 +56,7 @@ test('terminal abandonment and the destination move share a native lock and old 
 });
 
 test('resumable stop still keeps the same job live while stale stop callbacks cannot revive an abandoned job', () => {
-  const source = fixed['Downloader.m'];
+  const source = installed['Downloader.m'];
   const stop = source.slice(
     source.indexOf('- (void)stopDownload'),
     source.indexOf('- (void)resumeDownload'),
@@ -103,7 +78,7 @@ test('resumable stop still keeps the same job live while stale stop callbacks ca
 });
 
 test('the manager registers before starting and retires only its exact terminal downloader', () => {
-  const source = fixed['RNFSManager.m'];
+  const source = installed['RNFSManager.m'];
   assert.ok(
     source.indexOf('[self.downloaders setObject:downloader forKey:jobKey]') <
       source.indexOf('[downloader downloadFile:params]'),
@@ -129,7 +104,7 @@ test('the manager registers before starting and retires only its exact terminal 
 });
 
 test('background completion belongs to drained native events, never an early JS acknowledgement', () => {
-  const source = fixed['RNFSManager.m'];
+  const source = installed['RNFSManager.m'];
   const handler = source.slice(
     source.indexOf('RCT_EXPORT_METHOD(completeHandlerIOS:'),
     source.indexOf('RCT_EXPORT_METHOD(uploadFiles:'),
@@ -144,15 +119,15 @@ test('background completion belongs to drained native events, never an early JS 
     source,
     /\[RNFSDownloader handleBackgroundEventsForIdentifier:identifier/,
   );
-  assert.match(fixed['RNFSManager.h'], /setCompletionHandlerForIdentifier:/);
+  assert.match(installed['RNFSManager.h'], /setCompletionHandlerForIdentifier:/);
   assert.match(
-    fixed['RNFSManager.h'],
+    installed['RNFSManager.h'],
     /NS_SWIFT_NAME\(handleBackgroundEvents\(identifier:completionHandler:\)\)/,
   );
 });
 
 test('a live weak identifier owner is registered before resume and released on session invalidation', () => {
-  const source = fixed['Downloader.m'];
+  const source = installed['Downloader.m'];
   assert.match(source, /strongToWeakObjectsMapTable/);
   assert.ok(
     source.indexOf('[backgroundDownloaders setObject:self forKey:uuid]') <
@@ -185,7 +160,7 @@ test('a live weak identifier owner is registered before resume and released on s
 });
 
 test('native handoff consumes each event batch without a task-lifetime delivered flag', () => {
-  const source = fixed['Downloader.m'];
+  const source = installed['Downloader.m'];
   const registration = source.slice(
     source.lastIndexOf('- (BOOL)registerBackgroundCompletionForIdentifier:'),
     source.lastIndexOf('- (void)finishBackgroundEvents'),

@@ -5,7 +5,7 @@
   "main": "index.js",
   "packageManager": "npm@10.9.3",
   "scripts": {
-    "postinstall": "node scripts/apply-rnfirebase-ios-constants-fix.js && node scripts/apply-rnfs-download-cleanup-fix.js && node scripts/rnv-shared-playback-resources.js",
+    "postinstall": "node scripts/verify-native-patches.js --versions && patch-package --error-on-fail && node scripts/verify-native-patches.js",
     "android": "node scripts/run-android.js",
     "apk": "npm run apk:test",
     "apk:test": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/build-android-release.ps1 -Channel direct -Profile test -Artifact apk",
@@ -115,6 +115,7 @@
     "@types/react-test-renderer": "^19.1.0",
     "eslint": "^8.19.0",
     "jest": "^29.6.3",
+    "patch-package": "8.0.1",
     "prettier": "2.8.8",
     "react-test-renderer": "19.2.0",
     "typescript": "^5.8.3",

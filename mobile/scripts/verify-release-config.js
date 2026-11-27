@@ -49,13 +49,10 @@ const objectKeyPaths = (value, prefix = '') => {
 const packageJson = json('package.json');
 const packageLock = json('package-lock.json');
 try {
-  require('./rnv-shared-playback-resources').applyExtension({
-    root,
-    check: true,
-  });
+  require('./verify-native-patches').verifyNativePatches();
 } catch (error) {
   failures.push(
-    `Native reel preloader integration is not installed: ${error.message}`,
+    `Native dependency patch verification failed: ${error.message}`,
   );
 }
 const app = json('app.json').expo;

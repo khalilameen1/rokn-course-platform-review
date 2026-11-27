@@ -1,0 +1,701 @@
+diff --git a/node_modules/react-native-fs/FS.common.js b/node_modules/react-native-fs/FS.common.js
+index 62b7ba7306b5d3742fc70c62f792fd0d63458fea..c52e1dd73dc050f558865b89fad2a75f6a14411b 100644
+--- a/node_modules/react-native-fs/FS.common.js
++++ b/node_modules/react-native-fs/FS.common.js
+@@ -233,6 +233,11 @@
+     RNFSManager.stopDownload(jobId);
+   },
+ 
++  // iOS only: permanent abandonment, not a pause for resumeDownload.
++  cancelDownload(jobId: number): void {
++    RNFSManager.cancelDownload(jobId);
++  },
++
+   resumeDownload(jobId: number): void {
+     RNFSManager.resumeDownload(jobId);
+   },
+@@ -540,6 +545,7 @@
+         return res;
+       })
+         .catch(e => {
++          subscriptions.forEach(sub => sub.remove());
+           return Promise.reject(e);
+         })
+     };
+diff --git a/node_modules/react-native-fs/index.d.ts b/node_modules/react-native-fs/index.d.ts
+index da3fa7de70d8f333947a1ac94b27d26cba4bc5fc..f5c3e5908d8513b5449831de3383a6a000ab3b98 100644
+--- a/node_modules/react-native-fs/index.d.ts
++++ b/node_modules/react-native-fs/index.d.ts
+@@ -129,6 +129,8 @@
+ export function exists(filepath: string): Promise<boolean>
+ 
+ export function stopDownload(jobId: number): void
++/** iOS only: permanently cancel a job rather than pause it. */
++export function cancelDownload(jobId: number): void
+ 
+ export function resumeDownload(jobId: number): void
+ 
+diff --git a/node_modules/react-native-fs/Downloader.h b/node_modules/react-native-fs/Downloader.h
+index 82042523c60159f0e5e12fc60d4a3a55ebd96e0a..b4a1259059319cd962f8c433db3c721820cddf7e 100644
+--- a/node_modules/react-native-fs/Downloader.h
++++ b/node_modules/react-native-fs/Downloader.h
+@@ -31,6 +31,8 @@
+ 
+ - (NSString *)downloadFile:(RNFSDownloadParams*)params;
+ - (void)stopDownload;
++- (void)cancelDownload;
+++ (BOOL)handleBackgroundEventsForIdentifier:(NSString *)identifier completionHandler:(void (^)(void))completionHandler;
+ - (void)resumeDownload;
+ - (BOOL)isResumable;
+ 
+diff --git a/node_modules/react-native-fs/Downloader.m b/node_modules/react-native-fs/Downloader.m
+index cb2ca238c91e00b9842b47d8a4dac65ca8847701..bfa4ceb16a74b8fdea3e38ba365e2e7a01bd74d1 100644
+--- a/node_modules/react-native-fs/Downloader.m
++++ b/node_modules/react-native-fs/Downloader.m
+@@ -18,91 +18,120 @@
+ @property (retain) NSData* resumeData;
+ 
+ @property (retain) NSFileHandle* fileHandle;
++@property (assign) BOOL terminal;
++@property (copy) NSString *backgroundIdentifier;
++@property (retain) NSMutableArray *backgroundCompletionHandlers;
++@property (retain) NSHashTable *backgroundSeenHandlers;
++@property (assign) BOOL backgroundEventsFinished;
++
++- (BOOL)registerBackgroundCompletionForIdentifier:(NSString *)identifier completionHandler:(void (^)(void))completionHandler;
++- (void)finishBackgroundEvents;
++- (void)drainBackgroundCompletionHandlers;
++
++- (void)finishWithError:(NSError *)error;
+ 
+ @end
+ 
+ @implementation RNFSDownloader
+ 
++// Only live sessions are routable. NSURLSession retains its delegate through
++// invalidation; this weak index neither retains finished jobs nor restores a
++// job from a previous process without its destination/account ownership.
++static NSMapTable<NSString *, RNFSDownloader *> *backgroundDownloaders;
++
+ - (NSString *)downloadFile:(RNFSDownloadParams*)params
+ {
+-    NSString *uuid = nil;
+-
+-    _params = params;
+-
+-  _lastProgressEmitTimestamp = 0;
+-  _bytesWritten = 0;
+-
+-  NSURL* url = [NSURL URLWithString:_params.fromUrl];
+-
+-  if ([[NSFileManager defaultManager] fileExistsAtPath:_params.toFile]) {
+-    _fileHandle = [NSFileHandle fileHandleForWritingAtPath:_params.toFile];
+-
+-    if (!_fileHandle) {
+-      NSError* error = [NSError errorWithDomain:@"Downloader" code:NSURLErrorFileDoesNotExist
+-                                userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat: @"Failed to write target file at path: %@", _params.toFile]}];
+-
+-      _params.errorCallback(error);
+-      return nil;
++  @synchronized (self) {
++    if (_terminal) return nil;
++
++      NSString *uuid = nil;
++
++      _params = params;
++
++    _lastProgressEmitTimestamp = 0;
++    _bytesWritten = 0;
++
++    NSURL* url = [NSURL URLWithString:_params.fromUrl];
++
++    if ([[NSFileManager defaultManager] fileExistsAtPath:_params.toFile]) {
++      _fileHandle = [NSFileHandle fileHandleForWritingAtPath:_params.toFile];
++
++      if (!_fileHandle) {
++        NSError* error = [NSError errorWithDomain:@"Downloader" code:NSURLErrorFileDoesNotExist
++                                  userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat: @"Failed to write target file at path: %@", _params.toFile]}];
++
++        [self finishWithError:error];
++        return nil;
++      } else {
++        [_fileHandle closeFile];
++      }
++    }
++
++    NSURLSessionConfiguration *config;
++    if (_params.background) {
++      uuid = [[NSUUID UUID] UUIDString];
++      _backgroundIdentifier = uuid;
++      @synchronized ([RNFSDownloader class]) {
++        if (!backgroundDownloaders) backgroundDownloaders = [NSMapTable strongToWeakObjectsMapTable];
++        [backgroundDownloaders setObject:self forKey:uuid];
++      }
++      config = [NSURLSessionConfiguration backgroundSessionConfigurationWithIdentifier:uuid];
++      config.discretionary = _params.discretionary;
+     } else {
+-      [_fileHandle closeFile];
+-    }
+-  }
+-
+-  NSURLSessionConfiguration *config;
+-  if (_params.background) {
+-    uuid = [[NSUUID UUID] UUIDString];
+-    config = [NSURLSessionConfiguration backgroundSessionConfigurationWithIdentifier:uuid];
+-    config.discretionary = _params.discretionary;
+-  } else {
+-    config = [NSURLSessionConfiguration defaultSessionConfiguration];
+-  }
+-
+-  if (!_params.cacheable) {
+-    config.URLCache = nil;
+-  }
+-
+-  config.HTTPAdditionalHeaders = _params.headers;
+-  config.timeoutIntervalForRequest = [_params.readTimeout intValue] / 1000.0;
+-  config.timeoutIntervalForResource = [_params.backgroundTimeout intValue] / 1000.0;
+-
+-  _session = [NSURLSession sessionWithConfiguration:config delegate:self delegateQueue:nil];
+-  _task = [_session downloadTaskWithURL:url];
+-  [_task resume];
+-
+-    return uuid;
++      config = [NSURLSessionConfiguration defaultSessionConfiguration];
++    }
++
++    if (!_params.cacheable) {
++      config.URLCache = nil;
++    }
++
++    config.HTTPAdditionalHeaders = _params.headers;
++    config.timeoutIntervalForRequest = [_params.readTimeout intValue] / 1000.0;
++    config.timeoutIntervalForResource = [_params.backgroundTimeout intValue] / 1000.0;
++
++    _session = [NSURLSession sessionWithConfiguration:config delegate:self delegateQueue:nil];
++    _task = [_session downloadTaskWithURL:url];
++    [_task resume];
++
++      return uuid;
++  }
+ }
+ 
+ - (void)URLSession:(NSURLSession *)session downloadTask:(NSURLSessionDownloadTask *)downloadTask didWriteData:(int64_t)bytesWritten totalBytesWritten:(int64_t)totalBytesWritten totalBytesExpectedToWrite:(int64_t)totalBytesExpectedToWrite
+ {
+-  NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)downloadTask.response;
+-  if (_params.beginCallback && !_statusCode) {
+-    _statusCode = [NSNumber numberWithLong:httpResponse.statusCode];
+-    _contentLength = [NSNumber numberWithLong:httpResponse.expectedContentLength];
+-    return _params.beginCallback(_statusCode, _contentLength, httpResponse.allHeaderFields);
+-  }
+-
+-  if (_params.progressCallback && [_statusCode isEqualToNumber:[NSNumber numberWithInt:200]]) {
+-    _bytesWritten = @(totalBytesWritten);
+-
+-    if(_params.progressInterval.integerValue > 0){
+-      NSTimeInterval timestamp = [[NSDate date] timeIntervalSince1970];
+-      if(timestamp - _lastProgressEmitTimestamp > _params.progressInterval.integerValue / 1000.0){
+-        _lastProgressEmitTimestamp = timestamp;
+-        return _params.progressCallback(_contentLength, _bytesWritten);
+-      }
+-    }else if (_params.progressDivider.integerValue <= 0) {
+-      return _params.progressCallback(_contentLength, _bytesWritten);
+-    } else {
+-      double doubleBytesWritten = (double)[_bytesWritten longValue];
+-      double doubleContentLength = (double)[_contentLength longValue];
+-      double doublePercents = doubleBytesWritten / doubleContentLength * 100;
+-      NSNumber* progress = [NSNumber numberWithUnsignedInt: floor(doublePercents)];
+-      if ([progress unsignedIntValue] % [_params.progressDivider integerValue] == 0) {
+-        if (([progress unsignedIntValue] != [_lastProgressValue unsignedIntValue]) || ([_bytesWritten unsignedIntegerValue] == [_contentLength longValue])) {
+-            NSLog(@"---Progress callback EMIT--- %u", [progress unsignedIntValue]);
+-          _lastProgressValue = [NSNumber numberWithUnsignedInt:[progress unsignedIntValue]];
++  @synchronized (self) {
++    if (_terminal || downloadTask != _task) return;
++
++    NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)downloadTask.response;
++    if (_params.beginCallback && !_statusCode) {
++      _statusCode = [NSNumber numberWithLong:httpResponse.statusCode];
++      _contentLength = [NSNumber numberWithLong:httpResponse.expectedContentLength];
++      return _params.beginCallback(_statusCode, _contentLength, httpResponse.allHeaderFields);
++    }
++
++    if (_params.progressCallback && [_statusCode isEqualToNumber:[NSNumber numberWithInt:200]]) {
++      _bytesWritten = @(totalBytesWritten);
++
++      if(_params.progressInterval.integerValue > 0){
++        NSTimeInterval timestamp = [[NSDate date] timeIntervalSince1970];
++        if(timestamp - _lastProgressEmitTimestamp > _params.progressInterval.integerValue / 1000.0){
++          _lastProgressEmitTimestamp = timestamp;
+           return _params.progressCallback(_contentLength, _bytesWritten);
+         }
++      }else if (_params.progressDivider.integerValue <= 0) {
++        return _params.progressCallback(_contentLength, _bytesWritten);
++      } else {
++        double doubleBytesWritten = (double)[_bytesWritten longValue];
++        double doubleContentLength = (double)[_contentLength longValue];
++        double doublePercents = doubleBytesWritten / doubleContentLength * 100;
++        NSNumber* progress = [NSNumber numberWithUnsignedInt: floor(doublePercents)];
++        if ([progress unsignedIntValue] % [_params.progressDivider integerValue] == 0) {
++          if (([progress unsignedIntValue] != [_lastProgressValue unsignedIntValue]) || ([_bytesWritten unsignedIntegerValue] == [_contentLength longValue])) {
++              NSLog(@"---Progress callback EMIT--- %u", [progress unsignedIntValue]);
++            _lastProgressValue = [NSNumber numberWithUnsignedInt:[progress unsignedIntValue]];
++            return _params.progressCallback(_contentLength, _bytesWritten);
++          }
++        }
+       }
+     }
+   }
+@@ -110,87 +139,202 @@
+ 
+ - (void)URLSession:(NSURLSession *)session downloadTask:(NSURLSessionDownloadTask *)downloadTask didFinishDownloadingToURL:(NSURL *)location
+ {
+-  NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)downloadTask.response;
+-  if (!_statusCode) {
+-    _statusCode = [NSNumber numberWithLong:httpResponse.statusCode];
+-  }
+-  NSURL *destURL = [NSURL fileURLWithPath:_params.toFile];
+-  NSFileManager *fm = [NSFileManager defaultManager];
+-  NSError *error = nil;
+-  if([_statusCode integerValue] >= 200 && [_statusCode integerValue] < 300) {
+-    [fm removeItemAtURL:destURL error:nil];       // Remove file at destination path, if it exists
+-    [fm moveItemAtURL:location toURL:destURL error:&error];
+-    // There are no guarantees about how often URLSession:downloadTask:didWriteData: will fire,
+-    // so we read an authoritative number of bytes written here.
+-    _bytesWritten = @([fm attributesOfItemAtPath:_params.toFile error:nil].fileSize);
+-  }
+-  if (error) {
+-    NSLog(@"RNFS download: unable to move tempfile to destination. %@, %@", error, error.userInfo);
+-  }
+-
+-  // When numerous downloads are called the sessions are not always invalidated and cleared by iOS14. 
+-  // This leads to error 28 – no space left on device so we manually flush and invalidate to free up space
+-  if(session != nil){
+-    [session flushWithCompletionHandler:^{
+-      [session finishTasksAndInvalidate];
++  @synchronized (self) {
++    if (_terminal || downloadTask != _task) return;
++
++    NSHTTPURLResponse *httpResponse = (NSHTTPURLResponse *)downloadTask.response;
++    if (!_statusCode) {
++      _statusCode = [NSNumber numberWithLong:httpResponse.statusCode];
++    }
++    NSURL *destURL = [NSURL fileURLWithPath:_params.toFile];
++    NSFileManager *fm = [NSFileManager defaultManager];
++    NSError *error = nil;
++    if([_statusCode integerValue] >= 200 && [_statusCode integerValue] < 300) {
++      [fm removeItemAtURL:destURL error:nil];       // Remove file at destination path, if it exists
++      [fm moveItemAtURL:location toURL:destURL error:&error];
++      // There are no guarantees about how often URLSession:downloadTask:didWriteData: will fire,
++      // so we read an authoritative number of bytes written here.
++      _bytesWritten = @([fm attributesOfItemAtPath:_params.toFile error:nil].fileSize);
++    }
++    if (error) {
++      NSLog(@"RNFS download: unable to move tempfile to destination. %@, %@", error, error.userInfo);
++    }
++
++    [self finishWithError:error];
++  }
++}
++
++- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error
++{
++  @synchronized (self) {
++    if (_terminal || task != _task) return;
++
++    if (error) {
++      NSLog(@"RNFS download: didCompleteWithError %@, %@", error, error.userInfo);
++      if (error.code != NSURLErrorCancelled) {
++        _resumeData = error.userInfo[NSURLSessionDownloadTaskResumeData];
++        if (_resumeData != nil) {
++          if (_params.resumableCallback) {
++              _params.resumableCallback();
++          }
++        } else {
++            [self finishWithError:error];
++        }
++      }
++    }
++  }
++}
++
++- (void)stopDownload
++{
++  @synchronized (self) {
++    if (_terminal || _task.state != NSURLSessionTaskStateRunning) return;
++    NSURLSessionDownloadTask *stoppedTask = _task;
++    [_task cancelByProducingResumeData:^(NSData * _Nullable resumeData) {
++      @synchronized (self) {
++        if (self->_terminal || self->_task != stoppedTask) return;
++        if (resumeData != nil) {
++          self->_resumeData = resumeData;
++          if (self->_params.resumableCallback) self->_params.resumableCallback();
++        } else {
++          NSError *error = [NSError errorWithDomain:@"RNFS" code:0
++            userInfo:@{NSLocalizedDescriptionKey: @"Download has been aborted"}];
++          [self finishWithError:error];
++        }
++      }
+     }];
+   }
+-
+-  return _params.completeCallback(_statusCode, _bytesWritten);
+-}
+-
+-- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error
+-{
+-  if (error) {
+-    NSLog(@"RNFS download: didCompleteWithError %@, %@", error, error.userInfo);
+-    if (error.code != NSURLErrorCancelled) {
+-      _resumeData = error.userInfo[NSURLSessionDownloadTaskResumeData];
++}
++
++- (void)resumeDownload
++{
++  @synchronized (self) {
++    if (_terminal) return;
++
+       if (_resumeData != nil) {
+-        if (_params.resumableCallback) {
+-            _params.resumableCallback();
+-        }
+-      } else {
+-          _params.errorCallback(error);
+-      }
+-    }
+-  }
+-}
+-
+-- (void)stopDownload
+-{
+-  if (_task.state == NSURLSessionTaskStateRunning) {
+-    [_task cancelByProducingResumeData:^(NSData * _Nullable resumeData) {
+-        if (resumeData != nil) {
+-            self.resumeData = resumeData;
+-            if (self->_params.resumableCallback) {
+-                self->_params.resumableCallback();
+-            }
+-        } else {
+-            NSError *error = [NSError errorWithDomain:@"RNFS"
+-                                                 code:0 //used to pass an NSString @"Aborted" here, but it needs an NSInteger
+-                                             userInfo:@{
+-                                                        NSLocalizedDescriptionKey: @"Download has been aborted"
+-                                                        }];
+-
+-            self->_params.errorCallback(error);
+-        }
+-    }];
+-
+-  }
+-}
+-
+-- (void)resumeDownload
+-{
+-    if (_resumeData != nil) {
+-        _task = [_session downloadTaskWithResumeData:_resumeData];
+-        [_task resume];
+-        _resumeData = nil;
+-    }
++          _task = [_session downloadTaskWithResumeData:_resumeData];
++          [_task resume];
++          _resumeData = nil;
++      }
++  }
+ }
+ 
+ - (BOOL)isResumable
+ {
+-    return _resumeData != nil;
++  @synchronized (self) {
++    return !_terminal && _resumeData != nil;
++  }
++}
++
++- (void)cancelDownload
++{
++  NSError *error = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorCancelled
++    userInfo:@{NSLocalizedDescriptionKey: @"Download has been cancelled"}];
++  [self finishWithError:error];
++}
++
++// All terminal paths share the same lock as the destination-file move. A
++// cancelled job cannot later move a temporary file or retain new resumeData.
++- (void)finishWithError:(NSError *)error
++{
++  @synchronized (self) {
++    if (_terminal) return;
++    _terminal = YES;
++    RNFSDownloadParams *params = _params;
++    NSURLSession *session = _session;
++    _params = nil;
++    _task = nil;
++    _session = nil;
++    _resumeData = nil;
++    _fileHandle = nil;
++    if (error) {
++      [session invalidateAndCancel];
++      if (params.errorCallback) params.errorCallback(error);
++    } else {
++      [session flushWithCompletionHandler:^{ [session finishTasksAndInvalidate]; }];
++      if (params.completeCallback) params.completeCallback(_statusCode, _bytesWritten);
++    }
++  }
++}
++
+++ (BOOL)handleBackgroundEventsForIdentifier:(NSString *)identifier completionHandler:(void (^)(void))completionHandler
++{
++  if (!identifier.length || !completionHandler) return NO;
++  RNFSDownloader *downloader;
++  @synchronized ([RNFSDownloader class]) {
++    downloader = [backgroundDownloaders objectForKey:identifier];
++  }
++  return [downloader registerBackgroundCompletionForIdentifier:identifier completionHandler:completionHandler];
++}
++
++- (BOOL)registerBackgroundCompletionForIdentifier:(NSString *)identifier completionHandler:(void (^)(void))completionHandler
++{
++  @synchronized (self) {
++    if (![_backgroundIdentifier isEqualToString:identifier]) return NO;
++    void (^ownedHandler)(void) = [completionHandler copy];
++    if (!_backgroundSeenHandlers) {
++      _backgroundSeenHandlers = [NSHashTable hashTableWithOptions:NSPointerFunctionsWeakMemory | NSPointerFunctionsObjectPointerPersonality];
++    }
++    // Only duplicate registrations of the same block are suppressed. A later
++    // authentication/completion wake for this session has its own handler.
++    // Weak identities do not retain historical UIKit handlers or their owners.
++    if ([_backgroundSeenHandlers containsObject:ownedHandler]) return YES;
++    [_backgroundSeenHandlers addObject:ownedHandler];
++    if (!_backgroundCompletionHandlers) _backgroundCompletionHandlers = [NSMutableArray array];
++    [_backgroundCompletionHandlers addObject:ownedHandler];
++    [self drainBackgroundCompletionHandlers];
++    return YES;
++  }
++}
++
++- (void)finishBackgroundEvents
++{
++  @synchronized (self) {
++    _backgroundEventsFinished = YES;
++    [self drainBackgroundCompletionHandlers];
++  }
++}
++
++- (void)drainBackgroundCompletionHandlers
++{
++  NSArray *completionHandlers;
++  @synchronized (self) {
++    if (!_backgroundEventsFinished || !_backgroundCompletionHandlers.count) return;
++    // Readiness is consumed by this batch. Resume does not erase an earlier
++    // undelivered event, and the next wake must wait for its own native drain.
++    _backgroundEventsFinished = NO;
++    completionHandlers = [_backgroundCompletionHandlers copy];
++    _backgroundCompletionHandlers = nil;
++  }
++  dispatch_async(dispatch_get_main_queue(), ^{
++    for (void (^completionHandler)(void) in completionHandlers) completionHandler();
++  });
++}
++
++- (void)URLSessionDidFinishEventsForBackgroundURLSession:(NSURLSession *)session
++{
++  @synchronized (self) {
++    if (![_backgroundIdentifier isEqualToString:session.configuration.identifier]) return;
++    [self finishBackgroundEvents];
++  }
++}
++
++- (void)URLSession:(NSURLSession *)session didBecomeInvalidWithError:(NSError *)error
++{
++  @synchronized (self) {
++    NSString *identifier = session.configuration.identifier;
++    if (![_backgroundIdentifier isEqualToString:identifier]) return;
++    // Invalidation is the final delegate event, including foreground finish,
++    // terminal error and cancellation where no background event batch follows.
++    [self finishBackgroundEvents];
++    @synchronized ([RNFSDownloader class]) {
++      if ([backgroundDownloaders objectForKey:identifier] == self) {
++        [backgroundDownloaders removeObjectForKey:identifier];
++      }
++    }
++    _backgroundIdentifier = nil;
++    _backgroundSeenHandlers = nil;
++  }
+ }
+ 
+ @end
+diff --git a/node_modules/react-native-fs/RNFSManager.h b/node_modules/react-native-fs/RNFSManager.h
+index 8ef10e4007cbb5f7b2bf42cbb4df2955427cecaf..1f6f5422c8016704a553b431d4054d9ca611d066 100644
+--- a/node_modules/react-native-fs/RNFSManager.h
++++ b/node_modules/react-native-fs/RNFSManager.h
+@@ -16,4 +16,6 @@
+ 
+ +(void)setCompletionHandlerForIdentifier: (NSString *)identifier completionHandler: (CompletionHandler)completionHandler;
+ 
+++ (BOOL)handleBackgroundEventsForIdentifier:(NSString *)identifier completionHandler:(CompletionHandler)completionHandler NS_SWIFT_NAME(handleBackgroundEvents(identifier:completionHandler:));
++
+ @end
+diff --git a/node_modules/react-native-fs/RNFSManager.m b/node_modules/react-native-fs/RNFSManager.m
+index 5ddd9417de101a0b18a298434dbc57f46b130f21..5e4e9f63847c7b5665d2e6c78683836896e5b120 100644
+--- a/node_modules/react-native-fs/RNFSManager.m
++++ b/node_modules/react-native-fs/RNFSManager.m
+@@ -28,14 +28,12 @@
+ @interface RNFSManager()
+ 
+ @property (retain) NSMutableDictionary* downloaders;
+-@property (retain) NSMutableDictionary* uuids;
+ @property (retain) NSMutableDictionary* uploaders;
+ 
+ @end
+ 
+ @implementation RNFSManager
+ 
+-static NSMutableDictionary *completionHandlers;
+ 
+ RCT_EXPORT_MODULE();
+ 
+@@ -497,13 +495,19 @@
+   bool hasProgressCallback = [options[@"hasProgressCallback"] boolValue];
+   bool hasResumableCallback = [options[@"hasResumableCallback"] boolValue];
+ 
++  NSString *jobKey = [jobId stringValue];
++  RNFSDownloader *downloader = [RNFSDownloader alloc];
++  __weak RNFSDownloader *ownedDownloader = downloader;
+   __block BOOL callbackFired = NO;
+ 
+   params.completeCallback = ^(NSNumber* statusCode, NSNumber* bytesWritten) {
+-    if (callbackFired) {
+-      return;
+-    }
+-    callbackFired = YES;
++    @synchronized (self) {
++      if (callbackFired) return;
++      callbackFired = YES;
++      if ([self.downloaders objectForKey:jobKey] == ownedDownloader) {
++        [self.downloaders removeObjectForKey:jobKey];
++      }
++    }
+ 
+     NSMutableDictionary* result = [[NSMutableDictionary alloc] initWithDictionary: @{@"jobId": jobId}];
+     if (statusCode) {
+@@ -516,10 +520,13 @@
+   };
+ 
+   params.errorCallback = ^(NSError* error) {
+-    if (callbackFired) {
+-      return;
+-    }
+-    callbackFired = YES;
++    @synchronized (self) {
++      if (callbackFired) return;
++      callbackFired = YES;
++      if ([self.downloaders objectForKey:jobKey] == ownedDownloader) {
++        [self.downloaders removeObjectForKey:jobKey];
++      }
++    }
+     return [self reject:reject withError:error];
+   };
+ 
+@@ -550,31 +557,42 @@
+     };
+   }
+ 
+-  if (!self.downloaders) self.downloaders = [[NSMutableDictionary alloc] init];
+-
+-  RNFSDownloader* downloader = [RNFSDownloader alloc];
+-
+-  NSString *uuid = [downloader downloadFile:params];
+-
+-  [self.downloaders setValue:downloader forKey:[jobId stringValue]];
+-    if (uuid) {
+-        if (!self.uuids) self.uuids = [[NSMutableDictionary alloc] init];
+-        [self.uuids setValue:uuid forKey:[jobId stringValue]];
+-    }
++  // Register before start: a local destination failure can reject synchronously.
++  @synchronized (self) {
++    if (!self.downloaders) self.downloaders = [[NSMutableDictionary alloc] init];
++    [self.downloaders setObject:downloader forKey:jobKey];
++  }
++  [downloader downloadFile:params];
+ }
+ 
+ RCT_EXPORT_METHOD(stopDownload:(nonnull NSNumber *)jobId)
+ {
+-  RNFSDownloader* downloader = [self.downloaders objectForKey:[jobId stringValue]];
++  RNFSDownloader* downloader;
++  @synchronized (self) {
++    downloader = [self.downloaders objectForKey:[jobId stringValue]];
++  }
+ 
+   if (downloader != nil) {
+     [downloader stopDownload];
+   }
+ }
+ 
++// Explicit abandonment is distinct from the resumable stopDownload API.
++RCT_EXPORT_METHOD(cancelDownload:(nonnull NSNumber *)jobId)
++{
++  RNFSDownloader *downloader;
++  @synchronized (self) {
++    downloader = [self.downloaders objectForKey:[jobId stringValue]];
++  }
++  [downloader cancelDownload];
++}
++
+ RCT_EXPORT_METHOD(resumeDownload:(nonnull NSNumber *)jobId)
+ {
+-    RNFSDownloader* downloader = [self.downloaders objectForKey:[jobId stringValue]];
++    RNFSDownloader* downloader;
++  @synchronized (self) {
++    downloader = [self.downloaders objectForKey:[jobId stringValue]];
++  }
+ 
+     if (downloader != nil) {
+         [downloader resumeDownload];
+@@ -586,7 +604,10 @@
+                   rejecter:(RCTPromiseRejectBlock)reject
+ )
+ {
+-    RNFSDownloader* downloader = [self.downloaders objectForKey:[jobId stringValue]];
++    RNFSDownloader* downloader;
++  @synchronized (self) {
++    downloader = [self.downloaders objectForKey:[jobId stringValue]];
++  }
+ 
+     if (downloader != nil) {
+         resolve([NSNumber numberWithBool:[downloader isResumable]]);
+@@ -599,15 +620,9 @@
+                   resolver:(RCTPromiseResolveBlock)resolve
+                   rejecter:(RCTPromiseRejectBlock)reject)
+ {
+-    if (self.uuids) {
+-        NSString *uuid = [self.uuids objectForKey:[jobId stringValue]];
+-        CompletionHandler completionHandler = [completionHandlers objectForKey:uuid];
+-        if (completionHandler) {
+-            completionHandler();
+-            [completionHandlers removeObjectForKey:uuid];
+-        }
+-    }
+-    resolve(nil);
++  // Compatibility API: native session events now own the UIKit completion.
++  // A JS acknowledgement cannot finish it early or wait for a Save sheet.
++  resolve(nil);
+ }
+ 
+ RCT_EXPORT_METHOD(uploadFiles:(NSDictionary *)options
+@@ -984,8 +999,16 @@
+ 
+ +(void)setCompletionHandlerForIdentifier: (NSString *)identifier completionHandler: (CompletionHandler)completionHandler
+ {
+-    if (!completionHandlers) completionHandlers = [[NSMutableDictionary alloc] init];
+-    [completionHandlers setValue:completionHandler forKey:identifier];
++  // Preserve the public legacy registration API, including an already-retired
++  // identifier, without maintaining a second completion-handler registry.
++  if (![self handleBackgroundEventsForIdentifier:identifier completionHandler:completionHandler] && completionHandler) {
++    dispatch_async(dispatch_get_main_queue(), completionHandler);
++  }
++}
++
+++ (BOOL)handleBackgroundEventsForIdentifier:(NSString *)identifier completionHandler:(CompletionHandler)completionHandler
++{
++  return [RNFSDownloader handleBackgroundEventsForIdentifier:identifier completionHandler:completionHandler];
+ }
+ 
+ @end
