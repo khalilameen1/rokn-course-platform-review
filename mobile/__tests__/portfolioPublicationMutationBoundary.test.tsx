@@ -156,6 +156,36 @@ describe('portfolio publication versus newer mutations', () => {
     jest.restoreAllMocks();
   });
 
+  it('shares one mutation slot between the picker, retries, edits, deletion and publication', async () => {
+    const picker = deferred<{assets: []}>();
+    mockLaunchImageLibrary.mockReturnValueOnce(picker.promise);
+    await settle(() => owner.beginEdit());
+    await settle(() => owner.setEditTitle('عنوان جديد'));
+    let picking!: Promise<void>;
+    await settle(async () => {
+      picking = owner.addSelectedMedia();
+      // These taps arrive before React paints the busy state.
+      await owner.resumeSelectedUploads();
+      await owner.saveProjectEdits();
+      owner.removeSelectedMedia(oldMedia);
+      await owner.finalizeSelectedProject();
+    });
+    expect(mockUploadAccess).toHaveBeenCalledTimes(1);
+    expect(mockLaunchImageLibrary).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(mockFinalize).not.toHaveBeenCalled();
+
+    await settle(async () => {
+      picker.resolve({assets: []});
+      await picking;
+    });
+    mockUpdate.mockResolvedValue(item({title: 'عنوان جديد'}));
+    await settle(() => owner.saveProjectEdits());
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(owner.selected?.title).toBe('عنوان جديد');
+  });
+
   it('keeps an existing project readable but refuses file selection without upload rights', async () => {
     const message = 'إضافة أعمال للبورتفوليو متاحة مع اشتراك يشمل شهادة';
     mockUploadAccess.mockRejectedValue({status: 403, data: {message}});

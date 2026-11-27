@@ -77,32 +77,4 @@ describe('profile recovery contracts', () => {
       /onSharePortfolio=\{\s*canSharePortfolio \? sharePortfolio : undefined\s*\}/,
     );
   });
-
-  it('owns edit, finalize and media-delete mutations synchronously', () => {
-    const details = source(
-      'src/screens/Profile/gallery/usePortfolioProjectDetails.ts',
-    );
-
-    expect(details).toContain('mutationFlightRef.current = flight');
-    expect(details).not.toContain('mediaFlightRef');
-    expect(details).not.toContain('deleteFlightRef');
-    // Four ordinary admissions, presentation patch and reorder, plus the
-    // shared add/resume admission still use one synchronous mutation owner,
-    // not separate upload locks.
-    expect(
-      details.match(/beginMutation\((?:false|showSaving)?\)/g),
-    ).toHaveLength(7);
-    expect(details.match(/beginUploadMutation\((?:false)?\)/g)).toHaveLength(2);
-    expect(details).toMatch(
-      /const beginUploadMutation = useCallback\(\s*\(showSaving = true\) => \{\s*const flight = beginMutation\(showSaving\);/,
-    );
-    expect(details).toContain('{cancelable: true, onDismiss: release}');
-    expect(details).toContain('if (!deleteStarted) finishMutation(flight)');
-    expect(details).toContain(
-      'if (projectId) invalidatePublication(projectId)',
-    );
-    expect(details).toContain(
-      'const pending = await listPortfolioMediaUploads(projectId, boundary)',
-    );
-  });
 });
