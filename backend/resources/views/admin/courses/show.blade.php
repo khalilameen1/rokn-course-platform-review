@@ -3,6 +3,7 @@
 @section('page.title', 'استوديو الكورس')
 
 @section('styles')
+<link rel="stylesheet" href="{{ versioned_asset('admin/assets/js/vendor/select2/select2.min.css') }}">
 <link rel="stylesheet" href="{{ versioned_asset('admin/assets/css/filepond.min.css') }}">
 @include('admin.courses.partials._dynamic_styles')
 <link rel="stylesheet" href="{{ versioned_asset('admin/assets/css/course-studio.css') }}">
@@ -122,6 +123,7 @@
 @endsection
 
 @section('scripts')
+<script src="{{ versioned_asset('admin/assets/js/vendor/select2/select2.min.js') }}"></script>
 @php($sortableAsset = public_path('admin/assets/js/vendor/sortablejs/Sortable.min.js'))
 @if(is_file($sortableAsset))
 <script src="{{ versioned_asset('admin/assets/js/vendor/sortablejs/Sortable.min.js') }}"></script>

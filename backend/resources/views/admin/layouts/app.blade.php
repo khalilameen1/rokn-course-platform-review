@@ -15,7 +15,6 @@
     <link rel="stylesheet" href="{{ versioned_asset('admin/assets/css/themify-icons.css') }}">
     <link rel="stylesheet" href="{{ versioned_asset('admin/assets/scss/style.css') }}">
     <link rel="stylesheet" href="{{ versioned_asset('admin/assets/css/custom-global.css') }}">
-    <link rel="stylesheet" href="{{ versioned_asset('admin/assets/js/vendor/select2/select2.min.css') }}">
     @yield('styles')
     @stack('styles')
     <link rel="stylesheet" href="{{ versioned_asset('admin/assets/css/admin-shell.css') }}">
@@ -48,7 +47,6 @@
 @endauth
 <!-- Scripts -->
 <script src="{{ versioned_asset('js/app.js') }}"></script>
-<script src="{{ versioned_asset('admin/assets/js/vendor/select2/select2.min.js') }}"></script>
 <script src="{{ versioned_asset('admin/assets/js/main.js') }}"></script>
 <script src="{{ versioned_asset('admin/assets/js/request.js') }}"></script>
 

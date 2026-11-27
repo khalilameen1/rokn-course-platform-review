@@ -124,6 +124,8 @@ final class AdminDashboardViewTest extends TestCase
         $xpath = $this->dom($html);
 
         $this->assertLinksStylesheet($html, 'course-editor.css', 'course studio');
+        self::assertContains('admin/assets/js/vendor/select2/select2.min.css', $this->linkedLocalAssets($html));
+        self::assertSame(1, $xpath->query('//script[contains(@src, "select2.min.js")]')->length);
         self::assertSame(1, $xpath->query('//section[@id="studioCoursePanel" and contains(concat(" ", normalize-space(@class), " "), " course-editor ")]')->length);
         $form = '//form[@id="studioCourseForm"]';
         foreach (['classification_ids[]', 'teacher_ids[]', 'access_plans[basic][price_coins]'] as $field) {
@@ -164,6 +166,7 @@ final class AdminDashboardViewTest extends TestCase
     public function test_admin_runtime_assets_are_cache_busted_by_the_deployed_file(): void
     {
         $html = (string) $this->adminGet($this->dashboardUser('admin'), route('admin.courses.index'))->assertOk()->getContent();
+        self::assertStringNotContainsString('select2.min.', $html);
         $sources = [];
         foreach ($this->dom($html)->query('//script/@src') as $src) {
             $sources[] = (string) $src->nodeValue;

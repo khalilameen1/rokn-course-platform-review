@@ -2,17 +2,6 @@ jQuery(document).ready(function($) {
 
 	"use strict";
 
-	if (typeof window.SelectFx === 'function') {
-		[].slice.call(document.querySelectorAll('select.cs-select')).forEach(function(el) {
-			new window.SelectFx(el);
-		});
-	}
-
-	if ($.fn.selectpicker) {
-		$('.selectpicker').selectpicker();
-	}
-
-
 	const body = document.body;
 	const darkModeToggle = document.getElementById('darkModeToggle');
 	function setDarkMode(enabled) {
@@ -222,20 +211,6 @@ jQuery(document).ready(function($) {
 	sidebar?.querySelector('.nav-item.active > .nav-link')?.setAttribute('aria-current', 'page');
 	syncSidebarForViewport();
 
-	$('.search-trigger').on('click', function(event) {
-		event.preventDefault();
-		event.stopPropagation();
-		$('.search-trigger').parent('.header-left').addClass('open');
-	});
-	if ($.fn.select2) {
-		$('.services').select2({ dir: 'rtl' });
-	}
-	$('.search-close').on('click', function(event) {
-		event.preventDefault();
-		event.stopPropagation();
-		$('.search-trigger').parent('.header-left').removeClass('open');
-	});
-
 	/*
 	 * Native mutation forms otherwise accept two taps before the first
 	 * navigation starts. Keep the submitter enabled so its formaction/value is
@@ -295,20 +270,4 @@ jQuery(document).ready(function($) {
 	window.addEventListener('pageshow', function() {
 		document.querySelectorAll('form[data-rokn-submitting="true"]').forEach(resetMutationForm);
 	});
-
-    $('#has_discount').on('change',function(){
-        if($(this). prop("checked") == true){
-         $('.discount_detail_div').css('display','block');   
-     }else{
-        $('.discount_detail_div').css('display','none');
-     }    
-    });
-	// $('.user-area> a').on('click', function(event) {
-	// 	event.preventDefault();
-	// 	event.stopPropagation();
-	// 	$('.user-menu').parent().removeClass('open');
-	// 	$('.user-menu').parent().toggleClass('open');
-	// });
-
-
 });
