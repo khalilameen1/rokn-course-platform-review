@@ -1,3 +1,4 @@
+import type {SearchEntry} from '../../services/searchHistory';
 import {normalizeText} from '../../utils/searchText';
 import type {Course} from '../../types/Course';
 
@@ -73,13 +74,11 @@ export const selectHeroCourses = (catalogue: Course[]): Course[] =>
     course => course.published !== false && course.isMainCourse === true,
   ).slice(0, 1);
 
-export type HomeSearchSuggestion = {label: string; classificationId?: string};
-
 export const buildQuickSearches = (
   catalogue: Course[],
   defaults: string[],
-): HomeSearchSuggestion[] => {
-  const suggestions = new Map<string, HomeSearchSuggestion>();
+): SearchEntry[] => {
+  const suggestions = new Map<string, SearchEntry>();
   for (const course of catalogue) {
     for (const row of course.homeRows ?? []) {
       if (row.title && !suggestions.has(row.title)) {

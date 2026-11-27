@@ -17,21 +17,33 @@ const historyKey = (boundary: AccountSessionBoundary) =>
 const cleanQuery = (value: string) =>
   truncateGraphemes(cleanUnicodeText(value, false), 80);
 
+export type SearchEntry = {label: string; classificationId?: string};
+
+const decodeEntry = (stored: unknown): SearchEntry | null => {
+  const entry = typeof stored === 'string' ? {label: stored} : stored;
+  if (!entry || typeof entry !== 'object' || !('label' in entry) ||
+      typeof entry.label !== 'string') return null;
+  const label = cleanQuery(entry.label);
+  if (!label) return null;
+  return 'classificationId' in entry && typeof entry.classificationId === 'string'
+    ? {label, classificationId: entry.classificationId}
+    : {label};
+};
+
 const withHistoryLock = createKeyedAsyncQueue();
 
 const readSearchHistory = async (
   key: string,
   boundary: AccountSessionBoundary,
-): Promise<string[]> => {
+): Promise<SearchEntry[]> => {
   const raw = await AsyncStorage.getItem(key);
   assertAccountSessionBoundary(boundary);
   try {
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed)
       ? parsed
-          .filter((item): item is string => typeof item === 'string')
-          .map(cleanQuery)
-          .filter(Boolean)
+          .map(decodeEntry)
+          .filter((item): item is SearchEntry => item !== null)
           .slice(0, SEARCH_HISTORY_LIMIT)
       : [];
   } catch {
@@ -39,14 +51,14 @@ const readSearchHistory = async (
   }
 };
 
-export const getSearchHistory = async (): Promise<string[]> => {
+export const getSearchHistory = async (): Promise<SearchEntry[]> => {
   const boundary = await captureAccountSessionBoundary();
   const key = await historyKey(boundary);
   return withHistoryLock(key, () => readSearchHistory(key, boundary));
 };
 
-export const rememberSearch = async (value: string): Promise<string[]> => {
-  const query = cleanQuery(value);
+export const rememberSearch = async (entry: SearchEntry): Promise<SearchEntry[]> => {
+  const query = cleanQuery(entry.label);
   if (!query) return getSearchHistory();
   const boundary = await captureAccountSessionBoundary();
   const key = await historyKey(boundary);
@@ -54,9 +66,9 @@ export const rememberSearch = async (value: string): Promise<string[]> => {
     assertAccountSessionBoundary(boundary);
     const current = await readSearchHistory(key, boundary);
     const next = [
-      query,
+      {...entry, label: query},
       ...current.filter(
-        item => item.toLocaleLowerCase('ar') !== query.toLocaleLowerCase('ar'),
+        item => item.label.toLocaleLowerCase('ar') !== query.toLocaleLowerCase('ar'),
       ),
     ].slice(0, SEARCH_HISTORY_LIMIT);
     assertAccountSessionBoundary(boundary);

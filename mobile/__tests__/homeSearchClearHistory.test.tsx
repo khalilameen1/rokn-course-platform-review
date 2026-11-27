@@ -2,13 +2,14 @@ import React from 'react';
 import {Alert} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 
+const saved = [{label: 'تسويق'}, {label: 'تصميم'}];
 const mockGetSearchHistory = jest.fn();
 const mockClearSearchHistory = jest.fn();
 const mockRememberSearch = jest.fn();
 jest.mock('../src/services/searchHistory', () => ({
   getSearchHistory: () => mockGetSearchHistory(),
   clearSearchHistory: () => mockClearSearchHistory(),
-  rememberSearch: (query: string) => mockRememberSearch(query),
+  rememberSearch: (entry: {label: string; classificationId?: string}) => mockRememberSearch(entry),
 }));
 jest.mock('../src/services/productAnalytics', () => ({
   trackProductEvent: jest.fn(async () => undefined),
@@ -41,11 +42,11 @@ describe('Home search history clearing', () => {
   };
 
   beforeEach(() => {
-    mockGetSearchHistory.mockReset().mockResolvedValue(['تسويق', 'تصميم']);
+    mockGetSearchHistory.mockReset().mockResolvedValue(saved);
     mockClearSearchHistory.mockReset().mockResolvedValue(undefined);
     mockRememberSearch
       .mockReset()
-      .mockImplementation(async (query: string) => [query]);
+      .mockImplementation(async (entry: {label: string; classificationId?: string}) => [entry]);
     alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   });
   afterEach(async () => {
@@ -56,7 +57,7 @@ describe('Home search history clearing', () => {
 
   it('clears the visible history without a notice when storage succeeds', async () => {
     await mount();
-    expect(search.history).toEqual(['تسويق', 'تصميم']);
+    expect(search.history).toEqual(saved);
     await act(async () => search.clearHistory());
     expect(search.history).toEqual([]);
     expect(alertSpy).not.toHaveBeenCalled();
@@ -67,7 +68,7 @@ describe('Home search history clearing', () => {
     mockClearSearchHistory.mockRejectedValueOnce(new Error('STORAGE_FAILED'));
     await act(async () => search.clearHistory());
     expect(alertSpy).toHaveBeenCalledWith('متمسحش', 'جرب تاني');
-    expect(search.history).toEqual(['تسويق', 'تصميم']);
+    expect(search.history).toEqual(saved);
   });
 
   it('leaves a newer search in charge of the history when an older clear fails', async () => {
@@ -80,7 +81,7 @@ describe('Home search history clearing', () => {
       clearing.reject(new Error('STORAGE_FAILED'));
     });
     expect(alertSpy).not.toHaveBeenCalled();
-    expect(search.history).toEqual(['برمجة']);
+    expect(search.history).toEqual([{label: 'برمجة'}]);
   });
 
   it('does not alert after Home has left', async () => {

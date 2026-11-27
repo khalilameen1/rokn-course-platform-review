@@ -4,6 +4,7 @@ import {
   clearSearchHistory,
   getSearchHistory,
   rememberSearch,
+  type SearchEntry,
 } from '../../services/searchHistory';
 import {trackProductEvent} from '../../services/productAnalytics';
 import {learnerCopy} from '../../constants/learnerCopy';
@@ -16,7 +17,7 @@ export const useHomeSearch = (identityKey: string) => {
     setQueryText(value);
   }, []);
   const [focused, setFocused] = useState(false);
-  const [history, setHistory] = useState<string[]>([]);
+  const [history, setHistory] = useState<SearchEntry[]>([]);
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const historyGenerationRef = useRef(0);
 
@@ -51,7 +52,7 @@ export const useHomeSearch = (identityKey: string) => {
     setClassificationId(categoryId);
     setQueryText(value);
     setFocused(false);
-    void rememberSearch(value)
+    void rememberSearch({label: value, classificationId: categoryId})
       .then(items => {
         if (generation === historyGenerationRef.current) setHistory(items);
       })

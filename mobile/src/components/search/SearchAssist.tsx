@@ -16,11 +16,11 @@ import {
   textDirection,
 } from '../../constants/designSystem';
 import {formatAuthoredDisplayText} from '../../constants/arabicFormatting';
-import type {HomeSearchSuggestion} from '../../screens/home/homeCatalogue';
+import type {SearchEntry} from '../../services/searchHistory';
 
 type Props = {
-  recent: string[];
-  suggestions: HomeSearchSuggestion[];
+  recent: SearchEntry[];
+  suggestions: SearchEntry[];
   visible: boolean;
   searching?: boolean;
   onClearRecent: () => void;
@@ -81,9 +81,9 @@ export default function SearchAssist({
           <View style={styles.chips}>
             {recent.map(item => (
               <Chip
-                key={`recent-${item}`}
-                label={item}
-                onPress={() => onSelect(item)}
+                key={`recent-${item.label}`}
+                label={item.label}
+                onPress={() => onSelect(item.label, item.classificationId)}
               />
             ))}
           </View>

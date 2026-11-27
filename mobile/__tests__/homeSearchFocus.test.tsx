@@ -22,7 +22,7 @@ jest.mock('../src/services/productAnalytics', () => ({
 jest.mock('../src/services/searchHistory', () => ({
   getSearchHistory: jest.fn(async () => []),
   clearSearchHistory: jest.fn(async () => undefined),
-  rememberSearch: jest.fn(async (query: string) => [query]),
+  rememberSearch: jest.fn(async (entry: {label: string; classificationId?: string}) => [entry]),
 }));
 jest.mock('../src/hooks/useAppActiveState', () => ({
   useAppActiveState: () => true,

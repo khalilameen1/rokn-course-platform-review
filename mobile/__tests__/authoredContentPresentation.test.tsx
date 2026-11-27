@@ -165,7 +165,7 @@ describe('authored text is not localized as interface copy', () => {
     const onSelect = jest.fn();
     renderText(
       <SearchAssist
-        recent={[authoredTitle]}
+        recent={[{label: authoredTitle, classificationId: '7'}]}
         suggestions={[]}
         visible
         onClearRecent={jest.fn()}
@@ -177,7 +177,7 @@ describe('authored text is not localized as interface copy', () => {
           accessibilityLabel: `ابحث عن ${authoredTitle}`,
         });
         act(() => chip.props.onPress());
-        expect(onSelect).toHaveBeenCalledWith(authoredTitle);
+        expect(onSelect).toHaveBeenCalledWith(authoredTitle, '7');
       },
     );
   });
