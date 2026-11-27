@@ -11,7 +11,6 @@ import {
   View,
 } from 'react-native';
 import {RasterImage as Image} from '../components/ui/RasterImage';
-import {launchImageLibrary} from 'react-native-image-picker';
 import {useDispatch, useSelector} from 'react-redux';
 import Button from '../components/touchables/Button';
 import {Container, Content} from '../components/containers/Containers';
@@ -41,21 +40,12 @@ import {
 import {getProfile, hasSession, updateProfile} from '../services/roknApi';
 import type {RootState} from '../store/store';
 import {asRecord, learnerErrorMessage} from '../utils/errorPayload';
-import {
-  cacheLearnerDraftFile,
-  removeLearnerDraftFile,
-  type LearnerDraftFile,
-} from '../services/learnerDraftFiles';
+import {useAccountAvatarDraft} from './settings/useAccountAvatarDraft';
 import {secureRandomUuid} from '../utils/secureRandom';
-import {showMediaPickerFailure} from '../services/mediaPickerErrors';
 import {DefaultAvatar} from '../components/ui/DefaultAvatar';
 import {settleWithin} from '../utils/settleWithin';
 import {useAppForegroundState} from '../hooks/useAppActiveState';
 import {learnerCopy} from '../constants/learnerCopy';
-
-const discardAvatar = (file: Parameters<typeof removeLearnerDraftFile>[0]) => {
-  void removeLearnerDraftFile(file).catch(() => undefined);
-};
 
 export default function EditAccount() {
   const navigation = useNavigation<RootNavigation>();
@@ -84,7 +74,6 @@ export default function EditAccount() {
   >('loading');
   const [reloadProfile, setReloadProfile] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [preparingAvatar, setPreparingAvatar] = useState(false);
   const normalizedName = name.trim().replace(/\s+/g, ' ');
   const normalizedPortfolioHeadline = portfolioHeadline
     .trim()
@@ -92,9 +81,6 @@ export default function EditAccount() {
   const validName = Array.from(normalizedName).length >= 2;
   const mountedRef = useRef(true);
   const saveFlightRef = useRef(false);
-  // Keep one physical native picker/copy flight even after navigating away.
-  // A new focus visit may not adopt a result belonging to the previous visit.
-  const pickerFlightRef = useRef<symbol | null>(null);
   const editorVisit = useMemo(
     () => ({identityKey, accountToken, focused}),
     [identityKey, accountToken, focused],
@@ -110,10 +96,24 @@ export default function EditAccount() {
   const savePresentationVisitRef = useRef(savePresentationVisit);
   savePresentationVisitRef.current = savePresentationVisit;
   const identityRef = useRef({identityKey, accountToken});
-  const avatarUploadRef = useRef<LearnerDraftFile | undefined>(undefined);
   const profileRequestRef = useRef<{fingerprint: string; id: string} | null>(
     null,
   );
+  const {chooseAvatar, preparingAvatar, isPicking, currentDraft, releaseDraft} =
+    useAccountAvatarDraft({
+      mountedRef,
+      ownsVisit: () =>
+        mountedRef.current && editorVisitRef.current === editorVisit,
+      canChoose: () =>
+        editorVisit.focused &&
+        serverSession === true &&
+        hydrationState === 'ready' &&
+        !saveFlightRef.current,
+      onSelect: uri => {
+        setAvatar(uri);
+        profileRequestRef.current = null;
+      },
+    });
   const profileBaselineRef = useRef({
     identityKey,
     accountToken,
@@ -130,10 +130,10 @@ export default function EditAccount() {
     return () => {
       mountedRef.current = false;
       if (!saveFlightRef.current) {
-        discardAvatar(avatarUploadRef.current);
+        releaseDraft(currentDraft());
       }
     };
-  }, []);
+  }, [currentDraft, releaseDraft]);
 
   useEffect(() => {
     if (
@@ -142,8 +142,7 @@ export default function EditAccount() {
     )
       return;
     identityRef.current = {identityKey, accountToken};
-    const staleDraft = avatarUploadRef.current;
-    avatarUploadRef.current = undefined;
+    releaseDraft(currentDraft());
     profileRequestRef.current = null;
     const nextUser = extractUserProfile(storedUser);
     const nextBaseline = {
@@ -164,8 +163,7 @@ export default function EditAccount() {
     setProfileRevision(0);
     setServerSession(null);
     profileBaselineRef.current = nextBaseline;
-    discardAvatar(staleDraft);
-  }, [identityKey, accountToken, storedUser]);
+  }, [identityKey, accountToken, storedUser, currentDraft, releaseDraft]);
 
   useEffect(() => {
     let active = true;
@@ -264,101 +262,13 @@ export default function EditAccount() {
     setPortfolioHeadline(value =>
       value === baseline.portfolioHeadline ? next.portfolioHeadline : value,
     );
-    if (!avatarUploadRef.current) setAvatar(next.avatar);
+    if (!currentDraft()) setAvatar(next.avatar);
     setEmail(committedUser.email ?? '');
     setProfileRevision(next.profileRevision);
     profileBaselineRef.current = next;
     setServerSession(true);
     setHydrationState('ready');
-  }, [storedUser, identityKey, accountToken]);
-
-  const chooseAvatar = async () => {
-    if (
-      !mountedRef.current ||
-      !editorVisit.focused ||
-      editorVisitRef.current !== editorVisit ||
-      serverSession !== true ||
-      hydrationState !== 'ready' ||
-      pickerFlightRef.current ||
-      saveFlightRef.current
-    )
-      return;
-    const token = Symbol('account-avatar-preparation');
-    pickerFlightRef.current = token;
-    setPreparingAvatar(true);
-    const ownsSelection = () =>
-      mountedRef.current &&
-      editorVisitRef.current === editorVisit &&
-      pickerFlightRef.current === token;
-    let cachedSelection: LearnerDraftFile | undefined;
-    try {
-      const pickerBoundary = await captureAccountSessionBoundary();
-      assertAccountSessionBoundary(pickerBoundary);
-      if (!ownsSelection()) return;
-      const result = await launchImageLibrary({
-        mediaType: 'photo',
-        selectionLimit: 1,
-        quality: 0.8,
-      });
-      assertAccountSessionBoundary(pickerBoundary);
-      if (!ownsSelection() || result.didCancel) return;
-      if (result.errorCode) {
-        showMediaPickerFailure(result.errorCode);
-        return;
-      }
-      const asset = result.assets?.[0];
-      if (asset?.fileSize && asset.fileSize > 2 * 1024 * 1024) {
-        Alert.alert('الصورة كبيرة', 'اختر صورة أصغر من ٢ ميجابايت');
-        return;
-      }
-      if (asset?.uri) {
-        const cached = await cacheLearnerDraftFile(
-          'avatar',
-          {
-            uri: asset.uri,
-            type: asset.type,
-            fileName: asset.fileName,
-            size: asset.fileSize,
-          },
-          2 * 1024 * 1024,
-          pickerBoundary,
-        );
-        cachedSelection = cached;
-        assertAccountSessionBoundary(pickerBoundary);
-        if (!ownsSelection()) {
-          discardAvatar(cached);
-          cachedSelection = undefined;
-          return;
-        }
-        const previous = avatarUploadRef.current;
-        // Transfer file ownership before React renders or saving is unlocked.
-        avatarUploadRef.current = cached;
-        setAvatar(cached.uri);
-        cachedSelection = undefined;
-        profileRequestRef.current = null;
-        discardAvatar(previous);
-      }
-    } catch (error: unknown) {
-      discardAvatar(cachedSelection);
-      if (
-        error instanceof Error &&
-        error.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
-      )
-        return;
-      if (ownsSelection()) {
-        showMediaPickerFailure(
-          typeof error === 'object' && error && 'errorCode' in error
-            ? String(error.errorCode)
-            : undefined,
-        );
-      }
-    } finally {
-      if (pickerFlightRef.current === token) {
-        pickerFlightRef.current = null;
-        if (mountedRef.current) setPreparingAvatar(false);
-      }
-    }
-  };
+  }, [storedUser, identityKey, accountToken, currentDraft]);
 
   const save = async () => {
     const currentSession = peekSecureSession();
@@ -374,11 +284,11 @@ export default function EditAccount() {
       serverSession !== true ||
       hydrationState !== 'ready' ||
       !validName ||
-      pickerFlightRef.current ||
+      isPicking() ||
       saveFlightRef.current
     )
       return;
-    const selectedAvatar = avatarUploadRef.current;
+    const selectedAvatar = currentDraft();
     saveFlightRef.current = true;
     setSaving(true);
     const ownsPresentation = () =>
@@ -411,11 +321,6 @@ export default function EditAccount() {
       setPortfolioHeadline(remotePortfolioHeadline);
       setAvatar(remoteAvatar || '');
       setProfileRevision(remoteProfileRevision);
-    };
-    const releaseSelectedAvatar = () => {
-      discardAvatar(selectedAvatar);
-      if (avatarUploadRef.current === selectedAvatar)
-        avatarUploadRef.current = undefined;
     };
     try {
       const accountBoundary = await captureAccountSessionBoundary();
@@ -508,7 +413,7 @@ export default function EditAccount() {
       // snapshot, never the pre-write boundary or a superseded profile result.
       dispatch(saveLoginData(current.session));
       profileRequestRef.current = null;
-      releaseSelectedAvatar();
+      releaseDraft(selectedAvatar);
       applyCommittedForm();
       if (ownsPresentation()) {
         navigation.goBack();
@@ -530,7 +435,7 @@ export default function EditAccount() {
         return;
       if (remoteProfileSaved) {
         profileRequestRef.current = null;
-        releaseSelectedAvatar();
+        releaseDraft(selectedAvatar);
         applyCommittedForm();
         if (sameEditorAccount()) {
           setHydrationState('loading');
@@ -541,7 +446,10 @@ export default function EditAccount() {
       } else if (ownsPresentation()) {
         Alert.alert(
           'تعذّر حفظ التغييرات',
-          learnerErrorMessage(error, `لم تكتمل التغييرات\n${learnerCopy.retry}`),
+          learnerErrorMessage(
+            error,
+            `لم تكتمل التغييرات\n${learnerCopy.retry}`,
+          ),
         );
       }
     } finally {
@@ -549,7 +457,7 @@ export default function EditAccount() {
       if (mountedRef.current) {
         setSaving(false);
       } else {
-        discardAvatar(avatarUploadRef.current);
+        releaseDraft(currentDraft());
       }
     }
   };
