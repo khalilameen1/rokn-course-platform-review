@@ -6,7 +6,6 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\AppVersionResource\Pages\ListAppVersions;
 use App\Models\AppVersion;
-use App\Services\AdminAppReleaseReadService;
 use App\Services\AppReleasePolicyService;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -21,7 +20,6 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
 
@@ -53,11 +51,6 @@ final class AppVersionResource extends DomainResource
     {
         return ['distribution_channel', 'version_name', 'version_code', 'build_number', 'is_active', 'is_force_update',
             'download_url', 'update_message_ar', 'update_message_en', 'release_notes_ar', 'release_notes_en'];
-    }
-
-    public static function getEloquentQuery(): Builder
-    {
-        return app(AdminAppReleaseReadService::class)->listQuery();
     }
 
     public static function canEdit(Model $record): bool
