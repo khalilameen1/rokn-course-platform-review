@@ -367,7 +367,7 @@ final class CourseAuthoringPolicyTest extends TestCase
 
     // An unknown provider outcome is never a blind retry: covered by
     // Tests\Unit\AiFailurePolicyTest::test_unknown_provider_outcome_is_never_offered_as_a_blind_retry and, over HTTP
-    // (can_retry false), by Tests\Feature\LearningPlatformIntegrationTest::test_failed_course_chat_keeps_its_partial_response_and_owner_attachment.
+    // (can_retry false), by Tests\Feature\CourseChatLifecycleTest::test_failed_course_chat_keeps_its_partial_response_and_owner_attachment.
     public function test_idempotent_chat_admission_reconciles_the_usage_ledger_before_retry_policy(): void
     {
         Bus::fake();
