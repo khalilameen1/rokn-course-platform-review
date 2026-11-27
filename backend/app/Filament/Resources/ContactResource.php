@@ -6,7 +6,6 @@ namespace App\Filament\Resources;
 
 use App\Auth\AdminPermissionMatrix;
 use App\Models\Contact;
-use App\Services\AdminContactReadService;
 use App\Support\BusinessClock;
 use Filament\Actions\ViewAction;
 use Filament\Infolists\Components\TextEntry;
@@ -58,7 +57,7 @@ final class ContactResource extends ReadResource
 
     public static function getEloquentQuery(): Builder
     {
-        return app(AdminContactReadService::class)->messages();
+        return parent::getEloquentQuery()->with(['resolver', 'resolvedUser']);
     }
 
     public static function table(Table $table): Table
