@@ -179,6 +179,21 @@ class SavedFolderEndpointTest extends ApiTestCase
         $this->assertNotEquals(404, $response->status());
     }
 
+    public function test_existing_folder_returns_its_visible_count_on_retry_or_name_match(): void
+    {
+        $this->actingAs($this->user, 'api');
+        $input = ['name' => 'Reels', 'client_request_id' => '11111111-1111-4111-8111-111111111112'];
+        $id = $this->postJson('/api/v1/saved-folders', $input)->assertCreated()->json('data.id');
+        DB::table('saved_folder_lessons')->insert([
+            'saved_folder_id' => $id, 'lesson_id' => 10, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        foreach ([$input, ['name' => 'Reels']] as $request) {
+            $this->postJson('/api/v1/saved-folders', $request)->assertOk()
+                ->assertJsonPath('data.id', $id)->assertJsonPath('data.lessons_count', 1);
+        }
+    }
+
     public function test_visually_identical_unicode_folder_names_do_not_create_duplicates(): void
     {
         $this->actingAs($this->user, 'api')->postJson('/api/v1/saved-folders', [

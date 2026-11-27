@@ -116,6 +116,10 @@ final class SavedLibraryService
             }
         );
 
+        if ($folder && ! $created && ! $requestConflict) {
+            $folder->loadCount(['lessons' => fn ($lessons) => $lessons->publishedLearningGraph()]);
+        }
+
         return [
             'folder' => $folder,
             'created' => $created,
