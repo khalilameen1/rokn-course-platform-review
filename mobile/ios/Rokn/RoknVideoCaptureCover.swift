@@ -11,7 +11,7 @@ final class RoknVideoCaptureCoverManager: RCTViewManager {
 }
 
 private final class RoknVideoCaptureCover: UIView {
-  private let maskView = UIView()
+  private let captureOverlay = UIView()
   private var lastReportedCapture: Bool?
 
   @objc var onCaptureChange: RCTDirectEventBlock? {
@@ -25,10 +25,10 @@ private final class RoknVideoCaptureCover: UIView {
     super.init(frame: .zero)
     isUserInteractionEnabled = false
     accessibilityElementsHidden = true
-    maskView.backgroundColor = .black
-    maskView.frame = bounds
-    maskView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    addSubview(maskView)
+    captureOverlay.backgroundColor = .black
+    captureOverlay.frame = bounds
+    captureOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    addSubview(captureOverlay)
 
     if #available(iOS 18.0, *) {
       registerForTraitChanges([UITraitSceneCaptureState.self]) { (view: RoknVideoCaptureCover, _: UITraitCollection) in
@@ -56,7 +56,7 @@ private final class RoknVideoCaptureCover: UIView {
 
   private func refreshCapture() {
     guard let window else {
-      maskView.isHidden = false
+      captureOverlay.isHidden = false
       lastReportedCapture = nil
       return
     }
@@ -71,7 +71,7 @@ private final class RoknVideoCaptureCover: UIView {
     }
 
     // Cover the last decoded frame immediately, before React pauses AVPlayer.
-    maskView.isHidden = !captured
+    captureOverlay.isHidden = !captured
     if let onCaptureChange, lastReportedCapture != captured {
       lastReportedCapture = captured
       onCaptureChange(["captured": captured])
