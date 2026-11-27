@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Console\Commands\ProductionPreflight;
 use App\Models\Lesson;
 use App\Services\AppReleasePolicyService;
+use App\Services\ProductSchemaReadiness;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -25,8 +26,7 @@ class ProductionPreflightTest extends TestCase
             $table->unsignedBigInteger('funding_order_id')->nullable();
         });
         try {
-            $method = new \ReflectionMethod(ProductionPreflight::class, 'requiredProductSchemaFailures');
-            $failures = implode('\n', $method->invoke(app(ProductionPreflight::class)));
+            $failures = implode('\n', app(ProductSchemaReadiness::class)->failures());
             self::assertStringContainsString('terms_hash', $failures);
             self::assertStringContainsString('authorized_at', $failures);
             self::assertStringContainsString('Course checkout funding_order_id ownership is not unique', $failures);
@@ -55,11 +55,7 @@ class ProductionPreflightTest extends TestCase
         }
 
         try {
-            $method = new \ReflectionMethod(
-                ProductionPreflight::class,
-                'requiredProductSchemaFailures'
-            );
-            $failures = $method->invoke(app(ProductionPreflight::class));
+            $failures = app(ProductSchemaReadiness::class)->failures();
 
             foreach ([
                 'orders' => ['coupon_code', 'checkout_request_key', 'financial_status'],
@@ -95,11 +91,7 @@ class ProductionPreflightTest extends TestCase
         });
 
         try {
-            $method = new \ReflectionMethod(
-                ProductionPreflight::class,
-                'requiredProductSchemaFailures'
-            );
-            $failures = $method->invoke(app(ProductionPreflight::class));
+            $failures = app(ProductSchemaReadiness::class)->failures();
 
             $orderFailure = collect($failures)->first(
                 static fn (string $message): bool => str_starts_with(

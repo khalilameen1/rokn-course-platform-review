@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\API;
 
-use App\Console\Commands\ProductionPreflight;
 use App\Exceptions\FinancialProvenanceException;
 use App\Models\Certificate;
 use App\Models\Course;
@@ -17,6 +16,7 @@ use App\Models\WalletTransaction;
 use App\Services\CourseAccessPlanService;
 use App\Services\CourseEnrollmentWriter;
 use App\Services\CourseEntitlementService;
+use App\Services\FinancialProvenanceReadiness;
 use App\Services\FinancialProvenanceService;
 use App\Services\KashierOrderSettlementService;
 use App\Services\OrderLifecycleService;
@@ -848,11 +848,7 @@ final class FinancialProvenanceTest extends ApiTestCase
             Artisan::output()
         );
 
-        $command = app(ProductionPreflight::class);
-        $method = new \ReflectionMethod($command, 'financialProvenanceFailures');
-        $method->setAccessible(true);
-        /** @var list<string> $failures */
-        $failures = $method->invoke($command);
+        $failures = app(FinancialProvenanceReadiness::class)->failures();
         self::assertTrue(collect($failures)->contains(
             fn (string $failure): bool => str_contains($failure, 'historical package reversal')
         ));

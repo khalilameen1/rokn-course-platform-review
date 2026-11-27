@@ -622,6 +622,15 @@ final class ProductionCapabilityTest extends TestCase
             ->assertJsonPath('optional_checks.social_apple', false);
     }
 
+    public function test_android_package_with_hyphen_cannot_advertise_working_app_links(): void
+    {
+        config(['app_links.android_package' => 'com.rokn-learning']);
+
+        $report = app(ProductionCapabilityService::class)->report();
+        self::assertFalse($report['capabilities']['app_links']['android']['ready']);
+        $this->get('/.well-known/assetlinks.json')->assertNotFound();
+    }
+
     public function test_direct_launch_requires_android_but_not_apple_domain_association(): void
     {
         $this->recordAllQueueHeartbeats();

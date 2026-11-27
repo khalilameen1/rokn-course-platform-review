@@ -6,14 +6,15 @@ namespace App\Console\Commands;
 
 use App\Models\CourseAuthoringRevision;
 use App\Models\Lesson;
-use App\Models\PaymentMethod;
-use App\Models\WalletTransaction;
 use App\Services\AppReleasePolicyService;
 use App\Services\ArabicSearchNormalizer;
 use App\Services\CertificateTextTemplateService;
 use App\Services\CourseRevisionResolver;
+use App\Services\FinancialProvenanceReadiness;
+use App\Services\ProductSchemaReadiness;
 use App\Services\RecoveryEvidenceService;
 use App\Services\SocialAuthProviderRegistry;
+use App\Support\AndroidPackageName;
 use App\Support\PaymentEvidencePath;
 use App\Support\StorageWriteOptions;
 use Illuminate\Console\Command;
@@ -35,12 +36,14 @@ class ProductionPreflight extends Command
 
     protected $description = 'Fail a Rokn production deployment when required configuration is missing or unsafe';
 
-    public function handle(): int
-    {
+    public function handle(
+        ProductSchemaReadiness $schema,
+        FinancialProvenanceReadiness $ledger,
+    ): int {
         if ((bool) $this->option('schema-only')) {
             $failures = [
                 ...$this->pendingMigrationFailures(),
-                ...$this->requiredProductSchemaFailures(),
+                ...$schema->failures(),
             ];
             if (! (bool) $this->option('allow-mixed-release')) {
                 $failures = [...$failures, ...$this->releaseOverlapFailures()];
@@ -52,12 +55,12 @@ class ProductionPreflight extends Command
                 $failures = [
                     ...$failures,
                     ...$this->pendingMigrationFailures(),
-                    ...$this->requiredProductSchemaFailures(),
+                    ...$schema->failures(),
                     ...$this->mobileReleaseFailures(),
                     ...$this->legacyPublicAssetFailures(),
                     ...$this->developmentFixtureFailures(),
                     ...$this->publishedVideoFailures(),
-                    ...$this->financialProvenanceFailures(),
+                    ...$ledger->failures(),
                     ...$this->recoveryEvidenceFailures(),
                 ];
                 if (! (bool) $this->option('allow-mixed-release')) {
@@ -216,245 +219,6 @@ class ProductionPreflight extends Command
                     (string) ($status['reason'] ?? 'unknown'),
                 );
             }
-        }
-
-        return $failures;
-    }
-
-    /** @return list<string> */
-    private function requiredProductSchemaFailures(): array
-    {
-        $families = [
-            'social sign-in' => ['api_tokens', 'social_accounts', 'social_oauth_attempts'],
-            'course access and AI' => [
-                'course_access_plans',
-                'ai_entitlement_usages',
-                'ai_usage_events',
-                'course_chat_turns',
-            ],
-            'playback' => ['lesson_media_states', 'playback_sessions', 'lesson_watch_evidence'],
-            'project delivery' => ['project_submissions', 'project_feedback_threads', 'project_feedback_messages'],
-            'notifications' => [
-                'student_notifications',
-                'notification_campaigns',
-                'notification_campaign_recipients',
-                'notification_push_deliveries',
-                'user_device_tokens',
-            ],
-            'wallet and rewards' => ['wallet_transactions', 'user_coin_task_attempts', 'reward_rules'],
-            'WhatsApp linking' => ['user_whatsapp_connections', 'whatsapp_link_tokens'],
-            'store billing' => ['store_purchases', 'store_notification_events'],
-            'course checkout' => ['course_checkouts'],
-            'discounts' => ['coupon_redemptions'],
-            'operations' => [
-                'admin_audit_logs',
-                'product_feature_flags',
-                'operational_incidents',
-                'bunny_storage_cleanup_candidates',
-                'recovery_markers',
-            ],
-            'support feedback' => ['feedback_reports', 'feedback_attachments', 'support_case_messages', 'support_case_events'],
-            'learning continuity' => [
-                'student_section_progress',
-                'watching_logs',
-                'saved_folders',
-                'saved_folder_lessons',
-            ],
-            'learner identity artifacts' => ['portfolio_items', 'certificates'],
-            'resumable authoring' => [
-                'bunny_direct_uploads',
-                'course_authoring_revisions',
-                'course_authoring_revision_entities',
-                'admin_authoring_draft_receipts',
-                'admin_authoring_create_intents',
-                'profile_update_receipts',
-            ],
-        ];
-
-        $failures = [];
-        foreach ($families as $family => $tables) {
-            $missing = array_values(array_filter(
-                $tables,
-                static fn (string $table): bool => ! Schema::hasTable($table)
-            ));
-            if ($missing !== []) {
-                $failures[] = sprintf(
-                    'The %s schema is incomplete. Missing: %s. Run all forward migrations before release.',
-                    $family,
-                    implode(', ', $missing)
-                );
-            }
-        }
-
-        $requiredColumns = [
-            'photos' => ['preview_path'],
-            'student_section_progress' => ['completed_at'],
-            'watching_logs' => [
-                'playback_session_id',
-                'playback_session_started_at',
-                'last_playback_sequence',
-            ],
-            'saved_folders' => ['normalized_name', 'client_request_id'],
-            'feedback_reports' => [
-                'client_request_id', 'request_fingerprint', 'guest_access_hash',
-                'requester_email', 'order_id', 'version', 'first_response_due_at',
-                'last_user_message_at', 'last_staff_message_at', 'closed_at',
-                'reopened_at', 'retention_until', 'resolution_kind',
-            ],
-            'feedback_attachments' => ['support_case_message_id', 'sha256', 'scan_status'],
-            'certificates' => [
-                'public_id',
-                'holder_name',
-                'course_name',
-                'certificate_text_template_key',
-                'certificate_text',
-                'status',
-                'verification_level',
-                'generation_lease_id',
-                'revoked_at',
-                'recovery_attempts',
-                'recovery_next_attempt_at',
-                'recovery_failed_at',
-                'recovery_failure_code',
-                'artifact_checked_at',
-            ],
-            'course_access_plans' => [
-                'projects_enabled', 'delivery_cost_usd',
-                'project_followup_message_limit',
-                'project_followup_token_budget',
-                'project_followup_budget_usd',
-                'project_followup_reserve_usd',
-            ],
-            'course_enrollments' => [
-                'user_id', 'course_id', 'order_id',
-                'access_plan_id', 'access_plan_order_id', 'access_plan_snapshot',
-                'enrolled_at', 'expires_at', 'is_active', 'access_granted_at',
-                'completed_curriculum_revision', 'curriculum_completed_at',
-                'completed_with_projects',
-            ],
-            'ai_usage_events' => ['reservation_expires_at'],
-            'wallet_transactions' => [
-                'public_id', 'user_id', 'direction', 'category', 'bucket', 'amount',
-                'paid_amount', 'reward_amount', 'balance_after',
-                'paid_balance_after', 'reward_balance_after',
-                'source_type', 'source_id', 'idempotency_key', 'metadata', 'occurred_at',
-            ],
-            'users' => [
-                'wallet_coins', 'wallet_purchased_coins', 'wallet_reward_coins',
-                'profile_revision',
-            ],
-            'settings' => ['ai_plan_policy', 'direct_checkout_discount_percent', 'max_course_promotion_percent'],
-            'course_checkouts' => [
-                'public_id', 'user_id', 'course_id', 'channel', 'status',
-                'terms', 'terms_hash', 'package_id', 'funding_order_id',
-                'course_order_id', 'authorized_at', 'expires_at', 'completed_at', 'error_code',
-            ],
-            'orders' => [
-                'user_id', 'course_id', 'access_plan_id', 'access_plan_snapshot',
-                'parent_order_id', 'purpose', 'package_id', 'package_coins', 'course_code_id',
-                'coupon_id', 'coupon_code', 'payment_method', 'payment_method_id',
-                'payment_screenshot', 'order_ref', 'checkout_request_key',
-                'wallet_transaction_id', 'checkout_expires_at', 'transaction_id',
-                'payment_gateway_response', 'amount', 'discount_amount', 'final_amount',
-                'gateway_gross_amount', 'gateway_fee_amount', 'gateway_net_amount',
-                'gateway_currency', 'gateway_settlement_status', 'gateway_settled_at',
-                'total_coins', 'paid_coins', 'reward_coins', 'status', 'financial_status',
-                'notes', 'approved_at', 'reversed_at', 'reversal_reason',
-                'recovered_coins', 'unrecovered_coins', 'approved_by', 'is_premium_user',
-                'created_at', 'updated_at', 'deleted_at',
-            ],
-            'bills' => [
-                'order_id', 'user_id', 'course_id', 'bill_number',
-                'amount', 'tax_amount', 'total_amount', 'payment_status',
-                'payment_method', 'due_date', 'paid_at', 'notes',
-                'created_at', 'updated_at', 'deleted_at',
-            ],
-            'api_tokens' => [
-                'session_id', 'device_id', 'platform', 'device_class', 'app_version',
-                'app_build', 'auth_provider', 'auth_provider_user_id',
-                'last_used_at', 'revoked_at',
-            ],
-            'user_device_tokens' => ['device_os', 'device_id'],
-            'packages' => ['is_active', 'direct_enabled'],
-            'courses' => [
-                'authoring_version', 'authoring_request_id', 'deleted_at',
-                'search_title_normalized', 'search_terms_normalized',
-                'attachment_prompt_frequency', 'certificate_text_template_key',
-            ],
-            'course_authoring_revisions' => [
-                'canonical_course_id', 'revision_course_id',
-                'base_authoring_version', 'published_authoring_version',
-                'status', 'active_slot', 'clone_key',
-            ],
-            'course_authoring_revision_entities' => [
-                'course_authoring_revision_id', 'entity_type',
-                'source_entity_id', 'revision_entity_id',
-                'survives_publish', 'carries_learner_state',
-                'learner_root_entity_id',
-            ],
-            'course_ratings' => ['version'],
-            'social_oauth_attempts' => [
-                'code_challenge', 'nonce_hash', 'completion_processing_at',
-                'completion_claim_id', 'encrypted_completion_code',
-                'encrypted_session_response',
-            ],
-            'portfolio_items' => ['client_request_id', 'request_fingerprint', 'is_temporary_draft'],
-            'portfolio_media' => [
-                'client_request_id',
-                'content_sha256',
-                'mime_type',
-                'size_bytes',
-                'original_name',
-            ],
-            'notification_campaigns' => [
-                'scheduled_at', 'selection_cursor', 'selection_finished_at',
-                'resolved_count', 'skipped_count',
-            ],
-            'notification_campaign_recipients' => [
-                'status', 'attempts', 'claimed_at', 'resolved_at',
-            ],
-            'notification_push_deliveries' => [
-                'status', 'attempts', 'attempted_at', 'accepted_at',
-                'failed_at', 'failure_code',
-            ],
-        ];
-        foreach ($requiredColumns as $table => $columns) {
-            if (! Schema::hasTable($table)) {
-                continue;
-            }
-            $missing = array_values(array_filter(
-                $columns,
-                static fn (string $column): bool => ! Schema::hasColumn($table, $column)
-            ));
-            if ($missing !== []) {
-                $failures[] = sprintf(
-                    'The %s schema is stale. Missing columns: %s. Run all forward migrations before release.',
-                    $table,
-                    implode(', ', $missing)
-                );
-            }
-        }
-        if (Schema::hasTable('user_device_tokens')
-            && Schema::hasColumn('user_device_tokens', 'device_id')
-            && ! Schema::hasIndex('user_device_tokens', ['device_id'], 'unique')) {
-            $failures[] = 'Push installation ownership is not unique. Run the notification delivery migration before release.';
-        }
-        if (Schema::hasTable('course_checkouts')) {
-            foreach (['public_id', 'funding_order_id', 'course_order_id'] as $column) {
-                if (! Schema::hasIndex('course_checkouts', [$column], 'unique')) {
-                    $failures[] = "Course checkout {$column} ownership is not unique. Run the checkout migration before release.";
-                }
-            }
-        }
-        if (Schema::hasTable('certificates')
-            && Schema::hasColumns('certificates', ['user_id', 'course_id'])
-            && ! Schema::hasIndex('certificates', ['user_id', 'course_id'], 'unique')) {
-            $failures[] = 'Certificate issuance is not unique per learner and course. Run all certificate migrations before release.';
-        }
-        if (Schema::hasTable('certificates')
-            && Schema::hasColumn('certificates', 'public_id')
-            && ! Schema::hasIndex('certificates', ['public_id'], 'unique')) {
-            $failures[] = 'Certificate public verification IDs are not unique. Run all certificate migrations before release.';
         }
 
         return $failures;
@@ -665,7 +429,7 @@ class ProductionPreflight extends Command
             'APP_TRUSTED_HOSTS must contain explicit non-local public hosts, including the APP_URL host.'
         );
         $require(
-            ! $requiresAndroidLinks || $this->validAndroidPackage($androidPackage),
+            ! $requiresAndroidLinks || AndroidPackageName::isValid($androidPackage),
             'APP_LINK_ANDROID_PACKAGE must be the real Android application ID while an Android release channel is enabled.'
         );
         $require(
@@ -1412,203 +1176,6 @@ class ProductionPreflight extends Command
         }
     }
 
-    /** @return list<string> */
-    private function financialProvenanceFailures(): array
-    {
-        $releaseFailures = [];
-        if (Schema::hasTable('payment_methods')) {
-            $unconfiguredActiveMethods = DB::table('payment_methods')
-                ->where('is_active', true)
-                ->where(function ($query): void {
-                    $query->whereNull('account_details')
-                        ->orWhereRaw("TRIM(account_details) = ''")
-                        ->orWhere('account_details', PaymentMethod::DEFAULT_ACCOUNT_DETAILS);
-                })
-                ->count();
-            if ($unconfiguredActiveMethods > 0) {
-                $releaseFailures[] = "{$unconfiguredActiveMethods} active payment method(s) have no usable account details.";
-            }
-        }
-        foreach (['payment_reconciliation_checkpoints', 'payment_reconciliation_findings'] as $table) {
-            if (! Schema::hasTable($table)) {
-                $releaseFailures[] = implode(' ', [
-                    'Payment provider reconciliation tables are missing.',
-                    'Run the current forward migrations before release.',
-                ]);
-
-                break;
-            }
-        }
-        if (! Schema::hasTable('financial_anomalies')) {
-            $releaseFailures[] = 'Financial anomaly isolation is missing. Run the current forward migrations before release.';
-        }
-
-        $required = [
-            'wallet_credit_lots',
-            'wallet_debit_allocations',
-            'financial_entitlement_holds',
-        ];
-        foreach ($required as $table) {
-            if (! Schema::hasTable($table)) {
-                return [
-                    ...$releaseFailures,
-                    'Financial provenance tables are missing. Run migrations and finance:backfill-provenance --apply before release.',
-                ];
-            }
-        }
-        if (
-            ! Schema::hasTable('orders')
-            || ! Schema::hasTable('wallet_transactions')
-            || ! Schema::hasTable('users')
-        ) {
-            return [
-                ...$releaseFailures,
-                'Financial provenance audit cannot run because core finance tables are missing.',
-            ];
-        }
-
-        try {
-            $failures = $releaseFailures;
-            $missingLots = DB::table('wallet_transactions as wallet_credit')
-                ->leftJoin(
-                    'wallet_credit_lots as lot',
-                    'lot.credit_transaction_id',
-                    '=',
-                    'wallet_credit.id'
-                )
-                ->where('wallet_credit.direction', WalletTransaction::DIRECTION_CREDIT)
-                ->whereIn('wallet_credit.category', [
-                    'package_purchase',
-                    'course_service_compensation',
-                ])
-                ->where('wallet_credit.paid_amount', '>', 0)
-                ->whereNull('lot.id')
-                ->count();
-            if ($missingLots > 0) {
-                $failures[] = "{$missingLots} paid wallet credit(s) have no immutable credit lot.";
-            }
-
-            $unreconciledReversals = DB::table('orders as orders')
-                ->leftJoin('wallet_credit_lots as lot', 'lot.source_order_id', '=', 'orders.id')
-                ->whereNotNull('orders.package_id')
-                ->where('orders.status', 'approved')
-                ->where(function ($query): void {
-                    $query->whereNotNull('orders.reversed_at')
-                        ->orWhereIn('orders.financial_status', [
-                            'refunded',
-                            'chargeback',
-                            'reversed',
-                            'partially_recovered',
-                            'review_required',
-                        ]);
-                })
-                ->where(function ($query): void {
-                    $query->whereNull('lot.id')->orWhere('lot.status', 'active');
-                })
-                ->count();
-            if ($unreconciledReversals > 0) {
-                $failures[] = "{$unreconciledReversals} historical package reversal(s) still require explicit finance reconciliation.";
-            }
-
-            $incompleteDebits = DB::query()->fromSub(
-                DB::table('wallet_transactions as wt')
-                    ->leftJoin('wallet_debit_allocations as allocation', 'allocation.wallet_transaction_id', '=', 'wt.id')
-                    ->where('wt.direction', 'debit')
-                    ->whereIn('wt.category', ['course_purchase', 'course_chat_upgrade', 'course_full_track_upgrade'])
-                    ->where('wt.paid_amount', '>', 0)
-                    ->groupBy('wt.id', 'wt.paid_amount')
-                    ->havingRaw('COALESCE(SUM(allocation.amount), 0) <> wt.paid_amount')
-                    ->select('wt.id'),
-                'incomplete_paid_debits'
-            )->count();
-            if ($incompleteDebits > 0) {
-                $failures[] = "{$incompleteDebits} paid wallet debit(s) have incomplete FIFO source allocation.";
-            }
-
-            $incompleteOrders = DB::query()->fromSub(
-                DB::table('orders as orders')
-                    ->leftJoin('wallet_debit_allocations as allocation', 'allocation.course_order_id', '=', 'orders.id')
-                    ->whereNotNull('orders.course_id')
-                    ->where('orders.payment_method', 'wallet_coins')
-                    ->where('orders.status', 'approved')
-                    ->where('orders.paid_coins', '>', 0)
-                    ->groupBy('orders.id', 'orders.paid_coins')
-                    ->havingRaw('COALESCE(SUM(allocation.amount), 0) <> orders.paid_coins')
-                    ->select('orders.id'),
-                'incomplete_paid_orders'
-            )->count();
-            if ($incompleteOrders > 0) {
-                $failures[] = "{$incompleteOrders} paid course order(s) have incomplete source allocation.";
-            }
-
-            $unlinkedPaidOrders = DB::table('orders')
-                ->whereNotNull('course_id')
-                ->where('payment_method', 'wallet_coins')
-                ->where('status', 'approved')
-                ->where('paid_coins', '>', 0)
-                ->whereNull('wallet_transaction_id')
-                ->count();
-            if ($unlinkedPaidOrders > 0) {
-                $failures[] = "{$unlinkedPaidOrders} paid course order(s) are not linked to their wallet debit.";
-            }
-
-            $balanceMismatches = DB::query()->fromSub(
-                DB::table('users as users')
-                    ->leftJoin('wallet_credit_lots as lot', function ($join): void {
-                        $join->on('lot.user_id', '=', 'users.id')
-                            ->where('lot.status', '=', 'active');
-                    })
-                    ->groupBy('users.id', 'users.wallet_purchased_coins')
-                    ->havingRaw('COALESCE(SUM(lot.remaining_amount), 0) <> users.wallet_purchased_coins')
-                    ->select('users.id'),
-                'paid_balance_mismatches'
-            )->count();
-            if ($balanceMismatches > 0) {
-                $failures[] = "{$balanceMismatches} learner paid balance(s) do not match active source lots.";
-            }
-
-            $ledgerTailMismatches = DB::table('wallet_transactions as wt')
-                ->join('users as users', 'users.id', '=', 'wt.user_id')
-                ->whereNotExists(function ($newer): void {
-                    $newer->selectRaw('1')
-                        ->from('wallet_transactions as newer')
-                        ->whereColumn('newer.user_id', 'wt.user_id')
-                        ->whereColumn('newer.id', '>', 'wt.id');
-                })
-                ->where(function ($mismatch): void {
-                    $mismatch->whereColumn('users.wallet_coins', '<>', 'wt.balance_after')
-                        ->orWhereColumn('users.wallet_purchased_coins', '<>', 'wt.paid_balance_after')
-                        ->orWhereColumn('users.wallet_reward_coins', '<>', 'wt.reward_balance_after')
-                        ->orWhereRaw('wt.balance_after <> wt.paid_balance_after + wt.reward_balance_after');
-                })
-                ->count();
-            if ($ledgerTailMismatches > 0) {
-                $failures[] = "{$ledgerTailMismatches} wallet ledger tail(s) do not match the learner balance projection.";
-            }
-
-            $unledgeredBalances = DB::table('users as users')
-                ->leftJoin('wallet_transactions as wt', 'wt.user_id', '=', 'users.id')
-                ->whereNull('wt.id')
-                ->where(function ($balance): void {
-                    $balance->where('users.wallet_coins', '<>', 0)
-                        ->orWhere('users.wallet_purchased_coins', '<>', 0)
-                        ->orWhere('users.wallet_reward_coins', '<>', 0);
-                })
-                ->count();
-            if ($unledgeredBalances > 0) {
-                $failures[] = "{$unledgeredBalances} non-zero learner wallet(s) have no ledger entry.";
-            }
-
-            if ($failures !== []) {
-                $failures[] = 'Run finance:backfill-provenance --apply and repeat the dry-run audit before release.';
-            }
-
-            return $failures;
-        } catch (Throwable) {
-            return ['Financial provenance audit could not complete; production release is blocked.'];
-        }
-    }
-
     private function configured(string $key): bool
     {
         $value = config($key);
@@ -1645,11 +1212,6 @@ class ProductionPreflight extends Command
             && (int) $prefix >= $minimum && (int) $prefix <= $max;
     }
 
-    private function validAndroidPackage(string $package): bool
-    {
-        return preg_match('/\A[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+\z/', $package) === 1;
-    }
-
     private function validAndroidFingerprint(string $fingerprint): bool
     {
         return preg_match('/\A(?:[0-9A-F]{2}:){31}[0-9A-F]{2}\z/', $fingerprint) === 1;
@@ -1671,7 +1233,7 @@ class ProductionPreflight extends Command
         )));
         sort($expectedFingerprints);
 
-        if (! $this->validAndroidPackage($expectedPackage) || $expectedFingerprints === []) {
+        if (! AndroidPackageName::isValid($expectedPackage) || $expectedFingerprints === []) {
             return false;
         }
 

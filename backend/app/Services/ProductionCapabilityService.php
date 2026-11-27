@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Jobs\RecordQueueHeartbeat;
 use App\Models\Package;
 use App\Models\Setting;
+use App\Support\AndroidPackageName;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -196,7 +197,7 @@ final class ProductionCapabilityService
             config('store_billing.google.credentials_file')
         );
         $googleReady = $googleProductsReady
-            && $this->validPackageName(trim((string) config('store_billing.google.package_name')))
+            && AndroidPackageName::isValid(trim((string) config('store_billing.google.package_name')))
             && is_array($googleCredentials)
             && filter_var($googleCredentials['client_email'] ?? null, FILTER_VALIDATE_EMAIL) !== false
             && $this->filled($googleCredentials['private_key'] ?? null)
@@ -224,7 +225,7 @@ final class ProductionCapabilityService
         );
         $appleRoots = (array) config('store_billing.apple.root_certificate_sha256', []);
         $appleReady = $appleProductsReady
-            && $this->validPackageName(trim((string) config('store_billing.apple.bundle_id')))
+            && $this->validAppleBundleId(trim((string) config('store_billing.apple.bundle_id')))
             && $this->filled(config('store_billing.apple.issuer_id'))
             && $this->filled(config('store_billing.apple.key_id'))
             && is_string($applePrivateKey)
@@ -439,7 +440,7 @@ final class ProductionCapabilityService
             static fn ($value): string => trim((string) $value),
             (array) config('app_links.apple_app_ids', [])
         ))));
-        $androidReady = $this->validPackageName($androidPackage)
+        $androidReady = AndroidPackageName::isValid($androidPackage)
             && $androidFingerprints !== []
             && collect($androidFingerprints)->every(
                 static fn (string $fingerprint): bool => preg_match('/\A(?:[0-9A-F]{2}:){31}[0-9A-F]{2}\z/', $fingerprint) === 1
@@ -639,7 +640,7 @@ final class ProductionCapabilityService
         return trim((string) $value) !== '';
     }
 
-    private function validPackageName(string $value): bool
+    private function validAppleBundleId(string $value): bool
     {
         return preg_match('/\A[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_-]*)+\z/', $value) === 1;
     }

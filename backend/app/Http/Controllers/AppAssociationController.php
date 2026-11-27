@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Services\AppReleasePolicyService;
+use App\Support\AndroidPackageName;
 use Illuminate\Http\JsonResponse;
 
 final class AppAssociationController extends Controller
@@ -20,7 +21,7 @@ final class AppAssociationController extends Controller
         ))));
 
         abort_if(
-            ! $this->validAndroidPackage($package)
+            ! AndroidPackageName::isValid($package)
                 || $fingerprints === []
                 || array_filter($fingerprints, fn (string $value): bool => ! $this->validAndroidFingerprint($value)) !== [],
             404
@@ -76,11 +77,6 @@ final class AppAssociationController extends Controller
             'X-Rokn-Mobile-Contract' => (string) max(1, (int) config('mobile_contract.current_version', 1)),
             'X-Rokn-App-Identity' => $this->releasePolicy->publicContractIdentity(),
         ];
-    }
-
-    private function validAndroidPackage(string $package): bool
-    {
-        return preg_match('/\A[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+\z/', $package) === 1;
     }
 
     private function validAndroidFingerprint(string $fingerprint): bool
