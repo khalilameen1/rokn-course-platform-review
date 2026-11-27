@@ -23,23 +23,10 @@ final class LessonMediaDeliveryService
             'bunny_video_expires_at' => null,
         ];
 
-        if ($lesson->video_source_type === 'bunny' && ! empty($lesson->bunny_video_id)) {
-            $state = $lesson->relationLoaded('mediaState')
-                ? $lesson->mediaState
-                : $lesson->mediaState()->first();
-            // Public previews used to bypass the playback control plane and
-            // receive a signed URL while Bunny was still processing, missing,
-            // or quarantined. The player then surfaced Bunny's raw domain
-            // error. Only a coherently reconciled generation is playable.
-            if (
-                ! $state
-                || (string) $state->provider_media_id !== (string) $lesson->bunny_video_id
-                || $state->status !== 'ready'
-                || $state->last_reconciled_at === null
-                || $state->integrity_status === 'quarantined'
-            ) {
-                return $data;
-            }
+        if ($lesson->usesBunnyVideo()) {
+            $lesson->loadMissing('mediaState');
+        }
+        if ($lesson->hasReadyMediaState()) {
             // Reuse the same signed HLS delivery contract as the authenticated player.
             $signedUrl = $this->delivery->videoPlayback($lesson->bunny_video_id);
             if ($signedUrl) {

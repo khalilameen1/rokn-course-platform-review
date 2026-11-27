@@ -21,7 +21,7 @@ use Tests\TestCase;
 
 final class BunnyDeliveryOwnershipTest extends TestCase
 {
-    private const GUID = '11111111-2222-4333-8444-555555555555';
+    private const GUID = 'aaaaaaaa-2222-4333-8444-555555555555';
 
     protected function setUp(): void
     {
@@ -209,6 +209,7 @@ final class BunnyDeliveryOwnershipTest extends TestCase
     {
         return [
             'ready' => [[], 'bunny', true],
+            'same generation with uppercase GUID' => [['provider_media_id' => strtoupper(self::GUID)], 'bunny', true],
             'missing' => [null, 'bunny', false],
             'processing' => [['status' => 'processing'], 'bunny', false],
             'failed' => [['status' => 'failed'], 'bunny', false],
