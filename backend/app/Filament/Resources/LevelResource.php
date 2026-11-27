@@ -6,7 +6,6 @@ namespace App\Filament\Resources;
 
 use App\Models\Level;
 use App\Services\AdminLevelAuthoringService;
-use App\Services\AdminLevelReadService;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\EditAction;
@@ -53,7 +52,7 @@ final class LevelResource extends DomainResource
 
     public static function getEloquentQuery(): Builder
     {
-        return app(AdminLevelReadService::class)->listQuery();
+        return parent::getEloquentQuery()->with('photo');
     }
 
     public static function form(Schema $schema): Schema
