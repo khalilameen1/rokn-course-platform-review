@@ -11,14 +11,14 @@ use App\Http\Requests\Admin\CourseModuleRequest;
 use App\Models\Course;
 use App\Models\CourseModule;
 use App\Services\AdminAuthoringCreateIntentService;
-use App\Services\AdminCourseModuleApplicationService;
+use App\Services\AdminCourseModuleEditor;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 final class CourseModuleController extends Controller
 {
     public function __construct(
-        private readonly AdminCourseModuleApplicationService $modules,
+        private readonly AdminCourseModuleEditor $modules,
         private readonly AdminAuthoringCreateIntentService $createIntents
     ) {}
 

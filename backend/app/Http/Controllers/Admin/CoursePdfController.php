@@ -12,7 +12,7 @@ use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
 use App\Models\CoursePdf;
 use App\Services\AdminAuthoringCreateIntentService;
-use App\Services\AdminCoursePdfApplicationService;
+use App\Services\AdminCoursePdfEditor;
 use App\Services\AdminCoursePdfPresenter;
 use App\Services\CourseRevisionResolver;
 use App\Support\CourseAttachmentExternalUrl;
@@ -28,7 +28,7 @@ use Throwable;
 final class CoursePdfController extends Controller
 {
     public function __construct(
-        private readonly AdminCoursePdfApplicationService $pdfs,
+        private readonly AdminCoursePdfEditor $pdfs,
         private readonly AdminAuthoringCreateIntentService $createIntents
     ) {}
 

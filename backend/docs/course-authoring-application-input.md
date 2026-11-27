@@ -37,7 +37,7 @@ implementation is introduced.
 
 `CourseAuthoringEditTest` tests field presence, explicit clear/false/null,
 separation of operation controls, and snapshot independence from later input
-mutation. `CourseAuthoringApplicationOwnershipTest` tests request-free creation,
+mutation. `CourseCreationAndEditingTest` tests request-free creation,
 callback transaction scope, duplicate-intent replay, callback failure rollback,
 partial relation edits, capability checks and stale versions. It also fails real
 HTTP creation receipt storage with a SQLite trigger, then retries the same intent

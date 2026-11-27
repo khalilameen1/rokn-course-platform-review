@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
-final class AdminHomeReadOwnershipTest extends TestCase
+final class AdminDashboardOverviewTest extends TestCase
 {
     protected function setUp(): void
     {

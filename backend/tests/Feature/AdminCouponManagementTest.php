@@ -25,7 +25,7 @@ use Illuminate\Validation\ValidationException;
 use Tests\Support\RecordsRowLocks;
 use Tests\TestCase;
 
-final class AdminCouponAuthoringOwnershipTest extends TestCase
+final class AdminCouponManagementTest extends TestCase
 {
     use RecordsRowLocks;
 

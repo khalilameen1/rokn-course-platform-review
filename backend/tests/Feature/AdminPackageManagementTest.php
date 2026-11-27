@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
-final class AdminPackageAuthoringOwnershipTest extends TestCase
+final class AdminPackageManagementTest extends TestCase
 {
     protected function setUp(): void
     {

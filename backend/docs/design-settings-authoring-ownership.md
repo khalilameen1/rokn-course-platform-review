@@ -18,7 +18,7 @@ images remain unchanged, external URLs are not treated as local storage keys,
 and shared files remain protected until the last reference is removed. Physical
 deletion remains the existing cleanup worker's responsibility.
 
-Added application coverage is in `AdminDesignSettingsAuthoringOwnershipTest`;
+Added application coverage is in `AdminDesignSettingsUpdateTest`;
 `AppArtworkManagementTest` continues to cover the HTTP/public-settings/level
 fallback integration. See the repository README for local verification evidence
 and limits.

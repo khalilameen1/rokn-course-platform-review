@@ -18,7 +18,7 @@ use Tests\TestCase;
 /**
  * The service-level boundary (receipt inside the batch transaction, full
  * rollback on a failed receipt) is proven in
- * AdminCourseCodeAuthoringOwnershipTest::test_batch_completes_one_receipt_in_the_same_transaction
+ * AdminCourseCodeManagementTest::test_batch_completes_one_receipt_in_the_same_transaction
  * and ::test_receipt_failure_rolls_back_every_code_and_allows_a_clean_retry.
  * These tests prove the dashboard store route goes through that boundary.
  */

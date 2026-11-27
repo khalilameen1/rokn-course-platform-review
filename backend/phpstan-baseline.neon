@@ -2965,13 +2965,13 @@ parameters:
 			message: '#^Access to an undefined property App\\Models\\Course\:\:\$authoring_version\.$#'
 			identifier: property.notFound
 			count: 3
-			path: app/Services/AdminCoursePdfApplicationService.php
+			path: app/Services/AdminCoursePdfEditor.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\CoursePdf\:\:\$content_sha256\.$#'
 			identifier: property.notFound
 			count: 1
-			path: app/Services/AdminCoursePdfApplicationService.php
+			path: app/Services/AdminCoursePdfEditor.php
 
 		-
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:filter\(\) expects \(callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: bool\)\|\(callable\(stdClass, int\)\: bool\)\|null, Closure\(App\\Models\\Order\)\: bool given\.$#'
@@ -3043,7 +3043,7 @@ parameters:
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
 			identifier: property.notFound
 			count: 2
-			path: app/Services/AdminCourseSectionApplicationService.php
+			path: app/Services/AdminCourseSectionEditor.php
 
 		-
 			message: '#^Call to function is_array\(\) with array will always evaluate to true\.$#'

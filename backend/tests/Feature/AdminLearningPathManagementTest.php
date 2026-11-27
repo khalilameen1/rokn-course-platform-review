@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
-final class AdminPathAuthoringOwnershipTest extends TestCase
+final class AdminLearningPathManagementTest extends TestCase
 {
     use RefreshDatabase;
 

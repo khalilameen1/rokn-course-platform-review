@@ -49,7 +49,7 @@ use Tests\TestCase;
  *   one editor coordinator across section and module editors, course details
  *   saved in place without navigation).
  * Course creation is pinned by Tests\Feature\ModeratorCourseWorkspaceContractTest::test_new_course_form_creates_only_the_studio_shell
- * and Tests\Feature\CourseAuthoringApplicationOwnershipTest.
+ * and Tests\Feature\CourseCreationAndEditingTest.
  */
 final class AdminCourseSectionStateContractTest extends TestCase
 {

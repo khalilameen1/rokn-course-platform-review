@@ -6,11 +6,11 @@ namespace Tests\Feature;
 
 use App\Models\Course;
 use App\Models\CourseModule;
-use App\Services\AdminCourseModuleApplicationService;
+use App\Services\AdminCourseModuleEditor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-final class AdminCourseModuleApplicationServiceTest extends TestCase
+final class AdminCourseModuleEditorTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -25,7 +25,7 @@ final class AdminCourseModuleApplicationServiceTest extends TestCase
             'last_published_authoring_version' => 0,
             'authoring_version' => 1,
         ])->save();
-        $service = app(AdminCourseModuleApplicationService::class);
+        $service = app(AdminCourseModuleEditor::class);
         $completed = [];
         $complete = static function (
             Course $lockedCourse,

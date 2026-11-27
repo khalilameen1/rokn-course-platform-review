@@ -1,6 +1,6 @@
 # Course section authoring application boundary
 
-`AdminCourseSectionApplicationService` owns create, update, delete and reorder
+`AdminCourseSectionEditor` owns create, update, delete and reorder
 transactions. `CourseSectionController` owns HTTP validation, create-receipt
 adaptation and JSON/redirect responses. No request or controller is resolved by
 the application service.
@@ -19,6 +19,6 @@ the response could describe the removed lesson even though a project was saved.
 section IDs, invalid learning layouts and duplicate module projects. Both direct
 application callers and HTTP callers use the same ordering invariants.
 
-Coverage is in `AdminCourseSectionApplicationServiceTest` alongside the existing
+Coverage is in `AdminCourseSectionEditorTest` alongside the existing
 section input, atomicity and media tests. Local verification and its limits are
 recorded in the repository README.

@@ -29,7 +29,7 @@ of revision status. Modules, sections and lessons must belong to those courses.
 Unpublished canonical courses still count as courses; only the published subtotal
 requires `is_coming_soon = false`. This inventory is not the public discovery filter.
 
-Coverage added in `AdminHomeReadOwnershipTest` exercises canonical/draft/archive
+Coverage added in `AdminDashboardOverviewTest` exercises canonical/draft/archive
 counts, deleted parents, shared projections, read-only SQL, pagination and HTTP
 role/period behavior. Existing financial-isolation and report-period integration
 tests remain applicable. `FilamentContentWorkspaceTest` also checks native page

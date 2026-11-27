@@ -64,7 +64,7 @@ use Mpdf\Mpdf;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
-final class BackendHardeningTest extends TestCase
+final class LearningPlatformIntegrationTest extends TestCase
 {
     /** @var list<string> */
     private array $tables = [

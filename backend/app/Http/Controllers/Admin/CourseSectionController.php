@@ -10,7 +10,7 @@ use App\Models\Course;
 use App\Models\CourseSection;
 use App\Services\AdminAuthoringCreateIntentService;
 use App\Services\AdminCourseOutlinePresenter;
-use App\Services\AdminCourseSectionApplicationService;
+use App\Services\AdminCourseSectionEditor;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -18,7 +18,7 @@ use Throwable;
 class CourseSectionController extends Controller
 {
     public function __construct(
-        private readonly AdminCourseSectionApplicationService $sections,
+        private readonly AdminCourseSectionEditor $sections,
         private readonly AdminAuthoringCreateIntentService $createIntents,
         private readonly AdminCourseOutlinePresenter $outline
     ) {}

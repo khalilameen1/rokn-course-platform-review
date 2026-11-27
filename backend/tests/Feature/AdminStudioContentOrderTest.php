@@ -11,7 +11,7 @@ use App\Models\CourseSection;
 use App\Models\Lesson;
 use App\Models\Project;
 use App\Models\User;
-use App\Services\AdminCourseModuleApplicationService;
+use App\Services\AdminCourseModuleEditor;
 use App\Services\AdminCourseOutlinePresenter;
 use App\Services\CourseSectionOrderingService;
 use App\Services\CourseSectionSequenceService;
@@ -94,7 +94,7 @@ final class AdminStudioContentOrderTest extends TestCase
                 ->assertOk()->assertJsonPath('deleted_module_id', $first->id);
             $expected = [$target->id, $third->id];
         } else {
-            $inserted = app(AdminCourseModuleApplicationService::class)->store($course, [
+            $inserted = app(AdminCourseModuleEditor::class)->store($course, [
                 'title_ar' => 'الوحدة المدرجة', 'order' => 2,
             ], 1, static function (): void {});
             $expected = [$first->id, $inserted['module']['id'], $target->id, $third->id];

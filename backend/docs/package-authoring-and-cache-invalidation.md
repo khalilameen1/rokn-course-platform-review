@@ -26,7 +26,7 @@ remain with their existing owners. Previously several callers caught errors only
 while registering the callback; a later cache error could escape after a successful
 database commit and make the dashboard report a failed save.
 
-Added coverage: `AdminPackageAuthoringOwnershipTest` and
+Added coverage: `AdminPackageManagementTest` and
 `AfterCommitCacheInvalidationTest`, alongside the existing catalogue revision and
 public-settings tests. See the repository README for local verification evidence
 and limits.

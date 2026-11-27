@@ -21,6 +21,6 @@ is needed for a single bounded list. `CategoryEditorVersion` and
 `ModeratorEditorVersion` preserve their former field/hash contracts.
 
 Added direct application coverage is in `AdminCategoryAuthoringOwnershipTest`
-and `AdminModeratorAuthoringOwnershipTest`; existing HTTP receipt retry and
+and `AdminModeratorManagementTest`; existing HTTP receipt retry and
 account concurrency tests remain applicable. The local verification results and
 their limits are recorded in the repository README.

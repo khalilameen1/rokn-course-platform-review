@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
-final class AdminDesignSettingsAuthoringOwnershipTest extends TestCase
+final class AdminDesignSettingsUpdateTest extends TestCase
 {
     protected function setUp(): void
     {

@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
-final class AdminAppSettingsAuthoringOwnershipTest extends TestCase
+final class AdminAppSettingsUpdateTest extends TestCase
 {
     use RefreshDatabase;
 

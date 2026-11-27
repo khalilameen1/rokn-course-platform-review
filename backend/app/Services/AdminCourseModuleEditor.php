@@ -10,7 +10,7 @@ use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-final class AdminCourseModuleApplicationService
+final class AdminCourseModuleEditor
 {
     public function __construct(
         private readonly CourseAuthoringConcurrencyService $authoring,

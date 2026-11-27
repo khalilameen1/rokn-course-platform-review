@@ -12,7 +12,7 @@ use App\Models\CourseSection;
 use App\Models\Lesson;
 use App\Models\Project;
 use App\Services\AdminAuthoringCreateIntentService;
-use App\Services\AdminCourseSectionApplicationService;
+use App\Services\AdminCourseSectionEditor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
-final class AdminCourseSectionApplicationServiceTest extends TestCase
+final class AdminCourseSectionEditorTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -42,7 +42,7 @@ final class AdminCourseSectionApplicationServiceTest extends TestCase
         $lesson = $this->lesson($course, $module);
         $receipt = null;
         $baseline = DB::transactionLevel();
-        $result = app(AdminCourseSectionApplicationService::class)->store(
+        $result = app(AdminCourseSectionEditor::class)->store(
             $course, $this->projectEdit($module), null,
             static function (Course $locked, CourseSection $section, array $payload) use (&$receipt, $baseline): void {
                 self::assertGreaterThan($baseline, DB::transactionLevel());
@@ -67,7 +67,7 @@ final class AdminCourseSectionApplicationServiceTest extends TestCase
         [$course, $module] = $this->course();
         $before = Project::query()->count();
         try {
-            app(AdminCourseSectionApplicationService::class)->store(
+            app(AdminCourseSectionEditor::class)->store(
                 $course, $this->projectEdit($module), null,
                 static function (): never {
                     DB::table('admin_singleton_locks')->insert(['lock_key' => 'section-receipt']);
@@ -89,7 +89,7 @@ final class AdminCourseSectionApplicationServiceTest extends TestCase
     {
         [$course, $module] = $this->course();
         [, $foreignModule] = $this->course();
-        $writer = app(AdminCourseSectionApplicationService::class);
+        $writer = app(AdminCourseSectionEditor::class);
         $before = Project::query()->count();
         foreach ([[$module, 99, 'authoring_version'], [$foreignModule, 1, 'module_id']] as [$target, $version, $field]) {
             try {
@@ -112,7 +112,7 @@ final class AdminCourseSectionApplicationServiceTest extends TestCase
         [$course, $module] = $this->course();
         $section = $this->lesson($course, $module);
         $lesson = $section->sectionable;
-        $result = app(AdminCourseSectionApplicationService::class)->update(
+        $result = app(AdminCourseSectionEditor::class)->update(
             $course, $section, $this->projectEdit($module), null
         );
 
@@ -129,7 +129,7 @@ final class AdminCourseSectionApplicationServiceTest extends TestCase
     {
         [$course, $first] = $this->course();
         $second = CourseModule::query()->create(['course_id' => $course->id, 'title_ar' => 'ثانية', 'order' => 2]);
-        $writer = app(AdminCourseSectionApplicationService::class);
+        $writer = app(AdminCourseSectionEditor::class);
         $created = $writer->store($course, $this->projectEdit($first), null, static function (): void {});
         $section = CourseSection::query()->findOrFail($created['section']['id']);
         $this->lesson($course, $first);
@@ -152,7 +152,7 @@ final class AdminCourseSectionApplicationServiceTest extends TestCase
         $section = $this->lesson($course, $module);
         [$other, $foreignModule] = $this->course();
         $foreignSection = $this->lesson($other, $foreignModule);
-        $writer = app(AdminCourseSectionApplicationService::class);
+        $writer = app(AdminCourseSectionEditor::class);
         foreach ([
             [['id' => $foreignSection->id, 'order' => 1]],
             [['id' => $section->id, 'order' => 1, 'module_id' => $foreignModule->id]],
@@ -175,7 +175,7 @@ final class AdminCourseSectionApplicationServiceTest extends TestCase
     public function test_delete_and_course_version_roll_back_together_with_the_callers_transaction(): void
     {
         [$course, $module] = $this->course();
-        $writer = app(AdminCourseSectionApplicationService::class);
+        $writer = app(AdminCourseSectionEditor::class);
         $created = $writer->store($course, $this->projectEdit($module), null, static function (): void {});
         $section = CourseSection::query()->findOrFail($created['section']['id']);
         $projectId = $section->sectionable_id;

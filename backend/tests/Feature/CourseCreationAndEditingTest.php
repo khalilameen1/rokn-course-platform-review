@@ -23,7 +23,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
-final class CourseAuthoringApplicationOwnershipTest extends TestCase
+final class CourseCreationAndEditingTest extends TestCase
 {
     use RefreshDatabase;
 

@@ -62,7 +62,7 @@ rules. Existing route tests cover moderator credential permissions, portrait
 replacement and retried authoring requests. See the repository README for local
 verification evidence and its limits.
 
-`AdminCourseCodeReadOwnershipTest` adds shared selection, business-day boundaries,
+`AdminCourseCodeReportsTest` adds shared selection, business-day boundaries,
 CSV chunk/escaping, bounded PDF and localized-title coverage. Course-code tests use
 `ProductionCourseCodeSchema` for the existing in-memory SQLite retired-column
 bridge, matching the columns already removed by production MySQL migrations.

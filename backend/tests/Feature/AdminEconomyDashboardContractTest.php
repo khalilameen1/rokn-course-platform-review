@@ -150,7 +150,7 @@ final class AdminEconomyDashboardContractTest extends TestCase
     public function test_only_packages_with_an_executable_channel_reach_the_student(): void
     {
         // Admin activation without a channel is refused in
-        // AdminPackageAuthoringOwnershipTest::test_both_create_and_update_require_an_executable_channel_only_when_active;
+        // AdminPackageManagementTest::test_both_create_and_update_require_an_executable_channel_only_when_active;
         // checkout recommendations are filtered in
         // CourseRewardContributionCapTest::test_an_unfunded_purchase_debits_nothing_and_offers_only_purchasable_packages.
         $direct = $this->package(['name_ar' => 'باقة مباشرة', 'direct_enabled' => true]);

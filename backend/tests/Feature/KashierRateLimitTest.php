@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
-final class KashierEndpointHardeningTest extends TestCase
+final class KashierRateLimitTest extends TestCase
 {
     public function test_real_kashier_routes_have_distinct_named_limiters(): void
     {

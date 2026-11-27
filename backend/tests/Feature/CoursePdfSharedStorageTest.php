@@ -13,7 +13,7 @@ use App\Models\AccountFileDeletion;
 use App\Models\Course;
 use App\Models\CoursePdf;
 use App\Models\User;
-use App\Services\AdminCoursePdfApplicationService;
+use App\Services\AdminCoursePdfEditor;
 use App\Services\CourseModuleAccessService;
 use App\Services\StoredFileReferenceService;
 use App\Support\CourseAttachmentExternalUrl;
@@ -505,7 +505,7 @@ final class CoursePdfSharedStorageTest extends TestCase
             'storage_disk' => 'course-pdfs-shared', 'file_size' => 10,
         ]);
         Storage::disk('course-pdfs-shared')->put($pdf->file_path, '%PDF-old');
-        $service = app(AdminCoursePdfApplicationService::class);
+        $service = app(AdminCoursePdfEditor::class);
         $service->update($course, $pdf, [
             'source_type' => 'external', 'external_url' => 'https://example.org/archive.zip',
         ], 1, null);
@@ -541,7 +541,7 @@ final class CoursePdfSharedStorageTest extends TestCase
             'course_id' => 7, 'title' => 'ملف خارجي', 'file_path' => '',
             'source_type' => 'external', 'external_url' => 'https://example.org/large.zip',
         ]);
-        $service = app(AdminCoursePdfApplicationService::class);
+        $service = app(AdminCoursePdfEditor::class);
         self::assertFalse($service->toggle($course, $pdf, 1)['pdf']['is_active']);
         try {
             $service->destroy($course->fresh(), $pdf->fresh(), 1);
@@ -630,7 +630,7 @@ final class CoursePdfSharedStorageTest extends TestCase
             'storage_disk' => 'course-pdfs-shared', 'file_size' => 4,
         ]);
         $disk->put($pdf->file_path, 'seed');
-        $service = app(AdminCoursePdfApplicationService::class);
+        $service = app(AdminCoursePdfEditor::class);
         $firstBytes = "First version of the course notes\n";
         $service->update($course, $pdf, [], 1,
             UploadedFile::fake()->createWithContent('notes.txt', $firstBytes));
@@ -679,7 +679,7 @@ final class CoursePdfSharedStorageTest extends TestCase
             'storage_disk' => 'course-pdfs-shared', 'file_size' => 4,
         ]);
         $disk->put($pdf->file_path, 'seed');
-        $service = app(AdminCoursePdfApplicationService::class);
+        $service = app(AdminCoursePdfEditor::class);
         $bytes = "Replacement notes after a failed save\n";
         $oldPathHash = hash('sha256', $pdf->file_path);
         DB::statement("CREATE TRIGGER reject_old_attachment_cleanup BEFORE INSERT ON account_file_deletions
@@ -733,7 +733,7 @@ final class CoursePdfSharedStorageTest extends TestCase
             ->andReturnUsing(fn (...$arguments) => $disk->putFileAs(...$arguments));
         Storage::set('course-pdfs-shared', $observedDisk);
         $receipts = 0;
-        $service = app(AdminCoursePdfApplicationService::class);
+        $service = app(AdminCoursePdfEditor::class);
         try {
             $created = $service->store($course,
                 UploadedFile::fake()->createWithContent('notes.txt', "Course notes\n"),
@@ -770,7 +770,7 @@ final class CoursePdfSharedStorageTest extends TestCase
             'storage_disk' => 'course-pdfs-shared', 'file_size' => 4,
         ]);
         $disk->put($pdf->file_path, 'seed');
-        $service = app(AdminCoursePdfApplicationService::class);
+        $service = app(AdminCoursePdfEditor::class);
         $observedDisk = \Mockery::mock($disk);
         $observedDisk->shouldReceive('putFileAs')->once()
             ->andReturnUsing(function ($directory, $file, $name) use ($disk): bool {
@@ -815,7 +815,7 @@ final class CoursePdfSharedStorageTest extends TestCase
             'storage_disk' => 'course-pdfs-shared', 'file_size' => 4,
         ]);
         $disk->put($pdf->file_path, 'seed');
-        $service = app(AdminCoursePdfApplicationService::class);
+        $service = app(AdminCoursePdfEditor::class);
         $observedDisk = \Mockery::mock($disk);
         $observedDisk->shouldReceive('putFileAs')->once()
             ->andReturnUsing(function (...$arguments) use ($disk, $service, $course, $pdf) {

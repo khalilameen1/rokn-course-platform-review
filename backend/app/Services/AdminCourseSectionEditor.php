@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /** One transaction owns section content, placement, media leases, version and create receipt. */
-final readonly class AdminCourseSectionApplicationService
+final readonly class AdminCourseSectionEditor
 {
     public function __construct(
         private CourseAuthoringConcurrencyService $authoring,

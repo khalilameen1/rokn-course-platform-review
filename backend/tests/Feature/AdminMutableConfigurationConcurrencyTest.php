@@ -392,7 +392,7 @@ final class AdminMutableConfigurationConcurrencyTest extends TestCase
 
         self::assertNotSame($before, $after);
         // Tracked upload, locked old-photo retirement and stale-image rejection:
-        // AdminCouponAuthoringOwnershipTest::test_stale_editor_cannot_replace_image_and_current_editor_retires_only_the_old_image.
+        // AdminCouponManagementTest::test_stale_editor_cannot_replace_image_and_current_editor_retires_only_the_old_image.
     }
 
     public function test_bunny_secret_ciphertext_participates_in_settings_revision(): void

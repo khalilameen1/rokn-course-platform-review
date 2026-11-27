@@ -9,7 +9,7 @@ use App\Models\Course;
 use App\Models\CoursePdf;
 use App\Models\User;
 use App\Services\AdminAuthoringCreateIntentService;
-use App\Services\AdminCoursePdfApplicationService;
+use App\Services\AdminCoursePdfEditor;
 use App\Services\CoursePublishingService;
 use App\Services\CourseRevisionResolver;
 use App\Services\CourseStagedAuthoringService;
@@ -251,7 +251,7 @@ final class CourseExternalAttachmentLifecycleTest extends TestCase
         self::assertSame('computer', $copy->platform);
         self::assertSame('external', $copy->source_type);
         self::assertSame($old->external_url, $copy->external_url);
-        app(AdminCoursePdfApplicationService::class)->update($draft, $copy, [
+        app(AdminCoursePdfEditor::class)->update($draft, $copy, [
             'external_url' => 'https://example.org/revised.zip', 'platform' => 'mobile',
         ], (int) $draft->authoring_version, null);
         self::assertSame('https://example.org/original.zip', $old->fresh()->external_url);

@@ -123,7 +123,7 @@ final class ModeratorCourseWorkspaceContractTest extends TestCase
         self::assertSame('إنشاء المسودة والمتابعة', trim($xpath->evaluate("string({$form}//button[@type='submit'])")));
         self::assertSame(0, $xpath->query('//input[@type="file"]')->length);
         // The created shell is a hidden, idempotent, attachment-prompt-free draft that
-        // redirects into the studio: Tests\Feature\CourseAuthoringApplicationOwnershipTest::
+        // redirects into the studio: Tests\Feature\CourseCreationAndEditingTest::
         // test_request_free_creation_and_replay_complete_inside_the_owned_transaction and
         // test_real_http_creation_receipt_failure_rolls_back_and_same_intent_retries_once.
     }

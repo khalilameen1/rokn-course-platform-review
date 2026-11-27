@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
-final class AdminStudentAuthoringOwnershipTest extends TestCase
+final class AdminStudentManagementTest extends TestCase
 {
     protected function setUp(): void
     {

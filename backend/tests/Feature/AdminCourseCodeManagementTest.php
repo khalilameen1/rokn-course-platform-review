@@ -22,7 +22,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ProductionCourseCodeSchema;
 use Tests\TestCase;
 
-final class AdminCourseCodeAuthoringOwnershipTest extends TestCase
+final class AdminCourseCodeManagementTest extends TestCase
 {
     protected function setUp(): void
     {

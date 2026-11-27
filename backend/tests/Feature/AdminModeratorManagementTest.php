@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
-final class AdminModeratorAuthoringOwnershipTest extends TestCase
+final class AdminModeratorManagementTest extends TestCase
 {
     use RefreshDatabase;
 

@@ -28,7 +28,7 @@ publish unchanged matching paths, but differing paths require a reviewed selecti
 No migration or public API change is needed; internal snapshot rows never carry
 learner progress state.
 
-Coverage added: `AdminPathAuthoringOwnershipTest` and `CoursePathPublicationTest`.
+Coverage added: `AdminLearningPathManagementTest` and `CoursePathPublicationTest`.
 They cover read choices, revision-independent versions, atomic receipts, hidden/
 deleted selections, stale reassignment, deletion guards, three-way publication,
 unchanged full forms, conflict resolution and legacy drafts. See the repository

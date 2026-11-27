@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
 use Tests\Support\ProductionCourseCodeSchema;
 use Tests\TestCase;
 
-final class AdminCourseCodeReadOwnershipTest extends TestCase
+final class AdminCourseCodeReportsTest extends TestCase
 {
     protected function setUp(): void
     {

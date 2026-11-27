@@ -22,7 +22,7 @@ use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
-final class NotificationDeliveryHardeningTest extends TestCase
+final class StudentNotificationDeliveryTest extends TestCase
 {
     protected function setUp(): void
     {
