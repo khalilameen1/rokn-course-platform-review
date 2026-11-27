@@ -4801,18 +4801,6 @@ parameters:
 
 
 		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\BelongsToMany\:\:publishedLearningGraph\(\)\.$#'
-			identifier: method.notFound
-			count: 2
-			path: app/Services/SavedLibraryService.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\Relation\<\*, \*, \*\>\:\:publishedLearningGraph\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Services/SavedLibraryService.php
-
-		-
 			message: '#^Method App\\Services\\SocialAuthProviderRegistry\:\:declared\(\) should return Illuminate\\Support\\Collection\<int, string\> but returns Illuminate\\Support\\Collection\<int, ''apple''\|''facebook''\|''google''\|''tiktok''\>\.$#'
 			identifier: return.type
 			count: 1
