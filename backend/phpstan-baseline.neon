@@ -117,24 +117,6 @@ parameters:
 			count: 1
 			path: app/Helpers/functions.php
 
-		-
-			message: '#^Negated boolean expression is always false\.$#'
-			identifier: booleanNot.alwaysFalse
-			count: 1
-			path: app/Http/Controllers/API/CourseChatController.php
-
-		-
-			message: '#^Ternary operator condition is always true\.$#'
-			identifier: ternary.alwaysTrue
-			count: 1
-			path: app/Http/Controllers/API/CourseChatController.php
-
-		-
-			message: '#^Variable \$planTerms on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.variable
-			count: 1
-			path: app/Http/Controllers/API/CourseChatController.php
-
 
 
 
