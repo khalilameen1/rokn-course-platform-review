@@ -42,6 +42,55 @@ final class SavedLessonRevisionAcknowledgementTest extends ApiTestCase
         DB::table('saved_folder_lessons')->delete();
     }
 
+    public function test_library_reads_show_the_published_lesson_without_rewriting_any_membership(): void
+    {
+        $this->publishReplacement();
+        DB::table('lessons')->where('id', 20)->update(['image' => 'published-cover.jpg']);
+        $second = DB::table('saved_folders')->insertGetId([
+            'name' => 'Another folder', 'user_id' => $this->user->id,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        foreach ([[1, 10], [$second, 10], [$second, 20]] as [$folder, $lesson]) {
+            DB::table('saved_folder_lessons')->insert([
+                'saved_folder_id' => $folder, 'lesson_id' => $lesson, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        $snapshot = fn () => DB::table('saved_folder_lessons')->orderBy('id')->get()->toJson();
+        $before = $snapshot();
+        $this->actingAs($this->user, 'api');
+        DB::enableQueryLog();
+        try {
+            $page = $this->getJson('/api/v1/saved-lessons?per_page=1')->assertOk()
+                ->assertJsonPath('data.pagination.total', 1)->assertJsonPath('data.lessons.0.id', 20);
+            self::assertEqualsCanonicalizing([1, $second], array_column($page->json('data.lessons.0.folder_memberships'), 'id'));
+            $folders = $this->getJson('/api/v1/saved-folders')->assertOk()->json('data');
+            self::assertEqualsCanonicalizing([1, 1], array_column($folders, 'lessons_count'));
+            self::assertSame([url('published-cover.jpg'), url('published-cover.jpg')], array_column($folders, 'image'));
+            $picker = $this->getJson('/api/v1/saved-lessons/20/folders')->assertOk()->json('data.folders');
+            self::assertSame([true, true], array_column($picker, 'contains_lesson'));
+            self::assertSame([1, 1], array_column($picker, 'lessons_count'));
+            foreach ([1, $second] as $folder) {
+                $this->getJson("/api/v1/saved-folders/$folder")->assertOk()
+                    ->assertJsonPath('data.lessons_count', 1)->assertJsonPath('data.lessons.0.id', 20);
+                $this->getJson("/api/v1/saved-folders/$folder/lessons?per_page=1")->assertOk()
+                    ->assertJsonPath('data.pagination.total', 1)->assertJsonPath('data.lessons.0.id', 20);
+            }
+            $this->getJson('/api/v1/saved-lessons/state?lesson_ids[]=10&lesson_ids[]=20')->assertOk()
+                ->assertJsonPath('data.saved_lesson_ids', [10, 20]);
+            self::assertSame($before, $snapshot());
+            foreach (DB::getQueryLog() as $entry) {
+                if (str_contains($entry['query'], 'saved_folder_lessons')) {
+                    self::assertDoesNotMatchRegularExpression('/^\s*(insert|update|delete|replace)\b/i', $entry['query']);
+                }
+            }
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->deleteJson('/api/v1/saved-folders/1/lessons/20')->assertOk()->assertJsonPath('data.still_saved', true);
+        $this->assertDatabaseMissing('saved_folder_lessons', ['saved_folder_id' => 1]);
+    }
+
     public function test_historical_reel_save_acknowledges_requested_identity_after_committing_current_membership(): void
     {
         $this->travelTo(Carbon::parse('2026-09-09T00:00:00+00:00'));

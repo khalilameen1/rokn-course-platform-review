@@ -11,6 +11,7 @@ use App\Models\Lesson;
 use App\Models\PlaybackSession;
 use App\Models\Project;
 use App\Models\User;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /** Resolves draft/published identities and learner continuity without authoring writes. */
@@ -185,11 +186,7 @@ final class CourseRevisionResolver
         if ($currentIds === []) {
             return $aliases;
         }
-        $rootsByCurrent = DB::table('course_authoring_revision_entities as entities')
-            ->join('course_authoring_revisions as revisions', 'revisions.id', '=', 'entities.course_authoring_revision_id')
-            ->where('entities.entity_type', $entityType)
-            ->where('entities.carries_learner_state', true)
-            ->where('revisions.status', CourseAuthoringRevision::ARCHIVED)
+        $rootsByCurrent = $this->publishedLearnerEntities($entityType)
             ->whereIn('entities.revision_entity_id', $currentIds)
             ->pluck('entities.learner_root_entity_id', 'entities.revision_entity_id')
             ->mapWithKeys(fn ($root, $current): array => [(int) $current => (int) $root]);
@@ -197,11 +194,7 @@ final class CourseRevisionResolver
             return $aliases;
         }
         $currentByRoot = $rootsByCurrent->flip();
-        DB::table('course_authoring_revision_entities as entities')
-            ->join('course_authoring_revisions as revisions', 'revisions.id', '=', 'entities.course_authoring_revision_id')
-            ->where('entities.entity_type', $entityType)
-            ->where('entities.carries_learner_state', true)
-            ->where('revisions.status', CourseAuthoringRevision::ARCHIVED)
+        $this->publishedLearnerEntities($entityType)
             ->whereIn('entities.learner_root_entity_id', $rootsByCurrent->values())
             ->get(['entities.learner_root_entity_id', 'entities.source_entity_id', 'entities.revision_entity_id'])
             ->each(function ($row) use (&$aliases, $currentByRoot): void {
@@ -290,6 +283,31 @@ final class CourseRevisionResolver
         return $current === $historicalId ? null : $current;
     }
 
+    /** Current published identity for a membership column inside a larger read query. */
+    public function currentLearnerEntitySubquery(string $entityType, string $column): Builder
+    {
+        $root = $this->publishedLearnerEntities($entityType)
+            ->select('entities.learner_root_entity_id')
+            ->where(fn ($ids) => $ids->whereColumn('entities.source_entity_id', $column)
+                ->orWhereColumn('entities.revision_entity_id', $column))
+            ->limit(1);
+
+        return $this->publishedLearnerEntities($entityType)
+            ->select('entities.revision_entity_id')
+            ->where('entities.learner_root_entity_id', '=', $root)
+            ->orderByDesc('revisions.published_authoring_version')
+            ->limit(1);
+    }
+
+    private function publishedLearnerEntities(string $entityType): Builder
+    {
+        return DB::table('course_authoring_revision_entities as entities')
+            ->join('course_authoring_revisions as revisions', 'revisions.id', '=', 'entities.course_authoring_revision_id')
+            ->where('entities.entity_type', $entityType)
+            ->where('entities.carries_learner_state', true)
+            ->where('revisions.status', CourseAuthoringRevision::ARCHIVED);
+    }
+
     /** @param iterable<int> $historicalIds @return array<int,int> input => current */
     public function currentLearnerEntityMap(string $entityType, iterable $historicalIds): array
     {
@@ -299,11 +317,7 @@ final class CourseRevisionResolver
         if ($origins === []) {
             return $resolved;
         }
-        $rows = DB::table('course_authoring_revision_entities as entities')
-            ->join('course_authoring_revisions as revisions', 'revisions.id', '=', 'entities.course_authoring_revision_id')
-            ->where('entities.entity_type', $entityType)
-            ->where('entities.carries_learner_state', true)
-            ->where('revisions.status', CourseAuthoringRevision::ARCHIVED)
+        $rows = $this->publishedLearnerEntities($entityType)
             ->where(function ($ids) use ($origins): void {
                 $ids->whereIn('entities.source_entity_id', $origins)
                     ->orWhereIn('entities.revision_entity_id', $origins);
@@ -322,11 +336,7 @@ final class CourseRevisionResolver
         if ($rootByInput === []) {
             return $resolved;
         }
-        $latestByRoot = DB::table('course_authoring_revision_entities as entities')
-            ->join('course_authoring_revisions as revisions', 'revisions.id', '=', 'entities.course_authoring_revision_id')
-            ->where('entities.entity_type', $entityType)
-            ->where('entities.carries_learner_state', true)
-            ->where('revisions.status', CourseAuthoringRevision::ARCHIVED)
+        $latestByRoot = $this->publishedLearnerEntities($entityType)
             ->whereIn('entities.learner_root_entity_id', array_values(array_unique($rootByInput)))
             ->orderByDesc('revisions.published_authoring_version')
             ->get(['entities.learner_root_entity_id', 'entities.revision_entity_id'])

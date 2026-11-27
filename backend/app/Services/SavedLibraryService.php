@@ -17,59 +17,25 @@ final class SavedLibraryService
 
     public const FOLDER_PREVIEW_LIMIT = 100;
 
-    private const REVISION_MATERIALIZATION_BATCH = 250;
-
     public function __construct(
         private readonly CourseEntitlementService $courseAccess,
-        private readonly CourseRevisionResolver $revisions
+        private readonly CourseRevisionResolver $revisions,
+        private readonly SavedLessonQuery $reads,
     ) {}
 
     public function savedLessons(User $user, int $perPage): LengthAwarePaginator
     {
-        $this->materializeSavedLessons((int) $user->id);
-        $latestSaves = DB::table('saved_folder_lessons as saved_memberships')
-            ->join('saved_folders as owned_folders', 'owned_folders.id', '=', 'saved_memberships.saved_folder_id')
-            ->where('owned_folders.user_id', $user->id)
-            ->groupBy('saved_memberships.lesson_id')
-            ->selectRaw('saved_memberships.lesson_id, MAX(saved_memberships.created_at) as saved_at');
-
-        return Lesson::query()
-            ->publishedLearningGraph()
-            ->joinSub($latestSaves, 'user_saves', function ($join) {
-                $join->on('user_saves.lesson_id', '=', 'lessons.id');
-            })
-            ->select('lessons.*', 'user_saves.saved_at')
-            ->with(array_merge($this->lessonRelations(), [
-                'savedFolders' => fn ($query) => $query
-                    ->where('saved_folders.user_id', $user->id)
-                    ->orderBy('saved_folders.name'),
-            ]))
-            ->orderByDesc('user_saves.saved_at')
-            ->orderByDesc('lessons.id')
-            ->paginate($perPage);
+        return $this->reads->savedLessons($user, $perPage);
     }
 
     public function folders(User $user): Collection
     {
-        $this->materializeSavedLessons((int) $user->id);
-        $relations = $this->lessonRelations();
+        $folders = SavedFolder::query()->where('user_id', $user->id)
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->limit(self::MAX_FOLDERS_PER_USER)->get();
+        $this->reads->loadSummaries($user, $folders, withCover: true);
 
-        return SavedFolder::query()
-            ->where('user_id', $user->id)
-            // The cover is the newest save, as in Instagram/Facebook Saved:
-            // a list shows what was just added to it, not its oldest item.
-            ->with(['lessons' => function ($query) use ($relations) {
-                $query->publishedLearningGraph()
-                    ->with($relations)
-                    ->orderByPivot('created_at', 'desc')
-                    ->orderByPivot('id', 'desc')
-                    ->limit(1);
-            }])
-            ->withCount(['lessons' => fn ($query) => $query->publishedLearningGraph()])
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->limit(self::MAX_FOLDERS_PER_USER)
-            ->get();
+        return $folders;
     }
 
     /** @return array{folder:?SavedFolder,created:bool,request_conflict:bool,limit_reached:bool} */
@@ -117,7 +83,7 @@ final class SavedLibraryService
         );
 
         if ($folder && ! $created && ! $requestConflict) {
-            $folder->loadCount(['lessons' => fn ($lessons) => $lessons->publishedLearningGraph()]);
+            $this->reads->loadSummaries($user, collect([$folder]), withCover: true);
         }
 
         return [
@@ -131,53 +97,30 @@ final class SavedLibraryService
     /** @return array{folder:SavedFolder,lessons:Collection}|null */
     public function folder(User $user, int $folderId): ?array
     {
-        $this->materializeSavedLessons((int) $user->id, [$folderId]);
-        $folder = SavedFolder::query()
-            ->whereKey($folderId)
-            ->where('user_id', $user->id)
-            ->withCount(['lessons' => fn ($query) => $query->publishedLearningGraph()])
-            ->first();
-        if (! $folder) {
+        $result = $this->folderLessons($user, $folderId, self::FOLDER_PREVIEW_LIMIT, 1);
+        if ($result === null) {
             return null;
         }
 
-        $lessons = $folder->lessons()
-            ->publishedLearningGraph()
-            ->with($this->lessonRelations())
-            ->orderByPivot('created_at', 'desc')
-            ->orderByPivot('id', 'desc')
-            ->limit(self::FOLDER_PREVIEW_LIMIT)
-            ->get();
+        $result['folder']->setAttribute('lessons_count', $result['lessons']->total());
 
-        return ['folder' => $folder, 'lessons' => $lessons];
+        return ['folder' => $result['folder'], 'lessons' => collect($result['lessons']->items())];
     }
 
     /** @return array{folder:SavedFolder,lessons:LengthAwarePaginator}|null */
-    public function folderLessons(User $user, int $folderId, int $perPage): ?array
+    public function folderLessons(User $user, int $folderId, int $perPage, ?int $page = null): ?array
     {
-        $this->materializeSavedLessons((int) $user->id, [$folderId]);
-        $folder = SavedFolder::query()
-            ->whereKey($folderId)
-            ->where('user_id', $user->id)
-            ->first();
+        $folder = SavedFolder::query()->where('user_id', $user->id)->find($folderId);
         if (! $folder) {
             return null;
         }
 
-        $lessons = $folder->lessons()
-            ->publishedLearningGraph()
-            ->with($this->lessonRelations())
-            ->orderByPivot('created_at', 'desc')
-            ->orderByPivot('id', 'desc')
-            ->paginate($perPage);
-
-        return ['folder' => $folder, 'lessons' => $lessons];
+        return ['folder' => $folder, 'lessons' => $this->reads->folderLessons($user, $folderId, $perPage, $page)];
     }
 
     /** @return array{lesson_id:int,is_saved:bool,folders:Collection}|null */
     public function lessonFolders(User $user, int $lessonId): ?array
     {
-        $this->materializeSavedLessons((int) $user->id);
         $currentLessonId = $this->currentLessonId($lessonId);
         $lesson = Lesson::query()->publishedLearningGraph()->find($currentLessonId);
         if (! $lesson) {
@@ -195,18 +138,18 @@ final class SavedLibraryService
 
         $folders = SavedFolder::query()
             ->where('user_id', $user->id)
-            ->withCount(['lessons' => fn ($query) => $query->publishedLearningGraph()])
             ->latest('updated_at')
             ->latest('id')
             ->limit(self::MAX_FOLDERS_PER_USER)
-            ->get()
-            ->map(fn (SavedFolder $folder): array => [
-                'id' => (int) $folder->id,
-                'name' => (string) $folder->name,
-                'lessons_count' => (int) $folder->lessons_count,
-                'contains_lesson' => isset($savedFolderIds[$folder->id]),
-                'updated_at' => $folder->updated_at,
-            ]);
+            ->get();
+        $this->reads->loadSummaries($user, $folders, withCover: false);
+        $folders = $folders->map(fn (SavedFolder $folder): array => [
+            'id' => (int) $folder->id,
+            'name' => (string) $folder->name,
+            'lessons_count' => (int) $folder->lessons_count,
+            'contains_lesson' => isset($savedFolderIds[$folder->id]),
+            'updated_at' => $folder->updated_at,
+        ]);
 
         return [
             'lesson_id' => (int) $lesson->id,
@@ -394,15 +337,6 @@ final class SavedLibraryService
         }, 3);
     }
 
-    /** @return array<int,string> */
-    private function lessonRelations(): array
-    {
-        return [
-            'course.photo',
-            'mediaState',
-        ];
-    }
-
     private function currentLessonId(int $lessonId): int
     {
         return (int) (
@@ -418,102 +352,5 @@ final class SavedLibraryService
             Lesson::class,
             $this->currentLessonId($lessonId)
         );
-    }
-
-    /** Lazily canonicalize this user's bookmarks outside the publish lock. */
-    private function materializeSavedLessons(int $userId, ?array $folderIds = null): void
-    {
-        $scope = DB::table('saved_folder_lessons as memberships')
-            ->join('saved_folders as folders', 'folders.id', '=', 'memberships.saved_folder_id')
-            ->where('folders.user_id', $userId)
-            ->when($folderIds !== null, fn ($query) => $query->whereIn('folders.id', $folderIds));
-        $lessonIds = (clone $scope)
-            ->distinct()
-            ->pluck('memberships.lesson_id')
-            ->map(static fn ($id): int => (int) $id);
-        if ($lessonIds->isEmpty()) {
-            return;
-        }
-
-        $current = $this->revisions->currentLearnerEntityMap(Lesson::class, $lessonIds);
-        $staleLessonIds = $lessonIds->filter(
-            static fn (int $lessonId): bool => (int) ($current[$lessonId] ?? $lessonId) !== $lessonId
-        );
-        if ($staleLessonIds->isEmpty()) {
-            return;
-        }
-
-        $published = Lesson::query()
-            ->publishedLearningGraph()
-            ->whereIn('id', $staleLessonIds->map(
-                static fn (int $lessonId): int => (int) $current[$lessonId]
-            )->unique())
-            ->pluck('id')
-            ->map(static fn ($id): int => (int) $id)
-            ->flip();
-        $replaceableLessonIds = $staleLessonIds->filter(
-            static fn (int $lessonId): bool => $published->has((int) $current[$lessonId])
-        );
-        if ($replaceableLessonIds->isEmpty()) {
-            return;
-        }
-
-        while (true) {
-            $candidates = (clone $scope)
-                ->whereIn('memberships.lesson_id', $replaceableLessonIds)
-                ->orderBy('memberships.id')
-                ->limit(self::REVISION_MATERIALIZATION_BATCH)
-                ->get([
-                    'memberships.id',
-                    'memberships.saved_folder_id',
-                    'memberships.lesson_id',
-                    'memberships.created_at',
-                    'memberships.updated_at',
-                ]);
-            if ($candidates->isEmpty()) {
-                return;
-            }
-
-            DB::transaction(function () use ($userId, $candidates, $current, $published): void {
-                $lockedFolderIds = SavedFolder::query()
-                    ->where('user_id', $userId)
-                    ->whereIn('id', $candidates->pluck('saved_folder_id'))
-                    ->orderBy('id')
-                    ->lockForUpdate()
-                    ->pluck('id');
-                if ($lockedFolderIds->isEmpty()) {
-                    return;
-                }
-
-                // Re-read after the folder lock. A concurrent explicit removal
-                // must win rather than being recreated from the earlier snapshot.
-                $rows = DB::table('saved_folder_lessons')
-                    ->whereIn('id', $candidates->pluck('id'))
-                    ->whereIn('saved_folder_id', $lockedFolderIds)
-                    ->get(['id', 'saved_folder_id', 'lesson_id', 'created_at', 'updated_at']);
-                $replacements = [];
-                $obsoleteRowIds = [];
-                foreach ($rows as $row) {
-                    $target = (int) ($current[(int) $row->lesson_id] ?? $row->lesson_id);
-                    if ($target === (int) $row->lesson_id || ! $published->has($target)) {
-                        continue;
-                    }
-
-                    $replacements[] = [
-                        'saved_folder_id' => (int) $row->saved_folder_id,
-                        'lesson_id' => $target,
-                        'created_at' => $row->created_at,
-                        'updated_at' => $row->updated_at,
-                    ];
-                    $obsoleteRowIds[] = (int) $row->id;
-                }
-                if ($replacements === []) {
-                    return;
-                }
-
-                DB::table('saved_folder_lessons')->insertOrIgnore($replacements);
-                DB::table('saved_folder_lessons')->whereIn('id', $obsoleteRowIds)->delete();
-            }, 3);
-        }
     }
 }
