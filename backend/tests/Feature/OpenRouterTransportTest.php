@@ -467,7 +467,7 @@ final class OpenRouterTransportTest extends TestCase
         foreach ($preamble as $fragment) {
             $decoder->append($fragment);
         }
-        $decoder->append($last."data: ".$frame."\r\n\r\n");
+        $decoder->append($last.'data: '.$frame."\r\n\r\n");
         $decoder->append("data: [DONE]\r\n\r\n");
 
         self::assertSame($answer, $decoder->finish()['choices'][0]['message']['content']);

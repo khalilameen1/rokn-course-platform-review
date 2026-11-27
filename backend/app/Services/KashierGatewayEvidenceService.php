@@ -227,6 +227,7 @@ final readonly class KashierGatewayEvidenceService
             ?? $response['data']['status']
             ?? $response['status']
             ?? null;
+
         return strtoupper(trim((string) $status));
     }
 

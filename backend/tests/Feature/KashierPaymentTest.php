@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -1495,13 +1496,13 @@ class KashierPaymentTest extends TestCase
         ]);
     }
 
-    #[\PHPUnit\Framework\Attributes\TestWith([false])]
-    #[\PHPUnit\Framework\Attributes\TestWith([true])]
-    #[\PHPUnit\Framework\Attributes\TestWith([true, 25, 'EGP', false])]
-    #[\PHPUnit\Framework\Attributes\TestWith([true, 150, 'USD', false])]
-    #[\PHPUnit\Framework\Attributes\TestWith([true, null, 'EGP', false])]
-    #[\PHPUnit\Framework\Attributes\TestWith([true, 150, 'EGP', true, true])]
-    #[\PHPUnit\Framework\Attributes\TestWith([true, 150, 'EGP', false, false, 'PARTIALLY_REFUNDED'])]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    #[TestWith([true, 25, 'EGP', false])]
+    #[TestWith([true, 150, 'USD', false])]
+    #[TestWith([true, null, 'EGP', false])]
+    #[TestWith([true, 150, 'EGP', true, true])]
+    #[TestWith([true, 150, 'EGP', false, false, 'PARTIALLY_REFUNDED'])]
     public function test_refund_operation_is_reconciled_as_a_reversal_instead_of_a_capture(
         bool $withMovement,
         ?int $amount = 150,
@@ -1509,8 +1510,7 @@ class KashierPaymentTest extends TestCase
         bool $full = true,
         bool $reviewedEarlier = false,
         string $orderStatus = 'REFUNDED'
-    ): void
-    {
+    ): void {
         $order = $this->createPendingOrder('PKG-REFUND-WEBHOOK');
         $this->mockNotifications();
         $payment = [

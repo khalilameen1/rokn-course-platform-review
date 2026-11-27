@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Jobs\ProcessInternalSignal;
 use App\Models\InternalSignal;
 use App\Models\RewardRule;
 use App\Services\CourseAccessPlanService;
 use App\Services\CurriculumCompletionService;
+use App\Services\InternalSignalHandler;
 use App\Services\InternalSignalService;
 use App\Services\LearningAchievementSignalService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -24,8 +26,8 @@ final class InternalSignalOwnershipTest extends TestCase
         Queue::fake();
         $signals = app(InternalSignalService::class);
         $signal = $signals->record('unknown.type', 'test-event', ['event_id' => 9]);
-        $process = fn () => (new \App\Jobs\ProcessInternalSignal($signal->id))
-            ->handle(app(\App\Services\InternalSignalHandler::class));
+        $process = fn () => (new ProcessInternalSignal($signal->id))
+            ->handle(app(InternalSignalHandler::class));
         $process();
         self::assertSame(InternalSignal::STATUS_PENDING, $signal->refresh()->status);
         $signal->update(['available_at' => now(), 'attempts' => InternalSignal::MAX_ATTEMPTS - 1]);
@@ -43,7 +45,7 @@ final class InternalSignalOwnershipTest extends TestCase
         $this->artisan('internal-signals:maintain', ['--retry' => $signal->id])->assertSuccessful();
         self::assertSame(0, $signal->refresh()->attempts);
         $this->artisan('internal-signals:maintain')->assertSuccessful();
-        Queue::assertPushed(\App\Jobs\ProcessInternalSignal::class, 1);
+        Queue::assertPushed(ProcessInternalSignal::class, 1);
     }
 
     public function test_generic_delivery_is_independent_of_learning_and_keeps_strict_replay_identity(): void

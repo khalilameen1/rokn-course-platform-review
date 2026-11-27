@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Logging\RedactSensitiveContext;
+use Illuminate\Database\QueryException;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Tests\TestCase;
@@ -92,7 +93,7 @@ final class RedactSensitiveContextTest extends TestCase
         $handler = new TestHandler;
         $logger = new Logger('database', [$handler]);
         (new RedactSensitiveContext)($logger);
-        $exception = new \Illuminate\Database\QueryException('sqlite', 'insert into users (password) values (?)',
+        $exception = new QueryException('sqlite', 'insert into users (password) values (?)',
             ['synthetic-hash-marker'], new \RuntimeException('write failed'));
         $logger->error($exception->getMessage(), ['exception' => $exception]);
         $record = $handler->getRecords()[0];

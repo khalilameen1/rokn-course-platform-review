@@ -62,6 +62,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Mpdf\Mpdf;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 final class LearningPlatformIntegrationTest extends TestCase
@@ -1129,8 +1130,8 @@ final class LearningPlatformIntegrationTest extends TestCase
         $this->assertDatabaseHas('users', ['id' => $account->id, 'email' => 'still-active@example.com']);
     }
 
-    #[\PHPUnit\Framework\Attributes\TestWith([false])]
-    #[\PHPUnit\Framework\Attributes\TestWith([true])]
+    #[TestWith([false])]
+    #[TestWith([true])]
     public function test_course_code_grant_cannot_consume_ai_but_paid_enrollment_can(bool $onDemand): void
     {
         $user = $this->user();
