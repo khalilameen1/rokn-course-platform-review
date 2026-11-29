@@ -63,6 +63,7 @@ export type CourseModulePreview = {
     id: string;
     title: string;
     type: 'reel' | 'project' | 'other';
+    requirements?: string;
     isPreview: boolean;
     reelNumber?: number;
     reelId?: string;

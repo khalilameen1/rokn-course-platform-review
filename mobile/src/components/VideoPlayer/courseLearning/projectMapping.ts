@@ -53,7 +53,10 @@ export const mapCourseProject = (
     sectionId: valueAsString(section.id),
     moduleId,
     title: valueAsString(section.title, 'مشروع العبور'),
-    requirements: valueAsString(content.requirements_text, ''),
+    requirements: valueAsString(
+      content.requirements_text ?? section.project_brief,
+      '',
+    ),
     status: rawStatus,
     isGraduationProject: valueAsBoolean(content.is_graduation_project),
     isLocked,

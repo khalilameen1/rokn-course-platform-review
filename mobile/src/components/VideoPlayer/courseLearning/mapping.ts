@@ -57,11 +57,24 @@ export const mapCoursePayload = (
       const reels: CourseReel[] = [];
       const projects = [] as NonNullable<CourseLearningModule['projects']>;
 
+      const projectBriefs: NonNullable<CourseLearningModule['projectBriefs']> =
+        [];
       sections.forEach(section => {
         const type = courseSectionType(section);
         if (type === 'project') {
           const project = mapCourseProject(section, moduleId);
           if (project) projects.push(project);
+          else if (
+            section.lock_reason === 'course_purchase_required' &&
+            typeof section.project_brief === 'string'
+          ) {
+            projectBriefs.push({
+              id: stableCourseContentId(section.id),
+              title: valueAsString(section.title),
+              requirements: section.project_brief,
+              order: Number(section.order),
+            });
+          }
           return;
         }
         if (type !== 'lesson') return;
@@ -115,11 +128,41 @@ export const mapCoursePayload = (
           : undefined,
         reels,
         projects,
+        projectBriefs,
       };
     })
-    .filter(module => module.reels.length || Boolean(module.projects?.length));
+    .filter(
+      module =>
+        module.reels.length ||
+        Boolean(module.projects?.length || module.projectBriefs?.length),
+    );
 
   if (!modules.some(module => module.reels.length)) return null;
+
+  for (const brief of asArray<CoursePayloadDto>(rawCourse.project_briefs)) {
+    const moduleId = stableCourseContentId(brief.module_id);
+    const id = stableCourseContentId(brief.id);
+    if (!id || !moduleId) continue;
+    let module = modules.find(item => item.id === moduleId);
+    if (!module) {
+      module = {
+        id: moduleId,
+        title: valueAsString(brief.module_title),
+        order: Number(brief.module_order),
+        isLocked: false,
+        reels: [],
+        projects: [],
+      };
+      modules.push(module);
+    }
+    (module.projectBriefs ??= []).push({
+      id,
+      title: valueAsString(brief.title),
+      requirements: valueAsString(brief.requirements),
+      order: Number(brief.order),
+    });
+  }
+  modules.sort((a, b) => a.order - b.order);
 
   const hasAttachmentPrompt =
     rawCourse.attachment_prompt !== null &&
@@ -159,6 +202,18 @@ export const mapCoursePayload = (
       : {}),
     accessType:
       valueAsString(rawCourse.access_type).trim().toLowerCase() || undefined,
+    hasProjectOffer: Array.isArray(rawCourse.access_plans)
+      ? rawCourse.access_plans.some(value =>
+          valueAsBoolean(courseRecord(value).projects_enabled),
+        )
+      : undefined,
+    hasChatOffer: Array.isArray(rawCourse.access_plans)
+      ? rawCourse.access_plans.some(
+          value =>
+            valueAsBoolean(courseRecord(value).chat_enabled) &&
+            Number(courseRecord(value).chat_message_limit) > 0,
+        )
+      : undefined,
     chatAvailable: explicitBoolean(rawCourse.chat_available),
     chatEntitlementRevision:
       valueAsString(rawCourse.chat_entitlement_revision).trim() || undefined,

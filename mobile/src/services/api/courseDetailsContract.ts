@@ -204,6 +204,9 @@ const courseModules = (course: CourseDto): CourseModulePreview[] => {
             id: sectionId,
             title: String(section.title),
             type,
+            ...(type === 'project'
+              ? {requirements: String(section.project_brief || '')}
+              : {}),
             isPreview: type === 'reel' && isPreviewSection(section),
             reelNumber: currentReelNumber,
             reelId:
@@ -322,7 +325,9 @@ export const mapCourseDetailsPayload = (value: unknown): CourseDetails => {
       hasLearningAccess(course) && valueAsBoolean(course.learning_started),
     modules,
     reelCount: modules.reduce((sum, module) => sum + module.reelCount, 0),
-    projectCount: modules.reduce((sum, module) => sum + module.projectCount, 0),
+    projectCount:
+      modules.reduce((sum, module) => sum + module.projectCount, 0) +
+      (Array.isArray(course.project_briefs) ? course.project_briefs.length : 0),
     // The authored module graph is also what the player receives. Driving
     // the preview CTA from a second metadata counter could advertise a free
     // sample while the graph contained no playable preview (or hide a real

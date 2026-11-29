@@ -161,7 +161,15 @@ export interface CourseProject {
   submissionAllowedMimeTypes?: string[];
 }
 
+export interface OutlineProjectBrief {
+  id: string;
+  title: string;
+  requirements: string;
+  order: number;
+}
+
 export interface CourseLearningModule {
+  projectBriefs?: OutlineProjectBrief[];
   id: string;
   title: string;
   order: number;
@@ -193,6 +201,8 @@ export interface CourseLearningData {
   resume?: {lessonId: string; positionSeconds: number; observedAtMs?: number};
   /** How this learner received access; supplied by the entitlement API. */
   accessType?: string;
+  hasProjectOffer?: boolean;
+  hasChatOffer?: boolean;
   /** Course-chat availability from the entitlement API. */
   chatAvailable?: boolean;
   /** Changes only when the server's captured chat entitlement changes. */
