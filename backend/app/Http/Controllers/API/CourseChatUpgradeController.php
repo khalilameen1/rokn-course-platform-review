@@ -29,7 +29,7 @@ final class CourseChatUpgradeController extends Controller
     {
         $validated = $request->validate([
             'target_plan_code' => 'nullable|string|in:guided,mentor',
-            'required_feature' => 'nullable|string|in:chat,project_discussion',
+            'required_feature' => 'nullable|string|in:chat,project_discussion,project_submission',
         ]);
         /** @var User $user */
         $user = auth('api')->user();

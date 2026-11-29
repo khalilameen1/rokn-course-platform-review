@@ -1399,11 +1399,11 @@ final class CourseCheckoutServiceTest extends TestCase
             'projects_enabled' => true, 'certificate_enabled' => true]);
         $base = $service->create($user, $this->input($course));
         self::assertSame('completed', $service->authorize($user, $base['id'])['status']);
-        $this->actingAs($user, 'api')->getJson('/api/v1/courses/'.$course->id.'/full-track-upgrade?target_plan_code=guided')
+        $this->actingAs($user, 'api')->getJson('/api/v1/courses/'.$course->id.'/full-track-upgrade?target_plan_code=guided&required_feature=project_submission')
             ->assertOk()->assertJsonPath('data.target_plan_code', 'guided');
-        $upgrade = $service->create($user, ['course_id' => $course->id, 'access_plan_code' => 'guided', 'mode' => 'upgrade', 'channel' => 'google']);
+        $upgrade = $service->create($user, ['course_id' => $course->id, 'access_plan_code' => 'guided', 'mode' => 'upgrade', 'channel' => 'google', 'required_feature' => 'project_submission']);
         self::assertSame('completed', $service->authorize($user, $upgrade['id'])['status']);
-        $this->postJson('/api/v1/course-checkouts', ['course_id' => $course->id, 'access_plan_code' => 'basic', 'mode' => 'upgrade', 'channel' => 'google'])
+        $this->postJson('/api/v1/course-checkouts', ['course_id' => $course->id, 'access_plan_code' => 'basic', 'mode' => 'upgrade', 'channel' => 'google', 'required_feature' => 'project_submission'])
             ->assertStatus(409)->assertJsonPath('code', 'full_track_upgrade_not_available');
         self::assertSame('guided', CourseEnrollment::query()->where('user_id', $user->id)->firstOrFail()->access_plan_snapshot['code']);
     }

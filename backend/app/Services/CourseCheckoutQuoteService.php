@@ -58,6 +58,7 @@ final readonly class CourseCheckoutQuoteService
             $available = match ($requiredFeature) {
                 'chat' => (bool) ($capabilities['chat_enabled'] ?? false)
                     && (int) ($capabilities['chat_message_limit'] ?? 0) > 0,
+                'project_submission' => (bool) ($capabilities['projects_enabled'] ?? false),
                 'project_discussion' => (bool) ($capabilities['projects_enabled'] ?? false)
                     && (bool) ($capabilities['project_thread_reply_enabled'] ?? false)
                     && (int) ($capabilities['project_message_limit'] ?? 0) > 0,
