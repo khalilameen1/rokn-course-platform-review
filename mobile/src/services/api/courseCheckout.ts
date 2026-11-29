@@ -17,7 +17,10 @@ import type {CoinPackage} from './coinPackageMapper';
 import {mapCoinPackages} from './coinPackageMapper';
 
 export type CourseCheckoutMode = 'purchase' | 'upgrade';
-export type CourseCheckoutFeature = 'chat' | 'project_discussion';
+export type CourseCheckoutFeature =
+  | 'chat'
+  | 'project_discussion'
+  | 'project_submission';
 export type CourseCheckoutStatus =
   | 'quoted'
   | 'pending_payment'
@@ -143,6 +146,7 @@ export function mapCourseCheckout(value: unknown): CourseCheckout {
     courseId: String(numericCourseId(String(value.course_id))),
     planCode: canonicalAccessPlanCode(String(value.access_plan_code)),
     ...(value.required_feature === 'chat' ||
+    value.required_feature === 'project_submission' ||
     value.required_feature === 'project_discussion'
       ? {requiredFeature: value.required_feature}
       : {}),

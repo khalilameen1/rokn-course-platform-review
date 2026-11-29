@@ -125,7 +125,6 @@ const ReelsSurface = (controller: ReelsController) => {
               reel={controller.currentReel}
               onClose={controller.closeChat}
               onEntitlementChanged={controller.refreshCourseEntitlements}
-              onOpenCourseAccess={() => controller.showCourseDetails(true)}
             />
           )}
           <NotificationPermissionPrimer

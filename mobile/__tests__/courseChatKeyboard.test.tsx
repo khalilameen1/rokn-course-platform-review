@@ -2,6 +2,7 @@ import React from 'react';
 jest.mock('../src/components/FullTrackUpgradeSheet', () => () => null);
 import {
   KeyboardAvoidingView,
+  Modal,
   Keyboard,
   Dimensions,
   Platform,
@@ -105,7 +106,6 @@ describe('course conversation keyboard ownership', () => {
           course={{id: '7', accessType: 'paid'} as CourseLearningData}
           onClose={onClose}
           onEntitlementChanged={jest.fn()}
-          onOpenCourseAccess={jest.fn()}
         />,
       );
     });
@@ -143,8 +143,13 @@ describe('course conversation keyboard ownership', () => {
       mockChatState.input = draft;
       await render();
       expect(renderer.root.findAllByType(TextInput)).toHaveLength(1);
-      const copy = renderer.root.findAllByType(Text).map(node => node.props.children).join(' ');
-      expect(copy).not.toMatch(/بالإرسال توافق|مشاركة سؤالك|مزوّد الذكاء الاصطناعي/);
+      const copy = renderer.root
+        .findAllByType(Text)
+        .map(node => node.props.children)
+        .join(' ');
+      expect(copy).not.toMatch(
+        /بالإرسال توافق|مشاركة سؤالك|مزوّد الذكاء الاصطناعي/,
+      );
     },
   );
 
@@ -208,6 +213,9 @@ describe('course conversation keyboard ownership', () => {
         .findByProps({accessibilityLabel: 'ترقية الاشتراك'})
         .props.onPress(),
     );
+    if (Platform.OS === 'ios') {
+      await act(async () => renderer.root.findByType(Modal).props.onDismiss());
+    }
     expect(
       renderer.root.findByType(FullTrackUpgradeSheet).props.requiredFeature,
     ).toBe('chat');

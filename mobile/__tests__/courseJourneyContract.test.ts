@@ -353,7 +353,6 @@ describe('course journey contract', () => {
     );
     expect(controller).toContain('canOpenCourseAssistant: Boolean(course)');
     expect(surface).toContain('controller.canOpenCourseAssistant');
-    expect(surface).toContain('onOpenCourseAccess={() =>');
     expect(renderer).toContain(
       '() => call(latest => latest.setChatVisible(true))',
     );

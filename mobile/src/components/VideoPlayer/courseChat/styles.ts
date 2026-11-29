@@ -177,46 +177,6 @@ export const courseChatStyles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: 'rgba(255,255,255,.86)',
   },
-  entitlementGate: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingBottom: 30,
-    paddingTop: 24,
-  },
-  entitlementTitle: {
-    ...Type.title,
-    ...textDirection,
-    color: '#FFFFFF',
-  },
-  entitlementText: {
-    ...Type.body,
-    ...textDirection,
-    color: Palette.textMuted,
-    marginTop: 12,
-  },
-  entitlementButton: {
-    minHeight: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 15,
-    backgroundColor: Palette.primary,
-    marginTop: 24,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-  },
-  entitlementButtonPressed: {
-    opacity: 0.82,
-  },
-  entitlementButtonDisabled: {
-    opacity: 0.62,
-  },
-  entitlementButtonText: {
-    ...Type.button,
-    ...textDirection,
-    textAlign: 'center',
-    color: '#FFFFFF',
-  },
   upgradeCard: {
     marginTop: 20,
     paddingVertical: 18,

@@ -23,9 +23,14 @@ import {removeLearnerDraftFile} from '../../services/learnerDraftFiles';
 import {openCourseAssistantAttachment} from './courseLearningApi';
 import {courseChatStyles as styles} from './courseChat/styles';
 import {CourseChatGate} from './courseChat/CourseChatGate';
+import FirstCourseFeatureCheckout from '../FirstCourseFeatureCheckout';
 import FullTrackUpgradeSheet from '../FullTrackUpgradeSheet';
 import {CourseChatConversation} from './courseChat/CourseChatConversation';
-import {courseAssistantEntryMode} from './courseEntitlements';
+import {CourseNoticeModal} from '../CourseAccessNotice';
+import {
+  courseAssistantEntryMode,
+  isGrantCourseAccess,
+} from './courseEntitlements';
 import {courseChatSheetLayout} from './courseChat/layout';
 import {StatusView} from '../ui/PremiumUI';
 import {learnerCopy} from '../../constants/learnerCopy';
@@ -36,7 +41,6 @@ interface CourseChatOverlayProps {
   reel?: CourseReel;
   onClose: () => void;
   onEntitlementChanged: () => void | Promise<void>;
-  onOpenCourseAccess: () => void;
 }
 
 const presenceLabel = (presence: AssistantPresence): string => {
@@ -62,7 +66,6 @@ const CourseChatOverlay = ({
   reel,
   onClose,
   onEntitlementChanged,
-  onOpenCourseAccess,
 }: CourseChatOverlayProps) => {
   const parentInsets = useSafeAreaInsets();
   const [insets, setInsets] = useState(parentInsets);
@@ -110,7 +113,9 @@ const CourseChatOverlay = ({
   });
   const entryMode = courseAssistantEntryMode(course);
   const courseAccessRequired = entryMode === 'course_access';
-  const courseChatUnavailable = entryMode === 'unavailable';
+  const courseChatUnavailable =
+    entryMode === 'unavailable' ||
+    (courseAccessRequired && course.hasChatOffer === false);
   const hasSendableInput =
     cleanUnicodeText(input).length > 0 || attachments.length > 0;
   const turnBusy = preparingSend || sending || isSendInFlight();
@@ -142,6 +147,61 @@ const CourseChatOverlay = ({
     send();
   };
 
+  if (!assistantIncluded && choosingUpgrade && courseAccessRequired) {
+    return (
+      <FirstCourseFeatureCheckout
+        courseId={String(course.id)}
+        courseTitle={course.title}
+        feature="chat"
+        onClose={onClose}
+        onCompleted={onEntitlementChanged}
+      />
+    );
+  }
+  if (
+    !assistantIncluded &&
+    choosingUpgrade &&
+    !chatAccessUnavailable &&
+    !courseAccessRequired &&
+    !courseChatUnavailable
+  ) {
+    return (
+      <FullTrackUpgradeSheet
+        requiredFeature="chat"
+        quotaExhausted={planLimitReached}
+        visible={visible}
+        courseId={String(course.id)}
+        courseTitle={course.title}
+        onClose={onClose}
+        onUpgraded={onEntitlementChanged}
+      />
+    );
+  }
+  if (!assistantIncluded) {
+    return (
+      <CourseNoticeModal visible={visible} onClose={onClose}>
+        {afterDismiss => (
+          <CourseChatGate
+            accessUnavailable={chatAccessUnavailable}
+            courseAccessRequired={courseAccessRequired}
+            courseChatUnavailable={courseChatUnavailable}
+            grant={
+              isGrantCourseAccess(course.accessType) ||
+              course.accessType === 'course_code'
+            }
+            onClose={onClose}
+            onUpgrade={() => afterDismiss(() => setChoosingUpgrade(true))}
+            onOpenCourseAccess={() =>
+              afterDismiss(() => setChoosingUpgrade(true))
+            }
+            planLimitReached={planLimitReached}
+            upgradeStatus={upgradeStatus}
+            onRetryUpgrade={retryUpgradeQuote}
+          />
+        )}
+      </CourseNoticeModal>
+    );
+  }
   return (
     <Modal
       visible={visible}
@@ -230,36 +290,7 @@ const CourseChatOverlay = ({
                   </Pressable>
                 </View>
 
-                {!assistantIncluded &&
-                choosingUpgrade &&
-                !chatAccessUnavailable &&
-                !courseAccessRequired &&
-                !courseChatUnavailable ? (
-                  <FullTrackUpgradeSheet
-                    requiredFeature="chat"
-                    quotaExhausted={planLimitReached}
-                    visible={visible}
-                    courseId={String(course.id)}
-                    courseTitle={course.title}
-                    onClose={onClose}
-                    onUpgraded={onEntitlementChanged}
-                    embedded
-                  />
-                ) : !assistantIncluded ? (
-                  <CourseChatGate
-                    accessUnavailable={chatAccessUnavailable}
-                    courseAccessRequired={courseAccessRequired}
-                    courseChatUnavailable={courseChatUnavailable}
-                    onUpgrade={() => setChoosingUpgrade(true)}
-                    onOpenCourseAccess={() => {
-                      onClose();
-                      onOpenCourseAccess();
-                    }}
-                    planLimitReached={planLimitReached}
-                    upgradeStatus={upgradeStatus}
-                    onRetryUpgrade={retryUpgradeQuote}
-                  />
-                ) : !hydrated ? (
+                {!hydrated ? (
                   <StatusView
                     state={hydrationError ? 'error' : 'loading'}
                     title={

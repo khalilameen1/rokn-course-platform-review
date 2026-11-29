@@ -44,6 +44,31 @@ describe('course enquiries entry gate', () => {
     },
   );
 
+  it('describes the free grant without implying that a paid Basic plan is free', async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <CourseChatGate {...baseProps} grant onClose={jest.fn()} />,
+      );
+    });
+    const texts = renderer.root
+      .findAllByType(Text)
+      .map(node => node.props.children);
+    expect(texts).toContain('الشات مش متاح في اشتراكك');
+    expect(
+      texts.some(value =>
+        String(value).includes('تقدر تكمّل مشاهدة الكورس كله مجانًا'),
+      ),
+    ).toBe(true);
+    await act(async () =>
+      renderer.root
+        .findByProps({accessibilityLabel: 'عرض الاشتراكات'})
+        .props.onPress(),
+    );
+    expect(baseProps.onUpgrade).toHaveBeenCalledTimes(1);
+    await act(async () => renderer.unmount());
+  });
+
   it('returns a guest sample to course access without requesting an upgrade quote', async () => {
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {

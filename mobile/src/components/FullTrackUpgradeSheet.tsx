@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import {
   getCourseDetails,
+  hasSession,
   getFullTrackUpgradeQuote,
   type CourseAccessPlan,
 } from '../services/roknApi';
@@ -30,6 +31,8 @@ type Props = {
   embedded?: boolean;
   requiredFeature?: CourseCheckoutFeature;
   quotaExhausted?: boolean;
+  onGuestCheckout?: (planCode: string) => void;
+  firstPurchase?: boolean;
 };
 
 export default function FullTrackUpgradeSheet({
@@ -41,7 +44,10 @@ export default function FullTrackUpgradeSheet({
   embedded = false,
   requiredFeature,
   quotaExhausted = false,
+  firstPurchase = false,
+  onGuestCheckout,
 }: Props) {
+  const [guest, setGuest] = useState(false);
   const [plans, setPlans] = useState<CourseAccessPlan[]>([]);
   const [selected, setSelected] = useState('');
   const [hasProjects, setHasProjects] = useState(false);
@@ -61,23 +67,32 @@ export default function FullTrackUpgradeSheet({
     void (async () => {
       try {
         const boundary = await captureAccountSessionBoundary();
-        const [course, upgrade] = await Promise.all([
+        const [course, upgrade, signedIn] = await Promise.all([
           getCourseDetails(courseId),
-          getFullTrackUpgradeQuote(courseId, {requiredFeature}),
+          firstPurchase
+            ? null
+            : getFullTrackUpgradeQuote(courseId, {requiredFeature}),
+          firstPurchase ? hasSession() : true,
         ]);
         assertAccountSessionBoundary(boundary);
         if (token !== generation.current) return;
-        if (upgrade.alreadyUpgraded || upgrade.upgradeAvailable === false) {
-          // Owning the highest tier does not replenish an exhausted allowance.
-          // Only a completed checkout may signal a successful upgrade.
+        if (
+          upgrade &&
+          (upgrade.alreadyUpgraded || upgrade.upgradeAvailable === false)
+        ) {
           setUnavailable(true);
           return;
         }
-        if (!Array.isArray(upgrade.availablePlanCodes))
+        if (upgrade && !Array.isArray(upgrade.availablePlanCodes))
           throw new Error('COURSE_UPGRADE_AVAILABILITY_MISSING');
         const available = course.accessPlans.filter(plan =>
-          upgrade.availablePlanCodes!.includes(plan.code),
+          upgrade
+            ? upgrade.availablePlanCodes!.includes(plan.code)
+            : requiredFeature === 'project_submission'
+            ? plan.projectsEnabled === true
+            : plan.chatEnabled && plan.chatMessageLimit > 0,
         );
+        setGuest(!signedIn);
         if (!available.length) {
           setUnavailable(true);
           return;
@@ -87,13 +102,13 @@ export default function FullTrackUpgradeSheet({
         setHasProjects(course.projectCount > 0);
         setCourseRevision(course.publishedRevision);
       } catch {
-        if (token === generation.current) setError('تعذّر تجهيز الترقية');
+        if (token === generation.current) setError('تعذّر عرض الاشتراكات');
       }
     })();
     return () => {
       generation.current += 1;
     };
-  }, [courseId, reload, requiredFeature, visible]);
+  }, [courseId, firstPurchase, reload, requiredFeature, visible]);
   if (plans.length)
     return (
       <CourseSubscriptionSheet
@@ -110,7 +125,10 @@ export default function FullTrackUpgradeSheet({
           callbacks.current.onClose();
         }}
         hasProjects={hasProjects}
-        mode="upgrade"
+        mode={firstPurchase ? 'purchase' : 'upgrade'}
+        onSignInToBuy={
+          guest && onGuestCheckout ? () => onGuestCheckout(selected) : undefined
+        }
         requiredFeature={requiredFeature}
         embedded={embedded}
       />
@@ -121,7 +139,7 @@ export default function FullTrackUpgradeSheet({
         <Text accessibilityRole="alert" style={styles.error}>
           {quotaExhausted
             ? 'استخدمت كل رسائلك\nلا يوجد اشتراك أعلى متاح لهذا الكورس'
-            : 'لا توجد ترقية متاحة بهذه الميزة لهذا الكورس'}
+            : 'لا يوجد اشتراك متاح بهذه الميزة لهذا الكورس'}
         </Text>
       ) : error ? (
         <>

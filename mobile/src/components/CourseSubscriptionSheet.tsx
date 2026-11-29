@@ -124,6 +124,7 @@ export type CourseSubscriptionSheetProps = {
   selectedPlan?: CourseAccessPlan;
   onSelectPlan: (plan: CourseAccessPlan) => void;
   onClose: () => void;
+  onSignInToBuy?: () => void;
   onPaymentAttempt?: () => void;
   onCompleted: () => void | Promise<void>;
   onStart?: () => void;
@@ -149,6 +150,7 @@ export default function CourseSubscriptionSheet({
   selectedPlan,
   onSelectPlan,
   onClose,
+  onSignInToBuy,
   onPaymentAttempt,
   onCompleted,
   onStart,
@@ -175,7 +177,7 @@ export default function CourseSubscriptionSheet({
     planCode: selectedPlan?.code,
     courseRevision,
     requiredFeature,
-    visible: visible && !success,
+    visible: visible && !success && !onSignInToBuy,
     onCompleted,
     onPaymentRecovery: onPaymentAttempt,
   });
@@ -453,14 +455,15 @@ export default function CourseSubscriptionSheet({
             (!finished && !canPay && Boolean(quote))
           }
           onPress={
-            finished
+            onSignInToBuy ||
+            (finished
               ? onStart || onClose
               : !quote && !blockedByPreviousCheckout
               ? checkout.retry
               : () => {
                   onPaymentAttempt?.();
                   void checkout.confirm();
-                }
+                })
           }
           style={({pressed}) => [
             styles.primary,
@@ -475,7 +478,9 @@ export default function CourseSubscriptionSheet({
             <ActivityIndicator color={Palette.text} />
           ) : (
             <Text style={styles.primaryText}>
-              {finished
+              {onSignInToBuy
+                ? 'سجّل الدخول للاشتراك'
+                : finished
                 ? 'ابدأ الكورس'
                 : blockedByPreviousCheckout
                 ? 'التحقق من الدفع السابق'
@@ -487,6 +492,8 @@ export default function CourseSubscriptionSheet({
                 ? 'إعادة المحاولة'
                 : quote.status !== 'quoted'
                 ? 'مراجعة الاشتراك'
+                : quote.deficit > 0 && coinPackage
+                ? 'ادفع'
                 : mode === 'upgrade'
                 ? 'ترقية الاشتراك'
                 : 'اشترك'}

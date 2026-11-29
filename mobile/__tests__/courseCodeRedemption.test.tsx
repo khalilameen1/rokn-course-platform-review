@@ -203,7 +203,7 @@ describe('compact course subscription sheet', () => {
     expect(tree).not.toContain('تغطي المبلغ الناقص');
     expect(tree).not.toContain('تغيير الفئة');
     expect(tree).not.toContain('كود الوصول إلى الكورس');
-    await act(() => buttonWithText(view.renderer, 'اشترك').props.onPress());
+    await act(() => buttonWithText(view.renderer, 'ادفع').props.onPress());
     expect(mockConfirm).toHaveBeenCalledTimes(1);
     await act(() => view.renderer.unmount());
   });

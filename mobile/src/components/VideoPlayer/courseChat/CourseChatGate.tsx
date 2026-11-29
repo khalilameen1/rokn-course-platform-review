@@ -1,13 +1,13 @@
 import React from 'react';
-import {ActivityIndicator, Pressable, ScrollView, Text} from 'react-native';
+import {CourseAccessNotice} from '../../CourseAccessNotice';
 import {subscriptionMessages} from '../../../constants/subscriptionMessages';
-import {Palette} from '../../../constants/designSystem';
 import type {CourseChatUpgradeStatus} from './useCourseChatUpgrade';
-import {courseChatStyles as styles} from './styles';
 import {learnerCopy} from '../../../constants/learnerCopy';
 
 export const CourseChatGate = ({
   accessUnavailable,
+  grant,
+  onClose,
   courseAccessRequired,
   courseChatUnavailable,
   onOpenCourseAccess,
@@ -17,6 +17,8 @@ export const CourseChatGate = ({
   onRetryUpgrade,
 }: {
   accessUnavailable: boolean;
+  grant?: boolean;
+  onClose?: () => void;
   courseAccessRequired: boolean;
   courseChatUnavailable: boolean;
   onOpenCourseAccess: () => void;
@@ -29,6 +31,12 @@ export const CourseChatGate = ({
     ? subscriptionMessages.chatSubscribe
     : planLimitReached
     ? subscriptionMessages.chatExhausted
+    : grant
+    ? {
+        title: 'الشات مش متاح في اشتراكك',
+        body: 'تقدر تكمّل مشاهدة الكورس كله مجانًا\nولو حابب تسأل مدرب رُكن تقدر تشترك في Plus أو Pro',
+        action: 'عرض الاشتراكات',
+      }
     : subscriptionMessages.chatUpgrade;
   const needsUpgrade =
     !accessUnavailable && !courseChatUnavailable && !courseAccessRequired;
@@ -52,55 +60,40 @@ export const CourseChatGate = ({
       : 'لا توجد ترقية للشات متاحة لهذا الكورس'
     : message.body;
   const actionLabel = failed ? 'إعادة المحاولة' : message.action;
+  const canAct =
+    !accessUnavailable &&
+    !courseChatUnavailable &&
+    (courseAccessRequired || upgradeStatus === 'available' || failed);
   return (
-    <ScrollView
-      contentContainerStyle={styles.entitlementGate}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}>
-      <Text style={styles.entitlementTitle}>
-        {accessUnavailable
+    <CourseAccessNotice
+      title={
+        accessUnavailable
           ? 'الشات غير متاح الآن'
           : courseChatUnavailable
           ? 'الشات غير متاح في هذا الكورس'
           : needsUpgrade
           ? upgradeTitle
-          : message.title}
-      </Text>
-      <Text style={styles.entitlementText}>
-        {accessUnavailable
+          : message.title
+      }
+      body={
+        accessUnavailable
           ? 'أغلق الشات وحدّث الكورس قبل المحاولة مرة أخرى'
           : courseChatUnavailable
           ? 'يمكنك متابعة مشاهدة الكورس'
           : needsUpgrade
           ? upgradeBody
-          : message.body}
-      </Text>
-      {checking && (
-        <ActivityIndicator
-          accessibilityLabel="جارٍ التحقق من الترقية"
-          color={Palette.primary}
-        />
-      )}
-      {!accessUnavailable &&
-        !courseChatUnavailable &&
-        (courseAccessRequired || upgradeStatus === 'available' || failed) && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={actionLabel}
-            onPress={
-              courseAccessRequired
-                ? onOpenCourseAccess
-                : failed
-                ? onRetryUpgrade
-                : onUpgrade
-            }
-            style={({pressed}) => [
-              styles.entitlementButton,
-              pressed && styles.entitlementButtonPressed,
-            ]}>
-            <Text style={styles.entitlementButtonText}>{actionLabel}</Text>
-          </Pressable>
-        )}
-    </ScrollView>
+          : message.body
+      }
+      action={canAct ? actionLabel : undefined}
+      onAction={
+        courseAccessRequired
+          ? onOpenCourseAccess
+          : failed
+          ? onRetryUpgrade
+          : onUpgrade
+      }
+      dismiss="متابعة المشاهدة"
+      onClose={onClose}
+    />
   );
 };
