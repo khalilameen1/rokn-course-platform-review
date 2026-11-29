@@ -317,6 +317,9 @@ class BaseCourseResource extends JsonResource
             'is_locked' => ! $isPreview,
             'lock_reason' => $isPreview ? null : 'course_purchase_required',
         ];
+        if ($coursePublished && $section->getSectionType() === 'project') {
+            $data['project_brief'] = $section->sectionable?->requirements_text;
+        }
         if ($isPreview) {
             $data['content'] = $this->getBasicSectionContent($section);
         }

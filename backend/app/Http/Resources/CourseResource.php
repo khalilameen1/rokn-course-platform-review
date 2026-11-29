@@ -265,6 +265,21 @@ class CourseResource extends BaseCourseResource
             : 0;
         $baseData['projects_available'] = $hasCourseAccess && $this->projectsEnabled;
 
+        // Public project briefs stay out of the playable learning sequence (including on older clients).
+        if (! $this->projectsEnabled && $this->relationLoaded('modules')) {
+            $baseData['project_briefs'] = $this->modules->flatMap(fn ($module) => $module->sections
+                ->filter(fn ($section): bool => $section->getSectionType() === 'project')
+                ->map(fn ($section): array => [
+                    'id' => $section->id,
+                    'title' => $section->title,
+                    'order' => $section->order,
+                    'requirements' => $section->sectionable?->requirements_text,
+                    'module_id' => $module->id,
+                    'module_title' => $module->title,
+                    'module_order' => $module->order,
+                ])->values())->values();
+        }
+
         // Override modules with full content and lock status for sections
         $baseData['modules'] = $this->whenLoaded('modules', function () {
             $orderedModules = $this->modules->sortBy([
@@ -326,7 +341,11 @@ class CourseResource extends BaseCourseResource
                 : ($this->sectionAccessStates->get((int) $section->id)['lock_reason'] ?? null),
         ];
 
-        // Never serialize playable URLs, project requirements or
+        if ($isLocked && $section->getSectionType() === 'project') {
+            $data['project_brief'] = $section->sectionable?->requirements_text;
+        }
+
+        // Never serialize playable URLs, private project content or
         // external links for a gated step. Explicit previews remain playable.
         if (! $isLocked || $isPreview) {
             $data['content'] = $this->getFullSectionContent($section);

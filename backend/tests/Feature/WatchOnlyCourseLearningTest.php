@@ -129,6 +129,25 @@ final class WatchOnlyCourseLearningTest extends TestCase
         self::assertSame(0, DB::table('project_submissions')->count());
     }
 
+    public function test_project_brief_is_visible_without_adding_a_required_learning_step(): void
+    {
+        $this->course->load('modules.sections.sectionable');
+        $presentation = app(CoursePresentationService::class);
+        $request = Request::create('/api/courses/'.$this->course->id);
+        $entitlement = app(CourseEntitlementService::class)->entitlementFor($this->learner->id, $this->course->id);
+        $watchOnly = $presentation->detailedCourse($this->course, $this->learner, $entitlement, $this->enrollment)->resolve($request);
+        $brief = $watchOnly['project_briefs']->first();
+        self::assertSame($this->projectSection->id, $brief['id']);
+        self::assertSame(2, (int) $brief['order']);
+        self::assertSame('نفذ المشروع', $brief['requirements']);
+        self::assertCount(2, $watchOnly['modules']->first()['sections']);
+        $public = $presentation->detailedCourse($this->course, null, app(CourseEntitlementService::class)->entitlementFor(0, $this->course->id), null)->resolve($request);
+        $publicProject = $public['modules']->first()['sections']->firstWhere('type', 'project');
+        self::assertSame('نفذ المشروع', $publicProject['project_brief']);
+        self::assertTrue($publicProject['is_locked']);
+        self::assertArrayNotHasKey('content', $publicProject);
+    }
+
     public function test_watch_only_completion_does_not_become_a_practical_certificate_on_upgrade(): void
     {
         $this->travelTo(now()->startOfSecond());
