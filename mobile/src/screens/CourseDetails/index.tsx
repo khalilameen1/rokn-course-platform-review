@@ -26,7 +26,6 @@ import {
   CourseHero,
   CourseIntro,
   CourseRatingAction,
-  type LockedOutlineItem,
 } from './details/sections';
 import styles from './details/styles';
 import {useCourseDetailsData} from './details/useCourseDetailsData';
@@ -173,23 +172,9 @@ export default function CourseDetails() {
 
   // Reuse the route intent that Reels and login use to open the subscription
   // sheet; it already handles guests, plan restore and unavailable checkout.
-  const accessPlans = course.value?.accessPlans;
-  const openPaywallForLockedItem = useCallback(
-    (item: LockedOutlineItem) => {
-      const unlockingPlan =
-        item === 'project'
-          ? [...(accessPlans ?? [])]
-              .filter(plan => plan.projectsEnabled !== false)
-              .sort((a, b) => a.priceCoins - b.priceCoins)[0]
-          : undefined;
-      navigation.setParams({
-        openPurchase: true,
-        purchasePlanCode: unlockingPlan?.code,
-      });
-    },
-    [accessPlans, navigation],
-  );
-
+  const openPaywallForLockedItem = useCallback(() => {
+    navigation.setParams({openPurchase: true, purchasePlanCode: undefined});
+  }, [navigation]);
   const handleFullTrackUpgradePrompt = useCallback(() => {
     navigation.setParams({openFullTrackUpgrade: false});
   }, [navigation]);

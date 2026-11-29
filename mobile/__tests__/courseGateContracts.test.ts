@@ -52,10 +52,6 @@ describe('course gate contracts', () => {
     const screen = source('src/screens/CourseDetails/index.tsx');
     // Locked outline rows reuse the existing purchase route intent.
     expect(screen).toContain('onLockedSelect={openPaywallForLockedItem}');
-    expect(screen).toMatch(
-      /navigation\.setParams\(\{\s*openPurchase: true,\s*purchasePlanCode: unlockingPlan\?\.code,/,
-    );
-    expect(screen).toContain('.filter(plan => plan.projectsEnabled !== false)');
     expect(screen).toContain('primaryActionLabel={primaryActionLabel}');
     expect(screen).not.toContain('<StickyCourseAction');
     expect(screen).not.toContain('useStickyCourseAction');

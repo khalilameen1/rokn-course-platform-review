@@ -21,6 +21,7 @@ const details = {
   id: '7',
   description: 'وصف الكورس الأصلي كاملًا',
   instructor: 'اسم المدرب',
+  accessPlans: [{projectsEnabled: true}],
   instructorBio: 'خبرة المدرب كاملة',
   modules: [
     {
@@ -37,7 +38,12 @@ const details = {
           isPreview: true,
         },
         {id: 'locked', type: 'reel', title: 'التنفيذ', isPreview: false},
-        {id: 'project', type: 'project', title: 'تطبيق عملي'},
+        {
+          id: 'project',
+          type: 'project',
+          title: 'تطبيق عملي',
+          requirements: 'نفذ إعلان لمنتج',
+        },
       ],
     },
   ],
@@ -133,7 +139,7 @@ describe('course details progressive disclosure', () => {
     expect(preview).toHaveBeenCalledWith('reel-7');
   });
 
-  it('opens the paywall for the plan that unlocks a tapped locked row', () => {
+  it('offers purchase for locked lessons and lets guests read and dismiss a project brief', () => {
     const preview = jest.fn();
     const paywall = jest.fn();
     act(() => {
@@ -162,11 +168,25 @@ describe('course details progressive disclosure', () => {
     expect(locked.props.accessibilityRole).toBe('button');
     expect(locked.props.accessibilityHint).toBe('يفتح مع الاشتراك');
     act(() => locked.props.onPress());
-    expect(paywall).toHaveBeenLastCalledWith('reel');
+    expect(paywall).toHaveBeenCalledTimes(1);
     act(() => row('تطبيق عملي').props.onPress());
-    expect(paywall).toHaveBeenLastCalledWith('project');
+    expect(textValues(renderer)).toContain('نفذ إعلان لمنتج');
+    expect(textValues(renderer)).not.toContain('عرض الاشتراكات');
+    const press = (label: string) => {
+      const button = renderer.root.findAll(
+        node =>
+          node.props.accessibilityRole === 'button' &&
+          node.props.onPress &&
+          node.findAllByType(Text).some(text => text.props.children === label),
+      )[0];
+      act(() => button.props.onPress());
+    };
+    press('تسليم المشروع');
+    expect(textValues(renderer)).toContain('عرض الاشتراكات');
+    press('رجوع للفهرس');
+    expect(textValues(renderer)).toContain('نفذ إعلان لمنتج');
     act(() => row('شاهد مجانًا').props.onPress());
     expect(preview).toHaveBeenCalledWith('reel-7');
-    expect(paywall).toHaveBeenCalledTimes(2);
+    expect(paywall).toHaveBeenCalledTimes(1);
   });
 });

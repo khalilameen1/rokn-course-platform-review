@@ -1,6 +1,7 @@
 import {useNavigation} from '@react-navigation/native';
 import React, {useEffect, useMemo, useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
+import OutlineProjectCard from '../OutlineProjectCard';
 import Svg, {Path} from 'react-native-svg';
 import {
   Palette,
@@ -20,12 +21,14 @@ import {
   learningGateText,
   moduleStepIsComplete,
   orderedModuleSteps,
+  courseOutlineSteps,
 } from '../VideoPlayer/courseLearning/sequence';
 
 interface ModuleProps {
   courseId: string;
   module: CourseLearningModule;
   initiallyExpanded?: boolean;
+  onBriefSubmit: () => void;
 }
 
 const StepIcon = ({
@@ -65,55 +68,12 @@ const projectStatus = (project: CourseProject) => {
   return project.isGraduationProject ? 'مشروع التخرج' : 'مشروع عبور';
 };
 
-const MapProjectCard = ({
-  project,
-  locked = false,
-  lockHint,
-  onOpen,
-}: {
-  project: CourseProject;
-  locked?: boolean;
-  lockHint?: string;
-  onOpen: () => void;
-}) => (
-  <Pressable
-    accessibilityRole="button"
-    accessibilityLabel={
-      formatAuthoredDisplayText(project.title) +
-      ' ' +
-      (locked ? 'مغلق' : projectStatus(project))
-    }
-    accessibilityHint={locked ? lockHint : 'فتح المشروع'}
-    accessibilityState={{disabled: locked}}
-    disabled={locked}
-    onPress={onOpen}
-    style={({pressed}) => [
-      styles.row,
-      styles.projectRow,
-      pressed && styles.pressed,
-    ]}>
-    <View style={styles.leading}>
-      <StepIcon kind="project" />
-    </View>
-    <View style={styles.copy}>
-      <Text style={styles.rowTitle}>
-        {formatAuthoredDisplayText(project.title)}
-      </Text>
-      <Text style={styles.meta}>
-        {locked
-          ? project.isGraduationProject
-            ? 'مشروع التخرج'
-            : 'مشروع عبور'
-          : projectStatus(project)}
-      </Text>
-    </View>
-    <StepIcon
-      kind={locked ? 'lock' : project.status === 'passed' ? 'check' : 'play'}
-    />
-  </Pressable>
-);
-
-const Module = ({courseId, module, initiallyExpanded = false}: ModuleProps) => {
+const Module = ({
+  courseId,
+  module,
+  onBriefSubmit,
+  initiallyExpanded = false,
+}: ModuleProps) => {
   const navigation = useNavigation<RootNavigation>();
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const orderedSteps = useMemo(() => orderedModuleSteps(module), [module]);
@@ -145,22 +105,26 @@ const Module = ({courseId, module, initiallyExpanded = false}: ModuleProps) => {
           <Text style={styles.title}>
             {formatAuthoredDisplayText(module.title)}
           </Text>
-          <Text style={styles.meta}>
-            {formatArabicDisplayText(
-              completed + ' من ' + orderedSteps.length + ' مكتمل',
-            )}
-          </Text>
+          {orderedSteps.length > 0 && (
+            <Text style={styles.meta}>
+              {formatArabicDisplayText(
+                completed + ' من ' + orderedSteps.length + ' مكتمل',
+              )}
+            </Text>
+          )}
         </View>
         {module.isLocked && <StepIcon kind="lock" />}
         <StepIcon kind={expanded ? 'open' : 'closed'} />
       </Pressable>
-      <View
-        accessibilityRole="progressbar"
-        accessibilityValue={{min: 0, max: 100, now: percentage}}
-        accessibilityLabel="تقدم الوحدة"
-        style={styles.progressTrack}>
-        <View style={[styles.progressFill, {width: `${percentage}%`}]} />
-      </View>
+      {orderedSteps.length > 0 && (
+        <View
+          accessibilityRole="progressbar"
+          accessibilityValue={{min: 0, max: 100, now: percentage}}
+          accessibilityLabel="تقدم الوحدة"
+          style={styles.progressTrack}>
+          <View style={[styles.progressFill, {width: `${percentage}%`}]} />
+        </View>
+      )}
       {expanded && (
         <View style={styles.content}>
           {module.isLocked && (
@@ -168,7 +132,16 @@ const Module = ({courseId, module, initiallyExpanded = false}: ModuleProps) => {
               {learningGateText(module.lockReason)}
             </Text>
           )}
-          {orderedSteps.map((step, stepIndex) => {
+          {courseOutlineSteps(module).map(({step, index: stepIndex}) => {
+            if (step.type === 'brief')
+              return (
+                <OutlineProjectCard
+                  key={'brief-' + step.brief.id}
+                  title={step.brief.title}
+                  requirements={step.brief.requirements}
+                  onSubmit={onBriefSubmit}
+                />
+              );
             const gateState = courseLearningGateState(
               module,
               orderedSteps,
@@ -190,11 +163,22 @@ const Module = ({courseId, module, initiallyExpanded = false}: ModuleProps) => {
                   <Text style={styles.lockedHint}>{lockHint}</Text>
                 )}
                 {step.type === 'project' ? (
-                  <MapProjectCard
-                    project={step.project}
-                    locked={unavailable}
-                    lockHint={lockHint}
-                    onOpen={() =>
+                  <OutlineProjectCard
+                    title={step.project.title}
+                    requirements={step.project.requirements}
+                    disabled={unavailable}
+                    status={
+                      lockHint ||
+                      (step.project.status !== 'draft'
+                        ? projectStatus(step.project)
+                        : undefined)
+                    }
+                    actionLabel={
+                      step.project.status !== 'draft'
+                        ? 'فتح المشروع'
+                        : 'تسليم المشروع'
+                    }
+                    onSubmit={() =>
                       navigation.navigate('Reels', {
                         courseId,
                         reelId: undefined,
@@ -262,7 +246,6 @@ const Module = ({courseId, module, initiallyExpanded = false}: ModuleProps) => {
 };
 
 export default React.memo(Module);
-export {MapProjectCard};
 
 const styles = StyleSheet.create({
   container: {
@@ -308,7 +291,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Palette.lineSoft,
   },
-  projectRow: {minHeight: 72},
   lockedHint: {
     ...Type.caption,
     ...textDirection,

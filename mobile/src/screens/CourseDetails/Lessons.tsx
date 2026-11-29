@@ -9,6 +9,7 @@ import {
 import {CourseLearningData} from '../../components/VideoPlayer/types';
 import {isGrantCourseAccess} from '../../components/VideoPlayer/courseEntitlements';
 import Module from '../../components/view/Module';
+import ProjectAccessPrompt from '../../components/ProjectAccessPrompt';
 import FullTrackUpgradeSheet from '../../components/FullTrackUpgradeSheet';
 import {
   Palette,
@@ -37,6 +38,7 @@ export default function CourseOutline({
   onOpenCertificates,
   onRetry,
 }: CourseOutlineProps) {
+  const [projectPrompt, setProjectPrompt] = useState(false);
   const [fullTrackVisible, setFullTrackVisible] = useState(false);
 
   useEffect(() => {
@@ -113,6 +115,7 @@ export default function CourseOutline({
           key={module.id}
           courseId={course.id}
           module={module}
+          onBriefSubmit={() => setProjectPrompt(true)}
           initiallyExpanded={index === expandedModuleIndex}
         />
       ))}
@@ -168,6 +171,15 @@ export default function CourseOutline({
           </View>
         </View>
       </Pressable>
+      {projectPrompt && (
+        <ProjectAccessPrompt
+          courseId={course.id}
+          courseTitle={course.title}
+          canOffer={course.hasProjectOffer !== false}
+          onUpgraded={onRetry}
+          onClose={() => setProjectPrompt(false)}
+        />
+      )}
       <FullTrackUpgradeSheet
         completed={courseCompleted}
         courseId={course.id}

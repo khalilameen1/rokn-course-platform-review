@@ -345,6 +345,7 @@ const FeedRow = ({
               onRemoveFromList={onRemoveFromList}
               onBeforeOpenSave={onBeforeOpenSave}
               onOpenChat={onOpenChat}
+              onEntitlementChanged={onEntitlementChanged}
               onOverlayVisibilityChange={setSidebarOverlayVisible}
               onSelectFeedItem={onSelectFeedItem}
               currentTime={attachmentCurrentTime}

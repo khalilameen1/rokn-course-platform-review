@@ -24,6 +24,8 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useReducedMotion} from '../../hooks/useReducedMotion';
 import {courseLearningProgress} from './courseLearning/sequence';
 import FeedActions, {AttachmentIcon} from './feedSideBar/FeedActions';
+import {hasCourseLearningAccess} from './courseEntitlements';
+import ProjectAccessPrompt from '../ProjectAccessPrompt';
 import CourseIndexModule from './feedSideBar/CourseIndexModule';
 import {feedSideBarStyles as styles} from './feedSideBar/styles';
 import {useAttachmentPrompt} from './feedSideBar/useAttachmentPrompt';
@@ -53,6 +55,7 @@ interface FeedSideBarProps {
   ) => Promise<boolean>;
   onBeforeOpenSave: () => boolean;
   onOpenChat: () => void;
+  onEntitlementChanged?: () => void | Promise<void>;
   onOverlayVisibilityChange?: (visible: boolean) => void;
   onSelectFeedItem: (key: string) => void;
   currentTime: number;
@@ -71,6 +74,7 @@ const FeedSideBar = ({
   onRemoveFromList,
   onBeforeOpenSave,
   onOpenChat,
+  onEntitlementChanged,
   onOverlayVisibilityChange,
   onSelectFeedItem,
   currentTime,
@@ -80,6 +84,7 @@ const FeedSideBar = ({
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   const compact = height < 620 || fontScale > 1.25;
+  const [projectPrompt, setProjectPrompt] = useState(false);
   const indexSheetRef = useRef<BottomSheetModal>(null);
   const saveSheetRef = useRef<BottomSheetModal>(null);
   const attachmentSheetRef = useRef<BottomSheetModal>(null);
@@ -91,7 +96,10 @@ const FeedSideBar = ({
     () => ({courseId: course.id, feedKey: currentFeedKey}),
     [course.id, currentFeedKey],
   );
-  const [copyReceipt, setCopyReceipt] = useState<{key: string; visit: typeof attachmentVisit} | null>(null);
+  const [copyReceipt, setCopyReceipt] = useState<{
+    key: string;
+    visit: typeof attachmentVisit;
+  } | null>(null);
   const activeAttachmentVisit = useRef(attachmentVisit);
   activeAttachmentVisit.current = attachmentVisit;
   useEffect(() => {
@@ -220,7 +228,11 @@ const FeedSideBar = ({
     setPendingAttachments(new Set(pendingAttachmentsRef.current));
     try {
       const result = await openCourseAttachment(attachment);
-      if (result.copied && mountedRef.current && activeAttachmentVisit.current === attachmentVisit) {
+      if (
+        result.copied &&
+        mountedRef.current &&
+        activeAttachmentVisit.current === attachmentVisit
+      ) {
         setCopyReceipt({key, visit: attachmentVisit});
         AccessibilityInfo.announceForAccessibility('تم النسخ');
       }
@@ -262,6 +274,17 @@ const FeedSideBar = ({
 
   return (
     <>
+      {projectPrompt && (
+        <ProjectAccessPrompt
+          courseId={course.id}
+          courseTitle={course.title}
+          onClose={() => setProjectPrompt(false)}
+          firstPurchase={!hasCourseLearningAccess(course.accessType)}
+          canOffer={course.hasProjectOffer !== false}
+          onUpgraded={onEntitlementChanged}
+          onReturnToPlayer={() => indexSheetRef.current?.dismiss()}
+        />
+      )}
       <FeedActions
         bottomInset={bottomInset}
         compact={compact}
@@ -345,6 +368,7 @@ const FeedSideBar = ({
               key={module.id}
               module={module}
               currentFeedKey={currentFeedKey}
+              onBriefSubmit={() => setProjectPrompt(true)}
               onSelect={handleSelect}
             />
           ))}
@@ -385,7 +409,9 @@ const FeedSideBar = ({
           </Text>
           <View style={styles.attachmentList}>
             {attachments.map(attachment => {
-              const copied = copyReceipt?.visit === attachmentVisit && copyReceipt.key === `${course.id}:${attachment.id}`;
+              const copied =
+                copyReceipt?.visit === attachmentVisit &&
+                copyReceipt.key === `${course.id}:${attachment.id}`;
               const cancelDownload = cancellationForAttachment(attachment);
               const busy =
                 Boolean(cancelDownload) ||
@@ -420,7 +446,8 @@ const FeedSideBar = ({
                     </Text>
                     <Text style={styles.attachmentMeta}>
                       {attachment.platform === 'computer'
-                        ? attachment.temporary && !(attachment.external && attachment.sourceUrl)
+                        ? attachment.temporary &&
+                          !(attachment.external && attachment.sourceUrl)
                           ? 'افتحه على الكمبيوتر بنفس حساب رُكن'
                           : 'يُفتح من الكمبيوتر'
                         : attachment.fileSize ||

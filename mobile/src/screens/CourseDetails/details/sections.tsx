@@ -1,3 +1,5 @@
+import OutlineProjectCard from '../../../components/OutlineProjectCard';
+import ProjectAccessPrompt from '../../../components/ProjectAccessPrompt';
 import React, {useMemo, useState} from 'react';
 import {ActivityIndicator, Pressable, Text, View} from 'react-native';
 import Svg, {Path} from 'react-native-svg';
@@ -24,23 +26,36 @@ import styles from './styles';
 import {CourseAbout} from './CourseAbout';
 export {CourseAbout} from './CourseAbout';
 
-export type LockedOutlineItem = 'reel' | 'project';
-
 /** Locked rows open the paywall for the plan that unlocks them, the shipped
  * Udemy/Duolingo "tap a locked lesson, see the offer" pattern. */
 export const LockedOutline = ({
   details,
   onPreviewSelect,
+  onPurchased,
   onLockedSelect,
 }: {
   details?: CourseDetailsDto | null;
+  onPurchased?: () => void;
   onPreviewSelect: (reelId: string) => void;
-  onLockedSelect?: (item: LockedOutlineItem) => void;
+  onLockedSelect?: () => void;
 }) => {
+  const [projectPrompt, setProjectPrompt] = useState(false);
   const [expandedModuleId, setExpandedModuleId] = useState<string | null>(null);
   const modules = useMemo(() => details?.modules || [], [details]);
   return (
     <View style={styles.lockedOutline}>
+      {details && projectPrompt && (
+        <ProjectAccessPrompt
+          courseId={String(details.id)}
+          courseTitle={details.title}
+          onClose={() => setProjectPrompt(false)}
+          canOffer={details.accessPlans.some(
+            plan => plan.projectsEnabled === true,
+          )}
+          firstPurchase
+          onUpgraded={onPurchased}
+        />
+      )}
       {details && !modules.length && (
         <Text style={styles.lockedNote}>لم تُنشر خريطة هذا الكورس بعد</Text>
       )}
@@ -82,6 +97,15 @@ export const LockedOutline = ({
             {expanded && (
               <View style={styles.outlineItems}>
                 {module.items.map(item => {
+                  if (item.type === 'project')
+                    return (
+                      <OutlineProjectCard
+                        key={item.id}
+                        title={item.title}
+                        requirements={item.requirements || ''}
+                        onSubmit={() => setProjectPrompt(true)}
+                      />
+                    );
                   const canPreview = item.type === 'reel' && item.isPreview;
                   const opensPaywall = !canPreview && Boolean(onLockedSelect);
                   return (
@@ -89,13 +113,7 @@ export const LockedOutline = ({
                       accessible
                       accessibilityLabel={`${formatAuthoredDisplayText(
                         item.title,
-                      )} ${
-                        item.type === 'project'
-                          ? 'مشروع عبور'
-                          : canPreview
-                          ? 'شاهد مجانًا'
-                          : 'مغلق'
-                      }`}
+                      )} ${canPreview ? 'شاهد مجانًا' : 'مغلق'}`}
                       accessibilityRole={
                         canPreview || opensPaywall ? 'button' : undefined
                       }
@@ -106,9 +124,7 @@ export const LockedOutline = ({
                       key={item.id}
                       onPress={() => {
                         if (!canPreview) {
-                          onLockedSelect?.(
-                            item.type === 'project' ? 'project' : 'reel',
-                          );
+                          onLockedSelect?.();
                           return;
                         }
                         onPreviewSelect(
@@ -153,11 +169,7 @@ export const LockedOutline = ({
                               styles.itemStatusText,
                               canPreview && styles.itemStatusTextOpen,
                             ]}>
-                            {item.type === 'project'
-                              ? 'مشروع'
-                              : canPreview
-                              ? 'شاهد'
-                              : 'مغلق'}
+                            {canPreview ? 'شاهد' : 'مغلق'}
                           </Text>
                         )}
                       </View>
@@ -449,7 +461,7 @@ export const CourseRatingAction = ({
 type CourseBodyProps = {
   activeTab: 'about' | 'outline';
   onFullTrackUpgradeHandled: () => void;
-  onLockedSelect?: (item: LockedOutlineItem) => void;
+  onLockedSelect?: () => void;
   onOpenCertificates: () => void;
   onPreviewSelect: (reelId?: string) => void;
   onRetry: () => void;
@@ -534,6 +546,7 @@ export const CourseBody = ({
           <LockedOutline
             details={remoteCourse}
             onLockedSelect={onLockedSelect}
+            onPurchased={onRetry}
             onPreviewSelect={startPreview}
           />
         )}

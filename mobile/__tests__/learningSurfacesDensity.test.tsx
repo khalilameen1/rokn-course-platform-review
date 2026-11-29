@@ -43,7 +43,7 @@ const courseModule = {
       title: 'تطبيق عملي',
       sectionOrder: 2,
       requirements: 'تفاصيل طويلة محفوظة داخل المشروع',
-      status: 'not_submitted',
+      status: 'draft',
       isGraduationProject: false,
     },
   ],
@@ -86,15 +86,23 @@ describe('Compact learning surfaces preserve their actions', () => {
           ),
       )!;
 
-  it('opens the project directly from its row without repeating the requirements', () => {
+  it('expands the brief and opens the project only when submitting', () => {
     act(() => {
       renderer = TestRenderer.create(
-        <Module courseId="course" module={courseModule} initiallyExpanded />,
+        <Module
+          onBriefSubmit={jest.fn()}
+          courseId="course"
+          module={courseModule}
+          initiallyExpanded
+        />,
       );
     });
     expect(texts()).not.toContain(courseModule.projects![0].requirements);
     const project = pressLabel('تطبيق عملي');
     act(() => project.props.onPress());
+    expect(texts()).toContain(courseModule.projects![0].requirements);
+    expect(mockNavigate).not.toHaveBeenCalled();
+    act(() => pressLabel('تسليم المشروع').props.onPress());
     expect(mockNavigate).toHaveBeenCalledWith('Reels', {
       courseId: 'course',
       projectId: 'project',
@@ -103,14 +111,44 @@ describe('Compact learning surfaces preserve their actions', () => {
       preview: false,
       previewCount: undefined,
     });
-    const rowStyle = StyleSheet.flatten(project.props.style({pressed: false}));
+    const rowStyle = StyleSheet.flatten(project.props.style);
     expect(rowStyle.minHeight).toBeGreaterThanOrEqual(48);
+  });
+
+  it('shows the optional brief without a zero-step progress meter for watch-only learners', () => {
+    act(() => {
+      renderer = TestRenderer.create(
+        <Module
+          courseId="course"
+          onBriefSubmit={jest.fn()}
+          initiallyExpanded
+          module={{
+            ...courseModule,
+            reels: [],
+            projects: [],
+            projectBriefs: [
+              {
+                id: 'brief',
+                title: 'مشروع الوحدة',
+                requirements: 'المطلوب',
+                order: 1,
+              },
+            ],
+          }}
+        />,
+      );
+    });
+    expect(texts()).toContain('مشروع الوحدة');
+    expect(
+      renderer.root.findAllByProps({accessibilityRole: 'progressbar'}),
+    ).toHaveLength(0);
   });
 
   it('keeps server-locked rows disabled and exposes why they are locked', () => {
     act(() => {
       renderer = TestRenderer.create(
         <Module
+          onBriefSubmit={jest.fn()}
           courseId="course"
           module={{
             ...courseModule,
@@ -121,9 +159,10 @@ describe('Compact learning surfaces preserve their actions', () => {
         />,
       );
     });
-    expect(pressLabel('تطبيق عملي').props.disabled).toBe(true);
+    act(() => pressLabel('تطبيق عملي').props.onPress());
+    expect(pressLabel('تسليم المشروع').props.disabled).toBe(true);
     expect(pressLabel('الخطوة الأولى').props.disabled).toBe(true);
-    expect(pressLabel('تطبيق عملي').props.accessibilityHint).toBeTruthy();
+    expect(texts()).toContain('أكمل الخطوة السابقة للمتابعة');
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 

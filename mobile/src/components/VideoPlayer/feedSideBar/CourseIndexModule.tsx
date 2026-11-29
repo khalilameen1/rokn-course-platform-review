@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
+import OutlineProjectCard from '../../OutlineProjectCard';
 import Svg, {Path} from 'react-native-svg';
 import {
   formatArabicNumber,
@@ -17,6 +18,7 @@ import {
   courseLearningGateState,
   learningGateTextForStep,
   orderedModuleSteps,
+  courseOutlineSteps,
 } from '../courseLearning/sequence';
 import type {CourseLearningModule} from '../types';
 
@@ -49,9 +51,11 @@ const CourseIndexModule = ({
   module,
   currentFeedKey,
   onSelect,
+  onBriefSubmit,
 }: {
   module: CourseLearningModule;
   currentFeedKey: string;
+  onBriefSubmit: () => void;
   onSelect: (key: string) => void;
 }) => {
   const [expanded, setExpanded] = useState(!module.isLocked);
@@ -79,8 +83,11 @@ const CourseIndexModule = ({
           </Text>
           <Text style={styles.moduleMeta}>
             {formatArabicNumber(module.reels.length)} مقطع
-            {module.projects?.length
-              ? ` · ${formatArabicNumber(module.projects.length)} مشروع`
+            {module.projects?.length || module.projectBriefs?.length
+              ? ` · ${formatArabicNumber(
+                  (module.projects?.length || 0) +
+                    (module.projectBriefs?.length || 0),
+                )} مشروع`
               : ''}
           </Text>
         </View>
@@ -91,7 +98,16 @@ const CourseIndexModule = ({
       </Pressable>
       {expanded && (
         <View style={styles.reelsList}>
-          {orderedSteps.map((step, stepIndex) => {
+          {courseOutlineSteps(module).map(({step, index: stepIndex}) => {
+            if (step.type === 'brief')
+              return (
+                <OutlineProjectCard
+                  key={'brief-' + step.brief.id}
+                  title={step.brief.title}
+                  requirements={step.brief.requirements}
+                  onSubmit={onBriefSubmit}
+                />
+              );
             const gateState = courseLearningGateState(
               module,
               orderedSteps,
@@ -132,7 +148,7 @@ const CourseIndexModule = ({
                       {formatAuthoredDisplayText(reel.title)}
                     </Text>
                     {unavailable && (
-                      <Text style={styles.projectStatus}>
+                      <Text style={styles.lockHint}>
                         {learningGateTextForStep(
                           module,
                           orderedSteps,
@@ -165,47 +181,27 @@ const CourseIndexModule = ({
             }
             const project = step.project;
             return (
-              <Pressable
+              <OutlineProjectCard
                 key={project.id}
-                accessibilityRole="button"
-                accessibilityState={{disabled: unavailable}}
+                title={project.title}
+                requirements={project.requirements}
                 disabled={unavailable}
-                style={[
-                  styles.projectRow,
-                  unavailable && styles.projectRowDisabled,
-                  currentFeedKey === `project-${project.id}` &&
-                    styles.activeReelRow,
-                ]}
-                onPress={() => onSelect(`project-${project.id}`)}>
-                <View style={styles.projectGlyph}>
-                  <Svg
-                    accessible={false}
-                    accessibilityElementsHidden
-                    importantForAccessibility="no-hide-descendants"
-                    width={13}
-                    height={13}
-                    viewBox="0 0 16 16">
-                    <Path d="m8 1 7 7-7 7-7-7Z" fill={Palette.textMuted} />
-                  </Svg>
-                </View>
-                <View style={styles.projectCopy}>
-                  <Text style={styles.projectTitle}>
-                    {formatAuthoredDisplayText(project.title)}
-                  </Text>
-                  <Text style={styles.projectStatus}>
-                    {unavailable
-                      ? learningGateTextForStep(module, orderedSteps, stepIndex)
-                      : project.status === 'passed'
-                      ? 'تم العبور'
-                      : project.status === 'evaluating'
-                      ? 'قيد المراجعة'
-                      : project.status === 'needs_changes'
-                      ? 'يحتاج إلى تعديل'
-                      : 'افتح المشروع'}
-                  </Text>
-                </View>
-                {unavailable && <LockIcon />}
-              </Pressable>
+                status={
+                  unavailable
+                    ? learningGateTextForStep(module, orderedSteps, stepIndex)
+                    : project.status === 'passed'
+                    ? 'تم العبور'
+                    : project.status === 'evaluating'
+                    ? 'قيد المراجعة'
+                    : project.status === 'needs_changes'
+                    ? 'يحتاج إلى تعديل'
+                    : undefined
+                }
+                actionLabel={
+                  project.status === 'draft' ? 'تسليم المشروع' : 'فتح المشروع'
+                }
+                onSubmit={() => onSelect('project-' + project.id)}
+              />
             );
           })}
         </View>
@@ -283,37 +279,11 @@ const styles = StyleSheet.create({
     ...textDirection,
     color: Palette.text,
   },
-  reelCopy: {flex: 1, minWidth: 0},
-  projectRow: {
-    minHeight: 76,
-    borderRadius: Radius.md,
-    paddingHorizontal: 10,
-    paddingVertical: 14,
-    ...rtlRowStyle,
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 8,
-    backgroundColor: Palette.surface,
-  },
-  projectRowDisabled: {opacity: 1},
-  projectGlyph: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Palette.surfacePressed,
-  },
-  projectCopy: {flex: 1, minWidth: 0},
-  projectTitle: {
-    ...Type.bodyStrong,
-    ...textDirection,
-    color: Palette.text,
-  },
-  projectStatus: {
+  lockHint: {
     ...Type.caption,
     ...textDirection,
     color: Palette.textMuted,
     marginTop: 4,
   },
+  reelCopy: {flex: 1, minWidth: 0},
 });
