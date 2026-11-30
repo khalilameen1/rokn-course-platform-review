@@ -63,7 +63,7 @@
     dock.querySelector("[data-dock-link]").href = preferred.href;
 
     const observer = new IntersectionObserver(([entry]) => {
-        dock.hidden = entry.isIntersecting;
-    });
-    observer.observe(download);
+        dock.hidden = entry.intersectionRatio >= 1;
+    }, {threshold: 1});
+    observer.observe(preferred);
 })();

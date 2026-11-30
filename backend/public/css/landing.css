@@ -965,6 +965,20 @@ body.chat-demo-open {
     padding-block: 2rem;
 }
 
+@media (max-width: 759px) and (max-height: 46rem) {
+    .hero-grid {
+        row-gap: 0.75rem;
+    }
+    .hero-copy {
+        grid-row: 1;
+    }
+    .hero-visual {
+        grid-row: 2;
+    }
+    .landing-hero h1 span {
+        display: inline;
+    }
+}
 @media (min-width: 760px) {
     .landing-container {
         inline-size: min(100% - 4rem, 1180px);
