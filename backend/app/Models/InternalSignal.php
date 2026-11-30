@@ -20,6 +20,8 @@ final class InternalSignal extends Model
 
     public const OPERATIONAL_ALERT_EMAIL = 'operational_incident.alert_admin';
 
+    public const ADMIN_PASSWORD_RESET = 'admin.password_reset';
+
     protected $fillable = [
         'signal_key', 'type', 'aggregate_type', 'aggregate_id',
         'payload_fingerprint', 'payload', 'status', 'attempts',

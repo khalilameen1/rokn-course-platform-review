@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\InternalSignal;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,8 @@ use Illuminate\Support\Str;
 
 final class AdminPasswordService
 {
+    public function __construct(private readonly InternalSignalService $signals) {}
+
     /** @return Builder<User> */
     private function eligibleAccount(string $email): Builder
     {
@@ -56,6 +59,13 @@ final class AdminPasswordService
                 'password' => $password,
             ], function () use ($user, $password): void {
                 $this->replaceHashWithinTransaction($user, Hash::make($password));
+                $this->signals->record(
+                    InternalSignal::ADMIN_PASSWORD_RESET,
+                    (string) Str::uuid(),
+                    ['email' => $user->email],
+                    'user',
+                    $user->id,
+                );
             });
 
             return ['status' => $status, 'user' => $status === Password::PASSWORD_RESET ? $user : null];

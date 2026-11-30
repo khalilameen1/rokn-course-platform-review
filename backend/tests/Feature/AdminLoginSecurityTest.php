@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Middleware\VerifyCsrfToken;
+use App\Jobs\ProcessInternalSignal;
 use App\Jobs\SendAdminPasswordResetLink;
 use App\Models\User;
+use App\Notifications\AdminPasswordChanged;
 use App\Services\AdminHeaderNotificationService;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Database\Schema\Blueprint;
@@ -247,6 +249,9 @@ final class AdminLoginSecurityTest extends TestCase
 
     public function test_dashboard_role_can_complete_password_reset_and_returns_to_mfa_gate(): void
     {
+        (require database_path('migrations/2026_09_01_000078_create_internal_signals_table.php'))->up();
+        Queue::fake([ProcessInternalSignal::class]);
+        Notification::fake();
         $moderator = $this->createUser('recover-moderator@rokn.test', 'correct-password', 'moderator');
         $token = Password::broker()->createToken($moderator);
         DB::table('api_tokens')->insert(['user_id' => $moderator->id, 'token' => hash('sha256', 'previous-session')]);
@@ -262,6 +267,11 @@ final class AdminLoginSecurityTest extends TestCase
         $this->assertAuthenticatedAs($moderator, 'web');
         $this->assertDatabaseMissing('api_tokens', ['user_id' => $moderator->id]);
         $this->assertDatabaseMissing('password_resets', ['email' => $moderator->email]);
+        Notification::assertNothingSent();
+        Queue::assertPushed(ProcessInternalSignal::class, 1);
+        app()->call([Queue::pushed(ProcessInternalSignal::class)->sole(), 'handle']);
+        Notification::assertSentOnDemand(AdminPasswordChanged::class, fn ($notice, $channels, $recipient) => $channels === ['mail']
+            && $recipient->routeNotificationFor('mail') === $moderator->email);
 
         auth('web')->logout();
         $this->post('/password/reset', [
@@ -272,6 +282,8 @@ final class AdminLoginSecurityTest extends TestCase
         ])->assertRedirect()->assertSessionHasErrors('email');
 
         self::assertTrue(Hash::check('new-correct-password', $moderator->fresh()->password));
+        Notification::assertSentOnDemandTimes(AdminPasswordChanged::class, 1);
+        Queue::assertPushed(ProcessInternalSignal::class, 1);
         $this->assertGuest('web');
     }
 
