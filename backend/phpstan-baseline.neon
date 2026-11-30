@@ -425,12 +425,6 @@ parameters:
 
 
 		-
-			message: '#^Using nullsafe property access "\?\-\>email" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Http/Controllers/Auth/ForgotPasswordController.php
-
-		-
 			message: '#^Method App\\Http\\Controllers\\Auth\\RegisterController\:\:create\(\) has invalid return type App\\User\.$#'
 			identifier: class.notFound
 			count: 1

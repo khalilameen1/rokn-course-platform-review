@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
+use App\Jobs\SendAdminPasswordResetLink;
 use Illuminate\Foundation\Auth\SendsPasswordResetEmails;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -36,22 +36,12 @@ class ForgotPasswordController extends Controller
     {
         $this->validateEmail($request);
         $email = Str::lower(trim((string) $request->input('email')));
-        $user = User::query()
-            ->whereRaw('LOWER(email) = ?', [$email])
-            ->where('active', true)
-            ->whereRaw('LOWER(role) IN (?, ?)', ['admin', 'moderator'])
-            ->first(['email', 'role']);
-
         try {
-            $this->broker()->sendResetLink([
-                'email' => $user?->email ?? $email,
-                'role' => $user?->getRawOriginal('role') ?? '__dashboard_only__',
-                'active' => true,
-            ]);
+            SendAdminPasswordResetLink::dispatch($email);
         } catch (Throwable $exception) {
             // Password recovery must not expose a mail-provider outage or turn
             // it into a public 500. Operators still get a useful, non-PII key.
-            Log::warning('Dashboard password reset notification could not be sent.', [
+            Log::warning('Dashboard password reset request could not be dispatched.', [
                 'email_hash' => hash('sha256', $email),
                 'exception' => $exception::class,
             ]);

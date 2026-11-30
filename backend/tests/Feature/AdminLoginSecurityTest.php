@@ -5,16 +5,18 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Middleware\VerifyCsrfToken;
+use App\Jobs\SendAdminPasswordResetLink;
 use App\Models\User;
 use App\Services\AdminHeaderNotificationService;
 use Illuminate\Auth\Notifications\ResetPassword;
-use Illuminate\Contracts\Auth\PasswordBroker;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -186,40 +188,30 @@ final class AdminLoginSecurityTest extends TestCase
     public function test_password_reset_mail_is_limited_to_dashboard_roles_without_enumeration(): void
     {
         Notification::fake();
+        Queue::fake();
         $admin = $this->createAdmin('reset-admin@rokn.test', 'correct-password');
         $client = $this->createUser('reset-client@rokn.test', 'correct-password', 'client');
 
-        $clientResponse = $this->post('/password/email', ['email' => $client->email])
-            ->assertRedirect()
-            ->assertSessionHas('status');
-        $missingResponse = $this->post('/password/email', ['email' => 'missing-reset@rokn.test'])
-            ->assertRedirect()
-            ->assertSessionHas('status');
-        $adminResponse = $this->post('/password/email', ['email' => strtoupper($admin->email)])
-            ->assertRedirect()
-            ->assertSessionHas('status');
-
-        self::assertSame(
-            $clientResponse->getSession()->get('status'),
-            $missingResponse->getSession()->get('status')
-        );
-        self::assertSame(
-            $clientResponse->getSession()->get('status'),
-            $adminResponse->getSession()->get('status')
-        );
+        foreach ([$client->email, 'missing-reset@rokn.test', strtoupper($admin->email)] as $email) {
+            $this->post('/password/email', ['email' => $email])
+                ->assertRedirect()->assertSessionHas('status', trans(Password::RESET_LINK_SENT));
+        }
+        Notification::assertNothingSent();
+        $this->assertDatabaseCount('password_resets', 0);
+        Queue::assertPushed(SendAdminPasswordResetLink::class, 3);
+        foreach (Queue::pushed(SendAdminPasswordResetLink::class) as $job) {
+            app()->call([$job, 'handle']);
+        }
         Notification::assertNotSentTo($client, ResetPassword::class);
         Notification::assertSentTo($admin, ResetPassword::class);
     }
 
-    public function test_password_reset_provider_failure_never_becomes_a_public_server_error(): void
+    public function test_password_reset_queue_outage_never_becomes_a_public_server_error(): void
     {
         $admin = $this->createAdmin('mail-outage-admin@rokn.test', 'correct-password');
-        $broker = \Mockery::mock(PasswordBroker::class);
-        $broker->shouldReceive('sendResetLink')
+        Bus::shouldReceive('dispatch')
             ->once()
-            ->andThrow(new \RuntimeException('mail provider unavailable'));
-
-        Password::shouldReceive('broker')->once()->andReturn($broker);
+            ->andThrow(new \RuntimeException('queue unavailable'));
         Log::spy();
 
         $this->post('/password/email', ['email' => $admin->email])
@@ -229,7 +221,7 @@ final class AdminLoginSecurityTest extends TestCase
         Log::shouldHaveReceived('warning')
             ->once()
             ->with(
-                'Dashboard password reset notification could not be sent.',
+                'Dashboard password reset request could not be dispatched.',
                 \Mockery::on(fn (array $context): bool => $context['email_hash'] === hash('sha256', $admin->email)
                     && $context['exception'] === \RuntimeException::class
                 )

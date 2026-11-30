@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
@@ -12,14 +13,32 @@ use Illuminate\Support\Str;
 
 final class AdminPasswordService
 {
+    /** @return Builder<User> */
+    private function eligibleAccount(string $email): Builder
+    {
+        return User::query()
+            ->whereRaw('LOWER(email) = ?', [Str::lower(trim($email))])
+            ->where('active', true)
+            ->whereRaw('LOWER(role) IN (?, ?)', ['admin', 'moderator']);
+    }
+
+    public function sendResetLink(string $email): void
+    {
+        $user = $this->eligibleAccount($email)->first(['email', 'role']);
+        if ($user) {
+            Password::broker()->sendResetLink([
+                'email' => $user->email,
+                'role' => $user->getRawOriginal('role'),
+                'active' => true,
+            ]);
+        }
+    }
+
     /** @return array{status: string, user: User|null} */
     public function reset(string $email, #[\SensitiveParameter] string $token, #[\SensitiveParameter] string $password): array
     {
         return DB::transaction(function () use ($email, $token, $password): array {
-            $user = User::query()
-                ->whereRaw('LOWER(email) = ?', [Str::lower(trim($email))])
-                ->where('active', true)
-                ->whereRaw('LOWER(role) IN (?, ?)', ['admin', 'moderator'])
+            $user = $this->eligibleAccount($email)
                 ->lockForUpdate()
                 ->first();
 
