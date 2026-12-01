@@ -5,6 +5,7 @@ import {useSelector} from 'react-redux';
 import {
   getCertificates,
   getCachedCertificates,
+  cacheCertificateInventory,
   getLearningCourses,
   hasSession,
   issueCertificate,
@@ -59,6 +60,7 @@ export function useCertificatesController(
   const [unavailableCertificateCount, setUnavailableCertificateCount] = useState(0);
   const [readyCourses, setReadyCourses] = useState<CourseProgress[]>([]);
   const [remainingIds, setRemainingIds] = useState<string[]>([]);
+  const [moreError, setMoreError] = useState(false);
   const moreFlight = useRef<symbol | null>(null);
   const [grantCourses, setGrantCourses] = useState<CourseProgress[]>([]);
   const [selectedGrantId, setSelectedGrantId] = useState<string | null>(null);
@@ -149,6 +151,7 @@ export function useCertificatesController(
     const generation = ++loadGeneration.current;
     moreFlight.current = null;
     setRemainingIds([]);
+    setMoreError(false);
     retryableArtifacts.current = null;
     eligibilityReadReady.current = false;
     certificateReadSettled.current = false;
@@ -378,7 +381,10 @@ export function useCertificatesController(
       assertAccountSessionBoundary(boundary);
       if (!current()) return;
       const visible = page.certificates.filter(item => item.status !== 'revoked');
-      setCertificates(items => [...new Map([...items, ...visible].map(item => [item.publicId, item])).values()]);
+      const merged = [...new Map([...certificates, ...visible].map(item => [item.publicId, item])).values()];
+      setCertificates(merged);
+      setMoreError(false);
+      void cacheCertificateInventory(boundary, merged).catch(() => undefined);
       for (const item of visible) {
         if (item.status === 'pending' && item.canRetry) retryableArtifacts.current?.set(item.publicId, item.courseId);
       }
@@ -386,7 +392,7 @@ export function useCertificatesController(
       setUnavailableCertificateCount(count => count + page.unavailableCourseIds.length);
       setRemainingIds(remainingIds.slice(ids.length));
     } catch {
-      if (current()) setLoadError('تعذّر تحميل باقي الشهادات');
+      if (current()) setMoreError(true);
     } finally {
       if (moreFlight.current === flight) moreFlight.current = null;
     }
@@ -654,6 +660,7 @@ export function useCertificatesController(
   };
 
   return {
+    moreError,
     hasMoreCertificates: remainingIds.length > 0 && identityOwnerRef.current === identityKey,
     loadMoreCertificates,
     activeCertificateQrDestination,

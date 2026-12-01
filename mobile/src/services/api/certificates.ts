@@ -302,6 +302,23 @@ const mapCertificate = (value: unknown): Certificate => {
   };
 };
 
+export const cacheCertificateInventory = async (
+  boundary: AccountSessionBoundary,
+  certificates: Certificate[],
+  courseId?: string,
+) => {
+  const cacheKey = await accountScopedStorageKey(
+    certificateCacheKey(courseId),
+    boundary,
+  );
+  assertAccountSessionBoundary(boundary);
+  void saveItem(cacheKey, {
+    version: 2,
+    certificates,
+  } satisfies CertificatesCache).catch(() => undefined);
+  assertAccountSessionBoundary(boundary);
+};
+
 export const getCertificates = async (
   ownerBoundary?: AccountSessionBoundary,
   courseId?: string,
@@ -348,17 +365,14 @@ export const getCertificates = async (
     if (next !== page + 1) throw new Error('CERTIFICATES_CONTRACT_INVALID');
     page++;
   }
-  if (courseIds) return {certificates: certificates.filter(item => courseIds.includes(item.courseId)), unavailableCourseIds: unavailableCourseIds.filter(id => courseIds.includes(id))};
-  const cacheKey = await accountScopedStorageKey(
-    certificateCacheKey(courseId),
-    boundary,
-  );
-  assertAccountSessionBoundary(boundary);
-  void saveItem(cacheKey, {
-    version: 2,
-    certificates,
-  } satisfies CertificatesCache).catch(() => undefined);
-  assertAccountSessionBoundary(boundary);
+  if (courseIds) {
+    const selected = new Set(courseIds);
+    return {
+      certificates: certificates.filter(item => selected.has(item.courseId)),
+      unavailableCourseIds: unavailableCourseIds.filter(id => selected.has(id)),
+    };
+  }
+  await cacheCertificateInventory(boundary, certificates, courseId);
   return {certificates, unavailableCourseIds, ...(remainingCourseIds ? {remainingCourseIds} : {})};
 };
 

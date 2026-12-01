@@ -291,7 +291,9 @@ export default function Certificates({
 
       {controller.hasMoreCertificates && (
         <Pressable accessibilityRole="button" onPress={controller.loadMoreCertificates}>
-          <Text style={styles.detailTitle}>عرض المزيد من الشهادات</Text>
+          <Text style={styles.detailTitle}>
+            {controller.moreError ? 'إعادة تحميل باقي الشهادات' : 'عرض المزيد من الشهادات'}
+          </Text>
         </Pressable>
       )}
 
