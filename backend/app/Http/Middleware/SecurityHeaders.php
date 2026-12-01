@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Http\Controllers\API\FeedbackController;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -27,10 +28,13 @@ final class SecurityHeaders
         // Account-scoped JSON often contains progress, wallet state or a
         // short-lived media capability. Do not let a proxy/browser cache reuse
         // that response for a different bearer token on a shared device.
-        if ($request->headers->has('Authorization') || $request->user('api')) {
+        // Guest support receipts also carry a credential, including the first
+        // response before the client has any X-Support-Access header.
+        $supportCase = $request->route()?->getControllerClass() === FeedbackController::class;
+        if ($supportCase || $request->headers->has('Authorization') || $request->user('api')) {
             $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
             $response->headers->set('Pragma', 'no-cache');
-            $response->setVary('Authorization', false);
+            $response->setVary($supportCase ? ['Authorization', 'X-Support-Access'] : 'Authorization', false);
         }
 
         if ($request->isSecure() && app()->environment('production')) {

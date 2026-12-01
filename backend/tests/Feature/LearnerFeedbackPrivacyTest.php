@@ -44,6 +44,10 @@ final class LearnerFeedbackPrivacyTest extends LearnerCourseApiTestCase
             ->assertJsonPath('data.status', 'received');
 
         $publicId = $response->json('data.public_id');
+        self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        $conversation = $this->withHeader('X-Support-Access', $response->json('data.access_token'))
+            ->getJson('/api/v1/feedback/'.$publicId)->assertOk();
+        self::assertTrue($conversation->headers->hasCacheControlDirective('no-store'));
         $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/', $publicId);
         $this->assertDatabaseHas('feedback_reports', [
             'public_id' => $publicId,
