@@ -60,16 +60,15 @@ final class AdminStudentProgressReadService
             ->get();
 
         $courseIds = $enrollments->pluck('course_id')->filter()->unique()->values();
-        $sectionsByCourse = CourseSection::query()
+        $sections = CourseSection::query()
             ->whereIn('course_id', $courseIds)
             ->orderBy('order')
             ->orderBy('id')
             ->get([
                 'id', 'course_id', 'module_id', 'title', 'title_ar', 'title_en',
                 'order', 'section_type', 'sectionable_type',
-            ])
-            ->groupBy('course_id')
-            ->map(fn ($sections) => $this->sectionSequence->learning($sections));
+            ]);
+        $sectionsByCourse = $this->sectionSequence->learningByCourse($sections);
         $progressBySection = $this->revisionReads
             ->sectionProgressRows((int) $userId, $sectionsByCourse->flatten(1)->pluck('id'))
             ->keyBy('course_section_id');
