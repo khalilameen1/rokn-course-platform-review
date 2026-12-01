@@ -38,6 +38,18 @@ describe('durable outbox engine', () => {
     jest.restoreAllMocks();
   });
 
+  it('keeps pending submissions across restarts and drains them in bounded batches', async () => {
+    const settings = policy<number>({maxItems: 2, preservePending: true});
+    const queue = createDurableOutbox(settings);
+    for (const id of ['one', 'two', 'three']) {
+      await queue.enqueue(id, 1, {boundary: owner});
+    }
+    const reopened = createDurableOutbox(settings);
+    expect((await reopened.list({boundary: owner})).map(item => item.id)).toEqual(['one', 'two', 'three']);
+    await reopened.flush({boundary: owner, deliver: async () => 'ack'});
+    expect((await reopened.list({boundary: owner})).map(item => item.id)).toEqual(['three']);
+  });
+
   it('deduplicates by id and acknowledges only delivered records', async () => {
     const queue = createDurableOutbox<{value: number}>(policy());
     await Promise.all([
