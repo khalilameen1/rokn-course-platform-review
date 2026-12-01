@@ -139,31 +139,36 @@ final readonly class PortfolioItemService
             $candidateProjectIds = [$currentSourceId];
         }
 
-        $projects = Project::query()
-            ->whereIn('id', $candidateProjectIds)
-            ->whereHas('section.course', fn ($courses) => $courses
-                ->where('is_coming_soon', false))
-            ->when($usedCurrentProjectIds->isNotEmpty(), fn ($query) => $query->whereNotIn('id', $usedCurrentProjectIds))
-            ->with([
-                'section.course:id,name_ar,name_en,image',
-                'section.course.photo',
-                'section.module:id,course_id,title,title_ar,title_en,order',
-            ])->get()->keyBy('id');
-        $eligible = $this->revisionReads
-            ->projectSubmissions((int) $user->id, $projects->keys())
-            ->filter(fn (ProjectSubmission $row): bool => $row->reviewOutcome()['passed'] && $this->submissionAllowsPortfolio($row))
-            ->map(function (ProjectSubmission $row, int $currentId) use ($projects) {
-                $row->setRelation('project', $projects->get($currentId));
-                $row->project_id = $currentId;
+        $projectIds = Project::query()->whereIntegerInRaw('id', $candidateProjectIds)
+            ->whereHas('section.course', fn ($courses) => $courses->where('is_coming_soon', false))
+            ->whereIntegerNotInRaw('id', $usedCurrentProjectIds)
+            ->pluck('id');
+        // Validate the captured terms through their owner once. Keep only the
+        // ordering facts, then hydrate the selected page and its related media.
+        $eligible = collect();
+        foreach ($projectIds->chunk(50) as $batch) {
+            foreach ($this->revisionReads->projectSubmissions((int) $user->id, $batch) as $currentId => $row) {
+                if ($row->reviewOutcome()['passed'] && $this->submissionAllowsPortfolio($row)) {
+                    $eligible->put($currentId, ['submission_id' => $row->id, 'updated_at' => $row->updated_at]);
+                }
+            }
+        }
+        $pageFacts = $eligible->sortByDesc('updated_at')->forPage($page, $perPage);
+        $projects = Project::query()->whereIntegerInRaw('id', $pageFacts->keys())
+            ->with(['section.course:id,name_ar,name_en,image', 'section.course.photo',
+                'section.module:id,course_id,title,title_ar,title_en,order'])->get()->keyBy('id');
+        $submissions = ProjectSubmission::query()->whereIntegerInRaw('id', $pageFacts->pluck('submission_id'))->get()->keyBy('id');
+        $items = $pageFacts->map(function (array $fact, int $currentId) use ($projects, $submissions) {
+            $row = $submissions->get($fact['submission_id']);
+            $project = $projects->get($currentId);
+            if (! $row || ! $project) {
+                return null;
+            }
+            $row->setRelation('project', $project);
 
-                return $row;
-            })->sortByDesc('updated_at')->values();
-        $evaluations = new LengthAwarePaginator(
-            $eligible->forPage($page, $perPage)->values(),
-            $eligible->count(),
-            $perPage,
-            $page
-        );
+            return $row;
+        })->filter()->values();
+        $evaluations = new LengthAwarePaginator($items, $eligible->count(), $perPage, $page);
 
         return [
             'items' => collect($evaluations->items())->map(function (ProjectSubmission $submission) {
