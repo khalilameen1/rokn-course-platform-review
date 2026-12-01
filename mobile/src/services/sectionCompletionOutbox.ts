@@ -78,6 +78,7 @@ const completionId = ({courseId, sectionId}: SectionCompletion) =>
 export const sectionCompletionOutbox = createDurableOutbox<SectionCompletion>({
   namespace: '@rokn/section-completion/v2',
   accountScoped: true,
+  preservePending: true,
   maxItems: 200,
   ttlMs: 30 * 24 * 60 * 60 * 1000,
   backoff: {baseMs: 5_000, maxMs: 30 * 60 * 1000},

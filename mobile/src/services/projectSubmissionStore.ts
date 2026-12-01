@@ -103,6 +103,7 @@ export const projectSubmissionOutbox = createDurableOutbox<
 >({
   namespace: learnerDraftStorage.projectSubmission.namespace,
   accountScoped: true,
+  preservePending: true,
   maxItems: 50,
   // An unsent learner submission outlives a long offline period.
   ttlMs: 90 * 24 * 60 * 60 * 1000,

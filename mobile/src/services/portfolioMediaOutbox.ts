@@ -54,6 +54,7 @@ export const portfolioMediaOutbox = createDurableOutbox<
 >({
   namespace: learnerDraftStorage.portfolioMedia.namespace,
   accountScoped: true,
+  preservePending: true,
   maxItems: 96,
   ttlMs: 30 * 24 * 60 * 60 * 1000,
   backoff: {baseMs: 2_000, maxMs: 15 * 60 * 1000},

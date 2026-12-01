@@ -103,6 +103,8 @@ export type DurableOutboxPolicy<T, Ref = unknown> = {
   namespace: string;
   accountScoped: boolean;
   maxItems: number;
+  /** Learner submissions survive capacity pressure; maxItems still bounds each flush. */
+  preservePending?: true;
   ttlMs: number;
   backoff: {baseMs: number; maxMs: number};
   decode?: (payload: unknown) => T | null;
@@ -342,6 +344,9 @@ export const createDurableOutbox = <T, Ref = unknown>(
    * Read and prune expired items; callers hold the lock. A deep load
    * (listing, enqueue) also retires items whose payload is no longer usable.
    */
+  const retained = (items: DurableOutboxItem<T>[]) =>
+    policy.preservePending ? items : items.slice(-Math.max(1, policy.maxItems));
+
   const load = async (boundary?: AccountSessionBoundary, deep = false) => {
     const key = keyOf(boundary);
     const scope = scopeOf(boundary);
@@ -356,10 +361,7 @@ export const createDurableOutbox = <T, Ref = unknown>(
           (!deep || !policy.usable || (await policy.usable(item.payload))),
       })),
     );
-    const kept = inspected
-      .filter(entry => entry.keep)
-      .map(entry => entry.item)
-      .slice(-Math.max(1, policy.maxItems));
+    const kept = retained(inspected.filter(entry => entry.keep).map(entry => entry.item));
     if (kept.length !== stored.length) {
       await commit(key, scope, stored, kept);
     }
@@ -434,10 +436,10 @@ export const createDurableOutbox = <T, Ref = unknown>(
         ...(paused || groupPaused ? {paused: true} : {}),
         ...(notBefore ? {notBefore} : {}),
       };
-      const items = [
+      const items = retained([
         ...current.filter(candidate => candidate.id !== id),
         next,
-      ].slice(-Math.max(1, policy.maxItems));
+      ]);
       await commit(keyOf(boundary), scopeOf(boundary), current, items);
       await afterWrite?.(next);
       return next;
