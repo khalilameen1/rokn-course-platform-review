@@ -1214,7 +1214,7 @@ describe('feedback server delivery and local receipt completion', () => {
           ))!,
         ),
       ).toEqual([
-        expect.objectContaining({publicId: caseId, accessToken: token}),
+        expect.objectContaining({publicId: caseId, hasAccessToken: true}),
       ]);
       await act(async () => {
         await view.cases.reloadCases(caseId);

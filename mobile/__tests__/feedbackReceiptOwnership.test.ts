@@ -1,3 +1,4 @@
+import * as SecureStore from 'expo-secure-store';
 import type {ProductFeedbackReceipt} from '../src/services/productFeedback/contracts';
 
 const mockDisk = new Map<string, string>();
@@ -26,6 +27,7 @@ jest.mock('../src/services/accountStorage', () => ({
 import {
   loadStoredReceipts,
   persistProductFeedbackReceipt,
+  markFeedbackReceiptsClaimed,
 } from '../src/services/productFeedback/receipts';
 
 const key = '@rokn/product-feedback-receipts/v1:user-a';
@@ -83,7 +85,7 @@ describe('feedback receipt read and mutation ownership', () => {
       release.resolve();
       await expect(reading).resolves.toEqual([]);
       expect(JSON.parse(mockDisk.get(key)!)).toEqual([
-        expect.objectContaining({publicId, accessToken: receipt.accessToken}),
+        expect.objectContaining({publicId, hasAccessToken: true}),
       ]);
     } finally {
       release.resolve();
@@ -118,7 +120,7 @@ describe('feedback receipt read and mutation ownership', () => {
     ]);
   });
 
-  it('filters malformed entries and credentials without rewriting valid siblings', async () => {
+  it('migrates legacy credentials and keeps valid receipts readable after migration', async () => {
     const raw = JSON.stringify([
       null,
       {publicId: 'invalid'},
@@ -138,9 +140,37 @@ describe('feedback receipt read and mutation ownership', () => {
         updatedAt: 6,
       },
     ]);
-    expect(mockDisk.get(key)).toBe(raw);
-    expect(mockWrite).not.toHaveBeenCalled();
+    expect(mockDisk.get(key)).not.toContain('B'.repeat(43));
+    expect(mockWrite).toHaveBeenCalledTimes(1);
+    expect((await loadStoredReceipts(mockBoundary))[1].accessToken).toBe(
+      'B'.repeat(43),
+    );
     expect(mockRemove).not.toHaveBeenCalled();
+  });
+
+  it('retains the legacy receipt if secure migration fails and scrubs it on retry', async () => {
+    const raw = JSON.stringify([
+      {publicId, accessToken: receipt.accessToken, updatedAt: 1},
+    ]);
+    mockDisk.set(key, raw);
+    jest
+      .mocked(SecureStore.setItemAsync)
+      .mockRejectedValueOnce(new Error('locked'));
+    await expect(loadStoredReceipts(mockBoundary)).rejects.toThrow('locked');
+    expect(mockDisk.get(key)).toBe(raw);
+    await expect(loadStoredReceipts(mockBoundary)).resolves.toEqual(
+      JSON.parse(raw),
+    );
+    expect(mockDisk.get(key)).not.toContain(receipt.accessToken!);
+    await markFeedbackReceiptsClaimed(
+      mockBoundary.scope,
+      new Set([publicId]),
+      mockBoundary,
+    );
+    expect(
+      (await loadStoredReceipts(mockBoundary))[0].accessToken,
+    ).toBeUndefined();
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalled();
   });
 
   it('propagates storage failures without deleting the receipt list', async () => {

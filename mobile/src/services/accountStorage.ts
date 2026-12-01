@@ -1,3 +1,7 @@
+import {
+  RECEIPTS_KEY,
+  clearReceiptCredentials,
+} from './productFeedback/receiptCredentials';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import {sha256Hex} from '../utils/sha256';
@@ -57,9 +61,8 @@ const getGuestStorageIdentity = (): Promise<string> => {
   if (!guestStorageIdentityPromise) {
     const flight = (async () => {
       const stored = String(
-        (await AsyncStorage.getItem(GUEST_STORAGE_ID_KEY).catch(
-          () => null,
-        )) || '',
+        (await AsyncStorage.getItem(GUEST_STORAGE_ID_KEY).catch(() => null)) ||
+          '',
       ).trim();
       if (/^[0-9a-f-]{32,64}$/i.test(stored)) return stored;
       const created = Crypto.randomUUID();
@@ -210,6 +213,10 @@ export const clearAccountScopedStorage = async (
       financialRecoveryKeys.some(prefix => key.startsWith(prefix))
     );
   });
+  const receiptKey = RECEIPTS_KEY + ':' + normalizedScope;
+  if (ownedKeys.includes(receiptKey)) {
+    await clearReceiptCredentials(receiptKey);
+  }
   if (ownedKeys.length) {
     await AsyncStorage.multiRemove(ownedKeys);
   }

@@ -46,13 +46,20 @@ jest.mock('react-native-fs', () => ({
   writeFile: jest.fn(async () => undefined),
 }));
 
-jest.mock('expo-secure-store', () => ({
-  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY',
-  isAvailableAsync: jest.fn(async () => true),
-  getItemAsync: jest.fn(),
-  setItemAsync: jest.fn(),
-  deleteItemAsync: jest.fn(),
-}));
+jest.mock('expo-secure-store', () => {
+  const entries = new Map();
+  return {
+    WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLOCKED_THIS_DEVICE_ONLY',
+    isAvailableAsync: jest.fn(async () => true),
+    getItemAsync: jest.fn(async key => entries.get(key) ?? null),
+    setItemAsync: jest.fn(async (key, value) => {
+      entries.set(key, value);
+    }),
+    deleteItemAsync: jest.fn(async key => {
+      entries.delete(key);
+    }),
+  };
+});
 
 // Expo Crypto is a native ESM module. Contract tests exercise callers rather
 // than the platform bridge, so keep one complete deterministic bridge here.

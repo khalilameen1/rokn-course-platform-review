@@ -12,13 +12,18 @@ import {
   type ProductFeedbackReceipt,
 } from './contracts';
 
+import {
+  RECEIPTS_KEY,
+  readReceiptCredentials,
+  writeReceiptCredentials,
+  clearReceiptCredentials,
+} from './receiptCredentials';
+
 type StoredCaseReceipt = {
   accessToken?: string;
   publicId: string;
   updatedAt: number;
 };
-
-const RECEIPTS_KEY = '@rokn/product-feedback-receipts/v1';
 
 const receiptWrites = new Map<string, Promise<void>>();
 
@@ -41,47 +46,87 @@ const withReceiptWrite = <T>(
   return result;
 };
 
+const saveReceipts = async (
+  key: string,
+  next: StoredCaseReceipt[],
+  previous: StoredCaseReceipt[],
+) => {
+  const tokens = (receipts: StoredCaseReceipt[]) =>
+    Object.fromEntries(
+      receipts.flatMap(r =>
+        r.accessToken ? [[r.publicId, r.accessToken]] : [],
+      ),
+    );
+  const retained = tokens(next);
+  const prior = tokens(previous);
+  // Keep the previous index usable until the new public metadata is durable.
+  if (Object.keys(retained).length) {
+    await writeReceiptCredentials(key, {...prior, ...retained});
+  }
+  await AsyncStorage.setItem(
+    key,
+    JSON.stringify(
+      next.map(({accessToken, ...info}) =>
+        accessToken ? {...info, hasAccessToken: true} : info,
+      ),
+    ),
+  );
+  if (Object.keys(prior).some(id => !(id in retained))) {
+    await writeReceiptCredentials(key, retained);
+  }
+};
+
 const loadStoredReceiptsFromKey = async (
   key: string,
   boundary?: AccountSessionBoundary,
+  locked = false,
 ): Promise<StoredCaseReceipt[]> => {
   if (boundary) assertAccountSessionBoundary(boundary);
   const raw = await AsyncStorage.getItem(key);
   if (boundary) assertAccountSessionBoundary(boundary);
   if (!raw) return [];
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(raw);
-    return (Array.isArray(parsed) ? parsed : [])
-      .map((item: unknown): StoredCaseReceipt | null => {
-        if (!isRecord(item)) return null;
-        const publicId = String(item.publicId || '').trim();
-        if (!isFeedbackPublicId(publicId)) return null;
-        return {
-          publicId,
-          accessToken: safeAccessToken(item.accessToken),
-          updatedAt: Number(item.updatedAt) || 0,
-        };
-      })
-      .filter(
-        (item: StoredCaseReceipt | null): item is StoredCaseReceipt =>
-          item !== null,
-      )
-      .slice(0, 20);
+    parsed = JSON.parse(raw);
   } catch {
-    // Reads never repair storage: a stale malformed snapshot can arrive after
-    // a newer receipt was saved. The next serialized write replaces bad data
-    // atomically with its normal setItem, without a separate deletion.
     return [];
   }
+  if (!Array.isArray(parsed)) return [];
+  const rows = parsed
+    .filter(isRecord)
+    .filter(row => isFeedbackPublicId(String(row.publicId || '').trim()))
+    .slice(0, 20);
+  const legacy = rows.some(row => safeAccessToken(row.accessToken));
+  if (legacy && !locked) {
+    // A newer receipt may have arrived since the first read. Migrate the
+    // current snapshot under the same lock as saves, never the stale one.
+    return withReceiptWrite(key, () =>
+      loadStoredReceiptsFromKey(key, boundary, true),
+    );
+  }
+  const stored = rows.some(row => row.hasAccessToken)
+    ? await readReceiptCredentials(key)
+    : {};
+  const receipts = rows.map(row => ({
+    publicId: String(row.publicId).trim(),
+    updatedAt: Number(row.updatedAt) || 0,
+    accessToken:
+      safeAccessToken(row.accessToken) ||
+      safeAccessToken(stored[String(row.publicId)]),
+  }));
+  if (boundary) assertAccountSessionBoundary(boundary);
+  if (legacy) {
+    await saveReceipts(key, receipts, []);
+  }
+  return receipts;
 };
 
 export const loadStoredReceipts = async (
   boundary: AccountSessionBoundary,
-): Promise<StoredCaseReceipt[]> =>
-  loadStoredReceiptsFromKey(
-    await accountScopedStorageKey(RECEIPTS_KEY, boundary),
-    boundary,
-  );
+): Promise<StoredCaseReceipt[]> => {
+  const key = await accountScopedStorageKey(RECEIPTS_KEY, boundary);
+  return loadStoredReceiptsFromKey(key, boundary);
+};
 
 const rememberCaseReceipt = async (
   receipt: ProductFeedbackReceipt,
@@ -94,7 +139,7 @@ const rememberCaseReceipt = async (
   // previous learner's receipt list.
   await withReceiptWrite(key, async () => {
     assertAccountSessionBoundary(boundary);
-    const current = await loadStoredReceiptsFromKey(key, boundary);
+    const current = await loadStoredReceiptsFromKey(key, boundary, true);
     const next = [
       {
         publicId: receipt.publicId,
@@ -103,7 +148,7 @@ const rememberCaseReceipt = async (
       },
       ...current.filter(item => item.publicId !== receipt.publicId),
     ].slice(0, 20);
-    await AsyncStorage.setItem(key, JSON.stringify(next));
+    await saveReceipts(key, next, current);
     assertAccountSessionBoundary(boundary);
   });
 };
@@ -151,8 +196,10 @@ export const copyGuestFeedbackReceipts = async (
     withReceiptWrite(accountReceiptsKey, async () => {
       if (accountBoundary) assertAccountSessionBoundary(accountBoundary);
       const [guestReceipts, accountReceipts] = await Promise.all([
-        loadStoredReceiptsFromKey(guestReceiptsKey, accountBoundary),
-        loadStoredReceiptsFromKey(accountReceiptsKey, accountBoundary),
+        withReceiptWrite(guestReceiptsKey, () =>
+          loadStoredReceiptsFromKey(guestReceiptsKey, accountBoundary, true),
+        ),
+        loadStoredReceiptsFromKey(accountReceiptsKey, accountBoundary, true),
       ]);
       const merged = new Map<string, StoredCaseReceipt>();
       [...accountReceipts, ...guestReceipts]
@@ -161,7 +208,7 @@ export const copyGuestFeedbackReceipts = async (
       const receipts = [...merged.values()]
         .sort((left, right) => right.updatedAt - left.updatedAt)
         .slice(0, 20);
-      await AsyncStorage.setItem(accountReceiptsKey, JSON.stringify(receipts));
+      await saveReceipts(accountReceiptsKey, receipts, accountReceipts);
       if (accountBoundary) assertAccountSessionBoundary(accountBoundary);
       return {guestReceipts, receipts};
     }),
@@ -179,6 +226,7 @@ export const removeGuestFeedbackReceipts = async (
   const removed = await settleWithin(
     withReceiptWrite(guestReceiptsKey, async () => {
       if (accountBoundary) assertAccountSessionBoundary(accountBoundary);
+      await clearReceiptCredentials(guestReceiptsKey);
       await AsyncStorage.removeItem(guestReceiptsKey);
       return true;
     }),
@@ -200,16 +248,16 @@ export const markFeedbackReceiptsClaimed = async (
       const latest = await loadStoredReceiptsFromKey(
         accountReceiptsKey,
         accountBoundary,
+        true,
       );
-      await AsyncStorage.setItem(
+      await saveReceipts(
         accountReceiptsKey,
-        JSON.stringify(
-          latest.map(receipt =>
-            claimedIds.has(receipt.publicId)
-              ? {...receipt, accessToken: undefined}
-              : receipt,
-          ),
+        latest.map(receipt =>
+          claimedIds.has(receipt.publicId)
+            ? {...receipt, accessToken: undefined}
+            : receipt,
         ),
+        latest,
       );
       return true;
     }),
