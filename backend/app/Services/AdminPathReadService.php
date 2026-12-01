@@ -80,8 +80,7 @@ final readonly class AdminPathReadService
             $path->title_ar,
             $path->title_en,
             collect($path->interests->modelKeys())->map(fn ($id): int => (int) $id)->sort()->values()->all(),
-            $this->courses()->orderBy('id')->get(['id', 'path_id'])
-                ->map(fn (Course $course): array => [(int) $course->id, (int) ($course->path_id ?? 0)])->all(),
+            $this->courses()->where('path_id', $path->id)->orderBy('id')->pluck('id')->all(),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 }
