@@ -120,7 +120,7 @@ final readonly class CourseCatalogueQueryService
                 $started = true;
 
                 return $result = $build();
-            });
+            }, ['seconds' => 60]);
         };
         try {
             if (Cache::has($key)) {
