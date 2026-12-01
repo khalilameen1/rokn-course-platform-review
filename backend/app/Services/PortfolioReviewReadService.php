@@ -208,6 +208,7 @@ final readonly class PortfolioReviewReadService
                 break;
             }
         }
+
         return $effective;
     }
 

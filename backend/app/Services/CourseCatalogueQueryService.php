@@ -106,7 +106,8 @@ final readonly class CourseCatalogueQueryService
 
     /**
      * @template T of object
-     * @param Closure():T $build
+     *
+     * @param  Closure():T  $build
      * @return T
      */
     private function rememberCatalogue(string $key, Closure $build, int $ttl): object
@@ -117,6 +118,7 @@ final readonly class CourseCatalogueQueryService
         $read = function () use ($key, $ttl, $build, &$started, &$result) {
             return Cache::flexible($key, [$ttl, $ttl * 2], function () use ($build, &$started, &$result) {
                 $started = true;
+
                 return $result = $build();
             });
         };

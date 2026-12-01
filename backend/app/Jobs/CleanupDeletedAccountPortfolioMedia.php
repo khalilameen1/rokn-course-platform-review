@@ -64,28 +64,28 @@ final class CleanupDeletedAccountPortfolioMedia implements ShouldBeUnique, Shoul
 
         $media = $mediaQuery->when($this->mediaId !== null, fn ($query) => $query->whereKey($this->mediaId))->first();
         if ($media) {
-                if (! $this->deleteRemoteMedia($bunny, $references, $media)) {
-                    throw new RuntimeException('Bunny portfolio media cleanup is temporarily unavailable.');
+            if (! $this->deleteRemoteMedia($bunny, $references, $media)) {
+                throw new RuntimeException('Bunny portfolio media cleanup is temporarily unavailable.');
+            }
+
+            // The remote delete completed first. Only now may its database
+            // reference disappear. A changed row is retained for the next pass.
+            DB::transaction(function () use ($media): void {
+                $current = PortfolioMedia::query()->lockForUpdate()->find($media->id);
+                if (! $current) {
+                    return;
                 }
 
-                // The remote delete completed first. Only now may its database
-                // reference disappear. A changed row is retained for the next pass.
-                DB::transaction(function () use ($media): void {
-                    $current = PortfolioMedia::query()->lockForUpdate()->find($media->id);
-                    if (! $current) {
-                        return;
-                    }
+                if (
+                    $current->file_path !== $media->file_path
+                    || $current->file_type !== $media->file_type
+                    || $current->thumbnail_path !== $media->thumbnail_path
+                ) {
+                    throw new RuntimeException('Portfolio media changed during cleanup.');
+                }
 
-                    if (
-                        $current->file_path !== $media->file_path
-                        || $current->file_type !== $media->file_type
-                        || $current->thumbnail_path !== $media->thumbnail_path
-                    ) {
-                        throw new RuntimeException('Portfolio media changed during cleanup.');
-                    }
-
-                    $current->delete();
-                });
+                $current->delete();
+            });
         }
 
         $items->whereDoesntHave('mediaFiles')->delete();

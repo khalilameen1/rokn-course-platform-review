@@ -75,11 +75,11 @@ final readonly class UserPathProgressService
         }
 
         $sectionsByCourse = $this->sectionSequence->learningByCourse(
-                $enrollments->flatMap(fn (CourseEnrollment $enrollment) => $this->sectionSequence->forProjectsPolicy(
-                    $enrollment->course->getRelation('sections'),
-                    $this->plans->projectsEnabledForEnrollment($enrollment)
-                ))
-            );
+            $enrollments->flatMap(fn (CourseEnrollment $enrollment) => $this->sectionSequence->forProjectsPolicy(
+                $enrollment->course->getRelation('sections'),
+                $this->plans->projectsEnabledForEnrollment($enrollment)
+            ))
+        );
         $allCompleted = $this->revisionReads->completedSectionIds(
             (int) $user->id, $sectionsByCourse->flatten(1)->pluck('id')->unique()
         )->flip();
