@@ -46,32 +46,9 @@ final readonly class LearningDashboardService
                 'cursor' => ['مؤشر الصفحة غير صالح'],
             ]);
         }
-        $enrollmentPage = CourseEnrollment::query()
-            ->where('user_id', $user->id)
+        $enrollmentPage = $this->enrollments($user, $includeEarnedCertificates)
             ->when($courseIds !== null, fn (Builder $query) => $query->whereIntegerInRaw('course_id', $courseIds))
-            ->when($courseId !== null, fn (Builder $enrollments) => $enrollments->where('course_id', $courseId))
-            ->where(function (Builder $eligible) use ($includeEarnedCertificates): void {
-                $eligible->where(function (Builder $current): void {
-                    $current->where('is_active', true)
-                        ->where(fn (Builder $active) => $active->whereNull('expires_at')
-                            ->orWhere('expires_at', '>', now()))
-                        ->whereHas('course', fn (Builder $courses) => $courses
-                            ->where('is_coming_soon', false)->whereHas('sections'));
-                });
-
-                // Only the certificates surface includes earned achievements
-                // whose learning access has ended. The learning list still
-                // offers only currently playable courses.
-                if ($includeEarnedCertificates) {
-                    $eligible->orWhere(fn (Builder $earned) => $earned
-                        ->where('completed_curriculum_revision', '>', 0)
-                        ->whereHas('course'));
-                }
-            })
-            ->whereDoesntHave('financialHolds', static function (Builder $holds): void {
-                $holds->where('status', FinancialEntitlementHold::STATUS_ACTIVE)
-                    ->where('entitlement_scope', 'course');
-            })
+            ->when($courseId !== null, fn (Builder $query) => $query->where('course_id', $courseId))
             ->with([
                 'course' => fn ($courses) => $courses->withCount('sections'),
                 'course.photo',
@@ -166,7 +143,7 @@ final readonly class LearningDashboardService
             );
             $state = $this->progressState->summarize(
                 $courseSections,
-                $completedSectionIds->keys()
+                $courseSections->pluck('id')->filter(fn ($id): bool => $completedSectionIds->has($id))
             );
             $entitlement = $entitlements[$courseId] ?? [
                 'access_type' => 'none', 'chat_available' => false, 'certificate_available' => false,
@@ -276,5 +253,34 @@ final readonly class LearningDashboardService
                 'next_cursor' => $enrollmentPage->nextCursor()?->encode(),
             ],
         ];
+    }
+
+    /** @return Builder<CourseEnrollment> */
+    public function enrollments(User $user, bool $includeEarnedCertificates = false): Builder
+    {
+        return CourseEnrollment::query()
+            ->where('user_id', $user->id)
+            ->where(function (Builder $eligible) use ($includeEarnedCertificates): void {
+                $eligible->where(function (Builder $current): void {
+                    $current->where('is_active', true)
+                        ->where(fn (Builder $active) => $active->whereNull('expires_at')
+                            ->orWhere('expires_at', '>', now()))
+                        ->whereHas('course', fn (Builder $courses) => $courses
+                            ->where('is_coming_soon', false)->whereHas('sections'));
+                });
+
+                // Only the certificates surface includes earned achievements
+                // whose learning access has ended. The learning list still
+                // offers only currently playable courses.
+                if ($includeEarnedCertificates) {
+                    $eligible->orWhere(fn (Builder $earned) => $earned
+                        ->where('completed_curriculum_revision', '>', 0)
+                        ->whereHas('course'));
+                }
+            })
+            ->whereDoesntHave('financialHolds', static function (Builder $holds): void {
+                $holds->where('status', FinancialEntitlementHold::STATUS_ACTIVE)
+                    ->where('entitlement_scope', 'course');
+            });
     }
 }
