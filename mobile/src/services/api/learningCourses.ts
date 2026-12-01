@@ -47,7 +47,7 @@ export const getLearningCourses = async (
     );
     assertAccountSessionBoundary(accountBoundary);
 
-    const pageCourses = mapLearningCoursesPayload(data);
+    const pageCourses = mapLearningCoursesPayload(data, options.includeEarnedCertificates);
     if (!isApiRecord(data) || !isApiRecord(data.pagination)) {
       throw new Error('LEARNING_COURSES_PAGINATION_CONTRACT_INVALID');
     }

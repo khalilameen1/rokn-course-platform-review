@@ -20,7 +20,10 @@ const LEARNING_ACCESS_TYPES = new Set([
   'free',
 ]);
 
-const invalidLearningCourse = (item: CourseDto): boolean => {
+const invalidLearningCourse = (
+  item: CourseDto,
+  includeEarnedCertificates: boolean,
+): boolean => {
   const courseId = String(item.course_id ?? '').trim();
   const progress = Number(item.progress_percentage);
   const completed = Number(item.completed_sections);
@@ -35,6 +38,10 @@ const invalidLearningCourse = (item: CourseDto): boolean => {
   const next = item.next_section;
   const learningStarted = firstBoolean(item.learning_started);
 
+  const access = String(item.access_type || '').trim().toLowerCase();
+  const archived = includeEarnedCertificates && access === 'none' &&
+    resumeAvailable === false && next === null && firstBoolean(item.chat_available) === false;
+
   return (
     !/^\d+$/.test(courseId) ||
     !displayText(item.title) ||
@@ -44,14 +51,10 @@ const invalidLearningCourse = (item: CourseDto): boolean => {
     !Number.isSafeInteger(completed) ||
     completed < 0 ||
     !Number.isSafeInteger(total) ||
-    total < 1 ||
+    total < (archived ? 0 : 1) ||
     completed > total ||
     learningStarted === undefined ||
-    !LEARNING_ACCESS_TYPES.has(
-      String(item.access_type || '')
-        .trim()
-        .toLowerCase(),
-    ) ||
+    (!archived && !LEARNING_ACCESS_TYPES.has(access)) ||
     firstBoolean(item.chat_available) === undefined ||
     firstBoolean(item.certificate_available) === undefined ||
     !resume ||
@@ -130,12 +133,13 @@ const mapLearningCourse = (item: CourseDto): CourseProgress => {
 
 export const mapLearningCoursesPayload = (
   rawData: unknown,
+  includeEarnedCertificates = false,
 ): CourseProgress[] => {
   if (!isApiRecord(rawData) || !Array.isArray(rawData.items)) {
     throw new Error('LEARNING_COURSES_CONTRACT_INVALID');
   }
   const items = resourceList<CourseDto>(rawData.items);
-  if (items.some(item => !isApiRecord(item) || invalidLearningCourse(item))) {
+  if (items.some(item => !isApiRecord(item) || invalidLearningCourse(item, includeEarnedCertificates))) {
     throw new Error('LEARNING_COURSES_CONTRACT_INVALID');
   }
   return items.map(mapLearningCourse);

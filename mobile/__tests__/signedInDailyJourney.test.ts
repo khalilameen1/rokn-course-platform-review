@@ -109,6 +109,19 @@ describe('signed-in daily journey', () => {
     ]);
   });
 
+  it('reads an expired earned certificate alongside active courses only in the certificates view', async () => {
+    const result = JSON.parse(JSON.stringify(learningCoursesResponse));
+    result.data.data.items.push({...result.data.data.items[0], course_id: 53,
+      access_type: 'none', certificate_available: true, chat_available: false,
+      next_section: null, resume: {available: false}});
+    mockGet.mockResolvedValue(result);
+    await expect(getLearningCourses({includeEarnedCertificates: true})).resolves.toEqual([
+      expect.objectContaining({id: '52'}),
+      expect.objectContaining({id: '53', certificateAvailable: true, accessType: 'none'}),
+    ]);
+    await expect(getLearningCourses()).rejects.toThrow('LEARNING_COURSES_CONTRACT_INVALID');
+  });
+
   it('requires the server-owned learning-start decision', async () => {
     const invalid = JSON.parse(JSON.stringify(learningCoursesResponse));
     delete invalid.data.data.items[0].learning_started;
