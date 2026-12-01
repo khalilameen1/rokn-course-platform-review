@@ -3478,12 +3478,6 @@ parameters:
 			path: app/Services/CourseCouponService.php
 
 		-
-			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:mapWithKeys\(\) expects callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: array\<int, int\>, Closure\(App\\Models\\Lesson\)\: non\-empty\-array\<int, int\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/CourseDurationService.php
-
-		-
 			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:sum\(\) expects \(callable\(Illuminate\\Database\\Eloquent\\Model\)\: int\)\|string\|null, Closure\(App\\Models\\Lesson\)\: int given\.$#'
 			identifier: argument.type
 			count: 1
@@ -4714,12 +4708,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Services/ProjectSubmissionService.php
-
-		-
-			message: '#^Called ''contains'' on Laravel collection, but could have been retrieved as a query\.$#'
-			identifier: larastan.noUnnecessaryCollectionCall
-			count: 1
-			path: app/Services/ProviderInvoiceReportService.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\PortfolioItem\:\:\$cover_media_id\.$#'

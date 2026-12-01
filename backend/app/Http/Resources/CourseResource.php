@@ -266,8 +266,8 @@ class CourseResource extends BaseCourseResource
         $baseData['projects_available'] = $hasCourseAccess && $this->projectsEnabled;
 
         // Public project briefs stay out of the playable learning sequence (including on older clients).
-        if (! $this->projectsEnabled && $this->relationLoaded('modules')) {
-            $baseData['project_briefs'] = $this->modules->flatMap(fn ($module) => $module->sections
+        if (! $this->projectsEnabled && $this->resource->relationLoaded('modules')) {
+            $baseData['project_briefs'] = $this->resource->getRelation('modules')->flatMap(fn ($module) => $module->sections
                 ->filter(fn ($section): bool => $section->getSectionType() === 'project')
                 ->map(fn ($section): array => [
                     'id' => $section->id,
