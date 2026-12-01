@@ -9,7 +9,6 @@ use App\Models\Course;
 use App\Models\OperatingCostPool;
 use App\Support\Money;
 use App\Support\ReportPeriod;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -120,25 +119,27 @@ final class CourseCostReportService
 
     private function playbackMinutes(int $courseId, ReportPeriod $period): Collection
     {
-        $query = $period->apply(DB::table('playback_sessions as ps')
+        $start = 'COALESCE(ps.started_playing_at, ps.started_at)';
+        $end = 'COALESCE(ps.ended_at, ps.last_heartbeat_at)';
+        $elapsed = match (DB::connection()->getDriverName()) {
+            'sqlite' => "ROUND((julianday($end) - julianday($start)) * 86400, 3)",
+            'pgsql' => "EXTRACT(EPOCH FROM ($end - $start))",
+            default => "TIMESTAMPDIFF(MICROSECOND, $start, $end) / 1000000.0",
+        };
+        $sessions = $period->apply(DB::table('playback_sessions as ps')
             ->join('course_sections as cs', 'cs.id', '=', 'ps.course_section_id')
             ->where('cs.course_id', $courseId), 'ps.started_at')
-            ->select(['ps.user_id', 'ps.started_playing_at', 'ps.started_at', 'ps.ended_at',
-                'ps.last_heartbeat_at', 'ps.duration_seconds', 'ps.buffer_duration_ms']);
-        $minutes = collect();
-        foreach ($query->cursor() as $session) {
-            $start = $session->started_playing_at ?: $session->started_at;
-            $end = $session->ended_at ?: $session->last_heartbeat_at;
-            $seconds = $start && $end
-                ? max(0, min(21600, CarbonImmutable::parse($start)->diffInSeconds(CarbonImmutable::parse($end)))) : 0;
-            if ((int) $session->duration_seconds > 0) {
-                $seconds = min($seconds, (int) $session->duration_seconds);
-            }
-            $seconds = max(0, $seconds - (int) floor((int) $session->buffer_duration_ms / 1000));
-            $id = (int) $session->user_id;
-            $minutes->put($id, $minutes->get($id, 0.0) + $seconds / 60);
-        }
+            ->select('ps.user_id')
+            ->selectRaw("COALESCE($elapsed, 0) AS elapsed")
+            ->selectRaw('CASE WHEN ps.duration_seconds BETWEEN 1 AND 21600 THEN ps.duration_seconds ELSE 21600 END AS cap')
+            ->selectRaw('COALESCE(ps.buffer_duration_ms, 0) AS buffer_ms');
+        $buffer = DB::connection()->getDriverName() === 'sqlite'
+            ? 'CAST(buffer_ms / 1000 AS INTEGER)' : 'FLOOR(buffer_ms / 1000.0)';
+        $billable = DB::query()->fromSub($sessions, 'sessions')->select('user_id')
+            ->selectRaw("CASE WHEN elapsed > cap THEN cap ELSE elapsed END - $buffer AS seconds");
 
-        return $minutes;
+        return DB::query()->fromSub($billable, 'watch_time')->groupBy('user_id')
+            ->select('user_id')->selectRaw('SUM(CASE WHEN seconds > 0 THEN seconds ELSE 0 END) / 60.0 AS minutes')
+            ->pluck('minutes', 'user_id')->map(static fn ($minutes): float => (float) $minutes);
     }
 }
