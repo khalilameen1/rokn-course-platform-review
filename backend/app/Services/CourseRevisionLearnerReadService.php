@@ -202,6 +202,7 @@ final readonly class CourseRevisionLearnerReadService
         return $this->projectSubmissionsForUsers([$userId], $projectIds, [], ['id', 'user_id', 'project_id'])
             ->mapWithKeys(function (ProjectSubmission $row, string $key): array {
                 [, $currentId] = explode(':', $key, 2);
+
                 return [(int) $row->id => (int) $currentId];
             });
     }

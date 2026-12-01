@@ -106,7 +106,7 @@ final readonly class PortfolioItemService
     /**
      * Passed course projects that have not yet been added to this portfolio.
      *
-     * @return array{items: list<array<string, mixed>>, pagination: array<string, int>}
+     * @return array{items: list<array<string, mixed>>, pagination: array<string, int|bool>}
      */
     public function eligibleProjects(User $user, int $page, int $perPage, ?int $sourceProjectId = null, bool $simple = false): array
     {
@@ -167,7 +167,7 @@ final readonly class PortfolioItemService
         // one extra eligible result to decide whether to offer the next page.
         $evaluations = $simple ? new Paginator($window, $perPage, $page)
             : new LengthAwarePaginator($window, $matches, $perPage, $page);
-        $rows = $evaluations->getCollection();
+        $rows = $window->take($perPage);
         $currentIds = $rows->map(fn ($row) => $identities->get($row->id));
         $projects = Project::query()->whereIntegerInRaw('id', $currentIds)
             ->with(['section.course:id,name_ar,name_en,image', 'section.course.photo',
