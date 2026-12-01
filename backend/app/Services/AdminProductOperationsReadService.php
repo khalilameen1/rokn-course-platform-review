@@ -125,19 +125,7 @@ final class AdminProductOperationsReadService
                 && filled(config('nightwatch.token')),
         ];
 
-        $grantUpgradeOrders = Order::query()
-            ->financiallyEffective()
-            ->where(function ($upgrades): void {
-                $upgrades->where('notes', 'like', 'Full-track upgrade from grant order #%')
-                    ->orWhereHas('parentOrder.courseCode', function ($codes): void {
-                        $codes->where('is_grant', true)
-                            ->orWhereNotNull('allowed_email_domains');
-                    });
-            })
-            ->get();
-        $grantUpgradeAllocations = $this->financialLedger->allocationsForOrders(
-            $grantUpgradeOrders
-        );
+        $grantUpgrades = $this->financialLedger->grantUpgradeTotals();
 
         $media = $this->lessonMedia->snapshot();
         $mediaAttention = $media['lessons'];
@@ -179,7 +167,7 @@ final class AdminProductOperationsReadService
                 })
                 ->count(),
             'grant_claims' => CourseGrantClaim::query()->count(),
-            'grant_upgrades' => $grantUpgradeOrders->count(),
+            'grant_upgrades' => $grantUpgrades['count'],
             'pending_projects' => ProjectSubmission::query()->where('review_status', ProjectSubmission::STATUS_PENDING)->count(),
             'certificates' => $issuedCertificates->count(),
             'certificates_pending' => $pendingCertificates->count(),
@@ -242,8 +230,8 @@ final class AdminProductOperationsReadService
                 Order::FINANCIAL_PARTIALLY_RECOVERED,
                 Order::FINANCIAL_REVIEW_REQUIRED,
             ])->count(),
-            'grant_upgrade_paid_coins' => (int) $grantUpgradeAllocations->sum('paid_coins'),
-            'grant_upgrade_reward_coins' => (int) $grantUpgradeAllocations->sum('reward_coins'),
+            'grant_upgrade_paid_coins' => $grantUpgrades['paid_coins'],
+            'grant_upgrade_reward_coins' => $grantUpgrades['reward_coins'],
         ];
 
         $playbackOperations = $this->playbackOperationsService->snapshot(12);

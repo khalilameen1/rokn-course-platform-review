@@ -157,6 +157,25 @@ final class CourseFinancialLedgerReportService
         ];
     }
 
+    /** @return array{count:int,paid_coins:int,reward_coins:int} */
+    public function grantUpgradeTotals(): array
+    {
+        $orders = Order::query()->financiallyEffective()
+            ->where(function ($upgrades): void {
+                $upgrades->where('notes', 'like', 'Full-track upgrade from grant order #%')
+                    ->orWhereHas('parentOrder.courseCode', function ($codes): void {
+                        $codes->where('is_grant', true)->orWhereNotNull('allowed_email_domains');
+                    });
+            });
+        $coins = $this->summaryQuery()->whereIn('orders.id', (clone $orders)->select('id'))->first();
+
+        return [
+            'count' => $orders->count(),
+            'paid_coins' => (int) $coins->paid_coins,
+            'reward_coins' => (int) $coins->reward_coins,
+        ];
+    }
+
     private function summaryQuery(?CarbonInterface $periodStart = null, ?CarbonInterface $periodEnd = null): Builder
     {
         // Aggregate in the database: one grouped statement instead of walking
