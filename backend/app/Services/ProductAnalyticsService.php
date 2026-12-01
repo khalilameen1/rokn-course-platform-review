@@ -119,12 +119,12 @@ final class ProductAnalyticsService
             ->groupBy('actor_key');
 
         return $period->apply(DB::query()->fromSub($firstSeen, 'actor_first_seen'), 'first_seen')
-            ->orderBy('first_seen')
-            ->get()
-            ->groupBy(fn ($row): string => BusinessClock::format($row->first_seen, 'Y-m-d'))
-            ->map(fn (Collection $actors, string $date): array => [
+            ->selectRaw("SUBSTR(CAST(first_seen AS CHAR(19)), 1, 16) AS utc_minute, COUNT(*) AS actors")
+            ->groupBy('utc_minute')->orderBy('utc_minute')->get()
+            ->groupBy(fn ($row): string => BusinessClock::format($row->utc_minute, 'Y-m-d'))
+            ->map(fn (Collection $minutes, string $date): array => [
                 'date' => $date,
-                'actors' => $actors->count(),
+                'actors' => (int) $minutes->sum('actors'),
             ])
             ->values();
     }
