@@ -10,6 +10,7 @@ type Params = {
   identityKey: string;
   searchQuery: string;
   classificationId?: string;
+  campaignId?: string;
 };
 
 const addAccess = (
@@ -38,6 +39,7 @@ export const useHomeCatalogue = ({
   identityKey,
   searchQuery,
   classificationId,
+  campaignId,
 }: Params) => {
   const publicCatalogue = usePublishedCourseCatalogue({
     active,
@@ -45,7 +47,13 @@ export const useHomeCatalogue = ({
     searchQuery,
     classificationId,
   });
+  const courseIds = [...new Set([
+    ...publicCatalogue.browseCourses.map(course => String(course.id)),
+    ...(publicCatalogue.courses ?? []).map(course => String(course.id)),
+    ...(campaignId ? [campaignId] : []),
+  ])].sort();
   const access = useCourseAccessOverlay({
+    courseIds,
     active,
     appIsActive,
     identityKey,

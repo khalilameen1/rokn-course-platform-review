@@ -19,6 +19,7 @@ export const getLearningCourses = async (
     retryDeadlineAt?: number;
     includeEarnedCertificates?: boolean;
     courseId?: string;
+    courseIds?: string[];
   } = {},
 ): Promise<CourseProgress[]> => {
   const accountBoundary = await captureAccountSessionBoundary();
@@ -36,6 +37,7 @@ export const getLearningCourses = async (
         signal: options.signal,
         params: {
           per_page: 100,
+          ...(options.courseIds ? {course_ids: options.courseIds} : {}),
           ...(options.courseId ? {course_id: options.courseId} : {}),
           ...(cursor ? {cursor} : {}),
           ...(options.includeEarnedCertificates

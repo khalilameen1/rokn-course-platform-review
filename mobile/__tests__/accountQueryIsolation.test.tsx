@@ -157,6 +157,7 @@ describe('account isolation of TanStack queries', () => {
       const corner = useMyCornerData(identityKey);
       const wallet = useWalletData(identityKey);
       const overlay = useCourseAccessOverlay({
+        courseIds: ['11', '22'],
         active: true,
         appIsActive: true,
         identityKey,

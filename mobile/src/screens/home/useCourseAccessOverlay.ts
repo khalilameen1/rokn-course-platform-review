@@ -12,6 +12,7 @@ import {accountQueryKeys} from '../../services/query/queryKeys';
 type Params = {
   active: boolean;
   appIsActive: boolean;
+  courseIds: string[];
   identityKey: string;
 };
 
@@ -26,7 +27,7 @@ const NO_COURSES: never[] = [];
  * can never decorate this account's cards. They refresh on every return to
  * Home or to the app (`staleTime: 0`, resubscribed by `subscribed: active`).
  */
-export const useCourseAccessOverlay = ({active, identityKey}: Params) => {
+export const useCourseAccessOverlay = ({active, identityKey, courseIds}: Params) => {
   const {scope} = useAccountQueryScope(identityKey);
   const keys = accountQueryKeys(scope);
   const client = useQueryClient();
@@ -38,11 +39,15 @@ export const useCourseAccessOverlay = ({active, identityKey}: Params) => {
     subscribed: active,
     staleTime: 0,
   });
+  const accessKey = [...keys.learningCourses(), courseIds] as const;
   const courses = useQuery({
-    queryKey: keys.learningCourses(),
+    queryKey: accessKey,
     queryFn: async ({signal}) => {
       const boundary = await captureScopedBoundary(scope!);
-      const next = await getLearningCourses({signal});
+      const next = [];
+      for (let offset = 0; offset < courseIds.length; offset += 50) {
+        next.push(...await getLearningCourses({signal, courseIds: courseIds.slice(offset, offset + 50)}));
+      }
       assertAccountSessionBoundary(boundary);
       return next;
     },
@@ -70,7 +75,7 @@ export const useCourseAccessOverlay = ({active, identityKey}: Params) => {
       courses.isSuccess &&
       courses.isFetchedAfterMount &&
       courses.fetchStatus === 'idle' &&
-      !isRestoredSnapshot(client.getQueryCache().find({queryKey: keys.learningCourses(), exact: true})),
+      !isRestoredSnapshot(client.getQueryCache().find({queryKey: accessKey, exact: true})),
     courses: session.data === true ? courses.data ?? NO_COURSES : NO_COURSES,
     refresh,
     session: scope === null ? null : session.data ?? null,

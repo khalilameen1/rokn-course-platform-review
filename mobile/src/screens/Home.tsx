@@ -73,6 +73,7 @@ const Home = () => {
   const {t} = useTranslation();
   const search = useHomeSearch(identityKey);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [campaignId, setCampaignId] = useState<string>();
   const searchInputRef = useRef<TextInput>(null);
   const courseNavigationFlightRef = useRef(false);
 
@@ -108,6 +109,7 @@ const Home = () => {
     remoteCourses,
     staleNotice,
   } = useHomeCatalogue({
+    campaignId,
     active: screenFocused,
     appIsActive,
     identityKey,
@@ -134,6 +136,10 @@ const Home = () => {
     openCourse: openCampaignCourse,
     serverSession,
   });
+  const offeredCourseId = engagement.campaign?.courseId;
+  useEffect(() => {
+    setCampaignId(offeredCourseId ? String(offeredCourseId) : undefined);
+  }, [offeredCourseId]);
   useHomeStartupHandoff(screenFocused, catalogueLoading);
 
   useEffect(() => {

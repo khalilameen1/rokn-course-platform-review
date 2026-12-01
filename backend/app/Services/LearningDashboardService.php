@@ -36,7 +36,8 @@ final readonly class LearningDashboardService
         int $perPage = self::MAX_ACTIVE_COURSES,
         ?string $cursor = null,
         bool $includeEarnedCertificates = false,
-        ?int $courseId = null
+        ?int $courseId = null,
+        ?array $courseIds = null
     ): array {
         $perPage = max(1, min(self::MAX_ACTIVE_COURSES, $perPage));
         $decodedCursor = $cursor ? Cursor::fromEncoded($cursor) : null;
@@ -47,6 +48,7 @@ final readonly class LearningDashboardService
         }
         $enrollmentPage = CourseEnrollment::query()
             ->where('user_id', $user->id)
+            ->when($courseIds !== null, fn (Builder $query) => $query->whereIntegerInRaw('course_id', $courseIds))
             ->when($courseId !== null, fn (Builder $enrollments) => $enrollments->where('course_id', $courseId))
             ->where(function (Builder $eligible) use ($includeEarnedCertificates): void {
                 $eligible->where(function (Builder $current): void {

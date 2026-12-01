@@ -24,6 +24,8 @@ final class LearningDashboardController extends Controller
             'per_page' => 'nullable|integer|min:1|max:100',
             'cursor' => 'nullable|string|max:2048',
             'include_earned_certificates' => 'sometimes|boolean',
+            'course_ids' => 'sometimes|array|min:1|max:50',
+            'course_ids.*' => 'integer|min:1|distinct',
             'course_id' => 'sometimes|integer|min:1',
         ]);
         /** @var User $user */
@@ -35,7 +37,8 @@ final class LearningDashboardController extends Controller
                 (int) ($validated['per_page'] ?? 100),
                 $validated['cursor'] ?? null,
                 $request->boolean('include_earned_certificates'),
-                isset($validated['course_id']) ? (int) $validated['course_id'] : null
+                isset($validated['course_id']) ? (int) $validated['course_id'] : null,
+                $validated['course_ids'] ?? null
             ),
             'تم تحميل كورساتك'
         );
