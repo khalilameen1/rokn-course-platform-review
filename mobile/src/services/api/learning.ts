@@ -3,6 +3,7 @@ import {
   captureAccountSessionBoundary,
 } from '../accountStorage';
 import {publicRequest} from '../../constants/api';
+import type {LearningShelf} from './learningCourses';
 import {getLearningCourses, type CourseProgress} from './courses';
 import {
   firstBoolean,
@@ -65,6 +66,7 @@ export type LearningCourse = CourseProgress;
 
 export type LearningDashboard = {
   courses: LearningCourse[];
+  shelf?: LearningShelf;
   paths: LearningPathProgress[];
   badges: Array<{
     order?: number;
@@ -198,7 +200,7 @@ const getLearningPaths = async (
 type LearningDashboardReadOptions = {
   signal?: AbortSignal;
   /** Courses own the learning entry; enrichment never delays them. */
-  onCoursesReady?: (courses: LearningCourse[]) => void;
+  onCoursesReady?: (courses: LearningCourse[], shelf?: LearningShelf) => void;
   /**
    * The last dashboard this account showed (in memory or restored from the
    * device). A failed secondary panel keeps its last known value from here.
@@ -213,7 +215,8 @@ export const getLearningDashboard = async ({
 }: LearningDashboardReadOptions = {}): Promise<LearningDashboard> => {
   const accountBoundary = await captureAccountSessionBoundary();
   const cachedDashboard = previous;
-  const coursesRequest = getLearningCourses({signal});
+  let shelf: LearningShelf | undefined;
+  const coursesRequest = getLearningCourses({signal, onShelf: value => { shelf = value; }});
   const secondaryRequest = Promise.allSettled([
     publicRequest.get('user/profile', {
       params: {include_learning: 0, include_badges: 1},
@@ -226,7 +229,8 @@ export const getLearningDashboard = async ({
   // Secondary failures are observed from the start, even if courses reject.
   const courses = await coursesRequest;
   assertAccountSessionBoundary(accountBoundary);
-  onCoursesReady?.(courses);
+  if (shelf) onCoursesReady?.(courses, shelf);
+  else onCoursesReady?.(courses);
   const dashboardResults = await secondaryRequest;
   const [profileResult, streakResult, pathsResult] = dashboardResults;
   assertAccountSessionBoundary(accountBoundary);
@@ -243,6 +247,7 @@ export const getLearningDashboard = async ({
       : {};
   const dashboard: LearningDashboard = {
     courses,
+    shelf,
     paths:
       pathsResult.status === 'fulfilled'
         ? pathsResult.value

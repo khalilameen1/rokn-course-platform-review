@@ -161,6 +161,8 @@ export default function MyCorner() {
               error={data.dashboardError}
               largeText={largeText}
               learningOwnershipFresh={data.learningOwnershipFresh}
+              onLoadMore={data.loadMore}
+              moreFailed={data.moreFailed}
               onOpenCourse={openCourse}
               onResume={resumeCourse}
               onRetry={data.reload}

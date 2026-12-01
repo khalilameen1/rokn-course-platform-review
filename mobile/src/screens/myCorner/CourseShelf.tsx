@@ -18,6 +18,8 @@ import {Spacing, useResponsiveLayout} from '../../constants/designSystem';
 
 type Props = {
   error: string;
+  onLoadMore?: () => void;
+  moreFailed?: boolean;
   largeText: boolean;
   learningOwnershipFresh: boolean;
   onOpenCourse: (courseId: string) => void;
@@ -33,6 +35,8 @@ export const CourseShelf = ({
   error,
   largeText,
   learningOwnershipFresh,
+  onLoadMore,
+  moreFailed,
   onOpenCourse,
   onResume,
   onRetry,
@@ -176,6 +180,13 @@ export const CourseShelf = ({
         accessibilityRole="list"
         contentContainerStyle={styles.courseRail}
         data={orderedCourses}
+        onEndReached={onLoadMore}
+        onEndReachedThreshold={0.4}
+        ListFooterComponent={moreFailed ? (
+          <Pressable accessibilityRole="button" onPress={onLoadMore} style={styles.resumeButton}>
+            <Text style={styles.resumeButtonText}>إعادة المحاولة</Text>
+          </Pressable>
+        ) : null}
         decelerationRate="fast"
         disableIntervalMomentum
         getItemLayout={itemLayout}

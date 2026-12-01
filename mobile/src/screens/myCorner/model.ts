@@ -108,12 +108,12 @@ export const buildMyCornerModel = ({
 }) => {
   const courses = signedIn ? dashboard?.courses || [] : [];
   const orderedCourses = orderedByRecentActivity(courses);
-  const hasActiveCourses = orderedCourses.some(
+  const hasActiveCourses = dashboard?.shelf?.hasActive ?? orderedCourses.some(
     course => course.started && course.progress < 100,
   );
   const allCoursesCompleted =
-    orderedCourses.length > 0 &&
-    orderedCourses.every(course => course.progress >= 100);
+    dashboard?.shelf?.allCompleted ?? (orderedCourses.length > 0 &&
+    orderedCourses.every(course => course.progress >= 100));
   const learningPaths = dashboard?.paths || [];
   const selectedPath =
     learningPaths.find(path => path.id === selectedPathId) || learningPaths[0];

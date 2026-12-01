@@ -13,6 +13,14 @@ import {
   type CourseProgress,
 } from './courseContracts';
 
+export const LEARNING_SHELF_PAGE_SIZE = 24;
+
+export type LearningShelf = {
+  remainingCourseIds: string[];
+  hasActive: boolean;
+  allCompleted: boolean;
+};
+
 export const getLearningCourses = async (
   options: {
     signal?: AbortSignal;
@@ -20,6 +28,7 @@ export const getLearningCourses = async (
     includeEarnedCertificates?: boolean;
     courseId?: string;
     courseIds?: string[];
+    onShelf?: (shelf: LearningShelf) => void;
   } = {},
 ): Promise<CourseProgress[]> => {
   const accountBoundary = await captureAccountSessionBoundary();
@@ -27,6 +36,7 @@ export const getLearningCourses = async (
     options.retryDeadlineAt ?? Date.now() + DEFAULT_READ_RECOVERY_BUDGET_MS;
   const courses: CourseProgress[] = [];
   const courseIds = new Set<string>();
+  const requested = options.courseIds ? new Set(options.courseIds) : null;
   const cursors = new Set<string>();
   let cursor: string | undefined;
 
@@ -36,7 +46,8 @@ export const getLearningCourses = async (
       await publicRequest.get('learning/courses', {
         signal: options.signal,
         params: {
-          per_page: 100,
+          per_page: options.onShelf ? LEARNING_SHELF_PAGE_SIZE : 100,
+          ...(options.onShelf ? {shelf: 1} : {}),
           ...(options.courseIds ? {course_ids: options.courseIds} : {}),
           ...(options.courseId ? {course_id: options.courseId} : {}),
           ...(cursor ? {cursor} : {}),
@@ -67,9 +78,19 @@ export const getLearningCourses = async (
         throw new Error('LEARNING_COURSES_PAGINATION_CONTRACT_INVALID');
       }
       courseIds.add(course.id);
-      courses.push(course);
+      if (!requested || requested.has(course.id)) courses.push(course);
     });
 
+    if (options.onShelf && isApiRecord(data.shelf)) {
+      const {remaining_course_ids: ids, has_active: active, all_completed: complete} = data.shelf;
+      if (!Array.isArray(ids) || !ids.every(id => Number.isSafeInteger(id) && Number(id) > 0) ||
+          typeof active !== 'boolean' || typeof complete !== 'boolean') {
+        throw new Error('LEARNING_COURSES_PAGINATION_CONTRACT_INVALID');
+      }
+      options.onShelf({remainingCourseIds: ids.map(String), hasActive: active, allCompleted: complete});
+      return courses;
+    }
+    if (requested && courses.length === requested.size) return courses;
     if (options.courseId) {
       // Older servers can return unscoped pages. Once the requested course
       // has arrived, its eligibility no longer depends on any later page.
