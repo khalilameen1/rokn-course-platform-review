@@ -173,7 +173,9 @@ final readonly class PlatformCommercialReportService
             ->orderBy('name_ar')
             ->get(['id', 'name_ar', 'name_en', 'deleted_at']);
 
-        $rawRows = collect();
+        $rows = collect();
+        $planOptions = [];
+        $sourceOptions = [];
         $warnings = collect();
         $courseReports = collect();
         $searchNames = trim((string) ($filters['q'] ?? '')) !== '';
@@ -183,26 +185,22 @@ final readonly class PlatformCommercialReportService
             unset($courseReport['rows']);
             $courseReports->put((int) $course->id, $courseReport);
             $warnings = $warnings->concat($courseReport['cost_warnings']);
-            foreach ($courseRows as $row) {
+            $facts = $courseRows->map(function (array $row) use ($course, &$planOptions, &$sourceOptions): array {
+                $planOptions[$row['plan_code']] ??= ['code' => (string) $row['plan_code'], 'name' => (string) $row['plan_name']];
+                $sourceOptions[$row['source']] ??= ['code' => (string) $row['source'], 'name' => (string) $row['source_label']];
                 $row['course_id'] = (int) $course->id;
                 $row['course_name'] = (string) $course->title;
                 $row['course_archived'] = $course->trashed();
-                $rawRows->push($row);
+
+                return $row;
+            });
+            foreach ($this->filterRows($facts, $filters) as $row) {
+                $rows->push($row);
             }
         }
 
-        $filterOptions = [
-            'plans' => $rawRows->map(fn (array $row): array => [
-                'code' => (string) $row['plan_code'],
-                'name' => (string) $row['plan_name'],
-            ])->unique('code')->values(),
-            'sources' => $rawRows->map(fn (array $row): array => [
-                'code' => (string) $row['source'],
-                'name' => (string) $row['source_label'],
-            ])->unique('code')->values(),
-        ];
-
-        $rows = $this->filterRows($rawRows, $filters);
+        $filterOptions = ['plans' => array_values($planOptions), 'sources' => array_values($sourceOptions)];
+        $rowsByCourse = $rows->groupBy('course_id');
         $notificationUsage = $this->notificationUsage(
             $rows->pluck('user_id')->map(fn ($id): int => (int) $id), $period
         );
@@ -311,10 +309,10 @@ final readonly class PlatformCommercialReportService
             'unique_students' => $uniqueStudents,
             'enrollments' => $rows->count(),
             'active_enrollments' => $rows->where('is_active', true)->count(),
-            'course_breakdown' => $courseModels->filter(fn (Course $course): bool => ! $cohort || $rows->contains('course_id', (int) $course->id))->map(function (
+            'course_breakdown' => $courseModels->filter(fn (Course $course): bool => ! $cohort || $rowsByCourse->has((int) $course->id))->map(function (
                 Course $course
-            ) use ($courseReports, $cohort, $rows): array {
-                $courseRows = $rows->where('course_id', (int) $course->id);
+            ) use ($courseReports, $cohort, $rowsByCourse): array {
+                $courseRows = $rowsByCourse->get((int) $course->id, collect());
                 $result = $this->summaries->forRows($courseRows);
                 $courseReport = $courseReports->get((int) $course->id);
                 if (! $cohort) {
