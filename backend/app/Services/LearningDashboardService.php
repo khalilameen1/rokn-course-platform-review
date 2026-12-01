@@ -160,7 +160,7 @@ final readonly class LearningDashboardService
             $hasLearningAccess = $entitlement['access_type'] !== 'none';
             /** @var WatchingLog|null $resumeLog */
             $resumeLog = $hasLearningAccess ? $resumeByCourse->get($courseId) : null;
-            $watchActivity = $resumeLog?->watched_at ?? $resumeLog?->updated_at;
+            $watchActivity = $resumeLog ? ($resumeLog->watched_at ?? $resumeLog->updated_at) : null;
             $progressActivity = $progressActivityByCourse->get($courseId);
             $lastActivity = collect([$watchActivity, $progressActivity])->filter()->max();
             $facts = [
