@@ -30,6 +30,12 @@ final class LearningProgressStateService
             fn (CourseSection $section): bool => ! $completed->has((int) $section->id)
         );
 
+        return $this->summary($total, $completedCount, $next);
+    }
+
+    /** @return array<string,mixed> */
+    public function summary(int $total, int $completedCount, ?CourseSection $next): array
+    {
         return [
             'total_sections' => $total,
             'completed_sections' => $completedCount,

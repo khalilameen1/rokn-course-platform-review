@@ -13,6 +13,7 @@ use App\Models\Project;
 use App\Models\ProjectSubmission;
 use App\Models\StudentSectionProgress;
 use App\Models\User;
+use App\Services\CoursePresentationService;
 use App\Services\CourseRevisionLearnerReadService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -170,6 +171,26 @@ final class CourseRevisionProjectProgressProjectionTest extends TestCase
         self::assertTrue($lessonProgress->exists);
         self::assertSame($lessonCompletedAt->timestamp, $lessonProgress->completed_at?->timestamp);
         self::assertSame($storedProgressCount, StudentSectionProgress::query()->count());
+    }
+
+    public function test_completion_summary_loads_only_the_next_lesson_in_a_long_course(): void
+    {
+        $student = $this->student('summary@example.test');
+        $course = $this->course('Summary');
+        $steps = collect(range(1, 60))->map(fn (int $i) => $this->section($course, Lesson::class, $i, $i));
+        StudentSectionProgress::query()->create([
+            'user_id' => $student->id, 'course_section_id' => $steps->first()->id, 'is_completed' => true,
+        ]);
+        $loaded = [];
+        CourseSection::retrieved(static function (CourseSection $section) use (&$loaded): void {
+            $loaded[] = $section->id;
+        });
+
+        $summary = app(CoursePresentationService::class)->progressSummary($student->id, $course->id);
+        self::assertSame(60, $summary['total_sections']);
+        self::assertSame(1, $summary['completed_sections']);
+        self::assertSame($steps[1]->id, $summary['next_section']['course_section_id']);
+        self::assertSame([$steps[1]->id], $loaded);
     }
 
     private function student(string $email): User

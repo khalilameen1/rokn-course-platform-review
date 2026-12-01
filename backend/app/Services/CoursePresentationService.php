@@ -8,6 +8,9 @@ use App\Http\Resources\BaseCourseResource;
 use App\Http\Resources\CourseResource;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
+use App\Models\CourseSection;
+use App\Models\Lesson;
+use App\Models\Project;
 use App\Models\User;
 use App\Support\RoknLocale;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -246,23 +249,25 @@ final readonly class CoursePresentationService
     /** @return array<string,mixed> */
     public function progressSummary(int $userId, int $courseId): array
     {
-        $course = Course::with([
-            'modules' => fn ($modules) => $modules
-                ->with(['sections' => fn ($sections) => $sections->orderBy('order')])
-                ->orderBy('order'),
-        ])->findOrFail($courseId);
-        $learningSections = $this->sectionSequence->learning(
-            $this->sectionSequence->fromModules($course->modules),
-            $this->sectionAccess->projectsEnabledForUser($userId, $courseId)
-        );
-        $completedSectionIds = $this->revisionReads->completedSectionIds(
-            $userId,
-            $learningSections->pluck('id')
-        );
+        $steps = CourseSection::query()
+            ->join('course_modules as modules', 'modules.id', '=', 'course_sections.module_id')
+            ->where('modules.course_id', $courseId)
+            ->where('course_sections.course_id', $courseId);
+        $projects = $this->sectionAccess->projectsEnabledForUser($userId, $courseId);
+        $steps->whereIn('sectionable_type', $projects ? [Lesson::class, Project::class] : [Lesson::class]);
+        $total = (clone $steps)->count();
+        $passedProjects = $projects ? $this->revisionReads->passedProjectIds($userId,
+            (clone $steps)->where('sectionable_type', Project::class)->pluck('sectionable_id')
+        ) : [];
+        $remaining = $steps->where(function ($types) use ($userId, $passedProjects): void {
+            $types->where(fn ($lessons) => $lessons->where('sectionable_type', Lesson::class)
+                ->whereNotIn('course_sections.id', $this->revisionReads->completedLessonSectionQuery($userId)))
+                ->orWhere(fn ($projects) => $projects->where('sectionable_type', Project::class)
+                    ->whereNotIn('sectionable_id', $passedProjects));
+        });
+        $next = $remaining->select('course_sections.*')->selectRaw('COUNT(*) OVER () AS remaining_count')
+            ->orderBy('modules.order')->orderBy('course_sections.order')->orderBy('course_sections.id')->first();
 
-        return $this->progressState->summarize(
-            $learningSections,
-            $completedSectionIds
-        );
+        return $this->progressState->summary($total, $total - (int) $next?->getAttribute('remaining_count'), $next);
     }
 }

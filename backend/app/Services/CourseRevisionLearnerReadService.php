@@ -13,6 +13,7 @@ use App\Models\StudentSectionProgress;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /** Reads immutable learner facts through semantically continuous revisions. */
 final readonly class CourseRevisionLearnerReadService
@@ -28,6 +29,19 @@ final readonly class CourseRevisionLearnerReadService
             ->map(static fn ($id): int => (int) $id)
             ->unique()
             ->values();
+    }
+
+    /** Completed lesson identities projected through published revisions inside the read query. */
+    public function completedLessonSectionQuery(int $userId): \Illuminate\Database\Query\Builder
+    {
+        $progress = StudentSectionProgress::query()->forUser($userId)->completed()
+            ->select('course_section_id')
+            ->selectSub($this->revisions->currentLearnerEntitySubquery(
+                CourseSection::class, 'student_section_progress.course_section_id'
+            ), 'current_id');
+
+        return DB::query()->fromSub($progress, 'progress')
+            ->selectRaw('COALESCE(current_id, course_section_id)');
     }
 
     public function completedSectionProgress(int $userId, int $currentSectionId): ?StudentSectionProgress
