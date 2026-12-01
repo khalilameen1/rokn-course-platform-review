@@ -183,15 +183,12 @@ final readonly class PlatformCommercialReportService
             unset($courseReport['rows']);
             $courseReports->put((int) $course->id, $courseReport);
             $warnings = $warnings->concat($courseReport['cost_warnings']);
-            $rawRows = $rawRows->concat(
-                $courseRows->map(function (array $row) use ($course): array {
-                    $row['course_id'] = (int) $course->id;
-                    $row['course_name'] = (string) $course->title;
-                    $row['course_archived'] = $course->trashed();
-
-                    return $row;
-                })
-            );
+            foreach ($courseRows as $row) {
+                $row['course_id'] = (int) $course->id;
+                $row['course_name'] = (string) $course->title;
+                $row['course_archived'] = $course->trashed();
+                $rawRows->push($row);
+            }
         }
 
         $filterOptions = [
