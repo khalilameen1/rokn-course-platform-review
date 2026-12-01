@@ -13,6 +13,7 @@ use App\Services\CourseCatalogueQueryService;
 use App\Services\CourseDurationService;
 use App\Services\UserPathProgressService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 final class PathController extends Controller
@@ -24,18 +25,19 @@ final class PathController extends Controller
         private readonly UserPathProgressService $progress
     ) {}
 
-    public function index(): JsonResource
+    public function index(Request $request): JsonResource
     {
-        $paths = $this->catalogue->publicPaths()
-            ->orderBy('id')
-            ->get();
+        $options = $request->validate(['per_page' => 'sometimes|integer|min:1|max:100']);
+        $query = $this->catalogue->publicPaths()->orderBy('id');
+        $page = isset($options['per_page']) ? $query->paginate((int) $options['per_page']) : null;
+        $paths = $page?->getCollection() ?? $query->get();
         $paths->each(fn (Path $path) => $this->attachAvailableLevels($path));
         $this->duration->attachMany(
             $paths->flatMap(fn (Path $path) => $path->courses)->unique('id')->values()
         );
 
         return $this->responses->resource(
-            PathResource::collection($paths),
+            PathResource::collection($page ?? $paths),
             'تم تحميل المسارات'
         );
     }
