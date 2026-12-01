@@ -71,6 +71,7 @@ final class PortfolioController extends Controller
     {
         $validated = $request->validate([
             'per_page' => 'nullable|integer|min:1|max:50',
+            'simple' => 'sometimes|boolean',
             'source_project_id' => 'nullable|integer|min:1',
         ]);
         $sourceProjectId = isset($validated['source_project_id']) ? (int) $validated['source_project_id'] : null;
@@ -80,7 +81,8 @@ final class PortfolioController extends Controller
                 $this->user(),
                 max(1, (int) $request->input('page', 1)),
                 (int) ($validated['per_page'] ?? 20),
-                $sourceProjectId
+                $sourceProjectId,
+                $request->boolean('simple')
             ) + ($sourceProjectId !== null ? ['source_project_id' => $sourceProjectId] : []),
             'تم تحميل المشروعات المتاحة'
         );

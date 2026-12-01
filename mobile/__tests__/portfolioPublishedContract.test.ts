@@ -108,7 +108,7 @@ describe('published portfolio contract (backend 510b9e76)', () => {
       expect(result.nextPage).toBe(page === 1 ? 2 : null);
       expect(result.items[0].projectId).toBe('81');
       expect(mockGet).toHaveBeenLastCalledWith('portfolio/eligible-projects', {
-        params: {page, per_page: 50},
+        params: {page, per_page: 50, simple: 1},
       });
     }
   });

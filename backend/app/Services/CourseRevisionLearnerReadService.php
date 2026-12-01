@@ -196,6 +196,16 @@ final readonly class CourseRevisionLearnerReadService
             });
     }
 
+    /** @return Collection<int,int> latest submission ID => current logical project ID */
+    public function latestProjectIdentities(int $userId, Collection $projectIds): Collection
+    {
+        return $this->projectSubmissionsForUsers([$userId], $projectIds, [], ['id', 'user_id', 'project_id'])
+            ->mapWithKeys(function (ProjectSubmission $row, string $key): array {
+                [, $currentId] = explode(':', $key, 2);
+                return [(int) $row->id => (int) $currentId];
+            });
+    }
+
     /**
      * @param  iterable<int>  $userIds
      * @param  iterable<int>  $currentProjectIds
@@ -205,7 +215,8 @@ final readonly class CourseRevisionLearnerReadService
     private function projectSubmissionsForUsers(
         iterable $userIds,
         iterable $currentProjectIds,
-        array $with = []
+        array $with = [],
+        array $columns = ['*']
     ): Collection {
         $userIds = $this->ids($userIds);
         $currentProjectIds = $this->ids($currentProjectIds);
@@ -229,7 +240,7 @@ final readonly class CourseRevisionLearnerReadService
             ->with(array_values(array_unique($with)))
             ->whereIn('id', $latestIds)
             ->orderByDesc('id')
-            ->get()
+            ->get($columns)
             ->groupBy(fn (ProjectSubmission $row): string => $this->submissionKey(
                 (int) $row->user_id,
                 $reverse[(int) $row->project_id]

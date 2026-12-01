@@ -17,6 +17,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -107,7 +108,7 @@ final readonly class PortfolioItemService
      *
      * @return array{items: list<array<string, mixed>>, pagination: array<string, int>}
      */
-    public function eligibleProjects(User $user, int $page, int $perPage, ?int $sourceProjectId = null): array
+    public function eligibleProjects(User $user, int $page, int $perPage, ?int $sourceProjectId = null, bool $simple = false): array
     {
         $currentSourceId = $sourceProjectId === null
             ? null
@@ -143,35 +144,40 @@ final readonly class PortfolioItemService
             ->whereHas('section.course', fn ($courses) => $courses->where('is_coming_soon', false))
             ->whereIntegerNotInRaw('id', $usedCurrentProjectIds)
             ->pluck('id');
-        // Validate the captured terms through their owner once. Keep only the
-        // ordering facts, then hydrate the selected page and its related media.
-        $eligible = collect();
-        foreach ($projectIds->chunk(50) as $batch) {
-            foreach ($this->revisionReads->projectSubmissions((int) $user->id, $batch) as $currentId => $row) {
-                if ($row->reviewOutcome()['passed'] && $this->submissionAllowsPortfolio($row)) {
-                    $eligible->put($currentId, ['submission_id' => $row->id, 'updated_at' => $row->updated_at]);
-                }
+        $identities = $this->revisionReads->latestProjectIdentities((int) $user->id, $projectIds);
+        $candidates = ProjectSubmission::query()->whereIntegerInRaw('id', $identities->keys())
+            ->where('review_status', ProjectSubmission::STATUS_PASSED)
+            ->orderByDesc('updated_at')->orderByDesc('id')->lazy(50);
+        $offset = ($page - 1) * $perPage;
+        $matches = 0;
+        $window = collect();
+        foreach ($candidates as $row) {
+            if (! $this->submissionAllowsPortfolio($row)) {
+                continue;
+            }
+            $matches++;
+            if ($matches > $offset && $matches <= $offset + $perPage + (int) $simple) {
+                $window->push($row);
+            }
+            if ($simple && $window->count() > $perPage) {
+                break;
             }
         }
-        $pageFacts = $eligible->sortByDesc('updated_at')->forPage($page, $perPage);
-        $projects = Project::query()->whereIntegerInRaw('id', $pageFacts->keys())
+        // Only legacy callers need the exact count. The mobile picker needs
+        // one extra eligible result to decide whether to offer the next page.
+        $evaluations = $simple ? new Paginator($window, $perPage, $page)
+            : new LengthAwarePaginator($window, $matches, $perPage, $page);
+        $rows = $evaluations->getCollection();
+        $currentIds = $rows->map(fn ($row) => $identities->get($row->id));
+        $projects = Project::query()->whereIntegerInRaw('id', $currentIds)
             ->with(['section.course:id,name_ar,name_en,image', 'section.course.photo',
                 'section.module:id,course_id,title,title_ar,title_en,order'])->get()->keyBy('id');
-        $submissions = ProjectSubmission::query()->whereIntegerInRaw('id', $pageFacts->pluck('submission_id'))->get()->keyBy('id');
-        $items = $pageFacts->map(function (array $fact, int $currentId) use ($projects, $submissions) {
-            $row = $submissions->get($fact['submission_id']);
-            $project = $projects->get($currentId);
-            if (! $row || ! $project) {
-                return null;
-            }
-            $row->setRelation('project', $project);
-
-            return $row;
-        })->filter()->values();
-        $evaluations = new LengthAwarePaginator($items, $eligible->count(), $perPage, $page);
+        foreach ($rows as $row) {
+            $row->setRelation('project', $projects->get($identities->get($row->id)));
+        }
 
         return [
-            'items' => collect($evaluations->items())->map(function (ProjectSubmission $submission) {
+            'items' => $rows->filter(fn (ProjectSubmission $row): bool => $row->getRelation('project') !== null)->map(function (ProjectSubmission $submission) {
                 $project = $submission->getRelation('project');
                 $section = $project?->section;
                 $outcome = $submission->reviewOutcome();
@@ -201,10 +207,11 @@ final readonly class PortfolioItemService
                 ];
             })->values()->all(),
             'pagination' => [
-                'current_page' => $evaluations->currentPage(),
-                'last_page' => $evaluations->lastPage(),
-                'per_page' => $evaluations->perPage(),
-                'total' => $evaluations->total(),
+                'current_page' => $page, 'per_page' => $perPage,
+                'has_more' => $evaluations->hasMorePages(),
+                ...($evaluations instanceof LengthAwarePaginator ? [
+                    'last_page' => $evaluations->lastPage(), 'total' => $evaluations->total(),
+                ] : []),
             ],
         ];
     }

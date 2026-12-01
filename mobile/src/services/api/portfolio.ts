@@ -395,7 +395,7 @@ export const getEligibleProjectPage = async (
     await publicRequest.get('portfolio/eligible-projects', {
       params: sourceProjectId
         ? {source_project_id: sourceProjectId}
-        : {page, per_page: 50},
+        : {page, per_page: 50, simple: 1},
     }),
   );
   assertAccountSessionBoundary(boundary);
@@ -419,12 +419,18 @@ export const getEligibleProjectPage = async (
   let nextPage: number | null = null;
   if (!sourceProjectId) {
     const pagination = data.pagination;
-    if (
-      !isApiRecord(pagination) || pagination.current_page !== page ||
-      typeof pagination.last_page !== 'number' ||
-      !Number.isSafeInteger(pagination.last_page) || pagination.last_page < 1
-    ) throw new Error('PORTFOLIO_ELIGIBLE_PROJECTS_CONTRACT_INVALID');
-    if (page < pagination.last_page) nextPage = page + 1;
+    if (!isApiRecord(pagination) || pagination.current_page !== page) {
+      throw new Error('PORTFOLIO_ELIGIBLE_PROJECTS_CONTRACT_INVALID');
+    }
+    if (typeof pagination.has_more === 'boolean') {
+      nextPage = pagination.has_more ? page + 1 : null;
+    } else {
+      const last = pagination.last_page;
+      if (typeof last !== 'number' || !Number.isSafeInteger(last) || last < 1) {
+        throw new Error('PORTFOLIO_ELIGIBLE_PROJECTS_CONTRACT_INVALID');
+      }
+      nextPage = page < last ? page + 1 : null;
+    }
   }
   const projects = matchingItems.map(item => {
     const course = item.course!;
