@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\CourseSection;
+use App\Models\Project;
 use App\Models\User;
 use Illuminate\Support\Collection;
 
@@ -53,26 +54,32 @@ final readonly class CourseSectionAccessService
      */
     public function sequenceState(User $user, CourseSection $section): array
     {
-        $sections = CourseSection::query()
+        $projectsEnabled = $this->projectsEnabledForUser((int) $user->id, (int) $section->course_id);
+        // Only crossing projects can lock another step. Keep ordering and review
+        // resolution in their existing owners, including across curriculum revisions.
+        $candidates = CourseSection::query()
             ->where('course_id', $section->course_id)
-            ->get();
-        $completedSectionIds = $this->revisionReads->completedSectionIds(
-            (int) $user->id,
-            $sections->pluck('id')
-        );
+            ->where(function ($query) use ($section, $projectsEnabled): void {
+                $query->whereKey($section->id);
+                if ($projectsEnabled) {
+                    $query->orWhere('sectionable_type', Project::class);
+                }
+            })->get(['id', 'module_id', 'order', 'sectionable_type', 'sectionable_id']);
+        $ordered = $this->sectionSequence->learning($candidates, $projectsEnabled);
+        $position = $ordered->search(fn (CourseSection $step): bool => $step->is($section));
+        if ($position === false) {
+            return ['can_access' => false, 'is_locked' => true, 'lock_reason' => null];
+        }
 
-        $state = $this->sectionLockStatus(
-            $sections,
-            $completedSectionIds,
-            (int) $user->id
-        )->firstWhere('section_id', $section->id);
+        $required = $ordered->take($position)->pluck('sectionable_id');
+        $blocked = $required->isNotEmpty() && $required->diff(
+            $this->revisionReads->passedProjectIds((int) $user->id, $required->filter())
+        )->isNotEmpty();
 
         return [
-            'can_access' => (bool) ($state['can_access'] ?? false),
-            'is_locked' => (bool) ($state['is_locked'] ?? true),
-            'lock_reason' => isset($state['lock_reason'])
-                ? (string) $state['lock_reason']
-                : null,
+            'can_access' => ! $blocked,
+            'is_locked' => $blocked,
+            'lock_reason' => $blocked ? 'module_project_not_passed' : null,
         ];
     }
 
