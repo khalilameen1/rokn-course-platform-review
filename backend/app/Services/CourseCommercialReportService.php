@@ -151,7 +151,7 @@ final class CourseCommercialReportService
     }
 
     /** @param Collection<int, object> $enrollments */
-    private function periodReport(Course $course, Collection $enrollments, ReportPeriod $period, Collection $detailUsers): array
+    private function periodFacts(Course $course, Collection $enrollments, ReportPeriod $period, Collection $detailUsers): array
     {
 
         $orders = Order::query()
@@ -310,6 +310,37 @@ final class CourseCommercialReportService
             return $row;
         })->values();
 
+        return [
+            'rows' => $rows, 'costs' => $costReport, 'orders' => $orders,
+            'plans' => $this->plans->forPeriod($course, $period, $orders, $allocationsByOrder, $coinAllocationsByOrder, $rows->groupBy('plan_code')->map(
+                fn (Collection $planRows, string $planCode): array => $this->summaries->forRows($planRows) + [
+                    'plan_code' => $planCode,
+                    'plan_name' => (string) ($planRows->first()['plan_name'] ?? 'إتاحة قديمة'),
+                ]
+            )),
+        ];
+    }
+
+    /** Supply the platform collector without building a second course presentation. */
+    public function platformFacts(Course $course, ReportPeriod $period, bool $searchNames): array
+    {
+        $facts = $this->periodFacts($course, $this->enrollmentFacts($course, $searchNames), $period, collect());
+        $costs = $facts['costs'];
+
+        return [
+            'rows' => $facts['rows'], 'plan_breakdown' => $facts['plans'],
+            'cost_warnings' => $costs['unallocated_pools'],
+            'service_cost_actual_egp' => ($costs['service_cost_complete'] ?? $costs['complete'])
+                ? $costs['service_cost_actual_egp'] : null,
+        ];
+    }
+
+    private function periodReport(Course $course, Collection $enrollments, ReportPeriod $period, Collection $detailUsers): array
+    {
+        $facts = $this->periodFacts($course, $enrollments, $period, $detailUsers);
+        $rows = $facts['rows'];
+        $orders = $facts['orders'];
+        $costReport = $facts['costs'];
         $gross = Money::sum($rows->pluck('cash_gross_egp'))->toFloat();
         $estimatedGross = Money::sum($rows->pluck('cash_estimated_gross_egp'))->toFloat();
         $knownNet = Money::sum($rows->pluck('cash_net_known_egp'))->toFloat();
@@ -411,12 +442,7 @@ final class CourseCommercialReportService
                 : null,
             'cost_warnings' => $costReport['unallocated_pools'],
             'service_breakdown' => $costReport['service_breakdown'],
-            'plan_breakdown' => $this->plans->forPeriod($course, $period, $orders, $allocationsByOrder, $coinAllocationsByOrder, $rows->groupBy('plan_code')->map(
-                fn (Collection $planRows, string $planCode): array => $this->summaries->forRows($planRows) + [
-                    'plan_code' => $planCode,
-                    'plan_name' => (string) ($planRows->first()['plan_name'] ?? 'إتاحة قديمة'),
-                ]
-            )),
+            'plan_breakdown' => $facts['plans'],
         ] + $unitEconomics;
     }
 

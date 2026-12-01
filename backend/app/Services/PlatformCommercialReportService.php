@@ -180,7 +180,7 @@ final readonly class PlatformCommercialReportService
         $courseReports = collect();
         $searchNames = trim((string) ($filters['q'] ?? '')) !== '';
         foreach ($courseModels as $course) {
-            $courseReport = $this->courses->accountingReport($course, $period, false, $searchNames);
+            $courseReport = $this->courses->platformFacts($course, $period, $searchNames);
             $courseRows = $courseReport['rows'];
             unset($courseReport['rows']);
             $courseReports->put((int) $course->id, $courseReport);
