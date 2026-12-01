@@ -7,7 +7,7 @@ namespace App\Services;
 use App\Models\Course;
 use App\Models\CourseSection;
 use App\Models\Lesson;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -23,22 +23,14 @@ final readonly class CourseDurationService
         $loadedSections = $course->relationLoaded('modules')
             ? $this->sectionSequence->fromModules($course->modules)
             : ($course->relationLoaded('sections') ? $course->sections : null);
-        $lessonIds = $loadedSections !== null
-            ? $loadedSections
-                ->where('sectionable_type', Lesson::class)
-                ->pluck('sectionable_id')
-            : CourseSection::query()
-                ->where('course_id', $course->getKey())
-                ->where('sectionable_type', Lesson::class)
-                ->pluck('sectionable_id');
+        $courseId = (int) $course->getKey();
+        $membership = $loadedSections === null
+            ? $this->lessonMembership([$courseId])
+            : Lesson::query()->whereIntegerInRaw('id', $loadedSections
+                ->where('sectionable_type', Lesson::class)->pluck('sectionable_id')->filter()->unique())
+                ->selectRaw('? AS course_id, id AS sectionable_id', [$courseId])->toBase();
 
-        $lessons = $this->lessonDurationQuery()
-            ->whereIn('id', $lessonIds->filter()->unique()->values())
-            ->get(['id', 'duration_minutes']);
-
-        $lessonSeconds = (int) $lessons->sum($this->lessonSeconds(...));
-
-        return $lessonSeconds > 0 ? (int) ceil($lessonSeconds / 60) : 0;
+        return (int) $this->durations($membership)->get($courseId, 0);
     }
 
     public function attach(Course $course): Course
@@ -64,43 +56,28 @@ final readonly class CourseDurationService
             return $courses;
         }
 
-        $uniqueLessons = CourseSection::query()
-            ->whereIn('course_id', $coursesById->keys())
-            ->where('sectionable_type', Lesson::class)
-            ->distinct()->select(['course_id', 'sectionable_id']);
-        $secondsByCourse = DB::query()->fromSub($uniqueLessons, 'membership')
-            ->join('lessons', 'lessons.id', '=', 'membership.sectionable_id')
-            ->leftJoin('lesson_media_states as media', 'media.lesson_id', '=', 'lessons.id')
-            ->groupBy('membership.course_id')->select('membership.course_id')
-            ->selectRaw('SUM(CASE WHEN media.duration_seconds > 0 THEN media.duration_seconds
-                WHEN lessons.duration_minutes > 0 THEN lessons.duration_minutes * 60 ELSE 0 END) AS seconds')
-            ->pluck('seconds', 'course_id');
-
+        $minutes = $this->durations($this->lessonMembership($coursesById->keys()->all()));
         foreach ($coursesById as $courseId => $course) {
-            $seconds = (int) $secondsByCourse->get($courseId, 0);
-            $course->setAttribute(
-                'duration_minutes_computed',
-                $seconds > 0 ? (int) ceil($seconds / 60) : 0
-            );
+            $course->setAttribute('duration_minutes_computed', (int) $minutes->get($courseId, 0));
         }
 
         return $courses;
     }
 
-    private function lessonSeconds(Lesson $lesson): int
+    private function lessonMembership(array $courseIds): Builder
     {
-        $providerSeconds = $lesson->relationLoaded('mediaState')
-            ? max(0, (int) ($lesson->mediaState?->duration_seconds ?? 0))
-            : 0;
-        if ($providerSeconds > 0) {
-            return $providerSeconds;
-        }
-
-        return max(0, (int) $lesson->duration_minutes) * 60;
+        return CourseSection::query()->whereIntegerInRaw('course_id', $courseIds)
+            ->where('sectionable_type', Lesson::class)->distinct()->select(['course_id', 'sectionable_id'])->toBase();
     }
 
-    private function lessonDurationQuery(): Builder
+    private function durations(Builder $membership): Collection
     {
-        return Lesson::query()->with('mediaState:id,lesson_id,duration_seconds');
+        return DB::query()->fromSub($membership, 'membership')
+            ->join('lessons', 'lessons.id', '=', 'membership.sectionable_id')
+            ->leftJoin('lesson_media_states as media', 'media.lesson_id', '=', 'lessons.id')
+            ->groupBy('membership.course_id')->select('membership.course_id')
+            ->selectRaw('SUM(CASE WHEN media.duration_seconds > 0 THEN media.duration_seconds
+                WHEN lessons.duration_minutes > 0 THEN lessons.duration_minutes * 60 ELSE 0 END) AS seconds')
+            ->pluck('seconds', 'course_id')->map(fn ($seconds): int => (int) ceil((int) $seconds / 60));
     }
 }
