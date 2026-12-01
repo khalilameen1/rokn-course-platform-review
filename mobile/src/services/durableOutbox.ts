@@ -141,6 +141,8 @@ type FlushOptions<T, R> = {
   deliverBatch?: (payloads: T[]) => Promise<DurableOutboxOutcome>;
   maxBatch?: number;
   ids?: string[];
+  /** Candidates from a lifecycle scan are revalidated under the lock before sending. */
+  candidates?: DurableOutboxItem<T>[];
   ignoreBackoff?: boolean;
   /** Start a new pass after a running one instead of joining it. */
   afterCurrent?: boolean;
@@ -696,6 +698,7 @@ export const createDurableOutbox = <T, Ref = unknown>(
     deliverBatch,
     maxBatch = policy.maxItems,
     ids,
+    candidates,
     ignoreBackoff = false,
     redeliverSuperseded = true,
     awaitRetirement = true,
@@ -704,7 +707,7 @@ export const createDurableOutbox = <T, Ref = unknown>(
     random = Math.random,
   }: FlushOptions<T, R>): Promise<DurableOutboxFlushReport<T, R>> => {
     const report: DurableOutboxFlushReport<T, R> = {attempted: 0, results: []};
-    const snapshot = await list({boundary});
+    const snapshot = candidates ?? (await list({boundary}));
     const wanted = ids ? new Set(ids) : null;
     const due = (item: DurableOutboxItem<T>) =>
       !item.paused &&

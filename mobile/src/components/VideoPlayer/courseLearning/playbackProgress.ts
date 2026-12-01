@@ -36,6 +36,7 @@ import {
  * 30-second heartbeat throttle; the engine owns storage and the retry clock.
  */
 const WATCH_HISTORY_SYNC_INTERVAL_MS = 30_000;
+const replayFlights = new Map<string, Promise<void>>();
 const watchHistoryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const watchHistoryFlights = new Map<string, Promise<boolean>>();
 const watchHistoryLastSyncedAt = new Map<string, number>();
@@ -186,6 +187,7 @@ const flushWatchHistoryEntry = (
   generation: number,
   ignoreBackoff: boolean,
   completionDrain = false,
+  candidate?: DurableOutboxItem<PendingWatchHistory>,
 ): Promise<boolean> => {
   const activeFlight = watchHistoryFlights.get(key);
   if (activeFlight) return activeFlight;
@@ -199,6 +201,7 @@ const flushWatchHistoryEntry = (
     .flush({
       boundary,
       ids: [lessonId],
+      candidates: candidate ? [candidate] : undefined,
       ignoreBackoff,
       // Completion gates need the newest evidence, not whichever heartbeat
       // owned the request; heartbeats otherwise keep their 30 s throttle.
@@ -392,15 +395,25 @@ const flushQueuedSample = async (
 export const flushPendingPlaybackPositions = async () => {
   const generation = playbackRuntimeGeneration;
   let boundary: AccountSessionBoundary;
-  let pending: DurableOutboxItem<PendingWatchHistory>[];
   try {
     boundary = await captureAccountSessionBoundary();
-    assertWatchHistoryOwner(generation, boundary);
-    pending = await playbackProgressOutbox.list({boundary});
     assertWatchHistoryOwner(generation, boundary);
   } catch {
     return;
   }
+  const key = `${generation}:${boundary.scope}:${boundary.epoch}`;
+  const running = replayFlights.get(key);
+  if (running) return running;
+  const flight = replayPending(boundary, generation)
+    .catch(() => undefined)
+    .finally(() => replayFlights.delete(key));
+  replayFlights.set(key, flight);
+  return flight;
+};
+
+const replayPending = async (boundary: AccountSessionBoundary, generation: number) => {
+  const pending = await playbackProgressOutbox.list({boundary});
+  assertWatchHistoryOwner(generation, boundary);
   pending.forEach(item => {
     if (item.payload.playbackSessionId && item.payload.sequence) {
       restorePlaybackSequence(
@@ -410,16 +423,17 @@ export const flushPendingPlaybackPositions = async () => {
       );
     }
   });
-  await Promise.allSettled(
-    pending.map(item =>
-      flushWatchHistoryEntry(
-        `${boundary.scope}:${item.id}`,
-        boundary,
-        generation,
-        true,
-      ),
-    ),
-  );
+  for (const item of pending) {
+    if (!ownedBy(generation, boundary)) break;
+    await flushWatchHistoryEntry(
+      `${boundary.scope}:${item.id}`,
+      boundary,
+      generation,
+      true,
+      false,
+      item,
+    );
+  }
 };
 
 export const retryPendingPlaybackPositions = async () => {

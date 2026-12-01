@@ -107,6 +107,25 @@ describe('durable playback evidence acknowledgement ordering', () => {
     jest.useRealTimers();
   });
 
+  it('shares one serial replay when reconnect and foreground arrive together', async () => {
+    await seed({lessonId: 72, positionSeconds: 12, completed: false});
+    const [first] = JSON.parse((await AsyncStorage.getItem(key))!);
+    const entries = Array.from({length: 12}, (_, index) => ({
+      ...first, id: String(72 + index), payload: {...first.payload, lessonId: 72 + index},
+    }));
+    await AsyncStorage.setItem(key, JSON.stringify(entries));
+    const held = deferred();
+    apiPost.mockImplementationOnce(async () => { await held.promise; return {} as never; });
+    const passes = Promise.all([retryPendingPlaybackPositions(), retryPendingPlaybackPositions()]);
+    await ticks();
+    expect(apiPost).toHaveBeenCalledTimes(1);
+    held.resolve();
+    await passes;
+    await ticks();
+    expect(apiPost).toHaveBeenCalledTimes(12);
+    expect(await AsyncStorage.getItem(key)).toBeNull();
+  });
+
   it('opens playback directly and honors a server refusal without another flags request', async () => {
     const denied = {response: {status: 503}};
     apiPost.mockRejectedValueOnce(denied);
