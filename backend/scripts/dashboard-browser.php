@@ -68,7 +68,8 @@ foreach ([
     'SESSION_SECURE_COOKIE' => 'false', 'SESSION_DOMAIN' => '',
     // Filament's notification mailbox must survive its follow-up HTTP request.
     'CACHE_STORE' => 'file', 'CACHE_DRIVER' => 'file', 'QUEUE_CONNECTION' => 'sync',
-    'MAIL_MAILER' => 'array', 'NIGHTWATCH_ENABLED' => 'false', 'PULSE_ENABLED' => 'false',
+    'MAIL_MAILER' => 'array', 'TRANSACTIONAL_MAIL_FROM_ADDRESS' => 'noreply@dashboard.example.test',
+    'NIGHTWATCH_ENABLED' => 'false', 'PULSE_ENABLED' => 'false',
     'SENTRY_LARAVEL_DSN' => '', 'SENTRY_DSN' => '',
     'FILESYSTEM_DRIVER' => 'local', 'PUBLIC_STORAGE_DRIVER' => 'local',
     'SHARED_PUBLIC_STORAGE_PATH' => $storage.'/app/public',
