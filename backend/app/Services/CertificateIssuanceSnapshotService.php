@@ -100,23 +100,19 @@ final readonly class CertificateIssuanceSnapshotService
             Project::class,
             $projects->pluck('id')
         );
+        $aliases = $this->revisions->equivalentEntityMap(Project::class, $currentIds);
+        $submissionIds = ProjectSubmission::query()->where('user_id', $user->id)
+            ->whereIn('project_id', collect($aliases)->flatten()->merge($projects->modelKeys())->unique()->values())
+            ->where(function ($query) use ($completedAt): void {
+                $query->where('submitted_at', '<=', $completedAt)
+                    ->orWhere(fn ($missingTime) => $missingTime->whereNull('submitted_at')->where('created_at', '<=', $completedAt));
+            })->groupBy('project_id')->selectRaw('MAX(id)');
+        $byProject = ProjectSubmission::query()->whereIn('id', $submissionIds)->get()->keyBy('project_id');
         $evidence = [];
         foreach ($projects as $project) {
-            $aliases = $this->revisions->equivalentEntityIds(
-                Project::class,
-                $currentIds[(int) $project->id] ?? (int) $project->id
-            );
-            $aliases[] = (int) $project->id;
-            $latest = ProjectSubmission::query()
-                ->where('user_id', $user->id)
-                ->whereIn('project_id', array_unique($aliases))
-                ->where(function ($query) use ($completedAt): void {
-                    $query->where('submitted_at', '<=', $completedAt)
-                        ->orWhere(fn ($missingSubmissionTime) => $missingSubmissionTime
-                            ->whereNull('submitted_at')->where('created_at', '<=', $completedAt));
-                })
-                ->latest('id')
-                ->first();
+            $current = $currentIds[(int) $project->id] ?? (int) $project->id;
+            $ids = [...($aliases[$current] ?? [$current]), (int) $project->id];
+            $latest = $byProject->only($ids)->sortByDesc('id')->first();
             if (
                 ! $latest
                 || ! $latest->reviewOutcome()['passed']
