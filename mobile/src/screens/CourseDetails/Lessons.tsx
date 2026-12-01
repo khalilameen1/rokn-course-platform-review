@@ -7,7 +7,10 @@ import {
   View,
 } from 'react-native';
 import {CourseLearningData} from '../../components/VideoPlayer/types';
-import {isGrantCourseAccess} from '../../components/VideoPlayer/courseEntitlements';
+import {
+  includesCourseCertificate,
+  isGrantCourseAccess,
+} from '../../components/VideoPlayer/courseEntitlements';
 import Module from '../../components/view/Module';
 import ProjectAccessPrompt from '../../components/ProjectAccessPrompt';
 import FullTrackUpgradeSheet from '../../components/FullTrackUpgradeSheet';
@@ -84,7 +87,9 @@ export default function CourseOutline({
       module.reels.every(reel => reel.isCompleted) &&
       moduleProjects(module).every(project => project.status === 'passed'),
   );
-  const certificateReady = course.certificateAvailable === true;
+  const certificateIncluded = includesCourseCertificate(course);
+  const certificateReady =
+    certificateIncluded && course.certificateAvailable === true;
   const firstPendingModuleIndex = course.modules.findIndex(
     module =>
       !module.isLocked &&
@@ -160,6 +165,8 @@ export default function CourseOutline({
               ? 'منحتك تفتح محتوى الكورس كاملًا\nأضف الاستفسارات والشهادة عند الحاجة'
               : certificateReady
               ? 'عرض الشهادة وحفظها أو مشاركتها'
+              : !certificateIncluded
+              ? 'اشتراكك لا يشمل الشهادة'
               : hasProjects
               ? 'تفتح بعد إكمال الكورس واجتياز مشروع العبور'
               : 'تفتح بعد إكمال الكورس'}

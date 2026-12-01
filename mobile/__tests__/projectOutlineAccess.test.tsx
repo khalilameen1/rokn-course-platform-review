@@ -1,12 +1,52 @@
 import React from 'react';
 import {Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
+import Lessons from '../src/screens/CourseDetails/Lessons';
 import OutlineProjectCard from '../src/components/OutlineProjectCard';
 import {
   courseOutlineSteps,
   orderedModuleSteps,
 } from '../src/components/VideoPlayer/courseLearning/sequence';
 import {mapCoursePayload} from '../src/components/VideoPlayer/courseLearning/mapping';
+
+jest.mock('../src/components/FullTrackUpgradeSheet', () => () => null);
+
+it.each([
+  [false, false, 'اشتراكك لا يشمل الشهادة'],
+  [true, false, 'تفتح بعد إكمال الكورس'],
+  [true, true, 'شهادتك جاهزة'],
+] as const)(
+  'renders the paid certificate entitlement %s and readiness %s',
+  async (included, ready, expected) => {
+    const noop = jest.fn();
+    let tree!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = TestRenderer.create(
+        <Lessons
+          course={{
+            id: '1',
+            title: 'كورس',
+            accessType: 'paid',
+            certificateIncluded: included,
+            certificateAvailable: ready,
+            modules: [],
+            totalReels: 0,
+            attachments: [],
+          }}
+          loading={false}
+          loadError=""
+          openFullTrackUpgrade={false}
+          onFullTrackUpgradeHandled={noop}
+          onOpenCertificates={noop}
+          onRetry={noop}
+        />,
+      );
+    });
+    const labels = tree.root.findAllByType(Text).map(text => text.props.children);
+    expect(labels).toContain(expected);
+    await act(async () => tree.unmount());
+  },
+);
 
 it('keeps the project brief in catalogue order and outside watch-only progression', () => {
   const sections = [1, 3].map(id => ({
