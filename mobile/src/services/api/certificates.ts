@@ -46,6 +46,7 @@ export type Certificate = {
 export type CertificateInventory = {
   certificates: Certificate[];
   unavailableCourseIds: string[];
+  remainingCourseIds?: string[];
 };
 
 const CERTIFICATES_CACHE_KEY = '@rokn/certificates-cache/v2';
@@ -304,16 +305,18 @@ const mapCertificate = (value: unknown): Certificate => {
 export const getCertificates = async (
   ownerBoundary?: AccountSessionBoundary,
   courseId?: string,
+  courseIds?: string[],
 ): Promise<CertificateInventory> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(boundary);
   const certificates: Certificate[] = [];
   const unavailableCourseIds: string[] = [];
+  let remainingCourseIds: string[] | undefined;
   let page = 1;
   while (true) {
     const response = courseId
       ? await publicRequest.get('certificates', {params: {course_id: courseId}})
-      : await publicRequest.get('certificates', {params: {page, per_page: 50}});
+      : await publicRequest.get('certificates', {params: courseIds ? {course_ids: courseIds} : {page, per_page: 50, shelf: 1}});
     const data = payload<CertificateDto[] | {data?: CertificateDto[]}>(response);
     assertAccountSessionBoundary(boundary);
     if (!isResourceListPayload(data)) {
@@ -332,11 +335,20 @@ export const getCertificates = async (
           )
       : []));
     assertAccountSessionBoundary(boundary);
-    const next = responseEnvelope(response).next_page;
+    const envelope = responseEnvelope(response);
+    if (Array.isArray(envelope.remaining_course_ids)) {
+      if (!envelope.remaining_course_ids.every(id => /^[1-9]\d*$/.test(String(id)))) {
+        throw new Error('CERTIFICATES_CONTRACT_INVALID');
+      }
+      remainingCourseIds = envelope.remaining_course_ids.map(String);
+      break;
+    }
+    const next = envelope.next_page;
     if (courseId || next == null) break;
     if (next !== page + 1) throw new Error('CERTIFICATES_CONTRACT_INVALID');
     page++;
   }
+  if (courseIds) return {certificates: certificates.filter(item => courseIds.includes(item.courseId)), unavailableCourseIds: unavailableCourseIds.filter(id => courseIds.includes(id))};
   const cacheKey = await accountScopedStorageKey(
     certificateCacheKey(courseId),
     boundary,
@@ -347,7 +359,7 @@ export const getCertificates = async (
     certificates,
   } satisfies CertificatesCache).catch(() => undefined);
   assertAccountSessionBoundary(boundary);
-  return {certificates, unavailableCourseIds};
+  return {certificates, unavailableCourseIds, ...(remainingCourseIds ? {remainingCourseIds} : {})};
 };
 
 const submitCertificateRequest = async (

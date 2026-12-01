@@ -58,6 +58,8 @@ export function useCertificatesController(
   const [certificates, setCertificates] = useState<CertificateDto[]>([]);
   const [unavailableCertificateCount, setUnavailableCertificateCount] = useState(0);
   const [readyCourses, setReadyCourses] = useState<CourseProgress[]>([]);
+  const [remainingIds, setRemainingIds] = useState<string[]>([]);
+  const moreFlight = useRef<symbol | null>(null);
   const [grantCourses, setGrantCourses] = useState<CourseProgress[]>([]);
   const [selectedGrantId, setSelectedGrantId] = useState<string | null>(null);
   const [serverSession, setServerSession] = useState<boolean | null>(null);
@@ -145,6 +147,8 @@ export function useCertificatesController(
   const loadCertificates = useCallback(async () => {
     if (!ownsPresentation(identityKey)) return;
     const generation = ++loadGeneration.current;
+    moreFlight.current = null;
+    setRemainingIds([]);
     retryableArtifacts.current = null;
     eligibilityReadReady.current = false;
     certificateReadSettled.current = false;
@@ -171,6 +175,7 @@ export function useCertificatesController(
           null;
         let remoteCertificates: CertificateDto[] = [];
         const unavailable = new Set<string>();
+        const deferredIssued = new Set<string>();
         const publishReadError = () => {
           if (!isCurrent()) return;
           if (
@@ -193,6 +198,7 @@ export function useCertificatesController(
               learningResult.value.filter(
                 course =>
                   (!courseId || course.id === courseId) &&
+                  !deferredIssued.has(course.id) &&
                   !unavailable.has(course.id) &&
                   course.accessType === 'scholarship' &&
                   !course.certificateAvailable &&
@@ -225,6 +231,7 @@ export function useCertificatesController(
               .filter(
                 course =>
                   !certificateByCourse.has(course.id) &&
+                  !deferredIssued.has(course.id) &&
                   !unavailable.has(course.id) &&
                   !acceptedIssueCourseIds.current.has(course.id),
               ),
@@ -275,6 +282,9 @@ export function useCertificatesController(
         assertAccountSessionBoundary(boundary);
         if (!isCurrent()) return;
         if (certificatesResult.status === 'fulfilled') {
+          const remaining = certificatesResult.value.remainingCourseIds ?? [];
+          setRemainingIds(remaining);
+          remaining.forEach(id => deferredIssued.add(id));
           remoteCertificates = certificatesResult.value.certificates.filter(
             item => !courseId || item.courseId === courseId,
           );
@@ -352,6 +362,35 @@ export function useCertificatesController(
     },
     [identityKey, loadCertificates, ownsFlight, ownsIssue, ownsPresentation],
   );
+
+  const loadMoreCertificates = async () => {
+    if (!remainingIds.length || moreFlight.current || !ownsPresentation(identityKey)) return;
+    const flight = Symbol();
+    const generation = loadGeneration.current;
+    const current = () => moreFlight.current === flight &&
+      generation === loadGeneration.current && ownsPresentation(identityKey);
+    moreFlight.current = flight;
+    try {
+      const boundary = await captureAccountSessionBoundary();
+      if (!current()) return;
+      const ids = remainingIds.slice(0, 50);
+      const page = await getCertificates(boundary, undefined, ids);
+      assertAccountSessionBoundary(boundary);
+      if (!current()) return;
+      const visible = page.certificates.filter(item => item.status !== 'revoked');
+      setCertificates(items => [...new Map([...items, ...visible].map(item => [item.publicId, item])).values()]);
+      for (const item of visible) {
+        if (item.status === 'pending' && item.canRetry) retryableArtifacts.current?.set(item.publicId, item.courseId);
+      }
+      if (visible.some(isCertificatePreparing)) setCertificatePending(true);
+      setUnavailableCertificateCount(count => count + page.unavailableCourseIds.length);
+      setRemainingIds(remainingIds.slice(ids.length));
+    } catch {
+      if (current()) setLoadError('تعذّر تحميل باقي الشهادات');
+    } finally {
+      if (moreFlight.current === flight) moreFlight.current = null;
+    }
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -615,6 +654,8 @@ export function useCertificatesController(
   };
 
   return {
+    hasMoreCertificates: remainingIds.length > 0 && identityOwnerRef.current === identityKey,
+    loadMoreCertificates,
     activeCertificateQrDestination,
     activeCourseTitle,
     activeCredential,

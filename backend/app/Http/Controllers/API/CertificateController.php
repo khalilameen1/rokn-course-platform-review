@@ -36,16 +36,25 @@ final class CertificateController extends Controller
             return $this->responses->error('سجّل الدخول أولًا', 401);
         }
 
-        $validated = $request->validate(['course_id' => 'sometimes|integer|min:1', 'per_page' => 'sometimes|integer|min:1|max:100']);
+        $validated = $request->validate(['course_id' => 'sometimes|integer|min:1', 'per_page' => 'sometimes|integer|min:1|max:100',
+            'shelf' => 'sometimes|boolean', 'course_ids' => 'sometimes|array|min:1|max:50', 'course_ids.*' => 'integer|min:1|distinct']);
         // Revoked credentials stay in the owner's contract even though the
         // app does not render them as usable certificates. Omitting them made
         // the learning screen mistake a terminal credential for a course that
         // had never been issued and offer a second, impossible issue action.
         $query = Certificate::where('user_id', $user->id)
             ->when(isset($validated['course_id']), fn ($query) => $query->where('course_id', (int) $validated['course_id']))
+            ->when(isset($validated['course_ids']), fn ($query) => $query->whereIntegerInRaw('course_id', $validated['course_ids']))
             ->orderBy('generated_at', 'desc')
             ->orderByDesc('id');
-        $page = isset($validated['per_page']) ? $query->simplePaginate((int) $validated['per_page']) : null;
+        $remaining = null;
+        if ($request->boolean('shelf')) {
+            $size = (int) ($validated['per_page'] ?? 50);
+            $ids = (clone $query)->pluck('course_id');
+            $remaining = $ids->slice($size)->values()->all();
+            $query->whereIntegerInRaw('course_id', $ids->take($size));
+        }
+        $page = $remaining === null && isset($validated['per_page']) ? $query->simplePaginate((int) $validated['per_page']) : null;
         $certificates = $page?->getCollection() ?? $query->get();
         [$presentable, $unavailable] = $certificates->partition(
             static fn (Certificate $certificate): bool => $certificate->hasCompleteCredentialSnapshot()
@@ -56,6 +65,7 @@ final class CertificateController extends Controller
             CertificateResource::collection($presentable->values()),
             'تم تحميل الشهادات',
             additional: [
+                ...($remaining !== null ? ['remaining_course_ids' => $remaining] : []),
                 ...($page ? ['next_page' => $page->hasMorePages() ? $page->currentPage() + 1 : null] : []),
                 'unavailable_course_ids' => $unavailable
                     ->map(static fn (Certificate $certificate): int => (int) $certificate->course_id)

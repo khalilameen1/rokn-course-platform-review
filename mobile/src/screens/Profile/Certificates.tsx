@@ -97,7 +97,7 @@ export default function Certificates({
       ) : !certificates.length &&
         !readyCourses.length &&
         !grantCourses.length &&
-        !hasUnavailableCertificates ? (
+        !hasUnavailableCertificates && !controller.hasMoreCertificates ? (
         <StatusView
           actionLabel={
             serverSession === false ? 'تسجيل الدخول' : 'استكشف الكورسات'
@@ -288,6 +288,12 @@ export default function Certificates({
         onUpgraded={loadCertificates}
         visible={Boolean(selectedGrantCourse)}
       />
+
+      {controller.hasMoreCertificates && (
+        <Pressable accessibilityRole="button" onPress={controller.loadMoreCertificates}>
+          <Text style={styles.detailTitle}>عرض المزيد من الشهادات</Text>
+        </Pressable>
+      )}
 
       <Modal
         animationType={reducedMotion ? 'none' : 'fade'}
