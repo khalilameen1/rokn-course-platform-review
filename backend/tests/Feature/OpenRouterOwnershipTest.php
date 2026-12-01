@@ -105,7 +105,7 @@ final class OpenRouterOwnershipTest extends TestCase
         self::assertSame(800, $payload['max_tokens']);
         self::assertSame(1.2, $payload['temperature']);
         self::assertSame(hash('sha256', 'learner-request-1'), $payload['user']);
-        self::assertSame(['require_parameters' => true, 'data_collection' => 'allow',
+        self::assertSame(['require_parameters' => true, 'data_collection' => 'deny',
             'sort' => 'latency', 'zdr' => true], $payload['provider']);
         self::assertSame([['id' => 'file-parser', 'pdf' => ['engine' => 'test-parser']]], $payload['plugins']);
         self::assertSame([['type' => 'openrouter:web_search', 'parameters' => [

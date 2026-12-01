@@ -106,7 +106,7 @@ final class OpenRouterRequestPolicy
                     config('openrouter.provider_data_collection'),
                     ['allow', 'deny'],
                     true
-                ) ? config('openrouter.provider_data_collection') : 'allow',
+                ) ? config('openrouter.provider_data_collection') : 'deny',
                 'sort' => in_array(
                     config('openrouter.provider_sort'),
                     ['latency', 'throughput', 'price'],
