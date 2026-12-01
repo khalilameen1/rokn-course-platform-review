@@ -18,15 +18,13 @@ final class ProviderInvoiceReportService
         // Recognize a complete invoice at the end of its billing period.
         // Never prorate an invoice into imaginary daily/student charges.
         if ($period->start !== null) {
-            $query->where('period_end', '>=', BusinessClock::format($period->start, 'Y-m-d'))
-                ->where('period_end', '<=', BusinessClock::format($period->end, 'Y-m-d'));
+            $start = BusinessClock::format($period->start, 'Y-m-d');
+            $end = BusinessClock::format($period->end, 'Y-m-d');
+            $query->where('period_end', $period->contains(BusinessClock::localDate($start)->utc()) ? '>=' : '>', $start)
+                ->where('period_end', $period->contains(BusinessClock::localDate($end)->utc()) ? '<=' : '<', $end);
         }
-        $inPeriod = fn (OperatingCostPool $invoice): bool => $period->contains(
-            BusinessClock::localDate($invoice->period_end->format('Y-m-d'))->utc()
-        );
-        $sharedCosts = $courseId !== null && (clone $query)->whereNull('course_id')->get()->contains($inPeriod);
-        $invoices = $query->when($courseId !== null, fn ($q) => $q->where('course_id', $courseId))
-            ->get()->filter($inPeriod);
+        $sharedCosts = $courseId !== null && (clone $query)->whereNull('course_id')->exists();
+        $invoices = $query->when($courseId !== null, fn ($q) => $q->where('course_id', $courseId))->get();
         $services = collect(OperatingCostPool::SERVICES)->map(function (string $label, string $key) use ($invoices): array {
             $records = $invoices->where('service_key', $key);
             $amounts = $records->map(fn (OperatingCostPool $invoice): ?Money => $invoice->amountEgp());
