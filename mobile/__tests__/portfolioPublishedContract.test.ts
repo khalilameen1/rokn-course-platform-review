@@ -102,7 +102,7 @@ describe('published portfolio contract (backend 510b9e76)', () => {
     const items = [{project_id: 81, course: {id: 3}}];
     for (const page of [1, 2]) {
       mockGet.mockResolvedValueOnce({
-        data: {data: {items, pagination: {current_page: page, last_page: 2}}},
+        data: {data: {items, pagination: {current_page: page, ...(page === 1 ? {has_more: true} : {last_page: 2})}}},
       });
       const result = await getEligibleProjectPage(undefined, {page});
       expect(result.nextPage).toBe(page === 1 ? 2 : null);

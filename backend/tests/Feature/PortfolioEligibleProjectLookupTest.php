@@ -49,6 +49,12 @@ final class PortfolioEligibleProjectLookupTest extends TestCase
             ->assertJsonPath('data.pagination.total', 51)
             ->assertJsonMissing(['project_id' => $old->id]);
 
+        $this->getJson($list.'?per_page=50&simple=1')->assertOk()
+            ->assertJsonCount(50, 'data.items')->assertJsonPath('data.pagination.has_more', true);
+        $this->getJson($list.'?per_page=50&simple=1&page=2')->assertOk()
+            ->assertJsonCount(1, 'data.items')->assertJsonPath('data.pagination.has_more', false)
+            ->assertJsonPath('data.items.0.project_id', $old->id);
+
         $this->getJson($list.'?per_page=50&page=2')
             ->assertOk()->assertJsonCount(1, 'data.items')
             ->assertJsonPath('data.pagination.current_page', 2)
