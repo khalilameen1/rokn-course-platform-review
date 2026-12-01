@@ -89,7 +89,7 @@ final class StaffAccess
     public function routePermission(string $route, string $method): ?string
     {
         if ($route === 'admin.dashboard' || str_starts_with($route, 'admin.mfa.')
-            || in_array($route, ['admin.admin_data', 'admin.update_admin_data'], true)) {
+            || in_array($route, ['admin.admin_data', 'admin.update_admin_data', 'admin.account-email'], true)) {
             return 'session';
         }
         $groups = [

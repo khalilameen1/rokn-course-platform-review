@@ -10,6 +10,7 @@ use App\Http\Middleware\RequireAdminMfa;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 final class DashboardAccountSettingsTest extends TestCase
@@ -28,6 +29,7 @@ final class DashboardAccountSettingsTest extends TestCase
         ])->save();
         $this->withoutMiddleware(RequireAdminMfa::class);
 
+        Notification::fake();
         $response = $this->actingAs($moderator)->post(route('admin.update_admin_data'), [
             'email' => 'moderator.updated@example.test',
             'password' => 'new-password-123',
@@ -43,6 +45,7 @@ final class DashboardAccountSettingsTest extends TestCase
 
         $this->get(route('admin.admin_data'))->assertRedirect(EditStaffProfile::getUrl());
         $this->assertAuthenticatedAs($moderator);
+        self::assertSame('moderator@example.test', $moderator->fresh()->email);
         self::assertTrue(Hash::check('new-password-123', $moderator->fresh()->password));
     }
 

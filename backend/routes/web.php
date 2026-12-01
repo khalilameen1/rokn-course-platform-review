@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountDeletionRequestController;
+use App\Http\Controllers\Admin\StaffEmailChangeController;
 use App\Http\Controllers\API\PaymentController;
 use App\Http\Controllers\AppAssociationController;
 use App\Http\Controllers\AppLinkFallbackController;
@@ -302,6 +303,8 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
     Route::resource('course-codes', 'CourseCodeController')->middleware('admin.only');
 
     Route::name('admin_data')->get('admin_data', 'SettingsController@adminData');
+    Route::match(['GET', 'POST'], 'account-email', StaffEmailChangeController::class)
+        ->middleware(['signed', 'throttle:10,1'])->name('account-email');
     Route::name('update_admin_data')->post('update_admin_data', 'SettingsController@updateAdminData');
 
     // Teacher routes

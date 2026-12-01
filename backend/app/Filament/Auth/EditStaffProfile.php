@@ -68,6 +68,10 @@ final class EditStaffProfile extends EditProfile
         } catch (ValidationException $exception) {
             throw FormValidation::forRecord($exception);
         }
+        if ($staff->email !== $data['email']) {
+            $this->getEmailChangeVerificationSentNotification($data['email'])?->send();
+            $this->data['email'] = $staff->email;
+        }
         auth('web')->setUser($staff);
         session()->put(AdminSessionIdentity::SESSION_KEY, app(AdminSessionIdentity::class)->fingerprint($staff));
 

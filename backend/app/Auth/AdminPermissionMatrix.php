@@ -29,6 +29,7 @@ final class AdminPermissionMatrix
         'admin.mfa.challenge' => ['GET'],
         'admin.mfa.challenge.verify' => ['POST'],
         'admin.mfa.backup-codes' => ['GET'],
+        'admin.account-email' => ['GET', 'POST'],
         'admin.admin_data' => ['GET'],
         'admin.update_admin_data' => ['POST'],
 

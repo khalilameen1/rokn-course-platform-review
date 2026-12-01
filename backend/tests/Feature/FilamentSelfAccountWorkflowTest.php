@@ -9,9 +9,13 @@ use App\Filament\Auth\EditStaffProfile;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\User;
 use App\Services\AdminSelfAccountAuthoringService;
+use Filament\Auth\Notifications\NoticeOfEmailChangeRequest;
+use Filament\Auth\Notifications\VerifyEmailChange;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -25,6 +29,7 @@ final class FilamentSelfAccountWorkflowTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Notification::fake();
         $this->withoutMiddleware(RequireAdminMfa::class);
         $this->staff = User::query()->forceCreate(['name_ar' => 'المحرر', 'email' => 'staff@rokn.test', 'role' => 'moderator',
             'password' => Hash::make('Current-password-2026'), 'active' => true]);
@@ -39,7 +44,7 @@ final class FilamentSelfAccountWorkflowTest extends TestCase
             ->call('save')->assertHasNoFormErrors()->assertSet('data.password', null)->assertSet('data.current_password', null);
         $fresh = $this->staff->fresh();
         self::assertTrue(Hash::check('Replacement-password-2026', $fresh->password));
-        self::assertSame('updated@rokn.test', $fresh->email);
+        self::assertSame('staff@rokn.test', $fresh->email);
         self::assertSame('moderator', $fresh->role);
         self::assertSame(app(AdminSessionIdentity::class)->fingerprint($fresh), session(AdminSessionIdentity::SESSION_KEY));
         $this->get(EditStaffProfile::getUrl())->assertOk();
@@ -51,7 +56,42 @@ final class FilamentSelfAccountWorkflowTest extends TestCase
         Livewire::test(EditStaffProfile::class)->fillForm(['email' => 'email-only@rokn.test', 'password' => '', 'current_password' => 'Current-password-2026'])
             ->call('save')->assertHasNoFormErrors();
         self::assertSame($before, $this->staff->fresh()->password);
+        self::assertSame('staff@rokn.test', $this->staff->fresh()->email);
+        $link = null;
+        Notification::assertSentOnDemand(VerifyEmailChange::class, function ($notice, $channels, $recipient) use (&$link) {
+            $link = $notice->url;
+
+            return $recipient->routes['mail'] === 'email-only@rokn.test';
+        });
+        $this->get($link)->assertOk();
+        self::assertSame('staff@rokn.test', $this->staff->fresh()->email);
+        $this->post($link)->assertRedirect(route('admin.admin_data'));
         self::assertSame('email-only@rokn.test', $this->staff->fresh()->email);
+        self::assertNotNull($this->staff->fresh()->email_verified_at);
+        $this->post($link)->assertGone();
+    }
+
+    public function test_old_address_can_cancel_and_superseded_requests_do_not_change_recovery(): void
+    {
+        $service = app(AdminSelfAccountAuthoringService::class);
+        $request = ['current_password' => 'Current-password-2026'];
+        $service->fromPlaintext($this->staff->id, $request + ['email' => 'first@rokn.test']);
+        $service->fromPlaintext($this->staff->id, $request + ['email' => 'second@rokn.test']);
+        $verifyLinks = Notification::sent(new AnonymousNotifiable, VerifyEmailChange::class);
+        $this->post($verifyLinks->first()->url)->assertGone();
+        $cancelLink = null;
+        Notification::assertSentOnDemand(NoticeOfEmailChangeRequest::class, function ($notice, $channels, $recipient) use (&$cancelLink) {
+            if ($notice->newEmail !== 'second@rokn.test') {
+                return false;
+            }
+            $cancelLink = $notice->blockVerificationUrl;
+
+            return $recipient->routes['mail'] === 'staff@rokn.test';
+        });
+        $this->get($cancelLink)->assertOk();
+        $this->post($cancelLink)->assertRedirect(route('admin.admin_data'));
+        $this->post($verifyLinks->last()->url)->assertGone();
+        self::assertSame('staff@rokn.test', $this->staff->fresh()->email);
     }
 
     public function test_current_password_confirmation_and_unique_email_are_visible_form_errors(): void
