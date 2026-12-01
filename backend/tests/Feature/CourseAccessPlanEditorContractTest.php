@@ -112,10 +112,14 @@ final class CourseAccessPlanEditorContractTest extends TestCase
             ]
         )->all();
         $input[CourseAccessPlan::BASIC]['price_coins'] = 1250;
+        $input[CourseAccessPlan::GUIDED]['name_ar'] = 'اسم قديم';
+        unset($input[CourseAccessPlan::MENTOR]['name_ar'], $input[CourseAccessPlan::MENTOR]['name_en']);
 
         $service->syncAdminPlans($course, $input);
 
         $guided->refresh();
+        self::assertSame('Plus', $guided->name_ar);
+        self::assertSame('Pro', $course->accessPlans()->where('code', 'mentor')->value('name_en'));
         self::assertSame('0.000000', (string) $guided->ai_budget_usd);
         self::assertSame('0.000000', (string) $guided->request_reserve_usd);
         self::assertSame('0.000000', (string) $guided->project_feedback_budget_usd);

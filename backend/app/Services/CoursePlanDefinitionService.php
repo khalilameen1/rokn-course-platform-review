@@ -104,15 +104,6 @@ final readonly class CoursePlanDefinitionService
         return $row;
     }
 
-    public function defaultName(string $code): string
-    {
-        return match ($code) {
-            CourseAccessPlan::GUIDED => 'Plus',
-            CourseAccessPlan::MENTOR => 'Pro',
-            default => 'Basic',
-        };
-    }
-
     public function defaults(int $base): array
     {
         $round = static fn (float $value): int => (int) (ceil(max(0, $value) / 50) * 50);
@@ -132,8 +123,8 @@ final readonly class CoursePlanDefinitionService
         return [
             [
                 'code' => 'basic',
-                'name_ar' => 'Basic',
-                'name_en' => 'Basic',
+                'name_ar' => CourseAccessPlan::LABELS[CourseAccessPlan::BASIC],
+                'name_en' => CourseAccessPlan::LABELS[CourseAccessPlan::BASIC],
                 'price_coins' => $base,
                 'minimum_paid_coins' => 0,
                 'chat_enabled' => false,
@@ -162,8 +153,8 @@ final readonly class CoursePlanDefinitionService
             ],
             [
                 'code' => 'guided',
-                'name_ar' => 'Plus',
-                'name_en' => 'Plus',
+                'name_ar' => CourseAccessPlan::LABELS[CourseAccessPlan::GUIDED],
+                'name_en' => CourseAccessPlan::LABELS[CourseAccessPlan::GUIDED],
                 'price_coins' => $guidedPrice,
                 'minimum_paid_coins' => $this->costToCoins($guidedCost, $round),
                 'chat_enabled' => true,
@@ -191,8 +182,8 @@ final readonly class CoursePlanDefinitionService
             ],
             [
                 'code' => 'mentor',
-                'name_ar' => 'Pro',
-                'name_en' => 'Pro',
+                'name_ar' => CourseAccessPlan::LABELS[CourseAccessPlan::MENTOR],
+                'name_en' => CourseAccessPlan::LABELS[CourseAccessPlan::MENTOR],
                 'price_coins' => $mentorPrice,
                 'minimum_paid_coins' => $this->costToCoins($mentorCost, $round),
                 'chat_enabled' => true,

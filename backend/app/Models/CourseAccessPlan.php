@@ -21,6 +21,8 @@ final class CourseAccessPlan extends Model
 
     public const CODES = [self::BASIC, self::GUIDED, self::MENTOR];
 
+    public const LABELS = [self::BASIC => 'Basic', self::GUIDED => 'Plus', self::MENTOR => 'Pro'];
+
     public const FEEDBACK_PASS_ONLY = 'pass_only';
 
     public const FEEDBACK_REPORT = 'report';

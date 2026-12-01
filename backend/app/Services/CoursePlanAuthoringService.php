@@ -269,8 +269,8 @@ final readonly class CoursePlanAuthoringService
         ]), $code);
 
         return [
-            'name_ar' => trim((string) ($row['name_ar'] ?? '')) ?: $this->definitions->defaultName($code),
-            'name_en' => trim((string) ($row['name_en'] ?? '')) ?: null,
+            'name_ar' => CourseAccessPlan::LABELS[$code],
+            'name_en' => CourseAccessPlan::LABELS[$code],
             'price_coins' => max(0, (int) ($row['price_coins'] ?? 0)),
             'minimum_paid_coins' => $minimumPaidCoins,
             'chat_enabled' => $chatEnabled,

@@ -12,8 +12,6 @@ use Illuminate\Validation\Rule;
 class CourseRequest extends FormRequest
 {
     private const EDITABLE_PLAN_FIELDS = [
-        'name_ar',
-        'name_en',
         'price_coins',
         'minimum_paid_coins',
         'is_active',
@@ -57,14 +55,6 @@ class CourseRequest extends FormRequest
                 // edit content/offers but cannot declare their delivery free.
                 if (! app(AdminPermissionMatrix::class)->isAdministrator($this->user())) {
                     unset($plans[$code]['delivery_cost_usd']);
-                }
-                foreach (['name_ar', 'name_en'] as $field) {
-                    if (array_key_exists($field, $plans[$code])) {
-                        $plans[$code][$field] = UnicodeText::clean(
-                            $plans[$code][$field],
-                            false
-                        );
-                    }
                 }
             }
             $normalized['access_plans'] = $plans;
@@ -150,8 +140,6 @@ class CourseRequest extends FormRequest
             'access_plans.guided' => 'required_with:access_plans|array',
             'access_plans.mentor' => 'required_with:access_plans|array',
             'access_plans.*' => 'array:'.implode(',', self::EDITABLE_PLAN_FIELDS),
-            'access_plans.*.name_ar' => 'required_with:access_plans|string|max:120',
-            'access_plans.*.name_en' => 'nullable|string|max:120',
             'access_plans.*.price_coins' => 'required_with:access_plans|integer|min:0|max:100000000',
             'access_plans.*.minimum_paid_coins' => 'required_with:access_plans|integer|min:0|max:100000000',
             'access_plans.*.is_active' => 'nullable|boolean',

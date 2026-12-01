@@ -1,11 +1,7 @@
 @php
     $isAdministrator = $canViewCommercialReport;
     $accessPlansByCode = $course->accessPlans->keyBy('code');
-    $planLabels = [
-        'basic' => 'Basic',
-        'guided' => 'Plus',
-        'mentor' => 'Pro',
-    ];
+    $planLabels = \App\Models\CourseAccessPlan::LABELS;
     $economicsService = app(\App\Services\CoursePlanEconomicsService::class);
     $planService = app(\App\Services\CourseAccessPlanService::class);
     $promotionPercent = $economicsService->promotionPercent();
@@ -72,14 +68,6 @@
                         @endif
                     </div>
                     </details>
-                @endif
-                <label class="form-label-modern">اسم الاشتراك</label>
-                <input class="form-control-modern" type="text" maxlength="120" name="access_plans[{{ $code }}][name_ar]" value="{{ old("access_plans.$code.name_ar", $plan?->name_ar ?? $label) }}" required>
-                @if($enableEnglish)
-                    <label class="form-label-modern">الاسم بالإنجليزية</label>
-                    <input class="form-control-modern" type="text" maxlength="120" name="access_plans[{{ $code }}][name_en]" value="{{ old("access_plans.$code.name_en", $plan?->name_en) }}">
-                @else
-                    <input type="hidden" name="access_plans[{{ $code }}][name_en]" value="{{ $plan?->name_en }}">
                 @endif
                 {{-- Rokn publishes exactly three purchasable tiers. Offering a
                      disable switch here was a false operation: the same save
