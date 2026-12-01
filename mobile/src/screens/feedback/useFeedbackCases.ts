@@ -9,6 +9,7 @@ import {
   loadProductFeedbackCases,
   mergeProductFeedbackHistory,
   ProductFeedbackHistoryIncompleteError,
+  type FeedbackHistoryPage,
   type ProductFeedbackCase,
   type ProductFeedbackReceipt,
   replyToProductFeedback,
@@ -25,6 +26,7 @@ export const useFeedbackCases = (
   focused = true,
 ) => {
   const [supportCases, setSupportCases] = useState<ProductFeedbackCase[]>([]);
+  const [nextPage, setNextPage] = useState<FeedbackHistoryPage>();
   const [casesBusy, setCasesBusy] = useState(true);
   const [casesError, setCasesError] = useState('');
   const [selectedCaseId, setSelectedCaseId] = useState('');
@@ -45,7 +47,7 @@ export const useFeedbackCases = (
   const replyFlightsRef = useRef(new Map<string, symbol>());
 
   const selectedCase = supportCases.find(
-    item => item.publicId === selectedCaseId,
+    item => item.publicId === selectedCaseId && !item.summaryOnly,
   );
   const replyBusy = replyPendingCaseIds.size > 0;
   const artifactPreview = useFeedbackArtifactPreview(
@@ -80,6 +82,7 @@ export const useFeedbackCases = (
     replyGenerationRef.current += 1;
     replyFlightsRef.current.clear();
     setSupportCases([]);
+    setNextPage(undefined);
     setCasesBusy(true);
     setCasesError('');
     setSelectedCaseId('');
@@ -89,7 +92,8 @@ export const useFeedbackCases = (
 
   const reloadCases = async (
     preferredCaseId = '',
-    received?: ProductFeedbackReceipt,
+    received?: ProductFeedbackReceipt | ProductFeedbackCase,
+    cursor?: FeedbackHistoryPage,
   ) => {
     // Refresh reads data; it does not replay the route that opened this screen.
     // Only an explicit open-follow-up action may select a target here.
@@ -112,6 +116,9 @@ export const useFeedbackCases = (
       const boundary = await captureAccountSessionBoundary();
       if (!ownsRead()) return;
       assertAccountSessionBoundary(boundary);
+      let next: FeedbackHistoryPage | undefined;
+      let summarized = false;
+      const target = preferredCaseId || selectedCaseId;
       const loaded = received
         ? [
             {
@@ -123,17 +130,32 @@ export const useFeedbackCases = (
               accessToken: received.accessToken,
             },
           ]
-        : await loadProductFeedbackCases(boundary);
+        : await loadProductFeedbackCases(boundary, {
+            cursor,
+            detailId: target,
+            onPage: value => {
+              summarized = true;
+              next = value;
+            },
+          });
+      if (!ownsRead()) return;
+      const summary = loaded.find(item => item.publicId === target);
+      const needsTranscript = summary?.summaryOnly || (summarized && !summary);
+      if (!received && !cursor && target && needsTranscript) {
+        const token = summary?.accessToken || supportCases.find(item => item.publicId === target)?.accessToken;
+        const detail = await loadProductFeedbackCase(target, token, boundary);
+        const index = loaded.findIndex(item => item.publicId === target);
+        if (index >= 0) loaded.splice(index, 1);
+        loaded.push({...detail, accessToken: token});
+      }
       assertAccountSessionBoundary(boundary);
       if (!ownsRead()) return;
-      setSupportCases(current =>
-        received
-          ? [
-              ...current.filter(item => item.publicId !== received.publicId),
-              ...loaded,
-            ]
-          : loaded,
-      );
+      if (!received) setNextPage(next);
+      setSupportCases(current => {
+        if (cursor) return mergeProductFeedbackHistory(current, loaded);
+        if (received) return [...current.filter(item => item.publicId !== received.publicId), ...loaded];
+        return loaded;
+      });
     } catch (error: unknown) {
       if (ownsRead()) {
         if (
@@ -160,7 +182,7 @@ export const useFeedbackCases = (
     // intent pending so a plain refresh can recover it without replaying it
     // after the learner deliberately chooses another case or the list.
     setSelectedCaseId(requestedCaseId);
-    void reloadCases();
+    void reloadCases(requestedCaseId);
     // Writes refresh the list explicitly. Identity and requested route own reads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [identityKey, requestedCaseId]);
@@ -307,6 +329,7 @@ export const useFeedbackCases = (
     replyAttachmentBusy: screenshot.preparing,
     ...artifactPreview,
     reloadCases,
+    loadMoreCases: nextPage ? () => void reloadCases('', undefined, nextPage) : undefined,
     removeReplyScreenshot,
     replyAttachment: replyDraft.attachment,
     replyBusy,
@@ -320,8 +343,12 @@ export const useFeedbackCases = (
     retryReplyRestore: replyDraft.retryRestore,
     replyMessage: replyDraft.message,
     selectCase: (caseId: string) => {
-      if (!replyBusy && replyFlightsRef.current.size === 0)
-        setSelectedCaseId(caseId);
+      if (replyBusy || replyFlightsRef.current.size) return;
+      casesGenerationRef.current += 1;
+      setCasesBusy(false);
+      setSelectedCaseId(caseId);
+      const item = supportCases.find(candidate => candidate.publicId === caseId);
+      if (item?.summaryOnly) void reloadCases(caseId, item);
     },
     selectedCase,
     selectedCaseId,

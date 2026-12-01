@@ -15,7 +15,7 @@ final class SupportCaseReadService
 {
     private const PAGE_SIZE = 20;
 
-    public function customerHistory(User $learner, int $page, bool $useCursor, ?int $beforeId): array
+    public function customerHistory(User $learner, int $page, bool $useCursor, ?int $beforeId, bool $summary = false): array
     {
         $query = FeedbackReport::query()->where('user_id', $learner->id);
         if ($useCursor) {
@@ -39,8 +39,23 @@ final class SupportCaseReadService
         }
 
         return [
-            'items' => $reports->getCollection()->map(fn (FeedbackReport $report) => $this->customerPayload($report))->all(),
+            ...($summary ? ['view' => 'summary'] : []),
+            'items' => $reports->getCollection()->map(fn (FeedbackReport $report) => $summary
+                ? $this->customerSummary($report) : $this->customerPayload($report))->all(),
             'pagination' => $pagination,
+        ];
+    }
+
+    public function customerSummary(FeedbackReport $report): array
+    {
+        return [
+            'public_id' => $report->public_id,
+            'case_number' => strtoupper(substr((string) $report->public_id, -8)),
+            'category' => $report->category,
+            'status' => $this->customerStatus((string) $report->status),
+            'message' => $report->message,
+            'created_at' => $report->created_at?->toIso8601String(),
+            'updated_at' => $report->updated_at?->toIso8601String(),
         ];
     }
 
@@ -60,15 +75,8 @@ final class SupportCaseReadService
                 ->orderBy('id'),
         ]);
 
-        return [
-            'public_id' => $report->public_id,
-            'case_number' => strtoupper(substr((string) $report->public_id, -8)),
-            'category' => $report->category,
-            'status' => $this->customerStatus((string) $report->status),
-            'message' => $report->message,
+        return $this->customerSummary($report) + [
             'course' => $report->course ? ['id' => (int) $report->course->id, 'title' => $report->course->title] : null,
-            'created_at' => $report->created_at?->toIso8601String(),
-            'updated_at' => $report->updated_at?->toIso8601String(),
             'attachments' => $report->attachments
                 ->map(fn (FeedbackAttachment $attachment): array => $this->customerAttachment(
                     $report,

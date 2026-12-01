@@ -42,7 +42,8 @@ final class FeedbackController extends Controller
             $user,
             (int) ($validated['page'] ?? 1),
             ($validated['pagination_mode'] ?? null) === 'cursor',
-            isset($validated['before_id']) ? (int) $validated['before_id'] : null
+            isset($validated['before_id']) ? (int) $validated['before_id'] : null,
+            $request->query('view') === 'summary'
         ), 'تم تحميل الحالات');
     }
 
@@ -75,7 +76,8 @@ final class FeedbackController extends Controller
         $report = FeedbackReport::query()->where('public_id', $publicId)->firstOrFail();
         $this->access->authorizeViewer($report, auth('api')->user(), $this->accessTokenFromRequest($request));
 
-        return $responses->success($this->reads->customerPayload($report), 'تم تحميل الحالة');
+        return $responses->success($request->query('view') === 'summary'
+            ? $this->reads->customerSummary($report) : $this->reads->customerPayload($report), 'تم تحميل الحالة');
     }
 
     public function reply(

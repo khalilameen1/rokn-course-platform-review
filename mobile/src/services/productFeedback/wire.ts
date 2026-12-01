@@ -195,6 +195,7 @@ export const parseCase = (value: unknown): ProductFeedbackCase => {
     throw new Error('INVALID_SUPPORT_CASE');
   }
   return {
+    ...(!Array.isArray(value.messages) ? {summaryOnly: true} : {}),
     attachments: parseArtifacts(value.attachments),
     caseNumber: safeCaseNumber(value.case_number, publicId),
     category: String(value.category || 'bug'),

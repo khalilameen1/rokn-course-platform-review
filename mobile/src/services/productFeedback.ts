@@ -42,6 +42,7 @@ export {
   mergeProductFeedbackHistory,
   ProductFeedbackHistoryIncompleteError,
 } from './productFeedback/history';
+export type {FeedbackHistoryPage} from './productFeedback/history';
 export type {
   ProductFeedbackCategory,
   FeedbackAttachment,
@@ -182,6 +183,7 @@ export const loadProductFeedbackCase = async (
   accessToken?: string,
   accountBoundary?: AccountSessionBoundary,
   signal?: AbortSignal,
+  summary = false,
 ): Promise<ProductFeedbackCase> => {
   if (!isFeedbackPublicId(publicId)) {
     throw new Error('INVALID_SUPPORT_CASE');
@@ -193,6 +195,7 @@ export const loadProductFeedbackCase = async (
     {
       headers: accessHeaders(accessToken),
       ...(signal ? {signal} : {}),
+      ...(summary ? {params: {view: 'summary'}} : {}),
     },
   );
   assertAccountSessionBoundary(boundary);
@@ -201,21 +204,27 @@ export const loadProductFeedbackCase = async (
 
 export const loadProductFeedbackCases = async (
   ownerBoundary?: AccountSessionBoundary,
+  page?: {
+    cursor?: FeedbackHistoryPage;
+    detailId?: string;
+    onPage: (next?: FeedbackHistoryPage) => void;
+  },
 ): Promise<ProductFeedbackCase[]> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   const accountOwned = boundary.scope.startsWith('user-');
   const cases = new Map<string, ProductFeedbackCase>();
+  let summaryPage = false;
   let loadError: unknown;
   let accountIndexError: unknown;
   if (accountOwned) {
     try {
-      let requested: FeedbackHistoryPage | undefined = {
+      let requested: FeedbackHistoryPage | undefined = page?.cursor ?? {
         pagination_mode: 'cursor',
       };
       for (let read = 0; requested && read < 100_000; read += 1) {
         assertAccountSessionBoundary(boundary);
         const response = await publicRequest.get('feedback', {
-          params: requested,
+          params: page ? {...requested, view: 'summary'} : requested,
         });
         assertAccountSessionBoundary(boundary);
         const data = (response.data as {data?: unknown})?.data;
@@ -231,6 +240,11 @@ export const loadProductFeedbackCases = async (
           }
           cases.set(item.publicId, item);
         });
+        if (page && data.view === 'summary') {
+          summaryPage = true;
+          page.onPage(requested);
+          requested = undefined;
+        }
       }
       if (requested) throw new Error('INVALID_SUPPORT_CASES_PAGINATION');
     } catch (error) {
@@ -244,7 +258,8 @@ export const loadProductFeedbackCases = async (
   assertAccountSessionBoundary(boundary);
   const receiptsToLoad = loadError
     ? receipts
-    : receipts.filter(receipt => !cases.has(receipt.publicId));
+    : receipts.filter(receipt => !cases.has(receipt.publicId) &&
+        (!summaryPage || (!page?.cursor && Boolean(receipt.accessToken))));
   const settled = await Promise.allSettled(
     receiptsToLoad.map(async receipt => ({
       accessToken: receipt.accessToken,
@@ -252,6 +267,8 @@ export const loadProductFeedbackCases = async (
         receipt.publicId,
         receipt.accessToken,
         boundary,
+        undefined,
+        Boolean(page && page.detailId !== receipt.publicId),
       ),
     })),
   );

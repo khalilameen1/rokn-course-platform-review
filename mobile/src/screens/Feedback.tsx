@@ -113,6 +113,7 @@ export default function Feedback() {
               }
               onRemoveReplyAttachment={cases.removeReplyScreenshot}
               onReplyChange={cases.setReply}
+              onLoadMore={cases.loadMoreCases}
               onSelectCase={cases.selectCase}
               onSendReply={() => void cases.sendReply()}
               previewArtifact={cases.previewArtifact}

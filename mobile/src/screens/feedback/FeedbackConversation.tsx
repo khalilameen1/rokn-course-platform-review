@@ -39,6 +39,7 @@ type Props = {
     forceRefresh?: boolean,
   ) => void;
   onRefresh: () => void;
+  onLoadMore?: () => void;
   onRemoveReplyAttachment: () => void;
   onReplyChange: (value: string) => void;
   onSelectCase: (id: string) => void;
@@ -68,6 +69,7 @@ export const FeedbackConversation = ({
   onArtifactLoadError,
   onOpenArtifact,
   onRefresh,
+  onLoadMore,
   onRemoveReplyAttachment,
   onReplyChange,
   onSelectCase,
@@ -157,6 +159,11 @@ export const FeedbackConversation = ({
             );
           })
         ))}
+      {!selectedCase && onLoadMore && (
+        <Pressable accessibilityRole="button" disabled={casesBusy} onPress={onLoadMore} style={styles.caseHeaderAction}>
+          <Text style={styles.refreshCases}>طلبات أقدم</Text>
+        </Pressable>
+      )}
       {!!casesError && (
         <Text accessibilityRole="alert" style={styles.error}>
           {casesError}

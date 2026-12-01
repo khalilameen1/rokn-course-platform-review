@@ -67,6 +67,28 @@ const indexResponse = (items = [a, b]) =>
     items,
     pagination: {current_page: 1, last_page: 1, has_more: false},
   });
+it('loads the next support page and the selected transcript only on request', async () => {
+  const summary = (item: typeof a) => ({...item, attachments: undefined, messages: undefined});
+  jest.mocked(publicRequest.get).mockImplementation(async (url, config) => {
+    if (url === `feedback/${b.public_id}`) return response(b);
+    const older = Boolean((config?.params as {before_id?: number} | undefined)?.before_id);
+    return response({
+      view: 'summary',
+      items: [summary(older ? b : a)],
+      pagination: {has_more: !older, next_before_id: older ? null : 7},
+    });
+  });
+  const view = await mount('');
+  expect(publicRequest.get).toHaveBeenCalledTimes(1);
+  expect(view.current.supportCases.map(item => item.publicId)).toEqual([a.public_id]);
+  await act(async () => { view.current.loadMoreCases?.(); await drain(); });
+  expect(view.current.supportCases).toHaveLength(2);
+  expect(view.current.loadMoreCases).toBeUndefined();
+  await act(async () => { view.current.selectCase(b.public_id); await drain(); });
+  expect(view.current.selectedCase?.publicId).toBe(b.public_id);
+  expect(publicRequest.get).toHaveBeenCalledTimes(3);
+});
+
 const drain = async () => {
   for (let index = 0; index < 100; index += 1) await Promise.resolve();
 };

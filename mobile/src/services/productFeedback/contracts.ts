@@ -65,6 +65,7 @@ export type ProductFeedbackReplyDraft = {
 };
 
 export type ProductFeedbackCase = Omit<ProductFeedbackReceipt, 'replayed'> & {
+  summaryOnly?: boolean;
   category: string;
   message: string;
   updatedAt: string;
