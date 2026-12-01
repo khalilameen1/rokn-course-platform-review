@@ -9,10 +9,12 @@ use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\Path;
 use Closure;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Throwable;
 
 final readonly class CourseCatalogueQueryService
@@ -90,45 +92,7 @@ final readonly class CourseCatalogueQueryService
             ->orderBy('id')
             ->get();
 
-        try {
-            $cached = Cache::get($key);
-            if ($cached instanceof EloquentCollection) {
-                return $cached;
-            }
-        } catch (Throwable) {
-            return $build();
-        }
-
-        $buildStarted = false;
-        try {
-            return Cache::lock("lock:{$key}", 10)->block(2, function () use (
-                $key,
-                $build,
-                &$buildStarted
-            ): EloquentCollection {
-                $cached = Cache::get($key);
-                if ($cached instanceof EloquentCollection) {
-                    return $cached;
-                }
-
-                $buildStarted = true;
-                $classifications = $build();
-                try {
-                    Cache::put($key, $classifications, self::CACHE_TTL_SECONDS);
-                } catch (Throwable) {
-                    // The database read is complete; a cache write failure
-                    // must not repeat it.
-                }
-
-                return $classifications;
-            });
-        } catch (Throwable $exception) {
-            if ($buildStarted) {
-                throw $exception;
-            }
-
-            return $build();
-        }
+        return $this->rememberCatalogue($key, $build, self::CACHE_TTL_SECONDS);
     }
 
     /** @param Closure():LengthAwarePaginator $build */
@@ -137,45 +101,40 @@ final readonly class CourseCatalogueQueryService
         Closure $build,
         int $ttlSeconds = self::CACHE_TTL_SECONDS
     ): LengthAwarePaginator {
-        try {
-            $cached = Cache::get($key);
-            if ($cached instanceof LengthAwarePaginator) {
-                return $cached;
-            }
-        } catch (Throwable) {
-            return $build();
-        }
+        return $this->rememberCatalogue($key, $build, $ttlSeconds);
+    }
 
-        $buildStarted = false;
-        try {
-            return Cache::lock("lock:{$key}", 10)->block(3, function () use (
-                $key,
-                $build,
-                $ttlSeconds,
-                &$buildStarted
-            ) {
-                $cached = Cache::get($key);
-                if ($cached instanceof LengthAwarePaginator) {
-                    return $cached;
-                }
-
-                $buildStarted = true;
-                $courses = $build();
-                try {
-                    Cache::put($key, $courses, max(1, $ttlSeconds));
-                } catch (Throwable) {
-                    // The database result is already complete. A cache write
-                    // failure must not repeat the full catalogue query.
-                }
-
-                return $courses;
+    /**
+     * @template T of object
+     * @param Closure():T $build
+     * @return T
+     */
+    private function rememberCatalogue(string $key, Closure $build, int $ttl): object
+    {
+        $key = 'catalogue:v2:'.$key;
+        $started = false;
+        $result = null;
+        $read = function () use ($key, $ttl, $build, &$started, &$result) {
+            return Cache::flexible($key, [$ttl, $ttl * 2], function () use ($build, &$started, &$result) {
+                $started = true;
+                return $result = $build();
             });
-        } catch (Throwable $exception) {
-            if ($buildStarted) {
-                throw $exception;
+        };
+        try {
+            if (Cache::has($key)) {
+                return $read();
             }
 
-            return $build();
+            return Cache::lock('cold:'.$key, 60)->block(10, $read);
+        } catch (LockTimeoutException $error) {
+            // A busy, healthy cache must not fan out the same database query.
+            throw new ServiceUnavailableHttpException(1, 'Catalogue is refreshing.', $error);
+        } catch (Throwable $error) {
+            if ($started && $result === null) {
+                throw $error;
+            }
+
+            return $result ?? $build();
         }
     }
 
