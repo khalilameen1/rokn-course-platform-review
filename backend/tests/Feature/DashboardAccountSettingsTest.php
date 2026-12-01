@@ -50,6 +50,21 @@ final class DashboardAccountSettingsTest extends TestCase
         self::assertTrue(Hash::check('new-password-123', $moderator->fresh()->password));
     }
 
+    public function test_current_password_spaces_survive_and_new_password_uses_a_byte_limit(): void
+    {
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        $old = ' deliberate spaces ';
+        $staff = User::query()->forceCreate(['role' => 'moderator', 'active' => true,
+            'email' => 'staff@example.test', 'password' => Hash::make($old)]);
+        $request = ['email' => $staff->email, 'current_password' => $old];
+        $this->actingAs($staff)->post(route('admin.update_admin_data'), $request + ['password' => str_repeat('م', 37)])
+            ->assertSessionHasErrors('password')->assertSessionDoesntHaveErrors('current_password');
+        self::assertTrue(Hash::check($old, $staff->fresh()->password));
+        $this->post(route('admin.update_admin_data'), $request + ['password' => str_repeat('م', 36)])
+            ->assertSessionHasNoErrors();
+        self::assertTrue(Hash::check(str_repeat('م', 36), $staff->fresh()->password));
+    }
+
     public function test_credentials_do_not_change_without_the_correct_current_password(): void
     {
         $moderator = new User;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\BcryptPasswordLength;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -18,7 +19,7 @@ final class StaffSelfAccountRequest extends FormRequest
     {
         return [
             'email' => ['required', 'email:rfc', 'max:255', Rule::unique('users', 'email')->ignore($this->user()->id)],
-            'password' => ['nullable', 'string', 'min:10', 'max:72'],
+            'password' => ['nullable', 'string', 'min:10', new BcryptPasswordLength],
             'current_password' => ['required', 'string', 'current_password:web'],
         ];
     }

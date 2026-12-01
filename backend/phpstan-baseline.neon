@@ -533,12 +533,6 @@ parameters:
 			path: app/Http/Middleware/ResilientThrottleRequests.php
 
 		-
-			message: '#^PHPDoc type array of property App\\Http\\Middleware\\TrimStrings\:\:\$except is not covariant with PHPDoc type array\<int, string\> of overridden property Illuminate\\Foundation\\Http\\Middleware\\TrimStrings\:\:\$except\.$#'
-			identifier: property.phpDocType
-			count: 1
-			path: app/Http/Middleware/TrimStrings.php
-
-		-
 			message: '#^PHPDoc type array\|string of property App\\Http\\Middleware\\TrustProxies\:\:\$proxies is not covariant with PHPDoc type array\<int, string\>\|string\|null of overridden property Illuminate\\Http\\Middleware\\TrustProxies\:\:\$proxies\.$#'
 			identifier: property.phpDocType
 			count: 1

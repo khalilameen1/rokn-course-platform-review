@@ -7,6 +7,7 @@ namespace App\Filament\Auth;
 use App\Auth\AdminPermissionMatrix;
 use App\Auth\AdminSessionIdentity;
 use App\Filament\Support\FormValidation;
+use App\Rules\BcryptPasswordLength;
 use App\Services\AdminSelfAccountAuthoringService;
 use Filament\Auth\Pages\EditProfile;
 use Filament\Forms\Components\TextInput;
@@ -42,7 +43,7 @@ final class EditStaffProfile extends EditProfile
         return $schema->components([
             $this->getEmailFormComponent(),
             TextInput::make('password')->label('كلمة السر الجديدة')->password()->revealable()->autocomplete('new-password')
-                ->minLength(10)->maxLength(72)->same('passwordConfirmation')->live(debounce: 500)
+                ->minLength(10)->maxLength(72)->rule(new BcryptPasswordLength)->same('passwordConfirmation')->live(debounce: 500)
                 ->dehydrated(fn ($state): bool => filled($state))->dehydrateStateUsing(fn (#[\SensitiveParameter] $state): string => Hash::make($state))
                 ->helperText('اتركها فارغة للاحتفاظ بكلمة السر الحالية'),
             $this->getPasswordConfirmationFormComponent(),

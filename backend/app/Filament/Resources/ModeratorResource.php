@@ -6,6 +6,7 @@ namespace App\Filament\Resources;
 
 use App\Auth\AdminPermissionMatrix;
 use App\Models\User;
+use App\Rules\BcryptPasswordLength;
 use App\Support\BusinessClock;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
@@ -94,7 +95,7 @@ final class ModeratorResource extends DomainResource
                     ->mutateStateForValidationUsing(fn (?string $state): string => strtolower(trim($state ?? '')))
                     ->dehydrateStateUsing(fn (string $state): string => strtolower(trim($state)))->extraInputAttributes(['dir' => 'ltr'])->columnSpanFull(),
                 TextInput::make('password')->label('كلمة السر')->password()->revealable()->autocomplete('new-password')->required(fn (string $operation): bool => $operation === 'create')
-                    ->minLength(10)->maxLength(72)->same('password_confirmation'),
+                    ->minLength(10)->maxLength(72)->rule(new BcryptPasswordLength)->same('password_confirmation'),
                 TextInput::make('password_confirmation')->label('تأكيد كلمة السر')->password()->autocomplete('new-password')->requiredWith('password')->dehydrated(false),
             ])->columnSpanFull(),
         ]);

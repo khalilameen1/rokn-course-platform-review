@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Admin;
 
 use App\Auth\AdminPermissionMatrix;
+use App\Rules\BcryptPasswordLength;
 use App\Services\AdminTeacherReadService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -90,7 +91,7 @@ final class TeacherProfileRequest extends FormRequest
             'manage_credentials' => ['nullable', 'boolean'],
             'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($teacherId)],
             'phone' => ['nullable', 'string', 'max:20', Rule::unique('users', 'phone')->ignore($teacherId)],
-            'password' => ['nullable', 'string', 'min:10', 'max:72', 'confirmed'],
+            'password' => ['nullable', 'string', 'min:10', new BcryptPasswordLength, 'confirmed'],
             'password_confirmation' => ['nullable', 'same:password'],
         ];
     }

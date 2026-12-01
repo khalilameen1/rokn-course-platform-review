@@ -6,6 +6,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Auth\AdminPermissionMatrix;
 use App\Models\User;
+use App\Rules\BcryptPasswordLength;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -41,7 +42,7 @@ final class ModeratorProfileRequest extends FormRequest
                 Rule::unique('users', 'phone')->ignore($moderator?->id),
             ] : ['exclude'],
             'password' => $manageCredentials
-                ? [$isEdit ? 'nullable' : 'required', 'string', 'min:10', 'max:72', 'confirmed']
+                ? [$isEdit ? 'nullable' : 'required', 'string', 'min:10', new BcryptPasswordLength, 'confirmed']
                 : ['exclude'],
             'password_confirmation' => $manageCredentials
                 ? [$isEdit ? 'nullable' : 'required', 'same:password']

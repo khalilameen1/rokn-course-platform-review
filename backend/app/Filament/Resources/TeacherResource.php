@@ -6,6 +6,7 @@ namespace App\Filament\Resources;
 
 use App\Auth\AdminPermissionMatrix;
 use App\Models\User;
+use App\Rules\BcryptPasswordLength;
 use App\Services\AdminTeacherAuthoringService;
 use App\Services\AdminTeacherReadService;
 use Filament\Actions\Action;
@@ -116,7 +117,7 @@ final class TeacherResource extends DomainResource
                     ->visible(fn (Get $get): bool => (bool) $get('manage_credentials')),
                 TextInput::make('phone')->label('الهاتف')->tel()->extraInputAttributes(['dir' => 'ltr'])->maxLength(20)->unique(table: User::class, ignoreRecord: true)
                     ->visible(fn (Get $get): bool => (bool) $get('manage_credentials')),
-                TextInput::make('password')->label('كلمة المرور الجديدة')->password()->minLength(10)->maxLength(72)->confirmed()
+                TextInput::make('password')->label('كلمة المرور الجديدة')->password()->minLength(10)->maxLength(72)->rule(new BcryptPasswordLength)->confirmed()
                     ->visible(fn (Get $get): bool => (bool) $get('manage_credentials')),
                 TextInput::make('password_confirmation')->label('تأكيد كلمة المرور')->password()->dehydrated(false)
                     ->visible(fn (Get $get): bool => (bool) $get('manage_credentials')),

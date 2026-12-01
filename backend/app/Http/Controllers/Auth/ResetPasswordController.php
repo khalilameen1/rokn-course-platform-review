@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Auth\AdminSessionIdentity;
 use App\Http\Controllers\Controller;
+use App\Rules\BcryptPasswordLength;
 use App\Services\AdminPasswordService;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Foundation\Auth\ResetsPasswords;
@@ -42,7 +43,7 @@ class ResetPasswordController extends Controller
         return [
             'token' => ['required', 'string'],
             'email' => ['required', 'email:rfc', 'max:254'],
-            'password' => ['required', 'confirmed', Rules\Password::min(10)],
+            'password' => ['required', 'confirmed', Rules\Password::min(10), new BcryptPasswordLength],
         ];
     }
 
