@@ -155,8 +155,7 @@ final class PaymentChannelReportService
         CarbonInterface $from,
         CarbonInterface $to
     ): Collection {
-        $totals = collect();
-        Order::query()
+        $query = Order::query()
             ->whereIn('payment_method', $this->methods())
             ->whereNotNull('package_id')
             ->financiallyEffective()
@@ -167,21 +166,26 @@ final class PaymentChannelReportService
             ->where(function ($query): void {
                 $query->whereNull('gateway_settlement_status')
                     ->orWhereNotIn('gateway_settlement_status', ['test_purchase', 'catalog_estimate']);
-            })
-            ->select(['id', 'approved_at', 'gateway_gross_amount'])
-            ->eachById(function ($order) use ($totals): void {
-                $month = $order->approved_at
-                    ->copy()
-                    ->utc()
-                    ->setTimezone(BusinessClock::timezoneName())
-                    ->format('Y-m');
-                $totals->put(
-                    $month,
-                    Money::ofEgp($totals->get($month))->add($order->gateway_gross_amount)
-                );
-            }, 500, 'id');
+            });
+        // Bind Cairo month boundaries as UTC instants. This also works on
+        // MySQL installations without named-zone tables and across DST changes.
+        $month = $from->toImmutable()->setTimezone(BusinessClock::timezoneName())->startOfMonth();
+        $branches = [];
+        $bindings = [];
+        while ($month->lt($to)) {
+            $next = $month->addMonthNoOverflow()->startOfMonth();
+            $branches[] = 'WHEN approved_at < ? THEN ?';
+            array_push($bindings, $next->utc()->toDateTimeString(), $month->format('Y-m'));
+            $month = $next;
+        }
+        if ($branches === []) {
+            return collect();
+        }
 
-        return $totals->map(fn (Money $total): float => $total->toFloat())->sortKeys();
+        return $query->selectRaw('CASE '.implode(' ', $branches).' END AS report_month', $bindings)
+            ->selectRaw('SUM(gateway_gross_amount) AS gross')->groupBy('report_month')
+            ->orderBy('report_month')->pluck('gross', 'report_month')
+            ->map(fn ($total): float => Money::ofEgp($total)->toFloat());
     }
 
     /** @return array<string, mixed> */
