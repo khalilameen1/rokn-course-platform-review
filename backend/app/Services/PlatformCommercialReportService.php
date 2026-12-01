@@ -199,7 +199,7 @@ final readonly class PlatformCommercialReportService
             }
         }
 
-        $filterOptions = ['plans' => array_values($planOptions), 'sources' => array_values($sourceOptions)];
+        $filterOptions = ['plans' => collect(array_values($planOptions)), 'sources' => collect(array_values($sourceOptions))];
         $rowsByCourse = $rows->groupBy('course_id');
         $notificationUsage = $this->notificationUsage(
             $rows->pluck('user_id')->map(fn ($id): int => (int) $id), $period
