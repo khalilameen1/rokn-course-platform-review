@@ -335,7 +335,7 @@
     },
     {
       "path": "public/css/landing.css",
-      "sha256": "ed2ec50cb9d114628b0b87b280125e07aac617a9d8de7e8ef9c54aa6fbffa5d9",
+      "sha256": "e70cde6bda297d549537508cfd4a1da00484f18ef0306e5b5b4515fba414c26d",
       "classification": "first_party"
     },
     {
@@ -501,7 +501,7 @@
     },
     {
       "path": "public/js/landing.js",
-      "sha256": "d5681e57158e5d501e4178ce8d439daf3815cdf4983b7f7bf54577cb184e67de",
+      "sha256": "6468c98f450ce61d411c01f058b80ef9f9fd7e939e8223ad993cac378a115846",
       "classification": "first_party"
     },
     {
