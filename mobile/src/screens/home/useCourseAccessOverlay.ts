@@ -16,6 +16,7 @@ type Params = {
   identityKey: string;
 };
 
+type Access = Awaited<ReturnType<typeof getLearningCourses>>[number];
 const NO_COURSES: never[] = [];
 
 /**
@@ -44,12 +45,27 @@ export const useCourseAccessOverlay = ({active, identityKey, courseIds}: Params)
     queryKey: accessKey,
     queryFn: async ({signal}) => {
       const boundary = await captureScopedBoundary(scope!);
-      const next = [];
-      for (let offset = 0; offset < courseIds.length; offset += 50) {
-        next.push(...await getLearningCourses({signal, courseIds: courseIds.slice(offset, offset + 50)}));
+      const itemKey = (id: string) => [...keys.learningCourses(), 'card', id] as const;
+      // An existing group is being refreshed (focus, purchase or pull to refresh).
+      // Only a newly expanded group may borrow recent, confirmed card reads.
+      const expanding = client.getQueryData(accessKey) === undefined;
+      const owned = new Map<string, Access>();
+      const missing = courseIds.filter(id => {
+        const state = expanding ? client.getQueryState<Access | null>(itemKey(id)) : undefined;
+        if (!state || state.data === undefined || state.isInvalidated ||
+            Date.now() - state.dataUpdatedAt > 60_000) return true;
+        if (state.data) owned.set(id, state.data);
+        return false;
+      });
+      for (let offset = 0; offset < missing.length; offset += 50) {
+        const ids = missing.slice(offset, offset + 50);
+        const results = await getLearningCourses({signal, courseIds: ids});
+        assertAccountSessionBoundary(boundary);
+        for (const course of results) owned.set(String(course.id), course);
+        for (const id of ids) client.setQueryData(itemKey(id), owned.get(id) ?? null);
       }
       assertAccountSessionBoundary(boundary);
-      return next;
+      return [...owned.values()];
     },
     // Course details owns the final access decision. A failed decorative
     // read keeps the last known decoration and never becomes an error screen.

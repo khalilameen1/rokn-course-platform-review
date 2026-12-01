@@ -144,6 +144,29 @@ describe('account isolation of TanStack queries', () => {
     renderer = undefined;
   });
 
+  it('fetches new catalogue card ids once including unowned cards across pages', async () => {
+    mockLearningCourses.mockImplementation(async ({courseIds}: {courseIds: string[]}) =>
+      courseIds.filter(id => Number(id) % 2 === 0).map(learningCourse),
+    );
+    const Probe = ({size}: {size: number}) => {
+      useCourseAccessOverlay({
+        courseIds: Array.from({length: size}, (_, i) => String(i + 1)),
+        active: true, appIsActive: true, identityKey: 'account-a',
+      });
+      return null;
+    };
+    for (const size of [30, 60, 90]) {
+      await act(async () => {
+        const view = withQueryClient(<Probe size={size} />, client);
+        if (renderer) renderer.update(view);
+        else renderer = TestRenderer.create(view);
+      });
+      await settle();
+    }
+    expect(mockLearningCourses.mock.calls.map(([request]) => request.courseIds))
+      .toEqual([0, 30, 60].map(start => Array.from({length: 30}, (_, i) => String(start + i + 1))));
+  });
+
   it('never shows the previous account’s courses or wallet after a switch', async () => {
     mockDashboard.mockResolvedValue(dashboardFor('11'));
     mockWallet.mockResolvedValue(walletOf(10));
