@@ -30,7 +30,7 @@ final readonly class LearningShelfService
         // rules used by the player. Keep compact ranking facts across batches.
         $rank = collect();
         foreach ($enrolled->intersect($this->activityCandidates($user))->chunk(50) as $batch) {
-            foreach ($this->learning->forUser($user, 50, courseIds: $batch->values()->all())['items'] as $row) {
+            foreach ($this->learning->forUser($user, 50, courseIds: $batch->values()->all(), activityOnly: true)['items'] as $row) {
                 $rank->put($row['course_id'], [
                     'last_activity_at' => $row['last_activity_at'], 'learning_started' => $row['learning_started'],
                     'progress_percentage' => $row['progress_percentage'],

@@ -37,7 +37,8 @@ final readonly class LearningDashboardService
         ?string $cursor = null,
         bool $includeEarnedCertificates = false,
         ?int $courseId = null,
-        ?array $courseIds = null
+        ?array $courseIds = null,
+        bool $activityOnly = false
     ): array {
         $perPage = max(1, min(self::MAX_ACTIVE_COURSES, $perPage));
         $decodedCursor = $cursor ? Cursor::fromEncoded($cursor) : null;
@@ -49,11 +50,11 @@ final readonly class LearningDashboardService
         $enrollmentPage = $this->enrollments($user, $includeEarnedCertificates)
             ->when($courseIds !== null, fn (Builder $query) => $query->whereIntegerInRaw('course_id', $courseIds))
             ->when($courseId !== null, fn (Builder $query) => $query->where('course_id', $courseId))
-            ->with([
+            ->when(! $activityOnly, fn (Builder $query) => $query->with([
                 'course' => fn ($courses) => $courses->withCount('sections'),
                 'course.photo',
                 'course.classifications',
-            ])
+            ]))
             ->when($includeEarnedCertificates, fn (Builder $query) => $query
                 ->with(['order.courseCode', 'accessPlanOrder', 'accessPlan']))
             // The cursor must be based on a non-null immutable column. Legacy
@@ -93,7 +94,7 @@ final readonly class LearningDashboardService
             ->map(fn ($id): int => (int) $id)
             ->flip();
         $entitlements = $this->courseAccess->entitlementsFor((int) $user->id, $courseIds);
-        $certificateStatuses = $this->certificateEligibility->forCourses(
+        $certificateStatuses = $activityOnly ? [] : $this->certificateEligibility->forCourses(
             $user,
             $enrollments->pluck('course'),
             $enrollments,
@@ -111,7 +112,7 @@ final readonly class LearningDashboardService
             $resumeByCourse = $this->latestResume->forUser(
                 (int) $user->id,
                 $courseIds,
-                [
+                $activityOnly ? ['lesson:id,list_id', 'courseSection:id,course_id,sectionable_id'] : [
                     'lesson:id,list_id,title,title_ar,title_en,thumbnail_path,duration_minutes',
                     'lesson.mediaState:id,lesson_id,duration_seconds',
                     'courseSection:id,course_id,sectionable_type,sectionable_id,order',
@@ -132,10 +133,10 @@ final readonly class LearningDashboardService
             $sectionsByCourse,
             $completedSectionIds,
             $entitlements,
-            $certificateStatuses
+            $certificateStatuses,
+            $activityOnly
         ): array {
-            $course = $enrollment->course;
-            $courseId = (int) $course->id;
+            $courseId = (int) $enrollment->course_id;
             $courseSections = $sectionsByCourse->get($courseId, collect());
             $courseSections = $this->sectionSequence->forProjectsPolicy(
                 $courseSections,
@@ -159,8 +160,23 @@ final readonly class LearningDashboardService
             $hasLearningAccess = $entitlement['access_type'] !== 'none';
             /** @var WatchingLog|null $resumeLog */
             $resumeLog = $hasLearningAccess ? $resumeByCourse->get($courseId) : null;
+            $watchActivity = $resumeLog?->watched_at ?? $resumeLog?->updated_at;
+            $progressActivity = $progressActivityByCourse->get($courseId);
+            $lastActivity = collect([$watchActivity, $progressActivity])->filter()->max();
+            $facts = [
+                'course_id' => $courseId,
+                'progress_percentage' => $state['progress_percentage'],
+                'is_completed' => $state['is_completed'],
+                'learning_started' => $state['completed_sections'] > 0 || $resumeLog !== null,
+                'last_activity_at' => $lastActivity ? Carbon::parse($lastActivity)->toIso8601String() : null,
+                'access_granted_at' => $enrollment->access_granted_at?->toIso8601String(),
+            ];
+            if ($activityOnly) {
+                return $facts;
+            }
+
+            $course = $enrollment->course;
             $resume = ['available' => false];
-            $watchActivity = null;
             if ($resumeLog) {
                 $providerDuration = max(
                     0,
@@ -170,7 +186,6 @@ final readonly class LearningDashboardService
                     ? $providerDuration
                     : max(0, (int) ($resumeLog->duration_seconds ?? 0));
                 $position = max(0, (int) ($resumeLog->position_seconds ?? 0));
-                $watchActivity = $resumeLog->watched_at ?? $resumeLog->updated_at;
                 $thumbnailPath = trim((string) $resumeLog->lesson?->thumbnail_path);
                 $thumbnail = $thumbnailPath !== ''
                     ? $this->delivery->storageUrl($thumbnailPath)
@@ -192,29 +207,18 @@ final readonly class LearningDashboardService
                 ];
             }
 
-            $progressActivity = $progressActivityByCourse->get($courseId);
-            $lastActivity = collect([$watchActivity, $progressActivity])->filter()->max();
-
-            return [
-                'course_id' => $courseId,
+            return $facts + [
                 'title' => (string) $course->title,
                 'image' => $course->image ? (string) $course->image : null,
-                'progress_percentage' => $state['progress_percentage'],
                 'completed_sections' => $state['completed_sections'],
                 'total_sections' => $state['total_sections'],
-                'is_completed' => $state['is_completed'],
-                'learning_started' => $state['completed_sections'] > 0 || $resumeLog !== null,
                 'resume' => $resume,
                 'next_section' => $hasLearningAccess ? $state['next_section'] : null,
-                'last_activity_at' => $lastActivity
-                    ? Carbon::parse($lastActivity)->toIso8601String()
-                    : null,
                 'access_type' => (string) $entitlement['access_type'],
                 'chat_available' => (bool) $entitlement['chat_available'],
                 'projects_available' => (bool) ($entitlement['projects_available'] ?? true),
                 'certificate_included' => (bool) $certificateStatus['included'],
                 'certificate_available' => (bool) $certificateStatus['available'],
-                'access_granted_at' => $enrollment->access_granted_at?->toIso8601String(),
                 'tags' => $course->classifications
                     ->map(fn ($classification): array => [
                         'name_ar' => $classification->name_ar,
