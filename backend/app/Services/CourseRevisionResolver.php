@@ -324,12 +324,13 @@ final class CourseRevisionResolver
             })
             ->get(['entities.learner_root_entity_id', 'entities.source_entity_id', 'entities.revision_entity_id']);
         $rootByInput = [];
+        $wanted = array_fill_keys($origins, true);
         foreach ($rows as $row) {
             $root = (int) $row->learner_root_entity_id;
-            if (in_array((int) $row->source_entity_id, $origins, true)) {
+            if (isset($wanted[(int) $row->source_entity_id])) {
                 $rootByInput[(int) $row->source_entity_id] = $root;
             }
-            if (in_array((int) $row->revision_entity_id, $origins, true)) {
+            if (isset($wanted[(int) $row->revision_entity_id])) {
                 $rootByInput[(int) $row->revision_entity_id] = $root;
             }
         }
