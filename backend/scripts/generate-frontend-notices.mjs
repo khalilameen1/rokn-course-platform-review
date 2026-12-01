@@ -28,10 +28,14 @@ async function verifyBundledPackageInventory() {
     }
 }
 
+function readNoticeText(path) {
+    return readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+}
+
 function legalText(path) {
     const absolute = resolve(repositoryRoot, path);
     if (!existsSync(absolute)) throw new Error(`Legal text source is missing: ${path}`);
-    const source = readFileSync(absolute, 'utf8');
+    const source = readNoticeText(absolute);
     if (path.endsWith('node_modules/popper.js/dist/umd/popper.js')) {
         const notice = source.match(/\/\*\*![\s\S]*?\*\//)?.[0];
         if (!notice || !/Permission is hereby granted/.test(notice)) throw new Error('Popper.js complete bundled license notice is missing.');
@@ -98,7 +102,7 @@ function renderNotice() {
 await verifyBundledPackageInventory();
 const expected = renderNotice();
 if (process.argv.includes('--check')) {
-    if (!existsSync(outputPath) || readFileSync(outputPath, 'utf8') !== expected) {
+    if (!existsSync(outputPath) || readNoticeText(outputPath) !== expected) {
         console.error('Frontend third-party notices are missing or do not match the active public inventory.');
         process.exit(1);
     }

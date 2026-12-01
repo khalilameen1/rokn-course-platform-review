@@ -580,12 +580,12 @@
     },
     {
       "path": "public/THIRD_PARTY_NOTICES.frontend.md",
-      "sha256": "0d13a0a8b248a1d42ac270714c2c520c3cce46c9dbd8952f531c9d63e3af8194",
+      "sha256": "d447773bdd989808f67b317c52d1287557da4de814b4d3b173f02d04ddb55617",
       "classification": "generated"
     },
     {
       "path": "public/vendor/filament/css/filament/filament/app.css",
-      "sha256": "4ea9d9d9864086b28debed234f312d9e6e3a0f2f3caff91961a0da3c672c2f47",
+      "sha256": "ce2e3e5cc5a2f49a1d556b1978167b56de0bec1d635c1f8e157d1762819bb225",
       "classification": "third_party",
       "family": "filament"
     },
@@ -645,7 +645,7 @@
     },
     {
       "path": "public/vendor/filament/js/filament/filament/app.js",
-      "sha256": "156fa7c703650815e0b4b7577f87d596ff71ed9c076c35a2c0cd70eaad42a52f",
+      "sha256": "51029ede06ebb5b3cdc8535eb759e1e30d8faf7e747753061bdbdf9da75ef5b3",
       "classification": "third_party",
       "family": "filament"
     },
@@ -669,37 +669,43 @@
     },
     {
       "path": "public/vendor/filament/js/filament/forms/components/code-editor.js",
-      "sha256": "b143495c033d693bd388b5fb792e0ccaf0c320a10e6e5ed8d09647a511311c22",
+      "sha256": "158e20e29925487a50f0b46701dc445b23a8dc543c3c350c945d6d31077a000d",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/forms/components/color-picker.js",
-      "sha256": "73801523f0a2c2020fb1d221276b704fa63424767d520062e2eba061d80cf775",
+      "sha256": "6e633151e145a1f388ad0641c670ed6b86459b06b6aad6c1d2b1e61e0a7c75b3",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/forms/components/date-time-picker.js",
-      "sha256": "be19040020f0ec6fa8d4b689df41c52b82c04fc5fd222abeea4ffcbadb123d4e",
+      "sha256": "b7ca63668e514aed3197e28501d1ec73f37e63af02796ae592e439487b8a27f3",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/forms/components/file-upload.js",
-      "sha256": "433dfb76aca2c8f58842a69cd7312908764efcd299c11a52d75e0fe76ff2a80b",
+      "sha256": "4282a7d6e33809d18634859240b7502c9cbef51dd588567dd6d5adbcccf3f9db",
+      "classification": "third_party",
+      "family": "filament"
+    },
+    {
+      "path": "public/vendor/filament/js/filament/forms/components/js-field.js",
+      "sha256": "a0f52dc2b92540843ce9aee73e4aa0178ba2bceb8c00e63d543a6195d6fa551b",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/forms/components/key-value.js",
-      "sha256": "fb9b8c2c93a209079ac746fa2e69e05dfd08bd4cae1c2001bec19d001dd3cb9e",
+      "sha256": "d5f129892df83d946d1c1c2bbf164eebb9ab195413c1279dc0388e58dbc40ae5",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/forms/components/markdown-editor.js",
-      "sha256": "2a99bef8bd46d0e233833c3ef40ffe27167af7367423976ae86f7ac7b7cf628e",
+      "sha256": "29d131ef50287d5e9c62f166dc15802e1553a9bcaa03e61c4ff705d30668c26b",
       "classification": "third_party",
       "family": "filament"
     },
@@ -711,25 +717,25 @@
     },
     {
       "path": "public/vendor/filament/js/filament/forms/components/rich-editor.js",
-      "sha256": "48b57216248f0ca8257a5c69871fb4ee3a54e826690446f59d230beb425d1fde",
+      "sha256": "31462fc7e681b09d3612a653e21871b8601b56ff7b811fcf8f0650be7191d0fd",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/forms/components/select.js",
-      "sha256": "00b15324c7abcb464a9a41dd892dab615e3d98f450df59b4443feb5a8a59ec29",
+      "sha256": "8688dca44d98c6f5a37fdbc70ec2da61a0d7986fda40044be36a34d577924efc",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/forms/components/slider.js",
-      "sha256": "129afc4d84fa83efd193d7620e7f695b90827cf5d53e38b3869af94c37d9e60b",
+      "sha256": "96afef517953fba26ecd8c1d67b0112f4e060e11d2c991d8eda72d1a8a3cc05d",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/forms/components/tags-input.js",
-      "sha256": "63af88c5a45a83658ec5047941d74c959118b1a8495e69248da9fe2eb7410074",
+      "sha256": "72d2d1ffd574a4f5bc6146b6392cf143d7808848936995bcd01751fe86bca238",
       "classification": "third_party",
       "family": "filament"
     },
@@ -753,7 +759,7 @@
     },
     {
       "path": "public/vendor/filament/js/filament/notifications/notifications.js",
-      "sha256": "47f0da02889a756a2723ee8109e52e7260ff9e7356a7533d7551658c3e8d24d5",
+      "sha256": "357ef8aeb52df612c73583ea18e697e8a46b4278fdfc21a5eef4e4f8629b1543",
       "classification": "third_party",
       "family": "filament"
     },
@@ -764,62 +770,74 @@
       "family": "filament"
     },
     {
+      "path": "public/vendor/filament/js/filament/schemas/components/js-component.js",
+      "sha256": "f4d1f2449858031339a194c7a7a336fdd44063c0ffcb632e36063c32e668eb76",
+      "classification": "third_party",
+      "family": "filament"
+    },
+    {
       "path": "public/vendor/filament/js/filament/schemas/components/tabs.js",
-      "sha256": "54810983ea7089ccd27c42aa9681b9ba5374d40108f89fefc99e56eede19c501",
+      "sha256": "7980d76e639739d258991ad58462cd3eba0f35c32b97ebfd02678b8d5397651c",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/schemas/components/wizard.js",
-      "sha256": "ecb4809f7f0520fd0100985847e998b703c947c0704346870db04a35db99c326",
+      "sha256": "e3884816ba8c222ee9b863526804c737c3b5eb050ebbd0f55d8da07110daaa19",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/schemas/schemas.js",
-      "sha256": "19dc306e474bad4c7314091321ffffe825d1ce910510df33093045b3f1b693c4",
+      "sha256": "f5b4106119d40cfd8142239ba8c4886eb417c9f70c61a7548cd7abadf924eb4c",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/support/support.js",
-      "sha256": "0e0b47be1d21dd738c013577420c07ead576cb17a49af47c1c270c3b7ed69f02",
+      "sha256": "da5a76e4463c3cc1033df235193f7b7a0dab1a3e0c0562be11fb31cc28503057",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/tables/components/columns/checkbox.js",
-      "sha256": "04b123595ea008ba0151330ca82c33ba8a36e8637c91d46b4bd0dd0187cb13bd",
+      "sha256": "f42905bd79b9fe16ed29cac092ad1763af99f2a0ed617cc667cf7d8596c5cc06",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/tables/components/columns/select.js",
-      "sha256": "f83c75fb977848bec3bcc42128edcb0f83af46d66744bd6c9dd59584e10b363f",
+      "sha256": "e062ace58fbd0d165805874a28f8f33393db41784f0ac23da4453bd343be2073",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/tables/components/columns/text-input.js",
-      "sha256": "a91b4d00eed68bb93f51e49776cb9601b46e02bd229da7597362359132300c35",
+      "sha256": "a9a88d1fe6ed7a3256f527e1f4eb63707bf71ec567ef9eea8ef1db346252bc2f",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/tables/components/columns/toggle.js",
-      "sha256": "c3ff92a1fb4224eace8138863c03923e4db316f5cd0fe97ac855b1dda259544e",
+      "sha256": "1af1ff0f77c663e37914b5b8db4467d12a3161b6e503a5d35c23ac50e2281fce",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/tables/tables.js",
-      "sha256": "59c4c76efada38e345ec0931b9a79767b3e9ca3e0a29c7d463b60142a22356a9",
+      "sha256": "6aa39c868082db172f4c30c6beed9a437ec013d67d50354b6cd973f04a07b7d2",
       "classification": "third_party",
       "family": "filament"
     },
     {
       "path": "public/vendor/filament/js/filament/widgets/components/chart.js",
-      "sha256": "57a7ca418c957d5e5a8b704fd5f4be225dd9466e261258fb3d7912482d9e578c",
+      "sha256": "00c87046b62fbab085ddd0e9c16701dc6ab437bcd47221aa6eed3b8a0b8c3a4d",
+      "classification": "third_party",
+      "family": "filament"
+    },
+    {
+      "path": "public/vendor/filament/js/filament/widgets/components/js-widget.js",
+      "sha256": "1843e7ea2511d43816cf6aebe48ca0f1da8d5d4bd116aef809bc948fcc9fc0a5",
       "classification": "third_party",
       "family": "filament"
     },

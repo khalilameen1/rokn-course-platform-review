@@ -1,9 +1,9 @@
 // Composer-pinned distributions published by php artisan filament:assets.
 export const filamentAssetFamily = {
     id: 'filament', name: 'Filament operations panel',
-    version: 'Filament 5.10.2 and Livewire 4.4.7; composer.lock pins the full distribution',
+    version: 'Filament 5.12.3 and Livewire 4.4.10; composer.lock pins the full distribution',
     license: 'MIT; Inter fonts OFL-1.1',
-    source: 'https://github.com/filamentphp/filament/tree/v5.10.2',
+    source: 'https://github.com/filamentphp/filament/tree/v5.12.3',
     artifacts: [
     "public/vendor/filament/css/filament/filament/app.css",
     "public/vendor/filament/fonts/filament/filament/inter/index.css",
@@ -17,6 +17,7 @@ export const filamentAssetFamily = {
     "public/vendor/filament/js/filament/actions/actions.js",
     "public/vendor/filament/js/filament/filament/app.js",
     "public/vendor/filament/js/filament/filament/echo.js",
+    "public/vendor/filament/js/filament/forms/components/js-field.js",
     "public/vendor/filament/js/filament/forms/components/builder.js",
     "public/vendor/filament/js/filament/forms/components/checkbox-list.js",
     "public/vendor/filament/js/filament/forms/components/code-editor.js",
@@ -35,6 +36,7 @@ export const filamentAssetFamily = {
     "public/vendor/filament/js/filament/forms/components/text-input/password-reveal.js",
     "public/vendor/filament/js/filament/notifications/notifications.js",
     "public/vendor/filament/js/filament/schemas/schemas.js",
+    "public/vendor/filament/js/filament/schemas/components/js-component.js",
     "public/vendor/filament/js/filament/schemas/components/actions.js",
     "public/vendor/filament/js/filament/schemas/components/tabs.js",
     "public/vendor/filament/js/filament/schemas/components/wizard.js",
@@ -44,6 +46,7 @@ export const filamentAssetFamily = {
     "public/vendor/filament/js/filament/tables/components/columns/select.js",
     "public/vendor/filament/js/filament/tables/components/columns/text-input.js",
     "public/vendor/filament/js/filament/tables/components/columns/toggle.js",
+    "public/vendor/filament/js/filament/widgets/components/js-widget.js",
     "public/vendor/filament/js/filament/widgets/components/chart.js",
     "public/vendor/filament/js/filament/widgets/components/stats-overview/stat/chart.js"
 ],
