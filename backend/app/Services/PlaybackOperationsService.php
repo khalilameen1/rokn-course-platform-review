@@ -135,18 +135,12 @@ final class PlaybackOperationsService
             return false;
         }
 
-        foreach ([
+        return Schema::hasColumns('playback_sessions', [
             'id', 'lesson_id', 'started_at', 'last_heartbeat_at', 'ended_at',
             'end_reason', 'event_type', 'effective_quality', 'recovery_count',
             'last_error_code', 'last_position_seconds', 'duration_seconds',
             'source_protocol',
-        ] as $column) {
-            if (! Schema::hasColumn('playback_sessions', $column)) {
-                return false;
-            }
-        }
-
-        return true;
+        ]);
     }
 
     private function openSessionsSince(Carbon $cutoff): Builder
