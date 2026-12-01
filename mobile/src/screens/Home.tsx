@@ -109,9 +109,9 @@ const Home = () => {
     remoteCourses,
     staleNotice,
   } = useHomeCatalogue({
-    campaignId,
     active: screenFocused,
     appIsActive,
+    campaignId,
     identityKey,
     searchQuery: search.query,
     classificationId: search.classificationId,
