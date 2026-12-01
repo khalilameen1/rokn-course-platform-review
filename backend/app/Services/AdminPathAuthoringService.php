@@ -34,9 +34,9 @@ final readonly class AdminPathAuthoringService
     }
 
     /** @param array<string,mixed> $data */
-    public function update(int $id, array $data, string $expected): void
+    public function update(int $id, array $data, string $expected, array $expectedOwners = []): void
     {
-        DB::transaction(function () use ($id, $data, $expected): void {
+        DB::transaction(function () use ($id, $data, $expected, $expectedOwners): void {
             $selected = $this->courseIds($data);
             // Publication locks the canonical course before its other owners.
             // Do not reverse that order by taking the Path first.
@@ -45,7 +45,11 @@ final readonly class AdminPathAuthoringService
                 ->orderBy('id')->lockForUpdate()->get();
             $path = Path::query()->whereKey($id)->lockForUpdate()->firstOrFail();
             $this->assertSelectable($selected, $courses);
-            if (! hash_equals($this->read->editorVersion($path), $expected)) {
+            $ownerChanged = $courses->contains(fn (Course $course): bool =>
+                array_key_exists($course->id, $expectedOwners) &&
+                (int) $course->path_id !== (int) $expectedOwners[$course->id]
+            );
+            if ($ownerChanged || ! hash_equals($this->read->editorVersion($path), $expected)) {
                 throw ValidationException::withMessages([
                     'editor_version' => "عدّل شخص آخر هذا المسار\nأعد تحميل الصفحة قبل الحفظ",
                 ]);

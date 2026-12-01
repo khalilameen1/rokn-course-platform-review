@@ -178,6 +178,26 @@ final class AdminLearningPathManagementTest extends TestCase
         self::assertSame((int) $first->id, (int) $draft->fresh()->path_id);
     }
 
+    public function test_two_open_editors_cannot_both_claim_a_previously_unassigned_course(): void
+    {
+        $a = Path::query()->create($this->titles());
+        $b = Path::query()->create($this->titles());
+        $course = $this->course();
+        $writer = app(AdminPathAuthoringService::class);
+        $reader = app(AdminPathReadService::class);
+        $selection = $this->titles() + ['course_ids' => [$course->id]];
+        $expectedOwners = [$course->id => null];
+        $before = $reader->editorVersion($b);
+        $writer->update($a->id, $selection, $reader->editorVersion($a), $expectedOwners);
+        try {
+            $writer->update($b->id, $selection, $before, $expectedOwners);
+            self::fail('The second editor must see the conflicting assignment');
+        } catch (ValidationException $exception) {
+            self::assertArrayHasKey('editor_version', $exception->errors());
+        }
+        self::assertEquals($a->id, $course->fresh()->path_id);
+    }
+
     public function test_deletion_keeps_course_and_draft_references_and_removes_only_an_unused_path(): void
     {
         $path = Path::query()->create($this->titles());
