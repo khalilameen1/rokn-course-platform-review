@@ -477,6 +477,7 @@ abstract class LearningPlatformTestCase extends TestCase
             $table->id();
             $table->unsignedBigInteger('list_id')->nullable();
             $table->string('title')->nullable();
+            $table->unsignedInteger('duration_minutes')->nullable();
             $table->text('description')->nullable();
             $table->string('bunny_video_id')->nullable();
             $table->boolean('is_opened')->default(false);
