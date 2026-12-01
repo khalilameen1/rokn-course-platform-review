@@ -26,10 +26,12 @@ final readonly class AdminCoursePreviewService
         $planOptions = $this->plans->publicPlans($previewCourse)
             ->map(fn ($plan): array => $this->plans->publicPayload($plan))
             ->values();
-        $hasGrant = CourseCode::query()
+        $validCodes = CourseCode::query()
             ->where('course_id', $previewCourse->id)
-            ->valid()
-            ->get()
+            ->valid();
+        $hasGrant = (clone $validCodes)->where('is_grant', true)->exists() || $validCodes
+            ->whereJsonLength('allowed_email_domains', '>', 0)
+            ->select(['id', 'allowed_email_domains'])->lazyById(50)
             ->contains(fn (CourseCode $code): bool => $code->isInstitutionalGrant());
 
         if ($hasGrant) {
