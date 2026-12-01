@@ -24,17 +24,23 @@ final class ProviderInvoiceReportService
                 ->where('period_end', $period->contains(BusinessClock::localDate($end)->utc()) ? '<=' : '<', $end);
         }
         $sharedCosts = $courseId !== null && (clone $query)->whereNull('course_id')->exists();
-        $invoices = $query->when($courseId !== null, fn ($q) => $q->where('course_id', $courseId))->get();
+        // Exact decimal sums are distributive within one currency and FX rate.
+        // The model still owns the conversion, including an unknown exchange rate.
+        $invoices = $query->when($courseId !== null, fn ($q) => $q->where('course_id', $courseId))
+            ->select(['service_key', 'currency', 'fx_rate_to_egp'])
+            ->selectRaw('COUNT(*) AS invoice_count, SUM(amount) AS amount')
+            ->groupBy('service_key', 'currency', 'fx_rate_to_egp')->get();
         $services = collect(OperatingCostPool::SERVICES)->map(function (string $label, string $key) use ($invoices): array {
             $records = $invoices->where('service_key', $key);
             $amounts = $records->map(fn (OperatingCostPool $invoice): ?Money => $invoice->amountEgp());
 
+            $missing = $records->filter(fn (OperatingCostPool $row, $index): bool => $amounts->get($index) === null);
             return [
-                'key' => $key, 'label' => $label, 'invoices' => $records->count(),
+                'key' => $key, 'label' => $label, 'invoices' => (int) $records->sum('invoice_count'),
                 'actual_egp' => $records->isNotEmpty() && ! $amounts->containsStrict(null)
                     ? Money::sum($amounts)->toFloat(4) : null,
                 'known_egp' => Money::sum($amounts->filter(fn ($amount) => $amount !== null))->toFloat(4),
-                'missing_fx' => $amounts->filter(fn ($amount) => $amount === null)->count(),
+                'missing_fx' => (int) $missing->sum('invoice_count'),
             ];
         })->values();
 
