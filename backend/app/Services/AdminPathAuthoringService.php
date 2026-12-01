@@ -45,8 +45,7 @@ final readonly class AdminPathAuthoringService
                 ->orderBy('id')->lockForUpdate()->get();
             $path = Path::query()->whereKey($id)->lockForUpdate()->firstOrFail();
             $this->assertSelectable($selected, $courses);
-            $ownerChanged = $courses->contains(fn (Course $course): bool =>
-                array_key_exists($course->id, $expectedOwners) &&
+            $ownerChanged = $courses->contains(fn (Course $course): bool => array_key_exists($course->id, $expectedOwners) &&
                 (int) $course->path_id !== (int) $expectedOwners[$course->id]
             );
             if ($ownerChanged || ! hash_equals($this->read->editorVersion($path), $expected)) {
