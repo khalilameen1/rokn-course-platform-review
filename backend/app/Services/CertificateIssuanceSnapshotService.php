@@ -107,7 +107,7 @@ final readonly class CertificateIssuanceSnapshotService
                 $query->where('submitted_at', '<=', $completedAt)
                     ->orWhere(fn ($missingTime) => $missingTime->whereNull('submitted_at')->where('created_at', '<=', $completedAt));
             })->groupBy('project_id')->selectRaw('MAX(id)');
-        $byProject = ProjectSubmission::query()->whereIn('id', $submissionIds)->get()->keyBy('project_id');
+        $byProject = ProjectSubmission::query()->whereIn('id', $submissionIds)->get()->toBase()->keyBy('project_id');
         $evidence = [];
         foreach ($projects as $project) {
             $current = $currentIds[(int) $project->id] ?? (int) $project->id;
