@@ -36,31 +36,31 @@ final class CleanupDeletedAccountPortfolioMedia implements ShouldBeUnique, Shoul
     /** @var array<int> */
     public array $backoff = [30, 60, 120, 300, 600, 1200, 1800, 3600];
 
-    public function __construct(private int $userId)
+    public function __construct(private int $userId, private ?int $mediaId = null)
     {
         $this->onQueue((string) config('queue.channels.media', 'media'));
     }
 
     public function uniqueId(): string
     {
-        return 'deleted-account-portfolio:'.$this->userId;
+        return 'deleted-account-portfolio:'.$this->userId.($this->mediaId ? ':'.$this->mediaId : '');
     }
 
     public function handle(BunnyService $bunny, StoredFileReferenceService $references): void
     {
-        $itemIds = PortfolioItem::query()
-            ->where('user_id', $this->userId)
-            ->pluck('id');
+        $items = PortfolioItem::query()->where('user_id', $this->userId);
+        $mediaQuery = PortfolioMedia::query()->whereIn('portfolio_item_id', (clone $items)->select('id'));
+        if ($this->mediaId === null && (clone $mediaQuery)->offset(1)->limit(1)->value('id') !== null) {
+            // Each remote object gets its own timeout and retry budget.
+            $mediaQuery->select('id')->eachById(function (PortfolioMedia $media): void {
+                self::dispatch($this->userId, (int) $media->id);
+            });
 
-        if ($itemIds->isEmpty()) {
             return;
         }
 
-        PortfolioMedia::query()
-            ->whereIn('portfolio_item_id', $itemIds)
-            ->orderBy('id')
-            ->get()
-            ->each(function (PortfolioMedia $media) use ($bunny, $references): void {
+        $media = $mediaQuery->when($this->mediaId !== null, fn ($query) => $query->whereKey($this->mediaId))->first();
+        if ($media) {
                 if (! $this->deleteRemoteMedia($bunny, $references, $media)) {
                     throw new RuntimeException('Bunny portfolio media cleanup is temporarily unavailable.');
                 }
@@ -83,19 +83,9 @@ final class CleanupDeletedAccountPortfolioMedia implements ShouldBeUnique, Shoul
 
                     $current->delete();
                 });
-            });
-
-        // Items contain no remote references at this point. Empty records can
-        // now be removed without losing the ability to retry a Bunny deletion.
-        $remainingMedia = PortfolioMedia::query()
-            ->whereIn('portfolio_item_id', $itemIds)
-            ->exists();
-        if (! $remainingMedia) {
-            PortfolioItem::query()
-                ->where('user_id', $this->userId)
-                ->whereIn('id', $itemIds)
-                ->delete();
         }
+
+        $items->whereDoesntHave('mediaFiles')->delete();
     }
 
     public function failed(\Throwable $exception): void
