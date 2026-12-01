@@ -36,16 +36,17 @@ final class CertificateController extends Controller
             return $this->responses->error('سجّل الدخول أولًا', 401);
         }
 
-        $validated = $request->validate(['course_id' => 'sometimes|integer|min:1']);
+        $validated = $request->validate(['course_id' => 'sometimes|integer|min:1', 'per_page' => 'sometimes|integer|min:1|max:100']);
         // Revoked credentials stay in the owner's contract even though the
         // app does not render them as usable certificates. Omitting them made
         // the learning screen mistake a terminal credential for a course that
         // had never been issued and offer a second, impossible issue action.
-        $certificates = Certificate::where('user_id', $user->id)
+        $query = Certificate::where('user_id', $user->id)
             ->when(isset($validated['course_id']), fn ($query) => $query->where('course_id', (int) $validated['course_id']))
             ->orderBy('generated_at', 'desc')
-            ->orderByDesc('id')
-            ->get();
+            ->orderByDesc('id');
+        $page = isset($validated['per_page']) ? $query->simplePaginate((int) $validated['per_page']) : null;
+        $certificates = $page?->getCollection() ?? $query->get();
         [$presentable, $unavailable] = $certificates->partition(
             static fn (Certificate $certificate): bool => $certificate->hasCompleteCredentialSnapshot()
         );
@@ -55,6 +56,7 @@ final class CertificateController extends Controller
             CertificateResource::collection($presentable->values()),
             'تم تحميل الشهادات',
             additional: [
+                ...($page ? ['next_page' => $page->hasMorePages() ? $page->currentPage() + 1 : null] : []),
                 'unavailable_course_ids' => $unavailable
                     ->map(static fn (Certificate $certificate): int => (int) $certificate->course_id)
                     ->values()->all(),

@@ -307,27 +307,36 @@ export const getCertificates = async (
 ): Promise<CertificateInventory> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(boundary);
-  const response = courseId
-    ? await publicRequest.get('certificates', {params: {course_id: courseId}})
-    : await publicRequest.get('certificates');
-  const data = payload<CertificateDto[] | {data?: CertificateDto[]}>(response);
-  assertAccountSessionBoundary(boundary);
-  if (!isResourceListPayload(data)) {
-    throw new Error('CERTIFICATES_CONTRACT_INVALID');
+  const certificates: Certificate[] = [];
+  const unavailableCourseIds: string[] = [];
+  let page = 1;
+  while (true) {
+    const response = courseId
+      ? await publicRequest.get('certificates', {params: {course_id: courseId}})
+      : await publicRequest.get('certificates', {params: {page, per_page: 50}});
+    const data = payload<CertificateDto[] | {data?: CertificateDto[]}>(response);
+    assertAccountSessionBoundary(boundary);
+    if (!isResourceListPayload(data)) {
+      throw new Error('CERTIFICATES_CONTRACT_INVALID');
+    }
+    const list = resourceList<CertificateDto>(data);
+    certificates.push(...list
+      .map(mapCertificate)
+      .filter(certificate => !courseId || certificate.courseId === courseId));
+    const unavailable = responseEnvelope(response).unavailable_course_ids;
+    unavailableCourseIds.push(...(Array.isArray(unavailable)
+      ? unavailable
+          .map(value => String(value))
+          .filter(
+            value => /^[1-9]\d*$/.test(value) && (!courseId || value === courseId),
+          )
+      : []));
+    assertAccountSessionBoundary(boundary);
+    const next = responseEnvelope(response).next_page;
+    if (courseId || next == null) break;
+    if (next !== page + 1) throw new Error('CERTIFICATES_CONTRACT_INVALID');
+    page++;
   }
-  const list = resourceList<CertificateDto>(data);
-  const certificates = list
-    .map(mapCertificate)
-    .filter(certificate => !courseId || certificate.courseId === courseId);
-  const unavailable = responseEnvelope(response).unavailable_course_ids;
-  const unavailableCourseIds = Array.isArray(unavailable)
-    ? unavailable
-        .map(value => String(value))
-        .filter(
-          value => /^[1-9]\d*$/.test(value) && (!courseId || value === courseId),
-        )
-    : [];
-  assertAccountSessionBoundary(boundary);
   const cacheKey = await accountScopedStorageKey(
     certificateCacheKey(courseId),
     boundary,
