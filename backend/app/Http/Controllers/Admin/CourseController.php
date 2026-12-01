@@ -90,9 +90,9 @@ final class CourseController extends Controller
             $this->isAdministrator(),
             $this->canCurateHome(),
             max(1, $request->integer('commercial_page', 1)),
-            ! $summaryOnly && ($request->query('tab') === 'commercial-report'
-                || $request->has('commercial_page')),
-            $period
+            $request->query('tab') === 'commercial-report' || $request->has('commercial_page'),
+            $period,
+            $summaryOnly
         );
 
         if ($summaryOnly) {

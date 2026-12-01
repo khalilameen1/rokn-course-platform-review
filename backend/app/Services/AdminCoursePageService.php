@@ -116,7 +116,8 @@ final readonly class AdminCoursePageService
         bool $canManageHero,
         int $commercialPage = 1,
         bool $loadCommercialReport = true,
-        ?ReportPeriod $period = null
+        ?ReportPeriod $period = null,
+        bool $summaryOnly = false
     ): array {
         // A canonical URL remains a stable bookmark, but once a moderator has
         // saved a working revision the studio must resume it rather than show
@@ -128,7 +129,7 @@ final readonly class AdminCoursePageService
             'level',
             'photo',
             'accessPlans',
-            'pdfs',
+            ...($summaryOnly ? [] : ['pdfs']),
             'modules' => fn ($modules) => $modules->with([
                 'sections' => fn ($sections) => $sections->with('sectionable')->orderBy('order'),
             ])->orderBy('order'),
@@ -153,6 +154,24 @@ final readonly class AdminCoursePageService
         $editorPlans = $this->planAuthoring->plansForEditor($course);
         $course->setRelation('accessPlans', $editorPlans);
 
+        $summary = [
+            'course' => $course,
+            'sections' => $sections,
+            'publishingAudit' => $this->publishing->audit($course),
+            'activeStudentsCount' => $administrator
+                ? (int) $reportCourse->active_enrollments_count
+                : null,
+            'catalogRatingSummary' => $catalogRatingSummary,
+            'previewPlans' => $course->accessPlans
+                ->where('is_active', true)
+                ->sortBy([['sort_order', 'asc'], ['id', 'asc']])
+                ->map(fn ($plan): array => $this->accessPlans->publicPayload($plan))
+                ->values(),
+        ];
+        if ($summaryOnly) {
+            return $summary;
+        }
+
         $period ??= ReportPeriod::fromKey();
         $commercialReport = $administrator && $loadCommercialReport
             ? $this->paginatedCommercialReport($reportCourse, $commercialPage, $period)
@@ -160,9 +179,7 @@ final readonly class AdminCoursePageService
 
         return [
             ...$this->formOptions($course),
-            'course' => $course,
-            'sections' => $sections,
-            'publishingAudit' => $this->publishing->audit($course),
+            ...$summary,
             'commercialReport' => $commercialReport,
             'reportPeriod' => $period,
             'reportCourse' => $reportCourse,
@@ -186,10 +203,6 @@ final readonly class AdminCoursePageService
             'coursePdfStoreUrl' => route('admin.courses.pdfs.store', $course),
             'coursePdfReorderUrl' => route('admin.courses.pdfs.reorder', $course),
             'coursePdfMaxOrder' => (int) ($course->pdfs->max('order') ?? 0),
-            'activeStudentsCount' => $administrator
-                ? (int) $reportCourse->active_enrollments_count
-                : null,
-            'catalogRatingSummary' => $catalogRatingSummary,
             'learningHealthSummary' => $administrator
                 ? $this->learningHealth->forCourse($reportCourse)
                 : null,
@@ -199,11 +212,7 @@ final readonly class AdminCoursePageService
                     ->where('course_id', $reportCourse->id)
                     ->count(),
             ] : null,
-            'previewPlans' => $course->accessPlans
-                ->where('is_active', true)
-                ->sortBy([['sort_order', 'asc'], ['id', 'asc']])
-                ->map(fn ($plan): array => $this->accessPlans->publicPayload($plan))
-                ->values(),
+
         ];
     }
 
