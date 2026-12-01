@@ -29,20 +29,15 @@ final class StudentProgressSummaryService
             return collect();
         }
 
-        $enrollments = CourseEnrollment::query()
-            ->whereIn('user_id', $userIds)
-            ->where('is_active', true)
-            ->where(function ($active): void {
-                $active->whereNull('expires_at')
-                    ->orWhere('expires_at', '>', now());
-            })
-            ->when($courseId !== null, fn ($query) => $query->where('course_id', $courseId))
-            ->with(['course', 'order'])
-            ->orderByDesc('enrolled_at')
-            ->orderByDesc('id')
-            ->get()
-            ->groupBy('user_id')
-            ->map->first();
+        $latestIds = User::query()->whereKey($userIds)->selectSub(
+            CourseEnrollment::query()->select('id')->active()
+                ->whereColumn('user_id', 'users.id')
+                ->when($courseId !== null, fn ($query) => $query->where('course_id', $courseId))
+                ->orderByDesc('enrolled_at')->orderByDesc('id')->limit(1),
+            'latest_enrollment_id'
+        );
+        $enrollments = CourseEnrollment::query()->whereIn('id', $latestIds)
+            ->with(['course', 'order'])->get()->keyBy('user_id');
         $courseIds = $enrollments
             ->pluck('course_id')
             ->filter()
