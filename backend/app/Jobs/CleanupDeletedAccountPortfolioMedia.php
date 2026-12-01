@@ -36,8 +36,11 @@ final class CleanupDeletedAccountPortfolioMedia implements ShouldBeUnique, Shoul
     /** @var array<int> */
     public array $backoff = [30, 60, 120, 300, 600, 1200, 1800, 3600];
 
-    public function __construct(private int $userId, private ?int $mediaId = null)
+    private ?int $mediaId = null;
+
+    public function __construct(private int $userId, ?int $mediaId = null)
     {
+        $this->mediaId = $mediaId;
         $this->onQueue((string) config('queue.channels.media', 'media'));
     }
 
