@@ -34,18 +34,22 @@ final readonly class PortfolioUploadAccessService
         // Theory courses qualify too; no project or issued certificate is required.
         $enrollments = CourseEnrollment::query()->where('user_id', $user->id)->active()
             ->with(['order.courseCode', 'accessPlanOrder', 'accessPlan'])
-            ->get()->filter(fn (CourseEnrollment $enrollment): bool => (! $enrollment->order_id || $enrollment->order?->isFinanciallyEffective())
+            ->lazyById(25)->filter(fn (CourseEnrollment $enrollment): bool => (! $enrollment->order_id || $enrollment->order?->isFinanciallyEffective())
                 && (! $enrollment->access_plan_order_id || $enrollment->accessPlanOrder?->isFinanciallyEffective())
                 && ! $this->holds->enrollmentHasActiveHold($enrollment, ['course', 'plan'])
             );
-        $allowed = $enrollments->contains(fn (CourseEnrollment $enrollment): bool => $this->courseAccess->enrollmentHasCertificateAccess($enrollment)
-        );
+        $hasSubscription = false;
+        foreach ($enrollments as $enrollment) {
+            $hasSubscription = true;
+            if ($this->courseAccess->enrollmentHasCertificateAccess($enrollment)) {
+                return ['can_upload' => true, 'has_subscription' => true, 'message' => null];
+            }
+        }
 
         return [
-            'can_upload' => $allowed,
-            'has_subscription' => $enrollments->isNotEmpty(),
-            'message' => $allowed ? null : ($enrollments->isNotEmpty()
-                ? self::UPGRADE_MESSAGE : self::SUBSCRIBE_MESSAGE),
+            'can_upload' => false,
+            'has_subscription' => $hasSubscription,
+            'message' => $hasSubscription ? self::UPGRADE_MESSAGE : self::SUBSCRIBE_MESSAGE,
         ];
     }
 
