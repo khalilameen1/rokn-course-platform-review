@@ -13,6 +13,7 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -49,11 +50,23 @@ final class CleanupDeletedAccountPortfolioMedia implements ShouldBeUnique, Shoul
         return 'deleted-account-portfolio:'.$this->userId.($this->mediaId ? ':'.$this->mediaId : '');
     }
 
+    /** @return list<WithoutOverlapping> */
+    public function middleware(): array
+    {
+        // Two rows can own the same remote object. Recheck references after the
+        // preceding row commits, so its final owner actually deletes the file.
+        return $this->mediaId === null ? [] : [
+            (new WithoutOverlapping('deleted-account-portfolio:'.$this->userId))
+                ->releaseAfter(15)->expireAfter(90),
+        ];
+    }
+
     public function handle(BunnyService $bunny, StoredFileReferenceService $references): void
     {
         $items = PortfolioItem::query()->where('user_id', $this->userId);
         $mediaQuery = PortfolioMedia::query()->whereIn('portfolio_item_id', (clone $items)->select('id'));
-        if ($this->mediaId === null && (clone $mediaQuery)->offset(1)->limit(1)->value('id') !== null) {
+        if ($this->mediaId === null) {
+            (clone $items)->whereDoesntHave('mediaFiles')->delete();
             // Each remote object gets its own timeout and retry budget.
             $mediaQuery->select('id')->eachById(function (PortfolioMedia $media): void {
                 self::dispatch($this->userId, (int) $media->id);
@@ -62,7 +75,7 @@ final class CleanupDeletedAccountPortfolioMedia implements ShouldBeUnique, Shoul
             return;
         }
 
-        $media = $mediaQuery->when($this->mediaId !== null, fn ($query) => $query->whereKey($this->mediaId))->first();
+        $media = $mediaQuery->whereKey($this->mediaId)->first();
         if ($media) {
             if (! $this->deleteRemoteMedia($bunny, $references, $media)) {
                 throw new RuntimeException('Bunny portfolio media cleanup is temporarily unavailable.');

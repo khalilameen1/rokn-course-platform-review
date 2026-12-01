@@ -320,7 +320,11 @@ final class AccountDeletionOutboxTest extends TestCase
         app(AccountDeletionService::class)->delete($user);
         $bunny = Mockery::mock(BunnyService::class);
         $bunny->shouldReceive('deleteFileFromStorage')->twice()->with('portfolio/private.jpg')->andReturn(false, true);
-        $job = new CleanupDeletedAccountPortfolioMedia($user->id);
+        $coordinator = new CleanupDeletedAccountPortfolioMedia($user->id);
+        $coordinator->handle($bunny, app(StoredFileReferenceService::class));
+        $jobs = Queue::pushed(CleanupDeletedAccountPortfolioMedia::class);
+        $job = $jobs->first(fn ($queued) => $queued->uniqueId() === $coordinator->uniqueId().':'.$mediaId);
+        self::assertInstanceOf(CleanupDeletedAccountPortfolioMedia::class, $job);
         try {
             $job->handle($bunny, app(StoredFileReferenceService::class));
             self::fail('Remote failure must preserve retryable references.');
