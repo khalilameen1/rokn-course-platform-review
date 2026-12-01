@@ -112,6 +112,17 @@ final class LearningDashboardEndpointTest extends TestCase
         ]);
 
         $olderCourseId = array_key_first($expected);
+        $recentSection = CourseSection::query()->where('course_id', $olderCourseId)->value('id');
+        DB::table('student_section_progress')->insert([
+            'user_id' => $student->id, 'course_section_id' => $recentSection, 'is_completed' => true,
+            'completed_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->getJson('/api/v1/learning/courses?shelf=1&per_page=1')->assertOk()
+            ->assertJsonPath('data.items.0.course_id', $olderCourseId)
+            ->assertJsonPath('data.shelf.has_active', true)->assertJsonPath('data.shelf.all_completed', false)
+            ->assertJsonPath('data.shelf.remaining_course_ids', [array_key_last($expected)]);
+        $this->getJson('/api/v1/learning/courses?course_ids[]='.array_key_last($expected))->assertOk()
+            ->assertJsonCount(1, 'data.items')->assertJsonPath('data.items.0.course_id', array_key_last($expected));
         $scope = '/api/v1/learning/courses?per_page=1&include_earned_certificates=1&course_id='.$olderCourseId;
         $this->getJson($scope)
             ->assertOk()

@@ -170,6 +170,17 @@ describe('signed-in daily journey', () => {
     );
   });
 
+  it('returns the shelf without requesting details for its later cards', async () => {
+    const data = learningCoursesResponse.data.data;
+    mockGet.mockResolvedValue({data: {data: {...data, shelf: {
+      remaining_course_ids: [53], has_active: true, all_completed: false,
+    }}}});
+    const onShelf = jest.fn();
+    await expect(getLearningCourses({onShelf})).resolves.toMatchObject([{id: '52'}]);
+    expect(onShelf).toHaveBeenCalledWith({remainingCourseIds: ['53'], hasActive: true, allCompleted: false});
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
   it('requests only the selected course for eligibility and stops once it has that course', async () => {
     mockGet.mockImplementation(async (_route, config) => {
       if (config.params.cursor) throw new Error('Unrelated page unavailable');
