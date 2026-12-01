@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\Schema;
 final class AdminProductOperationsReadService
 {
     public function __construct(
+        private readonly AdminContentInventoryReadService $inventory,
         private readonly LessonMediaReadinessReport $lessonMedia,
         private readonly ProductionCapabilityService $capabilities,
         private readonly AppReleasePolicyService $releasePolicy,
@@ -46,7 +47,7 @@ final class AdminProductOperationsReadService
     /** @return LengthAwarePaginator<int, Course> */
     public function coursePage(?string $search, int $page, int $perPage): LengthAwarePaginator
     {
-        $query = Course::query();
+        $query = $this->inventory->courses();
         if (filled($search)) {
             $names = $query->getConnection() instanceof SQLiteConnection
                 ? "COALESCE(name_ar, '') || ' ' || COALESCE(name_en, '')"
@@ -111,7 +112,7 @@ final class AdminProductOperationsReadService
                     : 'لا توجد نسخة فعالة وصالحة: '.$missingReleaseChannels->implode(' و')),
         ];
         $readiness = [
-            'hero' => Course::query()->where('is_main_course', true)->count() === 1,
+            'hero' => $this->inventory->courses()->where('is_main_course', true)->count() === 1,
             // Measure the public boundary itself. A published database row can
             // still be hidden or malformed and therefore absent from the app.
             'published_course' => $this->catalogue->constrainPublic(Course::query())->exists(),
@@ -160,7 +161,7 @@ final class AdminProductOperationsReadService
                 $query->where('status', 'revoked')->orWhereNotNull('revoked_at');
             });
 
-        $catalogueCounts = Course::query()->toBase()
+        $catalogueCounts = $this->inventory->courses()->toBase()
             ->selectRaw('COUNT(*) AS courses')
             ->selectRaw('COUNT(CASE WHEN is_coming_soon = 0 THEN 1 END) AS published')
             ->selectRaw('COUNT(CASE WHEN is_coming_soon = 1 AND is_catalog_visible = 1 THEN 1 END) AS coming_soon')
