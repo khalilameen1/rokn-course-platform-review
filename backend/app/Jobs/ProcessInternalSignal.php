@@ -34,6 +34,7 @@ final class ProcessInternalSignal implements ShouldQueue
     public static function queueForType(?string $type): string
     {
         return match (trim((string) $type)) {
+            InternalSignal::ADMIN_MFA_RESET,
             InternalSignal::ADMIN_PASSWORD_RESET,
             'financial_anomaly.opened',
             'financial_anomaly.alert_admin',

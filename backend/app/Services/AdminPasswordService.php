@@ -59,13 +59,6 @@ final class AdminPasswordService
                 'password' => $password,
             ], function () use ($user, $password): void {
                 $this->replaceHashWithinTransaction($user, Hash::make($password));
-                $this->signals->record(
-                    InternalSignal::ADMIN_PASSWORD_RESET,
-                    (string) Str::uuid(),
-                    ['email' => $user->email],
-                    'user',
-                    $user->id,
-                );
             });
 
             return ['status' => $status, 'user' => $status === Password::PASSWORD_RESET ? $user : null];
@@ -75,9 +68,17 @@ final class AdminPasswordService
     /** The caller owns the transaction and the staff account lock. */
     public function replaceHashWithinTransaction(User $user, #[\SensitiveParameter] string $passwordHash): void
     {
+        $notificationEmail = (string) ($user->getRawOriginal('email') ?: $user->email);
         $user->password = $passwordHash;
         $user->setRememberToken(Str::random(60));
         $user->save();
         $user->purgeApiTokens();
+        $this->signals->record(
+            InternalSignal::ADMIN_PASSWORD_RESET,
+            (string) Str::uuid(),
+            ['email' => $notificationEmail],
+            'user',
+            $user->id,
+        );
     }
 }

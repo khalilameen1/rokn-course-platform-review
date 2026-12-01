@@ -45,6 +45,7 @@ final class DashboardAccountSettingsTest extends TestCase
 
         $this->get(route('admin.admin_data'))->assertRedirect(EditStaffProfile::getUrl());
         $this->assertAuthenticatedAs($moderator);
+        $this->assertDatabaseHas('internal_signals', ['type' => 'admin.password_reset', 'aggregate_id' => $moderator->id]);
         self::assertSame('moderator@example.test', $moderator->fresh()->email);
         self::assertTrue(Hash::check('new-password-123', $moderator->fresh()->password));
     }

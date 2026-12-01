@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\InternalSignal;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -19,6 +20,8 @@ use Illuminate\Support\Str;
  */
 final class AdminMfaResetService
 {
+    public function __construct(private readonly InternalSignalService $signals) {}
+
     /** @return bool Whether an enrolment existed before the reset. */
     public function reset(User $target): bool
     {
@@ -38,6 +41,11 @@ final class AdminMfaResetService
                 'admin_mfa_backup_codes' => null,
                 'remember_token' => Str::random(60),
             ])->save();
+
+            if ($hadEnrolment) {
+                $this->signals->record(InternalSignal::ADMIN_MFA_RESET, (string) Str::uuid(),
+                    ['email' => $locked->email], 'user', $locked->id);
+            }
 
             return $hadEnrolment;
         }, 3);

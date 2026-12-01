@@ -15,6 +15,7 @@ use App\Models\InternalSignal;
 use App\Models\Project;
 use App\Models\ProjectSubmission;
 use App\Models\User;
+use App\Notifications\AdminMfaReset;
 use App\Notifications\AdminPasswordChanged;
 use App\Support\RoknAppLink;
 use App\Support\StudentNotificationIntent;
@@ -41,6 +42,10 @@ final readonly class InternalSignalHandler
     {
         $payload = is_array($signal->payload) ? $signal->payload : [];
         switch ($signal->type) {
+            case InternalSignal::ADMIN_MFA_RESET:
+                Notification::route('mail', $payload['email'])->notify(new AdminMfaReset);
+
+                return;
             case InternalSignal::ADMIN_PASSWORD_RESET:
                 Notification::route('mail', $payload['email'])->notify(new AdminPasswordChanged);
 
