@@ -61,7 +61,7 @@ final class PathResource extends DomainResource
             Select::make('course_ids')->label('الكورسات')->multiple()->searchable()->options(fn (): array => app(AdminContentInventoryReadService::class)->searchCourseOptions(''))
                 ->getSearchResultsUsing(fn (string $search): array => app(AdminContentInventoryReadService::class)->searchCourseOptions($search))
                 ->getOptionLabelsUsing(fn (array $values): array => app(AdminContentInventoryReadService::class)->selectedCourseLabels($values))
-                ->live(onBlur: false, condition: fn (string $operation): bool => $operation === 'edit')
+                ->live(condition: fn (string $operation): bool => $operation === 'edit')
                 ->afterStateUpdated(function ($livewire, ?array $state): void {
                     if ($livewire instanceof PathResource\Pages\EditPath) {
                         $livewire->rememberCourseOwners($state ?? []);
