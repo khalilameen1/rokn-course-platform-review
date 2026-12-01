@@ -10,6 +10,8 @@ import {
 import {invalidateLearningProgress} from '../query/learningInvalidation';
 import {
   canonicalAccessPlanCode,
+  isCourseCheckoutFeature,
+  type CourseCheckoutFeature,
   numericCourseId,
 } from './courseAccessValidation';
 import {isApiRecord, payload} from './responseDecoding';
@@ -17,10 +19,7 @@ import type {CoinPackage} from './coinPackageMapper';
 import {mapCoinPackages} from './coinPackageMapper';
 
 export type CourseCheckoutMode = 'purchase' | 'upgrade';
-export type CourseCheckoutFeature =
-  | 'chat'
-  | 'project_discussion'
-  | 'project_submission';
+export type {CourseCheckoutFeature} from './courseAccessValidation';
 export type CourseCheckoutStatus =
   | 'quoted'
   | 'pending_payment'
@@ -145,9 +144,7 @@ export function mapCourseCheckout(value: unknown): CourseCheckout {
     deficit,
     courseId: String(numericCourseId(String(value.course_id))),
     planCode: canonicalAccessPlanCode(String(value.access_plan_code)),
-    ...(value.required_feature === 'chat' ||
-    value.required_feature === 'project_submission' ||
-    value.required_feature === 'project_discussion'
+    ...(isCourseCheckoutFeature(value.required_feature)
       ? {requiredFeature: value.required_feature}
       : {}),
     ...(typeof purchase?.access_active === 'boolean'

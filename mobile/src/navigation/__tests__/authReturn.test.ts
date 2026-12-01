@@ -77,6 +77,24 @@ describe('safeLoginReturnToFromRoute', () => {
     });
   });
 
+  it.each([
+    ['certificate', 'certificate'],
+    ['chat', 'chat'],
+    [true, true],
+    ['unknown', false],
+  ])('restores the requested upgrade feature %s', (intent, expected) => {
+    const route = {
+      name: 'CourseDetails',
+      params: {courseId: '7', openFullTrackUpgrade: intent},
+    };
+    for (const restored of [
+      safeLoginReturnToFromRoute(route),
+      resolveLoginReturnDestination(route, 'authenticated'),
+    ]) {
+      expect(restored).toMatchObject({params: {openFullTrackUpgrade: expected}});
+    }
+  });
+
   it('preserves course detail intent without forcing purchase', () => {
     expect(
       safeLoginReturnToFromRoute({

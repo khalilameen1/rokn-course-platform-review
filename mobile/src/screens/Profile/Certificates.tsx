@@ -280,6 +280,7 @@ export default function Certificates({
       )}
 
       <FullTrackUpgradeSheet
+        requiredFeature="certificate"
         completed
         courseId={selectedGrantCourse?.id || ''}
         courseTitle={selectedGrantCourse?.title || ''}

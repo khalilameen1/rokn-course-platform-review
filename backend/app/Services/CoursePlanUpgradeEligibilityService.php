@@ -134,6 +134,7 @@ final readonly class CoursePlanUpgradeEligibilityService
         $terms = $this->plans->snapshot($plan);
 
         return match ($feature) {
+            'certificate' => (bool) $contract['certificate_enabled'],
             'chat' => (bool) $contract['chat_enabled']
                 && $this->budgets->hasChatCapacity($terms, AiRequestTokenEstimate::forContents(
                     array_column($this->chatContext->messages($course, '؟'), 'content'),

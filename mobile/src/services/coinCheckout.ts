@@ -70,7 +70,9 @@ const checkoutReturnIntentParts = (value?: LoginReturnTo): unknown[] => {
       returnTo.name,
       params.courseId,
       params.openCodeRedemption ? '1' : '0',
-      params.openFullTrackUpgrade ? '1' : '0',
+      params.openFullTrackUpgrade === true
+        ? '1'
+        : params.openFullTrackUpgrade || '0',
       params.openPurchase ? '1' : '0',
       params.purchasePlanCode,
       params.purchaseCouponCode,

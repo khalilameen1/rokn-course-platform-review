@@ -56,6 +56,7 @@ final readonly class CourseCheckoutQuoteService
         if ($requiredFeature !== null) {
             $capabilities = $this->plans->publicPayload($plan);
             $available = match ($requiredFeature) {
+                'certificate' => (bool) $capabilities['certificate_enabled'],
                 'chat' => (bool) ($capabilities['chat_enabled'] ?? false)
                     && (int) ($capabilities['chat_message_limit'] ?? 0) > 0,
                 'project_submission' => (bool) ($capabilities['projects_enabled'] ?? false),

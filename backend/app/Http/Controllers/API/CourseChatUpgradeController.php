@@ -7,11 +7,13 @@ namespace App\Http\Controllers\API;
 use App\Exceptions\CourseCheckoutRejected;
 use App\Http\Controllers\Controller;
 use App\Models\Course;
+use App\Models\CourseCheckout;
 use App\Models\User;
 use App\Services\ApiResponseService;
 use App\Services\CoursePlanUpgradeQuoteService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * Quotes the upgrade of an existing enrolment to its next paid service plan
@@ -29,7 +31,7 @@ final class CourseChatUpgradeController extends Controller
     {
         $validated = $request->validate([
             'target_plan_code' => 'nullable|string|in:guided,mentor',
-            'required_feature' => 'nullable|string|in:chat,project_discussion,project_submission',
+            'required_feature' => ['nullable', 'string', Rule::in(CourseCheckout::REQUIRED_FEATURES)],
         ]);
         /** @var User $user */
         $user = auth('api')->user();

@@ -11,6 +11,7 @@ import {
   writeLoginReturn,
 } from '../services/navigationReturnStorage';
 import {serverNowMs} from '../utils/serverClock';
+import {isCourseCheckoutFeature} from '../services/api/courseAccessValidation';
 import {safeRoknRouteId} from './deepLinks';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 import {rootResetState} from './rootRoutes';
@@ -32,6 +33,9 @@ type RouteSnapshot = {
 const cleanId = (value: unknown): string | undefined => {
   return safeRoknRouteId(value) || undefined;
 };
+
+const cleanUpgradeIntent = (value: unknown) =>
+  isCourseCheckoutFeature(value) ? value : value === true;
 
 const cleanPurchasePlanCode = (value: unknown): string | undefined => {
   const normalized =
@@ -118,7 +122,7 @@ export const safeLoginReturnTo = (
       params: {
         courseId,
         openCodeRedemption: params?.openCodeRedemption === true,
-        openFullTrackUpgrade: params?.openFullTrackUpgrade === true,
+        openFullTrackUpgrade: cleanUpgradeIntent(params?.openFullTrackUpgrade),
         openPurchase: params?.openPurchase === true,
         ...(params?.openPurchase === true ? purchaseReturnFields(params) : {}),
         resumeAfterPreview: params?.resumeAfterPreview === true,
@@ -183,7 +187,7 @@ export const safeLoginReturnToFromRoute = (
       params: {
         courseId,
         openCodeRedemption: params.openCodeRedemption === true,
-        openFullTrackUpgrade: params.openFullTrackUpgrade === true,
+        openFullTrackUpgrade: cleanUpgradeIntent(params.openFullTrackUpgrade),
         openPurchase: params.openPurchase === true,
         ...(params.openPurchase === true ? purchaseReturnFields(params) : {}),
         resumeAfterPreview: params.resumeAfterPreview === true,

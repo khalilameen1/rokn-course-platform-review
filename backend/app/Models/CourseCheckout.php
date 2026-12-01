@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Model;
 
 final class CourseCheckout extends Model
 {
+    public const REQUIRED_FEATURES = ['chat', 'project_discussion', 'project_submission', 'certificate'];
+
     protected $guarded = ['id'];
 
     protected $casts = ['terms' => 'array', 'expires_at' => 'immutable_datetime',

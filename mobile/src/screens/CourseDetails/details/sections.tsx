@@ -21,6 +21,7 @@ import {
 } from '../../../constants/arabicFormatting';
 import type {CourseDetails as CourseDetailsDto} from '../../../services/roknApi';
 import type {CourseLearningData} from '../../../components/VideoPlayer/types';
+import type {CourseDetailsRouteParams} from '../../../navigation/types';
 import Lessons from '../Lessons';
 import styles from './styles';
 import {CourseAbout} from './CourseAbout';
@@ -466,7 +467,7 @@ type CourseBodyProps = {
   onPreviewSelect: (reelId?: string) => void;
   onRetry: () => void;
   onTabChange: (tab: 'about' | 'outline') => void;
-  openFullTrackUpgrade: boolean;
+  openFullTrackUpgrade: CourseDetailsRouteParams['openFullTrackUpgrade'];
   owned: boolean;
   learningCourse: CourseLearningData | null;
   remoteCourse: CourseDetailsDto | null;

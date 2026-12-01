@@ -6,6 +6,7 @@ namespace App\Http\Controllers\API;
 
 use App\Exceptions\CourseCheckoutRejected;
 use App\Http\Controllers\Controller;
+use App\Models\CourseCheckout;
 use App\Models\User;
 use App\Services\ApiResponseService;
 use App\Services\CourseCheckoutService;
@@ -27,7 +28,7 @@ final class CourseCheckoutController extends Controller
             'course_id' => ['required', 'integer', 'exists:courses,id'],
             'access_plan_code' => ['required', Rule::in(['basic', 'guided', 'mentor'])],
             'mode' => ['sometimes', Rule::in(['purchase', 'upgrade'])],
-            'required_feature' => ['sometimes', Rule::in(['chat', 'project_discussion', 'project_submission'])],
+            'required_feature' => ['sometimes', Rule::in(CourseCheckout::REQUIRED_FEATURES)],
             'channel' => ['required', Rule::in(['google', 'apple', 'direct'])],
             'funding_mode' => ['sometimes', Rule::in(['package', 'exact_shortfall'])],
             'coupon_code' => ['nullable', 'string', 'min:3', 'max:50'],

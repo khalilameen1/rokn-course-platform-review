@@ -18,12 +18,13 @@ import {
   textDirection,
 } from '../../constants/designSystem';
 import {Fonts} from '../../constants/styleConstants';
+import type {CourseDetailsRouteParams} from '../../navigation/types';
 
 type CourseOutlineProps = {
   course: CourseLearningData | null;
   loading: boolean;
   loadError: string;
-  openFullTrackUpgrade: boolean;
+  openFullTrackUpgrade: CourseDetailsRouteParams['openFullTrackUpgrade'];
   onFullTrackUpgradeHandled: () => void;
   onOpenCertificates: () => void;
   onRetry: () => void;
@@ -39,13 +40,12 @@ export default function CourseOutline({
   onRetry,
 }: CourseOutlineProps) {
   const [projectPrompt, setProjectPrompt] = useState(false);
-  const [fullTrackVisible, setFullTrackVisible] = useState(false);
+  const [upgradeIntent, setUpgradeIntent] =
+    useState<CourseOutlineProps['openFullTrackUpgrade']>(false);
 
   useEffect(() => {
     if (!course || !openFullTrackUpgrade) return;
-    if (isGrantCourseAccess(course.accessType)) {
-      setFullTrackVisible(true);
-    }
+    setUpgradeIntent(openFullTrackUpgrade);
     onFullTrackUpgradeHandled();
   }, [course, onFullTrackUpgradeHandled, openFullTrackUpgrade]);
 
@@ -134,7 +134,7 @@ export default function CourseOutline({
         disabled={!grantAccess && !certificateReady}
         onPress={() => {
           if (grantAccess) {
-            setFullTrackVisible(true);
+            setUpgradeIntent('certificate');
             return;
           }
           onOpenCertificates();
@@ -181,12 +181,15 @@ export default function CourseOutline({
         />
       )}
       <FullTrackUpgradeSheet
+        requiredFeature={
+          typeof upgradeIntent === 'string' ? upgradeIntent : undefined
+        }
         completed={courseCompleted}
         courseId={course.id}
         courseTitle={course.title}
-        onClose={() => setFullTrackVisible(false)}
+        onClose={() => setUpgradeIntent(false)}
         onUpgraded={onRetry}
-        visible={fullTrackVisible}
+        visible={Boolean(upgradeIntent)}
       />
     </View>
   );

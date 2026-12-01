@@ -1,10 +1,12 @@
 import type {NavigatorScreenParams, RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
+import type {CourseCheckoutFeature} from '../services/api/courseAccessValidation';
+
 export type CourseDetailsRouteParams = {
   courseId: string | number;
   openCodeRedemption?: boolean;
-  openFullTrackUpgrade?: boolean;
+  openFullTrackUpgrade?: boolean | CourseCheckoutFeature;
   openPurchase?: boolean;
   purchasePlanCode?: string;
   purchaseCouponCode?: string;

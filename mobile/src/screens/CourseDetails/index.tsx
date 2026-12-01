@@ -43,6 +43,9 @@ export default function CourseDetails() {
   const identityKey = sessionIdentityKey(storedUser);
   const courseId = String(route.params?.courseId || '');
   const [activeTab, setActiveTab] = useState<'about' | 'outline'>('about');
+  useEffect(() => {
+    if (route.params?.openFullTrackUpgrade) setActiveTab('outline');
+  }, [route.params?.openFullTrackUpgrade]);
   const [notice, setNotice] = useState('');
   const courseDetailsFocusedOnceRef = useRef(false);
   const previousAppActiveRef = useRef(appIsActive);
@@ -264,7 +267,7 @@ export default function CourseDetails() {
             onPreviewSelect={startPreview}
             onRetry={reloadCourse}
             onTabChange={setActiveTab}
-            openFullTrackUpgrade={route.params?.openFullTrackUpgrade === true}
+            openFullTrackUpgrade={route.params?.openFullTrackUpgrade}
             owned={owned}
             learningCourse={course.learningValue}
             remoteCourse={course.value}

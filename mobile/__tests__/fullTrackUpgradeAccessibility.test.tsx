@@ -120,9 +120,13 @@ describe('upgrade sheet accessibility ownership', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
-  it.each([false, true])(
-    'uses the server offer list rather than inferring eligibility from catalogue chatEnabled=%s',
-    async enabled => {
+  it.each([
+    ['chat', false],
+    ['chat', true],
+    ['certificate', false],
+  ] as const)(
+    'uses the server offer list for %s with catalogue chatEnabled=%s',
+    async (feature, enabled) => {
       mockUpgradeQuote.mockResolvedValue({
         alreadyUpgraded: false,
         targetPlanCode: 'mentor',
@@ -141,7 +145,7 @@ describe('upgrade sheet accessibility ownership', () => {
             visible
             courseId="7"
             courseTitle="تصميم"
-            requiredFeature="chat"
+            requiredFeature={feature}
             onClose={jest.fn()}
           />,
         );
@@ -149,7 +153,8 @@ describe('upgrade sheet accessibility ownership', () => {
       const sheet = renderer!.root.findByType(CourseSubscriptionSheet);
       expect(sheet.props.plans).toEqual([mentor]);
       expect(sheet.props.selectedPlan).toEqual(mentor);
-      expect(sheet.props.requiredFeature).toBe('chat');
+      expect(mockUpgradeQuote).toHaveBeenCalledWith('7', {requiredFeature: feature});
+      expect(sheet.props.requiredFeature).toBe(feature);
     },
   );
 

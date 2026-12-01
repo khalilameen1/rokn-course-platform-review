@@ -360,6 +360,26 @@ final class CourseCheckoutServiceTest extends TestCase
         self::assertSame('completed', $service->authorize($user, $valid['id'])['status']);
     }
 
+    public function test_certificate_upgrade_only_offers_eligible_plans_and_rechecks_before_charging(): void
+    {
+        [$user, $course, $service] = $this->fixture(2000, 500);
+        $this->withoutMiddleware(WebsiteVisitorCount::class);
+        $base = $service->create($user, $this->input($course));
+        $service->authorize($user, $base['id']);
+        $course->accessPlans()->where('code', 'guided')->update(['certificate_enabled' => false]);
+        $course->accessPlans()->where('code', 'mentor')->update(['certificate_enabled' => true]);
+        $this->actingAs($user, 'api')->getJson('/api/v1/courses/'.$course->id.'/full-track-upgrade?required_feature=certificate')
+            ->assertOk()->assertJsonPath('data.available_plan_codes', ['mentor']);
+        $input = ['course_id' => $course->id, 'mode' => 'upgrade', 'channel' => 'google', 'required_feature' => 'certificate'];
+        $this->postJson('/api/v1/course-checkouts', $input + ['access_plan_code' => 'guided'])
+            ->assertStatus(409)->assertJsonPath('code', 'checkout_feature_unavailable');
+        $quote = $service->create($user, $input + ['access_plan_code' => 'mentor']);
+        $balance = $user->fresh()->wallet_coins;
+        $course->accessPlans()->where('code', 'mentor')->update(['certificate_enabled' => false]);
+        self::assertSame('reconfirm_required', $service->authorize($user, $quote['id'])['status']);
+        self::assertSame($balance, $user->fresh()->wallet_coins);
+    }
+
     public function test_required_feature_is_rechecked_before_authorization(): void
     {
         [$user, $course, $service] = $this->fixture(2000, 500);

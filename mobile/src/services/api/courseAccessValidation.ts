@@ -1,6 +1,20 @@
 import type {CoinPackage} from './coinPackageMapper';
 import {mapCoinPackages} from './coinPackageMapper';
 
+export type CourseCheckoutFeature =
+  | 'chat'
+  | 'project_discussion'
+  | 'project_submission'
+  | 'certificate';
+
+export const isCourseCheckoutFeature = (
+  value: unknown,
+): value is CourseCheckoutFeature =>
+  value === 'chat' ||
+  value === 'project_discussion' ||
+  value === 'project_submission' ||
+  value === 'certificate';
+
 export const numericCourseId = (courseId: string): number => {
   const parsed = Number(courseId);
   if (!Number.isSafeInteger(parsed) || parsed <= 0) {

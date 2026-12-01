@@ -584,7 +584,7 @@ export function useCourseSubscriptionCheckout({
           params: {
             courseId,
             ...(mode === 'upgrade'
-              ? {openFullTrackUpgrade: true}
+              ? {openFullTrackUpgrade: next.requiredFeature ?? true}
               : {openPurchase: true, purchasePlanCode: planCode}),
           },
         },
