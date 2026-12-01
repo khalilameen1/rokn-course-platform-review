@@ -70,6 +70,16 @@ describe('certificate cache QR migration', () => {
     });
   });
 
+  it('blocks a second issue for credentials outside the first page without loading them', async () => {
+    (publicRequest.get as jest.Mock).mockResolvedValue({
+      data: {data: [], unavailable_course_ids: [], remaining_course_ids: [72, 73]},
+    });
+    await expect(getCertificates()).resolves.toMatchObject({
+      certificates: [], remainingCourseIds: ['72', '73'],
+    });
+    expect(publicRequest.get).toHaveBeenCalledWith('certificates', {params: {page: 1, per_page: 50, shelf: 1}});
+  });
+
   it('keeps a valid legacy certificate offline while hiding its unknown QR', async () => {
     mockGetItem.mockResolvedValue({
       version: 2,

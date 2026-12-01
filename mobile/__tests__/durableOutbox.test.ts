@@ -39,15 +39,16 @@ describe('durable outbox engine', () => {
   });
 
   it('keeps pending submissions across restarts and drains them in bounded batches', async () => {
-    const settings = policy<number>({maxItems: 2, preservePending: true});
+    const settings = policy<number>({maxItems: 50, preservePending: true});
+    const ids = Array.from({length: 51}, (_, index) => String(index + 1));
     const queue = createDurableOutbox(settings);
-    for (const id of ['one', 'two', 'three']) {
+    for (const id of ids) {
       await queue.enqueue(id, 1, {boundary: owner});
     }
     const reopened = createDurableOutbox(settings);
-    expect((await reopened.list({boundary: owner})).map(item => item.id)).toEqual(['one', 'two', 'three']);
+    expect((await reopened.list({boundary: owner})).map(item => item.id)).toEqual(ids);
     await reopened.flush({boundary: owner, deliver: async () => 'ack'});
-    expect((await reopened.list({boundary: owner})).map(item => item.id)).toEqual(['three']);
+    expect((await reopened.list({boundary: owner})).map(item => item.id)).toEqual(['51']);
   });
 
   it('deduplicates by id and acknowledges only delivered records', async () => {
