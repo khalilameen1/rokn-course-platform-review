@@ -42,11 +42,9 @@ final readonly class UserPathProgressService
                 'course.level.photo',
                 'course.sections',
             ])
-            ->get()
-            ->reject(fn (CourseEnrollment $enrollment): bool => $this->holds->enrollmentHasActiveHold($enrollment, ['course'])
-            )
-            ->values();
-
+            ->get();
+        $held = $this->holds->courseIdsHeldForCurrentEnrollment((int) $user->id, $enrollments->pluck('course_id'))->flip();
+        $enrollments = $enrollments->reject(fn (CourseEnrollment $enrollment): bool => $held->has($enrollment->course_id));
         $grouped = $enrollments->groupBy(function (CourseEnrollment $enrollment): mixed {
             return $enrollment->course->path_id;
         });
@@ -76,6 +74,16 @@ final readonly class UserPathProgressService
                     ->values());
         }
 
+        $sectionsByCourse = $this->sectionSequence->learningByCourse(
+                $enrollments->flatMap(fn (CourseEnrollment $enrollment) => $this->sectionSequence->forProjectsPolicy(
+                    $enrollment->course->getRelation('sections'),
+                    $this->plans->projectsEnabledForEnrollment($enrollment)
+                ))
+            );
+        $allCompleted = $this->revisionReads->completedSectionIds(
+            (int) $user->id, $sectionsByCourse->flatten(1)->pluck('id')->unique()
+        )->flip();
+
         $data = [];
         foreach ($grouped as $pathId => $groupEnrollments) {
             $courses = $groupEnrollments->map->course;
@@ -97,20 +105,9 @@ final readonly class UserPathProgressService
                 ))
                 ->values();
 
-            $sectionsByCourse = $this->sectionSequence->learningByCourse(
-                $groupEnrollments->flatMap(fn (CourseEnrollment $enrollment) => $this->sectionSequence->forProjectsPolicy(
-                    $enrollment->course->getRelation('sections'),
-                    $this->plans->projectsEnabledForEnrollment($enrollment)
-                ))
-            );
-            $sectionIds = $sectionsByCourse->flatten(1)->pluck('id')->unique()->values();
+            $sectionIds = $sectionsByCourse->only($courses->pluck('id')->all())->flatten(1)->pluck('id')->unique()->values();
             $totalSections = $sectionIds->count();
-            $completedSectionIds = $totalSections > 0
-                ? $this->revisionReads->completedSectionIds(
-                    (int) $user->id,
-                    $sectionIds
-                )
-                : collect();
+            $completedSectionIds = $sectionIds->filter(fn ($id): bool => $allCompleted->has($id));
             $completedSections = $completedSectionIds->count();
             $progressPercentage = $totalSections > 0
                 ? round(($completedSections / $totalSections) * 100, 2)
