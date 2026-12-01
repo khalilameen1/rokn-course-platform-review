@@ -35,6 +35,7 @@ final class ProviderInvoiceReportService
             $amounts = $records->map(fn (OperatingCostPool $invoice): ?Money => $invoice->amountEgp());
 
             $missing = $records->filter(fn (OperatingCostPool $row, $index): bool => $amounts->get($index) === null);
+
             return [
                 'key' => $key, 'label' => $label, 'invoices' => (int) $records->sum('invoice_count'),
                 'actual_egp' => $records->isNotEmpty() && ! $amounts->containsStrict(null)
