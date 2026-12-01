@@ -9,6 +9,7 @@ use App\Models\CourseSection;
 use App\Models\Lesson;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 final readonly class CourseDurationService
 {
@@ -63,30 +64,20 @@ final readonly class CourseDurationService
             return $courses;
         }
 
-        $lessonIdsByCourse = CourseSection::query()
+        $uniqueLessons = CourseSection::query()
             ->whereIn('course_id', $coursesById->keys())
             ->where('sectionable_type', Lesson::class)
-            ->get(['course_id', 'sectionable_id'])
-            ->groupBy('course_id')
-            ->map(
-                fn (Collection $sections): Collection => $sections
-                    ->pluck('sectionable_id')
-                    ->filter()
-                    ->unique()
-                    ->values()
-            );
-
-        $lessonSeconds = $this->lessonDurationQuery()
-            ->whereIn('id', $lessonIdsByCourse->flatten()->unique()->values())
-            ->get(['id', 'duration_minutes'])
-            ->mapWithKeys(fn (Lesson $lesson): array => [
-                (int) $lesson->getKey() => $this->lessonSeconds($lesson),
-            ]);
+            ->distinct()->select(['course_id', 'sectionable_id']);
+        $secondsByCourse = DB::query()->fromSub($uniqueLessons, 'membership')
+            ->join('lessons', 'lessons.id', '=', 'membership.sectionable_id')
+            ->leftJoin('lesson_media_states as media', 'media.lesson_id', '=', 'lessons.id')
+            ->groupBy('membership.course_id')->select('membership.course_id')
+            ->selectRaw('SUM(CASE WHEN media.duration_seconds > 0 THEN media.duration_seconds
+                WHEN lessons.duration_minutes > 0 THEN lessons.duration_minutes * 60 ELSE 0 END) AS seconds')
+            ->pluck('seconds', 'course_id');
 
         foreach ($coursesById as $courseId => $course) {
-            $seconds = (int) $lessonIdsByCourse
-                ->get($courseId, collect())
-                ->sum(fn ($lessonId): int => (int) $lessonSeconds->get((int) $lessonId, 0));
+            $seconds = (int) $secondsByCourse->get($courseId, 0);
             $course->setAttribute(
                 'duration_minutes_computed',
                 $seconds > 0 ? (int) ceil($seconds / 60) : 0
