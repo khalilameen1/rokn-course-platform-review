@@ -143,6 +143,18 @@ final class AdminLearningPathManagementTest extends TestCase
         self::assertNull($course->fresh()->path_id);
     }
 
+    public function test_editing_a_different_path_does_not_invalidate_an_open_form(): void
+    {
+        $first = Path::query()->create($this->titles());
+        $second = Path::query()->create($this->titles());
+        $reader = app(AdminPathReadService::class);
+        $version = $reader->editorVersion($first);
+        $this->course($second);
+        app(AdminPathAuthoringService::class)->update($first->id,
+            ['title_ar' => 'مسار جديد', 'title_en' => 'Edited', 'course_ids' => []], $version);
+        self::assertSame('Edited', $first->fresh()->title_en);
+    }
+
     public function test_updates_reassign_only_canonical_members_and_stale_forms_cannot_take_them_back(): void
     {
         $first = Path::query()->create($this->titles());
