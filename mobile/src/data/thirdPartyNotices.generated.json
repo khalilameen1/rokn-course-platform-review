@@ -3,7 +3,7 @@
   "generatedFrom": "package-lock.json production dependency closure",
   "packageCount": 758,
   "packagePathCount": 826,
-  "inventoryHash": "a83f873a5d1689d6c52f41539c10a0ad007a85af86e7663adb454a6b3337f4e7",
+  "inventoryHash": "4f86ced9f9d928e67374e2af96289d7f62c3a51911d867ba48b1beb789d0f86d",
   "packages": [
     {
       "name": "@babel/code-frame",
@@ -3577,10 +3577,10 @@
     },
     {
       "name": "cross-spawn",
-      "version": "7.0.6",
+      "version": "7.1.2",
       "license": "MIT",
       "declaredLicense": "MIT",
-      "sourceUrl": "https://www.npmjs.com/package/cross-spawn/v/7.0.6",
+      "sourceUrl": "https://www.npmjs.com/package/cross-spawn/v/7.1.2",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
