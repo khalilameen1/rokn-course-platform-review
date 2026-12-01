@@ -69,11 +69,11 @@ final readonly class WatchHistoryRecorder
             Validator::make($sample, ['lesson_id' => 'exists:lessons,id'])->validate();
             throw (new ModelNotFoundException)->setModel(Lesson::class, [$sample['lesson_id']]);
         }
-        // sections_count lets isPublishedForLearning() answer from this row
+        // sections_exists lets isPublishedForLearning() answer from this row
         // instead of issuing its own EXISTS query.
         $course = $lesson->course()
             ->select(['id', 'name_ar', 'name_en', 'is_coming_soon'])
-            ->withCount('sections')
+            ->withExists('sections')
             ->first();
         $section = $lesson->courseSection()->first();
         $lesson->setRelation('course', $course)->setRelation('courseSection', $section);

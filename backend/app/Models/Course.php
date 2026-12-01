@@ -244,6 +244,10 @@ class Course extends Model
             return false;
         }
 
+        if (array_key_exists('sections_exists', $this->attributes)) {
+            return (bool) $this->getAttribute('sections_exists');
+        }
+
         if (array_key_exists('sections_count', $this->attributes)) {
             return (int) $this->attributes['sections_count'] > 0;
         }
