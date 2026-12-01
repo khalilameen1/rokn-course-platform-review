@@ -11,6 +11,7 @@ import {assertAccountSessionBoundary} from '../../services/accountStorage';
 import {useAppForegroundState} from '../../hooks/useAppActiveState';
 import {friendlyNetworkMessage} from '../../services/networkExperience';
 import {
+  LEARNING_SHELF_PAGE_SIZE,
   getLearningDashboard,
   getLearningCourses,
   hasSession,
@@ -23,7 +24,6 @@ import {
 import {isRestoredSnapshot} from '../../services/query/queryClient';
 import {accountQueryKeys} from '../../services/query/queryKeys';
 import {restoreBeforeFailing} from '../../services/query/queryPersistence';
-import {LEARNING_SHELF_PAGE_SIZE} from '../../services/api/learningCourses';
 import {learnerCopy} from '../../constants/learnerCopy';
 
 const EMPTY_PANELS = {

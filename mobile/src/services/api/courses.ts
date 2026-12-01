@@ -8,7 +8,7 @@ export {
   isCourseUnavailableError,
   type CourseDetailsSnapshot,
 } from './courseDetails';
-export {getLearningCourses} from './learningCourses';
+export {getLearningCourses, LEARNING_SHELF_PAGE_SIZE} from './learningCourses';
 export {
   deleteCourseRating,
   rateCourse,

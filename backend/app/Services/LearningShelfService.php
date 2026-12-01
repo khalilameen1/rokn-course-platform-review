@@ -21,6 +21,7 @@ final readonly class LearningShelfService
             ->orderByDesc('course_id')->pluck('course_id')->map(fn ($id): int => (int) $id);
         if ($enrolled->count() <= $size) {
             $items = $enrolled->isEmpty() ? collect() : $this->learning->forUser($user, $size, courseIds: $enrolled->all())['items'];
+
             return $this->page($items, [], $items, $enrolled->count());
         }
 
@@ -39,6 +40,7 @@ final readonly class LearningShelfService
         $ordered = $enrolled->sortByDesc(fn (int $id) => $rank->get($id)['last_activity_at'] ?? '')->values();
         $first = $ordered->take($size)->all();
         $items = $this->learning->forUser($user, $size, courseIds: $first)['items']->keyBy('course_id');
+
         return $this->page(collect($first)->map(fn ($id) => $items->get($id))->filter()->values(),
             $ordered->slice($size)->values()->all(), $rank, $enrolled->count());
     }
@@ -66,6 +68,7 @@ final readonly class LearningShelfService
             $activity->union(DB::table('watching_logs')->where('user_id', $user->id)->select('course_id'));
         }
         $ids = DB::query()->fromSub($activity, 'learner_activity')->pluck('course_id');
+
         return $ids->merge(CourseAuthoringRevision::query()->where('status', CourseAuthoringRevision::ARCHIVED)
             ->whereIntegerInRaw('revision_course_id', $ids)->pluck('canonical_course_id'))->unique();
     }
