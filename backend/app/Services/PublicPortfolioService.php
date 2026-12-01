@@ -59,19 +59,29 @@ final class PublicPortfolioService
         if (! Str::isUuid($projectPublicId)) {
             return null;
         }
-        $portfolio = $this->find($slug);
-        $project = collect($portfolio['projects'] ?? [])
-            ->first(fn (array $project): bool => strtolower((string) ($project['public_id'] ?? '')) === strtolower($projectPublicId));
-        if (! $portfolio || ! $project) {
+        $user = $this->userForSlug($slug);
+        $publication = $user ? $this->reviews->publication($user) : null;
+        if (! $user || ! $publication) {
             return null;
         }
+        $id = strtolower($projectPublicId);
+        $content = $publication['content'];
+        $entries = $this->reviews->effectiveProjects($user, $content, projectId: $id);
+        if ($entries === []) {
+            return null;
+        }
+        $more = $this->reviews->effectiveProjects($user, $content, exclude: $id, limit: 4);
+        $portfolio = $this->portfolioPayload(
+            $user, (array) ($content['profile'] ?? []), $content['profile_image_url'] ?? null,
+            [...$entries, ...$more], $slug, ['revision' => $publication['revision'], 'snapshot' => $publication['hash']],
+            false, null, null
+        );
+        $project = $portfolio['projects'][0];
 
         return [
             'profile' => $portfolio['profile'],
             'project' => $project,
-            'more_projects' => collect($portfolio['projects'])
-                ->reject(fn (array $other): bool => $other['public_id'] === $project['public_id'])
-                ->take(4)->values()->all(),
+            'more_projects' => array_slice($portfolio['projects'], 1),
             'share_image' => $this->shareImage([$project]),
         ];
     }

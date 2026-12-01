@@ -165,7 +165,7 @@ final readonly class PortfolioReviewReadService
      *
      * @return list<array{content:array,item:PortfolioItem}>
      */
-    public function effectiveProjects(User $user, array $content, ?string $mediaPublicId = null): array
+    public function effectiveProjects(User $user, array $content, ?string $mediaPublicId = null, ?string $projectId = null, ?string $exclude = null, ?int $limit = null): array
     {
         $projects = array_values(array_filter((array) ($content['projects'] ?? []), 'is_array'));
         if ($mediaPublicId !== null) {
@@ -173,22 +173,21 @@ final readonly class PortfolioReviewReadService
                 $mediaPublicId, array_column((array) ($project['media'] ?? []), 'public_id'), true
             ));
         }
-        $ids = array_values(array_unique(array_map(static fn (array $p): int => (int) ($p['item']['id'] ?? 0), $projects)));
-        if ($ids === []) {
+        $byId = collect($projects)->keyBy(static fn (array $p): int => (int) ($p['item']['id'] ?? 0));
+        if ($byId->isEmpty()) {
             return [];
         }
-        $live = PortfolioItem::query()->where('user_id', $user->id)->whereIn('id', $ids)
+        $live = PortfolioItem::query()->where('user_id', $user->id)->whereIntegerInRaw('id', $byId->keys())
+            ->when($projectId !== null, fn ($query) => $query->where('public_id', $projectId))
+            ->when($exclude !== null, fn ($query) => $query->where(fn ($items) => $items->whereNull('public_id')->orWhere('public_id', '<>', $exclude)))
             ->available()->whereNull('hidden_at')
             ->with(['mediaFiles' => fn ($media) => $media->available()
                 ->when($mediaPublicId !== null, fn ($query) => $query->where('public_id', $mediaPublicId))])
-            ->get()->keyBy('id');
+            ->orderByDesc('is_featured')->orderBy('sort_order')->orderByDesc('id');
 
         $effective = [];
-        foreach ($projects as $project) {
-            $item = $live->get((int) ($project['item']['id'] ?? 0));
-            if (! $item) {
-                continue;
-            }
+        foreach ($limit === null ? $live->get() : $live->lazy(max(1, $limit)) as $item) {
+            $project = $byId->get((int) $item->id);
             $liveMedia = $item->mediaFiles->keyBy('id');
             $project['media'] = array_values(array_filter((array) ($project['media'] ?? []), static function ($media) use ($liveMedia): bool {
                 $row = is_array($media) ? $liveMedia->get((int) ($media['id'] ?? 0)) : null;
@@ -205,13 +204,10 @@ final readonly class PortfolioReviewReadService
             $project['item']['is_featured'] = $raw['is_featured'] ?? null;
             $project['item']['sort_order'] = $raw['sort_order'] ?? null;
             $effective[] = ['content' => $project, 'item' => $item];
+            if (count($effective) === $limit) {
+                break;
+            }
         }
-        usort($effective, static fn (array $a, array $b): int => [
-            -(int) (bool) $a['content']['item']['is_featured'], (int) $a['content']['item']['sort_order'], -(int) $a['item']->id,
-        ] <=> [
-            -(int) (bool) $b['content']['item']['is_featured'], (int) $b['content']['item']['sort_order'], -(int) $b['item']->id,
-        ]);
-
         return $effective;
     }
 
