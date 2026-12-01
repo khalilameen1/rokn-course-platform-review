@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
 use App\Support\AdminAuditChangeRecorder;
+use App\Support\AdminSingletonLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -158,6 +159,7 @@ final class CourseStagedAuthoringService
             $grantChatAttachments,
             $grantProjectAttachments
         ): array {
+            AdminSingletonLock::acquire(CourseHeroSelectionService::LOCK);
             // Every staged-authoring path takes the same order:
             // canonical course -> revision slot -> working draft.
             $canonical = Course::query()->whereKey($revisionIdentity->canonical_course_id)
@@ -217,7 +219,7 @@ final class CourseStagedAuthoringService
             AdminAuditChangeRecorder::recordQuietUpdate($canonical, $original);
             $this->lineage->finalizeWithinTransaction($revision);
             if ($canonical->is_main_course) {
-                Course::query()->where('id', '<>', $canonical->id)
+                Course::query()->where('is_main_course', true)->where('id', '<>', $canonical->id)
                     ->whereNotIn('id', CourseAuthoringRevision::query()->select('revision_course_id'))
                     ->update(['is_main_course' => false]);
             }

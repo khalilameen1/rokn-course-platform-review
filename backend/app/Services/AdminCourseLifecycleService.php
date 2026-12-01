@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
 use App\Models\CourseEnrollment;
+use App\Support\AdminSingletonLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -24,6 +25,7 @@ final class AdminCourseLifecycleService
             &$unlisted,
             &$discardedDraft
         ): Course {
+            AdminSingletonLock::acquire(CourseHeroSelectionService::LOCK);
             $course = Course::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
             if ((int) $course->authoring_version !== $expectedVersion) {
                 throw ValidationException::withMessages([

@@ -6,21 +6,23 @@ namespace App\Services;
 
 use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
+use App\Support\AdminSingletonLock;
 use App\Support\DatabaseCapabilities;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /** Keeps the single public home hero consistent with course authoring revisions. */
 final class CourseHeroSelectionService
 {
+    public const LOCK = 'course-home-hero';
+
     public function synchronize(
         Course $course,
         int $expectedAuthoringVersion,
         bool $requestedMain
     ): void {
         DB::transaction(function () use ($course, $expectedAuthoringVersion, $requestedMain): void {
-            /** @var Collection<int, Course> $rootCourses */
+            AdminSingletonLock::acquire(self::LOCK);
             $rootQuery = Course::query();
             if (DatabaseCapabilities::hasTable('course_authoring_revisions')) {
                 // Drafts and retained archives are implementation copies, not
@@ -31,17 +33,7 @@ final class CourseHeroSelectionService
                     CourseAuthoringRevision::query()->select('revision_course_id')
                 );
             }
-            $rootCourses = $rootQuery
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get([
-                    'id',
-                    'is_main_course',
-                    'is_coming_soon',
-                    'is_catalog_visible',
-                    'authoring_version',
-                ]);
-            $lockedCourse = $rootCourses->firstWhere('id', $course->getKey());
+            $lockedCourse = (clone $rootQuery)->whereKey($course->getKey())->lockForUpdate()->first();
             if (! $lockedCourse) {
                 throw ValidationException::withMessages([
                     'is_main_course' => ['لا يمكن اختيار كورس فرعي للواجهة الرئيسية'],
@@ -55,20 +47,23 @@ final class CourseHeroSelectionService
                 ])->status(409);
             }
 
-            $eligible = $rootCourses
-                ->filter(fn (Course $candidate): bool => ! (bool) $candidate->is_coming_soon
-                    && (bool) $candidate->is_catalog_visible
-                );
-            $otherEligible = $eligible->where('id', '<>', $lockedCourse->id);
-            $target = $requestedMain && $eligible->contains('id', $lockedCourse->id)
-                ? $lockedCourse
-                : ($otherEligible->firstWhere('is_main_course', true)
-                    ?? $otherEligible->sortByDesc('id')->first()
-                    ?? $eligible->firstWhere('is_main_course', true)
-                    ?? $eligible->sortByDesc('id')->first());
-            $targetId = $target?->id;
+            $eligible = ! $lockedCourse->is_coming_soon && $lockedCourse->is_catalog_visible;
+            $targetId = $eligible && $requestedMain ? (int) $lockedCourse->id : null;
+            if ($targetId === null) {
+                $others = (clone $rootQuery)->where('is_coming_soon', false)
+                    ->where('is_catalog_visible', true)->where('id', '<>', $lockedCourse->id);
+                $targetId = (clone $others)->where('is_main_course', true)->orderBy('id')->lockForUpdate()->value('id')
+                    ?? $others->orderByDesc('id')->lockForUpdate()->value('id')
+                    ?? ($eligible ? $lockedCourse->id : null);
+            }
 
-            foreach ($rootCourses as $rootCourse) {
+            // A caller may have opened a repeatable-read snapshot before acquiring the slot.
+            // Locking reads see the previous editor's commit even in that transaction.
+            $ids = (clone $rootQuery)->where('is_main_course', true)->lockForUpdate()->pluck('id');
+            if ($targetId !== null) {
+                $ids->push((int) $targetId);
+            }
+            foreach (Course::query()->whereKey($ids->unique()->all())->orderBy('id')->lockForUpdate()->get() as $rootCourse) {
                 $shouldBeMain = $targetId !== null && (int) $rootCourse->id === (int) $targetId;
                 if ((bool) $rootCourse->is_main_course === $shouldBeMain) {
                     continue;
