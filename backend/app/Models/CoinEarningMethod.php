@@ -116,6 +116,12 @@ class CoinEarningMethod extends Model
      * reward. Keep this catalogue boundary separate from `active()` because
      * the registration reward is consumed internally during social login.
      */
+    public function scopeWithClaimLimitUsage($query)
+    {
+        return $query->withCount(['userEarnings' => fn ($earnings) => $earnings
+            ->whereNotNull('coin_earning_methods.total_claim_limit')]);
+    }
+
     public function scopeLearnerTask($query)
     {
         return $query->active()

@@ -59,7 +59,7 @@ final readonly class CoinTaskService
                 }
             })
             ->withExists(['userEarnings as completed_by_learner' => fn ($earnings) => $earnings->where('user_id', $user->id ?? 0)])
-            ->withCount('userEarnings')
+            ->withClaimLimitUsage()
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get()

@@ -20,7 +20,7 @@ final readonly class EngagementTaskReadService
         }
         $methods = CoinEarningMethod::query()->learnerTask()
             ->where('coins_amount', '<=', $creditRoom)
-            ->withCount('userEarnings')->orderBy('sort_order')->orderBy('id')->get();
+            ->withClaimLimitUsage()->orderBy('sort_order')->orderBy('id')->get();
         $methodIds = $methods->pluck('id');
         $earned = $user->coinEarnings()->whereIn('coin_earning_method_id', $methodIds)
             ->pluck('coin_earning_method_id')->map(static fn ($id): int => (int) $id)->flip();
