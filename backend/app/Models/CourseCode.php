@@ -15,20 +15,31 @@ class CourseCode extends Model
 {
     use HasFactory;
 
+    /** @return list<string> */
+    public static function normalizeEmailDomains(array|string|null $input): array
+    {
+        $text = is_array($input) ? implode(',', $input) : (string) $input;
+
+        return collect(preg_split('/[,،\r\n]+/u', $text))
+            ->map(fn (string $domain): string => ltrim(mb_strtolower(trim($domain)), '@'))
+            ->filter(fn (string $domain): bool => $domain !== '')->unique()->values()->all();
+    }
+
     protected static function booted(): void
     {
         static::updating(function (CourseCode $code): void {
             $hasClaims = (int) $code->getOriginal('used_count') > 0
                 || $code->usages()->exists();
-            if ($hasClaims && $code->isDirty([
+            $domainsChanged = $code->isDirty('allowed_email_domains')
+                && self::normalizeEmailDomains($code->getOriginal('allowed_email_domains')) !== self::normalizeEmailDomains($code->allowed_email_domains);
+            if ($hasClaims && ($domainsChanged || $code->isDirty([
                 'type',
                 'course_id',
                 'lesson_id',
                 'lesson_ids',
                 'is_grant',
-                'allowed_email_domains',
                 'start_date',
-            ])) {
+            ]))) {
                 throw new \DomainException(
                     'بدأ استخدام هذا الكود. أوقفه وأنشئ كودًا جديدًا لتغيير عقد الإتاحة.'
                 );

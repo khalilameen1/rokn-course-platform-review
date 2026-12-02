@@ -18,6 +18,7 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -88,7 +89,14 @@ final class CourseCodeResource extends DomainResource
                 Toggle::make('is_grant')->label('منحة جهة')->default(false)
                     ->helperText('يُتاح أقل اشتراك في الكورس حسب مزاياه المحددة'),
                 Toggle::make('is_active')->label('مفعّل')->hiddenOn('create')->dehydrated(fn (string $operation): bool => $operation !== 'create'),
-                Textarea::make('allowed_email_domains')->label('نطاقات البريد المسموح بها')->maxLength(2000)->rows(2)->columnSpanFull()
+                TagsInput::make('allowed_email_domains')->label('نطاقات البريد المسموح بها')
+                    ->formatStateUsing(fn ($state): array => CourseCode::normalizeEmailDomains($state))
+                    ->splitKeys([',', '،', "\n", "\r"])->nestedRecursiveRules(['string'])->columnSpanFull()
+                    ->rules([fn () => function (string $attribute, mixed $value, \Closure $fail): void {
+                        if (is_array($value) && mb_strlen(implode(',', array_filter($value, 'is_string'))) > 2000) {
+                            $fail('قائمة النطاقات أطول من الحد المسموح');
+                        }
+                    }])
                     ->helperText('اتركها فارغة للجميع أو افصل النطاقات بفاصلة')->extraInputAttributes(['dir' => 'ltr']),
             ])->columnSpanFull(),
             Section::make('التوقيت والملاحظات')->columns(2)->schema([

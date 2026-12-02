@@ -38,7 +38,6 @@ final class EditCourseCode extends EditRecord
         foreach (['start_date', 'expiry_date'] as $field) {
             $data[$field] = BusinessClock::forDateTimeInput($code->getAttribute($field));
         }
-        $data['allowed_email_domains'] = implode(', ', $code->allowed_email_domains ?? []);
 
         return $data;
     }

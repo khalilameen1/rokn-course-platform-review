@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Models\CourseCode;
+
 /** One transport adapter for local form dates and comma-separated email domains. */
 final class CourseCodeFormData
 {
@@ -13,9 +15,7 @@ final class CourseCodeFormData
             'name', 'type', 'course_id', 'max_uses', 'description', 'start_date', 'expiry_date', 'is_active',
         ]));
         $payload['is_grant'] = (bool) ($data['is_grant'] ?? false);
-        $payload['allowed_email_domains'] = collect(preg_split('/[,\r\n]+/', (string) ($data['allowed_email_domains'] ?? '')))
-            ->map(fn (string $domain): string => ltrim(mb_strtolower(trim($domain)), '@'))
-            ->filter()->unique()->values()->all() ?: null;
+        $payload['allowed_email_domains'] = CourseCode::normalizeEmailDomains($data['allowed_email_domains'] ?? null) ?: null;
         foreach (['start_date', 'expiry_date'] as $field) {
             if (array_key_exists($field, $payload)) {
                 $payload[$field] = BusinessClock::localInputToUtc($payload[$field]);

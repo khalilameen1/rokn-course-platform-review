@@ -11,8 +11,10 @@ use App\Http\Middleware\RequireAdminMfa;
 use App\Models\Course;
 use App\Models\CourseCode;
 use App\Models\User;
+use App\Services\CourseCodeEligibilityService;
 use App\Services\CourseStagedAuthoringService;
 use App\Support\BusinessClock;
+use App\Support\CourseCodeRejection;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -50,6 +52,21 @@ final class AdminCourseCodeFormsTest extends TestCase
             ->fillForm(['name' => 'الدفعة المعتمدة'])->call('save')->assertHasNoFormErrors();
         self::assertSame('الدفعة المعتمدة', $code->fresh()->name);
         self::assertSame($fields['start_date'], BusinessClock::forDateTimeInput($code->fresh()->start_date));
+    }
+
+    public function test_legacy_arabic_separator_accepts_both_verified_domains_only(): void
+    {
+        $fields = $this->fields();
+        $course = Course::findOrFail($fields['course_id']);
+        $course->forceFill(['sections_exists' => true, 'is_catalog_visible' => true, 'is_coming_soon' => false]);
+        $code = CourseCode::create(['type' => 'course', 'course_id' => $course->id, 'is_active' => true,
+            'max_uses' => 4, 'code' => 'TWOSITES', 'allowed_email_domains' => ['cu.edu.eg،asu.edu.eg']]);
+        $rules = app(CourseCodeEligibilityService::class);
+        foreach (['cu.edu.eg', 'asu.edu.eg', 'elsewhere.test'] as $domain) {
+            $user = User::query()->forceCreate(['role' => 'client', 'email' => 'student@'.$domain, 'email_verified_at' => now()]);
+            $expected = $domain === 'elsewhere.test' ? CourseCodeRejection::EMAIL_NOT_ELIGIBLE : null;
+            self::assertSame($expected, $rules->rejectionFor($code, $user, $course));
+        }
     }
 
     public function test_native_rules_reject_bounds_past_start_and_reversed_dates_before_creating_a_batch(): void
@@ -116,7 +133,7 @@ final class AdminCourseCodeFormsTest extends TestCase
         $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس المنحة', 'authoring_version' => 1]);
 
         return ['type' => 'course', 'name' => 'دفعة الاختبار', 'course_id' => $course->id, 'max_uses' => 10, 'number_of_codes' => 3,
-            'is_grant' => true, 'allowed_email_domains' => "@ROKN.APP, university.edu\nrokn.app",
+            'is_grant' => true, 'allowed_email_domains' => ['@ROKN.APP، university.edu', "university.edu\nrokn.app"],
             'start_date' => BusinessClock::now()->addDay()->format('Y-m-d\TH:i'),
             'expiry_date' => BusinessClock::now()->addDays(2)->format('Y-m-d\TH:i')];
     }

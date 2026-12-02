@@ -84,6 +84,6 @@ final class CourseCodeEligibilityService
         $email = mb_strtolower((string) $user->email);
         $domain = str_contains($email, '@') ? substr(strrchr($email, '@'), 1) : '';
 
-        return $domain !== '' && $domains->contains($domain);
+        return $domain !== '' && in_array($domain, CourseCode::normalizeEmailDomains($domains->all()), true);
     }
 }

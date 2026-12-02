@@ -40,7 +40,12 @@ test('grant code native editor creates a batch and persists a phone edit', async
     await page.getByRole('option', { name: 'كورس المتصفح', exact: true }).click();
     await page.getByLabel(/عدد الأكواد/).fill('2');
     await page.getByLabel(/عدد المستخدمين لكل كود/).fill('5');
-    await page.getByLabel('نطاقات البريد المسموح بها', { exact: true }).fill('rokn.app');
+    const domains = page.getByRole('combobox', { name: 'نطاقات البريد المسموح بها', exact: true });
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.evaluate(() => navigator.clipboard.writeText('rokn.app،university.edu'));
+    await domains.focus();
+    await domains.press('Control+v');
+    await expect(page.getByText('university.edu', { exact: true })).toBeVisible();
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath('grant-code-create-phone.png'), fullPage: true, animations: 'disabled' });
@@ -55,7 +60,8 @@ test('grant code native editor creates a batch and persists a phone edit', async
     await expect(page.getByText('تم الحفظ', { exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByLabel('اسم الدفعة', { exact: true })).toHaveValue('الدفعة المعتمدة');
-    await expect(page.getByLabel('نطاقات البريد المسموح بها', { exact: true })).toHaveValue('rokn.app');
+    await expect(page.getByText('rokn.app', { exact: true })).toBeVisible();
+    await expect(page.getByText('university.edu', { exact: true })).toBeVisible();
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
     await page.evaluate(() => scrollTo(0, 0));
     await page.screenshot({ path: testInfo.outputPath('grant-code-edit-phone.png'), fullPage: true, animations: 'disabled' });
