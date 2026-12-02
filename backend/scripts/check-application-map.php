@@ -15,13 +15,14 @@ if ($text === false) {
 }
 
 require $backend.'/vendor/autoload.php';
+require __DIR__.'/ApplicationMapCalls.php';
 $app = require $backend.'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
 $registered = [];
 foreach ($app->make(Router::class)->getRoutes() as $route) {
     foreach (array_diff($route->methods(), ['HEAD']) as $verb) {
-        $registered[$verb.' /'.ltrim($route->uri(), '/')] = $route->getActionName();
+        $registered[$verb.' /'.ltrim($route->uri(), '/')] = $route;
     }
 }
 
@@ -41,20 +42,64 @@ if (array_diff($index[1], $anchors[1]) || array_diff($anchors[1], $index[1])
 }
 
 $seen = [];
-preg_match_all('~^- \[\x60([A-Z]+ /[^\x60]*)\x60\]\(\.\./backend/app/([^)]+)\.php\) → \x60([^\x60]+)\x60$~m', str_replace("\r\n", "\n", $text), $calls, PREG_SET_ORDER);
-foreach ($calls as [, $call, $file, $method]) {
+$text = str_replace("\r\n", "\n", $text);
+preg_match_all('~^- \[\x60([A-Z]+ /[^\x60]*)\x60\]\(\.\./backend/app/([^)]+)\.php\) → \x60([^\x60]+)\x60(?: · \x60([^\x60]+)\x60)?$~m', $text, $calls, PREG_SET_ORDER);
+if (count($calls) !== preg_match_all('~^- \[\x60[A-Z]+ /~m', $text)) {
+    $errors[] = 'A documented route row could not be read.';
+}
+foreach ($calls as $row) {
+    [, $call, $file, $method] = $row;
     $class = 'App\\'.str_replace('/', '\\', $file);
-    $action = $registered[$call] ?? null;
+    $route = $registered[$call] ?? null;
+    $action = $route?->getActionName();
     if ($action !== $class.'@'.$method && ! ($method === '__invoke' && $action === $class)) {
         $errors[] = "$call points to ".($action ?? '(no route)')." rather than $class@$method";
     }
     if (! method_exists($class, $method)) {
         $errors[] = "Missing method $class@$method";
     }
+    $gates = array_filter($route?->gatherMiddleware() ?? [], static fn ($gate) => is_string($gate)
+        && (str_starts_with($gate, 'product.feature:') || in_array($gate, ['ai.consent', 'recovery.write'], true)));
+    if (implode(' ', $gates) !== ($row[4] ?? '')) {
+        $errors[] = "Middleware mismatch: $call expects ".implode(' ', $gates);
+    }
     if (isset($seen[$call])) {
         $errors[] = "Duplicate route: $call";
     }
-    $seen[$call] = true;
+    $seen[$call] = [$class, $method];
+}
+
+$inspector = new ApplicationMapCalls;
+$verifiedCalls = 0;
+foreach (preg_split('~(?=<a id=")~', $text) as $journey) {
+    if (! preg_match('~^\*\*استدعاءات مباشرة\*\*\n\n(.+?)(?:\n\n|\z)~ms', $journey, $section)) {
+        continue;
+    }
+    foreach (explode("\n", $section[1]) as $edge) {
+        if (! preg_match('~^- \[(\w+)::(\w+)\]\(\.\./backend/app/Services/(\w+)\.php\) ← (.+)$~u', $edge, $match)) {
+            $errors[] = "Invalid direct call: $edge";
+
+            continue;
+        }
+        [, $label, $target, $service, $source] = $match;
+        $caller = null;
+        if (preg_match('~^\x60([A-Z]+ /[^\x60]*)\x60$~', $source, $routeRef)
+            && str_contains($journey, '- ['.$source.'](')) {
+            $caller = $seen[$routeRef[1]] ?? null;
+        } elseif (preg_match('~^\[(\w+)::(\w+)\]\(\.\./backend/app/((?:Filament|Services)/[^)]+)\.php\)$~', $source, $owner)
+            && basename($owner[3]) === $owner[1]) {
+            $caller = ['App\\'.str_replace('/', '\\', $owner[3]), $owner[2]];
+        }
+        $actual = $caller && method_exists(...$caller) ? $inspector->inMethod(...$caller) : [];
+        if ($label !== $service || ! in_array($target, $actual['App\\Services\\'.$service] ?? [], true)) {
+            $errors[] = "Unverified direct call: $source -> $service::$target";
+        } else {
+            $verifiedCalls++;
+        }
+    }
+}
+if ($verifiedCalls === 0 || preg_match_all('~^- \[[^\n]+ ← ~mu', $text) !== $verifiedCalls) {
+    $errors[] = 'One or more direct calls could not be verified in a journey.';
 }
 
 foreach (array_diff_key($registered, $seen) as $call => $_) {
@@ -76,5 +121,5 @@ if ($errors) {
     exit(1);
 }
 
-printf("Verified %d journeys, %d routes, %d linked files and %d model/table pairs.\n",
-    count($anchors[1]), count($seen), count(array_unique($links[1])), count(array_unique(array_column($tables, 1))));
+printf("Verified %d journeys, %d routes, %d direct calls, %d linked files and %d model/table pairs.\n",
+    count($anchors[1]), count($seen), $verifiedCalls, count(array_unique($links[1])), count(array_unique(array_column($tables, 1))));

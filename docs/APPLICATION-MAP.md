@@ -2,7 +2,7 @@
 
 اختار الرحلة من الفهرس واتبع الطلب من نقطة الدخول لحد مصدر البيانات وافتح اختبار السلوك قبل اقتراح تعديل
 
-خط الأساس المحلي `57bb9fd6` على `codex/prelaunch-source`<br>
+خط أساس خريطة الرحلات `57bb9fd6` ومراجعة العلاقات عند `24b45883` على `codex/prelaunch-source`<br>
 الخريطة تشمل كل مسارات API المسجلة في Laravel عند خط الأساس ومداخل الويب المرتبطة بالرحلات ومداخل الإدارة في Filament والداش<br>
 خانة البيانات بتحدد الموديلات اللي تراجعها في الرحلة والجدول اللي Eloquent بيربطه بكل موديل<br>
 الاختبار المرتبط دليل على مكان فحص السلوك وحالة الفحص المقترحة ممكن تحتاج جهاز أو بوابة اختبار
@@ -36,6 +36,7 @@
 
 ```sh
 php scripts/check-application-map.php
+node --test scripts/tests/application-map.test.mjs
 php artisan route:list -vv --path=api/v1/course-checkouts
 vendor/bin/phpunit --filter CourseCheckoutServiceTest
 ```
@@ -47,7 +48,13 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 ```
 
 لتحديث الخريطة عدّل رحلة الميزة وروابطها في الملف ده وشغّل الفحص مرة تانية<br>
-الفحص يطابق كل مسار ومُعالج وكل جدول مذكور ويبلغ عن أي مسار API جديد مالوش مكان في الخريطة
+الفحص بيطابق المسار والمعالج وجدول الموديل وبيبلغ عن أي مسار API جديد مالوش مكان في الخريطة<br>
+تحت استدعاءات مباشرة السهم بيربط المسار أو دالة الباك باستدعاء موجود في جسم الدالة وقد يكون مشروط بحالة الطلب<br>
+الخدمات المرتبطة مراجع للتتبّع اليدوي وقد تكون أبعد من المعالج بخطوات<br>
+بعد اسم المعالج بتظهر بوابات الميزة والمشاركة وإيقاف الكتابة أثناء الاسترداد حسب تسجيل Laravel ولعرض كل شروط الدخول والتقييد استخدم أمر route:list اللي فوق
+
+في مراجعة إجراءات الداش استخدمنا مراجع مستقل بنطاق `concerns` من [GSD Map Codebase](https://github.com/open-gsd/gsd-core/blob/b3ca3c6a83f0bc6bbd5743842498afc72e4126da/skills/gsd-map-codebase/SKILL.md)
+الأمثلة اللي تحت بتتبع تصرف الموظف لحد أثره عند الطالب ومسارات الداش المختارة تخص الإجراءات المذكورة في كل رحلة
 
 ## لو جاي من بلاغ طالب
 
@@ -96,8 +103,9 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [AppInitializer.tsx](../mobile/src/screens/AppInitializer.tsx)
 
-**قرار الباك**<br>
-[AppReleasePolicyService](../backend/app/Services/AppReleasePolicyService.php)
+**استدعاءات مباشرة**
+
+- [AppReleasePolicyService::activeVersions](../backend/app/Services/AppReleasePolicyService.php) ← `POST /api/v1/app/check-version`
 
 **البيانات**<br>
 [AppVersion](../backend/app/Models/AppVersion.php) → `app_versions`
@@ -125,8 +133,11 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [useHomeCatalogue.ts](../mobile/src/screens/home/useHomeCatalogue.ts) · [useHomeSearch.ts](../mobile/src/screens/home/useHomeSearch.ts) · [index.tsx](../mobile/src/screens/CourseDetails/index.tsx)
 
-**قرار الباك**<br>
-[CourseCatalogueQueryService](../backend/app/Services/CourseCatalogueQueryService.php) · [CourseReadService](../backend/app/Services/CourseReadService.php) · [CourseSearchService](../backend/app/Services/CourseSearchService.php)
+**استدعاءات مباشرة**
+
+- [CourseCatalogueQueryService::revision](../backend/app/Services/CourseCatalogueQueryService.php) ← `GET /api/v1/classifications`
+- [CourseReadService::readStablePublishedPayload](../backend/app/Services/CourseReadService.php) ← `GET /api/v1/courses/{courseId}/details`
+- [CourseSearchService::results](../backend/app/Services/CourseSearchService.php) ← `GET /api/v1/search/courses`
 
 **البيانات**<br>
 [Course](../backend/app/Models/Course.php) → `courses` · [CourseModule](../backend/app/Models/CourseModule.php) → `course_modules` · [CourseSection](../backend/app/Models/CourseSection.php) → `course_sections` · [CourseAuthoringRevision](../backend/app/Models/CourseAuthoringRevision.php) → `course_authoring_revisions`
@@ -163,8 +174,10 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [Login.tsx](../mobile/src/screens/Login.tsx) · [useSessionBootstrap.ts](../mobile/src/screens/appInitializer/useSessionBootstrap.ts) · [DeviceSessions.tsx](../mobile/src/screens/DeviceSessions.tsx)
 
-**قرار الباك**<br>
-[NativeLoginSessionService](../backend/app/Services/NativeLoginSessionService.php) · [NativeSessionRotationService](../backend/app/Services/NativeSessionRotationService.php)
+**استدعاءات مباشرة**
+
+- [NativeLoginSessionService::recoverReauthentication](../backend/app/Services/NativeLoginSessionService.php) ← `POST /api/v1/social-login`
+- [NativeSessionRotationService::refresh](../backend/app/Services/NativeSessionRotationService.php) ← `POST /api/v1/session/refresh`
 
 **البيانات**<br>
 [User](../backend/app/Models/User.php) → `users` · [SocialAccount](../backend/app/Models/SocialAccount.php) → `social_accounts` · [ApiToken](../backend/app/Models/ApiToken.php) → `api_tokens`
@@ -204,8 +217,11 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [EditAccount.tsx](../mobile/src/screens/EditAccount.tsx) · [Settings.tsx](../mobile/src/screens/Settings.tsx)
 
-**قرار الباك**<br>
-[StudentProfileService](../backend/app/Services/StudentProfileService.php) · [AccountDeletionService](../backend/app/Services/AccountDeletionService.php) · [AccountDeletionReceiptService](../backend/app/Services/AccountDeletionReceiptService.php)
+**استدعاءات مباشرة**
+
+- [StudentProfileService::replaceInterests](../backend/app/Services/StudentProfileService.php) ← `POST /api/v1/user/interests`
+- [AccountDeletionService::delete](../backend/app/Services/AccountDeletionService.php) ← `POST /api/v1/delete-account`
+- [AccountDeletionReceiptService::confirmed](../backend/app/Services/AccountDeletionReceiptService.php) ← `GET /api/v1/account-deletion/receipt`
 
 **البيانات**<br>
 [User](../backend/app/Models/User.php) → `users` · [AccountFileDeletion](../backend/app/Models/AccountFileDeletion.php) → `account_file_deletions` · [ProfileUpdateReceipt](../backend/app/Models/ProfileUpdateReceipt.php) → `profile_update_receipts`
@@ -241,8 +257,14 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [useCourseSubscriptionCheckout.ts](../mobile/src/hooks/useCourseSubscriptionCheckout.ts) · [courseCheckout.ts](../mobile/src/services/api/courseCheckout.ts) · [courseUpgrade.ts](../mobile/src/services/api/courseUpgrade.ts)
 
-**قرار الباك**<br>
-[CourseCheckoutService](../backend/app/Services/CourseCheckoutService.php) · [CoursePurchaseService](../backend/app/Services/CoursePurchaseService.php) · [CoursePlanUpgradeQuoteService](../backend/app/Services/CoursePlanUpgradeQuoteService.php) · [CourseEnrollmentWriter](../backend/app/Services/CourseEnrollmentWriter.php)
+**استدعاءات مباشرة**
+
+- [CourseCheckoutService::create](../backend/app/Services/CourseCheckoutService.php) ← `POST /api/v1/course-checkouts`
+- [CoursePurchaseService::authorize](../backend/app/Services/CoursePurchaseService.php) ← `POST /api/v1/courses/authorize`
+- [CoursePlanUpgradeQuoteService::quote](../backend/app/Services/CoursePlanUpgradeQuoteService.php) ← `GET /api/v1/courses/{course}/full-track-upgrade`
+
+**خدمات مرتبطة بالرحلة**<br>
+[CourseEnrollmentWriter](../backend/app/Services/CourseEnrollmentWriter.php)
 
 **البيانات**<br>
 [CourseCheckout](../backend/app/Models/CourseCheckout.php) → `course_checkouts` · [CourseAccessPlan](../backend/app/Models/CourseAccessPlan.php) → `course_access_plans` · [CourseEnrollment](../backend/app/Models/CourseEnrollment.php) → `course_enrollments`
@@ -256,13 +278,13 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 <details>
 <summary>مسارات الطلب والمعالج</summary>
 
-- [`GET /api/v1/course-checkouts`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `latest`
-- [`POST /api/v1/course-checkouts`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `create`
-- [`GET /api/v1/course-checkouts/{checkout}`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `show`
-- [`POST /api/v1/course-checkouts/{checkout}/authorize`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `authorizeCheckout`
-- [`POST /api/v1/course-checkouts/{checkout}/cancel`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `cancel`
-- [`POST /api/v1/course-checkouts/{checkout}/resume`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `resume`
-- [`POST /api/v1/courses/authorize`](../backend/app/Http/Controllers/API/CoursePurchaseController.php) → `authorizeCourse`
+- [`GET /api/v1/course-checkouts`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `latest` · `product.feature:checkout`
+- [`POST /api/v1/course-checkouts`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `create` · `product.feature:checkout`
+- [`GET /api/v1/course-checkouts/{checkout}`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `show` · `product.feature:checkout`
+- [`POST /api/v1/course-checkouts/{checkout}/authorize`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `authorizeCheckout` · `product.feature:checkout`
+- [`POST /api/v1/course-checkouts/{checkout}/cancel`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `cancel` · `product.feature:checkout`
+- [`POST /api/v1/course-checkouts/{checkout}/resume`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `resume` · `product.feature:checkout`
+- [`POST /api/v1/courses/authorize`](../backend/app/Http/Controllers/API/CoursePurchaseController.php) → `authorizeCourse` · `product.feature:checkout`
 - [`POST /api/v1/courses/purchase-quote`](../backend/app/Http/Controllers/API/CoursePurchaseController.php) → `quote`
 - [`GET /api/v1/courses/{course}/full-track-upgrade`](../backend/app/Http/Controllers/API/CourseChatUpgradeController.php) → `quote`
 
@@ -278,8 +300,10 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [CourseCodeEntry.tsx](../mobile/src/screens/CourseDetails/details/CourseCodeEntry.tsx) · [courseRedemption.ts](../mobile/src/services/api/courseRedemption.ts)
 
-**قرار الباك**<br>
-[CourseCodeEligibilityService](../backend/app/Services/CourseCodeEligibilityService.php) · [CourseCodeRedemptionService](../backend/app/Services/CourseCodeRedemptionService.php)
+**استدعاءات مباشرة**
+
+- [CourseCodeEligibilityService::rejectionFor](../backend/app/Services/CourseCodeEligibilityService.php) ← `POST /api/v1/course-codes/check`
+- [CourseCodeRedemptionService::redeem](../backend/app/Services/CourseCodeRedemptionService.php) ← `POST /api/v1/course-codes/redeem`
 
 **البيانات**<br>
 [CourseCode](../backend/app/Models/CourseCode.php) → `course_codes` · [CourseCodeUsage](../backend/app/Models/CourseCodeUsage.php) → `course_code_usages` · [CourseGrantClaim](../backend/app/Models/CourseGrantClaim.php) → `course_grant_claims`
@@ -309,8 +333,12 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [checkoutReturn.ts](../mobile/src/navigation/checkoutReturn.ts) · [useCourseSubscriptionCheckout.ts](../mobile/src/hooks/useCourseSubscriptionCheckout.ts)
 
-**قرار الباك**<br>
-[KashierCheckoutFlowService](../backend/app/Services/KashierCheckoutFlowService.php) · [KashierOrderSettlementService](../backend/app/Services/KashierOrderSettlementService.php) · [KashierReconciliationService](../backend/app/Services/KashierReconciliationService.php)
+**استدعاءات مباشرة**
+
+- [KashierCheckoutFlowService::abandon](../backend/app/Services/KashierCheckoutFlowService.php) ← `POST /api/v1/payment/abandon/{orderRef}`
+
+**خدمات مرتبطة بالرحلة**<br>
+[KashierOrderSettlementService](../backend/app/Services/KashierOrderSettlementService.php) · [KashierReconciliationService](../backend/app/Services/KashierReconciliationService.php)
 
 **البيانات**<br>
 [Order](../backend/app/Models/Order.php) → `orders` · [OrderFinancialEvent](../backend/app/Models/OrderFinancialEvent.php) → `order_financial_events` · [WalletTransaction](../backend/app/Models/WalletTransaction.php) → `wallet_transactions` · [CourseCheckout](../backend/app/Models/CourseCheckout.php) → `course_checkouts`
@@ -324,13 +352,13 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 <details>
 <summary>مسارات الطلب والمعالج</summary>
 
-- [`POST /api/v1/payment/abandon/{orderRef}`](../backend/app/Http/Controllers/API/PaymentController.php) → `abandon`
-- [`POST /api/v1/payment/initiate`](../backend/app/Http/Controllers/API/PaymentController.php) → `initiate`
-- [`POST /api/v1/payment/reconcile/{orderRef}`](../backend/app/Http/Controllers/API/PaymentController.php) → `reconcile`
+- [`POST /api/v1/payment/abandon/{orderRef}`](../backend/app/Http/Controllers/API/PaymentController.php) → `abandon` · `recovery.write`
+- [`POST /api/v1/payment/initiate`](../backend/app/Http/Controllers/API/PaymentController.php) → `initiate` · `product.feature:checkout`
+- [`POST /api/v1/payment/reconcile/{orderRef}`](../backend/app/Http/Controllers/API/PaymentController.php) → `reconcile` · `recovery.write`
 - [`GET /api/v1/payment/status/{orderRef}`](../backend/app/Http/Controllers/API/PaymentController.php) → `status`
 - [`GET /course-payment/{checkoutId}`](../backend/app/Http/Controllers/CourseBrowserPaymentController.php) → `__invoke`
-- [`GET /payment/callback`](../backend/app/Http/Controllers/API/PaymentController.php) → `callback`
-- [`POST /payment/webhook`](../backend/app/Http/Controllers/API/PaymentController.php) → `webhook`
+- [`GET /payment/callback`](../backend/app/Http/Controllers/API/PaymentController.php) → `callback` · `recovery.write`
+- [`POST /payment/webhook`](../backend/app/Http/Controllers/API/PaymentController.php) → `webhook` · `recovery.write`
 - [`GET /recharge/orders/{orderRef}/status`](../backend/app/Http/Controllers/WebWalletController.php) → `status`
 
 </details>
@@ -345,8 +373,13 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [nativeStoreBilling.ts](../mobile/src/services/nativeStoreBilling.ts)
 
-**قرار الباك**<br>
-[StorePurchaseService](../backend/app/Services/StorePurchaseService.php) · [StorePurchaseFinalizationService](../backend/app/Services/StorePurchaseFinalizationService.php) · [StoreServerNotificationService](../backend/app/Services/StoreServerNotificationService.php)
+**استدعاءات مباشرة**
+
+- [StorePurchaseService::verifyAndCredit](../backend/app/Services/StorePurchaseService.php) ← `POST /api/v1/store-purchases/verify`
+- [StoreServerNotificationService::handleApple](../backend/app/Services/StoreServerNotificationService.php) ← `POST /api/store-notifications/apple`
+
+**خدمات مرتبطة بالرحلة**<br>
+[StorePurchaseFinalizationService](../backend/app/Services/StorePurchaseFinalizationService.php)
 
 **البيانات**<br>
 [StorePurchase](../backend/app/Models/StorePurchase.php) → `store_purchases` · [StoreNotificationEvent](../backend/app/Models/StoreNotificationEvent.php) → `store_notification_events` · [Order](../backend/app/Models/Order.php) → `orders`
@@ -360,12 +393,12 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 <details>
 <summary>مسارات الطلب والمعالج</summary>
 
-- [`POST /api/store-notifications/apple`](../backend/app/Http/Controllers/API/StoreServerNotificationController.php) → `apple`
-- [`POST /api/store-notifications/google`](../backend/app/Http/Controllers/API/StoreServerNotificationController.php) → `google`
+- [`POST /api/store-notifications/apple`](../backend/app/Http/Controllers/API/StoreServerNotificationController.php) → `apple` · `recovery.write`
+- [`POST /api/store-notifications/google`](../backend/app/Http/Controllers/API/StoreServerNotificationController.php) → `google` · `recovery.write`
 - [`GET /api/v1/packages`](../backend/app/Http/Controllers/API/PackageController.php) → `index`
 - [`GET /api/v1/packages/{id}`](../backend/app/Http/Controllers/API/PackageController.php) → `show`
-- [`GET /api/v1/store-billing/context`](../backend/app/Http/Controllers/API/StorePurchaseController.php) → `context`
-- [`POST /api/v1/store-purchases/verify`](../backend/app/Http/Controllers/API/StorePurchaseController.php) → `verify`
+- [`GET /api/v1/store-billing/context`](../backend/app/Http/Controllers/API/StorePurchaseController.php) → `context` · `product.feature:checkout`
+- [`POST /api/v1/store-purchases/verify`](../backend/app/Http/Controllers/API/StorePurchaseController.php) → `verify` · `product.feature:checkout`
 
 </details>
 
@@ -379,8 +412,11 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [Wallet.tsx](../mobile/src/screens/Wallet.tsx) · [coinTasks.ts](../mobile/src/services/api/coinTasks.ts)
 
-**قرار الباك**<br>
-[WalletQueryService](../backend/app/Services/WalletQueryService.php) · [CoinTaskService](../backend/app/Services/CoinTaskService.php) · [LearningRewardConfigurationService](../backend/app/Services/LearningRewardConfigurationService.php)
+**استدعاءات مباشرة**
+
+- [WalletQueryService::summary](../backend/app/Services/WalletQueryService.php) ← `GET /api/v1/wallet`
+- [CoinTaskService::claim](../backend/app/Services/CoinTaskService.php) ← `POST /api/v1/claim-coins`
+- [LearningRewardConfigurationService::configuration](../backend/app/Services/LearningRewardConfigurationService.php) ← `GET /api/v1/economy-config`
 
 **البيانات**<br>
 [WalletTransaction](../backend/app/Models/WalletTransaction.php) → `wallet_transactions` · [WalletCreditLot](../backend/app/Models/WalletCreditLot.php) → `wallet_credit_lots` · [UserCoinTaskAttempt](../backend/app/Models/UserCoinTaskAttempt.php) → `user_coin_task_attempts` · [UserCoinEarning](../backend/app/Models/UserCoinEarning.php) → `user_coin_earnings`
@@ -416,8 +452,12 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [useDailyCheckin.ts](../mobile/src/screens/appInitializer/useDailyCheckin.ts)
 
-**قرار الباك**<br>
-[StreakService](../backend/app/Services/StreakService.php) · [LearningRewardService](../backend/app/Services/LearningRewardService.php) · [LearningAchievementSignalService](../backend/app/Services/LearningAchievementSignalService.php)
+**استدعاءات مباشرة**
+
+- [LearningRewardService::claimDaily](../backend/app/Services/LearningRewardService.php) ← `POST /api/v1/rewards/daily`
+
+**خدمات مرتبطة بالرحلة**<br>
+[StreakService](../backend/app/Services/StreakService.php) · [LearningAchievementSignalService](../backend/app/Services/LearningAchievementSignalService.php)
 
 **البيانات**<br>
 [UserDailyLearningActivity](../backend/app/Models/UserDailyLearningActivity.php) → `user_daily_learning_activities` · [InternalSignal](../backend/app/Models/InternalSignal.php) → `internal_signals` · [WalletTransaction](../backend/app/Models/WalletTransaction.php) → `wallet_transactions`
@@ -449,8 +489,12 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [usePlaybackManifest.ts](../mobile/src/screens/reels/usePlaybackManifest.ts) · [useReelsPlaybackRuntime.ts](../mobile/src/screens/reels/useReelsPlaybackRuntime.ts)
 
-**قرار الباك**<br>
-[PlaybackManifestService](../backend/app/Services/PlaybackManifestService.php) · [LessonMediaDeliveryService](../backend/app/Services/LessonMediaDeliveryService.php) · [BunnyDeliveryService](../backend/app/Services/BunnyDeliveryService.php)
+**استدعاءات مباشرة**
+
+- [PlaybackManifestService::issue](../backend/app/Services/PlaybackManifestService.php) ← `POST /api/v1/lessons/{lesson}/playback-manifest`
+
+**خدمات مرتبطة بالرحلة**<br>
+[LessonMediaDeliveryService](../backend/app/Services/LessonMediaDeliveryService.php) · [BunnyDeliveryService](../backend/app/Services/BunnyDeliveryService.php)
 
 **البيانات**<br>
 [Lesson](../backend/app/Models/Lesson.php) → `lessons` · [LessonMediaState](../backend/app/Models/LessonMediaState.php) → `lesson_media_states` · [PlaybackSession](../backend/app/Models/PlaybackSession.php) → `playback_sessions`
@@ -466,7 +510,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 - [`POST /api/integrations/bunny/stream`](../backend/app/Http/Controllers/API/BunnyStreamWebhookController.php) → `__invoke`
 - [`GET /api/v1/internal/playback/metrics`](../backend/app/Http/Controllers/API/PlaybackMetricsController.php) → `index`
-- [`POST /api/v1/lessons/{lesson}/playback-manifest`](../backend/app/Http/Controllers/API/PlaybackController.php) → `manifest`
+- [`POST /api/v1/lessons/{lesson}/playback-manifest`](../backend/app/Http/Controllers/API/PlaybackController.php) → `manifest` · `product.feature:playback`
 
 </details>
 
@@ -480,8 +524,11 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [MyCorner.tsx](../mobile/src/screens/MyCorner.tsx) · [useReelsProgress.ts](../mobile/src/screens/reels/useReelsProgress.ts) · [watchHistory.ts](../mobile/src/services/api/watchHistory.ts)
 
-**قرار الباك**<br>
-[LearningDashboardService](../backend/app/Services/LearningDashboardService.php) · [CourseCompletionService](../backend/app/Services/CourseCompletionService.php) · [WatchHistoryRecorder](../backend/app/Services/WatchHistoryRecorder.php)
+**استدعاءات مباشرة**
+
+- [LearningDashboardService::forUser](../backend/app/Services/LearningDashboardService.php) ← `GET /api/v1/learning/courses`
+- [CourseCompletionService::complete](../backend/app/Services/CourseCompletionService.php) ← `POST /api/v1/courses/{courseId}/sections/{sectionId}/complete`
+- [WatchHistoryRecorder::record](../backend/app/Services/WatchHistoryRecorder.php) ← `POST /api/v1/user/watch-history`
 
 **البيانات**<br>
 [StudentSectionProgress](../backend/app/Models/StudentSectionProgress.php) → `student_section_progress` · [WatchingLog](../backend/app/Models/WatchingLog.php) → `watching_logs` · [LessonWatchEvidence](../backend/app/Models/LessonWatchEvidence.php) → `lesson_watch_evidence`
@@ -514,8 +561,12 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [SavedLibrary.tsx](../mobile/src/screens/SavedLibrary.tsx) · [useSavedLibrary.ts](../mobile/src/screens/savedLibrary/useSavedLibrary.ts)
 
-**قرار الباك**<br>
-[SavedLibraryService](../backend/app/Services/SavedLibraryService.php) · [SavedLessonQuery](../backend/app/Services/SavedLessonQuery.php)
+**استدعاءات مباشرة**
+
+- [SavedLibraryService::folders](../backend/app/Services/SavedLibraryService.php) ← `GET /api/v1/saved-folders`
+
+**خدمات مرتبطة بالرحلة**<br>
+[SavedLessonQuery](../backend/app/Services/SavedLessonQuery.php)
 
 **البيانات**<br>
 [SavedFolder](../backend/app/Models/SavedFolder.php) → `saved_folders` · [Lesson](../backend/app/Models/Lesson.php) → `lessons`
@@ -553,8 +604,10 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [index.tsx](../mobile/src/screens/CourseDetails/index.tsx) · [useCourseRating.ts](../mobile/src/screens/CourseDetails/details/useCourseRating.ts)
 
-**قرار الباك**<br>
-[CourseAttachmentService](../backend/app/Services/CourseAttachmentService.php) · [CourseRatingService](../backend/app/Services/CourseRatingService.php)
+**استدعاءات مباشرة**
+
+- [CourseAttachmentService::currentPublishedFile](../backend/app/Services/CourseAttachmentService.php) ← `GET /api/v1/courses/{courseId}/pdfs/{pdfId}`
+- [CourseRatingService::rate](../backend/app/Services/CourseRatingService.php) ← `POST /api/v1/courses/{courseId}/rate`
 
 **البيانات**<br>
 [CoursePdf](../backend/app/Models/CoursePdf.php) → `course_pdfs` · [CourseRating](../backend/app/Models/CourseRating.php) → `course_ratings`
@@ -587,8 +640,19 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [useCourseChatTurn.ts](../mobile/src/components/VideoPlayer/courseChat/useCourseChatTurn.ts) · [courseChat.ts](../mobile/src/services/api/courseChat.ts)
 
-**قرار الباك**<br>
-[CourseChatAdmissionService](../backend/app/Services/CourseChatAdmissionService.php) · [CourseChatPromptContextService](../backend/app/Services/CourseChatPromptContextService.php) · [CourseChatReplyDispatcher](../backend/app/Services/CourseChatReplyDispatcher.php) · [CourseChatTurnService](../backend/app/Services/CourseChatTurnService.php)
+**استدعاءات مباشرة**
+
+- [CourseChatAdmissionService::admit](../backend/app/Services/CourseChatAdmissionService.php) ← `POST /api/v1/courses/{course}/chat`
+- [CourseChatPromptContextService::version](../backend/app/Services/CourseChatPromptContextService.php) ← `POST /api/v1/courses/{course}/chat`
+- [CourseChatReplyDispatcher::dispatch](../backend/app/Services/CourseChatReplyDispatcher.php) ← `POST /api/v1/courses/{course}/chat`
+- [CourseChatTurnService::hasUsageForRequest](../backend/app/Services/CourseChatTurnService.php) ← `GET /api/v1/course-chat/turns/{clientRequestId}`
+
+**تتبّع القرار**
+
+لو الإرسال اترفض قبل ما يتسجل دور للشات ابدأ بـ [مفتاح الميزة](../backend/app/Http/Middleware/RequireProductFeature.php) ثم [شرط مشاركة الطلب](../backend/app/Http/Middleware/RequireAiConsent.php)
+الكود `feature_temporarily_unavailable` مع `503` يختلف عن `ai_consent_required` مع `403`
+شرط المشاركة بيقبل طلب المدرب اللي فيه `X-Rokn-Trainer-Flow: on-demand` أو الموافقة المسجلة للحساب
+بعد العبور راجع اشتراك الطالب والحد المتاح لرسائله داخل المعالج [قرار المشاركة](../backend/app/Services/AiConsentService.php)
 
 **البيانات**<br>
 [CourseChatTurn](../backend/app/Models/CourseChatTurn.php) → `course_chat_turns` · [AiEntitlementUsage](../backend/app/Models/AiEntitlementUsage.php) → `ai_entitlement_usages` · [AiConversationContext](../backend/app/Models/AiConversationContext.php) → `ai_conversation_contexts`
@@ -608,11 +672,11 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`GET /api/v1/ai-consent`](../backend/app/Http/Controllers/API/AiConsentController.php) → `show`
 - [`PUT /api/v1/ai-consent`](../backend/app/Http/Controllers/API/AiConsentController.php) → `update`
 - [`POST /api/v1/ai-content-reports`](../backend/app/Http/Controllers/API/AiContentReportController.php) → `store`
-- [`GET /api/v1/course-chat/messages`](../backend/app/Http/Controllers/API/CourseChatController.php) → `history`
-- [`GET /api/v1/course-chat/turns/{clientRequestId}`](../backend/app/Http/Controllers/API/CourseChatController.php) → `status`
-- [`DELETE /api/v1/course-chat/turns/{clientRequestId}`](../backend/app/Http/Controllers/API/CourseChatController.php) → `cancel`
-- [`POST /api/v1/courses/{course}/chat`](../backend/app/Http/Controllers/API/CourseChatController.php) → `sendForCourse`
-- [`POST /api/v1/courses/{course}/chat/attachments`](../backend/app/Http/Controllers/API/CourseChatController.php) → `uploadAttachment`
+- [`GET /api/v1/course-chat/messages`](../backend/app/Http/Controllers/API/CourseChatController.php) → `history` · `product.feature:ai_chat`
+- [`GET /api/v1/course-chat/turns/{clientRequestId}`](../backend/app/Http/Controllers/API/CourseChatController.php) → `status` · `product.feature:ai_chat`
+- [`DELETE /api/v1/course-chat/turns/{clientRequestId}`](../backend/app/Http/Controllers/API/CourseChatController.php) → `cancel` · `product.feature:ai_chat`
+- [`POST /api/v1/courses/{course}/chat`](../backend/app/Http/Controllers/API/CourseChatController.php) → `sendForCourse` · `product.feature:ai_chat ai.consent`
+- [`POST /api/v1/courses/{course}/chat/attachments`](../backend/app/Http/Controllers/API/CourseChatController.php) → `uploadAttachment` · `product.feature:ai_chat ai.consent`
 
 </details>
 
@@ -626,8 +690,18 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [useProjectSubmission.ts](../mobile/src/components/VideoPlayer/projectTransition/useProjectSubmission.ts) · [projectSubmissions.ts](../mobile/src/services/api/projectSubmissions.ts)
 
-**قرار الباك**<br>
-[ProjectSubmissionOrchestrator](../backend/app/Services/ProjectSubmissionOrchestrator.php) · [ProjectSubmissionEvaluationService](../backend/app/Services/ProjectSubmissionEvaluationService.php) · [ProjectSubmissionReviewService](../backend/app/Services/ProjectSubmissionReviewService.php)
+**استدعاءات مباشرة**
+
+- [ProjectSubmissionOrchestrator::submit](../backend/app/Services/ProjectSubmissionOrchestrator.php) ← `POST /api/v1/projects/{project}/submissions`
+- [ProjectSubmissionEvaluationService::retryEvaluation](../backend/app/Services/ProjectSubmissionEvaluationService.php) ← `POST /api/v1/project-submissions/{submission}/review/retry`
+- [ProjectSubmissionReviewService::reviewByStaff](../backend/app/Services/ProjectSubmissionReviewService.php) ← `POST /dashboard/project-submissions/{projectSubmission}/pass`
+- [ProjectSubmissionReviewService::reviewByStaff](../backend/app/Services/ProjectSubmissionReviewService.php) ← [ViewProjectSubmission::decide](../backend/app/Filament/Resources/ProjectSubmissionResource/Pages/ViewProjectSubmission.php)
+
+**تتبّع القرار**
+
+من [مراجعة المحاولة](../backend/app/Filament/Resources/ProjectSubmissionResource/Pages/ViewProjectSubmission.php) الإجراءين `pass` و`reject` بيتحققوا من صلاحية المراجع وأحدث محاولة
+القبول بيسجل التقدم وطلب إعادة التسليم بيظهر للطالب مع السبب
+لتأكيد النتيجة اقرأ حالة نفس التسليم من الموبايل وراجع [اختبار القرار اليدوي](../backend/tests/Feature/ProjectSubmissionReviewTest.php)
 
 **البيانات**<br>
 [Project](../backend/app/Models/Project.php) → `projects` · [ProjectSubmission](../backend/app/Models/ProjectSubmission.php) → `project_submissions` · [AiInputAttachment](../backend/app/Models/AiInputAttachment.php) → `ai_input_attachments`
@@ -647,12 +721,16 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`GET /api/project-input-attachments/{attachment}/download`](../backend/app/Http/Controllers/API/ProjectController.php) → `downloadInputAttachment`
 - [`GET /api/v1/ai-input-attachments/{attachment}`](../backend/app/Http/Controllers/API/ProjectController.php) → `showInputAttachment`
 - [`GET /api/v1/project-submissions/{submission}`](../backend/app/Http/Controllers/API/ProjectController.php) → `submissionStatus`
-- [`POST /api/v1/project-submissions/{submission}/report/retry`](../backend/app/Http/Controllers/API/ProjectController.php) → `retryInitialReport`
-- [`POST /api/v1/project-submissions/{submission}/review/request-human`](../backend/app/Http/Controllers/API/ProjectController.php) → `requestHumanReview`
-- [`POST /api/v1/project-submissions/{submission}/review/retry`](../backend/app/Http/Controllers/API/ProjectController.php) → `retryEvaluation`
+- [`POST /api/v1/project-submissions/{submission}/report/retry`](../backend/app/Http/Controllers/API/ProjectController.php) → `retryInitialReport` · `product.feature:ai_chat ai.consent recovery.write`
+- [`POST /api/v1/project-submissions/{submission}/review/request-human`](../backend/app/Http/Controllers/API/ProjectController.php) → `requestHumanReview` · `recovery.write`
+- [`POST /api/v1/project-submissions/{submission}/review/retry`](../backend/app/Http/Controllers/API/ProjectController.php) → `retryEvaluation` · `product.feature:project_uploads ai.consent recovery.write`
 - [`GET /api/v1/projects/{project}`](../backend/app/Http/Controllers/API/ProjectController.php) → `show`
-- [`POST /api/v1/projects/{project}/submissions`](../backend/app/Http/Controllers/API/ProjectController.php) → `submit`
+- [`POST /api/v1/projects/{project}/submissions`](../backend/app/Http/Controllers/API/ProjectController.php) → `submit` · `product.feature:project_uploads ai.consent`
 - [`GET /api/v1/projects/{project}/submissions/lookup`](../backend/app/Http/Controllers/API/ProjectController.php) → `lookupSubmission`
+
+- [`GET /operations/project-submissions/{record}`](../backend/app/Filament/Resources/ProjectSubmissionResource/Pages/ViewProjectSubmission.php) → `__invoke`
+- [`POST /dashboard/project-submissions/{projectSubmission}/pass`](../backend/app/Http/Controllers/Admin/ProjectSubmissionController.php) → `pass`
+- [`POST /dashboard/project-submissions/{projectSubmission}/reject`](../backend/app/Http/Controllers/Admin/ProjectSubmissionController.php) → `reject`
 
 </details>
 
@@ -666,8 +744,12 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [useProjectFeedbackThread.ts](../mobile/src/components/VideoPlayer/projectTransition/useProjectFeedbackThread.ts) · [useProjectFeedback.ts](../mobile/src/components/VideoPlayer/projectTransition/useProjectFeedback.ts)
 
-**قرار الباك**<br>
-[ProjectFeedbackThreadService](../backend/app/Services/ProjectFeedbackThreadService.php) · [ProjectReportRetryService](../backend/app/Services/ProjectReportRetryService.php)
+**استدعاءات مباشرة**
+
+- [ProjectFeedbackThreadService::payload](../backend/app/Services/ProjectFeedbackThreadService.php) ← `GET /api/v1/project-feedback-threads/{thread}`
+
+**خدمات مرتبطة بالرحلة**<br>
+[ProjectReportRetryService](../backend/app/Services/ProjectReportRetryService.php)
 
 **البيانات**<br>
 [ProjectSubmission](../backend/app/Models/ProjectSubmission.php) → `project_submissions` · [ProjectFeedbackThread](../backend/app/Models/ProjectFeedbackThread.php) → `project_feedback_threads` · [ProjectFeedbackMessage](../backend/app/Models/ProjectFeedbackMessage.php) → `project_feedback_messages`
@@ -685,8 +767,8 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 <summary>مسارات الطلب والمعالج</summary>
 
 - [`GET /api/v1/project-feedback-threads/{thread}`](../backend/app/Http/Controllers/API/ProjectController.php) → `feedbackThread`
-- [`POST /api/v1/project-feedback-threads/{thread}/attachments`](../backend/app/Http/Controllers/API/ProjectController.php) → `uploadFeedbackAttachment`
-- [`POST /api/v1/project-feedback-threads/{thread}/messages`](../backend/app/Http/Controllers/API/ProjectController.php) → `sendFeedbackMessage`
+- [`POST /api/v1/project-feedback-threads/{thread}/attachments`](../backend/app/Http/Controllers/API/ProjectController.php) → `uploadFeedbackAttachment` · `product.feature:ai_chat ai.consent`
+- [`POST /api/v1/project-feedback-threads/{thread}/messages`](../backend/app/Http/Controllers/API/ProjectController.php) → `sendFeedbackMessage` · `product.feature:ai_chat ai.consent`
 
 </details>
 
@@ -700,8 +782,21 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [usePortfolioCreateFlow.ts](../mobile/src/screens/Profile/gallery/usePortfolioCreateFlow.ts) · [usePortfolioPublication.ts](../mobile/src/screens/Profile/gallery/usePortfolioPublication.ts) · [usePortfolioUploadSession.ts](../mobile/src/screens/Profile/gallery/usePortfolioUploadSession.ts)
 
-**قرار الباك**<br>
-[PortfolioUploadAccessService](../backend/app/Services/PortfolioUploadAccessService.php) · [PortfolioVideoUploadService](../backend/app/Services/PortfolioVideoUploadService.php) · [PortfolioModerationService](../backend/app/Services/PortfolioModerationService.php) · [PublicPortfolioService](../backend/app/Services/PublicPortfolioService.php)
+**استدعاءات مباشرة**
+
+- [PortfolioUploadAccessService::decision](../backend/app/Services/PortfolioUploadAccessService.php) ← `GET /api/v1/portfolio/upload-access`
+- [PortfolioModerationService::decide](../backend/app/Services/PortfolioModerationService.php) ← `POST /dashboard/users/{user}/portfolio-review`
+- [PublicPortfolioService::find](../backend/app/Services/PublicPortfolioService.php) ← `GET /api/v1/public/portfolios/{slug}`
+- [PortfolioModerationService::setSharingSuspended](../backend/app/Services/PortfolioModerationService.php) ← [ViewFeedback::getHeaderActions](../backend/app/Filament/Resources/FeedbackResource/Pages/ViewFeedback.php)
+
+**خدمات مرتبطة بالرحلة**<br>
+[PortfolioVideoUploadService](../backend/app/Services/PortfolioVideoUploadService.php)
+
+**تتبّع القرار**
+
+إجراء `preview` في قائمة المراجعة بيفتح المعاينة وطلب `portfolio-review` هو اللي بيسجل الموافقة أو الرفض على النسخة المعروضة
+رفض مسودة جديدة ممكن يسيب النسخة المعتمدة السابقة ظاهرة للزائر
+لو الشغل مقبول واللينك مقفول راجع كمان إجراء `portfolioSharing` في [بلاغ الدعم](../backend/app/Filament/Resources/FeedbackResource/Pages/ViewFeedback.php) لأنه يقدر يوقف المشاركة ويحتفظ بشغل صاحبه [اختبار النشر](../backend/tests/Feature/PortfolioPrepublicationReviewTest.php) و[اختبار البلاغ](../backend/tests/Feature/PortfolioReportingTest.php)
 
 **البيانات**<br>
 [PortfolioItem](../backend/app/Models/PortfolioItem.php) → `portfolio_items` · [PortfolioMedia](../backend/app/Models/PortfolioMedia.php) → `portfolio_media` · [PortfolioVideoUpload](../backend/app/Models/PortfolioVideoUpload.php) → `portfolio_video_uploads` · [PortfolioPublication](../backend/app/Models/PortfolioPublication.php) → `portfolio_publications`
@@ -735,6 +830,11 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`GET /@{slug}/p/{projectId}`](../backend/app/Http/Controllers/PublicPortfolioController.php) → `project`
 - [`POST /@{slug}/report`](../backend/app/Http/Controllers/PortfolioReportController.php) → `store`
 
+- [`GET /operations/portfolio-reviews`](../backend/app/Filament/Resources/PortfolioReviewResource/Pages/ListPortfolioReviews.php) → `__invoke`
+- [`GET /dashboard/users/{user}/portfolio-preview`](../backend/app/Http/Controllers/Admin/PortfolioPreviewController.php) → `show`
+- [`POST /dashboard/users/{user}/portfolio-review`](../backend/app/Http/Controllers/Admin/PortfolioPreviewController.php) → `decide`
+- [`POST /dashboard/feedback/{feedback}/portfolio-sharing`](../backend/app/Http/Controllers/PortfolioReportController.php) → `moderate`
+
 </details>
 
 <a id="certificate"></a>
@@ -747,8 +847,13 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [CourseCertificate.tsx](../mobile/src/screens/CourseCertificate.tsx) · [certificates.ts](../mobile/src/services/api/certificates.ts)
 
-**قرار الباك**<br>
-[CertificateEligibilityService](../backend/app/Services/CertificateEligibilityService.php) · [CertificateService](../backend/app/Services/CertificateService.php) · [CertificateIssuanceSnapshotService](../backend/app/Services/CertificateIssuanceSnapshotService.php) · [CertificateQrDestinationService](../backend/app/Services/CertificateQrDestinationService.php)
+**استدعاءات مباشرة**
+
+- [CertificateEligibilityService::for](../backend/app/Services/CertificateEligibilityService.php) ← `POST /api/v1/certificates/{courseId}/issue`
+- [CertificateService::generate](../backend/app/Services/CertificateService.php) ← `POST /api/v1/certificates/{courseId}/issue`
+
+**خدمات مرتبطة بالرحلة**<br>
+[CertificateIssuanceSnapshotService](../backend/app/Services/CertificateIssuanceSnapshotService.php) · [CertificateQrDestinationService](../backend/app/Services/CertificateQrDestinationService.php)
 
 **البيانات**<br>
 [Certificate](../backend/app/Models/Certificate.php) → `certificates` · [CourseEnrollment](../backend/app/Models/CourseEnrollment.php) → `course_enrollments`
@@ -784,8 +889,21 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [Notifications.tsx](../mobile/src/screens/Notifications.tsx) · [useHomeEngagement.ts](../mobile/src/screens/home/useHomeEngagement.ts)
 
-**قرار الباك**<br>
-[StudentHomeNotificationReadService](../backend/app/Services/StudentHomeNotificationReadService.php) · [EngagementOfferService](../backend/app/Services/EngagementOfferService.php) · [NotificationCampaignService](../backend/app/Services/NotificationCampaignService.php)
+**استدعاءات مباشرة**
+
+- [StudentHomeNotificationReadService::constrainCandidates](../backend/app/Services/StudentHomeNotificationReadService.php) ← `GET /api/v1/notifications`
+- [EngagementOfferService::next](../backend/app/Services/EngagementOfferService.php) ← `GET /api/v1/engagement/next`
+- [NotificationCampaignService::cancel](../backend/app/Services/NotificationCampaignService.php) ← `POST /dashboard/notifications/{notificationCampaign}/cancel`
+- [AdminNotificationCampaignAuthoringService::author](../backend/app/Services/AdminNotificationCampaignAuthoringService.php) ← `POST /dashboard/notifications`
+- [AdminNotificationCampaignAuthoringService::author](../backend/app/Services/AdminNotificationCampaignAuthoringService.php) ← [CreateNotificationCampaign::handleRecordCreation](../backend/app/Filament/Resources/NotificationCampaignResource/Pages/CreateNotificationCampaign.php)
+- [NotificationCampaignService::queue](../backend/app/Services/NotificationCampaignService.php) ← [AdminNotificationCampaignAuthoringService::author](../backend/app/Services/AdminNotificationCampaignAuthoringService.php)
+
+**تتبّع القرار**
+
+إرسال تجربة من [صفحة إنشاء الحملة](../backend/app/Filament/Resources/NotificationCampaignResource/Pages/CreateNotificationCampaign.php) بيختبر حساب واحد
+للجمهور الإنشاء بيسجل الحملة وفي الإرسال المجدول [أمر فك الجدولة](../backend/app/Console/Commands/DispatchScheduledNotificationCampaigns.php) بيطلقها لما يحين وقتها
+[اختيار المستلمين](../backend/app/Jobs/SendStudentNotification.php) يسبق [كتابة إشعاراتهم](../backend/app/Jobs/DeliverStudentNotificationChunk.php) وظهور الحملة في الداش لوحده ما يؤكدش وصولها
+في [صفحة الحملة](../backend/app/Filament/Resources/NotificationCampaignResource/Pages/ViewNotificationCampaign.php) الإجراءين هما الإلغاء وإعادة المحاولة [اختبار التسليم](../backend/tests/Feature/NotificationCampaignDeliveryTest.php)
 
 **البيانات**<br>
 [StudentNotification](../backend/app/Models/StudentNotification.php) → `student_notifications` · [NotificationCampaign](../backend/app/Models/NotificationCampaign.php) → `notification_campaigns` · [NotificationPushDelivery](../backend/app/Models/NotificationPushDelivery.php) → `notification_push_deliveries` · [UserDeviceToken](../backend/app/Models/UserDeviceToken.php) → `user_device_tokens`
@@ -811,6 +929,13 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`POST /api/v1/user/device-token`](../backend/app/Http/Controllers/API/SignController.php) → `updateDeviceToken`
 - [`DELETE /api/v1/user/device-token`](../backend/app/Http/Controllers/API/SignController.php) → `deleteDeviceToken`
 
+- [`GET /operations/notifications/create`](../backend/app/Filament/Resources/NotificationCampaignResource/Pages/CreateNotificationCampaign.php) → `__invoke`
+- [`GET /operations/notifications/{record}`](../backend/app/Filament/Resources/NotificationCampaignResource/Pages/ViewNotificationCampaign.php) → `__invoke`
+- [`POST /dashboard/notifications`](../backend/app/Http/Controllers/Admin/NotificationsController.php) → `store`
+- [`POST /dashboard/notifications/test`](../backend/app/Http/Controllers/Admin/NotificationsController.php) → `test`
+- [`POST /dashboard/notifications/{notificationCampaign}/cancel`](../backend/app/Http/Controllers/Admin/NotificationsController.php) → `cancel`
+- [`POST /dashboard/notifications/{notificationCampaign}/retry`](../backend/app/Http/Controllers/Admin/NotificationsController.php) → `retry`
+
 </details>
 
 <a id="support"></a>
@@ -823,8 +948,19 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [Feedback.tsx](../mobile/src/screens/Feedback.tsx)
 
-**قرار الباك**<br>
-[SupportCaseSubmissionService](../backend/app/Services/SupportCaseSubmissionService.php) · [SupportCaseReadService](../backend/app/Services/SupportCaseReadService.php) · [ContactSubmissionService](../backend/app/Services/ContactSubmissionService.php)
+**استدعاءات مباشرة**
+
+- [SupportCaseSubmissionService::submit](../backend/app/Services/SupportCaseSubmissionService.php) ← `POST /api/v1/feedback`
+- [SupportCaseReadService::customerHistory](../backend/app/Services/SupportCaseReadService.php) ← `GET /api/v1/feedback`
+- [ContactSubmissionService::submit](../backend/app/Services/ContactSubmissionService.php) ← `POST /api/v1/contact`
+- [SupportCaseCompensationService::compensate](../backend/app/Services/SupportCaseCompensationService.php) ← `POST /dashboard/feedback/{feedback}/compensate`
+- [SupportCaseCompensationService::compensate](../backend/app/Services/SupportCaseCompensationService.php) ← [ViewFeedback::getHeaderActions](../backend/app/Filament/Resources/FeedbackResource/Pages/ViewFeedback.php)
+- [OrderLifecycleService::compensateCourseOrder](../backend/app/Services/OrderLifecycleService.php) ← [SupportCaseCompensationService::compensate](../backend/app/Services/SupportCaseCompensationService.php)
+
+**تتبّع القرار**
+
+من [شاشة البلاغ](../backend/app/Filament/Resources/FeedbackResource/Pages/ViewFeedback.php) إجراء `compensate` بيراجع نسخة البلاغ والطلب المؤكد قبل تسجيل التعويض
+اتبع رقم الطلب لحد حركة المحفظة من نوع `course_service_compensation` وتحقق من حدث البلاغ في نفس المعاملة [اختبار التعويض](../backend/tests/Feature/SupportCaseAdministrationOwnershipTest.php)
 
 **البيانات**<br>
 [FeedbackReport](../backend/app/Models/FeedbackReport.php) → `feedback_reports` · [FeedbackAttachment](../backend/app/Models/FeedbackAttachment.php) → `feedback_attachments` · [SupportCaseMessage](../backend/app/Models/SupportCaseMessage.php) → `support_case_messages` · [Contact](../backend/app/Models/Contact.php) → `contacts`
@@ -841,10 +977,14 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`GET /api/feedback/{publicId}/attachments/{attachment}`](../backend/app/Http/Controllers/API/FeedbackController.php) → `attachment`
 - [`POST /api/v1/contact`](../backend/app/Http/Controllers/API/TasksController.php) → `contact`
 - [`GET /api/v1/feedback`](../backend/app/Http/Controllers/API/FeedbackController.php) → `index`
-- [`POST /api/v1/feedback`](../backend/app/Http/Controllers/API/FeedbackController.php) → `store`
+- [`POST /api/v1/feedback`](../backend/app/Http/Controllers/API/FeedbackController.php) → `store` · `recovery.write`
 - [`GET /api/v1/feedback/{publicId}`](../backend/app/Http/Controllers/API/FeedbackController.php) → `show`
-- [`POST /api/v1/feedback/{publicId}/claim`](../backend/app/Http/Controllers/API/FeedbackController.php) → `claim`
-- [`POST /api/v1/feedback/{publicId}/messages`](../backend/app/Http/Controllers/API/FeedbackController.php) → `reply`
+- [`POST /api/v1/feedback/{publicId}/claim`](../backend/app/Http/Controllers/API/FeedbackController.php) → `claim` · `recovery.write`
+- [`POST /api/v1/feedback/{publicId}/messages`](../backend/app/Http/Controllers/API/FeedbackController.php) → `reply` · `recovery.write`
+
+- [`GET /operations/feedback/{record}`](../backend/app/Filament/Resources/FeedbackResource/Pages/ViewFeedback.php) → `__invoke`
+- [`POST /dashboard/feedback/{feedback}/compensate`](../backend/app/Http/Controllers/Admin/FeedbackController.php) → `compensate`
+- [`POST /dashboard/feedback/{feedback}/messages`](../backend/app/Http/Controllers/Admin/FeedbackController.php) → `message`
 
 </details>
 
@@ -858,8 +998,18 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [Settings.tsx](../mobile/src/screens/Settings.tsx) · [InformationPage.tsx](../mobile/src/screens/Informations/InformationPage.tsx)
 
-**قرار الباك**<br>
-[PublicAppSettingsService](../backend/app/Services/PublicAppSettingsService.php) · [ManagedPublicContentService](../backend/app/Services/ManagedPublicContentService.php)
+**استدعاءات مباشرة**
+
+- [PublicAppSettingsService::snapshot](../backend/app/Services/PublicAppSettingsService.php) ← `GET /api/v1/content/pages/{page}`
+- [ManagedPublicContentService::body](../backend/app/Services/ManagedPublicContentService.php) ← `GET /api/v1/content/pages/{page}`
+- [AdminProductFeatureAuthoringService::update](../backend/app/Services/AdminProductFeatureAuthoringService.php) ← `POST /dashboard/product-operations/features/{feature}`
+- [AdminProductFeatureAuthoringService::update](../backend/app/Services/AdminProductFeatureAuthoringService.php) ← [ProductFeatureSwitches::table](../backend/app/Filament/Pages/ProductFeatureSwitches.php)
+
+**تتبّع القرار**
+
+إجراء `decide` في [مفاتيح التشغيل](../backend/app/Filament/Pages/ProductFeatureSwitches.php) يحتاج صلاحية تعديل الميزة
+لو مفتاح مقفول للطالب بيرجع الطلب المحمي `503` قبل دخول المعالج
+قارن بوابات مسار القراءة بمسار الكتابة لنفس الميزة [اختبار مفاتيح التشغيل](../backend/tests/Feature/ProductFeatureFlagTest.php)
 
 **البيانات**<br>
 [Setting](../backend/app/Models/Setting.php) → `settings` · [ProductFeatureFlag](../backend/app/Models/ProductFeatureFlag.php) → `product_feature_flags`
@@ -877,6 +1027,9 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`GET /api/v1/product-features`](../backend/app/Http/Controllers/API/ProductFeatureController.php) → `index`
 - [`GET /api/v1/settings`](../backend/app/Http/Controllers/API/HomeController.php) → `settings`
 
+- [`GET /operations/product-feature-switches`](../backend/app/Filament/Pages/ProductFeatureSwitches.php) → `__invoke`
+- [`POST /dashboard/product-operations/features/{feature}`](../backend/app/Http/Controllers/Admin/ProductOperationsController.php) → `updateFeature`
+
 </details>
 
 <a id="analytics"></a>
@@ -889,7 +1042,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [ProductAnalytics.php](../backend/app/Filament/Pages/ProductAnalytics.php)
 
-**قرار الباك**<br>
+**خدمات مرتبطة بالرحلة**<br>
 [AdminProductAnalyticsReadService](../backend/app/Services/AdminProductAnalyticsReadService.php)
 
 **البيانات**<br>
@@ -921,8 +1074,12 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [Kernel.php](../backend/app/Console/Kernel.php)
 
-**قرار الباك**<br>
-[ProductionCapabilityService](../backend/app/Services/ProductionCapabilityService.php) · [OperationsReadinessService](../backend/app/Services/OperationsReadinessService.php)
+**استدعاءات مباشرة**
+
+- [ProductionCapabilityService::report](../backend/app/Services/ProductionCapabilityService.php) ← `GET /api/health/launch-ready`
+
+**خدمات مرتبطة بالرحلة**<br>
+[OperationsReadinessService](../backend/app/Services/OperationsReadinessService.php)
 
 **البيانات**<br>
 [OperationalIncident](../backend/app/Models/OperationalIncident.php) → `operational_incidents` · [InternalSignal](../backend/app/Models/InternalSignal.php) → `internal_signals` · [OutboxEvent](../backend/app/Models/OutboxEvent.php) → `outbox_events`
@@ -952,8 +1109,21 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [ContentWorkspace.php](../backend/app/Filament/Pages/ContentWorkspace.php)
 
-**قرار الباك**<br>
-[AdminCourseAuthoringService](../backend/app/Services/AdminCourseAuthoringService.php) · [CourseStagedAuthoringService](../backend/app/Services/CourseStagedAuthoringService.php) · [CoursePublishingService](../backend/app/Services/CoursePublishingService.php)
+**استدعاءات مباشرة**
+
+- [AdminCourseAuthoringService::update](../backend/app/Services/AdminCourseAuthoringService.php) ← `PUT /dashboard/courses/{course}`
+- [CourseStagedAuthoringService::publish](../backend/app/Services/CourseStagedAuthoringService.php) ← [AdminCourseAuthoringService::update](../backend/app/Services/AdminCourseAuthoringService.php)
+- [CourseStagedAuthoringService::draftFor](../backend/app/Services/CourseStagedAuthoringService.php) ← `POST /dashboard/courses/{course}/authoring-draft`
+
+**خدمات مرتبطة بالرحلة**<br>
+[CoursePublishingService](../backend/app/Services/CoursePublishingService.php)
+
+**تتبّع القرار**
+
+عند الحفظ افتح طلب تعديل الكورس بقيمة `publishing_intent=publish` وراجع [اختيار مسودة التحرير](../backend/app/Http/Middleware/ResolveCourseAuthoringDraft.php)
+أول نشر ونشر تعديل على كورس موجود ليهم مسارين جوه خدمة التأليف
+في النشر من مسودة بيتحفظ الإصدار القديم وبيتسجل طلب الإشعار مع عملية النشر
+ظهور الكورس في الكتالوج له قرار منفصل عن نشر المحتوى [اختبار النشر من مسودة](../backend/tests/Feature/CourseStagedPublishAfterCommitTest.php)
 
 **البيانات**<br>
 [Course](../backend/app/Models/Course.php) → `courses` · [CourseAuthoringRevision](../backend/app/Models/CourseAuthoringRevision.php) → `course_authoring_revisions` · [CourseAccessPlan](../backend/app/Models/CourseAccessPlan.php) → `course_access_plans`
@@ -973,6 +1143,10 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`POST /dashboard/courses/{course}/sections`](../backend/app/Http/Controllers/Admin/CourseSectionController.php) → `store`
 - [`GET /operations/content-workspace`](../backend/app/Filament/Pages/ContentWorkspace.php) → `__invoke`
 
+- [`PUT /dashboard/courses/{course}`](../backend/app/Http/Controllers/Admin/CourseController.php) → `update`
+- [`PATCH /dashboard/courses/{course}`](../backend/app/Http/Controllers/Admin/CourseController.php) → `update`
+- [`GET /dashboard/courses/{course}/student-preview`](../backend/app/Http/Controllers/Admin/CourseController.php) → `studentPreview`
+
 </details>
 
 <a id="staff"></a>
@@ -985,7 +1159,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [OperationsPanelProvider.php](../backend/app/Providers/Filament/OperationsPanelProvider.php)
 
-**قرار الباك**<br>
+**خدمات مرتبطة بالرحلة**<br>
 [AdminMfaService](../backend/app/Services/AdminMfaService.php)
 
 **البيانات**<br>
@@ -1015,7 +1189,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [CommercialReport.php](../backend/app/Filament/Pages/CommercialReport.php)
 
-**قرار الباك**<br>
+**خدمات مرتبطة بالرحلة**<br>
 [PlatformCommercialReportService](../backend/app/Services/PlatformCommercialReportService.php) · [CourseFinancialLedgerReportService](../backend/app/Services/CourseFinancialLedgerReportService.php) · [AdminPaymentOperationsReadService](../backend/app/Services/AdminPaymentOperationsReadService.php)
 
 **البيانات**<br>
@@ -1046,7 +1220,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [LandingPageController.php](../backend/app/Http/Controllers/LandingPageController.php) · [deepLinks.ts](../mobile/src/navigation/deepLinks.ts)
 
-**قرار الباك**<br>
+**خدمات مرتبطة بالرحلة**<br>
 [ManagedPublicContentService](../backend/app/Services/ManagedPublicContentService.php)
 
 **البيانات**<br>
