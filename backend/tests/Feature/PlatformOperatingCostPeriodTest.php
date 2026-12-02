@@ -80,6 +80,11 @@ final class PlatformOperatingCostPeriodTest extends TestCase
         self::assertSame(66.67, $report['ai_failure_rate_percentage']);
         self::assertNull($report['ai_cost_per_1000_tokens_usd']);
         self::assertSame($report['ai_failure_rate_percentage'], $report['student_rows']->first()['ai_failure_rate_percentage']);
+        $exported = [];
+        app(PlatformCommercialReportService::class)->eachExportStudent([], $report['period'], function (array $row) use (&$exported): void {
+            $exported[] = $row;
+        });
+        self::assertEquals($report['student_rows']->toArray(), collect($exported)->toArray());
     }
 
     public function test_course_scope_does_not_adopt_shared_invoice_and_cohort_never_allocates_it(): void

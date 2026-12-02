@@ -196,16 +196,24 @@ final class CourseCommercialReportService
     {
         $course->getConnection()->transaction(function () use ($course, $period, $write): void {
             $this->orderedEnrollments($course)->with('user')->chunk(250, function (Collection $batch) use ($course, $period, $write): void {
-                $users = $batch->pluck('user_id')->unique()->values();
-                $orders = $this->periodOrders($course, $period)->whereIntegerInRaw('user_id', $users)->get();
-                $rows = $this->learnerRows(
-                    $this->enrollmentFacts($course, false, $batch->pluck('id')), $users, $orders,
-                    $this->cash->allocationsFor($orders), $this->ledger->allocationsForOrders($orders),
-                    $this->costs->learnerCosts($course, $period, $users, collect())
-                );
+                $rows = $this->exportFacts($course, $period, $batch->pluck('id'), withDetails: true);
                 $this->displayRows($rows, $batch)->each($write);
             });
         });
+    }
+
+    /** @return Collection<int, non-empty-array<string, mixed>> */
+    public function exportFacts(Course $course, ReportPeriod $period, Collection $enrollmentIds, bool $searchNames = false, bool $withDetails = false): Collection
+    {
+        $enrollments = $this->enrollmentFacts($course, $searchNames, $enrollmentIds);
+        $users = $enrollments->pluck('user_id')->unique()->values();
+        $orders = $this->periodOrders($course, $period)->whereIntegerInRaw('user_id', $users)->get();
+
+        return $this->learnerRows(
+            $enrollments, $withDetails ? $users : collect(), $orders,
+            $this->cash->allocationsFor($orders), $this->ledger->allocationsForOrders($orders),
+            $this->costs->learnerCosts($course, $period, $users, collect())
+        );
     }
 
     /**

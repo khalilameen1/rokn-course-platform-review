@@ -10,6 +10,7 @@ use App\Models\CourseEnrollment;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\ReportPeriod;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -35,6 +36,35 @@ final readonly class PlatformCommercialReportService
         unset($report['notification_usage']);
 
         return $report;
+    }
+
+    /** Every enrollment for one student stays in the same batch, including across courses. */
+    public function eachExportStudent(array $filters, ReportPeriod $period, callable $write): void
+    {
+        DB::transaction(function () use ($filters, $period, $write): void {
+            $enrollments = CourseEnrollment::query()->toBase()
+                ->whereIn('course_id', $this->reportCourses($filters)->select('id'));
+            (clone $enrollments)->select('user_id')->distinct()->chunkById(250, function (Collection $batch) use ($filters, $period, $enrollments, $write): void {
+                $ids = $batch->pluck('user_id');
+                $byCourse = (clone $enrollments)->whereIntegerInRaw('user_id', $ids)
+                    ->get(['id', 'course_id'])->groupBy('course_id');
+                $courses = $this->reportCourses($filters)->whereIntegerInRaw('id', $byCourse->keys())
+                    ->orderBy('name_ar')->orderBy('id')->get(['id', 'name_ar', 'name_en', 'deleted_at']);
+                $rows = collect();
+                $searchNames = trim((string) ($filters['q'] ?? '')) !== '';
+                foreach ($courses as $course) {
+                    $facts = $this->courses->exportFacts($course, $period, $byCourse[$course->id]->pluck('id'), $searchNames);
+                    $facts = $facts->map(fn (array $row): array => $row + ['course_name' => (string) $course->title]);
+                    foreach ($this->filterRows($facts, $filters) as $row) {
+                        $rows->push($row);
+                    }
+                }
+                if ($rows->isNotEmpty()) {
+                    $matched = $rows->pluck('user_id')->unique()->values();
+                    $this->studentDetails($rows, $this->notificationUsage($matched, $period), $this->identities($matched))->each($write);
+                }
+            }, 'user_id');
+        });
     }
 
     /** Global calculations are independent of the visible table page. */
@@ -155,12 +185,19 @@ final readonly class PlatformCommercialReportService
             });
     }
 
-    private function build(array $filters, ReportPeriod $period): array
+    /** @return Builder<Course> */
+    private function reportCourses(array $filters): Builder
     {
         // Retiring a course removes it from the catalogue, not from lifetime
         // revenue and cost history.
-        $courseQuery = Course::query()->withoutGlobalScope(SoftDeletingScope::class)
+        return Course::query()->withoutGlobalScope(SoftDeletingScope::class)
             ->whereNotIn('courses.id', CourseAuthoringRevision::query()->select('revision_course_id'))
+            ->when($filters['course_id'] ?? null, fn ($query, $id) => $query->whereKey((int) $id));
+    }
+
+    private function build(array $filters, ReportPeriod $period): array
+    {
+        $courseQuery = $this->reportCourses($filters)
             ->where(function ($query): void {
                 $query->whereHas('enrollments')->orWhereHas('orders')
                     ->orWhereExists(fn ($events) => $events->selectRaw('1')->from('ai_usage_events')->whereColumn('course_id', 'courses.id'))
@@ -168,8 +205,6 @@ final readonly class PlatformCommercialReportService
                         ->whereColumn('course_id', 'courses.id')->whereNull('deleted_at')->where('is_final', true));
             });
         $courseModels = $courseQuery
-            ->when($filters['course_id'] ?? null, fn ($query, $courseId) => $query->whereKey((int) $courseId)
-            )
             ->orderBy('name_ar')
             ->get(['id', 'name_ar', 'name_en', 'deleted_at']);
 
@@ -337,7 +372,7 @@ final readonly class PlatformCommercialReportService
         ];
     }
 
-    /** @param Collection<int, array<string, mixed>> $rows @param array<string, mixed> $filters */
+    /** @param Collection<int, covariant array<string, mixed>> $rows @param array<string, mixed> $filters */
     private function filterRows(Collection $rows, array $filters): Collection
     {
         $plan = trim((string) ($filters['plan'] ?? ''));

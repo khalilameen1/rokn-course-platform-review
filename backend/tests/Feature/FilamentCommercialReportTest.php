@@ -99,6 +99,47 @@ final class FilamentCommercialReportTest extends TestCase
         self::assertCount(6, $individual['student_rows']);
     }
 
+    public function test_platform_export_streams_complete_students_across_batches_and_respects_course_search(): void
+    {
+        $first = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'Course A']);
+        $second = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'Course B']);
+        $enroll = static fn (User $student, Course $course) => CourseEnrollment::query()->forceCreate([
+            'tenant_id' => 1, 'user_id' => $student->id, 'course_id' => $course->id, 'is_active' => true, 'enrolled_at' => now(),
+        ]);
+        $ids = [];
+        for ($i = 0; $i < 251; $i++) {
+            $student = User::query()->forceCreate(['role' => 'client', 'active' => true, 'name_ar' => 'Student '.$i]);
+            $ids[] = $student->id;
+            $enroll($student, $first);
+            if ($i === 0 || $i === 250) {
+                $enroll($student, $second);
+            }
+        }
+        $read = [];
+        User::retrieved(static function (User $student) use (&$read): void {
+            $read[$student->id] = true;
+        });
+        $report = app(PlatformCommercialReportService::class);
+        $period = ReportPeriod::fromKey('all');
+        $exported = [];
+        $report->eachExportStudent([], $period, function (array $row) use (&$exported, &$read, $ids): void {
+            if ($exported === []) {
+                self::assertArrayNotHasKey($ids[250], $read);
+            }
+            $exported[] = $row['user_id'];
+            if (in_array($row['user_id'], [$ids[0], $ids[250]], true)) {
+                self::assertSame(['Course A', 'Course B'], $row['courses']->all());
+            }
+        });
+        self::assertSame($ids, $exported);
+        $filtered = [];
+        $report->eachExportStudent(['q' => 'Course B'], $period, function (array $row) use (&$filtered): void {
+            $filtered[] = $row['user_id'];
+            self::assertSame(['Course B'], $row['courses']->values()->all());
+        });
+        self::assertSame([$ids[0], $ids[250]], $filtered);
+    }
+
     public function test_content_operator_cannot_open_financial_report(): void
     {
         $this->actingAs(User::query()->forceCreate(['role' => 'moderator', 'active' => true]), 'web');
