@@ -4,10 +4,11 @@ Rokn is an Arabic learning platform. Students watch short course lessons, submit
 
 | Working on | Start here |
 | --- | --- |
+| Tracing a student or staff journey | [خريطة رُكن للفحص](docs/APPLICATION-MAP.md) |
 | iOS or Android app | [Mobile setup](mobile/README.md) · [screens](mobile/src/screens) · [API client](mobile/src/services/api) |
 | API and business rules | [Backend setup](backend/README.md) · [API routes](backend/routes/api.php) · [application services](backend/app/Services) |
 | Administration dashboard | [Operations panel](backend/app/Providers/Filament/OperationsPanelProvider.php) · [Filament screens](backend/app/Filament) · [web routes](backend/routes/web.php) |
-| Jobs and scheduling | [Console routes](backend/routes/console.php) · [production runbook](backend/PRODUCTION_RUNBOOK.md) |
+| Jobs and scheduling | [Schedule](backend/app/Console/Kernel.php) · [production runbook](backend/PRODUCTION_RUNBOOK.md) |
 | Building a release | [Mobile release channels](mobile/RELEASE_CHANNELS.md) · [release and rollback](mobile/docs/RELEASE_PROMOTION_AND_ROLLBACK.md) · [launch checklist in Arabic](docs/LAUNCH-DAY-RUNBOOK-AR.md) |
 
 ## Development

@@ -1,0 +1,1070 @@
+# خريطة رُكن للفحص
+
+اختار الرحلة من الفهرس واتبع الطلب من نقطة الدخول لحد مصدر البيانات وافتح اختبار السلوك قبل اقتراح تعديل
+
+خط الأساس المحلي `57bb9fd6` على `codex/prelaunch-source`<br>
+الخريطة تشمل كل مسارات API المسجلة في Laravel عند خط الأساس ومداخل الويب المرتبطة بالرحلات ومداخل الإدارة في Filament والداش<br>
+خانة البيانات بتحدد الموديلات اللي تراجعها في الرحلة والجدول اللي Eloquent بيربطه بكل موديل<br>
+الاختبار المرتبط دليل على مكان فحص السلوك وحالة الفحص المقترحة ممكن تحتاج جهاز أو بوابة اختبار
+
+**الدخول والتصفح**<br>
+[فتح التطبيق وتحديثه](#startup) · [الرئيسية والفهرس والبحث](#catalogue) · [الدخول والجلسات](#sessions) · [الملف الشخصي وحذف الحساب](#account)
+
+**الشراء والمكافآت**<br>
+[اختيار الاشتراك والترقية](#checkout) · [كود المنحة](#grants) · [الدفع الخارجي والرجوع للتطبيق](#kashier) · [إيصالات المتاجر](#stores) · [رصيد المكافآت والمهام](#wallet) · [الاستمرارية والإنجاز](#streak)
+
+**التعلم والمحتوى**<br>
+[تشغيل الريلز وجهوزية الفيديو](#playback) · [تقدم الطالب وركني وسجل المشاهدة](#progress) · [المحفوظات](#saved) · [مرفقات الكورس وتقييمه](#course-extras) · [شات المدرب](#coach) · [تسليم المشروع وتقييمه](#submission) · [تقرير المشروع ومناقشته](#report) · [البرتفوليو من المسودة للنشر](#portfolio) · [الشهادة ورابط التحقق](#certificate)
+
+**التواصل والتشغيل**<br>
+[الإشعارات ورسائل الرئيسية](#inbox) · [المساعدة والبلاغات](#support) · [الإعدادات والمحتوى المنشور](#settings) · [قياس الاستخدام والتحليلات](#analytics) · [صحة الخدمة والتشغيل](#health)
+
+**الداش والموقع**<br>
+[تأليف الكورس ونشره](#studio) · [إدارة الفريق والصلاحيات](#staff) · [الحسابات وتقرير المبيعات](#finance) · [الموقع والروابط اللي بتفتح التطبيق](#public-web)
+
+في Antigravity افتح فولدر المشروع واستخدم `/rokn-map` مع اسم الرحلة أو وصف المشكلة<br>
+[تعليمات فحص الرحلة](../.agents/skills/rokn-map/SKILL.md)
+
+## قبل ما تبدأ
+
+اقرأ [قواعد ملكية البيانات](../ARCHITECTURE.md) لما نفس القيمة تظهر في أكتر من شاشة<br>
+ادخل من [مسارات الموبايل](../mobile/src/navigation/rootRoutes.ts) أو [مسارات API](../backend/routes/api.php) أو [مسارات الويب والداش](../backend/routes/web.php)<br>
+لو النتيجة بتظهر بعد ما الطلب خلص ارجع لـ [مواعيد الاسترداد](../backend/app/Console/Kernel.php) و[إعداد الطوابير](../backend/config/queue.php) و[إعداد Horizon](../backend/config/horizon.php)<br>
+لو بتفحص إصدار على جهاز حدد المنصة وقناة الإصدار وحالة تسجيل الدخول والاشتراك وإصدار الكورس قبل المقارنة
+
+من فولدر `backend` وبعد تثبيت اعتماديات المشروع شغّل الفحص المحلي عند تغيير المسارات أو نقل الملفات
+
+```sh
+php scripts/check-application-map.php
+php artisan route:list -vv --path=api/v1/course-checkouts
+vendor/bin/phpunit --filter CourseCheckoutServiceTest
+```
+
+ومن فولدر `mobile` تقدر تشغل اختبار الرحلة لوحده
+
+```sh
+npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.tsx
+```
+
+لتحديث الخريطة عدّل رحلة الميزة وروابطها في الملف ده وشغّل الفحص مرة تانية<br>
+الفحص يطابق كل مسار ومُعالج وكل جدول مذكور ويبلغ عن أي مسار API جديد مالوش مكان في الخريطة
+
+## لو جاي من بلاغ طالب
+
+**دفع ورجع للكورس ولسه مقفول**
+
+ابدأ من [الدفع الخارجي](#kashier) برقم الطلب وشوف التسوية ثم حركة المحفظة ثم [الاشتراك](#checkout) وصلاحية نفس الطالب في نفس الكورس
+الرجوع من Chrome وحده ما يثبتش إن التسوية حصلت
+المسؤول عن كتابة الرصيد هو [WalletService](../backend/app/Services/WalletService.php) وعن كتابة الالتحاق [CourseEnrollmentWriter](../backend/app/Services/CourseEnrollmentWriter.php)
+
+**رسالة المدرب فضلت معلقة**
+
+تتبّع `client_request_id` في [طلب الشات](#coach) من لحظة الإرسال لحد استعلام الحالة
+[مهمة توليد الرد](../backend/app/Jobs/GenerateCourseChatReply.php) بتقرأ اسم الطابور من `queue.channels.ai_chat` والقيمة الافتراضية `ai-chat`
+[الجدولة](../backend/app/Console/Kernel.php) بتطلب استرداد الأدوار المعلقة كل خمس ثواني
+نجاح فحص HTTP وحده ما يقيسش تنفيذ المهمة أو استجابة المزوّد
+
+**الطالب رجع للمشروع ومش عارف التسليم وصل ولا لأ**
+
+ابدأ من [تسليم المشروع](#submission) بنفس `client_submission_id` قبل ما تعيد إرسال الملفات
+[معالج التسليم والاستعلام](../backend/app/Http/Controllers/API/ProjectController.php) بيقبل مفتاح التكرار وبيبحث عن التسليم المسجل
+لو التسليم موجود والتقرير متأخر انقل الفحص لـ [التقرير ومناقشته](#report)
+
+**الشارة متسجلة وشكلها أو مكانها غلط**
+
+افحص علاقة `earnedLevels` في [User](../backend/app/Models/User.php) وجدول الربط `user_level` وقارن `course_id` و`earned_at` بنفس الكورس
+بعدها اتبع `earned_badges` من [بيانات البروفايل](../backend/app/Http/Resources/StudentProfileResource.php) لحد [ركني](../mobile/src/screens/MyCorner.tsx)
+تعديل الصورة في [إدارة المستويات](../backend/app/Filament/Resources/LevelResource.php) منفصل عن منح الشارة و[اختبار منح شارة الكورس](../backend/tests/Feature/CourseLevelBadgeTest.php) هو نقطة البداية لو المشكلة في الاستحقاق
+
+**الشهادة صدرت لكن الصورة أو اللينك مختلف**
+
+ابدأ من [رحلة الشهادة](#certificate) وافصل قرار الاستحقاق عن نسخة البيانات المحفوظة وقت الإصدار وعن [رسم الصورة](../backend/app/Services/CertificateArtworkRenderer.php)
+افتح رابط الشهادة العام ثم وجهة QR كل واحد لوحده
+
+**التعديل موجود في الداش والطالب لسه شايف النسخة القديمة**
+
+ابدأ من [المسودة والنشر](#studio) ثم [الرئيسية والتفاصيل](#catalogue) بنفس الطالب
+افحص [اختيار نسخة الكورس للطالب](../backend/app/Services/CourseRevisionResolver.php) قبل ما تعتبر اختلاف المحتوى مشكلة كاش
+
+<a id="startup"></a>
+
+## فتح التطبيق وتحديثه
+
+**حالة للفحص**<br>
+افتح بعد تحديث فوق نسخة قديمة ثم افصل الشبكة وسجّل أي انتظار يخص قرار التحديث وأي انتظار يخص الكتالوج
+
+**ابدأ من**<br>
+[AppInitializer.tsx](../mobile/src/screens/AppInitializer.tsx)
+
+**قرار الباك**<br>
+[AppReleasePolicyService](../backend/app/Services/AppReleasePolicyService.php)
+
+**البيانات**<br>
+[AppVersion](../backend/app/Models/AppVersion.php) → `app_versions`
+
+**الداش**<br>
+[AppVersionResource](../backend/app/Filament/Resources/AppVersionResource.php)
+
+**اختبارات قريبة**<br>
+[AppVersionPolicyTest.php](../backend/tests/Feature/AppVersionPolicyTest.php) · [startupCoverLifecycle.test.tsx](../mobile/__tests__/startupCoverLifecycle.test.tsx)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`POST /api/v1/app/check-version`](../backend/app/Http/Controllers/API/AppVersionController.php) → `checkVersion`
+
+</details>
+
+<a id="catalogue"></a>
+
+## الرئيسية والفهرس والبحث
+
+**حالة للفحص**<br>
+انشر تعديل اسم كورس ثم قارنه في الرئيسية والبحث وتفاصيل الكورس بنفس حساب الطالب
+
+**ابدأ من**<br>
+[useHomeCatalogue.ts](../mobile/src/screens/home/useHomeCatalogue.ts) · [useHomeSearch.ts](../mobile/src/screens/home/useHomeSearch.ts) · [index.tsx](../mobile/src/screens/CourseDetails/index.tsx)
+
+**قرار الباك**<br>
+[CourseCatalogueQueryService](../backend/app/Services/CourseCatalogueQueryService.php) · [CourseReadService](../backend/app/Services/CourseReadService.php) · [CourseSearchService](../backend/app/Services/CourseSearchService.php)
+
+**البيانات**<br>
+[Course](../backend/app/Models/Course.php) → `courses` · [CourseModule](../backend/app/Models/CourseModule.php) → `course_modules` · [CourseSection](../backend/app/Models/CourseSection.php) → `course_sections` · [CourseAuthoringRevision](../backend/app/Models/CourseAuthoringRevision.php) → `course_authoring_revisions`
+
+**الداش**<br>
+[ContentWorkspace](../backend/app/Filament/Pages/ContentWorkspace.php) · [ClassificationResource](../backend/app/Filament/Resources/ClassificationResource.php)
+
+**اختبارات قريبة**<br>
+[CourseCatalogueRevisionOwnershipTest.php](../backend/tests/Feature/CourseCatalogueRevisionOwnershipTest.php) · [CompactCourseSearchTest.php](../backend/tests/Feature/CompactCourseSearchTest.php) · [homeSearchResultSettlement.test.tsx](../mobile/__tests__/homeSearchResultSettlement.test.tsx)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/v1/classifications`](../backend/app/Http/Controllers/API/ClassificationController.php) → `index`
+- [`GET /api/v1/courses/list`](../backend/app/Http/Controllers/API/CourseController.php) → `listCourses`
+- [`GET /api/v1/courses/{courseId}/details`](../backend/app/Http/Controllers/API/CourseController.php) → `viewCourseDetails`
+- [`GET /api/v1/grades`](../backend/app/Http/Controllers/API/GradeController.php) → `index`
+- [`GET /api/v1/grades/{grade}`](../backend/app/Http/Controllers/API/GradeController.php) → `show`
+- [`GET /api/v1/grades/{grade}/courses`](../backend/app/Http/Controllers/API/GradeController.php) → `courses`
+- [`GET /api/v1/paths`](../backend/app/Http/Controllers/API/PathController.php) → `index`
+- [`GET /api/v1/paths/{path}`](../backend/app/Http/Controllers/API/PathController.php) → `show`
+- [`GET /api/v1/search/courses`](../backend/app/Http/Controllers/API/CourseSearchController.php) → `__invoke`
+- [`GET /api/v1/user/paths`](../backend/app/Http/Controllers/API/PathController.php) → `userPaths`
+
+</details>
+
+<a id="sessions"></a>
+
+## الدخول والجلسات
+
+**حالة للفحص**<br>
+بدّل الحساب ثم افتح الأجهزة وتأكد إن أي رد متأخر من الحساب الأول مابيظهرش في التاني
+
+**ابدأ من**<br>
+[Login.tsx](../mobile/src/screens/Login.tsx) · [useSessionBootstrap.ts](../mobile/src/screens/appInitializer/useSessionBootstrap.ts) · [DeviceSessions.tsx](../mobile/src/screens/DeviceSessions.tsx)
+
+**قرار الباك**<br>
+[NativeLoginSessionService](../backend/app/Services/NativeLoginSessionService.php) · [NativeSessionRotationService](../backend/app/Services/NativeSessionRotationService.php)
+
+**البيانات**<br>
+[User](../backend/app/Models/User.php) → `users` · [SocialAccount](../backend/app/Models/SocialAccount.php) → `social_accounts` · [ApiToken](../backend/app/Models/ApiToken.php) → `api_tokens`
+
+**الداش**<br>
+[DeviceSessions](../backend/app/Filament/Pages/DeviceSessions.php)
+
+**اختبارات قريبة**<br>
+[NativeLoginSessionOwnershipTest.php](../backend/tests/Feature/NativeLoginSessionOwnershipTest.php) · [deviceSessionsAccountSwitch.test.tsx](../mobile/__tests__/deviceSessionsAccountSwitch.test.tsx)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/v1/auth-methods`](../backend/app/Http/Controllers/API/SignController.php) → `authMethods`
+- [`POST /api/v1/logout`](../backend/app/Http/Controllers/API/SignController.php) → `logout`
+- [`POST /api/v1/session/refresh`](../backend/app/Http/Controllers/API/NativeSessionController.php) → `refresh`
+- [`POST /api/v1/session/revoke`](../backend/app/Http/Controllers/API/NativeSessionController.php) → `revoke`
+- [`POST /api/v1/social-auth/complete`](../backend/app/Http/Controllers/API/SocialOAuthController.php) → `complete`
+- [`POST /api/v1/social-auth/reauthenticate`](../backend/app/Http/Controllers/API/SocialOAuthController.php) → `complete`
+- [`GET /api/v1/social-auth/{socialProvider}/callback`](../backend/app/Http/Controllers/API/SocialOAuthController.php) → `callback`
+- [`GET /api/v1/social-auth/{socialProvider}/start`](../backend/app/Http/Controllers/API/SocialOAuthController.php) → `start`
+- [`POST /api/v1/social-login`](../backend/app/Http/Controllers/API/SignController.php) → `socialLogin`
+- [`POST /api/v1/social-login/reauthenticate`](../backend/app/Http/Controllers/API/SignController.php) → `socialLogin`
+- [`GET /api/v1/user/sessions`](../backend/app/Http/Controllers/API/UserSessionController.php) → `index`
+- [`DELETE /api/v1/user/sessions`](../backend/app/Http/Controllers/API/UserSessionController.php) → `destroyOthers`
+- [`DELETE /api/v1/user/sessions/{sessionId}`](../backend/app/Http/Controllers/API/UserSessionController.php) → `destroy`
+
+</details>
+
+<a id="account"></a>
+
+## الملف الشخصي وحذف الحساب
+
+**حالة للفحص**<br>
+راجع أثر الحذف على الجلسة والملفات المرفوعة وإيصال الحذف كل واحد له مسار مختلف
+
+**ابدأ من**<br>
+[EditAccount.tsx](../mobile/src/screens/EditAccount.tsx) · [Settings.tsx](../mobile/src/screens/Settings.tsx)
+
+**قرار الباك**<br>
+[StudentProfileService](../backend/app/Services/StudentProfileService.php) · [AccountDeletionService](../backend/app/Services/AccountDeletionService.php) · [AccountDeletionReceiptService](../backend/app/Services/AccountDeletionReceiptService.php)
+
+**البيانات**<br>
+[User](../backend/app/Models/User.php) → `users` · [AccountFileDeletion](../backend/app/Models/AccountFileDeletion.php) → `account_file_deletions` · [ProfileUpdateReceipt](../backend/app/Models/ProfileUpdateReceipt.php) → `profile_update_receipts`
+
+**الداش**<br>
+[StudentResource](../backend/app/Filament/Resources/StudentResource.php)
+
+**اختبارات قريبة**<br>
+[AccountDeletionOutboxTest.php](../backend/tests/Feature/AccountDeletionOutboxTest.php) · [AccountUploadedContentErasureTest.php](../backend/tests/Feature/AccountUploadedContentErasureTest.php)
+
+**تنفيذ في الخلفية**<br>
+[DeleteAccountFile.php](../backend/app/Jobs/DeleteAccountFile.php) · [CleanupDeletedAccountPortfolioMedia.php](../backend/app/Jobs/CleanupDeletedAccountPortfolioMedia.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/v1/account-deletion/receipt`](../backend/app/Http/Controllers/API/SignController.php) → `accountDeletionReceipt`
+- [`POST /api/v1/delete-account`](../backend/app/Http/Controllers/API/SignController.php) → `deleteAccount`
+- [`POST /api/v1/user/interests`](../backend/app/Http/Controllers/API/ProfileController.php) → `updateInterests`
+- [`GET /api/v1/user/profile`](../backend/app/Http/Controllers/API/ProfileController.php) → `index`
+- [`PUT /api/v1/user/profile`](../backend/app/Http/Controllers/API/ProfileController.php) → `update`
+- [`POST /api/v1/user/profile`](../backend/app/Http/Controllers/API/ProfileController.php) → `update`
+
+</details>
+
+<a id="checkout"></a>
+
+## اختيار الاشتراك والترقية
+
+**حالة للفحص**<br>
+قارن أول شراء بالترقية من Basic وراجع فرق السعر وحساب المكافآت قبل تأكيد الصلاحية
+
+**ابدأ من**<br>
+[useCourseSubscriptionCheckout.ts](../mobile/src/hooks/useCourseSubscriptionCheckout.ts) · [courseCheckout.ts](../mobile/src/services/api/courseCheckout.ts) · [courseUpgrade.ts](../mobile/src/services/api/courseUpgrade.ts)
+
+**قرار الباك**<br>
+[CourseCheckoutService](../backend/app/Services/CourseCheckoutService.php) · [CoursePurchaseService](../backend/app/Services/CoursePurchaseService.php) · [CoursePlanUpgradeQuoteService](../backend/app/Services/CoursePlanUpgradeQuoteService.php) · [CourseEnrollmentWriter](../backend/app/Services/CourseEnrollmentWriter.php)
+
+**البيانات**<br>
+[CourseCheckout](../backend/app/Models/CourseCheckout.php) → `course_checkouts` · [CourseAccessPlan](../backend/app/Models/CourseAccessPlan.php) → `course_access_plans` · [CourseEnrollment](../backend/app/Models/CourseEnrollment.php) → `course_enrollments`
+
+**الداش**<br>
+[ContentWorkspace](../backend/app/Filament/Pages/ContentWorkspace.php) · [OrderResource](../backend/app/Filament/Resources/OrderResource.php)
+
+**اختبارات قريبة**<br>
+[CourseCheckoutServiceTest.php](../backend/tests/Feature/CourseCheckoutServiceTest.php) · [CoursePlanOwnershipTest.php](../backend/tests/Feature/CoursePlanOwnershipTest.php) · [courseSubscriptionCheckout.test.tsx](../mobile/__tests__/courseSubscriptionCheckout.test.tsx)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/v1/course-checkouts`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `latest`
+- [`POST /api/v1/course-checkouts`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `create`
+- [`GET /api/v1/course-checkouts/{checkout}`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `show`
+- [`POST /api/v1/course-checkouts/{checkout}/authorize`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `authorizeCheckout`
+- [`POST /api/v1/course-checkouts/{checkout}/cancel`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `cancel`
+- [`POST /api/v1/course-checkouts/{checkout}/resume`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `resume`
+- [`POST /api/v1/courses/authorize`](../backend/app/Http/Controllers/API/CoursePurchaseController.php) → `authorizeCourse`
+- [`POST /api/v1/courses/purchase-quote`](../backend/app/Http/Controllers/API/CoursePurchaseController.php) → `quote`
+- [`GET /api/v1/courses/{course}/full-track-upgrade`](../backend/app/Http/Controllers/API/CourseChatUpgradeController.php) → `quote`
+
+</details>
+
+<a id="grants"></a>
+
+## كود المنحة
+
+**حالة للفحص**<br>
+استخدم الكود ثم أعد المحاولة بنفس الحساب وتتبّع عدد مرات الاستعمال والصلاحية اللي اتمنحت
+
+**ابدأ من**<br>
+[CourseCodeEntry.tsx](../mobile/src/screens/CourseDetails/details/CourseCodeEntry.tsx) · [courseRedemption.ts](../mobile/src/services/api/courseRedemption.ts)
+
+**قرار الباك**<br>
+[CourseCodeEligibilityService](../backend/app/Services/CourseCodeEligibilityService.php) · [CourseCodeRedemptionService](../backend/app/Services/CourseCodeRedemptionService.php)
+
+**البيانات**<br>
+[CourseCode](../backend/app/Models/CourseCode.php) → `course_codes` · [CourseCodeUsage](../backend/app/Models/CourseCodeUsage.php) → `course_code_usages` · [CourseGrantClaim](../backend/app/Models/CourseGrantClaim.php) → `course_grant_claims`
+
+**الداش**<br>
+[CourseCodeResource](../backend/app/Filament/Resources/CourseCodeResource.php)
+
+**اختبارات قريبة**<br>
+[CourseCodeRedemptionOwnershipTest.php](../backend/tests/Feature/API/CourseCodeRedemptionOwnershipTest.php) · [courseCodeRedemption.test.tsx](../mobile/__tests__/courseCodeRedemption.test.tsx)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`POST /api/v1/course-codes/check`](../backend/app/Http/Controllers/API/CourseCodeController.php) → `check`
+- [`GET /api/v1/course-codes/my-codes`](../backend/app/Http/Controllers/API/CourseCodeController.php) → `myCodes`
+- [`POST /api/v1/course-codes/redeem`](../backend/app/Http/Controllers/API/CourseCodeController.php) → `redeem`
+
+</details>
+
+<a id="kashier"></a>
+
+## الدفع الخارجي والرجوع للتطبيق
+
+**حالة للفحص**<br>
+اقفل المتصفح بعد التأكيد ثم افتح التطبيق وقارن حالة الطلب بدفتر المحفظة عند وصول تأكيد البوابة مرتين
+
+**ابدأ من**<br>
+[checkoutReturn.ts](../mobile/src/navigation/checkoutReturn.ts) · [useCourseSubscriptionCheckout.ts](../mobile/src/hooks/useCourseSubscriptionCheckout.ts)
+
+**قرار الباك**<br>
+[KashierCheckoutFlowService](../backend/app/Services/KashierCheckoutFlowService.php) · [KashierOrderSettlementService](../backend/app/Services/KashierOrderSettlementService.php) · [KashierReconciliationService](../backend/app/Services/KashierReconciliationService.php)
+
+**البيانات**<br>
+[Order](../backend/app/Models/Order.php) → `orders` · [OrderFinancialEvent](../backend/app/Models/OrderFinancialEvent.php) → `order_financial_events` · [WalletTransaction](../backend/app/Models/WalletTransaction.php) → `wallet_transactions` · [CourseCheckout](../backend/app/Models/CourseCheckout.php) → `course_checkouts`
+
+**الداش**<br>
+[OrderResource](../backend/app/Filament/Resources/OrderResource.php) · [PaymentFindingResource](../backend/app/Filament/Resources/PaymentFindingResource.php)
+
+**اختبارات قريبة**<br>
+[KashierPaymentTest.php](../backend/tests/Feature/KashierPaymentTest.php) · [KashierReconciliationTest.php](../backend/tests/Feature/KashierReconciliationTest.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`POST /api/v1/payment/abandon/{orderRef}`](../backend/app/Http/Controllers/API/PaymentController.php) → `abandon`
+- [`POST /api/v1/payment/initiate`](../backend/app/Http/Controllers/API/PaymentController.php) → `initiate`
+- [`POST /api/v1/payment/reconcile/{orderRef}`](../backend/app/Http/Controllers/API/PaymentController.php) → `reconcile`
+- [`GET /api/v1/payment/status/{orderRef}`](../backend/app/Http/Controllers/API/PaymentController.php) → `status`
+- [`GET /course-payment/{checkoutId}`](../backend/app/Http/Controllers/CourseBrowserPaymentController.php) → `__invoke`
+- [`GET /payment/callback`](../backend/app/Http/Controllers/API/PaymentController.php) → `callback`
+- [`POST /payment/webhook`](../backend/app/Http/Controllers/API/PaymentController.php) → `webhook`
+- [`GET /recharge/orders/{orderRef}/status`](../backend/app/Http/Controllers/WebWalletController.php) → `status`
+
+</details>
+
+<a id="stores"></a>
+
+## إيصالات المتاجر
+
+**حالة للفحص**<br>
+وجود المسار في الكود لا يحدد القناة المفعلة في النسخة المنشورة افحص قناة البناء ثم أعد تسليم نفس الإيصال
+
+**ابدأ من**<br>
+[nativeStoreBilling.ts](../mobile/src/services/nativeStoreBilling.ts)
+
+**قرار الباك**<br>
+[StorePurchaseService](../backend/app/Services/StorePurchaseService.php) · [StorePurchaseFinalizationService](../backend/app/Services/StorePurchaseFinalizationService.php) · [StoreServerNotificationService](../backend/app/Services/StoreServerNotificationService.php)
+
+**البيانات**<br>
+[StorePurchase](../backend/app/Models/StorePurchase.php) → `store_purchases` · [StoreNotificationEvent](../backend/app/Models/StoreNotificationEvent.php) → `store_notification_events` · [Order](../backend/app/Models/Order.php) → `orders`
+
+**الداش**<br>
+[PackageResource](../backend/app/Filament/Resources/PackageResource.php) · [OrderResource](../backend/app/Filament/Resources/OrderResource.php)
+
+**اختبارات قريبة**<br>
+[StorePurchaseServiceTest.php](../backend/tests/Feature/StorePurchaseServiceTest.php) · [StorePurchaseRecoveryTest.php](../backend/tests/Feature/StorePurchaseRecoveryTest.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`POST /api/store-notifications/apple`](../backend/app/Http/Controllers/API/StoreServerNotificationController.php) → `apple`
+- [`POST /api/store-notifications/google`](../backend/app/Http/Controllers/API/StoreServerNotificationController.php) → `google`
+- [`GET /api/v1/packages`](../backend/app/Http/Controllers/API/PackageController.php) → `index`
+- [`GET /api/v1/packages/{id}`](../backend/app/Http/Controllers/API/PackageController.php) → `show`
+- [`GET /api/v1/store-billing/context`](../backend/app/Http/Controllers/API/StorePurchaseController.php) → `context`
+- [`POST /api/v1/store-purchases/verify`](../backend/app/Http/Controllers/API/StorePurchaseController.php) → `verify`
+
+</details>
+
+<a id="wallet"></a>
+
+## رصيد المكافآت والمهام
+
+**حالة للفحص**<br>
+ارجع من المهمة قبل اكتمالها ثم افتح سجل الرصيد وافحص اللي اتسجل فعلا
+
+**ابدأ من**<br>
+[Wallet.tsx](../mobile/src/screens/Wallet.tsx) · [coinTasks.ts](../mobile/src/services/api/coinTasks.ts)
+
+**قرار الباك**<br>
+[WalletQueryService](../backend/app/Services/WalletQueryService.php) · [CoinTaskService](../backend/app/Services/CoinTaskService.php) · [LearningRewardConfigurationService](../backend/app/Services/LearningRewardConfigurationService.php)
+
+**البيانات**<br>
+[WalletTransaction](../backend/app/Models/WalletTransaction.php) → `wallet_transactions` · [WalletCreditLot](../backend/app/Models/WalletCreditLot.php) → `wallet_credit_lots` · [UserCoinTaskAttempt](../backend/app/Models/UserCoinTaskAttempt.php) → `user_coin_task_attempts` · [UserCoinEarning](../backend/app/Models/UserCoinEarning.php) → `user_coin_earnings`
+
+**الداش**<br>
+[CoinEarningMethodResource](../backend/app/Filament/Resources/CoinEarningMethodResource.php) · [RewardSettings](../backend/app/Filament/Pages/RewardSettings.php)
+
+**اختبارات قريبة**<br>
+[CoinEarningTaskLifecycleTest.php](../backend/tests/Feature/CoinEarningTaskLifecycleTest.php) · [WalletLedgerTest.php](../backend/tests/Feature/WalletLedgerTest.php) · [WhatsAppTaskRetirementTest.php](../backend/tests/Feature/WhatsAppTaskRetirementTest.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`POST /api/v1/claim-coins`](../backend/app/Http/Controllers/API/CoinEarningMethodController.php) → `claim`
+- [`GET /api/v1/coin-earning-methods`](../backend/app/Http/Controllers/API/CoinEarningMethodController.php) → `index`
+- [`POST /api/v1/coin-earning-methods/{method}/start`](../backend/app/Http/Controllers/API/CoinEarningMethodController.php) → `start`
+- [`GET /api/v1/economy-config`](../backend/app/Http/Controllers/API/LearningRewardController.php) → `configuration`
+- [`GET /api/v1/wallet`](../backend/app/Http/Controllers/API/WalletController.php) → `show`
+- [`GET /api/v1/wallet/transactions`](../backend/app/Http/Controllers/API/WalletController.php) → `transactions`
+- [`GET /api/v1/whatsapp-connection`](../backend/app/Http/Controllers/API/WhatsAppConnectionController.php) → `show`
+- [`PUT /api/v1/whatsapp-connection/consent`](../backend/app/Http/Controllers/API/WhatsAppConnectionController.php) → `consent`
+- [`POST /api/v1/whatsapp/webhook`](../backend/app/Http/Controllers/API/WhatsAppConnectionController.php) → `webhook`
+
+</details>
+
+<a id="streak"></a>
+
+## الاستمرارية والإنجاز
+
+**حالة للفحص**<br>
+جرب الانتقال من السبت للأحد والعودة مباشرة للمشغل وقارن أيام الاستمرارية بحركة المكافأة
+
+**ابدأ من**<br>
+[useDailyCheckin.ts](../mobile/src/screens/appInitializer/useDailyCheckin.ts)
+
+**قرار الباك**<br>
+[StreakService](../backend/app/Services/StreakService.php) · [LearningRewardService](../backend/app/Services/LearningRewardService.php) · [LearningAchievementSignalService](../backend/app/Services/LearningAchievementSignalService.php)
+
+**البيانات**<br>
+[UserDailyLearningActivity](../backend/app/Models/UserDailyLearningActivity.php) → `user_daily_learning_activities` · [InternalSignal](../backend/app/Models/InternalSignal.php) → `internal_signals` · [WalletTransaction](../backend/app/Models/WalletTransaction.php) → `wallet_transactions`
+
+**الداش**<br>
+[RewardRuleResource](../backend/app/Filament/Resources/RewardRuleResource.php) · [RewardSettings](../backend/app/Filament/Pages/RewardSettings.php)
+
+**اختبارات قريبة**<br>
+[LearningRewardOwnershipTest.php](../backend/tests/Feature/API/LearningRewardOwnershipTest.php) · [dailyCheckinRecovery.test.tsx](../mobile/__tests__/dailyCheckinRecovery.test.tsx) · [playerDailyCheckin.test.tsx](../mobile/__tests__/playerDailyCheckin.test.tsx)
+
+**تنفيذ في الخلفية**<br>
+[ProcessInternalSignal.php](../backend/app/Jobs/ProcessInternalSignal.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`POST /api/v1/rewards/daily`](../backend/app/Http/Controllers/API/LearningRewardController.php) → `daily`
+- [`GET /api/v1/streaks`](../backend/app/Http/Controllers/API/StreakController.php) → `index`
+
+</details>
+
+<a id="playback"></a>
+
+## تشغيل الريلز وجهوزية الفيديو
+
+**حالة للفحص**<br>
+افصل رفض الصلاحية عن انتظار تجهيز الفيديو وقس زمن أول فريم على جهاز فعلي
+
+**ابدأ من**<br>
+[usePlaybackManifest.ts](../mobile/src/screens/reels/usePlaybackManifest.ts) · [useReelsPlaybackRuntime.ts](../mobile/src/screens/reels/useReelsPlaybackRuntime.ts)
+
+**قرار الباك**<br>
+[PlaybackManifestService](../backend/app/Services/PlaybackManifestService.php) · [LessonMediaDeliveryService](../backend/app/Services/LessonMediaDeliveryService.php) · [BunnyDeliveryService](../backend/app/Services/BunnyDeliveryService.php)
+
+**البيانات**<br>
+[Lesson](../backend/app/Models/Lesson.php) → `lessons` · [LessonMediaState](../backend/app/Models/LessonMediaState.php) → `lesson_media_states` · [PlaybackSession](../backend/app/Models/PlaybackSession.php) → `playback_sessions`
+
+**الداش**<br>
+[PlaybackOperations](../backend/app/Filament/Pages/PlaybackOperations.php)
+
+**اختبارات قريبة**<br>
+[PlaybackSessionLifecycleTest.php](../backend/tests/Feature/PlaybackSessionLifecycleTest.php) · [BunnyVideoStatusContractTest.php](../backend/tests/Feature/BunnyVideoStatusContractTest.php) · [reelsPlaybackLifecycle.test.tsx](../mobile/__tests__/reelsPlaybackLifecycle.test.tsx)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`POST /api/integrations/bunny/stream`](../backend/app/Http/Controllers/API/BunnyStreamWebhookController.php) → `__invoke`
+- [`GET /api/v1/internal/playback/metrics`](../backend/app/Http/Controllers/API/PlaybackMetricsController.php) → `index`
+- [`POST /api/v1/lessons/{lesson}/playback-manifest`](../backend/app/Http/Controllers/API/PlaybackController.php) → `manifest`
+
+</details>
+
+<a id="progress"></a>
+
+## تقدم الطالب وركني وسجل المشاهدة
+
+**حالة للفحص**<br>
+كمّل درس ثم اقفل التطبيق وافتح ركني وقارن حالة الدرس في الفهرس بتاريخ المشاهدة
+
+**ابدأ من**<br>
+[MyCorner.tsx](../mobile/src/screens/MyCorner.tsx) · [useReelsProgress.ts](../mobile/src/screens/reels/useReelsProgress.ts) · [watchHistory.ts](../mobile/src/services/api/watchHistory.ts)
+
+**قرار الباك**<br>
+[LearningDashboardService](../backend/app/Services/LearningDashboardService.php) · [CourseCompletionService](../backend/app/Services/CourseCompletionService.php) · [WatchHistoryRecorder](../backend/app/Services/WatchHistoryRecorder.php)
+
+**البيانات**<br>
+[StudentSectionProgress](../backend/app/Models/StudentSectionProgress.php) → `student_section_progress` · [WatchingLog](../backend/app/Models/WatchingLog.php) → `watching_logs` · [LessonWatchEvidence](../backend/app/Models/LessonWatchEvidence.php) → `lesson_watch_evidence`
+
+**الداش**<br>
+[StudentProgressResource](../backend/app/Filament/Resources/StudentProgressResource.php)
+
+**اختبارات قريبة**<br>
+[LearningDashboardResumeTest.php](../backend/tests/Feature/LearningDashboardResumeTest.php) · [WatchHistoryReadWritePathTest.php](../backend/tests/Feature/API/WatchHistoryReadWritePathTest.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/v1/courses/{courseId}/progress`](../backend/app/Http/Controllers/API/CourseController.php) → `getCourseProgress`
+- [`POST /api/v1/courses/{courseId}/sections/{sectionId}/complete`](../backend/app/Http/Controllers/API/CourseController.php) → `markSectionComplete`
+- [`GET /api/v1/learning/courses`](../backend/app/Http/Controllers/API/LearningDashboardController.php) → `courses`
+- [`GET /api/v1/user/watch-history`](../backend/app/Http/Controllers/API/WatchHistoryController.php) → `index`
+- [`POST /api/v1/user/watch-history`](../backend/app/Http/Controllers/API/WatchHistoryController.php) → `store`
+- [`DELETE /api/v1/user/watch-history`](../backend/app/Http/Controllers/API/ProfileController.php) → `clearWatchHistory`
+
+</details>
+
+<a id="saved"></a>
+
+## المحفوظات
+
+**حالة للفحص**<br>
+احفظ درس ثم انشر نسخة معدلة منه وافتحه من نفس الفولدر
+
+**ابدأ من**<br>
+[SavedLibrary.tsx](../mobile/src/screens/SavedLibrary.tsx) · [useSavedLibrary.ts](../mobile/src/screens/savedLibrary/useSavedLibrary.ts)
+
+**قرار الباك**<br>
+[SavedLibraryService](../backend/app/Services/SavedLibraryService.php) · [SavedLessonQuery](../backend/app/Services/SavedLessonQuery.php)
+
+**البيانات**<br>
+[SavedFolder](../backend/app/Models/SavedFolder.php) → `saved_folders` · [Lesson](../backend/app/Models/Lesson.php) → `lessons`
+
+**الداش**<br>
+رحلة شخصية لإدارة محفوظات الطالب
+
+**اختبارات قريبة**<br>
+[SavedFolderEndpointTest.php](../backend/tests/Feature/API/SavedFolderEndpointTest.php) · [SavedLessonRevisionAcknowledgementTest.php](../backend/tests/Feature/API/SavedLessonRevisionAcknowledgementTest.php) · [savedLibraryRouteFolder.test.tsx](../mobile/__tests__/savedLibraryRouteFolder.test.tsx)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/v1/saved-folders`](../backend/app/Http/Controllers/API/SavedSectionController.php) → `getFolders`
+- [`POST /api/v1/saved-folders`](../backend/app/Http/Controllers/API/SavedSectionController.php) → `createFolder`
+- [`GET /api/v1/saved-folders/{id}`](../backend/app/Http/Controllers/API/SavedSectionController.php) → `getFolder`
+- [`DELETE /api/v1/saved-folders/{id}`](../backend/app/Http/Controllers/API/SavedSectionController.php) → `deleteFolder`
+- [`GET /api/v1/saved-folders/{id}/lessons`](../backend/app/Http/Controllers/API/SavedSectionController.php) → `getFolderLessons`
+- [`POST /api/v1/saved-folders/{id}/lessons`](../backend/app/Http/Controllers/API/SavedSectionController.php) → `saveLesson`
+- [`DELETE /api/v1/saved-folders/{id}/lessons/{lessonId}`](../backend/app/Http/Controllers/API/SavedSectionController.php) → `removeLesson`
+- [`GET /api/v1/saved-lessons`](../backend/app/Http/Controllers/API/SavedSectionController.php) → `getSavedLessons`
+- [`GET /api/v1/saved-lessons/state`](../backend/app/Http/Controllers/API/SavedSectionController.php) → `getSavedLessonState`
+- [`DELETE /api/v1/saved-lessons/{lessonId}`](../backend/app/Http/Controllers/API/SavedSectionController.php) → `removeLessonEverywhere`
+- [`GET /api/v1/saved-lessons/{lessonId}/folders`](../backend/app/Http/Controllers/API/SavedSectionController.php) → `getLessonFolders`
+
+</details>
+
+<a id="course-extras"></a>
+
+## مرفقات الكورس وتقييمه
+
+**حالة للفحص**<br>
+ادخل بباقتين مختلفتين وافحص صلاحية فتح الملف ثم عدّل تقييم نفس الطالب
+
+**ابدأ من**<br>
+[index.tsx](../mobile/src/screens/CourseDetails/index.tsx) · [useCourseRating.ts](../mobile/src/screens/CourseDetails/details/useCourseRating.ts)
+
+**قرار الباك**<br>
+[CourseAttachmentService](../backend/app/Services/CourseAttachmentService.php) · [CourseRatingService](../backend/app/Services/CourseRatingService.php)
+
+**البيانات**<br>
+[CoursePdf](../backend/app/Models/CoursePdf.php) → `course_pdfs` · [CourseRating](../backend/app/Models/CourseRating.php) → `course_ratings`
+
+**الداش**<br>
+[ContentWorkspace](../backend/app/Filament/Pages/ContentWorkspace.php)
+
+**اختبارات قريبة**<br>
+[CourseAttachmentLearnerLifecycleTest.php](../backend/tests/Feature/CourseAttachmentLearnerLifecycleTest.php) · [CourseRatingVersionLifecycleTest.php](../backend/tests/Feature/API/CourseRatingVersionLifecycleTest.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/v1/courses/{courseId}/pdfs`](../backend/app/Http/Controllers/API/CoursePdfController.php) → `index`
+- [`GET /api/v1/courses/{courseId}/pdfs/{pdfId}`](../backend/app/Http/Controllers/API/CoursePdfController.php) → `show`
+- [`POST /api/v1/courses/{courseId}/rate`](../backend/app/Http/Controllers/API/CourseRatingController.php) → `store`
+- [`DELETE /api/v1/courses/{courseId}/rate`](../backend/app/Http/Controllers/API/CourseRatingController.php) → `destroy`
+- [`GET /api/v1/courses/{course}/pdfs/{pdf}/download`](../backend/app/Http/Controllers/API/CoursePdfController.php) → `download`
+- [`GET /course-attachments/{course}/{pdf}`](../backend/app/Http/Controllers/CourseAttachmentDownloadController.php) → `__invoke`
+
+</details>
+
+<a id="coach"></a>
+
+## شات المدرب
+
+**حالة للفحص**<br>
+اقطع الاتصال بعد الإرسال وارجع بنفس الحساب وراجع رسالة واحدة واستهلاك واحد وهوية صاحب الرد
+
+**ابدأ من**<br>
+[useCourseChatTurn.ts](../mobile/src/components/VideoPlayer/courseChat/useCourseChatTurn.ts) · [courseChat.ts](../mobile/src/services/api/courseChat.ts)
+
+**قرار الباك**<br>
+[CourseChatAdmissionService](../backend/app/Services/CourseChatAdmissionService.php) · [CourseChatPromptContextService](../backend/app/Services/CourseChatPromptContextService.php) · [CourseChatReplyDispatcher](../backend/app/Services/CourseChatReplyDispatcher.php) · [CourseChatTurnService](../backend/app/Services/CourseChatTurnService.php)
+
+**البيانات**<br>
+[CourseChatTurn](../backend/app/Models/CourseChatTurn.php) → `course_chat_turns` · [AiEntitlementUsage](../backend/app/Models/AiEntitlementUsage.php) → `ai_entitlement_usages` · [AiConversationContext](../backend/app/Models/AiConversationContext.php) → `ai_conversation_contexts`
+
+**الداش**<br>
+[ProductFeatureSwitches](../backend/app/Filament/Pages/ProductFeatureSwitches.php) · [OperationsStatus](../backend/app/Filament/Pages/OperationsStatus.php)
+
+**اختبارات قريبة**<br>
+[CourseChatLifecycleTest.php](../backend/tests/Feature/CourseChatLifecycleTest.php) · [AiConsentAndReportingTest.php](../backend/tests/Feature/API/AiConsentAndReportingTest.php) · [courseChatTurnOwner.test.tsx](../mobile/__tests__/courseChatTurnOwner.test.tsx)
+
+**تنفيذ في الخلفية**<br>
+[GenerateCourseChatReply.php](../backend/app/Jobs/GenerateCourseChatReply.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/v1/ai-consent`](../backend/app/Http/Controllers/API/AiConsentController.php) → `show`
+- [`PUT /api/v1/ai-consent`](../backend/app/Http/Controllers/API/AiConsentController.php) → `update`
+- [`POST /api/v1/ai-content-reports`](../backend/app/Http/Controllers/API/AiContentReportController.php) → `store`
+- [`GET /api/v1/course-chat/messages`](../backend/app/Http/Controllers/API/CourseChatController.php) → `history`
+- [`GET /api/v1/course-chat/turns/{clientRequestId}`](../backend/app/Http/Controllers/API/CourseChatController.php) → `status`
+- [`DELETE /api/v1/course-chat/turns/{clientRequestId}`](../backend/app/Http/Controllers/API/CourseChatController.php) → `cancel`
+- [`POST /api/v1/courses/{course}/chat`](../backend/app/Http/Controllers/API/CourseChatController.php) → `sendForCourse`
+- [`POST /api/v1/courses/{course}/chat/attachments`](../backend/app/Http/Controllers/API/CourseChatController.php) → `uploadAttachment`
+
+</details>
+
+<a id="submission"></a>
+
+## تسليم المشروع وتقييمه
+
+**حالة للفحص**<br>
+اقطع الشبكة بعد رفع الملف وقبل استلام الرد ثم ارجع للمشروع وراجع نفس التسليم ونتيجته
+
+**ابدأ من**<br>
+[useProjectSubmission.ts](../mobile/src/components/VideoPlayer/projectTransition/useProjectSubmission.ts) · [projectSubmissions.ts](../mobile/src/services/api/projectSubmissions.ts)
+
+**قرار الباك**<br>
+[ProjectSubmissionOrchestrator](../backend/app/Services/ProjectSubmissionOrchestrator.php) · [ProjectSubmissionEvaluationService](../backend/app/Services/ProjectSubmissionEvaluationService.php) · [ProjectSubmissionReviewService](../backend/app/Services/ProjectSubmissionReviewService.php)
+
+**البيانات**<br>
+[Project](../backend/app/Models/Project.php) → `projects` · [ProjectSubmission](../backend/app/Models/ProjectSubmission.php) → `project_submissions` · [AiInputAttachment](../backend/app/Models/AiInputAttachment.php) → `ai_input_attachments`
+
+**الداش**<br>
+[ProjectSubmissionResource](../backend/app/Filament/Resources/ProjectSubmissionResource.php)
+
+**اختبارات قريبة**<br>
+[ProjectSubmissionLookupTest.php](../backend/tests/Feature/API/ProjectSubmissionLookupTest.php) · [ProjectSubmissionEvaluationTest.php](../backend/tests/Feature/ProjectSubmissionEvaluationTest.php) · [projectSubmissionOutboxOwnership.test.ts](../mobile/__tests__/projectSubmissionOutboxOwnership.test.ts)
+
+**تنفيذ في الخلفية**<br>
+[EvaluateProjectSubmission.php](../backend/app/Jobs/EvaluateProjectSubmission.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/project-input-attachments/{attachment}/download`](../backend/app/Http/Controllers/API/ProjectController.php) → `downloadInputAttachment`
+- [`GET /api/v1/ai-input-attachments/{attachment}`](../backend/app/Http/Controllers/API/ProjectController.php) → `showInputAttachment`
+- [`GET /api/v1/project-submissions/{submission}`](../backend/app/Http/Controllers/API/ProjectController.php) → `submissionStatus`
+- [`POST /api/v1/project-submissions/{submission}/report/retry`](../backend/app/Http/Controllers/API/ProjectController.php) → `retryInitialReport`
+- [`POST /api/v1/project-submissions/{submission}/review/request-human`](../backend/app/Http/Controllers/API/ProjectController.php) → `requestHumanReview`
+- [`POST /api/v1/project-submissions/{submission}/review/retry`](../backend/app/Http/Controllers/API/ProjectController.php) → `retryEvaluation`
+- [`GET /api/v1/projects/{project}`](../backend/app/Http/Controllers/API/ProjectController.php) → `show`
+- [`POST /api/v1/projects/{project}/submissions`](../backend/app/Http/Controllers/API/ProjectController.php) → `submit`
+- [`GET /api/v1/projects/{project}/submissions/lookup`](../backend/app/Http/Controllers/API/ProjectController.php) → `lookupSubmission`
+
+</details>
+
+<a id="report"></a>
+
+## تقرير المشروع ومناقشته
+
+**حالة للفحص**<br>
+اطلب التقرير ثم افتح الشات منه وبدّل المشروع وراجع ارتباط الرد بالتسليم الصحيح
+
+**ابدأ من**<br>
+[useProjectFeedbackThread.ts](../mobile/src/components/VideoPlayer/projectTransition/useProjectFeedbackThread.ts) · [useProjectFeedback.ts](../mobile/src/components/VideoPlayer/projectTransition/useProjectFeedback.ts)
+
+**قرار الباك**<br>
+[ProjectFeedbackThreadService](../backend/app/Services/ProjectFeedbackThreadService.php) · [ProjectReportRetryService](../backend/app/Services/ProjectReportRetryService.php)
+
+**البيانات**<br>
+[ProjectSubmission](../backend/app/Models/ProjectSubmission.php) → `project_submissions` · [ProjectFeedbackThread](../backend/app/Models/ProjectFeedbackThread.php) → `project_feedback_threads` · [ProjectFeedbackMessage](../backend/app/Models/ProjectFeedbackMessage.php) → `project_feedback_messages`
+
+**الداش**<br>
+[ProjectSubmissionResource](../backend/app/Filament/Resources/ProjectSubmissionResource.php)
+
+**اختبارات قريبة**<br>
+[ProjectFeedbackReplyPublicationRecoveryTest.php](../backend/tests/Feature/ProjectFeedbackReplyPublicationRecoveryTest.php) · [projectFeedbackLifecycle.test.tsx](../mobile/__tests__/projectFeedbackLifecycle.test.tsx)
+
+**تنفيذ في الخلفية**<br>
+[GenerateProjectFeedback.php](../backend/app/Jobs/GenerateProjectFeedback.php) · [GenerateProjectFeedbackReply.php](../backend/app/Jobs/GenerateProjectFeedbackReply.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/v1/project-feedback-threads/{thread}`](../backend/app/Http/Controllers/API/ProjectController.php) → `feedbackThread`
+- [`POST /api/v1/project-feedback-threads/{thread}/attachments`](../backend/app/Http/Controllers/API/ProjectController.php) → `uploadFeedbackAttachment`
+- [`POST /api/v1/project-feedback-threads/{thread}/messages`](../backend/app/Http/Controllers/API/ProjectController.php) → `sendFeedbackMessage`
+
+</details>
+
+<a id="portfolio"></a>
+
+## البرتفوليو من المسودة للنشر
+
+**حالة للفحص**<br>
+افتح الرابط العام أثناء رفع الفيديو ثم بعد الاعتماد وقارن اللي يشوفه الزائر باللي يشوفه صاحب العمل
+
+**ابدأ من**<br>
+[usePortfolioCreateFlow.ts](../mobile/src/screens/Profile/gallery/usePortfolioCreateFlow.ts) · [usePortfolioPublication.ts](../mobile/src/screens/Profile/gallery/usePortfolioPublication.ts) · [usePortfolioUploadSession.ts](../mobile/src/screens/Profile/gallery/usePortfolioUploadSession.ts)
+
+**قرار الباك**<br>
+[PortfolioUploadAccessService](../backend/app/Services/PortfolioUploadAccessService.php) · [PortfolioVideoUploadService](../backend/app/Services/PortfolioVideoUploadService.php) · [PortfolioModerationService](../backend/app/Services/PortfolioModerationService.php) · [PublicPortfolioService](../backend/app/Services/PublicPortfolioService.php)
+
+**البيانات**<br>
+[PortfolioItem](../backend/app/Models/PortfolioItem.php) → `portfolio_items` · [PortfolioMedia](../backend/app/Models/PortfolioMedia.php) → `portfolio_media` · [PortfolioVideoUpload](../backend/app/Models/PortfolioVideoUpload.php) → `portfolio_video_uploads` · [PortfolioPublication](../backend/app/Models/PortfolioPublication.php) → `portfolio_publications`
+
+**الداش**<br>
+[PortfolioReviewResource](../backend/app/Filament/Resources/PortfolioReviewResource.php)
+
+**اختبارات قريبة**<br>
+[PortfolioUploadAccessTest.php](../backend/tests/Feature/API/PortfolioUploadAccessTest.php) · [PortfolioPublicationTest.php](../backend/tests/Feature/PortfolioPublicationTest.php) · [portfolioPublicationMutationBoundary.test.tsx](../mobile/__tests__/portfolioPublicationMutationBoundary.test.tsx)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/v1/portfolio`](../backend/app/Http/Controllers/API/PortfolioController.php) → `index`
+- [`POST /api/v1/portfolio`](../backend/app/Http/Controllers/API/PortfolioController.php) → `store`
+- [`GET /api/v1/portfolio-profile`](../backend/app/Http/Controllers/API/PortfolioProfileController.php) → `show`
+- [`PUT /api/v1/portfolio-profile`](../backend/app/Http/Controllers/API/PortfolioProfileController.php) → `update`
+- [`GET /api/v1/portfolio/eligible-projects`](../backend/app/Http/Controllers/API/PortfolioController.php) → `eligibleProjects`
+- [`GET /api/v1/portfolio/upload-access`](../backend/app/Http/Controllers/API/PortfolioController.php) → `uploadAccess`
+- [`GET /api/v1/portfolio/{id}`](../backend/app/Http/Controllers/API/PortfolioController.php) → `show`
+- [`POST /api/v1/portfolio/{id}`](../backend/app/Http/Controllers/API/PortfolioController.php) → `update`
+- [`DELETE /api/v1/portfolio/{id}`](../backend/app/Http/Controllers/API/PortfolioController.php) → `destroy`
+- [`POST /api/v1/portfolio/{id}/finalize`](../backend/app/Http/Controllers/API/PortfolioController.php) → `finalize`
+- [`POST /api/v1/portfolio/{id}/media`](../backend/app/Http/Controllers/API/PortfolioMediaController.php) → `append`
+- [`POST /api/v1/portfolio/{id}/media/video-uploads`](../backend/app/Http/Controllers/API/PortfolioMediaController.php) → `issueVideoUpload`
+- [`POST /api/v1/portfolio/{id}/media/video-uploads/claim`](../backend/app/Http/Controllers/API/PortfolioMediaController.php) → `claimVideoUpload`
+- [`POST /api/v1/portfolio/{id}/media/video-uploads/renew`](../backend/app/Http/Controllers/API/PortfolioMediaController.php) → `renewVideoUpload`
+- [`DELETE /api/v1/portfolio/{id}/media/{mediaId}`](../backend/app/Http/Controllers/API/PortfolioMediaController.php) → `destroy`
+- [`GET /api/v1/public/portfolios/{slug}`](../backend/app/Http/Controllers/API/PublicPortfolioController.php) → `show`
+- [`GET /@{slug}`](../backend/app/Http/Controllers/PublicPortfolioController.php) → `show`
+- [`GET /@{slug}/p/{projectId}`](../backend/app/Http/Controllers/PublicPortfolioController.php) → `project`
+- [`POST /@{slug}/report`](../backend/app/Http/Controllers/PortfolioReportController.php) → `store`
+
+</details>
+
+<a id="certificate"></a>
+
+## الشهادة ورابط التحقق
+
+**حالة للفحص**<br>
+اطلب الشهادة مرتين بعد الاجتياز وافتح الرابط العام ثم افحص وجهة QR لو بيانات البرتفوليو اتغيرت
+
+**ابدأ من**<br>
+[CourseCertificate.tsx](../mobile/src/screens/CourseCertificate.tsx) · [certificates.ts](../mobile/src/services/api/certificates.ts)
+
+**قرار الباك**<br>
+[CertificateEligibilityService](../backend/app/Services/CertificateEligibilityService.php) · [CertificateService](../backend/app/Services/CertificateService.php) · [CertificateIssuanceSnapshotService](../backend/app/Services/CertificateIssuanceSnapshotService.php) · [CertificateQrDestinationService](../backend/app/Services/CertificateQrDestinationService.php)
+
+**البيانات**<br>
+[Certificate](../backend/app/Models/Certificate.php) → `certificates` · [CourseEnrollment](../backend/app/Models/CourseEnrollment.php) → `course_enrollments`
+
+**الداش**<br>
+[ContentWorkspace](../backend/app/Filament/Pages/ContentWorkspace.php)
+
+**اختبارات قريبة**<br>
+[CertificateIssuanceSnapshotTest.php](../backend/tests/Feature/CertificateIssuanceSnapshotTest.php) · [CertificateIssuanceRecoveryTest.php](../backend/tests/Feature/CertificateIssuanceRecoveryTest.php) · [courseCertificateJourney.test.tsx](../mobile/__tests__/courseCertificateJourney.test.tsx)
+
+**تنفيذ في الخلفية**<br>
+[RecoverPendingCertificate.php](../backend/app/Jobs/RecoverPendingCertificate.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/v1/certificates`](../backend/app/Http/Controllers/API/CertificateController.php) → `index`
+- [`GET /api/v1/certificates/{courseId}`](../backend/app/Http/Controllers/API/CertificateController.php) → `show`
+- [`POST /api/v1/certificates/{courseId}/issue`](../backend/app/Http/Controllers/API/CertificateController.php) → `issue`
+- [`GET /c/{publicId}`](../backend/app/Http/Controllers/PublicCertificateController.php) → `show`
+- [`GET /c/{publicId}/artifact`](../backend/app/Http/Controllers/PublicCertificateController.php) → `artifact`
+- [`GET /c/{publicId}/download`](../backend/app/Http/Controllers/PublicCertificateController.php) → `download`
+
+</details>
+
+<a id="inbox"></a>
+
+## الإشعارات ورسائل الرئيسية
+
+**حالة للفحص**<br>
+افصل رسالة الهدية على الرئيسية عن صندوق الإشعارات وعن Push واختبر تحديد الكل كمقروء مع أكتر من صفحة
+
+**ابدأ من**<br>
+[Notifications.tsx](../mobile/src/screens/Notifications.tsx) · [useHomeEngagement.ts](../mobile/src/screens/home/useHomeEngagement.ts)
+
+**قرار الباك**<br>
+[StudentHomeNotificationReadService](../backend/app/Services/StudentHomeNotificationReadService.php) · [EngagementOfferService](../backend/app/Services/EngagementOfferService.php) · [NotificationCampaignService](../backend/app/Services/NotificationCampaignService.php)
+
+**البيانات**<br>
+[StudentNotification](../backend/app/Models/StudentNotification.php) → `student_notifications` · [NotificationCampaign](../backend/app/Models/NotificationCampaign.php) → `notification_campaigns` · [NotificationPushDelivery](../backend/app/Models/NotificationPushDelivery.php) → `notification_push_deliveries` · [UserDeviceToken](../backend/app/Models/UserDeviceToken.php) → `user_device_tokens`
+
+**الداش**<br>
+[NotificationCampaignResource](../backend/app/Filament/Resources/NotificationCampaignResource.php) · [NotificationTemplateResource](../backend/app/Filament/Resources/NotificationTemplateResource.php)
+
+**اختبارات قريبة**<br>
+[EngagementExperienceTest.php](../backend/tests/Feature/EngagementExperienceTest.php) · [StudentNotificationDeliveryTest.php](../backend/tests/Feature/StudentNotificationDeliveryTest.php) · [notificationReadAcknowledgement.test.tsx](../mobile/__tests__/notificationReadAcknowledgement.test.tsx)
+
+**تنفيذ في الخلفية**<br>
+[DeliverStudentNotificationChunk.php](../backend/app/Jobs/DeliverStudentNotificationChunk.php) · [SendUserPushNotification.php](../backend/app/Jobs/SendUserPushNotification.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/v1/engagement/messages/{systemKey}`](../backend/app/Http/Controllers/API/AdminNotificationsController.php) → `message`
+- [`GET /api/v1/engagement/next`](../backend/app/Http/Controllers/API/EngagementController.php) → `next`
+- [`GET /api/v1/notifications`](../backend/app/Http/Controllers/API/StudentNotificationController.php) → `getAll`
+- [`POST /api/v1/notifications/mark-all-read`](../backend/app/Http/Controllers/API/StudentNotificationController.php) → `markAllAsRead`
+- [`GET /api/v1/notifications/{id}`](../backend/app/Http/Controllers/API/StudentNotificationController.php) → `show`
+- [`POST /api/v1/notifications/{id}/mark-read`](../backend/app/Http/Controllers/API/StudentNotificationController.php) → `markAsRead`
+- [`POST /api/v1/user/device-token`](../backend/app/Http/Controllers/API/SignController.php) → `updateDeviceToken`
+- [`DELETE /api/v1/user/device-token`](../backend/app/Http/Controllers/API/SignController.php) → `deleteDeviceToken`
+
+</details>
+
+<a id="support"></a>
+
+## المساعدة والبلاغات
+
+**حالة للفحص**<br>
+ابعث بلاغ بمرفق ثم افتح الرد من الحساب صاحب البلاغ وراجع ظهوره في الداش
+
+**ابدأ من**<br>
+[Feedback.tsx](../mobile/src/screens/Feedback.tsx)
+
+**قرار الباك**<br>
+[SupportCaseSubmissionService](../backend/app/Services/SupportCaseSubmissionService.php) · [SupportCaseReadService](../backend/app/Services/SupportCaseReadService.php) · [ContactSubmissionService](../backend/app/Services/ContactSubmissionService.php)
+
+**البيانات**<br>
+[FeedbackReport](../backend/app/Models/FeedbackReport.php) → `feedback_reports` · [FeedbackAttachment](../backend/app/Models/FeedbackAttachment.php) → `feedback_attachments` · [SupportCaseMessage](../backend/app/Models/SupportCaseMessage.php) → `support_case_messages` · [Contact](../backend/app/Models/Contact.php) → `contacts`
+
+**الداش**<br>
+[FeedbackResource](../backend/app/Filament/Resources/FeedbackResource.php) · [ContactResource](../backend/app/Filament/Resources/ContactResource.php)
+
+**اختبارات قريبة**<br>
+[SupportCaseSubmissionOwnershipTest.php](../backend/tests/Feature/SupportCaseSubmissionOwnershipTest.php) · [feedbackReplyDraft.test.ts](../mobile/__tests__/feedbackReplyDraft.test.ts)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/feedback/{publicId}/attachments/{attachment}`](../backend/app/Http/Controllers/API/FeedbackController.php) → `attachment`
+- [`POST /api/v1/contact`](../backend/app/Http/Controllers/API/TasksController.php) → `contact`
+- [`GET /api/v1/feedback`](../backend/app/Http/Controllers/API/FeedbackController.php) → `index`
+- [`POST /api/v1/feedback`](../backend/app/Http/Controllers/API/FeedbackController.php) → `store`
+- [`GET /api/v1/feedback/{publicId}`](../backend/app/Http/Controllers/API/FeedbackController.php) → `show`
+- [`POST /api/v1/feedback/{publicId}/claim`](../backend/app/Http/Controllers/API/FeedbackController.php) → `claim`
+- [`POST /api/v1/feedback/{publicId}/messages`](../backend/app/Http/Controllers/API/FeedbackController.php) → `reply`
+
+</details>
+
+<a id="settings"></a>
+
+## الإعدادات والمحتوى المنشور
+
+**حالة للفحص**<br>
+قارن قيمة محفوظة في الداش باللي بيقرأه التطبيق بعد إعادة فتح الصفحة
+
+**ابدأ من**<br>
+[Settings.tsx](../mobile/src/screens/Settings.tsx) · [InformationPage.tsx](../mobile/src/screens/Informations/InformationPage.tsx)
+
+**قرار الباك**<br>
+[PublicAppSettingsService](../backend/app/Services/PublicAppSettingsService.php) · [ManagedPublicContentService](../backend/app/Services/ManagedPublicContentService.php)
+
+**البيانات**<br>
+[Setting](../backend/app/Models/Setting.php) → `settings` · [ProductFeatureFlag](../backend/app/Models/ProductFeatureFlag.php) → `product_feature_flags`
+
+**الداش**<br>
+[AppSettings](../backend/app/Filament/Pages/AppSettings.php) · [PublicContent](../backend/app/Filament/Pages/PublicContent.php) · [ProductFeatureSwitches](../backend/app/Filament/Pages/ProductFeatureSwitches.php)
+
+**اختبارات قريبة**<br>
+[FilamentPublicContentWorkflowTest.php](../backend/tests/Feature/FilamentPublicContentWorkflowTest.php) · [settingsContract.test.ts](../mobile/__tests__/settingsContract.test.ts)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/v1/content/pages/{page}`](../backend/app/Http/Controllers/API/PublicContentController.php) → `show`
+- [`GET /api/v1/product-features`](../backend/app/Http/Controllers/API/ProductFeatureController.php) → `index`
+- [`GET /api/v1/settings`](../backend/app/Http/Controllers/API/HomeController.php) → `settings`
+
+</details>
+
+<a id="analytics"></a>
+
+## قياس الاستخدام والتحليلات
+
+**حالة للفحص**<br>
+حدد الفترة ونوع الحدث قبل مقارنة رقم الداش بالأحداث الخام ولا تساوي عدد الأحداث بعدد الطلاب
+
+**ابدأ من**<br>
+[ProductAnalytics.php](../backend/app/Filament/Pages/ProductAnalytics.php)
+
+**قرار الباك**<br>
+[AdminProductAnalyticsReadService](../backend/app/Services/AdminProductAnalyticsReadService.php)
+
+**البيانات**<br>
+[ClientEvent](../backend/app/Models/ClientEvent.php) → `client_events` · [ProductEvent](../backend/app/Models/ProductEvent.php) → `product_events` · [Visitor](../backend/app/Models/Visitor.php) → `visitors`
+
+**الداش**<br>
+[ProductAnalytics](../backend/app/Filament/Pages/ProductAnalytics.php) · [CommercialReport](../backend/app/Filament/Pages/CommercialReport.php)
+
+**اختبارات قريبة**<br>
+[ProductEventEndpointTest.php](../backend/tests/Feature/ProductEventEndpointTest.php) · [AdminProductAnalyticsReadServiceTest.php](../backend/tests/Feature/AdminProductAnalyticsReadServiceTest.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`POST /api/v1/client-events`](../backend/app/Http/Controllers/API/ClientEventController.php) → `store`
+- [`POST /api/v1/product-events`](../backend/app/Http/Controllers/API/ProductEventController.php) → `store`
+- [`GET /api/v1/visitors/recent`](../backend/app/Http/Controllers/API/VisitorController.php) → `getRecentVisitors`
+- [`GET /api/v1/visitors/stats`](../backend/app/Http/Controllers/API/VisitorController.php) → `getStats`
+
+</details>
+
+<a id="health"></a>
+
+## صحة الخدمة والتشغيل
+
+**حالة للفحص**<br>
+لو HTTP بيرد والشات واقف راجع نبض طابور التشغيل والجدولة وحالة الطلب نفسه
+
+**ابدأ من**<br>
+[Kernel.php](../backend/app/Console/Kernel.php)
+
+**قرار الباك**<br>
+[ProductionCapabilityService](../backend/app/Services/ProductionCapabilityService.php) · [OperationsReadinessService](../backend/app/Services/OperationsReadinessService.php)
+
+**البيانات**<br>
+[OperationalIncident](../backend/app/Models/OperationalIncident.php) → `operational_incidents` · [InternalSignal](../backend/app/Models/InternalSignal.php) → `internal_signals` · [OutboxEvent](../backend/app/Models/OutboxEvent.php) → `outbox_events`
+
+**الداش**<br>
+[OperationsStatus](../backend/app/Filament/Pages/OperationsStatus.php) · [OperationalRecovery](../backend/app/Filament/Pages/OperationalRecovery.php)
+
+**اختبارات قريبة**<br>
+[FilamentOperationalRecoveryTest.php](../backend/tests/Feature/FilamentOperationalRecoveryTest.php) · [AdminOperationalRecoveryOwnershipTest.php](../backend/tests/Feature/AdminOperationalRecoveryOwnershipTest.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /api/health/launch-ready`](../backend/app/Http/Controllers/API/OperationalHealthController.php) → `launchReady`
+- [`GET /api/health/live`](../backend/app/Http/Controllers/API/OperationalHealthController.php) → `live`
+- [`GET /api/health/ready`](../backend/app/Http/Controllers/API/OperationalHealthController.php) → `ready`
+
+</details>
+
+<a id="studio"></a>
+
+## تأليف الكورس ونشره
+
+**حالة للفحص**<br>
+احفظ مسودة ثم افتح النسخة المنشورة كطالب قبل وبعد النشر وقارن ترتيب الوحدات وصلاحيات الخطة
+
+**ابدأ من**<br>
+[ContentWorkspace.php](../backend/app/Filament/Pages/ContentWorkspace.php)
+
+**قرار الباك**<br>
+[AdminCourseAuthoringService](../backend/app/Services/AdminCourseAuthoringService.php) · [CourseStagedAuthoringService](../backend/app/Services/CourseStagedAuthoringService.php) · [CoursePublishingService](../backend/app/Services/CoursePublishingService.php)
+
+**البيانات**<br>
+[Course](../backend/app/Models/Course.php) → `courses` · [CourseAuthoringRevision](../backend/app/Models/CourseAuthoringRevision.php) → `course_authoring_revisions` · [CourseAccessPlan](../backend/app/Models/CourseAccessPlan.php) → `course_access_plans`
+
+**الداش**<br>
+[ContentWorkspace](../backend/app/Filament/Pages/ContentWorkspace.php)
+
+**اختبارات قريبة**<br>
+[AdminCourseModuleEditorTest.php](../backend/tests/Feature/AdminCourseModuleEditorTest.php) · [CourseStagedPublishAfterCommitTest.php](../backend/tests/Feature/CourseStagedPublishAfterCommitTest.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`POST /dashboard/courses`](../backend/app/Http/Controllers/Admin/CourseController.php) → `store`
+- [`GET /dashboard/courses`](../backend/app/Http/Controllers/Admin/CourseController.php) → `index`
+- [`POST /dashboard/courses/{course}/authoring-draft`](../backend/app/Http/Controllers/Admin/CourseController.php) → `startDraft`
+- [`POST /dashboard/courses/{course}/sections`](../backend/app/Http/Controllers/Admin/CourseSectionController.php) → `store`
+- [`GET /operations/content-workspace`](../backend/app/Filament/Pages/ContentWorkspace.php) → `__invoke`
+
+</details>
+
+<a id="staff"></a>
+
+## إدارة الفريق والصلاحيات
+
+**حالة للفحص**<br>
+افتح نفس الإجراء بحسابين مختلفين وراجع قرار الخادم بجانب ظهور الزر
+
+**ابدأ من**<br>
+[OperationsPanelProvider.php](../backend/app/Providers/Filament/OperationsPanelProvider.php)
+
+**قرار الباك**<br>
+[AdminMfaService](../backend/app/Services/AdminMfaService.php)
+
+**البيانات**<br>
+[StaffMember](../backend/app/Models/StaffMember.php) → `staff_members` · [StaffRole](../backend/app/Models/StaffRole.php) → `roles` · [AdminAuditLog](../backend/app/Models/AdminAuditLog.php) → `admin_audit_logs`
+
+**الداش**<br>
+[StaffMemberResource](../backend/app/Filament/Resources/StaffMemberResource.php) · [AuditLogResource](../backend/app/Filament/Resources/AuditLogResource.php)
+
+**اختبارات قريبة**<br>
+[StaffPermissionsTest.php](../backend/tests/Feature/StaffPermissionsTest.php) · [AdminAuthorizationMatrixTest.php](../backend/tests/Feature/AdminAuthorizationMatrixTest.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /operations/staff-members`](../backend/app/Filament/Resources/StaffMemberResource/Pages/ListStaffMembers.php) → `__invoke`
+- [`GET /operations/audit-log`](../backend/app/Filament/Resources/AuditLogResource/Pages/ListAuditLogs.php) → `__invoke`
+
+</details>
+
+<a id="finance"></a>
+
+## الحسابات وتقرير المبيعات
+
+**حالة للفحص**<br>
+طابق تقرير فترة محددة بطلب مسوّى وتتبّع أثر الاسترداد في نفس الفترة قبل اعتبار الطلب إيراد
+
+**ابدأ من**<br>
+[CommercialReport.php](../backend/app/Filament/Pages/CommercialReport.php)
+
+**قرار الباك**<br>
+[PlatformCommercialReportService](../backend/app/Services/PlatformCommercialReportService.php) · [CourseFinancialLedgerReportService](../backend/app/Services/CourseFinancialLedgerReportService.php) · [AdminPaymentOperationsReadService](../backend/app/Services/AdminPaymentOperationsReadService.php)
+
+**البيانات**<br>
+[Order](../backend/app/Models/Order.php) → `orders` · [OrderFinancialEvent](../backend/app/Models/OrderFinancialEvent.php) → `order_financial_events` · [OperatingCostPool](../backend/app/Models/OperatingCostPool.php) → `operating_cost_pools`
+
+**الداش**<br>
+[FinancialOverview](../backend/app/Filament/Pages/FinancialOverview.php) · [CommercialReport](../backend/app/Filament/Pages/CommercialReport.php) · [OperatingCostResource](../backend/app/Filament/Resources/OperatingCostResource.php)
+
+**اختبارات قريبة**<br>
+[CourseCommercialReportServiceTest.php](../backend/tests/Feature/CourseCommercialReportServiceTest.php) · [AdminPaymentOperationsReadServiceTest.php](../backend/tests/Feature/AdminPaymentOperationsReadServiceTest.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /operations/commercial-report`](../backend/app/Filament/Pages/CommercialReport.php) → `__invoke`
+- [`GET /operations/financial-overview`](../backend/app/Filament/Pages/FinancialOverview.php) → `__invoke`
+- [`GET /operations/payment-findings`](../backend/app/Filament/Resources/PaymentFindingResource/Pages/ListPaymentFindings.php) → `__invoke`
+
+</details>
+
+<a id="public-web"></a>
+
+## الموقع والروابط اللي بتفتح التطبيق
+
+**حالة للفحص**<br>
+افتح رابط درس على موبايل عليه التطبيق وعلى متصفح مستقل وراجع وجهة الرجوع في الحالتين
+
+**ابدأ من**<br>
+[LandingPageController.php](../backend/app/Http/Controllers/LandingPageController.php) · [deepLinks.ts](../mobile/src/navigation/deepLinks.ts)
+
+**قرار الباك**<br>
+[ManagedPublicContentService](../backend/app/Services/ManagedPublicContentService.php)
+
+**البيانات**<br>
+مدخل الويب وتوجيه التطبيق هنا من غير موديل مخصص للرابط
+
+**الداش**<br>
+[PublicContent](../backend/app/Filament/Pages/PublicContent.php)
+
+**اختبارات قريبة**<br>
+[AppAssociationTest.php](../backend/tests/Feature/AppAssociationTest.php) · [FilamentPublicContentWorkflowTest.php](../backend/tests/Feature/FilamentPublicContentWorkflowTest.php)
+
+<details>
+<summary>مسارات الطلب والمعالج</summary>
+
+- [`GET /`](../backend/app/Http/Controllers/LandingPageController.php) → `index`
+- [`GET /course/{course}/lesson/{lesson}`](../backend/app/Http/Controllers/AppLinkFallbackController.php) → `__invoke`
+- [`GET /privacy-policy`](../backend/app/Http/Controllers/StaticPageController.php) → `privacy`
+- [`GET /account-deletion`](../backend/app/Http/Controllers/AccountDeletionRequestController.php) → `show`
+- [`POST /account-deletion`](../backend/app/Http/Controllers/AccountDeletionRequestController.php) → `store`
+
+</details>

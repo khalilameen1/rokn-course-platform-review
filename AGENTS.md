@@ -6,6 +6,8 @@ The user's standing preference is to reuse successful, established implementatio
 
 Preserve approved designs, existing user changes and compatibility across mobile, backend and dashboard. Never claim payment integration or release readiness from unit tests alone.
 
+For a cross-stack review start with the [application map](docs/APPLICATION-MAP.md). Its links connect student and staff journeys to handlers, models and behavior tests.
+
 ## Engineering rules
 
 `ARCHITECTURE.md` is the single doctrine: one accepted way per concern across backend, mobile and dashboard, with the tool that enforces it and the convergence counts that may only go down. Follow it; a second way to do the same thing is a defect even when it works.
