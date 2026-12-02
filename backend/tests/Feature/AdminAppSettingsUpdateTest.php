@@ -11,6 +11,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\AdminAppSettingsAuthoringService;
 use App\Services\DeviceLoginService;
+use App\Services\PublicAppSettingsService;
 use App\Support\AppSettingsEditorVersion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +44,26 @@ final class AdminAppSettingsUpdateTest extends TestCase
         self::assertNotSame('new-test-storage-key', $settings->getRawOriginal('bunny_storage_password_secret'));
         self::assertStringContainsString('youtube.com/@rokn', DesignSetting::query()->firstOrFail()->youtube_url);
         Http::assertNothingSent();
+    }
+
+    public function test_contact_number_is_validated_before_saving_and_read_in_international_format(): void
+    {
+        $writer = app(AdminAppSettingsAuthoringService::class);
+        $public = app(PublicAppSettingsService::class);
+        foreach (['00201000694567', '٠١٠٠٠٦٩٤٥٦٧'] as $phone) {
+            $writer->update(['editor_version' => $this->version(), 'phone' => $phone]);
+            self::assertSame('+201000694567', Setting::firstOrFail()->phone);
+            self::assertSame('+201000694567', $public->snapshot()['support_contacts']['phone']);
+        }
+        try {
+            $writer->update(['editor_version' => $this->version(), 'phone' => '1------']);
+            self::fail('Invalid contact number was accepted');
+        } catch (ValidationException $exception) {
+            self::assertArrayHasKey('phone', $exception->errors());
+        }
+        self::assertSame('+201000694567', Setting::firstOrFail()->phone);
+        $writer->update(['editor_version' => $this->version(), 'phone' => '']);
+        self::assertNull($public->snapshot()['support_contacts']['phone']);
     }
 
     public function test_invalid_international_support_number_is_refused(): void

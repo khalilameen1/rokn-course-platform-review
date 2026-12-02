@@ -9,6 +9,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Support\AdminSingletonLock;
 use App\Support\AppSettingsEditorVersion;
+use App\Support\PhoneNumber;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -119,6 +120,14 @@ final class AdminAppSettingsAuthoringService
                 ]);
             }
             $designUpdates[$field] = $normalized;
+        }
+
+        if (array_key_exists('phone', $validated)) {
+            $raw = trim((string) $validated['phone']);
+            $validated['phone'] = PhoneNumber::e164($raw, allowEgyptianLocal: true);
+            if ($raw !== '' && $validated['phone'] === null) {
+                throw ValidationException::withMessages(['phone' => ['أدخل رقم تواصل صحيح']]);
+            }
         }
 
         $secretUpdates = [];

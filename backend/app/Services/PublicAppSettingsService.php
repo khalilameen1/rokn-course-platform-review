@@ -7,14 +7,14 @@ namespace App\Services;
 use App\Models\DesignSetting;
 use App\Models\Setting;
 use App\Support\AfterCommitCacheInvalidation;
+use App\Support\PhoneNumber;
 use App\Support\RoknLocale;
-use App\Support\WhatsAppPhone;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 final class PublicAppSettingsService
 {
-    private const CACHE_KEY_PREFIX = 'public-app-settings:v7:';
+    private const CACHE_KEY_PREFIX = 'public-app-settings:v8:';
 
     private const CACHE_GENERATION_KEY = 'public-app-settings:generation';
 
@@ -77,7 +77,7 @@ final class PublicAppSettingsService
                     'email' => filter_var($general->email, FILTER_VALIDATE_EMAIL)
                         ? strtolower(trim((string) $general->email))
                         : null,
-                    'phone' => $this->publicPhone($general->phone),
+                    'phone' => PhoneNumber::e164((string) $general->phone, allowEgyptianLocal: true),
                     'whatsapp' => $supportWhatsApp,
                 ],
                 'support_whatsapp_url' => $supportWhatsApp,
@@ -185,7 +185,7 @@ final class PublicAppSettingsService
             $raw = trim((string) ($parts['path'] ?? ''), '/');
         }
 
-        $number = WhatsAppPhone::e164($raw);
+        $number = PhoneNumber::e164($raw);
 
         return $number === null ? null : 'https://wa.me/'.substr($number, 1);
     }
@@ -278,12 +278,5 @@ final class PublicAppSettingsService
         return $appHost !== '' && $normaliseHost($mediaHost) === $normaliseHost($appHost)
             ? $url
             : null;
-    }
-
-    private function publicPhone(mixed $value): ?string
-    {
-        $phone = trim((string) $value);
-
-        return preg_match('/^\+?[0-9][0-9\s().-]{6,24}$/', $phone) === 1 ? $phone : null;
     }
 }

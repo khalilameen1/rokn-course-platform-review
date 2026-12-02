@@ -12,8 +12,8 @@ use App\Models\UserCoinTaskAttempt;
 use App\Models\UserWhatsAppConnection;
 use App\Models\WhatsAppLinkToken;
 use App\Support\BusinessClock;
+use App\Support\PhoneNumber;
 use App\Support\StudentNotificationIntent;
-use App\Support\WhatsAppPhone;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -39,7 +39,7 @@ final readonly class WhatsAppLinkService
             throw new CoinTaskRejected(CoinTaskRejected::TASK_UNAVAILABLE);
         }
 
-        $botPhone = ltrim(WhatsAppPhone::e164((string) config('whatsapp.linking.bot_phone')) ?? '', '+');
+        $botPhone = ltrim(PhoneNumber::e164((string) config('whatsapp.linking.bot_phone')) ?? '', '+');
         if ($botPhone === '') {
             throw new CoinTaskRejected(CoinTaskRejected::WHATSAPP_BOT_UNAVAILABLE);
         }
@@ -168,7 +168,7 @@ final readonly class WhatsAppLinkService
     public function consumeInbound(string $sender, string $message): array
     {
         $rawToken = $this->extractToken($message);
-        $phone = WhatsAppPhone::e164($sender, localSender: true);
+        $phone = PhoneNumber::e164($sender, allowEgyptianLocal: true);
         if ($rawToken === null || $phone === null) {
             return $this->unmatched();
         }

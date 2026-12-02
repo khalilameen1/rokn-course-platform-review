@@ -16,13 +16,16 @@ async function hydrateArtworkPanels(page) {
 test('app settings native phone form saves links without persisting secret fields', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/operations/app-settings');
-    await page.getByRole('textbox', { name: 'هاتف التواصل', exact: true }).fill('+201234567890');
+    await page.getByRole('textbox', { name: 'هاتف التواصل', exact: true }).fill('00201000694567');
     await page.getByRole('heading', { name: 'روابط التواصل', exact: true }).click();
     await page.getByRole('textbox', { name: 'YouTube', exact: true }).fill('https://www.youtube.com/@rokn');
     await page.getByRole('button', { name: 'حفظ التغييرات', exact: true }).click();
     await expect(page.getByText('تم الحفظ', { exact: true })).toBeVisible();
     await page.reload();
-    await expect(page.getByRole('textbox', { name: 'هاتف التواصل', exact: true })).toHaveValue('+201234567890');
+    await expect(page.getByRole('textbox', { name: 'هاتف التواصل', exact: true })).toHaveValue('+201000694567');
+    const contact = await page.request.get('/api/v1/content/pages/contact');
+    expect(contact.ok()).toBe(true);
+    expect((await contact.json()).data.contact.phone).toBe('+201000694567');
     await page.getByRole('heading', { name: 'Bunny للفيديو', exact: true }).click();
     await expect(page.getByLabel('مفتاح مكتبة الفيديو', { exact: true })).toHaveValue('');
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);

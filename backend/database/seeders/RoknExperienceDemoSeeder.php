@@ -312,7 +312,7 @@ class RoknExperienceDemoSeeder extends Seeder
                 Package::updateOrCreate(['name_en' => $package['name_en']], $package);
             }
 
-            $settings = Setting::firstOrCreate([]);
+            $settings = Setting::firstOrCreate([], ['phone' => '+201000694567']);
             $settings->update([
                 'welcome_bonus_coins' => 20,
                 'max_reward_contribution_per_course' => 20,
