@@ -11,6 +11,7 @@ use App\Support\CsvCell;
 use App\Support\ReportPeriod;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final readonly class AdminCourseReportService
 {
@@ -20,11 +21,9 @@ final readonly class AdminCourseReportService
         private CourseRevisionResolver $revisionResolver
     ) {}
 
-    /** @return array{course:Course, headings:list<string>, rows:list<list<mixed>>} */
-    public function csv(Course $course, ?ReportPeriod $period = null): array
+    public function csv(Course $course, ReportPeriod $period): StreamedResponse
     {
         $course = $this->revisionResolver->canonicalFor($course);
-        $report = $this->commercialReports->forCourse($course, $period);
         $services = CourseCostReportService::serviceLabels();
 
         $headings = [
@@ -41,49 +40,61 @@ final readonly class AdminCourseReportService
             ...array_map(fn (string $label): string => "تكلفة {$label}", $services),
         ];
 
-        $rows = collect($report['rows'])->map(function (array $row) use ($services): array {
-            return CsvCell::row([
-                $row['user']?->name ?? 'مستخدم محذوف',
-                $row['user']?->email,
-                $row['is_active'] ? 'نشط' : 'غير نشط',
-                $row['source_label'],
-                $row['plan_name'],
-                $row['contract_price_coins'],
-                $row['total_coins'],
-                $row['discount_coins'],
-                implode(' | ', $row['coupon_codes']),
-                implode(' | ', $row['access_codes']),
-                $row['paid_coins'],
-                $row['reward_coins'],
-                $row['cash_gross_egp'],
-                $row['coin_allocation_complete'] ? 'مكتمل' : 'غير مكتمل',
-                $row['cash_estimated_gross_egp'],
-                $row['cash_gross_complete'] ? 'مؤكد' : 'جزئي أو تقديري',
-                collect($row['cash_channels'])->map(
-                    fn (array $channel): string => $channel['label'].' ('.number_format($channel['paid_coins']).' عملة)'
-                )->implode(' | '),
-                $row['cash_net_known_egp'],
-                $row['cash_net_complete'] ? 'مكتملة' : 'غير مكتملة',
-                $row['ai_requests'],
-                $row['ai_failed_requests'],
-                $row['ai_estimated_requests'],
-                $row['ai_cost_complete'] ? 'مؤكدة من المزود' : 'بانتظار تكلفة المزود',
-                $row['ai_tokens'],
-                $row['ai_cost_usd'],
-                $row['playback_minutes'],
-                $row['playback_gb_estimated'],
-                $row['service_cost_actual_egp'],
-                $row['contribution_margin_egp'],
-                $row['cost_to_net_revenue_percentage'],
-                $row['contribution_margin_percentage'],
-                ...array_map(
-                    fn (string $key) => $row['actual_cost_by_service_egp'][$key] ?? null,
-                    array_keys($services)
-                ),
-            ]);
-        })->values()->all();
+        return response()->streamDownload(function () use ($course, $period, $headings, $services): void {
+            $output = fopen('php://output', 'wb');
+            try {
+                fwrite($output, "\xEF\xBB\xBF");
+                fputcsv($output, $headings, escape: '');
+                $this->commercialReports->eachExportRow($course, $period, function (array $row) use ($output, $services): void {
+                    fputcsv($output, $this->csvRow($row, $services), escape: '');
+                });
+            } finally {
+                fclose($output);
+            }
+        }, "course-{$course->id}-commercial-report.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
 
-        return compact('course', 'headings', 'rows');
+    private function csvRow(array $row, array $services): array
+    {
+        return CsvCell::row([
+            $row['user']?->name ?? 'مستخدم محذوف',
+            $row['user']?->email,
+            $row['is_active'] ? 'نشط' : 'غير نشط',
+            $row['source_label'],
+            $row['plan_name'],
+            $row['contract_price_coins'],
+            $row['total_coins'],
+            $row['discount_coins'],
+            implode(' | ', $row['coupon_codes']),
+            implode(' | ', $row['access_codes']),
+            $row['paid_coins'],
+            $row['reward_coins'],
+            $row['cash_gross_egp'],
+            $row['coin_allocation_complete'] ? 'مكتمل' : 'غير مكتمل',
+            $row['cash_estimated_gross_egp'],
+            $row['cash_gross_complete'] ? 'مؤكد' : 'جزئي أو تقديري',
+            collect($row['cash_channels'])->map(
+                fn (array $channel): string => $channel['label'].' ('.number_format($channel['paid_coins']).' عملة)'
+            )->implode(' | '),
+            $row['cash_net_known_egp'],
+            $row['cash_net_complete'] ? 'مكتملة' : 'غير مكتملة',
+            $row['ai_requests'],
+            $row['ai_failed_requests'],
+            $row['ai_estimated_requests'],
+            $row['ai_cost_complete'] ? 'مؤكدة من المزود' : 'بانتظار تكلفة المزود',
+            $row['ai_tokens'],
+            $row['ai_cost_usd'],
+            $row['playback_minutes'],
+            $row['playback_gb_estimated'],
+            $row['service_cost_actual_egp'],
+            $row['contribution_margin_egp'],
+            $row['cost_to_net_revenue_percentage'],
+            $row['contribution_margin_percentage'],
+            ...array_map(
+                fn (string $key) => $row['actual_cost_by_service_egp'][$key] ?? null,
+                array_keys($services)
+            ),
+        ]);
     }
 
     public function accessPlanStats(Course $course, ?ReportPeriod $period = null): Collection

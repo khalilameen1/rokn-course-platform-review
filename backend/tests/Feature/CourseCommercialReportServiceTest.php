@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Course;
+use App\Models\CourseEnrollment;
 use App\Models\Order;
 use App\Services\AdminCourseReportService;
 use App\Services\CourseCommercialReportService;
@@ -424,12 +425,44 @@ final class CourseCommercialReportServiceTest extends TestCase
         [$course, $period] = $this->periodFixture();
         $this->periodPurchase(101, 20, 'guided', $period->start->subDay());
         $this->periodPurchase(102, 40, 'mentor', $period->start->addDay());
-        $csv = app(AdminCourseReportService::class)->csv($course, $period);
-        self::assertCount(1, $csv['rows']);
-        self::assertSame(count($csv['headings']), count($csv['rows'][0]));
-        self::assertSame(40, $csv['rows'][0][array_search('عملات مشتراة', $csv['headings'], true)]);
-        self::assertNotContains('التكلفة شاملة التقديرات', $csv['headings']);
-        self::assertNotContains('هامش المساهمة التقديري', $csv['headings']);
+        $response = app(AdminCourseReportService::class)->csv($course, $period);
+        ob_start();
+        $response->sendContent();
+        $bytes = ob_get_clean();
+        self::assertStringStartsWith("\xEF\xBB\xBF", $bytes);
+        [$headings, $student] = array_map(
+            fn (string $line): array => str_getcsv($line, escape: ''),
+            explode("\n", trim(substr($bytes, 3)))
+        );
+        self::assertSame(count($headings), count($student));
+        self::assertSame('40', $student[array_search('عملات مشتراة', $headings, true)]);
+        self::assertNotContains('التكلفة شاملة التقديرات', $headings);
+        self::assertNotContains('هامش المساهمة التقديري', $headings);
+    }
+
+    public function test_export_starts_writing_before_the_next_batch_and_preserves_enrollment_order(): void
+    {
+        [$course, $period] = $this->periodFixture();
+        $template = (array) DB::table('course_enrollments')->where('id', 1)->first();
+        $user = (array) DB::table('users')->where('id', 1)->first();
+        foreach (range(2, 252) as $id) {
+            DB::table('users')->insert(array_replace($user, ['id' => $id, 'email' => "student{$id}@example.test"]));
+            DB::table('course_enrollments')->insert(array_replace($template, [
+                'id' => $id, 'user_id' => $id, 'is_active' => $id !== 2,
+            ]));
+        }
+        $loaded = 0;
+        CourseEnrollment::retrieved(function () use (&$loaded): void {
+            $loaded++;
+        });
+        $written = [];
+        app(CourseCommercialReportService::class)->eachExportRow($course, $period, function (array $row) use (&$written, &$loaded): void {
+            if ($written === []) {
+                self::assertLessThan(252, $loaded);
+            }
+            $written[] = $row['enrollment_id'];
+        });
+        self::assertSame([1, ...range(3, 252), 2], $written);
     }
 
     public function test_old_enrollment_usage_uses_event_window_and_keeps_failed_provider_charge(): void

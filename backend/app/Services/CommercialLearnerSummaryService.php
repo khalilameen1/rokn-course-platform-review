@@ -11,7 +11,7 @@ use Illuminate\Support\Collection;
 final class CommercialLearnerSummaryService
 {
     /**
-     * @param  Collection<int, array<string, mixed>>  $rows
+     * @param  Collection<int, covariant array<string, mixed>>  $rows
      * @return array<string, mixed>
      */
     public function forRows(Collection $rows): array

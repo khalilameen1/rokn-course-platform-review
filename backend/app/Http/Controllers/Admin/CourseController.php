@@ -162,19 +162,8 @@ final class CourseController extends Controller
     ) {
         abort_unless($this->isAdministrator(), 403);
         $filters = $request->validated();
-        $export = $reports->csv($course, ReportPeriod::fromKey($filters['period'] ?? 'all'));
 
-        return response()->streamDownload(function () use ($export): void {
-            $output = fopen('php://output', 'wb');
-            fwrite($output, "\xEF\xBB\xBF");
-            fputcsv($output, $export['headings'], ',', '"', '');
-            foreach ($export['rows'] as $row) {
-                fputcsv($output, $row, ',', '"', '');
-            }
-            fclose($output);
-        }, "course-{$export['course']->id}-commercial-report.csv", [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-        ]);
+        return $reports->csv($course, ReportPeriod::fromKey($filters['period'] ?? 'all'));
     }
 
     public function edit(Course $course)

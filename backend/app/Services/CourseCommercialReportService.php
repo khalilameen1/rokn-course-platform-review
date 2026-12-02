@@ -120,10 +120,11 @@ final class CourseCommercialReportService
     }
 
     /** Read only contract and eligibility facts; identities and full models belong to display rows. */
-    private function enrollmentFacts(Course $course, bool $searchNames): Collection
+    private function enrollmentFacts(Course $course, bool $searchNames, ?Collection $enrollmentIds = null): Collection
     {
         $query = CourseEnrollment::query()->toBase()
             ->from('course_enrollments as e')->where('e.course_id', $course->id)
+            ->when($enrollmentIds !== null, fn ($q) => $q->whereIntegerInRaw('e.id', $enrollmentIds))
             ->leftJoin('users as u', 'u.id', '=', 'e.user_id')
             ->leftJoin('orders as plan_order', fn ($join) => $join->on('plan_order.id', '=', 'e.access_plan_order_id')->whereNull('plan_order.deleted_at'))
             ->leftJoin('orders as initial_order', fn ($join) => $join->on('initial_order.id', '=', 'e.order_id')->whereNull('initial_order.deleted_at'))
@@ -154,30 +155,81 @@ final class CourseCommercialReportService
     private function periodFacts(Course $course, Collection $enrollments, ReportPeriod $period, Collection $detailUsers): array
     {
 
-        $orders = Order::query()
-            ->where('course_id', $course->id)
-            ->financiallyEffective()
-            ->with('courseCode')
-            ->orderBy('approved_at')
-            ->orderBy('id');
-        $orders = $period->apply($orders, 'approved_at')->get();
-
+        $orders = $this->periodOrders($course, $period)->get();
         $allocationsByOrder = $this->cash->allocationsFor($orders);
         $coinAllocationsByOrder = $this->ledger->allocationsForOrders($orders);
-        $ordersByUser = $orders->groupBy(fn (Order $order): int => (int) $order->user_id);
         $costReport = $this->costs->forCourse(
             $course,
             $enrollments->pluck('user_id')->map(fn ($id): int => (int) $id),
             $period,
             $detailUsers,
         );
+        $rows = $this->learnerRows($enrollments, $detailUsers, $orders, $allocationsByOrder, $coinAllocationsByOrder, $costReport['users']);
+
+        return [
+            'rows' => $rows, 'costs' => $costReport, 'orders' => $orders,
+            'plans' => $this->plans->forPeriod($course, $period, $orders, $allocationsByOrder, $coinAllocationsByOrder, $rows->groupBy('plan_code')->map(
+                fn (Collection $planRows, string $planCode): array => $this->summaries->forRows($planRows) + [
+                    'plan_code' => $planCode,
+                    'plan_name' => (string) ($planRows->first()['plan_name'] ?? 'إتاحة قديمة'),
+                ]
+            )),
+        ];
+    }
+
+    /** @return Builder<Order> */
+    private function periodOrders(Course $course, ReportPeriod $period): Builder
+    {
+        $orders = Order::query()
+            ->where('course_id', $course->id)
+            ->financiallyEffective()
+            ->with('courseCode')
+            ->orderBy('approved_at')
+            ->orderBy('id');
+        $period->apply($orders, 'approved_at');
+
+        return $orders;
+    }
+
+    /** Keep the established report order and a consistent read across the whole export. */
+    public function eachExportRow(Course $course, ReportPeriod $period, callable $write): void
+    {
+        $course->getConnection()->transaction(function () use ($course, $period, $write): void {
+            $this->orderedEnrollments($course)->with('user')->chunk(250, function (Collection $batch) use ($course, $period, $write): void {
+                $users = $batch->pluck('user_id')->unique()->values();
+                $orders = $this->periodOrders($course, $period)->whereIntegerInRaw('user_id', $users)->get();
+                $rows = $this->learnerRows(
+                    $this->enrollmentFacts($course, false, $batch->pluck('id')), $users, $orders,
+                    $this->cash->allocationsFor($orders), $this->ledger->allocationsForOrders($orders),
+                    $this->costs->learnerCosts($course, $period, $users, collect())
+                );
+                $this->displayRows($rows, $batch)->each($write);
+            });
+        });
+    }
+
+    /**
+     * @param  Collection<int, Order>  $orders
+     * @param  Collection<int, array<string, mixed>>  $learnerCosts
+     * @return Collection<int, non-empty-array<string, mixed>>
+     */
+    private function learnerRows(
+        Collection $enrollments,
+        Collection $detailUsers,
+        Collection $orders,
+        Collection $allocationsByOrder,
+        Collection $coinAllocationsByOrder,
+        Collection $learnerCosts
+    ): Collection {
+        $ordersByUser = $orders->groupBy(fn (Order $order): int => (int) $order->user_id);
         $detailIds = $detailUsers->flip();
-        $rows = $enrollments->map(function (object $enrollment) use (
+
+        return $enrollments->map(function (object $enrollment) use (
             $detailIds,
             $ordersByUser,
             $allocationsByOrder,
             $coinAllocationsByOrder,
-            $costReport
+            $learnerCosts
         ): array {
             /** @var Collection<int, Order> $learnerOrders */
             $learnerOrders = $ordersByUser->get((int) $enrollment->user_id, collect());
@@ -214,7 +266,7 @@ final class CourseCommercialReportService
                 default => 'شراء',
             };
 
-            $cost = $costReport['users']->get(
+            $cost = $learnerCosts->get(
                 (int) $enrollment->user_id,
                 [
                     'ai_requests' => 0, 'ai_failed_requests' => 0,
@@ -309,16 +361,6 @@ final class CourseCommercialReportService
 
             return $row;
         })->values();
-
-        return [
-            'rows' => $rows, 'costs' => $costReport, 'orders' => $orders,
-            'plans' => $this->plans->forPeriod($course, $period, $orders, $allocationsByOrder, $coinAllocationsByOrder, $rows->groupBy('plan_code')->map(
-                fn (Collection $planRows, string $planCode): array => $this->summaries->forRows($planRows) + [
-                    'plan_code' => $planCode,
-                    'plan_name' => (string) ($planRows->first()['plan_name'] ?? 'إتاحة قديمة'),
-                ]
-            )),
-        ];
     }
 
     /** Supply the platform collector without building a second course presentation. */

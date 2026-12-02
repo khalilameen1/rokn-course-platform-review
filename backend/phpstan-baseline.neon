@@ -3412,36 +3412,6 @@ parameters:
 
 
 		-
-			message: '#^Parameter \#1 \$groupBy of method Illuminate\\Support\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:groupBy\(\) expects \(callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: int\<0, max\>\)\|\(callable\(stdClass, int\)\: int\<0, max\>\)\|list\<Closure\|string\>\|string, Closure\(App\\Models\\Order\)\: int\<0, max\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/CourseCommercialReportService.php
-
-		-
-			message: '#^Parameter \#1 \$orders of method App\\Services\\CourseCashAttributionService\:\:allocationsFor\(\) expects Illuminate\\Support\\Collection\<int, App\\Models\\Order\>, Illuminate\\Database\\Eloquent\\Collection\<int, Illuminate\\Database\\Eloquent\\Model\>\|Illuminate\\Support\\Collection\<int, stdClass\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/CourseCommercialReportService.php
-
-		-
-			message: '#^Parameter \#1 \$orders of method App\\Services\\CourseFinancialLedgerReportService\:\:allocationsForOrders\(\) expects Illuminate\\Support\\Collection\<int, App\\Models\\Order\>, Illuminate\\Database\\Eloquent\\Collection\<int, Illuminate\\Database\\Eloquent\\Model\>\|Illuminate\\Support\\Collection\<int, stdClass\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/CourseCommercialReportService.php
-
-		-
-			message: '#^Parameter \#1 \$rows of method App\\Services\\CommercialLearnerSummaryService\:\:forRows\(\) expects Illuminate\\Support\\Collection\<int, array\<string, mixed\>\>, Illuminate\\Support\\Collection\<int, non\-empty\-array\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/CourseCommercialReportService.php
-
-		-
-			message: '#^Parameter \#3 \$orders of method App\\Services\\CoursePlanHistoryReportService\:\:forPeriod\(\) expects Illuminate\\Support\\Collection\<int, App\\Models\\Order\>, Illuminate\\Database\\Eloquent\\Collection\<int, Illuminate\\Database\\Eloquent\\Model\>\|Illuminate\\Support\\Collection\<int, stdClass\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/CourseCommercialReportService.php
-
-		-
 			message: '#^Parameter \#6 \$plans of method App\\Services\\CoursePlanHistoryReportService\:\:forPeriod\(\) expects Illuminate\\Support\\Collection\<string, array\<string, mixed\>\>, Illuminate\\Support\\Collection\<\(int\|string\), non\-empty\-array\<string, mixed\>\> given\.$#'
 			identifier: argument.type
 			count: 1
