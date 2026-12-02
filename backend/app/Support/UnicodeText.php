@@ -53,17 +53,7 @@ final class UnicodeText
 
     public static function graphemeLength(string $value): int
     {
-        if (function_exists('grapheme_strlen')) {
-            $length = grapheme_strlen($value);
-            if ($length !== false) {
-                return $length;
-            }
-        }
-        if (preg_match_all('/\X/u', $value, $matches) !== false) {
-            return count($matches[0]);
-        }
-
-        return mb_strlen($value, 'UTF-8');
+        return (int) grapheme_strlen(self::validUtf8($value));
     }
 
     public static function limit(string $value, int $maximum): string
@@ -71,20 +61,8 @@ final class UnicodeText
         if ($maximum <= 0) {
             return '';
         }
-        if (self::graphemeLength($value) <= $maximum) {
-            return $value;
-        }
-        if (function_exists('grapheme_substr')) {
-            $limited = grapheme_substr($value, 0, $maximum);
-            if ($limited !== false) {
-                return $limited;
-            }
-        }
-        if (preg_match_all('/\X/u', $value, $matches) !== false) {
-            return implode('', array_slice($matches[0], 0, $maximum));
-        }
 
-        return mb_substr($value, 0, $maximum, 'UTF-8');
+        return (string) grapheme_substr(self::validUtf8($value), 0, $maximum);
     }
 
     private static function validUtf8(string $value): string
