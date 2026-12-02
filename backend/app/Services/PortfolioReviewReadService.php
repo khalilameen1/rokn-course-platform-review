@@ -9,6 +9,7 @@ use App\Models\PortfolioMedia;
 use App\Models\PortfolioPublication;
 use App\Models\User;
 use App\Support\RoknPublicUrl;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Reads the reviewed content and effective approval state; never invalidates
@@ -119,6 +120,12 @@ final readonly class PortfolioReviewReadService
                 'stored' => true,
             ];
         }
+
+        return $this->legacyPublication($user, $snapshot);
+    }
+
+    private function legacyPublication(User $user, ?array $snapshot): ?array
+    {
         if ($user->portfolio_sharing_status !== 'approved' || ! $user->portfolio_approved_hash) {
             return null;
         }
@@ -144,9 +151,7 @@ final readonly class PortfolioReviewReadService
      */
     public function livePublication(User $user, ?array $snapshot = null): ?array
     {
-        if ($user->portfolio_sharing_suspended_at !== null
-            || ! $user->active
-            || ! $this->shareIdentity->isValidUnlistedSlug((string) $user->portfolio_slug)) {
+        if (! $this->canShare($user)) {
             return null;
         }
         $publication = $this->publication($user, $snapshot);
@@ -155,6 +160,35 @@ final readonly class PortfolioReviewReadService
         }
 
         return ['publication' => $publication, 'projects' => $this->effectiveProjects($user, $publication['content'])];
+    }
+
+    private function canShare(User $user): bool
+    {
+        return $user->portfolio_sharing_suspended_at === null && $user->active
+            && $this->shareIdentity->isValidUnlistedSlug((string) $user->portfolio_slug);
+    }
+
+    /** A metadata read must still reject corrupt stored publications and stale legacy approvals. */
+    private function liveMetadata(User $user, ?array $snapshot = null): ?array
+    {
+        if (! $this->canShare($user)) {
+            return null;
+        }
+
+        $query = PortfolioPublication::query()->where('user_id', $user->id);
+        if (! in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb', 'sqlite'], true)) {
+            return $this->publication($user, $snapshot);
+        }
+
+        $record = $query->select('published_at')->selectRaw(
+            "CASE WHEN JSON_VALID(content) THEN LOWER(JSON_TYPE(content)) ELSE 'invalid' END AS content_type"
+        )->first();
+        if ($record === null) {
+            return $this->legacyPublication($user, $snapshot);
+        }
+
+        return in_array($record->getAttribute('content_type'), ['array', 'object'], true)
+            ? ['published_at' => $record->published_at] : null;
     }
 
     /**
@@ -223,8 +257,8 @@ final readonly class PortfolioReviewReadService
         $current = User::query()->whereKey($user->id)->firstOrFail();
         $snapshot = $this->snapshot($current);
         $status = $this->status($current, $snapshot);
-        $live = $this->livePublication($current, $snapshot);
-        $publishedAt = $live['publication']['published_at'] ?? null;
+        $live = $this->liveMetadata($current, $snapshot);
+        $publishedAt = $live['published_at'] ?? null;
 
         return [
             'sharing_status' => $status,
@@ -247,7 +281,7 @@ final readonly class PortfolioReviewReadService
             return null;
         }
         $current = User::query()->find($owner->id);
-        if (! $current || $this->livePublication($current) === null) {
+        if (! $current || $this->liveMetadata($current) === null) {
             return null;
         }
 

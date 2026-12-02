@@ -33,6 +33,23 @@ final class PortfolioPublicationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_reading_share_link_does_not_load_project_or_media_models(): void
+    {
+        $owner = $this->owner();
+        $this->work($owner, 'Published project');
+        $this->approve($owner);
+        $reads = 0;
+        $count = static function () use (&$reads): void {
+            $reads++;
+        };
+        PortfolioItem::retrieved($count);
+        PortfolioMedia::retrieved($count);
+        self::assertSame(RoknPublicUrl::portfolio($owner->portfolio_slug), $owner->profile_deeplink);
+        self::assertSame(0, $reads);
+        DB::table('portfolio_publications')->where('user_id', $owner->id)->update(['content' => '{']);
+        self::assertNull($owner->profile_deeplink);
+    }
+
     public function test_portfolio_page_keeps_sharing_availability_when_live_work_is_on_a_later_page(): void
     {
         $owner = $this->owner();
