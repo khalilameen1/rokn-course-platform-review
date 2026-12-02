@@ -244,6 +244,10 @@ describe('published portfolio contract (backend 510b9e76)', () => {
 
   it('caps profile chips', () => {
     expect(normalizePortfolioChips(['a', 'b', 'c'], 2)).toEqual(['a', 'b']);
+    const prefix = 'م'.repeat(79);
+    expect(normalizePortfolioChips([prefix + '🎨'], 1)).toEqual([prefix + '🎨']);
+    expect(normalizePortfolioChips([prefix + '👩‍💻'], 1)).toEqual([prefix]);
+    expect(normalizePortfolioChips([prefix + 'رُ'], 1)).toEqual([prefix]);
   });
 
   it('shares one visible published project at /p/<public id>', () => {

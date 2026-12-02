@@ -1,3 +1,4 @@
+import {splitGraphemes} from 'unicode-segmenter/grapheme';
 import {usablePortfolioMediaUrl} from '../portfolioMediaPolicy';
 import {
   type ApiRecord,
@@ -342,6 +343,19 @@ export const PORTFOLIO_SKILLS_MAX = 30;
 export const PORTFOLIO_CHIP_MAX_LENGTH = 80;
 
 
+// Laravel counts code points while a displayed grapheme can contain several.
+const fitPortfolioChip = (text: string): string => {
+  if (text.length <= PORTFOLIO_CHIP_MAX_LENGTH) return text;
+  let remaining = PORTFOLIO_CHIP_MAX_LENGTH;
+  let end = 0;
+  for (const grapheme of splitGraphemes(text)) {
+    remaining -= Array.from(grapheme).length;
+    if (remaining < 0) break;
+    end += grapheme.length;
+  }
+  return text.slice(0, end);
+};
+
 /** Trimmed, de-duplicated chips within the server's count and length limits. */
 export const normalizePortfolioChips = (
   values: string[],
@@ -350,10 +364,7 @@ export const normalizePortfolioChips = (
   const seen = new Set<string>();
   const chips: string[] = [];
   for (const value of values) {
-    const chip = String(value ?? '')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, PORTFOLIO_CHIP_MAX_LENGTH);
+    const chip = fitPortfolioChip(String(value ?? '').replace(/\s+/g, ' ').trim());
     const key = chip.toLocaleLowerCase();
     if (!chip || seen.has(key)) continue;
     seen.add(key);

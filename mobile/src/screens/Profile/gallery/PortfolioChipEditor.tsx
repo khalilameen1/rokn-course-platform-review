@@ -36,7 +36,6 @@ export const PortfolioChipEditor = ({
       <TextInput
         accessibilityLabel={label}
         editable={!disabled}
-        maxLength={80}
         onChangeText={onChangeInput}
         onSubmitEditing={onAdd}
         placeholder={placeholder}
