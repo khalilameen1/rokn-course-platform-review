@@ -1,3 +1,4 @@
+import {withQueryClient} from './helpers/queryClient';
 import React, {useCallback, useState} from 'react';
 import {Alert} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -185,7 +186,7 @@ describe('accepted portfolio creation versus editor draft cleanup', () => {
     }));
     jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     await act(async () => {
-      renderer = TestRenderer.create(<Harness />);
+      renderer = TestRenderer.create(withQueryClient(<Harness />));
       await flush();
     });
     await act(async () => {
@@ -402,7 +403,7 @@ describe('accepted portfolio creation versus editor draft cleanup', () => {
       expect(owner.saving).toBe(false);
       await act(async () => {
         renderer!.unmount();
-        renderer = TestRenderer.create(<Harness />);
+        renderer = TestRenderer.create(withQueryClient(<Harness />));
         await flush();
       });
       expect(owner.draftReady).toBe(false);

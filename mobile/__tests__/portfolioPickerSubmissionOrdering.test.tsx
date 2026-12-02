@@ -1,3 +1,4 @@
+import {withQueryClient} from './helpers/queryClient';
 import React from 'react';
 import {Alert} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -173,7 +174,7 @@ describe('portfolio picker versus create submission', () => {
     mockFinalize.mockResolvedValue('published');
     jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     await act(async () => {
-      renderer = TestRenderer.create(<Harness />);
+      renderer = TestRenderer.create(withQueryClient(<Harness />));
       await flush();
     });
     await act(async () => {

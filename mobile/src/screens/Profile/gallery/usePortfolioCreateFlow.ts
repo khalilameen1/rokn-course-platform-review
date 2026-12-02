@@ -1,3 +1,4 @@
+import {useEligiblePortfolioProjects, type PortfolioEditorVisit} from './useEligiblePortfolioProjects';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Alert} from 'react-native';
 import {launchImageLibrary, type MediaType} from 'react-native-image-picker';
@@ -15,7 +16,6 @@ import {loadProjectSubmissionDraft} from '../../../services/projectSubmissionDra
 import {
   createPortfolioItem,
   assertPortfolioUploadAccess,
-  getEligibleProjectPage,
   type EligibleProject,
   type PortfolioMedia,
 } from '../../../services/roknApi';
@@ -155,7 +155,8 @@ export const usePortfolioCreateFlow = ({
   addFromProjectId,
   onAddFromProjectHandled,
 }: Options) => {
-  const [editorOwner, setEditorOwner] = useState<AccountSessionBoundary | null>(null);
+  const [editor, setEditor] = useState<PortfolioEditorVisit | null>(null);
+  const editorOwner = editor?.owner ?? null;
   const adding = editorOwner !== null;
   const [saving, setSaving] = useState(false);
   const [pickingMedia, setPickingMedia] = useState(false);
@@ -167,24 +168,18 @@ export const usePortfolioCreateFlow = ({
   } = uploadSession;
   const [uploadProgress, setUploadProgress] =
     useState<PortfolioUploadProgress | null>(null);
-  const [eligibleProjects, setEligibleProjects] = useState<EligibleProject[]>(
-    [],
-  );
-  const [eligibleLoading, setEligibleLoading] = useState(false);
-  const [eligibleLoadFailed, setEligibleLoadFailed] = useState(false);
-  const [nextEligiblePage, setNextEligiblePage] = useState<number | null>(null);
-  const [moreState, setMoreState] = useState<'idle' | 'loading' | 'error'>('idle');
-  const moreFlight = useRef<number | null>(null);
-  const requestedSource = useRef<string | undefined>(undefined);
+  const [usedSource, setUsedSource] = useState<string>();
+  const suggestions = useEligiblePortfolioProjects(editor, usedSource);
+  const {items: eligibleProjects, loading: eligibleLoading} = suggestions;
+  useEffect(() => {
+    if (suggestions.error && isPortfolioAccountChangedError(suggestions.error)) setEditor(null);
+  }, [suggestions.error]);
   const eligibleGenerationRef = useRef(0);
   const pickerFlightRef = useRef(false);
   const pickerGenerationRef = useRef(0);
   // "Add to portfolio" after a passed project: preselect that project, then
   // its files or the photo picker once the sheet is on screen.
-  const [pendingSource, setPendingSource] = useState<{
-    projectId: string;
-    draftProjectId: string;
-  } | null>(null);
+  const [pendingSourceId, setPendingSourceId] = useState<string>();
   const [autoPickMedia, setAutoPickMedia] = useState(false);
   const [addSheetShown, setAddSheetShown] = useState(false);
   const {
@@ -221,13 +216,6 @@ export const usePortfolioCreateFlow = ({
   const openAddProjectFrom = useCallback((sourceProjectId?: string) => {
     if (serverSession !== true || busyRef.current || isDetailBusy()) return;
     const generation = ++eligibleGenerationRef.current;
-    setNextEligiblePage(null);
-    setMoreState('idle');
-    setEligibleProjects([]);
-    requestedSource.current = sourceProjectId;
-    setPendingSource(null);
-    setEligibleLoadFailed(false);
-    setEligibleLoading(true);
     void captureBoundary()
       .then(async boundary => {
         await assertPortfolioUploadAccess(boundary);
@@ -236,54 +224,19 @@ export const usePortfolioCreateFlow = ({
           eligibleGenerationRef.current !== generation
         )
           return;
-        setEditorOwner(boundary);
-        // Suggestions are optional and do not determine upload entitlement.
-        let items: EligibleProject[];
-        let nextPage: number | null;
-        let source: EligibleProject | undefined;
-        try {
-          ({items, nextPage} = await getEligibleProjectPage(boundary));
-          if (!mountedRef.current || eligibleGenerationRef.current !== generation) return;
-          source = items.find(item => item.projectId === sourceProjectId);
-          if (sourceProjectId && !source) {
-            const match = await getEligibleProjectPage(boundary, {sourceProjectId});
-            [source] = match.items;
-          }
-        } catch (error) {
-          if (mountedRef.current && eligibleGenerationRef.current === generation) {
-            if (isPortfolioAccountChangedError(error)) setEditorOwner(null);
-            else setEligibleLoadFailed(true);
-          }
-          return;
-        }
-        if (
-          mountedRef.current &&
-          eligibleGenerationRef.current === generation
-        ) {
-          setNextEligiblePage(nextPage);
-          const selectedId = source?.projectId;
-          setPendingSource(
-            selectedId && sourceProjectId
-              ? {projectId: selectedId, draftProjectId: sourceProjectId}
-              : null,
-          );
-          setEligibleProjects(
-            source && !items.some(item => item.projectId === selectedId)
-              ? [source, ...items]
-              : items,
-          );
-        }
+        setUsedSource(undefined);
+        setPendingSourceId(sourceProjectId);
+        setEditor({owner: boundary, visit: generation, sourceId: sourceProjectId});
       })
       .catch((error: unknown) => {
         if (
           mountedRef.current &&
           eligibleGenerationRef.current === generation
         ) {
-          setEligibleProjects([]);
           if (!isPortfolioAccountChangedError(error)) {
             if (
               showPortfolioUploadGate(error, onSubscriptions, () =>
-                setEditorOwner(null),
+                setEditor(null),
               )
             )
               return;
@@ -296,14 +249,6 @@ export const usePortfolioCreateFlow = ({
             );
           }
         }
-      })
-      .finally(() => {
-        if (
-          mountedRef.current &&
-          eligibleGenerationRef.current === generation
-        ) {
-          setEligibleLoading(false);
-        }
       });
   }, [
     busyRef,
@@ -313,31 +258,6 @@ export const usePortfolioCreateFlow = ({
     serverSession,
     onSubscriptions,
   ]);
-
-  const loadMoreEligibleProjects = async () => {
-    const generation = eligibleGenerationRef.current;
-    if (!editorOwner || !nextEligiblePage || moreFlight.current === generation) return;
-    moreFlight.current = generation;
-    setMoreState('loading');
-    const isCurrent = () => mountedRef.current && generation === eligibleGenerationRef.current;
-    try {
-      const page = await getEligibleProjectPage(editorOwner, {page: nextEligiblePage});
-      if (!isCurrent()) return;
-      setEligibleProjects(current => {
-        const projects = new Map(current.map(project => [project.projectId, project]));
-        for (const project of page.items) projects.set(project.projectId, project);
-        return [...projects.values()];
-      });
-      setNextEligiblePage(page.nextPage);
-      setMoreState('idle');
-    } catch (error) {
-      if (!isCurrent()) return;
-      if (isPortfolioAccountChangedError(error)) setEditorOwner(null);
-      else setMoreState('error');
-    } finally {
-      if (moreFlight.current === generation) moreFlight.current = null;
-    }
-  };
 
   const openAddProject = useCallback(
     () => openAddProjectFrom(),
@@ -351,11 +271,10 @@ export const usePortfolioCreateFlow = ({
     }
     eligibleGenerationRef.current += 1;
     pickerGenerationRef.current += 1;
-    setEligibleLoading(false);
-    setPendingSource(null);
+    setPendingSourceId(undefined);
     setAutoPickMedia(false);
     setAddSheetShown(false);
-    setEditorOwner(null);
+    setEditor(null);
   }, [busyRef, pauseUpload]);
 
   const markAddSheetShown = useCallback(() => setAddSheetShown(true), []);
@@ -586,7 +505,8 @@ export const usePortfolioCreateFlow = ({
 
   useEffect(() => {
     if (
-      !pendingSource ||
+      !pendingSourceId ||
+      !suggestions.source ||
       !adding ||
       eligibleLoading ||
       !draftReady ||
@@ -594,12 +514,9 @@ export const usePortfolioCreateFlow = ({
       pickerFlightRef.current
     )
       return;
-    const {projectId, draftProjectId} = pendingSource;
-    setPendingSource(null);
-    const project = eligibleProjects.find(
-      candidate => candidate.projectId === projectId,
-    );
-    if (!project) return;
+    const draftProjectId = pendingSourceId;
+    const project = suggestions.source;
+    setPendingSourceId(undefined);
     chooseSourceProject(project);
     const generation = ++pickerGenerationRef.current;
     pickerFlightRef.current = true;
@@ -638,9 +555,9 @@ export const usePortfolioCreateFlow = ({
     chooseSourceProject,
     draftReady,
     eligibleLoading,
-    eligibleProjects,
+    suggestions.source,
     mountedRef,
-    pendingSource,
+    pendingSourceId,
     saving,
     setDraftCover,
     setDraftCoverAsset,
@@ -748,13 +665,7 @@ export const usePortfolioCreateFlow = ({
           toPortfolioProject(item),
           ...current.filter(project => project.id !== item.id),
         ]);
-        if (input.source) {
-          setEligibleProjects(current =>
-            current.filter(
-              candidate => candidate.projectId !== input.source?.projectId,
-            ),
-          );
-        }
+        if (input.source) setUsedSource(input.source.projectId);
       }
 
       const staged = await stagePortfolioMediaFiles({
@@ -811,12 +722,12 @@ export const usePortfolioCreateFlow = ({
       // for native storage/file housekeeping.
       await settleWithin(clearDraft(boundary), undefined);
       assertAccountSessionBoundary(boundary);
-      if (mountedRef.current) setEditorOwner(null);
+      if (mountedRef.current) setEditor(null);
     } catch (error: unknown) {
       if (!isPortfolioAccountChangedError(error) && mountedRef.current) {
         if (
           showPortfolioUploadGate(error, onSubscriptions, () =>
-            setEditorOwner(null),
+            setEditor(null),
           )
         )
           return;
@@ -876,12 +787,12 @@ export const usePortfolioCreateFlow = ({
     draftTitle,
     eligibleLoading,
     eligibleProjects,
-    nextEligiblePage,
-    moreState,
-    loadMoreEligibleProjects,
+    nextEligiblePage: suggestions.nextPage,
+    moreState: suggestions.moreState,
+    loadMoreEligibleProjects: suggestions.loadMore,
     openAddProject,
-    eligibleLoadFailed,
-    retryEligibleProjects: () => openAddProjectFrom(requestedSource.current),
+    eligibleLoadFailed: suggestions.initialFailure,
+    retryEligibleProjects: () => void suggestions.retry(),
     pickDraftMedia,
     removeDraftMedia,
     pickingMedia,

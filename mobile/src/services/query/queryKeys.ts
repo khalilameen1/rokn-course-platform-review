@@ -58,5 +58,7 @@ export const accountQueryKeys = (scope: string | null) => {
     portfolioProfile: () => [owner, 'portfolio-profile'] as const,
     /** The owner's portfolio project list. */
     portfolio: () => [owner, 'portfolio'] as const,
+    eligiblePortfolioProjects: (epoch: number, visit: number, sourceId?: string) =>
+      [owner, 'eligible-portfolio-projects', epoch, visit, sourceId ?? null] as const,
   };
 };

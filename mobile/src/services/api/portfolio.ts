@@ -387,12 +387,13 @@ export const deletePortfolioMedia = async (
 
 export const getEligibleProjectPage = async (
   ownerBoundary?: AccountSessionBoundary,
-  {page = 1, sourceProjectId}: {page?: number; sourceProjectId?: string} = {},
+  {page = 1, sourceProjectId, signal}: {page?: number; sourceProjectId?: string; signal?: AbortSignal} = {},
 ): Promise<{items: EligibleProject[]; nextPage: number | null}> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(boundary);
   const data = payload(
     await publicRequest.get('portfolio/eligible-projects', {
+      signal,
       params: sourceProjectId
         ? {source_project_id: sourceProjectId}
         : {page, per_page: 50, simple: 1},

@@ -1,3 +1,4 @@
+import {withQueryClient} from './helpers/queryClient';
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {TextInput} from 'react-native';
@@ -325,7 +326,7 @@ describe('portfolio draft hydration lifecycle', () => {
       );
     };
     await act(async () => {
-      renderer = TestRenderer.create(<CreateHarness />);
+      renderer = TestRenderer.create(withQueryClient(<CreateHarness />));
       await flush();
     });
     await act(async () => {

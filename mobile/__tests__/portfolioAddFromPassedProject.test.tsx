@@ -1,3 +1,4 @@
+import {withQueryClient} from './helpers/queryClient';
 import React from 'react';
 import {Alert} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -84,7 +85,7 @@ describe('add to portfolio after passing a project (Domestika share-project flow
   };
   const mount = async (sourceId?: string) => {
     await act(async () => {
-      renderer = TestRenderer.create(<Harness sourceId={sourceId} />);
+      renderer = TestRenderer.create(withQueryClient(<Harness sourceId={sourceId} />));
       await flush();
     });
     await act(async () => {
@@ -186,7 +187,7 @@ describe('add to portfolio after passing a project (Domestika share-project flow
     expect(flow.moreState).toBe('error');
     expect(flow.eligibleProjects).toEqual(firstPage);
     await act(async () => { await flow.loadMoreEligibleProjects(); });
-    expect(mockEligibleProjects).toHaveBeenLastCalledWith(mockBoundary, {page: 2});
+    expect(mockEligibleProjects).toHaveBeenLastCalledWith(mockBoundary, expect.objectContaining({page: 2}));
     expect(flow.eligibleProjects).toHaveLength(51);
     expect(flow.nextEligiblePage).toBeNull();
     await act(async () => { flow.chooseSourceProject(flow.eligibleProjects[50]); await flush(); });
@@ -208,7 +209,7 @@ describe('add to portfolio after passing a project (Domestika share-project flow
 
     expect(mockEligibleProjects).toHaveBeenCalledWith(
       mockBoundary,
-      {sourceProjectId: project.projectId},
+      expect.objectContaining({sourceProjectId: project.projectId}),
     );
     expect(flow.selectedSourceProject?.projectId).toBe(project.projectId);
     expect(flow.eligibleProjects).toEqual([project, ...firstPage]);
