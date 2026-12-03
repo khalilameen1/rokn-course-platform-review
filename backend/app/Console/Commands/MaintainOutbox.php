@@ -22,16 +22,18 @@ final class MaintainOutbox extends Command
         $pruneLimit = max(0, min(10000, (int) $this->option('prune')));
         $staleBefore = now()->subSeconds(max(30, (int) config('webhooks.claim_stale_seconds', 180)));
 
-        $staleIds = OutboxEvent::query()
+        $stale = OutboxEvent::query()
             ->where('status', OutboxEvent::STATUS_PROCESSING)
             ->where(function ($query) use ($staleBefore): void {
                 $query->whereNull('locked_at')->orWhere('locked_at', '<=', $staleBefore);
-            })
+            });
+        $staleIds = (clone $stale)
             ->orderBy('id')
             ->limit($dispatchLimit)
             ->pluck('id');
+        $recovered = 0;
         if ($staleIds->isNotEmpty()) {
-            OutboxEvent::query()->whereIn('id', $staleIds)->update([
+            $recovered = $stale->whereIn('id', $staleIds)->update([
                 'status' => OutboxEvent::STATUS_PENDING,
                 'locked_at' => null,
                 'dispatched_at' => null,
@@ -109,7 +111,7 @@ final class MaintainOutbox extends Command
         $pruned = $pruneLimit > 0 ? $this->prune($pruneLimit) : 0;
         $this->info(sprintf(
             'Recovered %d stale claim(s), unblocked %d ordered event(s), dispatched %d event(s), pruned %d terminal event(s).',
-            $staleIds->count(),
+            $recovered,
             $unblocked,
             $dispatched,
             $pruned
