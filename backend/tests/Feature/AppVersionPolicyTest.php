@@ -40,6 +40,14 @@ class AppVersionPolicyTest extends TestCase
         });
     }
 
+    public function test_only_a_complete_store_path_for_rokn_can_be_published(): void
+    {
+        $policy = app(AppReleasePolicyService::class);
+        self::assertTrue($policy->isAllowedDownloadUrl('appstore', 'https://apps.apple.com/eg/app/rokn/id6819903074'));
+        self::assertFalse($policy->isAllowedDownloadUrl('appstore', 'https://apps.apple.com/other/eg/app/rokn/id6819903074'));
+        self::assertFalse($policy->isAllowedDownloadUrl('appstore', 'https://apps.apple.com/eg/app/rokn/id123'));
+    }
+
     protected function tearDown(): void
     {
         Schema::dropIfExists('app_versions');

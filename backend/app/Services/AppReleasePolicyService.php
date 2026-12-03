@@ -77,7 +77,7 @@ final class AppReleasePolicyService
                     trim((string) ($query['id'] ?? '')),
                 ),
             self::CHANNEL_APP_STORE => $host === 'apps.apple.com'
-                && preg_match('#/(?:[a-z]{2}/)?app/(?:[^/]+/)?id6819903074/?$#i', $path) === 1,
+                && preg_match('#^/(?:[a-z]{2}/)?app/(?:[^/]+/)?id6819903074/?$#i', $path) === 1,
             self::CHANNEL_DIRECT => in_array($host, ['rokn.app', 'www.rokn.app'], true)
                 && str_ends_with(strtolower($path), '.apk'),
             default => false,
