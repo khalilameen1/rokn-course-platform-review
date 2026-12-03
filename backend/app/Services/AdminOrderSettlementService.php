@@ -75,7 +75,7 @@ final class AdminOrderSettlementService
                 Order::PAYMENT_METHOD_APP_STORE,
             ], true)
             || $order->package_id === null
-            || $order->status !== Order::STATUS_APPROVED
+            || ! $order->isFinanciallyEffective()
         ) {
             throw new \DomainException('Only an approved paid package can be settled.');
         }

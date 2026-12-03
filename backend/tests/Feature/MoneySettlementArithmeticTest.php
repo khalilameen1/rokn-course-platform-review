@@ -151,6 +151,19 @@ final class MoneySettlementArithmeticTest extends TestCase
         ];
     }
 
+    public function test_a_reversal_after_opening_the_form_blocks_the_settlement_write(): void
+    {
+        [$buyer, $package] = $this->buyerAndPackage();
+        $order = $this->approvedKashierOrder($buyer, $package);
+        Order::query()->whereKey($order->id)->update(['reversed_at' => now()]);
+        try {
+            app(AdminOrderSettlementService::class)->record($order, $this->statement('100', '3', '97'), $this->admin()->id);
+            self::fail('Expected the locked order to be ineligible.');
+        } catch (\DomainException) {
+            self::assertNull($order->fresh()->gateway_net_amount);
+        }
+    }
+
     private function settledAt(): string
     {
         return BusinessClock::utcNow()->subHour()->setTimezone(BusinessClock::timezoneName())->format('Y-m-d H:i');
