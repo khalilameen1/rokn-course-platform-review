@@ -28,7 +28,8 @@ final class LearningRewardService
     {
         $dailyRule = RewardRule::activeFor('daily_checkin');
         $streakRule = RewardRule::activeFor('streak_milestone');
-        $today = BusinessClock::now()->toDateString();
+        $checkinDay = BusinessClock::now()->startOfDay();
+        $today = $checkinDay->toDateString();
         $contracts = DB::transaction(function () use (
             $user,
             $today,
@@ -73,7 +74,7 @@ final class LearningRewardService
             metadata: ['activity_date' => $today, 'reward_rule_id' => $dailyContract['rule_id']]
         ) : null;
 
-        $streakDays = $this->currentCheckinStreak((int) $user->id);
+        $streakDays = $this->currentCheckinStreak((int) $user->id, $checkinDay);
         $streakContract = $contracts['streak'];
         $milestoneDays = max(2, (int) ($streakContract['interval_count'] ?? 7));
         $streakTransaction = null;
@@ -285,16 +286,16 @@ final class LearningRewardService
         ];
     }
 
-    private function currentCheckinStreak(int $userId): int
+    private function currentCheckinStreak(int $userId, \Carbon\CarbonInterface $expected): int
     {
         $dates = DB::table('user_reward_checkins')
             ->where('user_id', $userId)
+            ->where('checkin_date', '<=', $expected->toDateString())
             ->orderByDesc('checkin_date')
             ->pluck('checkin_date')
             ->map(fn ($date): string => (string) $date)
             ->all();
 
-        $expected = BusinessClock::now()->startOfDay();
         $streak = 0;
         foreach ($dates as $date) {
             if ($date !== $expected->toDateString()) {

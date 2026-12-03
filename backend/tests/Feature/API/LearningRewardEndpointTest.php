@@ -64,6 +64,24 @@ final class LearningRewardEndpointTest extends ApiTestCase
         $this->assertSame(1, DB::table('wallet_transactions')->where('category', 'streak_reward')->count());
     }
 
+    public function test_crossing_midnight_after_recording_a_checkin_keeps_its_milestone(): void
+    {
+        $rule = RewardRule::where('event_key', 'streak_milestone')->firstOrFail();
+        $rule->update(['interval_count' => 2, 'coins_amount' => 25, 'is_active' => true]);
+        $this->withToken($this->user->generateApiToken());
+        Carbon::setTestNow(Carbon::parse('2026-11-27 12:00', 'Africa/Cairo'));
+        $this->postJson('/api/v1/rewards/daily')->assertOk();
+        Carbon::setTestNow(Carbon::parse('2026-11-28 23:59:59', 'Africa/Cairo'));
+        DB::listen(static function ($query): void {
+            if (str_starts_with($query->sql, 'insert') && str_contains($query->sql, 'user_reward_checkins')) {
+                Carbon::setTestNow(Carbon::parse('2026-11-29 00:00:01', 'Africa/Cairo'));
+            }
+        });
+        $this->postJson('/api/v1/rewards/daily')->assertOk()
+            ->assertJsonPath('data.current_streak_days', 2)
+            ->assertJsonPath('data.streak_awarded', 25);
+    }
+
     public function test_sunday_includes_saturdays_visit_and_counts_down_to_the_configured_reward(): void
     {
         $rule = RewardRule::where('event_key', 'streak_milestone')->firstOrFail();
