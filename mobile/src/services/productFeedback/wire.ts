@@ -1,3 +1,4 @@
+import {osMajor} from '../../utils/osMajor';
 import {Dimensions, Platform} from 'react-native';
 import appConfig from '../../../app.json';
 import {firstBoolean} from '../api/responseDecoding';
@@ -23,13 +24,6 @@ const normalizeScreenKey = (value?: string) => {
     .replace(/^_+|_+$/g, '')
     .slice(0, 64);
   return normalized || 'feedback';
-};
-
-const osMajor = () => {
-  const value = Number.parseInt(String(Platform.Version).split('.')[0], 10);
-  return Number.isInteger(value) && value > 0 && value <= 255
-    ? value
-    : undefined;
 };
 
 const buildNumber = () => {

@@ -1,3 +1,4 @@
+import {osMajor} from '../utils/osMajor';
 import {Platform, Share} from 'react-native';
 
 import appConfig from '../../app.json';
@@ -241,6 +242,7 @@ export const createDebugBundle = async (
 ): Promise<DebugBundle> => {
   const platform = safePlatform();
   const buildNumber = safeBuildNumber();
+  const systemVersion = osMajor();
   const generatedAt = options.now || new Date();
   const operationalEvents = await readSanitizedOperationalEvents(
     options.readOperationalEvents || getOperationalDiagnosticsSnapshot,
@@ -256,9 +258,7 @@ export const createDebugBundle = async (
       version: safeAppVersion(appConfig.expo.version),
       ...(buildNumber ? {build_number: buildNumber} : {}),
       platform,
-      ...(safePositiveInteger(Platform.Version, 255)
-        ? {os_major: safePositiveInteger(Platform.Version, 255)}
-        : {}),
+      ...(systemVersion ? {os_major: systemVersion} : {}),
       distribution_channel: DISTRIBUTION_CHANNEL,
     },
     feature_flags: {

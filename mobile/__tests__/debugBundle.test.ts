@@ -2,7 +2,7 @@ import appConfig from '../app.json';
 
 jest.mock('react-native', () => ({
   NativeModules: {},
-  Platform: {OS: 'android', Version: 34},
+  Platform: {OS: 'android', Version: 34, constants: {Release: '14'}},
   Share: {share: jest.fn(async () => ({action: 'sharedAction'}))},
 }));
 
@@ -102,7 +102,7 @@ describe('debug bundle privacy boundary', () => {
         version: appConfig.expo.version,
         build_number: appConfig.expo.android.versionCode,
         platform: 'android',
-        os_major: 34,
+        os_major: 14,
         distribution_channel: expect.stringMatching(/^(direct|play|appstore)$/),
       },
       feature_flags: {

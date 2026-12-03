@@ -1,3 +1,4 @@
+import {osMajor} from '../utils/osMajor';
 import {NativeModules, Platform} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
@@ -160,13 +161,6 @@ const fingerprintFor = (error: Error, source: string) => {
     error,
     source,
   )}|${stackLocation}`;
-};
-
-const osMajor = () => {
-  const parsed = Number.parseInt(String(Platform.Version).split('.')[0], 10);
-  return Number.isFinite(parsed) && parsed > 0 && parsed <= 255
-    ? parsed
-    : undefined;
 };
 
 /**

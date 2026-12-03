@@ -3,7 +3,7 @@ const mockFetch = jest.fn(
 );
 jest.mock('react-native', () => ({
   NativeModules: {},
-  Platform: {OS: 'android', Version: 34},
+  Platform: {OS: 'android', Version: 34, constants: {Release: '14'}},
 }));
 
 jest.mock('expo/virtual/env', () => ({env: {}}));
@@ -43,7 +43,7 @@ describe('operational telemetry contract', () => {
       event_name: 'payment_flow_failure',
       severity: 'error',
       platform: 'android',
-      os_major: 34,
+      os_major: 14,
       device_tier: 'unknown',
       screen_key: 'coin_checkout',
       error_code: 'PAYMENT_STATUS_TIMEOUT',

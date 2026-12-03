@@ -1,3 +1,4 @@
+import {osMajor} from '../../../utils/osMajor';
 import appConfig from '../../../../app.json';
 import {Dimensions, Platform} from 'react-native';
 
@@ -171,7 +172,6 @@ export const postPlaybackSample = (
 
 const playbackClientCapabilities = (preference: PlaybackClientPreference) => {
   const screen = Dimensions.get('screen');
-  const osMajor = String(Platform.Version || '0').split(/[._-]/, 1)[0];
   const maxBitrate = Number(preference.maxBitrateKbps);
   const os =
     Platform.OS === 'android' || Platform.OS === 'ios' ? Platform.OS : 'other';
@@ -181,7 +181,7 @@ const playbackClientCapabilities = (preference: PlaybackClientPreference) => {
   return {
     app_version: appConfig.expo.version,
     os,
-    os_version: osMajor,
+    os_version: String(osMajor() ?? '0'),
     supports_hls: Platform.OS === 'android' || Platform.OS === 'ios',
     supports_dash: Platform.OS === 'android',
     supports_mp4: true,
