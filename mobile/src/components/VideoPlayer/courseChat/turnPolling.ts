@@ -154,7 +154,7 @@ export const pollAcceptedCourseChatTurn = async ({
       text: latestPartialText
         ? latestPartialText
         : foregroundWaitExpired
-        ? 'الرد مستمر\nاستعده بعد قليل'
+        ? 'لم يصل الرد بعد\nتحقّق مرة أخرى'
         : '',
       unavailable: true,
       turnStatus: response.turnStatus || 'queued',

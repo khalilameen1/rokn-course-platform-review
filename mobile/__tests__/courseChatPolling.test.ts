@@ -265,6 +265,7 @@ describe('course chat foreground polling', () => {
     await expect(result).resolves.toEqual({
       foregroundWaitExpired: true,
       response: expect.objectContaining({
+        text: 'لم يصل الرد بعد\nتحقّق مرة أخرى',
         code: 'chat_answer_in_progress',
         turnStatus: 'queued',
       }),
