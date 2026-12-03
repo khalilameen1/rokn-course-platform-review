@@ -60,7 +60,11 @@ final class AdminDeviceSessionReadService
         $sessions->setCollection($sessions->getCollection()->map(fn (ApiToken $session): array => [
             'session_id' => $session->session_id, 'user_name' => $session->user->name ?? 'حساب محذوف',
             'email' => $session->user->email ?? '—', 'platform' => $session->platform,
-            'device_class' => $session->device_class === 'tablet' ? 'جهاز لوحي' : 'هاتف',
+            'device_class' => match ($session->device_class) {
+                'tablet' => 'جهاز لوحي',
+                'phone' => 'هاتف',
+                default => 'غير محدد',
+            },
             'app_version' => $session->app_version ?: '—', 'app_build' => $session->app_build,
             'auth_provider' => $session->auth_provider ?: '—',
             'issued_at' => BusinessClock::format($session->issued_at),
