@@ -1,4 +1,5 @@
 import React from 'react';
+import * as serverClock from '../src/utils/serverClock';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useCourseSubscriptionCheckout} from '../src/hooks/useCourseSubscriptionCheckout';
 import type {
@@ -164,6 +165,23 @@ describe('same-sheet course checkout authorization', () => {
     });
     return {current: () => current, complete, renderer, Probe};
   }
+
+  it('authorizes a valid server quote when the phone clock is an hour ahead', async () => {
+    const phoneTime = Date.now();
+    const serverTime = phoneTime - 3600000;
+    const clock = jest.spyOn(serverClock, 'serverNowMs').mockReturnValue(serverTime);
+    mockQuote.mockResolvedValue({...base, expiresAt: new Date(serverTime + 60000).toISOString()});
+    try {
+      const view = await mount();
+      await act(async () => {
+        await view.current().confirm();
+      });
+      expect(mockAuthorize).toHaveBeenCalledTimes(1);
+      await act(async () => view.renderer.unmount());
+    } finally {
+      clock.mockRestore();
+    }
+  });
 
   it('tracks only sheet visibility and leaves committed purchase events to the server', async () => {
     const view = await mount();

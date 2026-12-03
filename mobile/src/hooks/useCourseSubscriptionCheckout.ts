@@ -36,6 +36,7 @@ import type {CoinPackage} from '../services/api/coinPackageMapper';
 import {courseCheckoutTransport} from '../services/checkoutRouting';
 import {isTransientAvailabilityFailure} from '../services/networkExperience';
 import {trackProductEvent} from '../services/productAnalytics';
+import {serverNowMs} from '../utils/serverClock';
 import {learnerCopy} from '../constants/learnerCopy';
 
 const CONFIRMING_NOTICE = 'لا تدفع مرة أخرى';
@@ -534,7 +535,7 @@ export function useCourseSubscriptionCheckout({
     if (quote.deficit > 0 && !coinPackage) return;
     if (
       quote.status === 'quoted' &&
-      Date.parse(quote.expiresAt) <= Date.now()
+      Date.parse(quote.expiresAt) <= serverNowMs()
     ) {
       setReloadKey(value => value + 1);
       return;
