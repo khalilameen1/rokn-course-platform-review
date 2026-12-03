@@ -306,7 +306,7 @@ it.each(['http-failure', 'malformed-ack'])(
       expect([...view.current.savedLessons]).toEqual([]);
       expect(mockPlayerState.savedLessons).toEqual([]);
       expect(view.current.savingLessons.size).toBe(0);
-      expect(api.get).toHaveBeenCalledTimes(1);
+      expect(api.get).toHaveBeenCalledTimes(failure === 'http-failure' ? 2 : 1);
       expect(api.post).toHaveBeenCalledTimes(1);
     } finally {
       act(() => view.renderer.unmount());
@@ -412,6 +412,25 @@ it('does not apply or retry an old account state read after the same course open
     expect(api.delete).not.toHaveBeenCalled();
   } finally {
     oldRead.resolve(response({saved_lesson_ids: []}));
+    act(() => view.renderer.unmount());
+  }
+});
+
+it('shows a committed save after the write response is lost', async () => {
+  const view = await mountCourse();
+  api.post.mockRejectedValueOnce(new Error('Network Error'));
+  api.get.mockResolvedValueOnce(response({
+    is_saved: true,
+    folders: [{id: 7, name: 'المشاهدة لاحقًا', contains_lesson: true}],
+  }));
+  try {
+    await act(async () => {
+      await view.current.toggleSaved(mockCourse.modules[0].reels[0]);
+      await drain();
+    });
+    expect([...view.current.savedLessons]).toContain('44');
+    expect(api.post).toHaveBeenCalledTimes(1);
+  } finally {
     act(() => view.renderer.unmount());
   }
 });

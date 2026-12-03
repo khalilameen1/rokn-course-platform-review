@@ -6,6 +6,7 @@ import {
   getSavedLessonsState,
 } from '../../../services/api/savedFolders';
 import {
+  type AccountSessionBoundary,
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
 } from '../../../services/accountStorage';
@@ -62,8 +63,25 @@ const deleteIdempotently = async (route: string) => {
   }
 };
 
-const saveMembershipOnServer = async (folderId: string, lessonId: string) => {
-  const response = await addLessonToSavedFolder(folderId, lessonId);
+const saveMembershipOnServer = async (
+  folderId: string,
+  lessonId: string,
+  boundary: AccountSessionBoundary,
+) => {
+  let response;
+  try {
+    response = await addLessonToSavedFolder(folderId, lessonId);
+  } catch (error) {
+    const status = responseStatus(error);
+    if (status > 0 && status < 500 && status !== 408) throw error;
+    assertAccountSessionBoundary(boundary);
+    await invalidateMembershipCounts(boundary, folderId);
+    assertAccountSessionBoundary(boundary);
+    const membership = await getSavedLessonFolderMembership(lessonId);
+    assertAccountSessionBoundary(boundary);
+    if (membership.folderIds.includes(folderId)) return;
+    throw error;
+  }
   const payload = response?.data?.data;
   if (
     payload?.is_saved !== true ||
@@ -165,7 +183,7 @@ export const saveLessonToFolder = async (
       }
       // For real accounts the server is authoritative. Do not show a success
       // that disappears on another device or after the next refresh.
-      await saveMembershipOnServer(normalizedFolderId, normalizedLessonId);
+      await saveMembershipOnServer(normalizedFolderId, normalizedLessonId, accountBoundary);
       assertAccountSessionBoundary(accountBoundary);
       await invalidateMembershipCounts(accountBoundary, normalizedFolderId);
       await acceptRemoteCacheRepair(accountBoundary, () =>
@@ -208,7 +226,7 @@ export const toggleWatchLater = async (
         let folderId = await ensureWatchLaterFolder(accountBoundary);
         if (!folderId) throw new Error('WATCH_LATER_FOLDER_UNAVAILABLE');
         try {
-          await saveMembershipOnServer(folderId, normalizedLessonId);
+          await saveMembershipOnServer(folderId, normalizedLessonId, accountBoundary);
         } catch (error) {
           if (responseStatus(error) !== 404) throw error;
           assertAccountSessionBoundary(accountBoundary);
@@ -219,7 +237,7 @@ export const toggleWatchLater = async (
           assertAccountSessionBoundary(accountBoundary);
           folderId = await ensureWatchLaterFolder(accountBoundary, true);
           if (!folderId) throw new Error('WATCH_LATER_FOLDER_UNAVAILABLE');
-          await saveMembershipOnServer(folderId, normalizedLessonId);
+          await saveMembershipOnServer(folderId, normalizedLessonId, accountBoundary);
         }
         targetFolderId = folderId;
       }
