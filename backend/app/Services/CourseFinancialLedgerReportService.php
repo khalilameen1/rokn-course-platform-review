@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Course;
+use App\Models\CourseCode;
 use App\Models\Order;
 use App\Models\WalletTransaction;
 use Carbon\CarbonImmutable;
@@ -163,8 +164,8 @@ final class CourseFinancialLedgerReportService
         $orders = Order::query()->financiallyEffective()
             ->where(function ($upgrades): void {
                 $upgrades->where('notes', 'like', 'Full-track upgrade from grant order #%')
-                    ->orWhereHas('parentOrder.courseCode', function ($codes): void {
-                        $codes->where('is_grant', true)->orWhereNotNull('allowed_email_domains');
+                    ->orWhereHas('parentOrder', function ($parent): void {
+                        $parent->whereIn('course_code_id', CourseCode::query()->institutionalGrant()->select('id'));
                     });
             });
         $coins = $this->summaryQuery()->whereIn('orders.id', (clone $orders)->select('id'))->first();

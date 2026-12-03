@@ -112,6 +112,12 @@ class CourseCode extends Model
         };
     }
 
+    public function scopeInstitutionalGrant(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $codes) => $codes->where('is_grant', true)
+            ->orWhereJsonLength('allowed_email_domains', '>', 0));
+    }
+
     /**
      * College/institution codes are full learning grants. They intentionally
      * exclude variable-cost services (Rokn AI and certificate rendering) until

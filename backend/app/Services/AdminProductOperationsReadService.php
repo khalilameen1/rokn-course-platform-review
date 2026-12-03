@@ -161,10 +161,7 @@ final class AdminProductOperationsReadService
             'packages' => Package::query()->count(),
             'reward_tasks' => CoinEarningMethod::query()->active()->count(),
             'grants' => CourseCode::query()
-                ->where(function ($query): void {
-                    $query->where('is_grant', true)
-                        ->orWhereNotNull('allowed_email_domains');
-                })
+                ->institutionalGrant()
                 ->count(),
             'grant_claims' => CourseGrantClaim::query()->count(),
             'grant_upgrades' => $grantUpgrades['count'],
