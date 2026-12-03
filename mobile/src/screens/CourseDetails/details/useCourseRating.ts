@@ -74,123 +74,58 @@ export const useCourseRating = ({
     [setCourse],
   );
 
-  const submit = useCallback(
-    async (value: number) => {
+  const changeRating = useCallback(
+    async (value: number | null) => {
       const version = course?.ratingVersion;
-      if (
-        inFlightRef.current ||
-        busy ||
-        serverSession !== true ||
-        !owned ||
-        !course?.ratingEligible ||
-        version === undefined
-      ) {
+      if (inFlightRef.current || busy || version === undefined) return;
+      if (value === null) {
+        if (!rating || !version) return;
+      } else if (serverSession !== true || !owned || !course?.ratingEligible) {
         return;
       }
-      const operation = {
-        courseId,
-        identityKey,
-        generation: generationRef.current,
-      };
+
+      const generation = generationRef.current;
+      const stillOwns = () => owns(courseId, identityKey, generation);
       inFlightRef.current = true;
       setBusy(true);
       setNotice('');
       try {
-        const result = await rateCourse(courseId, value, version);
-        if (
-          !owns(operation.courseId, operation.identityKey, operation.generation)
-        ) {
-          return;
-        }
-        updateCourse(result);
+        const result = value === null
+          ? await deleteCourseRating(courseId, version)
+          : await rateCourse(courseId, value, version);
+        if (stillOwns()) updateCourse({...result, rating: value});
       } catch (error) {
+        if (!stillOwns()) return;
+        const fresh = await getCourseDetails(courseId).catch(() => null);
+        if (!stillOwns()) return;
         if (
-          !owns(operation.courseId, operation.identityKey, operation.generation)
+          fresh && fresh.ratingVersion !== undefined &&
+          fresh.ratingVersion >= version &&
+          fresh.userRating === value &&
+          (fresh.ratingVersion > version || rating === value)
         ) {
+          updateCourse({
+            rating: value,
+            version: fresh.ratingVersion,
+            averageRating: fresh.ratingAverage ?? null,
+            ratingsCount: fresh.ratingsCount ?? 0,
+          });
           return;
         }
-        setNotice(learnerErrorMessage(error, 'تعذّر حفظ التقييم'));
+        const message = value === null ? 'تعذّر تأكيد حذف التقييم' : 'تعذّر تأكيد حفظ التقييم';
+        setNotice(learnerErrorMessage(error, message));
         reload();
       } finally {
-        if (
-          owns(operation.courseId, operation.identityKey, operation.generation)
-        ) {
+        if (stillOwns()) {
           inFlightRef.current = false;
           setBusy(false);
         }
       }
     },
-    [
-      busy,
-      course,
-      courseId,
-      identityKey,
-      owned,
-      owns,
-      reload,
-      serverSession,
-      setNotice,
-      updateCourse,
-    ],
+    [busy, course, courseId, identityKey, owned, owns, rating, reload, serverSession, setNotice, updateCourse],
   );
 
-  const remove = useCallback(async () => {
-    const version = course?.ratingVersion;
-    if (inFlightRef.current || busy || !rating || !version) return;
-    const operation = {
-      courseId,
-      identityKey,
-      generation: generationRef.current,
-    };
-    inFlightRef.current = true;
-    setBusy(true);
-    setNotice('');
-    try {
-      const result = await deleteCourseRating(courseId, version);
-      if (
-        !owns(operation.courseId, operation.identityKey, operation.generation)
-      ) {
-        return;
-      }
-      updateCourse({...result, rating: null});
-    } catch (error) {
-      if (
-        !owns(operation.courseId, operation.identityKey, operation.generation)
-      ) {
-        return;
-      }
-      const fresh = await getCourseDetails(courseId).catch(() => null);
-      if (!owns(operation.courseId, operation.identityKey, operation.generation)) return;
-      if (fresh && fresh.userRating == null && (fresh.ratingVersion ?? 0) > version) {
-        updateCourse({
-          rating: null,
-          version: fresh.ratingVersion!,
-          averageRating: fresh.ratingAverage ?? null,
-          ratingsCount: fresh.ratingsCount ?? 0,
-        });
-        return;
-      }
-      setNotice(learnerErrorMessage(error, 'تعذّر تأكيد حذف التقييم'));
-      reload();
-    } finally {
-      if (
-        owns(operation.courseId, operation.identityKey, operation.generation)
-      ) {
-        inFlightRef.current = false;
-        setBusy(false);
-      }
-    }
-  }, [
-    busy,
-    course?.ratingVersion,
-    courseId,
-    identityKey,
-    owns,
-    rating,
-    reload,
-    setNotice,
-    updateCourse,
-  ]);
-
+  const submit = useCallback((value: number) => changeRating(value), [changeRating]);
+  const remove = useCallback(() => changeRating(null), [changeRating]);
   return {busy, rating, remove, submit};
 };
