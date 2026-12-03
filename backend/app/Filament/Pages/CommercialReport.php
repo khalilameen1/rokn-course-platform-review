@@ -72,7 +72,7 @@ final class CommercialReport extends Page implements HasTable
                     ->getOptionLabelUsing(fn ($value): ?string => app(AdminOperatingCostReadService::class)->courseLabel($value))
                     ->rules(['nullable', 'integer', 'exists:courses,id']),
                 Select::make('plan')->label('الفئة الحالية')->placeholder('كل الفئات')->searchable()->options(fn (): array => $this->report()['filter_options']['plans']
-                    ->mapWithKeys(fn (array $plan): array => [$plan['code'] !== '' ? $plan['code'] : $plan['name'] => $plan['name']])->all())->rules(['nullable', 'string', 'max:100']),
+                    ->mapWithKeys(fn (array $plan): array => [$plan['code'] => $plan['name']])->all())->rules(['nullable', 'string', 'max:100']),
                 Select::make('source')->label('مصدر الإتاحة الحالي')->placeholder('كل المصادر')->options([
                     'purchase' => 'شراء', 'grant' => 'منحة', 'course_code' => 'كود كورس', 'grant_plus_purchase' => 'منحة مع شراء', 'code_plus_purchase' => 'كود مع شراء',
                 ]),

@@ -19,6 +19,8 @@ use Illuminate\Support\Facades\DB;
 /** Platform-wide unit economics assembled from the same auditable course ledger. */
 final readonly class PlatformCommercialReportService
 {
+    private const LEGACY_PLAN = 'legacy';
+
     public function __construct(
         private CourseCommercialReportService $courses,
         private CommercialLearnerSummaryService $summaries,
@@ -221,7 +223,7 @@ final readonly class PlatformCommercialReportService
             $courseReports->put((int) $course->id, $courseReport);
             $warnings = $warnings->concat($courseReport['cost_warnings']);
             $facts = $courseRows->map(function (array $row) use ($course, &$planOptions, &$sourceOptions): array {
-                $planOptions[$row['plan_code']] ??= ['code' => (string) $row['plan_code'], 'name' => (string) $row['plan_name']];
+                $planOptions[$row['plan_code']] ??= ['code' => $row['plan_code'] ?: self::LEGACY_PLAN, 'name' => (string) $row['plan_name']];
                 $sourceOptions[$row['source']] ??= ['code' => (string) $row['source'], 'name' => (string) $row['source_label']];
                 $row['course_id'] = (int) $course->id;
                 $row['course_name'] = (string) $course->title;
@@ -381,7 +383,7 @@ final readonly class PlatformCommercialReportService
 
         return $rows
             ->when($plan !== '', fn (Collection $items) => $items->filter(
-                fn (array $row): bool => (string) $row['plan_code'] === $plan
+                fn (array $row): bool => ($row['plan_code'] ?: self::LEGACY_PLAN) === $plan
             ))
             ->when($source !== '', fn (Collection $items) => $items->where('source', $source))
             ->when($search !== '', fn (Collection $items) => $items->filter(function (
