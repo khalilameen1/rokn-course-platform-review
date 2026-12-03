@@ -116,7 +116,7 @@ describe('app update policy', () => {
 
   it.each([
     ['play', 'https://play.google.com/store/apps/details?id=com.rokn'],
-    ['appstore', 'https://apps.apple.com/eg/app/rokn/id123'],
+    ['appstore', 'https://apps.apple.com/eg/app/rokn/id6819903074'],
     ['direct', 'https://rokn.app/downloads/Rokn.apk'],
     ['direct', 'https://www.rokn.app/releases/Rokn.apk'],
   ] as const)('allows the %s channel store host', (channel, url) => {
@@ -127,6 +127,7 @@ describe('app update policy', () => {
     ['play', 'https://rokn.app/Rokn.apk'],
     ['play', 'https://play.google.com.evil.example/store/apps/com.rokn'],
     ['appstore', 'https://itunes.apple.com/app/rokn'],
+    ['appstore', 'https://apps.apple.com/app/id123'],
     ['direct', 'https://cdn.example/Rokn.apk'],
     ['play', 'https://play.google.com/store/apps/details?id=another.app'],
     ['play', 'https://play.google.com/about'],

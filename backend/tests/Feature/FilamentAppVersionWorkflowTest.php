@@ -122,7 +122,7 @@ final class FilamentAppVersionWorkflowTest extends TestCase
     {
         return ['distribution_channel' => $channel, 'version_name' => '1.0.71', 'version_code' => $number, 'build_number' => $number,
             'is_active' => true, 'is_force_update' => false, 'download_url' => match ($channel) {
-                'appstore' => 'https://apps.apple.com/app/id1234567890', 'direct' => 'https://rokn.app/releases/rokn.apk',
+                'appstore' => 'https://apps.apple.com/app/id6819903074', 'direct' => 'https://rokn.app/releases/rokn.apk',
                 default => 'https://play.google.com/store/apps/details?id=com.rokn',
             }];
     }

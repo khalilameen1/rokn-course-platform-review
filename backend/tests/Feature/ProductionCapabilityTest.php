@@ -705,7 +705,7 @@ final class ProductionCapabilityTest extends TestCase
             'build_number' => 1,
             'is_force_update' => false,
             'is_active' => true,
-            'download_url' => 'https://apps.apple.com/app/id123456789',
+            'download_url' => 'https://apps.apple.com/app/id6819903074',
             'created_at' => now(),
             'updated_at' => now(),
         ]);

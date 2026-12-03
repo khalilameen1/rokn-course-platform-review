@@ -390,10 +390,10 @@ class AppVersionPolicyTest extends TestCase
             'is_force_update' => $force,
             'is_active' => true,
             'download_url' => match ($channel) {
-                'appstore' => 'https://apps.apple.com/app/id123456789',
+                'appstore' => 'https://apps.apple.com/app/id6819903074',
                 'direct' => 'https://rokn.app/downloads/Rokn.apk',
                 default => $platform === 'ios'
-                    ? 'https://apps.apple.com/app/id123456789'
+                    ? 'https://apps.apple.com/app/id6819903074'
                     : 'https://play.google.com/store/apps/details?id=com.rokn',
             },
             'created_at' => now(),

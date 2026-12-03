@@ -154,7 +154,7 @@ final class AppReleaseAuthoringOwnershipTest extends TestCase
         $writer = app(AppReleaseAuthoringService::class);
         $writer->create($this->payload(), static function (): void {});
         $ios = [...$this->payload(), 'platform' => 'ios', 'distribution_channel' => 'appstore',
-            'version_code' => null, 'build_number' => 1, 'download_url' => 'https://apps.apple.com/app/id123456789'];
+            'version_code' => null, 'build_number' => 1, 'download_url' => 'https://apps.apple.com/app/id6819903074'];
         $version = $writer->create($ios, static function (): void {});
         self::assertSame(1, $version->fresh()->build_number);
         self::assertNull($version->fresh()->version_code);

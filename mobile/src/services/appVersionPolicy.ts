@@ -139,7 +139,7 @@ export const trustedUpdateUrl = (
           url.searchParams.get('id') === 'com.rokn'
         : channel === 'appstore'
         ? host === 'apps.apple.com' &&
-          /^\/(?:[a-z]{2}\/)?app\/(?:[^/]+\/)?id\d+\/?$/i.test(path)
+          /^\/(?:[a-z]{2}\/)?app\/(?:[^/]+\/)?id6819903074\/?$/i.test(path)
         : (host === 'rokn.app' || host === 'www.rokn.app') &&
           path.toLowerCase().endsWith('.apk');
     return valid && !url.hash ? url.toString() : null;

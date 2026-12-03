@@ -174,7 +174,7 @@ test('release editor reuses native forms and keeps platform builds separate on p
     await expect(page.getByLabel('كود إصدار Android', { exact: false })).not.toBeVisible();
     await page.getByLabel('اسم الإصدار', { exact: false }).fill('1.0.71');
     await page.getByLabel('رقم بناء iOS', { exact: false }).fill(String(build));
-    await page.getByLabel('رابط التحديث', { exact: false }).fill('https://apps.apple.com/app/id1234567890');
+    await page.getByLabel('رابط التحديث', { exact: false }).fill('https://apps.apple.com/app/id6819903074');
     await page.getByRole('switch', { name: 'نشط', exact: true }).check();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
