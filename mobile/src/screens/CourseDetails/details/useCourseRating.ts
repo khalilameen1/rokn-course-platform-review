@@ -2,6 +2,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import type {Dispatch, SetStateAction} from 'react';
 import {
   deleteCourseRating,
+  getCourseDetails,
   rateCourse,
   type CourseDetails,
 } from '../../../services/roknApi';
@@ -158,7 +159,18 @@ export const useCourseRating = ({
       ) {
         return;
       }
-      setNotice(learnerErrorMessage(error, 'تعذّر حذف التقييم'));
+      const fresh = await getCourseDetails(courseId).catch(() => null);
+      if (!owns(operation.courseId, operation.identityKey, operation.generation)) return;
+      if (fresh && fresh.userRating == null && (fresh.ratingVersion ?? 0) > version) {
+        updateCourse({
+          rating: null,
+          version: fresh.ratingVersion!,
+          averageRating: fresh.ratingAverage ?? null,
+          ratingsCount: fresh.ratingsCount ?? 0,
+        });
+        return;
+      }
+      setNotice(learnerErrorMessage(error, 'تعذّر تأكيد حذف التقييم'));
       reload();
     } finally {
       if (

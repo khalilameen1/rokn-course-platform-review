@@ -228,15 +228,14 @@ export default function CourseDetails() {
           />
           <CourseRatingAction
             busy={rating.busy}
-            editable={course.value?.ratingEligible === true}
+            editable={owned && course.value?.ratingEligible === true}
             onDelete={rating.remove}
             onRate={rating.submit}
             rating={rating.rating}
             visible={
               pageReady &&
-              owned &&
               course.session === true &&
-              (course.value?.ratingEligible === true || rating.rating !== null)
+              ((owned && course.value?.ratingEligible === true) || rating.rating !== null)
             }
           />
           {course.value?.fromCache === true && (
