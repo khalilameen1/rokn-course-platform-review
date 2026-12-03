@@ -1,3 +1,4 @@
+import {certificateHolderName} from '../src/utils/certificateHolderName';
 import {truncateGraphemes} from '../src/utils/unicodeText';
 
 describe('truncateGraphemes without Intl.Segmenter', () => {
@@ -26,4 +27,9 @@ describe('truncateGraphemes without Intl.Segmenter', () => {
   ] as const)('%s', (_label, value, maximum, expected) => {
     expect(truncateGraphemes(value, maximum)).toBe(expected);
   });
+});
+
+it('accepts a pasted three-part Arabic certificate name with direction marks', () => {
+  expect(certificateHolderName('أحمد\u200f حسن\u00a0علي')).toBe('أحمد حسن علي');
+  expect(certificateHolderName('أحمد\u200f حسن')).toBe('');
 });
