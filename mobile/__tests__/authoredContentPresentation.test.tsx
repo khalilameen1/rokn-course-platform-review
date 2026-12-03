@@ -58,14 +58,13 @@ describe('authored text is not localized as interface copy', () => {
       nextSectionTitle: 'مشروع العبور',
       nextSectionType: 'project',
     };
-    const onOpenCourse = jest.fn();
+
     const onResume = jest.fn();
     renderText(
       <CourseShelf
         error=""
         largeText={false}
         learningOwnershipFresh
-        onOpenCourse={onOpenCourse}
         onResume={onResume}
         onRetry={jest.fn()}
         orderedCourses={[course]}
@@ -77,33 +76,18 @@ describe('authored text is not localized as interface copy', () => {
             node.props.accessibilityRole === 'button' &&
             typeof node.props.onPress === 'function',
         );
-        const details = buttons.find(node =>
-          cleanUnicodeText(node.props.accessibilityLabel).startsWith(
-            `عرض تفاصيل ${authoredTitle}`,
-          ),
-        );
         const resume = buttons.find(
           node =>
             cleanUnicodeText(node.props.accessibilityLabel) ===
-            `استكمال ${authoredTitle}`,
+            `استكمل ${authoredTitle}`,
         );
-        expect(details).toBeDefined();
         expect(resume).toBeDefined();
-        expect(details!.findAll(node => node === resume)).toHaveLength(0);
-
-        act(() => details!.props.onPress());
-        expect(onOpenCourse).toHaveBeenCalledTimes(1);
-        expect(onOpenCourse).toHaveBeenCalledWith('52');
-        expect(onResume).not.toHaveBeenCalled();
-
-        onOpenCourse.mockClear();
         act(() => resume!.props.onPress());
         expect(onResume).toHaveBeenCalledTimes(1);
         expect(onResume).toHaveBeenCalledWith({
           courseId: '52',
           projectId: '71',
         });
-        expect(onOpenCourse).not.toHaveBeenCalled();
       },
     );
   });
@@ -127,11 +111,14 @@ describe('authored text is not localized as interface copy', () => {
       caption: authoredCode + '\u202e',
       reelNumber: 3,
     } as CourseReel;
-    renderText(<FeedFooter data={reel} />, (_renderer, texts) => {
-      expect(texts).toContain(authoredTitle);
-      expect(texts).toContain(authoredCode);
-      expect(texts).toContainEqual(['المقطع ', '٣']);
-    });
+    renderText(
+      <FeedFooter data={reel} totalReels={10} />,
+      (_renderer, texts) => {
+        expect(texts).toContain(authoredTitle);
+        expect(texts).toContain(authoredCode);
+        expect(texts).toContainEqual(['٣', ' من ١٠']);
+      },
+    );
   });
 
   it('preserves the learner portfolio title and summary beneath direction-only formatting', () => {

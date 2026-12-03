@@ -47,7 +47,16 @@ jest.mock('../src/components/ui/PremiumUI', () => {
   return {MetaPill: Wrapper, PremiumCard: Wrapper, ResponsiveFrame: Wrapper};
 });
 jest.mock('../src/components/view/HeaderWithBack', () => () => null);
-jest.mock('../src/screens/Profile/Gallery', () => ({header}: {header?: React.ReactNode}) => header);
+jest.mock(
+  '../src/screens/Profile/Gallery',
+  () =>
+    ({
+      header,
+    }: {
+      header: ((add?: () => void) => React.ReactNode) | React.ReactNode;
+    }) =>
+      typeof header === 'function' ? header() : header,
+);
 jest.mock('../src/screens/Profile/Certificates', () => () => null);
 jest.mock('../src/components/ui/QRCode', () => () => null);
 jest.mock('../src/assets/SVG', () => ({

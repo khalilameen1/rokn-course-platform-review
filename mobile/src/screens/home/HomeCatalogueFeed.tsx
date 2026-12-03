@@ -1,5 +1,14 @@
+import {CourseArtwork} from '../../components/ui/CourseArtwork';
+import {formatAuthoredDisplayText} from '../../constants/arabicFormatting';
+import {courseCatalogueLabel} from '../../components/view/courseCatalogueLabel';
 import React, {memo} from 'react';
-import {ActivityIndicator, Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import CourseCarousel from '../../components/view/CourseCarousel';
 import CoursesSection from '../../components/view/CoursesSection';
 import {ResponsiveFrame, StatusView} from '../../components/ui/PremiumUI';
@@ -69,7 +78,9 @@ const HomeCatalogueFeed = memo<HomeCatalogueFeedProps>(
   }) => (
     <>
       {loading ? (
-        <CatalogueSkeleton />
+        hasSearchQuery ? null : (
+          <CatalogueSkeleton />
+        )
       ) : error && !hasSearchQuery ? (
         <ResponsiveFrame>
           <StatusView
@@ -114,23 +125,63 @@ const HomeCatalogueFeed = memo<HomeCatalogueFeedProps>(
       ) : null}
 
       {hasSearchQuery && !loading && !error && searchMatches.length ? (
-        <CoursesSection
-          data={searchMatches}
-          onCoursePress={onOpenCourse}
-          onLoadMore={
-            active && hasMore && !loadingMore && !loadMoreError
-              ? onLoadMore
-              : undefined
-          }
-          title="نتائج البحث"
-        />
+        <ResponsiveFrame>
+          <View accessibilityRole="list">
+            {searchMatches.map(item => {
+              const title = formatAuthoredDisplayText(item.title),
+                label = courseCatalogueLabel(item, 'نتائج البحث');
+              return (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={[title, label].filter(Boolean).join('، ')}
+                  key={item.id}
+                  onPress={() => onOpenCourse(item)}
+                  style={{
+                    flexDirection: 'row',
+                    direction: 'rtl',
+                    alignItems: 'center',
+                    gap: 14,
+                    paddingVertical: 10,
+                    borderBottomWidth: 1,
+                    borderColor: Palette.lineSoft,
+                  }}>
+                  <CourseArtwork
+                    source={item.image}
+                    style={{
+                      width: 88,
+                      height: 72,
+                      borderRadius: 8,
+                      overflow: 'hidden',
+                    }}
+                  />
+                  <View style={{flex: 1, minWidth: 0}}>
+                    <Text
+                      style={[
+                        Type.bodyStrong,
+                        textDirection,
+                        {color: Palette.text},
+                      ]}>
+                      {title}
+                    </Text>
+                    {!!label && (
+                      <Text
+                        style={[
+                          Type.caption,
+                          textDirection,
+                          {color: Palette.textMuted},
+                        ]}>
+                        {label}
+                      </Text>
+                    )}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </ResponsiveFrame>
       ) : hasSearchQuery && !loading && !error ? (
         <ResponsiveFrame>
-          <StatusView
-            description="ابحث باسم المهارة أو المدرب"
-            state="empty"
-            title="لم نجد نتيجة مطابقة"
-          />
+          <StatusView state="empty" title="مفيش نتائج للبحث ده" />
         </ResponsiveFrame>
       ) : null}
 

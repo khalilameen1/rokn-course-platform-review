@@ -22,7 +22,9 @@ jest.mock('../src/services/productAnalytics', () => ({
 jest.mock('../src/services/searchHistory', () => ({
   getSearchHistory: jest.fn(async () => []),
   clearSearchHistory: jest.fn(async () => undefined),
-  rememberSearch: jest.fn(async (entry: {label: string; classificationId?: string}) => [entry]),
+  rememberSearch: jest.fn(
+    async (entry: {label: string; classificationId?: string}) => [entry],
+  ),
 }));
 jest.mock('../src/hooks/useAppActiveState', () => ({
   useAppActiveState: () => true,
@@ -59,6 +61,7 @@ jest.mock('../src/screens/home/HomeOverlays', () => ({
 }));
 jest.mock('../src/components/search/SearchAssist', () => () => null);
 jest.mock('../src/assets/SVG', () => ({
+  ArrowRight: () => null,
   SearchIcon: () => null,
   NotificationIcon: () => null,
 }));
@@ -86,18 +89,26 @@ describe('Home search focus', () => {
     [{courseId: '9', lessonId: '7', initialPositionSeconds: 12}, 'Reels'],
     [{courseId: '9'}, 'Reels'],
     [null, 'CourseDetails'],
-  ] as const)('opens the matching campaign destination for %j', async (target, route) => {
-    mockCampaignTarget.mockReturnValue(target);
-    mockNavigate.mockClear();
-    await act(async () => { renderer = TestRenderer.create(<Home />); });
-    mockOpenCampaign({id: '9'});
-    mockOpenCampaign({id: '9'});
-    expect(mockCampaignTarget).toHaveBeenCalledWith('9');
-    expect(mockNavigate).toHaveBeenCalledTimes(1);
-    expect(mockNavigate).toHaveBeenCalledWith(route, target ?? {courseId: '9'});
-  });
+  ] as const)(
+    'opens the matching campaign destination for %j',
+    async (target, route) => {
+      mockCampaignTarget.mockReturnValue(target);
+      mockNavigate.mockClear();
+      await act(async () => {
+        renderer = TestRenderer.create(<Home />);
+      });
+      mockOpenCampaign({id: '9'});
+      mockOpenCampaign({id: '9'});
+      expect(mockCampaignTarget).toHaveBeenCalledWith('9');
+      expect(mockNavigate).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).toHaveBeenCalledWith(
+        route,
+        target ?? {courseId: '9'},
+      );
+    },
+  );
 
-  it('refocuses the existing query input after blur without clearing or remounting it', async () => {
+  it('keeps the query when the keyboard closes and clears it when the learner exits search', async () => {
     await act(async () => {
       renderer = TestRenderer.create(<Home />);
     });
@@ -122,14 +133,14 @@ describe('Home search focus', () => {
       jest.advanceTimersByTime(120);
     });
 
-    const focus = jest.spyOn(mountedInput, 'focus');
-    focus.mockClear();
-    await act(async () => searchButton().props.onPress());
-
-    expect(focus).toHaveBeenCalledTimes(1);
     const refocusedInput = renderer!.root.findByType(TextInput);
     expect(refocusedInput.instance).toBe(mountedInput);
     expect(refocusedInput.props.value).toBe('التصميم');
-    expect(searchButton().props.accessibilityState.expanded).toBe(true);
+    await act(async () =>
+      renderer!.root
+        .findByProps({accessibilityLabel: 'العودة للرئيسية'})
+        .props.onPress(),
+    );
+    expect(renderer!.root.findAllByType(TextInput)).toHaveLength(0);
   });
 });

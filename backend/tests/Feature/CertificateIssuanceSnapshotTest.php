@@ -146,6 +146,21 @@ final class CertificateIssuanceSnapshotTest extends TestCase
         self::assertSame('', $this->snapshot($differentUser, $differentCurrent)['certificate_completion_text']);
     }
 
+    public function test_new_certificate_requires_three_arabic_name_parts_before_reserving_a_credential(): void
+    {
+        $user = $this->student();
+        $course = $this->course();
+        $this->earned($user, $course);
+        $issuer = app(CertificateService::class);
+        foreach (['أحمد حسن', 'أحمد   حسن    ', 'أحمد حسن ٣', 'أحمد حسن Ali'] as $invalid) {
+            self::assertNull($issuer->generate($user, $course, $invalid, false));
+        }
+        self::assertSame(0, Certificate::query()->where('user_id', $user->id)->count());
+
+        $credential = $issuer->generate($user, $course, ' مُحمّد   عبد الرحمن علي ', false);
+        self::assertSame('مُحمّد عبد الرحمن علي', $credential?->holder_name);
+    }
+
     public function test_issuance_locks_the_learner_then_shares_the_course_without_upgrading_it(): void
     {
         $user = $this->student();
@@ -153,7 +168,7 @@ final class CertificateIssuanceSnapshotTest extends TestCase
         $this->earned($user, $course);
         $certificate = null;
         $locks = $this->recordLocks(function () use ($user, $course, &$certificate): void {
-            $certificate = app(CertificateService::class)->generate($user, $course, 'طالب ركن', false);
+            $certificate = app(CertificateService::class)->generate($user, $course, 'أحمد حسن علي', false);
         });
 
         self::assertNotNull($certificate);

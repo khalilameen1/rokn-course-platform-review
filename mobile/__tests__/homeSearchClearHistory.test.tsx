@@ -9,7 +9,8 @@ const mockRememberSearch = jest.fn();
 jest.mock('../src/services/searchHistory', () => ({
   getSearchHistory: () => mockGetSearchHistory(),
   clearSearchHistory: () => mockClearSearchHistory(),
-  rememberSearch: (entry: {label: string; classificationId?: string}) => mockRememberSearch(entry),
+  rememberSearch: (entry: {label: string; classificationId?: string}) =>
+    mockRememberSearch(entry),
 }));
 jest.mock('../src/services/productAnalytics', () => ({
   trackProductEvent: jest.fn(async () => undefined),
@@ -46,7 +47,9 @@ describe('Home search history clearing', () => {
     mockClearSearchHistory.mockReset().mockResolvedValue(undefined);
     mockRememberSearch
       .mockReset()
-      .mockImplementation(async (entry: {label: string; classificationId?: string}) => [entry]);
+      .mockImplementation(
+        async (entry: {label: string; classificationId?: string}) => [entry],
+      );
     alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   });
   afterEach(async () => {
@@ -67,7 +70,7 @@ describe('Home search history clearing', () => {
     await mount();
     mockClearSearchHistory.mockRejectedValueOnce(new Error('STORAGE_FAILED'));
     await act(async () => search.clearHistory());
-    expect(alertSpy).toHaveBeenCalledWith('متمسحش', 'جرب تاني');
+    expect(alertSpy).toHaveBeenCalledWith('متمسحش', 'أعد المحاولة');
     expect(search.history).toEqual(saved);
   });
 

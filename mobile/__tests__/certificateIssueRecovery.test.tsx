@@ -16,7 +16,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 jest.mock('react-redux', () => ({
-  useSelector: () => ({api_token: 'token-a', user: {id: 7, name: 'طالب ركن'}}),
+  useSelector: () => ({api_token: 'token-a', user: {id: 7, name: 'أحمد حسن علي'}}),
 }));
 
 jest.mock('../src/services/roknApi', () => ({
@@ -42,7 +42,7 @@ jest.mock('../src/services/accountStorage', () => ({
     epoch: 1,
     scope: 'account-a',
   })),
-  extractUserProfile: () => ({id: 7, name: 'طالب ركن'}),
+  extractUserProfile: () => ({id: 7, name: 'أحمد حسن علي'}),
   sessionIdentityKey: () => 'account-a',
 }));
 
@@ -87,7 +87,7 @@ describe('accepted certificate issue recovery', () => {
   it('keeps the accepted pending state when its first reconciliation read fails', async () => {
     let controller!: ReturnType<typeof useCertificatesController>;
     const Harness = () => {
-      controller = useCertificatesController('طالب ركن');
+      controller = useCertificatesController('أحمد حسن علي');
       return null;
     };
 
@@ -120,7 +120,7 @@ describe('accepted certificate issue recovery', () => {
     mockGetCertificates.mockResolvedValue([]);
     let controller!: ReturnType<typeof useCertificatesController>;
     const Harness = () => {
-      controller = useCertificatesController('طالب ركن');
+      controller = useCertificatesController('أحمد حسن علي');
       return null;
     };
 
@@ -154,7 +154,7 @@ describe('accepted certificate issue recovery', () => {
   it('keeps a newly accepted issue pending when cached earlier certificates render before a failed reconciliation', async () => {
     let controller!: ReturnType<typeof useCertificatesController>;
     const Harness = () => {
-      controller = useCertificatesController('طالب ركن');
+      controller = useCertificatesController('أحمد حسن علي');
       return null;
     };
     let renderer!: TestRenderer.ReactTestRenderer;
@@ -165,7 +165,7 @@ describe('accepted certificate issue recovery', () => {
       publicId: 'previous-certificate',
       courseId: '51',
       status: 'active',
-      holderName: 'طالب ركن',
+      holderName: 'أحمد حسن علي',
       courseName: 'كورس سابق',
     };
     mockGetCachedCertificates.mockResolvedValue([previousCertificate]);

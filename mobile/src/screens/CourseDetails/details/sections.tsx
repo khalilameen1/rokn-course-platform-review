@@ -1,3 +1,4 @@
+import {ContentFiles} from './ContentFiles';
 import OutlineProjectCard from '../../../components/OutlineProjectCard';
 import ProjectAccessPrompt from '../../../components/ProjectAccessPrompt';
 import React, {useMemo, useState} from 'react';
@@ -14,6 +15,7 @@ import {CourseArtwork} from '../../../components/ui/CourseArtwork';
 import {Palette} from '../../../constants/designSystem';
 import {
   formatArabicMinutes,
+  formatArabicCount,
   formatArabicNumber,
   formatArabicRatings,
   formatArabicStudents,
@@ -24,7 +26,7 @@ import type {CourseLearningData} from '../../../components/VideoPlayer/types';
 import type {CourseDetailsRouteParams} from '../../../navigation/types';
 import Lessons from '../Lessons';
 import styles from './styles';
-import {CourseAbout} from './CourseAbout';
+import {CourseAbout, InstructorByline} from './CourseAbout';
 export {CourseAbout} from './CourseAbout';
 
 /** Locked rows open the paywall for the plan that unlocks them, the shipped
@@ -83,9 +85,21 @@ export const LockedOutline = ({
                   {formatAuthoredDisplayText(module.title)}
                 </Text>
                 <Text style={styles.moduleMeta}>
-                  {formatArabicNumber(module.reelCount)} مقطع
+                  {formatArabicCount(module.reelCount, {
+                    one: 'مقطع',
+                    two: 'مقطعين',
+                    few: 'مقاطع',
+                    many: 'مقطع',
+                    other: 'مقطع',
+                  })}
                   {module.projectCount
-                    ? ` · ${formatArabicNumber(module.projectCount)} مشروع`
+                    ? ` · ${formatArabicCount(module.projectCount, {
+                        one: 'مشروع',
+                        two: 'مشروعين',
+                        few: 'مشاريع',
+                        many: 'مشروع',
+                        other: 'مشروع',
+                      })}`
                     : ''}
                 </Text>
               </View>
@@ -187,6 +201,9 @@ export const LockedOutline = ({
 };
 
 type CourseHeroProps = {
+  previewAvailable?: boolean;
+  remoteError?: string;
+  onPreview?: () => void;
   courseTitle: string;
   gutter: number;
   heroHeight: number;
@@ -196,6 +213,9 @@ type CourseHeroProps = {
 };
 
 export const CourseHero = ({
+  previewAvailable,
+  remoteError,
+  onPreview,
   courseTitle,
   gutter,
   heroHeight,
@@ -222,18 +242,54 @@ export const CourseHero = ({
         </Pressable>
         <Text style={styles.heroNavigationTitle}>تفاصيل الكورس</Text>
       </View>
-      <View
-        accessible
-        accessibilityLabel={`غلاف ${formatAuthoredDisplayText(courseTitle)}`}
-        accessibilityRole="image"
-        style={[styles.heroArtwork, {height: heroHeight}]}>
-        <CourseArtwork
-          source={
-            remoteCourse?.imageUrl ? {uri: remoteCourse.imageUrl} : undefined
-          }
-          style={styles.heroImage}
-        />
-      </View>
+      {!!remoteCourse && (
+        <View style={[styles.heroArtwork, {height: heroHeight}]}>
+          <View
+            accessible
+            accessibilityLabel={`غلاف ${formatAuthoredDisplayText(
+              courseTitle,
+            )}`}
+            accessibilityRole="image"
+            style={[styles.heroArtwork, {height: heroHeight}]}>
+            <CourseArtwork
+              source={
+                remoteCourse?.imageUrl
+                  ? {uri: remoteCourse.imageUrl}
+                  : undefined
+              }
+              style={styles.heroImage}
+            />
+          </View>
+          {previewAvailable && !remoteError && onPreview && (
+            <Pressable
+              accessibilityLabel="معاينة الكورس"
+              accessibilityRole="button"
+              onPress={onPreview}
+              style={({pressed}) => [
+                styles.previewButton,
+                {
+                  position: 'absolute',
+                  right: 10,
+                  bottom: 10,
+                  backgroundColor: '#101722',
+                  marginTop: 0,
+                },
+                pressed && styles.pressed,
+              ]}>
+              <Text style={styles.previewButtonText}>معاينة الكورس</Text>
+              <Svg
+                accessible={false}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                width={12}
+                height={12}
+                viewBox="0 0 12 12">
+                <Path d="M2 1L11 6L2 11Z" fill={Palette.text} />
+              </Svg>
+            </Pressable>
+          )}
+        </View>
+      )}
     </View>
   </View>
 );
@@ -254,13 +310,12 @@ type CourseIntroProps = {
 export const CourseIntro = ({
   courseTitle,
   durationMinutes,
-  onPreview,
+
   pageReady,
   ratingAverage,
   ratingsCount,
   remoteCourse,
-  remoteError,
-  showSecondaryPreview,
+
   studentsCount,
 }: CourseIntroProps) => (
   <View style={styles.courseIntro}>
@@ -268,9 +323,7 @@ export const CourseIntro = ({
       {formatAuthoredDisplayText(courseTitle)}
     </Text>
     {!!remoteCourse?.instructor && (
-      <Text style={styles.instructorByline}>
-        مع {formatAuthoredDisplayText(remoteCourse.instructor)}
-      </Text>
+      <InstructorByline key={remoteCourse.id} details={remoteCourse} />
     )}
     {pageReady && (
       <View style={styles.socialProofRow}>
@@ -304,38 +357,13 @@ export const CourseIntro = ({
               {formatArabicRatings(ratingsCount)}
             </Text>
           </View>
-        ) : (
-          <Text style={styles.socialProofText}>
-            {ratingsCount === 0 ? 'لا توجد تقييمات' : 'التقييمات غير متاحة'}
-          </Text>
-        )}
+        ) : null}
         {Number.isSafeInteger(studentsCount) && studentsCount > 0 && (
           <Text style={styles.socialProofText}>
             {formatArabicStudents(studentsCount)}
           </Text>
         )}
       </View>
-    )}
-    {!remoteError && showSecondaryPreview && (
-      <Pressable
-        accessibilityLabel="معاينة الكورس"
-        accessibilityRole="button"
-        onPress={onPreview}
-        style={({pressed}) => [
-          styles.previewButton,
-          pressed && styles.pressed,
-        ]}>
-        <Text style={styles.previewButtonText}>معاينة الكورس</Text>
-        <Svg
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          width={12}
-          height={12}
-          viewBox="0 0 12 12">
-          <Path d="M2 1L11 6L2 11Z" fill={Palette.text} />
-        </Svg>
-      </Pressable>
     )}
   </View>
 );
@@ -503,46 +531,51 @@ export const CourseBody = ({
       />
     ) : (
       <>
-        <View style={styles.tabs} accessibilityRole="tablist">
-          <Pressable
-            accessibilityRole="tab"
-            accessibilityState={{selected: activeTab === 'about'}}
-            onPress={() => onTabChange('about')}
-            style={[styles.tab, activeTab === 'about' && styles.tabActive]}>
-            <Text
-              style={[
-                styles.tabText,
-                activeTab === 'about' && styles.tabTextActive,
-              ]}>
-              عن الكورس
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="tab"
-            accessibilityState={{selected: activeTab === 'outline'}}
-            onPress={() => onTabChange('outline')}
-            style={[styles.tab, activeTab === 'outline' && styles.tabActive]}>
-            <Text
-              style={[
-                styles.tabText,
-                activeTab === 'outline' && styles.tabTextActive,
-              ]}>
-              المحتوى
-            </Text>
-          </Pressable>
-        </View>
-        {activeTab === 'about' ? (
+        {Boolean(remoteCourse?.description?.trim()) && (
+          <View style={styles.tabs} accessibilityRole="tablist">
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{selected: activeTab === 'about'}}
+              onPress={() => onTabChange('about')}
+              style={[styles.tab, activeTab === 'about' && styles.tabActive]}>
+              <Text
+                style={[
+                  styles.tabText,
+                  activeTab === 'about' && styles.tabTextActive,
+                ]}>
+                عن الكورس
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityState={{selected: activeTab === 'outline'}}
+              onPress={() => onTabChange('outline')}
+              style={[styles.tab, activeTab === 'outline' && styles.tabActive]}>
+              <Text
+                style={[
+                  styles.tabText,
+                  activeTab === 'outline' && styles.tabTextActive,
+                ]}>
+                المحتوى
+              </Text>
+            </Pressable>
+          </View>
+        )}
+        {activeTab === 'about' && Boolean(remoteCourse?.description?.trim()) ? (
           <CourseAbout details={remoteCourse} />
         ) : owned ? (
-          <Lessons
-            course={learningCourse}
-            loading={remoteLoading}
-            loadError={remoteError}
-            onFullTrackUpgradeHandled={onFullTrackUpgradeHandled}
-            onOpenCertificates={onOpenCertificates}
-            onRetry={onRetry}
-            openFullTrackUpgrade={openFullTrackUpgrade}
-          />
+          <>
+            <ContentFiles course={learningCourse} />
+            <Lessons
+              course={learningCourse}
+              loading={remoteLoading}
+              loadError={remoteError}
+              onFullTrackUpgradeHandled={onFullTrackUpgradeHandled}
+              onOpenCertificates={onOpenCertificates}
+              onRetry={onRetry}
+              openFullTrackUpgrade={openFullTrackUpgrade}
+            />
+          </>
         ) : (
           <LockedOutline
             details={remoteCourse}

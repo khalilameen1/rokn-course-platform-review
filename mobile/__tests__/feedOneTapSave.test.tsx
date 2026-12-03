@@ -61,6 +61,7 @@ jest.mock(
       open: mockOpenSheet,
       saveInFolder: jest.fn(),
       saveInWatchLater: jest.fn(),
+      toggleWatchLater: jest.fn(),
       setName: jest.fn(),
     }),
   }),
@@ -141,7 +142,9 @@ describe('one-tap save from the player', () => {
     )[0];
   const bars = () => renderer.root.findAllByType(ActionSnackbar);
   const hasText = (text: string) =>
-    renderer.root.findAllByType(Text).some(node => node.props.children === text);
+    renderer.root
+      .findAllByType(Text)
+      .some(node => node.props.children === text);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -172,8 +175,8 @@ describe('one-tap save from the player', () => {
       renderer.update(element(true));
     });
     expect(bars()).toHaveLength(1);
-    expect(bars()[0].props.message).toBe('اتحفظ في المشاهدة لاحقًا');
-    expect(hasText('اتحفظ في المشاهدة لاحقًا')).toBe(true);
+    expect(bars()[0].props.message).toBe('تم الحفظ للمشاهدة لاحقًا');
+    expect(hasText('تم الحفظ للمشاهدة لاحقًا')).toBe(true);
     expect(hasText('غيّر')).toBe(true);
     expect(
       renderer.root.findAll(
@@ -183,7 +186,7 @@ describe('one-tap save from the player', () => {
       ).length,
     ).toBeGreaterThan(0);
     expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith(
-      'اتحفظ في المشاهدة لاحقًا',
+      'تم الحفظ للمشاهدة لاحقًا',
     );
   });
 
@@ -197,8 +200,14 @@ describe('one-tap save from the player', () => {
     expect(mockOpenSheet).toHaveBeenCalledTimes(1);
     expect(bars()).toHaveLength(0);
     // The default list is marked as already holding the lesson.
-    expect(hasText('اتحفظ')).toBe(true);
-    expect(hasText('ضيفه')).toBe(true);
+    expect(button('للمشاهدة لاحقًا').props.accessibilityState.selected).toBe(
+      true,
+    );
+    expect(
+      renderer.root
+        .findAllByProps({accessibilityRole: 'button'})
+        .some(node => node.props.accessibilityState?.selected === false),
+    ).toBe(true);
   });
 
   it('opens the lists when the lesson is already saved', async () => {
@@ -222,7 +231,7 @@ describe('one-tap save from the player', () => {
     await act(async () => button('احفظ').props.onPress());
     expect(onToggleSave).toHaveBeenCalledTimes(1);
     expect(bars()).toHaveLength(0);
-    expect(hasText('اتحفظ في المشاهدة لاحقًا')).toBe(false);
+    expect(hasText('تم الحفظ للمشاهدة لاحقًا')).toBe(false);
   });
 
   it('sends a guest to sign in without saving', async () => {

@@ -151,7 +151,9 @@ export const useResponsiveLayout = () => {
   // grow beyond this minimum when accessibility text needs more room.
   const featuredGutter = isTablet ? gutter : 16;
   const featuredCardWidth = contentWidth - featuredGutter * 2;
-  const featuredCardMinHeight = isTablet ? 520 : width <= 360 ? 408 : 438;
+  const featuredCardMinHeight = isTablet
+    ? 520
+    : Math.min(352, Math.max(290, Math.round(featuredCardWidth * 0.94)));
 
   return {
     width,

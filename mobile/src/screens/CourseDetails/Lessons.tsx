@@ -1,3 +1,4 @@
+import {SettingsTermsIcon, MoreSectionArrowLeft} from '../../assets/SVG';
 import React, {useEffect, useState} from 'react';
 import {
   ActivityIndicator,
@@ -107,14 +108,6 @@ export default function CourseOutline({
 
   return (
     <View style={styles.container}>
-      <View style={styles.intro}>
-        <Text style={styles.heading}>محتوى الكورس</Text>
-        <Text style={styles.introCopy}>
-          افتح أي مقطع متاح
-          {hasProjects ? '\nتظهر المشروعات في موضعها داخل الخريطة' : ''}
-        </Text>
-      </View>
-
       {course.modules.map((module, index) => (
         <Module
           key={module.id}
@@ -150,33 +143,31 @@ export default function CourseOutline({
           grantAccess && styles.certificateCardGrant,
         ]}>
         <View style={styles.certificateIcon}>
-          <Text style={styles.certificateSymbol}>▣</Text>
+          <SettingsTermsIcon width={22} height={22} />
         </View>
         <View style={styles.certificateCopy}>
           <Text style={styles.certificateTitle}>
             {grantAccess
-              ? 'الشهادة ضمن أحد الاختيارات المدفوعة'
+              ? 'شهادة اجتياز الكورس'
               : certificateReady
               ? 'شهادتك جاهزة'
               : 'شهادة إتمام الكورس'}
           </Text>
           <Text style={styles.certificateDescription}>
             {grantAccess
-              ? 'منحتك تفتح محتوى الكورس كاملًا\nأضف الاستفسارات والشهادة عند الحاجة'
+              ? 'شهادة الاجتياز وشات المدرب متاحين مع الترقية'
               : certificateReady
-              ? 'عرض الشهادة وحفظها أو مشاركتها'
+              ? 'افتح الشهادة'
               : !certificateIncluded
               ? 'اشتراكك لا يشمل الشهادة'
               : hasProjects
               ? 'تفتح بعد إكمال الكورس واجتياز مشروع العبور'
               : 'تفتح بعد إكمال الكورس'}
           </Text>
-          <View style={styles.certificateState}>
-            <Text style={styles.certificateStateText}>
-              {grantAccess ? 'اختياري' : certificateReady ? 'جاهزة' : 'مقفلة'}
-            </Text>
-          </View>
         </View>
+        {(grantAccess || certificateReady) && (
+          <MoreSectionArrowLeft width={16} height={16} />
+        )}
       </Pressable>
       {projectPrompt && (
         <ProjectAccessPrompt

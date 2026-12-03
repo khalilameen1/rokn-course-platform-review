@@ -42,7 +42,10 @@ const captureBoundary = async () => boundary;
 const isCreateBusy = () => false;
 const cancelLibraryLoad = jest.fn();
 const setMutationBlocked = jest.fn();
-const item = (id: string, overrides: Partial<PortfolioItem> = {}): PortfolioItem => ({
+const item = (
+  id: string,
+  overrides: Partial<PortfolioItem> = {},
+): PortfolioItem => ({
   id,
   publicId: `00000000-0000-4000-8000-00000000000${id}`,
   title: `مشروع ${id}`,
@@ -54,8 +57,18 @@ const item = (id: string, overrides: Partial<PortfolioItem> = {}): PortfolioItem
   sortOrder: 0,
   featured: false,
   media: [
-    {id: `${id}1`, type: 'image', status: 'ready', uri: `https://cdn/${id}1.jpg`},
-    {id: `${id}2`, type: 'image', status: 'ready', uri: `https://cdn/${id}2.jpg`},
+    {
+      id: `${id}1`,
+      type: 'image',
+      status: 'ready',
+      uri: `https://cdn/${id}1.jpg`,
+    },
+    {
+      id: `${id}2`,
+      type: 'image',
+      status: 'ready',
+      uri: `https://cdn/${id}2.jpg`,
+    },
   ],
   publicationState: 'published',
   uploadedMediaCount: 2,
@@ -185,7 +198,7 @@ describe('portfolio project editor fields and presentation (Behance/Dribbble)', 
     await settle(() => owner.saveProjectEdits());
     expect(Alert.alert).toHaveBeenCalledWith(
       'تعذّر حفظ التعديل',
-      'مشروعك متغيرش\nجرب تاني',
+      'مشروعك متغيرش\nأعد المحاولة',
     );
     expect(owner.editing).toBe(true);
   });
@@ -193,7 +206,11 @@ describe('portfolio project editor fields and presentation (Behance/Dribbble)', 
   it('hides and shows one project without touching its text', async () => {
     await open('2');
     await settle(() => owner.toggleSelectedVisibility());
-    expect(mockUpdate).toHaveBeenLastCalledWith('2', {visible: false}, boundary);
+    expect(mockUpdate).toHaveBeenLastCalledWith(
+      '2',
+      {visible: false},
+      boundary,
+    );
     expect(owner.selected?.hidden).toBe(true);
     await settle(() => owner.toggleSelectedVisibility());
     expect(mockUpdate).toHaveBeenLastCalledWith('2', {visible: true}, boundary);
@@ -203,7 +220,11 @@ describe('portfolio project editor fields and presentation (Behance/Dribbble)', 
   it('chooses the cover from the project images', async () => {
     await open('2');
     await settle(() => owner.chooseSelectedCover(owner.selected!.media[1]));
-    expect(mockUpdate).toHaveBeenCalledWith('2', {coverMediaId: '22'}, boundary);
+    expect(mockUpdate).toHaveBeenCalledWith(
+      '2',
+      {coverMediaId: '22'},
+      boundary,
+    );
     expect(owner.selected?.coverMediaId).toBe('22');
     expect(owner.selected?.cover).toEqual({uri: 'https://cdn/22.jpg'});
   });

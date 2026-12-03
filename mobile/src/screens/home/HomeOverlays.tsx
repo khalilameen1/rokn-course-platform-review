@@ -1,3 +1,4 @@
+import Svg, {Path} from 'react-native-svg';
 import React from 'react';
 import {
   ImageSourcePropType,
@@ -81,14 +82,12 @@ export const HomeOverlays = ({
           <View
             accessibilityViewIsModal
             testID="home-announcement-card"
-            style={[styles.card, gift && styles.giftCard]}>
-            <Pressable
-              accessibilityLabel="إغلاق"
-              accessibilityRole="button"
-              onPress={dismiss}
-              style={styles.close}>
-              <Text style={styles.closeText}>×</Text>
-            </Pressable>
+            style={[
+              styles.card,
+              gift
+                ? styles.giftCard
+                : {paddingTop: 10, paddingBottom: 16, paddingHorizontal: 14},
+            ]}>
             {gift ? (
               <View style={styles.giftVisual}>
                 <AppArtwork
@@ -102,7 +101,16 @@ export const HomeOverlays = ({
                 />
               </View>
             ) : (
-              <View style={styles.courseVisual}>
+              <View
+                testID="course-cover-area"
+                style={[
+                  styles.courseVisual,
+                  (!campaign?.image || campaignImageFailed) && {
+                    aspectRatio: undefined,
+                    height: 46,
+                    backgroundColor: 'transparent',
+                  },
+                ]}>
                 {campaign?.image && !campaignImageFailed && (
                   <Image
                     accessibilityIgnoresInvertColors
@@ -117,11 +125,55 @@ export const HomeOverlays = ({
                     <Text style={styles.badgeText}>{campaign.badge}</Text>
                   </View>
                 )}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="إغلاق"
+                  onPress={dismiss}
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    top: 0,
+                    width: 48,
+                    height: 48,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}>
+                  <View
+                    style={{
+                      width: 30,
+                      height: 30,
+                      borderRadius: 15,
+                      backgroundColor: 'rgba(8,13,22,.84)',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}>
+                    <Svg width={16} height={16} viewBox="0 0 24 24">
+                      <Path
+                        d="m5 5 14 14M19 5 5 19"
+                        fill="none"
+                        stroke="#fff"
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                      />
+                    </Svg>
+                  </View>
+                </Pressable>
               </View>
             )}
             <Text
               accessibilityRole="header"
-              style={[styles.title, gift && styles.giftTitle]}>
+              style={[
+                styles.title,
+                gift
+                  ? styles.giftTitle
+                  : {
+                      textAlign: 'center',
+                      marginTop: 12,
+                      marginBottom: 14,
+                      fontSize: 18,
+                      lineHeight: 28,
+                    },
+              ]}>
               {formatAuthoredDisplayText(title)}
             </Text>
             {gift ? (
@@ -149,14 +201,16 @@ export const HomeOverlays = ({
                 {gift ? guestPrompt.actionLabel : campaign?.actionLabel}
               </Text>
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={dismiss}
-              style={styles.secondaryButton}>
-              <Text style={styles.secondaryText}>
-                {gift ? guestPrompt.secondaryActionLabel : 'ليس الآن'}
-              </Text>
-            </Pressable>
+            {gift && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={dismiss}
+                style={styles.secondaryButton}>
+                <Text style={styles.secondaryText}>
+                  {gift ? guestPrompt.secondaryActionLabel : 'ليس الآن'}
+                </Text>
+              </Pressable>
+            )}
           </View>
         </ScrollView>
       </View>
@@ -177,7 +231,7 @@ const styles = StyleSheet.create({
     borderColor: '#2C3A50',
     borderWidth: 1,
   },
-  giftCard: {minHeight: 304, paddingTop: 44, alignItems: 'center'},
+  giftCard: {minHeight: 304, paddingTop: 24, alignItems: 'center'},
   close: {
     position: 'absolute',
     top: 3,
@@ -209,7 +263,7 @@ const styles = StyleSheet.create({
   badge: {
     position: 'absolute',
     top: 10,
-    start: 10,
+    right: 8,
     borderRadius: 6,
     paddingHorizontal: 10,
     paddingVertical: 4,

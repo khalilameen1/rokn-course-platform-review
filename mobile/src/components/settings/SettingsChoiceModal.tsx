@@ -32,14 +32,16 @@ type Props = {
 const choicesFor = (choice: SettingsChoice) => {
   if (choice === 'reminderTime') {
     return [
-      {key: '10', label: 'صباحًا · ١٠:٠٠'},
-      {key: '15', label: 'بعد الظهر · ٣:٠٠'},
-      {key: '20', label: 'مساءً · ٨:٠٠'},
+      {key: '10', label: '١٠ صباحًا'},
+      {key: '15', label: '٣ بعد الظهر'},
+      {key: '20', label: '٨ مساءً'},
     ];
   }
   return [
-    {key: 'auto', label: 'تلقائي — موصى به'},
+    {key: 'auto', label: 'تلقائي'},
     {key: 'data_saver', label: 'توفير البيانات'},
+    {key: '360p', label: '٣٦٠ بكسل'},
+    {key: '480p', label: '٤٨٠ بكسل'},
     {key: '720p', label: '٧٢٠ بكسل'},
     {key: '1080p', label: '١٠٨٠ بكسل'},
   ];
@@ -58,7 +60,7 @@ export const SettingsChoiceModal = ({
   const selectedKey =
     choice === 'reminderTime' ? String(reminderHour) : quality;
   const title =
-    choice === 'reminderTime' ? 'وقت مناسب لتذكيرك' : 'جودة الفيديو الافتراضية';
+    choice === 'reminderTime' ? 'وقت التذكير' : 'جودة الفيديو الافتراضية';
 
   return (
     <Modal
@@ -88,9 +90,34 @@ export const SettingsChoiceModal = ({
             bounces={false}
             contentContainerStyle={styles.content}
             showsVerticalScrollIndicator={false}>
-            <Text accessibilityRole="header" style={styles.title}>
-              {title}
-            </Text>
+            <View
+              style={{
+                ...rtlRowStyle,
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: 8,
+              }}>
+              <Text
+                accessibilityRole="header"
+                style={[
+                  styles.title,
+                  {flex: 1, marginBottom: 0, textAlign: 'right'},
+                ]}>
+                {title}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="إغلاق"
+                onPress={onClose}
+                style={{
+                  minWidth: 48,
+                  minHeight: 48,
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                }}>
+                <Text style={{fontSize: 24, color: Palette.textMuted}}>×</Text>
+              </Pressable>
+            </View>
             <View accessibilityRole="radiogroup">
               {choicesFor(choice).map(option => {
                 const selected = option.key === selectedKey;
@@ -114,12 +141,6 @@ export const SettingsChoiceModal = ({
                 );
               })}
             </View>
-            <Pressable
-              accessibilityRole="button"
-              onPress={onClose}
-              style={styles.closeButton}>
-              <Text style={styles.closeLabel}>إغلاق</Text>
-            </Pressable>
           </ScrollView>
         </View>
       </View>
@@ -154,7 +175,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   row: {
-    minHeight: 64,
+    minHeight: 50,
     ...rtlRowStyle,
     alignItems: 'center',
     justifyContent: 'space-between',

@@ -1,0 +1,293 @@
+{
+  "revision": "79dc3478",
+  "rounds": [
+    {
+      "round": 1,
+      "name": "عرض الشهادة",
+      "preview": "01-certificate/index.html"
+    },
+    {
+      "round": 2,
+      "name": "شاشة البدء",
+      "preview": "02-startup/index.html",
+      "androidVisibleRadiusDp": 91.4,
+      "decision": "الحفاظ على التكوين وتخفيف الانتقال إلى الرئيسية",
+      "checked": "معاينة انتقال أندرويد وآيفون على عرضين مع تقليل الحركة"
+    },
+    {
+      "round": 3,
+      "name": "الرئيسية",
+      "preview": "03-home/index.html",
+      "decision": "تقليل ارتفاع الكورس البطل وترتيب البحث والنتائج"
+    },
+    {
+      "round": 4,
+      "name": "تسجيل الدخول",
+      "preview": "04-login/index.html",
+      "decision": "اختصار العنوان وتجميع اسم الحساب وعلامته وترتيب روابط الشروط",
+      "alignmentReview": "alignment-review/index.html",
+      "alignmentState": "عنوان تسجيل الدخول"
+    },
+    {
+      "round": 5,
+      "name": "ركني",
+      "preview": "05-my-corner/index.html",
+      "decision": "زر استكمل وشريط تقدم دائم لكل كورس وزر إضافة قائمة بجوار محفوظاتك"
+    },
+    {
+      "round": 6,
+      "name": "مكافآتي",
+      "preview": "06-rewards/index.html",
+      "decision": "أزرار المهام بحالاتها وسهم موحد للتفاصيل مع إظهار المهام المكتملة عند الفتح دون عداد",
+      "checked": "٩ حالات على عرضين وأرصدة من صفر إلى ١٢٣٤٥٦ في معاينة محلية",
+      "alignmentReview": "alignment-review/index.html",
+      "alignmentState": "تحميل المكافآت"
+    },
+    {
+      "round": 7,
+      "name": "الملف الشخصي",
+      "preview": "07-profile/index.html",
+      "decision": "تثبيت التبويبين وتجميع إجراءات الأعمال أسفلهما واختصار صفوف الشهادات الصادرة",
+      "checked": "١٣ حالة على عرضين في المعاينة المحلية"
+    },
+    {
+      "round": 8,
+      "name": "تفاصيل الكورس",
+      "preview": "08-course/index.html",
+      "decision": "اسم مقدم الكورس في موضع واحد والنبذة من نفس الاسم والمعاينة على الغلاف",
+      "checked": "١١ حالة على عرضين في معاينة محلية"
+    },
+    {
+      "round": 9,
+      "name": "مشغل الريلز",
+      "preview": "09-reels/index.html",
+      "decision": "معاينة الأزرار على نفس الكادر الرأسي"
+    },
+    {
+      "round": 10,
+      "name": "المحفوظات",
+      "preview": "10-saved/index.html",
+      "decision": "إنشاء القائمة من العنوان وحذف القائمة من خياراتها"
+    },
+    {
+      "round": 11,
+      "name": "الإشعارات",
+      "preview": "11-inbox/index.html",
+      "decision": "تمييز غير المقروء ووجهة الفتح وإظهار نص الإشعار المعلوماتي كاملًا"
+    },
+    {
+      "round": 12,
+      "name": "الإعدادات",
+      "preview": "12-settings/index.html",
+      "decision": "تعديل الحساب من اسمه وتقديم إعدادات المشاهدة على إجراءات إنهاء الحساب"
+    },
+    {
+      "round": 13,
+      "name": "تعديل الحساب",
+      "preview": "13-edit-account/index.html",
+      "decision": "اختصار بيانات الحساب وتوضيح سبب تعطل الحفظ عند إدخال اسم قصير"
+    },
+    {
+      "round": 14,
+      "name": "الأجهزة المسجلة",
+      "preview": "14-devices/index.html",
+      "decision": "تمييز الجهاز الحالي وجلسة المتصفح وتوضيح الجهاز المقصود بالخروج"
+    },
+    {
+      "round": 15,
+      "name": "تواصل معنا وطلبات الدعم",
+      "preview": "15-support/index.html",
+      "decision": "توحيد اسم الطلب والوصول للرسالة الجديدة من القائمة الفاضية"
+    },
+    {
+      "round": 16,
+      "name": "عن رُكن",
+      "preview": "16-about/index.html",
+      "decision": "حذف العنوان الدعائي وتوضيح ما يشمله الاشتراك"
+    },
+    {
+      "round": 17,
+      "name": "سياسة الخصوصية",
+      "preview": "17-privacy/index.html",
+      "decision": "فهرس ينقل القارئ للبند المطلوب مع إتاحة قراءة السياسة كاملة"
+    },
+    {
+      "round": 18,
+      "name": "شروط الاستخدام",
+      "preview": "18-terms/index.html",
+      "decision": "فهرس الشروط وفتح سياسة الاسترجاع من بند الدفع"
+    },
+    {
+      "round": 19,
+      "name": "سياسة الاسترجاع",
+      "preview": "19-returns/index.html",
+      "decision": "عرض حالات الدفع أولا ووضع زر الدعم مع خطوات تقديم الطلب"
+    },
+    {
+      "round": 20,
+      "name": "تحديث التطبيق",
+      "preview": "20-update/index.html",
+      "decision": "رسالة واحدة للتحديث وتوضيح حالة الرابط غير المتاح",
+      "alignmentReview": "alignment-review/index.html",
+      "alignmentState": "تنبيه تحديث التطبيق"
+    },
+    {
+      "round": 21,
+      "name": "تنبيه صلاحية الكورس",
+      "preview": "21-course-access/index.html",
+      "decision": "توسيط التنبيه القصير وزر أيقونة للمحاولة وزر واضح للرجوع"
+    },
+    {
+      "round": 22,
+      "name": "اختيار الاشتراك",
+      "preview": "22-plans/index.html",
+      "decision": "عرض فروق الاشتراك المرتبطة بالكورس واختصار تأكيد الاشتراك",
+      "alignmentReview": "alignment-review/index.html",
+      "alignmentState": "تأكيد الاشتراك والمنحة"
+    },
+    {
+      "round": 23,
+      "name": "ترقية الاشتراك",
+      "preview": "23-upgrade/index.html",
+      "decision": "تسمية فرق الترقية وعرض المبلغ بالجنيه وتبسيط حالة الخيار الوحيد"
+    },
+    {
+      "round": 24,
+      "name": "اختيار جودة الفيديو",
+      "preview": "24-quality/index.html",
+      "decision": "إظهار الجودة المحفوظة حتى عند اختيار ٣٦٠ أو ٤٨٠ من المشغل"
+    },
+    {
+      "round": 25,
+      "name": "اختيار موعد التذكير",
+      "preview": "25-reminder/index.html",
+      "decision": "توحيد عرض الساعة في الإعدادات والنافذة وتقريب الإغلاق من العنوان"
+    },
+    {
+      "round": 26,
+      "name": "طلب إذن الإشعارات",
+      "preview": "26-notification-permission/index.html",
+      "decision": "تمييز الإذن المقفول عن تعذّر التفعيل وعرض الإجراء المناسب لكل حالة"
+    },
+    {
+      "round": 27,
+      "name": "تنبيه تنزيل المرفق",
+      "preview": "27-download/index.html",
+      "decision": "تمييز إخفاء النافذة عن إلغاء ملف وعرض التنزيل المتعدد بعنوان مناسب"
+    },
+    {
+      "round": 28,
+      "name": "شات المدرب",
+      "preview": "28-coach-chat/index.html",
+      "decision": "شات بملء الشاشة على مرجع واتساب باسم الكورس والمقطع الحالي وفقاعات بلون رُكن"
+    },
+    {
+      "round": 29,
+      "name": "فهرس المشغل",
+      "preview": "29-player-index/index.html",
+      "decision": "فتح الوحدة الحالية وتمييز المقطع أو المشروع الحالي مع الحفاظ على ترتيب الفهرس"
+    },
+    {
+      "round": 30,
+      "name": "حفظ الدرس في قائمة",
+      "preview": "30-save-list/index.html",
+      "decision": "تمييز القوائم المحفوظ فيها الدرس وفتح إنشاء القائمة من زر زائد"
+    },
+    {
+      "round": 31,
+      "name": "مرفقات المشغل",
+      "preview": "31-player-files/index.html",
+      "decision": "أيقونة نسخ رابط التنزيل للكمبيوتر وأيقونة تنزيل ملف الموبايل"
+    },
+    {
+      "round": 32,
+      "name": "معاينة صورة مرفقة بالدعم",
+      "preview": "32-support-image/index.html",
+      "decision": "عرض الصورة كاملة وزر إعادة المحاولة بسهم دائري تحت سبب التعذر"
+    },
+    {
+      "round": 33,
+      "name": "الهدية الترحيبية",
+      "preview": "33-welcome-gift/index.html",
+      "decision": "ربط تسجيل الدخول باستلام الهدية والاكتفاء بمتابعة الزائر لإغلاقها"
+    },
+    {
+      "round": 34,
+      "name": "إعلان محتوى جديد",
+      "preview": "34-new-course/index.html",
+      "decision": "شارة على الغلاف وإغلاق واحد وإعلان مختصر عند تعذّر عرض الغلاف"
+    },
+    {
+      "round": 35,
+      "name": "إصدار الشهادة وإدخال الاسم",
+      "preview": "35-certificate-issue/index.html",
+      "decision": "تعريف الكورس قبل تثبيت الاسم مع تنبيه واضح بجوار الحقل وإجراء إصدار واحد"
+    },
+    {
+      "round": 36,
+      "name": "رمز مشاركة البورتفوليو",
+      "preview": "36-portfolio-qr/index.html",
+      "decision": "تكبير رمز ملف الأعمال وتسمية صاحبه وإغلاقه بأيقونة"
+    },
+    {
+      "round": 37,
+      "name": "كيف يعمل الرصيد",
+      "preview": "37-reward-balance/index.html",
+      "decision": "شرح خصم المكافآت عند الشراء واستثناء الترقية داخل الصفحة نفسها"
+    },
+    {
+      "round": 38,
+      "name": "حركات الرصيد",
+      "preview": "38-reward-history/index.html",
+      "decision": "عرض تاريخ كل عملية متى توفر مع تمييز السجل القديم عند تعذّر التحديث"
+    },
+    {
+      "round": 39,
+      "name": "اكتشف المهام بعد إغلاق الشراء",
+      "preview": "39-discover-tasks/index.html",
+      "decision": "زر واحد لرفض العرض تحت اكتشف المهام وتخفيف الفراغ فوق العملات"
+    },
+    {
+      "round": 40,
+      "name": "تفاصيل مشروع البورتفوليو",
+      "preview": "40-portfolio-project/index.html",
+      "decision": "مشاهدة المشروع ومشاركته والإجراءات الإدارية داخل خيارات المشروع"
+    },
+    {
+      "round": 41,
+      "name": "إضافة مشروع للبورتفوليو",
+      "preview": "41-add-project/index.html",
+      "decision": "الملفات أولا والوصف عند الحاجة مع حماية اختيار الطالب عند تبديل المشروع"
+    },
+    {
+      "round": 42,
+      "name": "تعديل بيانات البورتفوليو",
+      "preview": "42-portfolio-profile/index.html",
+      "decision": "إلغاء مدخل تعديل قائمة المهارات والإبقاء على المسمى المهني في تعديل الحساب"
+    },
+    {
+      "round": 43,
+      "name": "تسليم المشروع",
+      "preview": "43-project-submission/index.html",
+      "decision": "توضيح طرق التسليم المتاحة والحد الأدنى للنص وقت الحاجة"
+    },
+    {
+      "round": 44,
+      "name": "تقرير المشروع",
+      "preview": "44-project-report/index.html",
+      "decision": "اسم المشروع والنتيجة ثم التقرير والسؤال اختياري بعده"
+    },
+    {
+      "round": 45,
+      "name": "رسالة دعم جديدة",
+      "preview": "45-support-message/index.html",
+      "decision": "الرسالة أولا والصورة ومعلومات التشغيل اختياريتان مع إظهار حد الإرسال وقت الحاجة"
+    },
+    {
+      "round": 46,
+      "name": "إيصال طلب الدعم",
+      "preview": "46-support-receipt/index.html",
+      "decision": "تأكيد الوصول ورقم الطلب وفتحه مباشرة مع استعادة حفظ المتابعة للزائر عند الحاجة"
+    }
+  ]
+}

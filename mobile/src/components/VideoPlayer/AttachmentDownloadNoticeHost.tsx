@@ -60,12 +60,18 @@ export const AttachmentDownloadNoticeHost = () => {
           },
         ]}>
         <View accessibilityViewIsModal style={styles.card}>
-          <Text accessibilityRole="header" style={styles.heading}>
-            جارٍ تنزيل الملف
+          <Text
+            accessibilityRole="header"
+            style={[styles.heading, {textAlign: 'center'}]}>
+            {state.notices.length > 1
+              ? 'جارٍ تنزيل الملفات'
+              : 'جارٍ تنزيل الملف'}
           </Text>
           <ScrollView contentContainerStyle={styles.items}>
             {state.notices.map(notice => (
-              <View key={notice.id} style={styles.row}>
+              <View
+                key={notice.id}
+                style={[styles.row, {paddingVertical: 6, minHeight: 56}]}>
                 <ActivityIndicator color={Palette.primary} />
                 <View style={styles.copy}>
                   <Text style={styles.title}>{notice.title}</Text>
@@ -87,11 +93,25 @@ export const AttachmentDownloadNoticeHost = () => {
               </View>
             ))}
           </ScrollView>
-          <Text style={styles.secondary}>سنفتح خيارات الحفظ عند اكتماله</Text>
+          <Text
+            style={[
+              styles.secondary,
+              {textAlign: 'center', marginVertical: 12},
+            ]}>
+            بعد التنزيل هتختار مكان الحفظ
+          </Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => host.hide(state.id)}
-            style={styles.button}>
+            style={[
+              styles.button,
+              {
+                borderRadius: 12,
+                backgroundColor: Palette.canvasSoft,
+                borderWidth: 1,
+                borderColor: Palette.lineSoft,
+              },
+            ]}>
             <Text style={styles.hide}>إخفاء</Text>
           </Pressable>
         </View>
@@ -112,7 +132,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 520,
     maxHeight: '85%',
-    padding: Spacing.xl,
+    padding: Spacing.lg,
     borderRadius: Radius.lg,
     backgroundColor: Palette.surface,
   },

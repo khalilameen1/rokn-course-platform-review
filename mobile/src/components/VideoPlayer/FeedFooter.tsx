@@ -19,9 +19,10 @@ import {CourseReel} from './types';
 interface FeedFooterProps {
   data: CourseReel;
   bottomInset?: number;
+  totalReels?: number;
 }
 
-const FeedFooter = ({data, bottomInset = 0}: FeedFooterProps) => {
+const FeedFooter = ({data, totalReels, bottomInset = 0}: FeedFooterProps) => {
   const [expanded, setExpanded] = useState(false);
   const [canExpand, setCanExpand] = useState(false);
   const {height, fontScale} = useWindowDimensions();
@@ -43,11 +44,17 @@ const FeedFooter = ({data, bottomInset = 0}: FeedFooterProps) => {
         compact && styles.containerCompact,
         {bottom: (compact ? 34 : 48) + bottomInset},
       ]}>
-      <View style={styles.numberPill}>
-        <Text style={styles.numberText} maxFontSizeMultiplier={1.15}>
-          المقطع {formatArabicNumber(data.reelNumber)}
-        </Text>
-      </View>
+      <Text
+        style={{
+          color: 'rgba(255,255,255,.84)',
+          fontFamily: Fonts.medium,
+          fontSize: 12,
+          textAlign: 'right',
+          alignSelf: 'stretch',
+        }}>
+        {formatArabicNumber(data.reelNumber)}
+        {totalReels ? ' من ' + formatArabicNumber(totalReels) : ''}
+      </Text>
       <Text style={styles.title} numberOfLines={2}>
         {formatAuthoredDisplayText(data.title)}
       </Text>
@@ -85,10 +92,10 @@ const styles = StyleSheet.create({
     right: 82,
     zIndex: 20,
     alignItems: 'flex-end',
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
     borderRadius: 14,
-    backgroundColor: 'rgba(7,11,18,.78)',
+    backgroundColor: 'transparent',
   },
   containerCompact: {
     left: 12,
@@ -132,6 +139,6 @@ const styles = StyleSheet.create({
   },
   captionBlock: {
     alignSelf: 'stretch',
-    minHeight: 48,
+    minHeight: 24,
   },
 });

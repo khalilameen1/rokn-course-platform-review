@@ -5,5 +5,7 @@ export const normalizedFolderName = (value: string) =>
 /** The default list one-tap save fills, like Instagram's "All posts". */
 export const WATCH_LATER_FOLDER_NAME = 'المشاهدة لاحقًا';
 
+export const WATCH_LATER_LABEL = 'للمشاهدة لاحقًا';
+
 export const isWatchLaterFolderName = (name: string) =>
   normalizedFolderName(name) === normalizedFolderName(WATCH_LATER_FOLDER_NAME);

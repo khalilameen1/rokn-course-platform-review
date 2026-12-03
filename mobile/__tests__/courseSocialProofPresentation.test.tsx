@@ -1,3 +1,6 @@
+jest.mock('../src/components/VideoPlayer/feedSideBar/CourseFiles', () => ({
+  CourseFiles: () => null,
+}));
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {
@@ -48,13 +51,13 @@ describe('course intro renders only real, valid social proof', () => {
     return JSON.stringify(renderer!.toJSON());
   };
 
-  it('shows an honest zero-rating state without invented students or stars', async () => {
+  it('omits the rating when there are no reviews without invented students or stars', async () => {
     const output = await render({
       ratingAverage: null,
       ratingsCount: 0,
       studentsCount: 0,
     });
-    expect(output).toContain('لا توجد تقييمات');
+    expect(output).not.toContain('التقييم ٠');
     expect(output).not.toContain('★');
     expect(output).not.toMatch(/طلاب|طالب/);
   });
@@ -77,7 +80,7 @@ describe('course intro renders only real, valid social proof', () => {
       ratingsCount: 1,
       studentsCount: true as unknown as number,
     });
-    expect(output).toContain('التقييمات غير متاحة');
+    expect(output).not.toContain('NaN');
     expect(output).not.toContain('★');
     expect(output).not.toMatch(/طلاب|طالب/);
   });

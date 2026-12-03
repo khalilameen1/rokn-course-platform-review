@@ -455,7 +455,7 @@ describe('portfolio share isolation', () => {
       await act(async () => {
         await overview.sharePortfolio();
       });
-      expect(alertSpy).toHaveBeenCalledWith('تعذّرت المشاركة', 'جرب تاني');
+      expect(alertSpy).toHaveBeenCalledWith('تعذّرت المشاركة', 'أعد المحاولة');
       await act(async () => renderer.unmount());
       alertSpy.mockRestore();
     },

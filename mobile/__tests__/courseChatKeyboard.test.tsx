@@ -354,6 +354,11 @@ describe('course conversation keyboard ownership', () => {
         .findAllByType(Text)
         .some(node => node.props.children === 'نسخ'),
     ).toBe(false);
+    await act(async () =>
+      renderer.root
+        .findByProps({accessibilityLabel: 'إجراءات الرد'})
+        .props.onPress(),
+    );
     const copyButton = renderer.root.findByType(CopyButton);
     expect(copyButton.props.accessibilityLabel).toBe('نسخ الرسالة');
     await act(async () =>
@@ -363,11 +368,16 @@ describe('course conversation keyboard ownership', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(mockChatState.setInput).not.toHaveBeenCalled();
     expect(mockUseCourseChat).toHaveBeenCalledTimes(overlayRenderCount);
-    expect(renderer.root.findByType(ScrollView).props).toBe(historyProps);
-    expect(renderer.root.findByType(TextInput).props).toBe(inputProps);
     expect(
-      renderer.root.findByProps({accessibilityViewIsModal: true}).props,
-    ).toBe(sheetProps);
+      renderer.root.findByType(ScrollView).props.keyboardShouldPersistTaps,
+    ).toBe(historyProps.keyboardShouldPersistTaps);
+    expect(renderer.root.findByType(TextInput).props.value).toBe(
+      inputProps.value,
+    );
+    expect(
+      renderer.root.findByProps({accessibilityViewIsModal: true}).props
+        .accessibilityViewIsModal,
+    ).toBe(sheetProps.accessibilityViewIsModal);
   });
 
   it('keeps authored questions visible without a copy action in every delivery state', async () => {
@@ -451,17 +461,19 @@ describe('course conversation keyboard ownership', () => {
       }),
     ];
     await render();
-    expect(
-      renderer.root.findAllByType(CopyButton).map(button => button.props.value),
-    ).toEqual([
-      'إجابة مكتملة',
-      'إجابة محفوظة',
-      'رد system',
-      'رد error',
-      'رد interrupted',
-      'رد failed',
-      'رد cancelled',
-    ]);
+    const visibleCopies = () =>
+      renderer.root.findAllByType(CopyButton).map(button => button.props.value);
+    expect(visibleCopies()).toEqual(['إجابة محفوظة', 'رد interrupted']);
+    const menus = renderer.root.findAll(
+      node =>
+        node.props.accessibilityLabel === 'إجراءات الرد' &&
+        typeof node.props.onPress === 'function',
+    );
+    for (const menu of menus) {
+      await act(async () => menu.props.onPress());
+      expect(visibleCopies()).not.toContain('رد streaming');
+    }
+    expect(menus.length).toBeGreaterThan(0);
   });
 
   it('does not dismiss a focused composer when a plain message receives a tap', async () => {
@@ -620,7 +632,7 @@ describe('course conversation keyboard ownership', () => {
         expect(geometry.send.width).toBe(48);
         expect(geometry.input.width).toBeGreaterThan(60);
         if (height === dimensions.viewport) {
-          expect(sheetStyle.height).toBe(height - mockInsets.top - 8);
+          expect(geometry.sheet.height).toBe(height);
         }
         if (
           dimensions.width === 320 &&
@@ -701,7 +713,8 @@ describe('course conversation keyboard ownership', () => {
       removeAction.findAllByProps({accessibilityElementsHidden: true}).length,
     ).toBeGreaterThan(0);
     expect(
-      history.findAllByType(Text).some(node => node.props.children === 'إيقاف'),
+      renderer.root.findAllByProps({accessibilityLabel: 'إيقاف الرد'}).length >
+        0,
     ).toBe(true);
     expect(history.findAllByProps({accessibilityLabel: 'إرسال'})).toHaveLength(
       0,

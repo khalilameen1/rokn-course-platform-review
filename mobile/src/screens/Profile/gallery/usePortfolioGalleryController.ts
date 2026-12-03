@@ -9,7 +9,6 @@ import {usePortfolioLibrary} from './usePortfolioLibrary';
 import {usePortfolioMediaReplay} from './usePortfolioMediaReplay';
 import {usePortfolioOwnerBoundary} from './usePortfolioOwnerBoundary';
 import {usePortfolioProjectDetails} from './usePortfolioProjectDetails';
-import {usePortfolioProfileEditor} from './usePortfolioProfileEditor';
 import {usePortfolioProjectShare} from './usePortfolioProjectShare';
 
 export type {GalleryProps};
@@ -74,11 +73,6 @@ export const usePortfolioGalleryController = (props: GalleryProps) => {
   const selectedRef = details.selectedRef;
   const settleUploadedProjects = details.settleUploadedProjects;
   const portfolioMutationBusy = create.saving || details.saving;
-  const profile = usePortfolioProfileEditor({
-    captureBoundary,
-    mountedRef,
-    onProfileChange: props.onPortfolioProfileChange,
-  });
   const shareSelectedProject = usePortfolioProjectShare({
     mountedRef,
     portfolioPublicUrl: props.portfolioPublicUrl,
@@ -150,7 +144,7 @@ export const usePortfolioGalleryController = (props: GalleryProps) => {
   return {
     ...details,
     ...create,
-    ...profile,
+
     appActive,
     shareSelectedProject,
     loadError: library.loadError,

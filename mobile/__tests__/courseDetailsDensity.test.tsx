@@ -1,7 +1,13 @@
+jest.mock('../src/components/VideoPlayer/feedSideBar/CourseFiles', () => ({
+  CourseFiles: () => null,
+}));
 import React from 'react';
 import {Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
-import {CourseAbout} from '../src/screens/CourseDetails/details/CourseAbout';
+import {
+  CourseAbout,
+  InstructorByline,
+} from '../src/screens/CourseDetails/details/CourseAbout';
 import {LockedOutline} from '../src/screens/CourseDetails/details/sections';
 import type {CourseDetails} from '../src/services/roknApi';
 
@@ -57,7 +63,12 @@ describe('course details progressive disclosure', () => {
 
   it('uses measured lines for description overflow and keeps instructor details optional', () => {
     act(() => {
-      renderer = TestRenderer.create(<CourseAbout details={details} />);
+      renderer = TestRenderer.create(
+        <>
+          <CourseAbout details={details} />
+          <InstructorByline details={details} />
+        </>,
+      );
     });
     expect(textValues(renderer)).not.toContain(details.instructorBio);
     expect(textValues(renderer)).not.toContain('عن هذا الكورس');
@@ -92,7 +103,7 @@ describe('course details progressive disclosure', () => {
     expect(body().props.children).toBe(details.description);
     act(() =>
       renderer.root
-        .findByProps({accessibilityLabel: 'عن المدرب'})
+        .findByProps({accessibilityLabel: 'مع اسم المدرب'})
         .props.onPress(),
     );
     expect(textValues(renderer)).toContain(details.instructorBio);

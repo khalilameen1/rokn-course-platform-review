@@ -1,17 +1,25 @@
 import {useNavigation} from '@react-navigation/native';
 import React, {useCallback, useMemo} from 'react';
-import {FlatList, type ListRenderItemInfo, Platform, Pressable, Text, View} from 'react-native';
+import {
+  FlatList,
+  type ListRenderItemInfo,
+  Platform,
+  Pressable,
+  Text,
+  View,
+} from 'react-native';
 import {RasterImage as Image} from '../components/ui/RasterImage';
 import {NotificationIcon} from '../assets/SVG';
 import {Container} from '../components/containers/Containers';
-import {SectionHeading, StatusView} from '../components/ui/PremiumUI';
+import {StatusView} from '../components/ui/PremiumUI';
 import {RoknCoinStack} from '../components/ui/RoknCoin';
 import HeaderWithBack from '../components/view/HeaderWithBack';
 import {
   formatArabicDisplayText,
   formatAuthoredDisplayText,
 } from '../constants/arabicFormatting';
-import {useResponsiveLayout} from '../constants/designSystem';
+import Svg, {Path} from 'react-native-svg';
+import {Palette, Type, useResponsiveLayout} from '../constants/designSystem';
 import {openGuestLogin} from '../navigation/journeyNavigation';
 import type {RootNavigation} from '../navigation/types';
 import {
@@ -74,7 +82,7 @@ export default function Notifications() {
             style={({pressed}) => [
               styles.row,
               compactLayout && styles.rowCompact,
-              !read && styles.unreadRow,
+
               pressed && styles.pressed,
             ]}>
             <View
@@ -103,22 +111,54 @@ export default function Notifications() {
               )}
             </View>
             <View style={styles.copy}>
-              <View style={styles.titleRow}>
-                <Text numberOfLines={2} style={styles.title}>
+              <View style={[styles.titleRow, {gap: 6}]}>
+                {!read && (
+                  <View
+                    testID="inbox-unread"
+                    style={{
+                      width: 7,
+                      height: 7,
+                      borderRadius: 4,
+                      backgroundColor: Palette.primary,
+                      flexShrink: 0,
+                    }}
+                  />
+                )}
+                <Text
+                  numberOfLines={item.link ? 2 : undefined}
+                  style={[styles.title, read && {color: Palette.textMuted}]}>
                   {formatAuthoredDisplayText(item.title)}
                 </Text>
               </View>
-              <Text
-                numberOfLines={compactLayout ? 4 : 3}
-                style={styles.description}>
-                {formatAuthoredDisplayText(item.description)}
-              </Text>
+              {!!item.description && (
+                <Text
+                  numberOfLines={
+                    item.link ? (compactLayout ? 4 : 3) : undefined
+                  }
+                  style={styles.description}>
+                  {formatAuthoredDisplayText(item.description)}
+                </Text>
+              )}
               {!!item.time && (
                 <Text style={styles.time}>
                   {formatArabicDisplayText(item.time)}
                 </Text>
               )}
             </View>
+            {!!item.link && (
+              <View testID="inbox-open" style={{alignSelf: 'center'}}>
+                <Svg width={18} height={18} viewBox="0 0 24 24">
+                  <Path
+                    d="m15 6-6 6 6 6"
+                    stroke={Palette.textMuted}
+                    strokeWidth={1.7}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    fill="none"
+                  />
+                </Svg>
+              </View>
+            )}
           </Pressable>
         </View>
       );
@@ -145,6 +185,22 @@ export default function Notifications() {
     !source.length;
   const guestNeedsAccount = serverSession === false;
 
+  const markAction = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="تحديد الكل كمقروء"
+      onPress={markAllRead}
+      style={{
+        minHeight: 48,
+        justifyContent: 'center',
+        alignSelf: 'flex-start',
+        paddingHorizontal: 6,
+      }}>
+      <Text style={{...Type.caption, color: Palette.primaryText}}>
+        تحديد الكل كمقروء
+      </Text>
+    </Pressable>
+  );
   return (
     <Container noPadding>
       <FlatList
@@ -155,14 +211,16 @@ export default function Notifications() {
         keyExtractor={item => item.id}
         ListHeaderComponent={
           <View style={[styles.headerFrame, frameStyle]}>
-            <HeaderWithBack title="الإشعارات" />
-            {source.length > 0 && (
-              <SectionHeading
-                actionLabel={hasUnread ? 'تحديد الكل كمقروء' : undefined}
-                onAction={markAllRead}
-                title="آخر التحديثات"
-              />
-            )}
+            <HeaderWithBack
+              title="الإشعارات"
+              styleTitle={{textAlign: 'right'}}
+              leftContent={
+                source.length > 0 && hasUnread && fontScale <= 1.2
+                  ? () => markAction
+                  : undefined
+              }
+            />
+            {fontScale > 1.2 && hasUnread && source.length > 0 && markAction}
             {showLoading ? (
               <StatusView
                 state="loading"

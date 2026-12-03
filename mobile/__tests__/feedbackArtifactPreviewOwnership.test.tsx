@@ -499,6 +499,14 @@ it('binds native viewer remounts, busy presentation and retry accessibility', as
   expect(ui.root.findByType(ActivityIndicator).props.accessibilityLabel).toBe(
     'جارٍ تحميل الصورة',
   );
+  expect(
+    ui.root
+      .findAllByType(Image)
+      .filter(node => node.props.accessibilityLabel === 'support-1.jpg'),
+  ).toHaveLength(0);
+  await act(async () =>
+    ui.update(<FeedbackConversation {...props()} previewBusy={false} />),
+  );
   const oldNativeImage = ui.root
     .findAllByType(Image)
     .find(node => node.props.accessibilityLabel === 'support-1.jpg')!;
@@ -523,16 +531,15 @@ it('binds native viewer remounts, busy presentation and retry accessibility', as
   expect(view.current.previewArtifact?.id).toBe('1');
   await act(async () => ui.update(<FeedbackConversation {...props()} />));
   const retry = ui.root.findByProps({
-    accessibilityLabel: 'إعادة تحميل الصورة',
+    accessibilityLabel: 'إعادة المحاولة',
   });
-  expect(retry.props.accessibilityState).toEqual({
-    busy: false,
-    disabled: false,
-  });
+  expect(retry.props.onPress).toEqual(expect.any(Function));
   await act(async () =>
     ui.update(<FeedbackConversation {...props()} previewBusy />),
   );
-  expect(retry.props.disabled).toBe(true);
+  expect(
+    ui.root.findAllByProps({accessibilityLabel: 'إعادة المحاولة'}),
+  ).toHaveLength(0);
   await act(async () => {
     view.current.closeArtifact();
     await drain();

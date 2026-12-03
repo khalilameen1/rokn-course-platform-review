@@ -50,7 +50,7 @@ export const ProfessionalProgress = ({
     <>
       <SectionHeading
         style={styles.section}
-        title={selectedPath ? 'تقدمك المهني' : 'شاراتك المهنية'}
+        title={selectedPath ? 'تقدمك المهني' : 'شاراتك'}
       />
       {learningPaths.length > 1 && (
         <ScrollView

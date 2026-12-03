@@ -1,3 +1,4 @@
+import {mapCourseAttachments} from '../src/components/VideoPlayer/courseLearning/coursePayload';
 import {
   Alert,
   Linking,
@@ -233,18 +234,28 @@ describe('Android attachment permission and user handoff', () => {
   });
 
   it('copies a computer link without requesting file permission or starting a transfer', async () => {
-    const computer = {
-      ...file,
-      external: true,
-      sourceUrl: 'https://files.example/large.zip',
-      platform: 'computer' as const,
-    };
+    const url = 'https://files.example/large.zip?edition=2&lang=ar';
+    const [computer] = mapCourseAttachments(
+      [
+        {
+          id: file.id,
+          title: file.title,
+          download_url: file.url,
+          download_only: true,
+          source_type: 'external',
+          external_url: url,
+          platform: 'computer',
+        },
+      ],
+      'computer',
+      '31',
+    );
 
     await expect(openCourseAttachment(computer)).resolves.toEqual({
       copied: true,
       downloaded: false,
     });
-    expect(Clipboard.setString).toHaveBeenCalledWith(computer.sourceUrl);
+    expect(Clipboard.setString).toHaveBeenCalledWith(url);
     expect(PermissionsAndroid.check).not.toHaveBeenCalled();
     expect(PermissionsAndroid.request).not.toHaveBeenCalled();
     expect(inspectMetadata).not.toHaveBeenCalled();

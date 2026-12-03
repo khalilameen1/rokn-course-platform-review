@@ -36,6 +36,8 @@ type Props = {
   onSubmit: () => void;
 };
 
+import {cleanUnicodeText} from '../../../utils/unicodeText';
+import {toArabicDigits} from '../../../constants/arabicFormatting';
 const AttachmentIcon = () => (
   <Svg width={22} height={22} viewBox="0 0 24 24">
     <Path
@@ -75,7 +77,11 @@ const ProjectSubmissionEditor = ({
 }: Props) => (
   <View style={styles.uploadBlock}>
     <Text accessibilityRole="header" style={styles.sectionTitle}>
-      تسليمك
+      {textSubmissionEnabled && fileSubmissionEnabled
+        ? 'نص أو ملف'
+        : textSubmissionEnabled
+        ? 'إجابتك'
+        : 'ملفات المشروع'}
     </Text>
     {!!revisionMessage && (
       <View style={styles.noteField}>
@@ -103,25 +109,30 @@ const ProjectSubmissionEditor = ({
     )}
     {(textSubmissionEnabled || Boolean(note)) && (
       <View style={styles.noteField}>
-        <Text style={styles.fieldLabel}>ما نفذته</Text>
         {!textSubmissionEnabled && (
           <Text style={styles.uploadHint}>
             المتطلبات الحالية لا تقبل النص أزله قبل التسليم
           </Text>
         )}
         <TextInput
-          accessibilityLabel="ما نفذته"
+          accessibilityLabel="إجابتك"
           multiline
           editable={!sending && !revisionUpdating}
           value={note}
           onChangeText={onChangeNote}
-          placeholder={
-            fileSubmissionEnabled ? 'اكتب مشروعك أو وصفه' : 'اكتب مشروعك هنا'
-          }
+          placeholder={'اكتب إجابتك هنا'}
           placeholderTextColor={Palette.textFaint}
           textAlignVertical="top"
           style={styles.submissionNoteInput}
         />
+        {textSubmissionEnabled &&
+          !!note &&
+          cleanUnicodeText(note).length < 10 &&
+          (!fileSubmissionEnabled || selectedFiles.length === 0) && (
+            <Text accessibilityLiveRegion="polite" style={styles.uploadHint}>
+              التسليم بنص يبدأ من ١٠ أحرف
+            </Text>
+          )}
       </View>
     )}
     {fileSubmissionEnabled && (
@@ -141,16 +152,23 @@ const ProjectSubmissionEditor = ({
         <View style={styles.uploadCopy}>
           <Text style={styles.uploadTitle}>إضافة ملف</Text>
           <Text style={styles.uploadHint}>
-            {selectedFiles.length
-              ? selectedFiles.length >= maximumFiles
-                ? 'اكتمل عدد الملفات'
-                : `يمكنك إضافة ${maximumFiles - selectedFiles.length}`
-              : fileTypesLabel}
+            {[
+              fileTypesLabel,
+              maximumFileSizeLabel
+                ? 'حتى ' + maximumFileSizeLabel + ' للملف'
+                : null,
+            ]
+              .filter(Boolean)
+              .join('   ·   ')}
           </Text>
-          {!!maximumFileSizeLabel && (
+          {maximumFiles > 1 && selectedFiles.length < maximumFiles && (
             <Text style={styles.uploadHint}>
-              الحد الأقصى للملف {maximumFileSizeLabel}
+              {selectedFiles.length ? 'المتبقي' : 'عدد الملفات المتاح'}{' '}
+              {toArabicDigits(maximumFiles - selectedFiles.length)}
             </Text>
+          )}
+          {selectedFiles.length > 0 && selectedFiles.length >= maximumFiles && (
+            <Text style={styles.uploadHint}>اكتمل عدد الملفات</Text>
           )}
         </View>
       </Pressable>
@@ -226,8 +244,8 @@ const ProjectSubmissionEditor = ({
 const styles = StyleSheet.create({
   uploadBlock: {
     marginTop: 28,
-    gap: 20,
-    paddingTop: 24,
+    gap: 12,
+    paddingTop: 18,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Palette.lineSoft,
   },
@@ -245,15 +263,15 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   uploadTarget: {
-    minHeight: 48,
-    paddingVertical: 12,
+    minHeight: 52,
+    paddingVertical: 4,
     ...rtlRowStyle,
     alignItems: 'center',
     gap: 10,
   },
   submissionNoteInput: {
     ...textDirection,
-    minHeight: 104,
+    minHeight: 88,
     maxHeight: 176,
     borderRadius: 16,
     paddingHorizontal: 14,

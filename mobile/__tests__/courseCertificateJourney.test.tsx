@@ -34,7 +34,7 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('react-redux', () => ({
   useSelector: (selector: (state: unknown) => unknown) =>
     selector({
-      auth: {userData: {user: {id: mockIdentity, name: 'طالب ركن'}}},
+      auth: {userData: {user: {id: mockIdentity, name: 'أحمد حسن علي'}}},
     }),
 }));
 jest.mock('../src/services/accountStorage', () => ({
@@ -135,14 +135,17 @@ jest.mock(
   () => ({
     CertificateArtifactPreview: ({
       certificateUrl,
+      courseTitle,
     }: {
       certificateUrl?: string;
+      courseTitle?: string;
     }) => {
       const ReactModule = require('react') as typeof React;
       const {View} = require('react-native');
       return ReactModule.createElement(View, {
         testID: 'issued-artifact',
         certificateUrl,
+        courseTitle,
       });
     },
   }),
@@ -232,7 +235,9 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
       renderer!.root.findByProps({testID: 'issued-artifact'}).props
         .certificateUrl,
     ).toBe(credential().certificateUrl);
-    expect(texts()).toContain('كورس 52');
+    expect(
+      renderer!.root.findByProps({testID: 'issued-artifact'}).props.courseTitle,
+    ).toBe('كورس 52');
     expect(texts()).not.toContain('كورس 71');
     expect(renderer!.root.findAllByType(TextInput)).toHaveLength(0);
     expect(mockIssue).not.toHaveBeenCalled();
@@ -301,11 +306,23 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
   it('confirms the frozen name before issuance then opens the canonical returned artifact', async () => {
     await mount();
     const name = renderer!.root.findByType(TextInput);
-    expect(name.props.value).toBe('طالب ركن');
+    expect(texts()).toContain('اكتب اسمك الثلاثي بالعربي');
+    expect(name.props.accessibilityLabel).toBe('اكتب اسمك الثلاثي بالعربي');
+    expect(name.props.value).toBe('أحمد حسن علي');
+    for (const invalid of ['أحمد حسن', 'أحمد   حسن   ', 'أحمد حسن ٣', 'Ahmed Hassan Ali']) {
+      await act(async () => name.props.onChangeText(invalid));
+      expect(
+        renderer!.root.findAll(
+          node =>
+            node.props.accessibilityLabel === 'إصدار الشهادة' &&
+            typeof node.props.onPress === 'function',
+        ),
+      ).toHaveLength(0);
+    }
     expect(mockIssue).not.toHaveBeenCalled();
-    await act(async () => name.props.onChangeText('خليل أمين'));
+    await act(async () => name.props.onChangeText('خليل أمين حسن'));
     await press('إصدار الشهادة');
-    expect(mockIssue).toHaveBeenCalledWith('52', 'خليل أمين', {
+    expect(mockIssue).toHaveBeenCalledWith('52', 'خليل أمين حسن', {
       scope: 'account-a',
     });
     expect(
@@ -439,7 +456,6 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
     expect(mockIssue).toHaveBeenCalledTimes(1);
   });
 
-
   it('retries a failed canonical read without issuing from progress alone', async () => {
     mockCertificates.mockRejectedValue(new Error('offline'));
     mockLearning.mockRejectedValue(new Error('offline'));
@@ -456,7 +472,7 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
   it('offers a read retry after returning offline to the name form and preserves the edited name', async () => {
     await mount();
     await act(async () =>
-      renderer!.root.findByType(TextInput).props.onChangeText('خليل أمين'),
+      renderer!.root.findByType(TextInput).props.onChangeText('خليل أمين حسن'),
     );
     mockCertificates.mockRejectedValue(new Error('offline'));
     mockLearning.mockRejectedValue(new Error('offline'));
@@ -479,11 +495,11 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
     mockCertificates.mockResolvedValue([]);
     mockLearning.mockResolvedValue([course()]);
     await press('إعادة المحاولة');
-    expect(renderer!.root.findByType(TextInput).props.value).toBe('خليل أمين');
+    expect(renderer!.root.findByType(TextInput).props.value).toBe('خليل أمين حسن');
     expect(mockIssue).not.toHaveBeenCalled();
     expect(mockRecover).not.toHaveBeenCalled();
     await press('إصدار الشهادة');
-    expect(mockIssue).toHaveBeenCalledWith('52', 'خليل أمين', {
+    expect(mockIssue).toHaveBeenCalledWith('52', 'خليل أمين حسن', {
       scope: 'account-a',
     });
   });
@@ -513,7 +529,9 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
   });
 
   it('keeps Profile pending controls read-only after an offline refresh until a successful status read', async () => {
-    mockCertificates.mockResolvedValue([{...credential('52', 'pending'), canRetry: true}]);
+    mockCertificates.mockResolvedValue([
+      {...credential('52', 'pending'), canRetry: true},
+    ]);
     await act(async () => {
       renderer = TestRenderer.create(<Certificates />);
     });
@@ -532,7 +550,9 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
     expect(mockCertificates).toHaveBeenCalledTimes(readsBeforeCard + 1);
     expect(mockRecover).not.toHaveBeenCalled();
     expect(mockIssue).not.toHaveBeenCalled();
-    mockCertificates.mockResolvedValue([{...credential('52', 'pending'), canRetry: true}]);
+    mockCertificates.mockResolvedValue([
+      {...credential('52', 'pending'), canRetry: true},
+    ]);
     mockLearning.mockResolvedValue([course()]);
     await press('إعادة المحاولة');
     expect(mockRecover).not.toHaveBeenCalled();

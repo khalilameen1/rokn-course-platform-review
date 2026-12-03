@@ -56,9 +56,7 @@ it.each([false, true])(
       expect(labels).not.toContain('جارٍ الإرسال');
       const imageButton = renderer.root.findByProps({
         accessibilityRole: 'button',
-        accessibilityLabel: existingImage
-          ? 'حذف الصورة المرفقة'
-          : 'إضافة صورة توضح المشكلة',
+        accessibilityLabel: existingImage ? 'حذف الصورة المرفقة' : 'إضافة صورة',
       });
       expect(imageButton.props.disabled).toBe(true);
       act(() => {
@@ -147,13 +145,21 @@ it.each([false, true])(
       });
       expect(imageButton.props.disabled).toBe(true);
       act(() => {
-        renderer.update(<FeedbackConversation {...props} casesBusy replyAttachmentBusy={false} />);
+        renderer.update(
+          <FeedbackConversation
+            {...props}
+            casesBusy
+            replyAttachmentBusy={false}
+          />,
+        );
       });
       const input = renderer.root.findByType(TextInput);
       expect(input.props.editable).toBe(true);
       act(() => input.props.onChangeText('مسودة أثناء التحديث'));
       expect(props.onReplyChange).toHaveBeenCalledWith('مسودة أثناء التحديث');
-      expect(renderer.root.findByProps({onPress: props.onSendReply}).props.disabled).toBe(true);
+      expect(
+        renderer.root.findByProps({onPress: props.onSendReply}).props.disabled,
+      ).toBe(true);
       act(() => {
         renderer.update(
           <FeedbackConversation

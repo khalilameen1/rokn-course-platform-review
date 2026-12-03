@@ -27,8 +27,9 @@ const mockNavigation = {
 };
 const changeFocus = (focused: boolean) => {
   mockFocused = focused;
-  for (const listener of
-    mockNavigationListeners.get(focused ? 'focus' : 'blur') || [])
+  for (const listener of mockNavigationListeners.get(
+    focused ? 'focus' : 'blur',
+  ) || [])
     listener();
 };
 const mockValues = new Map<string, unknown>();
@@ -77,9 +78,12 @@ jest.mock('../src/services/smartReminders', () => ({
     mockWrite(`${boundary.scope}:REMINDER_HOUR`, hour),
   setSmartRemindersEnabled: (value: boolean, boundary: typeof mockBoundary) =>
     mockWrite(`${boundary.scope}:reminder`, value),
-  enableSmartReminders: (...args: unknown[]) => mockUseNativePermissionHelper
-    ? jest.requireActual('../src/services/smartReminders').enableSmartReminders(...args)
-    : mockPermission(),
+  enableSmartReminders: (...args: unknown[]) =>
+    mockUseNativePermissionHelper
+      ? jest
+          .requireActual('../src/services/smartReminders')
+          .enableSmartReminders(...args)
+      : mockPermission(),
   cancelLearningReminders: jest.fn(),
   REMINDER_ENABLED_KEY: 'reminder',
 }));
@@ -101,7 +105,8 @@ jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
 }));
 jest.mock('../src/services/pushDeviceRegistration', () => ({
   unregisterPushDevice: (...args: unknown[]) => mockUnregister(...args),
-  registerPushDeviceIfEligible: (...args: unknown[]) => mockRegistration(...args),
+  registerPushDeviceIfEligible: (...args: unknown[]) =>
+    mockRegistration(...args),
 }));
 jest.mock('../src/screens/settings/settingsData', () => ({}));
 jest.mock('../src/screens/settings/usePrivacyPreferenceSync', () => ({
@@ -141,10 +146,15 @@ import {learnerCopy} from '../src/constants/learnerCopy';
 // preset's native fixtures before timed hooks: a cold Babel cache otherwise
 // spends the first modal test's 5s behavior budget compiling native modules.
 // Keep the preset components and the real choice rows; do not replace them.
-const nativeChoiceFixture = jest.requireActual<typeof import('react-native')>(
-  'react-native',
-);
-for (const component of ['Modal', 'Pressable', 'ScrollView', 'Text', 'View'] as const) {
+const nativeChoiceFixture =
+  jest.requireActual<typeof import('react-native')>('react-native');
+for (const component of [
+  'Modal',
+  'Pressable',
+  'ScrollView',
+  'Text',
+  'View',
+] as const) {
   void nativeChoiceFixture[component];
 }
 
@@ -179,9 +189,11 @@ const PreferencesHarness = () => {
 };
 const Harness = () => (
   <NavigationContext.Provider
-    value={mockNavigation as unknown as React.ComponentProps<
-      typeof NavigationContext.Provider
-    >['value']}>
+    value={
+      mockNavigation as unknown as React.ComponentProps<
+        typeof NavigationContext.Provider
+      >['value']
+    }>
     <PreferencesHarness />
   </NavigationContext.Provider>
 );
@@ -276,7 +288,9 @@ const playbackJournal = async () => {
         }>
       ).find(entry => entry.id === 'playback_preferences')
     : undefined;
-  return item ? {revision: item.generation, patch: item.payload.patch} : undefined;
+  return item
+    ? {revision: item.generation, patch: item.payload.patch}
+    : undefined;
 };
 const change = async (setting: Setting, value: string | number | boolean) => {
   if (setting.field === 'quality' || setting.field === 'reminderHour') {
@@ -306,7 +320,9 @@ describe('settings optimistic changes retain the last saved value', () => {
     mockNavigationListeners.clear();
     mockPermission.mockReset().mockResolvedValue(true);
     mockUseNativePermissionHelper = false;
-    mockOsPermissionRead.mockReset().mockResolvedValue({granted: false, canAskAgain: true});
+    mockOsPermissionRead
+      .mockReset()
+      .mockResolvedValue({granted: false, canAskAgain: true});
     mockOsPermissionRequest.mockReset().mockResolvedValue({granted: true});
     mockRegistration.mockReset().mockResolvedValue(true);
     mockUnregister.mockReset().mockResolvedValue(undefined);
@@ -498,7 +514,7 @@ describe('settings optimistic changes retain the last saved value', () => {
   describe('native settings choice presentation ownership', () => {
     const choiceCases = [
       {...cases[0], choice: 'quality', label: '٧٢٠ بكسل'},
-      {...cases[1], choice: 'reminderTime', label: 'صباحًا · ١٠:٠٠'},
+      {...cases[1], choice: 'reminderTime', label: '١٠ صباحًا'},
     ] as const;
     const open = async (setting: (typeof choiceCases)[number]) => {
       await act(async () => {
@@ -508,9 +524,11 @@ describe('settings optimistic changes retain the last saved value', () => {
     };
     // Select the actual accessible radio, not React Native's internal
     // memoized Pressable export identity, which is not the rendered row type.
-    const rowPress = (label: string): (() => void) => renderer.root
-      .findByProps({accessibilityLabel: label, accessibilityRole: 'radio'})
-      .props.onPress;
+    const rowPress = (label: string): (() => void) =>
+      renderer.root.findByProps({
+        accessibilityLabel: label,
+        accessibilityRole: 'radio',
+      }).props.onPress;
 
     beforeEach(async () => {
       mockRenderChoice = true;
@@ -520,7 +538,8 @@ describe('settings optimistic changes retain the last saved value', () => {
     });
 
     it('does not treat selection without an open modal as a quality change', async () => {
-      const select = renderer.root.findByType(SettingsChoiceModal).props.onSelect;
+      const select =
+        renderer.root.findByType(SettingsChoiceModal).props.onSelect;
       await act(async () => select('720p'));
       expect(preferences.quality).toBe('auto');
       expect(mockCapture).not.toHaveBeenCalled();
@@ -532,10 +551,14 @@ describe('settings optimistic changes retain the last saved value', () => {
       async setting => {
         await open(setting);
         const oldRow = rowPress(setting.label);
-        const oldClose = renderer.root.findByType(SettingsChoiceModal).props.onClose;
+        const oldClose =
+          renderer.root.findByType(SettingsChoiceModal).props.onClose;
         await act(async () => oldClose());
         await open(setting);
-        await act(async () => {oldRow(); oldClose();});
+        await act(async () => {
+          oldRow();
+          oldClose();
+        });
         expect(preferences.choiceModal).toBe(setting.choice);
         expect(preferences[setting.field]).toBe(setting.initial);
         expect(intentWrites(setting)).toHaveLength(0);
@@ -553,7 +576,10 @@ describe('settings optimistic changes retain the last saved value', () => {
       const oldClose = preferences.closeChoiceModal;
       await act(async () => oldClose());
       await open(choiceCases[1]);
-      await act(async () => {oldRow(); oldClose();});
+      await act(async () => {
+        oldRow();
+        oldClose();
+      });
       expect(preferences.choiceModal).toBe('reminderTime');
       expect(preferences.quality).toBe('auto');
       expect(preferences.reminderHour).toBe(20);
@@ -563,10 +589,15 @@ describe('settings optimistic changes retain the last saved value', () => {
       expect(intentWrites(choiceCases[0])).toHaveLength(0);
     });
 
-    describe.each(['blur', 'blur and return', 'unmount', 'account switch'] as const)(
-      'retained native rows after %s',
-      departure => {
-        it.each(choiceCases)('cannot start another $choice write', async setting => {
+    describe.each([
+      'blur',
+      'blur and return',
+      'unmount',
+      'account switch',
+    ] as const)('retained native rows after %s', departure => {
+      it.each(choiceCases)(
+        'cannot start another $choice write',
+        async setting => {
           await open(setting);
           const oldRow = rowPress(setting.label);
           const oldClose = preferences.closeChoiceModal;
@@ -582,7 +613,10 @@ describe('settings optimistic changes retain the last saved value', () => {
             await act(async () => changeFocus(true));
           mockWrite.mockClear();
           const captures = mockCapture.mock.calls.length;
-          await act(async () => {oldRow(); oldClose();});
+          await act(async () => {
+            oldRow();
+            oldClose();
+          });
           expect(mockCapture).toHaveBeenCalledTimes(captures);
           expect(mockWrite).not.toHaveBeenCalled();
           expect(Alert.alert).not.toHaveBeenCalled();
@@ -590,9 +624,9 @@ describe('settings optimistic changes retain the last saved value', () => {
             expect(preferences.choiceModal).toBeNull();
             expect(preferences[setting.field]).toBe(setting.initial);
           }
-        });
-      },
-    );
+        },
+      );
+    });
 
     it.each(choiceCases)(
       'does not acquire a replacement session for an already-open $choice',
@@ -615,7 +649,10 @@ describe('settings optimistic changes retain the last saved value', () => {
       async setting => {
         await open(setting);
         const press = rowPress(setting.label);
-        await act(async () => {press(); press();});
+        await act(async () => {
+          press();
+          press();
+        });
         expect(intentWrites(setting)).toHaveLength(1);
         expect(preferences[setting.field]).toBe(setting.first);
       },
@@ -654,26 +691,26 @@ describe('settings optimistic changes retain the last saved value', () => {
       },
     );
 
-    describe.each(['SETTINGS_STORAGE_WRITE_FAILED', 'SESSION_STORAGE_UNAVAILABLE'])(
-      'opening capture failure %s',
-      message => {
-        it.each(choiceCases)(
-          'keeps $choice unchanged without a write and allows a fresh retry',
-          async setting => {
-            mockCapture.mockRejectedValueOnce(new Error(message));
-            await open(setting);
-            await act(async () => rowPress(setting.label)());
-            expect(intentWrites(setting)).toHaveLength(0);
-            expect(preferences[setting.field]).toBe(setting.initial);
-            expect(Alert.alert).toHaveBeenCalledTimes(1);
-            await open(setting);
-            await act(async () => rowPress(setting.label)());
-            expect(intentWrites(setting)).toHaveLength(1);
-            expect(preferences[setting.field]).toBe(setting.first);
-          },
-        );
-      },
-    );
+    describe.each([
+      'SETTINGS_STORAGE_WRITE_FAILED',
+      'SESSION_STORAGE_UNAVAILABLE',
+    ])('opening capture failure %s', message => {
+      it.each(choiceCases)(
+        'keeps $choice unchanged without a write and allows a fresh retry',
+        async setting => {
+          mockCapture.mockRejectedValueOnce(new Error(message));
+          await open(setting);
+          await act(async () => rowPress(setting.label)());
+          expect(intentWrites(setting)).toHaveLength(0);
+          expect(preferences[setting.field]).toBe(setting.initial);
+          expect(Alert.alert).toHaveBeenCalledTimes(1);
+          await open(setting);
+          await act(async () => rowPress(setting.label)());
+          expect(intentWrites(setting)).toHaveLength(1);
+          expect(preferences[setting.field]).toBe(setting.first);
+        },
+      );
+    });
   });
 
   it('restores the saved notification choice when a failed disable is followed by a rejected enable', async () => {
@@ -761,7 +798,9 @@ describe('settings optimistic changes retain the last saved value', () => {
   it('enables reminders for a guest without registering a push device', async () => {
     await act(async () => renderer.unmount());
     mockUser = {id: 0, api_token: ''};
-    await act(async () => {renderer = TestRenderer.create(<Harness />);});
+    await act(async () => {
+      renderer = TestRenderer.create(<Harness />);
+    });
 
     await act(async () => {
       expect(await preferences.confirmNotifications()).toBe(true);
@@ -775,7 +814,9 @@ describe('settings optimistic changes retain the last saved value', () => {
   it('keeps the fixed account owner after the OS request even when the view closes', async () => {
     await act(async () => renderer.unmount());
     mockAuthenticated = true;
-    await act(async () => {renderer = TestRenderer.create(<Harness />);});
+    await act(async () => {
+      renderer = TestRenderer.create(<Harness />);
+    });
     mockCapture.mockClear();
     const permission = deferred<boolean>();
     mockPermission.mockReturnValueOnce(permission.promise);
@@ -784,7 +825,10 @@ describe('settings optimistic changes retain the last saved value', () => {
       activation = preferences.confirmNotifications();
     });
     await act(async () => changeFocus(false));
-    await act(async () => {permission.resolve(true); await activation;});
+    await act(async () => {
+      permission.resolve(true);
+      await activation;
+    });
     expect(mockRegistration).toHaveBeenCalledWith({
       requestPermission: false,
       ownerBoundary: mockBoundary,
@@ -796,38 +840,62 @@ describe('settings optimistic changes retain the last saved value', () => {
   it('does not let an older registration failure undo a newer accepted notification choice', async () => {
     await act(async () => renderer.unmount());
     mockAuthenticated = true;
-    await act(async () => {renderer = TestRenderer.create(<Harness />);});
+    await act(async () => {
+      renderer = TestRenderer.create(<Harness />);
+    });
     const registration = deferred<boolean>();
     mockRegistration.mockReturnValueOnce(registration.promise);
     let firstActivation!: Promise<unknown>;
     await act(async () => {
-      firstActivation = preferences.confirmNotifications().catch(error => error);
+      firstActivation = preferences
+        .confirmNotifications()
+        .catch(error => error);
     });
     expect(mockRegistration).toHaveBeenCalledTimes(1);
-    await act(async () => {await preferences.toggleNotifications(false);});
+    await act(async () => {
+      await preferences.toggleNotifications(false);
+    });
     expect(mockUnregister).toHaveBeenCalledWith(mockBoundary);
-    await act(async () => {await preferences.confirmNotifications();});
+    await act(async () => {
+      await preferences.confirmNotifications();
+    });
     expect(mockRegistration).toHaveBeenCalledTimes(2);
-    await act(async () => {registration.resolve(false); await firstActivation;});
+    await act(async () => {
+      registration.resolve(false);
+      await firstActivation;
+    });
     expect(preferences.notifications).toBe(true);
     expect(mockValues.get('user-1:reminder')).toBe(true);
     expect(mockNotificationUpdate.mock.calls.map(([value]) => value)).toEqual([
-      true, false, true,
+      true,
+      false,
+      true,
     ]);
   });
 
   it('does not let a delayed opt-out capture supersede a newer accepted opt-in', async () => {
     await act(async () => renderer.unmount());
     mockAuthenticated = true;
-    await act(async () => {renderer = TestRenderer.create(<Harness />);});
+    await act(async () => {
+      renderer = TestRenderer.create(<Harness />);
+    });
     const captured = deferred<typeof mockBoundary>();
     mockCapture.mockReturnValueOnce(captured.promise);
     let optOut!: Promise<void>;
-    await act(async () => {optOut = preferences.toggleNotifications(false);});
-    await act(async () => {await preferences.confirmNotifications();});
+    await act(async () => {
+      optOut = preferences.toggleNotifications(false);
+    });
+    await act(async () => {
+      await preferences.confirmNotifications();
+    });
     expect(preferences.notifications).toBe(true);
-    await act(async () => {captured.resolve(mockBoundary); await optOut;});
-    expect(mockNotificationUpdate.mock.calls.map(([value]) => value)).toEqual([true]);
+    await act(async () => {
+      captured.resolve(mockBoundary);
+      await optOut;
+    });
+    expect(mockNotificationUpdate.mock.calls.map(([value]) => value)).toEqual([
+      true,
+    ]);
     expect(mockUnregister).not.toHaveBeenCalled();
     expect(preferences.notifications).toBe(true);
   });
@@ -856,16 +924,24 @@ describe('settings optimistic changes retain the last saved value', () => {
     await act(async () => renderer.unmount());
     mockAuthenticated = true;
     mockUseNativePermissionHelper = true;
-    await act(async () => {renderer = TestRenderer.create(<Harness />);});
+    await act(async () => {
+      renderer = TestRenderer.create(<Harness />);
+    });
     const permissionRequest = deferred<{granted: boolean}>();
     mockOsPermissionRequest.mockReturnValueOnce(permissionRequest.promise);
     let activation!: Promise<unknown>;
-    await act(async () => {activation = preferences.confirmNotifications();});
+    await act(async () => {
+      activation = preferences.confirmNotifications();
+    });
     expect(mockOsPermissionRequest).toHaveBeenCalledTimes(1);
     await act(async () => changeFocus(false));
-    await act(async () => {permissionRequest.resolve({granted: true}); await activation;});
+    await act(async () => {
+      permissionRequest.resolve({granted: true});
+      await activation;
+    });
     expect(mockRegistration).toHaveBeenCalledWith({
-      requestPermission: false, ownerBoundary: mockBoundary,
+      requestPermission: false,
+      ownerBoundary: mockBoundary,
     });
     expect(preferences.notifications).toBe(true);
   });
@@ -874,7 +950,9 @@ describe('settings optimistic changes retain the last saved value', () => {
     await act(async () => renderer.unmount());
     mockAuthenticated = true;
     mockUseNativePermissionHelper = true;
-    await act(async () => {renderer = TestRenderer.create(<Harness />);});
+    await act(async () => {
+      renderer = TestRenderer.create(<Harness />);
+    });
     const permissionRequest = deferred<{granted: boolean}>();
     mockOsPermissionRequest.mockReturnValueOnce(permissionRequest.promise);
     let activation!: Promise<unknown>;
@@ -882,9 +960,16 @@ describe('settings optimistic changes retain the last saved value', () => {
       activation = preferences.confirmNotifications().catch(error => error);
     });
     expect(mockOsPermissionRequest).toHaveBeenCalledTimes(1);
-    await act(async () => {await preferences.toggleNotifications(false);});
-    await act(async () => {permissionRequest.resolve({granted: true}); await activation;});
-    expect(mockNotificationUpdate.mock.calls.map(([value]) => value)).toEqual([false]);
+    await act(async () => {
+      await preferences.toggleNotifications(false);
+    });
+    await act(async () => {
+      permissionRequest.resolve({granted: true});
+      await activation;
+    });
+    expect(mockNotificationUpdate.mock.calls.map(([value]) => value)).toEqual([
+      false,
+    ]);
     expect(mockRegistration).not.toHaveBeenCalled();
     expect(preferences.notifications).toBe(false);
   });
@@ -997,7 +1082,10 @@ describe('settings optimistic changes retain the last saved value', () => {
         });
       // RN's preset already provides a jest.fn; restoreAllMocks does not
       // clear that native mock's call history between parameterized cases.
-      jest.spyOn(Linking, 'openSettings').mockClear().mockResolvedValue(undefined);
+      jest
+        .spyOn(Linking, 'openSettings')
+        .mockClear()
+        .mockResolvedValue(undefined);
       mockPermission.mockResolvedValueOnce(false);
       mockRenderPrimer = true;
       mockAuthenticated = true;
@@ -1017,7 +1105,7 @@ describe('settings optimistic changes retain the last saved value', () => {
       };
       expect(mockPermission).toHaveBeenCalledTimes(1);
       expect(mockNotificationUpdate).not.toHaveBeenCalled();
-      await press('فتح إعدادات الهاتف');
+      await press('إعدادات الهاتف');
       if (failure === 'storage') mockWrite.mockResolvedValueOnce(false);
       if (failure === 'server')
         mockNotificationUpdate.mockRejectedValueOnce(new Error('offline'));
@@ -1035,7 +1123,7 @@ describe('settings optimistic changes retain the last saved value', () => {
       expect(preferences.notificationPrimer).toBe(true);
       expect(preferences.notifications).toBe(false);
       expect(Alert.alert).not.toHaveBeenCalled();
-      await press(learnerCopy.retry);
+      await press('إعادة المحاولة');
       expect(preferences.notificationPrimer).toBe(false);
       expect(preferences.notifications).toBe(true);
       expect(mockValues.get('user-1:reminder')).toBe(true);

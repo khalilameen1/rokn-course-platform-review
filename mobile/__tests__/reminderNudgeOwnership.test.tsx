@@ -1,11 +1,6 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {
-  AppState,
-  type AppStateStatus,
-  Linking,
-  Text,
-} from 'react-native';
+import {AppState, type AppStateStatus, Linking, Text} from 'react-native';
 
 let mockForeground = true;
 let mockAuthenticated = true;
@@ -70,7 +65,6 @@ jest.mock('../src/components/ui/RoknCoin', () => ({RoknCoinStack: () => null}));
 
 import {useReminderNudge} from '../src/screens/reels/useReminderNudge';
 import NotificationPermissionPrimer from '../src/components/ui/NotificationPermissionPrimer';
-import {learnerCopy} from '../src/constants/learnerCopy';
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
@@ -513,7 +507,7 @@ describe('optional reminder presentation owns its route and account', () => {
     };
     mockEnable.mockResolvedValueOnce(false);
     await press('فعّل الإشعارات');
-    await press('فتح إعدادات الهاتف');
+    await press('إعدادات الهاتف');
     mockSetEnabled.mockResolvedValueOnce(false);
     AppState.currentState = 'background';
     await act(async () => {
@@ -535,7 +529,7 @@ describe('optional reminder presentation owns its route and account', () => {
     expect(mockSchedule).not.toHaveBeenCalled();
     mockForeground = true;
     await render();
-    await press(learnerCopy.retry);
+    await press('إعادة المحاولة');
     expect(mockSetEnabled).toHaveBeenCalledTimes(2);
     expect(mockSetEnabled).toHaveBeenLastCalledWith(true, mockBoundary);
     expect(mockSchedule).toHaveBeenCalledTimes(1);

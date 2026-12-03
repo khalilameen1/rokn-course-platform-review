@@ -1,3 +1,6 @@
+jest.mock('../src/components/VideoPlayer/feedSideBar/CourseFiles', () => ({
+  CourseFiles: () => null,
+}));
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {CourseDetails} from '../src/services/roknApi';
@@ -11,7 +14,7 @@ jest.mock('../src/components/ui/CourseArtwork', () => ({
   CourseArtwork: () => null,
 }));
 
-import {CourseIntro} from '../src/screens/CourseDetails/details/sections';
+import {CourseHero} from '../src/screens/CourseDetails/details/sections';
 
 const course: CourseDetails = {
   id: 'preview-fixture',
@@ -35,21 +38,20 @@ const course: CourseDetails = {
   accessPlans: [],
 };
 
-describe('CourseIntro preview availability', () => {
+describe('CourseHero preview availability', () => {
   let renderer: TestRenderer.ReactTestRenderer | undefined;
   const onPreview = jest.fn();
   const intro = (remoteError = '', showSecondaryPreview = true) => (
-    <CourseIntro
+    <CourseHero
       courseTitle={course.title}
-      durationMinutes={null}
+      gutter={16}
+      heroHeight={240}
+      maxContentWidth={640}
+      onBack={jest.fn()}
       onPreview={onPreview}
-      pageReady
-      ratingAverage={null}
-      ratingsCount={0}
       remoteCourse={course}
       remoteError={remoteError}
-      showSecondaryPreview={showSecondaryPreview}
-      studentsCount={0}
+      previewAvailable={showSecondaryPreview}
     />
   );
   const previewButtons = () =>

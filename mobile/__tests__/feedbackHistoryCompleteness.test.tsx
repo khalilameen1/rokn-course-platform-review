@@ -176,7 +176,7 @@ const mount = async (initialCaseId = '') => {
       renderer.root
         .findByProps({
           accessibilityRole: 'button',
-          accessibilityLabel: 'تحديث الحالات',
+          accessibilityLabel: 'تحديث الطلبات',
         })
         .props.onPress(),
   };
@@ -238,7 +238,7 @@ it('first partial load shows available requests plus an accessible incomplete-re
   expect(alert.props.children).toBe('تعذّر تحديث بعض الطلبات');
   expect(
     view.renderer.root.findAllByType(Text).map(node => node.props.children),
-  ).not.toContain('لا توجد متابعات سابقة');
+  ).not.toContain('لسه مبعتّش أي طلب');
   expect(publicRequest.post).not.toHaveBeenCalled();
   failing.clear();
   await act(async () => {
@@ -311,7 +311,7 @@ it('all failed receipt reads retain existing history without claiming an empty r
   failing = new Set([a.public_id, b.public_id]);
   await act(async () => view.current.reloadCases());
   expect(view.current.supportCases).toBe(previous);
-  expect(view.current.casesError).toBe('تعذّر تحديث الحالات الآن');
+  expect(view.current.casesError).toBe('تعذّر تحديث الطلبات الآن');
   expect(view.current.casesBusy).toBe(false);
 });
 
@@ -320,10 +320,10 @@ it('zero successful reads on first entry shows an error rather than no previous 
   failing = new Set([a.public_id, b.public_id]);
   const view = await mount();
   expect(view.current.supportCases).toEqual([]);
-  expect(view.current.casesError).toBe('تعذّر تحديث الحالات الآن');
+  expect(view.current.casesError).toBe('تعذّر تحديث الطلبات الآن');
   expect(
     view.renderer.root.findAllByType(Text).map(node => node.props.children),
-  ).not.toContain('لا توجد متابعات سابقة');
+  ).not.toContain('لسه مبعتّش أي طلب');
 });
 
 it('a genuinely empty guest history stays empty without an error or network request', async () => {
@@ -333,7 +333,7 @@ it('a genuinely empty guest history stays empty without an error or network requ
   expect(publicRequest.get).not.toHaveBeenCalled();
   expect(
     view.renderer.root.findAllByType(Text).map(node => node.props.children),
-  ).toContain('لا توجد متابعات سابقة');
+  ).toContain('لسه مبعتّش أي طلب');
 });
 
 it('complete account index plus a failed remembered guest case remains visibly incomplete', async () => {

@@ -1,7 +1,7 @@
 import React from 'react';
 import {StyleSheet, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Palette} from '../src/constants/designSystem';
+import {CertificateArtifactPreview} from '../src/screens/Profile/certificates/CertificateArtifactPreview';
 
 let mockLargeText = false;
 let mockHasDownloads = true;
@@ -119,9 +119,8 @@ import Certificates from '../src/screens/Profile/Certificates';
 const certificateActions = (renderer: TestRenderer.ReactTestRenderer) =>
   renderer.root.findAll(
     node =>
-      node.props.accessibilityRole === 'button' &&
-      typeof node.props.onPress === 'function' &&
-      typeof node.props.style === 'function',
+      node.props?.accessibilityRole === 'button' &&
+      typeof node.props.onPress === 'function',
   );
 
 describe('certificate QR destination', () => {
@@ -166,18 +165,15 @@ describe('certificate QR destination', () => {
         renderer = TestRenderer.create(<Certificates />);
       });
 
-      expect(renderer.root.findByProps({testID: `qr:${url}`})).toBeTruthy();
       expect(
-        renderer.root.findByProps({testID: `qr:${url}`}).props
-          .accessibilityLabel,
+        renderer.root.findByType(CertificateArtifactPreview).props
+          .certificateUrl,
       ).toBe(
-        type === 'portfolio'
-          ? 'رمز QR لعرض الأعمال'
-          : 'رمز QR للتحقق من الشهادة',
+        'https://rokn.app/c/11111111-1111-4111-8111-111111111111/artifact',
       );
-      expect(
-        renderer.root.findAllByProps({children: title}).length,
-      ).toBeGreaterThan(0);
+      expect(renderer.root.findAllByProps({testID: `qr:${url}`})).toHaveLength(
+        0,
+      );
       const visibleCopy = renderer.root
         .findAllByType(Text)
         .map(node => JSON.stringify(node.props.children))
@@ -186,7 +182,7 @@ describe('certificate QR destination', () => {
       expect(visibleCopy).not.toContain(mockQrDestination.hint);
       expect(visibleCopy).not.toContain('قابلة للتحقق والمشاركة');
       expect(visibleCopy).not.toContain('شهادة موثقة من ركن');
-      expect(visibleCopy).toContain('11111111-1111-4111-8111-111111111111');
+      expect(visibleCopy).not.toContain('11111111-1111-4111-8111-111111111111');
 
       await act(async () => renderer.unmount());
     },
@@ -207,29 +203,26 @@ describe('certificate QR destination', () => {
     };
     const share = action('مشاركة رابط الشهادة');
     const save = action('حفظ الشهادة');
-    const verify = action('التحقق من الشهادة');
     const close = action('إغلاق تفاصيل الشهادة');
-    const style = (node: TestRenderer.ReactTestInstance) =>
-      StyleSheet.flatten(node.props.style({pressed: false}));
-    expect(style(share).backgroundColor).toBe(Palette.primary);
-    expect(style(save).backgroundColor).toBe(Palette.surface);
-    expect(style(verify).backgroundColor).toBe(Palette.surface);
-    [share, save, verify, close].forEach(node => {
-      expect(node.props.accessibilityRole).toBe('button');
-      expect(style(node).minHeight).toBeGreaterThanOrEqual(48);
-    });
+    expect(
+      actions.some(
+        node => node.props.accessibilityLabel === 'التحقق من الشهادة',
+      ),
+    ).toBe(false);
+    for (const node of [share, save])
+      expect(
+        StyleSheet.flatten(node.props.style).minHeight,
+      ).toBeGreaterThanOrEqual(48);
     expect(actions.indexOf(share)).toBeLessThan(actions.indexOf(save));
-    expect(actions.indexOf(share)).toBeLessThan(actions.indexOf(verify));
 
     await act(async () => {
       share.props.onPress();
       save.props.onPress();
-      verify.props.onPress();
       close.props.onPress();
     });
     expect(mockShareCertificate).toHaveBeenCalledTimes(1);
     expect(mockSaveCertificate).toHaveBeenCalledTimes(1);
-    expect(mockOpenCertificate).toHaveBeenCalledTimes(1);
+    expect(mockOpenCertificate).not.toHaveBeenCalled();
     expect(mockCloseCertificate).toHaveBeenCalledTimes(1);
     const detailModal = renderer.root.findAll(
       node =>
@@ -272,7 +265,7 @@ describe('certificate QR destination', () => {
     const labels = actions.map(node => node.props.accessibilityLabel);
     expect(labels).not.toContain('حفظ الشهادة');
     expect(labels).toContain('مشاركة رابط الشهادة');
-    expect(labels).toContain('التحقق من الشهادة');
+    expect(labels).not.toContain('التحقق من الشهادة');
     expect(
       renderer.root.findAll(
         node =>
@@ -290,13 +283,13 @@ describe('certificate QR destination', () => {
       renderer = TestRenderer.create(<Certificates />);
     });
     const actions = certificateActions(renderer);
-    ['حفظ الشهادة', 'التحقق من الشهادة'].forEach(label => {
+    ['حفظ الشهادة', 'مشاركة رابط الشهادة'].forEach(label => {
       const action = actions.find(
         node => node.props.accessibilityLabel === label,
       )!;
-      const style = StyleSheet.flatten(action.props.style({pressed: false}));
-      expect(style.width).toBe('100%');
-      expect(style.flexBasis).toBe('auto');
+      expect(StyleSheet.flatten(action.parent!.props.style).flexWrap).toBe(
+        'wrap',
+      );
       const text = action.findByType(Text);
       expect(text.props.numberOfLines).toBeUndefined();
       expect(text.props.allowFontScaling).not.toBe(false);

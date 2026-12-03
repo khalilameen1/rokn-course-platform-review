@@ -8,6 +8,7 @@ import {serverNow} from '../../utils/serverClock';
 export type LearningBadge = LearningDashboard['badges'][number];
 
 export type LearningResumeTarget =
+  | {courseId: string; lessonId?: never; projectId?: never}
   | {
       courseId: string;
       lessonId: string;
@@ -55,13 +56,16 @@ export const learningResumeTarget = (
   };
 };
 
-const checkinWeek = (activeDays: string[], start = shiftRoknCalendarDay(roknCalendarDay(serverNow()), -6)) =>
+const checkinWeek = (
+  activeDays: string[],
+  start = shiftRoknCalendarDay(roknCalendarDay(serverNow()), -6),
+) =>
   Array.from({length: 7}, (_, index) => {
     const key = shiftRoknCalendarDay(start, index);
     return {
       key,
       day: new Date(`${key}T12:00:00Z`).toLocaleDateString('ar-EG', {
-        weekday: 'narrow',
+        weekday: 'long',
         timeZone: 'Africa/Cairo',
       }),
       complete: activeDays.includes(key),
@@ -108,16 +112,18 @@ export const buildMyCornerModel = ({
 }) => {
   const courses = signedIn ? dashboard?.courses || [] : [];
   const orderedCourses = orderedByRecentActivity(courses);
-  const hasActiveCourses = dashboard?.shelf?.hasActive ?? orderedCourses.some(
-    course => course.started && course.progress < 100,
-  );
+  const hasActiveCourses =
+    dashboard?.shelf?.hasActive ??
+    orderedCourses.some(course => course.started && course.progress < 100);
   const allCoursesCompleted =
-    dashboard?.shelf?.allCompleted ?? (orderedCourses.length > 0 &&
-    orderedCourses.every(course => course.progress >= 100));
+    dashboard?.shelf?.allCompleted ??
+    (orderedCourses.length > 0 &&
+      orderedCourses.every(course => course.progress >= 100));
   const learningPaths = dashboard?.paths || [];
   const selectedPath =
     learningPaths.find(path => path.id === selectedPathId) || learningPaths[0];
-  const pathProgress = selectedPath?.currentLevelProgress ??
+  const pathProgress =
+    selectedPath?.currentLevelProgress ??
     (selectedPath?.nextLevel
       ? 100 - selectedPath.remainingToNextLevel
       : selectedPath?.progress ?? 0);

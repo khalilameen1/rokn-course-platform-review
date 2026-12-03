@@ -13,7 +13,7 @@ describe('settings account identity view', () => {
   const copyButton = () =>
     renderer.root.findAll(
       node =>
-        node.props.accessibilityLabel === 'نسخ UID' &&
+        node.props.accessibilityLabel === 'نسخ رقم الحساب' &&
         typeof node.props.onPress === 'function',
     )[0];
   const visibleText = () =>
@@ -45,11 +45,11 @@ describe('settings account identity view', () => {
       );
     });
     const texts = renderer.root.findAllByType(Text);
-    expect(visibleText()).toEqual(expect.arrayContaining([name, `UID: ${id}`]));
+    expect(visibleText()).toEqual(expect.arrayContaining([name, id]));
     expect(StyleSheet.flatten(texts[0].props.style).writingDirection).toBe(
       'rtl',
     );
-    const identity = texts.find(node => node.props.children === `UID: ${id}`)!;
+    const identity = texts.find(node => node.props.children === id)!;
     expect(StyleSheet.flatten(identity.props.style)).toMatchObject({
       direction: 'ltr',
       writingDirection: 'ltr',
@@ -99,11 +99,13 @@ describe('settings account identity view', () => {
     expect(Alert.alert).toHaveBeenCalledWith('تعذّر النسخ', learnerCopy.retry);
     expect(copyButton().props.accessibilityValue).toEqual({text: ''});
     expect(AccessibilityInfo.announceForAccessibility).not.toHaveBeenCalled();
-    expect(visibleText()).toEqual(['محمد', 'UID: 123']);
+    expect(visibleText()).toEqual(
+      expect.arrayContaining(['محمد', 'رقم الحساب', '123']),
+    );
     act(() => copyButton().props.onPress());
     expect(copyButton().props.accessibilityValue).toEqual({text: 'تم النسخ'});
     expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledTimes(1);
-    expect(visibleText()).toEqual(['محمد', 'UID: 123']);
+    expect(visibleText()).toEqual(['محمد', 'تعديل', 'رقم الحساب', '123']);
   });
 
   it('resets copy feedback when the parent keys a different account', () => {
@@ -120,7 +122,7 @@ describe('settings account identity view', () => {
       ),
     );
     expect(copyButton().props.accessibilityValue).toEqual({text: ''});
-    expect(visibleText()).toContain('UID: 456');
+    expect(visibleText()).toContain('456');
     act(() => copyButton().props.onPress());
     expect(Clipboard.setString).toHaveBeenLastCalledWith('456');
   });

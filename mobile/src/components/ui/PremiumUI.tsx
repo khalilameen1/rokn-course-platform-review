@@ -67,12 +67,14 @@ export const SectionHeading = ({
   title,
   eyebrow,
   actionLabel,
+  actionIcon,
   onAction,
   style,
 }: {
   title: string;
   eyebrow?: string;
   actionLabel?: string;
+  actionIcon?: React.ReactNode;
   onAction?: () => void;
   style?: StyleProp<ViewStyle>;
 }) => (
@@ -88,24 +90,39 @@ export const SectionHeading = ({
     {!!actionLabel && !!onAction && (
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={actionLabel}
         hitSlop={8}
         onPress={onAction}
-        style={({pressed}) => [styles.textAction, pressed && styles.pressed]}>
-        <Text style={styles.textActionLabel}>
-          {formatArabicDisplayText(actionLabel)}
-        </Text>
+        style={({pressed}) => [
+          styles.textAction,
+          !!actionIcon && {
+            width: 48,
+            height: 48,
+            paddingHorizontal: 0,
+            marginEnd: 0,
+            alignItems: 'center',
+          },
+          pressed && styles.pressed,
+        ]}>
+        {actionIcon ?? (
+          <Text style={styles.textActionLabel}>
+            {formatArabicDisplayText(actionLabel)}
+          </Text>
+        )}
       </Pressable>
     )}
   </View>
 );
 
 export const StatusView = ({
+  showMark = true,
   state = 'empty',
   title,
   description,
   actionLabel,
   onAction,
 }: {
+  showMark?: boolean;
   state?: 'empty' | 'loading' | 'error';
   title: string;
   description?: string;
@@ -134,7 +151,7 @@ export const StatusView = ({
       style={styles.status}>
       {state === 'loading' ? (
         <ActivityIndicator color={Palette.primary} size="small" />
-      ) : (
+      ) : showMark ? (
         <View
           style={[
             styles.statusMark,
@@ -142,7 +159,7 @@ export const StatusView = ({
           ]}>
           <View style={styles.statusMarkInner} />
         </View>
-      )}
+      ) : null}
       <Text style={styles.statusTitle}>{visibleTitle}</Text>
       {!!visibleDescription && (
         <Text style={styles.statusDescription}>{visibleDescription}</Text>

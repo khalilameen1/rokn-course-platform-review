@@ -139,7 +139,7 @@ describe('support history across account index pages', () => {
       });
       expect(cases.supportCases).toHaveLength(21);
       expect(cases.selectedCase?.publicId).toBe(older.public_id);
-      expect(cases.casesError).toBe('تعذّر تحديث الحالات الآن');
+      expect(cases.casesError).toBe('تعذّر تحديث الطلبات الآن');
       expect(cases.casesBusy).toBe(false);
       failLaterPage = false;
       await act(async () => {
@@ -199,7 +199,10 @@ describe('support history across account index pages', () => {
 
   it('follows the stable history boundary and displays a case updated on the later page first', async () => {
     const updatedOlder = {...older, updated_at: '2026-09-09T13:00:00Z'};
-    const cursorPage = (items: ReturnType<typeof report>[], nextBeforeId: number | null) => ({
+    const cursorPage = (
+      items: ReturnType<typeof report>[],
+      nextBeforeId: number | null,
+    ) => ({
       data: {
         data: {
           items,

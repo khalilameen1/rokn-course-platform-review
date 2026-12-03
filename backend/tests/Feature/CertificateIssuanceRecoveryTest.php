@@ -413,7 +413,7 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
         $certificate = app(CertificateService::class)->generate(
             $user,
             $course,
-            'طالب ركن'
+            'أحمد حسن علي'
         );
 
         self::assertNotNull($certificate);

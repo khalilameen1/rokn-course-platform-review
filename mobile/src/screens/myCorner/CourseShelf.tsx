@@ -22,7 +22,6 @@ type Props = {
   moreFailed?: boolean;
   largeText: boolean;
   learningOwnershipFresh: boolean;
-  onOpenCourse: (courseId: string) => void;
   onResume: (target: LearningResumeTarget) => void;
   onRetry: () => void;
   orderedCourses: LearningCourse[];
@@ -37,7 +36,6 @@ export const CourseShelf = ({
   learningOwnershipFresh,
   onLoadMore,
   moreFailed,
-  onOpenCourse,
   onResume,
   onRetry,
   orderedCourses,
@@ -77,17 +75,19 @@ export const CourseShelf = ({
         : 'جاهز للبدء';
 
       return (
-        <View style={[styles.courseCard, {width: cardWidth}]}>
-          <Pressable
-            accessibilityLabel={`عرض تفاصيل ${formatAuthoredDisplayText(
-              course.title,
-            )}، ${formatArabicDisplayText(progressLabel)}`}
-            accessibilityRole="button"
-            onPress={() => onOpenCourse(course.id)}
-            style={({pressed}) => [
-              styles.courseDetails,
-              pressed && styles.pressed,
-            ]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`استكمل ${formatAuthoredDisplayText(
+            course.title,
+          )}`}
+          accessibilityValue={{text: formatArabicDisplayText(progressLabel)}}
+          onPress={() => onResume(resumeTarget ?? {courseId: course.id})}
+          style={({pressed}) => [
+            styles.courseCard,
+            {width: cardWidth},
+            pressed && styles.pressed,
+          ]}>
+          <View style={styles.courseDetails}>
             <CourseArtwork
               source={course.imageUrl ? {uri: course.imageUrl} : undefined}
               style={styles.courseCover}
@@ -98,67 +98,50 @@ export const CourseShelf = ({
                 style={styles.courseTitle}>
                 {formatAuthoredDisplayText(course.title)}
               </Text>
-              {(course.started || completed) && (
-                <Text
-                  numberOfLines={largeText ? 3 : 2}
-                  style={styles.nextLesson}>
-                  {completed
-                    ? 'راجع أي مقطع وقتما تريد'
-                    : course.nextSectionTitle
-                    ? formatAuthoredDisplayText(course.nextSectionTitle)
-                    : course.lastLessonTitle
-                    ? `أكمل بعد ${formatAuthoredDisplayText(
-                        course.lastLessonTitle,
-                      )}`
-                    : 'أكمل من مكانك'}
-                </Text>
-              )}
-              <Text style={styles.progressLabel}>
-                {formatArabicDisplayText(progressLabel)}
-              </Text>
-              {course.started && (
-                <View
-                  accessibilityRole="progressbar"
-                  accessibilityValue={{
-                    min: 0,
-                    max: 100,
-                    now: Math.round(progress),
-                  }}
-                  style={styles.progressTrack}>
-                  <View
-                    style={[styles.progressFill, {width: `${progress}%`}]}
-                  />
-                </View>
-              )}
+              {course.started &&
+                !completed &&
+                !!(course.nextSectionTitle || course.lastLessonTitle) && (
+                  <Text
+                    numberOfLines={largeText ? 3 : 2}
+                    style={styles.nextLesson}>
+                    {completed
+                      ? 'راجع أي مقطع وقتما تريد'
+                      : course.nextSectionTitle
+                      ? formatAuthoredDisplayText(course.nextSectionTitle)
+                      : course.lastLessonTitle
+                      ? `أكمل بعد ${formatAuthoredDisplayText(
+                          course.lastLessonTitle,
+                        )}`
+                      : 'أكمل من مكانك'}
+                  </Text>
+                )}
             </View>
-          </Pressable>
-          <View style={styles.resumeAction}>
-            <Pressable
-              accessibilityLabel={`${
-                resumeTarget ? 'استكمال' : 'عرض تفاصيل'
-              } ${formatAuthoredDisplayText(course.title)}`}
-              accessibilityRole="button"
-              onPress={() => {
-                if (resumeTarget) onResume(resumeTarget);
-                else onOpenCourse(course.id);
-              }}
-              style={({pressed}) => [
-                styles.resumeButton,
-                pressed && styles.resumeButtonPressed,
-              ]}>
-              <Text style={styles.resumeButtonText}>
-                {resumeTarget
-                  ? 'استكمل'
-                  : completed
-                  ? 'راجع الكورس'
-                  : 'عرض الكورس'}
-              </Text>
-            </Pressable>
           </View>
-        </View>
+          <Text style={styles.progressLabel}>
+            {completed
+              ? 'مكتمل'
+              : formatArabicDisplayText(Math.round(progress) + '٪')}
+          </Text>
+          <View
+            accessibilityRole="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progress)}
+            style={[
+              styles.progressTrack,
+              {direction: 'ltr', alignItems: 'flex-end'},
+            ]}>
+            <View style={[styles.progressFill, {width: `${progress}%`}]} />
+          </View>
+          <View style={styles.resumeAction}>
+            <View style={styles.resumeButton}>
+              <Text style={styles.resumeButtonText}>استكمل</Text>
+            </View>
+          </View>
+        </Pressable>
       );
     },
-    [cardWidth, largeText, learningOwnershipFresh, onOpenCourse, onResume],
+    [cardWidth, largeText, learningOwnershipFresh, onResume],
   );
 
   return (
@@ -182,11 +165,16 @@ export const CourseShelf = ({
         data={orderedCourses}
         onEndReached={onLoadMore}
         onEndReachedThreshold={0.4}
-        ListFooterComponent={moreFailed ? (
-          <Pressable accessibilityRole="button" onPress={onLoadMore} style={styles.resumeButton}>
-            <Text style={styles.resumeButtonText}>إعادة المحاولة</Text>
-          </Pressable>
-        ) : null}
+        ListFooterComponent={
+          moreFailed ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={onLoadMore}
+              style={styles.resumeButton}>
+              <Text style={styles.resumeButtonText}>إعادة المحاولة</Text>
+            </Pressable>
+          ) : null
+        }
         decelerationRate="fast"
         disableIntervalMomentum
         getItemLayout={itemLayout}

@@ -1,3 +1,4 @@
+import Svg, {Path} from 'react-native-svg';
 import React from 'react';
 import {
   ActivityIndicator,
@@ -11,7 +12,7 @@ import {RasterImage as Image} from '../../components/ui/RasterImage';
 
 import {StatusView} from '../../components/ui/PremiumUI';
 import {Palette} from '../../constants/designSystem';
-import {learnerCopy} from '../../constants/learnerCopy';
+
 import type {
   FeedbackAttachment,
   ProductFeedbackArtifact,
@@ -20,7 +21,7 @@ import type {
 import {styles} from './styles';
 
 const CASE_STATUS: Record<string, string> = {
-  received: 'وصل إلى الدعم',
+  received: 'وصلنا طلبك',
   in_progress: 'قيد المراجعة',
   waiting_for_you: 'بانتظار ردك',
   resolved: 'تم الحل',
@@ -28,6 +29,7 @@ const CASE_STATUS: Record<string, string> = {
 };
 
 type Props = {
+  onCompose?: () => void;
   cases: ProductFeedbackCase[];
   casesBusy: boolean;
   casesError: string;
@@ -62,6 +64,7 @@ type Props = {
 
 export const FeedbackConversation = ({
   cases,
+  onCompose,
   casesBusy,
   casesError,
   onChooseReplyAttachment,
@@ -91,48 +94,58 @@ export const FeedbackConversation = ({
 }: Props) => (
   <>
     <View style={styles.casesCard}>
-      <View style={styles.casesHeader}>
-        <View style={styles.casesHeadingCopy}>
-          <Text accessibilityRole="header" style={styles.caseHeading}>
-            {selectedCase ? `الحالة ${selectedCase.caseNumber}` : 'طلباتك'}
-          </Text>
-          {!!selectedCase && (
-            <Text style={styles.caseStatus}>
-              {CASE_STATUS[selectedCase.status] || 'قيد المتابعة'}
+      {(selectedCase || cases.length > 0 || casesError || casesBusy) && (
+        <View style={styles.casesHeader}>
+          <View style={styles.casesHeadingCopy}>
+            <Text accessibilityRole="header" style={styles.caseHeading}>
+              {selectedCase
+                ? CASE_STATUS[selectedCase.status] || 'قيد المتابعة'
+                : 'طلباتك'}
             </Text>
-          )}
-        </View>
-        {!!selectedCase && (
+          </View>
+
           <Pressable
+            accessibilityLabel="تحديث الطلبات"
             accessibilityRole="button"
-            disabled={replyBusy}
-            onPress={() => onSelectCase('')}
+            disabled={casesBusy || replyBusy}
+            onPress={onRefresh}
             style={styles.caseHeaderAction}>
-            <Text style={styles.refreshCases}>كل الطلبات</Text>
+            {casesBusy ? (
+              <ActivityIndicator color={Palette.textMuted} />
+            ) : (
+              <Svg width={20} height={20} viewBox="0 0 24 24">
+                <Path
+                  d="M20 9a8 8 0 1 0 0 6M20 4v5h-5"
+                  fill="none"
+                  stroke={Palette.textMuted}
+                  strokeWidth={1.7}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            )}
           </Pressable>
-        )}
-        <Pressable
-          accessibilityLabel="تحديث الحالات"
-          accessibilityRole="button"
-          disabled={casesBusy || replyBusy}
-          onPress={onRefresh}
-          style={styles.caseHeaderAction}>
-          <Text style={styles.refreshCases}>
-            {casesBusy ? 'جارٍ التحديث' : 'تحديث'}
-          </Text>
-        </Pressable>
-      </View>
+        </View>
+      )}
       {!selectedCase &&
         (casesBusy && cases.length === 0 ? (
-          <Text style={styles.caseMuted}>جارٍ تحميل الحالات</Text>
+          <Text style={styles.caseMuted}>جارٍ تحميل الطلبات</Text>
         ) : !cases.length && !casesError ? (
-          <Text style={styles.caseMuted}>لا توجد متابعات سابقة</Text>
+          <View style={{paddingVertical: 24, alignItems: 'center', gap: 8}}>
+            <Text style={styles.caseMuted}>لسه مبعتّش أي طلب</Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={onCompose}
+              style={[styles.replyButton, {paddingHorizontal: 32}]}>
+              <Text style={styles.submitText}>رسالة جديدة</Text>
+            </Pressable>
+          </View>
         ) : (
           cases.map(item => {
             const selected = item.publicId === selectedCaseId;
             return (
               <Pressable
-                accessibilityLabel={`الحالة ${item.caseNumber} ${
+                accessibilityLabel={`الطلب ${item.caseNumber} ${
                   CASE_STATUS[item.status] || 'قيد المتابعة'
                 }`}
                 accessibilityRole="button"
@@ -148,11 +161,18 @@ export const FeedbackConversation = ({
                   <Text numberOfLines={2} style={styles.caseSubject}>
                     {item.message}
                   </Text>
-                  <Text style={styles.caseNumber}>
-                    الحالة {item.caseNumber}
-                  </Text>
+                  <Text style={styles.caseNumber}>الطلب {item.caseNumber}</Text>
                 </View>
-                <Text style={styles.caseStatus}>
+                <Text
+                  style={[
+                    styles.caseStatus,
+                    {
+                      color:
+                        item.status === 'waiting_for_you'
+                          ? Palette.primaryTintSelected
+                          : Palette.textMuted,
+                    },
+                  ]}>
                   {CASE_STATUS[item.status] || 'قيد المتابعة'}
                 </Text>
               </Pressable>
@@ -160,7 +180,11 @@ export const FeedbackConversation = ({
           })
         ))}
       {!selectedCase && onLoadMore && (
-        <Pressable accessibilityRole="button" disabled={casesBusy} onPress={onLoadMore} style={styles.caseHeaderAction}>
+        <Pressable
+          accessibilityRole="button"
+          disabled={casesBusy}
+          onPress={onLoadMore}
+          style={styles.caseHeaderAction}>
           <Text style={styles.refreshCases}>طلبات أقدم</Text>
         </Pressable>
       )}
@@ -216,9 +240,8 @@ export const FeedbackConversation = ({
             />
           ) : (
             <>
-              <Text style={styles.replyLabel}>ردك على الطلب</Text>
               <TextInput
-                accessibilityLabel="ردك على الحالة"
+                accessibilityLabel="ردك"
                 maxLength={2000}
                 editable={!replyBusy}
                 multiline
@@ -327,44 +350,106 @@ export const FeedbackConversation = ({
       <View
         accessibilityViewIsModal
         importantForAccessibility="yes"
-        style={styles.previewBackdrop}>
-        <Pressable
-          accessibilityLabel="إغلاق الصورة"
-          accessibilityRole="button"
-          onPress={onCloseArtifact}
-          style={styles.previewClose}>
-          <Text style={styles.previewCloseText}>إغلاق</Text>
-        </Pressable>
-        {previewArtifact && (
-          <Image
-            key={previewRequestKey}
-            accessibilityLabel={previewArtifact.name}
-            accessibilityIgnoresInvertColors
-            onError={() => onArtifactLoadError(previewArtifact.id)}
-            resizeMode="contain"
-            source={{uri: previewArtifact.url}}
-            style={styles.previewImage}
-          />
-        )}
-        {previewArtifact && previewBusy && (
-          <ActivityIndicator
-            accessibilityLabel="جارٍ تحميل الصورة"
-            accessibilityLiveRegion="polite"
-            color="#FFFFFF"
-            style={styles.previewLoading}
-          />
-        )}
-        {previewArtifact && previewLoadFailed && (
+        style={{
+          flex: 1,
+          backgroundColor: '#07090e',
+          paddingTop: 8,
+          paddingBottom: 8,
+        }}>
+        <View
+          style={{height: 48, alignItems: 'flex-end', paddingHorizontal: 8}}>
           <Pressable
-            accessibilityLabel="إعادة تحميل الصورة"
+            accessibilityLabel="إغلاق الصورة"
             accessibilityRole="button"
-            accessibilityState={{busy: previewBusy, disabled: previewBusy}}
-            disabled={previewBusy}
-            onPress={() => onOpenArtifact(previewArtifact, true)}
-            style={styles.previewRetry}>
-            <Text style={styles.previewRetryText}>{learnerCopy.retry}</Text>
+            onPress={onCloseArtifact}
+            style={{
+              width: 48,
+              height: 48,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}>
+            <Svg width={22} height={22} viewBox="0 0 24 24">
+              <Path
+                d="m6 6 12 12M18 6 6 18"
+                fill="none"
+                stroke="#eef2f8"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+              />
+            </Svg>
           </Pressable>
-        )}
+        </View>
+        <View
+          style={{
+            flex: 1,
+            justifyContent: 'center',
+            alignItems: 'center',
+            marginBottom: 48,
+          }}>
+          {previewArtifact && !previewBusy && !previewLoadFailed && (
+            <Image
+              key={previewRequestKey}
+              resizeMethod="resize"
+              accessibilityLabel={previewArtifact.name}
+              accessibilityIgnoresInvertColors
+              onError={() => onArtifactLoadError(previewArtifact.id)}
+              resizeMode="contain"
+              source={{uri: previewArtifact.url}}
+              style={{width: '100%', height: '100%'}}
+            />
+          )}
+          {previewArtifact && previewBusy && (
+            <ActivityIndicator
+              accessibilityLabel="جارٍ تحميل الصورة"
+              accessibilityLiveRegion="polite"
+              color="#FFFFFF"
+            />
+          )}
+          {previewArtifact && previewLoadFailed && !previewBusy && (
+            <View style={{alignItems: 'center', gap: 12}}>
+              <Svg width={30} height={30} viewBox="0 0 24 24">
+                <Path
+                  d="M4 4h16v16H4zM4 16l5-5 4 4 2-2 5 5M15 8h.01"
+                  fill="none"
+                  stroke="#8e9db2"
+                  strokeWidth={1.5}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+              </Svg>
+              <Text accessibilityRole="alert" style={styles.previewRetryText}>
+                تعذّر فتح الصورة
+              </Text>
+              <Pressable
+                accessibilityLabel="إعادة المحاولة"
+                accessibilityRole="button"
+                onPress={() => onOpenArtifact(previewArtifact, true)}
+                style={({pressed}) => ({
+                  width: 48,
+                  height: 48,
+                  borderRadius: 24,
+                  backgroundColor: pressed ? '#293444' : '#1c2532',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                })}>
+                <Svg
+                  accessible={false}
+                  width={22}
+                  height={22}
+                  viewBox="0 0 24 24">
+                  <Path
+                    d="M20 8a8 8 0 1 0 .2 7M20 3v5h-5"
+                    fill="none"
+                    stroke="#edf4ff"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </Svg>
+              </Pressable>
+            </View>
+          )}
+        </View>
       </View>
     </Modal>
   </>

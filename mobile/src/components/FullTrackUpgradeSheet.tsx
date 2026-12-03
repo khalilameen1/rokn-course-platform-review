@@ -1,3 +1,4 @@
+import Svg, {Path} from 'react-native-svg';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
@@ -143,14 +144,39 @@ export default function FullTrackUpgradeSheet({
         </Text>
       ) : error ? (
         <>
+          <Svg
+            aria-hidden={true}
+            width={26}
+            height={26}
+            style={{marginBottom: 8}}
+            viewBox="0 0 24 24">
+            <Path
+              fill="#EBC28B"
+              d="M12 5.99 19.53 19H4.47L12 5.99 M12 2 1 21h22L12 2z M11 10h2v5h-2z M11 16h2v2h-2z"
+            />
+          </Svg>
           <Text accessibilityRole="alert" style={styles.error}>
             {error}
           </Text>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="إعادة المحاولة"
             onPress={() => setReload(value => value + 1)}
-            style={styles.button}>
-            <Text style={styles.error}>إعادة المحاولة</Text>
+            style={[
+              styles.button,
+              {
+                width: 48,
+                borderRadius: 24,
+                backgroundColor: '#273447',
+                marginTop: 12,
+              },
+            ]}>
+            <Svg aria-hidden={true} width={24} height={24} viewBox="0 0 24 24">
+              <Path
+                fill="#ecf1f9"
+                d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"
+              />
+            </Svg>
           </Pressable>
         </>
       ) : (
@@ -163,8 +189,12 @@ export default function FullTrackUpgradeSheet({
         <Pressable
           accessibilityRole="button"
           onPress={onClose}
-          style={styles.button}>
-          <Text style={styles.error}>إغلاق</Text>
+          accessibilityLabel="إغلاق"
+          style={[
+            styles.button,
+            {position: 'absolute', top: 6, left: 8, width: 48},
+          ]}>
+          <Text style={[styles.error, {fontSize: 24}]}>×</Text>
         </Pressable>
       )}
     </View>
@@ -200,6 +230,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 160,
   },
-  error: {...Type.body, ...textDirection, color: Palette.text},
+  error: {
+    ...Type.body,
+    ...textDirection,
+    textAlign: 'center',
+    color: Palette.text,
+  },
   button: {minHeight: 48, alignItems: 'center', justifyContent: 'center'},
 });

@@ -57,10 +57,6 @@ export default function MyCorner() {
     }
   }, [model.learningPaths, selectedPathId]);
 
-  const openCourse = useCallback(
-    (courseId: string) => navigation.navigate('CourseDetails', {courseId}),
-    [navigation],
-  );
   const resumeCourse = useCallback(
     (target: LearningResumeTarget) => navigation.navigate('Reels', target),
     [navigation],
@@ -113,37 +109,27 @@ export default function MyCorner() {
         }>
         <ResponsiveFrame>
           <HeaderWithBack hasArrow={false} title="ركني" />
-          <SectionHeading
-            title={
-              !model.orderedCourses.length
-                ? 'تعلم على طريقتك'
-                : model.hasActiveCourses
-                ? 'استكمل من مكانك'
-                : model.allCoursesCompleted
-                ? 'أنهيتها'
-                : 'ابدأ التعلّم'
-            }
-          />
+          {!empty && !coursesUnavailable && !signedOut && (
+            <SectionHeading title="كورساتك" />
+          )}
 
           {coursesUnavailable ? (
             <LearningDashboardSkeleton />
           ) : signedOut ? (
             <StatusView
+              showMark={false}
               actionLabel="تسجيل الدخول"
-              description="سجّل الدخول لحفظ تقدمك ومتابعته من أي جهاز"
               onAction={() => openGuestLogin(navigation, {name: 'MyCorner'})}
               state="empty"
-              title="ستظهر كورساتك هنا"
+              title="سجّل دخولك عشان تكمّل من مكانك"
             />
           ) : empty ? (
             <StatusView
+              showMark={false}
               actionLabel={
-                data.dashboardError ? 'إعادة المحاولة' : 'فتح الرئيسية'
+                data.dashboardError ? 'إعادة المحاولة' : 'تصفح الكورسات'
               }
-              description={
-                data.dashboardError ||
-                'الكورسات التي تفتحها ستظهر هنا مع آخر نقطة وصلت إليها'
-              }
+              description={data.dashboardError || undefined}
               onAction={
                 data.dashboardError
                   ? data.reload
@@ -153,7 +139,7 @@ export default function MyCorner() {
               title={
                 data.dashboardError
                   ? 'تعذّر تحديث كورساتك'
-                  : 'ابدأ أول كورس من الرئيسية'
+                  : 'لسه مفيش كورسات في ركنك'
               }
             />
           ) : (
@@ -163,7 +149,6 @@ export default function MyCorner() {
               learningOwnershipFresh={data.learningOwnershipFresh}
               onLoadMore={data.loadMore}
               moreFailed={data.moreFailed}
-              onOpenCourse={openCourse}
               onResume={resumeCourse}
               onRetry={data.reload}
               orderedCourses={model.orderedCourses}
@@ -173,7 +158,11 @@ export default function MyCorner() {
           {data.serverSession === true && (
             <SavedPreview
               collections={saved.collections}
-              hasCourses={!empty}
+              onCreate={saved.create}
+              onOpenDefault={async () => {
+                const id = await saved.defaultId();
+                openSavedCollection(id);
+              }}
               onOpenAll={openSavedLibrary}
               onOpenCollection={openSavedCollection}
               status={saved.status}

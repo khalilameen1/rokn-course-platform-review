@@ -1,5 +1,5 @@
 import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, Text, View, Pressable} from 'react-native';
 import {formatAuthoredDisplayText} from '../../constants/arabicFormatting';
 import {
   Palette,
@@ -10,15 +10,35 @@ import {
 } from '../../constants/designSystem';
 import {CopyButton} from '../ui/CopyButton';
 
-type Props = {id: string; name: string};
+type Props = {onEdit?: () => void; id: string; name: string};
 
-export const SettingsAccountIdentity = ({id, name}: Props) => {
+export const SettingsAccountIdentity = ({id, name, onEdit}: Props) => {
   return (
     <View style={styles.container}>
-      <Text style={styles.name}>{formatAuthoredDisplayText(name)}</Text>
+      <Pressable
+        onPress={onEdit}
+        accessibilityRole="button"
+        accessibilityLabel="تعديل بيانات الحساب"
+        style={{
+          ...rtlRowStyle,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          minHeight: 48,
+        }}>
+        <Text style={[styles.name, {flex: 1}]}>
+          {formatAuthoredDisplayText(name)}
+        </Text>
+        <Text style={{...Type.caption, color: Palette.primaryText}}>تعديل</Text>
+      </Pressable>
       <View style={styles.identityRow}>
-        <Text selectable style={styles.identity}>{`UID: ${id}`}</Text>
-        <CopyButton value={id} accessibilityLabel="نسخ UID" />
+        <Text style={{...Type.caption, color: Palette.textMuted}}>
+          رقم الحساب
+        </Text>
+        <Text selectable style={styles.identity}>
+          {id}
+        </Text>
+        <CopyButton value={id} accessibilityLabel="نسخ رقم الحساب" />
       </View>
     </View>
   );

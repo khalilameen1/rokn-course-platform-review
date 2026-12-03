@@ -37,9 +37,9 @@ export const qualityLabel = (value: string) => {
 };
 
 export const reminderTimeLabel = (hour: number) => {
-  if (hour === 10) return 'صباحًا · ١٠:٠٠';
-  if (hour === 15) return 'بعد الظهر · ٣:٠٠';
-  return 'مساءً · ٨:٠٠';
+  if (hour === 10) return '١٠ صباحًا';
+  if (hour === 15) return '٣ بعد الظهر';
+  return '٨ مساءً';
 };
 
 export type SettingRowModel = {
@@ -55,12 +55,13 @@ export type SettingRowModel = {
 };
 
 export type SettingsSectionModel = {
-  id: 'account' | 'learning' | 'privacy' | 'about';
+  id: 'session' | 'account' | 'learning' | 'privacy' | 'about';
   title: string;
   rows: SettingRowModel[];
 };
 
 export type SettingsSectionsProps = {
+  identityShown?: boolean;
   authenticated: boolean;
   canRateApp?: boolean;
   deletingAccount: boolean;
@@ -105,13 +106,13 @@ export const buildSettingsSections = (
           id: 'account.portfolio',
           icon: SettingsPortfolioIcon,
           onPress: props.onPortfolio,
-          title: t('Portfolio'),
+          title: 'ملف أعمالي',
         },
         {
           id: 'account.devices',
           icon: SettingsDevicesIcon,
           onPress: props.onDevices,
-          title: t('Signed-in devices'),
+          title: 'الأجهزة المسجّلة',
         },
         {
           id: 'account.logout',
@@ -244,9 +245,26 @@ export const buildSettingsSections = (
   ];
 
   return [
-    {id: 'account', title: t('Account'), rows: accountRows},
+    {
+      id: 'account',
+      title: t('Account'),
+      rows: accountRows.filter(
+        r => !['account.logout', 'account.delete'].includes(r.id),
+      ),
+    },
     {id: 'learning', title: t('Learning and playback'), rows: learningRows},
     {id: 'privacy', title: t('Privacy and support'), rows: privacyRows},
     {id: 'about', title: t('About the app'), rows: aboutRows},
+    ...(props.authenticated
+      ? [
+          {
+            id: 'session' as const,
+            title: 'إدارة الحساب',
+            rows: accountRows.filter(r =>
+              ['account.logout', 'account.delete'].includes(r.id),
+            ),
+          },
+        ]
+      : []),
   ];
 };

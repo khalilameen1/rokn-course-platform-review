@@ -1,3 +1,4 @@
+import {useReducedMotion} from '../../hooks/useReducedMotion';
 import React, {
   createContext,
   useCallback,
@@ -7,7 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {hide as hideNativeSplash} from 'expo-splash-screen';
+import {setOptions, hide as hideNativeSplash} from 'expo-splash-screen';
 import {useIsFocused} from '@react-navigation/native';
 import {createHomePresentationSession} from './homePresentationSession';
 
@@ -54,13 +55,15 @@ export const StartupExperience = ({
   sessionReady: boolean;
 }) => {
   const [contentReady, setContentReady] = useState(false);
+  const reducedMotion = useReducedMotion();
   const releaseStarted = useRef(false);
   const presentationSession = useRef(createHomePresentationSession()).current;
   const release = useCallback(() => {
     if (releaseStarted.current) return;
     releaseStarted.current = true;
+    setOptions({fade: !reducedMotion, duration: reducedMotion ? 0 : 160});
     hideNativeSplash();
-  }, []);
+  }, [reducedMotion]);
   const initialContentReady = useCallback(() => {
     release();
     setContentReady(true);
@@ -72,11 +75,15 @@ export const StartupExperience = ({
       showLoadingHome: release,
       presentationSession,
     }),
-    [initialContentReady, presentationSession, sessionReady, contentReady, release],
+    [
+      initialContentReady,
+      presentationSession,
+      sessionReady,
+      contentReady,
+      release,
+    ],
   );
   return (
-    <StartupContext.Provider value={value}>
-      {children}
-    </StartupContext.Provider>
+    <StartupContext.Provider value={value}>{children}</StartupContext.Provider>
   );
 };

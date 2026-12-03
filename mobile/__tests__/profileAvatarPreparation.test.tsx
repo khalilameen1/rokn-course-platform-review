@@ -129,11 +129,10 @@ describe('account avatar preparation owns its ready-to-save state', () => {
   let renderer: TestRenderer.ReactTestRenderer | undefined;
   const root = () => renderer!.root;
   const pickerButton = () =>
-    root().findByProps({accessibilityLabel: 'اختيار صورة الحساب'});
+    root().findByProps({accessibilityLabel: 'تغيير صورة الحساب'});
   const changeButton = () =>
     root().findByProps({accessibilityLabel: 'تغيير صورة الحساب'});
-  const saveButton = () =>
-    root().findByProps({accessibilityLabel: 'حفظ التغييرات'});
+  const saveButton = () => root().findByProps({accessibilityLabel: 'حفظ'});
   const avatarUri = () => root().findByType(Image).props.source.uri;
   const removedUris = () =>
     mockRemoveFile.mock.calls
@@ -232,7 +231,7 @@ describe('account avatar preparation owns its ready-to-save state', () => {
       await retainedPicker();
       await retainedSave();
       root()
-        .findByProps({accessibilityLabel: 'الاسم الظاهر'})
+        .findByProps({accessibilityLabel: 'الاسم'})
         .props.onChangeText('الاسم أثناء التجهيز');
       native.resolve({assets: [selectedAsset]});
     });

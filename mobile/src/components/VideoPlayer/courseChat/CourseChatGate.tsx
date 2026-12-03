@@ -2,7 +2,6 @@ import React from 'react';
 import {CourseAccessNotice} from '../../CourseAccessNotice';
 import {subscriptionMessages} from '../../../constants/subscriptionMessages';
 import type {CourseChatUpgradeStatus} from './useCourseChatUpgrade';
-import {learnerCopy} from '../../../constants/learnerCopy';
 
 export const CourseChatGate = ({
   accessUnavailable,
@@ -51,9 +50,9 @@ export const CourseChatGate = ({
     ? 'الشات غير متاح في اشتراكك'
     : message.title;
   const upgradeBody = checking
-    ? 'جارٍ التحقق من الترقية المتاحة'
+    ? ''
     : failed
-    ? learnerCopy.retry
+    ? ''
     : unavailable
     ? planLimitReached
       ? 'لا يوجد اشتراك أعلى يتيح رسائل إضافية لهذا الكورس'
@@ -79,7 +78,7 @@ export const CourseChatGate = ({
         accessUnavailable
           ? 'أغلق الشات وحدّث الكورس قبل المحاولة مرة أخرى'
           : courseChatUnavailable
-          ? 'يمكنك متابعة مشاهدة الكورس'
+          ? ''
           : needsUpgrade
           ? upgradeBody
           : message.body

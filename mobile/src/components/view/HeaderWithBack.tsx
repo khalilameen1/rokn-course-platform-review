@@ -135,7 +135,13 @@ const HeaderWithBack: FC<IHeader> = ({
         </>
       )}
       {!hideLeftContent && leftContent ? (
-        <View style={styles.iconLeft}>{leftContent()}</View>
+        <View
+          style={[
+            styles.iconLeft,
+            {width: 'auto', height: 'auto', minHeight: 48},
+          ]}>
+          {leftContent()}
+        </View>
       ) : (
         <View style={styles.headerSlot} />
       )}

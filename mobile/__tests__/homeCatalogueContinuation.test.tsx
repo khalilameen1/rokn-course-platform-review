@@ -181,10 +181,14 @@ describe('home catalogue visible pagination continuation', () => {
     );
     mockPage.mockResolvedValueOnce(page([course(21)], 2, false));
     await mount('تصميم');
-    const list = renderer!.root.findByType(FlatList);
-    expect(list.props.horizontal).toBe(true);
-    expect(typeof list.props.onEndReached).toBe('function');
-    await act(async () => list.props.onEndReached({distanceFromEnd: 0}));
+    const more = renderer!.root
+      .findAllByType(Text)
+      .find(text => text.props.children === 'عرض المزيد');
+    expect(more).toBeDefined();
+    let moreButton = more?.parent;
+    while (moreButton && !moreButton.props.onPress)
+      moreButton = moreButton.parent;
+    await act(async () => moreButton!.props.onPress());
     expect(mockPage).toHaveBeenCalledTimes(2);
     expect(current.courses).toHaveLength(21);
   });

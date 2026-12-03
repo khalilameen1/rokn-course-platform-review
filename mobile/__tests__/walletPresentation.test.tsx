@@ -114,51 +114,77 @@ describe('rewards presentation', () => {
       expect(balance.props.adjustsFontSizeToFit).not.toBe(true);
       expect(balance.props.maxFontSizeMultiplier).toBeUndefined();
       expect(balance.props.allowFontScaling).not.toBe(false);
-      expect(balance.props.accessibilityValue).toEqual({text: formatArabicNumber(250)});
-      const rail = root.findAllByType(ScrollView).find(node =>
-        node.props.horizontal === true,
-      )!;
+      expect(balance.props.accessibilityValue).toEqual({
+        text: formatArabicNumber(250),
+      });
+      const rail = root
+        .findAllByType(ScrollView)
+        .find(node => node.props.horizontal === true)!;
       expect(rail.props.alwaysBounceHorizontal).toBe(false);
       expect(rail.props.showsHorizontalScrollIndicator).toBe(true);
-      expect(StyleSheet.flatten(rail.props.contentContainerStyle)).toMatchObject({flexGrow: 1});
-      expect(StyleSheet.flatten(walletStyles.rewardsBalanceCopy).flexShrink).toBe(0);
-      expect(StyleSheet.flatten(walletStyles.rewardsBalance).flexShrink).toBe(0);
+      expect(
+        StyleSheet.flatten(rail.props.contentContainerStyle),
+      ).toMatchObject({flexGrow: 1});
+      expect(
+        StyleSheet.flatten(walletStyles.rewardsBalanceCopy).flexShrink,
+      ).toBe(0);
+      expect(StyleSheet.flatten(walletStyles.rewardsBalance).flexShrink).toBe(
+        0,
+      );
       expect(walletStyles.rewardsBalance).not.toHaveProperty('maxWidth');
-      const hero = root.findAll(node =>
-        typeof node.type === 'string' &&
-        node.props.style === walletStyles.rewardsHero,
+      const hero = root.findAll(
+        node =>
+          typeof node.type === 'string' &&
+          node.props.style === walletStyles.rewardsHero,
       )[0];
       expect(StyleSheet.flatten(hero.props.style)).toMatchObject({
-        direction: 'rtl', flexDirection: 'row',
+        direction: 'rtl',
+        flexDirection: 'row',
       });
       // Inspect the rendered host row, not React Native's component/host wrapper
       // identity. In RTL Yoga the first slot is physically on the right.
-      expect(hero.children.map(child => {
-        if (typeof child === 'string') return 'unexpected-text';
-        if (child.props.style === walletStyles.rewardsBalanceCopy) return 'amount';
-        if (child.type === RoknCoinStack) return 'artwork';
-        return 'unexpected-slot';
-      })).toEqual(['amount', 'artwork']);
+      expect(
+        hero.children.map(child => {
+          if (typeof child === 'string') return 'unexpected-text';
+          if (child.props.style === walletStyles.rewardsBalanceCopy)
+            return 'amount';
+          if (child.type === RoknCoinStack) return 'artwork';
+          return 'unexpected-slot';
+        }),
+      ).toEqual(['amount', 'artwork']);
       const amountSlot = hero.children[0] as TestRenderer.ReactTestInstance;
-      expect(amountSlot.findAllByType(Text).map(node => ({
-        label: node.props.accessibilityLabel,
-        amount: node.props.children,
-      }))).toEqual([{label: 'رصيد المكافآت', amount: formatArabicNumber(250)}]);
+      expect(
+        amountSlot.findAllByType(Text).map(node => ({
+          label: node.props.accessibilityLabel,
+          amount: node.props.children,
+        })),
+      ).toEqual([{label: 'رصيد المكافآت', amount: formatArabicNumber(250)}]);
     },
   );
-  it.each([0, 60, 7890, 1000000])('keeps the complete amount available beside the artwork (balance=%i)', async balance => {
-    mockDimensions = {...mockDimensions, width: 320, fontScale: 2};
-    const root = await render(makeController({displayedRewardBalance: balance}));
-    const amount = root.findAllByType(Text).find(node =>
-      node.props.accessibilityLabel === 'رصيد المكافآت',
-    )!;
-    expect(amount.props.children).toBe(formatArabicNumber(balance));
-    expect(amount.props.accessibilityValue.text).toBe(formatArabicNumber(balance));
-    expect(amount.props.adjustsFontSizeToFit).not.toBe(true);
-    expect(amount.props.allowFontScaling).not.toBe(false);
-    expect(amount.props.maxFontSizeMultiplier).toBeUndefined();
-    expect(root.findAllByType(ScrollView).some(node => node.props.horizontal === true)).toBe(true);
-  });
+  it.each([0, 60, 7890, 1000000])(
+    'keeps the complete amount available beside the artwork (balance=%i)',
+    async balance => {
+      mockDimensions = {...mockDimensions, width: 320, fontScale: 2};
+      const root = await render(
+        makeController({displayedRewardBalance: balance}),
+      );
+      const amount = root
+        .findAllByType(Text)
+        .find(node => node.props.accessibilityLabel === 'رصيد المكافآت')!;
+      expect(amount.props.children).toBe(formatArabicNumber(balance));
+      expect(amount.props.accessibilityValue.text).toBe(
+        formatArabicNumber(balance),
+      );
+      expect(amount.props.adjustsFontSizeToFit).not.toBe(true);
+      expect(amount.props.allowFontScaling).not.toBe(false);
+      expect(amount.props.maxFontSizeMultiplier).toBeUndefined();
+      expect(
+        root
+          .findAllByType(ScrollView)
+          .some(node => node.props.horizontal === true),
+      ).toBe(true);
+    },
+  );
   it('keeps the task title, brand and reward without a description paragraph', async () => {
     const controller = makeController();
     const root = await render(controller);
@@ -191,7 +217,9 @@ describe('rewards presentation', () => {
     await render(controller);
     expect(taskButton().props.disabled).toBe(false);
     await act(async () => taskButton().props.onPress());
-    expect(controller.handleTask).toHaveBeenCalledWith(controller.displayedTasks[0]);
+    expect(controller.handleTask).toHaveBeenCalledWith(
+      controller.displayedTasks[0],
+    );
   });
   it('places completed tasks behind a disclosure and never exposes welcome as a claim', async () => {
     const controller = makeController();
@@ -206,14 +234,14 @@ describe('rewards presentation', () => {
     ]);
     expect(tasks).toEqual([completed]);
     const root = await render({...controller, displayedTasks: tasks});
-    expect(texts()).not.toContain('تم الاستلام');
+    expect(texts()).not.toContain('اشترك في قناتنا على يوتيوب');
     const toggle = root.findAll(
       node =>
-        node.props.accessibilityState?.expanded === false &&
+        node.props['aria-expanded'] === false &&
         typeof node.props.onPress === 'function',
     )[0];
     await act(async () => toggle.props.onPress());
-    expect(texts()).toContain('تم الاستلام');
+    expect(texts()).toContain('اشترك في قناتنا على يوتيوب');
     expect(root.findAllByType(CoinAmount)).toHaveLength(0);
   });
   it('has matching disclosure styling and safe touch targets', async () => {

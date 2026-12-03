@@ -1,5 +1,14 @@
 import React, {FC, useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {
+  ActivityIndicator,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {RasterImage as Image} from './ui/RasterImage';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
@@ -50,7 +59,7 @@ const AppUpdateGate: FC<Props> = ({notice, onDismiss}) => {
     }
   };
 
-  const unavailable = notice.hasUnsafeDownloadUrl || linkError;
+  const unavailable = !notice.downloadUrl || linkError;
   const canDismiss = !notice.isBlocking || unavailable;
   return (
     <Modal
@@ -84,13 +93,21 @@ const AppUpdateGate: FC<Props> = ({notice, onDismiss}) => {
             </View>
             <Text accessibilityRole="header" style={styles.title}>
               {unavailable
-                ? 'تعذّر فتح رابط التحديث'
+                ? linkError
+                  ? 'تعذّر فتح رابط التحديث'
+                  : 'رابط التحديث غير متاح'
                 : notice.isBlocking
-                ? 'حدّث ركن للمتابعة'
-                : 'يتوفر تحديث جديد'}
+                ? 'حدّث رُكن عشان تكمّل'
+                : 'تحديث جديد لرُكن'}
             </Text>
-            {!unavailable && (
-              <Text accessibilityLiveRegion="polite" style={styles.message}>
+            {!unavailable && !!notice.message && (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[
+                  styles.message,
+                  notice.message.length <= 58 &&
+                    !notice.message.includes('\n') && {textAlign: 'center'},
+                ]}>
                 {notice.message}
               </Text>
             )}
@@ -158,14 +175,20 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: Radius.lg,
-    alignSelf: 'flex-end',
+    alignSelf: 'center',
+    direction: 'rtl',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Palette.primarySoft,
     marginBottom: Spacing.md,
   },
   markImage: {width: 31, height: 31, resizeMode: 'contain'},
-  title: {...Type.title, ...textDirection, color: Palette.text},
+  title: {
+    ...Type.title,
+    ...textDirection,
+    textAlign: 'center',
+    color: Palette.text,
+  },
   message: {
     ...Type.body,
     ...textDirection,

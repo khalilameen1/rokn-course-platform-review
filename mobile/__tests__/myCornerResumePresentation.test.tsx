@@ -45,7 +45,6 @@ const projectCourse: LearningCourse = {
 
 describe('MyCorner continuation presentation', () => {
   let renderer: TestRenderer.ReactTestRenderer;
-  const onOpenCourse = jest.fn();
   const onResume = jest.fn();
   const renderShelf = (
     overrides: Partial<React.ComponentProps<typeof CourseShelf>> = {},
@@ -56,7 +55,6 @@ describe('MyCorner continuation presentation', () => {
           error=""
           largeText={false}
           learningOwnershipFresh
-          onOpenCourse={onOpenCourse}
           onResume={onResume}
           onRetry={jest.fn()}
           orderedCourses={[lessonCourse, projectCourse]}
@@ -79,11 +77,10 @@ describe('MyCorner continuation presentation', () => {
       );
   const resumeButtons = () =>
     actionButtons().filter(node =>
-      cleanUnicodeText(node.props.accessibilityLabel).startsWith('استكمال '),
+      cleanUnicodeText(node.props.accessibilityLabel).startsWith('استكمل '),
     );
 
   beforeEach(() => {
-    onOpenCourse.mockReset();
     onResume.mockReset();
     mockDimensions = {width: 390, height: 844, scale: 2, fontScale: 1};
   });
@@ -98,16 +95,14 @@ describe('MyCorner continuation presentation', () => {
       const buttons = resumeButtons();
       expect(buttons).toHaveLength(2);
       for (const button of buttons) {
-        expect(button.parent?.props.style).toBe(styles.resumeAction);
         expect(
-          StyleSheet.flatten(button.props.style({pressed: false})),
-        ).toEqual(StyleSheet.flatten(styles.resumeButton));
-        expect(StyleSheet.flatten(button.props.style({pressed: true}))).toEqual(
-          StyleSheet.flatten([styles.resumeButton, styles.resumeButtonPressed]),
-        );
-        const label = button.findByType(Text);
-        expect(label.props.children).toBe('استكمل');
-        expect(label.props.style).toBe(styles.resumeButtonText);
+          button
+            .findAllByType(Text)
+            .some(text => text.props.children === 'استكمل'),
+        ).toBe(true);
+        expect(
+          StyleSheet.flatten(button.props.style({pressed: true})),
+        ).toMatchObject(styles.pressed);
       }
       expect(
         StyleSheet.flatten(styles.resumeButton).minHeight,
@@ -127,26 +122,28 @@ describe('MyCorner continuation presentation', () => {
       mockDimensions = {...mockDimensions, width, fontScale};
       renderShelf({largeText: fontScale >= 1.3});
       const rail = renderer.root.findByType(FlatList);
-      const cards = renderer.root.findAll(
-        node =>
-          Array.isArray(node.props.style) &&
-          node.props.style[0] === styles.courseCard,
-        {deep: false},
-      );
-      expect(cards).toHaveLength(2);
-      const cardWidth = StyleSheet.flatten(cards[0].props.style)
-        .width as number;
+      const cards = resumeButtons();
+      const cardWidth = StyleSheet.flatten(
+        cards[0].props.style({pressed: false}),
+      ).width as number;
       const gutter = Math.min(18, Math.max(12, width * 0.05));
       expect(cardWidth).toBeGreaterThanOrEqual(width * 0.55);
       expect(cardWidth).toBeLessThanOrEqual(width * 0.65);
       expect(width - gutter * 2 - cardWidth - Spacing.sm).toBeGreaterThan(70);
-      expect(cards.map(card => StyleSheet.flatten(card.props.style))).toEqual([
+      expect(
+        cards.map(card =>
+          StyleSheet.flatten(card.props.style({pressed: false})),
+        ),
+      ).toEqual([
         {...styles.courseCard, width: cardWidth},
         {...styles.courseCard, width: cardWidth},
       ]);
       expect(rail.props.horizontal).toBe(true);
       expect(rail.props.nestedScrollEnabled).toBe(true);
-      expect(rail.props.data.map(rail.props.keyExtractor)).toEqual(['52', '53']);
+      expect(rail.props.data.map(rail.props.keyExtractor)).toEqual([
+        '52',
+        '53',
+      ]);
       expect(rail.props.snapToInterval).toBe(cardWidth + Spacing.sm);
       expect(rail.props.getItemLayout(rail.props.data, 1)).toEqual({
         index: 1,
@@ -172,58 +169,22 @@ describe('MyCorner continuation presentation', () => {
       [{courseId: '52', lessonId: '71', initialPositionSeconds: 34}],
       [{courseId: '53', projectId: '72'}],
     ]);
-    expect(onOpenCourse).not.toHaveBeenCalled();
-
-    const details = renderer.root
-      .findAll(node => typeof node.props.style === 'function')
-      .find(node =>
-        cleanUnicodeText(node.props.accessibilityLabel).startsWith(
-          'عرض تفاصيل ',
-        ),
-      );
-    act(() => details!.props.onPress());
-    expect(onOpenCourse).toHaveBeenCalledWith('52');
-    expect(onResume).toHaveBeenCalledTimes(2);
   });
-
-  it('hides continuation until learning ownership is fresh', () => {
-    renderShelf({learningOwnershipFresh: false});
-    expect(resumeButtons()).toHaveLength(0);
-    expect(onResume).not.toHaveBeenCalled();
-    const detailsActions = actionButtons();
-    expect(detailsActions).toHaveLength(2);
-    act(() => detailsActions[0].props.onPress());
-    expect(onOpenCourse).toHaveBeenCalledWith('52');
-  });
-
   it.each([
     {started: false, progress: 0},
     {progress: 100},
     {nextSectionId: undefined},
     {nextSectionType: undefined},
-  ])('does not add a continuation action for ineligible courses: %o', state => {
+  ])('opens the course without inventing a saved position: %o', state => {
     renderShelf({orderedCourses: [{...lessonCourse, ...state}]});
-    expect(resumeButtons()).toHaveLength(0);
-    expect(onResume).not.toHaveBeenCalled();
+    act(() => resumeButtons()[0].props.onPress());
+    expect(onResume).toHaveBeenCalledWith({courseId: '52'});
   });
-
-  it('keeps not-started and completed courses visible with details/review actions', () => {
-    renderShelf({
-      orderedCourses: [
-        {...lessonCourse, started: false, progress: 0},
-        {...projectCourse, progress: 100},
-      ],
-    });
-    const buttons = actionButtons();
-    expect(
-      buttons.map(button => button.findByType(Text).props.children),
-    ).toEqual(['عرض الكورس', 'راجع الكورس']);
-    act(() => buttons[0].props.onPress());
-    act(() => buttons[1].props.onPress());
-    expect(onOpenCourse.mock.calls).toEqual([['52'], ['53']]);
-    expect(onResume).not.toHaveBeenCalled();
+  it('resolves the course again when the cached entitlement is stale', () => {
+    renderShelf({learningOwnershipFresh: false});
+    act(() => resumeButtons()[0].props.onPress());
+    expect(onResume).toHaveBeenCalledWith({courseId: '52'});
   });
-
   it('orders by real activity date across completion states and preserves server order for equal or missing dates', () => {
     const courses: LearningCourse[] = [
       {...lessonCourse, id: '1', lastWatchedAt: '2026-09-08T12:00:00Z'},
@@ -340,7 +301,6 @@ describe('MyCorner continuation presentation', () => {
         },
       ],
     ]);
-    expect(onOpenCourse).not.toHaveBeenCalled();
   });
 
   it('keeps canonical activity ordering through serialized snapshots and falls back only for older or invalid activity dates', () => {
@@ -386,7 +346,14 @@ describe('MyCorner continuation presentation', () => {
       '5',
       '6',
     ]);
-    expect(restored.map(item => item.id)).toEqual(['1', '2', '3', '4', '5', '6']);
+    expect(restored.map(item => item.id)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+    ]);
     expect(learningResumeTarget(model.orderedCourses[0], true)).toEqual({
       courseId: '1',
       lessonId: '71',

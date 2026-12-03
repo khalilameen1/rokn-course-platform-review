@@ -18,17 +18,16 @@ import {
 } from '../../components/containers/Containers';
 import {ResponsiveFrame, StatusView} from '../../components/ui/PremiumUI';
 import HeaderWithBack from '../../components/view/HeaderWithBack';
-import {
-  MoreInfoIcon,
-  MoreSectionArrowLeft,
-  SettingsHistoryIcon,
-} from '../../assets/SVG';
+import {AccordionArrowDown, SettingsHistoryIcon} from '../../assets/SVG';
 import {
   Palette,
   Spacing,
   useResponsiveLayout,
 } from '../../constants/designSystem';
-import {formatArabicNumber} from '../../constants/arabicFormatting';
+import {
+  formatArabicNumber,
+  formatArabicDisplayText,
+} from '../../constants/arabicFormatting';
 import {learnerCopy} from '../../constants/learnerCopy';
 import {RoknCoinStack} from '../../components/ui/RoknCoin';
 import type {WalletController} from './useWalletController';
@@ -52,9 +51,16 @@ export const WalletView = ({controller}: {controller: WalletController}) => {
     walletStatus,
     setWalletModal,
   } = controller;
-  const rewardAmount = displayedBalance === null
-    ? '—'
-    : formatArabicNumber(displayedRewardBalance);
+  const rewardAmount =
+    displayedBalance === null
+      ? '—'
+      : formatArabicNumber(displayedRewardBalance);
+  const rulesOpen = controller.walletModal === 'rules';
+  const scroll = React.useRef<ScrollView | null>(null);
+  const ruleY = React.useRef(0);
+  const attachScroll = React.useCallback((view: ScrollView | null) => {
+    scroll.current = view;
+  }, []);
   const header = <HeaderWithBack hasArrow={false} title="مكافآتي" />;
   if (!ownerReady || serverSession === null) {
     return (
@@ -73,7 +79,13 @@ export const WalletView = ({controller}: {controller: WalletController}) => {
             ) : (
               <>
                 <ActivityIndicator color={Palette.primary} />
-                <Text style={styles.remoteNote}>جارٍ تحميل مكافآتك</Text>
+                <Text
+                  style={[
+                    styles.remoteNote,
+                    {alignSelf: 'stretch', textAlign: 'center'},
+                  ]}>
+                  جارٍ تحميل مكافآتك
+                </Text>
               </>
             )}
           </ResponsiveFrame>
@@ -89,10 +101,9 @@ export const WalletView = ({controller}: {controller: WalletController}) => {
             {header}
             <StatusView
               actionLabel="تسجيل الدخول"
-              description="سجّل الدخول لعرض رصيدك والمهام المتاحة"
               onAction={() => openGuestLogin(navigation, {name: 'Wallet'})}
               state="empty"
-              title="مكافآتك في حسابك"
+              title="سجّل دخولك عشان تشوف مكافآتك"
             />
           </ResponsiveFrame>
         </Content>
@@ -102,6 +113,7 @@ export const WalletView = ({controller}: {controller: WalletController}) => {
   return (
     <Container edges={TAB_SCREEN_EDGES} noPadding>
       <Content
+        controls={attachScroll}
         noPadding
         refreshControl={
           <RefreshControl
@@ -166,21 +178,56 @@ export const WalletView = ({controller}: {controller: WalletController}) => {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="كيف يعمل الرصيد"
-            onPress={() => setWalletModal('rules')}
+            onLayout={e => {
+              ruleY.current = e.nativeEvent.layout.y;
+            }}
+            aria-expanded={rulesOpen}
+            onPress={() => setWalletModal(rulesOpen ? null : 'rules')}
             style={({pressed}) => [
               styles.disclosure,
               styles.helpDisclosure,
               pressed && styles.pressed,
             ]}>
             <View style={styles.disclosureCopy}>
-              <MoreInfoIcon width={18} height={18} />
               <Text style={styles.rulesLinkLabel}>كيف يعمل الرصيد</Text>
             </View>
-            <MoreSectionArrowLeft width={14} height={14} />
+            <View
+              style={{transform: [{rotate: rulesOpen ? '180deg' : '0deg'}]}}>
+              <AccordionArrowDown width={18} height={18} />
+            </View>
           </Pressable>
+          {rulesOpen && (
+            <View
+              onLayout={() =>
+                scroll.current?.scrollTo({
+                  y: Math.max(0, ruleY.current - 8),
+                  animated: false,
+                })
+              }
+              style={{paddingTop: 8, paddingBottom: 14, gap: 7}}>
+              {controller.displayedCoinRules.map((rule, i) => (
+                <Text
+                  key={i}
+                  style={[
+                    styles.rulesIntro,
+                    {
+                      color: '#bbc5d5',
+                      fontSize: 14,
+                      lineHeight: 24,
+                      marginTop: 0,
+                      marginBottom: 0,
+                    },
+                  ]}>
+                  {formatArabicDisplayText(rule)}
+                </Text>
+              ))}
+            </View>
+          )}
         </ResponsiveFrame>
       </Content>
-      <RewardsDetailsSheet controller={controller} />
+      {controller.walletModal === 'transactions' && (
+        <RewardsDetailsSheet controller={controller} />
+      )}
     </Container>
   );
 };

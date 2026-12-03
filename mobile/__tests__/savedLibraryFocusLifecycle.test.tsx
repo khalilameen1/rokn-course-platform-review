@@ -58,10 +58,13 @@ jest.mock('../src/services/accountStorage', () => ({
   sessionIdentityKey: (user: {id: number}) => `user-${user.id}`,
 }));
 
-jest.mock('../src/components/VideoPlayer/courseLearning/savedFolderIndex', () => ({
-  getSavedFolderOptions: (...args: unknown[]) =>
-    mockGetSavedFolderOptions(...args),
-}));
+jest.mock(
+  '../src/components/VideoPlayer/courseLearning/savedFolderIndex',
+  () => ({
+    getSavedFolderOptions: (...args: unknown[]) =>
+      mockGetSavedFolderOptions(...args),
+  }),
+);
 jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
   createSavedFolderOption: (...args: unknown[]) =>
     mockCreateSavedFolderOption(...args),
@@ -186,8 +189,8 @@ describe('saved library focus lifecycle', () => {
     mockDeleteSavedFolderOption.mockResolvedValue(undefined);
     mockRemoveLessonFromSavedFolder.mockResolvedValue(undefined);
     mockGetSavedLessonsPage.mockResolvedValue(page(1));
-    mockGetSavedFolderLessonsPage.mockImplementation(
-      async (folderId: string) => folderPage(folderId),
+    mockGetSavedFolderLessonsPage.mockImplementation(async (folderId: string) =>
+      folderPage(folderId),
     );
   });
 
@@ -422,7 +425,7 @@ describe('saved library focus lifecycle', () => {
           // The row and count return, and the interrupted reads resume.
           expect(view.current.saved).toHaveLength(1);
           expect(view.current.actionError).toBe(
-            'تعذّرت إزالة المقطع\nجرب تاني',
+            'تعذّرت إزالة المقطع\nأعد المحاولة',
           );
           expect(mockGetSavedFolderLessonsPage.mock.calls.length).toBe(
             readsBefore + 1,
@@ -551,7 +554,7 @@ describe('saved library focus lifecycle', () => {
         expect(view.current.deletingFolder).toBe(false);
         if (outcome === 'failure') {
           expect(view.current.folderError).toBe(
-            'تعذّر حذف القائمة\nاتأكد من النت وجرب تاني',
+            'تعذّر حذف القائمة\nتأكد من الاتصال وأعد المحاولة',
           );
         }
       } finally {
@@ -673,7 +676,9 @@ describe('saved library focus lifecycle', () => {
       expect(view.current.activeFolderId).toBe('all');
       expect(view.current.saved).toEqual([]);
       expect(view.current.folderOptions).toEqual([]);
-      expect(client.getQueryData(['user-1', 'saved-lessons', '7'])).toBeUndefined();
+      expect(
+        client.getQueryData(['user-1', 'saved-lessons', '7']),
+      ).toBeUndefined();
     } finally {
       await view.unmount();
     }
@@ -919,9 +924,7 @@ describe('saved library focus lifecycle', () => {
         refocus();
       });
       await settle();
-      expect(view.current.removingSaved.has('watch-later:lesson-1')).toBe(
-        true,
-      );
+      expect(view.current.removingSaved.has('watch-later:lesson-1')).toBe(true);
       await act(async () => {
         void view.current.removeSaved(savedLesson);
       });
@@ -933,7 +936,9 @@ describe('saved library focus lifecycle', () => {
       await settle();
       expect(view.current.removingSaved.size).toBe(0);
       expect(view.current.saved.map(item => item.id)).toEqual(['lesson-1']);
-      expect(view.current.actionError).toBe('تعذّرت إزالة المقطع\nجرب تاني');
+      expect(view.current.actionError).toBe(
+        'تعذّرت إزالة المقطع\nأعد المحاولة',
+      );
     } finally {
       await view.unmount();
     }

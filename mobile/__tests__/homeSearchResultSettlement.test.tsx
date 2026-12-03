@@ -1,3 +1,4 @@
+import {cleanUnicodeText} from '../src/utils/unicodeText';
 import React from 'react';
 import {Text, TextInput} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -27,7 +28,9 @@ jest.mock('../src/services/productAnalytics', () => ({
 jest.mock('../src/services/searchHistory', () => ({
   getSearchHistory: jest.fn(async () => []),
   clearSearchHistory: jest.fn(async () => undefined),
-  rememberSearch: jest.fn(async (entry: {label: string; classificationId?: string}) => [entry]),
+  rememberSearch: jest.fn(
+    async (entry: {label: string; classificationId?: string}) => [entry],
+  ),
 }));
 jest.mock('../src/hooks/useAppActiveState', () => ({
   useAppActiveState: () => true,
@@ -58,6 +61,7 @@ jest.mock('../src/screens/appInitializer/StartupExperience', () => ({
   useHomeStartupHandoff: () => undefined,
 }));
 jest.mock('../src/assets/SVG', () => ({
+  ArrowRight: () => null,
   SearchIcon: () => null,
   NotificationIcon: () => null,
 }));
@@ -160,7 +164,13 @@ describe('Home renders and records only settled search results', () => {
     await act(async () => jest.advanceTimersByTime(350));
   };
   const text = () =>
-    renderer!.root.findAllByType(Text).map(node => node.props.children);
+    renderer!.root
+      .findAllByType(Text)
+      .map(node =>
+        typeof node.props.children === 'string'
+          ? cleanUnicodeText(node.props.children)
+          : node.props.children,
+      );
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
@@ -176,23 +186,31 @@ describe('Home renders and records only settled search results', () => {
   it('presses a real category chip then types the same label as an independent search', async () => {
     const browse = page('home');
     browse.courses[0].homeRows = [{id: '17', title: 'إدارة الأعمال', order: 1}];
-    mockPage.mockResolvedValueOnce(browse).mockResolvedValueOnce(page('تسعير المنتجات'));
+    mockPage
+      .mockResolvedValueOnce(browse)
+      .mockResolvedValueOnce(page('تسعير المنتجات'));
     await mount();
     await act(async () => input().props.onFocus());
-    const chip = renderer!.root.find(node =>
-      node.props.accessibilityLabel === 'ابحث عن إدارة الأعمال' &&
-      typeof node.props.onPress === 'function',
+    const chip = renderer!.root.find(
+      node =>
+        node.props.accessibilityLabel === 'ابحث عن إدارة الأعمال' &&
+        typeof node.props.onPress === 'function',
     );
     await act(async () => chip.props.onPress());
-    expect(mockPage).toHaveBeenLastCalledWith(expect.objectContaining({classificationId: '17'}));
+    expect(mockPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({classificationId: '17'}),
+    );
     await act(async () => jest.advanceTimersByTime(1));
     expect(text()).toContain('تسعير المنتجات');
 
     mockPage.mockResolvedValueOnce(page('نتيجة نصية'));
     await type('اداره الاعمال');
-    expect(mockPage).toHaveBeenLastCalledWith(expect.objectContaining({
-      search: 'اداره الاعمال', classificationId: undefined,
-    }));
+    expect(mockPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        search: 'اداره الاعمال',
+        classificationId: undefined,
+      }),
+    );
     await act(async () => jest.advanceTimersByTime(1));
     expect(text()).toContain('نتيجة نصية');
   });
@@ -205,20 +223,20 @@ describe('Home renders and records only settled search results', () => {
       mockPage.mockReturnValueOnce(reply.promise);
       await type('تصميم');
       expect(mockPage).toHaveBeenCalledTimes(1);
-      expect(mockStatusTitles).not.toContain('لم نجد نتيجة مطابقة');
+      expect(mockStatusTitles).not.toContain('مفيش نتائج للبحث ده');
       expect(zeroEvents()).toHaveLength(0);
       await request();
       expect(zeroEvents()).toHaveLength(0);
-      expect(mockStatusTitles).not.toContain('لم نجد نتيجة مطابقة');
+      expect(mockStatusTitles).not.toContain('مفيش نتائج للبحث ده');
       await act(async () =>
         reply.resolve(page(hasMatches ? 'design-result' : undefined)),
       );
       if (hasMatches) {
         expect(text()).toContain('design-result');
-        expect(mockStatusTitles).not.toContain('لم نجد نتيجة مطابقة');
+        expect(mockStatusTitles).not.toContain('مفيش نتائج للبحث ده');
         expect(zeroEvents()).toHaveLength(0);
       } else {
-        expect(text()).toContain('لم نجد نتيجة مطابقة');
+        expect(text()).toContain('مفيش نتائج للبحث ده');
         expect(zeroEvents()).toHaveLength(1);
         expect(zeroEvents()[0][0]).toMatchObject({
           screen_key: 'search',
@@ -234,13 +252,13 @@ describe('Home renders and records only settled search results', () => {
     await type('تصميم');
     await request();
     expect(text()).toContain('تعذّر البحث الآن');
-    expect(mockStatusTitles).not.toContain('لم نجد نتيجة مطابقة');
+    expect(mockStatusTitles).not.toContain('مفيش نتائج للبحث ده');
     expect(zeroEvents()).toHaveLength(0);
     const reply = deferred();
     mockPage.mockReturnValueOnce(reply.promise);
     await type('برمجة');
     expect(text()).not.toContain('تعذّر البحث الآن');
-    expect(mockStatusTitles).not.toContain('لم نجد نتيجة مطابقة');
+    expect(mockStatusTitles).not.toContain('مفيش نتائج للبحث ده');
     await request();
     await act(async () => reply.resolve(page('programming-result')));
     expect(text()).toContain('programming-result');
@@ -259,7 +277,7 @@ describe('Home renders and records only settled search results', () => {
     await request();
     await act(async () => oldReply.resolve(page()));
     expect(zeroEvents()).toHaveLength(0);
-    expect(mockStatusTitles).not.toContain('لم نجد نتيجة مطابقة');
+    expect(mockStatusTitles).not.toContain('مفيش نتائج للبحث ده');
     await act(async () => nextReply.resolve(page('programming-result')));
     expect(text()).toContain('programming-result');
     expect(zeroEvents()).toHaveLength(0);

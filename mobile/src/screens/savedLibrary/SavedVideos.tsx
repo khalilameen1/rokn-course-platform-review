@@ -1,3 +1,9 @@
+import {
+  isWatchLaterFolderName,
+  WATCH_LATER_LABEL,
+} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
+import {BookmarkIcon} from '../../components/ui/BookmarkIcon';
+import Svg, {Path} from 'react-native-svg';
 import {useNavigation} from '@react-navigation/native';
 import React from 'react';
 import {
@@ -9,8 +15,8 @@ import {
   View,
 } from 'react-native';
 import {Swipeable} from 'react-native-gesture-handler';
-import {CloseChat} from '../../assets/SVG';
-import {StatusView, SectionHeading} from '../../components/ui/PremiumUI';
+
+import {StatusView} from '../../components/ui/PremiumUI';
 import {SavedLibrarySkeleton} from '../../components/ui/Skeleton';
 import {
   formatAuthoredDisplayText,
@@ -67,6 +73,8 @@ export default function SavedVideos({
     visibleSaved,
   } = useSavedLibrary(initialFolderId);
 
+  const [menu, setMenu] = React.useState(false);
+  React.useEffect(() => setMenu(false), [activeFolderId]);
   let blockingStatus: React.ReactNode = null;
   if (
     !identityOwned ||
@@ -96,9 +104,7 @@ export default function SavedVideos({
       <StatusView
         actionLabel="تسجيل الدخول"
         description="سجّل الدخول لعرض محفوظاتك على أي جهاز"
-        onAction={() =>
-          openGuestLogin(navigation, {name: 'SavedLibrary'})
-        }
+        onAction={() => openGuestLogin(navigation, {name: 'SavedLibrary'})}
         state="empty"
         title="محفوظاتك مرتبطة بحسابك"
       />
@@ -115,11 +121,6 @@ export default function SavedVideos({
 
   const controls = blockingStatus ?? (
     <>
-      <SectionHeading
-        actionLabel={showCreateFolder ? 'إلغاء' : 'قائمة جديدة'}
-        onAction={toggleCreateFolder}
-        title="قوائمك"
-      />
       {partialReadError ? (
         <Pressable
           accessibilityLabel="إعادة تحميل المحفوظات والقوائم"
@@ -139,7 +140,6 @@ export default function SavedVideos({
       ) : null}
       {showCreateFolder ? (
         <View style={styles.createFolderCard}>
-          <Text style={styles.createFolderTitle}>اسم القائمة الجديدة</Text>
           <View style={styles.createFolderRow}>
             <TextInput
               accessibilityLabel="اسم القائمة الجديدة"
@@ -147,7 +147,7 @@ export default function SavedVideos({
               maxLength={60}
               onChangeText={setNewFolderName}
               onSubmitEditing={createFolder}
-              placeholder="مثلاً: أراجعها هذا الأسبوع"
+              placeholder="اسم القائمة"
               placeholderTextColor={Palette.textFaint}
               returnKeyType="done"
               selectionColor={Palette.primary}
@@ -176,53 +176,82 @@ export default function SavedVideos({
           )}
         </View>
       ) : null}
-      <ScrollView
-        contentContainerStyle={styles.folderChips}
-        horizontal
-        showsHorizontalScrollIndicator={false}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{selected: activeFolderId === 'all'}}
-          onPress={() => selectFolder('all')}
-          style={[
-            styles.folderChip,
-            activeFolderId === 'all' && styles.folderChipActive,
-          ]}>
-          <Text
+      <View
+        style={{flexDirection: 'row', direction: 'rtl', alignItems: 'center'}}>
+        <ScrollView
+          style={{flex: 1}}
+          contentContainerStyle={styles.folderChips}
+          horizontal
+          showsHorizontalScrollIndicator={false}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{selected: activeFolderId === 'all'}}
+            onPress={() => selectFolder('all')}
             style={[
-              styles.folderChipText,
-              activeFolderId === 'all' && styles.folderChipTextActive,
+              styles.folderChip,
+              activeFolderId === 'all' && styles.folderChipActive,
             ]}>
-            الكل
-          </Text>
-        </Pressable>
-        {folderOptions.map(folder => {
-          const count = folderCounts.get(folder.id);
-          return (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{selected: activeFolderId === folder.id}}
-              key={folder.id}
-              onPress={() => selectFolder(folder.id)}
+            <Text
               style={[
-                styles.folderChip,
-                activeFolderId === folder.id && styles.folderChipActive,
+                styles.folderChipText,
+                activeFolderId === 'all' && styles.folderChipTextActive,
               ]}>
-              <Text
-                numberOfLines={1}
+              الكل
+            </Text>
+          </Pressable>
+          {folderOptions.map(folder => {
+            const count = folderCounts.get(folder.id);
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{selected: activeFolderId === folder.id}}
+                key={folder.id}
+                onPress={() => selectFolder(folder.id)}
                 style={[
-                  styles.folderChipText,
-                  activeFolderId === folder.id && styles.folderChipTextActive,
+                  styles.folderChip,
+                  activeFolderId === folder.id && styles.folderChipActive,
                 ]}>
-                {formatAuthoredDisplayText(folder.name)}
-                {count !== undefined ? ` · ${formatArabicNumber(count)}` : ''}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.folderChipText,
+                    activeFolderId === folder.id && styles.folderChipTextActive,
+                  ]}>
+                  {isWatchLaterFolderName(folder.name)
+                    ? WATCH_LATER_LABEL
+                    : formatAuthoredDisplayText(folder.name)}
+                  {count !== undefined ? ` · ${formatArabicNumber(count)}` : ''}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        {activeFolderId !== 'all' && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="خيارات القائمة"
+            accessibilityState={{expanded: menu}}
+            onPress={() => setMenu(!menu)}
+            style={{
+              width: 48,
+              height: 48,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}>
+            <Svg width={24} height={24} viewBox="0 0 24 24">
+              <Path
+                d="M5 12h.2m6.7 0h.2m6.7 0h.2"
+                fill="none"
+                stroke={Palette.text}
+                strokeWidth={3}
+                strokeLinecap="round"
+              />
+            </Svg>
+          </Pressable>
+        )}
+      </View>
 
-      {activeFolderId !== 'all' ? (
+      {activeFolderId !== 'all' && menu ? (
         <Pressable
           accessibilityLabel="حذف القائمة المحددة"
           accessibilityRole="button"
@@ -273,7 +302,6 @@ export default function SavedVideos({
           title="القائمة دي فاضية"
         />
       ) : null}
-
     </>
   );
 
@@ -308,9 +336,7 @@ export default function SavedVideos({
             trailing={
               <Pressable
                 accessibilityLabel={
-                  removalPending
-                    ? 'جارٍ الإزالة'
-                    : 'إزالة من هذه القائمة'
+                  removalPending ? 'جارٍ الإزالة' : 'إزالة من هذه القائمة'
                 }
                 accessibilityRole="button"
                 accessibilityState={{
@@ -327,7 +353,7 @@ export default function SavedVideos({
                 {removalPending ? (
                   <Text style={styles.removeText}>…</Text>
                 ) : (
-                  <CloseChat width={14} height={14} />
+                  <BookmarkIcon filled size={20} color={Palette.primary} />
                 )}
               </Pressable>
             }
@@ -351,7 +377,40 @@ export default function SavedVideos({
       keyExtractor={savedRowKey}
       ListHeaderComponent={
         <>
-          {header}
+          {React.isValidElement<{leftContent?: () => React.ReactNode}>(
+            header,
+          ) && !blockingStatus
+            ? React.cloneElement(header, {
+                leftContent: () => (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      showCreateFolder ? 'إلغاء إنشاء القائمة' : 'إنشاء قائمة'
+                    }
+                    onPress={toggleCreateFolder}
+                    style={{
+                      width: 48,
+                      height: 48,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}>
+                    <Svg width={24} height={24} viewBox="0 0 24 24">
+                      <Path
+                        d={
+                          showCreateFolder
+                            ? 'M6 6l12 12M18 6L6 18'
+                            : 'M12 4v16M4 12h16'
+                        }
+                        fill="none"
+                        stroke={Palette.text}
+                        strokeWidth={1.8}
+                        strokeLinecap="round"
+                      />
+                    </Svg>
+                  </Pressable>
+                ),
+              })
+            : header}
           {controls}
         </>
       }

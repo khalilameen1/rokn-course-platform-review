@@ -15,6 +15,27 @@ import {
   textDirection,
 } from '../constants/designSystem';
 
+import Svg, {Path} from 'react-native-svg';
+// Material Icons by Google, Apache-2.0
+const paths = {
+  refresh:
+    'M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z',
+  play: 'M8 5v14l11-7z',
+  back: 'M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z',
+};
+const Mark = ({
+  name,
+  size = 20,
+  color = '#eef2f7',
+}: {
+  name: keyof typeof paths;
+  size?: number;
+  color?: string;
+}) => (
+  <Svg aria-hidden={true} width={size} height={size} viewBox="0 0 24 24">
+    <Path fill={color} d={paths[name]} />
+  </Svg>
+);
 type Props = {
   title: string;
   body: string;
@@ -38,22 +59,47 @@ export function CourseAccessNotice({
         <Text accessibilityRole="header" style={styles.title}>
           {title}
         </Text>
-        <Text style={styles.body}>{body}</Text>
+        {!!body && (
+          <Text
+            style={[
+              styles.body,
+              !body.includes('\n') && {textAlign: 'center'},
+            ]}>
+            {body}
+          </Text>
+        )}
         <View style={styles.actions}>
           {action && onAction && (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={action}
               onPress={onAction}
-              style={[styles.button, styles.primary]}>
-              <Text style={styles.label}>{action}</Text>
+              style={({pressed}) => [
+                styles.button,
+                action === 'إعادة المحاولة' ? styles.retry : styles.primary,
+                pressed && {opacity: 0.72},
+              ]}>
+              {action === 'إعادة المحاولة' ? (
+                <Mark name="refresh" size={24} />
+              ) : (
+                <Text style={styles.label}>{action}</Text>
+              )}
             </Pressable>
           )}
           {dismiss && onClose && (
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={dismiss}
               onPress={onClose}
-              style={styles.button}>
+              style={({pressed}) => [
+                styles.button,
+                styles.dismiss,
+                pressed && {opacity: 0.72},
+              ]}>
+              <Mark
+                name={dismiss === 'متابعة المشاهدة' ? 'play' : 'back'}
+                size={17}
+              />
               <Text style={styles.label}>{dismiss}</Text>
             </Pressable>
           )}
@@ -130,15 +176,44 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.surface,
   },
   content: {padding: 18, gap: 6},
-  title: {...Type.section, ...textDirection, color: Palette.text},
+  title: {
+    ...Type.section,
+    ...textDirection,
+    textAlign: 'center',
+    color: Palette.text,
+  },
   body: {...Type.body, ...textDirection, color: Palette.textMuted},
-  actions: {...rtlRowStyle, flexWrap: 'wrap', gap: 8, marginTop: 10},
+  actions: {
+    ...rtlRowStyle,
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
   button: {
-    minHeight: 44,
+    minHeight: 48,
     paddingHorizontal: 12,
     justifyContent: 'center',
     borderRadius: 9,
   },
   primary: {backgroundColor: Palette.primary},
-  label: {...Type.bodyStrong, color: Palette.text},
+  retry: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    paddingHorizontal: 0,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#526074',
+    backgroundColor: '#1c2736',
+  },
+  dismiss: {
+    ...rtlRowStyle,
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#263447',
+    borderRadius: 16,
+    minHeight: 48,
+  },
+  label: {...Type.bodyStrong, fontSize: 13, color: Palette.text},
 });

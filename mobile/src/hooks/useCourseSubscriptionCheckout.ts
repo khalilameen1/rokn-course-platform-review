@@ -43,7 +43,8 @@ const CONFIRMING_NOTICE = 'لا تدفع مرة أخرى';
 // still reports the order as not captured: "not paid yet", not "under review".
 const UNPAID_NOTICE = 'تقدر تكمّل من صفحة الدفع';
 const DEFERRED_ACTIVATION_NOTICE = 'الدفع وصل وهنكمّل تفعيله أول ما النت يرجع';
-const VERIFICATION_FAILED_NOTICE = 'تعذّر تأكيد النتيجة\nلا تشحن مرة أخرى قبل التحقق';
+const VERIFICATION_FAILED_NOTICE =
+  'تعذّر تأكيد النتيجة\nلا تشحن مرة أخرى قبل التحقق';
 
 /** The server reports the hosted payment as open and not captured. */
 const unpaidOpenPayment = (checkout: CourseCheckout) =>
@@ -147,25 +148,28 @@ export function useCourseSubscriptionCheckout({
       unpaidOpenPayment(checkout),
     [],
   );
-  const showPendingCheckout = useCallback((next: CourseCheckout) => {
-    setQuote(next);
-    if (
-      courseCheckoutTransport.kind === 'external' &&
-      next.channel === 'direct'
-    ) {
-      setCoinPackage(
-        next.selectedPackage ||
-          next.packages.find(item => item.id === next.selectedPackageId),
+  const showPendingCheckout = useCallback(
+    (next: CourseCheckout) => {
+      setQuote(next);
+      if (
+        courseCheckoutTransport.kind === 'external' &&
+        next.channel === 'direct'
+      ) {
+        setCoinPackage(
+          next.selectedPackage ||
+            next.packages.find(item => item.id === next.selectedPackageId),
+        );
+      }
+      setNotice(
+        canContinueHostedPayment(next)
+          ? UNPAID_NOTICE
+          : reportedPaymentCheckout.current === next.id
+          ? 'سيُفعّل الاشتراك بعد التأكيد'
+          : CONFIRMING_NOTICE,
       );
-    }
-    setNotice(
-      canContinueHostedPayment(next)
-        ? UNPAID_NOTICE
-        : reportedPaymentCheckout.current === next.id
-        ? 'سيُفعّل الاشتراك بعد التأكيد'
-        : CONFIRMING_NOTICE,
-    );
-  }, [canContinueHostedPayment]);
+    },
+    [canContinueHostedPayment],
+  );
   const acceptCompleted = useCallback(async (next: CourseCheckout) => {
     const isCompleted = next.status === 'completed';
     const target = current.current;
@@ -341,7 +345,10 @@ export function useCourseSubscriptionCheckout({
         setNotice(
           errorCode(error) === 'COURSE_CHECKOUT_TERMS_CHANGED'
             ? 'تغيّرت الاشتراكات\nأغلق النافذة وحدّث الكورس لعرض التفاصيل الجديدة'
-            : learnerErrorMessage(error, `تعذّر تجهيز الاشتراك\n${learnerCopy.retry}`),
+            : learnerErrorMessage(
+                error,
+                `تعذّر تجهيز الاشتراك\n${learnerCopy.retry}`,
+              ),
         );
       } finally {
         if (owns(token)) setLoading(false);
@@ -411,64 +418,69 @@ export function useCourseSubscriptionCheckout({
     [acceptCompleted, blockingCheckout, courseId, owns],
   );
 
-  const refreshPending = useCallback(async (owner?: AccountSessionBoundary) => {
-    if (blockingCheckout) {
-      await resolveBlockingCheckout('resume', owner);
-      return;
-    }
-    const previous = quoteRef.current;
-    const openingRecovery = openingRecoveryRef.current;
-    const checkoutId =
-      previous?.status === 'pending_payment' ? previous.id : openingRecovery?.id;
-    if (!checkoutId || flight.current) return;
-    const token = generation.current;
-    flight.current = true;
-    setBusy(true);
-    try {
-      const boundary =
-        openingRecovery?.boundary ??
-        owner ??
-        (await captureAccountSessionBoundary());
-      assertAccountSessionBoundary(boundary);
-      if (!owns(token)) return;
-      const next = await resumeCourseCheckout(checkoutId);
-      assertAccountSessionBoundary(boundary);
-      if (!owns(token)) return;
-      openingRecoveryRef.current = null;
-      if (next.status === 'pending_payment') {
-        showPendingCheckout(next);
+  const refreshPending = useCallback(
+    async (owner?: AccountSessionBoundary) => {
+      if (blockingCheckout) {
+        await resolveBlockingCheckout('resume', owner);
         return;
       }
-      await acceptCompleted(next);
-      if (next.status === 'reconfirm_required') {
-        setNotice(
-          'تغيّرت تفاصيل الاشتراك\nرصيد الشحن محفوظ ويمكنك مراجعة الاختيار',
-        );
-      } else if (
-        openingRecovery &&
-        (next.status === 'expired' || next.status === 'cancelled')
-      ) {
-        setReloadKey(value => value + 1);
-      }
-    } catch (error) {
-      if (!owns(token)) return;
-      if (!isTransientAvailabilityFailure(error)) {
+      const previous = quoteRef.current;
+      const openingRecovery = openingRecoveryRef.current;
+      const checkoutId =
+        previous?.status === 'pending_payment'
+          ? previous.id
+          : openingRecovery?.id;
+      if (!checkoutId || flight.current) return;
+      const token = generation.current;
+      flight.current = true;
+      setBusy(true);
+      try {
+        const boundary =
+          openingRecovery?.boundary ??
+          owner ??
+          (await captureAccountSessionBoundary());
+        assertAccountSessionBoundary(boundary);
+        if (!owns(token)) return;
+        const next = await resumeCourseCheckout(checkoutId);
+        assertAccountSessionBoundary(boundary);
+        if (!owns(token)) return;
         openingRecoveryRef.current = null;
+        if (next.status === 'pending_payment') {
+          showPendingCheckout(next);
+          return;
+        }
+        await acceptCompleted(next);
+        if (next.status === 'reconfirm_required') {
+          setNotice(
+            'تغيّرت تفاصيل الاشتراك\nرصيد الشحن محفوظ ويمكنك مراجعة الاختيار',
+          );
+        } else if (
+          openingRecovery &&
+          (next.status === 'expired' || next.status === 'cancelled')
+        ) {
+          setReloadKey(value => value + 1);
+        }
+      } catch (error) {
+        if (!owns(token)) return;
+        if (!isTransientAvailabilityFailure(error)) {
+          openingRecoveryRef.current = null;
+        }
+        setNotice(VERIFICATION_FAILED_NOTICE);
+      } finally {
+        if (owns(token)) {
+          flight.current = false;
+          setBusy(false);
+        }
       }
-      setNotice(VERIFICATION_FAILED_NOTICE);
-    } finally {
-      if (owns(token)) {
-        flight.current = false;
-        setBusy(false);
-      }
-    }
-  }, [
-    acceptCompleted,
-    blockingCheckout,
-    owns,
-    resolveBlockingCheckout,
-    showPendingCheckout,
-  ]);
+    },
+    [
+      acceptCompleted,
+      blockingCheckout,
+      owns,
+      resolveBlockingCheckout,
+      showPendingCheckout,
+    ],
+  );
 
   useEffect(() => {
     if (!visible) return;
@@ -489,7 +501,8 @@ export function useCourseSubscriptionCheckout({
   // operation owns it. A settlement can land after the in-flight server read
   // saw the order as pending. Only the next server response can complete it.
   useEffect(() => {
-    if (!visible || busy || loading || flight.current || !refreshRequest) return;
+    if (!visible || busy || loading || flight.current || !refreshRequest)
+      return;
     setRefreshRequest(null);
     if (refreshRequest.generation !== generation.current) return;
     const {boundary} = refreshRequest;
@@ -735,6 +748,7 @@ export function useCourseSubscriptionCheckout({
     cancelPending,
     retry,
     blockedByPreviousCheckout: Boolean(blockingCheckout),
+    verificationFailed: notice === VERIFICATION_FAILED_NOTICE,
     pending: quote?.status === 'pending_payment',
     awaitingPayment,
     canResumePayment: awaitingPayment && Boolean(coinPackage),

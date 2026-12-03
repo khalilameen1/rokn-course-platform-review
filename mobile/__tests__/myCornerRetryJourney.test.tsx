@@ -1,3 +1,11 @@
+jest.mock(
+  '../src/components/VideoPlayer/courseLearning/savedCollections',
+  () => ({createSavedFolderOption: jest.fn()}),
+);
+jest.mock(
+  '../src/components/VideoPlayer/courseLearning/watchLaterFolder',
+  () => ({ensureWatchLaterFolder: jest.fn()}),
+);
 import React from 'react';
 import {RefreshControl} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -208,7 +216,7 @@ describe('MyCorner recovers within the same screen', () => {
     });
     const empty = renderer.root.findByType(StatusView);
     expect(empty.props.state).toBe('empty');
-    expect(empty.props.actionLabel).toBe('فتح الرئيسية');
+    expect(empty.props.actionLabel).toBe('تصفح الكورسات');
     await act(async () => empty.props.onAction());
     expect(mockNavigate).toHaveBeenCalledWith(
       'Tabs',

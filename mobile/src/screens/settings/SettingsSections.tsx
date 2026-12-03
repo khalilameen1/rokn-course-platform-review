@@ -20,13 +20,29 @@ export const SettingsSections = (props: SettingsSectionsProps) => {
     <>
       {sections.map(section => (
         <React.Fragment key={section.id}>
-          <Text accessibilityRole="header" style={styles.heading}>
-            {section.title}
-          </Text>
+          {!(props.identityShown && section.id === 'account') && (
+            <Text accessibilityRole="header" style={styles.heading}>
+              {section.title}
+            </Text>
+          )}
           <View style={styles.group}>
-            {section.rows.map(({id, ...row}) => (
-              <SettingRow key={id} {...row} />
-            ))}
+            {section.rows
+              .filter(
+                row => !(props.identityShown && row.id === 'account.edit'),
+              )
+              .map(({id, ...row}) => (
+                <SettingRow
+                  showChevron={
+                    ![
+                      'account.logout',
+                      'account.delete',
+                      'learning.clear-history',
+                    ].includes(id)
+                  }
+                  key={id}
+                  {...row}
+                />
+              ))}
           </View>
         </React.Fragment>
       ))}

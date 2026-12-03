@@ -51,14 +51,12 @@ export default function SearchAssist({
     return (
       <View accessibilityLiveRegion="polite" style={styles.searchingRow}>
         <ActivityIndicator color={Palette.primary} size="small" />
-        <Text style={styles.searchingText}>
-          نعرض النتائج المتاحة ونبحث في بقية الكورسات
-        </Text>
+        <Text style={styles.searchingText}>جارٍ البحث</Text>
       </View>
     );
   }
 
-  if (!visible) return null;
+  if (!visible || (!recent.length && !suggestions.length)) return null;
 
   return (
     <View style={styles.panel}>
@@ -89,13 +87,6 @@ export default function SearchAssist({
           </View>
         </>
       )}
-      <Text
-        style={[
-          styles.heading,
-          recent.length > 0 && styles.suggestionsHeading,
-        ]}>
-        ابحث عن
-      </Text>
       <View style={styles.chips}>
         {suggestions.map(item => (
           <Chip
@@ -113,11 +104,7 @@ const styles = StyleSheet.create({
   panel: {
     marginTop: -Spacing.sm,
     marginBottom: Spacing.lg,
-    padding: Spacing.md,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: Palette.lineSoft,
-    backgroundColor: Palette.surface,
+    paddingVertical: Spacing.sm,
   },
   headingRow: {
     ...rtlRowStyle,

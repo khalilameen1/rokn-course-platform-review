@@ -118,7 +118,11 @@ const buttonForText = (
   let node: TestRenderer.ReactTestInstance | null =
     renderer.root
       .findAllByType(Text)
-      .find(candidate => candidate.props.children === label) || null;
+      .find(
+        candidate =>
+          candidate.props.children ===
+          (label === 'تسجيل الخروج من الجهاز' ? 'تسجيل الخروج' : label),
+      ) || null;
   while (node && typeof node.props.onPress !== 'function') node = node.parent;
   if (!node) throw new Error(`Missing button: ${label}`);
   return node;
@@ -190,6 +194,7 @@ describe('device sessions account ownership', () => {
         .mockResolvedValue([
           session('11111111-1111-4111-8111-111111111111'),
           session('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', false),
+          session('cccccccc-cccc-4ccc-8ccc-cccccccccccc', false),
         ]);
       const capture = deferred<{epoch: number; scope: string}>();
       const alert = jest
@@ -233,10 +238,20 @@ describe('device sessions account ownership', () => {
       jest
         .mocked(getDeviceSessions)
         .mockReset()
-        .mockResolvedValueOnce([current, other])
+        .mockResolvedValueOnce([
+          current,
+          other,
+          session('cccccccc-cccc-4ccc-8ccc-cccccccccccc', false),
+        ])
         .mockReturnValueOnce(stale.promise)
         .mockResolvedValueOnce(
-          outcome === 'success' ? [current] : [current, other],
+          outcome === 'success'
+            ? [current]
+            : [
+                current,
+                other,
+                session('cccccccc-cccc-4ccc-8ccc-cccccccccccc', false),
+              ],
         );
       jest.mocked(revokeDeviceSession).mockReturnValueOnce(mutation.promise);
       const alert = jest
@@ -269,7 +284,13 @@ describe('device sessions account ownership', () => {
           if (outcome === 'success') mutation.resolve();
           else mutation.reject(new Error('offline'));
         });
-        await act(async () => stale.resolve([current, other]));
+        await act(async () =>
+          stale.resolve([
+            current,
+            other,
+            session('cccccccc-cccc-4ccc-8ccc-cccccccccccc', false),
+          ]),
+        );
         expect(getDeviceSessions).toHaveBeenCalledTimes(3);
         expect(
           renderer.root.findByType(ScrollView).props.refreshControl.props
@@ -295,6 +316,7 @@ describe('device sessions account ownership', () => {
         .mockResolvedValue([
           session('11111111-1111-4111-8111-111111111111'),
           session('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', false),
+          session('cccccccc-cccc-4ccc-8ccc-cccccccccccc', false),
         ]);
       jest.mocked(revokeDeviceSession).mockReturnValueOnce(mutation.promise);
       const alert = jest
@@ -348,7 +370,11 @@ describe('device sessions account ownership', () => {
       jest
         .mocked(getDeviceSessions)
         .mockReset()
-        .mockResolvedValueOnce([current, other]);
+        .mockResolvedValueOnce([
+          current,
+          other,
+          session('cccccccc-cccc-4ccc-8ccc-cccccccccccc', false),
+        ]);
       jest.mocked(revokeDeviceSession).mockReturnValueOnce(mutation.promise);
       jest
         .mocked(revokeOtherDeviceSessions)
@@ -389,7 +415,13 @@ describe('device sessions account ownership', () => {
         );
         revoked = true;
         await act(async () => mutation.resolve());
-        await act(async () => staleRead.resolve([current, other]));
+        await act(async () =>
+          staleRead.resolve([
+            current,
+            other,
+            session('cccccccc-cccc-4ccc-8ccc-cccccccccccc', false),
+          ]),
+        );
         expect(renderedText(renderer)).not.toContain(
           'تسجيل الخروج من الأجهزة الأخرى',
         );
@@ -423,7 +455,11 @@ describe('device sessions account ownership', () => {
       jest
         .mocked(getDeviceSessions)
         .mockReset()
-        .mockResolvedValueOnce([current, other])
+        .mockResolvedValueOnce([
+          current,
+          other,
+          session('cccccccc-cccc-4ccc-8ccc-cccccccccccc', false),
+        ])
         .mockReturnValueOnce(freshRead.promise);
       jest.mocked(revokeDeviceSession).mockReturnValueOnce(mutation.promise);
       jest
@@ -503,6 +539,7 @@ describe('device sessions account ownership', () => {
         .mockResolvedValue([
           session('11111111-1111-4111-8111-111111111111'),
           session('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', false),
+          session('cccccccc-cccc-4ccc-8ccc-cccccccccccc', false),
         ]);
       jest
         .mocked(revokeDeviceSession)
@@ -573,6 +610,7 @@ describe('device sessions account ownership', () => {
       .mockResolvedValue([
         session('11111111-1111-4111-8111-111111111111'),
         session('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', false),
+        session('cccccccc-cccc-4ccc-8ccc-cccccccccccc', false),
       ]);
     let confirm: (() => void) | undefined;
     const alert = jest
@@ -646,6 +684,7 @@ describe('device sessions account ownership', () => {
       .mockResolvedValueOnce([
         session('11111111-1111-4111-8111-111111111111'),
         session('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', false),
+        session('cccccccc-cccc-4ccc-8ccc-cccccccccccc', false),
       ])
       .mockResolvedValueOnce([session('22222222-2222-4222-8222-222222222222')]);
     jest.mocked(revokeDeviceSession).mockReturnValueOnce(oldMutation.promise);

@@ -10,7 +10,6 @@ import {
 import * as AppleAuthentication from 'expo-apple-authentication';
 import SocialAuthView from '../src/components/auth/SocialAuthView';
 import {Palette, Spacing} from '../src/constants/designSystem';
-import {learnerCopy} from '../src/constants/learnerCopy';
 
 const mockInsets = {top: 24, bottom: 34, left: 0, right: 0};
 let mockDimensions = {width: 320, height: 568, scale: 1, fontScale: 1};
@@ -105,9 +104,12 @@ describe('social sign-in sheet', () => {
     expect(
       renderer.root.findAllByType(Text).map(node => node.props.children),
     ).toContain(props.recommendationText);
-    expect(renderer.root.findAllByProps({
-      accessibilityLabel: 'بتسجيل الدخول توافق على سياسة الخصوصية وشروط الاستخدام',
-    }).length).toBeGreaterThan(0);
+    expect(
+      renderer.root.findAllByProps({
+        accessibilityLabel:
+          'بتسجيل الدخول توافق على سياسة الخصوصية وشروط الاستخدام',
+      }).length,
+    ).toBeGreaterThan(0);
     act(() => providers[1].props.onPress());
     expect(props.onContinue).toHaveBeenCalledWith('google');
     expect(props.onExplore).not.toHaveBeenCalled();
@@ -155,7 +157,7 @@ describe('social sign-in sheet', () => {
     mount(props);
     expect(
       renderer.root.findAllByType(Text).map(node => node.props.children),
-    ).toContain(learnerCopy.networkRetry);
+    ).toContain('الاتصال أخد وقت طويل');
     act(() => button('إعادة تحميل طرق تسجيل الدخول').props.onPress());
     expect(props.onRetry).toHaveBeenCalledTimes(1);
     expect(button('إغلاق').props.disabled).toBe(false);

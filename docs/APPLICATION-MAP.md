@@ -25,6 +25,73 @@
 في Antigravity افتح فولدر المشروع واستخدم `/rokn-map` مع اسم الرحلة أو وصف المشكلة<br>
 [تعليمات فحص الرحلة](../.agents/skills/rokn-map/SKILL.md)
 
+## دليل التصاميم داخل التطبيق
+
+[معرض قبل وبعد المحفوظ مع الفرع](../docs/design-reviews/index.html)
+
+الأرقام بنفس ترتيب جولات مراجعة الواجهات الـ٤٦ وتشمل الشاشات والنوافذ والحالات الفرعية
+العمود الأول يفتح رحلة الميزة والعمود الأخير يفتح التنفيذ في النسخة المحلية
+العرض على جهاز فعلي له فحص مستقل في [دليل الإطلاق](../docs/LAUNCH-DAY-RUNBOOK-AR.md)
+
+<details>
+<summary>عرض دليل الواجهات الـ٤٦</summary>
+
+| الجولة والواجهة | التفصيلة اللي تراجعها | مكان التنفيذ |
+| --- | --- | --- |
+| ١ [الشهادة داخل التطبيق](#certificate) | عرض الشهادة ومشاركتها وتنزيلها | [CertificateContent](../mobile/src/screens/Profile/certificates/CertificateContent.tsx) |
+| ٢ [شاشة البدء](#startup) | الانتقال من الشعار للرئيسية | [StartupExperience](../mobile/src/screens/appInitializer/StartupExperience.tsx) |
+| ٣ [الرئيسية والبحث](#catalogue) | غلاف الكورس البطل وزره وتناسق عناوين الكورسات ونتائج البحث | [HomeCatalogueFeed](../mobile/src/screens/home/HomeCatalogueFeed.tsx) · [SearchAssist](../mobile/src/components/search/SearchAssist.tsx) |
+| ٤ [الدخول](#sessions) | العلامة المرتبطة بخيار الدخول وروابط الشروط | [SocialAuthView](../mobile/src/components/auth/SocialAuthView.tsx) |
+| ٥ [ركني](#progress) | استكمل وشريط التقدم لكل كورس وإضافة قائمة من علامة الزائد | [CourseShelf](../mobile/src/screens/myCorner/CourseShelf.tsx) · [SavedPreview](../mobile/src/screens/myCorner/SavedPreview.tsx) |
+| ٦ [مكافآتي](#wallet) | الرقم بجوار العملات وأزرار المهام حسب الفعل وسهم موحد للتفاصيل والمهام المكتملة | [WalletView](../mobile/src/screens/wallet/WalletView.tsx) · [RewardsTaskList](../mobile/src/screens/wallet/RewardsTaskList.tsx) |
+| ٧ [حسابي](#account) | تبويبا الأعمال والشهادات والإجراءات الخاصة بكل تبويب | [index](../mobile/src/screens/Profile/index.tsx) · [Certificates](../mobile/src/screens/Profile/Certificates.tsx) |
+| ٨ [تفاصيل الكورس](#catalogue) | معاينة الغلاف واسم مقدم الكورس والنبذة عنه | [index](../mobile/src/screens/CourseDetails/index.tsx) · [CourseAbout](../mobile/src/screens/CourseDetails/details/CourseAbout.tsx) |
+| ٩ [مشغل الريلز](#playback) | الفيديو الرأسي وأزرار المشغل فوقه | [FeedRow](../mobile/src/components/VideoPlayer/FeedRow.tsx) · [FeedActions](../mobile/src/components/VideoPlayer/feedSideBar/FeedActions.tsx) · [VideoChrome](../mobile/src/components/VideoPlayer/video/VideoChrome.tsx) |
+| ١٠ [المحفوظات](#saved) | إنشاء قائمة من العنوان وحذف القائمة من خياراتها | [SavedVideos](../mobile/src/screens/savedLibrary/SavedVideos.tsx) |
+| ١١ [الإشعارات](#inbox) | تمييز غير المقروء ووجهة الإشعار وعرض نص الإشعار المعلوماتي | [Notifications](../mobile/src/screens/Notifications.tsx) |
+| ١٢ [الإعدادات](#settings) | الوصول لتعديل الحساب وترتيب تفضيلات المشاهدة | [Settings](../mobile/src/screens/Settings.tsx) · [SettingsSections](../mobile/src/screens/settings/SettingsSections.tsx) |
+| ١٣ [تعديل الحساب](#account) | بيانات الحساب والمسميات وسبب تعطّل زر الحفظ | [EditAccount](../mobile/src/screens/EditAccount.tsx) |
+| ١٤ [الأجهزة المسجلة](#sessions) | تمييز الجهاز الحالي وتحديد الجلسة عند تسجيل الخروج | [DeviceSessions](../mobile/src/screens/DeviceSessions.tsx) |
+| ١٥ [طلبات الدعم](#support) | قائمة الطلبات وفتح رسالة جديدة من الحالة الفارغة | [Feedback](../mobile/src/screens/Feedback.tsx) |
+| ١٦ [عن رُكن](#settings) | النص المعروض عن الخدمة والاشتراك | [InformationPage](../mobile/src/screens/Informations/InformationPage.tsx) · [about](../backend/resources/lang/ar/about.php) |
+| ١٧ [سياسة الخصوصية](#settings) | الفهرس والانتقال إلى بند وقراءة الوثيقة كاملة | [InformationPage](../mobile/src/screens/Informations/InformationPage.tsx) · [publicPages.ar](../mobile/src/content/publicPages.ar.json) |
+| ١٨ [شروط الاستخدام](#settings) | فهرس البنود والوصول لسياسة الاسترجاع | [InformationPage](../mobile/src/screens/Informations/InformationPage.tsx) · [publicPages.ar](../mobile/src/content/publicPages.ar.json) |
+| ١٩ [سياسة الاسترجاع](#settings) | حالات الدفع وخطوات الطلب ومدخل الدعم | [InformationPage](../mobile/src/screens/Informations/InformationPage.tsx) · [returns](../backend/resources/lang/ar/returns.php) |
+| ٢٠ [تحديث التطبيق](#startup) | رسالة التحديث وحالة تعذّر فتح المتجر | [AppUpdateGate](../mobile/src/components/AppUpdateGate.tsx) |
+| ٢١ [تنبيه صلاحية الكورس](#checkout) | تنبيه الميزة غير المتاحة والمحاولة والرجوع للمشاهدة | [CourseAccessNotice](../mobile/src/components/CourseAccessNotice.tsx) |
+| ٢٢ [اختيار الاشتراك](#checkout) | فروق الاشتراكات وحالة نجاح الشراء وبدء الكورس | [CourseSubscriptionSheet](../mobile/src/components/CourseSubscriptionSheet.tsx) |
+| ٢٣ [ترقية الاشتراك](#checkout) | فرق السعر والخيار المتاح عند الترقية | [FullTrackUpgradeSheet](../mobile/src/components/FullTrackUpgradeSheet.tsx) |
+| ٢٤ [جودة الفيديو](#playback) | القيمة المختارة في المشغل وفي الإعدادات | [FeedHeader](../mobile/src/components/VideoPlayer/FeedHeader.tsx) · [SettingsChoiceModal](../mobile/src/components/settings/SettingsChoiceModal.tsx) |
+| ٢٥ [موعد التذكير](#settings) | عرض الموعد المحفوظ داخل النافذة وخارجها | [SettingsChoiceModal](../mobile/src/components/settings/SettingsChoiceModal.tsx) · [settingsData](../mobile/src/screens/settings/settingsData.ts) |
+| ٢٦ [إذن الإشعارات](#inbox) | الإجراء المتاح عند إغلاق الإذن أو تعذر التفعيل | [NotificationPermissionPrimer](../mobile/src/components/ui/NotificationPermissionPrimer.tsx) |
+| ٢٧ [تنزيل المرفق](#course-extras) | الفرق بين إخفاء النافذة وإلغاء التنزيل | [AttachmentDownloadNoticeHost](../mobile/src/components/VideoPlayer/AttachmentDownloadNoticeHost.tsx) |
+| ٢٨ [شات المدرب](#coach) | عنوان المحادثة والرسائل وحقل الكتابة وحالات صلاحية الشات | [CourseChatOverlay](../mobile/src/components/VideoPlayer/CourseChatOverlay.tsx) · [CourseChatConversation](../mobile/src/components/VideoPlayer/courseChat/CourseChatConversation.tsx) · [CourseChatGate](../mobile/src/components/VideoPlayer/courseChat/CourseChatGate.tsx) |
+| ٢٩ [فهرس المشغل](#playback) | الوحدة الحالية والمقطع والمشروع ومقابلهما في فهرس الكورس | [CourseIndexModule](../mobile/src/components/VideoPlayer/feedSideBar/CourseIndexModule.tsx) · [Lessons](../mobile/src/screens/CourseDetails/Lessons.tsx) |
+| ٣٠ [حفظ الريل في قائمة](#saved) | مكان حفظ الدرس وعلامة الزائد لإنشاء قائمة | [FeedSideBar](../mobile/src/components/VideoPlayer/FeedSideBar.tsx) · [useSavedFolderPicker](../mobile/src/components/VideoPlayer/feedSideBar/useSavedFolderPicker.ts) |
+| ٣١ [ملفات الكورس](#course-extras) | نسخ رابط ملف الكمبيوتر وتنزيل ملف الموبايل من المدخلين | [ContentFiles](../mobile/src/screens/CourseDetails/details/ContentFiles.tsx) · [CourseFiles](../mobile/src/components/VideoPlayer/feedSideBar/CourseFiles.tsx) |
+| ٣٢ [معاينة صورة الدعم](#support) | عرض المرفق كاملًا وإعادة المحاولة عند التعذر | [FeedbackConversation](../mobile/src/screens/feedback/FeedbackConversation.tsx) |
+| ٣٣ [الهدية الترحيبية](#inbox) | استلام الهدية بتسجيل الدخول أو متابعة التصفح كزائر | [HomeOverlays](../mobile/src/screens/home/HomeOverlays.tsx) |
+| ٣٤ [محتوى جديد](#inbox) | شارة الغلاف وعنوان الكورس وإجراء البدء وحالة تعذر الصورة | [HomeOverlays](../mobile/src/screens/home/HomeOverlays.tsx) |
+| ٣٥ [إصدار الشهادة](#certificate) | الاسم الثلاثي بالعربي قبل الإصدار وفتح الشهادة الصادرة | [CourseCertificate](../mobile/src/screens/CourseCertificate.tsx) · [CertificateContent](../mobile/src/screens/Profile/certificates/CertificateContent.tsx) |
+| ٣٦ [رمز مشاركة البرتفوليو](#portfolio) | اسم صاحب الملف وحجم الرمز وإغلاق النافذة | [index](../mobile/src/screens/Profile/index.tsx) |
+| ٣٧ [كيف يعمل الرصيد](#wallet) | فتح الشرح من نفس الصفحة وتوضيح استخدام المكافآت | [WalletView](../mobile/src/screens/wallet/WalletView.tsx) |
+| ٣٨ [حركات الرصيد](#wallet) | تاريخ الحركة وحالة تعذر تحديث السجل | [RewardsDetailsSheet](../mobile/src/screens/wallet/RewardsDetailsSheet.tsx) |
+| ٣٩ [اكتشف المهام](#checkout) | الدخول للمهام أو إغلاق العرض بعد الخروج من اختيار الاشتراك | [CourseRetentionDialog](../mobile/src/screens/CourseDetails/details/CourseRetentionDialog.tsx) |
+| ٤٠ [تفاصيل مشروع البرتفوليو](#portfolio) | عرض المشروع ومشاركته وفتح خياراته | [PortfolioGalleryView](../mobile/src/screens/Profile/gallery/PortfolioGalleryView.tsx) |
+| ٤١ [إضافة مشروع للبرتفوليو](#portfolio) | اختيار الملفات والوصف وحالة رفع الملفات | [PortfolioGalleryView](../mobile/src/screens/Profile/gallery/PortfolioGalleryView.tsx) |
+| ٤٢ [بيانات البرتفوليو](#portfolio) | مكان تعديل المسمى المهني وإزالة مدخل تعديل المهارات من العرض | [PortfolioGalleryView](../mobile/src/screens/Profile/gallery/PortfolioGalleryView.tsx) · [EditAccount](../mobile/src/screens/EditAccount.tsx) |
+| ٤٣ [تسليم المشروع](#submission) | طرق التسليم وإرشاد طول النص عند الحاجة | [ProjectSubmissionEditor](../mobile/src/components/VideoPlayer/projectTransition/ProjectSubmissionEditor.tsx) |
+| ٤٤ [تقرير المشروع](#report) | اسم المشروع والنتيجة والتقرير ثم السؤال الاختياري | [ProjectFeedbackPanel](../mobile/src/components/VideoPlayer/projectTransition/ProjectFeedbackPanel.tsx) |
+| ٤٥ [رسالة دعم جديدة](#support) | نص الرسالة وإرفاق صورة أو معلومات تشغيل | [FeedbackForm](../mobile/src/screens/feedback/FeedbackForm.tsx) |
+| ٤٦ [إيصال طلب الدعم](#support) | رقم الطلب وفتحه من التأكيد ومتابعة طلب الزائر | [Feedback](../mobile/src/screens/Feedback.tsx) |
+
+</details>
+
+ورقة الشهادة نفسها لها [مولّد الإصدار](../backend/app/Services/CertificateArtworkRenderer.php) وهو منفصل عن شاشة عرضها
+ستايل الحالات المشترك في [PremiumUI](../mobile/src/components/ui/PremiumUI.tsx) والألوان والمحاذاة في [designSystem](../mobile/src/constants/designSystem.ts)
+الشارات في [قسم الإنجازات](../mobile/src/screens/myCorner/ProfessionalProgress.tsx) وأيقونة المتجر في [إعداد التطبيق](../mobile/app.json)
+صفحة الهبوط لها [تنسيق الموقع](../backend/public/css/landing.css) وإدخال ملفات الكورس في الداش له [نموذج المرفق](../backend/resources/views/admin/course-pdfs/partials/form.blade.php)
+
 ## قبل ما تبدأ
 
 اقرأ [قواعد ملكية البيانات](../ARCHITECTURE.md) لما نفس القيمة تظهر في أكتر من شاشة<br>
@@ -599,10 +666,11 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 ## مرفقات الكورس وتقييمه
 
 **حالة للفحص**<br>
-ادخل بباقتين مختلفتين وافحص صلاحية فتح الملف ثم عدّل تقييم نفس الطالب
+ادخل بباقتين مختلفتين وافحص صلاحية فتح الملف ثم عدّل تقييم نفس الطالب<br>
+افتح نفس المرفق من محتوى الكورس ومن فهرس المشغل وجرّب نسخ رابط التنزيل المباشر لملف مخصص للكمبيوتر
 
 **ابدأ من**<br>
-[index.tsx](../mobile/src/screens/CourseDetails/index.tsx) · [useCourseRating.ts](../mobile/src/screens/CourseDetails/details/useCourseRating.ts)
+[مدخل الملفات من صفحة الكورس](../mobile/src/screens/CourseDetails/details/ContentFiles.tsx) · [قائمة الملفات المشتركة مع فهرس المشغل](../mobile/src/components/VideoPlayer/feedSideBar/CourseFiles.tsx) · [فتح الملف وتنزيله](../mobile/src/components/VideoPlayer/attachmentActions.ts) · [تقييم الكورس](../mobile/src/screens/CourseDetails/details/useCourseRating.ts)
 
 **استدعاءات مباشرة**
 
@@ -842,10 +910,12 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 ## الشهادة ورابط التحقق
 
 **حالة للفحص**<br>
-اطلب الشهادة مرتين بعد الاجتياز وافتح الرابط العام ثم افحص وجهة QR لو بيانات البرتفوليو اتغيرت
+ابدأ باسم حساب ثنائي من شاشة الكورس أو من شهادات الحساب ثم اكتب اسمًا ثلاثيًا بالعربي واطلب الإصدار مرتين وتأكد إن الشهادة واحدة والاسم محفوظ زي ما كتبته<br>
+الإصدار الجديد يقبل ٣ كلمات عربية أو أكتر عشان الاسم المركب ويقبل التشكيل والمسافات المتكررة قبل حفظ الاسم<br>
+افتح شهادة قديمة باسم ثنائي ثم جرّب استرجاع صورتها لو كانت معلقة وتأكد إنها تفتح باسمها وتصميمها الأصليين
 
 **ابدأ من**<br>
-[CourseCertificate.tsx](../mobile/src/screens/CourseCertificate.tsx) · [certificates.ts](../mobile/src/services/api/certificates.ts)
+[شاشة الكورس](../mobile/src/screens/CourseCertificate.tsx) · [شهادات الحساب](../mobile/src/screens/Profile/Certificates.tsx) · [خانة الاسم المشتركة](../mobile/src/screens/Profile/certificates/CertificateContent.tsx) · [شرط تفعيل زر الإصدار](../mobile/src/utils/certificateHolderName.ts) · [تأكيد الإصدار والاسترداد](../mobile/src/screens/Profile/certificates/useCertificatesController.ts) · [طلب الموبايل](../mobile/src/services/api/certificates.ts) · [شرط الاسم في الباك](../backend/app/Support/CertificateHolderName.php)
 
 **استدعاءات مباشرة**
 
@@ -855,14 +925,18 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **خدمات مرتبطة بالرحلة**<br>
 [CertificateIssuanceSnapshotService](../backend/app/Services/CertificateIssuanceSnapshotService.php) · [CertificateQrDestinationService](../backend/app/Services/CertificateQrDestinationService.php)
 
+وقت الإصدار بيتحفظ الاسم وإصدار التصميم ووجهة الـQR في سجل الشهادة<br>
+لو الطالب اجتاز مشاريع الكورس وعنده أعمال منشورة فالرمز بيفتح أعماله وفي باقي الحالات بيفتح التحقق من الشهادة<br>
+[مولّد الصورة](../backend/app/Services/CertificateArtworkRenderer.php) بيختار التصميم المحفوظ وبيستخدم [خلفية التصميم الحالي](../backend/resources/certificates/paper/paper.png) للشهادات الجديدة و[مولّد الـPDF](../backend/app/Services/CertificatePdfService.php) بيضمّن نفس الصورة
+
 **البيانات**<br>
 [Certificate](../backend/app/Models/Certificate.php) → `certificates` · [CourseEnrollment](../backend/app/Models/CourseEnrollment.php) → `course_enrollments`
 
 **الداش**<br>
-[ContentWorkspace](../backend/app/Filament/Pages/ContentWorkspace.php)
+[ContentWorkspace](../backend/app/Filament/Pages/ContentWorkspace.php) · [معاينة الشهادة بنفس مولّد الإصدار](../backend/app/Http/Controllers/Admin/CourseCertificatePreviewController.php)
 
 **اختبارات قريبة**<br>
-[CertificateIssuanceSnapshotTest.php](../backend/tests/Feature/CertificateIssuanceSnapshotTest.php) · [CertificateIssuanceRecoveryTest.php](../backend/tests/Feature/CertificateIssuanceRecoveryTest.php) · [courseCertificateJourney.test.tsx](../mobile/__tests__/courseCertificateJourney.test.tsx)
+[CertificateIssuanceSnapshotTest.php](../backend/tests/Feature/CertificateIssuanceSnapshotTest.php) · [CertificateIssuanceRecoveryTest.php](../backend/tests/Feature/CertificateIssuanceRecoveryTest.php) · [courseCertificateJourney.test.tsx](../mobile/__tests__/courseCertificateJourney.test.tsx) · [حدود النص والتصميم حسب إصدار الشهادة](../backend/tests/Unit/CertificateArtworkRendererTest.php) · [مطابقة معاينة الداش](../backend/tests/Feature/AdminCourseCertificatePreviewTest.php)
 
 **تنفيذ في الخلفية**<br>
 [RecoverPendingCertificate.php](../backend/app/Jobs/RecoverPendingCertificate.php)
@@ -873,6 +947,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`GET /api/v1/certificates`](../backend/app/Http/Controllers/API/CertificateController.php) → `index`
 - [`GET /api/v1/certificates/{courseId}`](../backend/app/Http/Controllers/API/CertificateController.php) → `show`
 - [`POST /api/v1/certificates/{courseId}/issue`](../backend/app/Http/Controllers/API/CertificateController.php) → `issue`
+- [`GET /dashboard/courses/{course}/certificate-preview`](../backend/app/Http/Controllers/Admin/CourseCertificatePreviewController.php) → `__invoke`
 - [`GET /c/{publicId}`](../backend/app/Http/Controllers/PublicCertificateController.php) → `show`
 - [`GET /c/{publicId}/artifact`](../backend/app/Http/Controllers/PublicCertificateController.php) → `artifact`
 - [`GET /c/{publicId}/download`](../backend/app/Http/Controllers/PublicCertificateController.php) → `download`

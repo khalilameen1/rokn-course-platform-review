@@ -84,15 +84,17 @@ describe('Home gift artwork framing and shared source ownership', () => {
     const card = renderer.root.findByProps({testID: 'home-announcement-card'});
     expect(StyleSheet.flatten(card.props.style)).toMatchObject({
       minHeight: 304,
-      paddingTop: 44,
+      paddingTop: 24,
       paddingHorizontal: 20,
       borderRadius: 24,
     });
-    const close = renderer.root.findByProps({accessibilityLabel: 'إغلاق'});
-    const closeStyle = StyleSheet.flatten(close.props.style);
-    expect(closeStyle.end).toBe(5);
-    expect(closeStyle.left).toBeUndefined();
-    expect(closeStyle.right).toBeUndefined();
+    expect(
+      renderer.root.findAllByProps({accessibilityLabel: 'إغلاق'}),
+    ).toHaveLength(0);
+    const guest = renderer.root
+      .findAllByType(Text)
+      .find(node => node.props.children === 'تابع كزائر');
+    expect(guest).toBeDefined();
     const title = renderer.root.findByProps({accessibilityRole: 'header'});
     expect(StyleSheet.flatten(title.props.style)).toMatchObject({
       fontFamily: Fonts.bold,
@@ -144,13 +146,13 @@ describe('Home gift artwork framing and shared source ownership', () => {
       );
     });
     const card = renderer.root.findByProps({testID: 'home-announcement-card'});
-    expect(StyleSheet.flatten(card.props.style).paddingTop).toBe(52);
+    expect(StyleSheet.flatten(card.props.style).paddingTop).toBe(10);
     expect(renderer.root.findByType(Image).props.source).toBe(courseImage);
     const badge = renderer.root
       .findAllByType(Text)
       .find(node => node.props.children === 'جديد')!;
     expect(StyleSheet.flatten(badge.parent!.props.style)).toMatchObject({
-      start: 10,
+      right: 8,
       top: 10,
     });
     const actionText = renderer.root

@@ -122,8 +122,13 @@ export const VideoChrome = ({
 
       <LinearGradient
         pointerEvents="none"
-        colors={['rgba(0,0,0,.70)', 'rgba(0,0,0,0)', 'rgba(0,0,0,.88)']}
-        locations={[0, 0.36, 1]}
+        colors={[
+          'rgba(0,0,0,.62)',
+          'rgba(0,0,0,0)',
+          'rgba(0,0,0,0)',
+          'rgba(0,0,0,.84)',
+        ]}
+        locations={[0, 0.17, 0.48, 1]}
         style={StyleSheet.absoluteFill}
       />
 

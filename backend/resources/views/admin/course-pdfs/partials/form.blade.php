@@ -59,11 +59,11 @@
 </div>
 
 <div class="form-group" data-attachment-external-fields hidden>
-    <label class="form-label" for="attachmentExternalUrl">رابط المرفق <span class="required">*</span></label>
+    <label class="form-label" for="attachmentExternalUrl">رابط التنزيل <span class="required">*</span></label>
     <input type="url" name="external_url" id="attachmentExternalUrl" class="form-control"
            dir="ltr" inputmode="url" placeholder="https://" pattern="https://.+" maxlength="2000" disabled
            aria-describedby="attachmentExternalUrlHint">
-    <span class="form-text" id="attachmentExternalUrlHint">رابط مباشر أو مشاركة عامة من Google Drive أو Dropbox</span>
+    <span class="form-text" id="attachmentExternalUrlHint">أدخل رابط تنزيل الملف المتاح للطالب</span>
     @error('external_url')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
 </div>
 

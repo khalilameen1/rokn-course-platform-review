@@ -10,7 +10,7 @@ import {
 } from '../../constants/designSystem';
 
 export const styles = StyleSheet.create({
-  courseShelf: {marginTop: Spacing.md},
+  courseShelf: {marginTop: Spacing.xxs},
   courseRail: {
     ...rtlRowStyle,
     alignItems: 'stretch',
@@ -57,7 +57,11 @@ export const styles = StyleSheet.create({
     color: Palette.textMuted,
   },
   offlineRetry: {minHeight: 48, justifyContent: 'center'},
-  offlineRetryText: {...Type.caption, ...textDirection, color: Palette.primaryText},
+  offlineRetryText: {
+    ...Type.caption,
+    ...textDirection,
+    color: Palette.primaryText,
+  },
   courseCover: {
     width: '100%',
     height: undefined,
@@ -122,7 +126,7 @@ export const styles = StyleSheet.create({
     color: '#FFFFFF',
     flexShrink: 1,
   },
-  section: {marginTop: Spacing.section},
+  section: {marginTop: Spacing.md},
   badgeGrid: {
     ...rtlRowStyle,
     flexWrap: 'wrap',

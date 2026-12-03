@@ -132,7 +132,8 @@ export const savedLibraryStyles = StyleSheet.create({
   row: {
     ...rtlRowStyle,
     alignItems: 'center',
-    minHeight: 112,
+    minHeight: 88,
+    columnGap: Spacing.sm,
     paddingVertical: Spacing.md,
     backgroundColor: Palette.canvas,
   },
@@ -151,7 +152,7 @@ export const savedLibraryStyles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.2)',
   },
-  copy: {flex: 1, minWidth: 0, marginStart: Spacing.sm},
+  copy: {flex: 1, minWidth: 0},
   title: {...Type.bodyStrong, ...textDirection, color: Palette.text},
   course: {
     ...Type.caption,

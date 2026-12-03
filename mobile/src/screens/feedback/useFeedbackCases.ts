@@ -143,7 +143,9 @@ export const useFeedbackCases = (
       const summary = loaded.find(item => item.publicId === target);
       const needsTranscript = summary?.summaryOnly || (summarized && !summary);
       if (!received && !cursor && target && needsTranscript) {
-        const token = summary?.accessToken || supportCases.find(item => item.publicId === target)?.accessToken;
+        const token =
+          summary?.accessToken ||
+          supportCases.find(item => item.publicId === target)?.accessToken;
         const detail = await loadProductFeedbackCase(target, token, boundary);
         const index = loaded.findIndex(item => item.publicId === target);
         if (index >= 0) loaded.splice(index, 1);
@@ -154,7 +156,11 @@ export const useFeedbackCases = (
       if (!received) setNextPage(next);
       setSupportCases(current => {
         if (cursor) return mergeProductFeedbackHistory(current, loaded);
-        if (received) return [...current.filter(item => item.publicId !== received.publicId), ...loaded];
+        if (received)
+          return [
+            ...current.filter(item => item.publicId !== received.publicId),
+            ...loaded,
+          ];
         return loaded;
       });
     } catch (error: unknown) {
@@ -168,7 +174,7 @@ export const useFeedbackCases = (
           );
           setCasesError('تعذّر تحديث بعض الطلبات');
         } else {
-          setCasesError('تعذّر تحديث الحالات الآن');
+          setCasesError('تعذّر تحديث الطلبات الآن');
         }
       }
     } finally {
@@ -337,7 +343,9 @@ export const useFeedbackCases = (
     replyAttachmentBusy: screenshot.preparing,
     ...artifactPreview,
     reloadCases,
-    loadMoreCases: nextPage ? () => void reloadCases('', undefined, nextPage) : undefined,
+    loadMoreCases: nextPage
+      ? () => void reloadCases('', undefined, nextPage)
+      : undefined,
     removeReplyScreenshot,
     replyAttachment: replyDraft.attachment,
     replyBusy,
@@ -355,7 +363,9 @@ export const useFeedbackCases = (
       casesGenerationRef.current += 1;
       setCasesBusy(false);
       setSelectedCaseId(caseId);
-      const item = supportCases.find(candidate => candidate.publicId === caseId);
+      const item = supportCases.find(
+        candidate => candidate.publicId === caseId,
+      );
       if (item) void reloadCases(caseId, item);
     },
     selectedCase,

@@ -1,3 +1,4 @@
+import Svg, {Path} from 'react-native-svg';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
@@ -23,7 +24,6 @@ import {
 import {areSmartRemindersSupported} from '../../services/smartReminders';
 import {MoreBellIcon} from '../../assets/SVG';
 import {useReducedMotion} from '../../hooks/useReducedMotion';
-import {learnerCopy} from '../../constants/learnerCopy';
 
 type PrimerPhase =
   | 'idle'
@@ -112,8 +112,15 @@ export default function NotificationPermissionPrimer({
   // The settings switch already requested activation. Only present a sheet
   // there if permission or registration needs the learner's attention.
   useEffect(() => {
-    if (context !== 'settings' || !visible || !supported || phase !== 'idle' ||
-        requestFlightRef.current || automaticallyStartedVisit.current === visit) return;
+    if (
+      context !== 'settings' ||
+      !visible ||
+      !supported ||
+      phase !== 'idle' ||
+      requestFlightRef.current ||
+      automaticallyStartedVisit.current === visit
+    )
+      return;
     automaticallyStartedVisit.current = visit;
     void runEnable();
   }, [context, phase, runEnable, supported, visible, visit]);
@@ -148,25 +155,25 @@ export default function NotificationPermissionPrimer({
     if (phase === 'denied') {
       return {
         title: 'الإشعارات متوقفة',
-        body: 'اسمح بإشعارات ركن من إعدادات الهاتف',
+        body: 'اسمح بإشعارات رُكن عشان يوصلك التذكير',
 
-        action: 'فتح إعدادات الهاتف',
+        action: 'إعدادات الهاتف',
       };
     }
     if (phase === 'failed') {
       return {
         title: 'تعذّر تفعيل الإشعارات',
-        body: learnerCopy.networkRetry,
+        body: '',
 
-        action: learnerCopy.retry,
+        action: 'إعادة المحاولة',
       };
     }
     if (phase === 'settings_failed') {
       return {
         title: 'تعذّر فتح إعدادات الهاتف',
-        body: learnerCopy.retry,
+        body: '',
 
-        action: 'فتح إعدادات الهاتف',
+        action: 'إعدادات الهاتف',
       };
     }
     return {
@@ -178,6 +185,8 @@ export default function NotificationPermissionPrimer({
     };
   }, [context, phase, supported]);
 
+  const muted = !supported || phase === 'denied';
+  const failed = phase === 'failed' || phase === 'settings_failed';
   const close = () => {
     if (!requestFlightRef.current) onClose();
   };
@@ -211,7 +220,12 @@ export default function NotificationPermissionPrimer({
       onRequestClose={close}
       statusBarTranslucent
       transparent
-      visible={visible && (context === 'course' || !supported || (phase !== 'idle' && phase !== 'requesting'))}>
+      visible={
+        visible &&
+        (context === 'course' ||
+          !supported ||
+          (phase !== 'idle' && phase !== 'requesting'))
+      }>
       <View style={styles.overlay}>
         <ScrollView
           bounces={false}
@@ -227,8 +241,29 @@ export default function NotificationPermissionPrimer({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <View accessibilityViewIsModal style={styles.card}>
-            <View style={styles.stateIcon} accessible={false}>
-              <MoreBellIcon height={30} width={30} />
+            <View
+              style={[
+                styles.stateIcon,
+                (muted || failed) && {
+                  backgroundColor: failed ? '#3F3020' : '#212936',
+                  borderRadius: 32,
+                },
+              ]}
+              accessible={false}>
+              {muted || failed ? (
+                <Svg width={30} height={30} viewBox="0 0 24 24">
+                  <Path
+                    fill={failed ? '#EBC28B' : '#BCC8D9'}
+                    d={
+                      failed
+                        ? 'M12 5.99 19.53 19H4.47L12 5.99 M12 2 1 21h22L12 2z M11 10h2v5h-2z M11 16h2v2h-2z'
+                        : 'M20 18.69 6.84 5.53 5.02 3.71 3.61 5.12l2.44 2.44C5.39 8.55 5 9.73 5 11v5l-2 2v1h14.73l2 2 1.41-1.41L20 18.69zM12 22c1.1 0 1.99-.9 1.99-2h-3.98c0 1.1.89 2 1.99 2zM19 11c0-3.07-2.05-5.64-5-6.32V4a2 2 0 0 0-4 0v.68c-.41.09-.81.22-1.19.39L19 15.26V11z'
+                    }
+                  />
+                </Svg>
+              ) : (
+                <MoreBellIcon height={30} width={30} />
+              )}
             </View>
             <Text accessibilityRole="header" style={styles.title}>
               {copy.title}

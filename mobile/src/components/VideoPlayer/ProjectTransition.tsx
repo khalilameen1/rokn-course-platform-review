@@ -60,7 +60,7 @@ interface ProjectTransitionProps {
   onEntitlementChanged?: () => void | Promise<void>;
 }
 
-type StatusTone = 'progress' | 'success' | 'danger';
+type StatusTone = 'progress' | 'success' | 'danger' | 'edit';
 
 const StatusHeading = ({
   busy = false,
@@ -78,6 +78,8 @@ const StatusHeading = ({
       ? Palette.success
       : tone === 'danger'
       ? Palette.danger
+      : tone === 'edit'
+      ? '#f1b89f'
       : Palette.primary;
 
   return (
@@ -87,6 +89,7 @@ const StatusHeading = ({
           styles.statusMark,
           tone === 'success' && styles.successMark,
           tone === 'danger' && styles.dangerMark,
+          tone === 'edit' && {backgroundColor: '#30231e'},
           tone === 'progress' && styles.progressMark,
         ]}>
         {busy ? (
@@ -100,7 +103,13 @@ const StatusHeading = ({
             height={24}
             viewBox="0 0 24 24">
             <Path
-              d={tone === 'success' ? 'm5 12 4 4L19 6' : 'M12 4v9m0 5h.01'}
+              d={
+                tone === 'success'
+                  ? 'm5 12 4 4L19 6'
+                  : tone === 'edit'
+                  ? 'm4 16 11-11 4 4L8 20H4zm9-9 4 4'
+                  : 'M12 4v9m0 5h.01'
+              }
               fill="none"
               stroke={color}
               strokeWidth={2.2}
@@ -262,7 +271,8 @@ const ProjectTransition = ({
       {!!controller.reviewRecoveryError && (
         <Text style={styles.reportError}>{controller.reviewRecoveryError}</Text>
       )}
-      {(controller.reviewRetryAvailable || controller.reviewRecoveryRequired) && (
+      {(controller.reviewRetryAvailable ||
+        controller.reviewRecoveryRequired) && (
         <Pressable
           accessibilityRole="button"
           accessibilityState={{disabled: controller.reviewRetrying}}
@@ -281,18 +291,19 @@ const ProjectTransition = ({
           </Text>
         </Pressable>
       )}
-      {controller.humanReviewAvailable && !controller.reviewRecoveryRequired && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{disabled: controller.reviewRetrying}}
-          disabled={controller.reviewRetrying}
-          style={styles.secondaryButton}
-          onPress={() => void controller.requestHumanReview()}>
-          <Text style={styles.secondaryButtonText}>
-            اطلب مراجعة من فريق ركن
-          </Text>
-        </Pressable>
-      )}
+      {controller.humanReviewAvailable &&
+        !controller.reviewRecoveryRequired && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{disabled: controller.reviewRetrying}}
+            disabled={controller.reviewRetrying}
+            style={styles.secondaryButton}
+            onPress={() => void controller.requestHumanReview()}>
+            <Text style={styles.secondaryButtonText}>
+              اطلب مراجعة من فريق ركن
+            </Text>
+          </Pressable>
+        )}
     </>
   );
 
@@ -312,7 +323,13 @@ const ProjectTransition = ({
             onPress={() => goBackOrHome(navigation)}>
             <ArrowRight accessible={false} />
           </Pressable>
-          <Text style={styles.navigationTitle}>المشروع</Text>
+          <Text style={styles.navigationTitle}>
+            {controller.journeyState === 'draft'
+              ? 'تسليم المشروع'
+              : feedbackPanel
+              ? 'تقرير المشروع'
+              : 'المشروع'}
+          </Text>
         </View>
         <ScrollView
           style={styles.scroll}
@@ -330,9 +347,36 @@ const ProjectTransition = ({
             },
           ]}>
           <View style={styles.context}>
-            <Text style={styles.projectKind}>
-              {project.isGraduationProject ? 'مشروع التخرج' : 'مشروع العبور'}
-            </Text>
+            <View style={{...rtlRowStyle, alignItems: 'center', gap: 7}}>
+              <Svg
+                width={19}
+                height={19}
+                viewBox="0 0 24 24"
+                accessible={false}>
+                {/* Heroicons clipboard-document-list, MIT (Tailwind Labs). */}
+                <Path
+                  d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 0 0-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25ZM6.75 12h.008v.008H6.75V12Zm0 3h.008v.008H6.75V15Zm0 3h.008v.008H6.75V18Z"
+                  fill="none"
+                  stroke="#f1b89f"
+                  strokeWidth={1.5}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+              <Text style={[styles.projectKind, {color: '#f1b89f'}]}>
+                {project.isGraduationProject ? 'مشروع التخرج' : 'مشروع عملي'}
+              </Text>
+            </View>
+            {[
+              'passed',
+              'needs_changes',
+              'reviewing',
+              'review_unavailable',
+            ].includes(controller.journeyState) && (
+              <Text style={[styles.projectTitle, {marginTop: 8}]}>
+                {formatAuthoredDisplayText(project.title)}
+              </Text>
+            )}
             {!!moduleTitle && (
               <Text style={styles.moduleTitle}>
                 {formatAuthoredDisplayText(moduleTitle)}
@@ -358,15 +402,7 @@ const ProjectTransition = ({
             ]}>
             {controller.journeyState === 'passed' ? (
               <>
-                <StatusHeading
-                  description={
-                    canContinue
-                      ? 'فتحنا لك المقطع التالي'
-                      : 'تم اعتماد النتيجة وحفظ تقدمك'
-                  }
-                  title="تم اعتماد مشروعك"
-                  tone="success"
-                />
+                <StatusHeading title="اجتزت المشروع" tone="success" />
                 {!!controller.syncNote && (
                   <Text style={styles.syncNote}>{controller.syncNote}</Text>
                 )}
@@ -430,7 +466,7 @@ const ProjectTransition = ({
                         })
                       }>
                       <Text style={styles.secondaryButtonText}>
-                        أضف مشروعك إلى البورتفوليو
+                        أضف إلى أعمالي
                       </Text>
                     </Pressable>
                   </View>
@@ -458,7 +494,7 @@ const ProjectTransition = ({
                 <StatusHeading
                   busy
                   description="مشروعك قيد المراجعة"
-                  title="تم تسليم مشروعك"
+                  title="تم تسليم المشروع"
                   tone="progress"
                 />
                 {!!controller.syncNote && (
@@ -468,12 +504,16 @@ const ProjectTransition = ({
             ) : controller.journeyState === 'review_unavailable' ? (
               <>
                 <StatusHeading
-                  description={controller.humanReviewRequested
-                    ? 'هتظهر النتيجة هنا بعد المراجعة'
-                    : 'تسليمك محفوظ ولم تكتمل مراجعته'}
-                  title={controller.humanReviewRequested
-                    ? 'طلب المراجعة عند فريق ركن'
-                    : 'تعذّرت مراجعة المشروع'}
+                  description={
+                    controller.humanReviewRequested
+                      ? 'هتظهر النتيجة هنا بعد المراجعة'
+                      : 'تسليمك محفوظ ولم تكتمل مراجعته'
+                  }
+                  title={
+                    controller.humanReviewRequested
+                      ? 'طلب المراجعة عند فريق ركن'
+                      : 'تعذّرت مراجعة المشروع'
+                  }
                   tone="progress"
                 />
                 {reviewActions}
@@ -486,11 +526,10 @@ const ProjectTransition = ({
                       ? formatAuthoredDisplayText(controller.reviewFeedback)
                       : undefined
                   }
-                  title="يحتاج المشروع إلى تعديل"
-                  tone="danger"
+                  title="عدّل المشروع وأعد تسليمه"
+                  tone="edit"
                 />
                 {reviewActions}
-
               </>
             ) : controller.journeyState === 'details' ? (
               <>

@@ -1,6 +1,6 @@
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {Text, TextInput} from 'react-native';
+import {TextInput} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 
 let mockBoundary = {scope: 'user-7', epoch: 1};
@@ -68,10 +68,16 @@ const indexResponse = (items = [a, b]) =>
     pagination: {current_page: 1, last_page: 1, has_more: false},
   });
 it('loads the next support page and the selected transcript only on request', async () => {
-  const summary = (item: typeof a) => ({...item, attachments: undefined, messages: undefined});
+  const summary = (item: typeof a) => ({
+    ...item,
+    attachments: undefined,
+    messages: undefined,
+  });
   jest.mocked(publicRequest.get).mockImplementation(async (url, config) => {
     if (url === `feedback/${b.public_id}`) return response(b);
-    const older = Boolean((config?.params as {before_id?: number} | undefined)?.before_id);
+    const older = Boolean(
+      (config?.params as {before_id?: number} | undefined)?.before_id,
+    );
     return response({
       view: 'summary',
       items: [summary(older ? b : a)],
@@ -80,11 +86,19 @@ it('loads the next support page and the selected transcript only on request', as
   });
   const view = await mount('');
   expect(publicRequest.get).toHaveBeenCalledTimes(1);
-  expect(view.current.supportCases.map(item => item.publicId)).toEqual([a.public_id]);
-  await act(async () => { view.current.loadMoreCases?.(); await drain(); });
+  expect(view.current.supportCases.map(item => item.publicId)).toEqual([
+    a.public_id,
+  ]);
+  await act(async () => {
+    view.current.loadMoreCases?.();
+    await drain();
+  });
   expect(view.current.supportCases).toHaveLength(2);
   expect(view.current.loadMoreCases).toBeUndefined();
-  await act(async () => { view.current.selectCase(b.public_id); await drain(); });
+  await act(async () => {
+    view.current.selectCase(b.public_id);
+    await drain();
+  });
   expect(view.current.selectedCase?.publicId).toBe(b.public_id);
   expect(publicRequest.get).toHaveBeenCalledTimes(3);
 });
@@ -156,19 +170,10 @@ const mount = async (initialRoute = a.public_id) => {
       renderer.update(<Harness />);
     },
     refreshButton: () =>
-      renderer.root
-        .findByProps({
-          accessibilityRole: 'button',
-          accessibilityLabel: 'تحديث الحالات',
-        }),
-    backToListButton: () =>
-      renderer.root
-        .findAllByProps({accessibilityRole: 'button'})
-        .find(node =>
-          node
-            .findAllByType(Text)
-            .some(text => text.props.children === 'كل الطلبات'),
-        )!,
+      renderer.root.findByProps({
+        accessibilityRole: 'button',
+        accessibilityLabel: 'تحديث الطلبات',
+      }),
   };
 };
 
@@ -200,7 +205,7 @@ it('enters the route target once and refreshing the actual list does not reopen 
   const view = await mount();
   expect(view.current.selectedCase?.publicId).toBe(a.public_id);
   await act(async () => {
-    view.backToListButton().props.onPress();
+    view.current.selectCase('');
     await drain();
   });
   expect(view.current.selectedCaseId).toBe('');
@@ -219,12 +224,12 @@ it('enters the route target once and refreshing the actual list does not reopen 
 it('refreshes the learner-selected case rather than the initial route and keeps its reply', async () => {
   const view = await mount();
   await act(async () => {
-    view.backToListButton().props.onPress();
+    view.current.selectCase('');
     await drain();
   });
   const row = view.renderer.root.findByProps({
     accessibilityRole: 'button',
-    accessibilityLabel: `الحالة ${b.case_number} قيد المراجعة`,
+    accessibilityLabel: `الطلب ${b.case_number} قيد المراجعة`,
   });
   await act(async () => {
     row.props.onPress();
@@ -246,7 +251,7 @@ it('refreshes the learner-selected case rather than the initial route and keeps 
 it('leaves a failed route target pending so plain refresh can recover it', async () => {
   jest.mocked(publicRequest.get).mockRejectedValueOnce(new Error('offline'));
   const view = await mount(b.public_id);
-  expect(view.current.casesError).toBe('تعذّر تحديث الحالات الآن');
+  expect(view.current.casesError).toBe('تعذّر تحديث الطلبات الآن');
   expect(view.current.selectedCaseId).toBe(b.public_id);
   expect(view.current.selectedCase).toBeUndefined();
   await act(async () => {
@@ -302,7 +307,7 @@ it('explicit follow-up targets a guest receipt and retains that intent through r
   await act(async () => view.current.reloadCases(c.public_id, receipt));
   expect(view.current.selectedCaseId).toBe(c.public_id);
   expect(view.current.selectedCase).toBeUndefined();
-  expect(view.current.casesError).toBe('تعذّر تحديث الحالات الآن');
+  expect(view.current.casesError).toBe('تعذّر تحديث الطلبات الآن');
   await act(async () => view.current.reloadCases());
   expect(view.current.selectedCase?.publicId).toBe(c.public_id);
   expect(view.current.selectedCase?.accessToken).toBe(token);
@@ -444,12 +449,18 @@ it('can read a loaded case and return to the list during a pending refresh', asy
   const view = await mount();
   const read = deferred<ReturnType<typeof indexResponse>>();
   jest.mocked(publicRequest.get).mockReturnValueOnce(read.promise as never);
-  await act(async () => { void view.current.reloadCases(); await drain(); });
+  await act(async () => {
+    void view.current.reloadCases();
+    await drain();
+  });
   expect(view.current.casesBusy).toBe(true);
   await act(async () => view.current.selectCase(b.public_id));
   expect(view.current.selectedCase?.publicId).toBe(b.public_id);
   await act(async () => view.current.selectCase(''));
   expect(view.current.selectedCase).toBeUndefined();
-  await act(async () => { read.resolve(indexResponse()); await drain(); });
+  await act(async () => {
+    read.resolve(indexResponse());
+    await drain();
+  });
   expect(view.current.selectedCaseId).toBe('');
 });

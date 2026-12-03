@@ -353,7 +353,11 @@ const FeedRow = ({
                 shouldMountVideo ? videoContentFrame?.bottom : undefined
               }
             />
-            <FeedFooter data={item.reel} bottomInset={bottomInset} />
+            <FeedFooter
+              totalReels={course.totalReels}
+              data={item.reel}
+              bottomInset={bottomInset}
+            />
           </>
         )}
       </View>

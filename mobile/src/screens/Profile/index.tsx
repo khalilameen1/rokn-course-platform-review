@@ -7,19 +7,27 @@ import type {
   RootRoute,
 } from '../../navigation/types';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Modal, Pressable, ScrollView, Text, View} from 'react-native';
+import Svg, {Path} from 'react-native-svg';
+import {
+  useWindowDimensions,
+  Modal,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from 'react-native';
 import {RasterImage as Image} from '../../components/ui/RasterImage';
-import {SettingsIcon, ShareProfileIcon} from '../../assets/SVG';
+import {
+  AddNewGroupIcon,
+  SettingsIcon,
+  ShareProfileIcon,
+} from '../../assets/SVG';
 import {
   Container,
   Content,
   TAB_SCREEN_EDGES,
 } from '../../components/containers/Containers';
-import {
-  MetaPill,
-  PremiumCard,
-  ResponsiveFrame,
-} from '../../components/ui/PremiumUI';
+import {PremiumCard, ResponsiveFrame} from '../../components/ui/PremiumUI';
 import HeaderWithBack from '../../components/view/HeaderWithBack';
 import Certificates from './Certificates';
 import Gallery from './Gallery';
@@ -42,6 +50,11 @@ export default function Profile() {
   const route = useRoute<RootRoute<'Profile'>>();
   const [activeTab, setActiveTab] = useState<ProfileTab>('portfolio');
   const [failedAvatarUri, setFailedAvatarUri] = useState<string>();
+  const dimensions = useWindowDimensions();
+  const qrSize = Math.min(
+    256,
+    Math.max(115, Math.min(dimensions.width - 98, dimensions.height - 165)),
+  );
   const [showPortfolioQr, setShowPortfolioQr] = useState(false);
   const {
     applyPortfolioProfile,
@@ -91,7 +104,7 @@ export default function Profile() {
     [navigation],
   );
 
-  const header = (
+  const renderHeader = (add?: () => void) => (
     <>
       <HeaderWithBack
         hasArrow={false}
@@ -159,53 +172,8 @@ export default function Profile() {
           <View style={styles.profileCopy}>
             <Text style={styles.name}>{displayName}</Text>
             {!!role && <Text style={styles.role}>{role}</Text>}
-            {!authenticatedIdentity && (
-              <MetaPill
-                label="تصفّح كضيف"
-                tone="neutral"
-                style={styles.availability}
-              />
-            )}
           </View>
         </View>
-        {showPortfolioActions && (
-          <View style={styles.publicActions}>
-            <View style={styles.publicActionButtons}>
-              <Pressable
-                accessibilityLabel="مشاركة البورتفوليو"
-                accessibilityRole="button"
-                onPress={() => void sharePortfolio()}
-                style={({pressed}) => [
-                  styles.shareButton,
-                  pressed && styles.pressed,
-                ]}>
-                <ShareProfileIcon />
-                <Text style={styles.shareLabel}>مشاركة</Text>
-              </Pressable>
-              <Pressable
-                accessibilityLabel="عرض رمز QR للبورتفوليو"
-                accessibilityRole="button"
-                onPress={async () => {
-                  const url = await refreshPortfolioShareUrl();
-                  const current = qrContextRef.current;
-                  if (
-                    url &&
-                    current.mounted &&
-                    current.activeTab === 'portfolio' &&
-                    current.identityKey === identityKey
-                  ) {
-                    setShowPortfolioQr(true);
-                  }
-                }}
-                style={({pressed}) => [
-                  styles.qrButton,
-                  pressed && styles.pressed,
-                ]}>
-                <QRIcon />
-              </Pressable>
-            </View>
-          </View>
-        )}
       </View>
 
       <Modal
@@ -215,26 +183,61 @@ export default function Profile() {
         transparent
         visible={showPortfolioQr && showPortfolioActions}>
         <View style={styles.qrOverlay}>
-          <View accessibilityViewIsModal>
-            <PremiumCard style={styles.qrCard}>
-              <Text accessibilityRole="header" style={styles.qrTitle}>
-                بورتفوليو {displayName}
-              </Text>
+          <View accessibilityViewIsModal style={{width: '100%', maxWidth: 348}}>
+            <PremiumCard
+              style={[
+                styles.qrCard,
+                {width: '100%', padding: 16, gap: 12, paddingBottom: 22},
+              ]}>
+              <View
+                style={{
+                  width: '100%',
+                  flexDirection: 'row',
+                  direction: 'rtl',
+                  alignItems: 'center',
+                  gap: 5,
+                }}>
+                <View style={{width: 40}} />
+                <Text
+                  accessibilityRole="header"
+                  style={[
+                    styles.qrTitle,
+                    {
+                      textAlign: 'center',
+                      fontSize: 18,
+                      lineHeight: 27,
+                      flex: 1,
+                    },
+                  ]}>
+                  أعمال {displayName}
+                </Text>
+                <Pressable
+                  accessibilityLabel="إغلاق"
+                  accessibilityRole="button"
+                  hitSlop={4}
+                  onPress={() => setShowPortfolioQr(false)}
+                  style={{
+                    width: 44,
+                    minHeight: 44,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}>
+                  <Svg width={19} height={19} viewBox="0 0 24 24">
+                    <Path
+                      d="m5 5 14 14M19 5 5 19"
+                      fill="none"
+                      stroke="#ced7e4"
+                      strokeWidth={1.7}
+                      strokeLinecap="round"
+                    />
+                  </Svg>
+                </Pressable>
+              </View>
               <QRCode
                 accessibilityLabel="رمز QR لفتح البورتفوليو"
-                size={184}
+                size={qrSize}
                 value={publicPortfolioUrl}
               />
-              <Text style={styles.qrHint}>امسح الرمز لفتح البورتفوليو</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setShowPortfolioQr(false)}
-                style={({pressed}) => [
-                  styles.qrClose,
-                  pressed && styles.pressed,
-                ]}>
-                <Text style={styles.qrCloseText}>إغلاق</Text>
-              </Pressable>
             </PremiumCard>
           </View>
         </View>
@@ -253,7 +256,7 @@ export default function Profile() {
             <Pressable
               accessibilityLabel={label}
               accessibilityRole="tab"
-              accessibilityState={{selected}}
+              aria-selected={selected}
               key={tab.key}
               onPress={() => setActiveTab(tab.key)}
               style={({pressed}) => [
@@ -270,6 +273,71 @@ export default function Profile() {
           );
         })}
       </ScrollView>
+      {(add || showPortfolioActions) && (
+        <View
+          style={{
+            flexDirection: 'row',
+            direction: 'rtl',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: 12,
+          }}>
+          {add && (
+            <Pressable
+              accessibilityLabel="إضافة مشروع"
+              accessibilityRole="button"
+              onPress={add}
+              style={[
+                styles.shareButton,
+                {
+                  direction: 'rtl',
+                  flexDirection: 'row',
+                  borderRadius: 10,
+                },
+              ]}>
+              <AddNewGroupIcon width={22} height={22} />
+              <Text style={styles.shareLabel}>إضافة مشروع</Text>
+            </Pressable>
+          )}
+          {showPortfolioActions && (
+            <View style={styles.publicActionButtons}>
+              <Pressable
+                accessibilityLabel="مشاركة البورتفوليو"
+                accessibilityRole="button"
+                onPress={() => void sharePortfolio()}
+                style={({pressed}) => [
+                  styles.qrButton,
+                  {backgroundColor: 'transparent'},
+                  pressed && styles.pressed,
+                ]}>
+                <ShareProfileIcon />
+              </Pressable>
+              <Pressable
+                accessibilityLabel="عرض رمز QR للبورتفوليو"
+                accessibilityRole="button"
+                onPress={async () => {
+                  const url = await refreshPortfolioShareUrl();
+                  const current = qrContextRef.current;
+                  if (
+                    url &&
+                    current.mounted &&
+                    current.activeTab === 'portfolio' &&
+                    current.identityKey === identityKey
+                  ) {
+                    setShowPortfolioQr(true);
+                  }
+                }}
+                style={({pressed}) => [
+                  styles.qrButton,
+                  {backgroundColor: 'transparent'},
+                  pressed && styles.pressed,
+                ]}>
+                <QRIcon />
+              </Pressable>
+            </View>
+          )}
+        </View>
+      )}
     </>
   );
 
@@ -278,9 +346,9 @@ export default function Profile() {
       {activeTab === 'portfolio' ? (
         <Gallery
           key={`portfolio:${identityKey}`}
-          header={
+          header={(add?: () => void) => (
             <>
-              {header}
+              {renderHeader(add)}
               {!!portfolioSharingNotice && (
                 <View
                   accessibilityLiveRegion="polite"
@@ -291,7 +359,7 @@ export default function Profile() {
                 </View>
               )}
             </>
-          }
+          )}
           identityKey={identityKey}
           onSubscriptions={hasSubscription =>
             openRootTab(navigation, hasSubscription ? 'MyCorner' : 'Home')
@@ -306,7 +374,7 @@ export default function Profile() {
       ) : (
         <Content noPadding>
           <ResponsiveFrame>
-            {header}
+            {renderHeader()}
             <Certificates
               key={`certificates:${identityKey}`}
               displayName={certificateHolderName}

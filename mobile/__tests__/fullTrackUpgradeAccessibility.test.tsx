@@ -153,7 +153,9 @@ describe('upgrade sheet accessibility ownership', () => {
       const sheet = renderer!.root.findByType(CourseSubscriptionSheet);
       expect(sheet.props.plans).toEqual([mentor]);
       expect(sheet.props.selectedPlan).toEqual(mentor);
-      expect(mockUpgradeQuote).toHaveBeenCalledWith('7', {requiredFeature: feature});
+      expect(mockUpgradeQuote).toHaveBeenCalledWith('7', {
+        requiredFeature: feature,
+      });
       expect(sheet.props.requiredFeature).toBe(feature);
     },
   );
@@ -264,10 +266,11 @@ describe('upgrade sheet accessibility ownership', () => {
         expect.objectContaining({embedded, mode: 'upgrade', courseRevision: 9}),
       );
       expect(
-        renderer!.root
-          .findAllByProps({accessibilityRole: 'radio'})
-          .some(button => button.props.accessibilityState.checked),
-      ).toBe(true);
+        renderer!.root.findByType(CourseSubscriptionSheet).props.selectedPlan,
+      ).toEqual(plan);
+      expect(
+        renderer!.root.findAllByProps({accessibilityRole: 'radio'}),
+      ).toHaveLength(0);
       expect(close).not.toHaveBeenCalled();
       if (!embedded) {
         await act(async () =>

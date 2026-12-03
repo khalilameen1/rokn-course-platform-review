@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (fileRequired) fileRequired.hidden = !needsUpload;
         pond.labelIdle = needsUpload ? arabic.labelIdle : 'اترك الملف الحالي أو <span class="filepond--label-action">اختر بديلًا</span>';
         if (deliveryHint) deliveryHint.textContent = computer
-            ? 'سينسخ الطالب الرابط لفتحه على الكمبيوتر'
+            ? external ? 'سينسخ الطالب رابط التنزيل الذي أدخلته' : 'سينسخ الطالب رابط الملف لفتحه على الكمبيوتر'
             : external
                 ? 'استخدم رابط ملف متاح للتنزيل دون تسجيل دخول'
                 : 'سيحفظ الطالب الملف على الهاتف';

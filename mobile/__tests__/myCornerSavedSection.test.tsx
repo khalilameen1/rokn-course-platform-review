@@ -1,3 +1,11 @@
+jest.mock(
+  '../src/components/VideoPlayer/courseLearning/savedCollections',
+  () => ({createSavedFolderOption: jest.fn()}),
+);
+jest.mock(
+  '../src/components/VideoPlayer/courseLearning/watchLaterFolder',
+  () => ({ensureWatchLaterFolder: jest.fn()}),
+);
 import React from 'react';
 import {RefreshControl, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -117,6 +125,7 @@ const cards = (renderer: TestRenderer.ReactTestRenderer) =>
         typeof node.type !== 'string' &&
         node.props.accessibilityRole === 'button' &&
         typeof node.props.accessibilityLabel === 'string' &&
+        node.props.accessibilityLabel !== 'إنشاء قائمة جديدة' &&
         typeof node.props.onPress === 'function',
       {deep: false},
     );
@@ -136,31 +145,49 @@ describe('ركني saved collections', () => {
     if (renderer) await act(async () => renderer.unmount());
   });
 
-  it.each([50, undefined])('shows level progress for a learner enrolled in two levels (%s)', async currentLevelProgress => {
-    const nextLevel = {id: '2', name: 'متوسط', order: 2};
-    mockGet.mockResolvedValue({
-      ...dashboardWith([course]),
-      paths: [{id: '1', title: 'مسار', nextLevel, upcomingLevels: [nextLevel],
-        progress: 33.33, currentLevelProgress, remainingToNextLevel: 50}],
-    });
-    mockFolders.mockResolvedValue([]);
-    await act(async () => {
-      renderer = TestRenderer.create(withQueryClient(<MyCorner />, queryTestClient));
-    });
-    expect(hasText(renderer, 'تقدمك نحو متوسط')).toBe(true);
-    expect(hasText(renderer, formatArabicDisplayText('50%'))).toBe(true);
-  });
+  it.each([50, undefined])(
+    'shows level progress for a learner enrolled in two levels (%s)',
+    async currentLevelProgress => {
+      const nextLevel = {id: '2', name: 'متوسط', order: 2};
+      mockGet.mockResolvedValue({
+        ...dashboardWith([course]),
+        paths: [
+          {
+            id: '1',
+            title: 'مسار',
+            nextLevel,
+            upcomingLevels: [nextLevel],
+            progress: 33.33,
+            currentLevelProgress,
+            remainingToNextLevel: 50,
+          },
+        ],
+      });
+      mockFolders.mockResolvedValue([]);
+      await act(async () => {
+        renderer = TestRenderer.create(
+          withQueryClient(<MyCorner />, queryTestClient),
+        );
+      });
+      expect(hasText(renderer, 'تقدمك نحو متوسط')).toBe(true);
+      expect(hasText(renderer, formatArabicDisplayText('50%'))).toBe(true);
+    },
+  );
 
   it('shows the earned badge from the profile without an active course or path', async () => {
     mockGet.mockResolvedValue({
       ...dashboardWith([]),
-      badges: [{id: '7', title: 'شارة مصمم', track: 'professional', courseId: '3'}],
+      badges: [
+        {id: '7', title: 'شارة مصمم', track: 'professional', courseId: '3'},
+      ],
     });
     mockFolders.mockResolvedValue([]);
     await act(async () => {
-      renderer = TestRenderer.create(withQueryClient(<MyCorner />, queryTestClient));
+      renderer = TestRenderer.create(
+        withQueryClient(<MyCorner />, queryTestClient),
+      );
     });
-    expect(headings(renderer)).toContain('شاراتك المهنية');
+    expect(headings(renderer)).toContain('شاراتك');
     expect(hasText(renderer, 'شارة مصمم')).toBe(true);
   });
 
@@ -174,11 +201,17 @@ describe('ركني saved collections', () => {
     });
     mockFolders.mockResolvedValue([]);
     await act(async () => {
-      renderer = TestRenderer.create(withQueryClient(<MyCorner />, queryTestClient));
+      renderer = TestRenderer.create(
+        withQueryClient(<MyCorner />, queryTestClient),
+      );
     });
     expect(hasText(renderer, 'دخلت رُكن يومين ورا بعض')).toBe(true);
     expect(hasText(renderer, 'باقي ٥ أيام على مكافأة الاستمرارية')).toBe(true);
-    expect(renderer.root.findAllByType(Text).filter(node => node.props.children === '✓')).toHaveLength(2);
+    expect(
+      renderer.root
+        .findAllByType(Text)
+        .filter(node => node.props.children === '✓'),
+    ).toHaveLength(2);
   });
 
   it('shows watch later first, then the learner lists, with counts and covers', async () => {
@@ -201,16 +234,11 @@ describe('ركني saved collections', () => {
 
     expect(mockFolders).toHaveBeenCalledTimes(1);
     // Directly under the courses, above the later progress sections.
-    expect(headings(renderer)).toEqual([
-      'استكمل من مكانك',
-      'محفوظاتك',
-      'أيام دخولك',
-    ]);
+    expect(headings(renderer)).toEqual(['كورساتك', 'محفوظاتك', 'أيام دخولك']);
     expect(cardLabels(renderer)).toEqual([
-      'المشاهدة لاحقًا، درس واحد',
+      'للمشاهدة لاحقًا، درس واحد',
       'أفكار تصميم، ٣ دروس',
       'مراجعة، ١٢ درس',
-      'قائمة فاضية، مفيش دروس',
     ]);
     expect(hasText(renderer, '٣ دروس')).toBe(true);
     // Only a real lesson thumbnail is a cover; the server placeholder and
@@ -218,10 +246,8 @@ describe('ركني saved collections', () => {
     const covers = renderer.root
       .findByType(SavedPreview)
       .findAllByType(CourseArtwork);
-    expect(covers).toHaveLength(1);
-    expect(covers[0].props.source).toEqual({
-      uri: 'https://cdn.example/cover.jpg',
-    });
+    expect(covers).toHaveLength(0);
+    expect(hasText(renderer, 'كل القوائم')).toBe(true);
   });
 
   it('opens the library on the tapped list and keeps an unfiltered entry', async () => {
@@ -245,9 +271,11 @@ describe('ركني saved collections', () => {
     });
 
     const heading = savedHeading(renderer);
-    expect(heading?.props.actionLabel).toBe('عرض الكل');
+    expect(heading?.props.actionLabel).toBe('إنشاء قائمة جديدة');
     await act(async () => heading?.props.onAction());
-    expect(mockNavigate).toHaveBeenLastCalledWith('SavedLibrary');
+    expect(
+      renderer.root.findByProps({accessibilityLabel: 'اسم القائمة'}),
+    ).toBeDefined();
   });
 
   it('omits a count the cache no longer knows instead of showing zero', async () => {
@@ -257,7 +285,10 @@ describe('ركني saved collections', () => {
         withQueryClient(<MyCorner />, queryTestClient),
       );
     });
-    expect(cardLabels(renderer)).toEqual(['أفكار تصميم']);
+    expect(cardLabels(renderer)).toEqual([
+      'للمشاهدة لاحقًا، فارغة',
+      'أفكار تصميم',
+    ]);
   });
 
   it('renders nothing for the section until the first read settles', async () => {
@@ -273,7 +304,7 @@ describe('ركني saved collections', () => {
 
     await act(async () => read.resolve([folder('5', 'المشاهدة لاحقًا', 1)]));
     expect(savedHeading(renderer)).toBeDefined();
-    expect(cardLabels(renderer)).toEqual(['المشاهدة لاحقًا، درس واحد']);
+    expect(cardLabels(renderer)).toEqual(['للمشاهدة لاحقًا، درس واحد']);
   });
 
   it.each([
@@ -288,9 +319,10 @@ describe('ركني saved collections', () => {
           withQueryClient(<MyCorner />, queryTestClient),
         );
       });
-      expect(savedHeading(renderer)?.props.actionLabel).toBe('عرض الكل');
-      expect(hasText(renderer, 'احفظ أي درس وهتلاقيه هنا')).toBe(true);
-      expect(cards(renderer)).toHaveLength(0);
+      expect(savedHeading(renderer)?.props.actionLabel).toBe(
+        'إنشاء قائمة جديدة',
+      );
+      expect(cardLabels(renderer)).toEqual(['للمشاهدة لاحقًا، فارغة']);
     },
   );
 
@@ -302,8 +334,8 @@ describe('ركني saved collections', () => {
         withQueryClient(<MyCorner />, queryTestClient),
       );
     });
-    expect(savedHeading(renderer)).toBeUndefined();
-    expect(hasText(renderer, 'احفظ أي درس وهتلاقيه هنا')).toBe(false);
+    expect(savedHeading(renderer)).toBeDefined();
+    expect(cardLabels(renderer)).toEqual(['للمشاهدة لاحقًا، فارغة']);
   });
 
   it('keeps the full-library entry when the first read fails', async () => {
@@ -313,7 +345,7 @@ describe('ركني saved collections', () => {
         withQueryClient(<MyCorner />, queryTestClient),
       );
     });
-    expect(savedHeading(renderer)?.props.actionLabel).toBe('عرض الكل');
+    expect(savedHeading(renderer)?.props.actionLabel).toBe('إنشاء قائمة جديدة');
     expect(hasText(renderer, 'احفظ أي درس وهتلاقيه هنا')).toBe(false);
     expect(cards(renderer)).toHaveLength(0);
   });
@@ -358,7 +390,7 @@ describe('ركني saved collections', () => {
     });
     expect(mockFolders).toHaveBeenCalledTimes(2);
     expect(cardLabels(renderer)).toEqual([
-      'المشاهدة لاحقًا، درسين',
+      'للمشاهدة لاحقًا، درسين',
       'أفكار تصميم، درس واحد',
     ]);
   });

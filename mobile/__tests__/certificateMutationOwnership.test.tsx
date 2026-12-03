@@ -27,7 +27,7 @@ jest.mock('@react-navigation/native', () => ({
   },
 }));
 jest.mock('react-redux', () => ({
-  useSelector: () => ({user: {id: mockIdentity, name: 'طالب ركن'}}),
+  useSelector: () => ({user: {id: mockIdentity, name: 'أحمد حسن علي'}}),
 }));
 jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: () => mockCapture(),
@@ -95,7 +95,7 @@ const verificationUrl = `https://rokn.app/c/${credential}`;
 const pendingDto = {
   public_id: credential,
   course_id: 52,
-  holder_name: 'طالب ركن',
+  holder_name: 'أحمد حسن علي',
   course_name: readyCourse.title,
   verification_url: verificationUrl,
   status: 'pending',
@@ -128,7 +128,7 @@ function deferred<T>() {
 let controller!: ReturnType<typeof useCertificatesController>;
 let renderer: TestRenderer.ReactTestRenderer | undefined;
 const Harness = () => {
-  controller = useCertificatesController('طالب ركن');
+  controller = useCertificatesController('أحمد حسن علي');
   return null;
 };
 async function mount(pending = false) {
@@ -240,31 +240,27 @@ describe('certificate issue and recovery presentation ownership', () => {
         await act(async () => controller.confirmIssueCertificate());
         expect(mockPost).toHaveBeenCalledTimes(1);
         expect(mockPost).toHaveBeenCalledWith('certificates/52/issue', {
-          holder_name: 'طالب ركن',
+          holder_name: 'أحمد حسن علي',
         });
       }
     },
   );
 
-  it(
-    'does not send artifact recovery after teardown during session capture',
-    async () => {
-      await mount(true);
-      const capture = deferNextCapture();
-      let action!: Promise<void>;
-      await act(async () => {
-        action =
-          controller.retryPendingCertificate(controller.certificates[0]);
-      });
-      await depart('unmount');
-      await act(async () => {
-        capture.resolve();
-        await action;
-      });
-      expect(mockPost).not.toHaveBeenCalled();
-      expect(Alert.alert).not.toHaveBeenCalled();
-    },
-  );
+  it('does not send artifact recovery after teardown during session capture', async () => {
+    await mount(true);
+    const capture = deferNextCapture();
+    let action!: Promise<void>;
+    await act(async () => {
+      action = controller.retryPendingCertificate(controller.certificates[0]);
+    });
+    await depart('unmount');
+    await act(async () => {
+      capture.resolve();
+      await action;
+    });
+    expect(mockPost).not.toHaveBeenCalled();
+    expect(Alert.alert).not.toHaveBeenCalled();
+  });
 
   it('rejects a stale issue callback instead of recapturing the next account', async () => {
     await mount();
@@ -484,7 +480,7 @@ describe('certificate issue and recovery presentation ownership', () => {
       mockBoundary = {epoch: 2, scope: mockIdentity};
       const request =
         operation === 'issue'
-          ? issueCertificate('52', 'طالب ركن', stale)
+          ? issueCertificate('52', 'أحمد حسن علي', stale)
           : operation === 'recover'
           ? recoverCertificate('52', stale)
           : operation === 'read'
@@ -533,7 +529,7 @@ describe('certificate issue and recovery presentation ownership', () => {
       const expectedAlert =
         action === 'open'
           ? ['تعذّر فتح الشهادة', learnerCopy.retry]
-          : ['تعذّرت المشاركة', 'جرب تاني'];
+          : ['تعذّرت المشاركة', 'أعد المحاولة'];
       const run = () =>
         action === 'open'
           ? controller.openCertificate()

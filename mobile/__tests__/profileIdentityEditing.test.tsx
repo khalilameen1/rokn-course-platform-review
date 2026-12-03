@@ -194,7 +194,7 @@ describe('profile identity editing', () => {
     });
 
     const avatar = renderer.root.findByProps({
-      accessibilityLabel: 'اختيار صورة الحساب',
+      accessibilityLabel: 'تغيير صورة الحساب',
     });
     await act(async () => avatar.props.onPress());
     expect(mockLaunchImageLibrary).toHaveBeenCalledTimes(1);
@@ -206,12 +206,12 @@ describe('profile identity editing', () => {
     );
 
     const name = renderer.root.findByProps({
-      accessibilityLabel: 'الاسم الظاهر',
+      accessibilityLabel: 'الاسم',
     }) as TestRenderer.ReactTestInstance;
     expect(name.type).toBe(TextInput);
     await act(async () => name.props.onChangeText('الاسم الجديد'));
     const save = renderer.root.findByProps({
-      accessibilityLabel: 'حفظ التغييرات',
+      accessibilityLabel: 'حفظ',
     });
     await act(async () => save.props.onPress());
 
@@ -262,16 +262,14 @@ describe('profile identity editing', () => {
     });
 
     const headline = renderer.root.findByProps({
-      accessibilityLabel: 'العنوان المهني في البورتفوليو',
+      accessibilityLabel: 'المسمّى المهني في ملف أعمالك',
     });
     expect(headline.props.value).toBe('مصمم منتجات رقمية');
     await act(async () =>
       headline.props.onChangeText('  مصمم   واجهات وتجارب  '),
     );
     await act(async () =>
-      renderer.root
-        .findByProps({accessibilityLabel: 'حفظ التغييرات'})
-        .props.onPress(),
+      renderer.root.findByProps({accessibilityLabel: 'حفظ'}).props.onPress(),
     );
 
     expect(mockUpdateProfile.mock.calls[0][0]).toEqual(
@@ -298,7 +296,7 @@ describe('profile identity editing', () => {
     });
 
     const avatar = renderer.root.findByProps({
-      accessibilityLabel: 'اختيار صورة الحساب',
+      accessibilityLabel: 'تغيير صورة الحساب',
     });
     await act(async () => avatar.props.onPress());
 
@@ -334,7 +332,7 @@ describe('profile identity editing', () => {
       });
       const pick = () =>
         renderer.root
-          .findByProps({accessibilityLabel: 'اختيار صورة الحساب'})
+          .findByProps({accessibilityLabel: 'تغيير صورة الحساب'})
           .props.onPress();
       await act(async () => {
         await pick();
@@ -351,7 +349,7 @@ describe('profile identity editing', () => {
       expect(secondPickerFinished).toBe(true);
       await act(async () => {
         await renderer.root
-          .findByProps({accessibilityLabel: 'حفظ التغييرات'})
+          .findByProps({accessibilityLabel: 'حفظ'})
           .props.onPress();
       });
       expect(mockUpdateProfile).toHaveBeenCalledTimes(1);
@@ -386,18 +384,16 @@ describe('profile identity editing', () => {
     });
     await act(async () =>
       renderer.root
-        .findByProps({accessibilityLabel: 'اختيار صورة الحساب'})
+        .findByProps({accessibilityLabel: 'تغيير صورة الحساب'})
         .props.onPress(),
     );
     await act(async () =>
       renderer.root
-        .findByProps({accessibilityLabel: 'الاسم الظاهر'})
+        .findByProps({accessibilityLabel: 'الاسم'})
         .props.onChangeText('الاسم الجديد'),
     );
     const save = () =>
-      renderer.root
-        .findByProps({accessibilityLabel: 'حفظ التغييرات'})
-        .props.onPress();
+      renderer.root.findByProps({accessibilityLabel: 'حفظ'}).props.onPress();
 
     await act(async () => save());
     expect(mockGoBack).not.toHaveBeenCalled();
@@ -430,15 +426,13 @@ describe('profile identity editing', () => {
       renderer = TestRenderer.create(<EditAccount />);
     });
     const nameInput = () =>
-      renderer.root.findByProps({accessibilityLabel: 'الاسم الظاهر'});
+      renderer.root.findByProps({accessibilityLabel: 'الاسم'});
     const headlineInput = () =>
       renderer.root.findByProps({
-        accessibilityLabel: 'العنوان المهني في البورتفوليو',
+        accessibilityLabel: 'المسمّى المهني في ملف أعمالك',
       });
     const save = () =>
-      renderer.root
-        .findByProps({accessibilityLabel: 'حفظ التغييرات'})
-        .props.onPress();
+      renderer.root.findByProps({accessibilityLabel: 'حفظ'}).props.onPress();
 
     try {
       await act(async () => {
@@ -542,18 +536,18 @@ describe('profile identity editing', () => {
         if (stage === 'temporary image cleanup') {
           await act(async () => {
             await renderer.root
-              .findByProps({accessibilityLabel: 'اختيار صورة الحساب'})
+              .findByProps({accessibilityLabel: 'تغيير صورة الحساب'})
               .props.onPress();
           });
         }
         await act(async () => {
           renderer.root
-            .findByProps({accessibilityLabel: 'الاسم الظاهر'})
+            .findByProps({accessibilityLabel: 'الاسم'})
             .props.onChangeText('الاسم المحفوظ');
         });
         await act(async () => {
           void renderer.root
-            .findByProps({accessibilityLabel: 'حفظ التغييرات'})
+            .findByProps({accessibilityLabel: 'حفظ'})
             .props.onPress()
             .then(() => {
               finished = true;
@@ -565,16 +559,15 @@ describe('profile identity editing', () => {
         });
         expect(finished).toBe(true);
         expect(
-          renderer.root.findByProps({accessibilityLabel: 'حفظ التغييرات'}).props
-            .disabled,
+          renderer.root.findByProps({accessibilityLabel: 'حفظ'}).props.disabled,
         ).toBe(false);
         expect(mockUpdateProfile).toHaveBeenCalledTimes(1);
         if (stage === 'session cache') {
           expect(mockGoBack).not.toHaveBeenCalled();
           expect(mockDispatch).not.toHaveBeenCalled();
           expect(
-            renderer.root.findByProps({accessibilityLabel: 'الاسم الظاهر'})
-              .props.value,
+            renderer.root.findByProps({accessibilityLabel: 'الاسم'}).props
+              .value,
           ).toBe('الاسم المحفوظ');
           expect(alert).toHaveBeenCalledWith(
             'حُفظت التغييرات',

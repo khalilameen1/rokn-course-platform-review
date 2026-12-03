@@ -54,44 +54,56 @@ const CourseDescription = ({text}: {text: string}) => {
   );
 };
 
-const InstructorDetails = ({details}: {details: CourseDetails}) => {
+export const InstructorByline = ({details}: {details: CourseDetails}) => {
   const [expanded, setExpanded] = useState(false);
-  return (
-    <View style={styles.instructorDisclosure}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="عن المدرب"
-        accessibilityState={{expanded}}
-        style={styles.instructorToggle}
-        onPress={() => setExpanded(value => !value)}>
-        <Text style={styles.instructorToggleTitle}>عن المدرب</Text>
-        {expanded ? (
-          <AccordionArrowUp accessible={false} />
-        ) : (
-          <AccordionArrowDown accessible={false} />
-        )}
-      </Pressable>
-      {expanded && (
-        <View style={styles.instructorCard}>
-          <Image
-            source={
-              details.instructorImage
-                ? {uri: details.instructorImage}
-                : require('../../../assets/images/default-avatar.png')
-            }
-            style={styles.instructorImage}
-          />
-          <View style={styles.instructorCopy}>
-            <Text style={styles.instructorName}>
-              {formatAuthoredDisplayText(details.instructor || '')}
-            </Text>
-            {!!details.instructorBio && (
-              <Text style={styles.instructorBio}>
-                {formatAuthoredDisplayText(details.instructorBio)}
-              </Text>
-            )}
-          </View>
+  const name = formatAuthoredDisplayText(details.instructor?.trim() || '');
+  if (!name) return null;
+  const bio = details.instructorBio?.trim();
+  const label = 'مع ' + name;
+  const content = (
+    <>
+      {!!details.instructorImage?.trim() && (
+        <Image
+          source={{uri: details.instructorImage}}
+          style={{width: 28, height: 28, borderRadius: 14}}
+        />
+      )}
+      <Text style={[styles.instructorByline, {marginTop: 0, flexShrink: 1}]}>
+        {label}
+      </Text>
+      {!!bio && (
+        <View style={{transform: [{rotate: expanded ? '180deg' : '0deg'}]}}>
+          <AccordionArrowDown width={16} height={16} />
         </View>
+      )}
+    </>
+  );
+  const row = {
+    direction: 'rtl',
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-end',
+    gap: 8,
+  } as const;
+  return (
+    <View style={{direction: 'ltr', alignItems: 'stretch', paddingTop: 4}}>
+      {bio ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          aria-expanded={expanded}
+          onPress={() => setExpanded(!expanded)}
+          style={[row, {minHeight: 44}]}>
+          {content}
+        </Pressable>
+      ) : (
+        <View style={[row, {paddingVertical: 4}]}>{content}</View>
+      )}
+      {bio && expanded && (
+        <Text
+          style={[styles.instructorBio, {textAlign: 'right', marginBottom: 8}]}>
+          {formatAuthoredDisplayText(bio)}
+        </Text>
       )}
     </View>
   );
@@ -99,17 +111,8 @@ const InstructorDetails = ({details}: {details: CourseDetails}) => {
 
 export const CourseAbout = ({details}: {details?: CourseDetails | null}) => (
   <View style={styles.aboutWrap}>
-    {!!details?.description && (
-      <CourseDescription
-        key={`${details.id}:${details.description}`}
-        text={details.description}
-      />
-    )}
-    {!!details?.instructor && (
-      <InstructorDetails
-        key={`${details.id}:${details.instructor}`}
-        details={details}
-      />
+    {!!details?.description?.trim() && (
+      <CourseDescription key={details.id} text={details.description} />
     )}
   </View>
 );

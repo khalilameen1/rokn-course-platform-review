@@ -85,8 +85,10 @@ const TikTokMark = () => (
 );
 
 const failureMessage = (failureCode?: string) =>
-  failureCode === 'NETWORK_UNAVAILABLE' || failureCode === 'NETWORK_TIMEOUT'
-    ? learnerCopy.networkRetry
+  failureCode === 'NETWORK_UNAVAILABLE'
+    ? 'مفيش اتصال بالنت'
+    : failureCode === 'NETWORK_TIMEOUT'
+    ? 'الاتصال أخد وقت طويل'
     : failureCode === 'PROVIDER_UNAVAILABLE'
     ? 'طرق تسجيل الدخول غير متاحة الآن'
     : 'تعذّر تحميل طرق الدخول';
@@ -149,11 +151,16 @@ export default function SocialAuthView({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator>
           <View style={styles.header}>
+            <View
+              accessible={false}
+              style={{width: Accessibility.minTouchTarget}}
+            />
             <View style={styles.heading}>
-              <Text accessibilityRole="header" style={styles.title}>
-                الدخول إلى ركن
+              <Text
+                accessibilityRole="header"
+                style={[styles.title, {textAlign: 'center'}]}>
+                تسجيل الدخول
               </Text>
-              <Text style={styles.subtitle}>اختر حسابك للمتابعة</Text>
             </View>
             <Pressable
               accessibilityLabel="إغلاق"
@@ -304,7 +311,9 @@ export default function SocialAuthView({
                   disabled={busy}
                   onPress={onRetry}
                   style={styles.retryMethods}>
-                  <Text style={styles.retryMethodsText}>{learnerCopy.retry}</Text>
+                  <Text style={styles.retryMethodsText}>
+                    {learnerCopy.retry}
+                  </Text>
                 </Pressable>
               </View>
             )}
@@ -312,22 +321,26 @@ export default function SocialAuthView({
             <View
               accessibilityLabel="بتسجيل الدخول توافق على سياسة الخصوصية وشروط الاستخدام"
               style={styles.legal}>
-              <Text style={styles.legalCopy}>بتسجيل الدخول توافق على</Text>
-              <Pressable
-                accessibilityLabel="فتح سياسة الخصوصية"
-                accessibilityRole="link"
-                onPress={onOpenPrivacy}
-                style={styles.legalLinkButton}>
-                <Text style={styles.legalLink}>سياسة الخصوصية</Text>
-              </Pressable>
-              <Text style={styles.legalCopy}>و</Text>
-              <Pressable
-                accessibilityLabel="فتح شروط الاستخدام"
-                accessibilityRole="link"
-                onPress={onOpenTerms}
-                style={styles.legalLinkButton}>
-                <Text style={styles.legalLink}>شروط الاستخدام</Text>
-              </Pressable>
+              {orderedProviders.length > 0 && (
+                <Text style={styles.legalCopy}>بتسجيل الدخول توافق على</Text>
+              )}
+              <View style={styles.legalLinks}>
+                <Pressable
+                  accessibilityLabel="فتح سياسة الخصوصية"
+                  accessibilityRole="link"
+                  onPress={onOpenPrivacy}
+                  style={styles.legalLinkButton}>
+                  <Text style={styles.legalLink}>سياسة الخصوصية</Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityLabel="فتح شروط الاستخدام"
+                  accessibilityRole="link"
+                  onPress={onOpenTerms}
+                  style={styles.legalLinkButton}>
+                  <Text style={styles.legalLink}>وشروط الاستخدام</Text>
+                </Pressable>
+              </View>
             </View>
           </View>
         </ScrollView>
@@ -363,7 +376,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.md,
-    paddingBottom: Spacing.lg,
+    paddingBottom: Spacing.sm,
   },
   heading: {flex: 1, minWidth: 0},
   closeButton: {
@@ -388,21 +401,23 @@ const styles = StyleSheet.create({
   providers: {direction: 'rtl', gap: Spacing.sm},
   recommendedProviderWrap: {direction: 'rtl'},
   provider: {
-    minHeight: 58,
+    minHeight: 52,
     ...rtlRowStyle,
     alignItems: 'center',
+    justifyContent: 'center',
+    columnGap: 10,
     borderRadius: Radius.md,
     borderWidth: 1,
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
+    paddingVertical: 8,
   },
   googleProvider: {backgroundColor: '#FFFFFF', borderColor: '#FFFFFF'},
   tiktokProvider: {backgroundColor: '#111111', borderColor: '#30343B'},
   facebookProvider: {backgroundColor: '#1877F2', borderColor: '#1877F2'},
   appleProvider: {width: '100%', height: 58},
   providerIcon: {
-    width: Accessibility.minTouchTarget,
-    height: Accessibility.minTouchTarget,
+    width: 30,
+    height: 30,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -411,7 +426,7 @@ const styles = StyleSheet.create({
     ...Type.bodyStrong,
     ...textDirection,
     color: '#FFFFFF',
-    flex: 1,
+    flexShrink: 1,
     textAlign: 'center',
   },
   googleLabel: {color: '#202124'},
@@ -439,14 +454,14 @@ const styles = StyleSheet.create({
     color: Palette.text,
     flexShrink: 1,
   },
-  legal: {
+  legal: {alignItems: 'center', marginTop: Spacing.md},
+  legalLinks: {
     ...rtlRowStyle,
-    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: Spacing.xl,
+    flexWrap: 'wrap',
   },
-  legalCopy: {...Type.caption, ...textDirection, color: Palette.textFaint},
+  legalCopy: {...Type.caption, ...textDirection, color: Palette.textMuted},
   legalLinkButton: {
     minHeight: Accessibility.minTouchTarget,
     justifyContent: 'center',

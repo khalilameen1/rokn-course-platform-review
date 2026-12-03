@@ -187,9 +187,11 @@ describe('course journey contract', () => {
     const learningShelf = source('src/screens/myCorner/CourseShelf.tsx');
 
     expect(home).toContain("navigation.navigate('CourseDetails'");
-    expect(myCorner).toContain("navigation.navigate('CourseDetails'");
-    expect(learningShelf).toContain('onPress={() => onOpenCourse(course.id)}');
-    expect(learningShelf).toContain('onResume(resumeTarget)');
+    expect(myCorner).toContain("navigation.navigate('Reels', target)");
+    expect(learningShelf).not.toContain('onOpenCourse(course.id)');
+    expect(learningShelf).toContain(
+      'onResume(resumeTarget ?? {courseId: course.id})',
+    );
     for (const catalogueCard of [card, carousel]) {
       expect(catalogueCard).not.toContain('durationMinutes');
       expect(catalogueCard).not.toContain('ratingAverage');

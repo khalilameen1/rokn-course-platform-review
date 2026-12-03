@@ -151,22 +151,32 @@ const FeedbackMessage = ({
         </Text>
       )}
       {canCopy && (
-        <CopyButton
-          value={copyValue}
-          accessibilityLabel={report ? 'نسخ تقرير المشروع' : 'نسخ الرسالة'}
-        />
+        <View
+          style={{
+            ...rtlRowStyle,
+            alignItems: 'center',
+            gap: 4,
+            flexWrap: 'wrap',
+          }}>
+          {canCopy && (
+            <CopyButton
+              value={copyValue}
+              accessibilityLabel={report ? 'نسخ تقرير المشروع' : 'نسخ الرسالة'}
+            />
+          )}
+          {message.role === 'assistant' &&
+            copyValue &&
+            message.status === 'completed' && (
+              <AiResponseReportButton
+                target={{
+                  scope: 'project_feedback',
+                  thread_id: threadId,
+                  message_id: message.id,
+                }}
+              />
+            )}
+        </View>
       )}
-      {message.role === 'assistant' &&
-        copyValue &&
-        message.status === 'completed' && (
-          <AiResponseReportButton
-            target={{
-              scope: 'project_feedback',
-              thread_id: threadId,
-              message_id: message.id,
-            }}
-          />
-        )}
       <MessageAttachments
         message={message}
         projectId={projectId}
@@ -264,9 +274,6 @@ const ProjectFeedbackPanel = ({
   return (
     <View style={styles.thread}>
       <View style={styles.report}>
-        <Text accessibilityRole="header" style={styles.title}>
-          تقرير المشروع
-        </Text>
         {report && (
           <FeedbackMessage
             report
@@ -303,6 +310,15 @@ const ProjectFeedbackPanel = ({
           }
           setDiscussionOpen(value => !value);
         }}>
+        <Svg accessible={false} width={19} height={19} viewBox="0 0 24 24">
+          <Path
+            d="M20 4H4v13h4v4l5-4h7z"
+            stroke="#b8c9df"
+            strokeWidth={1.6}
+            fill="none"
+            strokeLinejoin="round"
+          />
+        </Svg>
         <Text style={styles.gateActionText}>
           {discussionOpen ? 'إغلاق المناقشة' : 'هل لديك سؤال؟'}
         </Text>
@@ -312,9 +328,6 @@ const ProjectFeedbackPanel = ({
         <View style={styles.discussionBody}>
           {(canReply || conversation.length > 0) && (
             <View style={styles.conversation}>
-              <Text accessibilityRole="header" style={styles.conversationTitle}>
-                مناقشة المشروع
-              </Text>
               {conversation.map(message => (
                 <FeedbackMessage
                   key={message.id}
@@ -367,54 +380,54 @@ const ProjectFeedbackPanel = ({
             !quotaExhausted &&
             thread.remainingMessages > 0 &&
             !pending && (
-            <View style={styles.composer}>
-              <TextInput
-                accessibilityLabel="استفسارك عن تقرير المشروع"
-                multiline
-                editable={!sending}
-                value={draft}
-                onChangeText={onChangeDraft}
-                placeholder="اسأل عن مشروعك"
-                placeholderTextColor="rgba(255,255,255,.38)"
-                style={styles.input}
-              />
-              <View style={styles.composerActions}>
-                {thread.attachmentsEnabled && (
+              <View style={styles.composer}>
+                <TextInput
+                  accessibilityLabel="استفسارك عن تقرير المشروع"
+                  multiline
+                  editable={!sending}
+                  value={draft}
+                  onChangeText={onChangeDraft}
+                  placeholder="اسأل عن مشروعك"
+                  placeholderTextColor="rgba(255,255,255,.38)"
+                  style={styles.input}
+                />
+                <View style={styles.composerActions}>
+                  {thread.attachmentsEnabled && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="إضافة مرفق"
+                      disabled={
+                        sending ||
+                        attachments.length >= (thread.attachmentMaxFiles || 0)
+                      }
+                      style={styles.attach}
+                      onPress={onPickAttachments}>
+                      <AttachmentActionIcon />
+                    </Pressable>
+                  )}
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="إضافة مرفق"
+                    accessibilityLabel="إرسال الاستفسار"
+                    accessibilityState={{busy: sending}}
                     disabled={
-                      sending ||
-                      attachments.length >= (thread.attachmentMaxFiles || 0)
+                      (!normalizedDraft && attachments.length === 0) || sending
                     }
-                    style={styles.attach}
-                    onPress={onPickAttachments}>
-                    <AttachmentActionIcon />
+                    onPress={onSend}
+                    style={[
+                      styles.send,
+                      ((!normalizedDraft && attachments.length === 0) ||
+                        sending) &&
+                        styles.disabled,
+                    ]}>
+                    {sending ? (
+                      <ActivityIndicator color={Palette.text} size="small" />
+                    ) : (
+                      <Text style={styles.sendText}>إرسال</Text>
+                    )}
                   </Pressable>
-                )}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="إرسال الاستفسار"
-                  accessibilityState={{busy: sending}}
-                  disabled={
-                    (!normalizedDraft && attachments.length === 0) || sending
-                  }
-                  onPress={onSend}
-                  style={[
-                    styles.send,
-                    ((!normalizedDraft && attachments.length === 0) ||
-                      sending) &&
-                      styles.disabled,
-                  ]}>
-                  {sending ? (
-                    <ActivityIndicator color={Palette.text} size="small" />
-                  ) : (
-                    <Text style={styles.sendText}>إرسال</Text>
-                  )}
-                </Pressable>
+                </View>
               </View>
-            </View>
-          )}
+            )}
 
           {!canReply && feedbackLevel === 'report' && (
             <View style={styles.reportGate}>
@@ -513,14 +526,16 @@ const styles = StyleSheet.create({
   report: {gap: 16},
   discussionBody: {gap: 20},
   discussionToggle: {
+    ...rtlRowStyle,
+    alignSelf: 'flex-start',
+    gap: 8,
     minHeight: 48,
     paddingHorizontal: 16,
     paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Palette.lineSoft,
     borderRadius: 12,
+    backgroundColor: Palette.surface,
   },
   conversation: {
     gap: 24,

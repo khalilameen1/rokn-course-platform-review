@@ -43,8 +43,6 @@ const authenticatedRows = [
   'account.edit',
   'account.portfolio',
   'account.devices',
-  'account.logout',
-  'account.delete',
   'learning.notifications',
   'learning.reminder-time',
   'learning.quality',
@@ -56,6 +54,8 @@ const authenticatedRows = [
   'privacy.support',
   'about.rate',
   'about.info',
+  'account.logout',
+  'account.delete',
 ];
 
 const guestRows = [
@@ -229,7 +229,7 @@ describe('settings screen contract', () => {
     expect(editAccount).toContain('if (!hasStoredToken)');
     expect(editAccount).toContain("hydrationState === 'loading'");
     expect(editAccount).toContain('جارٍ تحميل بيانات الحساب');
-    expect(editAccount).toContain('Apple');
+    expect(editAccount).toContain('بريد تسجيل الدخول');
   });
 
   it('does not promise support recovery for coins discarded by account deletion', () => {

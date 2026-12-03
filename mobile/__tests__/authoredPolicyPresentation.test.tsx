@@ -149,7 +149,7 @@ describe('authored settings and release text', () => {
       });
       expect(visibleText(renderer)).toContain(message);
       expect(visibleText(renderer)).toContain(notes);
-      expect(visibleText(renderer)).toContain('حدّث ركن للمتابعة');
+      expect(visibleText(renderer)).toContain('حدّث رُكن عشان تكمّل');
       expect(visibleText(renderer)).not.toContain('لاحقًا');
     } finally {
       act(() => renderer?.unmount());

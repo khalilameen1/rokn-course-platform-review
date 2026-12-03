@@ -173,8 +173,7 @@ export const parseAppVersionResponse = (
     minimumSupportedBuildNumber: positiveInteger(
       data.minimum_supported_build_number,
     ),
-    message:
-      cleanMultilineText(data.update_message, 240) || 'نسخة أحدث من ركن جاهزة',
+    message: cleanMultilineText(data.update_message, 240) || '',
     releaseNotes: cleanMultilineText(data.release_notes, 600),
     downloadUrl,
     // Invalid download URLs cannot activate a blocking screen. The policy

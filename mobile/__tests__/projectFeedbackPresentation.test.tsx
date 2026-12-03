@@ -15,7 +15,9 @@ jest.mock('react-native-svg', () => ({
   Path: 'Path',
   Rect: 'Rect',
 }));
-jest.mock('../src/services/roknApi', () => ({getFullTrackUpgradeQuote: jest.fn()}));
+jest.mock('../src/services/roknApi', () => ({
+  getFullTrackUpgradeQuote: jest.fn(),
+}));
 
 const mockOpenAttachment = jest.fn(async (..._args: unknown[]) => undefined);
 jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
@@ -111,10 +113,10 @@ describe('project feedback report and conversation presentation', () => {
   it('renders the report first at full width with authored paragraphs and readable type', () => {
     render(props());
     const rendered = texts(renderer);
-    expect(rendered).toContain('تقرير المشروع');
+    expect(rendered).toContain('إغلاق المناقشة');
     expect(rendered).toContain(reportText);
     expect(rendered.indexOf(reportText)).toBeLessThan(
-      rendered.indexOf('مناقشة المشروع'),
+      rendered.indexOf('إغلاق المناقشة'),
     );
     expect(rendered).not.toContain('متصل الآن');
     const body = renderer.root

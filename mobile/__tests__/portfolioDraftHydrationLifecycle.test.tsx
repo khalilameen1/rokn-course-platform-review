@@ -338,20 +338,19 @@ describe('portfolio draft hydration lifecycle', () => {
         .findAllByType(TextInput)
         .every(node => node.props.editable === false),
     ).toBe(true);
-    const picker = renderer!.root.findByProps({
-      accessibilityLabel: 'اختيار صور وفيديوهات المشروع',
-    });
-    expect(picker.props.disabled).toBe(true);
+    expect(
+      renderer!.root.findAllByProps({
+        accessibilityLabel: 'اختيار صور وفيديوهات المشروع',
+      }),
+    ).toHaveLength(0);
     expect(
       renderer!.root
         .findAllByType(Button)
-        .find(node => node.props.title === 'إضافة للبورتفوليو')!.props.disable,
-    ).toBe(true);
-    expect(
-      renderer!.root
-        .findAllByType(Button)
-        .find(node => node.props.title === 'إلغاء')!.props.disable,
+        .some(node => node.props.title === 'إضافة للبورتفوليو'),
     ).toBe(false);
+    expect(
+      renderer!.root.findByProps({accessibilityLabel: 'إغلاق'}).props.disabled,
+    ).not.toBe(true);
     await act(async () => {
       flow.updateDraftTitle('بديل');
       flow.updateDraftSummary('بديل');

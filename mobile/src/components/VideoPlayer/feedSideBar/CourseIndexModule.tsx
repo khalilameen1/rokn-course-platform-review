@@ -47,6 +47,16 @@ const IndexChevron = ({open}: {open: boolean}) => (
   </Svg>
 );
 
+const countLabel = (n: number, one: string, two: string, many: string) =>
+  n === 0
+    ? ''
+    : n === 1
+    ? one + ' واحد'
+    : n === 2
+    ? two
+    : formatArabicNumber(n) +
+      ' ' +
+      (n % 100 >= 3 && n % 100 <= 10 ? many : one);
 const CourseIndexModule = ({
   module,
   currentFeedKey,
@@ -58,7 +68,6 @@ const CourseIndexModule = ({
   onBriefSubmit: () => void;
   onSelect: (key: string) => void;
 }) => {
-  const [expanded, setExpanded] = useState(!module.isLocked);
   const orderedSteps = useMemo(() => orderedModuleSteps(module), [module]);
   const containsCurrentItem = orderedSteps.some(step =>
     step.type === 'reel'
@@ -66,6 +75,7 @@ const CourseIndexModule = ({
       : currentFeedKey === `project-${step.project.id}`,
   );
 
+  const [expanded, setExpanded] = useState(containsCurrentItem);
   useEffect(() => {
     if (containsCurrentItem) setExpanded(true);
   }, [containsCurrentItem]);
@@ -82,13 +92,18 @@ const CourseIndexModule = ({
             {formatAuthoredDisplayText(module.title)}
           </Text>
           <Text style={styles.moduleMeta}>
-            {formatArabicNumber(module.reels.length)} مقطع
-            {module.projects?.length || module.projectBriefs?.length
-              ? ` · ${formatArabicNumber(
-                  (module.projects?.length || 0) +
-                    (module.projectBriefs?.length || 0),
-                )} مشروع`
-              : ''}
+            {[
+              countLabel(module.reels.length, 'مقطع', 'مقطعين', 'مقاطع'),
+              countLabel(
+                (module.projects?.length || 0) +
+                  (module.projectBriefs?.length || 0),
+                'مشروع',
+                'مشروعين',
+                'مشاريع',
+              ),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </Text>
         </View>
         <View style={styles.moduleHeaderActions}>
@@ -123,7 +138,7 @@ const CourseIndexModule = ({
                 <Pressable
                   key={key}
                   accessibilityRole="button"
-                  accessibilityState={{disabled: unavailable}}
+                  accessibilityState={{disabled: unavailable, selected: active}}
                   accessibilityValue={
                     reel.isCompleted ? {text: 'مكتمل'} : undefined
                   }
@@ -147,6 +162,15 @@ const CourseIndexModule = ({
                     <Text style={styles.reelTitle}>
                       {formatAuthoredDisplayText(reel.title)}
                     </Text>
+                    {active && (
+                      <Text
+                        style={[
+                          styles.lockHint,
+                          {color: Palette.primaryTintSelected},
+                        ]}>
+                        المقطع الحالي
+                      </Text>
+                    )}
                     {unavailable && (
                       <Text style={styles.lockHint}>
                         {learningGateTextForStep(
@@ -187,7 +211,20 @@ const CourseIndexModule = ({
                 requirements={project.requirements}
                 disabled={unavailable}
                 status={
-                  unavailable
+                  currentFeedKey === 'project-' + project.id && !unavailable
+                    ? [
+                        'المشروع الحالي',
+                        project.status === 'passed'
+                          ? 'تم العبور'
+                          : project.status === 'evaluating'
+                          ? 'قيد المراجعة'
+                          : project.status === 'needs_changes'
+                          ? 'يحتاج إلى تعديل'
+                          : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : unavailable
                     ? learningGateTextForStep(module, orderedSteps, stepIndex)
                     : project.status === 'passed'
                     ? 'تم العبور'
@@ -214,14 +251,14 @@ export default CourseIndexModule;
 
 const styles = StyleSheet.create({
   moduleCard: {
-    paddingBottom: 14,
+    paddingBottom: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Palette.lineSoft,
   },
   lockedModule: {opacity: 1},
   moduleHeader: {
-    minHeight: 76,
-    paddingVertical: 18,
+    minHeight: 60,
+    paddingVertical: 11,
     ...rtlRowStyle,
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -247,10 +284,10 @@ const styles = StyleSheet.create({
   },
   reelsList: {gap: 4},
   reelRow: {
-    minHeight: 72,
+    minHeight: 54,
     borderRadius: Radius.md,
     paddingHorizontal: 10,
-    paddingVertical: 14,
+    paddingVertical: 8,
     ...rtlRowStyle,
     alignItems: 'center',
     gap: 10,

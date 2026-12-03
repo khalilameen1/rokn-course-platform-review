@@ -22,6 +22,7 @@ import {
   sessionIdentityKey,
 } from '../../../services/accountStorage';
 import type {RootState} from '../../../store/store';
+import {certificateHolderName} from '../../../utils/certificateHolderName';
 import {learnerErrorMessage} from '../../../utils/errorPayload';
 import {openCourseAttachment} from '../../../components/VideoPlayer/attachmentActions';
 import {useAttachmentDownloadCancellation} from '../../../components/VideoPlayer/attachmentDownloadNotice';
@@ -542,9 +543,9 @@ export function useCertificatesController(
       !ownsPresentation(identityKey)
     )
       return;
-    const holderName = issueName.trim().replace(/\s+/g, ' ');
-    if (Array.from(holderName).length < 2) {
-      Alert.alert('اكتب اسمك', 'هذا الاسم سيظهر على الشهادة');
+    const holderName = certificateHolderName(issueName);
+    if (!holderName) {
+      Alert.alert('اكتب اسمك الثلاثي بالعربي', 'هذا الاسم سيظهر على الشهادة');
       return;
     }
     const flight = {

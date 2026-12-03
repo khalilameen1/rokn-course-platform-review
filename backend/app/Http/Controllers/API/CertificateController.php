@@ -13,7 +13,7 @@ use App\Services\ApiResponseService;
 use App\Services\CertificateEligibilityService;
 use App\Services\CertificateService;
 use App\Support\DurableJobDispatch;
-use App\Support\UnicodeText;
+use App\Support\CertificateHolderName;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -165,9 +165,9 @@ final class CertificateController extends Controller
         $request->validate([
             'holder_name' => ['required', 'string', 'max:120'],
         ]);
-        $holderName = UnicodeText::clean($request->input('holder_name'), false);
-        if (UnicodeText::graphemeLength($holderName) < 2) {
-            return $this->responses->error('اكتب الاسم الذي سيظهر على الشهادة', 422, null, ['code' => 'certificate_holder_name_invalid']);
+        $holderName = CertificateHolderName::fromInput($request->input('holder_name'));
+        if ($holderName === null) {
+            return $this->responses->error('اكتب اسمك الثلاثي بالعربي', 422, null, ['code' => 'certificate_holder_name_invalid']);
         }
 
         $certificate = $this->certificates->generate(

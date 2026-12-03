@@ -54,11 +54,13 @@ describe('project submission editor', () => {
     const texts = renderer.root
       .findAllByType(Text)
       .map(node => node.props.children);
-    expect(texts).toContain('تسليمك');
-    expect(texts).toContain('ما نفذته');
+    expect(texts).toContain('نص أو ملف');
+    expect(renderer.root.findByType(TextInput).props.placeholder).toBe(
+      'اكتب إجابتك هنا',
+    );
     expect(texts).toContain(file.name);
     const input = renderer.root.findByType(TextInput);
-    expect(input.props.accessibilityLabel).toBe('ما نفذته');
+    expect(input.props.accessibilityLabel).toBe('إجابتك');
     expect(input.props.value).toBe(base.note);
     expect(input.props.multiline).toBe(true);
     expect(input.props.textAlignVertical).toBe('top');

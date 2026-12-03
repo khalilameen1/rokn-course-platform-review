@@ -1,3 +1,4 @@
+import Svg, {Path} from 'react-native-svg';
 import React, {useEffect, useState} from 'react';
 import {
   ActivityIndicator,
@@ -77,7 +78,14 @@ export const subscriptionPlanDetails = (
         available: true,
       },
       {text: 'غير متاح الشات مع مدرب رُكن للأسئلة', available: false},
-      {text: 'لا توجد مشاريع عبور عملية ولا تقييم عليها', available: false},
+      ...(hasProjects
+        ? [
+            {
+              text: 'لا توجد مشاريع عبور عملية ولا تقييم عليها',
+              available: false,
+            },
+          ]
+        : []),
       {text: 'بدون شهادة اجتياز للكورس', available: false},
     ];
   }
@@ -223,6 +231,30 @@ export default function CourseSubscriptionSheet({
     // purchase, even before pressing resume/cancel in this app process.
     if (visible && (pending || blockedByPreviousCheckout)) onPaymentAttempt?.();
   }, [blockedByPreviousCheckout, onPaymentAttempt, pending, visible]);
+  const result = finished
+    ? 'success'
+    : checkout.verificationFailed
+    ? 'unverified'
+    : paymentStatusVisible
+    ? 'pending'
+    : null;
+  const marks = {
+    success: [
+      '#163831',
+      '#83DDC1',
+      'M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z',
+    ],
+    pending: [
+      '#1C304C',
+      '#9CBDF7',
+      'M6 2v6h.01L6 8.01 10 12l-4 4 .01.01H6V22h12v-5.99h-.01L18 16l-4-4 4-3.99-.01-.01H18V2H6zm10 14.5V20H8v-3.5l4-4 4 4zm-4-5l-4-4V4h8v3.5l-4 4z',
+    ],
+    unverified: [
+      '#3F3020',
+      '#EBC28B',
+      'M12 5.99 19.53 19H4.47L12 5.99 M12 2 1 21h22L12 2z M11 10h2v5h-2z M11 16h2v2h-2z',
+    ],
+  };
   const content = (
     <View
       accessibilityViewIsModal={!embedded}
@@ -237,12 +269,39 @@ export default function CourseSubscriptionSheet({
       ]}>
       {!embedded && <View accessible={false} style={styles.handle} />}
       <View style={styles.heading}>
+        {result && !embedded && <View accessible={false} style={{width: 48}} />}
         <View style={styles.headingCopy}>
-          <Text style={styles.title}>
+          {result && (
+            <View
+              testID={'outcome-' + result}
+              accessible={false}
+              style={{
+                backgroundColor: marks[result][0],
+                alignSelf: 'center',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 54,
+                height: 54,
+                borderRadius: 27,
+                marginTop: 5,
+                marginBottom: 9,
+              }}>
+              <Svg
+                aria-hidden={true}
+                width={31}
+                height={31}
+                viewBox="0 0 24 24">
+                <Path fill={marks[result][1]} d={marks[result][2]} />
+              </Svg>
+            </View>
+          )}
+          <Text style={[styles.title, result && {textAlign: 'center'}]}>
             {grantFinished
               ? 'تم تفعيل المنحة'
               : finished
-              ? 'أصبح الاشتراك لك'
+              ? 'تم الاشتراك'
+              : checkout.verificationFailed
+              ? 'تعذّر تأكيد الدفع'
               : blockedByPreviousCheckout
               ? 'طلب دفع سابق'
               : pending
@@ -254,7 +313,7 @@ export default function CourseSubscriptionSheet({
               : 'اختر الاشتراك'}
           </Text>
           {!blockedByPreviousCheckout && (
-            <Text style={styles.context}>
+            <Text style={[styles.context, result && {textAlign: 'center'}]}>
               {courseTitle}
               {paymentStatusVisible && displayedPlan
                 ? ' · ' + subscriptionPlanName(displayedPlan)
@@ -269,7 +328,7 @@ export default function CourseSubscriptionSheet({
             accessibilityState={{disabled: busy || externalBusy}}
             disabled={busy || externalBusy}
             onPress={onClose}
-            style={styles.close}>
+            style={[styles.close, result && {alignSelf: 'flex-start'}]}>
             <Text style={styles.closeText}>×</Text>
           </Pressable>
         )}
@@ -282,60 +341,73 @@ export default function CourseSubscriptionSheet({
         contentContainerStyle={styles.content}>
         {!finished && !paymentStatusVisible && (
           <>
-            <ScrollView
-              horizontal
-              keyboardShouldPersistTaps="handled"
-              accessibilityRole="radiogroup"
-              accessibilityLabel="اختيارات الاشتراك"
-              style={styles.optionScroll}
-              contentContainerStyle={styles.options}>
-              {plans.map(plan => {
-                const selected = plan.code === displayedPlan?.code;
-                const price =
-                  mode === 'purchase'
-                    ? plan.priceCoins
-                    : selected && quote
-                    ? quote.originalPrice
-                    : undefined;
-                return (
-                  <Pressable
-                    key={plan.code}
-                    accessibilityRole="radio"
-                    accessibilityLabel={`${subscriptionPlanName(
-                      plan,
-                    )} ${subscriptionPlanSummary(plan, hasProjects)}${
-                      price !== undefined
-                        ? ` ${formatArabicNumber(price)} من رصيد ركن`
-                        : ''
-                    }`}
-                    accessibilityState={{checked: selected, disabled: locked}}
-                    disabled={locked}
-                    onPress={() => onSelectPlan(plan)}
-                    style={({pressed}) => [
-                      styles.option,
-                      {minWidth: minimumOptionWidth},
-                      selected && styles.selected,
-                      pressed && styles.pressed,
-                    ]}>
-                    <View style={styles.optionCopy}>
-                      <Text style={styles.name}>
-                        {subscriptionPlanName(plan)}
-                      </Text>
-                    </View>
-                    {price !== undefined ? (
-                      <CoinAmount
-                        value={price}
-                        size={20}
-                        textStyle={styles.coinText}
-                        style={styles.coinAmount}
-                      />
-                    ) : (
-                      <Text style={styles.description}>عرض السعر</Text>
-                    )}
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+            {mode === 'upgrade' && plans.length === 1 ? (
+              <Text
+                accessibilityRole="header"
+                style={[styles.name, {textAlign: 'right'}]}>
+                {subscriptionPlanName(plans[0])}
+              </Text>
+            ) : (
+              <ScrollView
+                horizontal
+                keyboardShouldPersistTaps="handled"
+                accessibilityRole="radiogroup"
+                accessibilityLabel="اختيارات الاشتراك"
+                style={styles.optionScroll}
+                contentContainerStyle={styles.options}>
+                {plans.map(plan => {
+                  const selected = plan.code === displayedPlan?.code;
+                  const price =
+                    mode === 'purchase'
+                      ? plan.priceCoins
+                      : selected && quote
+                      ? quote.originalPrice
+                      : undefined;
+                  return (
+                    <Pressable
+                      key={plan.code}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`${subscriptionPlanName(
+                        plan,
+                      )} ${subscriptionPlanSummary(plan, hasProjects)}${
+                        price !== undefined
+                          ? ` ${formatArabicNumber(price)} من رصيد ركن`
+                          : ''
+                      }`}
+                      accessibilityState={{checked: selected, disabled: locked}}
+                      disabled={locked}
+                      onPress={() => onSelectPlan(plan)}
+                      style={({pressed}) => [
+                        styles.option,
+                        mode === 'upgrade' && {
+                          minHeight: 48,
+                          paddingVertical: 7,
+                        },
+                        {minWidth: minimumOptionWidth},
+                        selected && styles.selected,
+                        pressed && styles.pressed,
+                      ]}>
+                      <View style={styles.optionCopy}>
+                        <Text style={styles.name}>
+                          {subscriptionPlanName(plan)}
+                        </Text>
+                      </View>
+                      {mode !== 'upgrade' &&
+                        (price !== undefined ? (
+                          <CoinAmount
+                            value={price}
+                            size={20}
+                            textStyle={styles.coinText}
+                            style={styles.coinAmount}
+                          />
+                        ) : (
+                          <Text style={styles.description}>عرض السعر</Text>
+                        ))}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
           </>
         )}
         {displayedPlan && !paymentStatusVisible && !finished && (
@@ -387,6 +459,12 @@ export default function CourseSubscriptionSheet({
             )}
             {quote && !blockedByPreviousCheckout && (
               <View style={styles.summary}>
+                {mode === 'upgrade' && !paymentStatusVisible && (
+                  <SummaryLine
+                    label="فرق الترقية"
+                    value={quote.originalPrice}
+                  />
+                )}
                 {!paymentStatusVisible &&
                   mode === 'purchase' &&
                   quote.rewardCoins > 0 && (
@@ -423,17 +501,18 @@ export default function CourseSubscriptionSheet({
           </>
         )}
         {grantFinished && (
-          <Text style={styles.success}>مشاهدة الكورس مجانًا</Text>
-        )}
-        {finished && !grantFinished && (
-          <Text style={styles.success}>تقدر تبدأ الآن</Text>
+          <Text style={[styles.success, {textAlign: 'center'}]}>
+            مشاهدة الكورس مجانًا
+          </Text>
         )}
         {notice ? (
           <Text
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
-            style={styles.notice}>
-            {notice}
+            style={[styles.notice, result && {textAlign: 'center'}]}>
+            {checkout.verificationFailed
+              ? notice.split('\n').slice(1).join('\n') || notice
+              : notice}
           </Text>
         ) : null}
       </ScrollView>

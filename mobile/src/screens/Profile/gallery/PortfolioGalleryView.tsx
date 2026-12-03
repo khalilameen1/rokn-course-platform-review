@@ -16,11 +16,7 @@ import Video from 'react-native-video';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useReducedMotion} from '../../../hooks/useReducedMotion';
 import Button from '../../../components/touchables/Button';
-import {
-  MetaPill,
-  SectionHeading,
-  StatusView,
-} from '../../../components/ui/PremiumUI';
+import {MetaPill, StatusView} from '../../../components/ui/PremiumUI';
 import {
   Palette,
   Spacing,
@@ -32,11 +28,65 @@ import {galleryStyles as styles} from './galleryStyles';
 import {PortfolioProjectGrid} from './PortfolioProjectGrid';
 import {PortfolioUploadStatus} from './PortfolioUploadStatus';
 import {PortfolioDraftMediaList} from './PortfolioDraftMediaList';
-import {PortfolioProfileEditorSheet} from './PortfolioProfileEditorSheet';
+
 import {PortfolioChipEditor} from './PortfolioChipEditor';
 import {MAX_PORTFOLIO_MEDIA_COUNT} from '../../../services/portfolioMediaPolicy';
 import {portfolioCoverMedia} from '../../../services/api/portfolioContract';
 
+import Svg, {Path} from 'react-native-svg';
+function Mark({
+  name,
+  size = 20,
+}: {
+  name: 'image' | 'plus' | 'close';
+  size?: number;
+}) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" aria-hidden={true}>
+      <Path
+        d={
+          {
+            image: 'M3 5h18v14H3z M4 16l5-5 4 4 3-3 4 4 M15 8h.5',
+            close: 'm6 6 12 12M18 6 6 18',
+            plus: 'M12 5v14M5 12h14',
+          }[name]
+        }
+        fill="none"
+        stroke="#c7d6eb"
+        strokeWidth={1.7}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+const iconStyle = {
+  minWidth: 44,
+  minHeight: 44,
+  alignItems: 'center',
+  justifyContent: 'center',
+} as const;
+function Icon({name}: {name: 'more' | 'back' | 'share' | 'close'}) {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" aria-hidden={true}>
+      <Path
+        d={
+          {
+            close: 'm6 6 12 12M18 6 6 18',
+            back: 'm9 5 7 7-7 7',
+            more: 'M4 12h.2m7.8 0h.2m7.8 0h.2',
+            share: 'M12 16V3m-4.5 4.5L12 3l4.5 4.5M6 12H4v9h16v-9h-2',
+          }[name]
+        }
+        fill="none"
+        stroke="#e6eaf1"
+        strokeWidth={name === 'more' ? 3.5 : 1.7}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
 type DetailActionsController = Pick<
   PortfolioGalleryController,
   | 'addSelectedMedia'
@@ -100,17 +150,80 @@ const SecondaryAction = ({
   </Pressable>
 );
 
+export function PortfolioDetailHeader({
+  controller,
+  manage,
+  editing,
+  onToggle,
+}: {
+  controller: DetailActionsController;
+  manage: boolean;
+  editing: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        direction: 'rtl',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 10,
+        minHeight: 48,
+        backgroundColor: '#101620',
+      }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{expanded: manage}}
+        accessibilityLabel={manage ? 'الرجوع للمشروع' : 'خيارات المشروع'}
+        disabled={controller.preparingSelectedUpload}
+        onPress={onToggle}
+        style={iconStyle}>
+        <Icon name={manage ? 'back' : 'more'} />
+      </Pressable>
+      {manage && (
+        <Text style={styles.detailSecondaryLabel}>خيارات المشروع</Text>
+      )}
+      <View style={{flexDirection: 'row', alignItems: 'center'}}>
+        {controller.shareSelectedProject && !editing && !manage && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="مشاركة المشروع"
+            disabled={controller.saving}
+            onPress={controller.shareSelectedProject}
+            style={iconStyle}>
+            <Icon name="share" />
+          </Pressable>
+        )}
+        {!controller.canPauseSelectedUpload &&
+          !controller.pausingSelectedUpload && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="إغلاق تفاصيل المشروع"
+              disabled={controller.preparingSelectedUpload}
+              onPress={controller.closeProject}
+              style={iconStyle}>
+              <Icon name="close" />
+            </Pressable>
+          )}
+      </View>
+    </View>
+  );
+}
+
 export const PortfolioDetailActions = ({
+  manage,
   controller,
   fontScale,
 }: {
   controller: DetailActionsController;
+  manage?: boolean;
   fontScale: number;
 }) => {
   const {
     addSelectedMedia,
     beginEdit,
-    closeProject,
+
     confirmDeleteSelectedProject,
     finalizeSelectedProject,
     onSharePortfolio,
@@ -129,7 +242,7 @@ export const PortfolioDetailActions = ({
     selectedAction,
     selectedMediaSlots,
     selected,
-    shareSelectedProject,
+
     toggleSelectedVisibility,
     toggleSelectedFeatured,
     moveSelectedProject,
@@ -144,7 +257,9 @@ export const PortfolioDetailActions = ({
     ? {label: 'استكمال الرفع', onPress: resumeSelectedUploads}
     : selectedAction === 'complete'
     ? {label: 'إتمام المشروع', onPress: finalizeSelectedProject}
-    : selectedAction === 'share' && onSharePortfolio
+    : selectedAction === 'upload' && !manage
+    ? {label: 'إضافة صور أو فيديو', onPress: addSelectedMedia}
+    : manage && selectedAction === 'share' && onSharePortfolio
     ? {label: 'مشاركة البورتفوليو', onPress: onSharePortfolio}
     : null;
   const actionsBusy = saving || preparingSelectedUpload;
@@ -184,6 +299,11 @@ export const PortfolioDetailActions = ({
           </Text>
         </Pressable>
       )}
+      {selected?.hidden && (
+        <Text style={styles.detailSecondaryLabel}>
+          المشروع مخفي من رابط أعمالك
+        </Text>
+      )}
       {primaryAction && (
         <Pressable
           accessibilityLabel={primaryAction.label}
@@ -203,120 +323,99 @@ export const PortfolioDetailActions = ({
           )}
         </Pressable>
       )}
-      <View style={styles.detailSecondaryActions}>
-        <Pressable
-          accessibilityLabel="إضافة صور أو فيديو"
-          accessibilityRole="button"
-          accessibilityState={{busy: actionsBusy, disabled: mediaDisabled}}
-          disabled={mediaDisabled}
-          onPress={addSelectedMedia}
-          style={({pressed}) => [
-            styles.detailSecondaryAction,
-            fontScale >= 1.3 && styles.detailSecondaryActionStacked,
-            mediaDisabled && styles.detailActionDisabled,
-            pressed && styles.detailActionPressed,
-          ]}>
-          {actionsBusy ? (
-            <ActivityIndicator color={Palette.textMuted} size="small" />
-          ) : (
-            <Text style={styles.detailSecondaryLabel}>إضافة صور أو فيديو</Text>
+      {manage && (
+        <>
+          <View style={styles.detailSecondaryActions}>
+            <Pressable
+              accessibilityLabel="إضافة صور أو فيديو"
+              accessibilityRole="button"
+              accessibilityState={{busy: actionsBusy, disabled: mediaDisabled}}
+              disabled={mediaDisabled}
+              onPress={addSelectedMedia}
+              style={({pressed}) => [
+                styles.detailSecondaryAction,
+                fontScale >= 1.3 && styles.detailSecondaryActionStacked,
+                mediaDisabled && styles.detailActionDisabled,
+                pressed && styles.detailActionPressed,
+              ]}>
+              {actionsBusy ? (
+                <ActivityIndicator color={Palette.textMuted} size="small" />
+              ) : (
+                <Text style={styles.detailSecondaryLabel}>
+                  إضافة صور أو فيديو
+                </Text>
+              )}
+            </Pressable>
+            <Pressable
+              accessibilityLabel="تعديل المشروع"
+              accessibilityRole="button"
+              accessibilityState={{disabled: actionsBusy}}
+              disabled={actionsBusy}
+              onPress={beginEdit}
+              style={({pressed}) => [
+                styles.detailSecondaryAction,
+                fontScale >= 1.3 && styles.detailSecondaryActionStacked,
+                actionsBusy && styles.detailActionDisabled,
+                pressed && styles.detailActionPressed,
+              ]}>
+              <Text style={styles.detailSecondaryLabel}>تعديل</Text>
+            </Pressable>
+          </View>
+          {selected && toggleSelectedVisibility && toggleSelectedFeatured && (
+            <View style={styles.detailSecondaryActions}>
+              <SecondaryAction
+                disabled={actionsBusy}
+                label={selected.hidden ? 'إظهار المشروع' : 'إخفاء المشروع'}
+                onPress={toggleSelectedVisibility}
+                stacked={fontScale >= 1.3}
+              />
+              <SecondaryAction
+                disabled={actionsBusy}
+                label={selected.featured ? 'إلغاء التثبيت' : 'تثبيت المشروع'}
+                onPress={toggleSelectedFeatured}
+                stacked={fontScale >= 1.3}
+              />
+              {moveSelectedProject &&
+                (canMoveSelectedUp || canMoveSelectedDown) && (
+                  <>
+                    <SecondaryAction
+                      disabled={actionsBusy || !canMoveSelectedUp}
+                      label="نقل لأعلى"
+                      onPress={() => void moveSelectedProject(-1)}
+                      stacked={fontScale >= 1.3}
+                    />
+                    <SecondaryAction
+                      disabled={actionsBusy || !canMoveSelectedDown}
+                      label="نقل لأسفل"
+                      onPress={() => void moveSelectedProject(1)}
+                      stacked={fontScale >= 1.3}
+                    />
+                  </>
+                )}
+            </View>
           )}
-        </Pressable>
-        <Pressable
-          accessibilityLabel="تعديل المشروع"
-          accessibilityRole="button"
-          accessibilityState={{disabled: actionsBusy}}
-          disabled={actionsBusy}
-          onPress={beginEdit}
-          style={({pressed}) => [
-            styles.detailSecondaryAction,
-            fontScale >= 1.3 && styles.detailSecondaryActionStacked,
-            actionsBusy && styles.detailActionDisabled,
-            pressed && styles.detailActionPressed,
-          ]}>
-          <Text style={styles.detailSecondaryLabel}>تعديل</Text>
-        </Pressable>
-        {shareSelectedProject && (
-          <SecondaryAction
-            disabled={actionsBusy}
-            label="شارك المشروع"
-            onPress={() => void shareSelectedProject()}
-            stacked={fontScale >= 1.3}
-          />
-        )}
-      </View>
-      {selected && toggleSelectedVisibility && toggleSelectedFeatured && (
-        <View style={styles.detailSecondaryActions}>
-          <SecondaryAction
-            disabled={actionsBusy}
-            label={selected.hidden ? 'اظهر المشروع' : 'اخفي المشروع'}
-            onPress={toggleSelectedVisibility}
-            stacked={fontScale >= 1.3}
-          />
-          <SecondaryAction
-            disabled={actionsBusy}
-            label={selected.featured ? 'شيل التثبيت' : 'ثبّته في الأول'}
-            onPress={toggleSelectedFeatured}
-            stacked={fontScale >= 1.3}
-          />
-          {moveSelectedProject &&
-            (canMoveSelectedUp || canMoveSelectedDown) && (
-              <>
-                <SecondaryAction
-                  disabled={actionsBusy || !canMoveSelectedUp}
-                  label="طلّعه لفوق"
-                  onPress={() => void moveSelectedProject(-1)}
-                  stacked={fontScale >= 1.3}
-                />
-                <SecondaryAction
-                  disabled={actionsBusy || !canMoveSelectedDown}
-                  label="نزّله لتحت"
-                  onPress={() => void moveSelectedProject(1)}
-                  stacked={fontScale >= 1.3}
-                />
-              </>
-            )}
-        </View>
+
+          <View style={styles.detailUtilityActions}>
+            <Pressable
+              accessibilityLabel="حذف المشروع"
+              accessibilityRole="button"
+              accessibilityState={{busy: actionsBusy, disabled: actionsBusy}}
+              disabled={actionsBusy}
+              onPress={confirmDeleteSelectedProject}
+              style={({pressed}) => [
+                styles.detailUtilityAction,
+                actionsBusy && styles.detailActionDisabled,
+                pressed && styles.detailActionPressed,
+              ]}>
+              {actionsBusy ? (
+                <ActivityIndicator color={Palette.danger} size="small" />
+              ) : (
+                <Text style={styles.detailDeleteLabel}>حذف المشروع</Text>
+              )}
+            </Pressable>
+          </View>
+        </>
       )}
-      {selected?.hidden && (
-        <Text style={styles.detailSecondaryLabel}>
-          المشروع مخفي من رابط أعمالك
-        </Text>
-      )}
-      <View style={styles.detailUtilityActions}>
-        <Pressable
-          accessibilityLabel="حذف المشروع"
-          accessibilityRole="button"
-          accessibilityState={{busy: actionsBusy, disabled: actionsBusy}}
-          disabled={actionsBusy}
-          onPress={confirmDeleteSelectedProject}
-          style={({pressed}) => [
-            styles.detailUtilityAction,
-            actionsBusy && styles.detailActionDisabled,
-            pressed && styles.detailActionPressed,
-          ]}>
-          {actionsBusy ? (
-            <ActivityIndicator color={Palette.danger} size="small" />
-          ) : (
-            <Text style={styles.detailDeleteLabel}>حذف المشروع</Text>
-          )}
-        </Pressable>
-        {!canPauseSelectedUpload && !pausingSelectedUpload && (
-          <Pressable
-            accessibilityLabel="إغلاق تفاصيل المشروع"
-            accessibilityRole="button"
-            accessibilityState={{disabled: preparingSelectedUpload}}
-            disabled={preparingSelectedUpload}
-            onPress={closeProject}
-            style={({pressed}) => [
-              styles.detailUtilityAction,
-              preparingSelectedUpload && styles.detailActionDisabled,
-              pressed && styles.detailActionPressed,
-            ]}>
-            <Text style={styles.detailCloseLabel}>إغلاق</Text>
-          </Pressable>
-        )}
-      </View>
     </View>
   );
 };
@@ -326,8 +425,18 @@ export const PortfolioGalleryView = ({
   header,
 }: {
   controller: PortfolioGalleryController;
-  header?: React.ReactNode;
+  header?: React.ReactNode | ((add?: () => void) => React.ReactNode);
 }) => {
+  const [showDescription, setDescription] = React.useState(false);
+  const [manage, setManage] = React.useState(false);
+  React.useEffect(() => setManage(false), [controller.selected?.id]);
+  const [sourceChange, setChange] = React.useState<{
+    project: Parameters<typeof controller.chooseSourceProject>[0] | null;
+  } | null>(null);
+  React.useEffect(() => {
+    setDescription(false);
+    setChange(null);
+  }, [controller.adding]);
   const navigation = useNavigation<RootNavigation>();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
@@ -379,7 +488,7 @@ export const PortfolioGalleryView = ({
     loadProjects,
     markAddSheetShown,
     openAddProject,
-    openProfileEditor,
+
     openProject,
     pickDraftMedia,
     removeDraftMedia,
@@ -409,23 +518,13 @@ export const PortfolioGalleryView = ({
     : undefined;
   const listHeader = (
     <>
-      {header}
-      <SectionHeading
-        actionLabel={
-          loading || serverSession === false ? undefined : 'إضافة مشروع'
-        }
-        onAction={openAddProject}
-        title="مشاريعي"
-      />
-      {serverSession === true && !!openProfileEditor && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="مهاراتك وروابط التواصل"
-          onPress={openProfileEditor}
-          style={styles.manualEntryButton}>
-          <Text style={styles.manualEntryLabel}>مهاراتك</Text>
-        </Pressable>
-      )}
+      {typeof header === 'function'
+        ? header(
+            serverSession === true && projects.length
+              ? openAddProject
+              : undefined,
+          )
+        : header}
       {loading && !projects.length ? (
         <StatusView state="loading" title="جارٍ تحميل مشروعاتك" />
       ) : loadError && !projects.length ? (
@@ -439,7 +538,7 @@ export const PortfolioGalleryView = ({
       ) : serverSession === false ? (
         <StatusView
           actionLabel="تسجيل الدخول"
-          description="سجّل الدخول لإضافة مشروعاتك ومشاركة البورتفوليو"
+          showMark={false}
           onAction={() =>
             openGuestLogin(navigation, {
               name: 'Profile',
@@ -447,12 +546,14 @@ export const PortfolioGalleryView = ({
             })
           }
           state="empty"
-          title="بورتفوليوك مرتبط بحسابك"
+          title="سجّل دخولك عشان تعرض شغلك"
         />
       ) : !projects.length && !hasMore ? (
         <StatusView
-          description="أضف عملًا أو اختر مشروعًا أكملته"
-          title="لا توجد مشروعات"
+          showMark={false}
+          actionLabel="إضافة مشروع"
+          onAction={openAddProject}
+          title="لسه مفيش مشاريع"
         />
       ) : loadError ? (
         <Text accessibilityRole="alert" style={styles.loadNotice}>
@@ -501,47 +602,70 @@ export const PortfolioGalleryView = ({
         visible={!!selected}>
         <View style={styles.overlay}>
           <View accessibilityViewIsModal style={styles.sheet}>
+            <PortfolioDetailHeader
+              controller={controller}
+              manage={manage}
+              editing={editing}
+              onToggle={() => setManage(!manage)}
+            />
             <ScrollView
+              key={manage ? 'manage' : 'display'}
               contentInsetAdjustmentBehavior="automatic"
               showsVerticalScrollIndicator={false}>
               {selected && (
                 <>
-                  {previewMedia?.type === 'video' && previewMedia.uri ? (
-                    <Video
-                      controls
-                      onError={() => handleMediaDeliveryError(previewMedia)}
-                      onReadyForDisplay={() =>
-                        handleMediaDeliverySuccess(previewMedia)
-                      }
-                      paused={!appActive}
-                      resizeMode="contain"
-                      source={{uri: previewMedia.uri}}
-                      style={styles.detailCover}
-                    />
-                  ) : (
-                    <Image
-                      accessible={false}
-                      importantForAccessibility="no"
-                      onError={
-                        previewMedia?.type === 'image'
-                          ? () => handleMediaDeliveryError(previewMedia)
-                          : undefined
-                      }
-                      onLoad={
-                        previewMedia?.type === 'image'
-                          ? () => handleMediaDeliverySuccess(previewMedia)
-                          : undefined
-                      }
-                      progressiveRenderingEnabled
-                      resizeMethod="resize"
-                      source={
-                        previewMedia?.type === 'image' && previewMedia.uri
-                          ? {uri: previewMedia.uri}
-                          : selected.cover
-                      }
-                      style={styles.detailCover}
-                    />
+                  {manage && (
+                    <View style={{paddingHorizontal: 18, paddingBottom: 12}}>
+                      <PortfolioDetailActions
+                        manage
+                        controller={{
+                          ...controller,
+                          beginEdit: () => {
+                            setManage(false);
+                            controller.beginEdit();
+                          },
+                        }}
+                        fontScale={fontScale}
+                      />
+                    </View>
                   )}
+                  {!manage &&
+                    (previewMedia?.type === 'video' && previewMedia.uri ? (
+                      <Video
+                        controls
+                        onError={() => handleMediaDeliveryError(previewMedia)}
+                        onReadyForDisplay={() =>
+                          handleMediaDeliverySuccess(previewMedia)
+                        }
+                        paused={!appActive}
+                        resizeMode="contain"
+                        source={{uri: previewMedia.uri}}
+                        style={styles.detailCover}
+                      />
+                    ) : (
+                      <Image
+                        accessible={false}
+                        importantForAccessibility="no"
+                        onError={
+                          previewMedia?.type === 'image'
+                            ? () => handleMediaDeliveryError(previewMedia)
+                            : undefined
+                        }
+                        onLoad={
+                          previewMedia?.type === 'image'
+                            ? () => handleMediaDeliverySuccess(previewMedia)
+                            : undefined
+                        }
+                        progressiveRenderingEnabled
+                        resizeMethod="resize"
+                        source={
+                          previewMedia?.type === 'image' && previewMedia.uri
+                            ? {uri: previewMedia.uri}
+                            : selected.cover
+                        }
+                        style={styles.detailCover}
+                      />
+                    ))}
                   {detailLoading && (
                     <ActivityIndicator
                       color={Palette.primary}
@@ -589,30 +713,33 @@ export const PortfolioGalleryView = ({
                               </View>
                             )}
                           </Pressable>
-                          {media.type === 'image' &&
+                          {manage &&
+                            media.type === 'image' &&
                             !!media.uri &&
                             (selectedCoverId === media.id ? (
                               <Text style={styles.mediaThumbLabel}>الغلاف</Text>
                             ) : (
                               <Pressable
-                                accessibilityLabel="خليها صورة الغلاف"
+                                accessibilityLabel="تعيين كغلاف"
                                 accessibilityRole="button"
                                 disabled={saving}
                                 onPress={() => chooseSelectedCover(media)}
                                 style={styles.mediaDelete}>
                                 <Text style={styles.mediaThumbLabel}>
-                                  خليها الغلاف
+                                  تعيين كغلاف
                                 </Text>
                               </Pressable>
                             ))}
-                          <Pressable
-                            accessibilityLabel="حذف الملف"
-                            accessibilityRole="button"
-                            disabled={saving}
-                            onPress={() => removeSelectedMedia(media)}
-                            style={styles.mediaDelete}>
-                            <Text style={styles.mediaDeleteText}>حذف</Text>
-                          </Pressable>
+                          {manage && (
+                            <Pressable
+                              accessibilityLabel="حذف الملف"
+                              accessibilityRole="button"
+                              disabled={saving}
+                              onPress={() => removeSelectedMedia(media)}
+                              style={styles.mediaDelete}>
+                              <Text style={styles.mediaDeleteText}>حذف</Text>
+                            </Pressable>
+                          )}
                         </View>
                       ))}
                     </ScrollView>
@@ -635,14 +762,11 @@ export const PortfolioGalleryView = ({
                         ),
                       },
                     ]}>
-                    <MetaPill
-                      label={
-                        selected.courseName
-                          ? `من كورس ${selected.courseName}`
-                          : 'مشروع مهني'
-                      }
-                      tone="primary"
-                    />
+                    {selected.courseName && (
+                      <Text style={styles.detailSecondaryLabel}>
+                        {selected.courseName}
+                      </Text>
+                    )}
                     {editing ? (
                       <>
                         <Text style={styles.fieldLabel}>اسم المشروع</Text>
@@ -767,10 +891,19 @@ export const PortfolioGalleryView = ({
                         />
                       </>
                     ) : (
-                      <PortfolioDetailActions
-                        controller={controller}
-                        fontScale={fontScale}
-                      />
+                      !manage && (
+                        <PortfolioDetailActions
+                          manage={manage}
+                          controller={{
+                            ...controller,
+                            beginEdit: () => {
+                              setManage(false);
+                              controller.beginEdit();
+                            },
+                          }}
+                          fontScale={fontScale}
+                        />
+                      )
                     )}
                   </View>
                 </>
@@ -809,220 +942,358 @@ export const PortfolioGalleryView = ({
                     ),
                   },
                 ]}>
-                <Text style={styles.detailTitle}>أضف مشروعًا</Text>
-                {!draftReady && (
-                  <StatusView
-                    state={draftLoadError ? 'error' : 'loading'}
-                    title={
-                      draftLoadError
-                        ? 'تعذّرت استعادة المسودة'
-                        : 'جارٍ استعادة المسودة'
-                    }
-                    actionLabel={draftLoadError ? 'إعادة المحاولة' : undefined}
-                    onAction={draftLoadError ? retryDraftLoad : undefined}
-                  />
+                <View
+                  style={{
+                    direction: 'rtl',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}>
+                  <Text style={[styles.detailTitle, {marginTop: 0}]}>
+                    إضافة مشروع
+                  </Text>
+                  {!saving && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="إغلاق"
+                      onPress={closeAddProject}
+                      style={{
+                        width: 44,
+                        height: 44,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}>
+                      <Mark name="close" />
+                    </Pressable>
+                  )}
+                </View>
+                {sourceChange && (
+                  <View
+                    style={{
+                      padding: 12,
+                      gap: 6,
+                      backgroundColor: Palette.surface,
+                      borderRadius: 12,
+                    }}>
+                    <Text accessibilityRole="alert" style={styles.fieldLabel}>
+                      {draftMediaAssets.length
+                        ? sourceChange.project
+                          ? 'اختيار المشروع ده هيستبدل الاسم ويشيل الملفات اللي اخترتها'
+                          : 'فصل المشروع هيشيل الملفات اللي اخترتها'
+                        : 'اختيار المشروع ده هيستبدل الاسم اللي كتبته'}
+                    </Text>
+                    <View
+                      style={{direction: 'rtl', flexDirection: 'row', gap: 16}}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          sourceChange.project
+                            ? chooseSourceProject(sourceChange.project)
+                            : clearSelectedSourceProject();
+                          setChange(null);
+                        }}
+                        style={{minHeight: 44, justifyContent: 'center'}}>
+                        <Text style={styles.manualEntryLabel}>
+                          {sourceChange.project
+                            ? 'تغيير المشروع'
+                            : 'فصل المشروع'}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setChange(null)}
+                        style={{minHeight: 44, justifyContent: 'center'}}>
+                        <Text style={styles.detailSecondaryLabel}>إلغاء</Text>
+                      </Pressable>
+                    </View>
+                  </View>
                 )}
-                {serverSession && (
-                  <View style={styles.eligibleSection}>
-                    <Text style={styles.fieldLabel}>من مشروعاتك المكتملة</Text>
-                    {eligibleLoading ? (
-                      <ActivityIndicator
-                        color={Palette.primary}
-                        style={styles.eligibleLoader}
-                      />
-                    ) : eligibleLoadFailed ? (
+                {!sourceChange && (
+                  <>
+                    {!draftReady && (
                       <StatusView
-                        state="error"
-                        title="تعذّر تحميل مشروعاتك"
-                        actionLabel="إعادة المحاولة"
-                        onAction={retryEligibleProjects}
+                        state={draftLoadError ? 'error' : 'loading'}
+                        title={
+                          draftLoadError
+                            ? 'تعذّرت استعادة المسودة'
+                            : 'جارٍ استعادة المسودة'
+                        }
+                        actionLabel={
+                          draftLoadError ? 'إعادة المحاولة' : undefined
+                        }
+                        onAction={draftLoadError ? retryDraftLoad : undefined}
                       />
-                    ) : eligibleProjects.length ? (
-                      <ScrollView
-                        horizontal
-                        contentContainerStyle={styles.eligibleList}
-                        showsHorizontalScrollIndicator={false}>
-                        {eligibleProjects.map(project => {
-                          const active =
-                            selectedSourceProject?.projectId ===
-                            project.projectId;
-                          return (
+                    )}
+                    {draftReady &&
+                      serverSession &&
+                      (eligibleLoading ||
+                        eligibleLoadFailed ||
+                        eligibleProjects.length > 0 ||
+                        selectedSourceProject) && (
+                        <View style={styles.eligibleSection}>
+                          <Text style={styles.fieldLabel}>
+                            من مشاريع الكورس
+                          </Text>
+                          {eligibleLoading ? (
+                            <ActivityIndicator
+                              color={Palette.primary}
+                              style={styles.eligibleLoader}
+                            />
+                          ) : eligibleLoadFailed ? (
+                            <StatusView
+                              state="error"
+                              title="تعذّر تحميل مشروعاتك"
+                              actionLabel="إعادة المحاولة"
+                              onAction={retryEligibleProjects}
+                            />
+                          ) : eligibleProjects.length ? (
+                            <ScrollView
+                              horizontal
+                              contentContainerStyle={styles.eligibleList}
+                              showsHorizontalScrollIndicator={false}>
+                              {eligibleProjects.map(project => {
+                                const active =
+                                  selectedSourceProject?.projectId ===
+                                  project.projectId;
+                                return (
+                                  <Pressable
+                                    accessibilityRole="button"
+                                    accessibilityState={{selected: active}}
+                                    disabled={
+                                      saving || pickingMedia || !draftReady
+                                    }
+                                    key={project.projectId}
+                                    onPress={() => {
+                                      if (active) return;
+                                      if (
+                                        draftMediaAssets.length ||
+                                        (draftTitle.trim() &&
+                                          draftTitle !==
+                                            selectedSourceProject?.title)
+                                      )
+                                        setChange({project});
+                                      else chooseSourceProject(project);
+                                    }}
+                                    style={({pressed}) => [
+                                      styles.eligibleCard,
+                                      active && styles.eligibleCardActive,
+                                      pressed && styles.pressed,
+                                    ]}>
+                                    {project.courseImage ? (
+                                      <Image
+                                        progressiveRenderingEnabled
+                                        resizeMethod="resize"
+                                        source={{uri: project.courseImage}}
+                                        style={styles.eligibleImage}
+                                      />
+                                    ) : null}
+                                    <View style={styles.eligibleCopy}>
+                                      <Text
+                                        numberOfLines={1}
+                                        style={styles.eligibleCourse}>
+                                        {formatAuthoredDisplayText(
+                                          project.courseName,
+                                        )}
+                                      </Text>
+                                      <Text
+                                        numberOfLines={2}
+                                        style={styles.eligibleTitle}>
+                                        {formatAuthoredDisplayText(
+                                          project.title,
+                                        )}
+                                      </Text>
+                                    </View>
+                                  </Pressable>
+                                );
+                              })}
+                              {nextEligiblePage !== null && (
+                                <Pressable
+                                  accessibilityRole="button"
+                                  accessibilityLabel="عرض مشاريع أقدم"
+                                  disabled={moreState === 'loading' || saving}
+                                  onPress={loadMoreEligibleProjects}
+                                  style={styles.manualEntryButton}>
+                                  {moreState === 'loading' ? (
+                                    <ActivityIndicator
+                                      color={Palette.primary}
+                                    />
+                                  ) : (
+                                    <Text style={styles.manualEntryLabel}>
+                                      {moreState === 'error'
+                                        ? 'إعادة المحاولة'
+                                        : 'عرض مشاريع أقدم'}
+                                    </Text>
+                                  )}
+                                </Pressable>
+                              )}
+                            </ScrollView>
+                          ) : null}
+                          {selectedSourceProject && (
                             <Pressable
                               accessibilityRole="button"
                               disabled={saving || pickingMedia || !draftReady}
-                              key={project.projectId}
-                              onPress={() => chooseSourceProject(project)}
-                              style={({pressed}) => [
-                                styles.eligibleCard,
-                                active && styles.eligibleCardActive,
-                                pressed && styles.pressed,
-                              ]}>
-                              {project.courseImage ? (
-                                <Image
-                                  progressiveRenderingEnabled
-                                  resizeMethod="resize"
-                                  source={{uri: project.courseImage}}
-                                  style={styles.eligibleImage}
-                                />
-                              ) : null}
-                              <View style={styles.eligibleCopy}>
-                                <Text
-                                  numberOfLines={1}
-                                  style={styles.eligibleCourse}>
-                                  {formatAuthoredDisplayText(
-                                    project.courseName,
-                                  )}
-                                </Text>
-                                <Text
-                                  numberOfLines={2}
-                                  style={styles.eligibleTitle}>
-                                  {formatAuthoredDisplayText(project.title)}
-                                </Text>
-                              </View>
+                              onPress={() =>
+                                draftMediaAssets.length
+                                  ? setChange({project: null})
+                                  : clearSelectedSourceProject()
+                              }
+                              style={styles.manualEntryButton}>
+                              <Text style={styles.manualEntryLabel}>
+                                فصل المشروع عن الكورس
+                              </Text>
                             </Pressable>
-                          );
-                        })}
-                        {nextEligiblePage !== null && (
+                          )}
+                        </View>
+                      )}
+                    {draftReady && (
+                      <>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="اختيار صور وفيديوهات المشروع"
+                          disabled={
+                            saving ||
+                            pickingMedia ||
+                            !draftReady ||
+                            draftMediaAssets.length >= MAX_PORTFOLIO_MEDIA_COUNT
+                          }
+                          accessibilityState={{
+                            busy: pickingMedia,
+                            disabled:
+                              saving ||
+                              pickingMedia ||
+                              !draftReady ||
+                              draftMediaAssets.length >=
+                                MAX_PORTFOLIO_MEDIA_COUNT,
+                          }}
+                          onPress={pickDraftMedia}
+                          style={[
+                            styles.coverPicker,
+                            {
+                              minHeight: draftMediaAssets.length ? 48 : 84,
+                              flexDirection: 'row',
+                              direction: 'rtl',
+                              gap: 8,
+                              marginBottom: 6,
+                              backgroundColor: Palette.surface,
+                              borderStyle: 'solid',
+                              borderColor: Palette.line,
+                            },
+                          ]}>
+                          {pickingMedia ? (
+                            <View style={styles.pickedMediaPreview}>
+                              <ActivityIndicator color={Palette.primary} />
+                              <Text style={styles.coverPickerLabel}>
+                                جارٍ تجهيز الملفات
+                              </Text>
+                            </View>
+                          ) : (
+                            <>
+                              <Mark name="image" />
+                              <Text style={styles.coverPickerLabel}>
+                                {draftMediaAssets.length >=
+                                MAX_PORTFOLIO_MEDIA_COUNT
+                                  ? 'اكتمل عدد الملفات'
+                                  : draftMediaAssets.length
+                                  ? 'إضافة صور أو فيديوهات'
+                                  : 'إضافة صور أو فيديو'}
+                              </Text>
+                            </>
+                          )}
+                        </Pressable>
+                        <PortfolioDraftMediaList
+                          files={draftMediaAssets}
+                          disabled={saving || pickingMedia || !draftReady}
+                          onRemove={removeDraftMedia}
+                        />
+                        <Text style={styles.fieldLabel}>اسم المشروع</Text>
+                        <TextInput
+                          accessibilityLabel="اسم المشروع"
+                          editable={!saving && draftReady}
+                          onChangeText={updateDraftTitle}
+                          placeholder="مثلا إعلان مطعم مصري"
+                          placeholderTextColor={Palette.textFaint}
+                          style={styles.input}
+                          value={draftTitle}
+                        />
+                        {showDescription || draftSummary ? (
+                          <>
+                            <Text style={styles.fieldLabel}>وصف المشروع</Text>
+                            <TextInput
+                              accessibilityLabel="وصف المشروع"
+                              editable={!saving && draftReady}
+                              multiline
+                              onChangeText={updateDraftSummary}
+                              placeholder=""
+                              placeholderTextColor={Palette.textFaint}
+                              style={[styles.input, styles.multiline]}
+                              value={draftSummary}
+                            />
+                          </>
+                        ) : (
                           <Pressable
                             accessibilityRole="button"
-                            accessibilityLabel="عرض مشاريع أقدم"
-                            disabled={moreState === 'loading' || saving}
-                            onPress={loadMoreEligibleProjects}
-                            style={styles.manualEntryButton}>
-                            {moreState === 'loading' ? (
-                              <ActivityIndicator color={Palette.primary} />
-                            ) : (
-                              <Text style={styles.manualEntryLabel}>
-                                {moreState === 'error' ? 'إعادة المحاولة' : 'عرض مشاريع أقدم'}
-                              </Text>
-                            )}
+                            accessibilityLabel="إضافة وصف"
+                            onPress={() => setDescription(true)}
+                            style={{
+                              direction: 'rtl',
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              minHeight: 44,
+                              gap: 6,
+                            }}>
+                            <Mark name="plus" size={16} />
+                            <Text style={styles.manualEntryLabel}>
+                              إضافة وصف
+                            </Text>
                           </Pressable>
                         )}
-                      </ScrollView>
-                    ) : (
-                      <Text style={styles.eligibleEmpty}>
-                        أي مشروع تجتازه سيظهر هنا لتضيفه بضغطة
+                        <Button
+                          disable={
+                            !draftReady ||
+                            !draftTitle.trim() ||
+                            !draftMediaAssets.length ||
+                            pickingMedia ||
+                            saving
+                          }
+                          loader={saving}
+                          onPress={addProject}
+                          title="إضافة للبورتفوليو"
+                        />
+                        {saving && (
+                          <Button
+                            disable={
+                              (saving && !canPauseCreateUpload) ||
+                              pausingCreateUpload
+                            }
+                            onPress={closeAddProject}
+                            title={
+                              pausingCreateUpload
+                                ? 'جار الإيقاف'
+                                : canPauseCreateUpload
+                                ? 'إيقاف الرفع'
+                                : 'إلغاء'
+                            }
+                            useGradient={false}
+                          />
+                        )}
+                      </>
+                    )}
+                    {saving && (
+                      <PortfolioUploadStatus progress={uploadProgress} />
+                    )}
+                    {draftReady && draftSaveError && !saving && (
+                      <Text accessibilityRole="alert" style={styles.draftError}>
+                        لم تُحفظ المسودة على الجهاز
+                        {'\n'}يمكنك المتابعة أو تفريغ بعض المساحة
                       </Text>
                     )}
-                    {selectedSourceProject && (
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={saving || pickingMedia || !draftReady}
-                        onPress={clearSelectedSourceProject}
-                        style={styles.manualEntryButton}>
-                        <Text style={styles.manualEntryLabel}>
-                          إضافة مشروع مستقل بدلًا منه
-                        </Text>
-                      </Pressable>
-                    )}
-                  </View>
-                )}
-                <Text style={styles.fieldLabel}>اسم المشروع</Text>
-                <TextInput
-                  accessibilityLabel="اسم المشروع"
-                  editable={!saving && draftReady}
-                  onChangeText={updateDraftTitle}
-                  placeholder="هوية لمقهى محلي"
-                  placeholderTextColor={Palette.textFaint}
-                  style={styles.input}
-                  value={draftTitle}
-                />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="اختيار صور وفيديوهات المشروع"
-                  disabled={
-                    saving ||
-                    pickingMedia ||
-                    !draftReady ||
-                    draftMediaAssets.length >= MAX_PORTFOLIO_MEDIA_COUNT
-                  }
-                  accessibilityState={{
-                    busy: pickingMedia,
-                    disabled:
-                      saving ||
-                      pickingMedia ||
-                      !draftReady ||
-                      draftMediaAssets.length >= MAX_PORTFOLIO_MEDIA_COUNT,
-                  }}
-                  onPress={pickDraftMedia}
-                  style={[
-                    styles.coverPicker,
-                    !draftMediaAssets.length && styles.requiredPicker,
-                  ]}>
-                  {pickingMedia ? (
-                    <View style={styles.pickedMediaPreview}>
-                      <ActivityIndicator color={Palette.primary} />
-                      <Text style={styles.coverPickerLabel}>
-                        جارٍ تجهيز الملفات
-                      </Text>
-                    </View>
-                  ) : (
-                    <Text style={styles.coverPickerLabel}>
-                      {draftMediaAssets.length >= MAX_PORTFOLIO_MEDIA_COUNT
-                        ? 'اكتمل عدد الملفات'
-                        : draftMediaAssets.length
-                        ? 'إضافة صور أو فيديوهات'
-                        : 'أضف صورة أو فيديو للمتابعة'}
-                    </Text>
-                  )}
-                </Pressable>
-                <PortfolioDraftMediaList
-                  files={draftMediaAssets}
-                  disabled={saving || pickingMedia || !draftReady}
-                  onRemove={removeDraftMedia}
-                />
-                <Text style={styles.fieldLabel}>وصف مختصر (اختياري)</Text>
-                <TextInput
-                  accessibilityLabel="وصف المشروع"
-                  editable={!saving && draftReady}
-                  multiline
-                  onChangeText={updateDraftSummary}
-                  placeholder="احكي عملت ايه وليه"
-                  placeholderTextColor={Palette.textFaint}
-                  style={[styles.input, styles.multiline]}
-                  value={draftSummary}
-                />
-                <Button
-                  disable={
-                    !draftReady ||
-                    !draftTitle.trim() ||
-                    !draftMediaAssets.length ||
-                    pickingMedia ||
-                    saving
-                  }
-                  loader={saving}
-                  onPress={addProject}
-                  title="إضافة للبورتفوليو"
-                />
-                <Button
-                  disable={
-                    (saving && !canPauseCreateUpload) || pausingCreateUpload
-                  }
-                  onPress={closeAddProject}
-                  title={
-                    pausingCreateUpload
-                      ? 'جار الإيقاف'
-                      : canPauseCreateUpload
-                      ? 'إيقاف الرفع'
-                      : 'إلغاء'
-                  }
-                  useGradient={false}
-                />
-                {saving && <PortfolioUploadStatus progress={uploadProgress} />}
-                {draftReady && draftSaveError && !saving && (
-                  <Text accessibilityRole="alert" style={styles.draftError}>
-                    لم تُحفظ المسودة على الجهاز
-                    {'\n'}يمكنك المتابعة أو تفريغ بعض المساحة
-                  </Text>
+                  </>
                 )}
               </View>
             </ScrollView>
           </View>
         </View>
       </Modal>
-      {!!controller.profileEditor && (
-        <PortfolioProfileEditorSheet controller={controller} />
-      )}
     </>
   );
 };

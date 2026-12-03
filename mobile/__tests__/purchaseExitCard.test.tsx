@@ -43,7 +43,7 @@ it('uses approved copy, dashboard coin-stack with safe fallback, centered scroll
     ).toMatchObject({
       width: '100%',
       maxWidth: 400,
-      minHeight: 320,
+      minHeight: 294,
       borderRadius: 24,
     });
     expect(

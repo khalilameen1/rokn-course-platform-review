@@ -62,13 +62,6 @@ export const CourseRetentionDialog = ({
             accessibilityViewIsModal
             testID="purchase-exit-card"
             style={styles.card}>
-            <Pressable
-              accessibilityLabel="إغلاق"
-              accessibilityRole="button"
-              onPress={onClose}
-              style={styles.close}>
-              <Text style={styles.closeText}>×</Text>
-            </Pressable>
             <View style={styles.visual}>
               <AppArtwork
                 asset="coin_stack"
@@ -115,10 +108,10 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 400,
-    minHeight: 320,
+    minHeight: 294,
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 46,
+    paddingTop: 24,
     paddingBottom: 9,
     borderRadius: 24,
     backgroundColor: '#142033',

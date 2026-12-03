@@ -16,6 +16,7 @@ import {toArabicDigits} from '../../constants/arabicFormatting';
 import {buildSettingRowAccessibility} from '../settingRowAccessibility';
 
 type Props = {
+  showChevron?: boolean;
   title: string;
   subtitle?: string;
   value?: string;
@@ -32,6 +33,7 @@ export const SettingRow = ({
   value,
   onPress,
   destructive,
+  showChevron = true,
   toggle,
   isLast,
   icon: Icon,
@@ -60,6 +62,7 @@ export const SettingRow = ({
           <View
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
+            testID={destructive ? 'tint-danger' : 'tint-subtle'}
             style={[styles.rowIcon, destructive && styles.rowIconDanger]}>
             <Icon width={22} height={22} />
           </View>
@@ -95,7 +98,7 @@ export const SettingRow = ({
                 ]}
               />
             </View>
-          ) : onPress ? (
+          ) : onPress && showChevron ? (
             <MoreSectionArrowLeft width={18} height={18} />
           ) : null}
         </View>
@@ -106,13 +109,13 @@ export const SettingRow = ({
 
 const styles = StyleSheet.create({
   row: {
-    minHeight: 72,
+    minHeight: 58,
     ...rtlRowStyle,
     alignItems: 'center',
     columnGap: Spacing.sm,
     overflow: 'hidden',
     paddingHorizontal: 0,
-    paddingVertical: Spacing.md,
+    paddingVertical: Spacing.sm,
   },
   rowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,

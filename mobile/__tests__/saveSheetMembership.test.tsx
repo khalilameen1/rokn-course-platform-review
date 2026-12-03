@@ -140,9 +140,11 @@ describe('save sheet rows reflect and toggle list membership', () => {
         node.findAllByType(Text)[0]?.props.children === name,
     )[0];
   const rowAction = (name: string) =>
-    row(name).findAllByType(Text)[1].props.children;
+    row(name).props.accessibilityState.selected;
   const hasText = (text: string) =>
-    renderer.root.findAllByType(Text).some(node => node.props.children === text);
+    renderer.root
+      .findAllByType(Text)
+      .some(node => node.props.children === text);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -165,16 +167,16 @@ describe('save sheet rows reflect and toggle list membership', () => {
   it('labels each list by whether it holds the lesson', async () => {
     await openSheet();
     expect(mockGetSavedLessonFolderMembership).toHaveBeenCalledWith('44');
-    expect(rowAction('المشاهدة لاحقًا')).toBe('اتحفظ');
-    expect(rowAction('للمراجعة')).toBe('اتحفظ');
-    expect(rowAction('أفكار تصميم')).toBe('ضيفه');
-    expect(row('المشاهدة لاحقًا').props.accessibilityState).toMatchObject({
+    expect(rowAction('للمشاهدة لاحقًا')).toBe(true);
+    expect(rowAction('للمراجعة')).toBe(true);
+    expect(rowAction('أفكار تصميم')).toBe(false);
+    expect(row('للمشاهدة لاحقًا').props.accessibilityState).toMatchObject({
       disabled: false,
       selected: true,
     });
     expect(row('للمراجعة').props.accessibilityState.selected).toBe(true);
     expect(row('أفكار تصميم').props.accessibilityState.selected).toBe(false);
-    expect(hasText('شيله من المحفوظات')).toBe(true);
+    expect(hasText('إزالة من المحفوظات')).toBe(true);
   });
 
   it('removes from that list only, flipping the row at once', async () => {
@@ -188,38 +190,38 @@ describe('save sheet rows reflect and toggle list membership', () => {
       true,
     );
     expect(onToggleSave).not.toHaveBeenCalled();
-    expect(rowAction('للمراجعة')).toBe('ضيفه');
+    expect(rowAction('للمراجعة')).toBe(false);
     // Every row waits while the command is pending.
     expect(row('أفكار تصميم').props.disabled).toBe(true);
-    expect(row('المشاهدة لاحقًا').props.disabled).toBe(true);
+    expect(row('للمشاهدة لاحقًا').props.disabled).toBe(true);
 
     await act(async () => removal.resolve(true));
-    expect(rowAction('للمراجعة')).toBe('ضيفه');
-    expect(rowAction('المشاهدة لاحقًا')).toBe('اتحفظ');
+    expect(rowAction('للمراجعة')).toBe(false);
+    expect(rowAction('للمشاهدة لاحقًا')).toBe(true);
     expect(row('أفكار تصميم').props.disabled).toBe(false);
   });
 
   it('removes from watch later only when its row is tapped while saved', async () => {
     await openSheet();
-    await act(async () => row('المشاهدة لاحقًا').props.onPress());
+    await act(async () => row('للمشاهدة لاحقًا').props.onPress());
     expect(onRemoveFromList).toHaveBeenCalledWith(
       {id: '7', name: 'المشاهدة لاحقًا'},
       true,
     );
     expect(onToggleSave).not.toHaveBeenCalled();
-    expect(rowAction('المشاهدة لاحقًا')).toBe('حفظ');
-    expect(rowAction('للمراجعة')).toBe('اتحفظ');
+    expect(rowAction('للمشاهدة لاحقًا')).toBe(false);
+    expect(rowAction('للمراجعة')).toBe(true);
   });
 
   it('puts the row back and explains when the removal fails', async () => {
     onRemoveFromList.mockResolvedValueOnce(false);
     await openSheet();
     await act(async () => row('للمراجعة').props.onPress());
-    expect(rowAction('للمراجعة')).toBe('اتحفظ');
+    expect(rowAction('للمراجعة')).toBe(true);
     expect(row('للمراجعة').props.accessibilityState.selected).toBe(true);
-    expect(hasText('معرفناش نحدّث المحفوظات\nاتأكد من النت وجرب تاني')).toBe(
-      true,
-    );
+    expect(
+      hasText('معرفناش نحدّث المحفوظات\nتأكد من الاتصال وأعد المحاولة'),
+    ).toBe(true);
   });
 
   it('adds to a list that does not hold the lesson with the existing save', async () => {
@@ -232,7 +234,7 @@ describe('save sheet rows reflect and toggle list membership', () => {
   it('keeps add-only rows when the membership read fails', async () => {
     mockGetSavedLessonFolderMembership.mockRejectedValueOnce(new Error('404'));
     await openSheet();
-    expect(rowAction('للمراجعة')).toBe('ضيفه');
+    expect(rowAction('للمراجعة')).toBe(false);
     expect(row('للمراجعة').props.accessibilityState.selected).toBe(false);
     await act(async () => row('للمراجعة').props.onPress());
     expect(onToggleSave).toHaveBeenCalledWith({id: '8', name: 'للمراجعة'});

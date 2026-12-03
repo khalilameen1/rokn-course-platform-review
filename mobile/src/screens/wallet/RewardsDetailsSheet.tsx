@@ -1,3 +1,4 @@
+import Svg, {Path} from 'react-native-svg';
 import React from 'react';
 import {Modal, Pressable, ScrollView, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -8,7 +9,7 @@ import {
   formatArabicNumber,
   toArabicDigits,
 } from '../../constants/arabicFormatting';
-import {formatRoknRelativeDate} from '../../utils/dateTime';
+import {formatRoknDate, formatRoknRelativeDate} from '../../utils/dateTime';
 import {CloseChat} from '../../assets/SVG';
 import RoknCoin from '../../components/ui/RoknCoin';
 import type {WalletController} from './useWalletController';
@@ -58,7 +59,7 @@ export const RewardsDetailsSheet = ({
           <View style={styles.sheetHeader}>
             <Text accessibilityRole="header" style={styles.rulesTitle}>
               {walletModal === 'transactions'
-                ? 'آخر حركات الرصيد'
+                ? 'سجل المكافآت'
                 : 'كيف يعمل الرصيد'}
             </Text>
             <Pressable
@@ -80,13 +81,22 @@ export const RewardsDetailsSheet = ({
                       <Text style={styles.transactionTitle}>
                         {formatArabicDisplayText(item.title)}
                       </Text>
-                      <Text style={styles.transactionDate}>
-                        {item.automatic
-                          ? 'أضيفت تلقائيًا'
-                          : toArabicDigits(
-                              formatRoknRelativeDate(item.createdAt),
-                            )}
-                      </Text>
+                      {(item.automatic || item.createdAt > 0) && (
+                        <Text style={styles.transactionDate}>
+                          {[
+                            item.createdAt > 0
+                              ? item.automatic
+                                ? formatRoknDate(item.createdAt)
+                                : toArabicDigits(
+                                    formatRoknRelativeDate(item.createdAt),
+                                  )
+                              : '',
+                            item.automatic ? 'أضيفت تلقائيًا' : '',
+                          ]
+                            .filter(Boolean)
+                            .join('  ·  ')}
+                        </Text>
+                      )}
                     </View>
                     <View style={styles.transactionAmount}>
                       <Text
@@ -102,22 +112,52 @@ export const RewardsDetailsSheet = ({
                     </View>
                   </View>
                 ))}
-                {!displayedTransactions.length && (
-                  <Text style={styles.remoteNote}>
-                    {walletStatus === 'loading' || walletStatus === 'idle'
-                      ? 'جارٍ تحميل السجل'
-                      : walletStatus === 'error'
-                      ? 'تعذّر تحميل السجل'
-                      : 'لا توجد حركات رصيد بعد'}
+                {!displayedTransactions.length && walletStatus !== 'error' && (
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    style={[styles.remoteNote, {textAlign: 'center'}]}>
+                    {walletStatus === 'ready'
+                      ? 'لا توجد عمليات بعد'
+                      : 'جارٍ تحميل السجل'}
                   </Text>
                 )}
                 {walletStatus === 'error' && (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => void refreshWallet()}
-                    style={styles.retryButton}>
-                    <Text style={styles.retryLabel}>إعادة المحاولة</Text>
-                  </Pressable>
+                  <View
+                    style={{alignItems: 'center', gap: 6, paddingVertical: 12}}>
+                    <Text
+                      accessibilityRole="alert"
+                      style={[
+                        styles.remoteNote,
+                        {paddingVertical: 2, textAlign: 'center'},
+                      ]}>
+                      {displayedTransactions.length
+                        ? 'تعذّر تحديث السجل'
+                        : 'تعذّر تحميل السجل'}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="إعادة المحاولة"
+                      onPress={() => void refreshWallet()}
+                      style={{
+                        width: 48,
+                        height: 48,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderRadius: 24,
+                        backgroundColor: '#1c2532',
+                      }}>
+                      <Svg width={21} height={21} viewBox="0 0 24 24">
+                        <Path
+                          d="M20 8a8 8 0 1 0 .2 7M20 3v5h-5"
+                          fill="none"
+                          stroke="#edf4ff"
+                          strokeWidth={1.8}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </Svg>
+                    </Pressable>
+                  </View>
                 )}
               </>
             ) : (

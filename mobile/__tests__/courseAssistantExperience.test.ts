@@ -85,7 +85,8 @@ describe('course assistant waiting experience', () => {
       const clientRequestId = 'b1644f1f-21ff-4a52-bfc3-cf98fd87a388';
       jest.mocked(isProductFeatureEnabled).mockResolvedValue(true);
       jest.mocked(publicRequest.post).mockRejectedValueOnce({status: 504});
-      jest.mocked(publicRequest.get)
+      jest
+        .mocked(publicRequest.get)
         .mockRejectedValueOnce({status: 404})
         .mockResolvedValueOnce({
           data: {
@@ -169,9 +170,11 @@ describe('course assistant waiting experience', () => {
 
   it('keeps the daily allowance separate from a short transport throttle', async () => {
     jest.mocked(isProductFeatureEnabled).mockResolvedValue(true);
-    jest.mocked(publicRequest.post).mockRejectedValueOnce(
-      new ApiError({status: 429, data: {code: 'chat_daily_limit_reached'}}),
-    );
+    jest
+      .mocked(publicRequest.post)
+      .mockRejectedValueOnce(
+        new ApiError({status: 429, data: {code: 'chat_daily_limit_reached'}}),
+      );
 
     const turn = await askCourseAssistant({course, message: 'اشرح الخطوة'});
 
@@ -507,7 +510,7 @@ describe('course assistant waiting experience', () => {
     expect(conversation).toContain(
       'accessibilityLabel="محادثة استفسارات الكورس"',
     );
-    expect(overlay).toMatch(/<Text\b[^>]*>\s*استفسارات الكورس\s*<\/Text>/u);
+    expect(overlay).toContain('{course.title}');
     expect(overlay).not.toContain('مساعد تعليمي بالذكاء الاصطناعي');
     expect(overlay).toContain(
       "hardwareAccelerated={Platform.OS === 'android'}",

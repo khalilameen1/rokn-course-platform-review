@@ -87,6 +87,7 @@ export default function EditAccount() {
     'loading' | 'ready' | 'error'
   >('loading');
   const [reloadProfile, setReloadProfile] = useState(0);
+  const [nameBlurred, setNameBlurred] = useState(false);
   const [saving, setSaving] = useState(false);
   const normalizedName = name.trim().replace(/\s+/g, ' ');
   const normalizedPortfolioHeadline = portfolioHeadline
@@ -272,6 +273,7 @@ export default function EditAccount() {
     setHydrationState('ready');
   }, [storedUser, identityKey, accountToken, currentDraft]);
 
+  const baseline = profileBaselineRef.current;
   const save = async () => {
     const currentSession = peekSecureSession();
     if (
@@ -467,7 +469,7 @@ export default function EditAccount() {
     <Container noPadding>
       <Content noPadding>
         <ResponsiveFrame style={styles.frame}>
-          <HeaderWithBack title="بيانات الحساب" />
+          <HeaderWithBack title="تعديل الحساب" />
           {!hasStoredToken || serverSession === false ? (
             <StatusView
               actionLabel="سجّل الدخول"
@@ -494,7 +496,7 @@ export default function EditAccount() {
             <>
               <View style={styles.avatarArea}>
                 <Pressable
-                  accessibilityLabel="اختيار صورة الحساب"
+                  accessibilityLabel="تغيير صورة الحساب"
                   accessibilityRole="button"
                   accessibilityState={{
                     busy: preparingAvatar,
@@ -521,24 +523,10 @@ export default function EditAccount() {
                     ) : (
                       <DefaultAvatar
                         accessibilityLabel="صورة الحساب"
-                        size={104}
+                        size={72}
                       />
                     )}
                   </View>
-                </Pressable>
-                <Pressable
-                  accessibilityLabel="تغيير صورة الحساب"
-                  accessibilityRole="button"
-                  accessibilityState={{
-                    busy: preparingAvatar,
-                    disabled:
-                      saving || preparingAvatar || hydrationState !== 'ready',
-                  }}
-                  disabled={
-                    saving || preparingAvatar || hydrationState !== 'ready'
-                  }
-                  onPress={chooseAvatar}
-                  style={styles.changePhoto}>
                   {preparingAvatar ? (
                     <ActivityIndicator
                       accessibilityElementsHidden
@@ -555,26 +543,54 @@ export default function EditAccount() {
                 </Pressable>
               </View>
               <View style={styles.form}>
-                <Text accessibilityRole="header" style={styles.sectionTitle}>
-                  هويتك في ركن
-                </Text>
-                <Text style={styles.label}>الاسم الظاهر</Text>
+                <Text style={styles.label}>الاسم</Text>
                 <TextInput
-                  accessibilityLabel="الاسم الظاهر"
+                  onBlur={() => setNameBlurred(true)}
+                  accessibilityLabel="الاسم"
+                  accessibilityHint={
+                    !validName &&
+                    (nameBlurred ||
+                      (Boolean(baseline.name.trim()) && name !== baseline.name))
+                      ? 'اكتب اسمك بحرفين على الأقل'
+                      : undefined
+                  }
                   autoCapitalize="words"
                   editable={!saving}
                   maxLength={120}
                   onChangeText={value =>
                     setFields(draft => ({...draft, name: value}))
                   }
-                  style={styles.input}
+                  style={[
+                    styles.input,
+                    !validName &&
+                      (nameBlurred ||
+                        (Boolean(baseline.name.trim()) &&
+                          name !== baseline.name)) && {
+                        borderColor: Palette.danger,
+                      },
+                  ]}
                   value={name}
                 />
+                {!validName &&
+                  (nameBlurred ||
+                    (Boolean(baseline.name.trim()) &&
+                      name !== baseline.name)) && (
+                    <Text
+                      accessibilityLiveRegion="polite"
+                      style={{
+                        ...Type.caption,
+                        ...textDirection,
+                        color: Palette.danger,
+                        marginTop: 4,
+                      }}>
+                      اكتب اسمك بحرفين على الأقل
+                    </Text>
+                  )}
                 <Text style={styles.label}>
-                  العنوان المهني في البورتفوليو (اختياري)
+                  المسمّى المهني في ملف أعمالك (اختياري)
                 </Text>
                 <TextInput
-                  accessibilityLabel="العنوان المهني في البورتفوليو"
+                  accessibilityLabel="المسمّى المهني في ملف أعمالك"
                   editable={!saving}
                   maxLength={160}
                   onChangeText={value =>
@@ -587,15 +603,12 @@ export default function EditAccount() {
                 />
               </View>
               <View style={styles.accountSection}>
-                <Text style={styles.label}>البريد المرتبط بالحساب</Text>
+                <Text style={styles.label}>بريد تسجيل الدخول</Text>
                 <View style={[styles.input, styles.readonly]}>
                   <Text selectable style={styles.readonlyText}>
                     {email || 'غير متاح'}
                   </Text>
                 </View>
-                <Text style={styles.hint}>
-                  يتبع حساب Google أو Facebook أو TikTok أو Apple الذي سجلت به
-                </Text>
               </View>
               <Button
                 disable={
@@ -606,7 +619,7 @@ export default function EditAccount() {
                 }
                 loader={saving}
                 onPress={save}
-                title="حفظ التغييرات"
+                title="حفظ"
               />
             </>
           )}
@@ -621,18 +634,19 @@ const styles = StyleSheet.create({
   avatarArea: {
     alignItems: 'center',
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xl,
+    paddingBottom: Spacing.sm,
   },
   avatarButton: {
-    width: 104,
-    height: 104,
-    borderRadius: 52,
+    minHeight: 90,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
   },
   avatarPressed: {opacity: 0.78},
   avatar: {
-    width: 104,
-    height: 104,
-    borderRadius: 52,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
     borderWidth: 2,
     borderColor: Palette.line,
   },
@@ -684,6 +698,8 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xs,
   },
   readonly: {
+    minHeight: 28,
+    paddingVertical: 0,
     justifyContent: 'center',
     backgroundColor: 'transparent',
     borderWidth: 0,
@@ -693,7 +709,7 @@ const styles = StyleSheet.create({
     ...Type.body,
     direction: 'ltr',
     writingDirection: 'ltr',
-    textAlign: 'left',
+    textAlign: 'right',
     color: Palette.textMuted,
   },
 });

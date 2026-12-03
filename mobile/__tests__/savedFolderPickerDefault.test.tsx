@@ -624,9 +624,24 @@ describe('leaving one saved list from the reels owner', () => {
   });
 
   it.each([
-    ['keeps the bookmark when the server says another list holds it', true, false, true],
-    ['clears the bookmark when the server says no list holds it', false, true, false],
-    ['falls back to the loaded membership when the server does not say', null, true, true],
+    [
+      'keeps the bookmark when the server says another list holds it',
+      true,
+      false,
+      true,
+    ],
+    [
+      'clears the bookmark when the server says no list holds it',
+      false,
+      true,
+      false,
+    ],
+    [
+      'falls back to the loaded membership when the server does not say',
+      null,
+      true,
+      true,
+    ],
   ] as const)('%s', async (_, stillSaved, hint, expected) => {
     const removal = deferred<{stillSaved: boolean | null}>();
     mockRemoveLessonFromSavedFolder.mockReturnValueOnce(removal.promise);
@@ -661,7 +676,7 @@ describe('leaving one saved list from the reels owner', () => {
     expect(view.saved.savedLessons.has('44')).toBe(true);
     expect(view.saved.savingLessons.has('44')).toBe(false);
     expect(view.setConnectionNote).toHaveBeenCalledWith(
-      'معرفناش نحدّث المحفوظات\nاتأكد من النت وجرب تاني',
+      'معرفناش نحدّث المحفوظات\nتأكد من الاتصال وأعد المحاولة',
     );
     await act(async () => view.renderer.unmount());
   });
@@ -764,7 +779,9 @@ describe('save sheet list membership', () => {
     const removal = deferred<boolean>();
     const onRemoveFromList = jest.fn(() => removal.promise);
     const view = await mountWithMembership(onRemoveFromList);
-    await act(async () => view.picker.toggleFolder({id: '8', name: 'للمراجعة'}));
+    await act(async () =>
+      view.picker.toggleFolder({id: '8', name: 'للمراجعة'}),
+    );
     expect(onRemoveFromList).toHaveBeenCalledWith(
       {id: '8', name: 'للمراجعة'},
       true,
@@ -791,11 +808,13 @@ describe('save sheet list membership', () => {
 
   it('rolls the row back and explains when the removal is not confirmed', async () => {
     const view = await mountWithMembership(jest.fn(async () => false));
-    await act(async () => view.picker.toggleFolder({id: '8', name: 'للمراجعة'}));
+    await act(async () =>
+      view.picker.toggleFolder({id: '8', name: 'للمراجعة'}),
+    );
     expect(view.picker.membership?.has('8')).toBe(true);
     expect(view.picker.removingFolderId).toBeNull();
     expect(view.picker.error).toBe(
-      'معرفناش نحدّث المحفوظات\nاتأكد من النت وجرب تاني',
+      'معرفناش نحدّث المحفوظات\nتأكد من الاتصال وأعد المحاولة',
     );
     await act(async () => view.renderer.unmount());
   });
@@ -813,7 +832,9 @@ describe('save sheet list membership', () => {
   it('does not let a removal that settles after closing touch the next visit', async () => {
     const removal = deferred<boolean>();
     const view = await mountWithMembership(jest.fn(() => removal.promise));
-    await act(async () => view.picker.toggleFolder({id: '8', name: 'للمراجعة'}));
+    await act(async () =>
+      view.picker.toggleFolder({id: '8', name: 'للمراجعة'}),
+    );
     act(() => view.picker.close());
     mockGetSavedLessonFolderMembership.mockResolvedValueOnce({
       folderIds: ['7'],

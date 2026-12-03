@@ -284,9 +284,9 @@ describe('bounded playback preference readiness', () => {
       finishPut();
       await flight;
     });
-    expect(await AsyncStorage.getItem('@rokn/account-writes/v1:learner-7')).toBe(
-      null,
-    );
+    expect(
+      await AsyncStorage.getItem('@rokn/account-writes/v1:learner-7'),
+    ).toBe(null);
     await act(async () =>
       finishProfile({videoQualityPreference: '1080p', playbackSpeed: 2}),
     );
@@ -304,8 +304,8 @@ describe('bounded playback preference readiness', () => {
     afterEach(() => alertSpy.mockRestore());
 
     it.each([
-      ['quality', 'معرفناش نحفظ جودة الفيديو\nجرب تاني'],
-      ['speed', 'معرفناش نحفظ سرعة التشغيل\nجرب تاني'],
+      ['quality', 'معرفناش نحفظ جودة الفيديو\nأعد المحاولة'],
+      ['speed', 'معرفناش نحفظ سرعة التشغيل\nأعد المحاولة'],
     ] as const)(
       'tells the learner a %s choice was not saved but keeps it playing',
       async (field, message) => {
@@ -329,7 +329,8 @@ describe('bounded playback preference readiness', () => {
         }
         expect(alertSpy).toHaveBeenCalledTimes(1);
         expect(alertSpy).toHaveBeenCalledWith('متحفظش التغيير', message);
-        if (field === 'quality') expect(preferences.selectedQuality).toBe('480p');
+        if (field === 'quality')
+          expect(preferences.selectedQuality).toBe('480p');
         else expect(preferences.playbackSpeed).toBe(1.5);
       },
     );

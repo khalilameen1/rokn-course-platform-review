@@ -58,7 +58,7 @@ describe('production daily surfaces', () => {
       /<HomeCatalogueFeed\s+active=\{screenFocused && appIsInteractive\}/,
     );
     expect(feed).toMatch(
-      /active && hasMore && !loadingMore && !loadMoreError\s*\? onLoadMore/,
+      /active &&\s*hasMore &&[\s\S]*?!loadingMore &&\s*!loadMoreError &&[\s\S]*?onPress=\{onLoadMore\}/,
     );
   });
 

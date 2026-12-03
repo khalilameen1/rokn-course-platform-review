@@ -159,12 +159,19 @@ describe('responsive layout from native dimensions', () => {
       layout.gridCardWidth * layout.gridColumns +
         layout.gridGap * (layout.gridColumns - 1),
     ).toBeCloseTo(availableWidth);
-    expect(layout.featuredGutter).toBe(viewport.isTablet ? viewport.gutter : 16);
+    expect(layout.featuredGutter).toBe(
+      viewport.isTablet ? viewport.gutter : 16,
+    );
     expect(layout.featuredCardWidth).toBeCloseTo(
       viewport.contentWidth - layout.featuredGutter * 2,
     );
     expect(layout.featuredCardMinHeight).toBe(
-      viewport.isTablet ? 520 : viewport.width <= 360 ? 408 : 438,
+      viewport.isTablet
+        ? 520
+        : Math.min(
+            352,
+            Math.max(290, Math.round(layout.featuredCardWidth * 0.94)),
+          ),
     );
   });
 
@@ -182,7 +189,12 @@ describe('responsive layout from native dimensions', () => {
         viewport.contentWidth - layout.featuredGutter * 2,
       );
       expect(layout.featuredCardMinHeight).toBe(
-        viewport.isTablet ? 520 : viewport.width <= 360 ? 408 : 438,
+        viewport.isTablet
+          ? 520
+          : Math.min(
+              352,
+              Math.max(290, Math.round(layout.featuredCardWidth * 0.94)),
+            ),
       );
     },
   );
@@ -192,7 +204,12 @@ describe('responsive layout from native dimensions', () => {
     width => {
       const layout = readLayout({width, height: 720, scale: 2, fontScale: 1});
       expect(layout.featuredCardWidth).toBe(width - 32);
-      expect(layout.featuredCardMinHeight).toBe(width <= 360 ? 408 : 438);
+      expect(layout.featuredCardMinHeight).toBe(
+        Math.min(
+          352,
+          Math.max(290, Math.round(layout.featuredCardWidth * 0.94)),
+        ),
+      );
     },
   );
 

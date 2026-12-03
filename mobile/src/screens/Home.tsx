@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import {RasterImage as Image} from '../components/ui/RasterImage';
 import {useTranslation} from 'react-i18next';
-import {NotificationIcon, SearchIcon} from '../assets/SVG';
+import {NotificationIcon, SearchIcon, ArrowRight} from '../assets/SVG';
 import {
   Container,
   Content,
@@ -54,14 +54,6 @@ import {useHomeScrollMemory} from './home/useHomeScrollMemory';
 import {useHomeEngagement} from './home/useHomeEngagement';
 import {useHomeSearch} from './home/useHomeSearch';
 import {useHomeStartupHandoff} from './appInitializer/StartupExperience';
-
-const QUICK_SEARCHES = [
-  'العمل الحر',
-  'التسويق',
-  'التصميم',
-  'صناعة المحتوى',
-  'اللغات',
-];
 
 const Home = () => {
   const navigation = useNavigation<RootNavigation>();
@@ -123,11 +115,14 @@ const Home = () => {
     searchQuery: search.query,
     setSearchQuery: search.setQuery,
   });
-  const openCampaignCourse = useCallback((course: Pick<Course, 'id'>) => {
-    const target = campaignPlaybackTarget(course.id);
-    if (!navigateToCourseOnce(course, target)) return false;
-    return target ? 'reels' as const : 'course_details' as const;
-  }, [campaignPlaybackTarget, navigateToCourseOnce]);
+  const openCampaignCourse = useCallback(
+    (course: Pick<Course, 'id'>) => {
+      const target = campaignPlaybackTarget(course.id);
+      if (!navigateToCourseOnce(course, target)) return false;
+      return target ? ('reels' as const) : ('course_details' as const);
+    },
+    [campaignPlaybackTarget, navigateToCourseOnce],
+  );
   const engagement = useHomeEngagement({
     active: screenFocused && appIsActive,
     identityKey,
@@ -154,7 +149,7 @@ const Home = () => {
   );
 
   const quickSearches = useMemo(
-    () => buildQuickSearches(catalogue, QUICK_SEARCHES),
+    () => buildQuickSearches(catalogue, []),
     [catalogue],
   );
 
@@ -215,49 +210,59 @@ const Home = () => {
         onScrollBeginDrag={homeScroll.markUserMoved}
         scrollEventThrottle={250}>
         <ResponsiveFrame style={styles.headerFrame}>
-          <View style={styles.topView}>
-            <View style={styles.brandCopy}>
-              <Image
-                source={require('../assets/images/logo.png')}
-                style={styles.logo}
-              />
+          {!(searchOpen || search.query) && (
+            <View style={styles.topView}>
+              <View style={styles.brandCopy}>
+                <Image
+                  source={require('../assets/images/logo.png')}
+                  style={styles.logo}
+                />
+              </View>
+              <View style={styles.headerActions}>
+                <Pressable
+                  accessibilityLabel="البحث عن كورس"
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    expanded: searchOpen || Boolean(search.query),
+                  }}
+                  onPress={() => {
+                    setSearchOpen(true);
+                    searchInputRef.current?.focus();
+                  }}
+                  style={({pressed}) => [
+                    styles.iconButton,
+                    pressed && styles.pressed,
+                  ]}>
+                  <SearchIcon color={Palette.text} />
+                </Pressable>
+                <Pressable
+                  accessibilityLabel={t('Notifications')}
+                  accessibilityRole="button"
+                  hitSlop={6}
+                  onPress={() => navigation.navigate('Notifications')}
+                  style={({pressed}) => [
+                    styles.iconButton,
+                    pressed && styles.pressed,
+                  ]}>
+                  <NotificationIcon />
+                </Pressable>
+              </View>
             </View>
-            <View style={styles.headerActions}>
-              <Pressable
-                accessibilityLabel="البحث عن كورس"
-                accessibilityRole="button"
-                accessibilityState={{
-                  expanded: searchOpen || Boolean(search.query),
-                }}
-                onPress={() => {
-                  setSearchOpen(true);
-                  searchInputRef.current?.focus();
-                }}
-                style={({pressed}) => [
-                  styles.iconButton,
-                  pressed && styles.pressed,
-                ]}>
-                <SearchIcon color={Palette.text} />
-              </Pressable>
-              <Pressable
-                accessibilityLabel={t('Notifications')}
-                accessibilityRole="button"
-                hitSlop={6}
-                onPress={() => navigation.navigate('Notifications')}
-                style={({pressed}) => [
-                  styles.iconButton,
-                  pressed && styles.pressed,
-                ]}>
-                <NotificationIcon />
-              </Pressable>
-            </View>
-          </View>
+          )}
 
           {(searchOpen || Boolean(search.query)) && (
             <View style={styles.searchContainer}>
-              <View style={styles.searchIconSlot}>
-                <SearchIcon color={Palette.textMuted} />
-              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="العودة للرئيسية"
+                style={styles.clearSearch}
+                onPress={() => {
+                  search.setQuery('');
+                  search.blur();
+                  setSearchOpen(false);
+                }}>
+                <ArrowRight accessible={false} />
+              </Pressable>
               <TextInput
                 ref={searchInputRef}
                 accessibilityLabel={t('Search')}
@@ -266,7 +271,9 @@ const Home = () => {
                 onBlur={search.blur}
                 onChangeText={search.setQuery}
                 onFocus={search.focus}
-                onSubmitEditing={() => search.commit(search.query, search.classificationId)}
+                onSubmitEditing={() =>
+                  search.commit(search.query, search.classificationId)
+                }
                 placeholder="ابحث عن مهارة أو كورس"
                 placeholderTextColor={Palette.textFaint}
                 returnKeyType="search"
@@ -274,18 +281,18 @@ const Home = () => {
                 style={styles.searchInput}
                 value={search.query}
               />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('Close')}
-                hitSlop={8}
-                onPress={() => {
-                  search.setQuery('');
-                  search.blur();
-                  setSearchOpen(false);
-                }}
-                style={styles.clearSearch}>
-                <Text style={styles.clearSearchText}>×</Text>
-              </Pressable>
+              {!!search.query && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="مسح البحث"
+                  style={styles.clearSearch}
+                  onPress={() => {
+                    search.setQuery('');
+                    searchInputRef.current?.focus();
+                  }}>
+                  <Text style={styles.clearSearchText}>×</Text>
+                </Pressable>
+              )}
             </View>
           )}
           <SearchAssist
@@ -294,26 +301,28 @@ const Home = () => {
             recent={search.history}
             searching={hasSearchQuery && catalogueLoading}
             suggestions={quickSearches}
-            visible={search.focused && !hasSearchQuery}
+            visible={(searchOpen || search.focused) && !hasSearchQuery}
           />
         </ResponsiveFrame>
 
-        <HomeCatalogueFeed
-          active={screenFocused && appIsInteractive}
-          error={catalogueError}
-          hasMore={hasMore}
-          hasSearchQuery={hasSearchQuery}
-          heroCourses={heroCourses}
-          loadMoreError={loadMoreError}
-          loading={catalogueLoading}
-          loadingMore={loadingMore}
-          onLoadMore={loadMoreCatalogue}
-          onOpenCourse={openCourse}
-          onRefresh={refreshCatalogue}
-          searchMatches={searchMatches}
-          sections={homeSections}
-          staleNotice={staleNotice}
-        />
+        {(!searchOpen || hasSearchQuery) && (
+          <HomeCatalogueFeed
+            active={screenFocused && appIsInteractive}
+            error={catalogueError}
+            hasMore={hasMore}
+            hasSearchQuery={hasSearchQuery}
+            heroCourses={heroCourses}
+            loadMoreError={loadMoreError}
+            loading={catalogueLoading}
+            loadingMore={loadingMore}
+            onLoadMore={loadMoreCatalogue}
+            onOpenCourse={openCourse}
+            onRefresh={refreshCatalogue}
+            searchMatches={searchMatches}
+            sections={homeSections}
+            staleNotice={staleNotice}
+          />
+        )}
       </Content>
       <HomeOverlays
         campaign={engagement.campaign}
@@ -357,6 +366,7 @@ const styles = StyleSheet.create({
   searchContainer: {
     alignItems: 'center',
     backgroundColor: Palette.surface,
+    marginTop: Spacing.md,
     borderRadius: Radius.md,
     ...rtlRowStyle,
     minHeight: 52,

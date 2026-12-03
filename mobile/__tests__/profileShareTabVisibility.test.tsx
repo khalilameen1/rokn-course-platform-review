@@ -41,7 +41,11 @@ jest.mock('../src/components/containers/Containers', () => {
   const Wrapper = ({children}: {children?: React.ReactNode}) =>
     ReactModule.createElement(View, null, children);
   const Content = ({children}: {children?: React.ReactNode}) =>
-    ReactModule.createElement(View, {testID: 'profile-scroll-content'}, children);
+    ReactModule.createElement(
+      View,
+      {testID: 'profile-scroll-content'},
+      children,
+    );
   return {Container: Wrapper, Content};
 });
 jest.mock('../src/components/ui/PremiumUI', () => {
@@ -52,7 +56,16 @@ jest.mock('../src/components/ui/PremiumUI', () => {
   return {MetaPill: Wrapper, PremiumCard: Wrapper, ResponsiveFrame: Wrapper};
 });
 jest.mock('../src/components/view/HeaderWithBack', () => () => null);
-jest.mock('../src/screens/Profile/Gallery', () => ({header}: {header?: React.ReactNode}) => header);
+jest.mock(
+  '../src/screens/Profile/Gallery',
+  () =>
+    ({
+      header,
+    }: {
+      header: ((add?: () => void) => React.ReactNode) | React.ReactNode;
+    }) =>
+      typeof header === 'function' ? header() : header,
+);
 jest.mock('../src/screens/Profile/Certificates', () => () => null);
 jest.mock('../src/components/ui/QRCode', () => () => null);
 jest.mock('../src/assets/SVG', () => ({
@@ -148,53 +161,50 @@ describe('profile portfolio share visibility', () => {
     await act(async () => renderer.unmount());
   });
 
-  it.each([1])(
-    'keeps sharing and QR out of profile tab %s',
-    async tabIndex => {
-      let renderer!: TestRenderer.ReactTestRenderer;
-      await act(async () => {
-        renderer = TestRenderer.create(<Profile />);
-      });
-      await act(async () => {
-        renderer.root
-          .findByProps({accessibilityLabel: 'عرض رمز QR للبورتفوليو'})
-          .props.onPress();
-      });
+  it.each([1])('keeps sharing and QR out of profile tab %s', async tabIndex => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<Profile />);
+    });
+    await act(async () => {
+      renderer.root
+        .findByProps({accessibilityLabel: 'عرض رمز QR للبورتفوليو'})
+        .props.onPress();
+    });
 
-      await act(async () => {
-        const tabs = renderer.root
-          .findAllByProps({accessibilityRole: 'tab'})
-          .filter(node => typeof node.props.onPress === 'function');
-        tabs[tabIndex].props.onPress();
-      });
+    await act(async () => {
+      const tabs = renderer.root
+        .findAllByProps({accessibilityRole: 'tab'})
+        .filter(node => typeof node.props.onPress === 'function');
+      tabs[tabIndex].props.onPress();
+    });
 
-      expect(
-        renderer.root.findAllByProps({
-          accessibilityLabel: 'مشاركة البورتفوليو',
-        }),
-      ).toHaveLength(0);
-      expect(
-        renderer.root.findAllByProps({
-          accessibilityLabel: 'عرض رمز QR للبورتفوليو',
-        }),
-      ).toHaveLength(0);
-      expect(renderer.root.findByType(Modal).props.visible).toBe(false);
+    expect(
+      renderer.root.findAllByProps({
+        accessibilityLabel: 'مشاركة البورتفوليو',
+      }),
+    ).toHaveLength(0);
+    expect(
+      renderer.root.findAllByProps({
+        accessibilityLabel: 'عرض رمز QR للبورتفوليو',
+      }),
+    ).toHaveLength(0);
+    expect(renderer.root.findByType(Modal).props.visible).toBe(false);
 
-      await act(async () => {
-        const tabs = renderer.root
-          .findAllByProps({accessibilityRole: 'tab'})
-          .filter(node => typeof node.props.onPress === 'function');
-        tabs[0].props.onPress();
-      });
+    await act(async () => {
+      const tabs = renderer.root
+        .findAllByProps({accessibilityRole: 'tab'})
+        .filter(node => typeof node.props.onPress === 'function');
+      tabs[0].props.onPress();
+    });
 
-      expect(
-        renderer.root.findAllByProps({accessibilityLabel: 'مشاركة البورتفوليو'})
-          .length,
-      ).toBeGreaterThan(0);
-      expect(renderer.root.findByType(Modal).props.visible).toBe(false);
-      await act(async () => renderer.unmount());
-    },
-  );
+    expect(
+      renderer.root.findAllByProps({accessibilityLabel: 'مشاركة البورتفوليو'})
+        .length,
+    ).toBeGreaterThan(0);
+    expect(renderer.root.findByType(Modal).props.visible).toBe(false);
+    await act(async () => renderer.unmount());
+  });
 
   it('keeps an unavailable portfolio unshareable and its error retry visible', async () => {
     mockCanSharePortfolio = false;

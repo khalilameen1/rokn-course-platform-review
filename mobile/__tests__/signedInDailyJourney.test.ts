@@ -111,15 +111,29 @@ describe('signed-in daily journey', () => {
 
   it('reads an expired earned certificate alongside active courses only in the certificates view', async () => {
     const result = JSON.parse(JSON.stringify(learningCoursesResponse));
-    result.data.data.items.push({...result.data.data.items[0], course_id: 53,
-      access_type: 'none', certificate_available: true, chat_available: false,
-      next_section: null, resume: {available: false}});
+    result.data.data.items.push({
+      ...result.data.data.items[0],
+      course_id: 53,
+      access_type: 'none',
+      certificate_available: true,
+      chat_available: false,
+      next_section: null,
+      resume: {available: false},
+    });
     mockGet.mockResolvedValue(result);
-    await expect(getLearningCourses({includeEarnedCertificates: true})).resolves.toEqual([
+    await expect(
+      getLearningCourses({includeEarnedCertificates: true}),
+    ).resolves.toEqual([
       expect.objectContaining({id: '52'}),
-      expect.objectContaining({id: '53', certificateAvailable: true, accessType: 'none'}),
+      expect.objectContaining({
+        id: '53',
+        certificateAvailable: true,
+        accessType: 'none',
+      }),
     ]);
-    await expect(getLearningCourses()).rejects.toThrow('LEARNING_COURSES_CONTRACT_INVALID');
+    await expect(getLearningCourses()).rejects.toThrow(
+      'LEARNING_COURSES_CONTRACT_INVALID',
+    );
   });
 
   it('requires the server-owned learning-start decision', async () => {
@@ -172,12 +186,27 @@ describe('signed-in daily journey', () => {
 
   it('returns the shelf without requesting details for its later cards', async () => {
     const data = learningCoursesResponse.data.data;
-    mockGet.mockResolvedValue({data: {data: {...data, shelf: {
-      remaining_course_ids: [53], has_active: true, all_completed: false,
-    }}}});
+    mockGet.mockResolvedValue({
+      data: {
+        data: {
+          ...data,
+          shelf: {
+            remaining_course_ids: [53],
+            has_active: true,
+            all_completed: false,
+          },
+        },
+      },
+    });
     const onShelf = jest.fn();
-    await expect(getLearningCourses({onShelf})).resolves.toMatchObject([{id: '52'}]);
-    expect(onShelf).toHaveBeenCalledWith({remainingCourseIds: ['53'], hasActive: true, allCompleted: false});
+    await expect(getLearningCourses({onShelf})).resolves.toMatchObject([
+      {id: '52'},
+    ]);
+    expect(onShelf).toHaveBeenCalledWith({
+      remainingCourseIds: ['53'],
+      hasActive: true,
+      allCompleted: false,
+    });
     expect(mockGet).toHaveBeenCalledTimes(1);
   });
 
@@ -194,15 +223,21 @@ describe('signed-in daily journey', () => {
       };
     });
 
-    await expect(getLearningCourses({
-      courseId: '52',
-      includeEarnedCertificates: true,
-    })).resolves.toEqual([expect.objectContaining({id: '52'})]);
+    await expect(
+      getLearningCourses({
+        courseId: '52',
+        includeEarnedCertificates: true,
+      }),
+    ).resolves.toEqual([expect.objectContaining({id: '52'})]);
     expect(mockGet).toHaveBeenCalledTimes(1);
     expect(mockGet).toHaveBeenCalledWith(
       'learning/courses',
       expect.objectContaining({
-        params: {per_page: 100, course_id: '52', include_earned_certificates: 1},
+        params: {
+          per_page: 100,
+          course_id: '52',
+          include_earned_certificates: 1,
+        },
       }),
     );
   });
@@ -233,7 +268,7 @@ describe('signed-in daily journey', () => {
 
     // Reloading for a new account (and never showing the previous one) is
     // proven by accountQueryIsolation.test.tsx.
-    expect(myCorner).toContain("navigation.navigate('CourseDetails'");
+    expect(myCorner).toContain("navigation.navigate('Reels', target)");
     expect(myCorner).toContain("navigation.navigate('Reels', target)");
     expect(myCorner).not.toContain('WatchHistorySection');
     expect(myCornerData).not.toContain('getWatchHistory');

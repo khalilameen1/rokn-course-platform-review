@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {ActivityIndicator, Pressable, Text, View} from 'react-native';
-import {AccordionArrowDown, AccordionArrowUp} from '../../assets/SVG';
+import {AccordionArrowDown} from '../../assets/SVG';
 import {
   formatArabicDisplayText,
   formatArabicNumber,
@@ -40,7 +40,10 @@ export const RewardsTaskList = ({
       </Text>
       {active.map(task => {
         const busy = taskLoadingIds.includes(task.id);
-        const disabled = (tasksStatus !== 'ready' && tasksStatus !== 'error') || busy || controller.isTaskWaiting(task);
+        const disabled =
+          (tasksStatus !== 'ready' && tasksStatus !== 'error') ||
+          busy ||
+          controller.isTaskWaiting(task);
         return (
           <View key={task.id} style={styles.rewardTaskDivider}>
             <View style={[styles.taskRow, stacked && styles.taskRowStacked]}>
@@ -110,20 +113,15 @@ export const RewardsTaskList = ({
         <>
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{expanded}}
+            aria-expanded={expanded}
             onPress={() => setExpanded(value => !value)}
             style={styles.disclosure}>
             <View style={styles.disclosureCopy}>
               <Text style={styles.rulesLinkLabel}>المهام المكتملة</Text>
-              <Text style={styles.rulesLinkLabel}>
-                {formatArabicNumber(completed.length)}
-              </Text>
             </View>
-            {expanded ? (
-              <AccordionArrowUp width={14} height={14} />
-            ) : (
-              <AccordionArrowDown width={14} height={14} />
-            )}
+            <View style={{transform: [{rotate: expanded ? '180deg' : '0deg'}]}}>
+              <AccordionArrowDown width={18} height={18} />
+            </View>
           </Pressable>
           {expanded &&
             completed.map(task => (
@@ -131,7 +129,6 @@ export const RewardsTaskList = ({
                 <Text style={styles.completedTaskTitle}>
                   {formatArabicDisplayText(rewardTaskTitle(task))}
                 </Text>
-                <Text style={styles.rulesLinkLabel}>تم الاستلام</Text>
               </View>
             ))}
         </>

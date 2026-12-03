@@ -3,7 +3,7 @@ import {Pressable, Text, TextInput, View} from 'react-native';
 import {RasterImage as Image} from '../../components/ui/RasterImage';
 import Svg, {Path} from 'react-native-svg';
 
-import {SectionHeading, StatusView} from '../../components/ui/PremiumUI';
+import {StatusView} from '../../components/ui/PremiumUI';
 import {toArabicDigits} from '../../constants/arabicFormatting';
 import {Palette} from '../../constants/designSystem';
 import {learnerCopy} from '../../constants/learnerCopy';
@@ -16,7 +16,7 @@ import {styles} from './styles';
 const CATEGORIES: Array<{key: ProductFeedbackCategory; label: string}> = [
   {key: 'problem', label: 'مشكلة'},
   {key: 'idea', label: 'اقتراح'},
-  {key: 'content', label: 'ملاحظة على المحتوى'},
+  {key: 'content', label: 'محتوى الكورس'},
   {key: 'playback', label: 'تشغيل الفيديو'},
 ];
 
@@ -72,56 +72,26 @@ export const FeedbackForm = ({
     />
   ) : (
     <>
-      <SectionHeading style={styles.heading} title="كيف نساعدك؟" />
-      <View
-        accessibilityLabel="نوع الرسالة"
-        accessibilityRole="radiogroup"
-        style={styles.categories}>
-        {CATEGORIES.map(item => {
-          const selected = item.key === category;
-          return (
-            <Pressable
-              accessibilityLabel={item.label}
-              accessibilityRole="radio"
-              accessibilityState={{
-                checked: selected,
-                disabled: busy || !ready,
-              }}
-              disabled={busy || !ready}
-              key={item.key}
-              onPress={() => onSelectCategory(item.key)}
-              style={({pressed}) => [
-                styles.category,
-                selected && styles.categorySelected,
-                pressed && styles.pressed,
-              ]}>
-              <Text
-                style={[
-                  styles.categoryText,
-                  selected && styles.categoryTextSelected,
-                ]}>
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
       <View style={styles.form}>
         <TextInput
           accessibilityHint="اكتب عشرة أحرف على الأقل"
-          accessibilityLabel="تفاصيل الملاحظة"
+          accessibilityLabel="رسالتك"
           multiline
           maxLength={1600}
           editable={ready && !busy}
           onChangeText={onMessageChange}
-          placeholder="اكتب التفاصيل هنا"
+          placeholder="اكتب رسالتك"
           placeholderTextColor={Palette.textFaint}
           selectionColor={Palette.primary}
-          style={styles.input}
+          style={[styles.input, {minHeight: 120}]}
           textAlignVertical="top"
           value={message}
         />
+        {message.length > 0 && message.trim().length < 10 && (
+          <Text accessibilityLiveRegion="polite" style={styles.diagnosticsHint}>
+            اكتب ١٠ أحرف على الأقل
+          </Text>
+        )}
         {message.length >= 1400 && (
           <Text style={styles.counter}>
             {toArabicDigits(message.length)} من ١٦٠٠
@@ -139,9 +109,7 @@ export const FeedbackForm = ({
               <Text
                 style={styles.attachmentTitle}
                 accessibilityLiveRegion="polite">
-                {preparingAttachment
-                  ? 'جارٍ تجهيز الصورة'
-                  : 'الصورة جاهزة للإرسال'}
+                {preparingAttachment ? 'جارٍ تجهيز الصورة' : 'الصورة المرفقة'}
               </Text>
               <Pressable
                 accessibilityLabel="حذف الصورة المرفقة"
@@ -153,13 +121,25 @@ export const FeedbackForm = ({
                 hitSlop={8}
                 onPress={onRemoveAttachment}
                 style={styles.removeAttachmentButton}>
-                <Text style={styles.removeAttachment}>حذف الصورة</Text>
+                <Svg
+                  accessible={false}
+                  width={18}
+                  height={18}
+                  viewBox="0 0 24 24">
+                  <Path
+                    d="m6 6 12 12M18 6 6 18"
+                    fill="none"
+                    stroke="#c3cbd7"
+                    strokeWidth={1.7}
+                    strokeLinecap="round"
+                  />
+                </Svg>
               </Pressable>
             </View>
           </View>
         ) : (
           <Pressable
-            accessibilityLabel="إضافة صورة توضح المشكلة"
+            accessibilityLabel="إضافة صورة"
             accessibilityRole="button"
             accessibilityState={{
               busy: preparingAttachment,
@@ -169,8 +149,26 @@ export const FeedbackForm = ({
             onPress={onChooseAttachment}
             style={({pressed}) => [
               styles.attachmentButton,
+              {
+                alignSelf: 'flex-start',
+                direction: 'rtl',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+                paddingHorizontal: 4,
+                marginTop: 2,
+              },
               pressed && styles.pressed,
             ]}>
+            <Svg accessible={false} width={19} height={19} viewBox="0 0 24 24">
+              <Path
+                d="m8 12 6-6a3.5 3.5 0 0 1 5 5l-8 8a5 5 0 0 1-7-7l8-8m-6 10 7-7"
+                stroke="#a6bde9"
+                strokeWidth={1.7}
+                fill="none"
+                strokeLinecap="round"
+              />
+            </Svg>
             <Text
               style={styles.attachmentButtonText}
               accessibilityLiveRegion="polite">
@@ -178,6 +176,46 @@ export const FeedbackForm = ({
             </Text>
           </Pressable>
         )}
+
+        <View
+          accessibilityLabel="نوع الرسالة"
+          accessibilityRole="radiogroup"
+          style={styles.categories}>
+          {CATEGORIES.map(item => {
+            const selected = item.key === category;
+            return (
+              <Pressable
+                accessibilityLabel={item.label}
+                accessibilityRole="radio"
+                accessibilityState={{
+                  checked: selected,
+                  disabled: busy || !ready,
+                }}
+                disabled={busy || !ready}
+                key={item.key}
+                onPress={() => onSelectCategory(item.key)}
+                style={({pressed}) => [
+                  styles.category,
+                  {
+                    width: 'auto',
+                    flexGrow: 0,
+                    minHeight: 44,
+                    paddingHorizontal: 9,
+                  },
+                  selected && styles.categorySelected,
+                  pressed && styles.pressed,
+                ]}>
+                <Text
+                  style={[
+                    styles.categoryText,
+                    selected && styles.categoryTextSelected,
+                  ]}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
 
         <Pressable
           accessibilityLabel="إرفاق معلومات التشغيل"
@@ -211,9 +249,9 @@ export const FeedbackForm = ({
             )}
           </View>
           <View style={styles.diagnosticsCopy}>
-            <Text style={styles.diagnosticsTitle}>أرفق معلومات التشغيل</Text>
+            <Text style={styles.diagnosticsTitle}>إرفاق معلومات التشغيل</Text>
             <Text style={styles.diagnosticsHint}>
-              تساعدنا في معرفة سبب المشكلة
+              زي إصدار التطبيق ونظام الموبايل
             </Text>
           </View>
         </Pressable>

@@ -29,7 +29,6 @@ jest.mock('../src/assets/SVG', () => ({MoreBellIcon: () => null}));
 jest.mock('../src/components/ui/RoknCoin', () => ({RoknCoinStack: () => null}));
 
 import NotificationPermissionPrimer from '../src/components/ui/NotificationPermissionPrimer';
-import {learnerCopy} from '../src/constants/learnerCopy';
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
@@ -95,7 +94,10 @@ describe('notification primer recovers according to permission versus activation
         };
       });
     // The RN preset's pre-existing jest.fn survives restoreAllMocks.
-    jest.spyOn(Linking, 'openSettings').mockClear().mockResolvedValue(undefined);
+    jest
+      .spyOn(Linking, 'openSettings')
+      .mockClear()
+      .mockResolvedValue(undefined);
     await act(async () => {
       renderer = TestRenderer.create(view());
     });
@@ -112,7 +114,7 @@ describe('notification primer recovers according to permission versus activation
       .mockImplementationOnce(() => activation.promise);
     await press('فعّل الإشعارات');
     expect(text()).toContain('الإشعارات متوقفة');
-    await press('فتح إعدادات الهاتف');
+    await press('إعدادات الهاتف');
     expect(enable).toHaveBeenCalledTimes(1);
     await emit('active'); // Settings launch completion alone is not a return.
     expect(enable).toHaveBeenCalledTimes(1);
@@ -130,7 +132,7 @@ describe('notification primer recovers according to permission versus activation
     await act(async () => activation.reject(new Error('offline')));
     expect(text()).toContain('تعذّر تفعيل الإشعارات');
     expect(text()).not.toContain('اسمح بإشعارات ركن من إعدادات الهاتف');
-    await press(learnerCopy.retry);
+    await press('إعادة المحاولة');
     expect(enable).toHaveBeenCalledTimes(3);
     expect(Linking.openSettings).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalledTimes(1);
@@ -139,7 +141,7 @@ describe('notification primer recovers according to permission versus activation
   it('keeps settings as recovery only while the OS still denies permission', async () => {
     enable.mockResolvedValue(false);
     await press('فعّل الإشعارات');
-    await press('فتح إعدادات الهاتف');
+    await press('إعدادات الهاتف');
     await returnFromSettings();
     expect(text()).toContain('الإشعارات متوقفة');
     expect(close).not.toHaveBeenCalled();
@@ -151,7 +153,7 @@ describe('notification primer recovers according to permission versus activation
     enable.mockRejectedValueOnce(new Error('token-registration'));
     await press('فعّل الإشعارات');
     expect(text()).toContain('تعذّر تفعيل الإشعارات');
-    await press(learnerCopy.retry);
+    await press('إعادة المحاولة');
     expect(close).toHaveBeenCalledTimes(1);
     expect(Linking.openSettings).not.toHaveBeenCalled();
   });
@@ -162,10 +164,10 @@ describe('notification primer recovers according to permission versus activation
       new Error('no-settings'),
     );
     await press('فعّل الإشعارات');
-    await press('فتح إعدادات الهاتف');
+    await press('إعدادات الهاتف');
     expect(text()).toContain('تعذّر فتح إعدادات الهاتف');
     expect(enable).toHaveBeenCalledTimes(1);
-    await press('فتح إعدادات الهاتف');
+    await press('إعدادات الهاتف');
     await returnFromSettings();
     expect(Linking.openSettings).toHaveBeenCalledTimes(2);
     expect(close).toHaveBeenCalledTimes(1);
@@ -181,8 +183,8 @@ describe('notification primer recovers according to permission versus activation
       () => launch.promise,
     );
     await press('فعّل الإشعارات');
-    await press('فتح إعدادات الهاتف');
-    await press('فتح إعدادات الهاتف');
+    await press('إعدادات الهاتف');
+    await press('إعدادات الهاتف');
     expect(Linking.openSettings).toHaveBeenCalledTimes(1);
     await returnFromSettings();
     await act(async () => launch.reject(new Error('late-launch-result')));
@@ -220,7 +222,7 @@ describe('notification primer recovers according to permission versus activation
   it('retires a settings-return listener when the primer was closed', async () => {
     enable.mockResolvedValueOnce(false);
     await press('فعّل الإشعارات');
-    await press('فتح إعدادات الهاتف');
+    await press('إعدادات الهاتف');
     await act(async () => renderer.update(view(false)));
     await returnFromSettings();
     await act(async () => renderer.update(view(true)));

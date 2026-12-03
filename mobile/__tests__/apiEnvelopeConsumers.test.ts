@@ -43,7 +43,7 @@ describe('API envelope consumers', () => {
         data: {
           public_id: credential,
           course_id: 52,
-          holder_name: 'طالب ركن',
+          holder_name: 'أحمد حسن علي',
           course_name: 'كورس تجريبي',
           certificate_text_template_key: 'projects',
           certificate_text: 'تقديرًا لإنجاز مشروعات كورس',
@@ -63,7 +63,7 @@ describe('API envelope consumers', () => {
       },
     });
 
-    await expect(issueCertificate('52', 'طالب ركن')).resolves.toMatchObject({
+    await expect(issueCertificate('52', 'أحمد حسن علي')).resolves.toMatchObject({
       publicId: credential,
       certificateUrl: `https://rokn.app/c/${credential}/artifact`,
       certificatePdfUrl: `https://rokn.app/c/${credential}/download`,
@@ -75,7 +75,7 @@ describe('API envelope consumers', () => {
       },
     });
     expect(mockedRequest.post).toHaveBeenCalledWith('certificates/52/issue', {
-      holder_name: 'طالب ركن',
+      holder_name: 'أحمد حسن علي',
     });
   });
 
@@ -88,7 +88,7 @@ describe('API envelope consumers', () => {
         data: {
           public_id: credential,
           course_id: 52,
-          holder_name: 'طالب ركن',
+          holder_name: 'أحمد حسن علي',
           course_name: 'كورس تجريبي',
           status: 'active',
           verification_level: 'completion',
@@ -106,7 +106,7 @@ describe('API envelope consumers', () => {
       },
     });
 
-    await expect(issueCertificate('52', 'طالب ركن')).rejects.toThrow(
+    await expect(issueCertificate('52', 'أحمد حسن علي')).rejects.toThrow(
       'CERTIFICATE_TEXT_CONTRACT_INVALID',
     );
   });
@@ -120,7 +120,7 @@ describe('API envelope consumers', () => {
         data: {
           public_id: credential,
           course_id: 53,
-          holder_name: 'طالب ركن',
+          holder_name: 'أحمد حسن علي',
           course_name: 'كورس نظري',
           certificate_text_template_key: 'knowledge',
           certificate_text: 'تقديرًا لإتمام الدراسة في كورس',
@@ -140,7 +140,7 @@ describe('API envelope consumers', () => {
       },
     });
 
-    await expect(issueCertificate('53', 'طالب ركن')).resolves.toMatchObject({
+    await expect(issueCertificate('53', 'أحمد حسن علي')).resolves.toMatchObject({
       verificationUrl: `https://rokn.app/c/${credential}`,
       qrDestination: {
         type: 'certificate',
@@ -158,7 +158,7 @@ describe('API envelope consumers', () => {
         data: {
           public_id: credential,
           course_id: 52,
-          holder_name: 'طالب ركن',
+          holder_name: 'أحمد حسن علي',
           course_name: 'كورس تجريبي',
           certificate_text_template_key: 'knowledge',
           certificate_text: 'تقديرًا لإتمام الدراسة في كورس',
@@ -172,7 +172,7 @@ describe('API envelope consumers', () => {
       },
     });
 
-    await expect(issueCertificate('52', 'طالب ركن')).rejects.toThrow(
+    await expect(issueCertificate('52', 'أحمد حسن علي')).rejects.toThrow(
       'CERTIFICATE_QR_DESTINATION_INVALID',
     );
   });

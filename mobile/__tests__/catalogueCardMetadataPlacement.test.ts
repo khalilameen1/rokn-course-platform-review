@@ -82,9 +82,9 @@ describe('public course metadata placement', () => {
     expect(homeRows).toBeDefined();
     expect(homeRows).not.toContain('onLoadMore');
     expect(section).toContain('onEndReached={onLoadMore}');
-    expect(homeFeed).toContain('data={searchMatches}');
-    expect(homeFeed).toContain(
-      'active && hasMore && !loadingMore && !loadMoreError',
+    expect(homeFeed).toContain('onOpenCourse(item)');
+    expect(homeFeed).toMatch(
+      /hasMore &&[\s\S]*?!loadingMore &&[\s\S]*?!loadMoreError &&/,
     );
     expect(homeFeed).not.toContain('onEndReached=');
     expect(catalogueHook).toContain('handleScroll');

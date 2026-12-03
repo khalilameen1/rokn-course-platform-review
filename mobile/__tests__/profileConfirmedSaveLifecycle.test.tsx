@@ -219,8 +219,7 @@ describe('confirmed profile saves through the real session owner', () => {
       renderer = TestRenderer.create(<EditAccount />);
     });
   };
-  const input = () =>
-    renderer!.root.findByProps({accessibilityLabel: 'الاسم الظاهر'});
+  const input = () => renderer!.root.findByProps({accessibilityLabel: 'الاسم'});
   const edit = async (name: string) => {
     await act(async () => {
       input().props.onChangeText(name);
@@ -265,7 +264,7 @@ describe('confirmed profile saves through the real session owner', () => {
     let result!: Promise<void>;
     await act(async () => {
       result = renderer!.root
-        .findByProps({accessibilityLabel: 'حفظ التغييرات'})
+        .findByProps({accessibilityLabel: 'حفظ'})
         .props.onPress();
     });
     return {result};
@@ -352,7 +351,7 @@ describe('confirmed profile saves through the real session owner', () => {
       accessibilityLabel: 'إعادة المحاولة',
     });
     expect(
-      renderer!.root.findAllByProps({accessibilityLabel: 'حفظ التغييرات'}),
+      renderer!.root.findAllByProps({accessibilityLabel: 'حفظ'}),
     ).toHaveLength(0);
     mockGetProfile.mockResolvedValueOnce(profile());
     await act(async () => {
@@ -360,8 +359,7 @@ describe('confirmed profile saves through the real session owner', () => {
     });
     expect(input().props.value).toBe('الاسم المحفوظ');
     expect(
-      renderer!.root.findByProps({accessibilityLabel: 'حفظ التغييرات'}).props
-        .disabled,
+      renderer!.root.findByProps({accessibilityLabel: 'حفظ'}).props.disabled,
     ).toBe(false);
     expect(mockUpdateProfile).toHaveBeenCalledTimes(1);
     expect(mockDispatch).not.toHaveBeenCalled();
@@ -435,8 +433,7 @@ describe('confirmed profile saves through the real session owner', () => {
       if (returned) await focus(true);
       expect(input().props.editable).toBe(false);
       expect(
-        renderer!.root.findByProps({accessibilityLabel: 'حفظ التغييرات'}).props
-          .disabled,
+        renderer!.root.findByProps({accessibilityLabel: 'حفظ'}).props.disabled,
       ).toBe(true);
 
       await act(async () => {
@@ -484,7 +481,7 @@ describe('confirmed profile saves through the real session owner', () => {
     await mount();
     await act(async () => {
       await renderer!.root
-        .findByProps({accessibilityLabel: 'اختيار صورة الحساب'})
+        .findByProps({accessibilityLabel: 'تغيير صورة الحساب'})
         .props.onPress();
     });
     expect(renderer!.root.findByType(Image).props.source.uri).toBe(
@@ -605,7 +602,7 @@ describe('confirmed profile saves through the real session owner', () => {
   it('rejects a retained save callback from a previous focus visit', async () => {
     await mount();
     const retainedSave = renderer!.root.findByProps({
-      accessibilityLabel: 'حفظ التغييرات',
+      accessibilityLabel: 'حفظ',
     }).props.onPress;
     await focus(false);
     await focus(true);
@@ -621,7 +618,7 @@ describe('confirmed profile saves through the real session owner', () => {
   it('does not let a retained old-account save capture a replacement secure session before Redux renders it', async () => {
     await mount();
     const retainedSave = renderer!.root.findByProps({
-      accessibilityLabel: 'حفظ التغييرات',
+      accessibilityLabel: 'حفظ',
     }).props.onPress;
     await act(async () => {
       await deleteSecureSession();
@@ -701,7 +698,7 @@ describe('confirmed profile saves through the real session owner', () => {
     let picking!: Promise<void>;
     await act(async () => {
       picking = renderer!.root
-        .findByProps({accessibilityLabel: 'اختيار صورة الحساب'})
+        .findByProps({accessibilityLabel: 'تغيير صورة الحساب'})
         .props.onPress();
     });
     await foreground(false);
@@ -757,10 +754,10 @@ describe('confirmed profile saves through the real session owner', () => {
         mockCacheFile.mockResolvedValueOnce(nextFile);
         await act(async () => {
           renderer!.root
-            .findByProps({accessibilityLabel: 'العنوان المهني في البورتفوليو'})
+            .findByProps({accessibilityLabel: 'المسمّى المهني في ملف أعمالك'})
             .props.onChangeText('عنوان جديد');
           await renderer!.root
-            .findByProps({accessibilityLabel: 'اختيار صورة الحساب'})
+            .findByProps({accessibilityLabel: 'تغيير صورة الحساب'})
             .props.onPress();
         });
       }
@@ -779,7 +776,7 @@ describe('confirmed profile saves through the real session owner', () => {
       );
       expect(
         renderer!.root.findByProps({
-          accessibilityLabel: 'العنوان المهني في البورتفوليو',
+          accessibilityLabel: 'المسمّى المهني في ملف أعمالك',
         }).props.value,
       ).toBe(edited ? 'عنوان جديد' : canonical.portfolioHeadline);
       expect(renderer!.root.findByType(Image).props.source.uri).toBe(
@@ -809,7 +806,7 @@ describe('confirmed profile saves through the real session owner', () => {
   it('rejects a retained save callback from an earlier foreground visit', async () => {
     await mount();
     const retainedSave = renderer!.root.findByProps({
-      accessibilityLabel: 'حفظ التغييرات',
+      accessibilityLabel: 'حفظ',
     }).props.onPress;
     await foreground(false);
     await foreground(true);
@@ -839,7 +836,7 @@ describe('confirmed profile saves through the real session owner', () => {
     );
     await mount();
     expect(
-      renderer!.root.findAllByProps({accessibilityLabel: 'حفظ التغييرات'}),
+      renderer!.root.findAllByProps({accessibilityLabel: 'حفظ'}),
     ).toHaveLength(0);
     await act(async () => {
       reply.resolve(profile());
@@ -853,8 +850,7 @@ describe('confirmed profile saves through the real session owner', () => {
     });
     expect(input().props.value).toBe('تعديل بعد التسوية');
     expect(
-      renderer!.root.findByProps({accessibilityLabel: 'حفظ التغييرات'}).props
-        .disabled,
+      renderer!.root.findByProps({accessibilityLabel: 'حفظ'}).props.disabled,
     ).toBe(false);
     expect(mockGoBack).not.toHaveBeenCalled();
     expect(Alert.alert).not.toHaveBeenCalled();
@@ -905,10 +901,10 @@ describe('confirmed profile saves through the real session owner', () => {
       mockCacheFile.mockResolvedValueOnce(file);
       await act(async () => {
         renderer!.root
-          .findByProps({accessibilityLabel: 'العنوان المهني في البورتفوليو'})
+          .findByProps({accessibilityLabel: 'المسمّى المهني في ملف أعمالك'})
           .props.onChangeText('عنوان أحدث');
         await renderer!.root
-          .findByProps({accessibilityLabel: 'اختيار صورة الحساب'})
+          .findByProps({accessibilityLabel: 'تغيير صورة الحساب'})
           .props.onPress();
       });
       await act(async () => {
@@ -919,14 +915,13 @@ describe('confirmed profile saves through the real session owner', () => {
       expect(input().props.value).toBe('تعديل أحدث من القراءة');
       expect(
         renderer!.root.findByProps({
-          accessibilityLabel: 'العنوان المهني في البورتفوليو',
+          accessibilityLabel: 'المسمّى المهني في ملف أعمالك',
         }).props.value,
       ).toBe('عنوان أحدث');
       expect(renderer!.root.findByType(Image).props.source.uri).toBe(file.uri);
       expect(mockRemoveFile).not.toHaveBeenCalledWith(file);
       expect(
-        renderer!.root.findByProps({accessibilityLabel: 'حفظ التغييرات'}).props
-          .disabled,
+        renderer!.root.findByProps({accessibilityLabel: 'حفظ'}).props.disabled,
       ).toBe(false);
       mockUpdateProfile.mockResolvedValueOnce({
         ...profile('تعديل أحدث من القراءة', 4),

@@ -27,14 +27,16 @@ export default function CourseCertificate() {
   const courseId = safeRoknRouteId(params.courseId);
   return (
     <Container noPadding>
-      <HeaderWithBack title="شهادة الكورس" />
       {courseId ? (
         <CourseCertificateJourney
           key={`${identityKey}:${courseId}`}
           courseId={courseId}
         />
       ) : (
-        <StatusView state="error" title="تعذّر فتح الشهادة" />
+        <>
+          <HeaderWithBack title="شهادة الكورس" />
+          <StatusView state="error" title="تعذّر فتح الشهادة" />
+        </>
       )}
     </Container>
   );
@@ -65,8 +67,16 @@ const CourseCertificateJourney = ({courseId}: {courseId: string}) => {
 
   let content: React.ReactNode;
   if (controller.selectedCertificate) {
-    content = <CertificateDetailContent controller={controller} />;
-  } else if (controller.identityOwned && controller.unavailableCertificateCount > 0) {
+    return (
+      <>
+        <HeaderWithBack title={controller.activeCourseTitle} />
+        <CertificateDetailContent controller={controller} />
+      </>
+    );
+  } else if (
+    controller.identityOwned &&
+    controller.unavailableCertificateCount > 0
+  ) {
     content = (
       <CertificateUnavailableNotice
         count={1}
@@ -77,16 +87,26 @@ const CourseCertificateJourney = ({courseId}: {courseId: string}) => {
     content = (
       <View style={styles.detailCopy}>
         <CertificateNameForm
+          inCourse
           controller={controller}
           onCancel={() => goBackOrHome(navigation)}
         />
       </View>
     );
-  } else if (pendingCertificate && controller.canRetryCertificate(pendingCertificate)) {
+  } else if (
+    pendingCertificate &&
+    controller.canRetryCertificate(pendingCertificate)
+  ) {
     content = (
-      <StatusView state="error" title="لم يكتمل تجهيز الشهادة"
+      <StatusView
+        state="error"
+        title="لم يكتمل تجهيز الشهادة"
         actionLabel="إعادة تجهيز الشهادة"
-        onAction={controller.mutationReady ? () => void controller.retryPendingCertificate(pendingCertificate) : undefined}
+        onAction={
+          controller.mutationReady
+            ? () => void controller.retryPendingCertificate(pendingCertificate)
+            : undefined
+        }
       />
     );
   } else if (controller.identityOwned && pendingCertificate?.retryScheduledAt) {
@@ -119,7 +139,9 @@ const CourseCertificateJourney = ({courseId}: {courseId: string}) => {
         state="loading"
         title="شهادتك قيد التجهيز"
         actionLabel="تحديث الحالة"
-        onAction={controller.mutationReady ? controller.loadCertificates : undefined}
+        onAction={
+          controller.mutationReady ? controller.loadCertificates : undefined
+        }
       />
     );
   } else {
@@ -133,8 +155,11 @@ const CourseCertificateJourney = ({courseId}: {courseId: string}) => {
     );
   }
   return (
-    <Content noPadding paddingBottom={0}>
-      {content}
-    </Content>
+    <>
+      <HeaderWithBack title="شهادة الكورس" />
+      <Content noPadding paddingBottom={0}>
+        {content}
+      </Content>
+    </>
   );
 };

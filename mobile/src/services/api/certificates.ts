@@ -1,3 +1,4 @@
+import {certificateHolderName} from '../../utils/certificateHolderName';
 import {publicRequest} from '../../constants/api';
 import {
   trustedCertificateFileUrl,
@@ -416,8 +417,8 @@ export const issueCertificate = async (
   holderName: string,
   ownerBoundary?: AccountSessionBoundary,
 ): Promise<Certificate | null> => {
-  const normalizedHolderName = holderName.trim();
-  if (Array.from(normalizedHolderName).length < 2) {
+  const normalizedHolderName = certificateHolderName(holderName);
+  if (!normalizedHolderName) {
     throw new Error('INVALID_CERTIFICATE_HOLDER_NAME');
   }
   return submitCertificateRequest(

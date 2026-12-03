@@ -7,7 +7,7 @@ import {
   View,
 } from 'react-native';
 import Svg, {Path} from 'react-native-svg';
-import {formatArabicNumber} from '../../../constants/arabicFormatting';
+
 import {Accessibility, Type} from '../../../constants/designSystem';
 import {Fonts} from '../../../constants/styleConstants';
 import {BookmarkIcon} from '../../ui/BookmarkIcon';
@@ -115,10 +115,10 @@ const FeedActions = ({
   bottomInset,
   compact: compactLayout,
   contentBottom,
-  currentReelNumber,
+
   isSaved,
   savePending,
-  totalReels,
+
   onOpenChat,
   onOpenIndex,
   onPressSave,
@@ -161,11 +161,20 @@ const FeedActions = ({
           <BookmarkIcon filled={isSaved} />
         )}
       </FeedActionButton>
-      <FeedActionButton label="الفهرس" compact={compact} onPress={onOpenIndex}>
-        <Text style={styles.counter} maxFontSizeMultiplier={1.1}>
-          {formatArabicNumber(currentReelNumber)}/
-          {formatArabicNumber(totalReels)}
-        </Text>
+      <FeedActionButton
+        label={'الفهرس'}
+        compact={compact}
+        onPress={onOpenIndex}>
+        <Svg width={28} height={28} viewBox="0 0 28 28">
+          <Path
+            d="M4 6.5h19M4 12.5h12M4 18.5h9m5-5 7 4.5-7 4.5z"
+            fill="none"
+            stroke="#fff"
+            strokeWidth={1.8}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        </Svg>
       </FeedActionButton>
     </View>
   );
@@ -179,7 +188,7 @@ const styles = StyleSheet.create({
     right: 10,
     zIndex: 35,
     alignItems: 'center',
-    gap: 17,
+    gap: 9,
   },
   containerCompact: {gap: 10},
   action: {
@@ -191,15 +200,15 @@ const styles = StyleSheet.create({
   actionCompact: {width: 62},
   actionIcon: {
     width: Accessibility.minTouchTarget,
-    height: Accessibility.minTouchTarget,
+    height: 32,
     borderRadius: 24,
-    backgroundColor: 'rgba(7,11,18,.86)',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
   actionIconCompact: {
     width: Accessibility.minTouchTarget,
-    height: Accessibility.minTouchTarget,
+    height: 32,
     borderRadius: Accessibility.minTouchTarget / 2,
   },
   actionIconActive: {
@@ -211,10 +220,10 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontFamily: Fonts.semiBold,
     fontSize: Type.caption.fontSize,
-    marginTop: 3,
+    marginTop: 0,
     textShadowColor: 'rgba(0,0,0,.85)',
     textShadowOffset: {width: 0, height: 1},
-    textShadowRadius: 4,
+    textShadowRadius: 1.5,
     width: '100%',
     textAlign: 'center',
   },

@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useSelector} from 'react-redux';
-import Svg, {Circle, Rect} from 'react-native-svg';
+import Svg, {Circle, Rect, Path} from 'react-native-svg';
 import {Container, Content} from '../components/containers/Containers';
 import {ResponsiveFrame, StatusView} from '../components/ui/PremiumUI';
 import HeaderWithBack from '../components/view/HeaderWithBack';
@@ -59,6 +59,13 @@ const deviceClassForSession = (session: DeviceSession): RoknDeviceClass =>
   session.device_class || (session.current ? currentDeviceClass() : 'phone');
 
 const sessionLabel = (session: DeviceSession) => {
+  if (session.platform === 'web') return 'متصفح ويب';
+  if (!session.current && !session.device_class)
+    return session.platform === 'android'
+      ? 'جهاز Android'
+      : session.platform === 'ios'
+      ? 'جهاز iOS'
+      : 'جهاز غير معروف';
   const tablet = deviceClassForSession(session) === 'tablet';
   if (session.platform === 'android') {
     return tablet ? 'جهاز لوحي Android' : 'هاتف Android';
@@ -67,7 +74,46 @@ const sessionLabel = (session: DeviceSession) => {
   return tablet ? 'جهاز لوحي' : 'هاتف';
 };
 
-const SessionDeviceIcon = ({deviceClass}: {deviceClass: RoknDeviceClass}) => {
+const SessionDeviceIcon = ({
+  deviceClass,
+  platform,
+}: {
+  deviceClass: RoknDeviceClass | null;
+  platform: string;
+}) => {
+  if (platform === 'web')
+    return (
+      <Svg width={26} height={26} viewBox="0 0 26 26" fill="none">
+        <Rect
+          x={2.5}
+          y={4.5}
+          width={21}
+          height={17}
+          rx={3}
+          stroke={Palette.textMuted}
+          strokeWidth={1.6}
+        />
+        <Path
+          d="M3 10h20M6 7.5h1"
+          stroke={Palette.textMuted}
+          strokeWidth={1.6}
+        />
+      </Svg>
+    );
+  if (!deviceClass)
+    return (
+      <Svg width={26} height={26} viewBox="0 0 26 26" fill="none">
+        <Rect
+          x={3}
+          y={4.5}
+          width={20}
+          height={16}
+          rx={3}
+          stroke={Palette.textMuted}
+          strokeWidth={1.6}
+        />
+      </Svg>
+    );
   const tablet = deviceClass === 'tablet';
   return (
     <Svg height={26} viewBox="0 0 26 26" width={26}>
@@ -75,13 +121,18 @@ const SessionDeviceIcon = ({deviceClass}: {deviceClass: RoknDeviceClass}) => {
         fill="none"
         height={tablet ? 20 : 22}
         rx={tablet ? 2.8 : 4}
-        stroke={Palette.primary}
+        stroke={Palette.textMuted}
         strokeWidth={1.8}
         width={tablet ? 17 : 13}
         x={tablet ? 4.5 : 6.5}
         y={tablet ? 3 : 2}
       />
-      <Circle cx={13} cy={tablet ? 19.5 : 20.5} fill={Palette.primary} r={1} />
+      <Circle
+        cx={13}
+        cy={tablet ? 19.5 : 20.5}
+        fill={Palette.textMuted}
+        r={1}
+      />
     </Svg>
   );
 };
@@ -226,7 +277,13 @@ export default function DeviceSessions() {
     const dialogVisit = screenVisitRef.current;
     Alert.alert(
       'تسجيل الخروج من الجهاز',
-      'سيحتاج تسجيل الدخول من جديد على هذا الجهاز فقط',
+      `${sessionLabel(session)}\n${
+        session.last_used_at
+          ? 'آخر استخدام ' + dateLabel(session.last_used_at)
+          : session.issued_at
+          ? 'تسجيل الدخول ' + dateLabel(session.issued_at)
+          : ''
+      }`.trim(),
       [
         {text: 'إلغاء', style: 'cancel'},
         {
@@ -334,7 +391,7 @@ export default function DeviceSessions() {
       <Container noPadding>
         <Content noPadding>
           <ResponsiveFrame>
-            <HeaderWithBack title="الأجهزة المسجّل عليها" />
+            <HeaderWithBack title="الأجهزة المسجّلة" />
             <StatusView
               actionLabel="تسجيل الدخول"
               description="سجّل الدخول لإدارة أجهزتك"
@@ -362,7 +419,7 @@ export default function DeviceSessions() {
           />
         }>
         <ResponsiveFrame>
-          <HeaderWithBack title="الأجهزة المسجّل عليها" />
+          <HeaderWithBack title="الأجهزة المسجّلة" />
           <View
             style={[
               styles.content,
@@ -373,15 +430,13 @@ export default function DeviceSessions() {
                 ),
               },
             ]}>
-            <Text style={styles.intro}>أنهِ أي جلسة على جهاز لا تستخدمه</Text>
-
             {loading ? (
               <ActivityIndicator color={Palette.primary} size="large" />
             ) : error ? (
               <View style={styles.stateCard}>
                 <Text style={styles.stateText}>{error}</Text>
                 <Pressable
-                  accessibilityLabel="إعادة تحميل الأجهزة المسجّل عليها"
+                  accessibilityLabel="إعادة تحميل الأجهزة المسجّلة"
                   accessibilityRole="button"
                   style={styles.retryButton}
                   onPress={() => void load()}>
@@ -395,7 +450,10 @@ export default function DeviceSessions() {
                 </Text>
               </View>
             ) : (
-              sessions.map(session => (
+              [
+                ...sessions.filter(s => s.current),
+                ...sessions.filter(s => !s.current),
+              ].map(session => (
                 <View key={session.id} style={styles.sessionCard}>
                   <View style={styles.sessionHeader}>
                     <View
@@ -403,7 +461,11 @@ export default function DeviceSessions() {
                       importantForAccessibility="no-hide-descendants"
                       style={styles.deviceIcon}>
                       <SessionDeviceIcon
-                        deviceClass={deviceClassForSession(session)}
+                        platform={session.platform}
+                        deviceClass={
+                          session.device_class ||
+                          (session.current ? currentDeviceClass() : null)
+                        }
                       />
                     </View>
                     <View style={styles.sessionCopy}>
@@ -418,33 +480,38 @@ export default function DeviceSessions() {
                         )}
                       </View>
                       <Text style={styles.sessionMeta}>
-                        آخر استخدام{' '}
+                        {session.last_used_at
+                          ? 'آخر استخدام'
+                          : session.issued_at
+                          ? 'تسجيل الدخول'
+                          : 'آخر استخدام'}{' '}
                         {dateLabel(session.last_used_at || session.issued_at)}
                       </Text>
                     </View>
+                    {!session.current && (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`تسجيل الخروج من ${sessionLabel(
+                          session,
+                        )}`}
+                        disabled={Boolean(removing)}
+                        onPress={() => revoke(session)}
+                        style={({pressed}) => [
+                          styles.logoutButton,
+                          pressed && styles.pressed,
+                        ]}>
+                        {removing === session.id ? (
+                          <ActivityIndicator color={Palette.danger} />
+                        ) : (
+                          <Text style={styles.logoutText}>تسجيل الخروج</Text>
+                        )}
+                      </Pressable>
+                    )}
                   </View>
-                  {!session.current && (
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={Boolean(removing)}
-                      onPress={() => revoke(session)}
-                      style={({pressed}) => [
-                        styles.logoutButton,
-                        pressed && styles.pressed,
-                      ]}>
-                      {removing === session.id ? (
-                        <ActivityIndicator color={Palette.danger} />
-                      ) : (
-                        <Text style={styles.logoutText}>
-                          تسجيل الخروج من الجهاز
-                        </Text>
-                      )}
-                    </Pressable>
-                  )}
                 </View>
               ))
             )}
-            {sessions.some(session => !session.current) &&
+            {sessions.filter(session => !session.current).length > 1 &&
               !loading &&
               !error && (
                 <Pressable
@@ -455,7 +522,7 @@ export default function DeviceSessions() {
                   {removing === 'all' ? (
                     <ActivityIndicator color={Palette.danger} />
                   ) : (
-                    <Text style={styles.logoutText}>
+                    <Text style={[styles.logoutText, {color: Palette.danger}]}>
                       تسجيل الخروج من الأجهزة الأخرى
                     </Text>
                   )}
@@ -469,7 +536,7 @@ export default function DeviceSessions() {
 }
 
 const styles = StyleSheet.create({
-  content: {gap: Spacing.md},
+  content: {paddingTop: Spacing.sm},
   intro: {
     ...Type.body,
     ...textDirection,
@@ -477,11 +544,11 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   sessionCard: {
-    paddingVertical: Spacing.lg,
+    paddingVertical: Spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Palette.lineSoft,
   },
-  sessionHeader: {...rtlRowStyle, alignItems: 'flex-start', gap: Spacing.md},
+  sessionHeader: {...rtlRowStyle, alignItems: 'center', gap: Spacing.xs},
   deviceIcon: {
     width: 44,
     height: 44,
@@ -509,10 +576,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
   },
-  currentText: {...Type.caption, color: Palette.primary},
+  currentText: {...Type.caption, color: Palette.primaryTintSelected},
   logoutButton: {
     alignItems: 'flex-start',
-    marginStart: 44 + Spacing.md,
+    flexShrink: 0,
+    paddingHorizontal: 4,
     marginTop: Spacing.xs,
     minHeight: 48,
     justifyContent: 'center',
@@ -525,10 +593,10 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: Palette.danger,
+    borderColor: Palette.lineSoft,
     paddingHorizontal: Spacing.md,
   },
-  logoutText: {...Type.body, ...textDirection, color: Palette.danger},
+  logoutText: {...Type.caption, ...textDirection, color: Palette.text},
   stateCard: {padding: Spacing.xl, alignItems: 'center', gap: Spacing.md},
   stateText: {...Type.body, ...textDirection, color: Palette.textMuted},
   retryButton: {

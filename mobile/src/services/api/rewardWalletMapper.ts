@@ -1,8 +1,8 @@
 import {isApiRecord, requireNonNegativeNumber} from './responseDecoding';
 
 export const DEFAULT_REWARDS_HELP = [
-  'اكسب عملات من المهام واستخدمها للحصول على خصم على اشتراك الكورس',
-  'قيمة الخصم والمبلغ المطلوب يظهران لك قبل الدفع',
+  'وقت شراء الكورس بنحسب خصم مكافآتك تلقائي وبتشوف المبلغ المطلوب قبل الدفع',
+  'لو بترقّي اشتراكك بتدفع فرق السعر من غير خصم مكافآت',
 ];
 
 export type RewardTransaction = {

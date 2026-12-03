@@ -53,7 +53,7 @@ final class PublicDocumentsTest extends TestCase
 
             $article = $html->querySelector('article');
             self::assertNotNull($article, $page);
-            self::assertSame(implode(' ', $expected), preg_replace('/\s+/u', ' ', trim($article->textContent)), $page);
+            self::assertSame(implode(' ', array_filter($expected, static fn (string $text): bool => $text !== '')), preg_replace('/\s+/u', ' ', trim($article->textContent)), $page);
         }
     }
 

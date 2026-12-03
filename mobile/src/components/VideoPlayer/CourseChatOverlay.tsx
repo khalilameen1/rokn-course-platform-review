@@ -1,3 +1,5 @@
+import Svg, {Path} from 'react-native-svg';
+import {Image} from 'react-native';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   Alert,
@@ -244,50 +246,71 @@ const CourseChatOverlay = ({
                 style={[
                   styles.sheet,
                   {
-                    height: sheetLayout.height,
+                    height: '100%',
+                    paddingTop: insets.top,
+                    backgroundColor: '#10161b',
+                    borderRadius: 0,
+                    borderTopRightRadius: 0,
+                    borderTopLeftRadius: 0,
                   },
                 ]}>
-                {!sheetLayout.compact && <View style={styles.handle} />}
                 <View
                   style={[
                     styles.header,
+                    {
+                      backgroundColor: '#1b232b',
+                      minHeight: 64,
+                      paddingHorizontal: 6,
+                      gap: 6,
+                    },
                     sheetLayout.compact && styles.compactHeader,
                   ]}>
-                  <View style={styles.headerCopy}>
-                    <Text style={styles.title} numberOfLines={1}>
-                      استفسارات الكورس
-                    </Text>
-                    {assistantIncluded && hydrated && !planLimitReached && (
-                      <View style={styles.presenceRow}>
-                        <View
-                          style={[
-                            styles.presenceDot,
-                            assistantPresence === 'connected' &&
-                              styles.presenceDotConnected,
-                            ['working', 'submitting', 'checking'].includes(
-                              assistantPresence,
-                            ) && styles.presenceDotWorking,
-                          ]}
-                        />
-                        <Text
-                          accessibilityLiveRegion="polite"
-                          numberOfLines={1}
-                          style={styles.presenceText}>
-                          {presenceLabel(assistantPresence)}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="إغلاق"
-                    hitSlop={10}
-                    style={styles.closeButton}
-                    onPress={onClose}>
-                    <Text style={styles.closeText} maxFontSizeMultiplier={1.1}>
-                      ×
-                    </Text>
+                    onPress={onClose}
+                    style={{
+                      minWidth: 44,
+                      minHeight: 48,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}>
+                    <Svg width={24} height={24} viewBox="0 0 24 24">
+                      <Path
+                        d="m11 5 7 7-7 7m6-7H4"
+                        fill="none"
+                        stroke="#e9edef"
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </Svg>
                   </Pressable>
+                  {course.image && (
+                    <Image
+                      accessibilityIgnoresInvertColors
+                      source={
+                        typeof course.image === 'string'
+                          ? {uri: course.image}
+                          : course.image
+                      }
+                      style={{width: 38, height: 38, borderRadius: 19}}
+                    />
+                  )}
+                  <View style={styles.headerCopy}>
+                    <Text style={styles.title} numberOfLines={1}>
+                      {course.title}
+                    </Text>
+                    {hydrated && (
+                      <Text style={styles.presenceText} numberOfLines={1}>
+                        {['working', 'submitting', 'checking'].includes(
+                          assistantPresence,
+                        )
+                          ? presenceLabel(assistantPresence)
+                          : reel?.title || ''}
+                      </Text>
+                    )}
+                  </View>
                 </View>
 
                 {!hydrated ? (

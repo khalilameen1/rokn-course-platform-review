@@ -26,9 +26,13 @@ export default function Settings() {
             <SettingsAccountIdentity
               key={controller.accountIdentity.id}
               {...controller.accountIdentity}
+              onEdit={controller.sectionsProps.onEditAccount}
             />
           )}
-          <SettingsSections {...controller.sectionsProps} />
+          <SettingsSections
+            identityShown={Boolean(controller.accountIdentity)}
+            {...controller.sectionsProps}
+          />
         </ResponsiveFrame>
       </Content>
 

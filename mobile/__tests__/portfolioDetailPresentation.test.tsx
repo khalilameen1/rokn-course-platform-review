@@ -26,7 +26,10 @@ jest.mock('../src/screens/Profile/gallery/PortfolioProjectGrid', () => ({
 }));
 
 import {Palette} from '../src/constants/designSystem';
-import {PortfolioDetailActions} from '../src/screens/Profile/gallery/PortfolioGalleryView';
+import {
+  PortfolioDetailActions,
+  PortfolioDetailHeader,
+} from '../src/screens/Profile/gallery/PortfolioGalleryView';
 
 type ActionsController = React.ComponentProps<
   typeof PortfolioDetailActions
@@ -69,24 +72,41 @@ describe('portfolio detail action presentation', () => {
   const mount = (controller = makeController(), fontScale = 1) => {
     act(() => {
       renderer = TestRenderer.create(
-        <PortfolioDetailActions
-          controller={controller}
-          fontScale={fontScale}
-        />,
+        <>
+          <PortfolioDetailHeader
+            controller={controller}
+            manage
+            editing={false}
+            onToggle={jest.fn()}
+          />
+          <PortfolioDetailActions
+            manage
+            controller={controller}
+            fontScale={fontScale}
+          />
+        </>,
       );
     });
     const actions = () =>
       renderer!.root.findAll(
         node =>
-          node.props.accessibilityRole === 'button' &&
+          node.props?.accessibilityRole === 'button' &&
           typeof node.props.style === 'function',
       );
     const action = (label: string) =>
-      actions().find(node => node.props.accessibilityLabel === label)!;
+      renderer!.root.findAll(
+        node =>
+          node.props?.accessibilityLabel === label &&
+          typeof node.props.onPress === 'function',
+      )[0];
     return {controller, actions, action};
   };
   const actionStyle = (node: TestRenderer.ReactTestInstance) =>
-    StyleSheet.flatten(node.props.style({pressed: false}));
+    StyleSheet.flatten(
+      typeof node.props.style === 'function'
+        ? node.props.style({pressed: false})
+        : node.props.style,
+    );
 
   it.each([
     {state: 'complete' as const, label: 'إتمام المشروع'},
@@ -121,7 +141,9 @@ describe('portfolio detail action presentation', () => {
     const view = mount(makeController(overrides));
     expect(view.action('إتمام المشروع')).toBeUndefined();
     expect(view.action('مشاركة البورتفوليو')).toBeUndefined();
-    expect(view.actions()).toHaveLength(4);
+    expect(view.action('إضافة صور أو فيديو')).toBeDefined();
+    expect(view.action('تعديل المشروع')).toBeDefined();
+    expect(view.action('حذف المشروع')).toBeDefined();
   });
 
   it('keeps media, edit, confirmed deletion and close on their original callbacks', () => {

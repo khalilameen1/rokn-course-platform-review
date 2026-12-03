@@ -54,7 +54,7 @@ describe('app update policy', () => {
     expect(
       parseAppVersionResponse({update_required: true}, 'direct'),
     ).toMatchObject({
-      message: 'نسخة أحدث من ركن جاهزة',
+      message: '',
       releaseNotes: null,
       isBlocking: false,
     });

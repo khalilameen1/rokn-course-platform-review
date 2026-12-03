@@ -12,6 +12,7 @@ use App\Models\ProjectSubmission;
 use App\Models\User;
 use App\Support\StorageWriteOptions;
 use App\Support\StudentNotificationIntent;
+use App\Support\CertificateHolderName;
 use App\Support\UnicodeText;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -63,14 +64,11 @@ class CertificateService
             }
         }
 
-        $requestedHolderName = UnicodeText::limit(
-            UnicodeText::clean($requestedHolderName, false),
-            120
-        );
+        $requestedHolderName = CertificateHolderName::fromInput($requestedHolderName);
         // Creating a credential is an explicit learner action because this
         // text becomes an immutable identity snapshot. Recovery of its
         // pending row remains automatic and uses its stored snapshot.
-        if (! $certificate && UnicodeText::graphemeLength($requestedHolderName) < 2) {
+        if (! $certificate && $requestedHolderName === null) {
             return null;
         }
 

@@ -198,6 +198,9 @@ export default function CourseDetails() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}>
         <CourseHero
+          onPreview={() => startPreview()}
+          previewAvailable={showSecondaryPreview}
+          remoteError={course.error}
           courseTitle={courseTitle}
           gutter={layout.gutter}
           heroHeight={heroHeight}
@@ -214,30 +217,20 @@ export default function CourseDetails() {
               maxWidth: layout.maxContentWidth,
             },
           ]}>
-          <CourseIntro
-            courseTitle={courseTitle}
-            durationMinutes={durationMinutes}
-            onPreview={() => startPreview()}
-            pageReady={pageReady}
-            ratingAverage={ratingAverage}
-            ratingsCount={ratingsCount}
-            remoteCourse={course.value}
-            remoteError={course.error}
-            showSecondaryPreview={showSecondaryPreview}
-            studentsCount={studentsCount}
-          />
-          <CourseRatingAction
-            busy={rating.busy}
-            editable={owned && course.value?.ratingEligible === true}
-            onDelete={rating.remove}
-            onRate={rating.submit}
-            rating={rating.rating}
-            visible={
-              pageReady &&
-              course.session === true &&
-              ((owned && course.value?.ratingEligible === true) || rating.rating !== null)
-            }
-          />
+          {!!course.value && (
+            <CourseIntro
+              courseTitle={courseTitle}
+              durationMinutes={durationMinutes}
+              onPreview={() => startPreview()}
+              pageReady={pageReady}
+              ratingAverage={ratingAverage}
+              ratingsCount={ratingsCount}
+              remoteCourse={course.value}
+              remoteError={course.error}
+              showSecondaryPreview={showSecondaryPreview}
+              studentsCount={studentsCount}
+            />
+          )}
           {course.value?.fromCache === true && (
             <Pressable
               accessibilityRole="button"
@@ -272,6 +265,19 @@ export default function CourseDetails() {
             remoteCourse={course.value}
             remoteError={course.error}
             remoteLoading={course.loading}
+          />
+          <CourseRatingAction
+            busy={rating.busy}
+            editable={owned && course.value?.ratingEligible === true}
+            onDelete={rating.remove}
+            onRate={rating.submit}
+            rating={rating.rating}
+            visible={
+              activeTab === 'about' &&
+              pageReady &&
+              course.session === true &&
+              ((owned && course.value?.ratingEligible === true) || rating.rating !== null)
+            }
           />
         </View>
       </ScrollView>
