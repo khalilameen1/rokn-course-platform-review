@@ -74,11 +74,7 @@ final class CoursePublishingPriceFloorMessageTest extends TestCase
         ]))->values();
         $course = new Course;
         $course->setRelation('accessPlans', $plans);
-        $issues = [];
-        $warnings = [];
-        $audit = new \ReflectionMethod(CoursePublishingService::class, 'auditAccessPlans');
-        $audit->invokeArgs(app(CoursePublishingService::class), [$course, &$issues, &$warnings]);
 
-        return $issues;
+        return app(CoursePublishingService::class)->audit($course)['issues'];
     }
 }

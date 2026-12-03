@@ -28,37 +28,37 @@ class CoursePublishingService
         $issues = [];
 
         if (trim((string) ($course->name_ar ?: $course->name_en)) === '') {
-            $issues[] = 'أضف اسمًا واضحًا للكورس.';
+            $issues['أضف اسمًا واضحًا للكورس.'] = 'details';
         }
         if (trim((string) ($course->description_ar ?: $course->description_en)) === '') {
-            $issues[] = 'أضف وصفًا مختصرًا للكورس.';
+            $issues['أضف وصفًا مختصرًا للكورس.'] = 'details';
         }
         if (! $course->photo && empty($course->getRawOriginal('image'))) {
-            $issues[] = 'أضف غلافًا للكورس.';
+            $issues['أضف غلافًا للكورس.'] = 'image';
         } elseif ($course->photo && ! $this->storedFileExists('public', (string) $course->photo->path)) {
-            $issues[] = 'غلاف الكورس غير موجود في التخزين.';
+            $issues['غلاف الكورس غير موجود في التخزين.'] = 'image';
         }
         $assignedTeachers = $course->teachers->isNotEmpty()
             ? $course->teachers
             : collect([$course->teacher])->filter();
         if ($assignedTeachers->isEmpty()) {
-            $issues[] = 'اربط الكورس بمدرب واحد على الأقل.';
+            $issues['اربط الكورس بمدرب واحد على الأقل.'] = 'settings';
         } elseif (! $assignedTeachers->contains(fn ($teacher) => (bool) $teacher->active)) {
-            $issues[] = 'فعّل محاضرًا واحدًا على الأقل قبل نشر الكورس.';
+            $issues['فعّل محاضرًا واحدًا على الأقل قبل نشر الكورس.'] = 'settings';
         } elseif (! $assignedTeachers->contains(fn ($teacher) => (bool) $teacher->active
             && trim((string) (
                 $teacher->name_ar ?: $teacher->name_en ?: $teacher->getRawOriginal('name')
             )) !== ''
         )) {
-            $issues[] = 'أكمل اسم محاضر واحد على الأقل قبل إظهار الكورس.';
+            $issues['أكمل اسم محاضر واحد على الأقل قبل إظهار الكورس.'] = 'settings';
         }
         if ($course->classifications->isEmpty()) {
-            $issues[] = 'اختر تصنيفًا واحدًا على الأقل.';
+            $issues['اختر تصنيفًا واحدًا على الأقل.'] = 'settings';
         }
 
         return [
             'ready' => $issues === [],
-            'issues' => array_values(array_unique($issues)),
+            'issues' => array_keys($issues),
             'issue_details' => $this->describeIssues($issues),
         ];
     }
@@ -89,29 +89,29 @@ class CoursePublishingService
         $attachmentsCount = $course->activePdfs->count();
 
         if (trim((string) ($course->name_ar ?: $course->name_en)) === '') {
-            $issues[] = 'أضف اسمًا واضحًا للكورس.';
+            $issues['أضف اسمًا واضحًا للكورس.'] = 'details';
         }
         if (trim((string) ($course->description_ar ?: $course->description_en)) === '') {
-            $issues[] = 'أضف وصفًا مختصرًا يوضح نتيجة الكورس.';
+            $issues['أضف وصفًا مختصرًا يوضح نتيجة الكورس.'] = 'details';
         }
         if (! $course->photo && empty($course->getRawOriginal('image'))) {
-            $issues[] = 'أضف غلافًا للكورس.';
+            $issues['أضف غلافًا للكورس.'] = 'image';
         } elseif ($course->photo && ! $this->storedFileExists('public', (string) $course->photo->path)) {
-            $issues[] = 'غلاف الكورس غير موجود في التخزين.';
+            $issues['غلاف الكورس غير موجود في التخزين.'] = 'image';
         }
         $assignedTeachers = $course->teachers->isNotEmpty()
             ? $course->teachers
             : collect([$course->teacher])->filter();
         if ($assignedTeachers->isEmpty()) {
-            $issues[] = 'اربط الكورس بمدرب واحد على الأقل.';
+            $issues['اربط الكورس بمدرب واحد على الأقل.'] = 'settings';
         } elseif (! $assignedTeachers->contains(fn ($teacher) => (bool) $teacher->active)) {
-            $issues[] = 'فعّل محاضرًا واحدًا على الأقل قبل نشر الكورس.';
+            $issues['فعّل محاضرًا واحدًا على الأقل قبل نشر الكورس.'] = 'settings';
         } else {
             $activeTeachers = $assignedTeachers->filter(fn ($teacher) => (bool) $teacher->active);
             if (! $activeTeachers->contains(fn ($teacher) => trim((string) (
                 $teacher->name_ar ?: $teacher->name_en ?: $teacher->getRawOriginal('name')
             )) !== '')) {
-                $issues[] = 'أكمل اسم محاضر واحد على الأقل قبل النشر.';
+                $issues['أكمل اسم محاضر واحد على الأقل قبل النشر.'] = 'settings';
             }
             if (! $activeTeachers->contains(fn ($teacher) => trim((string) (
                 $teacher->bio_ar ?: $teacher->bio_en ?: $teacher->getRawOriginal('bio')
@@ -120,10 +120,10 @@ class CoursePublishingService
             }
         }
         if ($course->classifications->isEmpty()) {
-            $issues[] = 'اختر تصنيفًا واحدًا على الأقل حتى يظهر الكورس في مكانه الصحيح.';
+            $issues['اختر تصنيفًا واحدًا على الأقل حتى يظهر الكورس في مكانه الصحيح.'] = 'settings';
         }
         if ($course->modules->isEmpty()) {
-            $issues[] = 'أنشئ وحدة واحدة على الأقل.';
+            $issues['أنشئ وحدة واحدة على الأقل.'] = 'content';
         }
 
         $this->auditAccessPlans($course, $issues, $warnings);
@@ -132,7 +132,7 @@ class CoursePublishingService
         // fallback. If a configured key was removed or its text is empty,
         // stop publication instead of silently issuing the generic wording.
         if ($this->certificateTemplates->forCourse($course) === null) {
-            $issues[] = 'اختر صياغة شهادة صالحة قبل النشر.';
+            $issues['اختر صياغة شهادة صالحة قبل النشر.'] = 'certificate';
         }
 
         $lessons = $course->modules
@@ -152,13 +152,13 @@ class CoursePublishingService
         foreach ($course->activePdfs as $pdf) {
             if ($pdf->isExternal()) {
                 if (CourseAttachmentExternalUrl::normalize((string) $pdf->external_url) === null) {
-                    $issues[] = "رابط المرفق «{$pdf->title}» غير صالح";
+                    $issues["رابط المرفق «{$pdf->title}» غير صالح"] = 'attachments';
                 }
 
                 continue;
             }
             if (! $this->storedFileExists((string) $pdf->storage_disk, (string) $pdf->file_path)) {
-                $issues[] = "ملف «{$pdf->title}» غير موجود في التخزين";
+                $issues["ملف «{$pdf->title}» غير موجود في التخزين"] = 'attachments';
             }
         }
 
@@ -171,14 +171,14 @@ class CoursePublishingService
         foreach ($course->modules as $module) {
             $moduleId = (int) $module->id;
             if ($moduleId < 1 || isset($moduleIds[$moduleId])) {
-                $issues[] = 'توجد وحدة بهوية مفقودة أو مكررة؛ أعد حفظ خريطة الكورس.';
+                $issues['توجد وحدة بهوية مفقودة أو مكررة؛ أعد حفظ خريطة الكورس.'] = 'content';
             }
             $moduleIds[$moduleId] = true;
 
             foreach ($module->sections as $section) {
                 $sectionId = (int) $section->id;
                 if ($sectionId < 1 || isset($sectionIds[$sectionId])) {
-                    $issues[] = 'توجد خطوة بهوية مفقودة أو مكررة؛ أعد حفظ خريطة الكورس.';
+                    $issues['توجد خطوة بهوية مفقودة أو مكررة؛ أعد حفظ خريطة الكورس.'] = 'content';
                 }
                 $sectionIds[$sectionId] = true;
 
@@ -186,9 +186,9 @@ class CoursePublishingService
                 $contentId = (int) $section->sectionable_id;
                 $contentKey = $type.':'.$contentId;
                 if ($contentId < 1 || $section->sectionable === null) {
-                    $issues[] = 'توجد خطوة غير مرتبطة بمحتواها؛ احذفها أو أعد إضافتها.';
+                    $issues['توجد خطوة غير مرتبطة بمحتواها؛ احذفها أو أعد إضافتها.'] = 'content';
                 } elseif (isset($contentIds[$contentKey])) {
-                    $issues[] = 'نفس المحتوى مضاف أكثر من مرة؛ احذف النسخة المكررة قبل النشر.';
+                    $issues['نفس المحتوى مضاف أكثر من مرة؛ احذف النسخة المكررة قبل النشر.'] = 'content';
                 }
                 $contentIds[$contentKey] = true;
             }
@@ -197,7 +197,7 @@ class CoursePublishingService
         foreach ($course->modules->sortBy('order')->values() as $index => $module) {
             $moduleLabel = trim((string) ($module->title_ar ?: $module->title_en)) ?: 'الوحدة '.($index + 1);
             if (trim((string) ($module->title_ar ?: $module->title_en)) === '') {
-                $issues[] = 'أضف عنوانًا للوحدة '.($index + 1);
+                $issues['أضف عنوانًا للوحدة '.($index + 1)] = 'content';
             }
             $sections = $module->sections->sortBy('order')->values();
             $reels = $sections->filter(fn ($section) => $section->getSectionType() === 'lesson');
@@ -205,17 +205,17 @@ class CoursePublishingService
             $reelsCount += $reels->count();
             $projectsCount += $projects->count();
             if ($reels->isEmpty()) {
-                $issues[] = "{$moduleLabel}: أضف مقطعًا تعليميًا واحدًا على الأقل";
+                $issues["{$moduleLabel}: أضف مقطعًا تعليميًا واحدًا على الأقل"] = 'content';
             }
 
             foreach ($sections as $section) {
                 $sectionTitle = trim((string) ($section->title_ar ?: $section->title_en));
                 if ($sectionTitle === '') {
-                    $issues[] = "{$moduleLabel}: يوجد جزء بلا عنوان";
+                    $issues["{$moduleLabel}: يوجد جزء بلا عنوان"] = 'content';
                 }
 
                 if (! in_array($section->getSectionType(), ['lesson', 'project'], true)) {
-                    $issues[] = "{$moduleLabel}: المحتوى «{$sectionTitle}» ليس مقطعًا أو مشروع عبور";
+                    $issues["{$moduleLabel}: المحتوى «{$sectionTitle}» ليس مقطعًا أو مشروع عبور"] = 'content';
                 }
 
             }
@@ -224,16 +224,16 @@ class CoursePublishingService
                 $lesson = $reel->sectionable;
                 $reelTitle = trim((string) ($reel->title_ar ?: $reel->title_en));
                 if ($reelTitle === '') {
-                    $issues[] = "{$moduleLabel}: أضف عنوانًا للمقطع";
+                    $issues["{$moduleLabel}: أضف عنوانًا للمقطع"] = 'media';
                     $reelTitle = 'بلا عنوان';
                 }
                 if (! $lesson instanceof Lesson || ! $this->lessonHasPlayableVideo($lesson)) {
-                    $issues[] = "{$moduleLabel}: المقطع «{$reelTitle}» لا يحتوي على فيديو صالح";
+                    $issues["{$moduleLabel}: المقطع «{$reelTitle}» لا يحتوي على فيديو صالح"] = 'media';
                 }
                 if ($lesson instanceof Lesson) {
                     $mediaState = $lesson->mediaState;
                     if (! $mediaState || ! $mediaState->last_reconciled_at) {
-                        $issues[] = "{$moduleLabel}: افحص تشغيل الفيديو «{$reelTitle}» فعليًا قبل النشر";
+                        $issues["{$moduleLabel}: افحص تشغيل الفيديو «{$reelTitle}» فعليًا قبل النشر"] = 'media';
                     } elseif (
                         $mediaState->status !== 'ready'
                         || ! hash_equals(
@@ -244,12 +244,12 @@ class CoursePublishingService
                         || $mediaState->quarantined_at !== null
                         || $mediaState->hasBlockingIntegrityIssue()
                     ) {
-                        $issues[] = "{$moduleLabel}: الفيديو «{$reelTitle}» غير جاهز للمشاهدة";
+                        $issues["{$moduleLabel}: الفيديو «{$reelTitle}» غير جاهز للمشاهدة"] = 'media';
                     } elseif ((int) $mediaState->duration_seconds < 1) {
                         // Playback rejects ready rows without provider-derived
                         // duration. A manually typed display duration cannot
                         // make that media generation playable.
-                        $issues[] = "{$moduleLabel}: لم تكتمل مدة الفيديو «{$reelTitle}»";
+                        $issues["{$moduleLabel}: لم تكتمل مدة الفيديو «{$reelTitle}»"] = 'media';
                     } elseif ($mediaState->integrity_status !== 'healthy') {
                         $warnings[] = "{$moduleLabel}: راجع صورة ومدة وجودة الفيديو «{$reelTitle}»";
                     }
@@ -260,24 +260,24 @@ class CoursePublishingService
                 $project = $projectSection->sectionable;
                 $projectTitle = trim((string) ($projectSection->title_ar ?: $projectSection->title_en)) ?: 'مشروع بلا عنوان';
                 if (! $project instanceof Project) {
-                    $issues[] = "{$moduleLabel}: المشروع «{$projectTitle}» غير مرتبط بمحتواه";
+                    $issues["{$moduleLabel}: المشروع «{$projectTitle}» غير مرتبط بمحتواه"] = 'content';
 
                     continue;
                 }
                 if (trim((string) ($project->requirements_text_ar ?: $project->requirements_text_en)) === '') {
-                    $issues[] = "{$moduleLabel}: اكتب المطلوب في المشروع «{$projectTitle}»";
+                    $issues["{$moduleLabel}: اكتب المطلوب في المشروع «{$projectTitle}»"] = 'content';
                 }
             }
 
             if ($projects->count() > 1) {
-                $issues[] = "{$moduleLabel}: يمكن إضافة مشروع عبور واحد فقط؛ قسّم المشاريع على وحدات مستقلة.";
+                $issues["{$moduleLabel}: يمكن إضافة مشروع عبور واحد فقط؛ قسّم المشاريع على وحدات مستقلة."] = 'content';
             } elseif ($projects->isNotEmpty() && $sections->last()?->getSectionType() !== 'project') {
-                $issues[] = "{$moduleLabel}: يجب أن يكون مشروع العبور آخر جزء في الوحدة.";
+                $issues["{$moduleLabel}: يجب أن يكون مشروع العبور آخر جزء في الوحدة."] = 'content';
             }
         }
 
         if ($course->attachment_prompt_enabled && $attachmentsCount === 0) {
-            $issues[] = 'نافذة المرفقات مفعلة لكن الكورس لا يحتوي على مرفقات.';
+            $issues['نافذة المرفقات مفعلة لكن الكورس لا يحتوي على مرفقات.'] = 'settings';
         }
         if ($course->attachment_prompt_enabled && $attachmentsCount > 0) {
             $promptFrequency = (string) ($course->attachment_prompt_frequency
@@ -286,7 +286,7 @@ class CoursePublishingService
                 $promptFrequency,
                 (array) config('course_attachments.prompt.frequencies', [])
             )) {
-                $issues[] = 'اختر متى يتكرر تنبيه المرفقات.';
+                $issues['اختر متى يتكرر تنبيه المرفقات.'] = 'settings';
             }
             $orderedModules = $course->modules->sortBy('order')->values();
             $promptModule = $orderedModules->first();
@@ -304,12 +304,12 @@ class CoursePublishingService
                 $firstDurationSeconds > 0
                 && (int) $course->attachment_prompt_at_seconds >= $firstDurationSeconds
             ) {
-                $issues[] = 'موعد نافذة المرفقات يأتي بعد نهاية أول مقطع.';
+                $issues['موعد نافذة المرفقات يأتي بعد نهاية أول مقطع.'] = 'settings';
             }
         }
 
         if ($course->awards_badge && ! in_array($course->badge_track, ['professional', 'freelance'], true)) {
-            $issues[] = 'الشارات متاحة فقط للمسار المهني أو الفريلانس؛ صحح سياسة الشارة.';
+            $issues['الشارات متاحة فقط للمسار المهني أو الفريلانس؛ صحح سياسة الشارة.'] = 'settings';
         }
 
         $graduationProjectsCount = $course->sections->filter(function ($section): bool {
@@ -318,7 +318,7 @@ class CoursePublishingService
                 && (bool) $section->sectionable->is_graduation_project;
         })->count();
         if ($graduationProjectsCount > 1) {
-            $issues[] = 'حدد مشروع تخرج واحدًا فقط، وهو مشروع آخر وحدة.';
+            $issues['حدد مشروع تخرج واحدًا فقط، وهو مشروع آخر وحدة.'] = 'content';
         }
 
         if ($graduationProjectsCount === 1) {
@@ -326,13 +326,13 @@ class CoursePublishingService
             $lastSection = $lastModule?->sections->sortBy('order')->last();
             $graduationProject = $lastSection?->sectionable;
             if (! $graduationProject instanceof Project || ! $graduationProject->is_graduation_project) {
-                $issues[] = 'مشروع التخرج - إن اخترته - يجب أن يكون آخر جزء في آخر وحدة.';
+                $issues['مشروع التخرج - إن اخترته - يجب أن يكون آخر جزء في آخر وحدة.'] = 'content';
             }
         }
 
         return [
             'ready' => $issues === [],
-            'issues' => array_values(array_unique($issues)),
+            'issues' => array_keys($issues),
             'issue_details' => $this->describeIssues($issues),
             'warnings' => array_values(array_unique($warnings)),
             'counts' => [
@@ -364,13 +364,13 @@ class CoursePublishingService
         }
     }
 
-    /** @param array<int, string> $issues @param array<int, string> $warnings */
+    /** @param array<string, string> $issues @param array<int, string> $warnings */
     private function auditAccessPlans(Course $course, array &$issues, array &$warnings): void
     {
         $plans = $course->accessPlans->keyBy('code');
         $missing = array_diff(CourseAccessPlan::CODES, $plans->keys()->all());
         if ($missing !== [] || $plans->count() !== count(CourseAccessPlan::CODES)) {
-            $issues[] = 'أكمل فئات الكورس الثلاث قبل النشر.';
+            $issues['أكمل فئات الكورس الثلاث قبل النشر.'] = 'plans';
 
             return;
         }
@@ -379,17 +379,17 @@ class CoursePublishingService
         foreach (CourseAccessPlan::CODES as $code) {
             $plan = $plans->get($code);
             if (! $plan?->is_active) {
-                $issues[] = 'فعّل فئات الكورس الثلاث قبل النشر.';
+                $issues['فعّل فئات الكورس الثلاث قبل النشر.'] = 'plans';
 
                 continue;
             }
             if (trim((string) $plan->name_ar) === '') {
-                $issues[] = 'أضف اسمًا واضحًا لكل فئة سعرية.';
+                $issues['أضف اسمًا واضحًا لكل فئة سعرية.'] = 'plans';
             }
 
             $price = max(0, (int) $plan->price_coins);
             if ($previousPrice !== null && $price < $previousPrice) {
-                $issues[] = 'رتّب أسعار الفئات من الأقل إلى الأعلى.';
+                $issues['رتّب أسعار الفئات من الأقل إلى الأعلى.'] = 'plans';
             }
             $previousPrice = $price;
 
@@ -403,14 +403,14 @@ class CoursePublishingService
                 (int) $plan->minimum_paid_coins > $price
                 || ($hasVariableCost && (int) $plan->minimum_paid_coins <= 0)
             ) {
-                $issues[] = "الفئة «{$plan->name_ar}» تحتاج حدًا مدفوعًا صالحًا لتغطية خدماتها";
+                $issues["الفئة «{$plan->name_ar}» تحتاج حدًا مدفوعًا صالحًا لتغطية خدماتها"] = 'plans';
             }
 
             $economics = app(CoursePlanEconomicsService::class)->evaluate($plan->getAttributes());
             if ($price > 0 && ! $economics['configured']) {
                 $message = "الفئة «{$plan->name_ar}» لم يكتمل اعتماد تكلفتها وصافي قيمة العملات";
                 if (config('course_plans.enforce_commercial_floor')) {
-                    $issues[] = $message;
+                    $issues[$message] = 'plans';
                 } else {
                     $warnings[] = $message;
                 }
@@ -425,7 +425,7 @@ class CoursePublishingService
                     $fixes[] = "الحد المدفوع {$economics['required_paid_coins']} عملة على الأقل";
                 }
                 $fix = 'اجعل '.implode(' و', $fixes);
-                $issues[] = "الفئة «{$plan->name_ar}» لا تغطي التكلفة والهامش بعد المكافآت والكوبونات: {$fix}";
+                $issues["الفئة «{$plan->name_ar}» لا تغطي التكلفة والهامش بعد المكافآت والكوبونات: {$fix}"] = 'plans';
             }
 
             // AI limits, token budgets and attachment ceilings are enforced by
@@ -437,41 +437,11 @@ class CoursePublishingService
 
     }
 
-    /**
-     * Keep readiness wording and its editing destination owned by one service.
-     * The dashboard can render the same audit without matching Arabic copy in
-     * every Blade view.
-     *
-     * @param  array<int, string>  $issues
-     * @return list<array{message:string,area:string}>
-     */
+    /** @param array<string, string> $issues @return list<array{message:string,area:string}> */
     private function describeIssues(array $issues): array
     {
-        return collect($issues)->unique()->values()->map(function (string $message): array {
-            $area = match (true) {
-                str_contains($message, 'غلاف') => 'image',
-                str_contains($message, 'فئة'),
-                str_contains($message, 'فئات'),
-                str_contains($message, 'أسعار'),
-                str_contains($message, 'حدًا مدفوعًا') => 'plans',
-                str_contains($message, 'شهادة') => 'certificate',
-                str_contains($message, 'نافذة') => 'settings',
-                str_contains($message, 'مرفق'),
-                str_contains($message, 'ملف') => 'attachments',
-                str_contains($message, 'فيديو'),
-                str_contains($message, 'مقطع'),
-                str_contains($message, 'مدة') => 'media',
-                str_contains($message, 'وحدة'),
-                str_contains($message, 'جزء'),
-                str_contains($message, 'محتوى'),
-                str_contains($message, 'مشروع') => 'content',
-                str_contains($message, 'محاضر'),
-                str_contains($message, 'تصنيف'),
-                str_contains($message, 'شارة') => 'settings',
-                default => 'details',
-            };
-
-            return ['message' => $message, 'area' => $area];
-        })->all();
+        return collect($issues)->map(fn (string $area, string $message): array => [
+            'message' => $message, 'area' => $area,
+        ])->values()->all();
     }
 }

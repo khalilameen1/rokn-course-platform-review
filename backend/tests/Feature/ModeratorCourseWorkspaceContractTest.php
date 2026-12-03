@@ -392,6 +392,17 @@ final class ModeratorCourseWorkspaceContractTest extends TestCase
         self::assertSame(0, CourseAuthoringRevision::query()->count());
     }
 
+    public function test_module_name_cannot_redirect_a_content_issue_to_the_cover(): void
+    {
+        [$course, $module] = $this->readyDraft();
+        $module->update(['title_ar' => 'غلاف الكتاب']);
+        $course->sections()->update(['title_ar' => '', 'title_en' => '']);
+        $issues = collect(app(CoursePublishingService::class)->audit($course->fresh())['issue_details'])
+            ->pluck('area', 'message');
+
+        self::assertSame('content', $issues->get('غلاف الكتاب: يوجد جزء بلا عنوان'));
+    }
+
     public function test_publish_readiness_points_to_the_owning_editor_area(): void
     {
         $course = $this->draft();
