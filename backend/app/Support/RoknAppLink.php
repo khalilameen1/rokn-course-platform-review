@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use GuzzleHttp\Psr7\Query;
+
 final class RoknAppLink
 {
     private const TRUSTED_WEB_HOSTS = [
@@ -79,8 +81,21 @@ final class RoknAppLink
             return "rokn://course/{$courseId}/lesson/{$match[4]}";
         }
         if (($match[2] ?? '') !== '') {
-            return "rokn://course/{$courseId}/watch"
-                .(($match[3] ?? '') !== '' ? "/{$match[3]}" : '');
+            $query = Query::parse((string) parse_url($raw, PHP_URL_QUERY));
+            $ids = [];
+            foreach ($query as $key => $value) {
+                $key = str_replace('_', '', strtolower(trim((string) $key)));
+                $value = is_array($value) ? reset($value) : $value;
+                if (is_string($value) && preg_match('/^[1-9][0-9]{0,17}$/D', $value)) {
+                    $ids[$key] ??= $value;
+                }
+            }
+            if (isset($ids['lessonid'])) {
+                return "rokn://course/{$courseId}/lesson/{$ids['lessonid']}";
+            }
+            $reel = ($match[3] ?? '') ?: ($ids['reelid'] ?? '');
+
+            return "rokn://course/{$courseId}/watch".($reel !== '' ? "/{$reel}" : '');
         }
 
         return "rokn://course/{$courseId}";
