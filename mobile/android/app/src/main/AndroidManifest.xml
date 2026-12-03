@@ -78,6 +78,10 @@
             <data android:host="rokn.app" />
             <data android:path="/home" />
             <data android:path="/profile" />
+            <data android:path="/saved" />
+            <data android:path="/profile/saved" />
+            <data android:path="/profile/certificates" />
+            <data android:path="/profile/portfolio" />
             <data android:path="/wallet" />
             <data android:path="/contact" />
             <data android:pathPrefix="/support/" />
@@ -91,6 +95,10 @@
             <data android:host="www.rokn.app" />
             <data android:path="/home" />
             <data android:path="/profile" />
+            <data android:path="/saved" />
+            <data android:path="/profile/saved" />
+            <data android:path="/profile/certificates" />
+            <data android:path="/profile/portfolio" />
             <data android:path="/wallet" />
             <data android:path="/contact" />
             <data android:pathPrefix="/support/" />

@@ -58,6 +58,10 @@ final class AppAssociationController extends Controller
                     'paths' => [
                         '/home',
                         '/profile',
+                        '/saved',
+                        '/profile/saved',
+                        '/profile/certificates',
+                        '/profile/portfolio',
                         '/wallet',
                         '/contact',
                         '/support/*',

@@ -51,6 +51,10 @@ class AppAssociationTest extends TestCase
                         'paths' => [
                             '/home',
                             '/profile',
+                            '/saved',
+                            '/profile/saved',
+                            '/profile/certificates',
+                            '/profile/portfolio',
                             '/wallet',
                             '/contact',
                             '/support/*',
@@ -62,6 +66,10 @@ class AppAssociationTest extends TestCase
                         'paths' => [
                             '/home',
                             '/profile',
+                            '/saved',
+                            '/profile/saved',
+                            '/profile/certificates',
+                            '/profile/portfolio',
                             '/wallet',
                             '/contact',
                             '/support/*',

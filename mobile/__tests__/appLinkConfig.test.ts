@@ -4,7 +4,9 @@ import renderIntentFilters from '@expo/config-plugins/build/android/IntentFilter
 import appConfig from '../app.json';
 
 const hosts = ['rokn.app', 'www.rokn.app'];
-const exactPaths = ['/home', '/profile', '/wallet', '/contact'];
+const exactPaths = [
+  '/home', '/profile', '/saved', '/profile/saved', '/profile/certificates', '/profile/portfolio', '/wallet', '/contact',
+];
 const routePrefixes = ['/support/', '/course/'];
 const expectedData = (host: string) => [
   {scheme: 'https'},
