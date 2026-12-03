@@ -6,6 +6,7 @@ import {
   getCurrentAccountStorageScope,
   type AccountSessionBoundary,
 } from './accountStorage';
+import {serverNowMs} from '../utils/serverClock';
 import type {CourseLearningData, CourseLearningModule} from '../components/VideoPlayer/types';
 import {asArray} from '../components/VideoPlayer/courseLearning/shared';
 
@@ -15,6 +16,7 @@ const MAX_LOCAL_RESUME_ENTRIES = 300;
 const playerStateQueues = new Map<string, Promise<unknown>>();
 
 type PersistedPlayerState = {
+  historyClearedThroughMs?: number;
   positions: Record<string, number>;
   lastWatchedAt: Record<string, string>;
   completedSections: string[];
@@ -69,6 +71,7 @@ const savedFolderMemberships = (value: unknown): Record<string, string[]> => {
 const compactResumeState = (
   rawPositions: unknown,
   rawLastWatchedAt: unknown,
+  clearedThroughMs?: number,
 ) => {
   const positionsSource =
     rawPositions &&
@@ -90,6 +93,7 @@ const compactResumeState = (
       key,
       watchedAt: Date.parse(String(watchedSource[key] || '')) || 0,
     }))
+    .filter(({watchedAt}) => clearedThroughMs === undefined || watchedAt > clearedThroughMs)
     .sort(
       (left, right) =>
         right.watchedAt - left.watchedAt || right.index - left.index,
@@ -114,7 +118,7 @@ const compactPlayerState = (
   state: PersistedPlayerState,
 ): PersistedPlayerState => ({
   ...state,
-  ...compactResumeState(state.positions, state.lastWatchedAt),
+  ...compactResumeState(state.positions, state.lastWatchedAt, state.historyClearedThroughMs),
   activityDays: Array.from(new Set(state.activityDays)).slice(-60),
 });
 
@@ -128,13 +132,12 @@ const readStoredPlayerState = async (
     return {...EMPTY_STATE};
   }
   const parsed = JSON.parse(value);
-  const compactResume = compactResumeState(
-    parsed?.positions,
-    parsed?.lastWatchedAt,
-  );
   const folderMemberships = savedFolderMemberships(parsed?.savedFolderLessons);
   const state = compactPlayerState({
-    ...compactResume,
+    historyClearedThroughMs: Number.isSafeInteger(parsed?.historyClearedThroughMs)
+      ? parsed.historyClearedThroughMs : undefined,
+    positions: parsed?.positions,
+    lastWatchedAt: parsed?.lastWatchedAt,
     completedSections: asArray(parsed?.completedSections),
     savedLessons: Array.from(
       new Set([
@@ -233,6 +236,7 @@ export const migrateGuestLearningState = async (
       target.savedFolderLessons,
     );
     const next = compactPlayerState({
+      historyClearedThroughMs: target.historyClearedThroughMs,
       positions: {...(source.positions || {}), ...(target.positions || {})},
       lastWatchedAt: {
         ...(source.lastWatchedAt || {}),
@@ -355,12 +359,12 @@ export const isWatchHistoryEnabled = async (): Promise<boolean> => {
  */
 export const clearLocalWatchHistory = async (
   accountBoundary?: AccountSessionBoundary,
+  throughMs = Math.floor(serverNowMs()),
 ) =>
   updatePlayerState(
     state => ({
       ...state,
-      positions: {},
-      lastWatchedAt: {},
+      historyClearedThroughMs: Math.max(state.historyClearedThroughMs ?? 0, throughMs),
     }),
     undefined,
     accountBoundary,

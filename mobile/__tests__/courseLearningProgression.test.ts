@@ -18,6 +18,9 @@ jest.mock('../src/services/roknApi', () => ({
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  clearLocalWatchHistory,
+  persistLocalPlaybackPosition,
+  readPlayerStateForScope,
   flushPendingPlaybackPositions,
   mapCoursePayload as mapCoursePayloadContract,
   retryPendingPlaybackPositions,
@@ -26,7 +29,8 @@ import {
 } from '../src/components/VideoPlayer/courseLearningApi';
 import {resetPlaybackRuntimeState} from '../src/components/VideoPlayer/courseLearning/playback';
 import {publicRequest} from '../src/constants/api';
-import {accountScopedStorageKey} from '../src/services/accountStorage';
+import {serverNowMs} from '../src/utils/serverClock';
+import {accountScopedStorageKey, captureAccountSessionBoundary} from '../src/services/accountStorage';
 import {hasSession} from '../src/services/roknApi';
 import {buildAccessibleFeed} from '../src/screens/reels/presentation';
 
@@ -844,6 +848,38 @@ describe('course progression boundaries', () => {
       is_completed: false,
       event_type: 'heartbeat',
     });
+  });
+
+  it('keeps a delayed resume write from restoring cleared watch history', async () => {
+    const boundary = await captureAccountSessionBoundary();
+    const preferenceKey = await accountScopedStorageKey(WATCH_HISTORY_ENABLED_KEY, boundary);
+    const getItem = jest.mocked(AsyncStorage.getItem);
+    const original = getItem.getMockImplementation()!;
+    let release!: () => void;
+    let entered!: () => void;
+    const blocked = new Promise<void>(resolve => { entered = resolve; });
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    getItem.mockImplementation(async key => {
+      if (key === preferenceKey) {
+        entered();
+        await gate;
+      }
+      return original(key);
+    });
+    try {
+      const observedAt = Math.floor(serverNowMs()) - 1000;
+      const pending = persistLocalPlaybackPosition('7', '9', 23, boundary, observedAt);
+      await blocked;
+      await clearLocalWatchHistory(boundary);
+      release();
+      await pending;
+      expect((await readPlayerStateForScope(boundary.scope, boundary)).positions).toEqual({});
+      await persistLocalPlaybackPosition('7', '9', 4, boundary, Math.ceil(serverNowMs()) + 1);
+      expect((await readPlayerStateForScope(boundary.scope, boundary)).positions).toEqual({'7:9': 4});
+    } finally {
+      release();
+      getItem.mockImplementation(original);
+    }
   });
 
   it('keeps required learning evidence flowing when optional history is off', async () => {

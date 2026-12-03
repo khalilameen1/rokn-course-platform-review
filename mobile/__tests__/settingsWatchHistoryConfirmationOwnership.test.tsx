@@ -180,9 +180,9 @@ describe('watch-history destructive confirmation ownership', () => {
           void confirm!();
         });
         expect(mockClearLocal).toHaveBeenCalledTimes(1);
-        expect(mockClearLocal).toHaveBeenCalledWith(mockBoundary);
         expect(mockClearRemote).toHaveBeenCalledTimes(1);
         const throughMs = mockClearRemote.mock.calls[0][1];
+        expect(mockClearLocal).toHaveBeenCalledWith(mockBoundary, throughMs);
         expect(Number.isSafeInteger(throughMs)).toBe(true);
         expect(mockClearRemote).toHaveBeenCalledWith(mockBoundary, throughMs);
         expect(alert).toHaveBeenCalledTimes(1);

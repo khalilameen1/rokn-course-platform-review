@@ -382,9 +382,9 @@ export const savePlaybackPreferencePatch = async (
  */
 export const requestWatchHistoryClear = async (
   boundary: AccountSessionBoundary,
+  throughMs = Math.floor(serverNowMs()),
 ): Promise<boolean> => {
   assertAccountSessionBoundary(boundary);
-  const throughMs = Math.floor(serverNowMs());
   const write = await accountWritesOutbox.enqueue(
     'watch_history_clear',
     {kind: 'watch_history_clear', throughMs},
