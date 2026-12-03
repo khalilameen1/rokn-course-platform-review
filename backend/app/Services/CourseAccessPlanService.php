@@ -17,9 +17,9 @@ use Illuminate\Validation\ValidationException;
 final readonly class CourseAccessPlanService
 {
     /** @return Collection<int, CourseAccessPlan> */
-    public function publicPlans(Course $course, bool $lockForUpdate = false): Collection
+    public function publicPlans(Course|int $course, bool $lockForUpdate = false): Collection
     {
-        $query = $course->accessPlans()
+        $query = CourseAccessPlan::query()->where('course_id', $course instanceof Course ? $course->id : $course)
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->orderBy('id');
@@ -29,6 +29,12 @@ final readonly class CourseAccessPlanService
         }
 
         return $query->get();
+    }
+
+    /** @param Collection<int, CourseAccessPlan> $plans Sorted active offers from publicPlans */
+    public function grantOffer(Collection $plans): ?CourseAccessPlan
+    {
+        return $plans->firstWhere('code', CourseAccessPlan::BASIC) ?? $plans->first();
     }
 
     public function selectedPlan(

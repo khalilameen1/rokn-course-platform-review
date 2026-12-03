@@ -87,6 +87,11 @@ final class AdminCoursePreviewOwnershipTest extends TestCase
             'active_slot' => 'course-draft:'.$canonical->id,
             'clone_key' => (string) Str::uuid(),
         ]);
+        CourseCode::query()->forceCreate([
+            'tenant_id' => 1, 'type' => 'course', 'course_id' => $canonical->id,
+            'code' => 'published-course-grant', 'is_grant' => true, 'is_active' => true, 'max_uses' => 10,
+        ]);
+        $draft->accessPlans()->where('code', 'basic')->update(['projects_enabled' => true]);
         $this->asModerator();
 
         $response = $this->get(route('admin.courses.student-preview', [$canonical, 'plan' => ' BASIC ']))
@@ -94,8 +99,10 @@ final class AdminCoursePreviewOwnershipTest extends TestCase
             ->assertViewHas('previewCourse', fn (Course $value): bool => $value->id === $draft->id)
             ->assertViewHas('publishedDeviceCourseId', $canonical->id)
             ->assertViewHas('selectedPlan', fn (array $plan): bool => $plan['code'] === 'basic')
-            ->assertViewHas('previewPayload', fn (array $payload): bool => $payload['projects_available'] === false)
+            ->assertViewHas('previewPayload', fn (array $payload): bool => $payload['projects_available'] === true)
             ->assertSee('rokn://course/'.$canonical->id, false);
+        $this->get(route('admin.courses.student-preview', [$canonical, 'plan' => 'grant']))
+            ->assertOk()->assertViewHas('previewPayload', fn (array $payload): bool => $payload['projects_available'] === true);
         self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         self::assertSame(2, Course::query()->count());
         self::assertSame(1, CourseAuthoringRevision::query()->count());

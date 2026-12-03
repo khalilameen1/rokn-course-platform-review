@@ -23,19 +23,18 @@ final readonly class AdminCoursePreviewService
     {
         $course = $this->revisionResolver->activeDraftFor($course) ?: $course;
         $previewCourse = $this->courseReads->detailedCourseForAdminPreview((int) $course->id);
-        $planOptions = $this->plans->publicPlans($previewCourse)
-            ->map(fn ($plan): array => $this->plans->publicPayload($plan))
+        $offers = $this->plans->publicPlans($previewCourse);
+        $planOptions = $offers->map(fn ($plan): array => $this->plans->publicPayload($plan))
             ->values();
-        $validCodes = CourseCode::query()
-            ->where('course_id', $previewCourse->id)
-            ->valid();
-        $hasGrant = (clone $validCodes)->where('is_grant', true)->exists() || $validCodes
-            ->whereJsonLength('allowed_email_domains', '>', 0)
-            ->select(['id', 'allowed_email_domains'])->lazyById(50)
-            ->contains(fn (CourseCode $code): bool => $code->isInstitutionalGrant());
-
+        $publishedCourse = $this->revisionResolver->canonicalFor($previewCourse);
+        $hasGrant = CourseCode::query()->where('course_id', $publishedCourse->id)
+            ->valid()->institutionalGrant()->exists();
         if ($hasGrant) {
-            $planOptions->push($this->grantPlan());
+            $lowest = $this->plans->grantOffer($offers);
+            $planOptions->push(array_replace(
+                $lowest ? $this->plans->publicPayload($lowest) : $this->grantPlan(),
+                ['code' => 'grant', 'name' => 'منحة مشاهدة الكورس', 'price_coins' => 0, 'minimum_paid_coins' => 0],
+            ));
         }
         if ($planOptions->isEmpty()) {
             return ['error' => 'أنشئ فئة نشطة قبل معاينة تجربة الطالب.'];
@@ -54,7 +53,6 @@ final readonly class AdminCoursePreviewService
             return ['error' => 'اختر صياغة شهادة صالحة قبل معاينة تجربة الطالب.'];
         }
 
-        $publishedCourse = $this->revisionResolver->canonicalFor($previewCourse);
         $publishedDeviceCourseId = $publishedCourse->isPublishedForLearning()
             ? (int) $publishedCourse->id
             : null;

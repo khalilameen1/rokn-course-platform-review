@@ -110,7 +110,7 @@ final readonly class CourseEnrollmentWriter
      */
     public function grantCourseCode(int $userId, int $courseId, Order $order): array
     {
-        $plan = $this->lowestPlanFor($courseId);
+        $plan = $this->plans->grantOffer($this->plans->publicPlans($courseId));
         $planFields = [
             'access_plan_order_id' => $plan ? $order->id : null,
             'access_plan_id' => $plan?->id,
@@ -139,19 +139,6 @@ final readonly class CourseEnrollmentWriter
         ]);
 
         return ['enrollment' => $enrollment, 'created' => true];
-    }
-
-    /** The course's "basic" plan, else its first active plan by sort order. */
-    private function lowestPlanFor(int $courseId): ?CourseAccessPlan
-    {
-        $plans = CourseAccessPlan::query()
-            ->where('course_id', $courseId)
-            ->where('is_active', true)
-            ->orderBy('sort_order')
-            ->orderBy('id')
-            ->get();
-
-        return $plans->firstWhere('code', 'basic') ?? $plans->first();
     }
 
     /**
