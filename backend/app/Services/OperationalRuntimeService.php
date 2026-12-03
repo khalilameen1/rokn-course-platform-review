@@ -453,18 +453,20 @@ final class OperationalRuntimeService
         }
     }
 
-    /** @return array<string, int> */
+    /** @return array<string, int|null> */
     private function providers(): array
     {
-        try {
-            return [
-                'openrouter_circuit' => Cache::has(OpenRouterService::CIRCUIT_KEY) ? 1 : 0,
-                'bunny_circuit' => Cache::has(BunnyService::PROBE_CIRCUIT_KEY) ? 1 : 0,
-                'fcm_circuit' => Cache::has(FcmNotificationService::CIRCUIT_KEY) ? 1 : 0,
-            ];
-        } catch (Throwable) {
-            return ['openrouter_circuit' => 0, 'bunny_circuit' => 0, 'fcm_circuit' => 0];
-        }
+        return array_map(static function (string $key): ?int {
+            try {
+                return (int) Cache::has($key);
+            } catch (Throwable) {
+                return null;
+            }
+        }, [
+            'openrouter_circuit' => OpenRouterService::CIRCUIT_KEY,
+            'bunny_circuit' => BunnyService::PROBE_CIRCUIT_KEY,
+            'fcm_circuit' => FcmNotificationService::CIRCUIT_KEY,
+        ]);
     }
 
     private function cacheDate(string $key): ?Carbon

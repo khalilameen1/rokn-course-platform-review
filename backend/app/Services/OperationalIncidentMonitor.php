@@ -23,7 +23,10 @@ final readonly class OperationalIncidentMonitor
         if (! Schema::hasTable('operational_incidents')) {
             return ['alerts' => [], 'resolved' => []];
         }
-        $detected = collect($this->detect($this->runtime->snapshot()))->keyBy('code');
+        $snapshot = $this->runtime->snapshot();
+        $unknown = collect($snapshot['providers'])->filter(fn ($value) => $value === null)
+            ->keys()->map(fn (string $key) => 'provider.'.$key);
+        $detected = collect($this->detect($snapshot))->keyBy('code');
         $now = now();
         $repeatAfter = $now->copy()->subMinutes(max(
             5,
@@ -71,7 +74,7 @@ final readonly class OperationalIncidentMonitor
         $resolved = [];
         OperationalIncident::query()
             ->where('status', OperationalIncident::STATUS_OPEN)
-            ->whereNotIn('code', $detected->keys()->all() ?: ['__none__'])
+            ->whereNotIn('code', $detected->keys()->merge($unknown)->all())
             ->orderBy('id')
             ->chunkById(100, function ($incidents) use ($now, &$resolved): void {
                 foreach ($incidents as $incident) {
