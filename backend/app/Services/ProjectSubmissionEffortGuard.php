@@ -23,9 +23,6 @@ final readonly class ProjectSubmissionEffortGuard
         $plainText = trim((string) $text);
         if ($files !== []) {
             foreach ($files as $file) {
-                if ((int) $file->getSize() < (int) config('projects.minimum_file_bytes', 512)) {
-                    continue;
-                }
                 if ($this->isMeaningfulFile($file)) {
                     return ProjectSubmission::EFFORT_VALID;
                 }
@@ -35,15 +32,25 @@ final readonly class ProjectSubmissionEffortGuard
             }
         }
 
-        return mb_strlen($plainText) >= (int) config('projects.minimum_text_length', 10)
-            && ! $this->isObviousGaming($plainText)
+        return $this->isMeaningfulText($plainText)
             ? ProjectSubmission::EFFORT_VALID
             : ProjectSubmission::EFFORT_INVALID;
+    }
+
+    private function isMeaningfulText(string $text): bool
+    {
+        $text = UnicodeText::clean($text);
+
+        return UnicodeText::graphemeLength($text) >= (int) config('projects.minimum_text_length', 10)
+            && ! $this->isObviousGaming($text);
     }
 
     private function isMeaningfulFile(UploadedFile $file): bool
     {
         $mime = (string) $this->attachments->canonicalMime($file);
+        if ($mime !== 'text/plain' && (int) $file->getSize() < (int) config('projects.minimum_file_bytes', 512)) {
+            return false;
+        }
         if (str_starts_with($mime, 'image/')) {
             return ! $this->isBlankImage($file);
         }
@@ -59,10 +66,8 @@ final readonly class ProjectSubmissionEffortGuard
             if (! is_string($body)) {
                 return false;
             }
-            $body = UnicodeText::clean(mb_strcut($body, 0, self::TEXT_SAMPLE_BYTES, 'UTF-8'));
 
-            return UnicodeText::graphemeLength($body) >= (int) config('projects.minimum_text_length', 10)
-                && ! $this->isObviousGaming($body);
+            return $this->isMeaningfulText(mb_strcut($body, 0, self::TEXT_SAMPLE_BYTES, 'UTF-8'));
         }
 
         if ($mime === 'application/pdf') {
