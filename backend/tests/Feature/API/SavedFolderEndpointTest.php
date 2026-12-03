@@ -274,6 +274,12 @@ class SavedFolderEndpointTest extends ApiTestCase
     public function test_can_remove_lesson_from_folder(): void
     {
         $this->actingAs($this->user, 'api')
+            ->deleteJson('/api/v1/saved-folders/999/lessons/10')
+            ->assertOk()
+            ->assertJsonPath('data.already_removed', true)
+            ->assertJsonPath('data.still_saved', true);
+
+        $this->actingAs($this->user, 'api')
             ->deleteJson('/api/v1/saved-folders/1/lessons/10')
             ->assertOk()
             ->assertJsonPath('data.already_removed', false);
@@ -286,7 +292,8 @@ class SavedFolderEndpointTest extends ApiTestCase
         $this->actingAs($this->user, 'api')
             ->deleteJson('/api/v1/saved-folders/999/lessons/10')
             ->assertOk()
-            ->assertJsonPath('data.already_removed', true);
+            ->assertJsonPath('data.already_removed', true)
+            ->assertJsonPath('data.still_saved', false);
     }
 
     public function test_removing_from_one_folder_keeps_the_other_membership(): void

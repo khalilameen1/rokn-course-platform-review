@@ -263,12 +263,10 @@ final class SavedSectionController extends Controller
         $result = $this->savedLibrary->remove(auth('api')->user(), (int) $id, (int) $lessonId);
 
         return $this->responses->success(
-            $result === null
-                ? ['already_removed' => true]
-                : [
-                    'already_removed' => $result['removed'] === 0,
-                    'still_saved' => $result['still_saved'],
-                ],
+            [
+                'already_removed' => $result['removed'] === 0,
+                'still_saved' => $result['still_saved'],
+            ],
             'تمت إزالة المقطع'
         );
     }

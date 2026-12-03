@@ -286,26 +286,24 @@ final class SavedLibraryService
      * another of the learner's lists keeps it, so the bookmark stays filled
      * (Facebook Saved: removing from a collection is not unsaving).
      *
-     * @return array{removed:int,still_saved:bool}|null null when the list is not the learner's
+     * @return array{removed:int,still_saved:bool}
      */
-    public function remove(User $user, int $folderId, int $lessonId): ?array
+    public function remove(User $user, int $folderId, int $lessonId): array
     {
         $aliases = $this->aliases($lessonId);
 
-        return DB::transaction(function () use ($user, $folderId, $aliases): ?array {
+        return DB::transaction(function () use ($user, $folderId, $aliases): array {
             $folder = SavedFolder::query()
                 ->whereKey($folderId)
                 ->where('user_id', $user->id)
                 ->lockForUpdate()
                 ->first();
-            if (! $folder) {
-                return null;
-            }
-
-            $removed = DB::table('saved_folder_lessons')
-                ->where('saved_folder_id', $folder->id)
-                ->whereIn('lesson_id', $aliases)
-                ->delete();
+            $removed = $folder
+                ? DB::table('saved_folder_lessons')
+                    ->where('saved_folder_id', $folder->id)
+                    ->whereIn('lesson_id', $aliases)
+                    ->delete()
+                : 0;
             $stillSaved = DB::table('saved_folder_lessons')
                 ->join('saved_folders', 'saved_folders.id', '=', 'saved_folder_lessons.saved_folder_id')
                 ->where('saved_folders.user_id', $user->id)
