@@ -12,8 +12,8 @@ use App\Models\Course;
 use App\Services\ApiResponseService;
 use App\Services\CertificateEligibilityService;
 use App\Services\CertificateService;
-use App\Support\DurableJobDispatch;
 use App\Support\CertificateHolderName;
+use App\Support\DurableJobDispatch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -142,24 +142,8 @@ final class CertificateController extends Controller
         }
 
         $eligibility = $this->eligibility->for($user, $course);
-        if ($eligibility['reason'] === 'entitlement_inactive') {
-            return $this->responses->error('هذا الكورس غير مضاف إلى حسابك', 403);
-        }
-        if (! $eligibility['included']) {
-            return $this->responses->error('الشهادة غير متاحة ضمن اشتراكك الحالي', 402, [
-                'learning_access' => true,
-                'certificate_available' => false,
-                'upgrade_endpoint' => "/api/v1/courses/{$courseId}/full-track-upgrade",
-            ], ['code' => 'certificate_upgrade_required']);
-        }
-        if ($eligibility['reason'] === 'financial_review') {
-            return $this->responses->error("إصدار الشهادة متوقف مؤقتًا\nنعالج عملية الدفع المرتبطة بها", 409, null, ['code' => 'certificate_financial_review_required']);
-        }
-        if ($eligibility['reason'] === 'course_unavailable') {
-            return $this->responses->error('الكورس غير متاح', 404);
-        }
-        if (! $eligibility['available']) {
-            return $this->responses->error("أكمل المطلوب أولًا\nثم اطلب الشهادة", 403, null, ['code' => 'certificate_'.$eligibility['reason']]);
+        if ($refusal = $this->issuanceRefusal($eligibility, (int) $courseId)) {
+            return $refusal;
         }
 
         $request->validate([
@@ -196,6 +180,14 @@ final class CertificateController extends Controller
                 return $this->pendingResponse($pending, requestRecovery: true);
             }
 
+            $current = Course::find($courseId);
+            if (! $current) {
+                return $this->responses->error('الكورس غير متاح', 404);
+            }
+            if ($refusal = $this->issuanceRefusal($this->eligibility->for($user, $current), (int) $courseId)) {
+                return $refusal;
+            }
+
             return $this->responses->error("تعذّر إصدار الشهادة الآن\nحاول مرة أخرى", 500);
         }
 
@@ -204,6 +196,32 @@ final class CertificateController extends Controller
         }
 
         return $this->responses->success(new CertificateResource($certificate), 'تم إصدار الشهادة');
+    }
+
+    /** @param array{included:bool,available:bool,reason:string} $eligibility */
+    private function issuanceRefusal(array $eligibility, int $courseId): ?JsonResponse
+    {
+        if ($eligibility['reason'] === 'entitlement_inactive') {
+            return $this->responses->error('هذا الكورس غير مضاف إلى حسابك', 403);
+        }
+        if (! $eligibility['included']) {
+            return $this->responses->error('الشهادة غير متاحة ضمن اشتراكك الحالي', 402, [
+                'learning_access' => true,
+                'certificate_available' => false,
+                'upgrade_endpoint' => "/api/v1/courses/{$courseId}/full-track-upgrade",
+            ], ['code' => 'certificate_upgrade_required']);
+        }
+        if ($eligibility['reason'] === 'financial_review') {
+            return $this->responses->error("إصدار الشهادة متوقف مؤقتًا\nنعالج عملية الدفع المرتبطة بها", 409, null, ['code' => 'certificate_financial_review_required']);
+        }
+        if ($eligibility['reason'] === 'course_unavailable') {
+            return $this->responses->error('الكورس غير متاح', 404);
+        }
+        if (! $eligibility['available']) {
+            return $this->responses->error("أكمل المطلوب أولًا\nثم اطلب الشهادة", 403, null, ['code' => 'certificate_'.$eligibility['reason']]);
+        }
+
+        return null;
     }
 
     private function queueGeneration(Certificate $certificate): void

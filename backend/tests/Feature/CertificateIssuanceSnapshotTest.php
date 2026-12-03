@@ -161,6 +161,27 @@ final class CertificateIssuanceSnapshotTest extends TestCase
         self::assertSame('مُحمّد عبد الرحمن علي', $credential?->holder_name);
     }
 
+    public function test_course_withdrawn_during_issuance_returns_unavailable(): void
+    {
+        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $user = $this->student();
+        $course = $this->course();
+        $this->earned($user, $course);
+        $this->actingAs($user, 'api');
+        $withdrawn = false;
+        User::retrieved(function (User $locked) use ($user, $course, &$withdrawn): void {
+            if (! $withdrawn && $locked->is($user)) {
+                $withdrawn = true;
+                Course::whereKey($course->id)->delete();
+            }
+        });
+
+        $response = $this->postJson("/api/v1/certificates/{$course->id}/issue", ['holder_name' => 'أحمد حسن علي']);
+        self::assertTrue($withdrawn, $response->getContent());
+        $response->assertNotFound();
+        self::assertSame(0, Certificate::where('course_id', $course->id)->count());
+    }
+
     public function test_issuance_locks_the_learner_then_shares_the_course_without_upgrading_it(): void
     {
         $user = $this->student();
