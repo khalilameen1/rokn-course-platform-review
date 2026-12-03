@@ -314,13 +314,13 @@ export const FeedbackConversation = ({
                     casesBusy ||
                     replyBusy ||
                     replyAttachmentBusy ||
-                    replyMessage.trim().length < 2,
+                    !replyMessage.trim(),
                 }}
                 disabled={
                   casesBusy ||
                   replyBusy ||
                   replyAttachmentBusy ||
-                  replyMessage.trim().length < 2
+                  !replyMessage.trim()
                 }
                 onPress={onSendReply}
                 style={({pressed}) => [
@@ -328,7 +328,7 @@ export const FeedbackConversation = ({
                   (casesBusy ||
                     replyBusy ||
                     replyAttachmentBusy ||
-                    replyMessage.trim().length < 2) &&
+                    !replyMessage.trim()) &&
                     styles.submitDisabled,
                   pressed && styles.pressed,
                 ]}>

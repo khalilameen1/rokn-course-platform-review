@@ -313,8 +313,8 @@ export const replyToProductFeedback = async (
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   if (
     !isUuid(input.clientRequestId) ||
-    input.message.trim().length < 2 ||
-    input.message.length > 2000
+    !input.message.trim() ||
+    Array.from(input.message.trim()).length > 2000
   ) {
     throw new Error('INVALID_SUPPORT_REPLY_ATTEMPT');
   }

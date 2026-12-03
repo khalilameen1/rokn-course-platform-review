@@ -252,7 +252,7 @@ export const useFeedbackCases = (
     }
     const submission = replyDraft.beginSend();
     if (!submission) return;
-    if (submission.snapshot.message.trim().length < 2) {
+    if (!submission.snapshot.message.trim()) {
       replyDraft.finishSubmission(submission);
       return;
     }

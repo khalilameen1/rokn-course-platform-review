@@ -89,7 +89,7 @@ final class FeedbackController extends Controller
         $this->ensureRequestIdentity($request);
         $validated = $request->validate([
             'client_request_id' => ['required', 'uuid'],
-            'message' => ['required', 'string', 'min:2', 'max:2000'],
+            'message' => ['required', 'string', 'max:2000'],
             'screenshot' => $this->screenshotRules(),
         ]);
         $report = FeedbackReport::query()->where('public_id', $publicId)->firstOrFail();
