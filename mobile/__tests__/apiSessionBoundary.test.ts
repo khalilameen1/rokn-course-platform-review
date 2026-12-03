@@ -253,7 +253,7 @@ describe('public request session boundary', () => {
       );
       expect(pendingMarker).toBeDefined();
       expect(pendingMarker).not.toContain(bearer);
-      await expect(AsyncStorage.getItem(pendingMarker!)).resolves.toBe('1');
+      await expect(AsyncStorage.getItem(pendingMarker!)).resolves.toMatch(/^[0-9a-f-]{36}$/);
 
       const response = {status: 401};
       const failure = {

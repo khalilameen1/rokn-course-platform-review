@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
 import {httpFailureOf} from '../constants/apiHttpError';
+import {secureRandomUuid} from '../utils/secureRandom';
 import {sha256Hex} from '../utils/sha256';
 import {reportBackgroundWriteFailure} from './backgroundFailure';
 import {networkFailureKind} from './networkExperience';
@@ -16,8 +17,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const pendingDeletionKey = (bearer: string, scope: string) =>
   `@rokn/account-deletion-pending/v1:${sha256Hex(bearer)}:${scope}`;
 
-const deletionRequestConfig = (bearer: string): RoknRequestConfig => ({
-  headers: {Authorization: `Bearer ${bearer}`},
+const deletionRequestConfig = (bearer: string, recoveryKey: string): RoknRequestConfig => ({
+  headers: {Authorization: `Bearer ${bearer}`, ...(recoveryKey === '1' ? {} : {'X-Deletion-Recovery': recoveryKey})},
   skipPersistedSessionInvalidation: true,
 });
 
@@ -43,8 +44,9 @@ export const recoverPendingAccountDeletion = async (
   scope: string,
 ) => {
   const key = pendingDeletionKey(bearer, scope);
-  if (!(await AsyncStorage.getItem(key))) return 'none';
-  const result = await readDeletionReceipt(deletionRequestConfig(bearer));
+  const recoveryKey = await AsyncStorage.getItem(key);
+  if (!recoveryKey) return 'none';
+  const result = await readDeletionReceipt(deletionRequestConfig(bearer, recoveryKey));
   if (result === 'none') {
     await AsyncStorage.removeItem(key).catch(
       reportBackgroundWriteFailure('account_deletion_receipt_marker'),
@@ -57,11 +59,11 @@ export const deleteRemoteAccount = async (
   reauthToken: string,
   scope: string,
 ): Promise<AccountDeletionResult> => {
-  const requestConfig = deletionRequestConfig(reauthToken);
   const pendingKey = pendingDeletionKey(reauthToken, scope);
-  await AsyncStorage.setItem(pendingKey, '1').catch(
-    reportBackgroundWriteFailure('account_deletion_receipt_marker'),
-  );
+  const existing = await AsyncStorage.getItem(pendingKey);
+  const recoveryKey = existing && existing !== '1' ? existing : secureRandomUuid();
+  await AsyncStorage.setItem(pendingKey, recoveryKey);
+  const requestConfig = deletionRequestConfig(reauthToken, recoveryKey);
   try {
     const response = await publicRequest.post<{data?: unknown}>(
       'delete-account',

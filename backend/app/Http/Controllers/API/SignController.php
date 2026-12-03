@@ -248,7 +248,7 @@ class SignController extends Controller
         }
 
         try {
-            $cleanup = $this->accountDeletion->delete($user, $bearer);
+            $cleanup = $this->accountDeletion->delete($user, $bearer, $request->header('X-Deletion-Recovery'));
         } catch (SocialProviderUnavailableException) {
             return $this->responses->error(
                 "تعذّر إلغاء تفويض Apple الآن\nلم نحذف حسابك، حاول مرة أخرى",
@@ -279,7 +279,7 @@ class SignController extends Controller
 
     public function accountDeletionReceipt(Request $request, AccountDeletionReceiptService $receipts): JsonResponse
     {
-        $response = $receipts->confirmed($request->bearerToken())
+        $response = $receipts->confirmed($request->bearerToken(), $request->header('X-Deletion-Recovery'))
             ? $this->responses->success(['deletion_committed' => true], 'تم إغلاق الحساب')
             : $this->responses->error('لم نجد تأكيدًا لحذف الحساب', 404);
 

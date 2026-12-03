@@ -31,7 +31,7 @@ final class AccountDeletionService
      *
      * @return array{local_cleanup_pending: bool, remote_portfolio_cleanup_pending: bool}
      */
-    public function delete(User $user, #[\SensitiveParameter] ?string $receiptBearer = null): array
+    public function delete(User $user, #[\SensitiveParameter] ?string $receiptBearer = null, ?string $deviceKey = null): array
     {
         // Mark every currently linked provider before taking the user lock.
         // A provider callback already in flight can then be rejected without
@@ -43,6 +43,7 @@ final class AccountDeletionService
         DB::transaction(function () use (
             $user,
             $receiptBearer,
+            $deviceKey,
             &$remotePortfolioCleanupPending,
             &$cleanupOutboxIds
         ): void {
@@ -170,7 +171,7 @@ final class AccountDeletionService
                 'name' => 'حساب محذوف',
                 'name_ar' => null,
                 'name_en' => null,
-                'email' => 'deleted-'.$suffix.'@deleted.rokn.local',
+                'email' => $this->receipts->recoveryAddress($receiptBearer, $deviceKey) ?? 'deleted-'.$suffix.'@deleted.rokn.local',
                 'email_verified_at' => null,
                 'phone' => 'deleted-'.$suffix,
                 'phone_verified_at' => null,

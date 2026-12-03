@@ -34,7 +34,7 @@ describe('account deletion receipt recovery', () => {
     expect(mockGet).toHaveBeenCalledWith(
       'account-deletion/receipt',
       expect.objectContaining({
-        headers: {Authorization: 'Bearer reauth-token'},
+        headers: {Authorization: 'Bearer reauth-token', 'X-Deletion-Recovery': expect.any(String)},
         skipPersistedSessionInvalidation: true,
       }),
     );

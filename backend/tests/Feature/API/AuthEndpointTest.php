@@ -999,7 +999,8 @@ class AuthEndpointTest extends ApiTestCase
 
         $this->withToken($reauthToken)->getJson($receipt)->assertNotFound();
         $this->app['auth']->forgetGuards();
-        $this->withToken($reauthToken)->postJson('/api/v1/delete-account')->assertOk();
+        $deviceKey = (string) \Illuminate\Support\Str::uuid();
+        $this->withToken($reauthToken)->postJson('/api/v1/delete-account', [], ['X-Deletion-Recovery' => $deviceKey])->assertOk();
         $this->app['auth']->forgetGuards();
 
         $this->withToken($olderToken)->getJson($receipt)->assertNotFound();
@@ -1011,6 +1012,9 @@ class AuthEndpointTest extends ApiTestCase
         $this->withToken($reauthToken)->postJson('/api/v1/delete-account')->assertUnauthorized();
         $this->travel(31)->minutes();
         $this->withToken($reauthToken)->getJson($receipt)->assertNotFound();
+        $this->withToken($olderToken)->getJson($receipt, ['X-Deletion-Recovery' => $deviceKey])->assertNotFound();
+        $this->withToken($reauthToken)->getJson($receipt, ['X-Deletion-Recovery' => $deviceKey])->assertOk()
+            ->assertJsonPath('data.deletion_committed', true);
     }
 
     public function test_account_deletion_rejects_an_ordinary_or_wrong_provider_session(): void
