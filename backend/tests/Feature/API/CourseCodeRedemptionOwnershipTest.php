@@ -119,10 +119,19 @@ final class CourseCodeRedemptionOwnershipTest extends ApiTestCase
             'is_active' => false, 'enrolled_at' => now()->subMonth(),
             'completed_curriculum_revision' => 2, 'curriculum_completed_at' => now()->subDay(),
         ]);
+        DB::table('financial_entitlement_holds')->insert([
+            'public_id' => (string) Str::uuid(),
+            'user_id' => $this->user->id, 'course_id' => $this->courseId,
+            'enrollment_id' => $enrollment->id, 'course_order_id' => $order->id,
+            'source_order_id' => $order->id, 'status' => 'active',
+            'entitlement_scope' => 'course', 'reason' => 'chargeback', 'held_at' => now(),
+        ]);
         $this->redeem()->assertOk()
             ->assertJsonPath('data.learning_access', true)
             ->assertJsonPath('data.access_type', 'scholarship')
             ->assertJsonPath('data.chat_available', false);
+        $this->getJson('/api/v1/learning/courses?shelf=1')->assertOk()
+            ->assertJsonFragment(['course_id' => $this->courseId]);
         $enrollment->refresh();
         self::assertNotSame((int) $order->id, (int) $enrollment->order_id);
         self::assertSame((int) $enrollment->order_id, (int) $enrollment->access_plan_order_id);

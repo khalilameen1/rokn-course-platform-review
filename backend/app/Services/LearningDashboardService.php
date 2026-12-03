@@ -283,7 +283,8 @@ final readonly class LearningDashboardService
                 }
             })
             ->whereDoesntHave('financialHolds', static function (Builder $holds): void {
-                $holds->where('status', FinancialEntitlementHold::STATUS_ACTIVE)
+                $holds->whereColumn('course_order_id', 'course_enrollments.order_id')
+                    ->where('status', FinancialEntitlementHold::STATUS_ACTIVE)
                     ->where('entitlement_scope', 'course');
             });
     }
