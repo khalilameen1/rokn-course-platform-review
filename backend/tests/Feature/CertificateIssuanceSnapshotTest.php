@@ -25,6 +25,8 @@ use App\Services\CertificateService;
 use App\Services\CertificateTextTemplateService;
 use App\Services\PortfolioModerationService;
 use App\Services\PortfolioReviewReadService;
+use App\Services\ProductAnalyticsService;
+use App\Support\ReportPeriod;
 use App\Support\RoknPublicUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -159,6 +161,30 @@ final class CertificateIssuanceSnapshotTest extends TestCase
 
         $credential = $issuer->generate($user, $course, ' مُحمّد   عبد الرحمن علي ', false);
         self::assertSame('مُحمّد عبد الرحمن علي', $credential?->holder_name);
+    }
+
+    public function test_course_activity_counts_passed_projects_and_rendered_certificates_once(): void
+    {
+        $user = $this->student();
+        $course = $this->course();
+        $other = $this->course('كورس آخر');
+        $this->earned($user, $course);
+        $this->submission($user, $this->project($course));
+        $this->submission($user, $this->project($other));
+        $certificate = app(CertificateService::class)->generate($user, $course, 'أحمد حسن علي', false);
+        self::assertNotNull($certificate);
+        $counts = fn () => collect(app(ProductAnalyticsService::class)->overview(
+            $course->id,
+            ReportPeriod::fromKey('all')
+        )['activity'])->keyBy('event');
+        self::assertSame(0, $counts()['certificate_issued']['total']);
+
+        $certificate->update(['image_path' => 'certificates/rendered.png']);
+        $activity = $counts();
+        foreach (['project_submitted', 'project_passed', 'certificate_issued'] as $event) {
+            self::assertSame(1, $activity[$event]['total'], $event);
+            self::assertSame(1, $activity[$event]['unique_actors'], $event);
+        }
     }
 
     public function test_course_withdrawn_during_issuance_returns_unavailable(): void

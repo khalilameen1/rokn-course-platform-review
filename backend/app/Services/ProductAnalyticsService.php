@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Certificate;
 use App\Models\ProductEvent;
+use App\Models\ProjectSubmission;
 use App\Support\BusinessClock;
 use App\Support\ReportPeriod;
 use Illuminate\Database\Eloquent\Builder;
@@ -83,10 +85,27 @@ final class ProductAnalyticsService
         ];
 
         $counts = $this->activityScope($courseId, $period)
-            ->whereIn('event_name', $events)
+            ->whereIn('event_name', array_diff($events, ['project_submitted', 'project_passed', 'certificate_issued']))
             ->selectRaw('event_name, COUNT(*) as total, COUNT(DISTINCT actor_key) as unique_actors')
             ->groupBy('event_name')
             ->toBase()->get()->keyBy('event_name');
+
+        $projects = ProjectSubmission::query()->when($courseId !== null, fn (Builder $query) => $query
+            ->where(function (Builder $scope) use ($courseId): void {
+                $scope->where('evaluation_snapshot->course_id', $courseId)
+                    ->orWhere(fn (Builder $legacy) => $legacy->whereNull('evaluation_snapshot->course_id')
+                        ->whereHas('project.section', fn (Builder $section) => $section->where('course_id', $courseId)));
+            }));
+        $certificates = Certificate::query()->when($courseId !== null, fn (Builder $query) => $query->where('course_id', $courseId))
+            ->whereNotNull('image_path')->whereNotIn('image_path', ['', 'pending']);
+        foreach ([
+            'project_submitted' => [$projects, 'submitted_at'],
+            'project_passed' => [(clone $projects)->where('review_status', ProjectSubmission::STATUS_PASSED), 'reviewed_at'],
+            'certificate_issued' => [$certificates, 'generated_at'],
+        ] as $event => [$query, $date]) {
+            $counts->put($event, $period->apply($query->whereNotNull($date), $date)->toBase()
+                ->selectRaw('COUNT(*) AS total, COUNT(DISTINCT user_id) AS unique_actors')->first());
+        }
 
         return collect($events)->map(function (string $event) use ($counts) {
             $row = $counts->get($event);

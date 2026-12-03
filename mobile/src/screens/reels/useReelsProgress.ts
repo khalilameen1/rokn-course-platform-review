@@ -1,3 +1,4 @@
+import {trackProductEvent} from '../../services/productAnalytics';
 import {
   useCallback,
   useRef,
@@ -67,6 +68,7 @@ export const useReelsProgress = ({
 }) => {
   const renderOwnerGeneration = refs.ownerGeneration.current;
   const activeContextRef = useRef({courseId: '', feedKey: ''});
+  const completedPreview = useRef<string | null>(null);
   const completionFlightsRef = useRef(new Map<string, Promise<boolean>>());
   activeContextRef.current = {
     courseId: course?.id || '',
@@ -254,6 +256,15 @@ export const useReelsProgress = ({
           }).catch(() => undefined);
         }
         if (isLastPreviewReel) {
+          const previewKey = JSON.stringify([renderOwnerGeneration, course.id, reel.id]);
+          if (completedPreview.current !== previewKey) {
+            completedPreview.current = previewKey;
+            void trackProductEvent({
+              event_name: 'sample_completed',
+              screen_key: 'player',
+              course_id: course.id,
+            });
+          }
           setChatVisible(false);
           setPreviewGateVisible(true);
           return;
@@ -323,6 +334,7 @@ export const useReelsProgress = ({
       });
     },
     [
+      renderOwnerGeneration,
       autoplay,
       course,
       confirmReelCompletion,
