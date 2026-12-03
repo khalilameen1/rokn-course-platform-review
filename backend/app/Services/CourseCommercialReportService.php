@@ -131,7 +131,7 @@ final class CourseCommercialReportService
             ->select(['e.id', 'e.user_id', 'e.order_id', 'e.access_plan_order_id', 'e.access_plan_id', 'e.access_plan_snapshot', 'e.enrolled_at', 'e.created_at'])
             ->selectRaw('CASE WHEN plan_order.id IS NULL THEN initial_order.access_plan_snapshot ELSE plan_order.access_plan_snapshot END AS order_snapshot')
             ->selectRaw('COALESCE(CASE WHEN plan_order.id IS NULL THEN initial_order.approved_at ELSE plan_order.approved_at END, e.access_granted_at) AS purchased_at')
-            ->selectRaw("CASE WHEN e.is_active AND (e.expires_at IS NULL OR e.expires_at > ?) AND u.deleted_at IS NULL AND LOWER(u.role) = 'client' THEN 1 ELSE 0 END AS active", [now()])
+            ->selectRaw("CASE WHEN e.is_active AND (e.expires_at IS NULL OR e.expires_at > ?) AND u.deleted_at IS NULL AND u.active AND LOWER(u.role) = 'client' THEN 1 ELSE 0 END AS active", [now()])
             ->orderByDesc('e.is_active')->orderByDesc('e.access_granted_at')->orderBy('e.id');
         if ($searchNames) {
             [$preferred, $fallback] = RoknLocale::isArabic() ? ['name_ar', 'name_en'] : ['name_en', 'name_ar'];
