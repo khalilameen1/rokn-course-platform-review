@@ -17,12 +17,12 @@ export const useAppUpdateNotice = () => {
   const checkFlight = useRef<Promise<void> | null>(null);
   const mounted = useRef(true);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
       mounted.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const refresh = useCallback((force = false) => {
     if (!force && monotonicNow() - lastCheckAt.current < 15 * 60 * 1000) {
@@ -30,10 +30,10 @@ export const useAppUpdateNotice = () => {
     }
     if (checkFlight.current) return checkFlight.current;
 
-    lastCheckAt.current = monotonicNow();
     const flight = (async () => {
       const result = await checkAppUpdatePolicy();
       if (!mounted.current || !result.authoritative) return;
+      lastCheckAt.current = monotonicNow();
       setNotice(
         result.notice && (await shouldPresentAppUpdate(result.notice))
           ? result.notice
