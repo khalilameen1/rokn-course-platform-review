@@ -167,7 +167,7 @@ final class PlaybackMetricsService
 
         return [
             'window' => ['hours' => $hours, 'from' => $from->toIso8601String(), 'lesson_id' => $lessonId],
-            'active_sessions' => $this->activeSessionCount(),
+            'active_sessions' => $this->activeSessionCount($lessonId),
             'overall' => $overall,
             'series' => $series,
             'by_quality' => $this->breakdown($base, 'effective_quality'),
@@ -213,11 +213,12 @@ final class PlaybackMetricsService
         ];
     }
 
-    private function activeSessionCount(): int
+    private function activeSessionCount(?int $lessonId): int
     {
         $cutoff = now()->subMinutes(max(2, (int) config('playback.stale_after_minutes', 10)));
 
         return PlaybackSession::query()
+            ->when($lessonId !== null, fn ($query) => $query->where('lesson_id', $lessonId))
             ->whereNull('ended_at')
             ->where(function ($query) use ($cutoff): void {
                 $query->where('last_heartbeat_at', '>', $cutoff)
