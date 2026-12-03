@@ -37,6 +37,7 @@ export default function Feedback() {
     identityKey,
     requestedCaseId,
     focused && !showComposer,
+    route.params?.refreshSequence,
   );
 
   if (composer.sent) {

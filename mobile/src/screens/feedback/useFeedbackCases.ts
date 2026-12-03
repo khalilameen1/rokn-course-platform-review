@@ -24,6 +24,7 @@ export const useFeedbackCases = (
   identityKey: string,
   requestedCaseId: string,
   focused = true,
+  refreshSequence = 0,
 ) => {
   const [supportCases, setSupportCases] = useState<ProductFeedbackCase[]>([]);
   const [nextPage, setNextPage] = useState<FeedbackHistoryPage>();
@@ -177,15 +178,22 @@ export const useFeedbackCases = (
     }
   };
 
+  const lastRead = useRef<{owner: typeof routeOwner; refreshSequence: number} | null>(null);
+  const wasFocused = useRef(false);
   useEffect(() => {
-    // Route navigation supplies a new selection once. Failure leaves that
-    // intent pending so a plain refresh can recover it without replaying it
-    // after the learner deliberately chooses another case or the list.
-    setSelectedCaseId(requestedCaseId);
-    void reloadCases(requestedCaseId);
-    // Writes refresh the list explicitly. Identity and requested route own reads.
+    const returning = focused && !wasFocused.current;
+    wasFocused.current = focused;
+    if (!focused) return;
+    if (lastRead.current?.owner !== routeOwner || lastRead.current.refreshSequence !== refreshSequence) {
+      lastRead.current = {owner: routeOwner, refreshSequence};
+      setSelectedCaseId(requestedCaseId);
+      void reloadCases(requestedCaseId);
+    } else if (returning) {
+      void reloadCases();
+    }
+    // Selecting a different row refreshes it directly below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identityKey, requestedCaseId]);
+  }, [focused, refreshSequence, requestedCaseId, routeOwner]);
 
   useEffect(() => {
     invalidateScreenshot();
@@ -348,7 +356,7 @@ export const useFeedbackCases = (
       setCasesBusy(false);
       setSelectedCaseId(caseId);
       const item = supportCases.find(candidate => candidate.publicId === caseId);
-      if (item?.summaryOnly) void reloadCases(caseId, item);
+      if (item) void reloadCases(caseId, item);
     },
     selectedCase,
     selectedCaseId,

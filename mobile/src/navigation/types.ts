@@ -104,7 +104,7 @@ export type RootStackParamList = {
   Tabs: NavigatorScreenParams<RootTabParamList> | undefined;
   Login: LoginRouteParams | undefined;
   EditAccount: undefined;
-  Feedback: {sourceScreen?: string; caseId?: string} | undefined;
+  Feedback: {sourceScreen?: string; caseId?: string; refreshSequence?: number} | undefined;
   Reels: ReelsRouteParams;
   CourseDetails: CourseDetailsRouteParams;
   CourseCertificate: {courseId: string};

@@ -185,7 +185,7 @@ beforeEach(async () => {
     .mocked(publicRequest.get)
     .mockImplementation(
       async path =>
-        (path === 'feedback' ? indexResponse() : response(c)) as never,
+        (path === 'feedback' ? indexResponse() : response([a, b, c].find(item => path.endsWith(item.public_id)) ?? c)) as never,
     );
 });
 afterEach(async () => {

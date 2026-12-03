@@ -281,7 +281,8 @@ it('does not launch a GET after departure during boundary capture', async () => 
     boundary.resolve({...mockBoundary});
     await drain();
   });
-  expect(publicRequest.get).toHaveBeenCalledTimes(reads);
+  const requests = jest.mocked(publicRequest.get).mock.calls.slice(reads);
+  expect(requests.map(([path]) => path)).toEqual([`feedback/${secondId}`]);
   expect(view.current.previewArtifact).toBeUndefined();
 });
 

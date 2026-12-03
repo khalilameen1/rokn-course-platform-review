@@ -199,7 +199,9 @@ export const loadProductFeedbackCase = async (
     },
   );
   assertAccountSessionBoundary(boundary);
-  return parseCase((response.data as {data?: unknown})?.data);
+  const detail = parseCase((response.data as {data?: unknown})?.data);
+  if (detail.publicId !== publicId) throw new Error('INVALID_SUPPORT_CASE');
+  return detail;
 };
 
 export const loadProductFeedbackCases = async (

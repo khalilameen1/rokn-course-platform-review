@@ -67,6 +67,14 @@ export function openRoknDestination(destination: RoknDestination) {
   const params = 'params' in destination ? destination.params : undefined;
   if (!navigationRef.isReady()) return false;
   if (sameLinkableDestination(destination.name, params)) {
+    if (destination.name === 'Feedback' && destination.params?.caseId) {
+      const current = navigationRef.getCurrentRoute()?.params as
+        | {refreshSequence?: number}
+        | undefined;
+      navigationRef.dispatch(
+        CommonActions.setParams({refreshSequence: (current?.refreshSequence ?? 0) + 1}),
+      );
+    }
     // Re-delivery of the destination already on screen is a no-op regardless
     // of timing. Resetting it after the short native dedupe window discarded
     // scroll, selected tabs and open learner context without changing route.
