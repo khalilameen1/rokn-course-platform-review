@@ -173,7 +173,7 @@ describe('notification read acknowledgement ownership', () => {
     expect(mockMarkAll).toHaveBeenCalledTimes(1);
   });
 
-  it('preserves authoritative read state for another message included by the server', async () => {
+  it('reconciles a refresh that returned an unread message before mark-all committed', async () => {
     const acknowledgement = deferred<void>();
     mockMarkAll.mockReturnValue(acknowledgement.promise);
     await mount();
@@ -184,10 +184,10 @@ describe('notification read acknowledgement ownership', () => {
 
     // This delivery preceded the server's mark-all SQL, so the server included
     // it even though it was not in the list when the learner tapped.
-    mockPage.mockResolvedValue(
-      page([notification('2', true), notification('1', true)]),
-    );
+    mockPage.mockResolvedValueOnce(page([notification('2'), notification('1')]));
     await act(async () => inbox.refreshNotifications());
+    expect(inbox.hasUnread).toBe(true);
+    mockPage.mockResolvedValue(page([notification('2', true), notification('1', true)]));
     await act(async () => {
       acknowledgement.resolve();
       await marking;
@@ -213,12 +213,13 @@ describe('notification read acknowledgement ownership', () => {
     });
 
     await act(async () => {
+      mockPage.mockResolvedValue(page([notification('2'), notification('1', true)]));
       acknowledgement.resolve();
       await marking;
     });
-    expect(readState()).toEqual([{id: '1', read: true}]);
+    expect(readState()).toEqual([{id: '2', read: false}, {id: '1', read: true}]);
     await act(async () => {
-      oldRead.resolve(page([notification('2'), notification('1')]));
+      oldRead.resolve(page([notification('1')]));
       await refreshing;
     });
     expect(readState()).toEqual([

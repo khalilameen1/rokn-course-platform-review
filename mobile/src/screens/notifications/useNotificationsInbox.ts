@@ -422,6 +422,7 @@ export function useNotificationsInbox() {
       const flight = Symbol('notifications-mark-all-read');
       markAllFlightRef.current = flight;
       const requestGeneration = notificationGenerationRef.current;
+      const refreshAlreadyStarted = refreshControllerRef.current !== null;
       const boundary = notificationCacheBoundaryRef.current;
       if (!boundary) {
         markAllFlightRef.current = null;
@@ -439,7 +440,9 @@ export function useNotificationsInbox() {
           setHasOlderUnread(false);
           // Pages appended to the same snapshot contain older deliveries.
           // A refreshed head may also contain messages delivered after the POST.
-          if (requestGeneration === notificationGenerationRef.current) {
+          const overlappingRefresh = refreshAlreadyStarted ||
+            requestGeneration !== notificationGenerationRef.current;
+          if (!overlappingRefresh) {
             serverNotificationsRef.current.forEach(item => acknowledgedIds.add(item.id));
           }
           notificationMutationRevisionRef.current += 1;
@@ -459,6 +462,7 @@ export function useNotificationsInbox() {
             ).catch(() => undefined);
             return next;
           });
+          if (overlappingRefresh) await refreshNotifications();
         }
       } catch (error) {
         if (
