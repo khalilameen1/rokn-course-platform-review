@@ -165,10 +165,10 @@ final class AdminCourseCertificatePreviewTest extends TestCase
             'generated_at' => now(),
         ]));
         $expected = app(CertificateArtworkRenderer::class)->render($sample, [
-            'url' => 'https://preview.invalid/certificate',
-            'type' => 'certificate',
-            'title' => 'التحقق من الشهادة',
-            'hint' => 'امسح الرمز للتحقق',
+            'url' => 'https://preview.invalid/portfolio',
+            'type' => 'portfolio',
+            'title' => 'أعمال الطالب',
+            'hint' => 'معاينة فقط',
         ]);
 
         $response = $this->get(route('admin.courses.certificate-preview', [$course, 'image' => 1]))

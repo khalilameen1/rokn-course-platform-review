@@ -75,7 +75,7 @@ foreach ($examples as $example) {
         'url' => 'https://preview.invalid/'.($example['projects']
             ? '@rokn-000000000000000000000000'
             : 'c/00000000-0000-4000-8000-000000000000'),
-        'title' => $example['projects'] ? 'شاهد أعماله' : 'تحقق من الشهادة',
+        'title' => $example['projects'] ? 'أعمال الطالب' : 'التحقق من الشهادة',
         'hint' => 'معاينة فقط',
     ];
     $certificate = (new Certificate)->forceFill([

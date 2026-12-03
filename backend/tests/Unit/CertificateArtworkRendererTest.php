@@ -24,7 +24,7 @@ final class CertificateArtworkRendererTest extends TestCase
         });
     }
 
-    public function test_artwork_contains_the_real_assets_on_the_approved_canvas(): void
+    public function test_editorial_v2_keeps_its_frozen_assets_and_layout(): void
     {
         foreach (['wordmark.png', 'signature.png', 'Cairo-Regular.ttf', 'Cairo-Medium.ttf', 'Cairo-SemiBold.ttf'] as $asset) {
             $path = resource_path('certificates/editorial-v1/'.$asset);
@@ -32,7 +32,7 @@ final class CertificateArtworkRendererTest extends TestCase
             self::assertGreaterThan(1000, filesize($path));
         }
 
-        $certificate = $this->certificate();
+        $certificate = $this->certificate(['certificate_design_version' => 'editorial_v2']);
         $attributes = $certificate->getAttributes();
         $bytes = app(CertificateArtworkRenderer::class)->render($certificate, $this->destination());
         $info = getimagesizefromstring($bytes);
@@ -63,7 +63,7 @@ final class CertificateArtworkRendererTest extends TestCase
         $old = $this->decode($renderer->render($this->certificate([
             'certificate_design_version' => 'editorial_v1',
         ]), $this->destination()));
-        $current = $this->decode($renderer->render($this->certificate(), $this->destination()));
+        $current = $this->decode($renderer->render($this->certificate(['certificate_design_version' => 'editorial_v2']), $this->destination()));
         try {
             self::assertGreaterThan(1000, $this->colorPixels($old, 1268, 160, 264, 88, 0x101C2D));
             self::assertSame(0xDCE0E3, imagecolorat($old, 1400, 1256) & 0xFFFFFF);
@@ -92,11 +92,12 @@ final class CertificateArtworkRendererTest extends TestCase
         ]);
         $image = $this->decode(app(CertificateArtworkRenderer::class)->render($certificate, $this->destination()));
         try {
-            self::assertGreaterThan(1000, $this->inkPixels($image, 224, 444, 2352, 660));
-            self::assertSame(0, $this->inkPixels($image, 0, 420, 212, 720), 'The learner must not overflow the left margin.');
-            self::assertSame(0, $this->colorPixels($image, 2588, 420, 212, 720, 0x101C2D), 'The learner must not overflow the right margin.');
-            self::assertSame(0, $this->colorPixels($image, 2588, 420, 212, 720, 0x2C69DB), 'The course must not overflow the right margin.');
-            self::assertSame(0, $this->inkPixels($image, 224, 1150, 2352, 100), 'The statement must stay above the footer.');
+            self::assertGreaterThan(1000, $this->colorPixels($image, 228, 548, 2344, 330, 0x10283E));
+            self::assertGreaterThan(500, $this->colorPixels($image, 228, 942, 2344, 143, 0x19364F));
+            $paper = imagecreatefrompng(resource_path('certificates/paper/paper.png'));
+            foreach ([[0, 420, 210, 820], [2590, 420, 210, 820], [228, 1190, 2344, 110]] as $region) {
+                self::assertSame($this->regionHash($paper, ...$region), $this->regionHash($image, ...$region));
+            }
         } finally {
             imagedestroy($image);
         }
@@ -118,8 +119,8 @@ final class CertificateArtworkRendererTest extends TestCase
         $theoryImage = $this->decode($theory);
         $practicalImage = $this->decode($practical);
         try {
-            self::assertSame(0, $this->inkPixels($theoryImage, 700, 1000, 1400, 80));
-            self::assertGreaterThan(50, $this->inkPixels($practicalImage, 700, 1000, 1400, 80), 'The practical completion line must actually appear.');
+            self::assertSame(0, $this->colorPixels($theoryImage, 700, 1090, 1400, 95, 0x536270));
+            self::assertGreaterThan(50, $this->colorPixels($practicalImage, 700, 1090, 1400, 95, 0x536270), 'The practical completion line must actually appear.');
             self::assertSame(
                 $this->regionHash($theoryImage, 0, 1250, 2800, 650),
                 $this->regionHash($practicalImage, 0, 1250, 2800, 650),

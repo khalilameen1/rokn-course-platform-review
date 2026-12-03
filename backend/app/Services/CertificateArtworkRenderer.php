@@ -20,9 +20,9 @@ use Endroid\QrCode\Writer\PngWriter;
  */
 final class CertificateArtworkRenderer
 {
-    public const VERSION = 'editorial_v2';
+    public const VERSION = 'editorial_v3';
 
-    public const SUPPORTED_VERSIONS = ['editorial_v1', self::VERSION];
+    public const SUPPORTED_VERSIONS = ['editorial_v1', 'editorial_v2', self::VERSION];
 
     public const WIDTH = 2800;
 
@@ -60,7 +60,6 @@ final class CertificateArtworkRenderer
         if (! in_array($certificate->certificate_design_version, self::SUPPORTED_VERSIONS, true)) {
             throw new \InvalidArgumentException('Unsupported certificate artwork version.');
         }
-        $layout = self::LAYOUTS[$certificate->certificate_design_version];
         foreach (['holder_name', 'course_name', 'certificate_text', 'public_id'] as $field) {
             if (UnicodeText::clean($certificate->{$field}, false) === '') {
                 throw new \InvalidArgumentException('Incomplete certificate artwork snapshot.');
@@ -79,50 +78,19 @@ final class CertificateArtworkRenderer
             throw new \InvalidArgumentException('Invalid certificate QR destination.');
         }
 
-        $canvas = imagecreatetruecolor(self::WIDTH, self::HEIGHT);
+        $isPaper = $certificate->certificate_design_version === self::VERSION;
+        $canvas = $isPaper
+            ? imagecreatefrompng(resource_path('certificates/paper/paper.png'))
+            : imagecreatetruecolor(self::WIDTH, self::HEIGHT);
         if (! $canvas) {
             throw new \RuntimeException('Unable to create certificate canvas.');
         }
         try {
-            imagefill($canvas, 0, 0, imagecolorallocate($canvas, ...self::PAPER));
-            if ($layout['corner_artwork'] ?? false) {
-                (new CertificateCornerArtwork)->draw($canvas);
+            if ($isPaper) {
+                $this->drawPaper($canvas, $certificate, $destination);
+            } else {
+                $this->drawEditorial($canvas, $certificate, $destination);
             }
-            $this->placeAsset($canvas, 'wordmark.png', 700, $layout['logo_y'], 132, 43.34, $layout['accent'] ?? self::INK);
-
-            $lines = $this->statement($certificate, $layout);
-            $height = array_sum(array_column($lines, 'height')) + array_sum(array_column($lines, 'after'));
-            $top = $layout['statement_top'] + (330 - $height) / 2;
-            foreach ($lines as $line) {
-                $this->text($canvas, $line['text'], 700, $top + $line['height'] / 2,
-                    $line['size'], $line['weight'], $line['color'], 1176);
-                $top += $line['height'] + $line['after'];
-            }
-
-            $rule = imagecolorallocate($canvas, ...$layout['rule_color']);
-            imagesetthickness($canvas, $layout['rule_width']);
-            imageline($canvas, 224, 1256, 2576, 1256, $rule);
-            imagesetthickness($canvas, 1);
-            $this->text($canvas, 'تاريخ الإتمام', 1092, 669, 16, 'Regular', self::SECONDARY);
-            $this->text($canvas, 'CEO', 700, 669, 15, 'Medium', self::SECONDARY);
-            $this->text($canvas, $destination['title'], 308, 669, 16, 'Regular', self::SECONDARY, 360);
-
-            // GD has no bidi engine. Give it the final visual order so the
-            // day and year remain readable instead of becoming ٥١ and ٦٢٠٢.
-            $this->text($canvas, $this->visualDate($certificate->generated_at),
-                1092, 749, 22, 'Medium', self::INK, 360, true);
-            $this->placeAsset($canvas, 'signature.png', 700, 749, 252, 84);
-            $this->qr($canvas, $destination['url'], 308, 749);
-
-            // One centred identifier group, with the label to its right in RTL.
-            $id = (string) $certificate->public_id;
-            $label = 'رقم الشهادة';
-            $identifierSize = $layout['identifier_size'];
-            $labelWidth = $this->measure($this->shape($label), $identifierSize, 'Regular')['width'] / self::SCALE;
-            $idWidth = $this->measure($id, $identifierSize, 'Regular')['width'] / self::SCALE;
-            $left = 700 - ($idWidth + 12 + $labelWidth) / 2;
-            $this->text($canvas, $id, $left + $idWidth / 2, 866, $identifierSize, 'Regular', self::SECONDARY);
-            $this->text($canvas, $label, $left + $idWidth + 12 + $labelWidth / 2, 866, $identifierSize, 'Regular', self::SECONDARY);
 
             ob_start();
             try {
@@ -137,6 +105,79 @@ final class CertificateArtworkRenderer
         } finally {
             imagedestroy($canvas);
         }
+    }
+
+    private function drawPaper(\GdImage $canvas, Certificate $certificate, array $destination): void
+    {
+        $claim = UnicodeText::clean($certificate->certificate_completion_text, false);
+        $offset = $claim === '' ? 23 : 0;
+        $this->text($canvas, 'تشهد رُكن أن', 700, 260 + $offset, 27, 'Medium', [82, 96, 108]);
+        $this->text($canvas, $certificate->holder_name, 700, 355 + $offset, 111, 'Amiri', [16, 40, 62], 1084);
+        $ruleY = (459 + $offset) * self::SCALE;
+        imageline($canvas, 1346, $ruleY, 1454, $ruleY, imagecolorallocate($canvas, 113, 135, 158));
+
+        // GD paints visual order from the left including when the course title is in English.
+        $courseLine = $this->shape($certificate->course_name).' '.$this->shape($certificate->certificate_text);
+        $this->text($canvas, $courseLine, 700, 513 + $offset, 41, 'Medium', [25, 54, 79], 1050, true);
+        if ($claim !== '') {
+            $this->text($canvas, $claim, 700, 567, 25, 'Medium', [83, 98, 112], 1050);
+        }
+
+        $this->text($canvas, $this->visualDate($certificate->generated_at),
+            1090, 781, 25, 'Medium', [23, 46, 72], 350, true);
+        $title = $destination['title'];
+        $labelWidth = $this->measure($this->shape($title), 24, 'Medium')['width'] / self::SCALE;
+        $qrWidth = 120;
+        $left = 310 - ($labelWidth + 8 + $qrWidth) / 2;
+        $this->text($canvas, $title, $left + $labelWidth / 2, 757, 24, 'Medium', [23, 46, 72], 230);
+        $this->qr($canvas, $destination['url'], (int) round($left + $labelWidth + 8 + $qrWidth / 2), 757, 196, 22);
+        $this->identifier($canvas, $certificate->public_id, 877, 14);
+    }
+
+    private function drawEditorial(\GdImage $canvas, Certificate $certificate, array $destination): void
+    {
+        $layout = self::LAYOUTS[$certificate->certificate_design_version];
+        imagefill($canvas, 0, 0, imagecolorallocate($canvas, ...self::PAPER));
+        if ($layout['corner_artwork'] ?? false) {
+            (new CertificateCornerArtwork)->draw($canvas);
+        }
+        $this->placeAsset($canvas, 'wordmark.png', 700, $layout['logo_y'], 132, 43.34, $layout['accent'] ?? self::INK);
+
+        $lines = $this->statement($certificate, $layout);
+        $height = array_sum(array_column($lines, 'height')) + array_sum(array_column($lines, 'after'));
+        $top = $layout['statement_top'] + (330 - $height) / 2;
+        foreach ($lines as $line) {
+            $this->text($canvas, $line['text'], 700, $top + $line['height'] / 2,
+                $line['size'], $line['weight'], $line['color'], 1176);
+            $top += $line['height'] + $line['after'];
+        }
+
+        $rule = imagecolorallocate($canvas, ...$layout['rule_color']);
+        imagesetthickness($canvas, $layout['rule_width']);
+        imageline($canvas, 224, 1256, 2576, 1256, $rule);
+        imagesetthickness($canvas, 1);
+        $this->text($canvas, 'تاريخ الإتمام', 1092, 669, 16, 'Regular', self::SECONDARY);
+        $this->text($canvas, 'CEO', 700, 669, 15, 'Medium', self::SECONDARY);
+        $this->text($canvas, $destination['title'], 308, 669, 16, 'Regular', self::SECONDARY, 360);
+
+        // GD has no bidi engine. Give it the final visual order so the
+        // day and year remain readable instead of becoming ٥١ and ٦٢٠٢.
+        $this->text($canvas, $this->visualDate($certificate->generated_at),
+            1092, 749, 22, 'Medium', self::INK, 360, true);
+        $this->placeAsset($canvas, 'signature.png', 700, 749, 252, 84);
+        $this->qr($canvas, $destination['url'], 308, 749);
+        $this->identifier($canvas, $certificate->public_id, 866, $layout['identifier_size']);
+    }
+
+    private function identifier(\GdImage $canvas, string $id, int $y, int $identifierSize): void
+    {
+        // One centred identifier group, with the label to its right in RTL.
+        $label = 'رقم الشهادة';
+        $labelWidth = $this->measure($this->shape($label), $identifierSize, 'Regular')['width'] / self::SCALE;
+        $idWidth = $this->measure($id, $identifierSize, 'Regular')['width'] / self::SCALE;
+        $left = 700 - ($idWidth + 12 + $labelWidth) / 2;
+        $this->text($canvas, $id, $left + $idWidth / 2, $y, $identifierSize, 'Regular', self::SECONDARY);
+        $this->text($canvas, $label, $left + $idWidth + 12 + $labelWidth / 2, $y, $identifierSize, 'Regular', self::SECONDARY);
     }
 
     /** @return list<array{text:string,size:int,weight:string,color:array,height:float,after:int}> */
@@ -195,7 +236,9 @@ final class CertificateArtworkRenderer
 
     private function font(string $weight): string
     {
-        $path = $this->asset('Cairo-'.$weight.'.ttf');
+        $path = $weight === 'Amiri'
+            ? resource_path('certificates/paper/Amiri-Bold.ttf')
+            : $this->asset('Cairo-'.$weight.'.ttf');
         if (! is_file($path)) {
             throw new \RuntimeException('Certificate font is unavailable.');
         }
@@ -285,10 +328,10 @@ final class CertificateArtworkRenderer
         return $result;
     }
 
-    private function qr(\GdImage $canvas, string $url, int $x, int $y): void
+    private function qr(\GdImage $canvas, string $url, int $x, int $y, int $size = 184, int $margin = 16): void
     {
         $code = new QrCode(data: $url, errorCorrectionLevel: ErrorCorrectionLevel::High,
-            size: 184, margin: 16, foregroundColor: new Color(...self::INK), backgroundColor: new Color(...self::PAPER));
+            size: $size, margin: $margin, foregroundColor: new Color(...self::INK), backgroundColor: new Color(...self::PAPER));
         $qr = imagecreatefromstring((new PngWriter)->write($code)->getString());
         if (! $qr) {
             throw new \RuntimeException('Unable to draw certificate QR.');

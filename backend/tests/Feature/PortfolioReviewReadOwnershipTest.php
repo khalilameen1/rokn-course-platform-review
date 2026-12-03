@@ -46,7 +46,7 @@ final class PortfolioReviewReadOwnershipTest extends TestCase
         self::assertSame('Selected work', $reader->livePublication($owner)['projects'][0]['content']['item']['title']);
         // A new certificate's QR follows the live publication, not the draft.
         self::assertSame('portfolio', app(CertificateQrDestinationService::class)
-            ->forIssuance($owner, (string) Str::uuid())['type']);
+            ->forIssuance($owner, (string) Str::uuid(), hasPassedProjects: true)['type']);
         $this->assertOnlyReadQueries();
         self::assertSame($before, $owner->fresh()->getAttributes());
     }
@@ -113,7 +113,7 @@ final class PortfolioReviewReadOwnershipTest extends TestCase
         self::assertSame('approved', $reader->status($owner));
         self::assertSame(RoknPublicUrl::portfolio($owner->portfolio_slug), $owner->profile_deeplink);
         self::assertSame('portfolio', app(CertificateQrDestinationService::class)
-            ->forIssuance($owner, (string) Str::uuid())['type']);
+            ->forIssuance($owner, (string) Str::uuid(), hasPassedProjects: true)['type']);
         $this->assertOnlyReadQueries();
         self::assertSame($before, $owner->fresh()->getAttributes());
     }

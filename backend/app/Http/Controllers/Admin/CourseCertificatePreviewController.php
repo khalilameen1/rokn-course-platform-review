@@ -51,10 +51,10 @@ final class CourseCertificatePreviewController extends Controller
         ]);
         $png = $renderer->render($certificate, [
             // A sample must not link to a real learner or a valid credential.
-            'url' => 'https://preview.invalid/certificate',
-            'type' => 'certificate',
-            'title' => 'التحقق من الشهادة',
-            'hint' => 'امسح الرمز للتحقق',
+            'url' => $hasPassageProjects ? 'https://preview.invalid/portfolio' : 'https://preview.invalid/certificate',
+            'type' => $hasPassageProjects ? 'portfolio' : 'certificate',
+            'title' => $hasPassageProjects ? 'أعمال الطالب' : 'التحقق من الشهادة',
+            'hint' => 'معاينة فقط',
         ]);
 
         return response($png)->withHeaders([

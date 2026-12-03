@@ -419,13 +419,13 @@ final class PortfolioPublicationTest extends TestCase
         $this->work($owner, 'Waiting for review');
         self::assertSame('pending', app(PortfolioReviewReadService::class)->status($owner->fresh()));
 
-        $qr = app(CertificateQrDestinationService::class)->forIssuance($owner->fresh(), (string) Str::uuid());
+        $qr = app(CertificateQrDestinationService::class)->forIssuance($owner->fresh(), (string) Str::uuid(), hasPassedProjects: true);
         self::assertSame('portfolio', $qr['type']);
         self::assertSame(RoknPublicUrl::portfolio($owner->portfolio_slug), $qr['url']);
 
         $owner->forceFill(['portfolio_sharing_suspended_at' => now()])->save();
         $publicId = (string) Str::uuid();
-        $qr = app(CertificateQrDestinationService::class)->forIssuance($owner->fresh(), $publicId);
+        $qr = app(CertificateQrDestinationService::class)->forIssuance($owner->fresh(), $publicId, hasPassedProjects: true);
         self::assertSame(['certificate', RoknPublicUrl::certificate($publicId)], [$qr['type'], $qr['url']]);
     }
 

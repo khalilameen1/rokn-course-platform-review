@@ -65,7 +65,7 @@ final readonly class CertificateIssuanceSnapshotService
                 ? CertificateTextTemplateService::PROJECTS_COMPLETION : '',
             'certificate_curriculum_revision' => $earnedRevision,
             'certificate_project_evidence' => $evidence,
-            'certificate_qr_snapshot' => $this->qrDestinations->forIssuance($user, $publicId),
+            'certificate_qr_snapshot' => $this->qrDestinations->forIssuance($user, $publicId, $evidence !== []),
         ];
     }
 

@@ -76,27 +76,27 @@ final class CertificateQrDestinationService
      * waiting for review does not take the published version down, so it
      * does not take the QR away either.
      */
-    public function forIssuance(User $user, string $publicId): array
+    public function forIssuance(User $user, string $publicId, bool $hasPassedProjects): array
     {
-        $live = $this->reviews->livePublication($user);
+        $live = $hasPassedProjects ? $this->reviews->livePublication($user) : null;
         if ($live !== null && $live['projects'] !== []) {
             return [
                 'url' => RoknPublicUrl::portfolio((string) $user->portfolio_slug),
-                'title' => 'شاهد الأعمال',
+                'title' => 'أعمال الطالب',
                 'hint' => 'امسح الرمز لعرضها',
                 'type' => 'portfolio',
             ];
         }
 
-        return $this->verificationDestination($publicId);
+        return $this->verificationDestination($publicId, 'التحقق من الشهادة');
     }
 
     /** @return array{url:string,title:string,hint:string,type:string} */
-    private function verificationDestination(string $publicId): array
+    private function verificationDestination(string $publicId, string $title = 'تحقق من الشهادة'): array
     {
         return [
             'url' => RoknPublicUrl::certificate($publicId),
-            'title' => 'تحقق من الشهادة',
+            'title' => $title,
             'hint' => 'امسح الرمز لعرض بياناتها',
             'type' => 'certificate',
         ];

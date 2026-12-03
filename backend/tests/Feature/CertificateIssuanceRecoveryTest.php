@@ -422,7 +422,7 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
             'أتم كورس',
             $certificate->certificate_text
         );
-        self::assertSame('editorial_v2', $certificate->certificate_design_version);
+        self::assertSame('editorial_v3', $certificate->certificate_design_version);
     }
 
     public function test_recovery_releases_a_stale_generation_lease_before_retrying(): void
