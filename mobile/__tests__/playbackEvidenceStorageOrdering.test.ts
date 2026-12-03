@@ -28,6 +28,7 @@ jest.mock('../src/services/learningPlayerState', () => ({
 import {requireProductFeature} from '../src/services/productFeatures';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {publicRequest} from '../src/constants/api';
+import {mergePendingWatchHistory, type PendingWatchHistory} from '../src/services/playbackProgressOutbox';
 import {resetDurableOutboxForTests} from '../src/services/durableOutbox';
 import {updatePlayerStateForScope} from '../src/services/learningPlayerState';
 import {
@@ -592,4 +593,17 @@ describe('durable playback evidence acknowledgement ordering', () => {
     expect(enumerate).not.toHaveBeenCalled();
     expect(apiPost).not.toHaveBeenCalled();
   });
+});
+
+it('retains bounded intermediate observations and the seek boundary across offline coalescing', () => {
+  const sample = (n: number): PendingWatchHistory => ({
+    lessonId: 1, playbackSessionId: 'one', completed: false,
+    observedAtMs: 1_000 + n * 15_000, positionSeconds: n * 15,
+    seekDiscontinuity: n === 3,
+  });
+  let pending = sample(0);
+  for (let n = 1; n <= 12; n++) pending = mergePendingWatchHistory(pending, sample(n));
+  expect(pending.seekDiscontinuity).toBe(true);
+  expect(pending.checkpoints?.map(point => point.position)).toEqual([60, 75, 90, 105, 120, 135, 150, 165]);
+  expect(mergePendingWatchHistory(pending, {...sample(0), playbackSessionId: 'two'}).checkpoints).toBeUndefined();
 });

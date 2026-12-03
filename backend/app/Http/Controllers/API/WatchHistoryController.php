@@ -117,6 +117,10 @@ final class WatchHistoryController extends Controller
             'playback_session_id' => 'required|uuid',
             'sequence' => 'required|integer|min:1|max:2147483647',
             'observed_at_ms' => 'sometimes|integer|min:1|max:9007199254740991',
+            'checkpoints' => 'sometimes|array|list|max:8',
+            'checkpoints.*' => 'required|array:at,position',
+            'checkpoints.*.at' => 'required|integer|min:1|max:9007199254740991',
+            'checkpoints.*.position' => 'required|integer|min:0|max:86400',
             'seek_discontinuity' => 'sometimes|boolean',
             'event_type' => 'nullable|string|in:play,start,heartbeat,pause,background,stop,complete,error',
             'end_reason' => 'nullable|string|in:user_exit,navigation,lesson_changed,'

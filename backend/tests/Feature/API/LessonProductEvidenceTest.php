@@ -78,6 +78,37 @@ final class LessonProductEvidenceTest extends ApiTestCase
         self::assertSame(100.0, $row['completion_rate']);
     }
 
+    public function test_late_heartbeat_recovers_only_bounded_continuous_observations(): void
+    {
+        $lesson = $this->lesson();
+        $service = app(LearningEvidenceService::class);
+        $service->recordHeartbeat($this->user, $lesson, 0, 25);
+        $start = now()->toImmutable();
+        $this->travel(61)->seconds();
+        $sample = [
+            'position_seconds' => 0, 'recorded_at' => $start,
+            'previous_observed_at_ms' => $start->getTimestampMs(), 'observed_at_ms' => now()->getTimestampMs(),
+            'checkpoints' => [['at' => $start->addSeconds(30)->getTimestampMs(), 'position' => 12]],
+        ];
+        $service->recordHeartbeat($this->user, $lesson, 24, 25, $sample);
+        self::assertSame(24, (int) LessonWatchEvidence::query()->sole()->verified_seconds);
+    }
+
+    public function test_delayed_progress_with_a_seek_does_not_earn_credit(): void
+    {
+        $lesson = $this->lesson();
+        $service = app(LearningEvidenceService::class);
+        $service->recordHeartbeat($this->user, $lesson, 0, 25);
+        $start = now()->toImmutable();
+        $this->travel(61)->seconds();
+        $service->recordHeartbeat($this->user, $lesson, 24, 25, [
+            'position_seconds' => 0, 'recorded_at' => $start, 'is_discontinuous' => true,
+            'previous_observed_at_ms' => $start->getTimestampMs(), 'observed_at_ms' => now()->getTimestampMs(),
+            'checkpoints' => [['at' => $start->addSeconds(30)->getTimestampMs(), 'position' => 12]],
+        ]);
+        self::assertSame(0, (int) LessonWatchEvidence::query()->sole()->verified_seconds);
+    }
+
     public function test_event_failure_rolls_back_evidence_and_the_same_heartbeat_can_be_retried(): void
     {
         $lesson = $this->lesson();

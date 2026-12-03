@@ -75,6 +75,7 @@ const sampleBody = (pending: PendingWatchHistory) => ({
   lesson_id: pending.lessonId,
   position_seconds: pending.positionSeconds,
   ...(pending.observedAtMs ? {observed_at_ms: pending.observedAtMs} : {}),
+  ...(pending.checkpoints?.length ? {checkpoints: pending.checkpoints} : {}),
   ...(pending.seekDiscontinuity ? {seek_discontinuity: true} : {}),
   ...(pending.durationSeconds && pending.durationSeconds > 0
     ? {duration_seconds: pending.durationSeconds}

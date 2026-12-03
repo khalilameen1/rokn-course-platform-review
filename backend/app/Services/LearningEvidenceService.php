@@ -122,6 +122,12 @@ final readonly class LearningEvidenceService
                     );
                 }
 
+                if ($elapsed > $maxGap && $previousPlaybackSample !== null
+                    && ! ($previousPlaybackSample['is_discontinuous'] ?? false)) {
+                    $credited = min($maxCredit, (int) floor($elapsed * $maxRate),
+                        $this->coalescedCoverage($previousPlaybackSample, $positionSeconds, $maxGap, $maxRate));
+                }
+
                 $evidence->duration_seconds = $observedDuration;
                 if ($credited > 0) {
                     // A shortened credit window covers the latest part of the sample.
@@ -202,6 +208,41 @@ final readonly class LearningEvidenceService
             $evidence->get($lesson->id),
             $this->requiredSeconds($lesson)
         ))->keys();
+    }
+
+    /** Recover only the continuous tail witnessed between bounded observations. */
+    private function coalescedCoverage(array $previous, int $position, int $maxGap, float $rate): int
+    {
+        $start = (int) ($previous['previous_observed_at_ms'] ?? 0);
+        $end = (int) ($previous['observed_at_ms'] ?? 0);
+        if (! $start || $end <= $start || empty($previous['checkpoints'])) {
+            return 0;
+        }
+
+        $lastAt = $start;
+        $lastPosition = (int) $previous['position_seconds'];
+        $covered = 0;
+        $hasIntermediate = false;
+        $points = $previous['checkpoints'];
+        $points[] = ['at' => $end, 'position' => $position];
+        foreach ($points as $point) {
+            $at = (int) $point['at'];
+            if ($at <= $start) {
+                continue; // The previous request may have succeeded despite a lost reply.
+            }
+            if ($at <= $lastAt || $at > $end) {
+                return 0;
+            }
+            $hasIntermediate = $hasIntermediate || $at < $end;
+            $seconds = ($at - $lastAt) / 1000;
+            $delta = (int) $point['position'] - $lastPosition;
+            $continuous = $seconds <= $maxGap && $delta >= 0 && $delta <= ceil($seconds * $rate) + 1;
+            $covered = $continuous ? $covered + $delta : 0;
+            $lastAt = $at;
+            $lastPosition = (int) $point['position'];
+        }
+
+        return $hasIntermediate ? $covered : 0;
     }
 
     private function qualifiesForCompletion(?LessonWatchEvidence $evidence, ?int $required): bool

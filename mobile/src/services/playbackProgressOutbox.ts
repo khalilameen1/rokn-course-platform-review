@@ -11,6 +11,7 @@ export type PendingWatchHistory = {
   positionSeconds: number;
   observedAtMs?: number;
   seekDiscontinuity?: boolean;
+  checkpoints?: {at: number; position: number}[];
   durationSeconds?: number;
   completed: boolean;
   playbackSessionId?: string;
@@ -49,6 +50,14 @@ export const isPendingWatchHistory = (
  * later sample replaces its position so the server cannot credit across it.
  * The longest known duration wins.
  */
+const coalescedCheckpoints = (previous?: PendingWatchHistory) => {
+  if (!previous?.observedAtMs || !previous.playbackSessionId) return undefined;
+  const points = previous.checkpoints ?? [];
+  const last = points[points.length - 1];
+  if (last && previous.observedAtMs - last.at < 15_000) return points;
+  return [...points.slice(-7), {at: previous.observedAtMs, position: previous.positionSeconds}];
+};
+
 export const mergePendingWatchHistory = (
   previous: PendingWatchHistory | undefined,
   next: PendingWatchHistory,
@@ -57,6 +66,7 @@ export const mergePendingWatchHistory = (
     ? next
     : {
         ...next,
+        checkpoints: coalescedCheckpoints(previous),
         ...(previous?.seekDiscontinuity || next.seekDiscontinuity
           ? {seekDiscontinuity: true}
           : {}),

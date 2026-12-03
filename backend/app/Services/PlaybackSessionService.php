@@ -62,6 +62,9 @@ final class PlaybackSessionService
             $previousSample = [
                 'position_seconds' => (int) $session->last_position_seconds,
                 'recorded_at' => $session->last_heartbeat_at,
+                'previous_observed_at_ms' => $previousObservation,
+                'observed_at_ms' => $observedAtMs,
+                'checkpoints' => $sample['checkpoints'] ?? [],
                 'is_discontinuous' => (bool) ($sample['seek_discontinuity'] ?? false),
                 'observed_gap_seconds' => isset($sample['observed_at_ms'], $previousObservation)
                     ? intdiv(max(0, $observedAtMs - $previousObservation), 1000)
