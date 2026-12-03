@@ -135,6 +135,30 @@ final class PortfolioUploadAccessTest extends ApiTestCase
         self::assertFalse($access->allows($this->user));
     }
 
+    public function test_portfolio_checks_financial_holds_once_per_enrollment_batch(): void
+    {
+        // The light API fixture omits the two ledger tables. Use the production
+        // migration so the same hold reader as the live application runs here.
+        \Illuminate\Support\Facades\Schema::dropIfExists('financial_entitlement_holds');
+        $schema = require database_path('migrations/2026_08_07_000024_create_wallet_provenance_and_financial_holds.php');
+        $schema->up();
+        $first = $this->enroll(false);
+        for ($n = 1; $n < 28; $n++) {
+            $copy = $first->replicate();
+            $copy->course_id = $this->courseId + $n;
+            $copy->saveQuietly();
+        }
+        DB::enableQueryLog();
+        try {
+            self::assertFalse(app(PortfolioUploadAccessService::class)->allows($this->user));
+            $queries = collect(DB::getQueryLog())->filter(fn ($query) => str_contains($query['query'], 'from "financial_entitlement_holds"'));
+            self::assertCount(2, $queries);
+        } finally {
+            DB::disableQueryLog();
+            $schema->down();
+        }
+    }
+
     private function enroll(bool $certificate): CourseEnrollment
     {
         $plan = CourseAccessPlan::query()->where('course_id', $this->courseId)->where('code', 'basic')->firstOrFail();

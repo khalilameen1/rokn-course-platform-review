@@ -6,9 +6,7 @@ namespace App\Services;
 
 use App\Models\Course;
 use App\Models\CourseEnrollment;
-use App\Models\FinancialEntitlementHold;
 use App\Models\Order;
-use App\Support\FinancialProvenanceSchema;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -64,19 +62,13 @@ final class CourseEntitlementService
             ->modelKeys();
         $enrollments = $this->activeEnrollments($userId, $publishedIds)
             ->with($this->enrollmentRelations())->get()->keyBy('course_id');
-        $holds = $enrollments->isNotEmpty() && FinancialProvenanceSchema::available()
-            ? FinancialEntitlementHold::query()
-                ->where('user_id', $userId)
-                ->whereIn('course_id', $enrollments->keys())
-                ->where('status', FinancialEntitlementHold::STATUS_ACTIVE)
-                ->get(['course_id', 'course_order_id', 'entitlement_scope'])
-            : collect();
+        $holds = $this->holds->activeForCourses($userId, $enrollments->keys());
 
         $enrollments = $enrollments->reject(
-            fn (CourseEnrollment $row): bool => $this->hasLoadedHold($row, $holds, ['course'])
+            fn (CourseEnrollment $row): bool => $this->holds->hasLoadedHold($row, $holds, ['course'])
         );
         $funded = $enrollments->filter(fn (CourseEnrollment $row): bool => $this->hasVariableCostFunding($row)
-                && ! $this->hasLoadedHold($row, $holds, ['chat', 'plan'])
+                && ! $this->holds->hasLoadedHold($row, $holds, ['chat', 'plan'])
         );
         $financial = $this->financialRisk->variableCostDecisions($funded);
 
@@ -138,11 +130,12 @@ final class CourseEntitlementService
     }
 
     /** Earned certificates survive drafting the next curriculum revision. */
-    public function enrollmentHasCertificateAccess(CourseEnrollment $enrollment): bool
+    public function enrollmentHasCertificateAccess(CourseEnrollment $enrollment, ?Collection $holds = null): bool
     {
         $enrollment->loadMissing($this->enrollmentRelations());
 
-        return ! $this->holds->enrollmentHasActiveHold($enrollment, ['course'])
+        return ! ($holds === null ? $this->holds->enrollmentHasActiveHold($enrollment, ['course'])
+            : $this->holds->hasLoadedHold($enrollment, $holds, ['course']))
             && $this->certificateAllowedByPlan($enrollment, $this->plans->termsForEnrollment($enrollment));
     }
 
@@ -269,26 +262,6 @@ final class CourseEntitlementService
             && $planOrder->parent_order_id !== null
             && (int) $planOrder->user_id === (int) $enrollment->user_id
             && (int) $planOrder->course_id === (int) $enrollment->course_id;
-    }
-
-    private function hasLoadedHold(CourseEnrollment $enrollment, Collection $holds, array $scopes): bool
-    {
-        if (! $enrollment->order_id) {
-            return false;
-        }
-
-        $planOrderId = (int) ($enrollment->access_plan_order_id ?: $enrollment->order_id);
-
-        return $holds->contains(function (FinancialEntitlementHold $hold) use ($enrollment, $scopes, $planOrderId): bool {
-            if ((int) $hold->course_id !== (int) $enrollment->course_id
-                || ! in_array($hold->entitlement_scope, $scopes, true)) {
-                return false;
-            }
-
-            $orderId = $hold->entitlement_scope === 'course' ? (int) $enrollment->order_id : $planOrderId;
-
-            return (int) $hold->course_order_id === $orderId;
-        });
     }
 
     private function activeEnrollments(int $userId, array $courseIds): Builder

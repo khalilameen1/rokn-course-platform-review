@@ -36,6 +36,45 @@ final readonly class FinancialEntitlementHoldReadService
             ->pluck('course_id');
     }
 
+    /**
+     * @param  Collection<int, int>  $courseIds
+     * @return Collection<int, FinancialEntitlementHold>
+     */
+    public function activeForCourses(int $userId, Collection $courseIds): Collection
+    {
+        return $courseIds->isNotEmpty() && FinancialProvenanceSchema::available()
+            ? FinancialEntitlementHold::query()
+                ->where('user_id', $userId)
+                ->whereIn('course_id', $courseIds)
+                ->where('status', FinancialEntitlementHold::STATUS_ACTIVE)
+                ->get(['course_id', 'course_order_id', 'entitlement_scope'])
+            : collect();
+    }
+
+    /**
+     * @param  Collection<int, FinancialEntitlementHold>  $holds
+     * @param  list<string>  $scopes
+     */
+    public function hasLoadedHold(CourseEnrollment $enrollment, Collection $holds, array $scopes): bool
+    {
+        if (! $enrollment->order_id) {
+            return false;
+        }
+
+        $planOrderId = (int) ($enrollment->access_plan_order_id ?: $enrollment->order_id);
+
+        return $holds->contains(function (FinancialEntitlementHold $hold) use ($enrollment, $scopes, $planOrderId): bool {
+            if ((int) $hold->course_id !== (int) $enrollment->course_id
+                || ! in_array($hold->entitlement_scope, $scopes, true)) {
+                return false;
+            }
+
+            $orderId = $hold->entitlement_scope === 'course' ? (int) $enrollment->order_id : $planOrderId;
+
+            return (int) $hold->course_order_id === $orderId;
+        });
+    }
+
     /** @param list<string> $scopes */
     public function enrollmentHasActiveHold(
         CourseEnrollment $enrollment,

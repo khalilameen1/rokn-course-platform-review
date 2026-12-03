@@ -34,15 +34,21 @@ final readonly class PortfolioUploadAccessService
         // Theory courses qualify too; no project or issued certificate is required.
         $enrollments = CourseEnrollment::query()->where('user_id', $user->id)->active()
             ->with(['order.courseCode', 'accessPlanOrder', 'accessPlan'])
-            ->lazyById(25)->filter(fn (CourseEnrollment $enrollment): bool => (! $enrollment->order_id || $enrollment->order?->isFinanciallyEffective())
-                && (! $enrollment->access_plan_order_id || $enrollment->accessPlanOrder?->isFinanciallyEffective())
-                && ! $this->holds->enrollmentHasActiveHold($enrollment, ['course', 'plan'])
-            );
+            ->lazyById(25)->chunk(25);
         $hasSubscription = false;
-        foreach ($enrollments as $enrollment) {
-            $hasSubscription = true;
-            if ($this->courseAccess->enrollmentHasCertificateAccess($enrollment)) {
-                return ['can_upload' => true, 'has_subscription' => true, 'message' => null];
+        foreach ($enrollments as $batch) {
+            $rows = $batch->collect();
+            $holds = $this->holds->activeForCourses((int) $user->id, $rows->pluck('course_id'));
+            foreach ($rows as $enrollment) {
+                if (($enrollment->order_id && ! $enrollment->order?->isFinanciallyEffective())
+                    || ($enrollment->access_plan_order_id && ! $enrollment->accessPlanOrder?->isFinanciallyEffective())
+                    || $this->holds->hasLoadedHold($enrollment, $holds, ['course', 'plan'])) {
+                    continue;
+                }
+                $hasSubscription = true;
+                if ($this->courseAccess->enrollmentHasCertificateAccess($enrollment, $holds)) {
+                    return ['can_upload' => true, 'has_subscription' => true, 'message' => null];
+                }
             }
         }
 
