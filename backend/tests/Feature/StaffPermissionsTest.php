@@ -23,6 +23,24 @@ final class StaffPermissionsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_a_stale_selection_cannot_overwrite_a_newer_assignment(): void
+    {
+        $owner = $this->user('owner');
+        $operator = $this->user('operator', 'moderator');
+        $roles = app(StaffRoleService::class);
+        $roles->seedDefaults();
+        $finance = (int) StaffRole::findByName('finance', 'web')->id;
+        $editor = (int) StaffRole::findByName('content_editor', 'web')->id;
+        $member = $roles->assign($owner, $operator->id, [$finance], []);
+        try {
+            $roles->assign($owner, $operator->id, [$editor], []);
+            self::fail('Expected the stale assignment to be rejected.');
+        } catch (ValidationException $exception) {
+            self::assertArrayHasKey('role_ids', $exception->errors());
+        }
+        self::assertEquals([$finance], $member->roles()->allRelatedIds()->all());
+    }
+
     public function test_finance_only_role_restricts_even_a_legacy_administrator_in_both_dashboards(): void
     {
         $owner = $this->user('owner');

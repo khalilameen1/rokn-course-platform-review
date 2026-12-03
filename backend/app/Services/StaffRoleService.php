@@ -36,11 +36,11 @@ final class StaffRoleService
     }
 
     /** @param list<int> $roleIds */
-    public function assign(User $actor, int $userId, array $roleIds): StaffMember
+    public function assign(User $actor, int $userId, array $roleIds, ?array $originalRoles = null): StaffMember
     {
         abort_unless(app(AdminPermissionMatrix::class)->isAdministrator($actor), 403);
 
-        return DB::transaction(function () use ($actor, $userId, $roleIds): StaffMember {
+        return DB::transaction(function () use ($actor, $userId, $roleIds, $originalRoles): StaffMember {
             $user = User::query()->lockForUpdate()->findOrFail($userId);
             $roles = StaffRole::query()->where('guard_name', 'web')->whereIn('id', $roleIds)->get();
             if (! in_array($user->role, ['admin', 'moderator'], true) || ! $user->active
@@ -51,6 +51,13 @@ final class StaffRoleService
                 throw ValidationException::withMessages(['role_ids' => 'لا يمكنك تقليل صلاحيات حسابك من جلسته الحالية']);
             }
             $member = StaffMember::query()->firstOrCreate(['user_id' => $user->id]);
+            if ($originalRoles !== null) {
+                $original = collect($originalRoles)->map(fn ($id): int => (int) $id)->sort()->values();
+                $current = $member->roles()->allRelatedIds()->map(fn ($id): int => (int) $id)->sort()->values();
+                if ($original->all() !== $current->all()) {
+                    throw ValidationException::withMessages(['role_ids' => 'تغيّرت الصلاحيات منذ فتح النموذج أعد فتحه ثم احفظ تعديلك']);
+                }
+            }
             $member->syncRoles($roles);
             request()->attributes->remove('staff-permissions:'.$userId);
 
