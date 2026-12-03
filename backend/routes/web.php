@@ -82,6 +82,9 @@ Route::prefix('recharge')->name('web-wallet.')
                 ->middleware(['recovery.write', 'throttle:web-wallet-reconcile'])->name('abandon');
         });
     });
+Route::get('/saved', AppLinkFallbackController::class);
+Route::get('/profile/{tab}', AppLinkFallbackController::class)
+    ->whereIn('tab', ['saved', 'certificates', 'portfolio']);
 Route::get('/profile', AppLinkFallbackController::class)
     ->name('app-link.profile-fallback');
 Route::get('/wallet', AppLinkFallbackController::class)
@@ -95,6 +98,8 @@ foreach (['course', 'courses'] as $coursePrefix) {
     Route::get("/{$coursePrefix}/{course}/watch/{reel?}", AppLinkFallbackController::class)
         ->whereNumber('course')
         ->whereNumber('reel');
+    Route::get("/{$coursePrefix}/{course}/project/{project}", AppLinkFallbackController::class)
+        ->whereNumber('course')->whereNumber('project');
     Route::get("/{$coursePrefix}/{course}/lesson/{lesson}", AppLinkFallbackController::class)
         ->whereNumber('course')
         ->whereNumber('lesson');
