@@ -1,5 +1,5 @@
 {
-  "method": "deterministic-sharp-svg-export-no-ai-generated-imagery",
+  "method": "sharp-svg-export",
   "source": {
     "file": "mobile/src/assets/images/brand/rokn-app-icon-1024.png",
     "sha256": "68c22b1f7d8b564bec0526c9faaf08aa62ccc5b7b713483441004dc76706eb1b"

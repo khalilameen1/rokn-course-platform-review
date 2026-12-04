@@ -97,15 +97,15 @@ test('actual branch guards reject tags and invalid refs before checkout', t => {
   const directory = fixture(t);
   for (const job of jobs) {
     const guard = job.steps[0].run;
-    const accepted = shell(guard, directory, 'codex/final-gate');
+    const accepted = shell(guard, directory, 'release/native-locks');
     assert.equal(accepted.status, 0, accepted.stderr || accepted.error?.message);
     assert.notEqual(shell(guard, directory, 'v1.0.61', 'tag').status, 0);
     assert.notEqual(shell(guard, directory, '').status, 0);
-    assert.notEqual(shell(guard, directory, 'codex/invalid..ref').status, 0);
+    assert.notEqual(shell(guard, directory, 'release/invalid..ref').status, 0);
   }
 });
 
-for (const branch of ['main', 'codex/final-gate', 'codex/branch;echo-owned']) {
+for (const branch of ['main', 'release/native-locks', 'release/branch;echo-owned']) {
   test(`actual commit steps preserve target ownership and no-change behavior on ${branch}`, t => {
     const directory = fixture(t);
     const remote = path.join(directory, 'origin.git');

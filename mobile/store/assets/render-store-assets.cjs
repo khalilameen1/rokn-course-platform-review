@@ -82,7 +82,7 @@ async function main() {
     throw new Error('The source changed during export. Do not upload these outputs.');
   }
   const manifest = {
-    method: 'deterministic-sharp-svg-export-no-ai-generated-imagery',
+    method: 'sharp-svg-export',
     source: { file: 'mobile/src/assets/images/brand/rokn-app-icon-1024.png', sha256: sourceSha256 },
     font: { file: 'mobile/src/assets/fonts/Cairo/Cairo-Bold.ttf', sha256: fontSha256 },
     slogan: textMatch[1],
