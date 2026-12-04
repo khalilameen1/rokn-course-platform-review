@@ -2,7 +2,7 @@
 
 Read and follow `.cursor/rules/proven-reference-first.mdc` for every task in this repository.
 
-The user's standing preference is to reuse successful, established implementations and shipped UX, adapting only what Rokn requires. Identify the actual source and evidence of adoption before implementation. Do not present an independently written implementation as reused reference code.
+Reuse established implementations and shipped UX where the task matches. Identify the source, evidence of adoption and the integration Rokn owns.
 
 Preserve approved designs, existing user changes and compatibility across mobile, backend and dashboard. Never claim payment integration or release readiness from unit tests alone.
 
@@ -12,7 +12,9 @@ For a cross-stack review start with the [application map](docs/APPLICATION-MAP.m
 
 `ARCHITECTURE.md` is the single doctrine: one accepted way per concern across backend, mobile and dashboard, with the tool that enforces it and the convergence counts that may only go down. Follow it; a second way to do the same thing is a defect even when it works.
 
-These came out of the October 2026 launch review. Each one closes a failure that actually happened in this codebase.
+A readability change should help the next developer find the owner, understand the decision and verify the result. Keep each change independently reviewable. Use task or domain names for headings and explain constraints at the decision point. Keep session history out of maintained prose. Preserve contributor credits, licenses, provider identifiers and build contracts.
+
+Use the pinned Prettier configuration for edited mobile code. Follow the existing Laravel Pint configuration and Blade conventions for the backend and dashboard. Review comments against [Cloudflare’s writing guidance](https://developers.cloudflare.com/style-guide/) and [Google’s review criteria](https://google.github.io/eng-practices/review/reviewer/looking-for.html).
 
 - **Controllers delegate.** An HTTP controller validates, calls one application service, and shapes the response. Transactions, locks, wallet and enrollment writes live in services.
 - **One writer per aggregate.** Enrollments are written only through `CourseEnrollmentWriter`, wallet balances only through `WalletService`, order approval only through `OrderLifecycleService`. Add a method to the owner instead of writing the table elsewhere.

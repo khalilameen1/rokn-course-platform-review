@@ -18,13 +18,10 @@ it is not a browser course player or a duplicate student account system.
   Download links and the entire page remain usable without JavaScript.
 - The optional dashboard-controlled explainer video and legal routes remain available.
 - The download landing does not display recharge or account entry points.
-  The owner removed the plan-condition footnote below the four benefits in both locales.
   `/recharge` remains available separately for targeted offers and returning students.
   The configured welcome gift remains visible as a number beside the existing
   coin artwork, without a second currency label or a hardcoded reward amount.
-  The owner-approved final copy is “هدية ٦٠٠ عملة تشتري منها أول كورس لو انت مستخدم
-  جديد”, with the coin artwork representing the unit. The owner explicitly chose
-  “منها”, not “بيها”. Published plans retain their paid-coin contribution and
+  The coin artwork supplies the unit in the Arabic gift message. Published plans retain their paid-coin contribution and
   per-course reward cap. No free-course entitlement is introduced. The canonical
   `welcome_bonus` rule must match the amount shown.
   The gift follows the established Locket-derived download hierarchy: a compact
@@ -87,9 +84,9 @@ unlimited messages, mastery or employment. The app's plan picker explains access
 The preview CI job renders the actual Blade page with empty prelaunch settings
 independently from the full backend verification job.
 
-## Reference and verification — 2026-10-10
+## Design references
 
-### Motion lesson styleframe — 2026-10-15
+### Motion lesson
 
 The user rejected keeping the photograph with a subtitle: the brief is a
 professional vector/typographic teaching reel. The motion craft reference is the
@@ -112,7 +109,7 @@ The preview controls reuse the native FeedActions paths and 390px reference
 geometry: 28px icon, 48px icon box, 70px rail, 17px group gap, 10px right offset
 and 56px bottom offset, scaled uniformly with the frame through container units.
 This gives a 16.4px drawn icon in the 230px bordered frame and 22.9px in the
-320px frame. Following the user's correction, the light demo uses plain dark
+320px frame. the light demo uses plain dark
 icons/labels without the native dark discs/pills, and omits the decorative back
 arrow. That plain appearance is a landing-only adaptation; mobile code is unchanged.
 The demo counter is reel 1 of 60. Arabic renders isolated numeral runs as current
@@ -128,7 +125,7 @@ Browser checks cover both locales at 320/390/430/768/1440px, headline fit,
 upper-third placement, rail clearance and page overflow. The six existing landing
 tests pass with 195 assertions; PHPUnit reports three existing deprecations.
 
-### Course-chat demo — 2026-10-15
+### Course chat
 
 The Ask action now opens a native HTML dialog. The first-party implementation
 reference is `mobile/src/components/VideoPlayer/CourseChatOverlay.tsx`,
@@ -144,7 +141,7 @@ The question is “يعني إيه Attribution”, a term actually used in the m
 script's reel 64. The answer explains assigning a sale to an ad, gives the script's
 Saturday-click / Monday-purchase example, and distinguishes attribution from proof
 of causation. The definition was cross-checked against Google's primary attribution
-guide: https://support.google.com/analytics/answer/12958241?hl=en . Following the user's editorial direction, the
+guide: https://support.google.com/analytics/answer/12958241?hl=en . The
 exchange uses brief Egyptian classroom language without punctuation, canned
 assistant phrasing or visible production notes. English follows the same concise
 style. The example subtitle has been removed. There is no chat API request, live
@@ -181,7 +178,9 @@ observable reading path is adapted using the existing Laravel Blade templates,
 official store badge files, Cairo Regular/Bold (400/700, existing OFL notice) and
 Rokn identity. There is no new frontend framework or dependency.
 
-Offline rendering uses the production Blade templates. Run
+## Preview the landing page locally
+
+The preview uses the production Blade templates. Run
 `scripts/render-landing-preview.php` in local/testing, then
 `php -S 127.0.0.1:4178 -t public scripts/serve-landing-preview.php`.
 The preview router serves only these offline pages and public non-PHP assets;
@@ -190,4 +189,4 @@ it does not execute account/payment endpoints or touch production data.
 Local browser review covers Arabic/English, widths 320/390/430/768/1440, store
 destinations, absent APK links, legal navigation and keyboard focus. Tests cover
 store/prelaunch/direct-only states, localized rewards and preserved dashboard
-copy/SEO/video. No domain, app binary or production deployment is changed yet.
+copy/SEO/video.

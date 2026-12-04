@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Proven implementation first
 
-- The user explicitly requires established, demonstrably successful references as the starting point, not original implementations followed by retrospective reference claims.
+- Select the reference before changing the implementation. Verify that its production use covers the task at hand.
 - Prefer actual reuse of mature compatible libraries and open-source implementations. Adapt only Rokn identity, integration contracts and product-specific behavior.
 - For each code fix, first check the locked dependencies and the upstream implementation used in production for this specific task. Reuse that implementation directly when compatible. Keep only the product contract in Rokn and route duplicate callers to its existing owner. If the upstream component covers only part of a fix, identify the remaining integration explicitly before writing it.
 - For design and UX, follow an existing successful shipped flow, preserving approved Rokn design decisions. Do not invent replacement flows.
