@@ -217,7 +217,7 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-picker.js",
-      "sha256": "0ccb2303ffbc1c1eaaae88698de40ac1b1b6149a9b4ecfac2445fa059f0c1ca4",
+      "sha256": "df09f1dc54323e63c0f3be5415333f3987b7a6aaf7dda109f5edece15fb6d4f5",
       "classification": "third_party",
       "family": "filepond"
     },
