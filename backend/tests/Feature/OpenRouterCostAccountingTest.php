@@ -399,12 +399,34 @@ final class OpenRouterCostAccountingTest extends TestCase
             self::assertSame('stop', $finish);
         } catch (AiProviderUnavailableException $e) {
             self::assertSame('length', $finish);
+            self::assertSame('output_limit_reached', $e->providerCode);
             self::assertTrue($e->outcomeUnknown);
             self::assertFalse($e->retrySafe);
         }
 
         self::assertSame(['<input required>'], $partials);
         self::assertSame($finish === 'stop' ? ['<input required>'] : [], $landed);
+    }
+
+    public function test_exhausted_reasoning_budget_without_visible_text_reports_the_output_limit(): void
+    {
+        Http::fake(['openrouter.test/*' => Http::response([
+            'id' => 'empty-after-thinking',
+            'choices' => [['finish_reason' => 'length', 'message' => ['content' => null]]],
+        ])]);
+
+        try {
+            app(OpenRouterService::class)->chat(
+                'test/model', [['role' => 'user', 'content' => 'question']], 0.2, 100,
+                formatReply: CoachReplyText::format(...)
+            );
+            self::fail('An empty generation must not be accepted as an answer.');
+        } catch (AiProviderUnavailableException $e) {
+            self::assertSame('output_limit_reached', $e->providerCode);
+            self::assertFalse($e->retrySafe);
+        }
+
+        Http::assertSentCount(1);
     }
 
     public static function coachStreamEndings(): array

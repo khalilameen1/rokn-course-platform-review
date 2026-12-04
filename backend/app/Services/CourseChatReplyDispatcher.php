@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Exceptions\AiChatDailyLimitReachedException;
 use App\Exceptions\AiPlanLimitReachedException;
+use App\Exceptions\StudentCoachPausedException;
 use App\Exceptions\AiProviderExposureLimitReachedException;
 use App\Exceptions\AiProviderUnavailableException;
 use App\Jobs\GenerateCourseChatReply;
@@ -89,7 +90,7 @@ final class CourseChatReplyDispatcher
                 'ai_temporarily_unavailable',
             );
         }
-        $maxTokens = AiRequestTokenEstimate::courseChatOutputLimit($planTerms);
+        $maxTokens = AiRequestTokenEstimate::courseChatOutputEstimate($planTerms);
         $estimatedTokens = AiRequestTokenEstimate::forContents(
             array_column($messages, 'content'),
             $maxTokens,
@@ -125,6 +126,10 @@ final class CourseChatReplyDispatcher
                 0,
                 AiChatDailyLimitReachedException::ERROR_CODE,
             );
+        } catch (StudentCoachPausedException) {
+            $this->turns->failBeforeDispatch($turn, StudentCoachPausedException::CODE);
+
+            return new CourseChatDispatchResult(StudentCoachPausedException::MESSAGE, 0, StudentCoachPausedException::CODE);
         } catch (AiPlanLimitReachedException) {
             $this->turns->failBeforeDispatch(
                 $turn,

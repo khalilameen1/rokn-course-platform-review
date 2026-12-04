@@ -165,6 +165,7 @@ final class ProjectSubmissionEvaluationService
                 function (array $result) use ($event, $executionId, $submission): void {
                     $this->calls->landSuccessfulResultForActiveUser($event, $executionId, (int) $submission->user_id, $result);
                 },
+                reasoningEffort: 'none',
                 responseFormat: self::RESPONSE_FORMAT
             );
             $this->calls->landSuccessfulResultForActiveUser($event, $executionId, (int) $submission->user_id, $result);

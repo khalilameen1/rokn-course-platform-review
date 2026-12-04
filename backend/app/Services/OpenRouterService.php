@@ -232,18 +232,26 @@ final class OpenRouterService
         } else {
             $body = $response->json();
         }
+        if ($formatReply !== null && data_get($body, 'choices.0.finish_reason') === 'length') {
+            // The final sentence may be cut mid-word. Keep the existing partial
+            // recovery and cost reconciliation; never land it as a complete reply.
+            Log::warning('Coach reply reached the output limit.', [
+                'provider_code' => 'output_limit_reached',
+                'provider_request_id' => data_get($body, 'id') ?: $response->header('X-Generation-Id'),
+                'model' => $model,
+                'max_tokens' => $payload['max_tokens'] ?? null,
+                'completion_tokens' => data_get($body, 'usage.completion_tokens'),
+                'reasoning_tokens' => data_get($body, 'usage.completion_tokens_details.reasoning_tokens'),
+            ]);
+            throw new AiProviderUnavailableException(
+                false, 'Coach reply reached the output limit.', outcomeUnknown: true, providerCode: 'output_limit_reached'
+            );
+        }
         $result = $this->responses->decode(
             $body, $model,
             $response->header('X-Generation-Id'),
             $response->header('X-OpenRouter-Cache-Status')
         );
-        if ($formatReply !== null && data_get($body, 'choices.0.finish_reason') === 'length') {
-            // The final sentence may be cut mid-word. Keep the existing partial
-            // recovery and cost reconciliation; never land it as a complete reply.
-            throw new AiProviderUnavailableException(
-                false, 'Coach reply reached the output limit.', outcomeUnknown: true
-            );
-        }
         $this->recordSuccess();
         if ($formatReply !== null) {
             // Format before landing: every stored, settled and replayed copy

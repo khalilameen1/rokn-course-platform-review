@@ -18,8 +18,8 @@ final class OpenRouterRequestPolicy
         );
     }
 
-    /** Included in both the admission estimate and the outgoing request. */
-    public function interactiveOutputLimit(int $visibleTokens, string $preferredKey): int
+    /** Reservation estimate only. OpenRouter chooses the output limit for interactive conversations. */
+    public function interactiveOutputEstimate(int $visibleTokens, string $preferredKey): int
     {
         $visibleLimit = max(80, min((int) config('openrouter.max_tokens', 800), $visibleTokens));
 
@@ -29,7 +29,7 @@ final class OpenRouterRequestPolicy
     private function chatThinkingTokens(?string $model): int
     {
         return $model !== null && $this->requiresReasoning($model)
-            ? max(0, min(2048, (int) config('openrouter.chat_thinking_tokens', 1024)))
+            ? max(0, min(2500, (int) config('openrouter.chat_thinking_tokens', 2500)))
             : 0;
     }
 
@@ -94,12 +94,8 @@ final class OpenRouterRequestPolicy
                         && ! $this->requiresReasoning($candidate))
             ));
         }
-        $ceiling = (int) config('openrouter.max_tokens', 800) + ($interactive ? $this->chatThinkingTokens($model) : 0);
         $payload = [
             'messages' => $messages,
-            // Use OpenRouter's shared output ceiling so strict parameter
-            // routing retains the configured provider fallbacks.
-            'max_tokens' => max(80, min($ceiling, $maxTokens)) + self::reasoningHeadroom($requestedEffort),
             'provider' => [
                 'require_parameters' => true,
                 'data_collection' => in_array(
@@ -114,6 +110,10 @@ final class OpenRouterRequestPolicy
                 ) ? config('openrouter.provider_sort') : 'latency',
             ],
         ];
+        if (! $interactive) {
+            $ceiling = (int) config('openrouter.max_tokens', 800);
+            $payload['max_tokens'] = max(80, min($ceiling, $maxTokens)) + self::reasoningHeadroom($requestedEffort);
+        }
         if ((bool) config('openrouter.provider_zdr', false)) {
             $payload['provider']['zdr'] = true;
         }
@@ -235,9 +235,7 @@ final class OpenRouterRequestPolicy
         ) ? $effort : 'none';
 
         if ($this->requiresReasoning($model) && in_array($effort, ['none', 'minimal'], true)) {
-            // OpenRouter's model catalogue marks Sonnet 5.5 mandatory, unlike
-            // Sonnet 5 and Haiku 5.5. Interactive callers reserve thinking
-            // room before dispatch, so do not add it to the payload again.
+            // Use the lowest supported effort when the model cannot turn thinking off.
             return 'low';
         }
 
@@ -309,9 +307,7 @@ final class OpenRouterRequestPolicy
 
     private function requiresReasoning(string $model): bool
     {
-        // Verified against GET /api/v1/models and a live rejected request on
-        // 2026-10-20. Do not infer capabilities for future family versions.
-        return strtolower(trim($model)) === 'anthropic/claude-sonnet-5.5';
+        return in_array(strtolower(trim($model)), ['anthropic/claude-sonnet-5.5', 'google/gemini-4-neon'], true);
     }
 
     private function supportsTemperature(string $model): bool

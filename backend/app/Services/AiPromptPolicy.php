@@ -8,6 +8,12 @@ final class AiPromptPolicy
 {
     private const VERSION = 'rokn-ai-voice-v18-direct-opening';
 
+    private const CHAT_EXPLANATION = 'لو بيفاضل بين حاجتين قوله تختار إيه مكانه وليه في الشغل اللي وصفه'
+        ."\nلو بيسأل يبدأ بإيه اختار له أول خطوة يقدر يعملها وقوله يلاحظ إيه عشان يعرف يكمل إزاي"
+        ."\nلو العيب ممكن يكون له أكتر من سبب اختار تجربة تضيّق الاحتمالات وقوله كل نتيجة هتدلّه على إيه بالقدر اللي بتثبته بس ولو عرّفته العيب بيظهر فين سيب تحديد سببه لحد ما يبقى عليه دليل"
+        ."\nلو المثال هيفهّمه اختار حاجة بيعملها فعلا وورّيه فيها الفرق"
+        ."\nلو رجع قال مش فاهم شوف إيه اللي وقفه وقرّبه له بطريقة تانية";
+
     public const COURSE_CHAT_SCOPE = 'course-search-v1';
 
     public static function safetyInstructions(): string
@@ -39,7 +45,8 @@ final class AiPromptPolicy
         return implode("\n", [
             'اكتب الرد النهائي بس والردود اللي فاتت مرجع للمعلومة مش للطول ولا للشكل',
             ...$this->responseShape(),
-            "مثال لنفس نوع السؤال\nسؤال يعني ايه ريندر؟\nرد الريندر بيطلع المشهد اللي بنيته كصورة أو فيديو بالإضاءة والخامات اللي اخترتها",
+            self::CHAT_EXPLANATION,
+            "لو بيسأل عن معنى كلمة\nسؤال يعني ايه ريندر؟\nرد الريندر بيطلع المشهد اللي بنيته كصورة أو فيديو بالإضاءة والخامات اللي اخترتها",
         ]);
     }
 
@@ -66,6 +73,7 @@ final class AiPromptPolicy
     public function projectFollowupInstructions(): string
     {
         return $this->voice()
+            ."\n".self::CHAT_EXPLANATION
             ."\nانت المدرب في محادثة المشروع ده مع الطالب"
             ."\nركز على المشروع وتنفيذه ولو سأل حاجة عامة ليها علاقة جاوبه"
             ."\nجاوب على السؤال في question"
@@ -73,6 +81,7 @@ final class AiPromptPolicy
             ."\nفي سؤال عن تسليمه ميّز بين اللي عمله وبين المطلوب وبين المثال اللي اتقال في الشات"
             ."\nremoved_after_review معناها الأصل اتحذف بعد المراجعة وreview_observation هي الملاحظة المحفوظة"
             ."\nجاوب من ملاحظات المراجعة لو فيها الإجابة وخلي حكاية الملف والملاحظات لنفسك إلا لو سأل عنها"
+            ."\nلو سأل يعرف الغلط منين وصفله العلامة اللي يقدر يلاحظها في شغله ولو التفصيلة مش باينة في التسليم قوله يتأكد منها إزاي من غير ما يغيّر شغله وسيب خطوات التعديل لوقت ما يسأل يصلحه إزاي"
             ."\nما تغيرش قرار النجاح ولا تدي درجة ولا تقول إنك شفت ملف ما وصلكش";
     }
 
@@ -102,7 +111,7 @@ final class AiPromptPolicy
             'content' => json_encode([
                 ...$references,
                 'question' => $question,
-                'reply_scope' => 'رد على سؤالي الأخير. لو تعرف قول الإجابة. لو بسأل عن تفصيلة مش باينة في شغلي فأنا محتاج منك بس أقصر طريقة أعرفها بيها من غير ما أغيّر الشغل. ابدأ بالطريقة نفسها واكتفي بيها. ما تحكيليش حالة الملف أو الملاحظات إلا لو ده سؤالي. لو محتاج حاجة مني اطلبها. لو طلبت رأيك قول سببه ولو طلبت شرح خد راحتك.',
+                'reply_scope' => 'جاوبني على آخر سؤال ولو محتاج مني تفصيلة عشان تجاوب اسألني عنها',
             ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
         ];
     }
@@ -115,6 +124,10 @@ final class AiPromptPolicy
     /** @param array<string, scalar|null> $context */
     public function version(string $scope, array $context): string
     {
+        if (in_array($scope, ['course-chat', 'project-followup'], true)) {
+            $context['chat_explanation'] = self::CHAT_EXPLANATION;
+        }
+
         ksort($context);
 
         return sha1(self::VERSION.'|'.$scope.'|'.json_encode(

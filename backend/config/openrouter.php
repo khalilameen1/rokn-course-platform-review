@@ -3,10 +3,8 @@
 return [
     'api_key' => env('OPENROUTER_API_KEY'),
     'endpoint' => env('OPENROUTER_ENDPOINT', 'https://openrouter.ai/api/v1/chat/completions'),
-    // Course chat and project review/report use the same frontier model so the
-    // learner meets one coach voice. Each stays independently configurable;
-    // provider failover never silently changes that choice.
-    'default_model' => env('OPENROUTER_DEFAULT_MODEL', 'anthropic/claude-sonnet-5.5'),
+    // Both student conversations use the chat model. The written report has its own model.
+    'default_model' => env('OPENROUTER_DEFAULT_MODEL', 'google/gemini-4-neon'),
     'project_model' => env('OPENROUTER_PROJECT_MODEL', 'anthropic/claude-sonnet-5.5'),
     // The submission gate only stops blank or clearly unrelated uploads; it
     // never grades. A small vision model is enough for that decision.
@@ -15,9 +13,8 @@ return [
         'trim',
         explode(',', (string) env('OPENROUTER_FALLBACK_MODELS', ''))
     ))),
-    // Course chat is deliberately direct. The prompt controls brevity; this
-    // ceiling only prevents a useful answer from being cut in the middle.
-    'reasoning_effort' => env('OPENROUTER_REASONING_EFFORT', 'none'),
+    'reasoning_effort' => env('OPENROUTER_REASONING_EFFORT', 'medium'),
+    'project_followup_reasoning_effort' => env('OPENROUTER_PROJECT_FOLLOWUP_REASONING_EFFORT', 'medium'),
     // The project report is asynchronous, so it can think before writing.
     // Thinking shares the provider output ceiling; the headroom keeps it from
     // consuming the learner-visible report and is reserved against the plan.
@@ -25,16 +22,14 @@ return [
     'project_report_reasoning_headroom_tokens' => (int) env('OPENROUTER_PROJECT_REPORT_REASONING_HEADROOM_TOKENS', 2048),
     'max_tokens' => (int) env('OPENROUTER_MAX_TOKENS', 800),
     // Only models with mandatory reasoning need a separate allowance for chat.
-    // This is reserved with the plan's visible reply allowance before dispatch.
-    'chat_thinking_tokens' => (int) env('OPENROUTER_CHAT_THINKING_TOKENS', 1024),
+    // Reserve it for accounting before dispatch. Interactive requests omit max_tokens.
+    'chat_thinking_tokens' => (int) env('OPENROUTER_CHAT_THINKING_TOKENS', 2500),
     'temperature' => (float) env('OPENROUTER_TEMPERATURE', 0.35),
     'timeout_seconds' => (int) env('OPENROUTER_TIMEOUT_SECONDS', 45),
     'connect_timeout_seconds' => (int) env('OPENROUTER_CONNECT_TIMEOUT_SECONDS', 5),
     'provider_sort' => env('OPENROUTER_PROVIDER_SORT', 'latency'),
     // Learner uploads and submissions go only to providers that neither
-    // retain nor train on them (owner decision, 2026-10-17). The allowed
-    // models are Anthropic's, whose API endpoints satisfy this, so the live
-    // provider pool is not reduced in practice.
+    // retain nor train on them.
     'provider_data_collection' => env('OPENROUTER_PROVIDER_DATA_COLLECTION', 'deny'),
     'provider_zdr' => filter_var(
         env('OPENROUTER_PROVIDER_ZDR', false),
@@ -85,7 +80,7 @@ return [
     'allowed_models' => (static function (): array {
         $explicit = trim((string) env('OPENROUTER_ALLOWED_MODELS', ''));
         $source = $explicit !== '' ? $explicit : implode(',', [
-            (string) env('OPENROUTER_DEFAULT_MODEL', 'anthropic/claude-sonnet-5.5'),
+            (string) env('OPENROUTER_DEFAULT_MODEL', 'google/gemini-4-neon'),
             (string) env('OPENROUTER_PROJECT_MODEL', 'anthropic/claude-sonnet-5.5'),
             (string) env('OPENROUTER_PROJECT_GATE_MODEL', 'anthropic/claude-haiku-5.5'),
             (string) env('OPENROUTER_FALLBACK_MODELS', ''),

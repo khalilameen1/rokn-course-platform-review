@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Exceptions\AiChatDailyLimitReachedException;
 use App\Exceptions\AiPlanLimitReachedException;
+use App\Exceptions\StudentCoachPausedException;
 use App\Models\AiEntitlementUsage;
 use App\Models\AiUsageEvent;
 use App\Models\CourseEnrollment;
@@ -47,9 +48,16 @@ final readonly class AiEntitlementBudgetService
             $isChat = $feature === AiEntitlementUsage::FEATURE_COURSE_CHAT;
             // One learner can reserve against several enrollments. Serialize
             // that account's chat admissions before taking enrollment locks.
-            if ($isChat && ! User::query()->whereKey($enrollment->user_id)
-                ->where('active', true)->lockForUpdate()->first(['id'])) {
-                throw new AiPlanLimitReachedException('The learner account is not active.');
+            $isFollowup = $feature === AiEntitlementUsage::FEATURE_PROJECT_FOLLOWUP;
+            if ($isChat || $isFollowup) {
+                $learner = User::query()->whereKey($enrollment->user_id)
+                    ->where('active', true)->lockForUpdate()->first(['id', 'coach_paused']);
+                if (! $learner) {
+                    throw new AiPlanLimitReachedException('The learner account is not active.');
+                }
+                if ($learner->coach_paused) {
+                    throw new StudentCoachPausedException;
+                }
             }
             $lockedEnrollment = CourseEnrollment::query()
                 ->lockForUpdate()
@@ -112,12 +120,7 @@ final readonly class AiEntitlementBudgetService
             $usage->refresh();
 
             $estimatedTokens = max(1, $estimatedTokens);
-            $isFollowup = $feature === AiEntitlementUsage::FEATURE_PROJECT_FOLLOWUP;
-            $tokenBudget = (int) ($isChat
-                ? ($terms['chat_token_budget'] ?? 0)
-                : ($isFollowup
-                    ? ($terms['project_followup_token_budget'] ?? 0)
-                    : ($terms['project_feedback_token_budget'] ?? 0)));
+            $tokenBudget = $isChat || $isFollowup ? null : (int) ($terms['project_feedback_token_budget'] ?? 0);
             $costBudgetMicros = AiUsageCost::micros($isChat
                 ? ($terms['ai_budget_usd'] ?? 0)
                 : ($isFollowup
@@ -192,19 +195,18 @@ final readonly class AiEntitlementBudgetService
     }
 
     /** Read-only offer eligibility. Existing consumption survives a plan upgrade. */
-    public function hasChatCapacity(array $terms, int $estimatedTokens, ?CourseEnrollment $enrollment = null): bool
+    public function hasChatCapacity(array $terms, ?CourseEnrollment $enrollment = null): bool
     {
         $usage = $enrollment ? AiEntitlementUsage::query()
             ->where('enrollment_id', $enrollment->id)
             ->where('feature', AiEntitlementUsage::FEATURE_COURSE_CHAT)->first() : null;
 
         return $this->hasCapacity($usage, (int) ($terms['chat_message_limit'] ?? 0),
-            (int) ($terms['chat_token_budget'] ?? 0), AiUsageCost::micros($terms['ai_budget_usd'] ?? 0),
-            max(1, AiUsageCost::micros($terms['request_reserve_usd'] ?? 0)),
-            max(1, $estimatedTokens));
+            null, AiUsageCost::micros($terms['ai_budget_usd'] ?? 0),
+            max(1, AiUsageCost::micros($terms['request_reserve_usd'] ?? 0)));
     }
 
-    public function hasProjectFollowupCapacity(array $terms, int $estimatedTokens, ?CourseEnrollment $enrollment = null): bool
+    public function hasProjectFollowupCapacity(array $terms, ?CourseEnrollment $enrollment = null): bool
     {
         $usage = $enrollment ? AiEntitlementUsage::query()
             ->where('enrollment_id', $enrollment->id)
@@ -212,9 +214,9 @@ final readonly class AiEntitlementBudgetService
         $limit = (int) ($terms['project_followup_message_limit'] ?? 0);
 
         return (! $enrollment || $this->projectFollowupCommittedRequests($enrollment, $usage) < $limit)
-            && $this->hasCapacity($usage, $limit, (int) ($terms['project_followup_token_budget'] ?? 0),
+            && $this->hasCapacity($usage, $limit, null,
                 AiUsageCost::micros($terms['project_followup_budget_usd'] ?? 0),
-                max(1, AiUsageCost::micros($terms['project_followup_reserve_usd'] ?? 0)), max(1, $estimatedTokens));
+                max(1, AiUsageCost::micros($terms['project_followup_reserve_usd'] ?? 0)));
     }
 
     /** SENT can precede its reservation; QUEUED has not reserved yet. Do not double count SENT. */
@@ -230,12 +232,13 @@ final readonly class AiEntitlementBudgetService
             + (int) ($pending[ProjectFeedbackMessage::QUEUED] ?? 0);
     }
 
-    private function hasCapacity(?AiEntitlementUsage $usage, ?int $requestLimit, int $tokenBudget,
-        int $costBudgetMicros, int $reserveCostMicros, int $estimatedTokens): bool
+    private function hasCapacity(?AiEntitlementUsage $usage, ?int $requestLimit, ?int $tokenBudget,
+        int $costBudgetMicros, int $reserveCostMicros, int $estimatedTokens = 0): bool
     {
         return ($requestLimit === null || (int) ($usage?->used_requests ?? 0)
                 + (int) ($usage?->reserved_requests ?? 0) + 1 <= $requestLimit)
-            && (int) ($usage?->used_tokens ?? 0) + (int) ($usage?->reserved_tokens ?? 0) + $estimatedTokens <= $tokenBudget
+            && ($tokenBudget === null || (int) ($usage?->used_tokens ?? 0)
+                + (int) ($usage?->reserved_tokens ?? 0) + $estimatedTokens <= $tokenBudget)
             && AiUsageCost::micros($usage?->used_cost_usd ?? 0)
                 + AiUsageCost::micros($usage?->reserved_cost_usd ?? 0) + $reserveCostMicros <= $costBudgetMicros;
     }

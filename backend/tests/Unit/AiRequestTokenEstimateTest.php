@@ -16,7 +16,7 @@ final class AiRequestTokenEstimateTest extends TestCase
         self::assertSame(822, AiRequestTokenEstimate::forContents(['abcd', '؟'], 800, 20));
     }
 
-    public function test_mandatory_thinking_has_room_in_the_reserved_and_sent_budget(): void
+    public function test_mandatory_thinking_is_reserved_without_capping_the_chat_reply(): void
     {
         $model = 'anthropic/claude-sonnet-5.5';
         config([
@@ -26,12 +26,38 @@ final class AiRequestTokenEstimateTest extends TestCase
             'openrouter.allowed_models' => [$model],
         ]);
         $terms = ['max_output_tokens' => 320];
-        $limit = AiRequestTokenEstimate::projectFollowupOutputLimit($terms);
-        self::assertSame(1344, $limit);
-        self::assertSame($limit, AiRequestTokenEstimate::courseChatOutputLimit($terms));
-        self::assertSame($limit, AiRequestTokenEstimate::minimumProjectFollowup($terms, []));
+        $limit = AiRequestTokenEstimate::projectFollowupOutputEstimate($terms);
+        self::assertSame(2820, $limit);
+        self::assertSame($limit, AiRequestTokenEstimate::courseChatOutputEstimate($terms));
         $request = app(OpenRouterRequestPolicy::class)->payload($model, [], 0.3, $limit, interactive: true);
-        self::assertSame($limit, $request['max_tokens']);
+        self::assertArrayNotHasKey('max_tokens', $request);
+    }
+
+    public function test_neon_chat_uses_the_reserved_thinking_budget_for_both_conversations(): void
+    {
+        $model = 'google/gemini-4-neon';
+        config([
+            'openrouter.default_model' => $model,
+            'openrouter.project_model' => 'test/report',
+            'openrouter.allowed_models' => [$model, 'test/report'],
+            'openrouter.reasoning_effort' => 'medium',
+            'openrouter.chat_thinking_tokens' => 2500,
+        ]);
+
+        $terms = ['max_output_tokens' => 320];
+        $limit = AiRequestTokenEstimate::courseChatOutputEstimate($terms);
+        self::assertSame(2820, $limit);
+        self::assertSame($limit, AiRequestTokenEstimate::projectFollowupOutputEstimate($terms));
+
+        $policy = app(OpenRouterRequestPolicy::class);
+        $request = $policy->payload($policy->configuredModel(), [], 0.35, $limit, interactive: true);
+        self::assertSame($model, $request['model']);
+        self::assertSame(['effort' => 'medium', 'exclude' => true], $request['reasoning']);
+        self::assertArrayNotHasKey('max_tokens', $request);
+
+        $request = $policy->payload($model, [], 0.35, $limit, reasoningEffort: config('openrouter.project_followup_reasoning_effort'), interactive: true);
+        self::assertSame(['effort' => 'medium', 'exclude' => true], $request['reasoning']);
+        self::assertArrayNotHasKey('max_tokens', $request);
     }
 
     public function test_extraction_preserves_existing_output_caps_and_fallbacks(): void
@@ -42,11 +68,11 @@ final class AiRequestTokenEstimateTest extends TestCase
             'openrouter.project_model' => 'test/model',
             'openrouter.allowed_models' => ['test/model'],
         ]);
-        self::assertSame(800, AiRequestTokenEstimate::courseChatOutputLimit([]));
-        self::assertSame(800, AiRequestTokenEstimate::courseChatOutputLimit(['max_output_tokens' => 0]));
-        self::assertSame(80, AiRequestTokenEstimate::courseChatOutputLimit(['max_output_tokens' => 40]));
-        self::assertSame(800, AiRequestTokenEstimate::projectFollowupOutputLimit(['max_output_tokens' => 1200]));
-        self::assertSame(320, AiRequestTokenEstimate::projectFollowupOutputLimit([]));
-        self::assertSame(80, AiRequestTokenEstimate::projectFollowupOutputLimit(['max_output_tokens' => 0]));
+        self::assertSame(800, AiRequestTokenEstimate::courseChatOutputEstimate([]));
+        self::assertSame(800, AiRequestTokenEstimate::courseChatOutputEstimate(['max_output_tokens' => 0]));
+        self::assertSame(80, AiRequestTokenEstimate::courseChatOutputEstimate(['max_output_tokens' => 40]));
+        self::assertSame(800, AiRequestTokenEstimate::projectFollowupOutputEstimate(['max_output_tokens' => 1200]));
+        self::assertSame(320, AiRequestTokenEstimate::projectFollowupOutputEstimate([]));
+        self::assertSame(80, AiRequestTokenEstimate::projectFollowupOutputEstimate(['max_output_tokens' => 0]));
     }
 }

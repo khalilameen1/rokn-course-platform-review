@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Exceptions\AiPlanLimitReachedException;
+use App\Exceptions\StudentCoachPausedException;
 use App\Exceptions\AiProviderUnavailableException;
 use App\Models\AiInputAttachment;
 use App\Models\AiUsageEvent;
@@ -229,7 +230,7 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
         }
         $projectPolicy = (array) $evaluationSnapshot['project'];
         $model = '';
-        $maxTokens = AiRequestTokenEstimate::projectFollowupOutputLimit($terms);
+        $maxTokens = AiRequestTokenEstimate::projectFollowupOutputEstimate($terms);
         $requirements = UnicodeText::limit(
             UnicodeText::clean((string) ($projectPolicy['requirements_text'] ?? '')),
             6000
@@ -347,7 +348,7 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
         $reservation = null;
         $providerResultKnown = false;
         try {
-            $model = $requestPolicy->configuredModel('project_model');
+            $model = $requestPolicy->configuredModel();
             $requestId = (string) $message->public_id;
             $reservation = $budget->reserve($enrollment, 'project_followup', $estimatedTokens, $model, $requestId);
             if (! $reservation) {
@@ -398,6 +399,12 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
             );
             if ($callState === PaidAiCallExecutionService::INACTIVE) {
                 $budget->release($reservation, 'account_deleted_before_provider');
+
+                return;
+            }
+            if ($callState === StudentCoachPausedException::CODE) {
+                $budget->release($reservation, StudentCoachPausedException::CODE);
+                $this->markFailedWithReply($message->id, $thread->id, StudentCoachPausedException::CODE);
 
                 return;
             }
@@ -454,6 +461,7 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
                 function (string $partial) use ($streamCheckpoints, $reply): void {
                     $streamCheckpoints->projectMessage($reply, $partial);
                 },
+                reasoningEffort: (string) config('openrouter.project_followup_reasoning_effort'),
                 formatReply: CoachReplyText::format(...),
                 interactive: true
             );
@@ -495,6 +503,8 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
             )) {
                 $paidCalls->markPresented($settledEvent?->fresh());
             }
+        } catch (StudentCoachPausedException) {
+            $this->markFailedWithReply($message->id, $thread->id, StudentCoachPausedException::CODE);
         } catch (AiPlanLimitReachedException $exception) {
             $this->markFailedWithReply($message->id, $thread->id, 'plan_limit_reached');
         } catch (AiProviderUnavailableException $exception) {

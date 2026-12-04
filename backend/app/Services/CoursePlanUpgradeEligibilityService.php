@@ -9,7 +9,6 @@ use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use App\Models\CourseEnrollment;
 use App\Models\Order;
-use App\Support\AiRequestTokenEstimate;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -21,8 +20,6 @@ final readonly class CoursePlanUpgradeEligibilityService
         private WalletService $wallet,
         private FinancialEntitlementHoldReadService $holds,
         private AiEntitlementBudgetService $budgets,
-        private CourseChatPromptContextService $chatContext,
-        private AiPromptPolicy $promptPolicy,
     ) {}
 
     public function targetPlan(Course $course, CourseEnrollment $enrollment,
@@ -40,7 +37,7 @@ final readonly class CoursePlanUpgradeEligibilityService
             if (! $target) {
                 throw new CourseCheckoutRejected(CourseCheckoutRejected::FULL_TRACK_UPGRADE_NOT_AVAILABLE);
             }
-            if ($requiredFeature !== null && ! $this->supportsFeature($course, $target, $requiredFeature, $enrollment)) {
+            if ($requiredFeature !== null && ! $this->supportsFeature($target, $requiredFeature, $enrollment)) {
                 throw new CourseCheckoutRejected(CourseCheckoutRejected::CHECKOUT_FEATURE_UNAVAILABLE);
             }
         } else {
@@ -64,7 +61,7 @@ final readonly class CoursePlanUpgradeEligibilityService
 
         return $this->higherPlans($course, $this->plans->termsForEnrollment($enrollment) ?? [])
             ->filter(function (CourseAccessPlan $plan) use ($course, $enrollment, $feature): bool {
-                if ($feature !== null && ! $this->supportsFeature($course, $plan, $feature, $enrollment)) {
+                if ($feature !== null && ! $this->supportsFeature($plan, $feature, $enrollment)) {
                     return false;
                 }
                 try {
@@ -114,7 +111,7 @@ final readonly class CoursePlanUpgradeEligibilityService
         $terms = $current ? $this->plans->snapshot($current) : ['code' => $currentCode];
 
         return $this->higherPlans($course, $terms)
-            ->filter(fn ($plan) => $this->supportsFeature($course, $plan, $feature))
+            ->filter(fn ($plan) => $this->supportsFeature($plan, $feature))
             ->pluck('code')->values()->all();
     }
 
@@ -128,7 +125,7 @@ final readonly class CoursePlanUpgradeEligibilityService
             ->sortBy(fn ($plan) => $this->rank((string) $plan->code, (int) $plan->sort_order))->values();
     }
 
-    private function supportsFeature(Course $course, CourseAccessPlan $plan, string $feature, ?CourseEnrollment $enrollment = null): bool
+    private function supportsFeature(CourseAccessPlan $plan, string $feature, ?CourseEnrollment $enrollment = null): bool
     {
         $contract = $this->plans->publicPayload($plan);
         $terms = $this->plans->snapshot($plan);
@@ -136,16 +133,11 @@ final readonly class CoursePlanUpgradeEligibilityService
         return match ($feature) {
             'certificate' => (bool) $contract['certificate_enabled'],
             'chat' => (bool) $contract['chat_enabled']
-                && $this->budgets->hasChatCapacity($terms, AiRequestTokenEstimate::forContents(
-                    array_column($this->chatContext->messages($course, '؟'), 'content'),
-                    AiRequestTokenEstimate::courseChatOutputLimit($terms)
-                ), $enrollment),
+                && $this->budgets->hasChatCapacity($terms, $enrollment),
             'project_submission' => (bool) ($contract['projects_enabled'] ?? false),
             'project_discussion' => (bool) $contract['projects_enabled']
                 && (bool) $contract['project_thread_reply_enabled']
-                && $this->budgets->hasProjectFollowupCapacity($terms, AiRequestTokenEstimate::minimumProjectFollowup(
-                    $terms, $this->promptPolicy->projectFollowupMessages('؟')
-                ), $enrollment),
+                && $this->budgets->hasProjectFollowupCapacity($terms, $enrollment),
             default => false,
         };
     }
