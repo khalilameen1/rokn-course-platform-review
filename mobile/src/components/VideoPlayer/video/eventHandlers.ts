@@ -233,14 +233,10 @@ export const createVideoEventHandlers = (
   },
   onBandwidthUpdate: event => {
     if (!context.ownsPlayback()) return;
-    const bitrate = Number(event.bitrate || 0);
     const trackHeightPx = Number(event.height || 0);
     const effectiveQuality = qualityForTrackHeight(trackHeightPx);
     context.publishRuntimeMetrics({
       ...(effectiveQuality ? {effectiveQuality} : {}),
-      ...(bitrate > 0
-        ? {effectiveBitrateKbps: Math.max(1, Math.round(bitrate / 1000))}
-        : {}),
       diagnostics: {
         source_type: context.sourceType || 'unknown',
         stage: context.isFallbackSource ? 'fallback' : 'primary',
