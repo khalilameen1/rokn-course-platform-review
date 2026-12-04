@@ -7,7 +7,7 @@ namespace App\Support;
 final readonly class AppLinkIdentity
 {
     /** @param list<string> $fingerprints
-     * @param list<string> $appleIds
+     * @param  list<string>  $appleIds
      */
     private function __construct(
         public string $androidPackage,

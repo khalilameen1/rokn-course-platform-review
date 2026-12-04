@@ -13,6 +13,7 @@ use App\Models\UserDailyLearningActivity;
 use App\Models\WalletTransaction;
 use App\Support\BusinessClock;
 use App\Support\DatabaseCapabilities;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 /** Records earned activity contracts; delegates wallet settlement to the credit owner. */
@@ -286,7 +287,7 @@ final class LearningRewardService
         ];
     }
 
-    private function currentCheckinStreak(int $userId, \Carbon\CarbonInterface $expected): int
+    private function currentCheckinStreak(int $userId, CarbonInterface $expected): int
     {
         $dates = DB::table('user_reward_checkins')
             ->where('user_id', $userId)

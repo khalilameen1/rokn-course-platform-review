@@ -999,7 +999,7 @@ class AuthEndpointTest extends ApiTestCase
 
         $this->withToken($reauthToken)->getJson($receipt)->assertNotFound();
         $this->app['auth']->forgetGuards();
-        $deviceKey = (string) \Illuminate\Support\Str::uuid();
+        $deviceKey = (string) Str::uuid();
         $this->withToken($reauthToken)->postJson('/api/v1/delete-account', [], ['X-Deletion-Recovery' => $deviceKey])->assertOk();
         $this->app['auth']->forgetGuards();
 

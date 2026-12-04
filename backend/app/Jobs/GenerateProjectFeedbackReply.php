@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Exceptions\AiPlanLimitReachedException;
-use App\Exceptions\StudentCoachPausedException;
 use App\Exceptions\AiProviderUnavailableException;
+use App\Exceptions\StudentCoachPausedException;
 use App\Models\AiInputAttachment;
 use App\Models\AiUsageEvent;
 use App\Models\ProjectFeedbackMessage;

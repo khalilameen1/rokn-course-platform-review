@@ -14,6 +14,7 @@ use App\Services\CourseAccessPlanService;
 use App\Services\PortfolioUploadAccessService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -139,7 +140,7 @@ final class PortfolioUploadAccessTest extends ApiTestCase
     {
         // The light API fixture omits the two ledger tables. Use the production
         // migration so the same hold reader as the live application runs here.
-        \Illuminate\Support\Facades\Schema::dropIfExists('financial_entitlement_holds');
+        Schema::dropIfExists('financial_entitlement_holds');
         $schema = require database_path('migrations/2026_08_07_000024_create_wallet_provenance_and_financial_holds.php');
         $schema->up();
         $first = $this->enroll(false);

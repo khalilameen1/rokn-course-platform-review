@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Support\AppLinkIdentity;
 use App\Jobs\RecordQueueHeartbeat;
 use App\Models\Package;
 use App\Models\Setting;
 use App\Support\AndroidPackageName;
+use App\Support\AppLinkIdentity;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;

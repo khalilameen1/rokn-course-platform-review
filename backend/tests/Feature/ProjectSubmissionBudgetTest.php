@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\AppFrontNameSpace;
+use App\Http\Middleware\WebsiteVisitorCount;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\CourseModule;
@@ -59,7 +61,7 @@ final class ProjectSubmissionBudgetTest extends TestCase
     public function test_upload_slots_resume_and_finalize_without_rewriting_received_files(): void
     {
         [$user, $project] = $this->submissionFixture();
-        $this->withoutMiddleware([\App\Http\Middleware\AppFrontNameSpace::class, \App\Http\Middleware\WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
         $this->actingAs($user, 'api')->withHeader('X-Rokn-Trainer-Flow', 'on-demand');
         config(['product_features.definitions.project_uploads.default_enabled' => true]);
         $url = "/api/v1/projects/{$project->id}/submissions";

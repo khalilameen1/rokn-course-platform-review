@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\AiInputAttachment;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\CourseSection;
@@ -330,8 +331,8 @@ final class ProjectSubmissionService
                             $input = $files[$index];
                             if ($input instanceof StagedProjectFile) {
                                 $this->attachments->claim($user, $course, [$input->attachment->public_id],
-                                    \App\Models\AiInputAttachment::PURPOSE_PROJECT_SUBMISSION,
-                                    \App\Models\AiInputAttachment::OWNER_PROJECT_SUBMISSION, (int) $submission->id);
+                                    AiInputAttachment::PURPOSE_PROJECT_SUBMISSION,
+                                    AiInputAttachment::OWNER_PROJECT_SUBMISSION, (int) $submission->id);
 
                                 continue;
                             }

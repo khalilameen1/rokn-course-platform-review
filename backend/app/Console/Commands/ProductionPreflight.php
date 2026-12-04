@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Support\AppLinkIdentity;
 use App\Models\CourseAuthoringRevision;
 use App\Models\Lesson;
 use App\Services\AppReleasePolicyService;
@@ -16,6 +15,7 @@ use App\Services\ProductSchemaReadiness;
 use App\Services\RecoveryEvidenceService;
 use App\Services\SocialAuthProviderRegistry;
 use App\Support\AndroidPackageName;
+use App\Support\AppLinkIdentity;
 use App\Support\PaymentEvidencePath;
 use App\Support\StorageWriteOptions;
 use Illuminate\Console\Command;

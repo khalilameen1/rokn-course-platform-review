@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\API;
 
 use App\Exceptions\AiPlanLimitReachedException;
-use App\Exceptions\StudentCoachPausedException;
 use App\Exceptions\AttachmentUploadRejected;
+use App\Exceptions\StudentCoachPausedException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\API\SendProjectFeedbackMessageRequest;
 use App\Http\Requests\API\SubmitProjectRequest;

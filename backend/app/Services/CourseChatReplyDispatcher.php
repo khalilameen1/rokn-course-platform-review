@@ -6,9 +6,9 @@ namespace App\Services;
 
 use App\Exceptions\AiChatDailyLimitReachedException;
 use App\Exceptions\AiPlanLimitReachedException;
-use App\Exceptions\StudentCoachPausedException;
 use App\Exceptions\AiProviderExposureLimitReachedException;
 use App\Exceptions\AiProviderUnavailableException;
+use App\Exceptions\StudentCoachPausedException;
 use App\Jobs\GenerateCourseChatReply;
 use App\Models\Course;
 use App\Models\CourseChatTurn;

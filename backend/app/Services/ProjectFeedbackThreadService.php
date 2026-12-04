@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Exceptions\AiPlanLimitReachedException;
-use App\Exceptions\StudentCoachPausedException;
 use App\Exceptions\AttachmentUploadRejected;
+use App\Exceptions\StudentCoachPausedException;
 use App\Jobs\GenerateProjectFeedbackReply;
 use App\Models\AiEntitlementUsage;
 use App\Models\AiInputAttachment;
