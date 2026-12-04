@@ -38,7 +38,6 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 use League\Flysystem\FilesystemException;
 use Symfony\Component\HttpFoundation\Response;
@@ -440,20 +439,8 @@ final class ProjectController extends Controller
         if (! $user || ! $this->downloads->belongsTo($attachment, (int) $user->id)) {
             abort(404);
         }
-        $expiresAt = now()->addMinutes(30);
 
-        return $this->responses->success([
-            'id' => (string) $attachment->public_id,
-            'name' => (string) $attachment->original_file_name,
-            'mime_type' => (string) $attachment->mime_type,
-            'size_bytes' => (int) $attachment->size_bytes,
-            'download_url' => URL::temporarySignedRoute(
-                'api.project-input-attachments.download',
-                $expiresAt,
-                ['attachment' => $attachment->public_id, 'user' => $attachment->user_id]
-            ),
-            'download_url_expires_at' => $expiresAt->toIso8601String(),
-        ], 'تم تجهيز الملف');
+        return $this->responses->success(ProjectAttachmentDownloadService::studentMetadata($attachment), 'تم تجهيز الملف');
     }
 
     public function retryEvaluation(ProjectSubmission $submission): JsonResponse

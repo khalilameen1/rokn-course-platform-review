@@ -22,7 +22,6 @@ use App\Support\UnicodeText;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -456,25 +455,7 @@ final class ProjectFeedbackThreadService
                         : null,
                     'created_at' => $message->created_at?->toIso8601String(),
                     'attachments' => $attachmentsByMessage->get($message->id, collect())->map(
-                        function (AiInputAttachment $attachment): array {
-                            $expiresAt = now()->addMinutes(30);
-
-                            return [
-                                'id' => (string) $attachment->public_id,
-                                'name' => (string) $attachment->original_file_name,
-                                'mime_type' => (string) $attachment->mime_type,
-                                'size_bytes' => (int) $attachment->size_bytes,
-                                'download_url' => URL::temporarySignedRoute(
-                                    'api.project-input-attachments.download',
-                                    $expiresAt,
-                                    [
-                                        'attachment' => $attachment->public_id,
-                                        'user' => $attachment->user_id,
-                                    ]
-                                ),
-                                'download_url_expires_at' => $expiresAt->toIso8601String(),
-                            ];
-                        }
+                        fn (AiInputAttachment $attachment): array => ProjectAttachmentDownloadService::studentMetadata($attachment)
                     )->values(),
                 ];
             })->values(),

@@ -9,11 +9,38 @@ use App\Models\CourseChatTurn;
 use App\Models\ProjectFeedbackMessage;
 use App\Models\ProjectSubmission;
 use App\Support\DownloadFilename;
+use Carbon\CarbonInterface;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 
 final class ProjectAttachmentDownloadService
 {
+    public const STUDENT_LINK_MINUTES = 30;
+
+    /**
+     * Bind the link to the owner so changing the student ID invalidates the signature.
+     *
+     * @return array{id:string,name:string,mime_type:string,size_bytes:int,download_url:string,download_url_expires_at:string}
+     */
+    public static function studentMetadata(AiInputAttachment $attachment, ?CarbonInterface $expiresAt = null): array
+    {
+        $expiresAt ??= now()->addMinutes(self::STUDENT_LINK_MINUTES);
+
+        return [
+            'id' => (string) $attachment->public_id,
+            'name' => (string) $attachment->original_file_name,
+            'mime_type' => (string) $attachment->mime_type,
+            'size_bytes' => (int) $attachment->size_bytes,
+            'download_url' => URL::temporarySignedRoute(
+                'api.project-input-attachments.download',
+                $expiresAt,
+                ['attachment' => $attachment->public_id, 'user' => $attachment->user_id]
+            ),
+            'download_url_expires_at' => $expiresAt->toIso8601String(),
+        ];
+    }
+
     /** @return array{disk:FilesystemAdapter,path:string,name:string,mime:string}|null */
     public function submissionForAdmin(ProjectSubmission $submission): ?array
     {

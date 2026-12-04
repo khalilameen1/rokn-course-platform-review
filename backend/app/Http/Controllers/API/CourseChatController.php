@@ -7,6 +7,7 @@ namespace App\Http\Controllers\API;
 use App\Exceptions\AiChatDailyLimitReachedException;
 use App\Http\Controllers\Controller;
 use App\Models\AiInputAttachment;
+use App\Services\ProjectAttachmentDownloadService;
 use App\Models\Course;
 use App\Models\CourseChatTurn;
 use App\Services\AiConsentService;
@@ -26,7 +27,6 @@ use App\Support\RoknLocale;
 use App\Support\UnicodeText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
 final class CourseChatController extends Controller
@@ -150,22 +150,8 @@ final class CourseChatController extends Controller
                     ? trim((string) $turn->answer)
                     : $failedAnswer;
                 $turnAttachments = $attachmentsByTurn->get($turn->id, collect())
-                    ->map(function (AiInputAttachment $attachment): array {
-                        $expiresAt = now()->addMinutes(30);
-
-                        return [
-                            'id' => (string) $attachment->public_id,
-                            'name' => (string) $attachment->original_file_name,
-                            'mime_type' => (string) $attachment->mime_type,
-                            'size_bytes' => (int) $attachment->size_bytes,
-                            'download_url' => URL::temporarySignedRoute(
-                                'api.project-input-attachments.download',
-                                $expiresAt,
-                                ['attachment' => $attachment->public_id, 'user' => $attachment->user_id]
-                            ),
-                            'download_url_expires_at' => $expiresAt->toIso8601String(),
-                        ];
-                    })->values()->all();
+                    ->map(fn (AiInputAttachment $attachment): array => ProjectAttachmentDownloadService::studentMetadata($attachment))
+                    ->values()->all();
 
                 return [[
                     'id' => 'user-'.$turn->public_id,
