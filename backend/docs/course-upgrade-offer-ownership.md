@@ -53,63 +53,15 @@ the same feature/minimum-capacity predicate. It is expressly not a simulation
 of a particular student's captured paid floor or consumed quota. Actual offers
 are bound to that student's receipt and current published pricing.
 
-## Review and deferred acceptance
+## Verify the upgrade
 
+Exhaust the current plan and open the offer from chat and from project discussion.
+Compare its price with the difference between the purchased plan and the next plan.
+Reward coins do not pay for upgrades. Repeat at the highest tier, while a payment
+is pending and after switching accounts. Confirm the purchased entitlement refreshes
+before the student returns to the discussion.
 
-
-### Final gate — consent fixture's quote Promise, 5 October 2026
-
-The consent suite's empty quote mock returned `undefined`, unlike the real
-asynchronous API, and crashed when disabling chat entitlement activated the
-existing GET-only offer reader. The fixture now rejects its Promise as an
-offline discovery read. The real hook must report `error`; the test also checks
-the exact course and `requiredFeature: chat` request while retaining its
-no-question/no-upload and retired-consent assertions. No application behavior,
-server policy or dashboard control changed. Independent review accepted this
-limited correction. Seventeen of eighteen cases pass; a separate unary-file
-cleanup assertion remains open.
-Evidence: `mobile/.cache/final-gate-20261005/mobile-chat-consent-quote-recheck.log`.
-
-The separate cleanup-call assertion was subsequently corrected against the
-unary file-owner contract without changing upgrade or attachment behavior.
-The full consent suite then passed all 18 cases in
-`mobile/.cache/final-gate-20261005/mobile-chat-consent-final.log`. Independent
-review accepted that exact cleanup-batch assertion; details and native limits
-are recorded in `mobile/docs/learner-draft-file-ownership.md`. This supersedes
-the 17-of-18 intermediate result, not the outstanding full release gate.
-This is not native chat, provider settlement or whole-project acceptance.
-
-### Final gate — keyboard-view offer fixture, 5 October 2026
-
-The keyboard suite replaces `useCourseChat` with a presentation fixture. That
-fixture omitted `upgradeStatus`; the real gate correctly withheld its upgrade
-CTA rather than treating missing discovery as a sale. The fixture now declares
-the typed status and retry callback. The original explicit-tap/reopen case
-models idle/loading as no CTA, an available result as a CTA but no automatic
-checkout, and the actual tap as the chat-specific embedded subscription sheet.
-Closing/reopening returns to discovery/explanation, not the old checkout.
-
-The whole suite passed 18 tests in
-`mobile/.cache/final-gate-20261005/mobile-chat-keyboard-offer-final.log`, after
-17 passed/1 failed in `mobile-chat-keyboard-offer-reproduction.log`. No product,
-GET, payment, backend or dashboard code changed. Independent read-only review
-accepted this presentation-fixture correction. Native keyboard/payment behavior
-and the actual GET reader are not proved by its mocked controller.
-
-Authored, not executed: actionable generic offers, output-only token rejection,
-Guided exhaustion to Mentor, highest-tier unavailable, exact difference with no
-reward spend, catalogue vs purchased revision, pending follow-up double-count
-avoidance and token/cost denial, API availability validation, account/receipt
-late responses and rendered gate loading/unavailable/retry. Existing purchase,
-settlement, project-reply and legacy suites remain final-gate requirements.
-
-At the final goal gate execute those suites, dependency/type/release checks and
-the signed-device journeys against the matching backend/dashboard. Verify v60
-compatibility, concurrent quota consumption during checkout and a real purchased
-entitlement refresh before claiming runtime closure. Tests/build/deployment are
-deliberately deferred, as requested. Other inventory units remain open.
-
-## Exhausted project discussion — 5 October 2026 local source
+## Exhausted project discussion
 
 The visible reference is [Duolingo's shipped Energy recovery](https://blog.duolingo.com/duolingo-energy/).
 Its [Android listing](https://play.google.com/store/apps/details?id=com.duolingo)

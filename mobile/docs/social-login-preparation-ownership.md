@@ -18,9 +18,7 @@ No matching implementation for Rokn's PKCE journal plus guest route handoff was 
 
 Only local lifecycle ownership changes. `SocialOAuthController` still accepts S256 challenge and verifier, binds callbacks to an attempt and returns the existing completion response. Native Apple continues sending its identity token, authorization code and nonce to `SignController`. Provider discovery and dashboard-controlled recommendation and welcome offer fields remain unchanged. Backend and dashboard edits are not needed for this client-side preparation defect; no ledger or entitlement operation was changed.
 
-## Deferred verification
-
-### Attached dashboard-owned recommendation badge — 6 October 2026
+## Display the recommended login provider
 
 The small filled label adapts Udemy's displayed `Bestseller` badge,
 not its private source or authentication flow. The inspected [course page](https://www.udemy.com/course/the-complete-web-development-bootcamp/)
@@ -38,21 +36,11 @@ callbacks and actual reward amounts stay with their existing owners. A generic
 preference badge no longer disappears when the optional reward offer is zero;
 explicit `{coins}` copy still requires an available indivisible offer.
 
-After disclosure that no measured share was established, the owner explicitly
-requested `اختيار 89% من المستخدمين` as marketing copy. That supplied string
-and its English translation are now shared defaults in `social_auth` config;
-dashboard-authored labels override them. This is owner-authored copy, not a
-calculated usage metric or proof of conversion/share. No analytics records,
-measurement evidence, new fields, ledger mutation or provider bonus were made.
-Production text has not been changed in this local unit.
+The recommendation label is configurable in the dashboard. The default in
+`social_auth` is marketing copy and does not come from usage analytics.
 
-Multi-provider, attached-flow and zero-offer/template contracts are authored
-but not run. Independent review accepted the source behavior only. The single
-final native/functional gate still must accept the rendered result and button
-callbacks. The new source is still local.
+## Verify provider handoff
 
-The independent reviewer accepted the source after claim snapshots waited for physical writer cleanup, failed optional journeys retired after their flight finished, and explicit Back consistently retired a resuming handoff whether its route was ready or delayed. This is acceptance of source coherence and authored coverage within the unit, not executed test or device evidence.
-
-Authored but not executed: departure during secure preflight by blur, beforeRemove and unmount; opening terms then returning and starting again; a raw route write finishing after departure with a newer Wallet return preserved; a claim requested while a retired raw envelope awaits cleanup; leaving during final service preparation; an old provider cancellation retaining a newer receipt; committed-session adoption after the old Login unmounts. Late optional scope completion covers failure, recoverable browser waiting and committed login with both blur and beforeRemove. A durable resuming route also retires with its expected encrypted attempt on explicit Back. Existing facade tests add installation identity retirement and reject a different owner's duplicate. Browser tests hold the real PKCE journal before Android open. Apple tests hold availability, nonce and journal preparation before native open. The real secure commit delivery suite also adds unmount during credential persistence, with no Redux adoption before the durable write completes.
+Check departure during secure preflight by blur, beforeRemove and unmount; opening terms then returning and starting again; a raw route write finishing after departure with a newer Wallet return preserved; a claim requested while a retired raw envelope awaits cleanup; leaving during final service preparation; an old provider cancellation retaining a newer receipt; committed-session adoption after the old Login unmounts. Late optional scope completion covers failure, recoverable browser waiting and committed login with both blur and beforeRemove. A durable resuming route also retires with its expected encrypted attempt on explicit Back. Existing facade tests add installation identity retirement and reject a different owner's duplicate. Browser tests hold the real PKCE journal before Android open. Apple tests hold availability, nonce and journal preparation before native open. The real secure commit delivery suite also adds unmount during credential persistence, with no Redux adoption before the durable write completes.
 
 The combined gate must run these cases alongside existing social auth, dismissal, native fallback, nonce binding and interrupted journey suites, then exercise Android and iOS provider launch, cancellation, callback return, backgrounding, successful login and process restart on devices. Tests, lint, typecheck, native build, commit, push and deployment have not been run for this unit. Source review cannot establish native behavior, release readiness or completion of the full project goal.
