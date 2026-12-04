@@ -7,17 +7,41 @@ namespace Tests\Feature;
 use App\Models\InternalSignal;
 use App\Models\OperationalIncident;
 use App\Models\User;
+use App\Services\OperationalIncidentMonitor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\TestCase;
 
 final class OperationalIncidentMailTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_backlog_resolves_only_after_the_queue_can_be_measured_again(): void
+    {
+        config(['queue.default' => 'database', 'operations.queue_backlog_limits.operations' => 1]);
+        $manager = Queue::getFacadeRoot();
+        $queue = $manager->connection('database');
+        $queue->pushRaw('{}', 'operations');
+        $queue->pushRaw('{}', 'operations');
+        $monitor = app(OperationalIncidentMonitor::class);
+        $monitor->reconcileIncidents();
+        $incident = OperationalIncident::where('code', 'queue.operations.backlog')->firstOrFail();
+        self::assertSame(OperationalIncident::STATUS_OPEN, $incident->status);
+
+        Queue::shouldReceive('connection')->andThrow(new \RuntimeException('Queue unavailable'));
+        $monitor->reconcileIncidents();
+        self::assertSame(OperationalIncident::STATUS_OPEN, $incident->fresh()->status);
+        self::assertSame(2, $queue->size('operations'));
+        Queue::swap($manager);
+        $queue->clear('operations');
+        $monitor->reconcileIncidents();
+        self::assertSame(OperationalIncident::STATUS_RESOLVED, $incident->fresh()->status);
+    }
 
     public function test_monitor_retries_the_failed_recipient_without_a_worker_or_resending_to_the_other_admin(): void
     {

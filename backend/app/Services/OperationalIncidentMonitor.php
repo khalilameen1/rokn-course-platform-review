@@ -26,6 +26,11 @@ final readonly class OperationalIncidentMonitor
         $snapshot = $this->runtime->snapshot();
         $unknown = collect($snapshot['providers'])->filter(fn ($value) => $value === null)
             ->keys()->map(fn (string $key) => 'provider.'.$key);
+        foreach ($snapshot['queues'] as $queue => $state) {
+            if ($state['size'] === null) {
+                $unknown->push($this->queueCode((string) $queue, 'backlog'));
+            }
+        }
         $detected = collect($this->detect($snapshot))->keyBy('code');
         $now = now();
         $repeatAfter = $now->copy()->subMinutes(max(
@@ -124,7 +129,7 @@ final readonly class OperationalIncidentMonitor
             if (! $state['healthy']) {
                 $age = $state['heartbeat_age_seconds'];
                 $add(
-                    'queue.'.preg_replace('/[^a-z0-9_-]/i', '_', (string) $queue).'.stale',
+                    $this->queueCode((string) $queue, 'stale'),
                     'queue',
                     $age === null || $age >= 600 ? 'critical' : 'warning',
                     'عامل طابور '.$queue.' لا ينفذ مهامًا حديثة',
@@ -140,7 +145,7 @@ final readonly class OperationalIncidentMonitor
             $size = $state['size'];
             if ($size !== null && $size > $limit) {
                 $add(
-                    'queue.'.preg_replace('/[^a-z0-9_-]/i', '_', (string) $queue).'.backlog',
+                    $this->queueCode((string) $queue, 'backlog'),
                     'queue',
                     $size >= $limit * 2 ? 'critical' : 'warning',
                     'طابور '.$queue.' ينمو أسرع من الاستهلاك',
@@ -204,6 +209,11 @@ final readonly class OperationalIncidentMonitor
         }
 
         return $incidents;
+    }
+
+    private function queueCode(string $queue, string $condition): string
+    {
+        return 'queue.'.preg_replace('/[^a-z0-9_-]/i', '_', $queue).'.'.$condition;
     }
 
     private function severityRank(string $severity): int
