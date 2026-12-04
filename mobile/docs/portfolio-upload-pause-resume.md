@@ -23,16 +23,8 @@ Local source unit. Native/runtime acceptance remains deferred to the final combi
 
 No new server pause state is needed: pause concerns unaccepted local files. Existing server entitlement, media UUID receipts, video claims/provider readiness and portfolio review/publication remain authoritative. Dashboard approval cannot see client percentage as readiness and no approval/public link is created by pausing or resuming. Existing server APIs stay additive-compatible with version 60; no server deployment was made for this local unit.
 
-## Authored evidence and final gate
+## Verify the behavior
 
-Authored, **not executed**:
+On each platform pause during an image upload and a Bunny TUS video upload. Leave, reopen and resume. Check the same flow after changing accounts.
 
-- Outbox durable sibling inheritance, explicit unpause, old-record compatibility, malformed pause rejection and account isolation.
-- Delivery shared-flight pause, storage-before-abort, failed storage/no abort, stale replay snapshot, accepted response winning and replay skipping paused projects.
-- Native video PATCH abort preserving claim/provider URL for resume.
-- Real creation hook, API, outbox and delivery wiring: Back retains staged files, skips finalize, retires only the editor and cannot automatically replay paused work.
-- Real details hook/API/outbox/delivery wiring: Back abort/persist, same UUID on explicit resume, no automatic replay, pending entitlement/preparation presentation, denied late ownership after teardown, failed pause/retry and native staging teardown.
-- Session coalescing, completion awaiting durable acknowledgement, failed-write retry and late old-owner completion.
-- Presentation pending/resume priority, unreadable state reread, preparation-disabled close, actual stop/pausing accessibility state and no premature publication.
-
-Independent review accepted the corrected source ownership after identifying and fixing Back bypass, delayed start guards and the ref-only preparation render gap. The reviewer also source-reviewed the newly authored real binding/session/creation/presentation evidence and accepted its scope; none was executed. Final acceptance requires running all authored cases once with the project's combined gate, then proving pause/Back/reopen/resume on Android and iOS with actual image multipart and Bunny TUS traffic, large text and account changes. No test, lint, typecheck, native build, commit, push or deploy was run for this unit.
+[portfolioUploadPauseBinding.test.tsx](../__tests__/portfolioUploadPauseBinding.test.tsx) · [portfolioUploadSession.test.tsx](../__tests__/portfolioUploadSession.test.tsx)

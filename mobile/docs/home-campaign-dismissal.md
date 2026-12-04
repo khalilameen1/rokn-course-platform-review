@@ -47,23 +47,8 @@ and general/v60 inbox shapes remain unchanged. Local dismissal is an installatio
 presentation receipt, not global campaign deletion, enrollment or a financial
 mutation. No new dashboard toggle is required for this ownership correction.
 
-## Deferred acceptance
+## Verify the behavior
 
-Authored, not run: failed/pending HTTP with persisted dismissal across a fresh
-launch, failed/stalled disk and key with independent HTTP/CTA, save helper false,
-both failures without a false durability promise, refused navigation, repeated
-callbacks, stale epochs/account replacement, delayed key retirement and a native
-write completing only under its captured account key. Existing one-launch-slot,
-selection pagination, opt-out and welcome-reward suites remain final-gate work.
+Dismiss a campaign and reopen Home. Repeat with delayed storage and a different account.
 
-No tests, lint/typecheck, build, commit, push or deployment ran for this unit.
-Final acceptance must exercise the signed app with a presented card, disconnect
-the network, dismiss/relaunch, and inspect the same account's inbox separately;
-repeat account replacement and failed-storage behavior. Source review is not
-runtime proof or acceptance of the whole active goal.
-
-Independent source review accepted this unit: no remaining practical finding
-within its dismissal/receipt ownership scope. The reviewer inspected current
-source, authored cases and backend/dashboard boundaries without executing tests
-or modifying files. This scoped acceptance does not close the device gate above
-or any other inventory unit.
+[homeCampaignActionStorage.test.tsx](../__tests__/homeCampaignActionStorage.test.tsx)

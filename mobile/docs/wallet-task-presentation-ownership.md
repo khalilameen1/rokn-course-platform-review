@@ -27,18 +27,8 @@ No accessible adapter matching Rokn's reward tasks, WhatsApp verification and fi
 
 The approved rewards layout and copy are unchanged. This does not add wallet package buying or a new reward popup.
 
-## Deferred verification
+## Verify the behavior
 
-`walletTaskPresentationOwnership.test.tsx` is authored but not run. It uses the real task API command implementation and settlement publisher with controlled HTTP, OS-opening and presentation boundaries. Cases cover current double taps, leave and return, background and return, suppressed-opening retry, successful OS hand-off backgrounding, late OS failure, guide response, retired start and resume reconciliation, confirmed claim during blur/background/unmount, failed claim reconciliation, replacement accounts, replacement secure sessions and delayed account capture.
+Complete or retry one task while another is pending. Only the action for the settled task should become available.
 
-The same-account session replacement cases distinguish two outcomes: the old completion cannot release a newer busy flight, and an old completion without a replacement flight enables the real `RewardsTaskList` button for a new explicit press. Only decorative leaves are mocked for the button case.
-
-Existing task ownership, ready-to-claim and wallet settlement suites retain their behavior with visible-visit mocks. The architecture assertion now records epoch-scoped busy ownership. These source and authored-test changes are not runtime proof.
-
-The final gate must execute the task suites together, then verify navigation, background return, external opening and real wallet refresh on Android and iOS. Native timing and actual task/payment integration remain unverified until that gate.
-
-## Independent review
-
-Independent source review accepted the unit after correcting busy cleanup when a secure session changes without changing account identity. The follow-up review confirmed that the task's operation key releases only its own spinner and that the authored real-button case covers re-enabling and a new press. No remaining everyday blocker was identified in this unit by that source review.
-
-This acceptance covers source coherence only. It does not establish executed test results, native behavior, deployment or completion of the overall project goal.
+[walletTaskPresentationOwnership.test.tsx](../__tests__/walletTaskPresentationOwnership.test.tsx)

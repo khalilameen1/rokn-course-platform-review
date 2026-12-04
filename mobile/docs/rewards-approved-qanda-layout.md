@@ -50,11 +50,8 @@ coin. AppArtwork resolves dashboard images with shipped offline fallback. Its
 dashboard hint now identifies both welcome and rewards-balance placement.
 Do not add hardcoded preview balances, task counts or mock history to runtime.
 
-## Verification status
+## Verify the behavior
 
-walletPresentation.test.tsx and walletDetails.test.tsx are updated with authored
-cases for the approved screen, task actions, two detail destinations, signed
-history and server help. Existing ownership/settlement tests are preserved.
-Runtime tests, native visual inspection, build and deployment are not executed
-in this unit; they remain part of the user's final combined verification pass.
-Preview approval and source review do not prove native release readiness.
+Open each task, both detail rows and signed transaction history. Check artwork, Arabic text scaling and tap targets on a phone.
+
+[walletPresentation.test.tsx](../__tests__/walletPresentation.test.tsx) · [walletDetails.test.tsx](../__tests__/walletDetails.test.tsx)

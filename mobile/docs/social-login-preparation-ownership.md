@@ -22,9 +22,7 @@ Only local lifecycle ownership changes. `SocialOAuthController` still accepts S2
 
 ### Attached dashboard-owned recommendation badge — 6 October 2026
 
-The user relaxed the requested ReelShort-specific reference to any successful
-ordinary badge and identified the actual defect: the label floated away from
-the control. The small filled label adapts Udemy's displayed `Bestseller` badge,
+The small filled label adapts Udemy's displayed `Bestseller` badge,
 not its private source or authentication flow. The inspected [course page](https://www.udemy.com/course/the-complete-web-development-bootcamp/)
 showed the badge and 1,592,757 enrolled students; [Udemy's Android listing](https://play.google.com/store/apps/details?id=com.udemy.android)
 showed 10M+ downloads. These establish adoption of the reference and label,

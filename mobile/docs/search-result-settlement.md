@@ -25,11 +25,8 @@ The existing `search/courses` read remains the authority for published search re
 
 `search_zero_results` is already allowed by both mobile and backend product-event contracts. Existing event persistence and outbox delivery remain in place. The dashboard's general event quality totals include these records; there is no dedicated search-zero-results chart being changed in this unit. Correcting the producer avoids false new observations without deleting or recalculating previous events. No backend schema, server endpoint or dashboard UI change is required for this additive mobile presentation state.
 
-## Verification status
+## Verify the behavior
 
-The independent reviewer accepted the source within this unit's responsibility and found no remaining normal-flow blocker. That acceptance covers query ownership, transient status presentation and event production, not runtime performance or the full project. Tests have been authored but not run, and acceptance on a phone is not yet proven.
+Delay the first search and complete the next one first. Check the displayed result and the event sent to analytics.
 
-- `homeCatalogueQueryOwnership.test.tsx` records every hook render, including the first render before effects. It covers pending query ownership, failure followed by a new query, immediate restoration and the existing abandoned reply and pagination cases.
-- `homeSearchResultSettlement.test.tsx` uses the real Home screen, public catalogue join, hook, selector and feed. Controlled transport and leaf mocks cover delayed nonempty and empty responses, failure, abandoned empty replies and equivalent Arabic spelling. It observes every rendered status title and the event calls, not just the final tree.
-
-The final combined gate must execute these tests and the surrounding catalogue, search and analytics suites. It must also inspect the actual phone experience under delayed or failed responses and verify event delivery through the backend. No tests, lint, typecheck, build, commit, push or deployment have been performed for this unit.
+[homeSearchResultSettlement.test.tsx](../__tests__/homeSearchResultSettlement.test.tsx) · [homeCatalogueQueryOwnership.test.tsx](../__tests__/homeCatalogueQueryOwnership.test.tsx)

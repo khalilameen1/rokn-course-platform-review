@@ -22,8 +22,8 @@ The actual Home screen already connects `homeScroll.bind`, `handleHomeScroll` an
 
 Viewport position is device-local presentation state under the existing `@rokn/home-scroll/v1` account scope. This unit does not change a server-owned progress value, a learning entitlement, payment, dashboard authoring or any API contract. No backend or dashboard edit is needed to cancel a local stale scroll callback.
 
-## Verification status
+## Verify the behavior
 
-Independent source review accepted the viewport logic and the follow-up activity check before guest query adoption and handoff consumption. The reviewer found no remaining blocker within this unit, including completion after cleanup during a deferred handoff write. This is source acceptance only. `homeScrollRestoration.test.tsx` has eleven authored cases, not executed results. The fixture uses the real hook with a React Native ScrollView and invokes its drag and scroll callbacks. It observes the imperative `scrollTo` method on the controlled ScrollView instance; storage and account-boundary transports are mocked. It is not a full Home journey, a native measurement test or proof of real storage performance.
+Drag Home before the stored position arrives. Completing the read must not move the list under the student’s finger.
 
-The cases cover one untouched restore, dragging before the timer, dragging before storage settles, loading completion after interaction, off-screen pause, search pause, account replacement, absent storage, actual zero, unmount and a guest handoff whose write settles after leaving. The final combined gate must run them and check the actual Home experience on a phone under delayed storage and loading. Tests, lint, typecheck, build, commit, push and deployment remain deferred.
+[homeScrollRestoration.test.tsx](../__tests__/homeScrollRestoration.test.tsx)

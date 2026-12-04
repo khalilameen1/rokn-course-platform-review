@@ -71,39 +71,14 @@ design or dashboard authoring contract changes in this unit.
 
 This is a client ownership defect, not grounds for fake server/dashboard edits.
 
-## Authored evidence — not executed
+## Verify the behavior
 
-`certificateMutationOwnership.test.tsx` binds the real controller to the real
-certificate API and DTO validator. Only navigation/session/native storage,
-network and unrelated learning discovery are test doubles. Its capture fake
-models the existing helper's pre-await epoch and rejection after a switch.
+Request a certificate and switch accounts before the response arrives. The previous student’s certificate must stay out of the new session.
 
-Cases cover deferred issue after screen/background/unmount departure, deferred
-single/all recovery after unmount, a stale action retained across an identity
-change, late mutation failures, a newer flight surviving an older failure,
-server acceptance while away then canonical rehydration, accepted pending
-single-flight/recovery, deferred POST plus return read plus post-response
-reconciliation (issue, single recovery and all recovery), accepted-away receipt
-surviving an offline return read, stale API boundaries and an account switch
-during cache-key preparation. `Certificates.tsx` binds this readiness to the
-actual issue button and pending/recovery controls and accessibility state.
-
-Existing `certificateIssueRecovery`, `certificateReadOwnership`, cache,
-artifact and QR cases remain part of the same final gate, not replaced by this
-new suite.
-
-Tests, typecheck, lint, builds, pushes and deployments are deliberately deferred
-to the final combined gate. Source review alone cannot prove native behavior
-or release readiness. The first independent review caught a return-window
-duplicate POST gap. After retaining the dispatched lock through post-response
-reconciliation and authoring the real binding cases above, independent review
-accepted the corrected source and authored evidence with no remaining practical
-blocker found in this unit. Its non-blocking empty-pending action readiness
-observation was also applied without changing the template or server contract.
+[certificateMutationOwnership.test.tsx](../__tests__/certificateMutationOwnership.test.tsx)
 
 ## Course-scoped mobile access — Udemy reference
 
-The user approved the **access experience**, not a replacement certificate design.
 [Udemy's official mobile walkthrough](https://support.udemy.com/hc/en-us/articles/4403183419671-How-to-Download-Your-Certificate-of-Completion-on-The-Mobile-App)
 shows a course-level certificate entry leading to the artifact with Download
 and Share actions. Its [Android listing](https://play.google.com/store/apps/details?id=com.udemy.android)

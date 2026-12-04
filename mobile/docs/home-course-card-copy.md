@@ -15,7 +15,7 @@ The separate full-hero preview follows Netflix's published mobile featured
 content composition with Rokn branding and one details action. Its official
 [Android listing](https://play.google.com/store/apps/details?id=com.netflix.mediaclient)
 shows 1B+ downloads. This is an adaptation of visible UI, not copied Netflix
-source. The user approved the complete preview on 2026-10-04. `CarouselItem`
+source. `CarouselItem`
 now composes the existing dashboard-authored artwork, a bottom gradient, the
 centered title and one full-width blue details action in a single clipped card.
 The arrow and old side-by-side layout are removed. `CourseCarousel` still selects

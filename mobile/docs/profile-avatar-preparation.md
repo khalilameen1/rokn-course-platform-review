@@ -23,10 +23,8 @@ The preparation unit did not rewrite dashboard learner views. A subsequent [stud
 
 The subsequent [account save result unit](profile-save-presentation-ownership.md) separates foreground ownership of save alerts and navigation from the native gallery's editor visit. It also settles the canonical saved avatar and revision after departure or reopening without discarding newer edits.
 
-## Review and verification limits
+## Verify the behavior
 
-Independent source review accepted this unit after identifying and closing a stale-render save gap. The reviewer read the final source and authored coverage; no tests were executed.
+On Android and iOS return from the image picker while a copy is pending. Check denied permission, leaving the screen and choosing another image.
 
-The new profileAvatarPreparation suite exercises the real editor, Button and secure session boundary with controlled native picker and cache transports. Authored cases cover the picker and copy busy phases, repeated presses, editing text during preparation, cancellation, permission and size errors, failed replacement, leaving before boundary capture, leaving and returning, account and bearer replacement, unmount, late errors, synchronous cleanup ownership and saving immediately after replacement preparation. Existing identity editing and confirmed save lifecycle suites retain their behavior with the added focus mock.
-
-Tests, lint, typecheck, native device inspection, build, commit, push and deployment remain deferred to the combined final gate. Native picker permission recovery, slow copying, font scaling and screen navigation must still be exercised on Android and iOS. Source acceptance is not runtime or store acceptance, and the full project goal remains open.
+[profileAvatarPreparation.test.tsx](../__tests__/profileAvatarPreparation.test.tsx) · [profileAvatarEditNavigation.test.tsx](../__tests__/profileAvatarEditNavigation.test.tsx)

@@ -26,10 +26,8 @@ An initial cached session is not treated as a completed profile read. Account or
 
 This unit changes no backend or dashboard contract. The editor still posts profile_image, client_request_id, Idempotency-Key and expected_profile_revision to user/profile. ProfileController retains its validation, revision lock, idempotent receipt and image lifecycle. StudentProfileResource supplies the same profile revision and canonical image consumed by the [dashboard student views](../../backend/docs/student-avatar-presentation-parity.md). An acknowledged account save is not discarded merely because its screen closed.
 
-## Verification still required
+## Verify the behavior
 
-The authored profileConfirmedSaveLifecycle suite uses the real secure session owner and boundary with controlled API, picker and storage transports. It covers departure and return, background and foreground return, unmount and reopening before acknowledgement, canonical avatar settlement, new text and avatar preservation, an overtaken hydration read, stale callbacks, queued bearer replacement and local mirror timeout recovery. React Redux delivery is explicitly modeled by feeding the actual committed dispatch payload to the test selector; this is not a native navigation or real network integration test. The existing avatar preparation and identity editing fixtures include the foreground hook.
+Save an avatar and leave the screen before the request completes. Reopen the account and compare the canonical photo with the dashboard.
 
-The overtaken read coverage includes both an obsolete epoch and a still-valid current epoch returning the same revision or a network failure. It checks that neither result replaces later text or the adopted private file, and that the next explicit save uses the accepted revision. The native gallery case returns a canonical avatar on successful saving and checks secure account settlement, file release and normal navigation.
-
-Tests, lint, typecheck, native inspection, build, commit, push and deployment remain deferred to the final combined gate. That gate must run the account suites, verify actual navigation and native gallery behavior on Android and iOS, and exercise canonical profile rendering across API and dashboard. The overall application goal remains open.
+[profileConfirmedSaveLifecycle.test.tsx](../__tests__/profileConfirmedSaveLifecycle.test.tsx)

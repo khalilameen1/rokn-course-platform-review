@@ -1,6 +1,6 @@
 # Notification permission recovery
 
-This local change corrects the notification primer after a learner returns from phone settings. A failed account preference write or device registration previously left the primer saying permission was denied, directing an already authorized learner back to settings. Manual activation and settings return now share one outcome handler. Independent source review accepted this unit; the final runtime gate remains pending.
+After returning from phone settings, distinguish denied OS permission from a failed account preference write or device registration. Only denied permission calls for another visit to Settings. Manual activation and settings return now share one outcome handler. Independent source review accepted this unit; the final runtime gate remains pending.
 
 ## Reference and reuse
 
@@ -17,10 +17,8 @@ The reference informs the separation of recovery responsibilities. No Rocket.Cha
 - Failure to launch phone settings has a separate message and a settings-opening retry. A late launch result cannot overwrite activation already started after return.
 - The approved layout, welcome artwork, marketing choices and notification audience remain unchanged. Both Settings and Reels use the same primer. Backend `ProfileController` still saves `notifications_status`; `NotificationDeliveryPolicy` separately checks device delivery preference and marketing eligibility. The dashboard notification panel still requires both enabled preference and a registered device before showing phone notifications as enabled. No backend or dashboard edits were needed for this presentation defect.
 
-## Deferred verification
+## Verify the behavior
 
-The independent reviewer accepted the source after the Reels caller checked local storage success instead of treating an unsaved opt-in as activation. A follow-up source review also accepted the real guest nudge plus primer binding. This is acceptance of source coherence within this unit, not proof of executed tests, OS settings return, native appearance, notification delivery or completion of the overall project goal.
+On Android and iOS deny permission, return from Settings and retry after a registration failure. Check that switching accounts retires the previous request.
 
-Authored but not executed: real primer settings-return denial versus failure, shared manual retry, busy and duplicate prevention, settings launch failure and late launch result, hide and reopen with pending success or failure, retired settings return, unmount, unsupported devices. The Settings suite binds the real preference hook to the real primer for storage, server and device registration failures after settings return, verifies rollback without stacked alerts, and then successful retry. Its existing rejected-enable scenario now consumes the intentionally rejected activation promise. The Reels nudge suite separately covers actual OS denial without writes, failed local storage without remote activation and a successful retry, and a retired presentation without a permission request. A real nudge plus primer binding covers a guest returning from settings before the foreground hook updates, failed opt-in storage producing retry without scheduling or remote calls, and successful retry closing the primer.
-
-Before release, the combined gate must run these cases with the existing Settings and reminder suites, then exercise Android and iOS permission rejection, settings return, registration/network failure, retry and account change on devices. Tests, lint, typecheck, native build, commit, push and deployment have not been run for this unit. Source review cannot prove native rendering or actual notification delivery.
+[notificationPermissionPrimerRecovery.test.tsx](../__tests__/notificationPermissionPrimerRecovery.test.tsx)

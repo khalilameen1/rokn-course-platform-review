@@ -21,10 +21,8 @@ This is architectural adaptation, not copied Bluesky source. No compatible refer
 
 `StudentProfileResource` continues to supply canonical name, `profile_image`, `profile_revision` and `portfolio_headline`. `PortfolioProfileController` independently reconciles moderation status and supplies `public_url` only for approved work. The admin user profile uses the same canonical user name and `profile_image_url`. No API schema, backend controller or dashboard view change is needed for this loading dependency; existing unrelated changes in these files are preserved.
 
-## Acceptance and remaining verification
+## Verify the behavior
 
-Independent source review accepted the separation of reads, independent errors and stale-response guards. It found no daily-use blocker within this unit. This is source acceptance, not proof of executed behavior or overall project completion.
+Delay one profile endpoint and switch accounts. The other section should settle independently and the share action should use the current profile.
 
-Authored but not run: `profileOverviewReadSettlement.test.tsx` covers fast identity with slow portfolio, the inverse order, immediate independent failures, recovery, sharing recheck error isolation, retry retirement, gallery invalidation, account changes, blur/refocus and guests. Existing `profileIdentityFreshness.test.tsx` and `portfolioShareIsolation.test.tsx` remain unchanged and part of the final regression gate.
-
-The final gate must run these suites with lint and type checking, then verify on a phone that delaying either endpoint does not delay the other's result or permit stale sharing. No tests, build, commit, push or deployment performed for this unit. No mobile version bump.
+[profileOverviewReadSettlement.test.tsx](../__tests__/profileOverviewReadSettlement.test.tsx) · [profileIdentityFreshness.test.tsx](../__tests__/profileIdentityFreshness.test.tsx) · [portfolioShareIsolation.test.tsx](../__tests__/portfolioShareIsolation.test.tsx)

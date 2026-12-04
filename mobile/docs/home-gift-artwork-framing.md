@@ -58,29 +58,11 @@ The authored model-reset case verifies that read/cache contract, not a dashboard
 removal workflow; global artwork authoring remains upload/replace only.
 No asset generation, file replacement, production upload or financial change ran.
 
-## Deferred acceptance
+## Verify the behavior
 
-Authored, not executed: template/global/offline priority and per-source frames,
-identified shipped remote default, stale identity, changed failed URL recovery,
-ordinary callers unchanged, root-provider atomic identity replacement, safe
-normalization and cached offline identity, backend default/upload/model-reset identity
-and revision updates. Renderer assertions prove source and style contracts only,
-not native pixel containment, alpha bounds or screenshot parity.
+Check the default, dashboard and offline images on a phone. A renderer test cannot measure the transparent border visible around a coin.
 
-At the final combined gate execute these cases and existing settings/artwork,
-template and Home presentation suites. In the matching dashboard and signed app,
-verify opaque square/landscape/portrait and transparent uploads, absent metadata,
-failed template/global URLs, foreground settings changes, narrow screens and
-large text, then compare the shipped default to the approved composition.
-Tests, typecheck/lint, build, commit, push and deployment remain deferred.
-
-Independent source review accepted the unit after correcting a documentation
-claim about a nonexistent dashboard global-removal operation. No practical
-framing/source-ownership finding remains in that review. The reviewer checked
-the approved composition, per-source frames, shared fallback, atomic provider,
-settings/cache/ETag and authoring boundaries without running tests or changing
-files. This is source-level acceptance only; physical visual/runtime gates above
-and the other active-goal units remain open.
+[homeGiftArtwork.test.tsx](../__tests__/homeGiftArtwork.test.tsx)
 
 ## Native composition correction — 6 October 2026
 

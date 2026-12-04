@@ -52,22 +52,8 @@ Draft consumption still belongs to the existing acknowledged-request logic
 when a GET discovers a message already accepted by the server. Merely reloading
 a report without that acknowledgement does not consume the learner's draft.
 
-## Deferred verification
+## Verify the behavior
 
-Authored regression coverage is in `projectFeedbackLifecycle.test.tsx`,
-`projectPartialReport.test.tsx` and `projectJourneyState.test.ts`: bounded initial
-read failure, double tap, same-text repeated failure, closed/background stale
-callbacks, late cross-project results, exhausted pending polling, preserved
-draft/report, paid-action separation, busy state and continuation. A failed
-server report message with no text is accepted as a transcript read success so
-the existing generation failure policy remains distinct.
+Background the app during review and return to the report. Check the optional discussion with the keyboard open and with a screen reader.
 
-These cases have not been executed. Native network interruption/recovery,
-background/foreground, optional discussion, keyboard and screen-reader checks
-remain part of the requested final combined verification before build/release.
-Source review is not runtime or release acceptance.
-
-Independent source review on 2026-10-04 accepted this unit after the stale
-callback receipt gap was corrected. It found no remaining everyday blocker
-within this read-recovery scope. The reviewer did not execute tests, builds or
-native/backend integration checks.
+[projectFeedbackLifecycle.test.tsx](../__tests__/projectFeedbackLifecycle.test.tsx) · [projectPartialReport.test.tsx](../__tests__/projectPartialReport.test.tsx) · [projectJourneyState.test.ts](../__tests__/projectJourneyState.test.ts)

@@ -40,21 +40,8 @@ on October 4. This contradicted the existing newest-activity-first shelf.
   This is a client mapping defect, not a reason for fake server changes or a
   deployment that could affect the Google Play reviewer.
 
-## Authored evidence, not executed
+## Verify the behavior
 
-`myCornerResumePresentation.test.tsx` adds real payload-mapper -> model -> shelf
-coverage for the old-watch/new-project example, independently correct lesson
-and project resume actions, serialized snapshots, legacy fallback and stable
-ties. `myCornerStorageBoundary.test.tsx` adds real learning GET -> mapper ->
-dashboard cache write/read -> model coverage and an older version-3 snapshot
-without the additive field. Existing ordering, focus, partial-read, account-cache
-and canonical-next section cases remain in the final combined gate.
+Compare two courses with different activity times and open the first card after an account switch. Verify the course, lesson and project targets.
 
-No tests, lint, typecheck, dependency installation, build, push or deployment
-have run for this unit. Source inspection is not native acceptance.
-
-Independent review accepted the limited source unit and the added real-cache
-fixture after verifying the counterexample, unchanged lesson/project targets,
-stable sorting and existing cache normalization. No remaining everyday source
-blocker was found within this unit. Execution and physical-device storage remain
-unverified until the final combined gate.
+[myCornerResumePresentation.test.tsx](../__tests__/myCornerResumePresentation.test.tsx) · [myCornerStorageBoundary.test.tsx](../__tests__/myCornerStorageBoundary.test.tsx)

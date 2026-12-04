@@ -117,32 +117,8 @@ toggle was introduced. `PlaybackManifestService` remains authoritative for
 published media, section access and course revision recovery. Dashboard publishing
 and media readiness retain their existing contract, including legacy v60 support.
 
-## Deferred acceptance
+## Verify the behavior
 
-The authored JS cases cover one-use/expiry/account transitions, a fresh metadata
-handoff and authoritative reload, guest-vs-owned gates, stuck optional storage,
-resume/completion preservation and late preference ownership. Execute these and
-the existing playback/preview/revision suites at the final goal gate. Native
-bridge mocks prove ownership/window contracts only, not period/sample reuse.
-Installer fixtures prove rewrite anchors/idempotence only, not Kotlin or Java
-compilation. Do not present either as native performance evidence.
+Measure the first moving frame on a device for cold entry and for the next reel. A successful bridge call establishes the requested preload window only.
 
-Final native acceptance must prove the same preloaded period is consumed after
-adjacent promotion, including A-to-B-to-A paging, mixed HLS/MP4/DASH, a late old
-handoff callback after URI renewal, expiry/retirement before and after adoption,
-same-URI retry, nonzero resume, and data-saving/pressure changes during adoption.
-Resolve the added compile-classpath declarations in the existing Gradle locks
-without upgrading the Media3 runtime. No lock regeneration was run in this step.
-
-Final acceptance must measure physical mid-range Android first-frame time,
-forward/back rapid paging, buffering, memory, background/foreground recovery,
-signed-source expiry and account replacement. Static review cannot establish
-TikTok/Instagram parity, instantaneous start or release readiness.
-
-Independent static review accepted the refresh-position/bookmark ownership and
-shared preference-read revisions after their corrections. This is scoped to
-metadata/preferences; it is not an executed test result or acceptance of native
-preloading. Independent static review subsequently accepted the P1 player-adoption
-ordering and fluent-factory correction, then the P2 mixed-type factory availability.
-These acceptances are limited to source contracts; the native runtime cases above
-remain unexecuted and neither closes the overall speed defect.
+[reelsFirstEntry.test.tsx](../__tests__/reelsFirstEntry.test.tsx) · [reelsNativePreloading.test.tsx](../__tests__/reelsNativePreloading.test.tsx)

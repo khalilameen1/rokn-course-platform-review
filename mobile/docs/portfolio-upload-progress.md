@@ -15,10 +15,8 @@ Actual library reuse: the installed Axios client handles image request progress 
 - Existing backend `PortfolioMediaReadinessService`, claim validation, upload entitlement and dashboard preview readiness remain authoritative. Client percentages create no progress endpoint, database status, public approval or fake `ready` state. No backend/dashboard schema or write changes are needed for this transfer-only unit.
 - This transfer-progress unit does not itself enable cancellation or pretend background replay has a new always-visible progress screen. The subsequent source-reviewed [pause/resume unit](portfolio-upload-pause-resume.md) now covers durable stop and resumed-project UI: stopping a transfer must not leave automatic replay free to restart it invisibly. Both units remain pending runtime acceptance.
 
-## Final combined acceptance
+## Verify the behavior
 
-Independent source review accepted this unit within transfer-progress responsibility after correcting observer-error isolation at initial and per-file settlement notifications. The follow-up confirmed that batch mutation/account guards remain outside presentation catches and that discarded files do not count as successful attachments. This is source acceptance, not proof of native runtime behavior or completion of the project-wide goal.
+Watch progress during upload and after the last byte leaves the device. Publish only when the server confirms the file.
 
-Authored but not run: weighted image/video percentage, unknown totals, legitimate retry rollback, discarded/late events, one foreground/replay flight with latest progress, old-account isolation, batch init/transfer/settlement observer errors with remaining-file continuation and account-change rejection, Axios image events/late callback retirement, resumed video chunk progress/exact-offset/claim separation, and shared Arabic/accessibility presentation. Existing recovery tests remain in the final gate.
-
-Before release: run these tests plus existing portfolio integration suite once at the combined gate; prove on Android and iOS over slow network that real native progress events arrive, upload percentages never imply published/playable media, a stalled native event remains indeterminate where necessary, and recovery/claim/idempotency/entitlement/dashboard review still work. Phone pixels, memory and runtime event delivery are not proven by source inspection. No tests, build, commit, push or deployment have been run for this unit.
+[portfolioMediaUploadProgress.test.ts](../__tests__/portfolioMediaUploadProgress.test.ts) · [portfolioUploadProgress.test.ts](../__tests__/portfolioUploadProgress.test.ts)
