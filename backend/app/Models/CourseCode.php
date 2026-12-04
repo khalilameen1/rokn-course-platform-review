@@ -20,7 +20,7 @@ class CourseCode extends Model
     {
         $text = is_array($input) ? implode(',', $input) : (string) $input;
 
-        return collect(preg_split('/[,،\r\n]+/u', $text))
+        return collect(preg_split("/[,،\r\n]+/u", $text))
             ->map(fn (string $domain): string => ltrim(mb_strtolower(trim($domain)), '@'))
             ->filter(fn (string $domain): bool => $domain !== '')->unique()->values()->all();
     }

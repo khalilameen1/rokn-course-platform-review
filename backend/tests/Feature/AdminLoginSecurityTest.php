@@ -179,7 +179,7 @@ final class AdminLoginSecurityTest extends TestCase
 
     public function test_legacy_home_target_never_renders_a_second_dashboard_surface(): void
     {
-        $this->get('/home')->assertRedirect(route('login'));
+        $this->get('/home')->assertRedirect(route('landing'));
 
         $admin = $this->createAdmin('home-admin@rokn.test', 'correct-password');
         $this->actingAs($admin, 'web')

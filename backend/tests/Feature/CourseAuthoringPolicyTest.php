@@ -165,12 +165,9 @@ final class CourseAuthoringPolicyTest extends TestCase
         self::assertSame('الكابشن', trim($xpath->evaluate("string({$form}//label[@for='lesson_description_ar'])")));
         self::assertSame(1, $xpath->query("{$form}//textarea[@id='lesson_description_ar' and @name='lesson_description_ar']")->length);
         self::assertSame(1, $xpath->query("{$form}//input[@name='section_type']")->length);
-        // The outline offers exactly the two authorable kinds: reels and the crossing project.
-        // The client-built insertion buttons are exercised by
-        // scripts/tests/course-studio-content-order.browser.mjs and the project
-        // entry point by scripts/tests/course-studio-authoring.browser.mjs.
+        // A template for newly added modules contains an inert copy of the project button.
         self::assertGreaterThan(0, $xpath->query('//*[@data-inline-editor-open="lesson"]')->length);
-        self::assertSame(1, $xpath->query('//*[@data-inline-editor-open="project"]')->length);
+        self::assertSame(1, $xpath->query('//*[@data-module-actions]//*[@data-inline-editor-open="project"]')->length);
         self::assertSame(0, $xpath->query('//*[@data-inline-editor-open and @data-inline-editor-open!="lesson" and @data-inline-editor-open!="project"]')->length);
 
         $authoring = $xpath->evaluate('string(//*[@id="studioInlineAuthoring"])');
