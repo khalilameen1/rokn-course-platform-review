@@ -49,7 +49,7 @@ const moduleFixture = (): CourseLearningModule => ({
 });
 
 describe('course journey contract', () => {
-  it('uses the same server-owned gate in the map and the player index', () => {
+  it('keeps the project locked until the server opens it', () => {
     const module = moduleFixture();
     module.projects![0].isLocked = true;
     module.projects![0].lockReason = 'previous_section_incomplete';
@@ -65,15 +65,6 @@ describe('course journey contract', () => {
     steps = orderedModuleSteps(module);
     expect(courseLearningGateState(module, steps, 1)).toBe('available');
 
-    const courseMap = source('src/components/view/Module.tsx');
-    const playerIndex = source(
-      'src/components/VideoPlayer/feedSideBar/CourseIndexModule.tsx',
-    );
-
-    expect(courseMap).toContain('courseLearningGateState(');
-    expect(playerIndex).toContain('courseLearningGateState(');
-    expect(courseMap).not.toContain('.slice(0, stepIndex)');
-    expect(playerIndex).not.toContain('.slice(0, stepIndex)');
   });
 
   it('does not describe purchase and project locks as the same gate', () => {

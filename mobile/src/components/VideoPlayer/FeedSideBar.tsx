@@ -15,7 +15,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import {formatArabicNumber} from '../../constants/arabicFormatting';
 import {Palette, rtlRowStyle} from '../../constants/designSystem';
 import {SavedFolderOption} from './courseLearningApi';
 import {CourseLearningData, CourseReel} from './types';
@@ -23,11 +22,10 @@ import {CourseFiles} from './feedSideBar/CourseFiles';
 
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useReducedMotion} from '../../hooks/useReducedMotion';
-import {courseLearningProgress} from './courseLearning/sequence';
 import FeedActions from './feedSideBar/FeedActions';
 import {hasCourseLearningAccess} from './courseEntitlements';
 import ProjectAccessPrompt from '../ProjectAccessPrompt';
-import CourseIndexModule from './feedSideBar/CourseIndexModule';
+import CourseIndex from './feedSideBar/CourseIndex';
 import {feedSideBarStyles as styles} from './feedSideBar/styles';
 import {useAttachmentPrompt} from './feedSideBar/useAttachmentPrompt';
 import {useSavedFolderPicker} from './feedSideBar/useSavedFolderPicker';
@@ -227,7 +225,6 @@ const FeedSideBar = ({
       onOverlayVisibilityChange?.(false);
     };
   }, [onOverlayVisibilityChange]);
-  const progress = courseLearningProgress(course.modules);
   // Rows reflect the lists that hold the lesson once they are known; until
   // then the watch-later row keeps the one-tap confirmation it already had.
   const membershipKnown = Boolean(folderMembership);
@@ -313,48 +310,12 @@ const FeedSideBar = ({
         onDismiss={() => reportSheetState('index', false)}
         backgroundStyle={styles.sheetBackground}
         handleIndicatorStyle={styles.sheetIndicator}>
-        <BottomSheetScrollView
-          accessibilityViewIsModal
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.sheetContent}>
-          <View style={styles.sheetHeader}>
-            <View style={styles.sheetHeaderCopy}>
-              <Text style={styles.sheetEyebrow}>فهرس الكورس</Text>
-              <Text accessibilityRole="header" style={styles.sheetTitle}>
-                {course.title}
-              </Text>
-            </View>
-            <View style={styles.progressPill}>
-              <Text style={styles.progressText}>
-                {formatArabicNumber(progress.completed)}/
-                {formatArabicNumber(progress.total)}
-              </Text>
-            </View>
-          </View>
-          <View style={styles.progressTrack}>
-            <View
-              style={[
-                styles.progressFill,
-                {
-                  width: `${Math.min(
-                    100,
-                    (progress.completed / Math.max(1, progress.total)) * 100,
-                  )}%`,
-                },
-              ]}
-            />
-          </View>
-
-          {course.modules.map(module => (
-            <CourseIndexModule
-              key={module.id}
-              module={module}
-              currentFeedKey={currentFeedKey}
-              onBriefSubmit={() => setProjectPrompt(true)}
-              onSelect={handleSelect}
-            />
-          ))}
-        </BottomSheetScrollView>
+        <CourseIndex
+          course={course}
+          currentFeedKey={currentFeedKey}
+          onBriefSubmit={() => setProjectPrompt(true)}
+          onSelect={handleSelect}
+        />
       </BottomSheetModal>
 
       <BottomSheetModal

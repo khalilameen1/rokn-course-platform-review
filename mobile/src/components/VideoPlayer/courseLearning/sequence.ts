@@ -43,8 +43,11 @@ export const orderedModuleSteps = (
 };
 
 // Briefs belong to the index only. Playback, progress and completion consume learning steps.
-export const courseOutlineSteps = (module: CourseLearningModule) => {
-  const learning = orderedModuleSteps(module).map((step, index) => ({
+export const courseOutlineSteps = (
+  module: CourseLearningModule,
+  steps = orderedModuleSteps(module),
+) => {
+  const learning = steps.map((step, index) => ({
     step,
     index,
     order:

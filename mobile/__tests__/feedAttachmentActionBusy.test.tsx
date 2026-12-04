@@ -39,7 +39,7 @@ jest.mock('../src/components/VideoPlayer/feedSideBar/FeedActions', () => ({
   AttachmentIcon: () => null,
 }));
 jest.mock(
-  '../src/components/VideoPlayer/feedSideBar/CourseIndexModule',
+  '../src/components/VideoPlayer/feedSideBar/CourseIndex',
   () => () => null,
 );
 jest.mock('../src/components/ui/CopyIcon', () => ({CopyIcon: () => null}));

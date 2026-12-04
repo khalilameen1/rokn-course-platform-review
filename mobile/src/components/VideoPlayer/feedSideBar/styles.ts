@@ -17,6 +17,12 @@ export const feedSideBarStyles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,.28)',
     width: 42,
   },
+  indexStepGap: {height: 4},
+  indexSectionEnd: {
+    height: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Palette.lineSoft,
+  },
   sheetContent: {
     paddingHorizontal: 16,
     paddingBottom: 42,
