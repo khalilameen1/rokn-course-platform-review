@@ -1,6 +1,5 @@
 import React from 'react';
 import Svg, {
-  Mask,
   Rect,
   Path,
   SvgProps,
@@ -9,40 +8,6 @@ import Svg, {
   ClipPath,
   Circle,
 } from 'react-native-svg';
-// import {PixelPerfect} from '../constants/styleConstants';
-export const Ribbon = (props?: SvgProps) => (
-  <Svg width={39} height={39} viewBox="0 0 39 39" fill="none" {...props}>
-    <Path
-      d="M7.98145 7.98106C7.98145 6.2179 9.41077 4.78857 11.1739 4.78857H27.1364C28.8995 4.78857 30.3289 6.2179 30.3289 7.98106V33.521L19.1552 27.9341L7.98145 33.521V7.98106Z"
-      stroke="white"
-      strokeWidth={2.39437}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-export const Playlist = (props?: SvgProps) => (
-  <Svg width={39} height={39} viewBox="0 0 39 39" fill="none" {...props}>
-    <Path
-      d="M6.38477 17.5588H25.5397M23.9435 23.9438L27.1359 27.1363L33.5209 20.7513M6.38477 11.1738H25.5397M6.38477 23.9438H19.1547"
-      stroke="white"
-      strokeWidth={1.79577}
-      strokeMiterlimit={10}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-export const Chat = (props?: SvgProps) => (
-  <Svg width={36} height={36} viewBox="0 0 36 36" fill="none" {...props}>
-    <Path
-      fillRule="evenodd"
-      clipRule="evenodd"
-      d="M32.3242 8.97876V23.345C32.3242 25.3285 30.7162 26.9365 28.7326 26.9365H19.7538L10.7749 34.1196V26.9365H7.18335C5.19979 26.9365 3.5918 25.3285 3.5918 23.345V8.97876C3.5918 6.9952 5.19979 5.38721 7.18335 5.38721H28.7326C30.7162 5.38721 32.3242 6.9952 32.3242 8.97876ZM12.5707 14.3661H8.97912V17.9576H12.5707V14.3661ZM16.1622 14.3661H19.7538V17.9576H16.1622V14.3661ZM26.9369 14.3661H23.3453V17.9576H26.9369V14.3661Z"
-      fill="white"
-    />
-  </Svg>
-);
 export const ArrowRight = (props?: SvgProps) => (
   <Svg width={9} height={16} viewBox="0 0 9 16" fill="none" {...props}>
     <Path
@@ -68,28 +33,6 @@ export const SearchIcon = (props?: SvgProps) => (
     />
   </Svg>
 );
-export const OptionsMenu = (props?: SvgProps) => (
-  <Svg width={27} height={27} viewBox="0 0 27 27" fill="none" {...props}>
-    <Mask
-      id="mask0_140_778"
-      style={{
-        maskType: 'alpha',
-      }}
-      maskUnits="userSpaceOnUse"
-      x={0}
-      y={0}
-      width={27}
-      height={27}>
-      <Rect width={27} height={27} fill="#D9D9D9" />
-    </Mask>
-    <G mask="url(#mask0_140_778)">
-      <Path
-        d="M13.5004 22.7812C12.891 22.7812 12.373 22.568 11.9465 22.1414C11.5199 21.7148 11.3066 21.1969 11.3066 20.5875C11.3066 19.9781 11.5199 19.4602 11.9465 19.0336C12.373 18.607 12.891 18.3938 13.5004 18.3938C14.1098 18.3938 14.6277 18.607 15.0543 19.0336C15.4809 19.4602 15.6941 19.9781 15.6941 20.5875C15.6941 21.1969 15.4809 21.7148 15.0543 22.1414C14.6277 22.568 14.1098 22.7812 13.5004 22.7812ZM13.5004 15.6937C12.891 15.6937 12.373 15.4805 11.9465 15.0539C11.5199 14.6273 11.3066 14.1094 11.3066 13.5C11.3066 12.8906 11.5199 12.3727 11.9465 11.9461C12.373 11.5195 12.891 11.3063 13.5004 11.3063C14.1098 11.3063 14.6277 11.5195 15.0543 11.9461C15.4809 12.3727 15.6941 12.8906 15.6941 13.5C15.6941 14.1094 15.4809 14.6273 15.0543 15.0539C14.6277 15.4805 14.1098 15.6937 13.5004 15.6937ZM13.5004 8.60625C12.891 8.60625 12.373 8.39297 11.9465 7.96641C11.5199 7.53984 11.3066 7.02188 11.3066 6.4125C11.3066 5.80313 11.5199 5.28516 11.9465 4.85859C12.373 4.43203 12.891 4.21875 13.5004 4.21875C14.1098 4.21875 14.6277 4.43203 15.0543 4.85859C15.4809 5.28516 15.6941 5.80313 15.6941 6.4125C15.6941 7.02188 15.4809 7.53984 15.0543 7.96641C14.6277 8.39297 14.1098 8.60625 13.5004 8.60625Z"
-        fill="white"
-      />
-    </G>
-  </Svg>
-);
 export const CloseChat = (props?: SvgProps) => (
   <Svg width={14} height={14} viewBox="0 0 14 14" fill="none" {...props}>
     <Path
@@ -97,87 +40,6 @@ export const CloseChat = (props?: SvgProps) => (
       clipRule="evenodd"
       d="M0.215232 0.215232C0.502209 -0.071744 0.967489 -0.071744 1.25446 0.215232L6.61364 5.5744L11.9728 0.215232C12.2598 -0.0717437 12.7251 -0.0717437 13.012 0.215232C13.299 0.502209 13.299 0.967489 13.012 1.25446L7.65287 6.61364L13.012 11.9728C13.299 12.2598 13.299 12.7251 13.012 13.012C12.7251 13.299 12.2598 13.299 11.9728 13.012L6.61364 7.65287L1.25446 13.012C0.967488 13.299 0.502208 13.299 0.215232 13.012C-0.071744 12.7251 -0.071744 12.2598 0.215232 11.9728L5.5744 6.61364L0.215232 1.25446C-0.0717437 0.967488 -0.0717437 0.502208 0.215232 0.215232Z"
       fill="white"
-    />
-  </Svg>
-);
-export const ChatSend = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 20 20" fill="none" {...props}>
-    <Path
-      d="M1.87462 9.99123C1.87404 10.2139 1.93298 10.4328 2.04534 10.6251C2.15769 10.8173 2.31938 10.9761 2.51368 11.085L15.6316 18.5858C15.8201 18.6926 16.033 18.7491 16.2496 18.7498C16.4494 18.7494 16.6462 18.7011 16.8235 18.609C17.0008 18.5168 17.1534 18.3835 17.2686 18.2203C17.3837 18.057 17.4581 17.8685 17.4854 17.6705C17.5126 17.4726 17.4921 17.271 17.4254 17.0826L15.2887 10.8365C15.2676 10.7747 15.2277 10.7211 15.1746 10.6831C15.1215 10.6452 15.0579 10.6248 14.9926 10.6248H9.37461C9.28894 10.625 9.20413 10.6076 9.12547 10.5736C9.04681 10.5397 8.97598 10.4899 8.91736 10.4274C8.85875 10.3649 8.81362 10.291 8.78476 10.2103C8.7559 10.1297 8.74394 10.0439 8.74961 9.95842C8.76379 9.7977 8.83815 9.64828 8.95781 9.54006C9.07747 9.43184 9.2336 9.37282 9.39493 9.37483H14.9871C15.0523 9.37494 15.1159 9.35467 15.169 9.31684C15.2221 9.27902 15.262 9.22554 15.2832 9.16389L17.427 2.91389C17.5104 2.6744 17.5191 2.41518 17.4518 2.17065C17.3845 1.92612 17.2443 1.70786 17.05 1.54484C16.8557 1.38183 16.6165 1.28177 16.364 1.25796C16.1115 1.23415 15.8577 1.28772 15.6363 1.41154L2.51133 8.90295C2.31828 9.01165 2.15759 9.1697 2.04571 9.36093C1.93383 9.55216 1.87478 9.76968 1.87462 9.99123Z"
-      fill="white"
-    />
-  </Svg>
-);
-export const ChatImage = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path
-      d="M14 9C14 8.60218 14.158 8.22064 14.4393 7.93934C14.7206 7.65804 15.1022 7.5 15.5 7.5C15.8978 7.5 16.2794 7.65804 16.5607 7.93934C16.842 8.22064 17 8.60218 17 9C17 9.39782 16.842 9.77936 16.5607 10.0607C16.2794 10.342 15.8978 10.5 15.5 10.5C15.1022 10.5 14.7206 10.342 14.4393 10.0607C14.158 9.77936 14 9.39782 14 9Z"
-      fill="white"
-    />
-    <Path
-      fillRule="evenodd"
-      clipRule="evenodd"
-      d="M7.2681 4.65823C10.4172 4.38476 13.584 4.38476 16.7331 4.65823L18.2431 4.79023C18.945 4.8517 19.6058 5.14744 20.1193 5.62991C20.6328 6.11238 20.9691 6.75352 21.0741 7.45023C21.5277 10.4666 21.5277 13.5339 21.0741 16.5502C20.9691 17.2469 20.6328 17.8881 20.1193 18.3706C19.6058 18.853 18.945 19.1488 18.2431 19.2102L16.7331 19.3412C13.5831 19.6152 10.4171 19.6152 7.2681 19.3412L5.7581 19.2102C5.05603 19.149 4.39497 18.8533 3.88129 18.3708C3.36761 17.8884 3.03117 17.2471 2.9261 16.5502C2.47255 13.5339 2.47255 10.4666 2.9261 7.45023C3.03113 6.75352 3.36742 6.11238 3.8809 5.62991C4.39438 5.14744 5.05521 4.8517 5.7571 4.79023L7.2681 4.65823ZM16.6031 6.15323C13.5402 5.88622 10.46 5.88622 7.3971 6.15323L5.8871 6.28423C5.52099 6.31662 5.17636 6.47105 4.90852 6.72275C4.64068 6.97445 4.46515 7.30883 4.4101 7.67223C4.15244 9.38284 4.04836 11.1131 4.0991 12.8422L7.9701 8.97023C8.04235 8.8981 8.12857 8.84148 8.22347 8.80384C8.31837 8.7662 8.41995 8.74833 8.522 8.75133C8.62405 8.75432 8.72441 8.77812 8.81694 8.82126C8.90947 8.86441 8.99221 8.92599 9.0601 9.00223L12.7321 13.1322L15.2621 12.2882C15.4008 12.2418 15.5501 12.2369 15.6915 12.2743C15.8329 12.3116 15.9604 12.3894 16.0581 12.4982L19.5771 16.4082L19.5911 16.3282C20.0226 13.459 20.0226 10.5414 19.5911 7.67223C19.536 7.30867 19.3603 6.97418 19.0923 6.72246C18.8243 6.47074 18.4794 6.3164 18.1131 6.28423L16.6031 6.15323ZM18.6201 17.5882L15.2711 13.8672L12.7371 14.7112C12.5978 14.7577 12.448 14.7623 12.3061 14.7245C12.1643 14.6866 12.0367 14.6079 11.9391 14.4982L8.4681 10.5932L4.2241 14.8362C4.27277 15.3349 4.33444 15.8319 4.4091 16.3272C4.46399 16.691 4.63957 17.0257 4.90763 17.2776C5.17569 17.5295 5.52066 17.684 5.8871 17.7162L7.3971 17.8472C10.4601 18.1132 13.5401 18.1132 16.6031 17.8472L18.1131 17.7162C18.2911 17.7002 18.4631 17.6562 18.6201 17.5882Z"
-      fill="white"
-    />
-  </Svg>
-);
-export const CourseRatingStar = (props?: SvgProps) => (
-  <Svg width={19} height={18} viewBox="0 0 19 18" fill="none" {...props}>
-    <Path
-      d="M9.49958 2.88623L11.5964 6.91052L16.2853 7.55594L12.8924 10.6892L13.6932 15.1134L9.49958 13.0254L5.30601 15.1134L6.10672 10.6892L2.71387 7.55594L7.4028 6.91052L9.49958 2.88623Z"
-      fill="#EFB034"
-      stroke="#EFB034"
-      strokeWidth={1.71429}
-      strokeMiterlimit={10}
-      strokeLinecap="square"
-    />
-  </Svg>
-);
-export const CourseLock = (props?: SvgProps) => (
-  <Svg width={16} height={17} viewBox="0 0 16 17" fill="none" {...props}>
-    <Path
-      d="M0.75 9.08333C0.75 8.16286 1.5335 7.41667 2.5 7.41667H13C13.9665 7.41667 14.75 8.16286 14.75 9.08333V14.0833C14.75 15.0038 13.9665 15.75 13 15.75H2.5C1.5335 15.75 0.75 15.0038 0.75 14.0833V9.08333Z"
-      fill="#373737"
-    />
-    <Path
-      d="M4.25 4.08333C4.25 2.24238 5.817 0.75 7.75 0.75C9.683 0.75 11.25 2.24238 11.25 4.08333V7.41667H4.25V4.08333Z"
-      fill="#373737"
-    />
-    <Path
-      d="M7.75 10.75V12.4167M2.5 15.75H13C13.9665 15.75 14.75 15.0038 14.75 14.0833V9.08333C14.75 8.16286 13.9665 7.41667 13 7.41667H2.5C1.5335 7.41667 0.75 8.16286 0.75 9.08333V14.0833C0.75 15.0038 1.5335 15.75 2.5 15.75ZM11.25 7.41667V4.08333C11.25 2.24238 9.683 0.75 7.75 0.75C5.817 0.75 4.25 2.24238 4.25 4.08333V7.41667H11.25Z"
-      stroke="white"
-      strokeOpacity={0.6}
-      strokeWidth={1.5}
-      strokeLinecap="round"
-    />
-  </Svg>
-);
-export const CourseActiveVideoInPlayList = (props?: SvgProps) => (
-  <Svg width={18} height={18} viewBox="0 0 18 18" fill="none" {...props}>
-    <Path
-      d="M9 2.25C9.1837 2.25002 9.361 2.31747 9.49828 2.43954C9.63556 2.56161 9.72326 2.72981 9.74475 2.91225L9.75 3V15C9.74979 15.1912 9.67659 15.375 9.54536 15.514C9.41414 15.653 9.23479 15.7367 9.04395 15.7479C8.85312 15.7591 8.66522 15.697 8.51863 15.5743C8.37204 15.4516 8.27783 15.2776 8.25525 15.0878L8.25 15V3C8.25 2.80109 8.32902 2.61032 8.46967 2.46967C8.61032 2.32902 8.80109 2.25 9 2.25ZM6 4.5C6.19891 4.5 6.38968 4.57902 6.53033 4.71967C6.67098 4.86032 6.75 5.05109 6.75 5.25V12.75C6.75 12.9489 6.67098 13.1397 6.53033 13.2803C6.38968 13.421 6.19891 13.5 6 13.5C5.80109 13.5 5.61032 13.421 5.46967 13.2803C5.32902 13.1397 5.25 12.9489 5.25 12.75V5.25C5.25 5.05109 5.32902 4.86032 5.46967 4.71967C5.61032 4.57902 5.80109 4.5 6 4.5ZM12 4.5C12.1989 4.5 12.3897 4.57902 12.5303 4.71967C12.671 4.86032 12.75 5.05109 12.75 5.25V12.75C12.75 12.9489 12.671 13.1397 12.5303 13.2803C12.3897 13.421 12.1989 13.5 12 13.5C11.8011 13.5 11.6103 13.421 11.4697 13.2803C11.329 13.1397 11.25 12.9489 11.25 12.75V5.25C11.25 5.05109 11.329 4.86032 11.4697 4.71967C11.6103 4.57902 11.8011 4.5 12 4.5ZM3 6.75C3.19891 6.75 3.38968 6.82902 3.53033 6.96967C3.67098 7.11032 3.75 7.30109 3.75 7.5V10.5C3.75 10.6989 3.67098 10.8897 3.53033 11.0303C3.38968 11.171 3.19891 11.25 3 11.25C2.80109 11.25 2.61032 11.171 2.46967 11.0303C2.32902 10.8897 2.25 10.6989 2.25 10.5V7.5C2.25 7.30109 2.32902 7.11032 2.46967 6.96967C2.61032 6.82902 2.80109 6.75 3 6.75ZM15 6.75C15.1837 6.75002 15.361 6.81747 15.4983 6.93954C15.6356 7.06161 15.7233 7.22981 15.7448 7.41225L15.75 7.5V10.5C15.7498 10.6912 15.6766 10.875 15.5454 11.014C15.4141 11.153 15.2348 11.2367 15.044 11.2479C14.8531 11.2591 14.6652 11.197 14.5186 11.0743C14.372 10.9516 14.2778 10.7776 14.2552 10.5877L14.25 10.5V7.5C14.25 7.30109 14.329 7.11032 14.4697 6.96967C14.6103 6.82902 14.8011 6.75 15 6.75Z"
-      fill="white"
-    />
-  </Svg>
-);
-export const LoginEnvelope = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path
-      d="M17 20.5H7C4 20.5 2 19 2 15.5V8.5C2 5 4 3.5 7 3.5H17C20 3.5 22 5 22 8.5V15.5C22 19 20 20.5 17 20.5Z"
-      stroke="white"
-      strokeWidth={1.5}
-      strokeMiterlimit={10}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <Path
-      d="M17 9L13.87 11.5C12.84 12.32 11.15 12.32 10.12 11.5L7 9"
-      stroke="white"
-      strokeWidth={1.5}
-      strokeMiterlimit={10}
-      strokeLinecap="round"
-      strokeLinejoin="round"
     />
   </Svg>
 );
@@ -311,208 +173,6 @@ export const RewardsIcon = (props?: SvgProps) => (
   </Svg>
 );
 
-export const MyWalletIcon = (props?: SvgProps) => (
-  <Svg width={23} height={18} viewBox="0 0 23 18" fill="none" {...props}>
-    <Path
-      d="M16.75 5.5V3.25C16.75 2.00736 15.7426 1 14.5 1H3.25C2.00736 1 1 2.00736 1 3.25V10C1 11.2426 2.00736 12.25 3.25 12.25H5.5M7.75 16.75H19C20.2426 16.75 21.25 15.7426 21.25 14.5V7.75C21.25 6.50736 20.2426 5.5 19 5.5H7.75C6.50736 5.5 5.5 6.50736 5.5 7.75V14.5C5.5 15.7426 6.50736 16.75 7.75 16.75ZM15.625 11.125C15.625 12.3676 14.6176 13.375 13.375 13.375C12.1324 13.375 11.125 12.3676 11.125 11.125C11.125 9.88236 12.1324 8.875 13.375 8.875C14.6176 8.875 15.625 9.88236 15.625 11.125Z"
-      stroke={props?.stroke || 'white'}
-      strokeWidth={1.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-export const PlayVideoInModule = (props?: SvgProps) => (
-  <Svg width={25} height={25} viewBox="0 0 25 25" fill="none" {...props}>
-    <G clipPath="url(#clip0_76_1010)">
-      <Circle
-        opacity={0.85}
-        cx={12.5}
-        cy={12.5}
-        r={12.5}
-        transform="matrix(-1 0 0 1 25 0)"
-        fill="#F0EEFF"
-      />
-      <Path
-        d="M8.10547 13.3373C8.14209 13.3828 8.31299 13.5765 8.44727 13.7018L8.52051 13.7701C9.5459 14.8067 12.0972 16.3673 13.3911 16.8685C13.3911 16.8799 14.1602 17.1761 14.5264 17.1875H14.5752C15.1367 17.1875 15.6616 16.8913 15.9302 16.4129C16.0767 16.1509 16.2109 15.3877 16.2231 15.3763C16.333 14.6928 16.4062 13.646 16.4062 12.4943C16.4062 11.2868 16.333 10.1933 16.1987 9.52119C16.1987 9.5098 16.0645 8.89467 15.979 8.68963C15.8447 8.39345 15.6006 8.14285 15.2954 7.98337C15.0513 7.86946 14.7949 7.8125 14.5264 7.8125C14.2456 7.82389 13.7207 7.9959 13.5132 8.0745C12.146 8.57571 9.53369 10.2161 8.53271 11.2185C8.36182 11.378 8.17871 11.5716 8.12988 11.6172C7.92236 11.8678 7.8125 12.1753 7.8125 12.5068C7.8125 12.8019 7.91016 13.098 8.10547 13.3373Z"
-        fill="#1B163F"
-      />
-    </G>
-    <Defs>
-      <ClipPath id="clip0_76_1010">
-        <Rect
-          width={25}
-          height={25}
-          rx={12.5}
-          transform="matrix(-1 0 0 1 25 0)"
-          fill="white"
-        />
-      </ClipPath>
-    </Defs>
-  </Svg>
-);
-export const UploadModuleAssignment = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path
-      d="M4 16L4 17C4 18.6569 5.34315 20 7 20L17 20C18.6569 20 20 18.6569 20 17L20 16M16 8L12 4M12 4L8 8M12 4L12 16"
-      stroke="white"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-export const LockedModule = (props?: SvgProps) => (
-  <Svg width={51} height={51} viewBox="0 0 51 51" fill="none" {...props}>
-    <Path
-      d="M17 23.375V14.875C17 10.1806 20.8056 6.375 25.5 6.375C30.1944 6.375 34 10.1806 34 14.875M25.5 31.875V36.125M12.75 44.625H38.25C40.5972 44.625 42.5 42.7222 42.5 40.375V27.625C42.5 25.2778 40.5972 23.375 38.25 23.375H12.75C10.4028 23.375 8.5 25.2778 8.5 27.625V40.375C8.5 42.7222 10.4028 44.625 12.75 44.625Z"
-      stroke="white"
-      strokeWidth={2}
-      strokeLinecap="round"
-    />
-  </Svg>
-);
-export const Certificate = (props?: SvgProps) => (
-  <Svg width={54} height={46} viewBox="0 0 54 46" fill="none" {...props}>
-    <G opacity={0.5}>
-      <Path
-        d="M3.04471 34.8354H50.736C51.7487 34.8354 52.5698 34.0144 52.5698 33.0017V3.04423C52.5698 2.03153 51.7487 1.21045 50.736 1.21045H3.04471C2.03202 1.21045 1.21094 2.03153 1.21094 3.04423V33.0017C1.21094 34.0144 2.03202 34.8354 3.04471 34.8354Z"
-        stroke="#2670E9"
-        strokeWidth={2.42106}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M43.668 4.91846H47.8377C48.4603 4.91846 48.9652 5.42342 48.9652 6.04598V10.5408"
-        stroke="#2670E9"
-        strokeWidth={2.42106}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M10.3432 4.91846H6.17342C5.55086 4.91846 5.0459 5.42342 5.0459 6.04598V10.5408"
-        stroke="#2670E9"
-        strokeWidth={2.42106}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M4.94629 25.8345V30.0042C4.94629 30.6268 5.45125 31.1317 6.07381 31.1317H10.5687"
-        stroke="#2670E9"
-        strokeWidth={2.42106}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M13.2344 13.6606C13.2344 13.6606 30.4322 13.6606 38.0917 13.6606"
-        stroke="#2670E9"
-        strokeWidth={2.42106}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M13.2344 18.7266C13.2344 18.7266 33.0459 18.7266 39.6118 18.7266"
-        stroke="#2670E9"
-        strokeWidth={2.42106}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M13.2344 23.4351C13.2344 23.4351 23.0161 23.4351 27.3726 23.4351"
-        stroke="#2670E9"
-        strokeWidth={2.42106}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M47.2825 44.2102L41.3516 40.8021L35.2942 43.9801L35.5664 29.8022L47.5546 30.0324L47.2825 44.2102Z"
-        fill="white"
-      />
-      <Path
-        d="M47.2825 44.2102L41.3516 40.8021L35.2942 43.9801L35.5664 29.8022L47.5546 30.0324L47.2825 44.2102Z"
-        stroke="#2670E9"
-        strokeWidth={2.42106}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M47.593 29.1325C47.5292 32.4546 44.7848 35.0957 41.4626 35.0319C38.1405 34.9681 35.4995 32.2237 35.5632 28.9016C35.627 25.5795 38.3715 22.9384 41.6936 23.0022C45.0157 23.066 47.6568 25.8104 47.593 29.1325Z"
-        fill="white"
-      />
-      <Path
-        d="M47.593 29.1325C47.5292 32.4546 44.7847 35.0957 41.4626 35.0319C38.1405 34.9681 35.4995 32.2237 35.5632 28.9016C35.627 25.5795 38.3715 22.9384 41.6936 23.0022C45.0157 23.066 47.6568 25.8104 47.593 29.1325Z"
-        stroke="#2670E9"
-        strokeWidth={2.42106}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </G>
-  </Svg>
-);
-export const CertificateLock = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path
-      d="M12.0137 2C14.9802 2.00025 17.3973 4.37803 17.3975 7.30078V8.89844C19.1972 9.51958 20.5 11.1882 20.5 13.1689V17.458C20.5 19.9629 18.4287 21.9999 15.8828 22H12.4424C12.0216 22 11.6797 21.664 11.6797 21.25C11.6797 20.836 12.0216 20.5 12.4424 20.5H15.8535C17.5588 20.4998 18.9453 19.1359 18.9453 17.458C18.9453 17.4062 18.9644 17.3613 18.9756 17.3135V13.1689C18.9756 11.491 17.5882 10.1271 15.8828 10.127H8.11719C6.41182 10.1271 5.02444 11.491 5.02441 13.1689V17.3135C5.0346 17.3613 5.05371 17.4062 5.05371 17.458C5.05372 19.1359 6.44119 20.4998 8.14648 20.5C8.56727 20.5 8.90918 20.836 8.90918 21.25C8.90918 21.664 8.56727 22 8.14648 22C8.13967 21.9999 8.13377 21.9981 8.12695 21.998C8.1239 21.998 8.12024 22 8.11719 22C5.57126 21.9999 3.5 19.9629 3.5 17.458V13.1689C3.50002 11.1882 4.80184 9.51957 6.60156 8.89844V7.30078C6.61489 4.36288 9.0306 2 11.9902 2H12.0137ZM12 13.4531C12.4207 13.4532 12.7617 13.7892 12.7617 14.2031V16.4238C12.7617 16.8377 12.4207 17.1737 12 17.1738C11.5792 17.1738 11.2373 16.8378 11.2373 16.4238V14.2031C11.2373 13.7891 11.5792 13.4531 12 13.4531ZM11.9932 3.5C9.86791 3.5 8.13712 5.19418 8.12695 7.28418V8.62695H15.8721V7.30078C15.8719 5.20488 14.139 3.5 12.0098 3.5H11.9932Z"
-      fill="#090909"
-    />
-  </Svg>
-);
-export const CareerPathArrow = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path
-      d="M19 9L12 16L5 9"
-      stroke="white"
-      strokeOpacity={0.6}
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-export const WeeklyContinuityCheck = (props?: SvgProps) => (
-  <Svg width={16} height={16} viewBox="0 0 16 16" fill="none" {...props}>
-    <Path
-      d="M3.3335 8.6665L6.00016 11.3332L12.6668 4.6665"
-      stroke="white"
-      strokeWidth={1.2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-export const UserConfirmationIcon = (props?: SvgProps) => (
-  <Svg width={20} height={20} viewBox="0 0 20 20" fill="none" {...props}>
-    <Path
-      d="M7 10L9 12L13 8M19 10C19 14.9706 14.9706 19 10 19C5.02944 19 1 14.9706 1 10C1 5.02944 5.02944 1 10 1C14.9706 1 19 5.02944 19 10Z"
-      stroke="white"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-export const CompeleteCourseIcon = (props?: SvgProps) => (
-  <Svg width={20} height={20} viewBox="0 0 20 20" fill="none" {...props}>
-    <Path
-      d="M6.92639 9.92639L8.92639 11.9264L12.9264 7.92639M5.76113 2.62344C6.47866 2.56618 7.15985 2.28402 7.70771 1.81714C8.9862 0.72762 10.8666 0.72762 12.1451 1.81714C12.6929 2.28402 13.3741 2.56618 14.0917 2.62344C15.7661 2.75706 17.0957 4.0867 17.2293 5.76113C17.2866 6.47866 17.5688 7.15985 18.0356 7.70771C19.1252 8.9862 19.1252 10.8666 18.0356 12.1451C17.5688 12.6929 17.2866 13.3741 17.2293 14.0917C17.0957 15.7661 15.7661 17.0957 14.0917 17.2293C13.3741 17.2866 12.6929 17.5688 12.1451 18.0356C10.8666 19.1252 8.9862 19.1252 7.70771 18.0356C7.15985 17.5688 6.47866 17.2866 5.76113 17.2293C4.0867 17.0957 2.75706 15.7661 2.62344 14.0917C2.56618 13.3741 2.28402 12.6929 1.81714 12.1451C0.72762 10.8666 0.72762 8.9862 1.81714 7.70771C2.28402 7.15985 2.56618 6.47866 2.62344 5.76113C2.75706 4.0867 4.0867 2.75706 5.76113 2.62344Z"
-      stroke="white"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-export const InviteFriendIcon = (props?: SvgProps) => (
-  <Svg width={15} height={15} viewBox="0 0 15 15" fill="none" {...props}>
-    <Path
-      d="M13.125 6.25H6.875C4.11358 6.25 1.875 8.48858 1.875 11.25V12.5M13.125 6.25L9.375 10M13.125 6.25L9.375 2.5"
-      stroke="white"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
 export const AccordionArrowDown = (props?: SvgProps) => (
   <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
     <Path
@@ -614,51 +274,10 @@ export const MoreSectionArrowLeft = (props?: SvgProps) => (
     />
   </Svg>
 );
-export const MoreSectionArrowRight = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path
-      d="M8.90991 19.9201L15.4299 13.4001C16.1999 12.6301 16.1999 11.3701 15.4299 10.6001L8.90991 4.08008"
-      stroke="#fff"
-      strokeWidth={1.5}
-      strokeMiterlimit={10}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
 export const MoreBellIcon = (props?: SvgProps) => (
   <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
     <Path
       d="M15 17H20L18.5951 15.5951C18.2141 15.2141 18 14.6973 18 14.1585V11C18 8.38757 16.3304 6.16509 14 5.34142V5C14 3.89543 13.1046 3 12 3C10.8954 3 10 3.89543 10 5V5.34142C7.66962 6.16509 6 8.38757 6 11V14.1585C6 14.6973 5.78595 15.2141 5.40493 15.5951L4 17H9M15 17V18C15 19.6569 13.6569 21 12 21C10.3431 21 9 19.6569 9 18V17M15 17H9"
-      stroke="#47A3FF"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-export const MoreLanguageIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path
-      d="M3 5H15M9 3V5M10.0482 14.5C8.52083 12.9178 7.28073 11.0565 6.41187 9M12.5 18H19.5M11 21L16 11L21 21M12.7511 5C11.7831 10.7702 8.06969 15.6095 3 18.129"
-      stroke="#4194E9"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-export const MoreVideoQualityIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path
-      d="M3 9C3 7.89543 3.89543 7 5 7H5.92963C6.59834 7 7.2228 6.6658 7.59373 6.1094L8.40627 4.8906C8.7772 4.3342 9.40166 4 10.0704 4H13.9296C14.5983 4 15.2228 4.3342 15.5937 4.8906L16.4063 6.1094C16.7772 6.6658 17.4017 7 18.0704 7H19C20.1046 7 21 7.89543 21 9V18C21 19.1046 20.1046 20 19 20H5C3.89543 20 3 19.1046 3 18V9Z"
-      stroke="#47A3FF"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <Path
-      d="M15 13C15 14.6569 13.6569 16 12 16C10.3431 16 9 14.6569 9 13C9 11.3431 10.3431 10 12 10C13.6569 10 15 11.3431 15 13Z"
       stroke="#47A3FF"
       strokeWidth={2}
       strokeLinecap="round"
@@ -674,14 +293,6 @@ export const MoreDeleteAccountIcon = (props?: SvgProps) => (
       strokeWidth={2}
       strokeLinecap="round"
       strokeLinejoin="round"
-    />
-  </Svg>
-);
-export const MorePrivacyPolicyIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path
-      d="M21 12H20C20 16.4183 16.4183 20 12 20V21V22C17.5228 22 22 17.5228 22 12H21ZM12 21V20C7.58172 20 4 16.4183 4 12H3H2C2 17.5228 6.47715 22 12 22V21ZM3 12H4C4 7.58172 7.58172 4 12 4V3V2C6.47715 2 2 6.47715 2 12H3ZM12 3V4C16.4183 4 20 7.58172 20 12H21H22C22 6.47715 17.5228 2 12 2V3ZM16 12H15C15 13.6569 13.6569 15 12 15V16V17C14.7614 17 17 14.7614 17 12H16ZM12 16V15C10.3431 15 9 13.6569 9 12H8H7C7 14.7614 9.23858 17 12 17V16ZM8 12H9C9 10.3431 10.3431 9 12 9V8V7C9.23858 7 7 9.23858 7 12H8ZM12 8V9C13.6569 9 15 10.3431 15 12H16H17C17 9.23858 14.7614 7 12 7V8ZM18.364 5.63604L17.6569 4.92893L14.1213 8.46447L14.8284 9.17157L15.5355 9.87868L19.0711 6.34315L18.364 5.63604ZM14.8284 14.8284L14.1213 15.5355L17.6569 19.0711L18.364 18.364L19.0711 17.6569L15.5355 14.1213L14.8284 14.8284ZM9.17157 9.17157L9.87868 8.46447L6.34315 4.92893L5.63604 5.63604L4.92893 6.34315L8.46447 9.87868L9.17157 9.17157ZM9.17157 14.8284L8.46447 14.1213L4.92893 17.6569L5.63604 18.364L6.34315 19.0711L9.87868 15.5355L9.17157 14.8284Z"
-      fill="#4194E9"
     />
   </Svg>
 );
@@ -705,17 +316,6 @@ export const MoreLogoutIcon = (props?: SvgProps) => (
       d="M5.85 8.65039L2.5 12.0004L5.85 15.3504"
       stroke="#4194E9"
       strokeWidth={1.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-export const MoreShareAppIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path
-      d="M8.68387 13.3419C8.88616 12.9381 9 12.4824 9 12C9 11.5176 8.88616 11.0619 8.68387 10.6581M8.68387 13.3419C8.19134 14.3251 7.17449 15 6 15C4.34315 15 3 13.6569 3 12C3 10.3431 4.34315 9 6 9C7.17449 9 8.19134 9.67492 8.68387 10.6581M8.68387 13.3419L15.3161 16.6581M8.68387 10.6581L15.3161 7.34193M15.3161 7.34193C15.8087 8.32508 16.8255 9 18 9C19.6569 9 21 7.65685 21 6C21 4.34315 19.6569 3 18 3C16.3431 3 15 4.34315 15 6C15 6.48237 15.1138 6.93815 15.3161 7.34193ZM15.3161 16.6581C15.1138 17.0619 15 17.5176 15 18C15 19.6569 16.3431 21 18 21C19.6569 21 21 19.6569 21 18C21 16.3431 19.6569 15 18 15C16.8255 15 15.8087 15.6749 15.3161 16.6581Z"
-      stroke="#4194E9"
-      strokeWidth={2}
       strokeLinecap="round"
       strokeLinejoin="round"
     />
@@ -772,129 +372,6 @@ export const MoreEditAccountIcon = (props?: SvgProps) => (
   </Svg>
 );
 
-export const PencilIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path
-      d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"
-      stroke="#fff"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-export const MoreRegisterIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <G clipPath="url(#clip0_3111_32740)">
-      <Path
-        d="M12 12C14.7614 12 17 9.76142 17 7C17 4.23858 14.7614 2 12 2C9.23858 2 7 4.23858 7 7C7 9.76142 9.23858 12 12 12Z"
-        stroke="#4194E9"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M3.41016 22C3.41016 18.13 7.26015 15 12.0002 15C12.9602 15 13.8902 15.13 14.7602 15.37"
-        stroke="#4194E9"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M22 18C22 18.32 21.96 18.63 21.88 18.93C21.79 19.33 21.63 19.72 21.42 20.06C20.73 21.22 19.46 22 18 22C16.97 22 16.04 21.61 15.34 20.97C15.04 20.71 14.78 20.4 14.58 20.06C14.21 19.46 14 18.75 14 18C14 16.92 14.43 15.93 15.13 15.21C15.86 14.46 16.88 14 18 14C19.18 14 20.25 14.51 20.97 15.33C21.61 16.04 22 16.98 22 18Z"
-        stroke="#4194E9"
-        strokeWidth={1.5}
-        strokeMiterlimit={10}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M19.4897 17.9795H16.5098"
-        stroke="#4194E9"
-        strokeWidth={1.5}
-        strokeMiterlimit={10}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M18 16.5195V19.5095"
-        stroke="#4194E9"
-        strokeWidth={1.5}
-        strokeMiterlimit={10}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </G>
-    <Defs>
-      <ClipPath id="clip0_3111_32740">
-        <Rect width={24} height={24} fill="white" />
-      </ClipPath>
-    </Defs>
-  </Svg>
-);
-export const MoreChangePasswordIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <G clipPath="url(#clip0_4418_9520)">
-      <Path
-        d="M6 10V8C6 4.69 7 2 12 2C17 2 18 4.69 18 8V10"
-        stroke="#4194E9"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M17 22H7C3 22 2 21 2 17V15C2 11 3 10 7 10H17C21 10 22 11 22 15V17C22 21 21 22 17 22Z"
-        stroke="#4194E9"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M15.9965 16H16.0054"
-        stroke="#4194E9"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M11.9955 16H12.0045"
-        stroke="#4194E9"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M7.99451 16H8.00349"
-        stroke="#4194E9"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </G>
-    <Defs>
-      <ClipPath id="clip0_4418_9520">
-        <Rect width={24} height={24} fill="white" />
-      </ClipPath>
-    </Defs>
-  </Svg>
-);
-
-export const SupportWhatsAppIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path
-      d="M20 11.55a8 8 0 0 1-11.84 7.02L4 20l1.37-4.04A8 8 0 1 1 20 11.55Z"
-      stroke="#47A3FF"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <Path
-      d="M8.75 8.2c.22-.46.44-.47.72-.47h.35c.12 0 .3.05.38.34l.58 1.47c.07.2.04.36-.07.52l-.45.58c-.13.15-.18.3-.08.49.5.95 1.28 1.72 2.25 2.2.18.1.34.07.47-.08l.63-.74c.15-.18.32-.22.52-.14l1.47.7c.22.1.34.2.37.37.04.2-.08 1.14-.54 1.6-.47.48-1.18.7-1.93.53-1.1-.25-2.58-.92-3.8-2.12-1.2-1.18-1.93-2.7-2.16-3.67-.18-.73.05-1.2.34-1.58Z"
-      fill="#47A3FF"
-    />
-  </Svg>
-);
-
 export const MoreInfoIcon = (props?: SvgProps) => (
   <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
     <Path
@@ -915,13 +392,6 @@ const settingsIconProps = {
   strokeLinejoin: 'round' as const,
 };
 
-export const SettingsLicensesIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path d="M6 3h9l3 3v15H6V3Z" {...settingsIconProps} />
-    <Path d="M15 3v4h4M9 11h6M9 15h6M9 18h4" {...settingsIconProps} />
-  </Svg>
-);
-
 export const SettingsPortfolioIcon = (props?: SvgProps) => (
   <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
     <Rect x={3} y={5} width={18} height={15} rx={3} {...settingsIconProps} />
@@ -938,24 +408,10 @@ export const SettingsDevicesIcon = (props?: SvgProps) => (
   </Svg>
 );
 
-export const SettingsVisibilityIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path d="M2.8 12s3.2-5.5 9.2-5.5 9.2 5.5 9.2 5.5-3.2 5.5-9.2 5.5S2.8 12 2.8 12Z" {...settingsIconProps} />
-    <Circle cx={12} cy={12} r={2.6} {...settingsIconProps} />
-  </Svg>
-);
-
 export const SettingsReminderIcon = (props?: SvgProps) => (
   <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
     <Circle cx={12} cy={13} r={8} {...settingsIconProps} />
     <Path d="M9 2h6M12 5v2M12 9v4l3 2" {...settingsIconProps} />
-  </Svg>
-);
-
-export const SettingsAutoplayIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path d="M20 8a9 9 0 0 0-15-2L3 8M4 16a9 9 0 0 0 15 2l2-2" {...settingsIconProps} />
-    <Path d="M3 4v4h4M21 20v-4h-4M10 9l5 3-5 3V9Z" {...settingsIconProps} />
   </Svg>
 );
 
@@ -965,13 +421,6 @@ export const SettingsQualityIcon = (props?: SvgProps) => (
     <Circle cx={14} cy={6} r={2} {...settingsIconProps} />
     <Circle cx={9} cy={12} r={2} {...settingsIconProps} />
     <Circle cx={16} cy={18} r={2} {...settingsIconProps} />
-  </Svg>
-);
-
-export const SettingsDisplayIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Rect x={3} y={5} width={18} height={14} rx={2.5} {...settingsIconProps} />
-    <Path d="M8 9H6v2M16 9h2v2M8 15H6v-2M16 15h2v-2" {...settingsIconProps} />
   </Svg>
 );
 
@@ -1009,76 +458,10 @@ export const SettingsTermsIcon = (props?: SvgProps) => (
   </Svg>
 );
 
-export const SettingsRefundIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path d="M7 8H3V4M3.8 8A9 9 0 1 1 5 18" {...settingsIconProps} />
-    <Circle cx={12} cy={12} r={3} {...settingsIconProps} />
-    <Path d="M12 10.2v3.6" {...settingsIconProps} />
-  </Svg>
-);
-
-export const SettingsDataRequestIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path d="M6 3h9l4 4v5M15 3v5h4M6 3v18h7" {...settingsIconProps} />
-    <Path d="m15 15 6 6M21 15l-6 6" {...settingsIconProps} />
-  </Svg>
-);
-
 export const SettingsFeedbackIcon = (props?: SvgProps) => (
   <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
     <Path d="M4 4h16v13H9l-5 4V4Z" {...settingsIconProps} />
     <Path d="M12 8v4M12 14.5h.01" {...settingsIconProps} />
-  </Svg>
-);
-export const PlayVideoInGallery = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <G clipPath="url(#clip0_4418_9259)">
-      <Path
-        d="M4 12.0004V8.44038C4 4.02038 7.13 2.21038 10.96 4.42038L14.05 6.20038L17.14 7.98038C20.97 10.1904 20.97 13.8104 17.14 16.0204L14.05 17.8004L10.96 19.5804C7.13 21.7904 4 19.9804 4 15.5604V12.0004Z"
-        stroke="#fff"
-        strokeWidth={1.5}
-        strokeMiterlimit={10}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </G>
-    <Defs>
-      <ClipPath id="clip0_4418_9259">
-        <Rect width={24} height={24} fill="white" />
-      </ClipPath>
-    </Defs>
-  </Svg>
-);
-export const DownloadCertificateIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <Path
-      d="M18.0699 14.4297L11.9999 20.4997L5.92993 14.4297"
-      stroke="#fff"
-      strokeWidth={1.5}
-      strokeMiterlimit={10}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <Path
-      d="M12 3.5V20.33"
-      stroke="#fff"
-      strokeWidth={1.5}
-      strokeMiterlimit={10}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-export const DeleteVideoFromSavedIcons = (props?: SvgProps) => (
-  <Svg width={18} height={18} viewBox="0 0 18 18" fill="none" {...props}>
-    <Path
-      d="M14.25 5.25L13.5995 14.3569C13.5434 15.1418 12.8903 15.75 12.1033 15.75H5.89668C5.10972 15.75 4.45656 15.1418 4.40049 14.3569L3.75 5.25M7.5 8.25V12.75M10.5 8.25V12.75M11.25 5.25V3C11.25 2.58579 10.9142 2.25 10.5 2.25H7.5C7.08579 2.25 6.75 2.58579 6.75 3V5.25M3 5.25H15"
-      stroke={props?.stroke || 'white'}
-      strokeOpacity={props?.strokeOpacity || 0.6}
-      strokeWidth={props?.strokeWidth || 2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
   </Svg>
 );
 export const PlayInSavedVideosIcon = (props?: SvgProps) => (
@@ -1093,163 +476,6 @@ export const PlayInSavedVideosIcon = (props?: SvgProps) => (
     <Defs>
       <ClipPath id="clip0_409_642">
         <Rect width={23} height={23} rx={11.5} fill="white" />
-      </ClipPath>
-    </Defs>
-  </Svg>
-);
-export const CopyIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <G clipPath="url(#clip0_4418_8370)">
-      <Path
-        d="M16 12.9V17.1C16 20.6 14.6 22 11.1 22H6.9C3.4 22 2 20.6 2 17.1V12.9C2 9.4 3.4 8 6.9 8H11.1C14.6 8 16 9.4 16 12.9Z"
-        fill="white"
-      />
-      <Path
-        d="M17.1 2H12.9C9.81693 2 8.37099 3.09409 8.06975 5.73901C8.00673 6.29235 8.465 6.75 9.02191 6.75H11.1C15.3 6.75 17.25 8.7 17.25 12.9V14.9781C17.25 15.535 17.7077 15.9933 18.261 15.9303C20.9059 15.629 22 14.1831 22 11.1V6.9C22 3.4 20.6 2 17.1 2Z"
-        fill="white"
-      />
-    </G>
-    <Defs>
-      <ClipPath id="clip0_4418_8370">
-        <Rect width={24} height={24} fill="white" />
-      </ClipPath>
-    </Defs>
-  </Svg>
-);
-export const ImageIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="#fff" {...props}>
-    <G clipPath="url(#clip0_4418_6753)">
-      <Path
-        d="M15 22.75H9C3.57 22.75 1.25 20.43 1.25 15V9C1.25 3.57 3.57 1.25 9 1.25H15C20.43 1.25 22.75 3.57 22.75 9V15C22.75 20.43 20.43 22.75 15 22.75ZM9 2.75C4.39 2.75 2.75 4.39 2.75 9V15C2.75 19.61 4.39 21.25 9 21.25H15C19.61 21.25 21.25 19.61 21.25 15V9C21.25 4.39 19.61 2.75 15 2.75H9Z"
-        fill="white"
-      />
-      <Path
-        d="M9 10.75C7.48 10.75 6.25 9.52 6.25 8C6.25 6.48 7.48 5.25 9 5.25C10.52 5.25 11.75 6.48 11.75 8C11.75 9.52 10.52 10.75 9 10.75ZM9 6.75C8.31 6.75 7.75 7.31 7.75 8C7.75 8.69 8.31 9.25 9 9.25C9.69 9.25 10.25 8.69 10.25 8C10.25 7.31 9.69 6.75 9 6.75Z"
-        fill="white"
-      />
-      <Path
-        d="M2.67002 19.6996C2.43002 19.6996 2.19002 19.5796 2.05002 19.3696C1.82002 19.0296 1.91002 18.5596 2.26002 18.3296L7.19002 15.0196C8.27002 14.2896 9.76002 14.3796 10.74 15.2096L11.07 15.4996C11.57 15.9296 12.42 15.9296 12.91 15.4996L17.07 11.9296C18.13 11.0196 19.8 11.0196 20.87 11.9296L22.5 13.3296C22.81 13.5996 22.85 14.0696 22.58 14.3896C22.31 14.6996 21.84 14.7396 21.52 14.4696L19.89 13.0696C19.39 12.6396 18.54 12.6396 18.04 13.0696L13.88 16.6396C12.82 17.5496 11.15 17.5496 10.08 16.6396L9.75002 16.3496C9.29002 15.9596 8.53002 15.9196 8.02002 16.2696L3.09002 19.5796C2.96002 19.6596 2.81002 19.6996 2.67002 19.6996Z"
-        fill="white"
-      />
-    </G>
-    <Defs>
-      <ClipPath id="clip0_4418_6753">
-        <Rect width={24} height={24} fill="white" />
-      </ClipPath>
-    </Defs>
-  </Svg>
-);
-export const FileIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <G clipPath="url(#clip0_4418_9718)">
-      <Path
-        d="M9 17V11L7 13"
-        stroke="#fff"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M9 11L11 13"
-        stroke="#fff"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M22 10V15C22 20 20 22 15 22H9C4 22 2 20 2 15V9C2 4 4 2 9 2H14"
-        stroke="#fff"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M22 10H18C15 10 14 9 14 6V2L22 10Z"
-        stroke="#fff"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </G>
-    <Defs>
-      <ClipPath id="clip0_4418_9718">
-        <Rect width={24} height={24} fill="white" />
-      </ClipPath>
-    </Defs>
-  </Svg>
-);
-export const VideoIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <G clipPath="url(#clip0_4418_9256)">
-      <Path
-        d="M12.53 20.4201H6.21C3.05 20.4201 2 18.3201 2 16.2101V7.79008C2 4.63008 3.05 3.58008 6.21 3.58008H12.53C15.69 3.58008 16.74 4.63008 16.74 7.79008V16.2101C16.74 19.3701 15.68 20.4201 12.53 20.4201Z"
-        stroke="#fff"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M19.52 17.1001L16.74 15.1501V8.84013L19.52 6.89013C20.88 5.94013 22 6.52013 22 8.19013V15.8101C22 17.4801 20.88 18.0601 19.52 17.1001Z"
-        stroke="#fff"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M11.5 11C12.3284 11 13 10.3284 13 9.5C13 8.67157 12.3284 8 11.5 8C10.6716 8 10 8.67157 10 9.5C10 10.3284 10.6716 11 11.5 11Z"
-        stroke="#fff"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </G>
-    <Defs>
-      <ClipPath id="clip0_4418_9256">
-        <Rect width={24} height={24} fill="white" />
-      </ClipPath>
-    </Defs>
-  </Svg>
-);
-export const ImagePlusIcon = (props?: SvgProps) => (
-  <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" {...props}>
-    <G clipPath="url(#clip0_4418_9255)">
-      <Path
-        d="M9 10C10.1046 10 11 9.10457 11 8C11 6.89543 10.1046 6 9 6C7.89543 6 7 6.89543 7 8C7 9.10457 7.89543 10 9 10Z"
-        stroke="#fff"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M13 2H9C4 2 2 4 2 9V15C2 20 4 22 9 22H15C20 22 22 20 22 15V10"
-        stroke="#fff"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M15.75 5H21.25"
-        stroke="#fff"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-      />
-      <Path
-        d="M18.5 7.75V2.25"
-        stroke="#fff"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-      />
-      <Path
-        d="M2.67004 18.9496L7.60004 15.6396C8.39004 15.1096 9.53004 15.1696 10.24 15.7796L10.57 16.0696C11.35 16.7396 12.61 16.7396 13.39 16.0696L17.55 12.4996C18.33 11.8296 19.59 11.8296 20.37 12.4996L22 13.8996"
-        stroke="#fff"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </G>
-    <Defs>
-      <ClipPath id="clip0_4418_9255">
-        <Rect width={24} height={24} fill="white" />
       </ClipPath>
     </Defs>
   </Svg>
