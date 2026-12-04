@@ -313,6 +313,8 @@ describe('video component policy', () => {
     const setCurrentTime = jest.fn();
     const onProgressChange = jest.fn();
     const onComplete = jest.fn();
+    const loadStartedAt = {current: null};
+    const publishRuntimeMetrics = jest.fn();
     const handlers = createVideoEventHandlers({
       acceptsLearningEvents: () => false,
       bufferCount: {current: 0},
@@ -327,7 +329,7 @@ describe('video component policy', () => {
       isFallbackSource: false,
       isPlaying: {current: false},
       lastPosition: {current: 0},
-      loadStartedAt: {current: null},
+      loadStartedAt,
       longBufferTimer: {current: null},
       onComplete,
       onPlaybackHealthy: jest.fn(),
@@ -335,7 +337,7 @@ describe('video component policy', () => {
       ownsPlayback: () => true,
       pendingSeek: {current: null},
       pendingSeekStartedAt: {current: null},
-      publishRuntimeMetrics: jest.fn(),
+      publishRuntimeMetrics,
       recoverOrFail: jest.fn(),
       reelInitialPosition: {current: 0},
       retryPosition: {current: null},
@@ -350,6 +352,13 @@ describe('video component policy', () => {
       sourceUri: 'https://cdn.example.com/preloaded.m3u8',
       videoRef: {current: null},
     });
+
+    handlers.onLoadStart?.({isNetwork: true} as never);
+    expect(loadStartedAt.current).toBeNull();
+    handlers.onVideoTracks?.({videoTracks: [{selected: true, height: 720, bitrate: 1200000}]} as never);
+    handlers.onBandwidthUpdate?.({bitrate: 15000000, height: 720} as never);
+    expect(publishRuntimeMetrics.mock.calls[0][0].effectiveBitrateKbps).toBe(1200);
+    expect(publishRuntimeMetrics.mock.calls[1][0]).not.toHaveProperty('effectiveBitrateKbps');
 
     handlers.onProgress?.({currentTime: 60, seekableDuration: 60} as never);
     handlers.onSeek?.({currentTime: 60, seekTime: 60} as never);

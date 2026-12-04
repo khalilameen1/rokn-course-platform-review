@@ -95,7 +95,7 @@ export const createVideoEventHandlers = (
 ): VideoEventHandlers => ({
   onLoadStart: () => {
     if (!context.ownsPlayback()) return;
-    if (!context.hasStarted.current && context.loadStartedAt.current === null) {
+    if (context.acceptsLearningEvents() && !context.hasStarted.current && context.loadStartedAt.current === null) {
       context.loadStartedAt.current = Date.now();
     }
     context.setError(false);

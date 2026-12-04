@@ -1,5 +1,6 @@
 import {
   type ForwardedRef,
+  useLayoutEffect,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -397,6 +398,12 @@ export const useVideoController = (
   ]);
 
   acceptsLearningEventsRef.current = playbackEligible;
+
+  useLayoutEffect(() => {
+    if (!hasStartedRef.current) {
+      loadStartedAtRef.current = playbackEligible ? Date.now() : null;
+    }
+  }, [hasStartedRef, loadStartedAtRef, playbackEligible]);
 
   useEffect(() => {
     if (!playbackEligible) {
