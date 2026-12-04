@@ -1,6 +1,6 @@
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Text, View} from 'react-native';
-import {BottomSheetSectionList} from '@gorhom/bottom-sheet';
+import {BottomSheetSectionList, type BottomSheetSectionListMethods} from '@gorhom/bottom-sheet';
 import type {CourseLearningData} from '../types';
 import {
   courseLearningProgress,
@@ -74,6 +74,27 @@ export default function CourseIndex({
     [outlines, expanded],
   );
   type Section = (typeof sections)[number];
+  const list = useRef<BottomSheetSectionListMethods>(null);
+  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const attempts = useRef(0);
+  const positioned = useRef('');
+  const sectionIndex = sections.findIndex(section => section.key === currentModule);
+  const itemIndex = sections[sectionIndex]?.data.findIndex(item => stepKey(item) === currentFeedKey) ?? -1;
+  const reveal = React.useCallback(() => {
+    if (!list.current || itemIndex < 0 || positioned.current === currentFeedKey) return;
+    positioned.current = currentFeedKey;
+    // RN counts the section header as its first virtual cell.
+    list.current.scrollToLocation({sectionIndex, itemIndex: itemIndex + 1, viewPosition: 0.5, animated: false});
+  }, [currentFeedKey, itemIndex, sectionIndex]);
+
+  useEffect(() => {
+    attempts.current = 0;
+    const frame = requestAnimationFrame(reveal);
+    return () => {
+      cancelAnimationFrame(frame);
+      if (retry.current) clearTimeout(retry.current);
+    };
+  }, [reveal]);
   function toggle(key: string) {
     setExpanded(previous => {
       const next = new Set(previous);
@@ -84,7 +105,23 @@ export default function CourseIndex({
   }
   return (
     <BottomSheetSectionList
+      ref={list}
       sections={sections}
+      onContentSizeChange={reveal}
+      onScrollBeginDrag={() => {
+        positioned.current = currentFeedKey;
+        if (retry.current) clearTimeout(retry.current);
+      }}
+      onScrollToIndexFailed={({index, averageItemLength}: {index: number; averageItemLength: number}) => {
+        if (++attempts.current > 5) return;
+        positioned.current = '';
+        const responder = list.current?.getScrollResponder();
+        if (responder && 'scrollTo' in responder && typeof responder.scrollTo === 'function') {
+          responder.scrollTo({y: index * averageItemLength, animated: false});
+        }
+        if (retry.current) clearTimeout(retry.current);
+        retry.current = setTimeout(reveal, 80);
+      }}
       keyExtractor={stepKey}
       accessibilityViewIsModal
       showsVerticalScrollIndicator={false}
