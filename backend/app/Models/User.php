@@ -205,12 +205,13 @@ class User extends Authenticatable implements FilamentUser, HasName
      */
     protected $hidden = [
         'password', 'remember_token', 'api_token', 'access_token',
-        'admin_totp_secret', 'admin_mfa_backup_codes', 'admin_totp_last_used_step',
+        'admin_totp_secret', 'admin_mfa_backup_codes', 'admin_totp_last_used_step', 'coach_paused',
     ];
 
     /** @var array */
     protected $casts = [
         'active' => 'boolean',
+        'coach_paused' => 'boolean',
         'profile_revision' => 'integer',
         'email_verified_at' => 'datetime',
         'portfolio_skills' => 'array',

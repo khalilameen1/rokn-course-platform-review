@@ -112,6 +112,8 @@ const mapCourseAssistantTurn = (
       ? 'أعد إرسال سؤالك'
       : blocked && code === 'chat_plan_limit_reached'
       ? subscriptionMessageText(subscriptionMessages.chatExhausted)
+      : code === 'student_coach_paused'
+      ? 'الشات متوقف حاليًا على حسابك'
       : code === 'chat_upgrade_required'
       ? subscriptionMessageText(subscriptionMessages.chatUpgrade)
       : code === 'course_access_required'
@@ -482,9 +484,9 @@ export const askCourseAssistant = async ({
         code: errorCode,
       };
     }
-    if (errorCode === 'chat_lesson_locked') {
+    if (errorCode === 'chat_lesson_locked' || errorCode === 'student_coach_paused') {
       return {
-        text: 'المقطع غير متاح دلوقتي',
+        text: errorCode === 'student_coach_paused' ? 'الشات متوقف حاليًا على حسابك' : 'المقطع غير متاح دلوقتي',
         offline: false,
         unavailable: true,
         canRetry: false,

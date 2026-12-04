@@ -42,6 +42,11 @@ final class StudentAccountStateService
         }, 3);
     }
 
+    public function setCoachPaused(User $student, bool $paused): void
+    {
+        User::query()->students()->whereKey($student->id)->update(['coach_paused' => $paused]);
+    }
+
     public function setActive(
         User $user,
         bool $expected,

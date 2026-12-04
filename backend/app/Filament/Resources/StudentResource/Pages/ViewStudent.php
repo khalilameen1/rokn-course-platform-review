@@ -70,6 +70,15 @@ final class ViewStudent extends ViewRecord
                 ->modalDescription(fn (): string => $this->expectedActive ? 'يُنهي جلسات الطالب الحالية دون حذف حسابه' : 'يتيح للطالب تسجيل الدخول مجددًا')
                 ->action(fn () => $this->perform('deactive', fn ($accounts) => $accounts->setActive(
                     $this->getRecord(), $this->expectedActive, $this->accountVersion, ! $this->expectedActive), 'PATCH')),
+            Action::make('pauseCoach')->label('إيقاف شات الطالب')
+                ->visible(fn (): bool => ! $this->getRecord()->coach_paused)
+                ->authorize(fn (): bool => StudentResource::allows('deactive', 'PATCH'))
+                ->requiresConfirmation()
+                ->action(fn () => $this->perform('deactive', fn ($accounts) => $accounts->setCoachPaused($this->getRecord(), true), 'PATCH')),
+            Action::make('resumeCoach')->label('تشغيل شات الطالب')
+                ->visible(fn (): bool => (bool) $this->getRecord()->coach_paused)
+                ->authorize(fn (): bool => StudentResource::allows('deactive', 'PATCH'))
+                ->action(fn () => $this->perform('deactive', fn ($accounts) => $accounts->setCoachPaused($this->getRecord(), false), 'PATCH')),
             Action::make('resetDevice')->label('إعادة تعيين الجهاز')->requiresConfirmation()
                 ->authorize(fn (): bool => StudentResource::allows('reset-device'))
                 ->visible(fn (): bool => $this->devicePolicy === DeviceLoginService::POLICY_SINGLE_PERMANENT && filled($this->getRecord()->locked_device_id))

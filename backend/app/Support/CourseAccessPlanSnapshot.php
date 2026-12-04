@@ -117,7 +117,6 @@ final class CourseAccessPlanSnapshot
             $enhanced = (string) $snapshot['project_feedback_level']
                 === CourseAccessPlan::FEEDBACK_ENHANCED;
             $followupIsValid = (int) $snapshot['project_followup_message_limit'] > 0
-                && (int) $snapshot['project_followup_token_budget'] >= (int) $snapshot['max_output_tokens']
                 && (float) $snapshot['project_followup_budget_usd'] > 0
                 && (float) $snapshot['project_followup_reserve_usd'] > 0
                 && (float) $snapshot['project_followup_reserve_usd']
@@ -227,7 +226,6 @@ final class CourseAccessPlanSnapshot
         $maxOutput = max(0, (int) $snapshot['max_output_tokens']);
         $chatEnabled = (bool) $snapshot['chat_enabled'];
         $chatIsValid = (int) $snapshot['chat_message_limit'] > 0
-            && (int) $snapshot['chat_token_budget'] >= $maxOutput
             && (float) $snapshot['ai_budget_usd'] > 0
             && (float) $snapshot['request_reserve_usd'] > 0
             && (float) $snapshot['request_reserve_usd'] <= (float) $snapshot['ai_budget_usd'];

@@ -42,7 +42,6 @@ final readonly class CoursePlanDefinitionService
         $chat = $paid
             && ! empty($tier['chat_enabled'])
             && $chatLimit > 0
-            && (int) ($template['chat_token_budget'] ?? 0) >= (int) ($template['max_output_tokens'] ?? 0)
             && (float) ($template['ai_budget_usd'] ?? 0) > 0
             && (float) ($template['request_reserve_usd'] ?? 0) > 0;
         $feedback = $paid ? (string) ($tier['project_feedback_level'] ?? 'pass_only') : 'pass_only';
@@ -59,7 +58,6 @@ final readonly class CoursePlanDefinitionService
         }
         if ($feedback === 'enhanced' && (
             $followupLimit === 0
-            || (int) ($template['project_followup_token_budget'] ?? 0) < (int) ($template['max_output_tokens'] ?? 0)
             || (float) ($template['project_followup_budget_usd'] ?? 0) <= 0
             || (float) ($template['project_followup_reserve_usd'] ?? 0) <= 0
         )) {

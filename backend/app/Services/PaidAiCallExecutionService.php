@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\StudentCoachPausedException;
+use App\Models\AiEntitlementUsage;
 use App\Models\AiUsageEvent;
 use App\Models\User;
 use Closure;
@@ -36,8 +38,9 @@ final class PaidAiCallExecutionService
         bool $trainerRequested = false
     ): string {
         return DB::transaction(function () use ($event, $executionId, $userId, $authorizeNewCall, $trainerRequested): string {
-            if (! User::query()->whereKey($userId)->where('active', true)
-                ->lockForUpdate()->exists()) {
+            $learner = User::query()->whereKey($userId)->where('active', true)
+                ->lockForUpdate()->first(['id', 'coach_paused']);
+            if (! $learner) {
                 return self::INACTIVE;
             }
             $locked = AiUsageEvent::query()->lockForUpdate()->find($event->id);
@@ -45,7 +48,7 @@ final class PaidAiCallExecutionService
                 return self::TERMINAL;
             }
 
-            return $this->beginLocked($locked, $executionId, $authorizeNewCall, $trainerRequested);
+            return $this->beginLocked($locked, $executionId, $authorizeNewCall, $trainerRequested, (bool) $learner->coach_paused);
         }, 3);
     }
 
@@ -111,7 +114,7 @@ final class PaidAiCallExecutionService
         }, 3), 200);
     }
 
-    private function beginLocked(AiUsageEvent $locked, string $executionId, ?Closure $authorizeNewCall = null, bool $trainerRequested = false): string
+    private function beginLocked(AiUsageEvent $locked, string $executionId, ?Closure $authorizeNewCall = null, bool $trainerRequested = false, bool $coachPaused = false): string
     {
         if ($locked->status !== 'reserved') {
             return self::TERMINAL;
@@ -131,6 +134,11 @@ final class PaidAiCallExecutionService
         }
         if (! in_array($state, ['', 'retry_safe'], true)) {
             return self::TERMINAL;
+        }
+        if ($coachPaused && in_array($locked->feature, [
+            AiEntitlementUsage::FEATURE_COURSE_CHAT, AiEntitlementUsage::FEATURE_PROJECT_FOLLOWUP,
+        ], true)) {
+            return StudentCoachPausedException::CODE;
         }
         if (! $trainerRequested && ! app(AiConsentService::class)->accepted((int) $locked->user_id)) {
             return self::CONSENT_REQUIRED;

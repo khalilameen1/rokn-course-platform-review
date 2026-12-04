@@ -26,6 +26,9 @@ use App\Models\ProjectFeedbackThread;
 use App\Models\ProjectSubmission;
 use App\Models\User;
 use App\Models\WalletTransaction;
+use App\Exceptions\StudentCoachPausedException;
+use App\Services\PaidAiCallExecutionService;
+use App\Services\StudentAccountStateService;
 use App\Services\AiConsentService;
 use App\Services\AiConversationContextService;
 use App\Services\AiEntitlementBudgetService;
@@ -70,10 +73,8 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
         self::assertFalse($threads->payload($thread->fresh())['reply_limit_reached']);
         foreach ([
             ['used_requests' => 10],
-            ['used_tokens' => 3999],
             ['used_cost_usd' => '0.190000'],
             ['reserved_requests' => 9],
-            ['reserved_tokens' => 3999],
             ['reserved_cost_usd' => '0.190000'],
         ] as $exhaustion) {
             $usage->forceFill([...$defaults, ...$exhaustion])->save();
@@ -84,10 +85,37 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
                 self::assertSame(9, $payload['remaining_messages']);
             }
         }
-        $usage->forceFill($defaults)->save();
+        $usage->forceFill([...$defaults, 'used_tokens' => 8000, 'reserved_tokens' => 4000])->save();
         self::assertFalse($threads->payload($thread->fresh())['reply_limit_reached']);
         Http::assertNothingSent();
         Bus::assertNothingDispatched();
+    }
+
+    public function test_pausing_coach_stops_new_conversations_and_reserved_work_until_resumed(): void
+    {
+        $fixture = $this->submissionFixture(upgradedToEnhanced: true);
+        $learner = $fixture['user'];
+        $enrollment = $fixture['enrollment'];
+        $budget = app(AiEntitlementBudgetService::class);
+        $accounts = app(StudentAccountStateService::class);
+        $event = $budget->reserve($enrollment, 'project_followup', 50000, 'test/model');
+        self::assertNotNull($event);
+
+        $accounts->setCoachPaused($learner, true);
+        self::assertTrue((bool) $learner->fresh()->active);
+        foreach (['course_chat', 'project_followup'] as $feature) {
+            try {
+                $budget->reserve($enrollment, $feature, 50000, 'test/model');
+                self::fail('Paused coach must not admit a new request.');
+            } catch (StudentCoachPausedException) {
+                self::assertSame(1, AiUsageEvent::where('feature', 'project_followup')->count());
+            }
+        }
+        $calls = app(PaidAiCallExecutionService::class);
+        self::assertSame(StudentCoachPausedException::CODE, $calls->beginForActiveUser($event, 'worker', $learner->id, trainerRequested: true));
+
+        $accounts->setCoachPaused($learner, false);
+        self::assertSame(PaidAiCallExecutionService::START, $calls->beginForActiveUser($event, 'worker', $learner->id, trainerRequested: true));
     }
 
     public function test_capacity_exhaustion_is_not_a_report_failure_or_a_revoked_entitlement(): void
@@ -205,9 +233,8 @@ final class ProjectSubmissionPresenterUpgradeTest extends TestCase
         $usage->forceFill(['reserved_requests' => 1])->save();
         self::assertSame(9, $budget->projectFollowupCommittedRequests($enrollment, $usage->fresh()));
         self::assertSame(['mentor'], $offers->availablePlans($course, $enrollment, 'project_discussion')->pluck('code')->all());
-        // A request-count opening is not an opening in token or cost capacity.
-        $usage->forceFill(['used_tokens' => 3900])->save();
-        self::assertSame([], $offers->availablePlans($course, $enrollment, 'project_discussion')->pluck('code')->all());
+        $usage->forceFill(['used_tokens' => 5000])->save();
+        self::assertSame(['mentor'], $offers->availablePlans($course, $enrollment, 'project_discussion')->pluck('code')->all());
         $usage->forceFill(['used_tokens' => 1000, 'used_cost_usd' => '.190000', 'reserved_cost_usd' => 0])->save();
         self::assertSame([], $offers->availablePlans($course, $enrollment, 'project_discussion')->pluck('code')->all());
         self::assertSame(10, (int) $target->project_followup_message_limit);

@@ -213,7 +213,6 @@ final readonly class CourseAccessPlanService
         $chatReserve = max(0, (float) ($terms['request_reserve_usd'] ?? 0));
         $chatEnabled = (bool) ($terms['chat_enabled'] ?? false)
             && max(0, (int) ($terms['chat_message_limit'] ?? 0)) > 0
-            && max(0, (int) ($terms['chat_token_budget'] ?? 0)) >= $maxOutputTokens
             && $chatBudget > 0
             && $chatReserve > 0
             && $chatReserve <= $chatBudget;
@@ -235,7 +234,6 @@ final readonly class CourseAccessPlanService
         $threadEnabled = $feedback === CourseAccessPlan::FEEDBACK_ENHANCED
             && $reportEnabled
             && max(0, (int) ($terms['project_followup_message_limit'] ?? 0)) > 0
-            && max(0, (int) ($terms['project_followup_token_budget'] ?? 0)) >= $maxOutputTokens
             && $followupBudget > 0
             && $followupReserve > 0
             && $followupReserve <= $followupBudget;

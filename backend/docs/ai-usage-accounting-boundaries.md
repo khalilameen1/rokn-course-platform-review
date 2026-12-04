@@ -23,6 +23,12 @@ call the appropriate owner directly. There is no compatibility settlement proxy
 left in the budget service. Job constructor payloads and persisted state names
 were not changed.
 
+## Student conversations
+
+Course chat and project discussion reserve estimated tokens for accounting. Their provider requests omit `max_tokens`. Admission uses the remaining message count and USD budget. The written project report has its own output and entitlement limits.
+
+The course commercial report shows each student's recorded usage and provider spend. Staff with student suspension permission can pause or resume that student's conversations on the student profile. A pause stops new provider calls across courses. A request the provider already accepted still settles normally.
+
 ## Transaction and recovery invariants
 
 - The same row-lock order and transaction boundaries are retained. Settlement
@@ -64,7 +70,3 @@ unknown-outcome cooldown and late results after entitlement replacement.
 generic storage independence and immutable reward-contract capture. Existing
 chat, report-recovery, account-deletion, learning and financial suites exercise
 the callers without weakening their behavioral assertions.
-
-Local automated tests are not proof of a deployed worker, real provider call or
-store review. This change does not modify schemas, published endpoints, pricing,
-plan benefits or the reviewed mobile artifact.

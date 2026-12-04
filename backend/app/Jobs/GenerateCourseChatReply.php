@@ -6,6 +6,7 @@ namespace App\Jobs;
 
 use App\Exceptions\AiProviderUnavailableException;
 use App\Models\AiInputAttachment;
+use App\Exceptions\StudentCoachPausedException;
 use App\Models\AiUsageEvent;
 use App\Models\Course;
 use App\Models\CourseChatTurn;
@@ -246,6 +247,12 @@ final class GenerateCourseChatReply implements ShouldBeEncrypted, ShouldBeUnique
             $errorCode = $scopeIsCurrent ? 'chat_lesson_locked' : 'chat_context_updated';
             $budget->release($event, $errorCode);
             $turns->fail($turn, $errorCode);
+
+            return;
+        }
+        if ($callState === StudentCoachPausedException::CODE) {
+            $budget->release($event, StudentCoachPausedException::CODE);
+            $turns->fail($turn, StudentCoachPausedException::CODE);
 
             return;
         }

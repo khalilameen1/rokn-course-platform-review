@@ -234,7 +234,7 @@ final class CourseCheckoutServiceTest extends TestCase
         self::assertSame($before, [(int) $user->fresh()->wallet_coins, WalletTransaction::query()->count(), Order::query()->count()]);
     }
 
-    public function test_output_only_remaining_tokens_are_not_a_usable_chat_upgrade(): void
+    public function test_chat_upgrade_depends_on_messages_and_spend_even_after_the_token_estimate_is_exceeded(): void
     {
         [$user, $course, $service] = $this->fixture(2000, 500);
         $this->withoutMiddleware(WebsiteVisitorCount::class);
@@ -245,13 +245,13 @@ final class CourseCheckoutServiceTest extends TestCase
         AiEntitlementUsage::query()->create([
             'enrollment_id' => $enrollment->id, 'feature' => 'course_chat',
             'used_requests' => 1, 'reserved_requests' => 0,
-            'used_tokens' => 41520, 'reserved_tokens' => 0, // Mentor output=480; mandatory input also needs room.
+            'used_tokens' => 50000, 'reserved_tokens' => 0,
             'used_cost_usd' => 0, 'reserved_cost_usd' => 0,
         ]);
         $events = AiUsageEvent::query()->count();
         $this->actingAs($user, 'api')->getJson('/api/v1/courses/'.$course->id.'/full-track-upgrade?required_feature=chat')
-            ->assertOk()->assertJsonPath('data.upgrade_available', false)
-            ->assertJsonPath('data.available_plan_codes', []);
+            ->assertOk()->assertJsonPath('data.upgrade_available', true)
+            ->assertJsonPath('data.available_plan_codes', ['mentor']);
         self::assertSame($events, AiUsageEvent::query()->count());
         self::assertSame(0, (int) $enrollment->aiUsages()->firstOrFail()->reserved_requests);
     }

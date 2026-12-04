@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\API;
 
 use App\Exceptions\AiPlanLimitReachedException;
+use App\Exceptions\StudentCoachPausedException;
 use App\Exceptions\AttachmentUploadRejected;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\API\SendProjectFeedbackMessageRequest;
@@ -348,6 +349,8 @@ final class ProjectController extends Controller
                 array_values($validated['attachment_ids'] ?? []),
                 AiConsentService::onDemand($request)
             );
+        } catch (StudentCoachPausedException) {
+            return $this->responses->error(StudentCoachPausedException::MESSAGE, 403, null, ['code' => StudentCoachPausedException::CODE]);
         } catch (AiPlanLimitReachedException) {
             return $this->responses->error(
                 'انتهى حد مناقشة المشاريع في اشتراكك',

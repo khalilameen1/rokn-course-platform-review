@@ -218,8 +218,7 @@ final readonly class CoursePlanAuthoringService
         );
 
         if ($chatEnabled && (
-            (int) ($row['chat_token_budget'] ?? 0) < $maxOutputTokens
-            || $chatBudget <= 0
+            $chatBudget <= 0
             || $chatReserve <= 0
             || $chatReserve > $chatBudget
         )) {
@@ -251,7 +250,6 @@ final readonly class CoursePlanAuthoringService
         }
         if ($feedback === 'enhanced' && (
             $followupMessageLimit < 1
-            || $followupTokenBudget < $maxOutputTokens
             || $followupBudget <= 0
             || $followupReserve <= 0
             || $followupReserve > $followupBudget

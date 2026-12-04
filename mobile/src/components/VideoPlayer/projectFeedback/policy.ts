@@ -30,6 +30,7 @@ export const projectFeedbackFailureText = (
   const normalized = String(code || '')
     .trim()
     .toLowerCase();
+  if (normalized === 'student_coach_paused') return 'الشات متوقف حاليًا على حسابك';
   if (normalized === 'plan_limit_reached') {
     return 'اكتملت رسائل متابعة المشروع في هذه الفئة';
   }

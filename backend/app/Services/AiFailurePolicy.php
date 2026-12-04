@@ -25,6 +25,7 @@ final class AiFailurePolicy
             'plan_budget_reached' => $this->result('plan_limit', false, 0),
             AiChatDailyLimitReachedException::ERROR_CODE => $this->result('daily_limit', false, 0),
 
+            'student_coach_paused',
             'chat_entitlement_unavailable',
             'chat_lesson_locked',
             'entitlement_unavailable',

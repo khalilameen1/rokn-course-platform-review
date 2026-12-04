@@ -99,6 +99,18 @@ final class FilamentStudentWorkspaceWorkflowTest extends TestCase
         self::assertTrue((bool) $student->fresh()->active);
     }
 
+    public function test_pause_and_resume_coach_leave_the_student_account_active(): void
+    {
+        $student = $this->student();
+        $page = Livewire::test(ViewStudent::class, ['record' => $student->id]);
+
+        $page->callAction('pauseCoach')->assertHasNoActionErrors();
+        self::assertTrue($student->fresh()->coach_paused);
+        self::assertTrue($student->fresh()->active);
+        $page->callAction('resumeCoach')->assertHasNoActionErrors();
+        self::assertFalse($student->fresh()->coach_paused);
+    }
+
     public function test_native_device_reset_uses_current_policy_and_revokes_sessions(): void
     {
         Setting::query()->firstOrCreate([])->forceFill(['device_login_policy' => DeviceLoginService::POLICY_SINGLE_PERMANENT])->save();
