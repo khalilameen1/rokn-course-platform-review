@@ -308,13 +308,7 @@
                 formCreate.pendingVersion = null;
                 if (type === 'project') {
                     const actions = list?.querySelector(':scope > .outline-item-actions');
-                    actions?.querySelector('[data-inline-editor-open="project"]')?.remove();
-                    if (actions && !actions.querySelector('[data-project-present]')) {
-                        const present = document.createElement('span');
-                        present.dataset.projectPresent = '';
-                        present.innerHTML = '<i class="fa fa-check-circle" aria-hidden="true"></i> مشروع العبور مضاف';
-                        actions.append(present);
-                    }
+                    outline.renderProjectAction(actions, true);
                     outline.ensureProjectLast(list);
                     close(true);
                     core.notify('تم حفظ مشروع العبور');
@@ -360,15 +354,7 @@
                 outline.removeSection(target.id);
                 if (target.type === 'project') {
                     const actions = list?.querySelector(':scope > .outline-item-actions');
-                    actions?.querySelector('[data-project-present]')?.remove();
-                    if (actions && !actions.querySelector('[data-inline-editor-open="project"]')) {
-                        const add = document.createElement('button');
-                        add.type = 'button';
-                        add.dataset.inlineEditorOpen = 'project';
-                        add.dataset.moduleId = String(target.module_id);
-                        add.innerHTML = '<i class="fa fa-briefcase" aria-hidden="true"></i> إضافة مشروع عبور اختياري';
-                        actions.append(add);
-                    }
+                    outline.renderProjectAction(actions, false);
                 }
                 outline.rebuildSectionInsertions(list);
                 outline.refreshModule(list?.closest('.outline-module'));

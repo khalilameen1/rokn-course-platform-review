@@ -225,7 +225,18 @@
             content.hidden = expanded;
         });
 
+        const renderProjectAction = (actions, hasProject) => {
+            if (!actions) return;
+            const template = document.getElementById(hasProject ? 'studio-project-present' : 'studio-project-add');
+            const control = template.content.firstElementChild.cloneNode(true);
+            if (!hasProject) control.dataset.moduleId = actions.dataset.moduleActions;
+            const previous = actions.querySelector('[data-project-present], [data-inline-editor-open="project"]');
+            if (previous) previous.replaceWith(control);
+            else actions.append(control);
+        };
+
         core.provide('outline', {
+            renderProjectAction,
             modulesList,
             host,
             getModule,

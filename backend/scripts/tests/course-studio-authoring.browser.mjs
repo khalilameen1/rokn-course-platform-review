@@ -53,6 +53,8 @@ const fixture = () => `<!doctype html><html lang="ar" dir="rtl"><head>
 <meta charset="utf-8"><meta name="csrf-token" content="browser-test-token">
 </head><body>
 <div id="courseStudio" data-course-id="3" data-actor-id="42" data-can-author="1" data-authoring-version="${version}">
+<template id="studio-project-add"><button type="button" data-inline-editor-open="project"></button></template>
+<template id="studio-project-present"><span data-project-present></span></template>
  <script type="application/json" id="courseAuthoringGraph">${JSON.stringify({authoring_version: version, modules: moduleCreated ? [currentModulePayload()] : [], module_reorder_url: '/modules/reorder', section_reorder_url: '/sections/reorder'})}</script>
  <button id="addFirstModule" type="button" data-inline-module-open>إضافة أول وحدة</button>
  ${moduleCreated ? '' : '<div id="studioEmptyCourse">لا توجد وحدات</div>'}

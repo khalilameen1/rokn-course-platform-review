@@ -23,6 +23,10 @@
 @endphp
 <div class="admin-page course-studio" id="courseStudio" data-course-id="{{ $course->id }}" data-actor-id="{{ auth()->id() }}" data-summary-url="{{ route('admin.courses.show', [$course, 'summary' => 1]) }}" data-authoring-version="{{ $course->authoring_version }}" data-can-author="{{ $course->is_coming_soon ? '1' : '0' }}">
     <script type="application/json" id="courseAuthoringGraph">@json($authoringGraph, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)</script>
+    @if($course->is_coming_soon)
+        <template id="studio-project-add">@include('admin.courses.partials.project-action', ['moduleId' => '', 'hasProject' => false])</template>
+        <template id="studio-project-present">@include('admin.courses.partials.project-action', ['moduleId' => '', 'hasProject' => true])</template>
+    @endif
     @include('admin.courses.partials.workspace-header', ['course' => $course])
     <div class="studio-inline-feedback is-error" id="courseStudioSummaryStatus" role="status" hidden>
         <span data-studio-summary-message>حُفظ التعديل ولم تتحدث المعاينة بعد</span>
@@ -85,11 +89,7 @@
                                         @endforeach
                                         @if($course->is_coming_soon)<div class="outline-item-actions studio-authoring-control" data-module-actions="{{ $module->id }}">
                                             <button type="button" data-reel-queue-open data-module-id="{{ $module->id }}"><i class="fa fa-upload" aria-hidden="true"></i> رفع عدة مقاطع</button>
-                                            @if($module->sections->filter(fn ($section) => $section->getSectionType() === 'project')->isEmpty())
-                                                <button type="button" data-inline-editor-open="project" data-module-id="{{ $module->id }}"><i class="fa fa-briefcase" aria-hidden="true"></i> إضافة مشروع عبور اختياري</button>
-                                            @else
-                                                <span data-project-present><i class="fa fa-check-circle" aria-hidden="true"></i> مشروع العبور مضاف</span>
-                                            @endif
+                                            @include('admin.courses.partials.project-action', ['moduleId' => $module->id, 'hasProject' => $module->sections->contains(fn ($section) => $section->getSectionType() === 'project')])
                                         </div>@endif
                                     </div>
                                 </article>

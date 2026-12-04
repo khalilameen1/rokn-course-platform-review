@@ -35,6 +35,8 @@ const fixture = () => `<!doctype html><html lang="ar" dir="rtl"><head><meta char
 <meta name="csrf-token" content="local-test"></head><body>
 <a id="otherCourse" href="/other-course">فتح كورس آخر</a>
 <div id="courseStudio" data-course-id="3" data-actor-id="42" data-can-author="1" data-authoring-version="${version}">
+<template id="studio-project-add"><button type="button" data-inline-editor-open="project"></button></template>
+<template id="studio-project-present"><span data-project-present></span></template>
 <script type="application/json" id="courseAuthoringGraph">${JSON.stringify({modules, authoring_version: version,
     section_reorder_url: '/sections/reorder', module_reorder_url: '/modules/reorder'})}</script>
 <div id="studioModulesList">${modules.map(module => `<article class="outline-module" data-module-id="${module.id}">
