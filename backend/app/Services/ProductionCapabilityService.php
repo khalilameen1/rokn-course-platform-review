@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\AppLinkIdentity;
 use App\Jobs\RecordQueueHeartbeat;
 use App\Models\Package;
 use App\Models\Setting;
@@ -431,24 +432,9 @@ final class ProductionCapabilityService
     /** @param list<string> $launchChannels */
     private function appLinksCapability(array $launchChannels): array
     {
-        $androidPackage = trim((string) config('app_links.android_package'));
-        $androidFingerprints = array_values(array_unique(array_filter(array_map(
-            static fn ($value): string => strtoupper(trim((string) $value)),
-            (array) config('app_links.android_sha256_fingerprints', [])
-        ))));
-        $appleAppIds = array_values(array_unique(array_filter(array_map(
-            static fn ($value): string => trim((string) $value),
-            (array) config('app_links.apple_app_ids', [])
-        ))));
-        $androidReady = AndroidPackageName::isValid($androidPackage)
-            && $androidFingerprints !== []
-            && collect($androidFingerprints)->every(
-                static fn (string $fingerprint): bool => preg_match('/\A(?:[0-9A-F]{2}:){31}[0-9A-F]{2}\z/', $fingerprint) === 1
-            );
-        $appleReady = $appleAppIds !== []
-            && collect($appleAppIds)->every(
-                static fn (string $appId): bool => preg_match('/\A[A-Z0-9]{10}\.(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+\z/', $appId) === 1
-            );
+        $identity = AppLinkIdentity::configured();
+        $androidReady = $identity->androidReady();
+        $appleReady = $identity->appleReady();
         $appLinks = [
             'android' => $this->item(
                 $androidReady,

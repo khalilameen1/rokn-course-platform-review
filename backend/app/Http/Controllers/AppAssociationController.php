@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Support\AppLinkIdentity;
 use App\Services\AppReleasePolicyService;
-use App\Support\AndroidPackageName;
 use Illuminate\Http\JsonResponse;
 
 final class AppAssociationController extends Controller
@@ -14,41 +14,23 @@ final class AppAssociationController extends Controller
 
     public function android(): JsonResponse
     {
-        $package = trim((string) config('app_links.android_package'));
-        $fingerprints = array_values(array_unique(array_filter(array_map(
-            static fn ($value): string => strtoupper(trim((string) $value)),
-            (array) config('app_links.android_sha256_fingerprints', [])
-        ))));
-
-        abort_if(
-            ! AndroidPackageName::isValid($package)
-                || $fingerprints === []
-                || array_filter($fingerprints, fn (string $value): bool => ! $this->validAndroidFingerprint($value)) !== [],
-            404
-        );
+        $identity = AppLinkIdentity::configured();
+        abort_unless($identity->androidReady(), 404);
 
         return response()->json([[
             'relation' => ['delegate_permission/common.handle_all_urls'],
             'target' => [
                 'namespace' => 'android_app',
-                'package_name' => $package,
-                'sha256_cert_fingerprints' => $fingerprints,
+                'package_name' => $identity->androidPackage,
+                'sha256_cert_fingerprints' => $identity->fingerprints,
             ],
         ]], 200, $this->headers(), JSON_UNESCAPED_SLASHES);
     }
 
     public function apple(): JsonResponse
     {
-        $appIds = array_values(array_unique(array_filter(array_map(
-            static fn ($value): string => trim((string) $value),
-            (array) config('app_links.apple_app_ids', [])
-        ))));
-
-        abort_if(
-            $appIds === []
-                || array_filter($appIds, fn (string $value): bool => ! $this->validAppleAppId($value)) !== [],
-            404
-        );
+        $identity = AppLinkIdentity::configured();
+        abort_unless($identity->appleReady(), 404);
 
         return response()->json([
             'applinks' => [
@@ -67,7 +49,7 @@ final class AppAssociationController extends Controller
                         '/support/*',
                         '/course/*',
                     ],
-                ], $appIds),
+                ], $identity->appleIds),
             ],
         ], 200, $this->headers(), JSON_UNESCAPED_SLASHES);
     }
@@ -81,15 +63,5 @@ final class AppAssociationController extends Controller
             'X-Rokn-Mobile-Contract' => (string) max(1, (int) config('mobile_contract.current_version', 1)),
             'X-Rokn-App-Identity' => $this->releasePolicy->publicContractIdentity(),
         ];
-    }
-
-    private function validAndroidFingerprint(string $fingerprint): bool
-    {
-        return preg_match('/\A(?:[0-9A-F]{2}:){31}[0-9A-F]{2}\z/', $fingerprint) === 1;
-    }
-
-    private function validAppleAppId(string $appId): bool
-    {
-        return preg_match('/\A[A-Z0-9]{10}\.(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+\z/', $appId) === 1;
     }
 }

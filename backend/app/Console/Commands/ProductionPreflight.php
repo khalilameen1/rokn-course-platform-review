@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Support\AppLinkIdentity;
 use App\Models\CourseAuthoringRevision;
 use App\Models\Lesson;
 use App\Services\AppReleasePolicyService;
@@ -316,15 +317,7 @@ class ProductionPreflight extends Command
             : false;
         $certificateTextTemplates = app(CertificateTextTemplateService::class);
         $certificateDefaultTextKey = trim((string) config('certificate.default_text_template_key'));
-        $androidPackage = trim((string) config('app_links.android_package'));
-        $androidFingerprints = array_values(array_unique(array_filter(array_map(
-            static fn ($value): string => strtoupper(trim((string) $value)),
-            (array) config('app_links.android_sha256_fingerprints', [])
-        ))));
-        $appleAppIds = array_values(array_unique(array_filter(array_map(
-            static fn ($value): string => trim((string) $value),
-            (array) config('app_links.apple_app_ids', [])
-        ))));
+        $identity = AppLinkIdentity::configured();
         $trustedHosts = array_values(array_unique(array_filter(array_map(
             static fn ($value): string => strtolower(trim((string) $value)),
             (array) config('trusted_hosts.hosts', [])
@@ -429,18 +422,16 @@ class ProductionPreflight extends Command
             'APP_TRUSTED_HOSTS must contain explicit non-local public hosts, including the APP_URL host.'
         );
         $require(
-            ! $requiresAndroidLinks || AndroidPackageName::isValid($androidPackage),
+            ! $requiresAndroidLinks || AndroidPackageName::isValid($identity->androidPackage),
             'APP_LINK_ANDROID_PACKAGE must be the real Android application ID while an Android release channel is enabled.'
         );
         $require(
-            ! $requiresAndroidLinks || ($androidFingerprints !== []
-                && collect($androidFingerprints)->every(fn (string $value): bool => $this->validAndroidFingerprint($value))),
+            ! $requiresAndroidLinks || $identity->fingerprintsReady(),
             'APP_LINK_ANDROID_SHA256_FINGERPRINTS must contain valid colon-separated SHA-256 signing fingerprints while an Android release channel is enabled.'
         );
         $require(
             ! ($requiresAppleLinks || $declaredSocialProviders->contains('apple'))
-                || ($appleAppIds !== []
-                    && collect($appleAppIds)->every(fn (string $value): bool => $this->validAppleAppId($value))),
+                || $identity->appleReady(),
             'APP_LINK_APPLE_APP_IDS must contain valid Team-ID and bundle-ID pairs while Apple sign-in or the App Store channel is enabled.'
         );
         $require(
@@ -1212,11 +1203,6 @@ class ProductionPreflight extends Command
             && (int) $prefix >= $minimum && (int) $prefix <= $max;
     }
 
-    private function validAndroidFingerprint(string $fingerprint): bool
-    {
-        return preg_match('/\A(?:[0-9A-F]{2}:){31}[0-9A-F]{2}\z/', $fingerprint) === 1;
-    }
-
     private function validAndroidAssociation(Response $response): bool
     {
         if (! $response->successful()) {
@@ -1226,14 +1212,12 @@ class ProductionPreflight extends Command
         // Android verifies the DAL statement, not our cross-platform release
         // metadata. Apple app IDs can change during a rollout while the live
         // Android package and signing certificate remain exactly the same.
-        $expectedPackage = trim((string) config('app_links.android_package'));
-        $expectedFingerprints = array_values(array_unique(array_map(
-            static fn ($value): string => strtoupper(trim((string) $value)),
-            (array) config('app_links.android_sha256_fingerprints', [])
-        )));
+        $identity = AppLinkIdentity::configured();
+        $expectedPackage = $identity->androidPackage;
+        $expectedFingerprints = $identity->fingerprints;
         sort($expectedFingerprints);
 
-        if (! AndroidPackageName::isValid($expectedPackage) || $expectedFingerprints === []) {
+        if (! $identity->androidReady()) {
             return false;
         }
 
@@ -1259,11 +1243,6 @@ class ProductionPreflight extends Command
         }
 
         return false;
-    }
-
-    private function validAppleAppId(string $appId): bool
-    {
-        return preg_match('/\A[A-Z0-9]{10}\.(?:[A-Za-z0-9-]+\.)+[A-Za-z0-9-]+\z/', $appId) === 1;
     }
 
     private function validSocialPublicApiUrl(string $url): bool
