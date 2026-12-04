@@ -61,6 +61,18 @@ final class FilamentNotificationCampaignEditorWorkflowTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_saved_library_web_link_can_be_sent_from_the_editor(): void
+    {
+        Livewire::test(CreateNotificationCampaign::class)
+            ->fillForm([...$this->fields(), 'audience' => 'all', 'confirm_send' => true,
+                'action_link' => 'https://rokn.app/saved'])
+            ->call('create')->assertHasNoFormErrors();
+
+        $campaign = NotificationCampaign::query()->sole();
+        self::assertSame('rokn://profile/saved', $campaign->link);
+        self::assertSame('المحفوظات', NotificationCampaignResource::destinationLabel($campaign));
+    }
+
     public function test_schedule_artwork_and_receipt_recovery_share_the_existing_owner(): void
     {
         $sendAt = BusinessClock::now()->addDay()->format('Y-m-d\TH:i');

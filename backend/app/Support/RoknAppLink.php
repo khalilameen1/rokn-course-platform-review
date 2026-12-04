@@ -57,6 +57,9 @@ final class RoknAppLink
         if (preg_match('#\A(home|wallet|profile|contact)\z#i', $path, $match)) {
             return 'rokn://'.strtolower($match[1]);
         }
+        if (strcasecmp($path, 'saved') === 0) {
+            return 'rokn://profile/saved';
+        }
         if (preg_match('#\Aprofile/(portfolio|certificates|saved)\z#i', $path, $match)) {
             return 'rokn://profile/'.strtolower($match[1]);
         }
