@@ -8,6 +8,7 @@ use App\Models\NotificationPushDelivery;
 use App\Models\StudentNotification;
 use App\Models\User;
 use App\Models\UserDeviceToken;
+use App\Services\NotificationPushOutcome;
 use App\Services\FcmNotificationService;
 use App\Services\NotificationDeliveryPolicy;
 use App\Services\StudentNotificationPresentationService;
@@ -60,7 +61,7 @@ final class SendUserPushNotification implements ShouldBeUnique, ShouldQueue
                 'failure_code' => 'provider_retry_exhausted',
                 'updated_at' => now(),
             ]);
-        $this->refreshNotificationOutcome();
+        NotificationPushOutcome::refresh($this->notificationId);
     }
 
     private function handlePerDeviceDelivery(StudentNotificationPresentationService $presentations): void
@@ -291,55 +292,10 @@ final class SendUserPushNotification implements ShouldBeUnique, ShouldQueue
             }
         }
 
-        $this->refreshNotificationOutcome();
+        NotificationPushOutcome::refresh($this->notificationId);
         if ($retryNeeded) {
             throw new \RuntimeException('One or more FCM device deliveries need retry.');
         }
-    }
-
-    private function refreshNotificationOutcome(): void
-    {
-        $deliveries = NotificationPushDelivery::query()
-            ->where('student_notification_id', $this->notificationId)
-            ->get();
-        if ($deliveries->isEmpty()) {
-            return;
-        }
-        $accepted = $deliveries->where('status', NotificationPushDelivery::STATUS_ACCEPTED);
-        $active = $deliveries->whereIn('status', [
-            NotificationPushDelivery::STATUS_PENDING,
-            NotificationPushDelivery::STATUS_DISPATCHING,
-            NotificationPushDelivery::STATUS_RETRYABLE,
-        ]);
-        $unknown = $deliveries->contains(
-            fn ($delivery): bool => $delivery->status === NotificationPushDelivery::STATUS_UNKNOWN
-        );
-        $providerFailure = $deliveries->contains(fn ($delivery): bool => in_array($delivery->status, [
-            NotificationPushDelivery::STATUS_FAILED,
-            NotificationPushDelivery::STATUS_UNKNOWN,
-        ], true));
-        $superseded = $deliveries->contains(
-            fn ($delivery): bool => $delivery->status === NotificationPushDelivery::STATUS_SUPERSEDED
-        );
-        $terminalFailure = $providerFailure || $superseded;
-        $attemptedAt = $deliveries->pluck('attempted_at')->filter()->sort()->first();
-        $acceptedAt = $accepted->pluck('accepted_at')->filter()->sort()->first();
-        $terminal = $active->isEmpty();
-
-        StudentNotification::query()->whereKey($this->notificationId)->update([
-            'push_attempted_at' => $attemptedAt,
-            'push_attempts' => $deliveries->sum('attempts'),
-            'push_sent_at' => $acceptedAt,
-            'push_failed_at' => $terminal && $terminalFailure ? now() : null,
-            'push_failure_code' => $terminalFailure
-                ? ($unknown
-                    ? 'delivery_unknown_after_worker_loss'
-                    : ($accepted->isNotEmpty()
-                        ? 'partial_delivery'
-                        : ($providerFailure ? 'delivery_failed' : 'not_push_eligible')))
-                : null,
-            'updated_at' => now(),
-        ]);
     }
 
     private function channelFor(string $type): string
