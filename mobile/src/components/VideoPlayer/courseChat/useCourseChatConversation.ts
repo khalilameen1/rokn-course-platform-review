@@ -1,6 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {MutableRefObject} from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {loadCourseAssistantHistory} from '../courseLearningApi';
 import type {ChatAttachmentDraft, ChatMessage} from '../types';
@@ -9,6 +8,7 @@ import {
   captureAccountSessionBoundary,
   getCurrentAccountStorageScope,
 } from '../../../services/accountStorage';
+import {courseChatDraftStorage} from '../../../services/courseChatHistoryStorage';
 import {removeLearnerDraftFile} from '../../../services/learnerDraftFiles';
 import {
   conversationNeedsTrimming,
@@ -63,7 +63,9 @@ export const useCourseChatConversation = ({
     if (draft.current) {
       draft.current.text = text;
       draft.current.dirty = true;
-      if (!text) void AsyncStorage.removeItem(draft.current.key).catch(() => undefined);
+      if (!text) {
+        void courseChatDraftStorage.save(draft.current.key, '').catch(() => undefined);
+      }
     }
     renderInput(text);
   }, []);
@@ -150,10 +152,10 @@ export const useCourseChatConversation = ({
     void (async () => {
       const boundary = await captureAccountSessionBoundary();
       const accountScope = boundary.scope;
-      const key = `@rokn/course-chat-draft/v1:${accountScope}:${encodeURIComponent(courseId)}`;
+      const key = courseChatDraftStorage.key(accountScope, courseId);
       const [localHistory, text] = await Promise.all([
         loadCourseChatHistory(courseId, lessonId, boundary),
-        AsyncStorage.getItem(key),
+        courseChatDraftStorage.read(key),
       ]);
       if (!(await ownsConversation(accountScope))) return;
 
@@ -183,7 +185,9 @@ export const useCourseChatConversation = ({
       const previous = draft.current;
       draft.current = null;
       if (previous?.dirty && previous.text) {
-        void AsyncStorage.setItem(previous.key, previous.text).catch(() => undefined);
+        void courseChatDraftStorage
+          .save(previous.key, previous.text)
+          .catch(() => undefined);
       }
       conversationGenerationRef.current += 1;
       hydratedConversationRef.current = null;

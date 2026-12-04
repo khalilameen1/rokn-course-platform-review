@@ -28,3 +28,11 @@ export const readCourseChatHistory = (storageKey: string) =>
 
 export const writeCourseChatHistory = (storageKey: string, raw: string) =>
   AsyncStorage.setItem(storageKey, raw);
+
+export const courseChatDraftStorage = {
+  key: (scope: string, courseId: string) =>
+    `@rokn/course-chat-draft/v1:${scope}:${encodeURIComponent(courseId)}`,
+  read: (key: string) => AsyncStorage.getItem(key),
+  save: (key: string, text: string) =>
+    text ? AsyncStorage.setItem(key, text) : AsyncStorage.removeItem(key),
+};

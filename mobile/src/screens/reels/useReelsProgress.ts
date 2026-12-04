@@ -232,7 +232,6 @@ export const useReelsProgress = ({
     },
     [
       course,
-      feedItems,
       updateReminder,
       ownsActiveReel,
       ownsCourse,
