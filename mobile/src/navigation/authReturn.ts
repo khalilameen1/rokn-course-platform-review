@@ -157,9 +157,6 @@ export const safeLoginReturnTo = (
 export const safeLoginReturnToFromRoute = (
   route?: RouteSnapshot,
 ): LoginReturnTo | undefined => {
-  if (route?.name === 'CourseCertificate') {
-    return safeLoginReturnTo(route);
-  }
   if (route?.name === 'Profile') {
     const params = asRecord(route.params);
     const tab = params?.tab;
@@ -177,45 +174,7 @@ export const safeLoginReturnToFromRoute = (
     return {name: route.name as LoginReturnToParamlessRoute};
   }
 
-  const params = (route?.params ?? {}) as Record<string, unknown>;
-  const courseId = cleanId(params.courseId);
-  if (!courseId) return undefined;
-
-  if (route?.name === 'CourseDetails') {
-    return {
-      name: 'CourseDetails',
-      params: {
-        courseId,
-        openCodeRedemption: params.openCodeRedemption === true,
-        openFullTrackUpgrade: cleanUpgradeIntent(params.openFullTrackUpgrade),
-        openPurchase: params.openPurchase === true,
-        ...(params.openPurchase === true ? purchaseReturnFields(params) : {}),
-        resumeAfterPreview: params.resumeAfterPreview === true,
-        resumeReelId: cleanId(params.resumeReelId),
-      },
-    };
-  }
-
-  if (route?.name === 'Reels') {
-    const previewCount = Number(params.previewCount);
-    return {
-      name: 'Reels',
-      params: {
-        courseId,
-        reelId: cleanId(params.reelId),
-        lessonId: cleanId(params.lessonId),
-        projectId: cleanId(params.projectId),
-        preview: params.preview === true,
-        openCourseChatUpgrade: params.openCourseChatUpgrade === true,
-        previewCount:
-          Number.isInteger(previewCount) && previewCount > 0
-            ? previewCount
-            : undefined,
-      },
-    };
-  }
-
-  return undefined;
+  return safeLoginReturnTo(route);
 };
 
 export type LoginReturnMode = 'authenticated' | 'guest';
