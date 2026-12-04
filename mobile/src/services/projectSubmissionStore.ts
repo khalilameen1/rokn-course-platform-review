@@ -29,7 +29,7 @@ import {
 } from './projectSubmissionTypes';
 
 /**
- * Typed M2 adapter: one pending project submission per project and account.
+ * Keep one pending project submission per project and account.
  * The engine owns durability, file references, generations and the server
  * cooldown (`notBefore`); the course flow owns the submission state machine.
  */

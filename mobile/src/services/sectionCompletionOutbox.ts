@@ -11,7 +11,6 @@ import {invalidateLearningProgress} from './query/learningInvalidation';
 import {hasSession} from './roknApi';
 
 /**
- * Typed M2 adapter: a section completion the server has not acknowledged.
  * Completion is sent online first; only an unacknowledged attempt becomes a
  * durable outbox item, retried on the next lifecycle trigger.
  */
@@ -107,7 +106,7 @@ const owned = (generation: number, boundary: AccountSessionBoundary) => {
   }
 };
 
-/** The deliver function: one POST per account epoch and section. */
+/** Concurrent retries share one POST per account epoch and section. */
 const deliver = (
   completion: SectionCompletion,
   boundary: AccountSessionBoundary,

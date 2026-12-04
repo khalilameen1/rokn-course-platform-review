@@ -168,7 +168,6 @@ const deliveryFor = (
   value: outcome,
 });
 
-/** The deliver function of the submission adapter. */
 const deliverSubmission =
   (operation: ProjectSubmissionOperation) =>
   async (item: DurableOutboxItem<PendingProjectSubmission>) => {

@@ -66,7 +66,7 @@ const resultFor = (
 });
 
 /**
- * The deliver function of the portfolio media adapter. One upload per entry
+ * One upload per entry
  * and account epoch: startup replay, foreground upload and Gallery focus join
  * the same request and its progress instead of sending the bytes twice.
  */

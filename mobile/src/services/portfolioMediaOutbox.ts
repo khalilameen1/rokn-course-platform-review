@@ -14,7 +14,6 @@ import {settleWithin} from '../utils/settleWithin';
 import {learnerDraftStorage} from './learnerDraftStorage';
 import {portfolioMediaFailureDisposition} from './portfolioMediaPolicy';
 
-/** Typed M2 adapter: portfolio media uploads on the durable outbox engine. */
 export type PortfolioMediaPayload = {
   projectId: string;
   clientRequestId: string;

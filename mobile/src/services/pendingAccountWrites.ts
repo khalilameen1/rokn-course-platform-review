@@ -28,10 +28,9 @@ import {
 } from './durableOutbox';
 
 /**
- * Typed M2 adapter: account writes that must survive offline time and app
- * kills. One outbox item per kind and account; a new edit coalesces into the
- * pending one and gets a new generation, so an acknowledgement only retires
- * the exact version it sent (A -> B -> A is still sent).
+ * Keep one pending edit per account and preference kind across restarts.
+ * Each edit gets a new generation so a late acknowledgement for A cannot
+ * retire the newer A after an A -> B -> A sequence.
  */
 export const MARKETING_NOTIFICATIONS_KEY = 'PREF_MARKETING_NOTIFICATIONS';
 
@@ -186,7 +185,6 @@ const mirrorPlaybackCache = async (
   return complete;
 };
 
-/** The deliver function: one request per kind, then the local mirror. */
 const deliverAccountWrite =
   (boundary: AccountSessionBoundary) =>
   async (

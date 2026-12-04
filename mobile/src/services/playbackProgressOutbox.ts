@@ -2,7 +2,7 @@ import {createDurableOutbox} from './durableOutbox';
 import {invalidateLearningProgress} from './query/learningInvalidation';
 
 /**
- * Typed M2 adapter: the newest unacknowledged watch sample per session. The
+ * Keep the newest unacknowledged watch sample per session. The
  * feature (courseLearning/playbackProgress) owns sampling and throttling; the
  * engine owns durability, coalescing, generations and the retry clock.
  */
