@@ -52,7 +52,11 @@ const kindAliases: Record<string, NotificationKind> = {
 };
 
 export const normalizeNotificationKind = (value: unknown): NotificationKind =>
-  kindAliases[String(value || '').trim().toLowerCase()] || 'account_update';
+  kindAliases[
+    String(value || '')
+      .trim()
+      .toLowerCase()
+  ] || 'account_update';
 
 export const notificationDefaultAction: Record<NotificationKind, string> = {
   learning_reminder: 'أكمل من مكانك',
@@ -71,10 +75,13 @@ export const notificationDefaultAction: Record<NotificationKind, string> = {
 export const isCoinNotification = (kind: NotificationKind) =>
   kind === 'coin_reward' || kind === 'coin_offer';
 
-export const isCourseNotification = (kind: NotificationKind) =>
-  kind === 'learning_reminder' ||
-  kind === 'streak_reminder' ||
+export const resumesCoursePlayback = (kind: NotificationKind) =>
   kind === 'continue_course' ||
+  kind === 'learning_reminder' ||
+  kind === 'streak_reminder';
+
+export const isCourseNotification = (kind: NotificationKind) =>
+  resumesCoursePlayback(kind) ||
   kind === 'course_recommendation' ||
   kind === 'new_course';
 
@@ -99,11 +106,10 @@ export type NotificationCampaignPayload = {
   campaign_id?: string;
 };
 
-export const courseLinkForKind = (courseId: string, kind: NotificationKind): string =>
+export const courseLinkForKind = (
+  courseId: string,
+  kind: NotificationKind,
+): string =>
   `rokn://course/${encodeURIComponent(courseId)}${
-    kind === 'continue_course' ||
-    kind === 'learning_reminder' ||
-    kind === 'streak_reminder'
-      ? '/watch'
-      : ''
+    resumesCoursePlayback(kind) ? '/watch' : ''
   }`;

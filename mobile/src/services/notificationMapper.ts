@@ -1,5 +1,6 @@
 import {
   courseLinkForKind,
+  resumesCoursePlayback,
   isCoinNotification,
   normalizeNotificationKind,
   NotificationKind,
@@ -48,12 +49,7 @@ const normalizedExplicitLink = (
   if (!link) return undefined;
   const destination = parseRoknDestination(link);
   if (!destination) return undefined;
-  if (
-    destination?.name === 'CourseDetails' &&
-    (kind === 'continue_course' ||
-      kind === 'learning_reminder' ||
-      kind === 'streak_reminder')
-  ) {
+  if (destination?.name === 'CourseDetails' && resumesCoursePlayback(kind)) {
     return courseLinkForKind(destination.params.courseId, kind);
   }
   return link;
