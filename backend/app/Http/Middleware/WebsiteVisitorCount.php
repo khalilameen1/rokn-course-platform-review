@@ -19,8 +19,6 @@ use Throwable;
 final class WebsiteVisitorCount
 {
     /**
-     * Handle an incoming request.
-     *
      * @param  Closure(Request): (Response|RedirectResponse)  $next
      * @return Response|RedirectResponse
      */

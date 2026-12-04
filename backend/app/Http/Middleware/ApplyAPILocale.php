@@ -12,8 +12,6 @@ use Illuminate\Http\Request;
 class ApplyAPILocale
 {
     /**
-     * Handle an incoming request.
-     *
      * @param  Request  $request
      * @return mixed
      */
