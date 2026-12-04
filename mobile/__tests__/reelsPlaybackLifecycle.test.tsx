@@ -48,6 +48,7 @@ import type {
   CourseReel,
 } from '../src/components/VideoPlayer/types';
 import {usePlaybackManifest} from '../src/screens/reels/usePlaybackManifest';
+import {useReelsPosition} from '../src/screens/reels/useReelsPosition';
 import {useReelsLifecycle} from '../src/screens/reels/useReelsLifecycle';
 import {useReelsPlaybackRuntime} from '../src/screens/reels/useReelsPlaybackRuntime';
 import {reportIosVideoCapture} from './helpers/iosVideoCapture';
@@ -744,47 +745,39 @@ describe('reels native playback lifecycle', () => {
     expect(preferences).toContain("savedQuality === 'توفير البيانات'");
   });
 
-  it('lets real viewability own the active decoder during fast paging', () => {
-    const position = fs.readFileSync(
-      path.resolve(__dirname, '../src/screens/reels/useReelsPosition.ts'),
-      'utf8',
-    );
-    const controller = fs.readFileSync(
-      path.resolve(__dirname, '../src/screens/reels/useReelsController.tsx'),
-      'utf8',
-    );
-    const surface = fs.readFileSync(
-      path.resolve(__dirname, '../src/screens/reels/ReelsSurface.tsx'),
-      'utf8',
-    );
-    const scrollHelper = position.slice(
-      position.indexOf('const scrollToIndex = useCallback('),
-      position.indexOf('const scrollToKey = useCallback('),
-    );
-
-    expect(scrollHelper).not.toContain('setCurrentIndex(index)');
-    expect(position).toContain('currentIndexRef.current = visible.index;');
-    expect(position).toContain('setCurrentIndex(visible.index);');
-    expect(position).toContain('const [paging, setPaging] = useState(false);');
-    expect(surface).toContain('onScrollBeginDrag={controller.onPagingStarted}');
-    expect(surface).toContain('onMomentumScrollEnd={event =>');
-    expect(controller).toContain('interactionLocked || paging');
-  });
-
-  it('moves the native list with a same-course resume target', () => {
-    const position = fs.readFileSync(
-      path.resolve(__dirname, '../src/screens/reels/useReelsPosition.ts'),
-      'utf8',
-    );
-    const initialTarget = position.slice(
-      position.indexOf('const target = resolvePendingFeedPosition('),
-      position.indexOf('const scrollToIndex = useCallback'),
-    );
-
-    expect(initialTarget).toContain('if (target === null) return;');
-    expect(initialTarget).toContain('setCurrentIndex(target)');
-    expect(initialTarget).toContain('listRef.current?.scrollToOffset({');
-    expect(initialTarget).toContain('offset: target * layout.height');
+  it('activates only a settled page and moves the pager to a same-course resume target', async () => {
+    const feedItems = ['one', 'two'].map(key => ({
+      type: 'reel' as const, key, moduleId: reel.moduleId, reel: {...reel, id: key},
+    }));
+    const ownerGeneration = {current: 0};
+    let position!: ReturnType<typeof useReelsPosition>;
+    const Harness = () => {
+      position = useReelsPosition({feedItems, ownerGeneration, scopeKey: 'owner'});
+      return null;
+    };
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(() => { tree = ReactTestRenderer.create(<Harness />); });
+    const scrollTo = jest.fn();
+    position.pagerRef.current = {
+      scrollTo,
+    };
+    await ReactTestRenderer.act(() => {
+      position.onLayout({nativeEvent: {layout: {x: 0, y: 0, width: 360, height: 640}}} as Parameters<typeof position.onLayout>[0]);
+      position.onPagingStarted();
+    });
+    expect(position.paging).toBe(true);
+    expect(position.currentIndex).toBe(0);
+    await ReactTestRenderer.act(() => position.onPagingSettled(1));
+    expect(position.currentIndex).toBe(1);
+    expect(position.paging).toBe(false);
+    await ReactTestRenderer.act(() => position.requestInitialPosition({key: 'one'}));
+    expect(scrollTo).toHaveBeenCalledWith({index: 0, animated: false});
+    expect(position.currentIndex).toBe(0);
+    const stale = position.onPagingSettled;
+    ownerGeneration.current++;
+    await ReactTestRenderer.act(() => stale(1));
+    expect(position.currentIndex).toBe(0);
+    await ReactTestRenderer.act(() => tree.unmount());
   });
 
   it('keeps position, saved state, and playback runtime behind one owner each', () => {

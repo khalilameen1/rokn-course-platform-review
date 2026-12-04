@@ -1,8 +1,8 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {MutableRefObject} from 'react';
-import type {FlatList, LayoutChangeEvent, ViewToken} from 'react-native';
+import type {LayoutChangeEvent} from 'react-native';
+import type {ReelsPagerHandle} from './ReelsPager';
 import {flushPendingPlaybackPositions} from '../../components/VideoPlayer/courseLearningApi';
-import {selectPrimaryViewableItem} from '../../components/VideoPlayer/courseLearning/viewability';
 import type {CourseFeedItem} from '../../components/VideoPlayer/types';
 
 type Params = {
@@ -30,31 +30,21 @@ export const resolvePendingFeedPosition = (
   return Math.floor(request.index);
 };
 
-/**
- * Owns the logical feed position and synchronises the native list to it.
- * Programmatic scrolls only request movement; viewability is the authority
- * that commits an ordinary swipe, while route anchors commit atomically with
- * their matching native offset.
- */
 export const useReelsPosition = ({
   feedItems,
   ownerGeneration,
   scopeKey,
 }: Params) => {
-  const listRef = useRef<FlatList<CourseFeedItem>>(null);
+  const pagerRef = useRef<ReelsPagerHandle>(null);
   const pendingInitialKey = useRef<string | null>(null);
   const pendingInitialIndex = useRef<number | null>(null);
   const currentIndexRef = useRef(0);
   const feedLengthRef = useRef(0);
-  const frameHeightRef = useRef(0);
-  const scrollOffsetRef = useRef(0);
-  const scrollDirectionRef = useRef<1 | -1>(1);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [layout, setLayout] = useState({width: 0, height: 0});
   const [paging, setPaging] = useState(false);
   const [initialRequestRevision, setInitialRequestRevision] = useState(0);
 
-  frameHeightRef.current = layout.height;
   feedLengthRef.current = feedItems.length;
 
   const requestInitialPosition = useCallback(
@@ -71,8 +61,6 @@ export const useReelsPosition = ({
     pendingInitialKey.current = null;
     pendingInitialIndex.current = null;
     currentIndexRef.current = 0;
-    scrollOffsetRef.current = 0;
-    scrollDirectionRef.current = 1;
     setCurrentIndex(0);
     setPaging(false);
   }, [scopeKey]);
@@ -94,22 +82,13 @@ export const useReelsPosition = ({
     pendingInitialIndex.current = null;
     currentIndexRef.current = target;
     setCurrentIndex(target);
-    const frame = requestAnimationFrame(() => {
-      listRef.current?.scrollToOffset({
-        animated: false,
-        offset: target * layout.height,
-      });
-    });
-    return () => cancelAnimationFrame(frame);
+    pagerRef.current?.scrollTo({index: target, animated: false});
   }, [feedItems, initialRequestRevision, layout.height]);
 
   const scrollToIndex = useCallback(
     (index: number, animated = true) => {
       if (!layout.height || index < 0 || index >= feedLengthRef.current) return;
-      listRef.current?.scrollToOffset({
-        offset: layout.height * index,
-        animated,
-      });
+      pagerRef.current?.scrollTo({index, animated});
     },
     [layout.height],
   );
@@ -123,33 +102,6 @@ export const useReelsPosition = ({
   );
 
   const renderedOwnerGeneration = ownerGeneration.current;
-  const onViewableItemsChanged = useCallback(
-    ({viewableItems}: {viewableItems: ViewToken<CourseFeedItem>[]}) => {
-      if (ownerGeneration.current !== renderedOwnerGeneration) return;
-      const height = Math.max(1, frameHeightRef.current);
-      const visible = selectPrimaryViewableItem(
-        viewableItems,
-        scrollOffsetRef.current,
-        height,
-        scrollDirectionRef.current,
-      );
-      if (
-        typeof visible?.index === 'number' &&
-        visible.index !== currentIndexRef.current
-      ) {
-        void flushPendingPlaybackPositions();
-        currentIndexRef.current = visible.index;
-        setCurrentIndex(visible.index);
-      }
-    },
-    [ownerGeneration, renderedOwnerGeneration],
-  );
-
-  const viewabilityConfig = useRef({
-    itemVisiblePercentThreshold: 70,
-    minimumViewTime: 80,
-  }).current;
-
   const onLayout = useCallback((event: LayoutChangeEvent) => {
     const {width, height} = event.nativeEvent.layout;
     if (!width || !height) return;
@@ -160,67 +112,30 @@ export const useReelsPosition = ({
     );
   }, []);
 
-  // A rotation, split-screen resize or fold/unfold changes the paging unit.
-  // Re-anchor the same logical item instead of leaving the list between reels.
   useEffect(() => {
-    if (!layout.height || !feedItems.length) return;
-    const targetIndex = Math.min(
-      currentIndexRef.current,
-      Math.max(0, feedItems.length - 1),
-    );
-    if (targetIndex !== currentIndexRef.current) {
-      currentIndexRef.current = targetIndex;
-      setCurrentIndex(targetIndex);
+    if (feedItems.length && currentIndexRef.current >= feedItems.length) {
+      const last = feedItems.length - 1;
+      currentIndexRef.current = last;
+      setCurrentIndex(last);
+      pagerRef.current?.scrollTo({index: last, animated: false});
     }
-    const frame = requestAnimationFrame(() => {
-      listRef.current?.scrollToOffset({
-        animated: false,
-        offset: targetIndex * layout.height,
-      });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [feedItems.length, layout.height, layout.width]);
-
-  const onScroll = useCallback((nextOffset: number) => {
-    if (Math.abs(nextOffset - scrollOffsetRef.current) > 1) {
-      scrollDirectionRef.current =
-        nextOffset > scrollOffsetRef.current ? 1 : -1;
-    }
-    scrollOffsetRef.current = nextOffset;
-  }, []);
+  }, [feedItems.length]);
 
   const onPagingStarted = useCallback(() => setPaging(true), []);
   const onPagingCancelled = useCallback(() => setPaging(false), []);
 
   const onPagingSettled = useCallback(
-    (nextOffset: number) => {
-      onScroll(nextOffset);
-      const nextIndex = Math.max(
-        0,
-        Math.min(
-          Math.max(0, feedLengthRef.current - 1),
-          Math.round(nextOffset / Math.max(1, frameHeightRef.current)),
-        ),
-      );
+    (nextIndex: number) => {
+      if (ownerGeneration.current !== renderedOwnerGeneration) return;
+      setPaging(false);
+      if (nextIndex < 0 || nextIndex >= feedLengthRef.current) return;
       if (nextIndex !== currentIndexRef.current) {
         void flushPendingPlaybackPositions();
         currentIndexRef.current = nextIndex;
         setCurrentIndex(nextIndex);
       }
-      setPaging(false);
     },
-    [onScroll],
-  );
-
-  const onScrollToIndexFailed = useCallback(
-    (index: number) => {
-      if (!layout.height || index < 0 || index >= feedLengthRef.current) return;
-      listRef.current?.scrollToOffset({
-        offset: index * layout.height,
-        animated: false,
-      });
-    },
-    [layout.height],
+    [ownerGeneration, renderedOwnerGeneration],
   );
 
   return {
@@ -228,18 +143,14 @@ export const useReelsPosition = ({
     currentIndexRef,
     feedLengthRef,
     layout,
-    listRef,
+    pagerRef,
     onLayout,
     onPagingCancelled,
-    onScroll,
     onPagingSettled,
     onPagingStarted,
-    onScrollToIndexFailed,
-    onViewableItemsChanged,
     paging,
     requestInitialPosition,
     scrollToIndex,
     scrollToKey,
-    viewabilityConfig,
   };
 };

@@ -477,20 +477,12 @@ describe('course assistant waiting experience', () => {
     },
   );
 
-  it('copies through an explicit action and freezes the reels behind overlays', () => {
+  it('copies through an explicit action', () => {
     const overlay = fs.readFileSync(
       path.resolve(
         __dirname,
         '../src/components/VideoPlayer/CourseChatOverlay.tsx',
       ),
-      'utf8',
-    );
-    const reels = fs.readFileSync(
-      path.resolve(__dirname, '../src/screens/reels/ReelsSurface.tsx'),
-      'utf8',
-    );
-    const controller = fs.readFileSync(
-      path.resolve(__dirname, '../src/screens/reels/useReelsController.tsx'),
       'utf8',
     );
 
@@ -515,7 +507,5 @@ describe('course assistant waiting experience', () => {
     expect(overlay).toContain(
       "hardwareAccelerated={Platform.OS === 'android'}",
     );
-    expect(reels).toContain('scrollEnabled={controller.scrollEnabled}');
-    expect(controller).toContain('scrollEnabled: !interactionLocked');
   });
 });

@@ -177,19 +177,15 @@ export const useReelsController = () => {
     currentIndexRef,
     feedLengthRef,
     layout,
-    listRef,
+    pagerRef,
     onLayout,
     onPagingCancelled,
     onPagingSettled,
     onPagingStarted,
-    onScroll,
-    onScrollToIndexFailed,
-    onViewableItemsChanged,
     paging,
     requestInitialPosition,
     scrollToIndex,
     scrollToKey,
-    viewabilityConfig,
   } = useReelsPosition({
     feedItems,
     ownerGeneration: accountViewGenerationRef,
@@ -660,10 +656,11 @@ export const useReelsController = () => {
     enableRemindersFromNudge,
     feedItems,
     feedState,
+    currentIndex,
     identityKey,
     insets,
     layout,
-    listRef,
+    pagerRef,
     loadError,
     loading,
     onBack: () => goBackOrHome(navigation),
@@ -680,9 +677,6 @@ export const useReelsController = () => {
       : learningMapRetryIndex !== null
       ? () => void retryLearningMap()
       : undefined,
-    onScroll,
-    onScrollToIndexFailed,
-    onViewableItemsChanged,
     previewGateVisible,
     refreshCourseEntitlements,
     reminderNudgeScopeKey: `${identityKey}:${requestedCourseViewKey}`,
@@ -690,7 +684,6 @@ export const useReelsController = () => {
     renderItem,
     scrollEnabled: !interactionLocked,
     showCourseDetails,
-    viewabilityConfig,
   };
 };
 

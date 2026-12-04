@@ -1,5 +1,6 @@
 import React, {useMemo} from 'react';
-import {FlatList, StyleSheet, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
+import ReelsPager from './ReelsPager';
 import CourseChatOverlay from '../../components/VideoPlayer/CourseChatOverlay';
 import NotificationPermissionPrimer from '../../components/ui/NotificationPermissionPrimer';
 import {
@@ -57,51 +58,16 @@ const ReelsSurface = (controller: ReelsController) => {
         <ReelsLoadingState />
       ) : (
         <ReelsFeedContext.Provider value={controller.feedState}>
-          <FlatList
-            accessibilityLabel="مقاطع الكورس"
+          <ReelsPager
             key={`reels:${controller.identityKey}:${course.id}`}
-            ref={controller.listRef}
+            ref={controller.pagerRef}
             data={feedItems}
-            keyExtractor={item => item.key}
             renderItem={controller.renderItem}
-            pagingEnabled
-            scrollEnabled={controller.scrollEnabled}
-            bounces={false}
-            decelerationRate="fast"
-            snapToInterval={layout.height}
-            snapToAlignment="start"
-            disableIntervalMomentum
-            showsVerticalScrollIndicator={false}
-            initialNumToRender={2}
-            maxToRenderPerBatch={2}
-            windowSize={3}
-            // Keep video surfaces attached on wide Android tablets. Clipping
-            // may restore audio while leaving the recycled frame black.
-            removeClippedSubviews={false}
-            getItemLayout={(_, index) => ({
-              length: layout.height,
-              offset: layout.height * index,
-              index,
-            })}
-            viewabilityConfig={controller.viewabilityConfig}
-            onViewableItemsChanged={controller.onViewableItemsChanged}
-            scrollEventThrottle={16}
-            onScroll={event =>
-              controller.onScroll(event.nativeEvent.contentOffset.y)
-            }
-            onScrollBeginDrag={controller.onPagingStarted}
-            onMomentumScrollBegin={controller.onPagingStarted}
-            onMomentumScrollEnd={event =>
-              controller.onPagingSettled(event.nativeEvent.contentOffset.y)
-            }
-            onScrollEndDrag={event => {
-              if (Math.abs(event.nativeEvent.velocity?.y || 0) < 0.05) {
-                controller.onPagingSettled(event.nativeEvent.contentOffset.y);
-              }
-            }}
-            onScrollToIndexFailed={({index}) =>
-              controller.onScrollToIndexFailed(index)
-            }
+            height={layout.height}
+            initialIndex={Math.min(controller.currentIndex, feedItems.length - 1)}
+            enabled={controller.scrollEnabled}
+            onStart={controller.onPagingStarted}
+            onSettle={controller.onPagingSettled}
           />
           {controller.previewGateVisible && (
             <ReelsPreviewGate

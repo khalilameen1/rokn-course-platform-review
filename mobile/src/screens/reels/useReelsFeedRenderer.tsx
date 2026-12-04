@@ -335,7 +335,7 @@ const renderReelsFeedItem = ({
 }: {
   item: CourseFeedItem;
   index: number;
-}) => <ReelsFeedRow item={item} index={index} />;
+}) => <ReelsFeedRow key={item.key} item={item} index={index} />;
 
 export const useReelsFeedRenderer = ({
   controlsHidden = false,
@@ -528,7 +528,5 @@ export const useReelsFeedRenderer = ({
     ],
   );
 
-  // FlatList re-renders every mounted cell when renderItem changes. Keep it
-  // module-stable; rows subscribe to ReelsFeedContext for paging state.
   return {feedState, renderItem: renderReelsFeedItem};
 };

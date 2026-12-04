@@ -133,19 +133,15 @@ jest.mock('../src/screens/reels/useReelsPosition', () => ({
     currentIndexRef: mockRef(mockIndex),
     feedLengthRef: mockRef(2),
     layout: {width: 390, height: 844},
-    listRef: mockRef(null),
+    pagerRef: mockRef(null),
     onLayout: mockNoop,
     onPagingCancelled: mockNoop,
     onPagingSettled: mockNoop,
     onPagingStarted: mockNoop,
-    onScroll: mockNoop,
-    onScrollToIndexFailed: mockNoop,
-    onViewableItemsChanged: mockNoop,
     paging: mockPaging,
     requestInitialPosition: mockNoop,
     scrollToIndex: mockNoop,
     scrollToKey: mockNoop,
-    viewabilityConfig: {},
   }),
 }));
 jest.mock('../src/screens/reels/useReelsPlaybackRuntime', () => ({
@@ -192,6 +188,15 @@ jest.mock('../src/components/VideoPlayer/FeedRow', () => {
   };
 });
 
+jest.mock('../src/screens/reels/ReelsPager', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock('../src/components/VideoPlayer/CourseChatOverlay', () => () => null);
+jest.mock('../src/components/ui/NotificationPermissionPrimer', () => () => null);
+
+import ReelsPager from '../src/screens/reels/ReelsPager';
+import ReelsSurface from '../src/screens/reels/ReelsSurface';
 import {useReelsController} from '../src/screens/reels/useReelsController';
 import {ReelsFeedContext} from '../src/screens/reels/useReelsFeedRenderer';
 
@@ -225,6 +230,24 @@ it('returns to course details once when playback reports that the subscription e
   } finally {
     await act(() => renderer.unmount());
   }
+});
+
+it('blocks paging while a reel overlay is open and enables it again after dismissal', async () => {
+  let controller!: ReturnType<typeof useReelsController>;
+  function Harness() {
+    controller = useReelsController();
+    return <ReelsSurface {...controller} />;
+  }
+  let tree!: TestRenderer.ReactTestRenderer;
+  await act(() => { tree = TestRenderer.create(<Harness />); });
+  const pager = () => tree.root.findByType(ReelsPager);
+  expect(pager().props.enabled).toBe(true);
+  const overlay = controller.feedState.actions.current.onContentOverlayVisibilityChange;
+  await act(() => overlay('lesson', true));
+  expect(pager().props.enabled).toBe(false);
+  await act(() => overlay('lesson', false));
+  expect(pager().props.enabled).toBe(true);
+  await act(() => tree.unmount());
 });
 
 it('keeps the preloaded next row mounted through paging while playback stays blocked', async () => {
