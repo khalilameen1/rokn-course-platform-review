@@ -7,10 +7,46 @@ import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.UiThreadUtil
 
+import com.facebook.react.modules.network.OkHttpClientProvider
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
 class RoknReelPreloadModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private var lastCommand = 0L
     private var invalidated = false
     override fun getName() = "RoknReelPreload"
+
+    private var previewConnection: Call? = null
+    // react-native-video's OkHttpDataSource uses this same client's connection pool.
+    private val previewClient by lazy {
+        OkHttpClientProvider.getOkHttpClient().newBuilder()
+            .followRedirects(false)
+            .callTimeout(2, TimeUnit.SECONDS)
+            .build()
+    }
+
+    @Synchronized
+    @ReactMethod
+    fun warmPreview(uri: String) {
+        previewConnection?.cancel()
+        previewConnection = null
+        if (!uri.startsWith("https://")) return
+        val request = try {
+            Request.Builder().url(uri).head().build()
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        previewConnection = previewClient.newCall(request).also { call ->
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) = Unit
+                override fun onResponse(call: Call, response: Response) = response.close()
+            })
+        }
+    }
 
     @ReactMethod
     fun setWindow(owner: String, command: Double, currentIndex: Double, items: ReadableArray, enabled: Boolean, promise: Promise) {
@@ -57,6 +93,7 @@ class RoknReelPreloadModule(context: ReactApplicationContext) : ReactContextBase
     }
 
     override fun invalidate() {
+        warmPreview("")
         UiThreadUtil.runOnUiThread {
             invalidated = true
             RoknReelPreloading.clear()
