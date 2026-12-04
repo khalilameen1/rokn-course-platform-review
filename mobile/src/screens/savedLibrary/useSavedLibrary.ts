@@ -191,10 +191,18 @@ export function useSavedLibrary(initialFolderId?: string) {
   reloadRef.current = () => {
     const owner = scope;
     if (owner === null) return;
-    void session.refetch({cancelRefetch: false}).then(result => {
+    const queryKey = keys.savedLessons(activeFolderId);
+    void session.refetch({cancelRefetch: false}).then(async result => {
       if (result.data !== true || scopeRef.current !== owner) return;
-      void lessons.refetch();
       void folders.refetch();
+      await client.cancelQueries({queryKey, exact: true});
+      if (scopeRef.current !== owner) return;
+      client.setQueryData<SavedLessonsData>(queryKey, data =>
+        data && data.pages.length > 1
+          ? {pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1)}
+          : data,
+      );
+      await client.refetchQueries({queryKey, exact: true, type: 'active'});
     });
   };
   const focusedBeforeRef = useRef(false);
