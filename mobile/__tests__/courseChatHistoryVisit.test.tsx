@@ -128,14 +128,26 @@ describe('remote course chat history belongs to an open foreground visit', () =>
     },
   );
 
-  it('hydrates while hidden but only reads remote history when the chat opens', async () => {
+  it('restores an unsent course question on another lesson and isolates the next account', async () => {
+    await mount({lessonId: '1'});
+    await act(async () => chat.setInput('سؤال لم أرسله'));
+    await update({lessonId: '2'});
+    expect(chat.input).toBe('سؤال لم أرسله');
+    mockBoundary = {scope: 'user-b', epoch: 2};
+    await update({lessonId: '3'});
+    expect(chat.input).toBe('');
+  });
+
+  it('waits for the first open before reading local or remote history', async () => {
     const local = deferred<ChatMessage[]>();
     jest.mocked(loadCourseChatHistory).mockReturnValueOnce(local.promise);
     await mount({visible: false});
-    await act(async () => {local.resolve([message('local')]);});
-    expect(chat.hydrated).toBe(true);
+    expect(loadCourseChatHistory).not.toHaveBeenCalled();
+    expect(chat.hydrated).toBe(false);
     expect(loadCourseAssistantHistory).not.toHaveBeenCalled();
     await update();
+    await act(async () => {local.resolve([message('local')]);});
+    expect(chat.hydrated).toBe(true);
     expect(loadCourseAssistantHistory).toHaveBeenCalledTimes(1);
     expect(loadCourseChatHistory).toHaveBeenCalledTimes(1);
   });
@@ -152,7 +164,9 @@ describe('remote course chat history belongs to an open foreground visit', () =>
   });
 
   it('cannot launch a retired visit GET after a delayed account capture', async () => {
-    await mount({visible: false});
+    await mount();
+    await update({visible: false});
+    jest.mocked(loadCourseAssistantHistory).mockClear();
     const capture = deferred<typeof mockBoundary>();
     mockCapture.mockReturnValueOnce(capture.promise);
     await update();

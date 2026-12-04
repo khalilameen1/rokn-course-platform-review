@@ -88,6 +88,11 @@ export const useCourseChatConversation = ({
   }
   const historyVisit = historyVisitRef.current;
 
+  const openedScope = useRef<string | null>(null);
+  if (active) openedScope.current = conversationScope;
+  else if (openedScope.current !== conversationScope) openedScope.current = null;
+  const shouldHydrate = openedScope.current === conversationScope;
+
   activeConversationRef.current = conversationScope;
   messagesRef.current = messages;
   attachmentsRef.current = attachments;
@@ -134,6 +139,8 @@ export const useCourseChatConversation = ({
     );
     commitAttachments([]);
     void Promise.all(abandonedDrafts.map(removeLearnerDraftFile));
+
+    if (!shouldHydrate) return;
 
     const ownsConversation = async (accountScope: string) =>
       generation === conversationGenerationRef.current &&
@@ -190,6 +197,7 @@ export const useCourseChatConversation = ({
     inFlightAttachmentIds,
     lessonId,
     hydrationAttempt,
+    shouldHydrate,
   ]);
 
   // The transcript/composer belongs to the conversation, not its open visit.
