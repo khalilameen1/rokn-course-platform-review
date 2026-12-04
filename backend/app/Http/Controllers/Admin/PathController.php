@@ -11,37 +11,26 @@ use App\Services\AdminAuthoringCreateIntentService;
 use App\Services\AdminPathAuthoringService;
 use Illuminate\Http\RedirectResponse;
 
+/** PathResource owns the Filament screens reached through these dashboard routes. */
 class PathController extends Controller
 {
     public function __construct(
         private readonly AdminPathAuthoringService $authoring
     ) {}
 
-    /**
-     * Display a listing of the resource.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function index(PathIndexRequest $request)
     {
         return redirect(PathResource::getUrl('index', ['search' => $request->validated('search', '')]));
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function create()
     {
         return redirect(PathResource::getUrl('create'));
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function store(PathProfileRequest $request, AdminAuthoringCreateIntentService $createIntents)
     {
         $validated = $request->validated();
@@ -54,8 +43,6 @@ class PathController extends Controller
     }
 
     /**
-     * Show the form for editing the specified resource.
-     *
      * @param  int  $id
      * @return RedirectResponse
      */
@@ -65,8 +52,6 @@ class PathController extends Controller
     }
 
     /**
-     * Update the specified resource in storage.
-     *
      * @param  int  $id
      * @return RedirectResponse
      */
@@ -80,8 +65,6 @@ class PathController extends Controller
     }
 
     /**
-     * Remove the specified resource from storage.
-     *
      * @param  int  $id
      * @return RedirectResponse
      */

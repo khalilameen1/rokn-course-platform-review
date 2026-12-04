@@ -12,35 +12,24 @@ use App\Services\AdminPackageAuthoringService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
 
+/** PackageResource owns the Filament screens reached through these dashboard routes. */
 class PackageController extends Controller
 {
     public function __construct(private readonly AdminPackageAuthoringService $authoring) {}
 
-    /**
-     * Display a listing of the resource.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function index()
     {
         return redirect(PackageResource::getUrl());
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function create()
     {
         return redirect(PackageResource::getUrl('create'));
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function store(PackageProfileRequest $request, AdminAuthoringCreateIntentService $createIntents)
     {
         $validated = $request->authoringData();
@@ -58,31 +47,19 @@ class PackageController extends Controller
         return redirect()->route('admin.packages.index')->with('success', 'تم إضافة الباقة بنجاح');
     }
 
-    /**
-     * Display the specified resource.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function show(Package $package)
     {
         return redirect(PackageResource::getUrl('view', ['record' => $package->id]));
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function edit(Package $package)
     {
         return redirect(PackageResource::getUrl('edit', ['record' => $package->id]));
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function update(PackageProfileRequest $request, Package $package)
     {
         $editorVersion = (string) $request->validated('editor_version');
@@ -99,11 +76,7 @@ class PackageController extends Controller
         return redirect()->route('admin.packages.index')->with('success', 'تم تحديث الباقة بنجاح');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function destroy(EditorVersionRequest $request, Package $package)
     {
         $validated = $request->validated();

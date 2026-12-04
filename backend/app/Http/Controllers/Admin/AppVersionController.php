@@ -11,37 +11,26 @@ use App\Services\AdminAuthoringCreateIntentService;
 use App\Services\AppReleaseAuthoringService;
 use Illuminate\Http\RedirectResponse;
 
+/** AppVersionResource owns the Filament screens reached through these dashboard routes. */
 class AppVersionController extends Controller
 {
     public function __construct(
         private readonly AppReleaseAuthoringService $authoring
     ) {}
 
-    /**
-     * Display a listing of the resource.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function index()
     {
         return redirect(AppVersionResource::getUrl());
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function create()
     {
         return redirect(AppVersionResource::getUrl('create'));
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function store(AppVersionProfileRequest $request, AdminAuthoringCreateIntentService $createIntents)
     {
         $data = $request->authoringData();
@@ -60,8 +49,6 @@ class AppVersionController extends Controller
     }
 
     /**
-     * Show the form for editing the specified resource.
-     *
      * @param  int  $id
      * @return RedirectResponse
      */
@@ -79,8 +66,6 @@ class AppVersionController extends Controller
     }
 
     /**
-     * Update the specified resource in storage.
-     *
      * @param  int  $id
      * @return RedirectResponse
      */
@@ -96,8 +81,6 @@ class AppVersionController extends Controller
     }
 
     /**
-     * Remove the specified resource from storage.
-     *
      * @param  int  $id
      * @return RedirectResponse
      */

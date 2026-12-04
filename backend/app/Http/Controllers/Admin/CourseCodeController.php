@@ -21,6 +21,7 @@ use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
+/** CourseCodeResource owns the Filament screens reached through these dashboard routes. */
 class CourseCodeController extends Controller
 {
     public function __construct(
@@ -28,9 +29,6 @@ class CourseCodeController extends Controller
         private readonly AdminCourseCodeReadService $reader
     ) {}
 
-    /**
-     * Display a listing of the resource.
-     */
     public function index(CourseCodeIndexRequest $request): RedirectResponse
     {
         return redirect()->to(CourseCodeResource::listUrl($request->validated()));
@@ -44,11 +42,7 @@ class CourseCodeController extends Controller
         return redirect()->to(CourseCodeResource::getUrl('create'));
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @return Response
-     */
+    /** @return Response */
     public function store(CourseCodeRequest $request, AdminAuthoringCreateIntentService $createIntents)
     {
         try {
@@ -99,11 +93,7 @@ class CourseCodeController extends Controller
         return redirect()->to(CourseCodeResource::getUrl('edit', ['record' => $courseCode->id]));
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @return Response
-     */
+    /** @return Response */
     public function update(CourseCodeRequest $request, CourseCode $courseCode)
     {
         try {
@@ -124,11 +114,7 @@ class CourseCodeController extends Controller
         }
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @return Response
-     */
+    /** @return Response */
     public function destroy(EditorVersionRequest $request, CourseCode $courseCode)
     {
         $validated = $request->validated();

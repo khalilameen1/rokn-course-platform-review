@@ -10,35 +10,24 @@ use App\Services\AdminAuthoringCreateIntentService;
 use App\Services\AdminLevelAuthoringService;
 use Illuminate\Http\RedirectResponse;
 
+/** LevelResource owns the Filament screens reached through these dashboard routes. */
 class LevelController extends Controller
 {
     public function __construct(private readonly AdminLevelAuthoringService $authoring) {}
 
-    /**
-     * Display a listing of the resource.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function index()
     {
         return redirect(LevelResource::getUrl());
     }
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function create()
     {
         return redirect(LevelResource::getUrl('create'));
     }
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function store(LevelProfileRequest $request, AdminAuthoringCreateIntentService $createIntents)
     {
         $validated = $request->validated();
@@ -58,21 +47,13 @@ class LevelController extends Controller
             ->with('success', 'تم إضافة المستوى بنجاح');
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function edit(Level $level)
     {
         return redirect(LevelResource::getUrl('edit', ['record' => $level->id]));
     }
 
-    /**
-     * Update the specified resource in storage.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function update(LevelProfileRequest $request, Level $level)
     {
         $validated = $request->validated();
@@ -85,11 +66,7 @@ class LevelController extends Controller
             ->with('success', 'تم تحديث المستوى بنجاح');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @return RedirectResponse
-     */
+    /** @return RedirectResponse */
     public function destroy(Level $level)
     {
         if (! $this->authoring->deleteIfUnused((int) $level->id)) {
