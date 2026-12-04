@@ -1,6 +1,8 @@
 import {trackProductEvent} from '../../services/productAnalytics';
 import {
   useCallback,
+  useEffect,
+  useState,
   useRef,
   type Dispatch,
   type MutableRefObject,
@@ -45,7 +47,6 @@ export const useReelsProgress = ({
   previewMode,
   refs,
   refreshAfterSectionCompletion,
-  scheduleDelayedAction,
   scrollToIndex,
   setChatVisible,
   setCourse,
@@ -60,7 +61,6 @@ export const useReelsProgress = ({
   previewMode: boolean;
   refs: ReelsProgressRefs;
   refreshAfterSectionCompletion: (targetIndex: number) => Promise<boolean>;
-  scheduleDelayedAction: (action: () => void, delayMs: number) => void;
   scrollToIndex: (index: number, animated?: boolean) => void;
   setChatVisible: Dispatch<SetStateAction<boolean>>;
   setCourse: Dispatch<SetStateAction<CourseLearningData | null>>;
@@ -87,6 +87,16 @@ export const useReelsProgress = ({
       activeContextRef.current.feedKey === `reel-${reel.id}`,
     [ownsCourse],
   );
+
+  const [awaitingNext, setAwaitingNext] = useState<{courseId: string; reel: CourseReel; owner: number} | null>(null);
+  useEffect(() => {
+    if (!awaitingNext) return;
+    if (awaitingNext.owner === renderOwnerGeneration && autoplay && ownsActiveReel(awaitingNext.courseId, awaitingNext.reel)) {
+      const next = feedItems[currentIndex + 1];
+      if (next?.type === 'reel' && !next.reel.isLocked) scrollToIndex(currentIndex + 1);
+    }
+    setAwaitingNext(null);
+  }, [awaitingNext, autoplay, currentIndex, feedItems, ownsActiveReel, renderOwnerGeneration, scrollToIndex]);
 
   const updateReelCompletion = useCallback(
     (courseId: string, reel: CourseReel) => {
@@ -287,12 +297,12 @@ export const useReelsProgress = ({
         if (nextItem?.type === 'reel' && !nextItem.reel.isLocked) {
           maybeOfferReminders();
         }
-        if (autoplay) {
-          scheduleDelayedAction(() => {
-            if (ownsActiveReel(course.id, reel)) {
-              scrollToIndex(currentIndex + 1);
-            }
-          }, 280);
+        if (autoplay && ownsActiveReel(course.id, reel)) {
+          if (nextItem?.type === 'reel' && !nextItem.reel.isLocked) scrollToIndex(currentIndex + 1);
+          else if (!previewMode && nextLearningTitle(course, reel)) {
+            // A gated successor enters the pager only after the completion state commits.
+            setAwaitingNext({courseId: course.id, reel, owner: renderOwnerGeneration});
+          }
         }
       };
       if (!refs.completionSent.current.has(reel.sectionId)) {
@@ -347,8 +357,7 @@ export const useReelsProgress = ({
       previewMode,
       refs,
       refreshAfterSectionCompletion,
-      scheduleDelayedAction,
-      scrollToIndex,
+          scrollToIndex,
       setChatVisible,
       setPreviewGateVisible,
       updateReelCompletion,

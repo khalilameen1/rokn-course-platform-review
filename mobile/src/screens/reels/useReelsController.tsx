@@ -500,7 +500,6 @@ export const useReelsController = () => {
     previewMode,
     refs: progressRefs,
     refreshAfterSectionCompletion,
-    scheduleDelayedAction,
     scrollToIndex,
     setChatVisible,
     setCourse,

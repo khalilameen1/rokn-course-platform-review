@@ -95,7 +95,6 @@ const renderProgress = async ({
         positions: React.useRef<Record<string, number>>({}),
       },
       refreshAfterSectionCompletion,
-      scheduleDelayedAction: (action, delay) => setTimeout(action, delay),
       scrollToIndex,
       setChatVisible: jest.fn(),
       setCourse: jest.fn(),

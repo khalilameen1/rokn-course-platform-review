@@ -151,9 +151,6 @@ async function mount({
       previewMode: preview,
       refs,
       refreshAfterSectionCompletion: refresh,
-      scheduleDelayedAction: (action, delay) => {
-        setTimeout(action, delay);
-      },
       scrollToIndex: target => {
         scroll(target);
         setIndex(target);
@@ -314,12 +311,12 @@ describe('native reel end to the next permitted learning step', () => {
     },
   );
 
-  it('drops the queued autoplay when its account/course owner retires', async () => {
+  it('ignores a late end event after its account/course owner retires', async () => {
     const h = await mount();
     try {
       await act(async () => {
-        h.native().props.onEnd();
         h.ownerGeneration.current += 1;
+        h.native().props.onEnd();
         await jest.advanceTimersByTimeAsync(300);
       });
       expect(h.scroll).not.toHaveBeenCalled();
