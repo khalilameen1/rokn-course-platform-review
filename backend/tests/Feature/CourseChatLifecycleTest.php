@@ -800,8 +800,12 @@ final class CourseChatLifecycleTest extends LearningPlatformTestCase
             ->assertJsonPath('data.messages.1.partial', true)
             ->assertJsonPath('data.messages.1.context_eligible', false);
         $history->assertJsonPath('data.messages.0.attachments.0.id', $attachment->public_id);
-        $download = $this->get($history->json('data.messages.0.attachments.0.download_url'))->assertOk();
-        self::assertSame($contents, $download->streamedContent());
+        $link = $history->json('data.messages.0.attachments.0.download_url');
+        self::assertSame($contents, $this->get($link)->assertOk()->streamedContent());
+        $this->get($link.'&user=0')->assertForbidden();
+        $this->travel(31)->minutes(function () use ($link): void {
+            $this->get($link)->assertForbidden();
+        });
     }
 
     public function test_cancelled_course_chat_status_remains_a_clean_terminal_result(): void
