@@ -109,9 +109,17 @@ export const retireCoinCheckoutAttempt = async (
     orderRef = recovered.orderRef;
   }
 
+  return retireCoinCheckoutOrder(orderRef, boundary, attempt.idempotencyKey);
+};
+
+export const retireCoinCheckoutOrder = async (
+  orderRef: string,
+  boundary: AccountSessionBoundary,
+  savedAttemptKey?: string,
+): Promise<CoinCheckoutResult> => {
   const abandoned = await abandonCoinCheckoutOrder(orderRef, boundary);
-  if (!abandoned.pending) {
-    await clearCoinCheckoutAttempt(attempt.idempotencyKey, boundary);
+  if (!abandoned.pending && savedAttemptKey) {
+    await clearCoinCheckoutAttempt(savedAttemptKey, boundary);
   }
   return {
     success: abandoned.approved,

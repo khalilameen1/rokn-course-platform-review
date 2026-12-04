@@ -28,7 +28,6 @@ import {
   runCoinCheckoutSingleFlight,
 } from './coinCheckoutCoordinator';
 import {
-  abandonCoinCheckoutOrder,
   initiateCoinCheckout,
   parseCoinCheckoutFailure,
   reconcileCoinCheckoutOrder,
@@ -37,6 +36,7 @@ import {
   reconcileCoinCheckoutPackageSwitch,
   reconcilePendingCoinCheckoutAttempts,
   retireCoinCheckoutAttempt,
+  retireCoinCheckoutOrder,
 } from './coinCheckoutRecovery';
 import {
   openCoinCheckoutSurface,
@@ -267,14 +267,7 @@ const runCoinCheckout = async (
       // A payable URL must never open unless its server order is durable on
       // this account. Ask the server/provider to retire or settle the order
       // while its reference is still in memory.
-      const recovered = await abandonCoinCheckoutOrder(orderRef, boundary);
-      return {
-        success: recovered.approved,
-        pending: recovered.pending,
-        cancelled: !recovered.approved && !recovered.pending,
-        coinsAdded: recovered.approved ? recovered.coinsAdded : 0,
-        orderRef,
-      };
+      return await retireCoinCheckoutOrder(orderRef, boundary);
     }
   } catch (error: unknown) {
     const failure = parseCoinCheckoutFailure(error);
@@ -374,22 +367,12 @@ const runCoinCheckout = async (
         Math.round(failure.amount * 100) !==
           Math.round(coinPackage.price * 100);
       if (serverTermsChanged) {
-        const abandoned = await abandonCoinCheckoutOrder(
+        const abandoned = await retireCoinCheckoutOrder(
           failure.orderRef,
           boundary,
+          attempt.idempotencyKey,
         );
-        if (!abandoned.pending) {
-          await clearCoinCheckoutAttempt(attempt.idempotencyKey, boundary);
-        }
-        if (abandoned.approved) {
-          return {
-            success: true,
-            pending: false,
-            cancelled: false,
-            coinsAdded: abandoned.coinsAdded,
-            orderRef: failure.orderRef,
-          };
-        }
+        if (abandoned.success) return abandoned;
         if (abandoned.pending) {
           const remembered = await reassociateCoinCheckoutAttempt(
             attempt,
@@ -404,13 +387,7 @@ const runCoinCheckout = async (
           if (!remembered) {
             throw new Error('CHECKOUT_ORDER_REFERENCE_UNAVAILABLE');
           }
-          return {
-            success: false,
-            pending: true,
-            cancelled: false,
-            coinsAdded: 0,
-            orderRef: failure.orderRef,
-          };
+          return abandoned;
         }
         if (allowFreshRetry) {
           return runCoinCheckout(
@@ -499,17 +476,7 @@ const runCoinCheckout = async (
   } catch (error: unknown) {
     if (errorCode(error) === 'CHECKOUT_CANCELLED') {
       assertAccountSessionBoundary(boundary);
-      const abandoned = await abandonCoinCheckoutOrder(orderRef, boundary);
-      if (!abandoned.pending) {
-        await clearCoinCheckoutAttempt(attempt.idempotencyKey, boundary);
-      }
-      return {
-        success: abandoned.approved,
-        pending: abandoned.pending,
-        cancelled: !abandoned.approved && !abandoned.pending,
-        coinsAdded: abandoned.approved ? abandoned.coinsAdded : 0,
-        orderRef,
-      };
+      return retireCoinCheckoutOrder(orderRef, boundary, attempt.idempotencyKey);
     }
     reportClientError(
       error instanceof Error ? error : new Error('checkout_unknown_error'),
