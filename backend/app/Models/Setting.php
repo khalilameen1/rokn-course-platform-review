@@ -88,11 +88,7 @@ class Setting extends Model
         'ai_plan_policy',
     ];
 
-    /**
-     * The attributes that should be cast.
-     *
-     * @var array
-     */
+    /** @var array */
     protected $casts = [
         'english_translation' => 'boolean',
         'direct_checkout_discount_percent' => 'decimal:2',

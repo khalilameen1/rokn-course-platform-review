@@ -26,11 +26,7 @@ class CourseCompleted
 
     public Course|int|null $course = null;
 
-    /**
-     * Create a new event instance.
-     *
-     * @return void
-     */
+    /** @return void */
     public function __construct(
         User|int $user,
         Course|int $course,

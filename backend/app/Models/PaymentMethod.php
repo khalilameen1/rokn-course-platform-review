@@ -30,11 +30,7 @@ class PaymentMethod extends Model
         'is_default',
     ];
 
-    /**
-     * The attributes that should be cast to native types.
-     *
-     * @var array
-     */
+    /** @var array */
     protected $casts = [
         'is_active' => 'boolean',
         'is_default' => 'boolean',

@@ -10,11 +10,7 @@ class StudentSectionProgress extends Model
 {
     use HasFactory;
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var array
-     */
+    /** @var array */
     protected $fillable = [
         'user_id',
         'course_section_id',
@@ -22,11 +18,7 @@ class StudentSectionProgress extends Model
         'completed_at',
     ];
 
-    /**
-     * The attributes that should be cast to native types.
-     *
-     * @var array
-     */
+    /** @var array */
     protected $casts = [
         'is_completed' => 'boolean',
         'completed_at' => 'datetime',

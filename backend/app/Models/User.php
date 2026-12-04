@@ -103,11 +103,7 @@ class User extends Authenticatable implements FilamentUser, HasName
         return $this->hasOne(UserWhatsAppConnection::class);
     }
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var array
-     */
+    /** @var array */
     protected $fillable = [
         'name', 'email', 'password', 'phone', 'gender', 'birthday', 'social_provider', 'social_id',
         'device_os', 'first_name',
@@ -212,11 +208,7 @@ class User extends Authenticatable implements FilamentUser, HasName
         'admin_totp_secret', 'admin_mfa_backup_codes', 'admin_totp_last_used_step',
     ];
 
-    /**
-     * The attributes that should be cast to native types.
-     *
-     * @var array
-     */
+    /** @var array */
     protected $casts = [
         'active' => 'boolean',
         'profile_revision' => 'integer',

@@ -18,11 +18,7 @@ class StudentNotification extends Model
      */
     protected $table = 'student_notifications';
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var array
-     */
+    /** @var array */
     protected $fillable = [
         'user_id',
         'delivery_key',
@@ -46,11 +42,7 @@ class StudentNotification extends Model
         'push_failure_code',
     ];
 
-    /**
-     * The attributes that should be cast.
-     *
-     * @var array
-     */
+    /** @var array */
     protected $casts = [
         'is_read' => 'boolean',
         'read_at' => 'datetime',

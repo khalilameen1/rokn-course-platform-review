@@ -9,11 +9,7 @@ class NewOrder
 {
     use Dispatchable, SerializesModels;
 
-    /**
-     * Create a new event instance.
-     *
-     * @return void
-     */
+    /** @return void */
     public $order;
 
     public function __construct($order)

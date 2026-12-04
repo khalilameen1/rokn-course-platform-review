@@ -71,11 +71,7 @@ class AppServiceProvider extends ServiceProvider
         });
     }
 
-    /**
-     * Bootstrap any application services.
-     *
-     * @return void
-     */
+    /** @return void */
     public function boot()
     {
         $this->hydratePrivateObjectStorageDisks();
