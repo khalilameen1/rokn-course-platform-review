@@ -48,8 +48,6 @@ class StudentProfileResource extends JsonResource
     }
 
     /**
-     * Transform the resource into an array.
-     *
      * @param  Request  $request
      * @return array
      */

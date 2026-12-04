@@ -64,7 +64,6 @@ class BaseCourseResource extends JsonResource
     }
 
     /**
-     * Transform the resource into an array.
      * Base course resource with general data (excluding sensitive links/URLs)
      *
      * @param  Request  $request

@@ -8,8 +8,6 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class AdminNotificationsResource extends JsonResource
 {
     /**
-     * Transform the resource into an array.
-     *
      * @param  Request  $request
      * @return array
      */

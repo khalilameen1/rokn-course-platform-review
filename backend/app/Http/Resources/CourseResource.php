@@ -95,7 +95,6 @@ class CourseResource extends BaseCourseResource
     }
 
     /**
-     * Transform the resource into an array.
      * Full course resource with sensitive data and section lock status for authorized users
      *
      * @param  Request  $request
