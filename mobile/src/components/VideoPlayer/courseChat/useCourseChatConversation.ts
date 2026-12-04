@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {MutableRefObject} from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {loadCourseAssistantHistory} from '../courseLearningApi';
 import type {ChatAttachmentDraft, ChatMessage} from '../types';
@@ -56,7 +57,16 @@ export const useCourseChatConversation = ({
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     welcomeMessage(courseId),
   ]);
-  const [input, setInput] = useState('');
+  const [input, renderInput] = useState('');
+  const draft = useRef<{key: string; text: string; dirty: boolean} | null>(null);
+  const setInput = useCallback((text: string) => {
+    if (draft.current) {
+      draft.current.text = text;
+      draft.current.dirty = true;
+      if (!text) void AsyncStorage.removeItem(draft.current.key).catch(() => undefined);
+    }
+    renderInput(text);
+  }, []);
   const [attachments, setAttachments] = useState<ChatAttachmentDraft[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [hydrationError, setHydrationError] = useState('');
@@ -118,7 +128,7 @@ export const useCourseChatConversation = ({
     setHydrated(false);
     setHydrationError('');
     commitMessages([welcomeMessage(courseId)]);
-    setInput('');
+    renderInput('');
     const abandonedDrafts = attachmentsRef.current.filter(
       file => !inFlightAttachmentIds.current.has(file.uploadId),
     );
@@ -133,13 +143,15 @@ export const useCourseChatConversation = ({
     void (async () => {
       const boundary = await captureAccountSessionBoundary();
       const accountScope = boundary.scope;
-      const localHistory = await loadCourseChatHistory(
-        courseId,
-        lessonId,
-        boundary,
-      );
+      const key = `@rokn/course-chat-draft/v1:${accountScope}:${encodeURIComponent(courseId)}`;
+      const [localHistory, text] = await Promise.all([
+        loadCourseChatHistory(courseId, lessonId, boundary),
+        AsyncStorage.getItem(key),
+      ]);
       if (!(await ownsConversation(accountScope))) return;
 
+      draft.current = {key, text: text || '', dirty: false};
+      renderInput(text || '');
       activeAccountScopeRef.current = accountScope;
       hydratedConversationRef.current = conversationScope;
       const initialMessages = [
@@ -161,6 +173,11 @@ export const useCourseChatConversation = ({
     });
 
     return () => {
+      const previous = draft.current;
+      draft.current = null;
+      if (previous?.dirty && previous.text) {
+        void AsyncStorage.setItem(previous.key, previous.text).catch(() => undefined);
+      }
       conversationGenerationRef.current += 1;
       hydratedConversationRef.current = null;
       activeAccountScopeRef.current = null;
