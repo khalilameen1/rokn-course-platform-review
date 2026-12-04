@@ -21,7 +21,7 @@ This change follows that trigger architecture. No OneSignal SDK or closed-source
 
 ## Acceptance
 
-Independent source review accepted this unit after correcting early restored-payment ownership and the marketing audience opt-out. The follow-up review confirmed the sheet-to-entry early-recovery binding evidence: captured callback identity, nonpending recovery before close, and distinct account keys per scenario. This acceptance covers source coherence only, not executed tests, native pixels, payment/task integration, deployment or the overall project goal.
+Verify that a restored payment and a marketing opt-out each suppress the offer.
 
 Authored, not run: backend financial-read-only, useful benefit, wallet full-credit room, saturated promotions/floors, paid coverage, claimed tasks, disabled template, pending recovery, partial context and ownership; mobile no-attempt entry, failed-attempt suppression, once-per-process, unavailable/offline and stale context; mobile response matching/invalid benefit/old backend; real sheet-to-entry restored-pending/cancel/requote/close binding with mocked checkout transport; approved card copy, scrolling/insets, dashboard upload containment/offline fallback and close-before-wallet action.
 

@@ -129,9 +129,4 @@ cold-launch/cache/offline/failed-cover visual acceptance remain in the single
 final gate. Neither this source nor its renditions have been deployed, built or
 uploaded as version 64 yet.
 
-Independent source review accepted this unit after the cover error state was
-given a source-keyed component owner. A failed A followed by B then A retries;
-late A callbacks cannot clear failed B. Both cases are authored for final
-execution. This acceptance is explicitly limited to source behavior and is not
-measured load performance, applied backfill, native visual acceptance or release
-readiness.
+A failed cover can be retried after switching sources. A late callback from the first source must not clear an error on its replacement.

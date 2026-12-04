@@ -60,9 +60,3 @@ dashboard, read the guest API and open a fresh-install signed app. Verify the
 configured amount/image/copy, login and guest dismissal, no repeat on re-entry or
 template edit and no extra popup after login. Static review does not prove that
 dashboard-to-phone journey or complete any other active-goal inventory unit.
-
-Independent source review accepted this unit without a remaining practical
-finding in its welcome-policy scope. The reviewer inspected request normalization,
-locked system identity, nonwelcome isolation, read-only projection, editor controls
-and authored cases without running tests or changing files. This is source/contract
-acceptance only; the signed dashboard-to-phone gate above remains open.

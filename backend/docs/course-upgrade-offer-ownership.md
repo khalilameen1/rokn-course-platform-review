@@ -55,10 +55,7 @@ are bound to that student's receipt and current published pricing.
 
 ## Review and deferred acceptance
 
-Independent source review accepted ownership, captured-receipt invalidation,
-generic economic selection, compulsory chat input and pending follow-up counts.
-It did not run tests, compile PHP/native code, certify provider behavior or
-accept the whole project. This local change is not a deployment or new binary.
+
 
 ### Final gate — consent fixture's quote Promise, 5 October 2026
 

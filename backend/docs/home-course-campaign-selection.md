@@ -80,11 +80,7 @@ acceptance must execute these cases and exercise a dashboard-created delivered
 course promotion against the matching API and signed app, including v60 inbox
 compatibility. Independent source review is not live/runtime acceptance.
 
-Independent source review accepted this unit after correcting ResourceCollection's
-paginator mutation ordering and the owned-page fixture's missing captured plan
-snapshot. The subsequent review also accepted cursor-only Home validation and
-marketing opt-out behavior. This is scoped contract/ownership acceptance, not
-executed test evidence, production deployment or acceptance of the whole goal.
+Check cursor pagination when the first page contains only owned courses and a later page contains an eligible course.
 
 Separate local source unit: dismissal now persists its seen receipt independently
 of the network read ACK. This selection unit does not claim that correction or
