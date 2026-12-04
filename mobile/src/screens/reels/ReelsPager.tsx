@@ -183,6 +183,7 @@ export default function ReelsPager({
           initialScrollIndex={firstIndex}
           initialNumToRender={3}
           windowSize={3}
+          removeClippedSubviews={false}
           scrollEnabled={false}
           showsVerticalScrollIndicator={false}
         />
