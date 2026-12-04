@@ -449,30 +449,6 @@ parameters:
 			path: app/Http/Controllers/PortfolioReportController.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$certificate_completion_text\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/PublicCertificateController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$certificate_design_version\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/PublicCertificateController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$course_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/PublicCertificateController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$holder_name\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Http/Controllers/PublicCertificateController.php
-
-		-
 			message: '#^Using nullsafe method call on non\-nullable type Carbon\\Carbon\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -2210,19 +2186,7 @@ parameters:
 			path: app/Models/Category.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$certificate_completion_text\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Certificate.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$certificate_curriculum_revision\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Certificate.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$certificate_design_version\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Models/Certificate.php
@@ -2235,18 +2199,6 @@ parameters:
 
 		-
 			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$certificate_qr_snapshot\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Certificate.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$course_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Certificate.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$holder_name\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Models/Certificate.php
@@ -3217,30 +3169,6 @@ parameters:
 			path: app/Services/BunnyService.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$certificate_completion_text\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CertificateArtworkRenderer.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$certificate_design_version\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CertificateArtworkRenderer.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$course_name\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Services/CertificateArtworkRenderer.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$holder_name\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Services/CertificateArtworkRenderer.php
-
-		-
 			message: '#^Instanceof between Carbon\\Carbon and DateTimeInterface will always evaluate to true\.$#'
 			identifier: instanceof.alwaysTrue
 			count: 1
@@ -3271,40 +3199,16 @@ parameters:
 			path: app/Services/CertificateIssuanceSnapshotService.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$course_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CertificatePdfService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$holder_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CertificatePdfService.php
-
-		-
 			message: '#^Offset 2 on array\{0\: int\<0, max\>, 1\: int\<0, max\>, 2\: int, 3\: string, mime\: string, channels\?\: int, bits\?\: int\} on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
 			count: 1
 			path: app/Services/CertificatePdfService.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$certificate_design_version\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CertificateQrDestinationService.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$certificate_qr_snapshot\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Services/CertificateQrDestinationService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$certificate_design_version\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CertificateService.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\CourseAccessPlan\:\:\$project_followup_budget_usd\.$#'
@@ -4001,18 +3905,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 5
 			path: app/Services/LearningRewardConfigurationService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$course_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/LegacyCertificateArtworkRenderer.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$holder_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/LegacyCertificateArtworkRenderer.php
 
 		-
 			message: '#^Expression on left side of \?\? is not nullable\.$#'

@@ -11,6 +11,10 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
+ * @property string|null $holder_name
+ * @property string|null $course_name
+ * @property string|null $certificate_design_version
+ * @property string|null $certificate_completion_text
  * @property string|null $recovery_failure_code
  * @property CarbonInterface|null $recovery_failed_at
  * @property CarbonInterface|null $recovery_next_attempt_at
