@@ -16,8 +16,7 @@ if (! $app->environment(['local', 'testing'])) {
     exit(1);
 }
 
-// Proposed 600-coin welcome offer requested on 2026-10-15; this fixture does
-// not change the production reward. The live page reads the actual grant rule.
+// The preview fixes the reward amount so renders are reproducible across dashboard settings.
 // No accounts or payment services are contacted by this preview renderer.
 URL::forceRootUrl('http://127.0.0.1:4178');
 URL::forceScheme('http');
