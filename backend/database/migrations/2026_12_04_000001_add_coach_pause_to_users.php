@@ -8,11 +8,15 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('users', fn (Blueprint $table) => $table->boolean('coach_paused')->default(false));
+        Schema::table('users', function (Blueprint $table): void {
+            $table->boolean('coach_paused')->default(false);
+        });
     }
 
     public function down(): void
     {
-        Schema::table('users', fn (Blueprint $table) => $table->dropColumn('coach_paused'));
+        Schema::table('users', function (Blueprint $table): void {
+            $table->dropColumn('coach_paused');
+        });
     }
 };

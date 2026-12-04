@@ -4458,19 +4458,7 @@ parameters:
 			path: app/Services/ProjectFeedbackThreadService.php
 
 		-
-			message: '#^Using nullsafe property access "\?\-\>reserved_tokens" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Services/ProjectFeedbackThreadService.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>used_requests" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Services/ProjectFeedbackThreadService.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>used_tokens" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Services/ProjectFeedbackThreadService.php
