@@ -53,7 +53,6 @@ store actions in a single centered reading path. On wider screens the player
 spans the headline and download rows. At 320px the official badges use their
 native 40px height so both remain together without horizontal overflow. Benefits
 are full-width editorial rows on phones and two columns on larger screens.
-The existing page identity and download flow are preserved.
 
 The frame remains 9:16, 230px wide on phones and 320px on larger screens. The
 warm cream field, oversized live type and lavender/orange vector shapes form a
@@ -67,8 +66,7 @@ The wordmark is unchanged. The app icon is a 128-pixel WebP copy of the existing
 brand image rather than the 743 KB original. Store badge provenance is in
 `resources/legal/frontend/STORE-BADGES.md`.
 
-The hero displays only “سكرول واتعلّم” above the store actions. The user removed
-the additional kicker and description because four stacked text lines were too much.
+The hero has room for one slogan above the store badges on a narrow phone.
 The saved second slogan remains a fallback search description, not extra visible hero copy.
 Marketing copy uses concise, natural Egyptian Arabic rather than translated
 English phrasing. Saved dashboard slogans continue
@@ -88,8 +86,7 @@ independently from the full backend verification job.
 
 ### Motion lesson
 
-The user rejected keeping the photograph with a subtitle: the brief is a
-professional vector/typographic teaching reel. The motion craft reference is the
+The typography and motion in the lesson draw on the
 published geometric lesson at https://imgur.com/QOKGyDP, linked from Ben Marriott's
 Motion Foundation course (https://www.benmarriott.com/motion-foundation). It showed
 389,317 views during review, and the course site includes named student projects
@@ -109,7 +106,7 @@ The preview controls reuse the native FeedActions paths and 390px reference
 geometry: 28px icon, 48px icon box, 70px rail, 17px group gap, 10px right offset
 and 56px bottom offset, scaled uniformly with the frame through container units.
 This gives a 16.4px drawn icon in the 230px bordered frame and 22.9px in the
-320px frame. the light demo uses plain dark
+320px frame. The light demo uses plain dark
 icons/labels without the native dark discs/pills, and omits the decorative back
 arrow. That plain appearance is a landing-only adaptation; mobile code is unchanged.
 The demo counter is reel 1 of 60. Arabic renders isolated numeral runs as current
@@ -118,12 +115,10 @@ number itself remains LTR, so ٦٠ cannot become ٠٦ through bidirectional reor
 
 CSS reveals finish within 1.55 seconds and do not loop. With reduced-motion
 preference, all type and art are immediately visible without animation; the same
-complete composition works without JavaScript. This is a demo lesson, not a live
-student session or native Illustrator project.
+complete composition works without JavaScript. The lesson is rendered locally.
 
 Browser checks cover both locales at 320/390/430/768/1440px, headline fit,
-upper-third placement, rail clearance and page overflow. The six existing landing
-tests pass with 195 assertions; PHPUnit reports three existing deprecations.
+upper-third placement, rail clearance and page overflow.
 
 ### Course chat
 
@@ -155,9 +150,7 @@ button is hidden and the regular download options remain available.
 
 Arabic and English were exercised at 320px, Arabic additionally at 390px and
 1440px: opening, input/send gate, keyboard activation, Escape, reopening and
-returning to downloads. Seven landing tests pass with 214 assertions; the same
-three PHPUnit deprecations remain. Production rewards and store destinations
-were not changed by this preview work.
+returning to downloads.
 
 The player frame now uses `overflow: clip` instead of `hidden`. Oversized decorative
 shapes had made it an invisible scroll container; after focus/selection its internal
@@ -165,9 +158,7 @@ scrollTop reached 73px, cutting off the headline and leaving a dark gap below th
 Clipping keeps the 9:16 frame fixed without changing the approved visual dimensions.
 Chat paragraphs preserve intentional line breaks for the longer term explanation.
 
-The user replaced the initially considered Headway reference with a youth-facing,
-mobile-first app reference. The adopted visual/interaction reference is the actual
-390px homepage at https://locket.camera/ : app experience first, one short promise,
+The layout follows the mobile homepage at https://locket.camera/ : app experience first, one short promise,
 nearby download action, then supporting information. Locket's primary Google Play
 listing (https://play.google.com/store/apps/details?id=com.locket.Locket) showed
 10M+ downloads on 2026-10-10; its site explicitly addresses teens/Gen Alpha.

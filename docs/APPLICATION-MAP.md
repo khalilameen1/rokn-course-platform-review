@@ -771,6 +771,8 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 القبول بيسجل التقدم وطلب إعادة التسليم بيظهر للطالب مع السبب
 لتأكيد النتيجة اقرأ حالة نفس التسليم من الموبايل وراجع [اختبار القرار اليدوي](../backend/tests/Feature/ProjectSubmissionReviewTest.php)
 
+لو التعديل في رابط المرفق أو مدة صلاحيته فمكانه [ProjectAttachmentDownloadService](../backend/app/Services/ProjectAttachmentDownloadService.php) وبيستخدمه تقرير المشروع والشات وطلب تجديد الرابط
+
 **البيانات**<br>
 [Project](../backend/app/Models/Project.php) → `projects` · [ProjectSubmission](../backend/app/Models/ProjectSubmission.php) → `project_submissions` · [AiInputAttachment](../backend/app/Models/AiInputAttachment.php) → `ai_input_attachments`
 
