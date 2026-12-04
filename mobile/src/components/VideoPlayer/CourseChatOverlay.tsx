@@ -45,6 +45,10 @@ interface CourseChatOverlayProps {
   onEntitlementChanged: () => void | Promise<void>;
 }
 
+const openMessageAttachment = (file: Parameters<typeof openCourseAssistantAttachment>[0]) => {
+  void openCourseAssistantAttachment(file).catch(() => Alert.alert('تعذّر فتح الملف', learnerCopy.retry));
+};
+
 const presenceLabel = (presence: AssistantPresence): string => {
   switch (presence) {
     case 'working':
@@ -342,11 +346,7 @@ const CourseChatOverlay = ({
                     onInputChange={value =>
                       setInput(truncateGraphemes(value, 1600))
                     }
-                    onOpenAttachment={file => {
-                      void openCourseAssistantAttachment(file).catch(() =>
-                        Alert.alert('تعذّر فتح الملف', learnerCopy.retry),
-                      );
-                    }}
+                    onOpenAttachment={openMessageAttachment}
                     onPickAttachments={() => void pickAttachments()}
                     onRemoveAttachment={file => {
                       if (isSendInFlight()) return;

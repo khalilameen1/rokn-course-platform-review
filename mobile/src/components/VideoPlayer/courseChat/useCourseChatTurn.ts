@@ -180,11 +180,11 @@ export const useCourseChatTurn = ({
   const runTurn = useCallback(
     async (
       retryClientRequestId?: string,
-      retryMessage?: string,
+      turnText = '',
       retryAttachments?: ChatAttachmentDraft[],
       retryIntent: 'recover' | 'retry' = 'recover',
     ) => {
-      const cleanMessage = cleanUnicodeText(retryMessage ?? input);
+      const cleanMessage = cleanUnicodeText(turnText);
       const selectedAttachments = retryAttachments ?? attachmentsRef.current;
       const existingAssistant = retryClientRequestId
         ? messagesRef.current.find(
@@ -259,7 +259,7 @@ export const useCourseChatTurn = ({
       const {pendingId, userMessage} = queuedTurn;
       let queuedMessages = queuedTurn.messages;
       commitMessages(queuedMessages);
-      if (!retryMessage && !retryClientRequestId) {
+      if (!retryClientRequestId) {
         setInput('');
         commitAttachments([]);
       }
@@ -484,7 +484,6 @@ export const useCourseChatTurn = ({
       courseId,
       hydratedConversation,
       inFlightAttachmentIds,
-      input,
       lessonId,
       messagesRef,
       recordServerBlock,
@@ -495,7 +494,7 @@ export const useCourseChatTurn = ({
     ],
   );
 
-  const send = useCallback(() => void runTurn(), [runTurn]);
+  const send = useCallback(() => void runTurn(undefined, input), [runTurn, input]);
   const isSendInFlight = useCallback(
     () => Boolean(sendFlightRef.current || stopFlightRef.current),
     [],

@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useSelector} from 'react-redux';
 
 import {courseIncludesAssistant} from '../courseLearningApi';
@@ -198,16 +198,23 @@ export const useCourseChat = ({
     },
     [retryTurn, prepareSend],
   );
-  const answerPending = conversation.messages.some(
-    message =>
+  const {messages} = conversation;
+  const answerPending = useMemo(
+    () => messages.some(message =>
       message.role === 'assistant' &&
       Boolean(message.clientRequestId) &&
       courseChatTurnIsUnresolved(message.deliveryStatus),
+    ),
+    [messages],
+  );
+  const assistantPresence = useMemo(
+    () => assistantPresenceFor(messages),
+    [messages],
   );
 
   return {
     answerPending,
-    assistantPresence: assistantPresenceFor(conversation.messages),
+    assistantPresence,
     assistantIncluded,
     preparingSend,
     attachments: conversation.attachments,

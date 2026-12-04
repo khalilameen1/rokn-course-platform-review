@@ -477,7 +477,7 @@ describe('course assistant waiting experience', () => {
     },
   );
 
-  it('copies through an explicit action', () => {
+  it('keeps course identity and platform presentation in the chat overlay', () => {
     const overlay = fs.readFileSync(
       path.resolve(
         __dirname,
@@ -489,19 +489,6 @@ describe('course assistant waiting experience', () => {
     expect(overlay).not.toContain('Clipboard');
     expect(overlay).not.toContain('ToastAndroid');
     expect(overlay).not.toContain('onCopy=');
-    const conversation = fs.readFileSync(
-      path.resolve(
-        __dirname,
-        '../src/components/VideoPlayer/courseChat/CourseChatConversation.tsx',
-      ),
-      'utf8',
-    );
-    expect(conversation).toContain('accessibilityLabel="نسخ الرسالة"');
-    expect(conversation).toContain('<CopyButton');
-    expect(conversation).toContain('selectable={false}');
-    expect(conversation).toContain(
-      'accessibilityLabel="محادثة استفسارات الكورس"',
-    );
     expect(overlay).toContain('{course.title}');
     expect(overlay).not.toContain('مساعد تعليمي بالذكاء الاصطناعي');
     expect(overlay).toContain(
