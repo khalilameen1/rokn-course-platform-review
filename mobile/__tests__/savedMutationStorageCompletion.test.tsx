@@ -291,14 +291,22 @@ describe('accepted saved mutations versus native cache completion', () => {
 
   it('cancels an older list read when a deletion is confirmed and reads the list again', async () => {
     const oldRead = deferred<ReturnType<typeof response>>();
-    api.get.mockImplementationOnce(() => oldRead.promise);
+    const normalRead = api.get.getMockImplementation()!;
+    const lessonReads = jest.fn();
+    api.get.mockImplementation((...args) => {
+      if (args[0] === 'saved-lessons') {
+        lessonReads();
+        if (lessonReads.mock.calls.length === 1) return oldRead.promise;
+      }
+      return normalRead(...args);
+    });
     await act(async () => {
       library.retry();
       await flush();
       await jest.advanceTimersByTimeAsync(50);
     });
     expect(library.loading).toBe(true);
-    const readsBefore = api.get.mock.calls.length;
+    expect(lessonReads).toHaveBeenCalledTimes(1);
     let completion!: Promise<void>;
     try {
       await act(async () => {
@@ -310,7 +318,7 @@ describe('accepted saved mutations versus native cache completion', () => {
       expect(api.delete).toHaveBeenCalledTimes(1);
       // The confirmed write marked the lists stale: the mounted library read
       // the server's answer again instead of waiting on the older GET.
-      expect(api.get.mock.calls.length).toBeGreaterThan(readsBefore);
+      expect(lessonReads.mock.calls.length).toBeGreaterThan(1);
       expect(library.saved).toEqual([]);
       await act(async () => {
         oldRead.resolve(
