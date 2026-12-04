@@ -17,6 +17,17 @@ export const lookupProjectSubmission = (
     timeout,
   });
 
+export const getProjectUploadSlots = (
+  projectId: string,
+  attempt: string,
+  headers: Record<string, string>,
+) => publicRequest.get(`projects/${projectId}/submissions/uploads`, {
+  params: {client_submission_id: attempt}, headers, timeout: 12000,
+});
+
+export const postProjectUploadSlot = (projectId: string, form: FormData, config: RoknRequestConfig) =>
+  publicRequest.post(`projects/${projectId}/submissions/uploads`, form, config);
+
 export const postProjectSubmission = (
   projectId: string,
   form: FormData,

@@ -31,7 +31,7 @@ final class ProjectSubmissionBudgetTest extends TestCase
         $this->artisan('migrate:fresh')->assertExitCode(0);
     }
 
-    public function test_direct_submission_owners_preserve_the_supplied_budget_and_a_fresh_attempt_can_retry(): void
+    private function submissionFixture(): array
     {
         Queue::fake();
         Http::preventStrayRequests();
@@ -52,6 +52,39 @@ final class ProjectSubmissionBudgetTest extends TestCase
             'is_active' => true, 'enrolled_at' => now(), 'access_granted_at' => now(),
         ]);
         $project->load('section.course');
+
+        return [$user, $project];
+    }
+
+    public function test_upload_slots_resume_and_finalize_without_rewriting_received_files(): void
+    {
+        [$user, $project] = $this->submissionFixture();
+        $this->withoutMiddleware([\App\Http\Middleware\AppFrontNameSpace::class, \App\Http\Middleware\WebsiteVisitorCount::class]);
+        $this->actingAs($user, 'api')->withHeader('X-Rokn-Trainer-Flow', 'on-demand');
+        config(['product_features.definitions.project_uploads.default_enabled' => true]);
+        $url = "/api/v1/projects/{$project->id}/submissions";
+        $key = ['client_submission_id' => 'two-images'];
+        $project->update(['submission_allowed_mime_types' => ['text/plain']]);
+        $first = UploadedFile::fake()->createWithContent('brief.txt', str_repeat('I selected a dark backdrop to keep attention on the food. ', 22));
+        $second = UploadedFile::fake()->createWithContent('layout.txt', str_repeat('The headline sits above the product photo and the offer below. ', 22));
+        $postFile = fn ($index, $file) => $this->postJson($url.'/uploads', [...$key, 'slot' => $index, 'file' => $file])
+            ->assertOk()->json('data.id');
+        $one = $postFile(0, $first);
+        $this->getJson($url.'/uploads?client_submission_id=two-images')->assertOk()->assertJsonPath('data.slots.0', $one);
+        $this->getJson($url.'/uploads?client_submission_id=other')->assertOk()->assertJsonMissing([$one]);
+        self::assertSame($one, $postFile(0, $first));
+        $two = $postFile(1, $second);
+        $this->postJson($url, [...$key, 'submission_attachment_ids' => [$two, $one]])->assertUnprocessable();
+        $response = $this->postJson($url, [...$key, 'submission_attachment_ids' => [$one, $two]]);
+        $response->assertStatus(202);
+        self::assertSame(2, DB::table('ai_input_attachments')->whereNotNull('owner_id')->count());
+        self::assertCount(2, Storage::disk('project-budget-local')->allFiles());
+        self::assertSame(1, DB::table('project_submissions')->count());
+    }
+
+    public function test_direct_submission_owners_preserve_the_supplied_budget_and_a_fresh_attempt_can_retry(): void
+    {
+        [$user, $project] = $this->submissionFixture();
         $image = UploadedFile::fake()->image('work.jpg', 600, 600);
         $elapsed = 0.0;
         $clock = static function () use (&$elapsed): float {

@@ -794,6 +794,8 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`POST /api/v1/project-submissions/{submission}/review/retry`](../backend/app/Http/Controllers/API/ProjectController.php) → `retryEvaluation` · `product.feature:project_uploads ai.consent recovery.write`
 - [`GET /api/v1/projects/{project}`](../backend/app/Http/Controllers/API/ProjectController.php) → `show`
 - [`POST /api/v1/projects/{project}/submissions`](../backend/app/Http/Controllers/API/ProjectController.php) → `submit` · `product.feature:project_uploads ai.consent`
+- [`POST /api/v1/projects/{project}/submissions/uploads`](../backend/app/Http/Controllers/API/ProjectController.php) → `uploadSlots` · `product.feature:project_uploads ai.consent`
+- [`GET /api/v1/projects/{project}/submissions/uploads`](../backend/app/Http/Controllers/API/ProjectController.php) → `uploadSlots` · `product.feature:project_uploads ai.consent`
 - [`GET /api/v1/projects/{project}/submissions/lookup`](../backend/app/Http/Controllers/API/ProjectController.php) → `lookupSubmission`
 
 - [`GET /operations/project-submissions/{record}`](../backend/app/Filament/Resources/ProjectSubmissionResource/Pages/ViewProjectSubmission.php) → `__invoke`

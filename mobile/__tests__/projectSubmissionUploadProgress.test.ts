@@ -43,6 +43,9 @@ import {
   quiesceProjectSubmissionRuntime,
   submitProjectAttempt,
 } from '../src/components/VideoPlayer/courseLearning/projectSubmissionOutbox';
+import {getOrCreatePendingProjectSubmission} from '../src/services/projectSubmissionStore';
+import {syncProjectSubmission} from '../src/components/VideoPlayer/courseLearning/projectSubmissionTransport';
+import {beginProjectSubmissionOperation} from '../src/services/projectSubmissionOwnership';
 import {
   projectUploadStatus,
   readProjectUploadProgress,
@@ -171,6 +174,35 @@ describe('project submission upload: stall timeout and progress', () => {
       afterOldResponse: {loaded: 2, total: 10},
     });
     expect(readProjectUploadProgress('42')).toBeNull();
+  });
+
+  it('resumes the second file when the first file was acknowledged before disconnection', async () => {
+    const first = '11111111-1111-4111-8111-111111111111';
+    const second = '22222222-2222-4222-8222-222222222222';
+    mockGet.mockImplementation(async (url: string) => {
+      if (url.endsWith('/uploads')) return {data: {data: {slots: {0: first}}}};
+      throw Object.assign(new Error('not found'), {status: 404});
+    });
+    mockPost.mockImplementation(async (url: string) =>
+      url.endsWith('/uploads') ? {data: {data: {id: second}}} : passed,
+    );
+    const operation = await beginProjectSubmissionOperation();
+    const item = await getOrCreatePendingProjectSubmission('42', operation, ['a', 'b'].map(name => ({
+      name: name + '.txt', uri: 'file:///' + name, type: 'text/plain', size: 200,
+    })));
+    const result = await syncProjectSubmission({...item.payload, uploadAttempted: true}, operation);
+    expect(mockPost.mock.calls.map(([url]) => url)).toEqual([
+      'projects/42/submissions/uploads', 'projects/42/submissions',
+    ]);
+    const values = (form: FormData, key: string) => {
+      if (typeof form.getAll === 'function') return form.getAll(key);
+      return (form as unknown as {_parts: [string, unknown][]})._parts
+        .filter(([name]) => name === key).map(([, value]) => value);
+    };
+    expect(values(mockPost.mock.calls[0][1], 'slot')).toEqual(['1']);
+    expect(values(mockPost.mock.calls[1][1], 'submission_attachment_ids[]')).toEqual([first, second]);
+    expect(values(mockPost.mock.calls[1][1], 'submission_files[]')).toEqual([]);
+    expect(result.accepted).toBe(true);
   });
 
   it('maps project bytes to the shared upload status presentation', () => {

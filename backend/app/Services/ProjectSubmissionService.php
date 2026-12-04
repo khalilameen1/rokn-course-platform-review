@@ -125,7 +125,10 @@ final class ProjectSubmissionService
             if (! is_string($sha) || $sha === '') {
                 throw new \RuntimeException('The project attachment could not be fingerprinted.');
             }
-            $storedPath = $this->uploads->storeTrackedUpload(
+            if ($file instanceof StagedProjectFile && ! hash_equals((string) $file->attachment->sha256, $sha)) {
+                throw new \UnexpectedValueException('Project attachment changed after upload.');
+            }
+            $storedPath = $file instanceof StagedProjectFile ? $file->attachment->storage_path : $this->uploads->storeTrackedUpload(
                 $file,
                 "project_submissions/{$user->id}/{$project->id}",
                 $submissionDisk,
@@ -149,7 +152,7 @@ final class ProjectSubmissionService
                 'mime_type' => (string) $this->attachments->canonicalMime($file),
                 'size_bytes' => (int) $file->getSize(),
                 'sha256' => $sha,
-                'storage_disk' => $submissionDisk,
+                'storage_disk' => $file instanceof StagedProjectFile ? $file->attachment->storage_disk : $submissionDisk,
             ];
         }
 
@@ -286,7 +289,7 @@ final class ProjectSubmissionService
                         // Persist the exact private disk with the row. Changing
                         // PROJECT_SUBMISSION_DISK later must not orphan uploads
                         // created by an older web or queue node.
-                        'storage_disk' => $submissionDisk,
+                        'storage_disk' => $primaryDescriptor['storage_disk'] ?? $submissionDisk,
                         'evaluation' => $isInvalid ? null : [
                             'version' => 1,
                             'status' => 'queued',
@@ -324,6 +327,14 @@ final class ProjectSubmissionService
                     $course = $courseId ? Course::query()->find($courseId) : null;
                     if ($course) {
                         foreach ((array) data_get($submission->submission_metadata, 'files', []) as $index => $stored) {
+                            $input = $files[$index];
+                            if ($input instanceof StagedProjectFile) {
+                                $this->attachments->claim($user, $course, [$input->attachment->public_id],
+                                    \App\Models\AiInputAttachment::PURPOSE_PROJECT_SUBMISSION,
+                                    \App\Models\AiInputAttachment::OWNER_PROJECT_SUBMISSION, (int) $submission->id);
+
+                                continue;
+                            }
                             $this->attachments->registerStored(
                                 $user, $course, (string) $stored['path'], $submissionDisk,
                                 (string) $stored['name'], (string) $stored['mime_type'],

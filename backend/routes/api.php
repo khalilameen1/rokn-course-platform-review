@@ -170,6 +170,8 @@ $registerCourseApiRoutes = function () {
             Route::get('projects/{project}', [ProjectController::class, 'show']);
             Route::post('projects/{project}/submissions', [ProjectController::class, 'submit'])
                 ->middleware(['product.feature:project_uploads', 'ai.consent', 'throttle:8,1']);
+            Route::match(['get', 'post'], 'projects/{project}/submissions/uploads', [ProjectController::class, 'uploadSlots'])
+                ->whereNumber('project')->middleware(['product.feature:project_uploads', 'ai.consent', 'throttle:60,1']);
             Route::get('projects/{project}/submissions/lookup', [ProjectController::class, 'lookupSubmission'])
                 ->whereNumber('project');
             Route::get('project-submissions/{submission}', [ProjectController::class, 'submissionStatus']);

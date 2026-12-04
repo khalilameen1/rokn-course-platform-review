@@ -24,6 +24,7 @@ use App\Services\CourseSectionAccessService;
 use App\Services\ProjectAttachmentDownloadService;
 use App\Services\ProjectFeedbackThreadService;
 use App\Services\ProjectReportRetryService;
+use App\Services\ProjectUploadSlots;
 use App\Services\ProjectSubmissionEvaluationService;
 use App\Services\ProjectSubmissionFilePolicy;
 use App\Services\ProjectSubmissionOrchestrator;
@@ -139,11 +140,52 @@ final class ProjectController extends Controller
         ], 'تم تحميل المشروع');
     }
 
+    public function uploadSlots(Request $request, Project $project, ProjectUploadSlots $slots): JsonResponse
+    {
+        $user = auth('api')->user();
+        $project->loadMissing('section.course');
+        if ($changed = $this->revisionChangedResponse($project, true)) {
+            return $changed;
+        }
+        if (! $user || ! $project->section?->course?->isPublishedForLearning()
+            || ! $this->courseAccess->activeProjectEnrollmentFor($user->id, $project->section->course_id)
+            || ! $this->sectionAccess->canAccessSection($user, $project->section)) {
+            return $this->responses->error('لا يمكنك تسليم هذا المشروع من حسابك', 403);
+        }
+        $rules = ['client_submission_id' => 'required|string|max:100'];
+        if ($request->isMethod('post')) {
+            $rules['slot'] = 'required|integer|min:0|max:'.(ProjectSubmissionFilePolicy::maximumFiles($project) - 1);
+            $rules['file'] = 'required|file|min:1|max:'.ProjectSubmissionFilePolicy::maximumFileKilobytes();
+        }
+        $input = $request->validate($rules);
+        $key = $input['client_submission_id'];
+        if ($request->isMethod('get')) {
+            $received = collect($slots->received($user, $project, $key))->map(fn ($row) => $row->public_id);
+
+            return $this->responses->success(['slots' => (object) $received->all()], 'الملفات المستلمة');
+        }
+
+        $file = $request->file('file');
+        if (! $this->filePolicy->acceptsType($project, $file)) {
+            return $this->responses->error('صيغة الملف غير متاحة للتسليم', 422);
+        }
+        try {
+            $row = $slots->store($user, $project, $key, (int) $input['slot'], $file);
+        } catch (\UnexpectedValueException $exception) {
+            if ($exception->getMessage() === 'AI attachment staging limit reached.') {
+                return $this->responses->error('بلغت الحد المتاح للملفات قيد الرفع', 429);
+            }
+            return $this->responses->error('تعذّر تأكيد الملف أعد المحاولة', 409);
+        }
+
+        return $this->responses->success(['id' => $row->public_id], 'تم استلام الملف');
+    }
+
     /**
      * Secure submission endpoint. Only the attempt is accepted from the client;
      * score and pass/fail are exclusively server decisions.
      */
-    public function submit(SubmitProjectRequest $request, $projectId): JsonResponse
+    public function submit(SubmitProjectRequest $request, $projectId, ProjectUploadSlots $slots): JsonResponse
     {
         $uploadBudget = UploadBudget::start(
             (float) config('projects.submission_request_budget_seconds', 16)
@@ -165,12 +207,16 @@ final class ProjectController extends Controller
                 ...($request->file('submission_files', []) ?: []),
                 $request->file('submission_file'),
             ]));
+            $attempt = (string) ($request->header('Idempotency-Key') ?: $request->input('client_submission_id'));
+            if ($ids = $request->input('submission_attachment_ids')) {
+                $files = $slots->files($user, $project, $attempt, $ids);
+            }
             $result = $this->submissionOrchestrator->submit(
                 $user,
                 $project,
                 $request->input('submission_text'),
                 $files,
-                (string) ($request->header('Idempotency-Key') ?: $request->input('client_submission_id')),
+                $attempt,
                 (array) $request->input('metadata', []),
                 $uploadBudget,
                 AiConsentService::onDemand($request)

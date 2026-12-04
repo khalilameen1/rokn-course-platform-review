@@ -3,6 +3,8 @@ import {retryAfterMs} from '../../../services/networkExperience';
 import {
   getProjectSubmission,
   lookupProjectSubmission,
+  getProjectUploadSlots,
+  postProjectUploadSlot,
   postProjectSubmission,
 } from '../../../services/api/projectSubmissions';
 import {withUploadStallTimeout} from '../../../services/uploadStallTimeout';
@@ -33,12 +35,13 @@ import {
   type SubmissionSyncResult,
 } from '../../../services/projectSubmissionTypes';
 
-const makeSubmissionForm = (pending: PendingProjectSubmission) => {
+const makeSubmissionForm = (pending: PendingProjectSubmission, slots?: string[]) => {
   const form = new FormData();
   if (pending.submissionText) {
     form.append('submission_text', pending.submissionText);
   }
-  pending.selectedFiles?.forEach(file =>
+  if (slots) slots.forEach(id => form.append('submission_attachment_ids[]', id));
+  else pending.selectedFiles?.forEach(file =>
     form.append('submission_files[]', {
       uri: file.uri,
       name: file.name,
@@ -53,6 +56,51 @@ const unwrapResponseData = (response: unknown): DataRecord => {
   const root = asRecord(response);
   const data = asRecord(root.data);
   return asRecord(data.data || root.data || response);
+};
+
+/** The server owns the receipts so losing an upload response or restarting the app is recoverable. */
+const stageProjectFiles = async (
+  pending: PendingProjectSubmission,
+  operation: ProjectSubmissionOperation,
+  retry: boolean,
+  headers: Record<string, string>,
+) => {
+  const files = pending.selectedFiles ?? [];
+  if (files.length < 2) return undefined;
+  const received = retry ? asRecord(unwrapResponseData(await getProjectUploadSlots(
+    pending.projectId, pending.clientSubmissionId, headers,
+  )).slots) : {};
+  const total = files.every(file => Number(file.size) > 0)
+    ? files.reduce((sum, file) => sum + Number(file.size), 0) : null;
+  const ids: string[] = [];
+  let completed = 0;
+  for (const [index, file] of files.entries()) {
+    assertProjectSubmissionOwner(operation);
+    let id = valueAsString(received[index]);
+    if (!PUBLIC_SUBMISSION_ID_PATTERN.test(id)) {
+      const form = new FormData();
+      form.append('client_submission_id', pending.clientSubmissionId);
+      form.append('slot', String(index));
+      form.append('file', {uri: file.uri, name: file.name, type: file.type} as unknown as Blob);
+      const response = await withUploadStallTimeout(
+        transport => postProjectUploadSlot(pending.projectId, form, {
+          ...transport, headers: {...headers, 'Content-Type': 'multipart/form-data'},
+        }),
+        {onUploadProgress: event => {
+          assertProjectSubmissionOwner(operation);
+          const loaded = Math.min(Number(event.loaded) || 0, file.size ?? Infinity);
+          publishProjectUploadProgress(pending.projectId, {loaded: completed + loaded, total});
+        }},
+      );
+      assertProjectSubmissionOwner(operation);
+      id = valueAsString(unwrapResponseData(response).id);
+      if (!PUBLIC_SUBMISSION_ID_PATTERN.test(id)) throw new Error('PROJECT_UPLOAD_RECEIPT_INVALID');
+    }
+    ids.push(id);
+    completed += Number(file.size) || 0;
+    publishProjectUploadProgress(pending.projectId, {loaded: completed, total});
+  }
+  return ids;
 };
 
 const parseSubmissionResult = (payload: DataRecord): SubmissionSyncResult => {
@@ -324,21 +372,23 @@ const performProjectSubmissionSync = async (
   let response: unknown;
   try {
     assertProjectSubmissionOwner(operation);
-    // Up to five 8 MB files share one request. A fixed 30 s budget always
-    // failed on 1-2 Mbps uplinks; abort only when the bytes stop moving.
+    const headers = {'X-Rokn-Trainer-Flow': pending.trainerRequested ? 'on-demand' : 'legacy'};
     publishProjectUploadProgress(pending.projectId, {loaded: 0, total: null});
+    const slots = await stageProjectFiles(pending, operation, hasUnconfirmedUpload, headers);
+    assertProjectSubmissionOwner(operation);
     response = await withUploadStallTimeout(
       transport =>
-        postProjectSubmission(pending.projectId, makeSubmissionForm(pending), {
+        postProjectSubmission(pending.projectId, makeSubmissionForm(pending, slots), {
           ...transport,
           headers: {
             'Content-Type': 'multipart/form-data',
             'Idempotency-Key': pending.clientSubmissionId,
-            'X-Rokn-Trainer-Flow': pending.trainerRequested ? 'on-demand' : 'legacy',
+            ...headers,
           },
         }),
       {
         onUploadProgress: event => {
+          if (slots) return;
           assertProjectSubmissionOwner(operation);
           publishProjectUploadProgress(pending.projectId, {
             loaded: Math.max(0, Number(event.loaded) || 0),

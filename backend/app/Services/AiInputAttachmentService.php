@@ -48,7 +48,8 @@ final class AiInputAttachmentService
         Course $course,
         UploadedFile $file,
         string $purpose,
-        string $clientUploadId
+        string $clientUploadId,
+        ?int $projectId = null
     ): AiInputAttachment {
         $mime = $this->canonicalMime($file);
         if ($mime === null) {
@@ -74,7 +75,7 @@ final class AiInputAttachmentService
             return $existing;
         }
         $disk = (string) config('projects.submission_disk', 'local');
-        $directory = "ai_inputs/{$user->id}/{$course->id}";
+        $directory = $projectId === null ? "ai_inputs/{$user->id}/{$course->id}" : "project_submissions/{$user->id}/{$projectId}";
         // Accepted uploads replay their reservation above. A new physical
         // attempt must not share a path with a failed attempt's cleanup.
         $operationIdentity = implode('|', [

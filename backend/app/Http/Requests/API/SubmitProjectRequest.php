@@ -35,6 +35,8 @@ final class SubmitProjectRequest extends FormRequest
             'submission_file' => ['nullable', ...$file],
             'submission_files' => 'nullable|array|max:5',
             'submission_files.*' => $file,
+            'submission_attachment_ids' => 'sometimes|required|array|list|min:1|max:5|prohibits:submission_file,submission_files',
+            'submission_attachment_ids.*' => 'required|uuid|distinct',
             'client_submission_id' => 'nullable|string|max:100',
             'metadata' => 'nullable|array',
         ];
