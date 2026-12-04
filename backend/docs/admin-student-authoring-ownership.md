@@ -27,6 +27,4 @@ and push credentials with the device lock/profile revision in one transaction.
 writers. Existing activation-version semantics are unchanged.
 
 The profile/image/receipt, note-permission and device-reset ownership tests run
-against disposable test databases only. See the repository README for local
-verification evidence. No learner, device, note, server or production file was
-changed by this work.
+against disposable test databases only.

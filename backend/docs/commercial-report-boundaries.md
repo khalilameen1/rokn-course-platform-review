@@ -59,7 +59,3 @@ provider/net/currency evidence, compensation, rounding and incomplete summaries.
 course report, cost service and live plan service forbidden as dependencies.
 It checks reused plan identities, retired order snapshots, period boundaries,
 missing contracts and paid-but-undelivered provider responses.
-
-This is a local ownership refactor, not a financial policy change or a claim of
-live settlement verification. No deployment, schema migration or data rewrite is
-part of it. Repository-wide maintainability still requires its broader audit.

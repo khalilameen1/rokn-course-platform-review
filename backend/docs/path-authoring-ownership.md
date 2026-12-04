@@ -31,5 +31,4 @@ learner progress state.
 Coverage added: `AdminLearningPathManagementTest` and `CoursePathPublicationTest`.
 They cover read choices, revision-independent versions, atomic receipts, hidden/
 deleted selections, stale reassignment, deletion guards, three-way publication,
-unchanged full forms, conflict resolution and legacy drafts. See the repository
-README for local verification evidence and limits.
+unchanged full forms, conflict resolution and legacy drafts.

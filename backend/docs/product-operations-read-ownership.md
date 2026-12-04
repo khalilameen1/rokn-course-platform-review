@@ -40,9 +40,6 @@ isolation, media classifications, certificate states and business-day boundaries
 The existing media display, feature flag, dashboard parity and authorization tests
 exercise the HTTP entry points and rendered page.
 
-These are local automated checks. They do not prove live provider health or
-complete repository-wide maintainability.
-
 ## Command boundaries
 
 Outbox retry and skip reload the event under a row lock and admit only a currently
@@ -57,5 +54,4 @@ editor version under the per-feature singleton lock. The responsible operator an
 reason persist with the decision. Existing HTTP expiry feedback is preserved.
 
 `AdminOperationalRecoveryOwnershipTest` and `AdminProductFeatureAuthoringTest`
-cover these command contracts. See the repository README for local verification
-evidence and limits.
+cover these command contracts.

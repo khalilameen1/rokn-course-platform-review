@@ -20,5 +20,4 @@ disables those templates; a manual announcement can still be deleted.
 The added writer tests cover normalization, schedule/link conversion, image replay,
 receipt rollback, stale image versions, explicit removal and system-key/deletion
 behavior. Existing HTTP concurrency and form-contract tests now reference the
-shared version/normalization owners. See the repository README for local
-verification evidence and limits.
+shared version/normalization owners.

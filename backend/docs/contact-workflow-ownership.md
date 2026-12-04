@@ -25,8 +25,7 @@ No provider cleanup or filesystem removal is reimplemented in the workflow.
 
 Added tests cover explicit audit actors, stale versions, protected records,
 non-destructive closure, confirmation mismatch, real disposable-account erasure,
-pending cleanup, audit-write rollback and required HTTP confirmations. Local
-verification and its limits are recorded in the repository README. No production
+pending cleanup, audit-write rollback and required HTTP confirmations.  No production
 deletion was performed.
 # Catalogue publication timing
 

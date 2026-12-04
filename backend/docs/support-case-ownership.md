@@ -44,10 +44,10 @@ database admission. External storage is a test disk; these tests do not prove li
 
 SupportCaseAdministrationOwnershipTest adds direct state/replay, compensation transaction and
 attachment-integrity coverage alongside the existing staff route replay and customer
-signed-link tests. See the repository README for local verification evidence and limits.
+signed-link tests.
 
 SupportCaseSubmissionOwnershipTest adds guest receipt replay, fingerprint compatibility,
 resuming an admitted case after first-message failure, claiming/revocation and context
 ownership. Case admission intentionally commits before screenshot/message admission so the
 tracked-file ledger can precede physical writes; retries finish the same case rather than
-creating another. The same local verification record covers these admission checks.
+creating another.

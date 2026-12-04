@@ -44,7 +44,3 @@ account replacement, autosave/background failures, retry and receipt ownership.
 permission refresh, stale response rejection, late receipts after editing and
 the mandatory-save barrier before sending. Presentation tests verify the save
 failure and retry action. Existing hydration/retry/picker tests remain in place.
-
-These are local automated tests, not a claim of a new native build or a live
-provider/store test. No server schema, endpoint or published app was changed by
-this ownership refactor.

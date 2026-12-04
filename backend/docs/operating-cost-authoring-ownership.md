@@ -27,4 +27,3 @@ repository, report writer, provider call or migration is introduced.
 and reports: receipt atomicity, creator identity, finality, stale updates/deletion,
 historical course attribution, rate isolation and outer rollback. Existing invoice
 entry and period-report tests retain their HTTP and financial-output coverage.
-See the repository README for local verification evidence and limits.

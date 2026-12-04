@@ -1,13 +1,11 @@
-# Operations tools — local preparation and later activation
+# Operations tools
 
-This change is local only. Installing a package is not evidence that its production worker or a cloud account is active.
+## Dashboard components
 
-## Proven implementation sources
-
-- Filament 5 panels, schemas, actions and tables are reused directly (MIT). Lunar's published Filament-based commerce admin is adoption evidence, not source code we claim to own or have copied.
+- Filament 5 panels, schemas, actions and tables are reused directly (MIT). Lunar also uses Filament for its commerce admin.
   Primary adoption source: https://github.com/lunarphp/lunar#admin-panel ; implementation: https://filamentphp.com/docs/5.x/panels .
 - Spatie Permission 8 owns role/permission storage and Shield 4 owns role forms. The separate `StaffMember` authorization subject avoids the documented `users.role` conflict and avoids a second login guard. `StaffRole::users()` points to that subject, not the learner identity.
-- Laravel Horizon 5 and Pulse 1 are the actual packages, not custom look-alike dashboards. Published configuration/migration adaptations retain their package semantics. Laravel packages and Spatie are MIT licensed; upstream sources and versions are pinned in Composer.
+- Laravel Horizon 5 and Pulse 1 provide queue monitoring and application metrics. Published configuration/migration adaptations retain their package semantics. Laravel packages and Spatie are MIT licensed; upstream sources and versions are pinned in Composer.
 - Playwright authentication setup and storageState use the official dependency-project pattern. axe-core audits the rendered authenticated application.
 - Lighthouse 13.5 is the official maintained measurement engine. LHCI 0.15.1 was trialled then removed because its dependency tree added 17 npm advisories; there is no reason to retain the vulnerable wrapper to use the engine in CI.
 
@@ -47,7 +45,7 @@ No PHP SDK or second request on the learner latency path is required. Broadcast 
 4. Choose content capture deliberately. Privacy Mode sends usage, cost and timing without prompts/completions; full capture also sends the learner's text and attachments represented in the provider trace. This is an account/data-processing choice, not a local UI toggle.
 5. Send one authorized call and confirm its generation ID in Langfuse. Until then the dashboard says setup is pending; no success is inferred from merely having a URL or flag.
 
-Existing OpenRouter request identities and paid-response recovery bodies are unchanged by this dashboard work. Do not add changing release metadata to a request's recovery cache key without preserving the original payload.
+Keep the recovery cache key stable across releases so a paid OpenRouter response can be recovered using the original payload.
 
 ## Browser checks
 

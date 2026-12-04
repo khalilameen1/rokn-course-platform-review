@@ -20,5 +20,4 @@ existing comparison API retains its zero empty-path marker. No read records
 completion, modifies entitlements or calls the completion writer.
 
 Pure projection tests and staff-read ownership cases complement the watch-only,
-legacy, upgrade and HTTP contracts in `WatchOnlyStaffProgressTest`. See the
-repository README for local verification evidence and limits.
+legacy, upgrade and HTTP contracts in `WatchOnlyStaffProgressTest`.

@@ -28,5 +28,4 @@ database commit and make the dashboard report a failed save.
 
 Added coverage: `AdminPackageManagementTest` and
 `AfterCommitCacheInvalidationTest`, alongside the existing catalogue revision and
-public-settings tests. See the repository README for local verification evidence
-and limits.
+public-settings tests.

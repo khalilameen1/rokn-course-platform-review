@@ -20,5 +20,4 @@ deletion remains the existing cleanup worker's responsibility.
 
 Added application coverage is in `AdminDesignSettingsUpdateTest`;
 `AppArtworkManagementTest` continues to cover the HTTP/public-settings/level
-fallback integration. See the repository README for local verification evidence
-and limits.
+fallback integration.

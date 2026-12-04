@@ -38,14 +38,9 @@ Image replay, scheduling validation and recipient/course checks remain its own
 responsibility. The controller owns request validation, authenticated author
 identity and the HTTP receipt callback; creation invokes that callback in the
 campaign transaction. See `notification-authoring-input.md` for that boundary.
-The old array-to-positional `notifyGeneric` adapter is removed.
 
-`CourseContentNotificationService` replaces the misleadingly generic
-`NotificationService`: it only produces new-course, course-update and lesson
-campaigns from authored templates. Disabled-template/publication checks are
-unchanged. The unused course-update-type argument is removed; publication
-callers pass the real delivery identity explicitly. There are no compatibility
-forwarders left behind.
+`CourseContentNotificationService` creates new-course, course-update and lesson
+campaigns from authored templates. Publication callers supply the delivery identity.
 
 ## Verification
 
@@ -59,6 +54,3 @@ forwarders left behind.
   course publication, staged authoring, delivery hardening and endpoint tests
   retain their behavioral assertions. Source contracts follow the real renamed
   content producer rather than an obsolete forwarding class.
-
-No database schema, mobile payload, notification text or queue job constructor
-was changed by this refactor. These tests do not replace live-device push checks.

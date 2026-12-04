@@ -9,8 +9,7 @@ not independent saves that can leave half of the configuration applied.
 The writer acquires the settings/design singleton locks and compares the editor
 version against freshly loaded rows. `AppSettingsEditorVersion` preserves the
 existing ordered hash contract, including provider ciphertext revisions without
-exposing the secrets. Both reads and writes use this owner rather than a private
-controller method accessed through reflection.
+exposing the secrets. The editor and the writer use the same version calculation.
 
 Provider keys are removed from the request immediately after field validation,
 before domain validation of plan policy or social links. This keeps failed forms
@@ -26,9 +25,5 @@ Bulk approval skips already reviewed/deleted rows and orders locks by ID. Neithe
 entry point deletes media or dispatches remote work: retention and the cleanup
 worker's later reference check remain in force.
 
-New settings and review ownership tests cover stale editors, transaction rollback,
-secret old-input exclusion, selected-row isolation and referenced media retention.
-These passed local verification with the existing dashboard, configuration
-concurrency, authorization and Bunny workflow tests, including the corrected
-cleanup-reference fixture. See the repository README for evidence and limits.
-No live provider verification is implied by the refactor.
+[Settings tests](../tests/Feature/AdminAppSettingsUpdateTest.php) cover stale editors, atomic writes and secret input handling.
+[Cleanup review tests](../tests/Feature/AdminBunnyCleanupReviewOwnershipTest.php) cover review state and media still in use.

@@ -51,7 +51,3 @@ operations are substituted only in the staging test; upload claims and database
 leases remain real. `CourseSectionMediaStageTest` checks previous-media snapshot
 semantics. Existing atomicity, studio ordering, authoring receipt and upload-lease
 tests continue to cover surrounding contracts.
-
-This change is local. Tests do not prove device behavior or a live provider upload.
-It also does not remove request coupling from other dashboard application services;
-that remains a separate part of the repository-wide maintenance work.

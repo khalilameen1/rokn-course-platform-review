@@ -29,6 +29,3 @@ inactive/expired/missing access, missing sections, module ordering, project-revi
 gates, revision continuity, playback and real project completion. Read-side tests
 reject completion/presentation dependency resolution and assert no database writes,
 progress rows, submissions, certificates or external requests.
-
-Local changes only. Automated tests do not establish native-device or live-media
-delivery verification; this refactor does not deploy backend or mobile code.

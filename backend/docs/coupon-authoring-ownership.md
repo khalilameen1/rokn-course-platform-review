@@ -30,4 +30,3 @@ existing model protections for redeemed campaign terms remain in effect.
 
 Regression coverage was added in `AdminCouponManagementTest` and the
 HTTP receipt-failure/legacy-resume cases in `TrackedAuthoringUploadRetryTest`.
-Local verification results and their limits are recorded in the repository README.

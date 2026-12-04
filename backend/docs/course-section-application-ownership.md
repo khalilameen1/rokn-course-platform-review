@@ -20,5 +20,4 @@ section IDs, invalid learning layouts and duplicate module projects. Both direct
 application callers and HTTP callers use the same ordering invariants.
 
 Coverage is in `AdminCourseSectionEditorTest` alongside the existing
-section input, atomicity and media tests. Local verification and its limits are
-recorded in the repository README.
+section input, atomicity and media tests.

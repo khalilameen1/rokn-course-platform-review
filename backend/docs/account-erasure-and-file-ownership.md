@@ -101,6 +101,3 @@ Job identity, retry schedules, ledger schema, and commands remain unchanged.
   in-memory database and fake disks.
 - Existing storage budget and domain upload retry tests cover project files,
   attachments, course authoring images/PDFs and notification artwork.
-
-These local tests do not establish production storage availability, native-device
-behavior, or completion of repository-wide maintainability work.

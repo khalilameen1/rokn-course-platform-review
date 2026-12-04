@@ -19,10 +19,8 @@ Failure rolls back both configuration and receipt writes. This preserves the
 existing create-intent replay flow without making the application service know
 about request objects, route names, sessions or redirects.
 
-`RewardConfigurationVersion` calculates the same ordered SHA-256 fingerprints as
-the previous controller helpers. Views and locked writes use this single reader.
-It never loads or changes database rows. No schema, editor field names, reward
-amounts, API response shapes or learner payout flow change in this separation.
+`RewardConfigurationVersion` computes the ordered SHA-256 fingerprint from the supplied values.
+The editor and the locked write use the same calculation.
 
 The service's values are internal validated inputs, not a second unvalidated
 public endpoint. The controller still rejects invalid field formats, unknown
@@ -39,4 +37,4 @@ The daily dashboard suite also submits each create request twice through its
 actual route and checks that one completed receipt names one persisted resource.
 
 Local SQLite tests verify transaction boundaries and stale-version behavior, not
-production MySQL lock scheduling. No deployment is part of this refactor.
+production MySQL lock scheduling.

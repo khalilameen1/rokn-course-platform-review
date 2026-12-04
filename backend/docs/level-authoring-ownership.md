@@ -21,5 +21,4 @@ image still owned by another. Physical byte deletion stays with the cleanup work
 
 The ownership tests cover receipt rollback/retry, one featured image on replay,
 stale edits, text-only updates, shared legacy images, course/student deletion guards,
-transaction rollback and external/bundled assets. See the repository README for
-local verification evidence and limits.
+transaction rollback and external/bundled assets.

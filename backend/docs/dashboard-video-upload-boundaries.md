@@ -72,7 +72,7 @@ cancelled attempt is still unwinding must not undo cancellation.
 - `node scripts/tests/course-studio-reel-queue.browser.mjs` runs the studio,
   queue and transfer modules with tus-js-client against a local API fixture:
   sequential allocation/save, failure isolation, retry, studio lock, cancel and
-  resume. `TestsFeatureCourseReelUploadQueueTest` pins the server side.
+  resume. [CourseReelUploadQueueTest](../tests/Feature/CourseReelUploadQueueTest.php) covers the server queue.
 - Backend contracts remain in `AdminCourseSectionStateContractTest`,
   `BunnyDirectUploadLeaseTest`, `BunnyDirectUploadAuthorizationTest`,
   `BunnyUploadSafetyTest` and `TrackedAuthoringUploadRetryTest`.

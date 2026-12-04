@@ -22,6 +22,5 @@ the model still owns post-commit release/public-settings cache invalidation.
 `AppReleaseAuthoringOwnershipTest` covers receipt rollback, shared channel identity,
 stale editors, immutable build identity, inactive deletion, incomplete activation,
 bootstrap replay, independent iOS numbering and the HTTP delegation. Existing
-`AppVersionPolicyTest` keeps the public update and CLI behavior coverage. Local
-verification and its limits are recorded in the repository README. No release
+`AppVersionPolicyTest` keeps the public update and CLI behavior coverage.  No release
 has been activated, uploaded or deployed by this local refactor.

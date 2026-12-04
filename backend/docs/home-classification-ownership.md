@@ -26,4 +26,4 @@ unchanged. Creation and its receipt share a transaction.
 rollback, selection eligibility, stale membership, snapshot preservation and
 deletion rules independently of HTTP. `AdminHomeCurationTest` and
 `CourseStagedClassificationMergeTest` retain the route, cache and publish-merge
-coverage. See the repository README for local verification evidence and limits.
+coverage.

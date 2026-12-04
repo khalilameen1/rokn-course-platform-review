@@ -1,10 +1,5 @@
 # Kashier payment responsibilities
 
-The old `KashierPaymentService` aggregate facade is removed, not retained as a
-second path. Checkout, notification and reconciliation flows now name the
-specific owners they use. Routes, response fields, pricing, signatures and
-provider verification requirements are unchanged.
-
 ## Boundaries
 
 - `KashierCheckoutOrderService` creates/reuses a pending order under the user

@@ -20,4 +20,4 @@ not implement their own generation key, seed or commit timing.
 `CourseCatalogueRevisionOwnershipTest` adds stable-reader/immediate-writer, nested
 commit, inner/outer rollback and cache/reporting failure coverage. The account
 deletion and staged-publish integration tests continue to exercise real consumer
-transactions. See the repository README for local verification evidence and limits.
+transactions.

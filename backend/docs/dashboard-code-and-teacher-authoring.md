@@ -59,8 +59,7 @@ view. The editor receives the version as data, including the featured image path
 New direct-owner tests cover batch/receipt rollback, stale editor rejection,
 single/bulk code history retention, teacher credential preservation and activity
 rules. Existing route tests cover moderator credential permissions, portrait
-replacement and retried authoring requests. See the repository README for local
-verification evidence and its limits.
+replacement and retried authoring requests.
 
 `AdminCourseCodeReportsTest` adds shared selection, business-day boundaries,
 CSV chunk/escaping, bounded PDF and localized-title coverage. Course-code tests use
