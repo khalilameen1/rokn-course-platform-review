@@ -62,6 +62,7 @@ const mockCourseState = {
   setServerSession: mockNoop,
 };
 const mockRuntime = {
+  playbackStarted: false,
   activeReel: mockRef(mockReels[0]),
   closedSessions: mockRef(new Set()),
   completionSent: mockRef(new Set()),
@@ -271,6 +272,9 @@ it('keeps the preloaded next row mounted through paging while playback stays blo
     renderer = TestRenderer.create(<Harness />);
   });
   const nextKey = controller.feedItems[1].key;
+  expect(renderer.root.findAllByProps({testID: nextKey})).toHaveLength(0);
+  mockRuntime.playbackStarted = true;
+  await act(() => renderer.update(<Harness />));
   const preloaded = renderer.root.findByProps({testID: nextKey});
 
   mockPaging = true;

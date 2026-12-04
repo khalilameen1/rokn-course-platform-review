@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import type {MutableRefObject} from 'react';
 import {
   persistLocalPlaybackPosition,
@@ -32,6 +32,7 @@ export const useReelsPlaybackRuntime = ({
   ownerGeneration,
   scopeKey,
 }: Params) => {
+  const [playingScope, setPlayingScope] = useState<string | null>(null);
   const positions = useRef<Record<string, number>>({});
   const lastPersisted = useRef<Record<string, number>>({});
   const completionSent = useRef(new Set<string>());
@@ -48,6 +49,7 @@ export const useReelsPlaybackRuntime = ({
   activeReel.current = currentReel;
 
   useEffect(() => {
+    setPlayingScope(null);
     positions.current = {};
     lastPersisted.current = {};
     completionSent.current.clear();
@@ -85,6 +87,13 @@ export const useReelsPlaybackRuntime = ({
     (reel: CourseReel, event: PlaybackPlayerEvent) => {
       if (ownerGeneration.current !== renderedOwnerGeneration) return;
 
+      if (
+        event.eventType === 'start' &&
+        activeReel.current?.id === reel.id &&
+        activeReel.current.playbackSessionId === reel.playbackSessionId
+      ) {
+        setPlayingScope(scopeKey);
+      }
       const stopped = event.eventType === 'stop';
       const observation =
         stopped || event.eventType === 'pause' ? getObservation(reel) : undefined;
@@ -164,6 +173,7 @@ export const useReelsPlaybackRuntime = ({
       onSessionClosed,
       ownerGeneration,
       renderedOwnerGeneration,
+      scopeKey,
     ],
   );
 
@@ -244,6 +254,7 @@ export const useReelsPlaybackRuntime = ({
   return {
     activeReel,
     closeReplacedSession,
+    playbackStarted: playingScope === scopeKey,
     closedSessions,
     completionSent,
     durations,

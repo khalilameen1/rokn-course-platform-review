@@ -8,6 +8,7 @@ import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
 
+import {getReelsScreen} from './getReelsScreen';
 import {goBackOrHome, navigationRef} from './rootNavigation';
 
 import Home from '../screens/Home';
@@ -168,7 +169,7 @@ const Stacks = ({sessionReady}: {sessionReady: boolean}) => {
       />
       <Stack.Screen
         name="Reels"
-        getComponent={() => require('../screens/Reels').default}
+        getComponent={getReelsScreen}
       />
       <Stack.Screen
         name="CourseDetails"

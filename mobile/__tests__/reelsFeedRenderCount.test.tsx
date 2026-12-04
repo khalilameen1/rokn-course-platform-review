@@ -61,6 +61,7 @@ const mockCourseState = {
   setServerSession: mockNoop,
 };
 const mockRuntime = {
+  playbackStarted: true,
   activeReel: mockRef(mockReels[0]),
   closedSessions: mockRef(new Set()),
   completionSent: mockRef(new Set()),

@@ -14,6 +14,7 @@ import {useAppForegroundState} from '../../hooks/useAppActiveState';
 import {goBackOrHome} from '../../navigation/rootNavigation';
 import {openRootTab} from '../../navigation/rootRoutes';
 import type {RootNavigation, RootRoute} from '../../navigation/types';
+import {preloadReelsScreenWhenIdle} from '../../navigation/getReelsScreen';
 import {trackProductEvent} from '../../services/productAnalytics';
 import type {RootState} from '../../store/store';
 import {
@@ -80,6 +81,11 @@ export default function CourseDetails() {
     studentsCount,
   } = purchase.presentation;
   const runPrimaryAction = purchase.runPrimaryAction;
+
+  useEffect(() => {
+    if (!screenFocused || !appIsActive || !pageReady || (!owned && !previewReelCount)) return;
+    return preloadReelsScreenWhenIdle();
+  }, [appIsActive, owned, pageReady, previewReelCount, screenFocused]);
 
   useFocusEffect(
     useCallback(() => {

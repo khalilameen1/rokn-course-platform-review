@@ -232,6 +232,7 @@ export const useReelsController = () => {
   const {
     activeReel: activeReelRef,
     closeReplacedSession,
+    playbackStarted,
     closedSessions: closedPlaybackSessionsRef,
     completionSent: completionSentRef,
     durations: playbackDurationRef,
@@ -323,7 +324,7 @@ export const useReelsController = () => {
     scopeKey: `${identityKey}:${requestedCourseViewKey}`,
     active: isScreenFocused && appIsActive,
     preloadEnabled:
-      isScreenFocused && appIsActive && !interactionLocked && !dataSaver,
+      playbackStarted && isScreenFocused && appIsActive && !interactionLocked && !dataSaver,
     feedItems,
     currentIndex,
     quality: selectedQuality,
@@ -602,7 +603,7 @@ export const useReelsController = () => {
     playbackBlocked:
       !isScreenFocused || !appIsActive || interactionLocked || paging,
     // Paging pauses playback, but must not discard the next decoder's preload.
-    preloadNext: canPreloadAdjacentVideo,
+    preloadNext: playbackStarted && canPreloadAdjacentVideo,
     ...nativePreloading,
     positions: positionsRef,
     preview: params.preview === true,
