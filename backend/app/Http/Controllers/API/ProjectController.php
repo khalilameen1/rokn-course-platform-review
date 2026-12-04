@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
-use App\Exceptions\AttachmentUploadRejected;
 use App\Exceptions\AiPlanLimitReachedException;
+use App\Exceptions\AttachmentUploadRejected;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\API\SendProjectFeedbackMessageRequest;
 use App\Http\Requests\API\SubmitProjectRequest;
@@ -25,12 +25,12 @@ use App\Services\CourseSectionAccessService;
 use App\Services\ProjectAttachmentDownloadService;
 use App\Services\ProjectFeedbackThreadService;
 use App\Services\ProjectReportRetryService;
-use App\Services\ProjectUploadSlots;
 use App\Services\ProjectSubmissionEvaluationService;
 use App\Services\ProjectSubmissionFilePolicy;
 use App\Services\ProjectSubmissionOrchestrator;
 use App\Services\ProjectSubmissionPresenter;
 use App\Services\ProjectSubmissionReviewService;
+use App\Services\ProjectUploadSlots;
 use App\Support\DownloadFilename;
 use App\Support\UploadBudget;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -175,6 +175,7 @@ final class ProjectController extends Controller
             if ($exception->reason === 'limit_reached') {
                 return $this->responses->error('بلغت الحد المتاح للملفات قيد الرفع', 429);
             }
+
             return $this->responses->error('تعذّر تأكيد الملف أعد المحاولة', 409);
         }
 
