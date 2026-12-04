@@ -279,6 +279,7 @@ const IssuedCertificateDetail = ({controller}: CertificateDetailProps) => {
         transparent={false}
         onRequestClose={() => setZoom(false)}>
         <View
+          accessibilityViewIsModal
           style={{
             flex: 1,
             backgroundColor: Palette.canvas,

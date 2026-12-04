@@ -52,6 +52,7 @@ export function ContentFiles({course}: {course: CourseLearningData | null}) {
       {opened && (
         <Modal transparent visible onRequestClose={() => open(false)}>
           <View
+            accessibilityViewIsModal
             style={{
               flex: 1,
               justifyContent: 'flex-end',
