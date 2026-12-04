@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\AttachmentUploadRejected;
 use App\Exceptions\AiPlanLimitReachedException;
 use App\Jobs\GenerateProjectFeedbackReply;
 use App\Models\AiEntitlementUsage;
@@ -518,12 +519,8 @@ final class ProjectFeedbackThreadService
                 AiInputAttachment::PURPOSE_PROJECT_FOLLOWUP,
                 $clientUploadId
             );
-        } catch (\UnexpectedValueException $exception) {
-            return ['state' => match ($exception->getMessage()) {
-                'Unsupported AI attachment type.' => 'unsupported',
-                'AI attachment staging limit reached.' => 'limit_reached',
-                default => 'identity_conflict',
-            }];
+        } catch (AttachmentUploadRejected $exception) {
+            return ['state' => $exception->reason];
         }
 
         return ['state' => 'uploaded', 'attachment' => $attachment];

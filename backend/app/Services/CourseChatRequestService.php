@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\AttachmentUploadRejected;
 use App\Models\AiInputAttachment;
 use App\Models\Course;
 use App\Models\User;
@@ -45,10 +46,8 @@ final class CourseChatRequestService
                 AiInputAttachment::PURPOSE_COURSE_CHAT,
                 $clientUploadId
             );
-        } catch (\UnexpectedValueException $exception) {
-            return ['state' => $exception->getMessage() === 'Unsupported AI attachment type.'
-                ? 'unsupported'
-                : 'identity_conflict'];
+        } catch (AttachmentUploadRejected $exception) {
+            return ['state' => $exception->reason];
         }
 
         return ['state' => 'uploaded', 'attachment' => $attachment];

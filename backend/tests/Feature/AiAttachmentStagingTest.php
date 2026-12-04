@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Exceptions\AttachmentUploadRejected;
 use App\Models\AiInputAttachment;
+use App\Models\Order;
 use App\Services\AiInputAttachmentService;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\Support\LearningPlatformTestCase;
@@ -54,10 +57,42 @@ final class AiAttachmentStagingTest extends LearningPlatformTestCase
             );
             self::fail('A second unclaimed upload must be rejected before storage is written.');
         } catch (\UnexpectedValueException $exception) {
-            self::assertSame('AI attachment staging limit reached.', $exception->getMessage());
+            self::assertInstanceOf(AttachmentUploadRejected::class, $exception);
+            self::assertSame('limit_reached', $exception->reason);
         }
 
         self::assertSame(1, AiInputAttachment::query()->count());
+        self::assertCount(1, Storage::disk('local')->allFiles('ai_inputs'));
+    }
+
+    public function test_chat_reports_full_staging_separately_from_reusing_an_upload_id(): void
+    {
+        Storage::fake('local');
+        config(['projects.submission_disk' => 'local', 'openrouter.attachment_staging_max_files_per_user' => 1]);
+        $user = $this->user();
+        $course = $this->course();
+        DB::table('course_access_plans')->where('course_id', $course->id)->update([
+            'chat_attachments_enabled' => true,
+            'chat_attachment_max_files' => 1,
+        ]);
+        $plan = $this->paidPlanTerms($course);
+        $order = $this->order($user, $course, Order::PAYMENT_METHOD_WALLET_COINS, 4000, 4000);
+        DB::table('course_enrollments')->insert([
+            'user_id' => $user->id, 'course_id' => $course->id, 'order_id' => $order->id,
+            'is_active' => true, 'access_granted_at' => now(), 'access_plan_id' => $plan['id'],
+            'access_plan_snapshot' => json_encode($plan['snapshot'], JSON_THROW_ON_ERROR),
+        ]);
+        $this->actingAs($user, 'api')->withHeader('X-Rokn-Trainer-Flow', 'on-demand');
+        $upload = fn (string $id, string $text) => $this->postJson("/api/v1/courses/{$course->id}/chat/attachments", [
+            'client_upload_id' => $id,
+            'attachment' => UploadedFile::fake()->createWithContent('notes.txt', $text),
+        ]);
+
+        $id = (string) Str::uuid();
+        $upload($id, 'first attachment content')->assertSuccessful();
+        $upload((string) Str::uuid(), 'second attachment content')->assertStatus(422)
+            ->assertJsonPath('code', 'attachment_staging_limit_reached');
+        $upload($id, 'changed attachment content')->assertConflict()->assertJsonPath('code', 'attachment_identity_conflict');
         self::assertCount(1, Storage::disk('local')->allFiles('ai_inputs'));
     }
 

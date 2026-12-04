@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\AttachmentUploadRejected;
 use App\Models\AiInputAttachment;
 use App\Models\Course;
 use App\Models\CourseChatTurn;
@@ -53,7 +54,7 @@ final class AiInputAttachmentService
     ): AiInputAttachment {
         $mime = $this->canonicalMime($file);
         if ($mime === null) {
-            throw new UnexpectedValueException('Unsupported AI attachment type.');
+            throw AttachmentUploadRejected::unsupported();
         }
         $sha = hash_file('sha256', $file->getRealPath());
         if (! is_string($sha)) {
@@ -109,7 +110,7 @@ final class AiInputAttachmentService
             $maxBytes = max(1, (int) config('openrouter.attachment_staging_max_bytes_per_user', 67108864));
             if ((clone $staged)->count() >= $maxFiles
                 || (int) (clone $staged)->sum('size_bytes') + $size > $maxBytes) {
-                throw new UnexpectedValueException('AI attachment staging limit reached.');
+                throw AttachmentUploadRejected::stagingLimit();
             }
 
             return AiInputAttachment::query()->create([
@@ -389,7 +390,7 @@ final class AiInputAttachmentService
             || ! hash_equals((string) $attachment->sha256, $sha)
             || (int) $attachment->size_bytes !== $size
         ) {
-            throw new UnexpectedValueException('AI upload id was reused for different content.');
+            throw AttachmentUploadRejected::identityConflict();
         }
     }
 }

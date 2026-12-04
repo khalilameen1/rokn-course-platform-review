@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Exceptions\AttachmentUploadRejected;
 use App\Exceptions\AiPlanLimitReachedException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\API\SendProjectFeedbackMessageRequest;
@@ -171,8 +172,8 @@ final class ProjectController extends Controller
         }
         try {
             $row = $slots->store($user, $project, $key, (int) $input['slot'], $file);
-        } catch (\UnexpectedValueException $exception) {
-            if ($exception->getMessage() === 'AI attachment staging limit reached.') {
+        } catch (AttachmentUploadRejected $exception) {
+            if ($exception->reason === 'limit_reached') {
                 return $this->responses->error('بلغت الحد المتاح للملفات قيد الرفع', 429);
             }
             return $this->responses->error('تعذّر تأكيد الملف أعد المحاولة', 409);

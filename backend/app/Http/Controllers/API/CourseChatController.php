@@ -79,6 +79,9 @@ final class CourseChatController extends Controller
         if ($result['state'] === 'unsupported') {
             return $this->responses->error('صيغة الملف غير مدعومة', 422, null, ['code' => 'attachment_type_unsupported']);
         }
+        if ($result['state'] === 'limit_reached') {
+            return $this->responses->error('لديك ملفات مرفوعة لم ترسلها بعد أرسلها أولًا ثم حاول مرة أخرى', 422, null, ['code' => 'attachment_staging_limit_reached']);
+        }
         if ($result['state'] === 'identity_conflict') {
             return $this->responses->error('تعذر استكمال رفع هذا الملف', 409, null, ['code' => 'attachment_identity_conflict']);
         }
