@@ -57,6 +57,4 @@ dashboard/API-owned; the preview's illustrative course is not installed as
 fictional catalogue content. Image focal cropping and actual corrected-device
 appearance still require acceptance. No new build or test run is claimed here.
 
-Independent source review on 2026-10-04 accepted this unit after the large-text
-contrast correction. It found no remaining everyday source blocker in this
-scope. This is not runtime acceptance or proof of native visual parity.
+Check title contrast with large text enabled.

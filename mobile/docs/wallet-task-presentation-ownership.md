@@ -2,8 +2,6 @@
 
 Task commands keep their account ownership independently of the Wallet visit that initiated them. A late task response must not open an external app, show the coin guide or present an error over a different page. A confirmed reward must still invalidate the account's wallet snapshots.
 
-This unit is local. Tests and native verification are deferred to the final combined gate. No build, commit, push or deployment was performed for it.
-
 ## Reference and actual reuse
 
 The reference is Rocket.Chat React Native at revision `f505f82d7bd152c5325b70b42c3c68053a7fa9fd`. Its [useJumpToMessage](https://github.com/RocketChat/Rocket.Chat.ReactNative/blob/f505f82d7bd152c5325b70b42c3c68053a7fa9fd/app/views/RoomView/hooks/useJumpToMessage.ts) checks the generation after asynchronous work and suppresses obsolete error presentation. Its [useRoomAudioLifecycle](https://github.com/RocketChat/Rocket.Chat.ReactNative/blob/f505f82d7bd152c5325b70b42c3c68053a7fa9fd/app/views/RoomView/hooks/useRoomAudioLifecycle.ts) binds room audio to navigation blur and scoped cleanup. These are separate examples of intent invalidation and screen lifecycle ownership, not a ready-made wallet task adapter.

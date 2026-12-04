@@ -65,14 +65,7 @@ inside its 96dp limit. React and the existing iOS storyboard retain 205dp.
 The plugin configuration captures that Android-only size and replaces deprecated
 legacy splash config; the source asset is unchanged and no AI artwork is made.
 
-The source review accepted native ownership and the corrected mask geometry.
-New native-config/readiness assertions are authored, not executed. Package
-installation ran with scripts disabled and changed only the new module and
-hoisted prebuild-config subtree; its local Node 24.18 warning is not a passed
-release gate. The pinned final runtime, CocoaPods lock resolution on macOS,
-native/JS notice regeneration, dependency fingerprint updates and signed cold
-launch acceptance remain required before shipping. No Pod lock is fabricated,
-and this local dependency change has not been deployed or uploaded.
+Check the icon mask and the transition to Home on a cold start in a release build.
 
 The user also reported Home being revealed while its loader was still visible.
 The previous eight-second escape allowed that while the transport's existing

@@ -102,18 +102,4 @@ an install-count claim about this individual feature or a guarantee for Rokn.
   service. Exact paid difference and no reward spend are unchanged. No dashboard
   schema or new payment configuration is required for this presentation defect.
 
-Authored, not executed: ready exhausted opt-in, highest unavailable, token/cost
-verdict with messages remaining, pending/failed/summary/revoked/read/draft-error
-non-upsell, quote failure retry, close/reopen and account replacement, same-level
-receipt refresh, foreground return, stale project/read isolation, additive mapping,
-server consumed/reserved capacity and coded rejection with no queued job. Existing
-course chat, subscription, worker reservation and device journeys stay in the
-final combined gate. Independent source review caught a cached-return gap:
-an offer could begin before the full-thread refresh. The existing GET owner now
-derives hydration synchronously from its access mismatch, and passes it through
-the controller to the panel, protecting the first return render as well as the
-in-flight period. The reviewer reread that binding and accepted this unit's
-source with no remaining everyday blocker found. An additional actual-hook-to-
-panel deferred return case is authored to pin that first-commit ordering. This
-is not test/native/provider acceptance; no tests, builds, pushes, deployment or
-native validation has run for this unit.
+Check the highest tier, exhausted messages and exhausted token budget separately. An unavailable quote must offer a retry. An account switch must invalidate the previous quote.

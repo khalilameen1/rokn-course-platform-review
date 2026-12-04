@@ -14,10 +14,10 @@ Only the avatar bindings in admin/users/index.blade.php and admin/users/partials
 
 ProfileController, StudentProfileResource, mobile profile parsing, upload validation, private file preparation, revision and receipt handling, storage and cleanup remain unchanged. Teacher portraits, generic HasPhoto consumers and admin authoring commands were not rewritten. Photo-only legacy authoring records are not migrated by this read-side change; the canonical learner policy is still the API's existing policy. This is not a claim that every image writer or legacy record in the project has been audited.
 
-## Independent review and final gate
+## Verify avatar updates
 
-Independent review accepted the source and authored cases within this consumer scope. It confirmed that the student read models contain the required User columns and that the two views consume the same accessor as the API.
+The API and both dashboard views read the same avatar accessor. Include its source columns when changing a student query.
 
 StudentAvatarPresentationParityTest exercises the actual profile API and dashboard routes, not mocked URL resolution. Authored cases cover a real learner raster replacement while a historical featured relation remains, social HTTPS URLs with escaped query parameters, configured public disk CDN URLs with raw and storage-prefixed keys, and placeholders for absent or insecure canonical images. Image assertions target the student image classes so a dashboard header image cannot satisfy them accidentally.
 
-These tests have not been executed. Native device behavior, rendered dashboard verification, tests, lint, build, commit, push and deployment remain deferred to the combined final gate. No database migration or external upload was performed for this unit, and the overall goal remains open.
+Compare the same student in the app and in a rendered dashboard view after an avatar change.

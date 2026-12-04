@@ -75,10 +75,7 @@ cases cover thirty locally seen candidates, empty-page continuation, repeated
 cursors, late focus/account retirement, strict summary contracts, one launch slot
 and unchanged gift/daily-credit ownership.
 
-No tests, typecheck, native build, push or deployment ran for this unit. Final
-acceptance must execute these cases and exercise a dashboard-created delivered
-course promotion against the matching API and signed app, including v60 inbox
-compatibility. Independent source review is not live/runtime acceptance.
+Publish a course promotion from the dashboard. On a signed-in phone, check that an eligible student sees it once and that an opted-out account does not see it.
 
 Check cursor pagination when the first page contains only owned courses and a later page contains an eligible course.
 

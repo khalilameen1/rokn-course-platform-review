@@ -1,7 +1,5 @@
 # Portfolio upload pause and explicit resume
 
-Local source unit. Native/runtime acceptance remains deferred to the final combined gate.
-
 ## Established reference and actual reuse
 
 - [Rocket.Chat React Native upload](https://github.com/RocketChat/Rocket.Chat.ReactNative/blob/develop/app/lib/methods/helpers/fileUpload/Upload.ts) uses native XHR upload progress and abort; its [upload progress UI](https://github.com/RocketChat/Rocket.Chat.ReactNative/blob/develop/app/views/RoomView/components/UploadProgress.tsx) provides compact stop/retry controls. [Rocket.Chat's company page](https://www.rocket.chat/company/about-us) reports 12 million platform users; this is not a verified count of mobile users or evidence of Rokn performance.

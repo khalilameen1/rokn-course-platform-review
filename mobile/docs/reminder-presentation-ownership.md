@@ -88,27 +88,13 @@ settle before the queue releases, even if one fails. The rejection remains
 available to awaiting callers; existing fire-and-forget logout callers do not
 create an unhandled rejection. Preview IDs remain separate.
 
-No new reminder, UI, backend field or dashboard control was added. Authenticated
-learning reminders retain their central server owner; this does not introduce
-a second authenticated device timer. Authored native/Expo regressions in
-`localReminderMutationOwnership.test.ts` cover read-before-cancel, in-flight OS
-completion, account replacement, cancellation failure ordering, dispatch opt-in,
-preview/provider isolation and authenticated server-only ownership. They have
-not been executed. Native cancellation promises and real OS ordering still
-require the final combined gate on rebuilt artifacts.
+Authenticated learning reminders are scheduled by the server.
 
-Independent review accepted this unit at source level after inspecting both
-adapters, the queue, receiver/store and callers, and the 14 authored native/Expo
-cases. This is not proof of bridge/OS ordering, live push delivery, or recall of
-a notification already dispatched by the OS. No tests or builds were run.
+Use a device to verify OS delivery order. A notification already dispatched by the OS may still be visible after cancellation.
 
 ## Earlier primer acceptance boundary
 
-Independent source review rejected the first iteration for stale feed context
-and presentation-owned compensation, then accepted the corrected ownership and
-authored regressions. This is static acceptance, not runtime acceptance.
-
-Authored but not executed: ordinary completion, no 95-percent prompt, final
+Check ordinary completion, no 95-percent prompt, final
 preview/project/course-end exclusion, covered/blocked/background reads,
 single-flight and saved dismissals, feed/paging retirement, account replacement,
 OS/settings return, same-account focus loss during token settlement and server

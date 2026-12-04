@@ -1,6 +1,6 @@
 # Profile overview independent reads
 
-Local source change in `useProfileOverview.ts` removes a loading dependency between account identity and reviewed portfolio status. Fresh name, avatar and certificate-holder name no longer wait for the portfolio response. Runtime verification remains deferred to the final combined gate.
+Local source change in `useProfileOverview.ts` removes a loading dependency between account identity and reviewed portfolio status. Fresh name, avatar and certificate-holder name no longer wait for the portfolio response.
 
 ## Reference and reuse
 
