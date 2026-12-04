@@ -98,3 +98,12 @@ export type NotificationCampaignPayload = {
   course_id?: string;
   campaign_id?: string;
 };
+
+export const courseLinkForKind = (courseId: string, kind: NotificationKind): string =>
+  `rokn://course/${encodeURIComponent(courseId)}${
+    kind === 'continue_course' ||
+    kind === 'learning_reminder' ||
+    kind === 'streak_reminder'
+      ? '/watch'
+      : ''
+  }`;

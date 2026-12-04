@@ -16,7 +16,7 @@ import {
 } from './accountStorage';
 import {peekSecureSession} from './secureSession';
 import {pushStorageKey} from './pushDeviceState';
-import {normalizeNotificationKind} from './notificationCampaigns';
+import {courseLinkForKind, normalizeNotificationKind} from './notificationCampaigns';
 import {reportClientError} from './operationalTelemetry';
 import {getNotification, markNotificationRead} from './api/notifications';
 
@@ -55,11 +55,7 @@ const navigateToNotificationData = (data: Record<string, unknown>) => {
       ? parseRoknDestination(explicitLink)
       : null;
   const fallbackLink = courseId
-    ? `rokn://course/${encodeURIComponent(courseId)}${
-        kind === 'continue_course' || kind === 'learning_reminder'
-          ? '/watch'
-          : ''
-      }`
+    ? courseLinkForKind(courseId, kind)
     : kind === 'coin_offer' || kind === 'coin_reward'
     ? 'rokn://wallet'
     : 'rokn://home';

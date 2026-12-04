@@ -1,4 +1,5 @@
 import {
+  courseLinkForKind,
   isCoinNotification,
   normalizeNotificationKind,
   NotificationKind,
@@ -38,15 +39,6 @@ const courseIdFromItem = (item: Record<string, unknown>) => {
     ? safeCourseId(item.notifiable_id)
     : undefined;
 };
-
-const courseLinkForKind = (courseId: string, kind: NotificationKind): string =>
-  `rokn://course/${encodeURIComponent(courseId)}${
-    kind === 'continue_course' ||
-    kind === 'learning_reminder' ||
-    kind === 'streak_reminder'
-      ? '/watch'
-      : ''
-  }`;
 
 const normalizedExplicitLink = (
   value: unknown,

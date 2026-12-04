@@ -293,14 +293,14 @@ describe('push notification opt-in', () => {
     });
   });
 
-  it('derives a continue-course destination from structured push data', async () => {
+  it.each(['enrolled_stalled', 'streak_reminder'])('opens the player for %s without an explicit link', async kind => {
     await openNotificationLink({
       notification: {
         request: {
           content: {
             data: {
               rokn_reminder_id: 'rokn-local-72',
-              notification_type: 'enrolled_stalled',
+              notification_type: kind,
               course_id: '72',
             },
           },
