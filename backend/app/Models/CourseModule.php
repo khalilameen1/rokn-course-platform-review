@@ -30,7 +30,6 @@ class CourseModule extends Model
      */
     public function getTitleAttribute()
     {
-        // Check if we're accessing the raw attribute (to avoid infinite loop)
         if (! array_key_exists('title_ar', $this->attributes) && ! array_key_exists('title_en', $this->attributes)) {
             return $this->attributes['title'] ?? null;
         }
@@ -43,7 +42,6 @@ class CourseModule extends Model
      */
     public function getDescriptionAttribute()
     {
-        // Check if we're accessing the raw attribute (to avoid infinite loop)
         if (! array_key_exists('description_ar', $this->attributes) && ! array_key_exists('description_en', $this->attributes)) {
             return $this->attributes['description'] ?? null;
         }
@@ -51,34 +49,22 @@ class CourseModule extends Model
         return $this->localizedValue('description_ar', 'description_en', 'description');
     }
 
-    /**
-     * Get the course that owns this module.
-     */
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
     }
 
-    /**
-     * Get the sections in this module.
-     */
     public function sections(): HasMany
     {
         return $this->hasMany(CourseSection::class, 'module_id')->orderBy('order');
     }
 
-    /**
-     * Get the project section in this module (if any).
-     */
     public function projectSection(): HasOne
     {
         return $this->hasOne(CourseSection::class, 'module_id')
             ->where('sectionable_type', Project::class);
     }
 
-    /**
-     * Check if this module has a project section.
-     */
     public function hasProject(): bool
     {
         return $this->sections()
@@ -96,9 +82,6 @@ class CourseModule extends Model
         return $projectSection ? $projectSection->project : null;
     }
 
-    /**
-     * Check if a user has passed this module's project.
-     */
     public function userPassedProject(int $userId): bool
     {
         $project = $this->project;

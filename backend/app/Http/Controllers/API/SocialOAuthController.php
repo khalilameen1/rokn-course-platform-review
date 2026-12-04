@@ -274,8 +274,7 @@ final class SocialOAuthController extends Controller
         }
 
         try {
-            // Preserve the credential boundary previously reached through a
-            // synthetic HTTP request. Only server-owned attempt facts enter login.
+            // Validate the provider and token from the claimed sign-in attempt.
             Validator::make([
                 'provider' => $claimedAttempt->provider,
                 'token' => $providerToken,

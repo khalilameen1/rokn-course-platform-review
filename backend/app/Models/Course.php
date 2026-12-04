@@ -103,7 +103,6 @@ class Course extends Model
     // Computed attributes for backward compatibility
     public function getTitleAttribute()
     {
-        // Check if we're accessing the raw attribute (to avoid infinite loop)
         if (! array_key_exists('name_ar', $this->attributes) && ! array_key_exists('name_en', $this->attributes)) {
             return null;
         }
@@ -113,7 +112,6 @@ class Course extends Model
 
     public function getDescriptionAttribute()
     {
-        // Check if we're accessing the raw attribute (to avoid infinite loop)
         if (! array_key_exists('description_ar', $this->attributes) && ! array_key_exists('description_en', $this->attributes)) {
             return null;
         }

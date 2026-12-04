@@ -1,22 +1,14 @@
-{{-- Dynamic Styles Component for Courses Pages --}}
 @php
-    // Color Roles:
-    // color_1 = Primary Color (Brand identity, main buttons, key highlights) ~60%
-    // color_2 = Secondary Color (Supporting elements, secondary buttons) ~30%
-    // color_3 = Neutral Colors (Backgrounds, text, borders, structure) ~60-80%
-    // color_4 = Accent Color (Notifications, highlights, attention elements) ~5%
-
     $colorPrimary = $designSettings->color_1 ?? '#2563eb';
     $colorSecondary = $designSettings->color_2 ?? '#16a34a';
     $colorNeutral = $designSettings->color_3 ?? '#f5f7fa';
     $colorAccent = $designSettings->color_4 ?? '#f97316';
 
     // Feedback colors (fixed, not from settings)
-    $colorSuccess = '#10b981'; // Green
-    $colorWarning = '#f59e0b'; // Yellow/Orange
-    $colorError = '#ef4444';   // Red
+    $colorSuccess = '#10b981';
+    $colorWarning = '#f59e0b';
+    $colorError = '#ef4444';
 
-    // Generate lighter and darker shades for better UI
     if (!function_exists('adjustBrightness')) {
         function adjustBrightness($hex, $percent) {
             $hex = str_replace('#', '', $hex);
@@ -42,7 +34,6 @@
         }
     }
 
-    // Generate variations for each color
     $colorPrimaryLight = adjustBrightness($colorPrimary, 30);
     $colorPrimaryDark = adjustBrightness($colorPrimary, -20);
 
@@ -58,35 +49,29 @@
 
 <style id="dynamic-theme-styles-courses">
 :root {
-    /* PRIMARY COLOR (Brand Identity - Main Buttons, Key Highlights) ~60% */
     --color-primary: {{ $colorPrimary }};
     --color-primary-light: {{ $colorPrimaryLight }};
     --color-primary-dark: {{ $colorPrimaryDark }};
     --color-primary-rgb: {{ hexToRgba($colorPrimary, 1) }};
 
-    /* SECONDARY COLOR (Supporting Elements - Secondary Buttons) ~30% */
     --color-secondary: {{ $colorSecondary }};
     --color-secondary-light: {{ $colorSecondaryLight }};
     --color-secondary-dark: {{ $colorSecondaryDark }};
     --color-secondary-rgb: {{ hexToRgba($colorSecondary, 1) }};
 
-    /* NEUTRAL COLOR (Structure - Backgrounds, Text, Borders) ~60-80% */
     --color-neutral: {{ $colorNeutral }};
     --color-neutral-light: {{ $colorNeutralLight }};
     --color-neutral-dark: {{ $colorNeutralDark }};
 
-    /* ACCENT COLOR (Attention Elements - Notifications, Highlights) ~5% */
     --color-accent: {{ $colorAccent }};
     --color-accent-light: {{ $colorAccentLight }};
     --color-accent-dark: {{ $colorAccentDark }};
     --color-accent-rgb: {{ hexToRgba($colorAccent, 1) }};
 
-    /* FEEDBACK COLORS (Fixed System States) */
     --color-success: {{ $colorSuccess }};
     --color-warning: {{ $colorWarning }};
     --color-error: {{ $colorError }};
 
-    /* Light Mode Variables */
     --bg-primary: #ffffff;
     --bg-secondary: #f8f9fa;
     --bg-tertiary: #e9ecef;
@@ -98,49 +83,6 @@
     --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.1);
     --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.15);
 }
-
-/*
- * ============================================================================
- * PROFESSIONAL COLOR SYSTEM - USAGE GUIDE FOR COURSES
- * ============================================================================
- *
- * This design system follows professional UI/UX color distribution principles
- *
- * COLOR HIERARCHY:
- *
- * 1. PRIMARY COLOR (color_1) - ~60% usage
- *    - Brand identity and main visual elements
- *    - Used for: Logo, Main CTA buttons (Add, Save, Submit), Active states,
- *      Headers, Key highlights, Primary links, Progress indicators
- *    - Examples: .btn-primary-modern, .btn-card-primary (for View Details buttons)
- *
- * 2. SECONDARY COLOR (color_2) - ~30% usage
- *    - Supporting actions and secondary elements
- *    - Used for: Secondary buttons (Create, Edit), Special sections,
- *      Banners, Supporting icons, Secondary highlights
- *    - Examples: .btn-secondary-modern, .btn-card-success (for Create/Edit buttons)
- *
- * 3. NEUTRAL COLOR (color_3) - ~60-80% usage
- *    - Structure and readability throughout the UI
- *    - Used for: Cancel/Back buttons, Tertiary actions, Subtle backgrounds,
- *      Borders, Dividers, Disabled states, Non-interactive elements
- *    - Examples: .btn-secondary-modern (cancel), .btn-back-action
- *
- * 4. ACCENT COLOR (color_4) - ~5% usage (SPARINGLY!)
- *    - Draw attention to specific important elements
- *    - Used for: Notification badges, Number highlights, Special counts,
- *      Important icons, Dashboard highlights, Attention indicators
- *    - Examples: .notification-badge, .count-badge, .card-count
- *
- * 5. FEEDBACK COLORS (Fixed, not customizable)
- *    - System states and user feedback
- *    - Success (#10b981): Completed actions, success messages, confirmed states
- *    - Warning (#f59e0b): Alerts, caution states, pending actions
- *    - Error (#ef4444): Failed actions, error messages, danger buttons
- *    - Examples: .btn-card-info, .btn-card-danger
- *
- * ============================================================================
- */
 
 /* Dark Mode Variables */
 body.dark-mode {
@@ -694,7 +636,7 @@ body.dark-mode .alert-info {
     color: #93c5fd !important;
 }
 
-/* ACCENT COLOR ELEMENTS - Notifications, Counts, Highlights (~5% usage) */
+/* ACCENT COLOR ELEMENTS - Notifications, Counts, Highlights */
 .notification-badge,
 .count-badge,
 .highlight-number,

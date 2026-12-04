@@ -20,7 +20,6 @@ class Path extends Model
 
     public function getTitleAttribute()
     {
-        // Check if we're accessing the raw attribute (to avoid infinite loop)
         if (! array_key_exists('title_ar', $this->attributes) && ! array_key_exists('title_en', $this->attributes)) {
             return null;
         }

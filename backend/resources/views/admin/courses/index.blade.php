@@ -3,7 +3,6 @@
 @section('page.title', 'إدارة الكورسات')
 
 @section('styles')
-{{-- Include Dynamic Theme Styles --}}
 @include('admin.courses.partials._dynamic_styles')
 
 <link rel="stylesheet" href="{{ versioned_asset('admin/assets/css/courses-index.css') }}">
@@ -11,7 +10,6 @@
 
 @section('content')
 <div class="admin-page fade-in">
-    <!-- Header Section -->
     <div class="courses-management-header">
         <div class="header-content">
             <div class="d-flex justify-content-between align-items-start flex-wrap">
@@ -30,7 +28,6 @@
                 </div>
             </div>
 
-            <!-- Statistics Overview -->
             <div class="stats-overview">
                 <div class="stat-card">
                     <span class="stat-number">{{ $courses->total() }}</span>
