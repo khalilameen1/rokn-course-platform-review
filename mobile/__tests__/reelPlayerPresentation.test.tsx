@@ -111,7 +111,7 @@ describe('landscape lessons in the portrait stage', () => {
         naturalWidth: 1080,
         naturalHeight: 1920,
       }),
-    ).toEqual({resizeMode: 'cover', contentFrame: null});
+    ).toEqual({resizeMode: 'contain', contentFrame: {top: (844 - 390 * 16 / 9) / 2, bottom: (844 + 390 * 16 / 9) / 2}});
     const landscape = resolveVideoPresentation({
       width: 390,
       height: 844,
@@ -139,7 +139,7 @@ describe('landscape lessons in the portrait stage', () => {
       );
     });
     await reportIosVideoCapture(renderer);
-    expect(nativeVideo(renderer).props.resizeMode).toBe('cover');
+    expect(nativeVideo(renderer).props.resizeMode).toBe('contain');
     await ReactTestRenderer.act(() =>
       nativeVideo(renderer).props.onLoad(loadEvent(1920, 1080)),
     );
@@ -162,7 +162,7 @@ describe('landscape lessons in the portrait stage', () => {
       ),
     );
     await reportIosVideoCapture(renderer);
-    expect(nativeVideo(renderer).props.resizeMode).toBe('cover');
+    expect(nativeVideo(renderer).props.resizeMode).toBe('contain');
     expect(onContentFrameChange).toHaveBeenLastCalledWith(null);
     await ReactTestRenderer.act(() => renderer.unmount());
   });

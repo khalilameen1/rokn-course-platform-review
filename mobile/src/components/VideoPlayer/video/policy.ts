@@ -296,11 +296,7 @@ export const selectPlaybackErrorCopy = (
 export type VideoContentFrame = {top: number; bottom: number};
 
 /**
- * Portrait sources fill the reel stage (cover), as every vertical feed does.
- * A landscape source is letterboxed instead of cropped (TikTok, Instagram
- * Reels and YouTube Shorts all show 16:9 uploads this way): cropping a 16:9
- * screen recording to 9:16 hides about two thirds of the picture. The band is
- * reported so overlays can avoid covering the picture.
+ * Preserve the whole lesson and report the visible band for overlay placement.
  */
 export const resolveVideoPresentation = ({
   width,
@@ -321,15 +317,13 @@ export const resolveVideoPresentation = ({
   const sourceWidth = Number(naturalWidth) || 0;
   const sourceHeight = Number(naturalHeight) || 0;
   if (!width || !height || !sourceWidth || !sourceHeight) {
-    return {resizeMode: 'cover', contentFrame: null};
+    return {resizeMode: 'contain', contentFrame: null};
   }
   const sourceAspect = sourceWidth / sourceHeight;
-  const landscapeSource =
-    sourceAspect > 1.2 && naturalOrientation !== 'portrait';
-  if (!landscapeSource || sourceAspect <= (width / height) * 1.2) {
-    return {resizeMode: 'cover', contentFrame: null};
-  }
-  const contentHeight = width / sourceAspect;
+  const displayedAspect = naturalOrientation === 'portrait' && sourceAspect > 1
+    ? 1 / sourceAspect
+    : sourceAspect;
+  const contentHeight = Math.min(height, width / displayedAspect);
   const top = Math.max(0, (height - contentHeight) / 2);
   return {
     resizeMode: 'contain',
