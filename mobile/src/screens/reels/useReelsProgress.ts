@@ -156,6 +156,22 @@ export const useReelsProgress = ({
     ],
   );
 
+  const updateReminder = useCallback((currentCourse: CourseLearningData, reel: CourseReel) => {
+    const index = feedItems.findIndex(item => item.type === 'reel' && item.reel.id === reel.id);
+    if (index < 0) return;
+    const next = feedItems[index + 1];
+    const preview = next?.type === 'reel' ? next.reel : undefined;
+    const title = previewMode ? preview?.title : nextLearningTitle(currentCourse, reel);
+    if (!title && !previewMode) return;
+    void scheduleNextLearningReminder({
+      courseId: currentCourse.id,
+      courseTitle: currentCourse.title,
+      nextReelTitle: title,
+      lessonId: previewMode ? preview?.lessonId : undefined,
+      finishedPreview: previewMode && !preview,
+    }).catch(() => undefined);
+  }, [feedItems, previewMode]);
+
   const persistProgress = useCallback(
     (reel: CourseReel, currentTime: number, duration: number) => {
       if (!course || !ownsCourse(course.id)) return;
@@ -210,25 +226,14 @@ export const useReelsProgress = ({
         void confirmReelCompletion(reel, finalEvidenceSave).then(completed => {
           if (!completed && !completeLocally) return;
           if (!ownsActiveReel(course.id, reel)) return;
-          const nextTitle = nextLearningTitle(course, reel);
-          const lastPreviewItem = feedItems[feedItems.length - 1];
-          const isLastPreviewReel =
-            previewMode &&
-            lastPreviewItem?.type === 'reel' &&
-            lastPreviewItem.reel.id === reel.id;
-          if (nextTitle && !isLastPreviewReel) {
-            scheduleNextLearningReminder({
-              nextReelTitle: nextTitle,
-              courseTitle: course.title,
-              courseId: course.id,
-            }).catch(() => undefined);
-          }
+          updateReminder(course, reel);
         });
       }
     },
     [
       course,
       feedItems,
+      updateReminder,
       ownsActiveReel,
       ownsCourse,
       playbackSpeed,
@@ -257,14 +262,7 @@ export const useReelsProgress = ({
         if (!ownsActiveReel(course.id, reel)) return;
         const isLastPreviewReel =
           previewMode && currentIndex >= refs.feedLength.current - 1;
-        const nextTitle = nextLearningTitle(course, reel);
-        if (nextTitle && !isLastPreviewReel) {
-          scheduleNextLearningReminder({
-            nextReelTitle: nextTitle,
-            courseTitle: course.title,
-            courseId: course.id,
-          }).catch(() => undefined);
-        }
+        updateReminder(course, reel);
         if (isLastPreviewReel) {
           const previewKey = JSON.stringify([renderOwnerGeneration, course.id, reel.id]);
           if (completedPreview.current !== previewKey) {
@@ -351,6 +349,7 @@ export const useReelsProgress = ({
       currentIndex,
       feedItems,
       maybeOfferReminders,
+      updateReminder,
       ownsActiveReel,
       ownsCourse,
       playbackSpeed,

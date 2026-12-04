@@ -121,6 +121,7 @@ const localReminderIds = [8101, 8102, 8103];
 const reminderMutations = createKeyedAsyncQueue();
 const reminderMutationKey = 'device-local-reminders';
 let reminderGeneration = 0;
+let learningReminderRevision = 0;
 
 const scheduleExpoReminder = async ({
   actionLabel,
@@ -327,12 +328,16 @@ export const previewCoinNotification = async ({
 export const scheduleNextLearningReminder = async (
   {
     nextReelTitle,
+    lessonId,
+    finishedPreview = false,
     courseTitle,
     streakDays = 0,
     courseId,
     preferredHour,
   }: {
     nextReelTitle?: string;
+    lessonId?: string;
+    finishedPreview?: boolean;
     courseTitle?: string;
     streakDays?: number;
     courseId?: string;
@@ -340,6 +345,7 @@ export const scheduleNextLearningReminder = async (
   },
   ownerBoundary?: AccountSessionBoundary,
 ) => {
+  const revision = ++learningReminderRevision;
   const generation = reminderGeneration;
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   if (!(await getSmartRemindersEnabledFor(boundary))) return false;
@@ -354,6 +360,14 @@ export const scheduleNextLearningReminder = async (
   // course progress event rather than scheduling a notification that opens a
   // synthetic or stale course identifier in a distributed build.
   if (!destinationCourseId) return false;
+  if (finishedPreview) {
+    return reminderMutations(reminderMutationKey, async () => {
+      assertAccountSessionBoundary(boundary);
+      if (revision !== learningReminderRevision || generation !== reminderGeneration) return false;
+      await cancelReminderIds([8101]);
+      return true;
+    });
+  }
   const storedHour = await getSmartReminderHourFor(boundary);
   const reminderHour = safeReminderHour(preferredHour ?? storedHour);
   const kind: NotificationKind =
@@ -371,7 +385,9 @@ export const scheduleNextLearningReminder = async (
     streakDays > 1 ? 'حافظ على استمراريتك اليوم' : 'أكمل من مكانك',
   );
   const triggerAt = nextPreferredTime(reminderHour);
-  const link = `rokn://course/${encodeURIComponent(destinationCourseId)}/watch`;
+  if (revision !== learningReminderRevision) return false;
+  const target = lessonId ? `?lessonId=${encodeURIComponent(lessonId)}` : '';
+  const link = `rokn://course/${encodeURIComponent(destinationCourseId)}/watch${target}`;
   return scheduleForAccount(8101, boundary, generation, () =>
     nativeReminders
       ? nativeReminders.schedule(
