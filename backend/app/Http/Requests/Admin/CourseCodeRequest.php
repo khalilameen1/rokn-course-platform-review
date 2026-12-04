@@ -22,21 +22,13 @@ class CourseCodeRequest extends FormRequest
         }
     }
 
-    /**
-     * Determine if the user is authorized to make this request.
-     *
-     * @return bool
-     */
+    /** @return bool */
     public function authorize()
     {
         return true;
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array
-     */
+    /** @return array */
     public function rules()
     {
         $isUpdating = $this->isMethod('put') || $this->isMethod('patch');
@@ -98,11 +90,7 @@ class CourseCodeRequest extends FormRequest
         });
     }
 
-    /**
-     * Get custom messages for validator errors.
-     *
-     * @return array
-     */
+    /** @return array */
     public function messages()
     {
         return [

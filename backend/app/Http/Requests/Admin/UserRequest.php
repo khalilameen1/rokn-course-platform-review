@@ -20,21 +20,13 @@ class UserRequest extends FormRequest
         }
     }
 
-    /**
-     * Determine if the user is authorized to make this request.
-     *
-     * @return bool
-     */
+    /** @return bool */
     public function authorize()
     {
         return app(AdminPermissionMatrix::class)->allows($this->user(), 'admin.users.update', 'PUT');
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array
-     */
+    /** @return array */
     public function rules()
     {
         $routeUser = $this->route('user');
@@ -59,11 +51,7 @@ class UserRequest extends FormRequest
         ];
     }
 
-    /**
-     * Get custom messages for validator errors.
-     *
-     * @return array
-     */
+    /** @return array */
     public function messages()
     {
         return [];

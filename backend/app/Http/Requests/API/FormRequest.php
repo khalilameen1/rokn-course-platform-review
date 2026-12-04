@@ -6,17 +6,9 @@ use Illuminate\Foundation\Http\FormRequest as LaravelFormRequest;
 
 abstract class FormRequest extends LaravelFormRequest
 {
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array
-     */
+    /** @return array */
     abstract public function rules();
 
-    /**
-     * Determine if the user is authorized to make this request.
-     *
-     * @return bool
-     */
+    /** @return bool */
     abstract public function authorize();
 }
