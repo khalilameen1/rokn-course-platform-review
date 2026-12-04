@@ -14015,15 +14015,15 @@
       ]
     },
     {
-      "coordinate": "terser@5.44.1",
+      "coordinate": "terser@5.51.4",
       "name": "terser",
-      "version": "5.44.1",
+      "version": "5.51.4",
       "selectedLicense": "BSD-2-Clause",
       "declaredLicense": "BSD-2-Clause",
-      "integrity": "sha512-t/R3R/n0MSwnnazuPpPNVO60LX0SKL45pyl9YlvxIdkH0Of7D5qM2EVe+yASRIlY5pZ73nclYJfNANGWPwFDZw==",
-      "resolved": "https://registry.npmjs.org/terser/-/terser-5.44.1.tgz",
+      "integrity": "sha512-VPi1CkDvCWLGUVIToctNBG+NdHbSXwOPjHJnQ3pdB0XknaldnI76wSkAFOGxV2ZdkzOP5d6gpQ5c58XvDghRvw==",
+      "resolved": "https://registry.npmjs.org/terser/-/terser-5.51.4.tgz",
       "legalSource": "package-root",
-      "sourceReference": "https://registry.npmjs.org/terser/-/terser-5.44.1.tgz",
+      "sourceReference": "https://registry.npmjs.org/terser/-/terser-5.51.4.tgz",
       "publishedLegalFileCount": 1,
       "apacheNotice": null,
       "files": [
@@ -14755,15 +14755,15 @@
       ]
     },
     {
-      "coordinate": "websocket-driver@0.7.5",
+      "coordinate": "websocket-driver@0.8.3",
       "name": "websocket-driver",
-      "version": "0.7.5",
+      "version": "0.8.3",
       "selectedLicense": "Apache-2.0",
       "declaredLicense": "Apache-2.0",
-      "integrity": "sha512-ZL2+3c7kMBdIRCMz6l8jQMHyGVxj+UL+xVk74Ombiciboca8rHa15L86B19E5oh1pL9Ii/uj54gtsIrZGMo6zA==",
-      "resolved": "https://registry.npmjs.org/websocket-driver/-/websocket-driver-0.7.5.tgz",
+      "integrity": "sha512-p8+UX0d2H+gKfbaHOhr201sNQ/+vmkCULSGqRJp5pOxzOG8KKGnbuzqDuhoPqnKNC/vgM1c0COdMKSTjasDNpA==",
+      "resolved": "https://registry.npmjs.org/websocket-driver/-/websocket-driver-0.8.3.tgz",
       "legalSource": "package-root",
-      "sourceReference": "https://registry.npmjs.org/websocket-driver/-/websocket-driver-0.7.5.tgz",
+      "sourceReference": "https://registry.npmjs.org/websocket-driver/-/websocket-driver-0.8.3.tgz",
       "publishedLegalFileCount": 1,
       "apacheNotice": "not-published",
       "files": [
@@ -14775,22 +14775,22 @@
       ]
     },
     {
-      "coordinate": "websocket-extensions@0.1.4",
+      "coordinate": "websocket-extensions@0.3.0",
       "name": "websocket-extensions",
-      "version": "0.1.4",
+      "version": "0.3.0",
       "selectedLicense": "Apache-2.0",
       "declaredLicense": "Apache-2.0",
-      "integrity": "sha512-OqedPIGOfsDlo31UNwYbCFMSaO9m9G/0faIHj5/dZFDMFqPTcx6UwqyOy3COEaEOg/9VsGIpdqn62W5KhoKSpg==",
-      "resolved": "https://registry.npmjs.org/websocket-extensions/-/websocket-extensions-0.1.4.tgz",
+      "integrity": "sha512-BPYQfFy0QTIibncavBZWTnHn1SpJzq1f+2u6qPN6SnoaTwKNV5U/PKhgddcmGdPZuPnXXw41AYi0u8BqOkbEbA==",
+      "resolved": "https://registry.npmjs.org/websocket-extensions/-/websocket-extensions-0.3.0.tgz",
       "legalSource": "package-root",
-      "sourceReference": "https://registry.npmjs.org/websocket-extensions/-/websocket-extensions-0.1.4.tgz",
+      "sourceReference": "https://registry.npmjs.org/websocket-extensions/-/websocket-extensions-0.3.0.tgz",
       "publishedLegalFileCount": 1,
       "apacheNotice": "not-published",
       "files": [
         {
           "path": "LICENSE.md",
-          "sha256": "16ae1b5d60c753941c66727ef05e1d34061b1634182c6ef2704e607708e23a74",
-          "text": "Copyright 2014-2020 James Coglan\n\nLicensed under the Apache License, Version 2.0 (the \"License\"); you may not use\nthis file except in compliance with the License. You may obtain a copy of the\nLicense at\n\n    http://www.apache.org/licenses/LICENSE-2.0\n\nUnless required by applicable law or agreed to in writing, software distributed\nunder the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR\nCONDITIONS OF ANY KIND, either express or implied. See the License for the\nspecific language governing permissions and limitations under the License."
+          "sha256": "afd19ec74160d16667a952bccf6b2b9d8117642ec9bd332d8b90843a697978e8",
+          "text": "Copyright 2014-2026 James Coglan\n\nLicensed under the Apache License, Version 2.0 (the \"License\"); you may not use\nthis file except in compliance with the License. You may obtain a copy of the\nLicense at\n\n    http://www.apache.org/licenses/LICENSE-2.0\n\nUnless required by applicable law or agreed to in writing, software distributed\nunder the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR\nCONDITIONS OF ANY KIND, either express or implied. See the License for the\nspecific language governing permissions and limitations under the License."
         }
       ]
     },

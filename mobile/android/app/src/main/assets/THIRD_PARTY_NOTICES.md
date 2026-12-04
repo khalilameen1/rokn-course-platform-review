@@ -45169,13 +45169,13 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### terser@5.44.1
+### terser@5.51.4
 
 - Selected license: `BSD-2-Clause`
 - Declared license: `BSD-2-Clause`
 - Legal source: `package-root`
-- Exact source: [npm](https://www.npmjs.com/package/terser/v/5.44.1)
-- Integrity: `sha512-t/R3R/n0MSwnnazuPpPNVO60LX0SKL45pyl9YlvxIdkH0Of7D5qM2EVe+yASRIlY5pZ73nclYJfNANGWPwFDZw==`
+- Exact source: [npm](https://www.npmjs.com/package/terser/v/5.51.4)
+- Integrity: `sha512-VPi1CkDvCWLGUVIToctNBG+NdHbSXwOPjHJnQ3pdB0XknaldnI76wSkAFOGxV2ZdkzOP5d6gpQ5c58XvDghRvw==`
 
 #### LICENSE
 
@@ -46618,13 +46618,13 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### websocket-driver@0.7.5
+### websocket-driver@0.8.3
 
 - Selected license: `Apache-2.0`
 - Declared license: `Apache-2.0`
 - Legal source: `package-root`
-- Exact source: [npm](https://www.npmjs.com/package/websocket-driver/v/0.7.5)
-- Integrity: `sha512-ZL2+3c7kMBdIRCMz6l8jQMHyGVxj+UL+xVk74Ombiciboca8rHa15L86B19E5oh1pL9Ii/uj54gtsIrZGMo6zA==`
+- Exact source: [npm](https://www.npmjs.com/package/websocket-driver/v/0.8.3)
+- Integrity: `sha512-p8+UX0d2H+gKfbaHOhr201sNQ/+vmkCULSGqRJp5pOxzOG8KKGnbuzqDuhoPqnKNC/vgM1c0COdMKSTjasDNpA==`
 - Apache NOTICE: `not-published`
 
 #### LICENSE.md
@@ -46646,21 +46646,21 @@ CONDITIONS OF ANY KIND, either express or implied. See the License for the
 specific language governing permissions and limitations under the License.
 ```
 
-### websocket-extensions@0.1.4
+### websocket-extensions@0.3.0
 
 - Selected license: `Apache-2.0`
 - Declared license: `Apache-2.0`
 - Legal source: `package-root`
-- Exact source: [npm](https://www.npmjs.com/package/websocket-extensions/v/0.1.4)
-- Integrity: `sha512-OqedPIGOfsDlo31UNwYbCFMSaO9m9G/0faIHj5/dZFDMFqPTcx6UwqyOy3COEaEOg/9VsGIpdqn62W5KhoKSpg==`
+- Exact source: [npm](https://www.npmjs.com/package/websocket-extensions/v/0.3.0)
+- Integrity: `sha512-BPYQfFy0QTIibncavBZWTnHn1SpJzq1f+2u6qPN6SnoaTwKNV5U/PKhgddcmGdPZuPnXXw41AYi0u8BqOkbEbA==`
 - Apache NOTICE: `not-published`
 
 #### LICENSE.md
 
-SHA-256: `16ae1b5d60c753941c66727ef05e1d34061b1634182c6ef2704e607708e23a74`
+SHA-256: `afd19ec74160d16667a952bccf6b2b9d8117642ec9bd332d8b90843a697978e8`
 
 ```text
-Copyright 2014-2020 James Coglan
+Copyright 2014-2026 James Coglan
 
 Licensed under the Apache License, Version 2.0 (the "License"); you may not use
 this file except in compliance with the License. You may obtain a copy of the

@@ -3,7 +3,7 @@
   "generatedFrom": "package-lock.json production dependency closure",
   "packageCount": 758,
   "packagePathCount": 826,
-  "inventoryHash": "260d9268a393e99a69f14ec9a2aed1c9d10c3d76457c65f7189f4f8c92eb6d92",
+  "inventoryHash": "e80c7fc8d871e44f8d54e0678e5ccc63175c54544048d154e46046414c07a3db",
   "packages": [
     {
       "name": "@babel/code-frame",
@@ -6997,10 +6997,10 @@
     },
     {
       "name": "terser",
-      "version": "5.44.1",
+      "version": "5.51.4",
       "license": "BSD-2-Clause",
       "declaredLicense": "BSD-2-Clause",
-      "sourceUrl": "https://www.npmjs.com/package/terser/v/5.44.1",
+      "sourceUrl": "https://www.npmjs.com/package/terser/v/5.51.4",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -7367,20 +7367,20 @@
     },
     {
       "name": "websocket-driver",
-      "version": "0.7.5",
+      "version": "0.8.3",
       "license": "Apache-2.0",
       "declaredLicense": "Apache-2.0",
-      "sourceUrl": "https://www.npmjs.com/package/websocket-driver/v/0.7.5",
+      "sourceUrl": "https://www.npmjs.com/package/websocket-driver/v/0.8.3",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": "not-published"
     },
     {
       "name": "websocket-extensions",
-      "version": "0.1.4",
+      "version": "0.3.0",
       "license": "Apache-2.0",
       "declaredLicense": "Apache-2.0",
-      "sourceUrl": "https://www.npmjs.com/package/websocket-extensions/v/0.1.4",
+      "sourceUrl": "https://www.npmjs.com/package/websocket-extensions/v/0.3.0",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": "not-published"
