@@ -455,43 +455,9 @@ final readonly class KashierReconciliationService
         return [
             'status' => $status,
             'transaction_id' => $transactionId,
-            'merchant_order_id' => $this->firstScalar($response, [
-                'response.merchantOrderId',
-                'response.order.merchantOrderId',
-                'response.transactions.0.merchantOrderId',
-                'data.merchantOrderId',
-                'merchantOrderId',
-            ]),
-            'amount' => $this->firstScalar($response, [
-                'response.amount',
-                'response.amount.value',
-                'response.order.amount',
-                'response.transactions.0.amount',
-                'data.amount',
-                'amount',
-            ]),
-            'currency' => $this->firstScalar($response, [
-                'response.currency',
-                'response.amount.currency',
-                'response.order.currency',
-                'response.transactions.0.currency',
-                'data.currency',
-                'currency',
-            ]),
+            ...$this->evidence->paymentIdentity($response),
             'reversal_events' => $this->evidence->reversalEvents($response),
         ];
-    }
-
-    private function firstScalar(array $payload, array $paths): int|float|string|null
-    {
-        foreach ($paths as $path) {
-            $value = data_get($payload, $path);
-            if (is_int($value) || is_float($value) || is_string($value)) {
-                return $value;
-            }
-        }
-
-        return null;
     }
 
     /** @param array<string, mixed> $evidence */

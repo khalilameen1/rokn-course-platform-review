@@ -416,37 +416,49 @@ final readonly class KashierGatewayEvidenceService
     }
 
     /** @param array<string,mixed> $response */
-    public function assertMatches(Order $order, array $response): void
+    /** @return array{merchant_order_id:mixed,amount:mixed,currency:mixed} */
+    public function paymentIdentity(array $response): array
     {
         $payload = isset($response['kashier_api_response']) && is_array($response['kashier_api_response'])
             ? $response['kashier_api_response']
             : $response;
-        $orderRef = $this->firstValue($payload, [
-            'merchantOrderId', 'merchant_order_id', 'order_ref', 'response.merchantOrderId',
-            'response.merchant_order_id', 'response.order_ref', 'response.order.merchantOrderId',
-            'response.order.merchant_order_id', 'response.order.order_ref',
-            'response.transactions.0.merchantOrderId', 'data.merchantOrderId',
-            'data.merchant_order_id', 'data.order_ref',
-        ]);
+
+        return [
+            'merchant_order_id' => $this->firstValue($payload, [
+                'merchantOrderId', 'merchant_order_id', 'order_ref', 'response.merchantOrderId',
+                'response.merchant_order_id', 'response.order_ref', 'response.order.merchantOrderId',
+                'response.order.merchant_order_id', 'response.order.order_ref',
+                'response.transactions.0.merchantOrderId', 'data.merchantOrderId',
+                'data.merchant_order_id', 'data.order_ref',
+            ]),
+            'amount' => $this->firstValue($payload, [
+                'amount', 'amount.value', 'response.amount', 'response.amount.value',
+                'response.paymentAmount', 'response.totalAmount', 'response.order.amount',
+                'response.order.amount.value', 'response.transactions.0.amount', 'data.amount', 'data.amount.value',
+            ]),
+            'currency' => $this->firstValue($payload, [
+                'currency', 'amount.currency', 'response.currency', 'response.amount.currency',
+                'response.order.currency', 'response.transactions.0.currency', 'data.currency', 'data.amount.currency',
+            ]),
+        ];
+    }
+
+    public function assertMatches(Order $order, array $response): void
+    {
+        $identity = $this->paymentIdentity($response);
+        $orderRef = $identity['merchant_order_id'];
         if ($orderRef !== null && ! hash_equals((string) $order->order_ref, trim((string) $orderRef))) {
             throw new \RuntimeException('Kashier merchant order reference mismatch.');
         }
 
-        $amount = $this->firstValue($payload, [
-            'amount', 'amount.value', 'response.amount', 'response.amount.value',
-            'response.paymentAmount', 'response.totalAmount', 'response.order.amount',
-            'response.order.amount.value', 'response.transactions.0.amount', 'data.amount', 'data.amount.value',
-        ]);
+        $amount = $identity['amount'];
         $normalizedAmount = $this->normalizeAmount($amount);
         if ($amount === null || $normalizedAmount === null
             || $normalizedAmount->differsFrom(Money::ofEgp($order->final_amount), self::AMOUNT_TOLERANCE_EGP)) {
             throw new \RuntimeException('Kashier payment amount mismatch.');
         }
 
-        $currency = $this->firstValue($payload, [
-            'currency', 'amount.currency', 'response.currency', 'response.amount.currency',
-            'response.order.currency', 'response.transactions.0.currency', 'data.currency', 'data.amount.currency',
-        ]);
+        $currency = $identity['currency'];
         if ($currency === null || strtoupper(trim((string) $currency)) !== 'EGP') {
             throw new \RuntimeException('Kashier payment currency mismatch.');
         }
