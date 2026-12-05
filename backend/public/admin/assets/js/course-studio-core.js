@@ -26,12 +26,14 @@
 
         const reconciliationMessageKey = 'rokn-course-studio-reconciliation';
         const savedMessageKey = 'rokn-course-studio-save-message';
+        let toastTimeout;
         const notify = (message, error = false, duration = 2800) => {
             if (!toast || !message) return;
             toast.textContent = message;
             toast.classList.toggle('is-error', error);
             toast.classList.add('is-visible');
-            window.setTimeout(() => toast.classList.remove('is-visible'), duration);
+            window.clearTimeout(toastTimeout);
+            toastTimeout = window.setTimeout(() => toast.classList.remove('is-visible'), duration);
         };
 
         const showFeedback = (element, message = '', error = Boolean(message)) => {
