@@ -211,8 +211,8 @@
                     <div class="form-group-modern">
                         <label for="catalog_badge_tone" class="form-label-modern">لون الشارة</label>
                         <select id="catalog_badge_tone" name="catalog_badge_tone" class="form-control-modern">
-                            @foreach (['blue' => 'أزرق', 'green' => 'أخضر', 'gold' => 'ذهبي', 'neutral' => 'محايد'] as $tone => $label)
-                                <option value="{{ $tone }}" @selected(old('catalog_badge_tone', $course->catalog_badge_tone ?: 'blue') === $tone)>{{ $label }}</option>
+                            @foreach (\App\Support\CourseBadge::TONES as $tone => $label)
+                                <option value="{{ $tone }}" @selected(old('catalog_badge_tone', \App\Support\CourseBadge::tone($course->catalog_badge_tone)) === $tone)>{{ $label }}</option>
                             @endforeach
                         </select>
                     </div>

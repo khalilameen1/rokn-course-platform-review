@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\CourseBadge;
+
 use App\Http\Resources\BaseCourseResource;
 use App\Http\Resources\CourseResource;
 use App\Models\Course;
@@ -74,7 +76,7 @@ final readonly class CoursePresentationService
                 'badge' => $locale === RoknLocale::ARABIC
                     ? ($course->catalog_badge_ar ?: $course->catalog_badge_en)
                     : ($course->catalog_badge_en ?: $course->catalog_badge_ar),
-                'badge_tone' => $course->catalog_badge_tone ?: 'neutral',
+                'badge_tone' => CourseBadge::tone($course->catalog_badge_tone),
                 'is_coming_soon' => (bool) $course->is_coming_soon,
                 'preview_count' => (int) $course->preview_reels_count,
                 'duration_minutes' => max(0, (int) ($course->duration_minutes_computed ?? 0)),

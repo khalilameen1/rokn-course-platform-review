@@ -85,7 +85,7 @@ const searchCatalogueRecord = (item: CourseDto): CatalogueCourseRecord => {
     instructor: displayText(item.teacher_name),
     imageUrl: displayImageUrl(item.image),
     badgeLabel: displayText(item.badge),
-    badgeTone: displayText(item.badge_tone) || 'neutral',
+    badgeTone: displayText(item.badge_tone) || 'blue',
     isMainCourse: false,
     isComingSoon: valueAsBoolean(item.is_coming_soon),
     homeSortOrder: 100,

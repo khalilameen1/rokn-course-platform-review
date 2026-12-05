@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Support\CourseBadge;
+
 use App\Models\CourseSection;
 use App\Models\Lesson;
 use App\Services\BunnyDeliveryService;
@@ -183,9 +185,7 @@ class BaseCourseResource extends JsonResource
                 'label' => (string) (RoknLocale::isArabic()
                     ? ($this->catalog_badge_ar ?: $this->catalog_badge_en)
                     : ($this->catalog_badge_en ?: $this->catalog_badge_ar)),
-                'tone' => in_array($this->catalog_badge_tone, ['blue', 'green', 'gold', 'neutral'], true)
-                    ? $this->catalog_badge_tone
-                    : 'blue',
+                'tone' => CourseBadge::tone($this->catalog_badge_tone),
             ],
             'average_rating' => $ratingsCount > 0 ? $ratingsAverage : null,
             'ratings_count' => $ratingsCount,

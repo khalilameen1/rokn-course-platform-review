@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Support\CourseBadge;
+
 use App\Auth\AdminPermissionMatrix;
 use App\Data\CourseAuthoringEdit;
 use App\Services\CertificateTextTemplateService;
@@ -108,7 +110,7 @@ class CourseRequest extends FormRequest
             'home_sort_order' => 'sometimes|required|integer|min:0|max:10000',
             'catalog_badge_ar' => 'nullable|string|max:40',
             'catalog_badge_en' => 'nullable|string|max:40',
-            'catalog_badge_tone' => ['nullable', Rule::in(['blue', 'green', 'gold', 'neutral'])],
+            'catalog_badge_tone' => ['nullable', Rule::in(array_keys(CourseBadge::TONES))],
             'search_keywords_ar' => 'nullable|string|max:2000',
             'search_keywords_en' => 'nullable|string|max:2000',
             'level_id' => 'nullable|required_if:awards_badge,1|exists:levels,id',
