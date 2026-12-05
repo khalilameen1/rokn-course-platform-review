@@ -370,8 +370,7 @@ final readonly class CourseCatalogueQueryService
                 || str_contains($this->searchNormalizer->normalize($row->name_en), $normalized))
             ->modelKeys();
         $courses->where(function (Builder $search) use ($normalized, $tokens, $relatedLiterals, $classificationIds): void {
-            $search->where('search_title_normalized', 'like', "%{$normalized}%")
-                ->orWhere('search_terms_normalized', 'like', "%{$normalized}%")
+            $search->whereAny(['search_title_normalized', 'search_terms_normalized'], 'like', "%{$normalized}%")
                 ->orWhereHas('teachers', function (Builder $teachers) use ($relatedLiterals): void {
                     $teachers->where('users.active', true)
                         ->where(function (Builder $names) use ($relatedLiterals): void {
@@ -412,13 +411,9 @@ final readonly class CourseCatalogueQueryService
         array $literals,
         array $columns = ['name', 'name_ar', 'name_en']
     ): void {
-        foreach ($literals as $literalIndex => $literal) {
-            foreach ($columns as $columnIndex => $column) {
-                $method = $literalIndex === 0 && $columnIndex === 0
-                    ? 'where'
-                    : 'orWhere';
-                $query->{$method}($column, 'like', "%{$literal}%");
-            }
+        foreach ($literals as $index => $literal) {
+            $method = $index === 0 ? 'whereAny' : 'orWhereAny';
+            $query->{$method}($columns, 'like', "%{$literal}%");
         }
     }
 }
