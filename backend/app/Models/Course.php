@@ -17,6 +17,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 
+/**
+ * @property int $authoring_version
+ * @property int|null $last_published_authoring_version
+ */
 class Course extends Model
 {
     //
@@ -75,6 +79,11 @@ class Course extends Model
             $normalizer = app(ArabicSearchNormalizer::class);
             [$course->search_title_normalized, $course->search_terms_normalized] = $normalizer->courseIndex($course);
         });
+    }
+
+    public function checkoutRevision(): int
+    {
+        return max(1, (int) ($this->last_published_authoring_version ?: $this->authoring_version));
     }
 
     public function allowsContentEditing(): bool

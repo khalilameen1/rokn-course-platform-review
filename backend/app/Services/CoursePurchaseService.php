@@ -52,7 +52,7 @@ final readonly class CoursePurchaseService
             // plans before any coupon decision is shown to the learner.
             $course = Course::query()->sharedLock()->findOrFail($courseId);
             if ($expectedCourseRevision !== null
-                && $expectedCourseRevision !== $this->publishedRevision($course)) {
+                && $expectedCourseRevision !== $course->checkoutRevision()) {
                 throw new CourseCheckoutRejected(CourseCheckoutRejected::COURSE_TERMS_CHANGED);
             }
 
@@ -245,12 +245,5 @@ final readonly class CoursePurchaseService
             // A push outage must never turn a completed purchase into an apparent failure.
             report($exception);
         }
-    }
-
-    private function publishedRevision(Course $course): int
-    {
-        return max(1, (int) (
-            $course->last_published_authoring_version ?: $course->getAttribute('authoring_version')
-        ));
     }
 }

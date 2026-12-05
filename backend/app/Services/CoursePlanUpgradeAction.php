@@ -131,7 +131,7 @@ final class CoursePlanUpgradeAction
                 ];
             }
             if ($expectedCourseRevision !== null
-                && $expectedCourseRevision !== $this->publishedRevision($paidCourse)) {
+                && $expectedCourseRevision !== $paidCourse->checkoutRevision()) {
                 throw new CourseCheckoutRejected(CourseCheckoutRejected::COURSE_TERMS_CHANGED);
             }
             $targetPlan = $this->targetPlan(
@@ -337,12 +337,5 @@ final class CoursePlanUpgradeAction
 
         return $targetPlanCode === null
             || (string) data_get($order->access_plan_snapshot, 'code') === $targetPlanCode;
-    }
-
-    private function publishedRevision(Course $course): int
-    {
-        return max(1, (int) (
-            $course->last_published_authoring_version ?: $course->authoring_version
-        ));
     }
 }

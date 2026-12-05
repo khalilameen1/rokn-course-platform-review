@@ -95,7 +95,7 @@ final readonly class CoursePlanUpgradeQuoteService
                 'available_plan_codes' => $quote['available_plan_codes'],
                 'chat_available' => (bool) $entitlement['chat_available'],
                 'certificate_available' => (bool) ($quote['terms']['certificate_enabled'] ?? true),
-                'course_revision' => $this->publishedRevision($quote['course']),
+                'course_revision' => $quote['course']->checkoutRevision(),
             ]];
         }
 
@@ -147,7 +147,7 @@ final readonly class CoursePlanUpgradeQuoteService
             'certificate_available' => false,
             'ai_included' => (bool) ($targetContract['chat_enabled'] ?? false),
             'course_id' => (int) $course->id,
-            'course_revision' => $this->publishedRevision($course),
+            'course_revision' => $course->checkoutRevision(),
             'course_title' => (string) $course->name_ar,
             'upgrade_price' => $price,
             'target_plan_code' => $targetPlan?->code,
@@ -170,12 +170,5 @@ final readonly class CoursePlanUpgradeQuoteService
             'deficit' => $deficit,
             'recommended_packages' => $deficit > 0 ? $this->packagePricing->recommendedPackages($deficit) : [],
         ];
-    }
-
-    private function publishedRevision(Course $course): int
-    {
-        return max(1, (int) (
-            $course->last_published_authoring_version ?: $course->getAttribute('authoring_version')
-        ));
     }
 }

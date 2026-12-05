@@ -134,7 +134,7 @@ final readonly class CourseCheckoutQuoteService
                 : $this->pricing->packagePayload($selected))) : null;
 
         return [
-            'course_id' => (int) $course->id, 'course_revision' => max(1, (int) ($course->last_published_authoring_version ?: $course->authoring_version)),
+            'course_id' => (int) $course->id, 'course_revision' => $course->checkoutRevision(),
             'access_plan_code' => $code, 'mode' => $mode, 'channel' => $channel,
             ...($exactFunding ? ['funding_mode' => 'exact_shortfall'] : []),
             ...($requiredFeature !== null ? ['required_feature' => $requiredFeature] : []),

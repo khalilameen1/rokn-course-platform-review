@@ -144,7 +144,7 @@ final class CoursePurchaseAction
                 throw new CourseCheckoutRejected(CourseCheckoutRejected::COURSE_NOT_AVAILABLE);
             }
             if ($expectedCourseRevision !== null
-                && $expectedCourseRevision !== $this->publishedRevision($lockedCourse)) {
+                && $expectedCourseRevision !== $lockedCourse->checkoutRevision()) {
                 throw new CourseCheckoutRejected(CourseCheckoutRejected::COURSE_TERMS_CHANGED);
             }
 
@@ -307,13 +307,6 @@ final class CoursePurchaseAction
     private function rewardContribution(WalletService $wallet, int $userId, int $courseId, int $targetPrice): array
     {
         return app(CoursePromotionPolicy::class)->allowance($userId, $courseId, $targetPrice);
-    }
-
-    private function publishedRevision(Course $course): int
-    {
-        return max(1, (int) (
-            $course->last_published_authoring_version ?: $course->authoring_version
-        ));
     }
 
     private function isSamePurchaseReplay(
