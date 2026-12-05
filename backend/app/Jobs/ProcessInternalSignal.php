@@ -22,7 +22,7 @@ final class ProcessInternalSignal implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 150;
+    public int $timeout = InternalSignal::WORKER_TIMEOUT_SECONDS;
 
     public bool $failOnTimeout = true;
 
@@ -124,7 +124,7 @@ final class ProcessInternalSignal implements ShouldQueue
             if ($signal->available_at?->isFuture()) {
                 return null;
             }
-            $staleBefore = now()->subSeconds(max(180, $this->timeout + 30));
+            $staleBefore = InternalSignal::leaseCutoff();
             if (
                 $signal->status === InternalSignal::STATUS_PROCESSING
                 && $signal->locked_at

@@ -39,9 +39,10 @@ final class MaintainInternalSignals extends Command
         $limit = max(1, min(5000, (int) $this->option('limit')));
         $pruneLimit = max(0, min(20000, (int) $this->option('prune')));
         $staleBefore = now()->subMinutes(5);
+        $leaseCutoff = InternalSignal::leaseCutoff();
         $expiredLease = fn ($query) => $query->where('status', InternalSignal::STATUS_PROCESSING)
-            ->where(function ($query) use ($staleBefore): void {
-                $query->whereNull('locked_at')->orWhere('locked_at', '<=', $staleBefore);
+            ->where(function ($query) use ($leaseCutoff): void {
+                $query->whereNull('locked_at')->orWhere('locked_at', '<=', $leaseCutoff);
             });
         InternalSignal::query()
             ->where('attempts', '>=', InternalSignal::MAX_ATTEMPTS)

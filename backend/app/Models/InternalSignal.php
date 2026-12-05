@@ -16,6 +16,13 @@ final class InternalSignal extends Model
 
     public const STATUS_FAILED = 'failed';
 
+    public const WORKER_TIMEOUT_SECONDS = 150;
+
+    public static function leaseCutoff(): \Illuminate\Support\Carbon
+    {
+        return now()->subSeconds(self::WORKER_TIMEOUT_SECONDS + 30);
+    }
+
     public const MAX_ATTEMPTS = 12;
 
     public const OPERATIONAL_ALERT_EMAIL = 'operational_incident.alert_admin';
