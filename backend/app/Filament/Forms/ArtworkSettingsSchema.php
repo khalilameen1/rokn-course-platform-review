@@ -6,6 +6,7 @@ namespace App\Filament\Forms;
 
 use App\Filament\Pages\ArtworkSettings;
 use App\Services\AppArtworkService;
+use App\Support\ArtworkUpload;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\TextInput;
@@ -31,11 +32,11 @@ final class ArtworkSettingsSchema
     {
         $copy = fn (string $field, string $label): TextInput => TextInput::make($field)->label($label)->maxLength(255);
         $pictures = [
-            self::picture('logo', 'شعار المنصة', 1524), self::picture('icon', 'أيقونة الموقع', 1524),
-            self::picture('home_background', 'خلفية الرئيسية', 2048),
+            self::picture('logo', 'شعار المنصة', ArtworkUpload::BrandMark), self::picture('icon', 'أيقونة الموقع', ArtworkUpload::BrandMark),
+            self::picture('home_background', 'خلفية الرئيسية', ArtworkUpload::HomeBackground),
         ];
         foreach (AppArtworkService::ASSETS as $key => $asset) {
-            $pictures[] = self::picture($key, $asset['label'], 4096, true);
+            $pictures[] = self::picture($key, $asset['label'], ArtworkUpload::RewardArtwork);
         }
 
         return [
@@ -60,16 +61,17 @@ final class ArtworkSettingsSchema
         ];
     }
 
-    private static function picture(string $key, string $label, int $maxSize, bool $artwork = false): Section
+    private static function picture(string $key, string $label, ArtworkUpload $upload): Section
     {
+        $artwork = $upload === ArtworkUpload::RewardArtwork;
         $file = $key.($artwork ? '_image_file' : '_file');
 
         return Section::make($label)->columns(2)->schema([
             ImageEntry::make($key.'_preview')->label('الصورة الحالية')->imageHeight(112)->placeholder('لم تُرفع صورة')
                 ->state(fn (ArtworkSettings $livewire): ?string => $livewire->images[$key] ?? null),
-            FileUpload::make($file)->label('صورة بديلة — '.$label)->image()->rules(['image', ...($artwork ? ['dimensions:max_width=4096,max_height=4096'] : [])])
-                ->acceptedFileTypes($artwork ? ['image/png', 'image/webp'] : ['image/jpeg', 'image/png', 'image/webp'])
-                ->maxSize($maxSize)->disk('public')->visibility('public')->storeFiles(false),
+            FileUpload::make($file)->label('صورة بديلة — '.$label)->image()->rules($upload->imageRules())
+                ->acceptedFileTypes($upload->mimeTypes())
+                ->maxSize($upload->value)->disk('public')->visibility('public')->storeFiles(false),
         ])->collapsible()->collapsed(! $artwork)->columnSpanFull();
     }
 }

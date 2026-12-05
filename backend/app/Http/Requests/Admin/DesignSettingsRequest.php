@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Admin;
 
 use App\Services\AppArtworkService;
+use App\Support\ArtworkUpload;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class DesignSettingsRequest extends FormRequest
@@ -30,9 +31,9 @@ final class DesignSettingsRequest extends FormRequest
             'color_2' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'color_3' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'color_4' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
-            'logo_file' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:1524'],
-            'icon_file' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:1524'],
-            'home_background_file' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:2048'],
+            'logo_file' => ArtworkUpload::BrandMark->requestRules(),
+            'icon_file' => ArtworkUpload::BrandMark->requestRules(),
+            'home_background_file' => ArtworkUpload::HomeBackground->requestRules(),
             'show_how_platform_works' => ['nullable', 'boolean'],
             'how_platform_works_title_ar' => ['nullable', 'string', 'max:255'],
             'how_platform_works_title_en' => ['nullable', 'string', 'max:255'],
@@ -41,7 +42,7 @@ final class DesignSettingsRequest extends FormRequest
             'authoring_request_id' => ['required', 'uuid'],
         ];
         foreach (array_keys(AppArtworkService::ASSETS) as $key) {
-            $rules[$key.'_image_file'] = ['nullable', 'image', 'mimes:png,webp', 'max:4096', 'dimensions:max_width=4096,max_height=4096'];
+            $rules[$key.'_image_file'] = ArtworkUpload::RewardArtwork->requestRules();
         }
 
         return $rules;
