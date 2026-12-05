@@ -7,6 +7,7 @@ namespace App\Support;
 use Brick\Math\BigDecimal;
 use Brick\Math\BigNumber;
 use Brick\Math\RoundingMode;
+use Brick\Money\Money as CurrencyAmount;
 use InvalidArgumentException;
 
 /**
@@ -215,9 +216,7 @@ final class Money
     /** Whole piastres, HALF_UP, for equality on two checkout quotes. */
     public function toCents(): int
     {
-        return $this->amount->toScale(self::SCALE, self::ROUNDING)
-            ->multipliedBy(100)
-            ->toInt();
+        return CurrencyAmount::of($this->amount, 'EGP', roundingMode: self::ROUNDING)->getMinorAmount()->toInt();
     }
 
     public function toBigDecimal(): BigDecimal
