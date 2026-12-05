@@ -40,7 +40,7 @@ export const coinPackageCashPrice = (coinPackage: CoinPackage) =>
   formatArabicCurrency(coinPackage.price, coinPackage.currency || 'EGP');
 
 export const subscriptionPlanName = (plan: CourseAccessPlan) =>
-  ({basic: 'Basic', guided: 'Plus', mentor: 'Pro'}[plan.code] || plan.name);
+  plan.name;
 export const subscriptionPlanSummary = (
   plan: CourseAccessPlan,
   hasProjects: boolean,
