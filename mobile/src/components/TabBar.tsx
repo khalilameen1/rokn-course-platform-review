@@ -1,10 +1,10 @@
+import {PlatformPressable} from '@react-navigation/elements';
 import {
-  BottomTabBarHeightCallbackContext,
+  BottomTabBar,
   type BottomTabBarProps,
 } from '@react-navigation/bottom-tabs';
-import {CommonActions} from '@react-navigation/native';
-import React, {FC, useContext} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import React, {FC} from 'react';
+import {StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 
 import {useTranslation} from 'react-i18next';
 import {
@@ -15,13 +15,7 @@ import {
 } from '../constants/styleConstants';
 
 import {FullNameIcon, HomeIcon, MyCornerIcon, RewardsIcon} from '../assets/SVG';
-import {
-  Accessibility,
-  Palette,
-  Spacing,
-  Type,
-  rtlRowStyle,
-} from '../constants/designSystem';
+import {Accessibility, Palette, Spacing, Type} from '../constants/designSystem';
 import {formatArabicDisplayText} from '../constants/arabicFormatting';
 import type {RootTabName} from '../navigation/types';
 
@@ -58,97 +52,68 @@ const TAB_ITEMS: Record<
   },
 };
 
-/**
- * Rokn's approved bottom bar, rendered once by the bottom-tab navigator's
- * `tabBar` prop. Press handling follows React Navigation's own BottomTabBar:
- * emit a preventable `tabPress`, then navigate to an unfocused tab inside this
- * navigator (the guest login gate is a `tabPress` listener in Navigation).
- * Like the stock bar it owns the bottom and side safe-area insets.
- */
-const TabBar: FC<BottomTabBarProps> = ({state, navigation, insets}) => {
+const TabBar: FC<BottomTabBarProps> = props => {
   const {t} = useTranslation();
-  const onHeightChange = useContext(BottomTabBarHeightCallbackContext);
-
+  const {fontScale} = useWindowDimensions();
+  const minHeight = Math.max(
+    Accessibility.minTouchTarget,
+    PixelPerfect(58),
+    PixelPerfect(30) +
+      (Type.caption.lineHeight ?? 16) * fontScale +
+      2 * Spacing.xs,
+  );
+  const descriptors = {...props.descriptors};
+  for (const route of props.state.routes) {
+    const descriptor = props.descriptors[route.key];
+    const item = TAB_ITEMS[route.name as RootTabName];
+    const label = String(t(item.label));
+    descriptors[route.key] = {
+      ...descriptor,
+      options: {
+        ...descriptor.options,
+        tabBarAccessibilityLabel: label,
+        tabBarButton: button => (
+          <PlatformPressable
+            {...button}
+            role="tab"
+            accessibilityRole="tab"
+            accessibilityLabel={label}
+            accessibilityState={{selected: Boolean(button['aria-selected'])}}
+          />
+        ),
+        tabBarLabelPosition: 'below-icon',
+        tabBarActiveTintColor: Palette.primaryText,
+        tabBarInactiveTintColor: Palette.textMuted,
+        tabBarIcon: ({color}) => item.icon(color),
+        tabBarLabel: ({color}) => (
+          <Text numberOfLines={2} style={[styles.tabName, {color}]}>
+            {formatArabicDisplayText(label)}
+          </Text>
+        ),
+        tabBarIconStyle: styles.tabSpace,
+        tabBarStyle: [styles.bar, {height: minHeight + props.insets.bottom}],
+      },
+    };
+  }
   return (
-    <View
-      onLayout={event => onHeightChange?.(event.nativeEvent.layout.height)}
-      style={[
-        styles.safeArea,
-        {
-          paddingBottom: insets.bottom,
-          paddingLeft: insets.left,
-          paddingRight: insets.right,
-        },
-      ]}>
-      <View style={styles.allTabsCon}>
-        <View style={styles.tabsRow}>
-          {state.routes.map((route, index) => {
-            const item = TAB_ITEMS[route.name as RootTabName];
-            if (!item) return null;
-            const focused = state.index === index;
-            const color = focused ? Palette.primaryText : Palette.textMuted;
-            return (
-              <Pressable
-                key={route.key}
-                accessibilityLabel={t(item.label)}
-                accessibilityRole="tab"
-                accessibilityState={{selected: focused}}
-                style={[styles.tabCon]}
-                onPress={() => {
-                  const event = navigation.emit({
-                    type: 'tabPress',
-                    target: route.key,
-                    canPreventDefault: true,
-                    data: {
-                      behavior: {scrollToTop: focused, popToTop: focused},
-                    },
-                  });
-                  if (!focused && !event.defaultPrevented) {
-                    navigation.dispatch({
-                      ...CommonActions.navigate(route.name, route.params),
-                      target: state.key,
-                    });
-                  }
-                }}>
-                <View style={styles.tabSpace}>{item.icon(color)}</View>
-                <Text numberOfLines={2} style={[styles.tabName, {color}]}>
-                  {formatArabicDisplayText(String(t(item.label)))}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
+    <View style={styles.frame}>
+      <BottomTabBar {...props} descriptors={descriptors} />
     </View>
   );
 };
 
 export default TabBar;
 const styles = StyleSheet.create({
-  // The page canvas below the bar, as when each screen's safe area held it.
-  safeArea: {backgroundColor: Palette.canvas},
-  allTabsCon: {
+  frame: {backgroundColor: Palette.canvasSoft},
+  bar: {
+    direction: 'rtl',
     backgroundColor: Palette.canvasSoft,
     borderTopColor: Palette.lineSoft,
     borderTopWidth: StyleSheet.hairlineWidth,
     width: '100%',
-  },
-  tabsRow: {
-    ...rtlRowStyle,
-    justifyContent: 'space-around',
-    width: '100%',
     maxWidth: 720,
     alignSelf: 'center',
   },
-  tabCon: {
-    ...SharedStyles.centred,
-    minHeight: Math.max(Accessibility.minTouchTarget, PixelPerfect(58)),
-    paddingVertical: Spacing.xs,
-    paddingHorizontal: 2,
-    flex: 1,
-    minWidth: 0,
-  },
-
   tabName: {
     ...Type.caption,
     fontFamily: Fonts.medium,
@@ -162,13 +127,5 @@ const styles = StyleSheet.create({
     width: PixelPerfect(32),
     height: PixelPerfect(30),
     flexShrink: 0,
-  },
-  tabIndicator: {
-    position: 'absolute',
-    height: PixelPerfect(1),
-
-    backgroundColor: Colors.mainColor,
-
-    top: 0,
   },
 });
