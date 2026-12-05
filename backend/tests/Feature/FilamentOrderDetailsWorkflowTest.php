@@ -73,7 +73,7 @@ final class FilamentOrderDetailsWorkflowTest extends TestCase
         $order = $this->packageOrder();
         Livewire::test(ViewOrder::class, ['record' => $order->id])
             ->callAction('settlement', [...$this->statement(), 'net_amount' => '80.00'])
-            ->assertNotified('تعذر حفظ الإجراء — راجع البيانات وحالة الطلب ثم أعد المحاولة');
+            ->assertNotified('يجب أن يساوي الصافي الإجمالي ناقص رسوم المزود');
         self::assertNull($order->fresh()->gateway_net_amount);
         $test = $this->packageOrder(['gateway_settlement_status' => 'test_purchase']);
         Livewire::test(ViewOrder::class, ['record' => $test->id])->assertActionHidden('settlement')->assertSee('اختبار — لا يدخل في الإيراد');

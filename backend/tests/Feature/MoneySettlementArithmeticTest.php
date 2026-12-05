@@ -164,6 +164,24 @@ final class MoneySettlementArithmeticTest extends TestCase
         }
     }
 
+    public function test_new_gateway_evidence_wins_over_a_stale_statement_form(): void
+    {
+        [$buyer, $package] = $this->buyerAndPackage();
+        $admin = $this->admin();
+        foreach (['gateway_gross_amount' => '105.00', 'gateway_currency' => 'USD'] as $field => $evidence) {
+            $order = $this->approvedKashierOrder($buyer, $package);
+            Order::query()->whereKey($order->id)->update([$field => $evidence]);
+            try {
+                app(AdminOrderSettlementService::class)->record($order, $this->statement('100', '3', '97'), $admin->id);
+                self::fail('Conflicting gateway evidence must prevent settlement.');
+            } catch (\App\Exceptions\SettlementRejected $error) {
+                self::assertSame($field === 'gateway_currency' ? \App\Exceptions\SettlementRefusal::CurrencyMismatch
+                    : \App\Exceptions\SettlementRefusal::GrossMismatch, $error->reason);
+            }
+            self::assertNull($order->fresh()->gateway_net_amount);
+        }
+    }
+
     private function settledAt(): string
     {
         return BusinessClock::utcNow()->subHour()->setTimezone(BusinessClock::timezoneName())->format('Y-m-d H:i');

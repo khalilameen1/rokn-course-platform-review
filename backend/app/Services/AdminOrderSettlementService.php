@@ -34,20 +34,19 @@ final class AdminOrderSettlementService
         if ($gross->sub($fee)->differsFrom($net, self::SETTLEMENT_TOLERANCE_EGP)) {
             throw new SettlementRejected(SettlementRefusal::NetMismatch);
         }
-        if (
-            $order->gateway_gross_amount !== null
-            && Money::ofEgp($order->gateway_gross_amount)->differsFrom($gross, self::SETTLEMENT_TOLERANCE_EGP)
-        ) {
-            throw new SettlementRejected(SettlementRefusal::GrossMismatch);
-        }
-        if (filled($order->gateway_currency) && strtoupper((string) $order->gateway_currency) !== $currency) {
-            throw new SettlementRejected(SettlementRefusal::CurrencyMismatch);
-        }
-
         DB::transaction(function () use ($order, $input, $actorId, $gross, $fee, $net, $currency, $settledAt): void {
             /** @var Order $locked */
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
             $this->assertRecordable($locked);
+            if (
+                $locked->gateway_gross_amount !== null
+                && Money::ofEgp($locked->gateway_gross_amount)->differsFrom($gross, self::SETTLEMENT_TOLERANCE_EGP)
+            ) {
+                throw new SettlementRejected(SettlementRefusal::GrossMismatch);
+            }
+            if (filled($locked->gateway_currency) && strtoupper((string) $locked->gateway_currency) !== $currency) {
+                throw new SettlementRejected(SettlementRefusal::CurrencyMismatch);
+            }
 
             $response = is_array($locked->payment_gateway_response)
                 ? $locked->payment_gateway_response
