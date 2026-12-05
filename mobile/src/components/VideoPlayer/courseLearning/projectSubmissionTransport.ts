@@ -19,6 +19,7 @@ import {
 import {
   parseProjectSubmissionStatus,
   projectHumanReviewFields,
+  projectReviewRetryFields,
 } from './projectRemote';
 import {
   assertProjectSubmissionOwner,
@@ -113,13 +114,7 @@ const parseSubmissionResult = (payload: DataRecord): SubmissionSyncResult => {
     accepted: true,
     canContinue: valueAsBoolean(payload.can_continue),
     ...('can_retry_review' in payload
-      ? {
-          canRetryReview: payload.can_retry_review === true,
-          reviewRetryEndpoint:
-            valueAsString(payload.review_retry_endpoint) || undefined,
-          reviewFailureCategory:
-            valueAsString(payload.review_failure_category) || undefined,
-        }
+      ? projectReviewRetryFields(payload)
       : {}),
     ...projectHumanReviewFields(payload),
     ...(reviewFeedback ? {reviewFeedback} : {}),

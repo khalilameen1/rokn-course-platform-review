@@ -122,6 +122,12 @@ export const loadProjectResolution = async (projectId: string) => {
   }
 };
 
+export const projectReviewRetryFields = (submission: DataRecord) => ({
+  canRetryReview: submission.can_retry_review === true,
+  reviewRetryEndpoint: valueAsString(submission.review_retry_endpoint) || undefined,
+  reviewFailureCategory: valueAsString(submission.review_failure_category) || undefined,
+});
+
 export const projectHumanReviewFields = (submission: DataRecord) =>
   'human_review_requested' in submission
     ? {
@@ -155,12 +161,8 @@ const projectResolutionFromSubmission = (submission: DataRecord) => {
       valueAsString(submission.feedback),
     ),
     canRetryReport: valueAsBoolean(submission.can_retry_report),
-    canRetryReview: submission.can_retry_review === true,
+    ...projectReviewRetryFields(submission),
     ...projectHumanReviewFields(submission),
-    reviewRetryEndpoint:
-      valueAsString(submission.review_retry_endpoint) || undefined,
-    reviewFailureCategory:
-      valueAsString(submission.review_failure_category) || undefined,
     reportRetryEndpoint:
       valueAsString(submission.report_retry_endpoint) || undefined,
     feedbackThread: mapProjectFeedbackThread(submission.feedback_thread),
