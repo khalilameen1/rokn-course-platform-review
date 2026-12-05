@@ -8,6 +8,7 @@ use App\Auth\AdminPermissionMatrix;
 use App\Filament\Resources\CourseCodeResource\Pages\ListCourseCodes;
 use App\Models\CourseCode;
 use App\Services\AdminContentInventoryReadService;
+use App\Services\AdminCourseCodeAuthoringService;
 use App\Services\AdminCourseCodeReadService;
 use App\Support\BusinessClock;
 use App\Support\UnicodeText;
@@ -83,7 +84,7 @@ final class CourseCodeResource extends DomainResource
                     ->getSearchResultsUsing(fn (string $search): array => app(AdminContentInventoryReadService::class)->searchCourseOptions($search))
                     ->getOptionLabelUsing(fn ($value): ?string => app(AdminContentInventoryReadService::class)->selectedCourseLabel($value))
                     ->rules(['integer', Rule::exists('courses', 'id')]),
-                TextInput::make('number_of_codes')->label('عدد الأكواد')->default(1)->required()->integer()->minValue(1)->maxValue(100)->visibleOn('create')->dehydrated(fn (string $operation): bool => $operation === 'create'),
+                TextInput::make('number_of_codes')->label('عدد الأكواد')->default(1)->required()->integer()->minValue(1)->maxValue(AdminCourseCodeAuthoringService::MAX_BATCH_SIZE)->visibleOn('create')->dehydrated(fn (string $operation): bool => $operation === 'create'),
                 TextInput::make('max_uses')->label('عدد المستخدمين لكل كود')->default(1)->required()->integer()
                     ->minValue(fn (?CourseCode $record): int => max(1, (int) ($record->used_count ?? 0)))->maxValue(10000),
                 Toggle::make('is_grant')->label('منحة جهة')->default(false)

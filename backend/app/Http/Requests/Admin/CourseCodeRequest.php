@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\AdminCourseCodeAuthoringService;
 use App\Support\BusinessClock;
 use App\Support\UnicodeText;
 use Illuminate\Foundation\Http\FormRequest;
@@ -49,7 +50,7 @@ class CourseCodeRequest extends FormRequest
 
         // number_of_codes is only required when creating new codes
         if (! $isUpdating) {
-            $rules['number_of_codes'] = 'required|integer|min:1|max:100';
+            $rules['number_of_codes'] = 'required|integer|min:1|max:'.AdminCourseCodeAuthoringService::MAX_BATCH_SIZE;
             $rules['authoring_request_id'] = 'required|uuid';
         } else {
             $rules['authoring_request_id'] = 'nullable|uuid';
@@ -109,7 +110,7 @@ class CourseCodeRequest extends FormRequest
             'number_of_codes.required' => 'عدد الأكواد المطلوب إنشاؤها مطلوب',
             'number_of_codes.integer' => 'عدد الأكواد يجب أن يكون رقم صحيح',
             'number_of_codes.min' => 'عدد الأكواد يجب أن يكون 1 على الأقل',
-            'number_of_codes.max' => 'عدد الأكواد يجب أن يكون 100 كحد أقصى',
+            'number_of_codes.max' => 'عدد الأكواد يجب أن يكون :max كحد أقصى',
         ];
     }
 }

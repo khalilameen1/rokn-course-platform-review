@@ -13,6 +13,8 @@ use Illuminate\Validation\ValidationException;
 /** Owns code authoring; redemption remains in CourseCodeRedemptionService. */
 final class AdminCourseCodeAuthoringService
 {
+    public const MAX_BATCH_SIZE = 100;
+
     public function __construct(private readonly AdminContentInventoryReadService $inventory) {}
 
     /**
@@ -21,8 +23,8 @@ final class AdminCourseCodeAuthoringService
      */
     public function createBatch(array $payload, int $count, Closure $completeIntent): CourseCode
     {
-        if ($count < 1 || $count > 100) {
-            throw new \InvalidArgumentException('A course-code batch must contain 1 to 100 codes.');
+        if ($count < 1 || $count > self::MAX_BATCH_SIZE) {
+            throw new \InvalidArgumentException(sprintf('A course-code batch must contain 1 to %d codes.', self::MAX_BATCH_SIZE));
         }
 
         return DB::transaction(function () use ($payload, $count, $completeIntent): CourseCode {
