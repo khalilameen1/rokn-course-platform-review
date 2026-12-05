@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "78552caf4c95d22262fc2d05b456c588",
+    "content-hash": "f902576bd67e9554d3ff3b21cf4008c6",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -8877,47 +8877,6 @@
                 }
             ],
             "time": "2026-05-07T15:30:40+00:00"
-        },
-        {
-            "name": "rokn/form-compat",
-            "version": "1.0.0",
-            "dist": {
-                "type": "path",
-                "url": "packages/rokn/form-compat",
-                "reference": "1155c26e164f81216c2e33d7a3fa5f7ba6f1c72b"
-            },
-            "require": {
-                "illuminate/contracts": "^12.0",
-                "illuminate/http": "^12.0",
-                "illuminate/routing": "^12.0",
-                "illuminate/support": "^12.0",
-                "php": "^8.2"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Rokn\\FormCompat\\FormCompatServiceProvider"
-                    ],
-                    "aliases": {
-                        "Form": "Collective\\Html\\FormFacade"
-                    }
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Rokn\\FormCompat\\": "src/",
-                    "Collective\\Html\\": "src/Collective/Html/"
-                }
-            },
-            "license": [
-                "MIT"
-            ],
-            "description": "A small, application-owned compatibility layer for the legacy Form facade used by Rokn's admin views.",
-            "transport-options": {
-                "symlink": false,
-                "relative": true
-            }
         },
         {
             "name": "ryangjchandler/blade-capture-directive",

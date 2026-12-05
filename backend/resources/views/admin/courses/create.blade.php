@@ -23,21 +23,14 @@
             <p>سننشئ مسودة ثم تكمل كل شيء داخل الاستوديو</p>
         </header>
 
-        {!! Form::open(['method' => 'POST', 'route' => ['admin.courses.store'], 'id' => 'courseForm']) !!}
+        <form method="POST" action="{{ route('admin.courses.store') }}" id="courseForm">
+            @csrf
             <input type="hidden" name="authoring_request_id" value="{{ old('authoring_request_id', (string) Str::uuid()) }}">
             <input type="hidden" name="certificate_text_template_key" value="{{ old('certificate_text_template_key', $defaultCertificateTemplate) }}">
 
             <div class="course-shell-create__field">
                 <label for="name_ar">اسم الكورس</label>
-                {!! Form::text('name_ar', old('name_ar'), [
-                    'id' => 'name_ar',
-                    'class' => 'form-control'.($errors->has('name_ar') ? ' is-invalid' : ''),
-                    'required' => true,
-                    'maxlength' => 255,
-                    'autocomplete' => 'off',
-                    'autofocus' => true,
-                    'placeholder' => 'مثال  أساسيات التصميم البصري',
-                ]) !!}
+                <input type="text" id="name_ar" name="name_ar" class="form-control{{ $errors->has('name_ar') ? ' is-invalid' : '' }}" autocomplete="off" placeholder="مثال  أساسيات التصميم البصري" maxlength="255" required autofocus value="{{ old('name_ar') }}">
                 @error('name_ar')<small class="course-shell-create__error">{{ $message }}</small>@enderror
                 @error('certificate_text_template_key')<small class="course-shell-create__error">تعذر إنشاء المسودة الآن</small>@enderror
             </div>
@@ -48,7 +41,7 @@
                     <i class="fa fa-arrow-left" aria-hidden="true"></i>
                 </button>
             </div>
-        {!! Form::close() !!}
+        </form>
     </section>
 </main>
 @endsection

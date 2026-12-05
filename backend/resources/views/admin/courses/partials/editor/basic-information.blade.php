@@ -12,12 +12,7 @@
                 اسم الكورس
                 <span class="required-asterisk">*</span>
             </label>
-            {!! Form::text('name_ar', null, [
-                'class' => 'form-control-modern' . ($errors->has('name_ar') ? ' is-invalid' : ''),
-                'id' => 'name_ar',
-                'placeholder' => 'أدخل اسم الكورس باللغة العربية',
-                'required'
-            ]) !!}
+            <input type="text" id="name_ar" name="name_ar" class="form-control-modern{{ $errors->has('name_ar') ? ' is-invalid' : '' }}" placeholder="أدخل اسم الكورس باللغة العربية" required value="{{ old('name_ar', $course->name_ar ?? '') }}">
             @if ($errors->has('name_ar'))
                 <div class="invalid-feedback"><i class="fa fa-exclamation-circle"></i>{{ $errors->first('name_ar') }}</div>
             @endif
@@ -27,11 +22,7 @@
         @if(isset($enableEnglish) && $enableEnglish)
         <div class="form-group-modern">
             <label for="name_en" class="form-label-modern"><i class="fa fa-font label-icon"></i>اسم الكورس بالإنجليزية</label>
-            {!! Form::text('name_en', null, [
-                'class' => 'form-control-modern' . ($errors->has('name_en') ? ' is-invalid' : ''),
-                'id' => 'name_en',
-                'placeholder' => 'Enter course name in English'
-            ]) !!}
+            <input type="text" id="name_en" name="name_en" class="form-control-modern{{ $errors->has('name_en') ? ' is-invalid' : '' }}" placeholder="Enter course name in English" value="{{ old('name_en', $course->name_en ?? '') }}">
             @if ($errors->has('name_en'))
                 <div class="invalid-feedback"><i class="fa fa-exclamation-circle"></i>{{ $errors->first('name_en') }}</div>
             @endif
@@ -42,12 +33,7 @@
     <div class="form-row">
         <div class="form-group-modern{{ isset($enableEnglish) && $enableEnglish ? '' : ' form-group-full' }}">
             <label for="description_ar" class="form-label-modern"><i class="fa fa-align-left label-icon"></i>وصف الكورس</label>
-            {!! Form::textarea('description_ar', null, [
-                'class' => 'form-control-modern' . ($errors->has('description_ar') ? ' is-invalid' : ''),
-                'id' => 'description_ar',
-                'placeholder' => 'اكتب ما سيتعلمه الطالب',
-                'rows' => 4
-            ]) !!}
+            <textarea id="description_ar" name="description_ar" class="form-control-modern{{ $errors->has('description_ar') ? ' is-invalid' : '' }}" placeholder="اكتب ما سيتعلمه الطالب" rows="4">{{ old('description_ar', $course->description_ar ?? '') }}</textarea>
             @if ($errors->has('description_ar'))
                 <div class="invalid-feedback"><i class="fa fa-exclamation-circle"></i>{{ $errors->first('description_ar') }}</div>
             @endif
@@ -56,12 +42,7 @@
         @if(isset($enableEnglish) && $enableEnglish)
         <div class="form-group-modern">
             <label for="description_en" class="form-label-modern"><i class="fa fa-align-left label-icon"></i>وصف الكورس بالإنجليزية</label>
-            {!! Form::textarea('description_en', null, [
-                'class' => 'form-control-modern' . ($errors->has('description_en') ? ' is-invalid' : ''),
-                'id' => 'description_en',
-                'placeholder' => 'Write the course description',
-                'rows' => 4
-            ]) !!}
+            <textarea id="description_en" name="description_en" class="form-control-modern{{ $errors->has('description_en') ? ' is-invalid' : '' }}" placeholder="Write the course description" rows="4">{{ old('description_en', $course->description_en ?? '') }}</textarea>
             @if ($errors->has('description_en'))
                 <div class="invalid-feedback"><i class="fa fa-exclamation-circle"></i>{{ $errors->first('description_en') }}</div>
             @endif
@@ -72,12 +53,12 @@
     <div class="form-row">
         <div class="form-group-modern">
             <label for="search_keywords_ar" class="form-label-modern">كلمات البحث العربية</label>
-            {!! Form::textarea('search_keywords_ar', null, ['class' => 'form-control-modern', 'id' => 'search_keywords_ar', 'rows' => 2, 'maxlength' => 2000, 'placeholder' => 'مرادفات وعبارات يبحث بها الطالب']) !!}
+            <textarea id="search_keywords_ar" name="search_keywords_ar" class="form-control-modern" placeholder="مرادفات وعبارات يبحث بها الطالب" rows="2" maxlength="2000">{{ old('search_keywords_ar', $course->search_keywords_ar ?? '') }}</textarea>
             <div class="form-help">افصل الكلمات والعبارات بمسافة أو فاصلة</div>
         </div>
         <div class="form-group-modern">
             <label for="search_keywords_en" class="form-label-modern">كلمات البحث الإنجليزية</label>
-            {!! Form::textarea('search_keywords_en', null, ['class' => 'form-control-modern', 'id' => 'search_keywords_en', 'rows' => 2, 'maxlength' => 2000]) !!}
+            <textarea id="search_keywords_en" name="search_keywords_en" class="form-control-modern" rows="2" maxlength="2000">{{ old('search_keywords_en', $course->search_keywords_en ?? '') }}</textarea>
         </div>
     </div>
 </div>

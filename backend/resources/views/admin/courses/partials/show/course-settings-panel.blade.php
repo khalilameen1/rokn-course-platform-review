@@ -8,7 +8,9 @@
         <button type="button" data-studio-course-close aria-label="إغلاق الإعدادات"><i class="fa fa-times" aria-hidden="true"></i></button>
     </header>
 
-    {!! Form::model($course, ['method' => 'PATCH', 'files' => true, 'url' => route('admin.courses.update', $course->id), 'id' => 'studioCourseForm']) !!}
+    <form method="POST" action="{{ route('admin.courses.update', $course->id) }}" enctype="multipart/form-data" id="studioCourseForm">
+        @csrf
+        @method('PATCH')
         <input type="hidden" name="authoring_version" value="{{ (int) $course->authoring_version }}">
         <input type="hidden" name="return_to" value="studio">
         <div class="studio-inline-feedback{{ $errors->any() ? ' is-error' : '' }}" data-course-feedback role="alert" aria-live="assertive" @if(!$errors->any()) hidden @endif>{{ $errors->first() }}</div>
@@ -23,6 +25,6 @@
             <button type="submit" name="publishing_intent" value="save" class="studio-inline-secondary"><i class="fa fa-save" aria-hidden="true"></i> حفظ المسودة</button>
             <button type="submit" name="publishing_intent" value="publish" class="studio-inline-primary"><i class="fa fa-paper-plane" aria-hidden="true"></i> {{ $hasPublishedRevision ? 'نشر التعديلات' : 'نشر الكورس' }}</button>
         </footer>
-    {!! Form::close() !!}
+    </form>
 </section>
 @endif

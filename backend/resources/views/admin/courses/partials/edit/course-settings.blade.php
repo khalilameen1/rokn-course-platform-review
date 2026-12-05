@@ -159,8 +159,8 @@
                                 <div class="course-editor__option-title">كورس رئيسي</div>
                                 <div class="course-editor__option-description">يظهر كبطل الصفحة الوحيد. اختياره يستبدل الكورس الرئيسي السابق تلقائيًا.</div>
                             </div>
-                            {!! Form::hidden('is_main_course', 0, ['id' => 'is_main_course_fallback']) !!}
-                            {!! Form::checkbox('is_main_course', 1, old('is_main_course', $mainCourseDefault), ['id' => 'is_main_course', 'class' => 'course-editor__native-checkbox']) !!}
+                            <input type="hidden" id="is_main_course_fallback" name="is_main_course" value="0">
+                            <input type="checkbox" id="is_main_course" name="is_main_course" class="course-editor__native-checkbox" value="1" @checked(old('is_main_course', $mainCourseDefault))>
                         </label>
                     </div>
                 </div>
@@ -185,8 +185,8 @@
                                         : 'قبل النشر تظهر بطاقة قريبًا بعد اكتمال بياناتها وبعد النشر يظهر الكورس للطلاب' }}
                                 </div>
                             </div>
-                            {!! Form::hidden('is_catalog_visible', 0, ['id' => 'is_catalog_visible_fallback']) !!}
-                            {!! Form::checkbox('is_catalog_visible', 1, old('is_catalog_visible', $catalogVisibilityDefault), ['id' => 'is_catalog_visible', 'class' => 'course-editor__native-checkbox']) !!}
+                            <input type="hidden" id="is_catalog_visible_fallback" name="is_catalog_visible" value="0">
+                            <input type="checkbox" id="is_catalog_visible" name="is_catalog_visible" class="course-editor__native-checkbox" value="1" @checked(old('is_catalog_visible', $catalogVisibilityDefault))>
                         </label>
                     </div>
                 </div>
@@ -194,22 +194,26 @@
                 <div class="form-row">
                     <div class="form-group-modern">
                         <label for="home_sort_order" class="form-label-modern">ترتيب الكورس داخل صفوف الرئيسية</label>
-                        {!! Form::number('home_sort_order', $course->home_sort_order ?? 100, ['class' => 'form-control-modern', 'id' => 'home_sort_order', 'min' => 0, 'max' => 10000, 'required' => true]) !!}
+                        <input type="number" id="home_sort_order" name="home_sort_order" class="form-control-modern" min="0" max="10000" required value="{{ old('home_sort_order', $course->home_sort_order ?? 100) }}">
                         <div class="form-help">الرقم الأصغر يظهر أولًا داخل كل صف.</div>
                     </div>
                     <div class="form-group-modern">
                         <label for="catalog_badge_ar" class="form-label-modern">شارة البطاقة</label>
-                        {!! Form::text('catalog_badge_ar', $course->catalog_badge_ar, ['class' => 'form-control-modern', 'id' => 'catalog_badge_ar', 'maxlength' => 40, 'placeholder' => 'مثال مجاني أو جديد']) !!}
+                        <input type="text" id="catalog_badge_ar" name="catalog_badge_ar" class="form-control-modern" placeholder="مثال مجاني أو جديد" maxlength="40" value="{{ old('catalog_badge_ar', $course->catalog_badge_ar ?? '') }}">
                         <div class="form-help">اتركها فارغة إذا لم تكن لها قيمة حقيقية.</div>
                     </div>
                 </div>
                 <div class="form-row">
                     <div class="form-group-modern">
                         <label for="catalog_badge_en" class="form-label-modern">شارة البطاقة بالإنجليزية</label>
-                        {!! Form::text('catalog_badge_en', $course->catalog_badge_en, ['class' => 'form-control-modern', 'id' => 'catalog_badge_en', 'maxlength' => 40]) !!}
+                        <input type="text" id="catalog_badge_en" name="catalog_badge_en" class="form-control-modern" maxlength="40" value="{{ old('catalog_badge_en', $course->catalog_badge_en ?? '') }}">
                     </div>
                     <div class="form-group-modern">
                         <label for="catalog_badge_tone" class="form-label-modern">لون الشارة</label>
-                        {!! Form::select('catalog_badge_tone', ['blue' => 'أزرق', 'green' => 'أخضر', 'gold' => 'ذهبي', 'neutral' => 'محايد'], $course->catalog_badge_tone ?: 'blue', ['class' => 'form-control-modern', 'id' => 'catalog_badge_tone']) !!}
+                        <select id="catalog_badge_tone" name="catalog_badge_tone" class="form-control-modern">
+                            @foreach (['blue' => 'أزرق', 'green' => 'أخضر', 'gold' => 'ذهبي', 'neutral' => 'محايد'] as $tone => $label)
+                                <option value="{{ $tone }}" @selected(old('catalog_badge_tone', $course->catalog_badge_tone ?: 'blue') === $tone)>{{ $label }}</option>
+                            @endforeach
+                        </select>
                     </div>
                 </div>
