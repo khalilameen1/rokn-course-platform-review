@@ -10,6 +10,7 @@ import {
 } from './accountStorage';
 import {createDurableOutbox} from './durableOutbox';
 import {eventDeliveryFailure} from './eventDelivery';
+import {LRUCache} from 'lru-cache';
 
 export type ProductEventName =
   | 'app_opened'
@@ -71,17 +72,12 @@ const productEventsOutbox = createDurableOutbox<QueuedEvent>({
 
 const queueKey = (boundary?: AccountSessionBoundary) =>
   accountScopedStorageKey(QUEUE_KEY, boundary);
-const sessionKeys = new Map<string, string>();
+const sessionKeys = new LRUCache<string, string>({max: 4});
 const sessionKeyForQueue = (storageKey: string) => {
-  const current = sessionKeys.get(storageKey);
+  const current = sessionKeys.peek(storageKey);
   if (current) return current;
   const created = secureRandomUuid();
   sessionKeys.set(storageKey, created);
-  while (sessionKeys.size > 4) {
-    const oldest = sessionKeys.keys().next().value;
-    if (typeof oldest !== 'string') break;
-    sessionKeys.delete(oldest);
-  }
   return created;
 };
 const scheduledFlushes = new Map<string, ReturnType<typeof setTimeout>>();

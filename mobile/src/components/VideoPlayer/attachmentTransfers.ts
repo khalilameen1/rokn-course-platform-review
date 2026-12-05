@@ -1,3 +1,4 @@
+import {LRUCache} from 'lru-cache';
 import {NativeModules} from 'react-native';
 import RNFS from 'react-native-fs';
 import {settleWithin} from '../../utils/settleWithin';
@@ -6,7 +7,7 @@ import {attachmentResponseIsHtml} from './attachmentMetadata';
 // Own native transfer settlement and retired staging paths, never UI/account state.
 const activePrivateDownloadJobs = new Map<number, () => void>();
 const retiredPrivateDownloadTargets = new Set<string>();
-const activeAndroidDownloadIds = new Set<number>();
+const activeAndroidDownloadIds = new LRUCache<number, true>({max: 128});
 const STORAGE_RESERVE_BYTES = 32 * 1024 * 1024;
 const IOS_DOWNLOAD_TIMEOUT_MS = 30 * 60 * 1000;
 const NATIVE_ENQUEUE_TIMEOUT_MS = 12_000;
@@ -201,8 +202,8 @@ export const enqueueNativeDownload = (
         request.downloadProof
           ? downloads.enqueueProtected(...urlAndFile, request.downloadProof)
           : request.external
-            ? downloads.enqueueExternal(...urlAndFile)
-            : downloads.enqueue(...urlAndFile),
+          ? downloads.enqueueExternal(...urlAndFile)
+          : downloads.enqueue(...urlAndFile),
       );
     } catch (error) {
       clearTimeout(timer);
@@ -243,13 +244,8 @@ export const enqueueNativeDownload = (
   });
 
 const rememberNativeDownload = (downloadId: number): void => {
-  activeAndroidDownloadIds.add(downloadId);
-  // New native builds enumerate persisted jobs; retain a bounded fallback for old shells.
-  while (activeAndroidDownloadIds.size > 128) {
-    const oldest = activeAndroidDownloadIds.values().next().value;
-    if (typeof oldest !== 'number') break;
-    activeAndroidDownloadIds.delete(oldest);
-  }
+  if (!activeAndroidDownloadIds.has(downloadId))
+    activeAndroidDownloadIds.set(downloadId, true);
 };
 
 /** Called only after the action owner has invalidated its account generation. */
@@ -259,7 +255,7 @@ export const cancelAttachmentTransfers = async (): Promise<void> => {
   if (NativeModules.RoknDownloads?.cancelIfActive) {
     await settleWithin(
       Promise.all(
-        [...activeAndroidDownloadIds].map(downloadId =>
+        [...activeAndroidDownloadIds.rkeys()].map(downloadId =>
           NativeModules.RoknDownloads.cancelIfActive(downloadId).catch(
             () => undefined,
           ),
