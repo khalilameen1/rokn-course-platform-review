@@ -13,14 +13,7 @@ export const asRecord = (value: unknown): DataRecord =>
 export const valueAsString = (value: unknown, fallback = ''): string =>
   value === null || value === undefined ? fallback : String(value);
 
-export const valueAsBoolean = (...values: unknown[]): boolean =>
-  values.some(
-    value =>
-      value === true ||
-      value === 1 ||
-      value === '1' ||
-      String(value).toLowerCase() === 'true',
-  );
+export {valueAsBoolean} from '../../../services/api/responseDecoding';
 
 export const explicitBoolean = (...values: unknown[]): boolean | undefined => {
   for (const value of values) {
