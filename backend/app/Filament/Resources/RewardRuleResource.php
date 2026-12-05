@@ -60,20 +60,20 @@ final class RewardRuleResource extends DomainResource
                     ->options(fn (?RewardRule $record): array => array_diff_key(RewardRule::EVENTS, RewardRule::query()
                         ->when($record, fn (Builder $query): Builder => $query->whereKeyNot($record->id))->pluck('event_key', 'event_key')->all()))
                     ->rules([Rule::in(array_keys(RewardRule::EVENTS))])->unique(ignoreRecord: true),
-                TextInput::make('coins_amount')->label('عدد العملات')->required()->integer()->minValue(0)->maxValue(1000000),
+                TextInput::make('coins_amount')->label('عدد العملات')->required()->integer()->minValue(0)->maxValue(RewardRule::MAX_COINS),
                 TextInput::make('title_ar')->label('الاسم بالعربية')->required()->maxLength(255),
                 TextInput::make('title_en')->label('الاسم بالإنجليزية')->maxLength(255)->extraInputAttributes(['dir' => 'ltr']),
-                TextInput::make('sort_order')->label('الترتيب')->integer()->minValue(0)->maxValue(10000)->default(100)->required(),
+                TextInput::make('sort_order')->label('الترتيب')->integer()->minValue(0)->maxValue(RewardRule::MAX_SORT_ORDER)->default(100)->required(),
                 Toggle::make('is_active')->label('مفعّلة')->default(false),
             ])->columnSpanFull(),
             Section::make('حدود المنح')->description('الصفر يوقف المنح عند هذا الحد')->columns(2)->schema([
                 TextInput::make('interval_count')->label(fn (Get $get): string => $get('event_key') === 'streak_milestone' ? 'مدة الاستمرارية بالأيام' : 'مدة الدراسة بالدقائق')
-                    ->integer()->minValue(fn (Get $get): int => $get('event_key') === 'streak_milestone' ? RewardRule::MIN_STREAK_DAYS : 1)->maxValue(1440)
+                    ->integer()->minValue(fn (Get $get): int => $get('event_key') === 'streak_milestone' ? RewardRule::MIN_STREAK_DAYS : 1)->maxValue(RewardRule::MAX_INTERVAL_COUNT)
                     ->visible(fn (Get $get): bool => in_array($get('event_key'), RewardRule::INTERVAL_EVENTS, true))->required(),
-                TextInput::make('daily_cap')->label('حد عملات الدراسة يوميًا')->integer()->minValue(0)->maxValue(1000000)
+                TextInput::make('daily_cap')->label('حد عملات الدراسة يوميًا')->integer()->minValue(0)->maxValue(RewardRule::MAX_COINS)
                     ->visible(fn (Get $get): bool => $get('event_key') === 'study_session'),
                 TextInput::make('rolling_30_day_cap')->label(fn (Get $get): string => $get('event_key') === 'first_project_passed' ? 'سقف عملات أول مشروع' : 'حد العملات خلال 30 يومًا')
-                    ->integer()->minValue(0)->maxValue(1000000)->visible(fn (Get $get): bool => $get('event_key') !== 'welcome_bonus')
+                    ->integer()->minValue(0)->maxValue(RewardRule::MAX_COINS)->visible(fn (Get $get): bool => $get('event_key') !== 'welcome_bonus')
                     ->required(fn (Get $get): bool => (bool) $get('is_active') && (int) $get('coins_amount') > 0 && in_array($get('event_key'), RewardRule::CAPPED_EVENTS, true)),
             ])->visible(fn (Get $get): bool => filled($get('event_key')) && $get('event_key') !== 'welcome_bonus')->columnSpanFull(),
         ]);

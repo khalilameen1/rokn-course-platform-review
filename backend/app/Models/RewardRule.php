@@ -31,6 +31,10 @@ final class RewardRule extends Model
 
     public const CAPPED_EVENTS = ['daily_checkin', 'streak_milestone', 'study_session', 'course_completed'];
 
+    public const MAX_COINS = 1000000;
+    public const MAX_INTERVAL_COUNT = 1440;
+    public const MAX_SORT_ORDER = 10000;
+
     public const MIN_STREAK_DAYS = 2;
 
     public const EVENTS = [
