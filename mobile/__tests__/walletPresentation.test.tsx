@@ -1,3 +1,5 @@
+jest.mock('@gorhom/bottom-sheet', () => ({__esModule: true, ...require('@gorhom/bottom-sheet/mock')}));
+
 import React from 'react';
 import {ScrollView, StyleSheet, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';

@@ -355,12 +355,8 @@ export const walletStyles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Palette.overlay,
   },
-  breakdownSheet: {
-    width: '100%',
-    maxWidth: 620,
-    maxHeight: '90%',
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.md,
+  breakdownHeading: {backgroundColor: Palette.canvasSoft, paddingTop: Spacing.md},
+  breakdownSurface: {
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
     backgroundColor: Palette.canvasSoft,

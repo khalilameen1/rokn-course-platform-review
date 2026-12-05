@@ -1,6 +1,8 @@
+import BottomSheet, {BottomSheetScrollView} from '@gorhom/bottom-sheet';
+import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import Svg, {Path} from 'react-native-svg';
 import React from 'react';
-import {Modal, Pressable, ScrollView, Text, View} from 'react-native';
+import {Modal, Pressable, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useReducedMotion} from '../../hooks/useReducedMotion';
 import {Spacing} from '../../constants/designSystem';
@@ -30,6 +32,7 @@ export const RewardsDetailsSheet = ({
   } = controller;
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
+  const {height} = useWindowDimensions();
   if (walletModal === null) return null;
   return (
     <Modal
@@ -38,23 +41,36 @@ export const RewardsDetailsSheet = ({
       statusBarTranslucent
       visible
       onRequestClose={() => setWalletModal(null)}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="إغلاق"
-        onPress={() => setWalletModal(null)}
-        style={styles.breakdownOverlay}>
+      <GestureHandlerRootView style={styles.breakdownOverlay}>
         <Pressable
-          accessible={false}
-          accessibilityViewIsModal
-          onPress={event => event.stopPropagation()}
-          style={[
-            styles.breakdownSheet,
-            {
-              paddingBottom: Math.max(Spacing.xl, insets.bottom + Spacing.md),
-              paddingLeft: Math.max(Spacing.xl, insets.left + Spacing.md),
-              paddingRight: Math.max(Spacing.xl, insets.right + Spacing.md),
-            },
-          ]}>
+          style={StyleSheet.absoluteFill}
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel="إغلاق"
+          onPress={() => setWalletModal(null)}
+        />
+        <BottomSheet
+          index={0}
+          animateOnMount={false}
+          enableDynamicSizing
+          maxDynamicContentSize={height * 0.9}
+          enablePanDownToClose={false}
+          enableContentPanningGesture={false}
+          handleComponent={null}
+          containerStyle={{width: '100%', maxWidth: 620, alignSelf: 'center'}}
+          backgroundStyle={styles.breakdownSurface}>
+          <BottomSheetScrollView
+            accessibilityViewIsModal
+            stickyHeaderIndices={[0]}
+            contentContainerStyle={[
+              styles.breakdownContent,
+              {
+                paddingBottom: Math.max(Spacing.xl, insets.bottom + Spacing.md),
+                paddingLeft: Math.max(Spacing.xl, insets.left + Spacing.md),
+                paddingRight: Math.max(Spacing.xl, insets.right + Spacing.md),
+              },
+            ]}>
+          <View style={styles.breakdownHeading}>
           <View style={styles.breakdownHandle} />
           <View style={styles.sheetHeader}>
             <Text accessibilityRole="header" style={styles.rulesTitle}>
@@ -70,9 +86,7 @@ export const RewardsDetailsSheet = ({
               <CloseChat width={18} height={18} />
             </Pressable>
           </View>
-          <ScrollView
-            style={styles.breakdownScroll}
-            contentContainerStyle={styles.breakdownContent}>
+          </View>
             {walletModal === 'transactions' ? (
               <>
                 {displayedTransactions.map(item => (
@@ -169,9 +183,9 @@ export const RewardsDetailsSheet = ({
                 ))}
               </>
             )}
-          </ScrollView>
-        </Pressable>
-      </Pressable>
+          </BottomSheetScrollView>
+        </BottomSheet>
+      </GestureHandlerRootView>
     </Modal>
   );
 };
