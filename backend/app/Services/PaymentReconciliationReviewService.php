@@ -21,7 +21,8 @@ final class PaymentReconciliationReviewService
             throw new \InvalidArgumentException('Unknown reconciliation review state.');
         }
         $note = trim($note);
-        if (mb_strlen($note) < 3 || mb_strlen($note) > 2000) {
+        $length = mb_strlen($note);
+        if ($length < PaymentReconciliationFinding::MIN_NOTE_LENGTH || $length > PaymentReconciliationFinding::MAX_NOTE_LENGTH) {
             throw ValidationException::withMessages(['note' => 'اكتب سبب القرار بوضوح']);
         }
         DB::transaction(function () use ($id, $targetState, $note, $editorVersion, $actorId): void {

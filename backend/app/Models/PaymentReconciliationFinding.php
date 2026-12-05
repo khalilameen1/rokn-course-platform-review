@@ -10,6 +10,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PaymentReconciliationFinding extends Model
 {
+    public const MIN_NOTE_LENGTH = 3;
+
+    public const MAX_NOTE_LENGTH = 2000;
+
     public const STATE_OPEN = 'open';
 
     public const STATE_RESOLVED = 'resolved';

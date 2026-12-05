@@ -82,7 +82,7 @@ final class PaymentFindingResource extends ReadResource
         return Action::make($name)->label($label)->authorize(fn (): bool => self::allows($name))
             ->visible(fn (PaymentReconciliationFinding $record): bool => $state === PaymentReconciliationFinding::STATE_OPEN ? $record->state !== PaymentReconciliationFinding::STATE_OPEN : $record->state === PaymentReconciliationFinding::STATE_OPEN)
             ->requiresConfirmation()->modalDescription('يوثق هذا القرار المراجعة فقط — لا يغيّر الطلب أو الرصيد')->modalSubmitActionLabel('حفظ القرار')
-            ->schema([Textarea::make('note')->label('سبب القرار')->required()->minLength(3)->maxLength(2000)->rows(3)])
+            ->schema([Textarea::make('note')->label('سبب القرار')->required()->minLength(PaymentReconciliationFinding::MIN_NOTE_LENGTH)->maxLength(PaymentReconciliationFinding::MAX_NOTE_LENGTH)->rows(3)])
             ->mountUsing(function (?Schema $schema, PaymentReconciliationFinding $record, ListPaymentFindings $livewire): void {
                 $livewire->findingId = $record->id;
                 $livewire->findingVersion = PaymentFindingEditorVersion::for($record);
