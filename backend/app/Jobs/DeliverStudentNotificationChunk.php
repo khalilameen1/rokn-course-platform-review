@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Models\Course;
-use App\Models\FinancialEntitlementHold;
 use App\Models\NotificationCampaign;
 use App\Models\NotificationCampaignRecipient;
 use App\Models\StudentNotification;
@@ -13,7 +12,7 @@ use App\Models\User;
 use App\Services\NotificationCampaignService;
 use App\Services\NotificationDeliveryPolicy;
 use App\Support\DurableJobDispatch;
-use App\Support\NotificationAudience;
+use App\Support\NotificationRecipientSelector;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -99,59 +98,13 @@ final class DeliverStudentNotificationChunk implements ShouldBeUnique, ShouldQue
                 ->lockForUpdate()
                 ->get()
                 ->keyBy('id');
-            $userQuery = User::query()
-                ->whereIn('id', $pendingUserIds)
-                ->students()
-                ->where('active', true);
-            if (NotificationDeliveryPolicy::isMarketing((string) $campaign->notification_type)) {
-                $userQuery->where('marketing_notifications_enabled', true);
-            }
-            $cooldownHours = NotificationDeliveryPolicy::cooldownHours(
-                (string) $campaign->notification_type
-            );
-            if ($cooldownHours > 0) {
-                $family = NotificationDeliveryPolicy::cooldownFamily(
-                    (string) $campaign->notification_type
-                );
-                $userQuery->whereDoesntHave(
-                    'studentNotifications',
-                    function ($notifications) use ($cooldownHours, $family): void {
-                        $notifications
-                            ->whereIn('notification_type', $family)
-                            ->where('created_at', '>=', now()->subHours($cooldownHours));
-                    }
-                );
-            }
-            if ($campaign->course_id && $campaign->audience === NotificationAudience::ENROLLED) {
-                $userQuery->whereHas('enrollments', function ($enrollments) use ($campaign): void {
-                    $enrollments
-                        ->where('course_id', (int) $campaign->course_id)
-                        ->where('is_active', true)
-                        ->where(function ($expiry): void {
-                            $expiry->whereNull('expires_at')->orWhere('expires_at', '>', now());
-                        });
-                });
-            } elseif ($campaign->course_id && $campaign->audience === NotificationAudience::NOT_ENROLLED) {
-                $userQuery->whereDoesntHave('enrollments', function ($enrollments) use ($campaign): void {
-                    $enrollments
-                        ->where('course_id', (int) $campaign->course_id)
-                        ->where('is_active', true)
-                        ->where(function ($expiry): void {
-                            $expiry->whereNull('expires_at')->orWhere('expires_at', '>', now());
-                        });
-                });
-            }
-            if ($campaign->course_id) {
-                $userQuery->whereNotExists(function ($holds) use ($campaign): void {
-                    $holds->selectRaw('1')
-                        ->from('financial_entitlement_holds')
-                        ->whereColumn('financial_entitlement_holds.user_id', 'users.id')
-                        ->where('course_id', (int) $campaign->course_id)
-                        ->where('status', FinancialEntitlementHold::STATUS_ACTIVE)
-                        ->whereIn('entitlement_scope', ['course', 'plan', 'chat']);
-                });
-            }
-            $audienceEligibleUserIds = $userQuery
+            // Re-evaluate the audience under the recipient locks, including new opt-outs.
+            $audienceEligibleUserIds = NotificationRecipientSelector::students(
+                (string) $campaign->notification_type,
+                (string) $campaign->audience,
+                $campaign->course_id,
+                $pendingUserIds->all(),
+            )
                 ->pluck('id')
                 ->map(fn ($id): int => (int) $id)
                 ->flip();
