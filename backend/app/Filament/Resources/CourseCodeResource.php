@@ -86,7 +86,7 @@ final class CourseCodeResource extends DomainResource
                     ->rules(['integer', Rule::exists('courses', 'id')]),
                 TextInput::make('number_of_codes')->label('عدد الأكواد')->default(1)->required()->integer()->minValue(1)->maxValue(AdminCourseCodeAuthoringService::MAX_BATCH_SIZE)->visibleOn('create')->dehydrated(fn (string $operation): bool => $operation === 'create'),
                 TextInput::make('max_uses')->label('عدد المستخدمين لكل كود')->default(1)->required()->integer()
-                    ->minValue(fn (?CourseCode $record): int => max(1, (int) ($record->used_count ?? 0)))->maxValue(10000),
+                    ->minValue(fn (?CourseCode $record): int => max(1, (int) ($record->used_count ?? 0)))->maxValue(AdminCourseCodeAuthoringService::MAX_USES),
                 Toggle::make('is_grant')->label('منحة جهة')->default(false)
                     ->helperText('يُتاح أقل اشتراك في الكورس حسب مزاياه المحددة'),
                 Toggle::make('is_active')->label('مفعّل')->hiddenOn('create')->dehydrated(fn (string $operation): bool => $operation !== 'create'),
@@ -94,7 +94,7 @@ final class CourseCodeResource extends DomainResource
                     ->formatStateUsing(fn ($state): array => CourseCode::normalizeEmailDomains($state))
                     ->splitKeys([',', '،', "\n", "\r"])->nestedRecursiveRules(['string'])->columnSpanFull()
                     ->rules([fn () => function (string $attribute, mixed $value, \Closure $fail): void {
-                        if (is_array($value) && mb_strlen(implode(',', array_filter($value, 'is_string'))) > 2000) {
+                        if (is_array($value) && mb_strlen(implode(',', array_filter($value, 'is_string'))) > AdminCourseCodeAuthoringService::MAX_EMAIL_DOMAINS_LENGTH) {
                             $fail('قائمة النطاقات أطول من الحد المسموح');
                         }
                     }])

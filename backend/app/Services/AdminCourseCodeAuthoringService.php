@@ -15,6 +15,10 @@ final class AdminCourseCodeAuthoringService
 {
     public const MAX_BATCH_SIZE = 100;
 
+    public const MAX_USES = 10000;
+
+    public const MAX_EMAIL_DOMAINS_LENGTH = 2000;
+
     public function __construct(private readonly AdminContentInventoryReadService $inventory) {}
 
     /**

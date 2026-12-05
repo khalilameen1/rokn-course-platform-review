@@ -42,9 +42,9 @@ class CourseCodeRequest extends FormRequest
             'type' => 'required|in:course',
             'start_date' => 'nullable|date',
             'expiry_date' => 'nullable|date|after:start_date',
-            'max_uses' => 'required|integer|min:1|max:10000',
+            'max_uses' => 'required|integer|min:1|max:'.AdminCourseCodeAuthoringService::MAX_USES,
             'description' => 'nullable|string|max:1000',
-            'allowed_email_domains' => 'nullable|string|max:2000',
+            'allowed_email_domains' => 'nullable|string|max:'.AdminCourseCodeAuthoringService::MAX_EMAIL_DOMAINS_LENGTH,
             'is_grant' => 'nullable|boolean',
         ];
 
@@ -106,7 +106,7 @@ class CourseCodeRequest extends FormRequest
             'max_uses.required' => 'عدد مرات الاستخدام مطلوب',
             'max_uses.integer' => 'عدد مرات الاستخدام يجب أن يكون رقم صحيح',
             'max_uses.min' => 'عدد مرات الاستخدام يجب أن يكون 1 على الأقل',
-            'max_uses.max' => 'عدد مرات الاستخدام يجب أن يكون 10000 كحد أقصى',
+            'max_uses.max' => 'عدد مرات الاستخدام يجب أن يكون :max كحد أقصى',
             'number_of_codes.required' => 'عدد الأكواد المطلوب إنشاؤها مطلوب',
             'number_of_codes.integer' => 'عدد الأكواد يجب أن يكون رقم صحيح',
             'number_of_codes.min' => 'عدد الأكواد يجب أن يكون 1 على الأقل',
