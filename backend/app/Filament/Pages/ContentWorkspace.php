@@ -75,8 +75,8 @@ final class ContentWorkspace extends Page implements HasTable
             $courses = $report['courses'];
             $audits = $report['publishingAudits'];
             $needsAttention = fn (Course $course): bool => $course->is_coming_soon && ! ($audits->get($course->id)['ready'] ?? false);
-            $incomplete = $courses->getCollection()->filter($needsAttention);
-            $ordered = $incomplete->concat($courses->getCollection()->reject($needsAttention));
+            [$incomplete, $ready] = $courses->getCollection()->partition($needsAttention);
+            $ordered = $incomplete->concat($ready);
             $rows = $ordered->mapWithKeys(function (Course $course) use ($audits): array {
                 $audit = $audits->get($course->id);
 
@@ -90,7 +90,7 @@ final class ContentWorkspace extends Page implements HasTable
                 ]];
             });
 
-            return new LengthAwarePaginator($rows, $courses->total(), 12, $page);
+            return (clone $courses)->setCollection($rows);
         })->paginated([12])->defaultPaginationPageOption(12)->columns([
             TextColumn::make('title')->label('الكورس')->wrap()->description(fn (array $record): ?string => $record['missing']),
             TextColumn::make('status')->label('الحالة')->badge()->color(fn (string $state): string => $state === 'منشور' ? 'success' : 'gray'),
