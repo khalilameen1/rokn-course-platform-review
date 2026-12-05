@@ -132,8 +132,21 @@ final class ProductEventEndpointTest extends TestCase
             ->assertStatus(202)
             ->assertJson(['accepted_count' => 2]);
 
+        $valid = $base + [
+            'event_id' => (string) Str::uuid(), 'event_name' => 'course_opened', 'screen_key' => 'player',
+        ];
+        $invalid = array_replace($valid, ['event_id' => (string) Str::uuid(), 'screen_key' => 'reels']);
+        $mixed = ['events' => [$events[0], $invalid, $valid]];
+        $this->postJson('/api/v1/product-events', $mixed)->assertStatus(202)
+            ->assertJson(['accepted_count' => 1, 'invalid_count' => 1, 'duplicate_count' => 1]);
+        $this->postJson('/api/v1/product-events', $mixed)->assertStatus(202)
+            ->assertJson(['accepted_count' => 0, 'invalid_count' => 1, 'duplicate_count' => 2]);
+        $this->assertDatabaseMissing('product_events', ['event_id' => $invalid['event_id']]);
+        self::assertSame(3, ProductEvent::query()->count());
+        self::assertSame(3, OutboxEvent::query()->count());
+
         $events[0]['message'] = 'raw text is forbidden';
-        $this->postJson('/api/v1/product-events', ['events' => $events])
+        $this->postJson('/api/v1/product-events', ['events' => [$events[0]]])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['events.0.payload']);
 
@@ -142,7 +155,7 @@ final class ProductEventEndpointTest extends TestCase
             'event_name' => 'home_viewed',
             'source' => 'system',
         ]);
-        $this->postJson('/api/v1/product-events', ['events' => $events])
+        $this->postJson('/api/v1/product-events', ['events' => [$events[0]]])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['events.0.source']);
     }

@@ -117,7 +117,7 @@ final class ProductEventController extends Controller
             }
         }
 
-        if ($validationErrors !== []) {
+        if ($validatedEvents === [] && $validationErrors !== []) {
             throw ValidationException::withMessages($validationErrors);
         }
 
@@ -152,7 +152,7 @@ final class ProductEventController extends Controller
             'accepted_count' => $accepted,
             'duplicate_count' => $duplicates,
             'conflict_count' => $conflicts,
-            'invalid_count' => 0,
+            'invalid_count' => count($rawEvents) - count($validatedEvents),
         ];
 
         return $responses->success(
