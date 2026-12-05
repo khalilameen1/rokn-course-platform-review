@@ -326,7 +326,7 @@ final readonly class CourseCatalogueQueryService
     {
         $value = trim(preg_replace('/\s+/u', ' ', (string) $value) ?? '');
 
-        return $value !== '' ? mb_substr($value, 0, 120) : null;
+        return $value !== '' ? mb_substr($value, 0, (int) config('learner_contracts.catalogue_search.max_characters')) : null;
     }
 
     public function applySearch(Builder $courses, string $raw): Builder

@@ -1,4 +1,5 @@
-import {cleanUnicodeText, truncateGraphemes} from './unicodeText';
+import catalogueSearch from '../config/contracts/catalogue_search.json';
+import {cleanUnicodeText, truncateToCodePointLimit} from './unicodeText';
 
 const ARABIC_DIGITS: Record<string, string> = {
   '٠': '0',
@@ -42,4 +43,4 @@ export const normalizeText = (text: string): string =>
     .trim();
 
 export const catalogueSearchTerm = (text: string): string =>
-  truncateGraphemes(normalizeText(text), 120).trimEnd();
+  truncateToCodePointLimit(normalizeText(text), catalogueSearch.max_characters).trimEnd();

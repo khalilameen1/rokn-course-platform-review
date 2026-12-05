@@ -23,7 +23,7 @@ final class CourseSearchController extends Controller
         ApiResponseService $responses
     ): JsonResponse {
         $validated = $request->validate([
-            'q' => 'required_without:classification_id|nullable|string|min:1|max:120',
+            'q' => 'required_without:classification_id|nullable|string|min:1|max:'.config('learner_contracts.catalogue_search.max_characters'),
             'page' => 'nullable|integer|min:1',
             'per_page' => 'nullable|integer|min:1|max:'.config('learner_contracts.catalogue_page_limits.search'),
             // A saved filter can outlive its classification. Return an empty page in that case.
