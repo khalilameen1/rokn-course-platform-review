@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Exceptions\AiProviderUnavailableException;
 use Illuminate\Support\Facades\Log;
 use JsonException;
+use Symfony\Component\HttpClient\Chunk\ServerSentEvent;
 use Throwable;
 
 /** Incremental SSE decoding shared by live HTTP fragments and buffered responses. */
@@ -183,18 +184,12 @@ final class OpenRouterEventStream
 
     private function consumeSseEvent(string $event): bool
     {
-        $dataLines = [];
-        foreach (preg_split('/\r\n|\n|\r/', $event) ?: [] as $line) {
-            if (! str_starts_with($line, 'data:')) {
-                continue;
-            }
-            $dataLines[] = ltrim(substr($line, 5), ' ');
-        }
-        if ($dataLines === []) {
+        $payload = (new ServerSentEvent($event))->getData();
+        // Ignore keepalives but let an explicitly empty provider payload fail JSON decoding.
+        if ($payload === '' && ! preg_match('/(?:^|[\r\n])data:/', $event)) {
             return false;
         }
 
-        $payload = implode("\n", $dataLines);
         if (trim($payload) === '[DONE]') {
             return true;
         }

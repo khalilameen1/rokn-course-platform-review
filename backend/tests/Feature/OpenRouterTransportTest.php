@@ -475,6 +475,16 @@ final class OpenRouterTransportTest extends TestCase
         self::assertTrue($decoder->completed());
     }
 
+    public function test_keepalive_and_multiline_event_deliver_one_answer(): void
+    {
+        $decoder = new OpenRouterEventStream(static function (): void {}, 'test/model');
+        $decoder->append(": keepalive\n\nevent: message\ndata: {\"choices\":\n");
+        $decoder->append("data: [{\"delta\":{\"content\":\"شرح الدرس\"}}]}\n\ndata: [DONE]\n\n");
+
+        self::assertSame('شرح الدرس', $decoder->finish()['choices'][0]['message']['content']);
+        self::assertTrue($decoder->completed());
+    }
+
     public function test_json_detection_does_not_treat_answer_text_or_incomplete_data_as_rejection(): void
     {
         $decoder = new OpenRouterEventStream(static function (): void {}, 'test/model');
