@@ -23,9 +23,4 @@ final class CreatePackage extends CreateRecord
         return $this->createWithReceipt(PackageResource::draftOperation(), Package::class, $data,
             fn ($complete): Package => app(AdminPackageAuthoringService::class)->create($data, $complete));
     }
-
-    protected function getRedirectUrl(): string
-    {
-        return PackageResource::getUrl();
-    }
 }

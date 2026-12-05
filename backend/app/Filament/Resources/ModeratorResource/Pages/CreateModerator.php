@@ -23,9 +23,4 @@ final class CreateModerator extends CreateRecord
         return $this->createWithReceipt('filament.moderators.store', User::class, $data,
             fn ($complete): User => app(AdminModeratorAuthoringService::class)->create($data, $complete));
     }
-
-    protected function getRedirectUrl(): string
-    {
-        return ModeratorResource::getUrl();
-    }
 }

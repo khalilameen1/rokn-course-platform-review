@@ -25,9 +25,4 @@ final class CreateAppVersion extends CreateRecord
         return $this->createWithReceipt(AppVersionResource::draftOperation(), AppVersion::class, $data,
             fn ($complete): AppVersion => app(AppReleaseAuthoringService::class)->create($data, $complete));
     }
-
-    protected function getRedirectUrl(): string
-    {
-        return AppVersionResource::getUrl();
-    }
 }

@@ -24,9 +24,4 @@ final class CreateClassification extends CreateRecord
             fn ($complete): Classification => app(AdminClassificationAuthoringService::class)->create(
                 ClassificationResource::rowPayload($data), $data['course_ids'] ?? [], $complete));
     }
-
-    protected function getRedirectUrl(): string
-    {
-        return ClassificationResource::getUrl();
-    }
 }

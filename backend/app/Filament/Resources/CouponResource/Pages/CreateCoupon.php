@@ -26,9 +26,4 @@ final class CreateCoupon extends CreateRecord
         return $this->createWithReceipt(CouponResource::draftOperation(), Coupon::class, $data,
             fn ($complete): Coupon => app(AdminCouponAuthoringService::class)->create($data, $this->creationIntent, $image, $complete));
     }
-
-    protected function getRedirectUrl(): string
-    {
-        return CouponResource::getUrl();
-    }
 }

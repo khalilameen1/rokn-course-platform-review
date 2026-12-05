@@ -25,9 +25,4 @@ final class CreatePath extends CreateRecord
             fn ($complete): Path => app(AdminPathAuthoringService::class)->create($data, $complete)
         );
     }
-
-    protected function getRedirectUrl(): string
-    {
-        return PathResource::getUrl();
-    }
 }

@@ -29,9 +29,4 @@ final class CreateTeacher extends CreateRecord
             fn ($complete): User => app(AdminTeacherAuthoringService::class)->create($payload, (bool) ($data['active'] ?? false), $this->creationIntent, $image, $complete)
         );
     }
-
-    protected function getRedirectUrl(): string
-    {
-        return TeacherResource::getUrl();
-    }
 }

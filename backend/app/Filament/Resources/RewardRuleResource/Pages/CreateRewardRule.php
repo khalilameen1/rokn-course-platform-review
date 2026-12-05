@@ -23,9 +23,4 @@ final class CreateRewardRule extends CreateRecord
         return $this->createWithReceipt(RewardRuleResource::draftOperation(), RewardRule::class, $data,
             fn ($complete): RewardRule => app(AdminRewardAuthoringService::class)->createRule($data, $complete));
     }
-
-    protected function getRedirectUrl(): string
-    {
-        return RewardRuleResource::getUrl();
-    }
 }

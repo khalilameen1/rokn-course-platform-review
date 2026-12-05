@@ -24,9 +24,4 @@ final class CreateCoinEarningMethod extends CreateRecord
         return $this->createWithReceipt(CoinEarningMethodResource::draftOperation(), CoinEarningMethod::class, $data,
             fn ($complete): CoinEarningMethod => app(AdminRewardAuthoringService::class)->createMethod(RewardMethodInput::fromLocalForm($data), $complete));
     }
-
-    protected function getRedirectUrl(): string
-    {
-        return CoinEarningMethodResource::getUrl();
-    }
 }

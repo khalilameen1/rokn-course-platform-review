@@ -27,9 +27,4 @@ final class CreateCourseCode extends CreateRecord
             fn ($complete): CourseCode => app(AdminCourseCodeAuthoringService::class)->createBatch(
                 CourseCodeFormData::payload($data), (int) $data['number_of_codes'], $complete));
     }
-
-    protected function getRedirectUrl(): string
-    {
-        return CourseCodeResource::getUrl();
-    }
 }

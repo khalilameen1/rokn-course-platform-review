@@ -23,9 +23,4 @@ final class CreateOperatingCost extends CreateRecord
         return $this->createWithReceipt(OperatingCostResource::draftOperation(), OperatingCostPool::class, $data,
             fn ($complete): OperatingCostPool => app(AdminOperatingCostAuthoringService::class)->create($data, (int) auth('web')->id(), $complete));
     }
-
-    protected function getRedirectUrl(): string
-    {
-        return OperatingCostResource::getUrl();
-    }
 }

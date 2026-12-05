@@ -26,9 +26,4 @@ final class CreateLevel extends CreateRecord
         return $this->createWithReceipt('filament.levels.store', Level::class, $data,
             fn ($complete): Level => app(AdminLevelAuthoringService::class)->create($data, $this->creationIntent, $image, $complete));
     }
-
-    protected function getRedirectUrl(): string
-    {
-        return LevelResource::getUrl();
-    }
 }

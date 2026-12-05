@@ -28,9 +28,4 @@ final class CreateNotificationTemplate extends CreateRecord
         return $this->createWithReceipt(NotificationTemplateResource::draftOperation(), AdminNotification::class, $data,
             fn ($complete): AdminNotification => app(AdminNotificationTemplateAuthoringService::class)->create($data, $this->creationIntent, $image, $complete));
     }
-
-    protected function getRedirectUrl(): string
-    {
-        return NotificationTemplateResource::getUrl();
-    }
 }
