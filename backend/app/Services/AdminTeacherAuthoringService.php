@@ -59,7 +59,7 @@ final class AdminTeacherAuthoringService
     }
 
     /** @param array<string, mixed> $payload Validated profile and authorized credential fields only. */
-    public function update(int $teacherId, array $payload, bool $active, string $editorVersion, ?UploadedFile $image): void
+    public function update(int $teacherId, array $payload, ?bool $active, string $editorVersion, ?UploadedFile $image): void
     {
         $payload = $this->withHashedPassword($payload);
         $imagePath = $this->stageImage($image);
@@ -72,6 +72,7 @@ final class AdminTeacherAuthoringService
                         'editor_version' => "عدّل شخص آخر بيانات المحاضر\nأعد تحميل الصفحة قبل الحفظ",
                     ]);
                 }
+                $active ??= (bool) $teacher->active;
                 if ($teacher->active && ! $active) {
                     $this->assertCanDeactivate($teacher);
                 }

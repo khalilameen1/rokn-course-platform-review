@@ -63,7 +63,7 @@ class TeacherController extends Controller
         $this->authoring->update(
             (int) $id,
             $request->profilePayload(),
-            $request->boolean('active'),
+            $request->has('active') ? $request->boolean('active') : null,
             (string) $request->validated('editor_version'),
             $request->file('image')
         );

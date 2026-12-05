@@ -42,7 +42,7 @@ final class AdminModeratorAuthoringService
                     'editor_version' => ["تغيّرت بيانات مسؤول المحتوى منذ فتح الصفحة\nأعد تحميلها قبل الحفظ"],
                 ]);
             }
-            $updates = $this->profileFields($validated) + [
+            $updates = $this->profileFields($validated + $moderator->only(['active', 'name_en'])) + [
                 'profile_revision' => (int) $moderator->profile_revision + 1,
             ];
             // A profile edit must not change credentials just because a
