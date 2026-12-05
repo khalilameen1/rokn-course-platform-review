@@ -185,8 +185,8 @@ class ProjectSubmission extends Model
         $paths = [];
         $defaultDisk = $this->submission_disk;
         if (trim((string) $this->submission_file) !== '') {
-            $legacy = blank(data_get($this->submission_metadata, 'storage_disk'));
-            foreach (($includeFallbackDisks || $legacy ? $this->submissionDiskCandidates() : [$defaultDisk]) as $disk) {
+            $disks = $includeFallbackDisks ? $this->submissionDiskCandidates() : [$defaultDisk];
+            foreach ($disks as $disk) {
                 $paths[] = ['disk' => $disk, 'path' => (string) $this->submission_file];
             }
         }
