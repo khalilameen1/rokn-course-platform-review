@@ -14,30 +14,8 @@ import {createDurableOutbox} from './durableOutbox';
 import {eventDeliveryFailure} from './eventDelivery';
 import {LRUCache} from 'lru-cache';
 
-export type ProductEventName =
-  | 'app_opened'
-  | 'home_viewed'
-  | 'search_submitted'
-  | 'search_zero_results'
-  | 'course_impression'
-  | 'course_opened'
-  | 'sample_started'
-  | 'sample_completed'
-  | 'lesson_started'
-  | 'lesson_milestone'
-  | 'lesson_completed'
-  | 'paywall_viewed'
-  | 'paywall_dismissed'
-  | 'earn_tasks_opened'
-  | 'purchase_started'
-  | 'purchase_completed'
-  | 'grant_claimed'
-  | 'module_completed'
-  | 'project_opened'
-  | 'project_submitted'
-  | 'project_passed'
-  | 'certificate_issued'
-  | 'notification_opened';
+export type ProductEventName = keyof typeof eventContract.events;
+type NumericKey<K> = K extends `${infer N extends number}` ? N : never;
 
 export type ProductEvent = {
   event_name: ProductEventName;
@@ -48,7 +26,7 @@ export type ProductEvent = {
   module_id?: string | number;
   lesson_id?: string | number;
   project_id?: string | number;
-  milestone?: 25 | 50 | 75 | 95 | 100;
+  milestone?: NumericKey<keyof typeof eventContract.milestones>;
   value?: number;
 };
 

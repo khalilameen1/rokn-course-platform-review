@@ -1,3 +1,35 @@
 {
-  "max_batch_size": 12
+  "max_batch_size": 12,
+  "events": {
+    "app_opened": true,
+    "home_viewed": true,
+    "search_submitted": true,
+    "search_zero_results": true,
+    "course_impression": true,
+    "course_opened": true,
+    "sample_started": true,
+    "sample_completed": true,
+    "lesson_started": true,
+    "lesson_milestone": true,
+    "lesson_completed": true,
+    "paywall_viewed": true,
+    "paywall_dismissed": true,
+    "earn_tasks_opened": true,
+    "purchase_started": true,
+    "purchase_completed": true,
+    "grant_claimed": true,
+    "module_completed": true,
+    "project_opened": true,
+    "project_submitted": true,
+    "project_passed": true,
+    "certificate_issued": true,
+    "notification_opened": true
+  },
+  "milestones": {
+    "25": true,
+    "50": true,
+    "75": true,
+    "95": true,
+    "100": true
+  }
 }
