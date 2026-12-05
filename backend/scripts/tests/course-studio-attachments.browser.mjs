@@ -59,7 +59,7 @@ const fixture = () => `<!doctype html><html dir="rtl" lang="ar"><head><meta char
  </section><div id="courseStudioToast"></div>
 </div>
 <script>window.Sortable=class{constructor(element,options){window.attachmentSortable={element,options};}};
-window.attachmentFetches=[];const nativeFetch=window.fetch;window.fetch=(url,options)=>{window.attachmentFetches.push({url:String(url),method:options?.method||'GET'});return nativeFetch(url,options);};</script>
+</script>
 ${scripts.map(name => `<script src="/${name}"></script>`).join('')}
 </body></html>`;
 
@@ -382,12 +382,12 @@ try {
     await page.locator('[data-studio-pdf-add]').click();
     await title.fill('حُفظ ولم يصل الرد');
     await chooseFile(pdfFile);
-    const beforeAcceptedRequest = await page.evaluate(() => window.attachmentFetches.filter(request => request.method === 'POST').length);
+    const beforeAcceptedRequest = requests.length;
     const beforeAcceptedLookups = receiptRequests.length;
     const beforeAcceptedRecords = records.size;
     nextPostFailure = 'accepted-disconnect';
     await save();
-    assert.equal(await page.evaluate(() => window.attachmentFetches.filter(request => request.method === 'POST').length), beforeAcceptedRequest + 1, 'receipt lookup must not issue another multipart fetch for a committed file');
+    assert.equal(requests.length, beforeAcceptedRequest + 1, 'receipt lookup must not issue another multipart fetch for a committed file');
     assert.equal(receiptRequests.length, beforeAcceptedLookups + 1);
     assert.equal(records.size, beforeAcceptedRecords + 1);
     assert.equal(await page.locator('#studioCoursePdfEditor').isHidden(), true);
