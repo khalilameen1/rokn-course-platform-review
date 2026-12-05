@@ -1,3 +1,4 @@
+import {resolutions} from '../../../config/playbackQuality';
 import {Duration} from 'luxon';
 import {toArabicDigits} from '../../../constants/arabicFormatting';
 import type {VideoQuality, VideoQualitySources} from '../types';
@@ -28,14 +29,6 @@ export const resolveResumePosition = (
   return !liveResume && duration > 0 && boundedPosition >= duration - 3
     ? 0
     : boundedPosition;
-};
-
-export const VIDEO_BITRATE_BY_QUALITY: Record<VideoQuality, number> = {
-  auto: 0,
-  '1080p': 5_000_000,
-  '720p': 2_800_000,
-  '480p': 1_300_000,
-  '360p': 750_000,
 };
 
 export const normalizeVideoUri = (value?: string) => {
@@ -112,17 +105,16 @@ export const nextRecoveryQuality = (
   current: VideoQuality,
   available: VideoQuality[],
 ): VideoQuality | null => {
-  const ordered: VideoQuality[] = ['1080p', '720p', '480p', '360p'];
-  const supported = ordered.filter(quality => available.includes(quality));
+  const supported = resolutions.filter(quality => available.includes(quality));
   if (!supported.length) return null;
   if (current === 'auto') {
     return supported.includes('480p')
       ? '480p'
       : supported[supported.length - 1];
   }
-  const currentIndex = ordered.indexOf(current);
+  const currentIndex = resolutions.indexOf(current);
   return (
-    supported.find(quality => ordered.indexOf(quality) > currentIndex) || null
+    supported.find(quality => resolutions.indexOf(quality) > currentIndex) || null
   );
 };
 

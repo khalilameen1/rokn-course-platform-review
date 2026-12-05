@@ -1,3 +1,5 @@
+import {toArabicDigits} from '../../constants/arabicFormatting';
+import {resolutions} from '../../config/playbackQuality';
 import React from 'react';
 import {
   Modal,
@@ -40,10 +42,10 @@ const choicesFor = (choice: SettingsChoice) => {
   return [
     {key: 'auto', label: 'تلقائي'},
     {key: 'data_saver', label: 'توفير البيانات'},
-    {key: '360p', label: '٣٦٠ بكسل'},
-    {key: '480p', label: '٤٨٠ بكسل'},
-    {key: '720p', label: '٧٢٠ بكسل'},
-    {key: '1080p', label: '١٠٨٠ بكسل'},
+    ...[...resolutions].reverse().map(key => ({
+      key,
+      label: `${toArabicDigits(key.slice(0, -1))} بكسل`,
+    })),
   ];
 };
 

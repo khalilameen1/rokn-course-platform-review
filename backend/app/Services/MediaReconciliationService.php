@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\PlaybackQuality;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\LessonMediaState;
@@ -181,7 +182,7 @@ final class MediaReconciliationService
         }
 
         $qualities = collect((array) ($state?->available_qualities ?? []))
-            ->filter(fn ($value) => in_array($value, ['1080p', '720p', '480p', '360p'], true));
+            ->filter(fn ($value) => in_array($value, PlaybackQuality::resolutions(), true));
         if ($qualities->isEmpty()) {
             $issues[] = $this->issue('quality_ladder_missing', 'attention', 'lesson', (int) $lesson->id);
         }

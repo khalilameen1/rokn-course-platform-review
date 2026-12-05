@@ -1,7 +1,7 @@
+import {playbackBitratesKbps} from '../src/config/playbackQuality';
 import {
   buildAccessibleFeed,
   buildPreviewFeed,
-  PLAYBACK_PREFERENCE_BITRATE_KBPS,
   resolveReelsFeedAnchor,
   resolveReelsFrameWidth,
   updateProjectStatusOnly,
@@ -183,7 +183,7 @@ describe('reels presentation policy', () => {
     expect(resolveReelsFrameWidth({width: 844, height: 390})).toBe(244);
     expect(resolveReelsFrameWidth({width: 1024, height: 800})).toBe(500);
     expect(resolveReelsFrameWidth({width: 0, height: 800})).toBe(0);
-    expect(PLAYBACK_PREFERENCE_BITRATE_KBPS['360p']).toBe(750);
+    expect(playbackBitratesKbps['360p']).toBe(750);
   });
 
   it('keeps playback evidence mapping identical across progress paths', () => {

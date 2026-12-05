@@ -1,4 +1,5 @@
-export type VideoQuality = 'auto' | '1080p' | '720p' | '480p' | '360p';
+import type {VideoQuality} from '../../config/playbackQuality';
+export type {VideoQuality} from '../../config/playbackQuality';
 
 export type VideoQualitySources = Partial<
   Record<Exclude<VideoQuality, 'auto'>, string>

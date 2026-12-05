@@ -13,7 +13,7 @@ import {RasterImage as Image} from '../../ui/RasterImage';
 import Video, {BufferingStrategyType, ViewType} from 'react-native-video';
 import {Fonts} from '../../../constants/styleConstants';
 import {VideoChrome} from './VideoChrome';
-import {VIDEO_BITRATE_BY_QUALITY} from './policy';
+import {playbackBitratesKbps} from '../../../config/playbackQuality';
 import type {VideoController} from './useVideoController';
 
 const VideoCaptureCover =
@@ -114,7 +114,7 @@ const VideoSurface = (controller: VideoController) => {
             onAudioFocusChanged={controller.handleAudioFocusChanged}
             style={StyleSheet.absoluteFill}
             bufferConfig={REEL_BUFFER_CONFIG}
-            maxBitRate={VIDEO_BITRATE_BY_QUALITY[controller.effectiveQuality]}
+            maxBitRate={(playbackBitratesKbps[controller.effectiveQuality] ?? 0) * 1000}
             {...controller.videoEventHandlers}
           />
         </Animated.View>

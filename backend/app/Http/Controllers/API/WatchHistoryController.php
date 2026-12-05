@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Support\PlaybackQuality;
+use Illuminate\Validation\Rule;
 use App\Http\Controllers\Controller;
 use App\Models\WatchingLog;
 use App\Services\ApiResponseService;
@@ -126,7 +128,7 @@ final class WatchHistoryController extends Controller
             'end_reason' => 'nullable|string|in:user_exit,navigation,lesson_changed,'
                 .'app_closed,playback_error,source_expired,replaced,unknown',
             'is_terminal' => 'nullable|boolean',
-            'effective_quality' => 'nullable|string|in:auto,1080p,720p,480p,360p',
+            'effective_quality' => ['nullable', 'string', Rule::in(PlaybackQuality::options())],
             'effective_bitrate_kbps' => 'nullable|integer|min:0|max:100000',
             'playback_rate' => 'nullable|numeric|min:0.5|max:2',
             'recovery_count' => 'nullable|integer|min:0|max:20',

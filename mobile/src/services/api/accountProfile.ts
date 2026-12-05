@@ -1,3 +1,4 @@
+import {isVideoQuality} from '../../config/playbackQuality';
 import playbackSpeeds from '../../config/contracts/playback_speeds.json';
 import {publicRequest} from '../../constants/api';
 import {
@@ -72,9 +73,7 @@ const profileFromPayload = (
     watchHistoryEnabled: firstBoolean(value.watch_history_enabled) ?? true,
     marketingNotificationsEnabled:
       firstBoolean(value.marketing_notifications_enabled) ?? false,
-    videoQualityPreference: ['auto', '360p', '480p', '720p', '1080p'].includes(
-      quality,
-    )
+    videoQualityPreference: isVideoQuality(quality)
       ? quality
       : 'auto',
     playbackSpeed: playbackSpeeds.includes(speed)

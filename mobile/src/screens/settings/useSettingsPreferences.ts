@@ -1,3 +1,4 @@
+import {isStoredQuality} from '../../config/playbackQuality';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
 import {Alert} from 'react-native';
@@ -52,9 +53,7 @@ const toggleUpdates = createKeyedAsyncQueue();
 
 const normalizeStoredQuality = (value: unknown) => {
   const candidate = typeof value === 'string' ? value : '';
-  return ['auto', 'data_saver', '1080p', '720p', '480p', '360p'].includes(
-    candidate,
-  )
+  return isStoredQuality(candidate)
     ? candidate
     : 'auto';
 };

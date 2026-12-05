@@ -1,3 +1,4 @@
+import {playbackBitratesKbps} from '../../config/playbackQuality';
 import {useCallback} from 'react';
 import type {Dispatch, MutableRefObject, SetStateAction} from 'react';
 import {openPlaybackSession} from '../../components/VideoPlayer/courseLearningApi';
@@ -6,7 +7,6 @@ import type {
   CourseReel,
   VideoQuality,
 } from '../../components/VideoPlayer/types';
-import {PLAYBACK_PREFERENCE_BITRATE_KBPS} from './presentation';
 import {
   applyPlaybackManifest,
   disableLessonPlayback,
@@ -79,7 +79,7 @@ export const usePlaybackManifest = ({
         refs.activeReel.current?.lessonId === lessonId;
       const maxBitrateKbps = dataSaver
         ? 750
-        : PLAYBACK_PREFERENCE_BITRATE_KBPS[selectedQuality];
+        : playbackBitratesKbps[selectedQuality];
       // A lesson has one manifest owner. Preference changes or player recovery
       // may ask for the same lesson during the existing request; joining that
       // flight is cheaper and prevents the later request from invalidating a

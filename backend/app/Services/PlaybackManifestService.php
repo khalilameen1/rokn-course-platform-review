@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\PlaybackQuality;
 use App\Exceptions\CourseRevisionChangedException;
 use App\Models\Course;
 use App\Models\Lesson;
@@ -228,7 +229,7 @@ final class PlaybackManifestService
         $sourceExpiresAt = $session->source_expires_at;
         $refreshAfter = $this->refreshAfter($sourceExpiresAt);
         $qualities = collect($state->available_qualities ?: ['auto'])
-            ->filter(fn ($quality) => in_array($quality, ['auto', '1080p', '720p', '480p', '360p'], true))
+            ->filter(fn ($quality) => in_array($quality, PlaybackQuality::options(), true))
             ->unique()->values()->all();
         if (! in_array('auto', $qualities, true)) {
             array_unshift($qualities, 'auto');

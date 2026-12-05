@@ -1,3 +1,4 @@
+import {isStoredQuality} from '../config/playbackQuality';
 import playbackSpeeds from '../config/contracts/playback_speeds.json';
 import {MARKETING_NOTIFICATIONS_KEY} from './guestStorageKeys';
 import {serverNowMs} from '../utils/serverClock';
@@ -54,7 +55,6 @@ type AccountWrite =
   | {kind: 'playback_preferences'; patch: PlaybackPreferencePatch}
   | {kind: 'watch_history_clear'; throughMs?: number};
 
-const qualityValues = ['auto', 'data_saver', '1080p', '720p', '480p', '360p'];
 const playbackCacheFields = [
   ['videoQualityPreference', 'VIDEO_QUALITY'],
   ['playbackSpeed', 'VIDEO_PLAYBACK_SPEED'],
@@ -91,7 +91,7 @@ const validPlaybackPatch = (value: unknown): PlaybackPreferencePatch => {
   const patch: PlaybackPreferencePatch = {};
   if (
     typeof candidate.videoQualityPreference === 'string' &&
-    qualityValues.includes(candidate.videoQualityPreference)
+    isStoredQuality(candidate.videoQualityPreference)
   ) {
     patch.videoQualityPreference = candidate.videoQualityPreference;
   }

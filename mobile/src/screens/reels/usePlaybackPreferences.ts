@@ -1,3 +1,4 @@
+import {isVideoQuality} from '../../config/playbackQuality';
 import {reelSpeeds} from '../../config/reelSpeeds';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Alert} from 'react-native';
@@ -67,9 +68,7 @@ export const usePlaybackPreferences = (accountIdentity: string) => {
       if (
         fields.quality &&
         ownsPreferenceRead('quality') &&
-        ['auto', '1080p', '720p', '480p', '360p'].includes(
-          String(normalizedQuality),
-        )
+        isVideoQuality(String(normalizedQuality))
       ) {
         setSelectedQuality(normalizedQuality as VideoQuality);
       }

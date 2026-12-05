@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Support\PlaybackQuality;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\StudentProfileResource;
 use App\Models\User;
@@ -85,7 +86,7 @@ final class ProfileController extends Controller
             // These retired switches used to create an account preference the
             // current player neither exposes nor honours.
             'autoplay_next_enabled' => 'prohibited',
-            'video_quality_preference' => 'nullable|string|in:auto,360p,480p,720p,1080p',
+            'video_quality_preference' => ['nullable', 'string', Rule::in(PlaybackQuality::options())],
             'video_fit_mode' => 'prohibited',
             'playback_speed' => ['nullable', 'numeric', Rule::in(config('learner_contracts.playback_speeds'))],
             'profile_image' => 'nullable|file|min:1|image|mimes:jpeg,png,jpg,webp|mimetypes:image/jpeg,image/png,image/webp|max:2048|dimensions:max_width=6000,max_height=6000',

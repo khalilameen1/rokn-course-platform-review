@@ -1,7 +1,6 @@
 import type {
   CourseFeedItem,
   CourseLearningData,
-  VideoQuality,
 } from '../../components/VideoPlayer/types';
 import {reviewFeedbackForStatus} from '../../components/VideoPlayer/courseLearning/projectJourney';
 import {
@@ -9,17 +8,6 @@ import {
   orderedCourseSteps,
 } from '../../components/VideoPlayer/courseLearning/sequence';
 export type {ReelsRouteParams} from '../../navigation/types';
-
-export const PLAYBACK_PREFERENCE_BITRATE_KBPS: Record<
-  VideoQuality,
-  number | undefined
-> = {
-  auto: undefined,
-  '1080p': 5000,
-  '720p': 2800,
-  '480p': 1300,
-  '360p': 750,
-};
 
 export const buildAccessibleFeed = (
   course: CourseLearningData,

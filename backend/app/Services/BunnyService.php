@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\PlaybackQuality;
 use App\Support\BunnyStoragePath;
 use Exception;
 use Illuminate\Http\Client\PendingRequest;
@@ -303,7 +304,7 @@ class BunnyService
         $failed = BunnyService::providerVideoStatusIsFailure($providerStatus);
         $qualities = $resolutions
             ->map(fn ($value) => str_ends_with($value, 'p') ? $value : $value.'p')
-            ->filter(fn ($value) => in_array($value, ['1080p', '720p', '480p', '360p'], true))
+            ->filter(fn ($value) => in_array($value, PlaybackQuality::resolutions(), true))
             ->unique()->values()->all();
 
         return [
