@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Requests\Admin;
 
 use App\Rules\RoknNotificationDestination;
+use App\Support\NotificationAudience;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 final class NotificationCampaignRequest extends FormRequest
 {
@@ -23,7 +25,7 @@ final class NotificationCampaignRequest extends FormRequest
             'title_en' => ['nullable', 'string', 'max:80'],
             'message_en' => ['nullable', 'string', 'max:240'],
             'course_id' => ['nullable', 'required_unless:audience,all', 'integer', 'exists:courses,id'],
-            'audience' => ['required', 'string', 'in:all,not_enrolled,enrolled'],
+            'audience' => ['required', 'string', Rule::in(array_keys(NotificationAudience::LABELS))],
             'notification_kind' => ['nullable', 'string', 'in:marketing,service'],
             'image' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:4096'],
             'action_label' => ['nullable', 'string', 'max:40'],

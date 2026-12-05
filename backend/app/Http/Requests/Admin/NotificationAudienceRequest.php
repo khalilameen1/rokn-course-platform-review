@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Support\NotificationAudience;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 final class NotificationAudienceRequest extends FormRequest
 {
@@ -16,7 +18,7 @@ final class NotificationAudienceRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'audience' => ['required', 'string', 'in:all,not_enrolled,enrolled'],
+            'audience' => ['required', 'string', Rule::in(array_keys(NotificationAudience::LABELS))],
             'course_id' => ['nullable', 'required_unless:audience,all', 'integer', 'exists:courses,id'],
             'notification_kind' => ['nullable', 'string', 'in:marketing,service'],
         ];

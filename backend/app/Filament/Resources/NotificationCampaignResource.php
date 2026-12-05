@@ -11,6 +11,7 @@ use App\Models\NotificationCampaign;
 use App\Services\AdminNotificationCampaignReadService;
 use App\Support\AdminStudentSearch;
 use App\Support\BusinessClock;
+use App\Support\NotificationAudience;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Infolists\Components\ImageEntry;
@@ -89,7 +90,7 @@ final class NotificationCampaignResource extends DomainResource
 
     public static function audienceLabel(NotificationCampaign $campaign): string
     {
-        return $campaign->user_ids ? 'طلاب محددون' : (['all' => 'كل الطلاب', 'enrolled' => 'المسجلون في الكورس', 'not_enrolled' => 'غير المسجلين في الكورس'][$campaign->audience] ?? 'جمهور محدد');
+        return $campaign->user_ids ? 'طلاب محددون' : (NotificationAudience::LABELS[$campaign->audience] ?? 'جمهور محدد');
     }
 
     public static function failureDescription(NotificationCampaign $campaign): ?string

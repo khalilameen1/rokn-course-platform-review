@@ -8,6 +8,7 @@ use App\Filament\Resources\NotificationCampaignResource\Pages\CreateNotification
 use App\Rules\RoknNotificationDestination;
 use App\Services\AdminNotificationCampaignAuthoringService;
 use App\Services\AdminNotificationCampaignReadService;
+use App\Support\NotificationAudience;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
@@ -29,7 +30,7 @@ final class NotificationCampaignSchema
                     ->getOptionLabelUsing(fn ($value): ?string => $value ? app(AdminNotificationCampaignReadService::class)->courseName((int) $value) : null)
                     ->options(fn (): array => app(AdminNotificationCampaignReadService::class)->courseOptions(''))->live()->rules(['integer'])->exists('courses', 'id')
                     ->required(fn (Get $get, CreateNotificationCampaign $livewire): bool => ! $livewire->testingDelivery && $livewire->targetStudentId === null && filled($get('audience')) && $get('audience') !== 'all'),
-                Select::make('audience')->label('الجمهور')->options(['all' => 'كل الطلاب', 'enrolled' => 'المسجلون في الكورس', 'not_enrolled' => 'غير المسجلين في الكورس'])
+                Select::make('audience')->label('الجمهور')->options(NotificationAudience::LABELS)
                     ->required(fn (CreateNotificationCampaign $livewire): bool => ! $livewire->testingDelivery && $livewire->targetStudentId === null)->live()
                     ->visible(fn (CreateNotificationCampaign $livewire): bool => $livewire->targetStudentId === null),
                 Select::make('notification_kind')->label('نوع الإشعار العام')->options(['marketing' => 'جديد وعروض — لمن فعّلها', 'service' => 'خدمة أو حساب — يصل للجميع'])

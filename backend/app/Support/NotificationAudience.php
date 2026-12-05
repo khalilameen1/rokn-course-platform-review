@@ -13,6 +13,12 @@ final readonly class NotificationAudience
 
     public const NOT_ENROLLED = 'not_enrolled';
 
+    public const LABELS = [
+        self::ALL => 'كل الطلاب',
+        self::ENROLLED => 'المسجلون في الكورس',
+        self::NOT_ENROLLED => 'غير المسجلين في الكورس',
+    ];
+
     public const MAX_EXPLICIT_USER_IDS = 500;
 
     /** @var list<int> */
@@ -31,7 +37,7 @@ final readonly class NotificationAudience
         $this->userIds = self::normalizeIds($userIds);
         $this->excludeUserIds = self::normalizeIds($excludeUserIds);
 
-        if (! in_array($selector, [self::ALL, self::ENROLLED, self::NOT_ENROLLED], true)) {
+        if (! isset(self::LABELS[$selector])) {
             throw new \InvalidArgumentException('Unsupported notification audience selector.');
         }
         if ($courseId !== null && $courseId <= 0) {
