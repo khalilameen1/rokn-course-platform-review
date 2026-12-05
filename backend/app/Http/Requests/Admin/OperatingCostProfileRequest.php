@@ -37,7 +37,9 @@ final class OperatingCostProfileRequest extends FormRequest
     {
         $data = $this->validated();
         unset($data['authoring_request_id'], $data['editor_version']);
-        $data['is_final'] = $this->boolean('is_final');
+        if ($this->isMethod('post') || $this->has('is_final')) {
+            $data['is_final'] = $this->boolean('is_final');
+        }
 
         return $data;
     }
