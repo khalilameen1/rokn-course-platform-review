@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\InstallationId;
 use App\Support\DatabaseCapabilities;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +23,7 @@ final class RateLimitObservabilityService
             ? 'user'
             : (trim((string) $request->bearerToken()) !== ''
                 ? 'token'
-                : ($this->installationId($request) !== '' ? 'installation' : 'ip'));
+                : (InstallationId::fromRequest($request) !== null ? 'installation' : 'ip'));
         $route = (string) ($request->route()?->getName() ?: $request->path());
         $identity = [
             'bucket_key_hash' => hash('sha256', $bucketKey),
@@ -57,15 +58,5 @@ final class RateLimitObservabilityService
                     'updated_at' => $now,
                 ]);
         }
-    }
-
-    private function installationId(Request $request): string
-    {
-        $value = strtolower(trim((string) $request->header('X-Rokn-Installation')));
-
-        return preg_match(
-            '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/',
-            $value
-        ) === 1 ? $value : '';
     }
 }

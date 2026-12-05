@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\InstallationId;
 use App\Models\ProductFeatureFlag;
 use App\Support\AdminEditorVersion;
 use App\Support\DatabaseCapabilities;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 use Laravel\Pennant\Drivers\ArrayDriver;
 use Throwable;
 
@@ -133,8 +133,8 @@ final class ProductFeatureFlagService
 
     public function subjectForRequest(Request $request): string
     {
-        $installation = strtolower(trim((string) $request->header('X-Rokn-Installation')));
-        if (Str::isUuid($installation) && Str::isUuid($installation, 4)) {
+        $installation = InstallationId::fromRequest($request, canonicalOnly: true);
+        if ($installation !== null) {
             return 'installation:'.$installation;
         }
 

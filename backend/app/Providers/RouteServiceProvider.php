@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\InstallationId;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Http\Request;
@@ -300,8 +301,8 @@ class RouteServiceProvider extends ServiceProvider
             return 'token:'.hash('sha256', $bearerToken);
         }
 
-        $installation = strtolower(trim((string) $request->header('X-Rokn-Installation')));
-        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $installation)) {
+        $installation = InstallationId::fromRequest($request);
+        if ($installation !== null) {
             return 'installation:'.hash('sha256', $installation);
         }
 
