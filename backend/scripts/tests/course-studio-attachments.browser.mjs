@@ -159,7 +159,8 @@ const server = createServer(async (request, response) => {
         if (disconnectAfterCommit) {
             if (!id) droppedReceiptAcks.add(intent);
             else droppedPatchAcks.add(`${id}:${data.get('authoring_version')}`);
-            return response.destroy();
+            response.writeHead(200, {'Content-Type': 'application/json', 'Content-Length': 1000});
+            return response.write('{', () => response.destroy());
         }
         if (incompleteAfterCommit) return json(response, {success: true, authoring_version: version});
         return json(response, payload);
