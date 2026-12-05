@@ -1,3 +1,4 @@
+import {DateTime} from 'luxon';
 import {roknCalendarDay} from '../constants/roknCalendar';
 import {
   formatArabicCount,
@@ -66,9 +67,8 @@ export const formatRoknRelativeDate = (value: unknown): string => {
   }
   const today = roknCalendarDay(now);
   const target = roknCalendarDay(date);
-  const targetUtcDay = Date.parse(`${target}T00:00:00Z`);
-  const todayUtcDay = Date.parse(`${today}T00:00:00Z`);
-  const dayDifference = Math.round((todayUtcDay - targetUtcDay) / 86_400_000);
+  const dayDifference = DateTime.fromISO(today, {zone: 'utc'})
+    .diff(DateTime.fromISO(target, {zone: 'utc'}), 'days').days;
   if (dayDifference === 0 && elapsedSeconds >= 0) {
     return `منذ ${formatArabicCount(Math.floor(elapsedSeconds / 3600), {
       one: 'ساعة',
