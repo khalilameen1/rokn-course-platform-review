@@ -1,7 +1,12 @@
-import NetInfo from '@react-native-community/netinfo';
+import NetInfo, {type NetInfoState} from '@react-native-community/netinfo';
 import {focusManager, onlineManager} from '@tanstack/react-query';
 import {AppState, Platform, type AppStateStatus} from 'react-native';
-import {isOnline} from '../playbackPreferenceConnectivity';
+const isOnline = (
+  state: Pick<NetInfoState, 'isConnected' | 'isInternetReachable'>,
+) =>
+  // `isInternetReachable` is null until NetInfo has probed; only a known
+  // unreachable internet (captive portal, dead Wi-Fi) counts as offline.
+  state.isConnected === true && state.isInternetReachable !== false;
 
 /**
  * TanStack Query v5 React Native guide, "Online status management" and

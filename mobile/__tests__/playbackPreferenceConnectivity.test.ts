@@ -1,3 +1,5 @@
+import {onlineManager} from '@tanstack/react-query';
+import {installReactNativeQueryManagers} from '../src/services/query/reactNativeQueryManagers';
 import {AppState} from 'react-native';
 
 const mockSubscribe = jest.fn();
@@ -24,7 +26,8 @@ describe('native connectivity recovery of durable offline work', () => {
     connected: boolean | null,
     internet: boolean | null = connected,
   ) => listener({isConnected: connected, isInternetReachable: internet});
-  const settle = () => jest.advanceTimersByTime(CONNECTIVITY_RECOVERY_DEBOUNCE_MS);
+  const settle = () =>
+    jest.advanceTimersByTime(CONNECTIVITY_RECOVERY_DEBOUNCE_MS);
 
   beforeEach(() => {
     jest.useFakeTimers();
@@ -36,6 +39,8 @@ describe('native connectivity recovery of durable offline work', () => {
       listener = callback;
       return unsubscribe;
     });
+    onlineManager.setOnline(true);
+    installReactNativeQueryManagers();
     stop = subscribeToConnectivityRecovery(onRestored);
   });
   afterEach(() => {
