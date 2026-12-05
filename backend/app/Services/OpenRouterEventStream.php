@@ -264,33 +264,7 @@ final class OpenRouterEventStream
 
     private function streamVisibleContent(mixed $content): string
     {
-        if (is_string($content)) {
-            return $content;
-        }
-        if (! is_array($content)) {
-            return '';
-        }
-
-        $text = '';
-        foreach ($content as $part) {
-            if (is_string($part)) {
-                $text .= $part;
-
-                continue;
-            }
-            if (! is_array($part)) {
-                continue;
-            }
-            $type = strtolower(trim((string) ($part['type'] ?? '')));
-            if ($type !== '' && ! in_array($type, ['text', 'output_text'], true)) {
-                continue;
-            }
-            if (is_string($part['text'] ?? null)) {
-                $text .= $part['text'];
-            }
-        }
-
-        return $text;
+        return implode('', OpenRouterTextParts::visible($content));
     }
 
     private function emitPartial(bool $force = false): void

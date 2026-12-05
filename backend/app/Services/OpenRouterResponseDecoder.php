@@ -136,33 +136,8 @@ final class OpenRouterResponseDecoder
 
     private function learnerVisibleContent(mixed $content): string
     {
-        if (is_string($content)) {
-            return trim($content);
-        }
-        if (! is_array($content)) {
-            return '';
-        }
+        $lines = array_map(trim(...), OpenRouterTextParts::visible($content));
 
-        $lines = [];
-        foreach ($content as $part) {
-            if (is_string($part) && trim($part) !== '') {
-                $lines[] = trim($part);
-
-                continue;
-            }
-            if (! is_array($part)) {
-                continue;
-            }
-
-            $type = strtolower(trim((string) ($part['type'] ?? '')));
-            if ($type !== '' && ! in_array($type, ['text', 'output_text'], true)) {
-                continue;
-            }
-            if (is_string($part['text'] ?? null) && trim($part['text']) !== '') {
-                $lines[] = trim($part['text']);
-            }
-        }
-
-        return implode("\n", $lines);
+        return implode("\n", array_filter($lines, static fn (string $line): bool => $line !== ''));
     }
 }
