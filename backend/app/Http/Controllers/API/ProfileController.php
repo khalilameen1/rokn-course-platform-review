@@ -69,7 +69,7 @@ final class ProfileController extends Controller
             // desynchronise the account from its linked social credentials.
             'phone' => 'prohibited',
             'email' => 'prohibited',
-            'name' => 'sometimes|required|string|min:2|max:120',
+            'name' => 'sometimes|required|string|min:2|max:'.config('learner_contracts.learner_name.max_length'),
             'job_title' => 'nullable|string|max:255',
             'portfolio_headline' => 'nullable|string|max:'.config('learner_contracts.portfolio_text.headline_max_length'),
             // This controls delivery to the device. The in-app notification
@@ -92,7 +92,7 @@ final class ProfileController extends Controller
         ], [
             'name.required' => 'اكتب الاسم الظاهر',
             'name.min' => 'الاسم قصير جدًا',
-            'name.max' => 'الاسم يجب ألا يتجاوز 120 حرفًا',
+            'name.max' => 'الاسم يجب ألا يتجاوز :max حرفًا',
             'job_title.max' => 'مسمى الوظيفة يجب ألا يتجاوز 255 حرفاً',
             'portfolio_headline.max' => 'المسمى المهني طويل جدًا',
             'profile_image.image' => 'يجب أن يكون الملف صورة',

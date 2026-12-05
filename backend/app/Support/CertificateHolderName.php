@@ -8,7 +8,7 @@ final class CertificateHolderName
 {
     public static function maximumLength(): int
     {
-        return (int) config('learner_contracts.certificate_holder_name.max_length');
+        return (int) config('learner_contracts.learner_name.max_length');
     }
 
     public static function fromInput(?string $input): ?string

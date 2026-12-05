@@ -1,4 +1,4 @@
-import limits from '../config/contracts/certificate_holder_name.json';
+import limits from '../config/contracts/learner_name.json';
 import {cleanUnicodeText} from './unicodeText';
 
 export const CERTIFICATE_NAME_MAX_LENGTH = limits.max_length;

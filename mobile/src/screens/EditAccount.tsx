@@ -37,6 +37,7 @@ import {
   peekSecureSession,
   updateSecureSessionForOwner,
 } from '../services/secureSession';
+import learnerName from '../config/contracts/learner_name.json';
 import portfolioText from '../config/contracts/portfolio_text.json';
 import {getProfile, hasSession, updateProfile} from '../services/roknApi';
 import type {RootState} from '../store/store';
@@ -557,7 +558,7 @@ export default function EditAccount() {
                   }
                   autoCapitalize="words"
                   editable={!saving}
-                  maxLength={120}
+                  maxLength={learnerName.max_length}
                   onChangeText={value =>
                     setFields(draft => ({...draft, name: value}))
                   }
