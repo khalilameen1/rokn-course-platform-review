@@ -1,3 +1,4 @@
+import {FEEDBACK_MESSAGE_LIMIT} from '../../services/productFeedback/contracts';
 import React from 'react';
 import {Pressable, Text, TextInput, View} from 'react-native';
 import {RasterImage as Image} from '../../components/ui/RasterImage';
@@ -77,7 +78,7 @@ export const FeedbackForm = ({
           accessibilityHint="اكتب عشرة أحرف على الأقل"
           accessibilityLabel="رسالتك"
           multiline
-          maxLength={1600}
+          maxLength={FEEDBACK_MESSAGE_LIMIT}
           editable={ready && !busy}
           onChangeText={onMessageChange}
           placeholder="اكتب رسالتك"
@@ -94,7 +95,7 @@ export const FeedbackForm = ({
         )}
         {message.length >= 1400 && (
           <Text style={styles.counter}>
-            {toArabicDigits(message.length)} من ١٦٠٠
+            {toArabicDigits(message.length)} من {toArabicDigits(FEEDBACK_MESSAGE_LIMIT)}
           </Text>
         )}
 

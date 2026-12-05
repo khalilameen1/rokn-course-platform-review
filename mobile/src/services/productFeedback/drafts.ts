@@ -1,3 +1,4 @@
+import {FEEDBACK_MESSAGE_LIMIT} from './contracts';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   accountScopedStorageKey,
@@ -191,7 +192,7 @@ export const loadProductFeedbackReplyDraft = async (
       return {
         attachment,
         clientRequestId,
-        message: parsed.message.slice(0, 2000),
+        message: parsed.message.slice(0, FEEDBACK_MESSAGE_LIMIT),
       } satisfies ProductFeedbackReplyDraft;
     }
     await AsyncStorage.removeItem(key);
@@ -221,7 +222,7 @@ export const saveProductFeedbackReplyDraft = async (
     assertAccountSessionBoundary(boundary);
     const key = await replyDraftKey(publicId, boundary);
     assertAccountSessionBoundary(boundary);
-    const normalized = draft?.message.slice(0, 2000) || '';
+    const normalized = draft?.message.slice(0, FEEDBACK_MESSAGE_LIMIT) || '';
     if (
       (normalized.trim() || draft?.attachment) &&
       isUuid(draft?.clientRequestId)
@@ -288,7 +289,7 @@ export const loadProductFeedbackDraft = async (
       parsed &&
       isProductFeedbackCategory(parsed.category) &&
       typeof parsed.message === 'string' &&
-      parsed.message.length <= 1600 &&
+      parsed.message.length <= FEEDBACK_MESSAGE_LIMIT &&
       typeof parsed.includeDiagnostics === 'boolean' &&
       (parsed.sourceScreen === undefined ||
         (typeof parsed.sourceScreen === 'string' &&
@@ -337,7 +338,7 @@ export const saveProductFeedbackDraft = async (
           draft.sourceScreen.length > 64)) ||
       typeof draft.message !== 'string' ||
       !Number.isFinite(draft.updatedAt) ||
-      draft.message.length > 1600
+      draft.message.length > FEEDBACK_MESSAGE_LIMIT
     ) {
       throw new Error('INVALID_FEEDBACK_DRAFT');
     }

@@ -1,3 +1,4 @@
+import {FEEDBACK_MESSAGE_LIMIT} from './productFeedback/contracts';
 /**
  * Coordinates feedback delivery, history and guest adoption.
  * Local durability lives in drafts/receipts; wire encoding lives in wire.
@@ -85,7 +86,7 @@ export const submitProductFeedback = async (
   if (
     !isUuid(input.clientRequestId) ||
     input.message.trim().length < 10 ||
-    input.message.length > 2000
+    input.message.length > FEEDBACK_MESSAGE_LIMIT
   ) {
     throw new Error('INVALID_FEEDBACK_ATTEMPT');
   }
@@ -316,7 +317,7 @@ export const replyToProductFeedback = async (
   if (
     !isUuid(input.clientRequestId) ||
     !input.message.trim() ||
-    Array.from(input.message.trim()).length > 2000
+    Array.from(input.message.trim()).length > FEEDBACK_MESSAGE_LIMIT
   ) {
     throw new Error('INVALID_SUPPORT_REPLY_ATTEMPT');
   }

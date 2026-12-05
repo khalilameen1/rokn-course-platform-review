@@ -102,3 +102,5 @@ export const safeAccessToken = (value: unknown) => {
   const token = String(value || '').trim();
   return /^[A-Za-z0-9_-]{32,128}$/.test(token) ? token : undefined;
 };
+
+export const FEEDBACK_MESSAGE_LIMIT = 2000;
