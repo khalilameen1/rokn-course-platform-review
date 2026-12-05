@@ -1,3 +1,4 @@
+import {appBuildNumber} from '../utils/appBuildNumber';
 import validSemver from 'semver/functions/valid';
 import {osMajor} from '../utils/osMajor';
 import {Platform, Share} from 'react-native';
@@ -159,31 +160,11 @@ const safePlatform = (): DebugBundle['app']['platform'] => {
   return 'other';
 };
 
-const safePositiveInteger = (value: unknown, maximum: number) => {
-  const parsed = Number.parseInt(String(value), 10);
-  return Number.isInteger(parsed) && parsed > 0 && parsed <= maximum
-    ? parsed
-    : undefined;
-};
-
 const safeAppVersion = (value: unknown) => {
   const version = String(value || '').trim();
   return validSemver(version) && /^[0-9]/.test(version)
     ? version
     : 'unknown';
-};
-
-const safeBuildNumber = () => {
-  if (Platform.OS === 'android') {
-    return safePositiveInteger(
-      appConfig.expo.android?.versionCode,
-      2_147_483_647,
-    );
-  }
-  if (Platform.OS === 'ios') {
-    return safePositiveInteger(appConfig.expo.ios?.buildNumber, 2_147_483_647);
-  }
-  return undefined;
 };
 
 const safeErrorCode = (value: unknown, event: SafeEventName) => {
@@ -242,7 +223,7 @@ export const createDebugBundle = async (
   options: DebugBundleOptions = {},
 ): Promise<DebugBundle> => {
   const platform = safePlatform();
-  const buildNumber = safeBuildNumber();
+  const buildNumber = appBuildNumber();
   const systemVersion = osMajor();
   const generatedAt = options.now || new Date();
   const operationalEvents = await readSanitizedOperationalEvents(

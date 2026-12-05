@@ -1,3 +1,4 @@
+import {appBuildNumber} from '../utils/appBuildNumber';
 import type {InternalAxiosRequestConfig} from 'axios';
 import {Platform} from 'react-native';
 import appConfig from '../../app.json';
@@ -90,14 +91,9 @@ export const responseConfig = async (config: InternalAxiosRequestConfig) => {
     config.headers.set('X-Rokn-Installation', installationId);
   }
   config.headers.set('X-Rokn-App-Version', appConfig.expo.version);
-  config.headers.set(
-    'X-Rokn-App-Build',
-    String(
-      Platform.OS === 'ios'
-        ? appConfig.expo.ios.buildNumber
-        : appConfig.expo.android.versionCode,
-    ),
-  );
+  const build = appBuildNumber();
+  if (build !== undefined) config.headers.set('X-Rokn-App-Build', String(build));
+  else config.headers.delete('X-Rokn-App-Build');
 
   let apiToken = requestConfig.roknSessionToken;
   if (

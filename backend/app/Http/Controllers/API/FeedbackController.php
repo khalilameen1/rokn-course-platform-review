@@ -169,7 +169,7 @@ final class FeedbackController extends Controller
             'order_id' => 'nullable|integer|exists:orders,id',
             'platform' => ['nullable', Rule::in(['android', 'ios', 'web'])],
             'app_version' => 'nullable|string|max:32',
-            'build_number' => 'nullable|integer|min:1|max:2147483647',
+            'build_number' => 'nullable|integer|min:1|max:'.config('learner_contracts.diagnostic_build.maximum'),
             'os_major' => 'nullable|integer|min:1|max:255',
             'locale' => 'nullable|string|max:16',
             'screen_size' => ['nullable', 'string', 'max:32', 'regex:/^\d{2,5}x\d{2,5}$/'],
@@ -213,7 +213,7 @@ final class FeedbackController extends Controller
         $build = filter_var(
             $request->header('X-Rokn-App-Build'),
             FILTER_VALIDATE_INT,
-            ['options' => ['min_range' => 1, 'max_range' => 2147483647]]
+            ['options' => ['min_range' => 1, 'max_range' => config('learner_contracts.diagnostic_build.maximum')]]
         );
 
         if (! in_array($platform, ['android', 'ios'], true)

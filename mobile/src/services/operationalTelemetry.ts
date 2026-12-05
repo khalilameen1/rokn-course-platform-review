@@ -1,3 +1,4 @@
+import {appBuildNumber} from '../utils/appBuildNumber';
 import {osMajor} from '../utils/osMajor';
 import {NativeModules, Platform} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -184,10 +185,7 @@ export const reportClientError = (error: Error, context: ErrorContext = {}) => {
   recentFingerprintSource = fingerprintSource;
   recentAt = now;
 
-  const buildNumber =
-    Platform.OS === 'ios'
-      ? Number(appConfig.expo.ios?.buildNumber)
-      : Number(appConfig.expo.android?.versionCode);
+  const buildNumber = appBuildNumber();
   const eventId = Crypto.randomUUID();
   const correlation = requestCorrelationFor(error, context);
   const payload: ClientEventPayload = {
@@ -195,9 +193,7 @@ export const reportClientError = (error: Error, context: ErrorContext = {}) => {
     event_name: eventNameFor(source),
     severity: context.fatal ? 'fatal' : 'error',
     app_version: appConfig.expo.version,
-    ...(Number.isInteger(buildNumber) && buildNumber > 0
-      ? {build_number: buildNumber}
-      : {}),
+    ...(buildNumber ? {build_number: buildNumber} : {}),
     platform: Platform.OS,
     ...(osMajor() ? {os_major: osMajor()} : {}),
     device_tier: 'unknown',

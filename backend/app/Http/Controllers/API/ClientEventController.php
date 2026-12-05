@@ -65,7 +65,7 @@ final class ClientEventController extends Controller
             'event_name' => ['required', Rule::in(self::EVENTS)],
             'severity' => ['sometimes', Rule::in(['info', 'warning', 'error', 'fatal'])],
             'app_version' => ['nullable', 'string', 'max:32', 'regex:/^[0-9A-Za-z._-]+$/'],
-            'build_number' => ['nullable', 'integer', 'min:1', 'max:2147483647'],
+            'build_number' => ['nullable', 'integer', 'min:1', 'max:'.config('learner_contracts.diagnostic_build.maximum')],
             'platform' => ['required', Rule::in(['android', 'ios'])],
             'os_major' => ['nullable', 'integer', 'min:1', 'max:255'],
             'device_tier' => ['sometimes', Rule::in(ClientDiagnostics::DEVICE_TIERS)],

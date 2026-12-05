@@ -1,3 +1,4 @@
+import {appBuildNumber} from '../../utils/appBuildNumber';
 import caseNumberPolicy from '../../config/contracts/support_case_number.json';
 import {z} from 'zod';
 import {osMajor} from '../../utils/osMajor';
@@ -25,15 +26,6 @@ const normalizeScreenKey = (value?: string) => {
     .replace(/^_+|_+$/g, '')
     .slice(0, 64);
   return normalized || 'feedback';
-};
-
-const buildNumber = () => {
-  const value = Number(
-    Platform.OS === 'ios'
-      ? appConfig.expo.ios?.buildNumber
-      : appConfig.expo.android?.versionCode,
-  );
-  return Number.isInteger(value) && value > 0 ? value : undefined;
 };
 
 type NativeUpload = {name: string; type: string; uri: string};
@@ -70,7 +62,7 @@ export const createFeedbackBody = ({
       `${Math.round(screen.width)}x${Math.round(screen.height)}`,
     );
     form.append('font_scale', String(screen.fontScale || 1));
-    const currentBuildNumber = buildNumber();
+    const currentBuildNumber = appBuildNumber();
     if (currentBuildNumber) {
       form.append('build_number', String(currentBuildNumber));
     }
