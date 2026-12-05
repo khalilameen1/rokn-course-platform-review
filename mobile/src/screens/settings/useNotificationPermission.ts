@@ -1,3 +1,4 @@
+import {confirmLearningReminders} from '../../services/confirmLearningReminders';
 import {useState} from 'react';
 import {Alert} from 'react-native';
 import {
@@ -7,13 +8,9 @@ import {
 } from '../../services/accountStorage';
 import {
   cancelLearningReminders,
-  enableSmartReminders,
   REMINDER_ENABLED_KEY,
 } from '../../services/smartReminders';
-import {
-  registerPushDeviceIfEligible,
-  unregisterPushDevice,
-} from '../../services/pushDeviceRegistration';
+import {unregisterPushDevice} from '../../services/pushDeviceRegistration';
 import {learnerCopy} from '../../constants/learnerCopy';
 
 type Options = {
@@ -95,44 +92,32 @@ export function useNotificationPermission({
         throw new Error('NOTIFICATION_PREFERENCE_SUPERSEDED');
     };
     assertPreparation();
-    const granted = await enableSmartReminders(boundary, assertPreparation);
-    assertAccountSessionBoundary(boundary);
-    if (preferenceRevisionRef.current[REMINDER_ENABLED_KEY] !== revision)
-      throw new Error('NOTIFICATION_PREFERENCE_SUPERSEDED');
-    if (!granted) return false;
-    const saving = updatePreference(
-      REMINDER_ENABLED_KEY,
-      true,
-      'primer',
+    return confirmLearningReminders({
       boundary,
-      revision,
-    );
-    await saving;
-    assertAccountSessionBoundary(boundary);
-    if (preferenceRevisionRef.current[REMINDER_ENABLED_KEY] !== revision)
-      throw new Error('NOTIFICATION_PREFERENCE_SUPERSEDED');
-    // Guests own local learning reminders only. A backend push token belongs
-    // to an authenticated inbox, so requiring one here made a valid guest
-    // opt-in flip back to off after the OS had already granted permission.
-    if (!hasAuthenticatedAccount) return true;
-    const registered = await registerPushDeviceIfEligible({
-      requestPermission: false,
-      ownerBoundary: boundary,
-    }).catch(() => false);
-    assertAccountSessionBoundary(boundary);
-    if (!registered) {
-      if (preferenceRevisionRef.current[REMINDER_ENABLED_KEY] === revision) {
+      assertPreparation,
+      assertCurrentPreference: () => {
+        if (preferenceRevisionRef.current[REMINDER_ENABLED_KEY] !== revision)
+          throw new Error('NOTIFICATION_PREFERENCE_SUPERSEDED');
+      },
+      persistAndNeedsPush: async () => {
+        await updatePreference(
+          REMINDER_ENABLED_KEY,
+          true,
+          'primer',
+          boundary,
+          revision,
+        );
+        return hasAuthenticatedAccount;
+      },
+      rollBack: async () => {
         await updatePreference(
           REMINDER_ENABLED_KEY,
           false,
           'primer',
           boundary,
         ).catch(() => undefined);
-      }
-      assertAccountSessionBoundary(boundary);
-      throw new Error('PUSH_DEVICE_REGISTRATION_FAILED');
-    }
-    return true;
+      },
+    });
   };
 
   return {

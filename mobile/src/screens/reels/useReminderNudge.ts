@@ -10,13 +10,12 @@ import {
 } from '../../services/accountStorage';
 import {useAppForegroundState} from '../../hooks/useAppActiveState';
 import {
-  enableSmartReminders,
   getSmartRemindersEnabled,
   scheduleNextLearningReminder,
   setSmartRemindersEnabled,
 } from '../../services/smartReminders';
 import {hasSession, updateNotificationStatus} from '../../services/roknApi';
-import {registerPushDeviceIfEligible} from '../../services/pushDeviceRegistration';
+import {confirmLearningReminders} from '../../services/confirmLearningReminders';
 
 type NudgeOwner = {
   scopeKey: string;
@@ -183,49 +182,35 @@ export const useReminderNudge = ({
     };
     const flight = (async () => {
       assertPresentation();
-      const granted = await enableSmartReminders(boundary, assertPresentation);
-      // Once the learner answers the OS request, preference/token settlement
-      // belongs to their captured account, not the lifetime of a Reels modal.
-      assertAccountSessionBoundary(boundary);
-      if (!granted) return false;
-      const stored = await setSmartRemindersEnabled(true, boundary);
-      assertAccountSessionBoundary(boundary);
-      if (!stored) throw new Error('NOTIFICATION_PREFERENCE_STORAGE_FAILED');
-      if (await hasSession()) {
-        assertAccountSessionBoundary(boundary);
-        try {
-          const remoteEnabled = await updateNotificationStatus(true, boundary);
-          if (remoteEnabled !== true) {
-            throw new Error('NOTIFICATION_PREFERENCE_NOT_CONFIRMED');
+      const rollBack = async () => {
+        await Promise.allSettled([
+          setSmartRemindersEnabled(false, boundary),
+          updateNotificationStatus(false, boundary),
+        ]);
+      };
+      const enabled = await confirmLearningReminders({
+        boundary,
+        assertPreparation: assertPresentation,
+        rollBack,
+        persistAndNeedsPush: async () => {
+          const stored = await setSmartRemindersEnabled(true, boundary);
+          assertAccountSessionBoundary(boundary);
+          if (!stored)
+            throw new Error('NOTIFICATION_PREFERENCE_STORAGE_FAILED');
+          if (!(await hasSession())) return false;
+          assertAccountSessionBoundary(boundary);
+          try {
+            if ((await updateNotificationStatus(true, boundary)) !== true)
+              throw new Error('NOTIFICATION_PREFERENCE_NOT_CONFIRMED');
+          } catch (error) {
+            assertAccountSessionBoundary(boundary);
+            await rollBack();
+            throw error;
           }
-        } catch (error) {
-          // Do not leave a switch that looks enabled while the backend still
-          // excludes this account from every push campaign. An unknown write
-          // outcome is explicitly rolled back on both sides and can be retried.
-          assertAccountSessionBoundary(boundary);
-          await Promise.allSettled([
-            setSmartRemindersEnabled(false, boundary),
-            updateNotificationStatus(false, boundary),
-          ]);
-          assertAccountSessionBoundary(boundary);
-          throw error;
-        }
-        assertAccountSessionBoundary(boundary);
-        const registered = await registerPushDeviceIfEligible({
-          requestPermission: false,
-          ownerBoundary: boundary,
-        }).catch(() => false);
-        assertAccountSessionBoundary(boundary);
-        if (!registered) {
-          await Promise.allSettled([
-            setSmartRemindersEnabled(false, boundary),
-            updateNotificationStatus(false, boundary),
-          ]);
-          assertAccountSessionBoundary(boundary);
-          throw new Error('PUSH_DEVICE_REGISTRATION_FAILED');
-        }
-      }
-      assertAccountSessionBoundary(boundary);
+          return true;
+        },
+      });
+      if (!enabled) return false;
       await scheduleNextLearningReminder({courseId, courseTitle}, boundary);
       assertAccountSessionBoundary(boundary);
       return true;
