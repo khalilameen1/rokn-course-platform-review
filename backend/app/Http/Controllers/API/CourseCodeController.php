@@ -29,14 +29,7 @@ final class CourseCodeController extends Controller
 
     public function redeem(Request $request): JsonResponse
     {
-        $request->validate([
-            'code' => 'required|string|max:50',
-            'course_id' => 'nullable|integer|exists:courses,id',
-        ], [
-            'code.required' => 'الكود مطلوب',
-            'code.string' => 'الكود يجب أن يكون نص',
-            'code.max' => 'الكود يجب أن يكون أقل من 50 حرف',
-        ]);
+        $this->validateCode($request, ['course_id' => 'nullable|integer|exists:courses,id']);
         $expectedCourseId = $request->filled('course_id') ? $request->integer('course_id') : null;
         $user = Auth::guard('api')->user();
 
@@ -86,11 +79,7 @@ final class CourseCodeController extends Controller
     /** Preview never consumes the code or creates a financial receipt. */
     public function check(Request $request): JsonResponse
     {
-        $request->validate(['code' => 'required|string|max:50'], [
-            'code.required' => 'الكود مطلوب',
-            'code.string' => 'الكود يجب أن يكون نص',
-            'code.max' => 'الكود يجب أن يكون أقل من 50 حرف',
-        ]);
+        $this->validateCode($request);
 
         $code = CourseCode::query()->where('code', UnicodeText::identifier($request->input('code')))->first();
         if (! $code) {
@@ -117,6 +106,18 @@ final class CourseCodeController extends Controller
         }
 
         return $this->responses->success($data, 'تم التحقق من الكود بنجاح');
+    }
+
+    private function validateCode(Request $request, array $additionalRules = []): void
+    {
+        $request->validate([
+            'code' => ['required', 'string', 'max:'.config('learner_contracts.course_access_code.maximum_length')],
+            ...$additionalRules,
+        ], [
+            'code.required' => 'الكود مطلوب',
+            'code.string' => 'الكود يجب أن يكون نص',
+            'code.max' => 'الحد الأقصى للكود :max حرف',
+        ]);
     }
 
     private function rejectionResponse(

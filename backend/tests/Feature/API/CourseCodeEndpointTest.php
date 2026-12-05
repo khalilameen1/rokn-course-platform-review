@@ -20,6 +20,17 @@ class CourseCodeEndpointTest extends ApiTestCase
             ->assertJsonPath('data.learning_access', true);
     }
 
+    public function test_preview_and_redemption_accept_the_same_maximum_code_length(): void
+    {
+        $code = str_repeat('A', 50);
+        DB::table('course_codes')->where('code', 'TESTCODE')->update(['code' => $code]);
+        $this->actingAs($this->user, 'api');
+        foreach (['check', 'redeem'] as $action) {
+            $this->postJson("/api/v1/course-codes/{$action}", ['code' => $code.'A'])->assertUnprocessable();
+            $this->postJson("/api/v1/course-codes/{$action}", ['code' => $code])->assertOk();
+        }
+    }
+
     public function test_can_check_course_code(): void
     {
         $response = $this->actingAs($this->user, 'api')->postJson('/api/v1/course-codes/check', ['code' => 'TESTCODE']);

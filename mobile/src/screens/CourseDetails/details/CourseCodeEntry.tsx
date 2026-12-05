@@ -1,3 +1,4 @@
+import courseAccessCode from '../../../config/contracts/course_access_code.json';
 import React from 'react';
 import {
   ActivityIndicator,
@@ -26,7 +27,7 @@ export function CourseCodeEntry({busy, code, onChange, onRedeem}: Props) {
         autoCapitalize="characters"
         autoCorrect={false}
         editable={!busy}
-        maxLength={50}
+        maxLength={courseAccessCode.maximum_length}
         onChangeText={onChange}
         onSubmitEditing={() => {
           if (!disabled) void onRedeem();
