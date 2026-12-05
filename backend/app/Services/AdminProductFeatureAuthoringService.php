@@ -46,7 +46,7 @@ final class AdminProductFeatureAuthoringService
                 'rollout_percentage' => (int) $validated['rollout_percentage'],
                 'owner' => $owner,
                 'reason' => trim((string) $validated['reason']),
-                'expires_at' => $expiresAt,
+                'expires_at' => array_key_exists('expires_at', $validated) ? $expiresAt : $flag?->expires_at,
             ]);
         }, 3);
     }

@@ -86,7 +86,13 @@ final class ProductFeatureSwitches extends Page implements HasTable
                     abort_unless($this->canSave(), 403);
                     $this->pendingFeature = $record['feature'];
                     $this->pendingVersion = $record['editor_version'];
-                    $schema->fill(['enabled' => $record['enabled'], 'rollout_percentage' => $record['rollout_percentage'], 'expires_at' => null, 'reason' => null]);
+                    $expiry = BusinessClock::toUtc($record['expires_at']);
+                    $schema->fill([
+                        'enabled' => $record['enabled'],
+                        'rollout_percentage' => $record['rollout_percentage'],
+                        'expires_at' => $expiry?->isFuture() ? BusinessClock::forDateTimeInput($expiry) : null,
+                        'reason' => null,
+                    ]);
                 })->action(function (array $data, array $record): void {
                     abort_unless($this->canSave(), 403);
                     abort_unless($this->pendingFeature === $record['feature'] && $this->pendingVersion !== null, 409);
