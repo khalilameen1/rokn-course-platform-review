@@ -71,7 +71,7 @@ final class ProfileController extends Controller
             'email' => 'prohibited',
             'name' => 'sometimes|required|string|min:2|max:120',
             'job_title' => 'nullable|string|max:255',
-            'portfolio_headline' => 'nullable|string|max:160',
+            'portfolio_headline' => 'nullable|string|max:'.config('learner_contracts.portfolio_text.headline_max_length'),
             // This controls delivery to the device. The in-app notification
             // history remains available so important account activity is never lost.
             'notifications_status' => 'nullable|boolean',

@@ -62,7 +62,7 @@ final class PortfolioProfileController extends Controller
             ]);
         }
         $validated = $request->validate([
-            'portfolio_headline' => 'nullable|string|max:160',
+            'portfolio_headline' => 'nullable|string|max:'.config('learner_contracts.portfolio_text.headline_max_length'),
             'portfolio_skills' => 'nullable|array|max:'.config('learner_contracts.portfolio_chips.skills_per_profile'),
             'portfolio_skills.*' => 'string|max:'.config('learner_contracts.portfolio_chips.max_length'),
             'portfolio_links' => 'nullable|array|max:10',

@@ -37,6 +37,7 @@ import {
   peekSecureSession,
   updateSecureSessionForOwner,
 } from '../services/secureSession';
+import portfolioText from '../config/contracts/portfolio_text.json';
 import {getProfile, hasSession, updateProfile} from '../services/roknApi';
 import type {RootState} from '../store/store';
 import {asRecord, learnerErrorMessage} from '../utils/errorPayload';
@@ -592,7 +593,7 @@ export default function EditAccount() {
                 <TextInput
                   accessibilityLabel="المسمّى المهني في ملف أعمالك"
                   editable={!saving}
-                  maxLength={160}
+                  maxLength={portfolioText.headline_max_length}
                   onChangeText={value =>
                     setFields(draft => ({...draft, portfolioHeadline: value}))
                   }
