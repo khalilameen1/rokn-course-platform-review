@@ -3,7 +3,8 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const zlib = require('zlib');
+const tar = require('tar');
+const ssri = require('ssri');
 
 const ROOT = path.resolve(__dirname, '..');
 const LOCK_PATH = path.join(ROOT, 'package-lock.json');
@@ -549,66 +550,15 @@ const installedPackageSource = item => {
   return selected;
 };
 
-const parseTarString = buffer => {
-  const end = buffer.indexOf(0);
-  return buffer.subarray(0, end < 0 ? buffer.length : end).toString('utf8');
-};
-
-const parsePax = buffer => {
-  const values = {};
-  let offset = 0;
-  while (offset < buffer.length) {
-    const space = buffer.indexOf(0x20, offset);
-    if (space < 0) break;
-    const length = Number(buffer.subarray(offset, space).toString('ascii'));
-    if (!Number.isFinite(length) || length <= 0) break;
-    const record = buffer
-      .subarray(space + 1, offset + length - 1)
-      .toString('utf8');
-    const equals = record.indexOf('=');
-    if (equals > 0) values[record.slice(0, equals)] = record.slice(equals + 1);
-    offset += length;
-  }
-  return values;
-};
-
-const extractPackageTarball = (archive, coordinate) => {
-  const tar = zlib.gunzipSync(archive);
-  let offset = 0;
-  let pendingPath = null;
+const extractPackageTarball = async (archive, coordinate) => {
   const entries = [];
-  while (offset + 512 <= tar.length) {
-    const header = tar.subarray(offset, offset + 512);
-    if (header.every(byte => byte === 0)) break;
-    const rawName = parseTarString(header.subarray(0, 100));
-    const prefix = parseTarString(header.subarray(345, 500));
-    const headerName = prefix ? `${prefix}/${rawName}` : rawName;
-    const sizeText = parseTarString(header.subarray(124, 136)).trim();
-    const size = Number.parseInt(sizeText || '0', 8);
-    if (!Number.isFinite(size) || size < 0) {
-      throw new Error(`Malformed npm tarball entry for ${coordinate}.`);
+  for await (const entry of tar.entries(archive, {strict: true})) {
+    const file = entry.path.replace(/\\/g, '/');
+    const basename = path.posix.basename(file);
+    if (entry.type === 'File' && !file.split('/').includes('..') &&
+        (basename === 'package.json' || isLegalFileName(basename))) {
+      entries.push({path: file, data: Buffer.from(await entry.bytes())});
     }
-    const type = String.fromCharCode(header[156] || 48);
-    const dataStart = offset + 512;
-    const data = tar.subarray(dataStart, dataStart + size);
-    offset = dataStart + Math.ceil(size / 512) * 512;
-
-    if (type === 'x' || type === 'g') {
-      const pax = parsePax(data);
-      if (pax.path) pendingPath = pax.path;
-      continue;
-    }
-    if (type === 'L') {
-      pendingPath = parseTarString(data);
-      continue;
-    }
-    const entryPath = (pendingPath || headerName).replace(/\\/g, '/');
-    pendingPath = null;
-    if (type !== '0' && type !== '\0') continue;
-    if (!entryPath || entryPath.includes('../')) {
-      continue;
-    }
-    entries.push({path: entryPath, data: Buffer.from(data)});
   }
 
   const manifestCandidates = entries
@@ -662,16 +612,7 @@ const extractPackageTarball = (archive, coordinate) => {
 };
 
 const verifyIntegrity = (buffer, integrity, coordinate) => {
-  const valid = integrity.split(/\s+/).some(token => {
-    const separator = token.indexOf('-');
-    if (separator < 1) return false;
-    const algorithm = token.slice(0, separator);
-    const expected = token.slice(separator + 1);
-    if (!crypto.getHashes().includes(algorithm)) return false;
-    const actual = crypto.createHash(algorithm).update(buffer).digest('base64');
-    return actual === expected;
-  });
-  if (!valid) throw new Error(`Integrity mismatch for ${coordinate}.`);
+  if (!ssri.checkData(buffer, integrity)) throw new Error(`Integrity mismatch for ${coordinate}.`);
 };
 
 const downloadPackageSource = async item => {
@@ -686,7 +627,7 @@ const downloadPackageSource = async item => {
       }
       const archive = Buffer.from(await response.arrayBuffer());
       verifyIntegrity(archive, item.integrity, item.coordinate);
-      const source = extractPackageTarball(archive, item.coordinate);
+      const source = await extractPackageTarball(archive, item.coordinate);
       if (
         `${source.manifest.name}@${source.manifest.version}` !== item.coordinate
       ) {

@@ -119,6 +119,8 @@
     "patch-package": "8.0.1",
     "prettier": "2.8.8",
     "react-test-renderer": "19.2.0",
+    "ssri": "14.0.0",
+    "tar": "8.1.2",
     "typescript": "^5.8.3",
     "yoga-layout": "3.2.1"
   },
