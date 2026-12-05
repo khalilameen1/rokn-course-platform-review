@@ -1,4 +1,5 @@
 import React from 'react';
+import portfolioText from '../../../config/contracts/portfolio_text.json';
 import {useNavigation} from '@react-navigation/native';
 import type {RootNavigation} from '../../../navigation/types';
 import {openGuestLogin} from '../../../navigation/journeyNavigation';
@@ -814,7 +815,7 @@ export const PortfolioGalleryView = ({
                             <TextInput
                               accessibilityLabel="دورك في المشروع"
                               editable={!saving}
-                              maxLength={255}
+                              maxLength={portfolioText.project_role_max_length}
                               onChangeText={setEditRole}
                               placeholder="صممت الهوية كاملة"
                               placeholderTextColor={Palette.textFaint}

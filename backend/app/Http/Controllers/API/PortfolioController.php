@@ -106,15 +106,9 @@ final class PortfolioController extends Controller
         $request->validate([
             'client_request_id' => 'required|uuid',
             'title' => 'nullable|required_without:source_project_id|string|max:255',
-            'description' => 'nullable|string',
             'course_id' => 'nullable|integer|exists:courses,id',
             'source_project_id' => 'nullable|integer|exists:projects,id',
-            'role' => 'nullable|string|max:255',
-            ...$this->toolRules(),
-            'external_url' => ['nullable', 'string', 'max:2000', SafeExternalUrl::validationRule()],
-            'completed_at' => 'nullable|date',
-            'is_featured' => 'nullable|boolean',
-            'sort_order' => 'nullable|integer|min:0|max:10000',
+            ...$this->projectDetailRules(),
             'expected_media_count' => 'nullable|integer|min:0|max:'.config('learner_contracts.portfolio_media_limits.per_batch'),
             // Item creation is metadata-only. Images use /media and videos
             // use the resumable direct-upload contract; silently accepting an
@@ -171,13 +165,7 @@ final class PortfolioController extends Controller
         $this->normalizePortfolioInput($request);
         $request->validate([
             'title' => 'sometimes|required|string|max:255',
-            'description' => 'nullable|string',
-            'role' => 'nullable|string|max:255',
-            ...$this->toolRules(),
-            'external_url' => ['nullable', 'string', 'max:2000', SafeExternalUrl::validationRule()],
-            'completed_at' => 'nullable|date',
-            'is_featured' => 'nullable|boolean',
-            'sort_order' => 'nullable|integer|min:0|max:10000',
+            ...$this->projectDetailRules(),
             // Owner visibility on the public link; false hides the project
             // immediately without deleting it or waiting for review.
             'is_public' => 'nullable|boolean',
@@ -228,11 +216,17 @@ final class PortfolioController extends Controller
         return $this->responses->success($item, 'تم حفظ المشروع للمراجعة');
     }
 
-    private function toolRules(): array
+    private function projectDetailRules(): array
     {
         return [
+            'description' => 'nullable|string',
+            'role' => 'nullable|string|max:'.config('learner_contracts.portfolio_text.project_role_max_length'),
             'tools' => 'nullable|array|max:'.config('learner_contracts.portfolio_chips.tools_per_project'),
             'tools.*' => 'string|max:'.config('learner_contracts.portfolio_chips.max_length'),
+            'external_url' => ['nullable', 'string', 'max:2000', SafeExternalUrl::validationRule()],
+            'completed_at' => 'nullable|date',
+            'is_featured' => 'nullable|boolean',
+            'sort_order' => 'nullable|integer|min:0|max:10000',
         ];
     }
 

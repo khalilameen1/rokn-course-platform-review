@@ -1,3 +1,4 @@
 {
-  "headline_max_length": 160
+  "headline_max_length": 160,
+  "project_role_max_length": 255
 }
