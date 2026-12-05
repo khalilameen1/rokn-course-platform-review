@@ -36,7 +36,7 @@ final class NotificationTemplateSchema
                 TextEntry::make('event_identity')->label('الحدث')->state(fn (?AdminNotification $record): string => $record?->system_key ?: 'إعلان يدوي'),
                 Select::make('surface')->label('مكان الاستخدام')->options(AdminNotification::SURFACES)->default('announcement')->required()
                     ->disabled(fn (?AdminNotification $record): bool => ! $record?->isSystemTemplate() || self::welcome($record))->dehydrated()
-                    ->dehydrateStateUsing(fn ($state, ?AdminNotification $record) => self::welcome($record) ? 'guest_prompt' : ($record?->isSystemTemplate() ? $state : 'announcement')),
+                    ->dehydrateStateUsing(fn ($state, ?AdminNotification $record) => $record?->isSystemTemplate() ? $state : 'announcement'),
                 TextInput::make('title_ar')->label('العنوان بالعربية')->required()->minLength(3)->maxLength(80)->rules($copyRules),
                 TextInput::make('title_en')->label('العنوان بالإنجليزية')->minLength(3)->maxLength(80)->rules($copyRules)->extraInputAttributes(['dir' => 'ltr']),
                 Textarea::make('description_ar')->label('النص بالعربية')->required(fn (?AdminNotification $record): bool => ! self::welcome($record))
@@ -60,14 +60,11 @@ final class NotificationTemplateSchema
             ])->columnSpanFull(),
             Section::make('الظهور والتوقيت')->columns(2)->schema([
                 Toggle::make('is_active')->label('مفعّل')->default(true)->live(),
-                Toggle::make('is_dismissible')->label('يمكن للطالب إغلاقه')->default(true)->disabled(fn (?AdminNotification $record): bool => self::welcome($record))->dehydrated()
-                    ->dehydrateStateUsing(fn ($state, ?AdminNotification $record) => self::welcome($record) ? true : $state),
+                Toggle::make('is_dismissible')->label('يمكن للطالب إغلاقه')->default(true)->disabled(fn (?AdminNotification $record): bool => self::welcome($record))->dehydrated(),
                 TextInput::make('priority')->label('الأولوية')->helperText('الرقم الأقل يظهر أولًا')->required()->integer()->minValue(0)->maxValue(1000)->default(100)
-                    ->disabled(fn (?AdminNotification $record): bool => self::welcome($record))->dehydrated()
-                    ->dehydrateStateUsing(fn ($state, ?AdminNotification $record) => self::welcome($record) ? 10 : $state),
+                    ->disabled(fn (?AdminNotification $record): bool => self::welcome($record))->dehydrated(),
                 TextInput::make('cooldown_hours')->label('الساعات بين الظهورين')->required()->integer()->minValue(0)->maxValue(8760)->default(72)
-                    ->disabled(fn (?AdminNotification $record): bool => self::welcome($record))->dehydrated()
-                    ->dehydrateStateUsing(fn ($state, ?AdminNotification $record) => self::welcome($record) ? 0 : $state),
+                    ->disabled(fn (?AdminNotification $record): bool => self::welcome($record))->dehydrated(),
                 TextInput::make('starts_at')->label('يبدأ بتوقيت القاهرة')->type('datetime-local')->rules(['nullable', 'date']),
                 TextInput::make('ends_at')->label('ينتهي بتوقيت القاهرة')->type('datetime-local')
                     ->rules(fn (Get $get): array => ['nullable', 'date', ...(filled($get('starts_at')) ? ['after:data.starts_at'] : [])]),
