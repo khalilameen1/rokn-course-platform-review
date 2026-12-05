@@ -34,18 +34,6 @@ class CoinEarningMethod extends Model
         }
     }
 
-    private const TRUSTED_ACTION_HOSTS = [
-        'wa.me',
-        'whatsapp.com',
-        'instagram.com',
-        'tiktok.com',
-        'facebook.com',
-        'fb.com',
-        'youtube.com',
-        'youtu.be',
-        'rokn.app',
-    ];
-
     protected $fillable = [
         'title_ar',
         'title_en',
@@ -267,7 +255,7 @@ class CoinEarningMethod extends Model
         }
 
         $host = strtolower((string) ($parts['host'] ?? ''));
-        foreach (self::TRUSTED_ACTION_HOSTS as $root) {
+        foreach (config('learner_contracts.reward_task_hosts') as $root) {
             if ($host === $root || str_ends_with($host, ".{$root}")) {
                 return true;
             }

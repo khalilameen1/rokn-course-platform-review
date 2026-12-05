@@ -1,21 +1,11 @@
+import allowedRoots from '../config/contracts/reward_task_hosts.json';
+
 type ParsedUrl = URL & {
   protocol: string;
   hostname: string;
   username: string;
   password: string;
 };
-
-const allowedRoots = [
-  'wa.me',
-  'whatsapp.com',
-  'instagram.com',
-  'tiktok.com',
-  'facebook.com',
-  'fb.com',
-  'youtube.com',
-  'youtu.be',
-  'rokn.app',
-] as const;
 
 const isHostOrSubdomain = (hostname: string, root: string) =>
   hostname === root || hostname.endsWith(`.${root}`);
