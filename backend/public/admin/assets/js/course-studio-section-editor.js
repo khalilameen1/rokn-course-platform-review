@@ -30,11 +30,6 @@
         core.registerBusySource(() => Boolean(window.RoknCourseVideoUpload?.isBusy()));
         new MutationObserver(core.refreshBusy).observe(form, {attributes: true, attributeFilter: ['aria-busy']});
 
-        const setMethod = method => {
-            const override = form.elements._method;
-            override.value = method;
-            override.disabled = method === 'POST';
-        };
         const setMode = (mode, isEditing = false, videoRequired = !isEditing) => {
             const project = mode === 'project';
             sectionType.value = project ? 'project' : 'lesson';
@@ -68,7 +63,7 @@
             form.reset();
             form.action = createUrl;
             form.dataset.sectionId = '';
-            setMethod('POST');
+            core.setFormMethod(form, 'POST');
             editing = null;
             formCreate.pendingVersion = null;
             form.elements.authoring_request_id.value = core.uuid();
@@ -112,7 +107,7 @@
             editing = payload;
             form.action = payload.update_url;
             form.dataset.sectionId = String(payload.id);
-            setMethod('PATCH');
+            core.setFormMethod(form, 'PATCH');
             form.elements.authoring_version.value = String(core.authoringVersion);
             form.elements.module_id.value = String(payload.module_id);
             form.elements.order.value = String(payload.order);

@@ -60,11 +60,6 @@
             }
         };
 
-        const setMethod = method => {
-            const override = form.elements._method;
-            override.value = method;
-            override.disabled = method === 'POST';
-        };
         const close = (force = false) => {
             if (!force && form.getAttribute('aria-busy') === 'true') return false;
             if (!force && !coordinator.confirmDiscard('module')) return false;
@@ -80,7 +75,7 @@
         const resetForCreate = order => {
             form.reset();
             form.action = createUrl;
-            setMethod('POST');
+            core.setFormMethod(form, 'POST');
             editing = null;
             form.elements.authoring_request_id.value = core.uuid();
             form.elements.authoring_version.value = String(core.authoringVersion);
@@ -103,7 +98,7 @@
                 editing = {id: Number(payload.id), node, delete_url: payload.delete_url};
                 form.reset();
                 form.action = payload.update_url;
-                setMethod('PATCH');
+                core.setFormMethod(form, 'PATCH');
                 form.elements.authoring_version.value = String(core.authoringVersion);
                 form.elements.order.value = String(payload.order);
                 form.elements.title_ar.value = payload.title_ar || payload.title;

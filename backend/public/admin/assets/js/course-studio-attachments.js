@@ -88,11 +88,6 @@
             && typeof pdf?.toggle_url === 'string' && pdf.toggle_url !== ''
             && typeof pdf?.delete_url === 'string' && pdf.delete_url !== '';
 
-        const setMethod = method => {
-            const override = form.elements._method;
-            override.value = method;
-            override.disabled = method === 'POST';
-        };
         const setAttachmentContext = pdf => {
             form.elements.source_type.value = sourceType(pdf);
             form.elements.platform.value = platform(pdf);
@@ -138,7 +133,7 @@
         const resetCreate = () => {
             form.reset();
             form.action = createUrl;
-            setMethod('POST');
+            core.setFormMethod(form, 'POST');
             editingId = null;
             form.elements.authoring_request_id.value = core.uuid();
             form.elements.authoring_version.value = String(core.authoringVersion);
@@ -164,7 +159,7 @@
             form.reset();
             editingId = Number(pdf.id);
             form.action = pdf.update_url;
-            setMethod('PATCH');
+            core.setFormMethod(form, 'PATCH');
             form.elements.authoring_version.value = String(core.authoringVersion);
             form.elements.title.value = pdf.title || '';
             form.elements.title_en.value = pdf.title_en || '';

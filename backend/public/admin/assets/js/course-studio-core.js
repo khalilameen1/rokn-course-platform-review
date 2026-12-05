@@ -248,6 +248,11 @@
             notify,
             showFeedback,
             mutationHeaders,
+            setFormMethod(form, method) {
+                const override = form.elements._method;
+                override.value = method;
+                override.disabled = method === 'POST';
+            },
             authoringFormData,
             syncVersion,
             requireMutation,
