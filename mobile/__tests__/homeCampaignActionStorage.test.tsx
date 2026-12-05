@@ -120,6 +120,22 @@ describe('Home campaign CTA is not owned by optional read receipts', () => {
     renderer = undefined;
   });
 
+  it.each([
+    ['reels', 'player'],
+    ['course_details', 'course_details'],
+  ] as const)('records a campaign opening %s under the analytics screen %s', async (destination, screen) => {
+    mockOpenCourse.mockReturnValue(destination);
+    await mount();
+    await act(async () => engagement.dismissCampaign(true));
+    expect(mockTrack).toHaveBeenCalledWith({
+      event_name: 'course_opened',
+      source: 'notification',
+      screen_key: screen,
+      campaign_key: '71',
+      course_id: '3',
+    });
+  });
+
   it('opens the chosen course and acknowledges the inbox without waiting for a stalled seen write', async () => {
     const storage = deferred<boolean>();
     mockSave.mockReturnValueOnce(storage.promise);

@@ -232,7 +232,7 @@ export const useHomeEngagement = ({
       void trackProductEvent({
         event_name: 'course_opened',
         source: 'notification',
-        screen_key: destination,
+        screen_key: destination === 'reels' ? 'player' : destination,
         campaign_key: selected.id,
         course_id: selected.courseId,
       });
