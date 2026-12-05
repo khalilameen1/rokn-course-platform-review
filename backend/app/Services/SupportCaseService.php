@@ -20,7 +20,7 @@ final class SupportCaseService
 {
     public const CUSTOMER_STATUSES = ['new', 'reviewing', 'waiting_for_user', 'resolved', 'closed', 'dismissed'];
 
-    private const CLOSED_STATUSES = ['resolved', 'closed', 'dismissed'];
+    public const CLOSED_STATUSES = ['resolved', 'closed', 'dismissed'];
 
     public function __construct(
         private readonly StudentNotificationService $notifications,

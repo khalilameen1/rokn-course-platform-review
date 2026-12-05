@@ -24,7 +24,7 @@ final readonly class AdminTodayReadService
         return [
             'gross' => (float) $cash['egp']['confirmed_gross_amount'],
             'registrations' => $today->apply(User::query()->students(), 'created_at')->count(),
-            'open_feedback' => FeedbackReport::query()->whereNotIn('status', ['resolved', 'closed', 'dismissed'])->count(),
+            'open_feedback' => FeedbackReport::query()->whereNotIn('status', SupportCaseService::CLOSED_STATUSES)->count(),
             'failed_jobs' => DB::table('failed_jobs')->count(),
         ];
     }

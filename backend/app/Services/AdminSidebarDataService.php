@@ -26,7 +26,7 @@ final class AdminSidebarDataService
             try {
                 if (Schema::hasTable('feedback_reports')) {
                     $pendingSupportCount += FeedbackReport::query()
-                        ->whereNotIn('status', ['resolved', 'closed', 'dismissed'])
+                        ->whereNotIn('status', SupportCaseService::CLOSED_STATUSES)
                         ->count();
                 }
                 if (Schema::hasTable('contacts')) {

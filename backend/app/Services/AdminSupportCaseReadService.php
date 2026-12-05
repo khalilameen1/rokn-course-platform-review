@@ -56,7 +56,7 @@ final readonly class AdminSupportCaseReadService
             ->when($filters['assigned_to'] ?? null, fn ($q, $value) => $q->where('assigned_to', $value))
             ->when(($filters['overdue'] ?? false), fn ($q) => $q
                 ->whereNull('last_staff_message_at')->where('first_response_due_at', '<', now())
-                ->whereNotIn('status', ['resolved', 'closed', 'dismissed']))
+                ->whereNotIn('status', SupportCaseService::CLOSED_STATUSES))
             ->when($filters['app_version'] ?? null, fn ($q, $value) => $q->where('app_version', $value))
             ->when($filters['course_id'] ?? null, fn ($q, $value) => $q->where('course_id', $value))
             ->when($from, fn ($q, $value) => $q->where('created_at', '>=', $value))
