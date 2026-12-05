@@ -60,10 +60,7 @@ final class ViewOrder extends ViewRecord
     {
         $order = $this->order();
 
-        return $order->status === Order::STATUS_APPROVED && $order->financial_status === Order::FINANCIAL_SETTLED
-            && $order->course_id !== null && $order->payment_method === Order::PAYMENT_METHOD_WALLET_COINS
-            && $order->wallet_transaction_id !== null && $order->getAttribute('coin_allocation_complete')
-            && $this->compensableCoins() > 0;
+        return $order->getAttribute('coin_allocation_complete') && $this->compensableCoins() > 0;
     }
 
     protected function getHeaderActions(): array

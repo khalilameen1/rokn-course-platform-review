@@ -470,41 +470,22 @@ final readonly class OrderLifecycleService
                 return $locked->fresh();
             }
 
-            if (
-                ! $locked->course_id
-                || $locked->package_id
-                || $locked->payment_method !== Order::PAYMENT_METHOD_WALLET_COINS
-                || $locked->status !== Order::STATUS_APPROVED
-                || $locked->financial_status !== Order::FINANCIAL_SETTLED
-            ) {
+            if (! CourseOrderCompensation::eligibleOrder($locked)) {
                 throw new \DomainException('Only a settled wallet course order can be compensated.');
             }
 
-            $debit = $locked->walletTransaction()->lockForUpdate()->first();
-            if (
-                ! $debit
-                || $debit->direction !== WalletTransaction::DIRECTION_DEBIT
-                || (int) $debit->user_id !== (int) $locked->user_id
-                || (int) $debit->amount !== (int) $locked->total_coins
-            ) {
+            $debit = CourseOrderCompensation::verifiedDebit($locked, lockForUpdate: true);
+            if (! $debit) {
                 throw new \DomainException('This legacy order has no verifiable wallet debit.');
             }
-
-            $alreadyCompensated = (int) WalletTransaction::query()
-                ->where('user_id', $locked->user_id)
-                ->where('direction', WalletTransaction::DIRECTION_CREDIT)
-                ->where('category', 'course_service_compensation')
-                ->where('source_type', Order::class)
-                ->where('source_id', $locked->id)
-                ->sum('amount');
-            if ($amount > max(0, (int) $debit->amount - $alreadyCompensated)) {
+            if ($amount > CourseOrderCompensation::remainingCoins($locked, $debit)) {
                 throw new \DomainException('Compensation exceeds the remaining order amount.');
             }
 
             $credit = $this->wallet->refundDebit(
                 (int) $locked->user_id,
                 $amount,
-                'course_service_compensation',
+                CourseOrderCompensation::CATEGORY,
                 'course-compensation:'.hash('sha256', $locked->id.'|'.$eventKey),
                 $debit,
                 $locked,
