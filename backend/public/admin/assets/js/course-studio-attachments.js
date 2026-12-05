@@ -22,7 +22,6 @@
         const submitLabel = form.querySelector('[data-studio-pdf-submit-label]');
         const deleteButton = form.querySelector('[data-studio-pdf-delete]');
         const activeInput = form.querySelector('input[type="checkbox"][name="is_active"]');
-        const activeStatus = document.getElementById('statusBadge');
         const createUrl = String(graph.store_url || '');
         const createReceiptUrl = String(graph.create_receipt_url || '');
         let editingId = null;
@@ -102,11 +101,9 @@
             form.dispatchEvent(new Event('rokn:attachment-context'));
         };
         const setActive = active => {
-            if (activeInput) activeInput.checked = active;
-            if (!activeStatus) return;
-            activeStatus.textContent = active ? 'مفعّل' : 'غير مفعّل';
-            activeStatus.classList.toggle('active', active);
-            activeStatus.classList.toggle('inactive', !active);
+            if (!activeInput) return;
+            activeInput.checked = active;
+            activeInput.dispatchEvent(new Event('change'));
         };
 
         const render = (ordered, saved) => {

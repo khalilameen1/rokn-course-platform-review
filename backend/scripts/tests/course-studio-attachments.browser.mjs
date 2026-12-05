@@ -286,6 +286,12 @@ try {
     await page.locator('[data-studio-pdf-toggle="3"]').click();
     await waitIdle();
     assert.equal(await page.locator('#isActive').isChecked(), false, 'hiding an open editor row must not be undone by its next save');
+    const badge = page.locator('#statusBadge');
+    assert.equal(await badge.textContent(), 'غير مفعّل');
+    await page.locator('#isActive').evaluate(input => input.click());
+    assert.equal(await badge.textContent(), 'مفعّل');
+    await page.locator('#isActive').evaluate(input => input.click());
+    assert.equal(await badge.textContent(), 'غير مفعّل');
     assert.equal(await source.inputValue(), 'external');
     await page.evaluate(() => {
         const {element, options} = window.attachmentSortable;
