@@ -1,3 +1,4 @@
+import {REMINDER_ENABLED_KEY} from './guestStorageKeys';
 import {NativeModules, Platform} from 'react-native';
 import * as Notifications from 'expo-notifications';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
@@ -23,7 +24,7 @@ import {
 } from './notificationCampaigns';
 import {resolveNotificationPermission} from './notificationPresentation';
 
-export const REMINDER_ENABLED_KEY = 'PREF_NOTIFICATIONS';
+export {REMINDER_ENABLED_KEY} from './guestStorageKeys';
 export const REMINDER_HOUR_KEY = 'PREF_REMINDER_HOUR';
 
 const reminderEnabledStorageKey = (boundary: AccountSessionBoundary) =>

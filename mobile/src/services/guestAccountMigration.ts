@@ -1,3 +1,11 @@
+import {
+  homeScrollKey,
+  MARKETING_NOTIFICATIONS_KEY,
+  playerStateKey,
+  REMINDER_ENABLED_KEY,
+  WATCH_HISTORY_ENABLED_KEY,
+} from './guestStorageKeys';
+import {moveAttachmentPromptReceipts} from './attachmentPrompt';
 import {productEventQueue} from './productEventQueue';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -12,12 +20,10 @@ import {mergeGuestSearchHistory} from './searchHistory';
 import {migrateGuestProductFeedback} from './productFeedback';
 
 const PENDING_GUEST_MIGRATION_KEY = '@rokn/pending-guest-migration/v1';
-const HOME_SCROLL_KEY = '@rokn/home-scroll/v1';
-const ATTACHMENT_PROMPT_KEY = 'course-attachment-prompt-seen:v1';
 const ACCOUNT_PREFERENCES = [
-  'PREF_WATCH_HISTORY',
-  'PREF_NOTIFICATIONS',
-  'PREF_MARKETING_NOTIFICATIONS',
+  WATCH_HISTORY_ENABLED_KEY,
+  REMINDER_ENABLED_KEY,
+  MARKETING_NOTIFICATIONS_KEY,
 ];
 
 type PendingGuestMigration = {
@@ -135,8 +141,8 @@ const mergeOutbox = async (guestScope: string, accountScope: string) => {
 };
 
 const moveHomeScroll = async (guestScope: string, accountScope: string) => {
-  const sourceKey = scopedKey(HOME_SCROLL_KEY, guestScope);
-  const targetKey = scopedKey(HOME_SCROLL_KEY, accountScope);
+  const sourceKey = homeScrollKey(guestScope);
+  const targetKey = homeScrollKey(accountScope);
   const [[, sourceRaw], [, targetRaw]] = await AsyncStorage.multiGet([
     sourceKey,
     targetKey,
@@ -185,31 +191,13 @@ const copyPreferences = async (guestScope: string, accountScope: string) => {
     if (source !== null && target === null) {
       try {
         JSON.parse(source);
-        await AsyncStorage.setItem(targetKey, source);
       } catch {
         await retireCorruptGuestValue(sourceKey, source);
         continue;
       }
+      await AsyncStorage.setItem(targetKey, source);
     }
     if (source !== null) await AsyncStorage.removeItem(sourceKey);
-  }
-};
-
-const moveAttachmentPromptReceipts = async (
-  guestScope: string,
-  accountScope: string,
-) => {
-  const sourcePrefix = `${ATTACHMENT_PROMPT_KEY}:${guestScope}:`;
-  const keys = (await AsyncStorage.getAllKeys()).filter(key =>
-    key.startsWith(sourcePrefix),
-  );
-  for (const sourceKey of keys) {
-    const suffix = sourceKey.slice(sourcePrefix.length);
-    const targetKey = `${ATTACHMENT_PROMPT_KEY}:${accountScope}:${suffix}`;
-    const sourceValue = await AsyncStorage.getItem(sourceKey);
-    if (sourceValue !== null)
-      await AsyncStorage.setItem(targetKey, sourceValue);
-    await AsyncStorage.removeItem(sourceKey);
   }
 };
 
@@ -276,7 +264,7 @@ const resumeGuestAccountMigration = async (
   if (!feedbackMigrated) return false;
   await AsyncStorage.multiRemove([
     record.key,
-    `@rokn/course-player/v3:${guestScope}`,
+    playerStateKey(guestScope),
   ]);
   return true;
 };

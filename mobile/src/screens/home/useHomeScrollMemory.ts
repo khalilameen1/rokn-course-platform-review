@@ -1,8 +1,8 @@
+import {homeScrollKey} from '../../services/guestStorageKeys';
 import debounce from 'lodash/debounce';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ScrollView} from 'react-native';
 import {
-  accountScopedStorageKey,
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
   getItem,
@@ -20,9 +20,6 @@ type GuestHandoff = {
 type RestorePosition = {identityKey: string; offset: number};
 
 let guestHandoff: GuestHandoff | null = null;
-
-const scrollKey = (boundary: AccountSessionBoundary) =>
-  accountScopedStorageKey('@rokn/home-scroll/v1', boundary);
 
 type HomeScrollMemoryInput = {
   active: boolean;
@@ -97,7 +94,7 @@ export const useHomeScrollMemory = ({
           .catch(() => undefined)
           .then(async () => {
             assertAccountSessionBoundary(owner);
-            await saveItem(await scrollKey(owner), offset);
+            await saveItem(homeScrollKey(owner.scope), offset);
             assertAccountSessionBoundary(owner);
           });
         writeTailRef.current = write.catch(() => undefined);
@@ -136,7 +133,7 @@ export const useHomeScrollMemory = ({
     let current = true;
     void boundary()
       .then(async owner => {
-        let offset = await getItem<number>(await scrollKey(owner));
+        let offset = await getItem<number>(homeScrollKey(owner.scope));
         assertAccountSessionBoundary(owner);
         if (!current) return;
         const handoff = guestHandoff;
@@ -152,7 +149,7 @@ export const useHomeScrollMemory = ({
           Number.isFinite(handoff.offset)
         ) {
           offset = handoff.offset;
-          await saveItem(await scrollKey(owner), offset);
+          await saveItem(homeScrollKey(owner.scope), offset);
           assertAccountSessionBoundary(owner);
         }
         if (!current) return;

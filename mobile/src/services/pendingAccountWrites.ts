@@ -1,3 +1,4 @@
+import {MARKETING_NOTIFICATIONS_KEY} from './guestStorageKeys';
 import {serverNowMs} from '../utils/serverClock';
 import {
   AsyncKeys,
@@ -27,12 +28,13 @@ import {
   type DurableOutboxItem,
 } from './durableOutbox';
 
+export {MARKETING_NOTIFICATIONS_KEY} from './guestStorageKeys';
+
 /**
  * Keep one pending edit per account and preference kind across restarts.
  * Each edit gets a new generation so a late acknowledgement for A cannot
  * retire the newer A after an A -> B -> A sequence.
  */
-export const MARKETING_NOTIFICATIONS_KEY = 'PREF_MARKETING_NOTIFICATIONS';
 
 export type PendingPrivacyPreferences = {
   watchHistoryEnabled?: boolean;

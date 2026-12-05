@@ -1,3 +1,4 @@
+import {PLAYER_STATE_KEY, playerStateKey, WATCH_HISTORY_ENABLED_KEY} from './guestStorageKeys';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   accountScopedStorageKey,
@@ -10,8 +11,7 @@ import {serverNowMs} from '../utils/serverClock';
 import type {CourseLearningData, CourseLearningModule} from '../components/VideoPlayer/types';
 import {asArray} from '../components/VideoPlayer/courseLearning/shared';
 
-const PLAYER_STATE_KEY = '@rokn/course-player/v3';
-export const WATCH_HISTORY_ENABLED_KEY = 'PREF_WATCH_HISTORY';
+export {WATCH_HISTORY_ENABLED_KEY} from './guestStorageKeys';
 const MAX_LOCAL_RESUME_ENTRIES = 300;
 const playerStateQueues = new Map<string, Promise<unknown>>();
 
@@ -207,8 +207,8 @@ export const migrateGuestLearningState = async (
   if (!guestScope || guestScope === accountScope) {
     return false;
   }
-  const sourceKey = `${PLAYER_STATE_KEY}:${guestScope}`;
-  const targetKey = `${PLAYER_STATE_KEY}:${accountScope}`;
+  const sourceKey = playerStateKey(guestScope);
+  const targetKey = playerStateKey(accountScope);
   return queuePlayerState(targetKey, async () => {
     if (accountBoundary) assertAccountSessionBoundary(accountBoundary);
     const [[, sourceValue], [, targetValue]] = await AsyncStorage.multiGet([
@@ -299,7 +299,7 @@ export const updatePlayerStateForScope = async (
     throw new Error('INVALID_ACCOUNT_STORAGE_SCOPE');
   }
   if (boundary) assertAccountSessionBoundary(boundary);
-  const storageKey = `${PLAYER_STATE_KEY}:${accountScope}`;
+  const storageKey = playerStateKey(accountScope);
   const result = await updatePlayerState(update, storageKey, boundary);
   if (!boundary) return result;
   try {
@@ -325,7 +325,7 @@ export const readPlayerStateForScope = async (
   }
   if (boundary) assertAccountSessionBoundary(boundary);
   const state = await readPlayerState(
-    `${PLAYER_STATE_KEY}:${accountScope}`,
+    playerStateKey(accountScope),
     boundary,
   );
   if (boundary) assertAccountSessionBoundary(boundary);
