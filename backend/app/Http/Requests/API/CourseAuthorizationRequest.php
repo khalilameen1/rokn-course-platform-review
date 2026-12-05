@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\API;
 
+use App\Models\Coupon;
 use App\Models\CourseAccessPlan;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -28,7 +29,7 @@ class CourseAuthorizationRequest extends FormRequest
         return [
             'course_id' => 'required|exists:courses,id',
             'access_plan_code' => ['required', 'string', Rule::in(CourseAccessPlan::codes())],
-            'coupon_code' => 'nullable|string|min:3|max:50',
+            'coupon_code' => ['nullable', 'string', ...Coupon::codeLengthRules()],
             // A wallet debit is bound to the total the learner reviewed, exactly
             // like course-checkouts and the plan-upgrade purchase.
             'expected_price' => 'required|integer|min:0|max:100000000',

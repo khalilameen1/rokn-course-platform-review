@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Models\Coupon;
 use App\Models\CourseAccessPlan;
 use App\Exceptions\CourseCheckoutRejected;
 use App\Http\Controllers\Controller;
@@ -32,7 +33,7 @@ final class CourseCheckoutController extends Controller
             'required_feature' => ['sometimes', Rule::in(CourseCheckout::REQUIRED_FEATURES)],
             'channel' => ['required', Rule::in(['google', 'apple', 'direct'])],
             'funding_mode' => ['sometimes', Rule::in(['package', 'exact_shortfall'])],
-            'coupon_code' => ['nullable', 'string', 'min:3', 'max:50'],
+            'coupon_code' => ['nullable', 'string', ...Coupon::codeLengthRules()],
             'package_id' => ['nullable', 'integer', 'min:1'],
         ]);
 

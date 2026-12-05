@@ -40,8 +40,7 @@ class CouponRequest extends FormRequest
             'code' => [
                 'required',
                 'string',
-                'min:3',
-                'max:50',
+                ...Coupon::codeLengthRules(),
                 Rule::unique('coupons', 'code')->ignore($this->route('coupon') ?: $intentCouponId),
             ],
             'balance' => 'required|integer|between:1,100',

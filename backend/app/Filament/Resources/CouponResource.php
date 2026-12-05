@@ -75,7 +75,7 @@ final class CouponResource extends DomainResource
             self::draftRecovery(),
             Section::make('كود الخصم')->columns(2)->schema([
                 $name('name_ar'), $name('name_en'),
-                TextInput::make('code')->label('الكود')->required()->minLength(3)->maxLength(50)
+                TextInput::make('code')->label('الكود')->required()->minLength(Coupon::CODE_MIN_LENGTH)->maxLength(Coupon::CODE_MAX_LENGTH)
                     ->mutateStateForValidationUsing(fn ($state): string => UnicodeText::identifier($state))
                     ->dehydrateStateUsing(fn ($state): string => UnicodeText::identifier($state))
                     ->unique(ignoreRecord: true)->extraInputAttributes(['dir' => 'ltr']),

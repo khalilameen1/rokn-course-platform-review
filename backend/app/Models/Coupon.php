@@ -14,6 +14,15 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Coupon extends Model
 {
+    public const CODE_MIN_LENGTH = 3;
+    public const CODE_MAX_LENGTH = 50;
+
+    /** @return list<string> */
+    public static function codeLengthRules(): array
+    {
+        return ['min:'.self::CODE_MIN_LENGTH, 'max:'.self::CODE_MAX_LENGTH];
+    }
+
     public const EDITABLE_FIELDS = [
         'name_ar', 'name_en', 'code', 'course_id', 'starts_at', 'balance',
         'max_redemptions', 'expiry_date', 'active',
