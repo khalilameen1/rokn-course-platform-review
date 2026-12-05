@@ -1,7 +1,5 @@
 const ROKN_TIME_ZONE = 'Africa/Cairo';
 
-const twoDigits = (value: number) => String(value).padStart(2, '0');
-
 export const shiftRoknCalendarDay = (day: string, offset: number): string => {
   const matched = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
   if (!matched) return day;
@@ -27,10 +25,8 @@ export const roknCalendarDay = (date = new Date()): string => {
       return `${values.year}-${values.month}-${values.day}`;
     }
   } catch {
-    // Older runtimes without time-zone data still get a stable local date.
+    // A phone without Cairo time-zone data still follows the rewards calendar.
   }
-
-  return `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(
-    date.getDate(),
-  )}`;
+  const moment: typeof import('moment-timezone') = require('moment-timezone');
+  return moment.tz(date, ROKN_TIME_ZONE).locale('en').format('YYYY-MM-DD');
 };
