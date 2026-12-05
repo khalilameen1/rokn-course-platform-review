@@ -135,3 +135,18 @@ export const httpFailureOf = (error: unknown): HttpFailure => {
     headers: hasNested ? nested.headers : root.headers,
   };
 };
+
+export const httpFailureCode = (error: unknown): string => {
+  if (!error || typeof error !== 'object') return '';
+  const candidate = error as {
+    code?: unknown;
+    data?: {code?: unknown};
+    response?: {data?: {code?: unknown}};
+  };
+  return String(
+    candidate.response?.data?.code ??
+      candidate.data?.code ??
+      candidate.code ??
+      '',
+  );
+};

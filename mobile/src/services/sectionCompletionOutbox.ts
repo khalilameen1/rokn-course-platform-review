@@ -1,3 +1,4 @@
+import {httpFailureCode} from '../constants/apiHttpError';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
@@ -29,23 +30,6 @@ const responseStatus = (error: unknown): number | null => {
   return Number.isFinite(value) && value > 0 ? value : null;
 };
 
-const errorCode = (error: unknown): string => {
-  if (!error || typeof error !== 'object') return '';
-  const candidate = error as {
-    code?: unknown;
-    data?: {code?: unknown};
-    response?: {data?: {code?: unknown}};
-  };
-  return String(
-    candidate.response?.data?.code ??
-      candidate.data?.code ??
-      candidate.code ??
-      '',
-  )
-    .trim()
-    .toLowerCase();
-};
-
 /** Transient, or a gate the learner can still open (watch, prerequisite). */
 const retryable = (error: unknown) => {
   const status = responseStatus(error);
@@ -57,7 +41,7 @@ const retryable = (error: unknown) => {
     'previous_section_incomplete',
     'module_project_not_passed',
     'section_locked',
-  ].includes(errorCode(error));
+  ].includes(httpFailureCode(error).trim().toLowerCase());
 };
 
 const validCompletion = (value: unknown): value is SectionCompletion => {

@@ -81,17 +81,7 @@ export const disableLessonPlayback = (
   };
 };
 
-export const playbackFeatureErrorCode = (error: unknown): string => {
-  if (!error || typeof error !== 'object') return '';
-  const candidate = error as {
-    code?: unknown;
-    data?: {code?: unknown};
-    response?: {data?: {code?: unknown}};
-  };
-  return String(
-    candidate.response?.data?.code ?? candidate.data?.code ?? candidate.code ?? '',
-  );
-};
+export {httpFailureCode as playbackFeatureErrorCode} from '../../constants/apiHttpError';
 
 export const playbackManifestHttpStatus = (error: unknown): number | null => {
   if (!error || typeof error !== 'object') return null;
