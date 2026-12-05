@@ -178,8 +178,9 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-bunny-upload-queue.js",
-      "sha256": "fb48c404f29d50c72fb024be35ce844f4e58912114ec46af589dd2b3cfec6c74",
-      "classification": "first_party"
+      "sha256": "9670460058a233707b9df2a59987bf74a9b77a4851785d405d267f2077c94795",
+      "classification": "third_party",
+      "family": "p-queue"
     },
     {
       "path": "public/admin/assets/js/course-studio-bunny-upload-records.js",
@@ -588,7 +589,7 @@
     },
     {
       "path": "public/THIRD_PARTY_NOTICES.frontend.md",
-      "sha256": "4bec6f4d1e65bc2ce597976843fcfd07b926cf4d967e815510e77dd9a31bcf45",
+      "sha256": "bfc7e891a7df9a183db7b213c5c93e3c698969381faa68f66c3b5365ffa69e6d",
       "classification": "generated"
     },
     {

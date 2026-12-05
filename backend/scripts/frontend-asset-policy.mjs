@@ -147,6 +147,13 @@ export const thirdPartyFamilies = [
         modifications: 'Bundled with the course studio.',
     },
     {
+        id: 'p-queue', name: 'p-queue', version: '8.1.1', license: 'MIT',
+        source: 'https://github.com/sindresorhus/p-queue',
+        artifacts: ['public/admin/assets/js/course-studio-bunny-upload-queue.js'],
+        legal: [['p-queue', 'node_modules/p-queue/license'], ['p-timeout', 'node_modules/p-timeout/license'], ['eventemitter3', 'node_modules/eventemitter3/LICENSE']],
+        modifications: 'Bundled with the course studio.',
+    },
+    {
         id: 'focus-trap', name: 'focus-trap with tabbable', version: '8.2.6', license: 'MIT',
         source: 'https://github.com/focus-trap/focus-trap',
         artifacts: ['public/admin/assets/js/vendor/focus-trap.js'],

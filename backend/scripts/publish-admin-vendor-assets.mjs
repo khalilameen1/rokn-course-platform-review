@@ -41,7 +41,7 @@ await build({
     legalComments: 'inline', outfile: resolve(root, 'public/admin/assets/js/admin-identity-theme.js'),
 });
 
-for (const entry of ['request']) {
+for (const entry of ['request', 'course-studio-bunny-upload-queue']) {
     await build({
         entryPoints: [resolve(root, `resources/js/admin/${entry}.js`)],
         bundle: true, minify: true, platform: 'browser', target: 'es2020',
