@@ -3,7 +3,7 @@
   "generatedFrom": "package-lock.json production dependency closure",
   "packageCount": 760,
   "packagePathCount": 826,
-  "inventoryHash": "ad99cf359c740931663c8680eb47efc200e84563da226ef661c170a3924eb0ec",
+  "inventoryHash": "167b3627f83cb7b6b811fb7f6abc5d72e1b637a131de65877083d4c03ff60d1e",
   "packages": [
     {
       "name": "@babel/code-frame",
@@ -5307,10 +5307,10 @@
     },
     {
       "name": "lru-cache",
-      "version": "11.5.3",
+      "version": "11.5.4",
       "license": "BlueOak-1.0.0",
       "declaredLicense": "BlueOak-1.0.0",
-      "sourceUrl": "https://www.npmjs.com/package/lru-cache/v/11.5.3",
+      "sourceUrl": "https://www.npmjs.com/package/lru-cache/v/11.5.4",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null

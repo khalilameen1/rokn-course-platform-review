@@ -38216,13 +38216,13 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### lru-cache@11.5.3
+### lru-cache@11.5.4
 
 - Selected license: `BlueOak-1.0.0`
 - Declared license: `BlueOak-1.0.0`
 - Legal source: `package-root`
-- Exact source: [npm](https://www.npmjs.com/package/lru-cache/v/11.5.3)
-- Integrity: `sha512-U4N8FgzmWxc8k1VH8Kr6lQg18U7Fjvby6wXHVRX/ZZ7IwWbRMgrRbP0Wrb5q5NVinryp4SQampHKdvtecItxUg==`
+- Exact source: [npm](https://www.npmjs.com/package/lru-cache/v/11.5.4)
+- Integrity: `sha512-B8nJCTi8JuSaDBg0tBdnImV6j5O2CXaqKfdj24ZTCFbyivN8KZ2Z+RL3aHjwJAfLutD9cNnObG4SIgW4gMufiw==`
 
 #### LICENSE.md
 
