@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\OrderResource\Pages;
 
+use App\Http\Requests\Admin\OrderSettlementRequest;
 use App\Support\CourseCompensationInput;
 use App\Exceptions\SettlementRejected;
 
@@ -73,12 +74,12 @@ final class ViewOrder extends ViewRecord
                 ->fillForm(fn (): array => ['gross_amount' => $this->order()->gateway_gross_amount ?? $this->order()->final_amount,
                     'currency' => $this->order()->gateway_currency ?: 'EGP', 'settled_at' => BusinessClock::now()->format('Y-m-d H:i:s')])
                 ->schema([
-                    TextInput::make('gross_amount')->label('الإجمالي')->required()->numeric()->minValue(0.01)->maxValue(9999999999.99),
-                    TextInput::make('currency')->label('العملة')->required()->length(3)->regex('/^[A-Za-z]{3}$/'),
-                    TextInput::make('fee_amount')->label('كل الرسوم والاستقطاعات')->required()->numeric()->minValue(0)->maxValue(9999999999.99),
-                    TextInput::make('net_amount')->label('الصافي')->required()->numeric()->minValue(0)->maxValue(9999999999.99),
+                    TextInput::make('gross_amount')->label('الإجمالي')->required()->numeric()->minValue(OrderSettlementRequest::MIN_GROSS)->maxValue(OrderSettlementRequest::MAX_AMOUNT),
+                    TextInput::make('currency')->label('العملة')->required()->length(3)->regex(OrderSettlementRequest::CURRENCY_PATTERN),
+                    TextInput::make('fee_amount')->label('كل الرسوم والاستقطاعات')->required()->numeric()->minValue(0)->maxValue(OrderSettlementRequest::MAX_AMOUNT),
+                    TextInput::make('net_amount')->label('الصافي')->required()->numeric()->minValue(0)->maxValue(OrderSettlementRequest::MAX_AMOUNT),
                     DateTimePicker::make('settled_at')->label('تاريخ التسوية بتوقيت القاهرة')->native()->seconds(false)->required(),
-                    TextInput::make('provider_reference')->label('مرجع كشف المزود')->required()->minLength(3)->maxLength(191),
+                    TextInput::make('provider_reference')->label('مرجع كشف المزود')->required()->minLength(OrderSettlementRequest::MIN_REFERENCE_LENGTH)->maxLength(OrderSettlementRequest::MAX_REFERENCE_LENGTH),
                 ])->action(fn (Action $action, array $data) => $this->perform($action, 'record-settlement', fn () => app(AdminOrderSettlementService::class)->record($this->getRecord(), $data, (int) auth('web')->id()))),
             Action::make('compensate')->label('تعويض الطالب')->color('warning')->authorize(fn (): bool => OrderResource::allows('compensate-course'))
                 ->visible(fn (): bool => $this->canCompensate())->requiresConfirmation()
