@@ -19,6 +19,6 @@ final class PortfolioReviewIndexRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['status' => ['nullable', Rule::in(array_keys(AdminPortfolioReviewReadService::STATUSES))]];
+        return ['status' => ['nullable', Rule::in(array_keys(AdminPortfolioReviewReadService::statuses()))]];
     }
 }

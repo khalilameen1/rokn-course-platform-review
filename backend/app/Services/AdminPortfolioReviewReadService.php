@@ -11,7 +11,11 @@ use Illuminate\Database\Eloquent\Builder;
 
 final class AdminPortfolioReviewReadService
 {
-    public const STATUSES = ['pending' => 'بانتظار المراجعة', 'approved' => 'معتمد', 'rejected' => 'مرفوض', 'suspended' => 'موقوف'];
+    /** @return array<string,string> */
+    public static function statuses(): array
+    {
+        return config('learner_contracts.portfolio_review');
+    }
 
     /** @return Builder<User> */
     public function query(): Builder

@@ -1,3 +1,4 @@
+import reviewStatuses from '../../config/contracts/portfolio_review.json';
 import {truncateToCodePointLimit} from '../../utils/unicodeText';
 import {usablePortfolioMediaUrl} from '../portfolioMediaPolicy';
 import {
@@ -126,9 +127,7 @@ export const mapPortfolioProfile = (
   const sharingSuspended = firstBoolean(value.sharing_suspended) === true;
   const sharingStatus: PortfolioProfile['sharingStatus'] = sharingSuspended
     ? 'suspended'
-    : ['pending', 'approved', 'rejected', 'suspended'].includes(
-        String(value.sharing_status),
-      )
+    : Object.prototype.hasOwnProperty.call(reviewStatuses, String(value.sharing_status))
     ? (value.sharing_status as PortfolioProfile['sharingStatus'])
     : 'unavailable';
   const publicUrl =
