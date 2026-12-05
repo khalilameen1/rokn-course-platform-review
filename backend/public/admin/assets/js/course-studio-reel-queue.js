@@ -22,7 +22,6 @@
         const coordinator = core.use('editor-coordinator');
         const ownerId = String(core.studio.dataset.actorId || '');
         const courseId = String(form.dataset.courseId || '');
-        const terminalCodes = new Set(['bunny_upload_claim_unavailable', 'bunny_upload_operation_unavailable']);
         // A separate resume scope from the inline form ('new'/section id).
         const records = window.RoknBunnyUploadRecords.create({
             ownerId, courseId, sectionId: () => 'queue', currentAuthoringVersion: () => core.authoringVersion,
@@ -58,7 +57,7 @@
                     item.claim = await transfer.upload(item.file, item.title);
                     transfer.assertActive();
                 } catch (error) {
-                    if (terminalCodes.has(String(error?.code || ''))) await forgetRecord(item.file);
+                    if (window.RoknBunnyUploadTransfer.isTerminalFailure(error)) await forgetRecord(item.file);
                     throw error;
                 }
                 item.claimVersion = version;

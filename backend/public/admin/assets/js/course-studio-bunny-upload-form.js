@@ -51,10 +51,6 @@
             }
             return value;
         };
-        const terminalCodes = new Set([
-            'bunny_upload_claim_unavailable',
-            'bunny_upload_operation_unavailable',
-        ]);
         // Allocation provides a resumable identity before any video bytes arrive.
         // Only a completed transfer (or a completed claim returned by the form)
         // may bypass upload on Save.
@@ -220,7 +216,7 @@
                     window.setTimeout(() => window.location.reload(), 700);
                     return;
                 }
-                if (terminalCodes.has(String(error?.code || ''))) clearRecord();
+                if (window.RoknBunnyUploadTransfer.isTerminalFailure(error)) clearRecord();
                 show(error.message || 'تعذر رفع الفيديو', Number(progressBar?.getAttribute('aria-valuenow') || 0), true);
             } finally {
                 uploading = false;

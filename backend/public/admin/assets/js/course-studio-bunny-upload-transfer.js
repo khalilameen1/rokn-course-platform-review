@@ -304,5 +304,7 @@
             reset: () => { stopped = false; progress = 0; }});
     };
 
-    window.RoknBunnyUploadTransfer = Object.freeze({create});
+    const terminalCodes = new Set(['bunny_upload_claim_unavailable', 'bunny_upload_operation_unavailable']);
+    const isTerminalFailure = error => terminalCodes.has(error?.code);
+    window.RoknBunnyUploadTransfer = Object.freeze({create, isTerminalFailure});
 })(window);

@@ -172,7 +172,7 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-bunny-upload-form.js",
-      "sha256": "3c91519b1fdeb0b1f82f76091b0d3d610c8d13aba9ff98bb2d5ef62bb6dea8fd",
+      "sha256": "f158477eadd65b90c02a6dd3343b0a26042f2a73a7a6ad7c4b3fb62abc622526",
       "classification": "third_party",
       "family": "uppy-control-lock"
     },
@@ -190,7 +190,7 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-bunny-upload-transfer.js",
-      "sha256": "19fbae85a809df206645a7130b28dddd77e4c492d1444612c2735c98afbe1c09",
+      "sha256": "728e23755ddeb5e48133df787d3b33e27c26e49cd8bdcfa974099851475fa34b",
       "classification": "first_party"
     },
     {
@@ -226,7 +226,7 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-reel-queue.js",
-      "sha256": "a3a5ae523402e9b568915a8657000c7ffc8b8e0e53dfdda85b8b41237b543e89",
+      "sha256": "e79772e1992aedf201e099cb752ba1573912931cbd2e56a88d1c2ee1147ff6f6",
       "classification": "first_party"
     },
     {
