@@ -11,6 +11,8 @@ use App\Support\BusinessClock;
 /** Read-only dashboard configuration; never creates settings or credits a learner. */
 final class LearningRewardConfigurationService
 {
+    public const MAX_CONFIGURED_COINS = 1000000;
+
     public const DEFAULT_REWARD_BALANCE_CAP = 1200;
 
     private const DEFAULT_REWARD_CONTRIBUTION_PER_COURSE = 1200;

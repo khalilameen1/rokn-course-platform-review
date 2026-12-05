@@ -73,7 +73,7 @@ final class RewardSettings extends Page
 
     public function form(Schema $schema): Schema
     {
-        $amount = fn (string $field): TextInput => TextInput::make($field)->required()->integer()->minValue(0)->maxValue(1000000);
+        $amount = fn (string $field): TextInput => TextInput::make($field)->required()->integer()->minValue(0)->maxValue(LearningRewardConfigurationService::MAX_CONFIGURED_COINS);
 
         return $schema->statePath('data')->disabled(fn (): bool => ! $this->canSave())->components([
             Section::make('كيف يعمل الرصيد')->columns(2)->schema([
