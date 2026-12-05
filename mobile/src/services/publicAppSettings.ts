@@ -128,14 +128,12 @@ const normalizeSettings = (value: unknown): PublicAppSettings | null => {
       trustedUpdateUrl(raw.direct_android_app_url, 'direct') || undefined,
     support_whatsapp_url:
       safeWhatsAppUrl(raw.support_whatsapp_url) || undefined,
-    social_media: {
-      facebook: safeHttpsUrl(social.facebook) || undefined,
-      youtube: safeHttpsUrl(social.youtube) || undefined,
-      instagram: safeHttpsUrl(social.instagram) || undefined,
-      tiktok: safeHttpsUrl(social.tiktok) || undefined,
-      whatsapp: safeWhatsAppUrl(social.whatsapp) || undefined,
-      telegram: safeHttpsUrl(social.telegram) || undefined,
-    },
+    social_media: Object.fromEntries(
+      Object.entries(social).map(([channel, value]) => [
+        channel,
+        (channel === 'whatsapp' ? safeWhatsAppUrl(value) : safeHttpsUrl(value)) || undefined,
+      ]),
+    ),
   };
 };
 

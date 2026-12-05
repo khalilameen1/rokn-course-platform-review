@@ -89,14 +89,7 @@ final class AdminAppSettingsAuthoringService
             $validated['ai_plan_policy'] = $aiPlanPolicy;
         }
 
-        $designFields = [
-            'facebook_url',
-            'youtube_url',
-            'instagram_url',
-            'tiktok_url',
-            'telegram_url',
-            'whatsapp_url',
-        ];
+        $designFields = PublicAppSettingsService::socialFields();
         $designUpdates = Arr::only($validated, $designFields);
         $validated = Arr::except($validated, $designFields);
         $editorVersion = (string) $validated['editor_version'];

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Services\PublicAppSettingsService;
+
 use App\Auth\AdminPermissionMatrix;
 use App\Filament\Forms\AppSettingsSchema;
 use App\Filament\Support\FormValidation;
@@ -63,7 +65,7 @@ final class AppSettings extends Page
         foreach (AppSettingsSchema::SETTINGS as $field) {
             $data[$field] = $settings->getAttribute($field) ?? ($data[$field] ?? null);
         }
-        foreach (AppSettingsSchema::LINKS as $field) {
+        foreach (PublicAppSettingsService::socialFields() as $field) {
             $data[$field] = $design->getAttribute($field);
         }
         foreach (AppSettingsSchema::SECRETS as $field) {

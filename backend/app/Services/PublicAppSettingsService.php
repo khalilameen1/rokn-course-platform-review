@@ -18,6 +18,16 @@ final class PublicAppSettingsService
 
     private const CACHE_GENERATION_KEY = 'public-app-settings:generation';
 
+    public const SOCIAL_CHANNELS = [
+        'facebook' => 'Facebook', 'youtube' => 'YouTube', 'instagram' => 'Instagram',
+        'tiktok' => 'TikTok', 'telegram' => 'Telegram', 'whatsapp' => 'WhatsApp',
+    ];
+
+    public static function socialFields(): array
+    {
+        return array_map(fn (string $channel): string => $channel.'_url', array_keys(self::SOCIAL_CHANNELS));
+    }
+
     private const SOCIAL_HOSTS = [
         'facebook' => ['facebook.com', 'fb.com'],
         'youtube' => ['youtube.com', 'youtu.be'],
@@ -38,7 +48,11 @@ final class PublicAppSettingsService
         $load = function () use ($locale): array {
             $general = Setting::query()->first() ?? new Setting;
             $design = DesignSetting::getDefaultSettings();
-            $socialWhatsApp = $this->whatsAppUrl($design->whatsapp_url);
+            $socialLinks = [];
+            foreach (array_keys(self::SOCIAL_CHANNELS) as $channel) {
+                $value = $design->getAttribute($channel.'_url');
+                $socialLinks[$channel] = $channel === 'whatsapp' ? $this->whatsAppUrl($value) : $this->socialUrl($channel, $value);
+            }
             $supportWhatsApp = $this->whatsAppUrl(
                 $general->support_whatsapp_url ?: $design->whatsapp_url
             );
@@ -65,14 +79,7 @@ final class PublicAppSettingsService
                     fn (string $url): ?string => $this->publicMediaUrl($url),
                     app(AppArtworkService::class)->defaultUrls($design)
                 ),
-                'social_media' => [
-                    'facebook' => $this->socialUrl('facebook', $design->facebook_url),
-                    'youtube' => $this->socialUrl('youtube', $design->youtube_url),
-                    'instagram' => $this->socialUrl('instagram', $design->instagram_url),
-                    'tiktok' => $this->socialUrl('tiktok', $design->tiktok_url),
-                    'whatsapp' => $socialWhatsApp,
-                    'telegram' => $this->socialUrl('telegram', $design->telegram_url),
-                ],
+                'social_media' => $socialLinks,
                 'support_contacts' => [
                     'email' => filter_var($general->email, FILTER_VALIDATE_EMAIL)
                         ? strtolower(trim((string) $general->email))

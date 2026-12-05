@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Forms;
 
+use App\Services\PublicAppSettingsService;
+
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -18,7 +20,6 @@ final class AppSettingsSchema
         'device_login_policy', 'bunny_enabled', 'bunny_library_id', 'bunny_cdn_hostname', 'bunny_storage_zone_name',
         'support_whatsapp_url', 'ai_global_daily_request_limit', 'ai_global_daily_token_budget', 'ai_global_monthly_token_budget', 'ai_plan_policy'];
 
-    public const LINKS = ['facebook_url', 'youtube_url', 'instagram_url', 'tiktok_url', 'telegram_url', 'whatsapp_url'];
 
     public const SECRETS = ['bunny_api_key', 'bunny_storage_password', 'bunny_security_key'];
 
@@ -33,6 +34,8 @@ final class AppSettingsSchema
         $copy = fn (string $field, string $label): TextInput => TextInput::make($field)->label($label)->maxLength(255);
         $integer = fn (string $field, string $label, int $min, int $max): TextInput => TextInput::make($field)->label($label)->integer()->required()->minValue($min)->maxValue($max);
 
+        $channels = array_diff_key(PublicAppSettingsService::SOCIAL_CHANNELS, ['whatsapp' => true]);
+
         return [
             Section::make('عام')->columns(2)->schema([
                 $copy('site_name_ar', 'اسم الموقع ولوحة التحكم بالعربية'), $copy('site_name_en', 'اسم الموقع ولوحة التحكم بالإنجليزية')->extraInputAttributes(['dir' => 'ltr']),
@@ -44,7 +47,7 @@ final class AppSettingsSchema
             ])->columnSpanFull(),
             Section::make('روابط التواصل')->columns(2)->collapsible()->collapsed()->schema([
                 ...array_map(fn (string $field, string $label): TextInput => $copy($field, $label)->maxLength(2048)->url()->rules(['starts_with:https://'])->extraInputAttributes(['dir' => 'ltr']),
-                    array_slice(self::LINKS, 0, 5), ['Facebook', 'YouTube', 'Instagram', 'TikTok', 'Telegram']),
+                    array_map(fn (string $key): string => $key.'_url', array_keys($channels)), array_values($channels)),
                 $copy('whatsapp_url', 'WhatsApp')->maxLength(2048)->helperText('رقم دولي أو رابط wa.me')->extraInputAttributes(['dir' => 'ltr']),
             ])->columnSpanFull(),
             Section::make('محركات البحث')->columns(2)->collapsible()->collapsed()->schema([
