@@ -1,3 +1,4 @@
+import SAFE_DEFAULTS from '../config/contracts/feature_safe_defaults.json';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
 import {roknApiUrl} from '../constants/apiBaseUrl';
@@ -36,12 +37,6 @@ const REQUIRE_REMOTE_FLAGS =
 
 // Control-plane outages leave paid learning available while release builds
 // disables new financial, upload, and AI mutations.
-const SAFE_DEFAULTS = {
-  checkout: false,
-  playback: true,
-  project_uploads: false,
-  ai_chat: false,
-};
 const FEATURE_KEYS = Object.keys(SAFE_DEFAULTS) as ProductFeatureKey[];
 const DEVELOPMENT_DEFAULTS: Record<ProductFeatureKey, boolean> = {
   checkout: true,
