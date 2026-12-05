@@ -24,6 +24,12 @@ class User extends Authenticatable implements FilamentUser, HasName
 {
     use HasApiTokens, HasPhoto, InvalidatesCourseCatalogue, Notifiable, ResolvesLocalizedAttributes, SoftDeletes;
 
+    /** @param Builder<User> $query */
+    public function scopeVisibleCourseTeacher(Builder $query): void
+    {
+        $query->where('active', true)->whereIn('role', ['teacher', 'admin']);
+    }
+
     public function getFilamentName(): string
     {
         return trim((string) ($this->name ?: $this->email)) ?: 'فريق رُكن';
