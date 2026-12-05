@@ -50,6 +50,8 @@ export const accountQueryKeys = (scope: string | null) => {
     /** One saved-lessons list: `'all'` or a folder id. */
     savedLessons: (folderId: string) =>
       [owner, 'saved-lessons', folderId] as const,
+    notifications: (epoch?: number) =>
+      [owner, 'notifications', epoch ?? null] as const,
     feedbackHistory: (routeCaseId: string, epoch?: number) =>
       [owner, 'feedback-history', routeCaseId, epoch ?? null] as const,
     wallet: () => [owner, 'wallet'] as const,

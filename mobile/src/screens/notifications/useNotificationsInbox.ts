@@ -1,5 +1,9 @@
 import {useFocusEffect} from '@react-navigation/native';
-import {useQueryClient} from '@tanstack/react-query';
+import {
+  infiniteQueryOptions,
+  useInfiniteQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   AccessibilityInfo,
@@ -25,6 +29,7 @@ import {
   type AccountSessionBoundary,
 } from '../../services/accountStorage';
 import {networkFailureKind} from '../../services/networkExperience';
+import {accountQueryKeys} from '../../services/query/queryKeys';
 import {knownCatalogueCourses} from '../../services/query/catalogueQueries';
 import {formatRoknRelativeDate} from '../../utils/dateTime';
 import {settleWithin} from '../../utils/settleWithin';
@@ -36,6 +41,25 @@ import {
 import {notificationImageKey, type NotificationItem} from './model';
 import {learnerCopy} from '../../constants/learnerCopy';
 
+const inboxPages = (boundary: AccountSessionBoundary | null) =>
+  infiniteQueryOptions({
+    queryKey: accountQueryKeys(boundary?.scope ?? null).notifications(
+      boundary?.epoch,
+    ),
+    initialPageParam: null as string | null,
+    queryFn: ({pageParam, signal}) => {
+      if (!boundary) throw new Error('INBOX_OWNER_UNAVAILABLE');
+      assertAccountSessionBoundary(boundary);
+      return getNotificationsPage({
+        cursor: pageParam,
+        signal,
+        ownerBoundary: boundary,
+      });
+    },
+    getNextPageParam: page =>
+      page.hasMore ? page.nextCursor ?? undefined : undefined,
+  });
+
 export function useNotificationsInbox() {
   const [serverSession, setServerSession] = useState<boolean | null>(null);
   const [serverNotifications, setServerNotifications] = useState<
@@ -44,12 +68,14 @@ export function useNotificationsInbox() {
   const [notificationError, setNotificationError] = useState('');
   const [loading, setLoading] = useState(true);
   const [failedImages, setFailedImages] = useState<Record<string, string>>({});
-  const [notificationCursor, setNotificationCursor] = useState<string | null>(
-    null,
-  );
-  const [hasMoreNotifications, setHasMoreNotifications] = useState(false);
+  const [owner, setOwner] = useState<AccountSessionBoundary | null>(null);
+  const {
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage: loadingMore,
+  } = useInfiniteQuery({...inboxPages(owner), enabled: false});
+  const hasMoreNotifications = Boolean(serverSession && owner && hasNextPage);
   const [hasOlderUnread, setHasOlderUnread] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [screenReaderEnabled, setScreenReaderEnabled] = useState(false);
   const [courseImages, setCourseImages] = useState<
     Record<string, ImageSourcePropType>
@@ -60,13 +86,11 @@ export function useNotificationsInbox() {
   const notificationMutationRevisionRef = useRef(0);
   const locallyReadNotificationIdsRef = useRef(new Set<string>());
   const notificationReadScopeRef = useRef<string | null>(null);
-  const refreshControllerRef = useRef<AbortController | null>(null);
-  const loadMoreControllerRef = useRef<AbortController | null>(null);
+  const refreshingRef = useRef(false);
   const notificationCacheKeyRef = useRef<string | null>(null);
   const notificationCacheBoundaryRef = useRef<AccountSessionBoundary | null>(
     null,
   );
-  const loadMoreFlightRef = useRef<symbol | null>(null);
   const markAllRevisionRef = useRef(0);
   const markAllFlightRef = useRef<symbol | null>(null);
   const readFlightsRef = useRef(new Map<string, symbol>());
@@ -91,17 +115,23 @@ export function useNotificationsInbox() {
     };
   }, []);
 
+  const cancelPageRead = useCallback(() => {
+    const boundary = notificationCacheBoundaryRef.current;
+    if (boundary) {
+      void queryClient.cancelQueries({
+        queryKey: inboxPages(boundary).queryKey,
+        exact: true,
+      });
+    }
+  }, [queryClient]);
+
   const refreshNotifications = useCallback(async () => {
-    refreshControllerRef.current?.abort();
-    loadMoreControllerRef.current?.abort();
-    const controller = new AbortController();
-    refreshControllerRef.current = controller;
+    cancelPageRead();
+    refreshingRef.current = true;
     lastRefreshAtRef.current = Date.now();
     const requestGeneration = ++notificationGenerationRef.current;
     const markAllRevision = markAllRevisionRef.current;
     const mutationRevision = notificationMutationRevisionRef.current;
-    loadMoreFlightRef.current = null;
-    setLoadingMore(false);
     setLoading(true);
     try {
       const boundary = await captureAccountSessionBoundary();
@@ -123,8 +153,7 @@ export function useNotificationsInbox() {
         markAllFlightRef.current = null;
         setServerNotifications([]);
         setCourseImages({});
-        setNotificationCursor(null);
-        setHasMoreNotifications(false);
+        setOwner(null);
         setNotificationError('');
       }
       notificationCacheKeyRef.current = scopedCacheKey;
@@ -140,8 +169,7 @@ export function useNotificationsInbox() {
         notificationCacheBoundaryRef.current = null;
         setServerNotifications([]);
         setCourseImages({});
-        setNotificationCursor(null);
-        setHasMoreNotifications(false);
+        setOwner(null);
         setHasOlderUnread(false);
         setNotificationError('');
         return;
@@ -159,9 +187,11 @@ export function useNotificationsInbox() {
           return false;
         }
       };
-      const freshNotificationsRequest = getNotificationsPage({
-        signal: controller.signal,
-        ownerBoundary: boundary,
+      setOwner(boundary);
+      const freshNotificationsRequest = queryClient.fetchInfiniteQuery({
+        ...inboxPages(boundary),
+        pages: 1,
+        staleTime: 0,
       });
       // Course artwork comes from the catalogue already loaded or restored.
       setCourseImages(
@@ -197,7 +227,9 @@ export function useNotificationsInbox() {
         });
         setLoading(false);
       });
-      const page = await freshNotificationsRequest;
+      const {
+        pages: [page],
+      } = await freshNotificationsRequest;
       assertAccountSessionBoundary(boundary);
       if (requestGeneration !== notificationGenerationRef.current) return;
       authoritativePageGenerationRef.current = requestGeneration;
@@ -216,8 +248,6 @@ export function useNotificationsInbox() {
         );
         return next;
       });
-      setNotificationCursor(page.nextCursor);
-      setHasMoreNotifications(page.hasMore);
       if (markAllRevision === markAllRevisionRef.current) {
         setHasOlderUnread(page.hasOlderUnread === true);
       }
@@ -234,45 +264,41 @@ export function useNotificationsInbox() {
       }
     } finally {
       if (requestGeneration === notificationGenerationRef.current) {
-        if (refreshControllerRef.current === controller) {
-          refreshControllerRef.current = null;
-        }
+        refreshingRef.current = false;
         setLoading(false);
       }
     }
-  }, [queryClient]);
+  }, [queryClient, cancelPageRead]);
 
   const loadMoreNotifications = useCallback(async () => {
+    const boundary = notificationCacheBoundaryRef.current;
     if (
-      serverSession !== true ||
+      !boundary ||
+      !owner ||
+      owner.epoch !== boundary.epoch ||
+      owner.scope !== boundary.scope ||
       loading ||
-      loadingMore ||
-      loadMoreFlightRef.current ||
-      !hasMoreNotifications
-    ) {
+      refreshingRef.current ||
+      !hasMoreNotifications ||
+      queryClient.isFetching({
+        queryKey: inboxPages(boundary).queryKey,
+        exact: true,
+      })
+    )
       return;
-    }
-    const flight = Symbol('notifications-load-more');
-    const controller = new AbortController();
-    loadMoreControllerRef.current?.abort();
-    loadMoreControllerRef.current = controller;
     const requestGeneration = notificationGenerationRef.current;
     const markAllRevision = markAllRevisionRef.current;
-    loadMoreFlightRef.current = flight;
-    setLoadingMore(true);
     try {
-      const boundary = notificationCacheBoundaryRef.current;
-      if (!boundary) return;
       assertAccountSessionBoundary(boundary);
-      const page = await getNotificationsPage({
-        cursor: notificationCursor,
-        signal: controller.signal,
-        ownerBoundary: boundary,
+      const result = await fetchNextPage({
+        cancelRefetch: false,
+        throwOnError: true,
       });
       assertAccountSessionBoundary(boundary);
+      const page = result.data?.pages.at(-1);
       if (
+        !page ||
         markAllRevision !== markAllRevisionRef.current ||
-        loadMoreFlightRef.current !== flight ||
         requestGeneration !== notificationGenerationRef.current
       )
         return;
@@ -300,34 +326,21 @@ export function useNotificationsInbox() {
         ).catch(() => undefined);
         return next;
       });
-      setNotificationCursor(page.nextCursor);
-      setHasMoreNotifications(page.hasMore);
       setHasOlderUnread(page.hasOlderUnread === true);
       setNotificationError('');
     } catch (error) {
-      if (networkFailureKind(error) === 'cancelled') return;
       if (
-        loadMoreFlightRef.current === flight &&
-        requestGeneration === notificationGenerationRef.current
-      ) {
-        setNotificationError(`تعذّر تحميل الإشعارات الأقدم\n${learnerCopy.retry}`);
-      }
-    } finally {
-      if (loadMoreFlightRef.current === flight) {
-        if (loadMoreControllerRef.current === controller) {
-          loadMoreControllerRef.current = null;
-        }
-        loadMoreFlightRef.current = null;
-        setLoadingMore(false);
+        markAllRevision !== markAllRevisionRef.current ||
+        networkFailureKind(error) === 'cancelled'
+      )
+        return;
+      if (requestGeneration === notificationGenerationRef.current) {
+        setNotificationError(
+          `تعذّر تحميل الإشعارات الأقدم\n${learnerCopy.retry}`,
+        );
       }
     }
-  }, [
-    hasMoreNotifications,
-    loading,
-    loadingMore,
-    notificationCursor,
-    serverSession,
-  ]);
+  }, [fetchNextPage, hasMoreNotifications, loading, owner, queryClient]);
 
   useFocusEffect(
     useCallback(() => {
@@ -351,7 +364,7 @@ export function useNotificationsInbox() {
       const reconnectTimer = setInterval(() => {
         if (
           notificationErrorRef.current &&
-          !refreshControllerRef.current &&
+          !refreshingRef.current &&
           AppState.currentState === 'active'
         ) {
           if (reconnectAttempts >= 3) {
@@ -363,20 +376,17 @@ export function useNotificationsInbox() {
         }
       }, 20_000);
       return () => {
-        refreshControllerRef.current?.abort();
-        refreshControllerRef.current = null;
-        loadMoreControllerRef.current?.abort();
-        loadMoreControllerRef.current = null;
+        cancelPageRead();
+        refreshingRef.current = false;
         appStateSubscription.remove();
         notificationGenerationRef.current += 1;
         notificationCacheKeyRef.current = null;
         notificationCacheBoundaryRef.current = null;
-        loadMoreFlightRef.current = null;
         markAllFlightRef.current = null;
         readFlightsRef.current.clear();
         clearInterval(reconnectTimer);
       };
-    }, [refreshNotifications]),
+    }, [cancelPageRead, refreshNotifications]),
   );
 
   const source = useMemo<NotificationItem[]>(() => {
@@ -422,7 +432,7 @@ export function useNotificationsInbox() {
       const flight = Symbol('notifications-mark-all-read');
       markAllFlightRef.current = flight;
       const requestGeneration = notificationGenerationRef.current;
-      const refreshAlreadyStarted = refreshControllerRef.current !== null;
+      const refreshAlreadyStarted = refreshingRef.current;
       const boundary = notificationCacheBoundaryRef.current;
       if (!boundary) {
         markAllFlightRef.current = null;
@@ -437,13 +447,17 @@ export function useNotificationsInbox() {
         assertAccountSessionBoundary(boundary);
         if (markAllFlightRef.current === flight) {
           markAllRevisionRef.current += 1;
+          if (!refreshingRef.current) cancelPageRead();
           setHasOlderUnread(false);
           // Pages appended to the same snapshot contain older deliveries.
           // A refreshed head may also contain messages delivered after the POST.
-          const overlappingRefresh = refreshAlreadyStarted ||
+          const overlappingRefresh =
+            refreshAlreadyStarted ||
             requestGeneration !== notificationGenerationRef.current;
           if (!overlappingRefresh) {
-            serverNotificationsRef.current.forEach(item => acknowledgedIds.add(item.id));
+            serverNotificationsRef.current.forEach(item =>
+              acknowledgedIds.add(item.id),
+            );
           }
           notificationMutationRevisionRef.current += 1;
           // A newer delivery can appear during this request. Its read state
@@ -471,7 +485,9 @@ export function useNotificationsInbox() {
         )
           return;
         if (requestGeneration === notificationGenerationRef.current) {
-          setNotificationError(`تعذّر تحديث حالة القراءة\n${learnerCopy.retry}`);
+          setNotificationError(
+            `تعذّر تحديث حالة القراءة\n${learnerCopy.retry}`,
+          );
           void refreshNotifications();
         }
       } finally {

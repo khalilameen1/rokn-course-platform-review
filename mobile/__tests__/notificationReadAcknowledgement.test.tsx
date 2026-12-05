@@ -133,6 +133,26 @@ describe('notification read acknowledgement ownership', () => {
     expect(inbox.hasUnread).toBe(false);
   });
 
+  it('retries the same older cursor when mark-all finishes during pagination', async () => {
+    const older = deferred<ReturnType<typeof page>>();
+    mockPage.mockResolvedValueOnce({
+      ...page([notification('new')]), hasMore: true, nextCursor: 'older',
+    }).mockReturnValueOnce(older.promise);
+    await mount();
+    let pending!: Promise<void>;
+    await act(async () => { pending = inbox.loadMoreNotifications(); });
+    await act(async () => inbox.markAllRead());
+    await act(async () => {
+      older.resolve(page([notification('old')]));
+      await pending;
+    });
+    expect(readState()).toEqual([{id: 'new', read: true}]);
+    mockPage.mockResolvedValueOnce(page([notification('old', true)]));
+    await act(async () => inbox.loadMoreNotifications());
+    expect(mockPage.mock.calls.at(-1)?.[0].cursor).toBe('older');
+    expect(readState()).toEqual([{id: 'new', read: true}, {id: 'old', read: true}]);
+  });
+
   it('keeps a new message unread after an older mark-all acknowledgement and later refresh', async () => {
     const acknowledgement = deferred<void>();
     mockMarkAll.mockReturnValue(acknowledgement.promise);
