@@ -3,6 +3,7 @@ module.exports = {
   cacheDirectory: '<rootDir>/.cache/jest',
   setupFiles: ['./jest.setup.js'],
   moduleNameMapper: {
+    '^lucide-react-native/icons/(.+)$': '<rootDir>/node_modules/lucide-react-native/dist/cjs/icons/$1.js',
     // Metro resolves tus-js-client through its `browser` field (the
     // XMLHttpRequest stack the app runs); Jest would take `main` (Node http).
     // Upload tests fake XMLHttpRequest against the same build as the app.

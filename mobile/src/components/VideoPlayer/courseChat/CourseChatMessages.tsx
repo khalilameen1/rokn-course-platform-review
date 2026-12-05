@@ -1,6 +1,7 @@
 import React, {memo, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Animated, Pressable, Text, View} from 'react-native';
-import Svg, {Path} from 'react-native-svg';
+import TriangleAlert from 'lucide-react-native/icons/triangle-alert';
+import Ellipsis from 'lucide-react-native/icons/ellipsis';
 import {useReducedMotion} from '../../../hooks/useReducedMotion';
 import {cleanUnicodeText} from '../../../utils/unicodeText';
 import {CopyButton} from '../../ui/CopyButton';
@@ -140,16 +141,7 @@ export const CourseChatMessages = memo(function MessageHistory({
                     <View
                       accessible={false}
                       style={{alignSelf: 'flex-start', marginBottom: 6}}>
-                      <Svg width={21} height={21} viewBox="0 0 24 24">
-                        <Path
-                          d="M12 4 2.5 20h19L12 4z M12 9v5 M12 16v1"
-                          stroke="#EBC28B"
-                          strokeWidth={1.7}
-                          strokeLinejoin="round"
-                          strokeLinecap="round"
-                          fill="none"
-                        />
-                      </Svg>
+                      <TriangleAlert size={21} color="#EBC28B" strokeWidth={1.7} />
                     </View>
                   )}
                 <Text
@@ -196,15 +188,7 @@ export const CourseChatMessages = memo(function MessageHistory({
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}>
-                      <Svg width={20} height={18} viewBox="0 0 24 20">
-                        <Path
-                          d="M5 10h.2m6.8 0h.2m6.8 0h.2"
-                          fill="none"
-                          stroke="#acb6bd"
-                          strokeWidth={3}
-                          strokeLinecap="round"
-                        />
-                      </Svg>
+                      <Ellipsis width={20} height={18} color="#acb6bd" strokeWidth={3} />
                     </Pressable>
                   )}
                 {(actionId === message.id ||
