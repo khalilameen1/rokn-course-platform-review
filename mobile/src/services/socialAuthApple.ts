@@ -1,3 +1,4 @@
+import {hex} from '@scure/base';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import {Platform} from 'react-native';
@@ -24,9 +25,7 @@ export const appleSocialAuthAvailable = async () =>
 
 const createAppleNonce = async () => {
   const bytes = await Crypto.getRandomBytesAsync(32);
-  const raw = Array.from(bytes, byte =>
-    byte.toString(16).padStart(2, '0'),
-  ).join('');
+  const raw = hex.encode(bytes);
   const digest = sha256Hex(raw);
   if (!/^[a-f0-9]{64}$/.test(raw) || !/^[a-f0-9]{64}$/.test(digest)) {
     throw new Error('APPLE_NONCE_GENERATION_FAILED');
