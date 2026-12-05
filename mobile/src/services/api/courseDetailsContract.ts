@@ -1,3 +1,4 @@
+import coursePlanCodes from '../../config/contracts/course_plan_codes.json';
 import {isLearningAccessType} from './courseContractShared';
 import {courseDurationMinutes} from '../../utils/courseDetailsPresentation';
 import {
@@ -98,7 +99,7 @@ const hasValidAccessPlans = (plans: unknown): boolean => {
         plan.certificate_enabled,
       ];
       if (
-        !['basic', 'guided', 'mentor'].includes(code) ||
+        !coursePlanCodes.includes(code) ||
         planCodes.has(code) ||
         !String(plan.name || '').trim() ||
         !Number.isSafeInteger(price) ||
@@ -224,8 +225,9 @@ const courseModules = (course: CourseDto): CourseModulePreview[] => {
   );
 };
 
+const planOrder = new Map(coursePlanCodes.map((code, index) => [code, index]));
+
 const mapAccessPlans = (course: CourseDto): CourseAccessPlan[] => {
-  const planOrder: Record<string, number> = {basic: 0, guided: 1, mentor: 2};
   const seenPlanCodes = new Set<string>();
   return resourceList<CourseAccessPlanDto>(course.access_plans)
     .filter(plan => {
@@ -283,7 +285,7 @@ const mapAccessPlans = (course: CourseDto): CourseAccessPlan[] => {
     })
     .sort(
       (left, right) =>
-        (planOrder[left.code] ?? 100) - (planOrder[right.code] ?? 100) ||
+        (planOrder.get(left.code) ?? 100) - (planOrder.get(right.code) ?? 100) ||
         left.priceCoins - right.priceCoins,
     );
 };

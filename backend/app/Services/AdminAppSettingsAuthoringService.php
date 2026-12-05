@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\CourseAccessPlan;
 use App\Models\DesignSetting;
 use App\Models\Setting;
 use App\Models\User;
@@ -28,12 +29,12 @@ final class AdminAppSettingsAuthoringService
     {
         if (array_key_exists('ai_plan_policy', $validated)) {
             $aiPlanPolicy = (array) $validated['ai_plan_policy'];
-            if (array_diff(['basic', 'guided', 'mentor'], array_keys($aiPlanPolicy)) !== []) {
+            if (array_diff(CourseAccessPlan::codes(), array_keys($aiPlanPolicy)) !== []) {
                 throw ValidationException::withMessages([
                     'ai_plan_policy' => ['يجب إرسال إعدادات الاشتراكات الثلاثة كاملة'],
                 ]);
             }
-            foreach (['basic', 'guided', 'mentor'] as $code) {
+            foreach (CourseAccessPlan::codes() as $code) {
                 $tier = (array) $aiPlanPolicy[$code];
                 $chatEnabled = $code !== 'basic' && ! empty($tier['chat_enabled']);
                 $chatLimit = max(0, (int) $tier['chat_message_limit']);

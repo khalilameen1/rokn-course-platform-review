@@ -49,7 +49,7 @@ final class CourseAccessPlanEditorContractTest extends TestCase
 
         $plans = app(CoursePlanAuthoringService::class)->plansForEditor($course);
 
-        self::assertSame(CourseAccessPlan::CODES, $plans->pluck('code')->all());
+        self::assertSame(CourseAccessPlan::codes(), $plans->pluck('code')->all());
         self::assertSame(1750, (int) $plans->firstWhere('code', CourseAccessPlan::BASIC)?->price_coins);
         self::assertTrue($plans->every(fn (CourseAccessPlan $plan): bool => ! $plan->exists));
         self::assertSame(0, $course->accessPlans()->count());

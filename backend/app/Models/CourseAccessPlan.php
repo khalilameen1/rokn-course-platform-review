@@ -8,6 +8,7 @@ use App\Traits\InvalidatesCourseCatalogue;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Filesystem\Filesystem;
 
 final class CourseAccessPlan extends Model
 {
@@ -18,8 +19,6 @@ final class CourseAccessPlan extends Model
     public const GUIDED = 'guided';
 
     public const MENTOR = 'mentor';
-
-    public const CODES = [self::BASIC, self::GUIDED, self::MENTOR];
 
     public const LABELS = [self::BASIC => 'Basic', self::GUIDED => 'Plus', self::MENTOR => 'Pro'];
 
@@ -34,6 +33,17 @@ final class CourseAccessPlan extends Model
         self::FEEDBACK_REPORT,
         self::FEEDBACK_ENHANCED,
     ];
+
+    /** @return list<string> */
+    public static function codes(): array
+    {
+        static $codes;
+
+        return $codes ??= (new Filesystem)->json(
+            __DIR__.'/../../resources/learner-contracts/course_plan_codes.json',
+            JSON_THROW_ON_ERROR,
+        );
+    }
 
     protected $fillable = [
         'course_id', 'code', 'name_ar', 'name_en', 'price_coins', 'minimum_paid_coins',

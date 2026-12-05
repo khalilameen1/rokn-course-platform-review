@@ -368,15 +368,15 @@ class CoursePublishingService
     private function auditAccessPlans(Course $course, array &$issues, array &$warnings): void
     {
         $plans = $course->accessPlans->keyBy('code');
-        $missing = array_diff(CourseAccessPlan::CODES, $plans->keys()->all());
-        if ($missing !== [] || $plans->count() !== count(CourseAccessPlan::CODES)) {
+        $missing = array_diff(CourseAccessPlan::codes(), $plans->keys()->all());
+        if ($missing !== [] || $plans->count() !== count(CourseAccessPlan::codes())) {
             $issues['أكمل فئات الكورس الثلاث قبل النشر.'] = 'plans';
 
             return;
         }
 
         $previousPrice = null;
-        foreach (CourseAccessPlan::CODES as $code) {
+        foreach (CourseAccessPlan::codes() as $code) {
             $plan = $plans->get($code);
             if (! $plan?->is_active) {
                 $issues['فعّل فئات الكورس الثلاث قبل النشر.'] = 'plans';

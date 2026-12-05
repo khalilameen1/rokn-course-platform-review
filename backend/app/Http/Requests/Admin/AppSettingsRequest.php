@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\CourseAccessPlan;
 use App\Http\Requests\Admin\Concerns\DoesNotFlashSecrets;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -48,7 +49,7 @@ final class AppSettingsRequest extends FormRequest
             'ai_global_daily_request_limit' => 'sometimes|required|integer|min:1|max:10000000',
             'ai_global_daily_token_budget' => 'sometimes|required|integer|min:1000|max:1000000000',
             'ai_global_monthly_token_budget' => 'sometimes|required|integer|min:1000|max:10000000000',
-            'ai_plan_policy' => 'sometimes|required|array:basic,guided,mentor',
+            'ai_plan_policy' => 'sometimes|required|array:'.implode(',', CourseAccessPlan::codes()),
             'ai_plan_policy.*.chat_enabled' => 'nullable|boolean',
             'ai_plan_policy.*.chat_message_limit' => 'required|integer|min:0|max:'
                 .max(1, (int) config('course_plans.ai_tiers.mentor.chat_message_limit', 150)),

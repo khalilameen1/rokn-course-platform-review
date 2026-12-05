@@ -136,7 +136,7 @@ final class ModeratorCourseCommercialPrivacyTest extends TestCase
         [$course, $moderator, $administrator] = $this->records();
         $persisted = $course->accessPlans()->get()->keyBy('code');
         $submittedPlans = [];
-        foreach (CourseAccessPlan::CODES as $code) {
+        foreach (CourseAccessPlan::codes() as $code) {
             $plan = $persisted->get($code);
             $submittedPlans[$code] = [
                 'name_ar' => 'فئة '.$code,
@@ -173,7 +173,7 @@ final class ModeratorCourseCommercialPrivacyTest extends TestCase
             $prepare = new \ReflectionMethod(CourseRequest::class, 'prepareForValidation');
             $prepare->invoke($request);
 
-            foreach (CourseAccessPlan::CODES as $code) {
+            foreach (CourseAccessPlan::codes() as $code) {
                 foreach (self::AI_POLICY_FIELDS as $field) {
                     self::assertFalse(
                         data_get($request->input('access_plans'), "{$code}.{$field}", false),

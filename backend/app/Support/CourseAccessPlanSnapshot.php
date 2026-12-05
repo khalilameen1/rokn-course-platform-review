@@ -172,7 +172,7 @@ final class CourseAccessPlanSnapshot
         if ((int) $snapshot['plan_id'] !== $accessPlanId) {
             throw new LogicException('The access-plan snapshot does not match its plan.');
         }
-        if (! in_array((string) $snapshot['code'], CourseAccessPlan::CODES, true)) {
+        if (! in_array((string) $snapshot['code'], CourseAccessPlan::codes(), true)) {
             throw new LogicException('The access-plan snapshot contains an unknown plan code.');
         }
         if (trim((string) $snapshot['name_ar']) === '') {

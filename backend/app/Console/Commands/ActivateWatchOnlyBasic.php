@@ -61,8 +61,8 @@ final class ActivateWatchOnlyBasic extends Command
                     throw new \DomainException('An existing working draft must be reviewed separately; nothing was changed.');
                 }
                 $offers = $course->accessPlans()->orderBy('id')->lockForUpdate()->get();
-                if ($offers->count() !== count(CourseAccessPlan::CODES)
-                    || array_diff(CourseAccessPlan::CODES, $offers->pluck('code')->all()) !== []) {
+                if ($offers->count() !== count(CourseAccessPlan::codes())
+                    || array_diff(CourseAccessPlan::codes(), $offers->pluck('code')->all()) !== []) {
                     throw new \DomainException('Exactly the three existing plan identities are required.');
                 }
                 $basic = $offers->firstWhere('code', CourseAccessPlan::BASIC);

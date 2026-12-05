@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\CourseAccessPlan;
 use App\Support\CourseBadge;
 
 use App\Auth\AdminPermissionMatrix;
@@ -43,7 +44,7 @@ class CourseRequest extends FormRequest
         }
         $plans = $this->input('access_plans');
         if (is_array($plans)) {
-            foreach (['basic', 'guided', 'mentor'] as $code) {
+            foreach (CourseAccessPlan::codes() as $code) {
                 if (! is_array($plans[$code] ?? null)) {
                     continue;
                 }
@@ -130,7 +131,7 @@ class CourseRequest extends FormRequest
                 Rule::exists('users', 'id')->where(fn ($query) => $query->whereIn('role', ['teacher', 'admin'])),
             ],
             'teacher_ids_present' => 'nullable|boolean',
-            'access_plans' => 'nullable|array:basic,guided,mentor',
+            'access_plans' => 'nullable|array:'.implode(',', CourseAccessPlan::codes()),
             'access_plans.basic' => 'required_with:access_plans|array',
             'access_plans.guided' => 'required_with:access_plans|array',
             'access_plans.mentor' => 'required_with:access_plans|array',

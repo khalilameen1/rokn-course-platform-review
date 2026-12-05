@@ -71,7 +71,7 @@ export type CourseModulePreview = {
 };
 
 export type CourseAccessPlan = {
-  code: 'basic' | 'guided' | 'mentor' | string;
+  code: string;
   name: string;
   priceCoins: number;
   minimumPaidCoins?: number;

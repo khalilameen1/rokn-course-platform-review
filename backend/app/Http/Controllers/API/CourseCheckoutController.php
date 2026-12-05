@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Models\CourseAccessPlan;
 use App\Exceptions\CourseCheckoutRejected;
 use App\Http\Controllers\Controller;
 use App\Models\CourseCheckout;
@@ -26,7 +27,7 @@ final class CourseCheckoutController extends Controller
     {
         $input = $request->validate([
             'course_id' => ['required', 'integer', 'exists:courses,id'],
-            'access_plan_code' => ['required', Rule::in(['basic', 'guided', 'mentor'])],
+            'access_plan_code' => ['required', Rule::in(CourseAccessPlan::codes())],
             'mode' => ['sometimes', Rule::in(['purchase', 'upgrade'])],
             'required_feature' => ['sometimes', Rule::in(CourseCheckout::REQUIRED_FEATURES)],
             'channel' => ['required', Rule::in(['google', 'apple', 'direct'])],

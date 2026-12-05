@@ -28,8 +28,8 @@ final class CoursePlanPublicationService
         $live = $rows->where('course_id', $canonical->id)->keyBy('code');
         $draft = $rows->where('course_id', $archive->id)->keyBy('code');
         foreach ([$live, $draft] as $plans) {
-            if ($plans->count() > count(CourseAccessPlan::CODES)
-                || array_diff($plans->keys()->all(), CourseAccessPlan::CODES) !== []) {
+            if ($plans->count() > count(CourseAccessPlan::codes())
+                || array_diff($plans->keys()->all(), CourseAccessPlan::codes()) !== []) {
                 throw new \LogicException('Unsupported course access-plan identities.');
             }
         }
