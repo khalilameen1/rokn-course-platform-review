@@ -182,10 +182,14 @@ final class FeedbackController extends Controller
 
     private function screenshotRules(): array
     {
+        $policy = config('learner_contracts.feedback_screenshot');
+
         return [
-            'nullable', 'file', 'min:1', 'image', 'mimes:jpeg,jpg,png,webp',
-            'mimetypes:image/jpeg,image/png,image/webp', 'max:4096',
-            'dimensions:max_width=4096,max_height=4096',
+            'nullable', 'file', 'image',
+            'min:'.$policy['min_kib'], 'max:'.$policy['max_kib'],
+            'mimes:'.implode(',', array_keys($policy['formats'])),
+            'mimetypes:'.implode(',', $policy['formats']),
+            Rule::dimensions(['max_width' => $policy['max_width'], 'max_height' => $policy['max_height']]),
         ];
     }
 

@@ -1,3 +1,5 @@
+import policy from '../../config/contracts/feedback_screenshot.json';
+import {toArabicDigits} from '../../constants/arabicFormatting';
 import {Alert} from 'react-native';
 import {launchImageLibrary, PhotoQuality} from 'react-native-image-picker';
 
@@ -12,7 +14,7 @@ import {
 import {showMediaPickerFailure} from '../../services/mediaPickerErrors';
 import type {FeedbackAttachment} from '../../services/productFeedback';
 
-const MAX_SCREENSHOT_BYTES = 4 * 1024 * 1024;
+const MAX_SCREENSHOT_BYTES = policy.max_kib * 1024;
 
 export const pickFeedbackScreenshot = async (
   isCurrent: () => boolean = () => true,
@@ -38,8 +40,23 @@ export const pickFeedbackScreenshot = async (
 
     const asset = result.assets?.[0];
     if (!asset?.uri) return undefined;
-    if (Number(asset.fileSize || 0) > MAX_SCREENSHOT_BYTES) {
-      Alert.alert('الصورة كبيرة', 'اختر صورة أصغر من ٤ ميجابايت');
+    const size = Number(asset.fileSize);
+    if (size > MAX_SCREENSHOT_BYTES) {
+      Alert.alert('الصورة كبيرة', 'الحد الأقصى ' + toArabicDigits(policy.max_kib / 1024) + ' ميجابايت');
+      return undefined;
+    }
+
+    if (size > 0 && size < policy.min_kib * 1024) {
+      Alert.alert('الصورة صغيرة جدًا', 'اختر لقطة شاشة أخرى');
+      return undefined;
+    }
+    const type = asset.type?.toLowerCase().replace(/^image\/jpg$/, 'image/jpeg');
+    if (type?.startsWith('image/') && !Object.values(policy.formats).includes(type)) {
+      Alert.alert('صيغة الصورة غير مدعومة', 'الصيغ المقبولة ' + Object.keys(policy.formats).join(' أو ').toUpperCase());
+      return undefined;
+    }
+    if ((asset.width ?? 0) > policy.max_width || (asset.height ?? 0) > policy.max_height) {
+      Alert.alert('أبعاد الصورة كبيرة', 'الحد الأقصى ' + toArabicDigits(policy.max_width) + ' × ' + toArabicDigits(policy.max_height) + ' بكسل');
       return undefined;
     }
 

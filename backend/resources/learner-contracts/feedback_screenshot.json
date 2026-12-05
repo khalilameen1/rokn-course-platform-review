@@ -1,0 +1,7 @@
+{
+  "formats": {"jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"},
+  "min_kib": 1,
+  "max_kib": 4096,
+  "max_width": 4096,
+  "max_height": 4096
+}

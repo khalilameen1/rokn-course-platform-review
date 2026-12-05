@@ -187,6 +187,21 @@ const openReplyCase = async (
 };
 
 describe('feedback server delivery and local receipt completion', () => {
+  it.each([
+    {width: 5000, height: 800, type: 'image/png'},
+    {width: 800, height: 5000, type: 'image/png'},
+    {width: 800, height: 800, type: 'image/gif'},
+  ])('rejects an unsupported screenshot before caching it', async metadata => {
+    jest.mocked(launchImageLibrary).mockResolvedValueOnce({
+      assets: [{uri: 'file:///image', fileSize: 2048, ...metadata}],
+    });
+    const {pickFeedbackScreenshot: pick} = jest.requireActual<
+      typeof import('../src/screens/feedback/pickFeedbackScreenshot')
+    >('../src/screens/feedback/pickFeedbackScreenshot');
+    await expect(pick()).resolves.toBeUndefined();
+    expect(cacheLearnerDraftFile).not.toHaveBeenCalled();
+  });
+
   beforeEach(async () => {
     jest.clearAllMocks();
     mockBoundary = {scope: 'user-1', epoch: mockBoundary.epoch + 1};
