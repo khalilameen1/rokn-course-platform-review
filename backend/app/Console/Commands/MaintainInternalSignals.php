@@ -69,9 +69,7 @@ final class MaintainInternalSignals extends Command
             ->where('status', InternalSignal::STATUS_PENDING)
             ->where('attempts', '<', InternalSignal::MAX_ATTEMPTS)
             ->where('type', '<>', InternalSignal::OPERATIONAL_ALERT_EMAIL)
-            ->where(function ($query): void {
-                $query->whereNull('available_at')->orWhere('available_at', '<=', now());
-            })
+            ->availableBy(now())
             ->where(function ($query) use ($staleBefore): void {
                 $query->whereNull('dispatched_at')->orWhere('dispatched_at', '<=', $staleBefore);
             })

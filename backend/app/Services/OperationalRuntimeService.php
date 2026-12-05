@@ -155,7 +155,8 @@ final class OperationalRuntimeService
             ->where(function ($query) use ($staleBefore): void {
                 $query->where(function ($pending) use ($staleBefore): void {
                     $pending->where('status', InternalSignal::STATUS_PENDING)
-                        ->where('created_at', '<=', $staleBefore);
+                        ->where('created_at', '<=', $staleBefore)
+                        ->availableBy($staleBefore);
                 })->orWhere('status', InternalSignal::STATUS_FAILED)->orWhere(function ($processing) use ($staleBefore): void {
                     $processing->where('status', InternalSignal::STATUS_PROCESSING)
                         ->where(function ($lease) use ($staleBefore): void {
