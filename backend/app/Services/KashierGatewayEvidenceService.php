@@ -415,7 +415,6 @@ final readonly class KashierGatewayEvidenceService
         return $facts;
     }
 
-    /** @param array<string,mixed> $response */
     /** @return array{merchant_order_id:mixed,amount:mixed,currency:mixed} */
     public function paymentIdentity(array $response): array
     {
@@ -443,6 +442,7 @@ final readonly class KashierGatewayEvidenceService
         ];
     }
 
+    /** @param array<string,mixed> $response */
     public function assertMatches(Order $order, array $response): void
     {
         $identity = $this->paymentIdentity($response);
