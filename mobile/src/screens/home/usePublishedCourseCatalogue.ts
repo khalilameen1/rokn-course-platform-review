@@ -8,7 +8,7 @@ import {
 } from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {type NativeScrollEvent, type NativeSyntheticEvent} from 'react-native';
-import {normalizeText} from '../../utils/searchText';
+import {catalogueSearchTerm} from '../../utils/searchText';
 import {
   friendlyNetworkMessage,
   transientReadFailureAllowsCache,
@@ -57,7 +57,7 @@ export const usePublishedCourseCatalogue = ({
   classificationId,
 }: Params) => {
   const client = useQueryClient();
-  const currentQuery = normalizeText(searchQuery);
+  const currentQuery = catalogueSearchTerm(searchQuery);
   const [requestedQuery, setRequestedQuery] = useState(currentQuery);
   const [manualRefreshing, setManualRefreshing] = useState(false);
   // Home opened straight into a search reads the browse list only once the

@@ -1,4 +1,4 @@
-import {cleanUnicodeText} from './unicodeText';
+import {cleanUnicodeText, truncateGraphemes} from './unicodeText';
 
 const ARABIC_DIGITS: Record<string, string> = {
   '٠': '0',
@@ -40,3 +40,6 @@ export const normalizeText = (text: string): string =>
     .replace(/[^\p{Script=Arabic}\p{L}\p{N}]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+
+export const catalogueSearchTerm = (text: string): string =>
+  truncateGraphemes(normalizeText(text), 120).trimEnd();

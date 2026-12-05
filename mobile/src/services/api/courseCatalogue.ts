@@ -4,8 +4,7 @@ import {
   type RoknRequestConfig,
 } from '../../constants/api';
 import type {Course} from '../../types/Course';
-import {normalizeText} from '../../utils/searchText';
-import {truncateGraphemes} from '../../utils/unicodeText';
+import {catalogueSearchTerm} from '../../utils/searchText';
 import {payload} from './responseDecoding';
 import {
   mapCatalogueCoursesPayload,
@@ -56,7 +55,7 @@ export const getPublishedCoursesPage = async ({
   revisionConflictRetry?: boolean;
 } = {}): Promise<PublishedCoursesPage> => {
   const safePage = Math.max(1, Math.floor(page));
-  const normalizedSearch = truncateGraphemes(normalizeText(search), 120);
+  const normalizedSearch = catalogueSearchTerm(search);
   const searching = Boolean(classificationId || normalizedSearch);
   const expectedRevision =
     Number.isSafeInteger(revision) && Number(revision) > 0

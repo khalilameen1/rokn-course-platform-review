@@ -1,5 +1,5 @@
 import type {SearchEntry} from '../../services/searchHistory';
-import {normalizeText} from '../../utils/searchText';
+import {catalogueSearchTerm} from '../../utils/searchText';
 import type {Course} from '../../types/Course';
 
 export type HomeCourseSection = {
@@ -103,9 +103,9 @@ export const searchHomeCatalogue = ({
   searchQuery: string;
   loadedSearchQuery: string;
 }): Course[] => {
-  const query = normalizeText(searchQuery);
+  const query = catalogueSearchTerm(searchQuery);
   if (!query) return [];
-  const resultQuery = normalizeText(loadedSearchQuery);
+  const resultQuery = catalogueSearchTerm(loadedSearchQuery);
   const remoteBelongsToCurrentQuery =
     remoteCourses !== null && resultQuery === query;
 

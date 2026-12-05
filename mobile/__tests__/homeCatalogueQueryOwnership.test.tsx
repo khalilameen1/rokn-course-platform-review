@@ -125,6 +125,19 @@ describe('home catalogue query ownership', () => {
     },
   );
 
+  it('reuses the loaded result when only the suffix beyond the search limit changes', async () => {
+    const prefix = 'س'.repeat(120);
+    await mount();
+    mockPage.mockResolvedValueOnce(page('design'));
+    await change(prefix + 'أ');
+    await change(prefix + 'ب');
+    expect(mockPage).toHaveBeenCalledTimes(2);
+    expect(mockPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({search: prefix}),
+    );
+    expect(resultIds(prefix + 'ب')).toEqual(['design']);
+  });
+
   it('cancels the debounce when returning to the loaded query without a new request', async () => {
     await mount();
     mockPage.mockResolvedValueOnce(page('design'));
