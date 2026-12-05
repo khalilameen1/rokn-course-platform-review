@@ -17,6 +17,14 @@ final class FinancialEntitlementHold extends Model
 
     public const RESOLUTION_WAIVED = 'waived';
 
+    public const RESOLUTIONS = [
+        self::RESOLUTION_REPAID => 'تم السداد أو قبول الاعتراض',
+        self::RESOLUTION_WAIVED => 'إعفاء موثق',
+    ];
+
+    public const NOTE_MIN = 5;
+    public const NOTE_MAX = 1000;
+
     protected $fillable = [
         'public_id',
         'user_id',

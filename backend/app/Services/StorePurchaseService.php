@@ -462,7 +462,7 @@ final readonly class StorePurchaseService
                     $purchase->forceFill(['status' => 'refunded'])->save();
                 } elseif ($order->financial_status === Order::FINANCIAL_REVIEW_REQUIRED && $order->reversed_at) {
                     $this->orders->resolveFinancialReview(
-                        $order, 'repaid', 'store-notification:apple:'.$latest->event_id,
+                        $order, \App\Models\FinancialEntitlementHold::RESOLUTION_REPAID, 'store-notification:apple:'.$latest->event_id,
                         null, 'App Store reversed a prior refund.'
                     );
                     $purchase->forceFill(['status' => 'credited'])->save();

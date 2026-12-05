@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\FinancialEntitlementHold;
 use App\Models\Bill;
 use App\Models\Order;
 use App\Models\OrderFinancialEvent;
@@ -382,7 +383,7 @@ final readonly class OrderLifecycleService
         ?int $actorId = null,
         ?string $note = null
     ): Order {
-        if (! in_array($resolution, ['repaid', 'waived'], true) || trim($eventKey) === '') {
+        if (! array_key_exists($resolution, FinancialEntitlementHold::RESOLUTIONS) || trim($eventKey) === '') {
             throw new \InvalidArgumentException('Invalid financial review resolution.');
         }
 
@@ -422,7 +423,7 @@ final readonly class OrderLifecycleService
                 $actorId,
                 $note
             );
-            if ($resolution === 'repaid') {
+            if ($resolution === FinancialEntitlementHold::RESOLUTION_REPAID) {
                 $locked->forceFill([
                     'financial_status' => Order::FINANCIAL_SETTLED,
                     'reversed_at' => null,
@@ -448,8 +449,8 @@ final readonly class OrderLifecycleService
                 null,
                 null,
                 $result,
-                $resolution === 'repaid' ? (int) $result['restored_coins'] : 0,
-                $resolution === 'waived' ? (int) $locked->unrecovered_coins : 0
+                $resolution === FinancialEntitlementHold::RESOLUTION_REPAID ? (int) $result['restored_coins'] : 0,
+                $resolution === FinancialEntitlementHold::RESOLUTION_WAIVED ? (int) $locked->unrecovered_coins : 0
             );
 
             return $this->freshWithReceipt($locked);

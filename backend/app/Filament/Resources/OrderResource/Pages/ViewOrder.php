@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\OrderResource\Pages;
 
+use App\Models\FinancialEntitlementHold;
 use App\Rules\BusinessDateTime;
 use App\Http\Requests\Admin\OrderSettlementRequest;
 use App\Support\CourseCompensationInput;
@@ -96,8 +97,8 @@ final class ViewOrder extends ViewRecord
                 ->visible(fn (): bool => $this->order()->financial_status === Order::FINANCIAL_REVIEW_REQUIRED && $this->order()->package_id !== null)
                 ->requiresConfirmation()->modalDescription('راجع مستندات القرار — يؤثر القرار في رصيد الطالب واستحقاقاته')->modalSubmitActionLabel('اعتماد القرار')
                 ->schema([
-                    Select::make('resolution')->label('القرار')->required()->options(['repaid' => 'تم السداد أو قبول الاعتراض', 'waived' => 'إعفاء موثق']),
-                    Textarea::make('note')->label('سبب القرار ورقم المرجع')->required()->minLength(5)->maxLength(1000)->rows(3),
+                    Select::make('resolution')->label('القرار')->required()->options(FinancialEntitlementHold::RESOLUTIONS),
+                    Textarea::make('note')->label('سبب القرار ورقم المرجع')->required()->minLength(FinancialEntitlementHold::NOTE_MIN)->maxLength(FinancialEntitlementHold::NOTE_MAX)->rows(3),
                 ])->action(fn (Action $action, array $data) => $this->perform($action, 'resolve-financial-review', fn () => app(OrderLifecycleService::class)->resolveFinancialReview(
                     $this->getRecord(), $data['resolution'], OrderLifecycleService::resolutionKey($this->getRecord()->id, $data['resolution'], $data['note']),
                     (int) auth('web')->id(), trim($data['note'])))),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\FinancialEntitlementHold;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class OrderFinancialReviewRequest extends FormRequest
@@ -16,8 +17,8 @@ final class OrderFinancialReviewRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'resolution' => 'required|in:repaid,waived',
-            'note' => 'required|string|min:5|max:1000',
+            'resolution' => ['required', \Illuminate\Validation\Rule::in(array_keys(FinancialEntitlementHold::RESOLUTIONS))],
+            'note' => ['required', 'string', 'min:'.FinancialEntitlementHold::NOTE_MIN, 'max:'.FinancialEntitlementHold::NOTE_MAX],
         ];
     }
 }

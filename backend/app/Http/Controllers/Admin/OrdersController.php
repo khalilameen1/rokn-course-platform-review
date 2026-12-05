@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Models\FinancialEntitlementHold;
 use App\Exceptions\SettlementRejected;
 
 use App\Filament\Resources\OrderResource;
@@ -95,7 +96,7 @@ class OrdersController extends Controller
 
         return redirect()->back()->with(
             'success',
-            $validated['resolution'] === 'repaid'
+            $validated['resolution'] === FinancialEntitlementHold::RESOLUTION_REPAID
                 ? 'تم توثيق السداد وإعادة الاستحقاقات المرتبطة.'
                 : 'تم توثيق الإعفاء وإغلاق المراجعة المالية.'
         );
