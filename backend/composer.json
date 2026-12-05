@@ -39,6 +39,7 @@
         "pragmarx/google2fa": "^9.1.0",
         "pusher/pusher-php-server": "^7.2",
         "sentry/sentry-laravel": "^4.27",
+        "symfony/cache": "^7.4",
         "zircote/swagger-php": "^4.11"
     },
     "require-dev": {

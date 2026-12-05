@@ -86,7 +86,7 @@ trait AppleIdentityFixture
         }
     }
 
-    private function identityToken(string $nonce, string $subject = 'apple-user-123', ?int $issuedAt = null): string
+    private function identityToken(string $nonce, string $subject = 'apple-user-123', ?int $issuedAt = null, string $kid = self::KEY_ID): string
     {
         $now = time();
 
@@ -99,7 +99,7 @@ trait AppleIdentityFixture
             'nonce' => $nonce,
             'email' => 'Learner@Example.com',
             'email_verified' => true,
-        ], $this->privateKey, 'RS256', self::KEY_ID);
+        ], $this->privateKey, 'RS256', $kid);
     }
 
     private function base64UrlEncode(string $value): string

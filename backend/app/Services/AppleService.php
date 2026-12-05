@@ -2,11 +2,13 @@
 
 namespace App\Services;
 
+use App\Auth\OAuthHttpClient;
 use App\Exceptions\SocialProviderUnavailableException;
 use App\Models\SocialAccount;
 use App\Models\User;
 use Exception;
-use Firebase\JWT\JWK;
+use Firebase\JWT\CachedKeySet;
+use GuzzleHttp\Psr7\HttpFactory;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -19,8 +21,6 @@ final class AppleService
     private const APPLE_KEYS_URL = 'https://appleid.apple.com/auth/keys';
 
     private const ISSUER = 'https://appleid.apple.com';
-
-    private const CACHE_KEY = 'oauth:apple:jwks:v1';
 
     private const NONCE_CACHE_PREFIX = 'oauth:apple:nonce:v1:';
 
@@ -277,39 +277,17 @@ final class AppleService
 
     private function keyFor(string $kid): Key
     {
-        $keys = JWK::parseKeySet($this->appleJwks(false), 'RS256');
-        if (isset($keys[$kid])) {
-            return $keys[$kid];
-        }
-
-        // Apple can rotate signing keys before the normal cache TTL.
-        $keys = JWK::parseKeySet($this->appleJwks(true), 'RS256');
-        if (! isset($keys[$kid])) {
-            throw new Exception('No matching Apple signing key was found.');
-        }
+        $keys = new CachedKeySet(
+            self::APPLE_KEYS_URL,
+            OAuthHttpClient::make(8, 2),
+            new HttpFactory,
+            app('cache.psr6'),
+            6 * 3600,
+            true,
+            'RS256'
+        );
 
         return $keys[$kid];
-    }
-
-    private function appleJwks(bool $forceRefresh): array
-    {
-        if ($forceRefresh) {
-            Cache::forget(self::CACHE_KEY);
-        }
-
-        return Cache::remember(self::CACHE_KEY, now()->addHours(6), function (): array {
-            $payload = Http::acceptJson()
-                ->timeout(8)
-                ->retry(2, 150)
-                ->get(self::APPLE_KEYS_URL)
-                ->throw()
-                ->json();
-            if (! is_array($payload) || ! isset($payload['keys']) || ! is_array($payload['keys'])) {
-                throw new Exception('Invalid Apple public-keys response.');
-            }
-
-            return $payload;
-        });
     }
 
     private function base64UrlDecode(string $value): string

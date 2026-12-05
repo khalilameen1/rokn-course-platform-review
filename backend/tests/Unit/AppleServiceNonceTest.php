@@ -32,6 +32,26 @@ final class AppleServiceNonceTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_failed_key_rotation_keeps_known_signing_keys_available(): void
+    {
+        $nonce = str_repeat('a', 64);
+        $service = new AppleService;
+        $service->verify($this->identityToken(hash('sha256', $nonce)), $nonce);
+
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(['*' => Http::response([], 503)]);
+        $nextNonce = str_repeat('b', 64);
+        try {
+            $service->verify($this->identityToken(hash('sha256', $nextNonce), kid: 'rotated'), $nextNonce);
+            self::fail('An unavailable signing key cannot verify an identity.');
+        } catch (\UnexpectedValueException $error) {
+            self::assertSame(503, $error->getCode());
+        }
+        $identity = $service->verify($this->identityToken(hash('sha256', $nextNonce)), $nextNonce);
+        self::assertSame('apple-user-123', $identity['id']);
+        Http::assertSentCount(2);
+    }
+
     public function test_authorization_exchange_is_credential_bound_encrypted_and_retryable(): void
     {
         $nonce = str_repeat('5', 64);
