@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\AdminPublicContentAuthoringService;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class PublicContentRequest extends FormRequest
@@ -16,12 +17,7 @@ final class PublicContentRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'about_ar' => 'nullable|string|max:100000',
-            'about_en' => 'nullable|string|max:100000',
-            'privacy_ar' => 'nullable|string|max:100000',
-            'privacy_en' => 'nullable|string|max:100000',
-            'policy_ar' => 'nullable|string|max:100000',
-            'policy_en' => 'nullable|string|max:100000',
+            ...array_fill_keys(AdminPublicContentAuthoringService::FIELDS, 'nullable|string|max:'.AdminPublicContentAuthoringService::MAX_TEXT_LENGTH),
             'editor_version' => 'required|string|size:64',
         ];
     }

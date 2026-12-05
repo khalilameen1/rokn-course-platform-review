@@ -18,6 +18,8 @@ use Illuminate\Validation\ValidationException;
  */
 final readonly class AdminPublicContentAuthoringService
 {
+    public const MAX_TEXT_LENGTH = 100000;
+
     public const FIELDS = ['about_ar', 'about_en', 'privacy_ar', 'privacy_en', 'policy_ar', 'policy_en'];
 
     /** @return array{about: About, editorVersion: string} */

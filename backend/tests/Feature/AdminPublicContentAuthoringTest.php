@@ -42,6 +42,18 @@ final class AdminPublicContentAuthoringTest extends TestCase
         self::assertSame('', $about->policy_en);
     }
 
+    public function test_about_translations_can_fill_the_editor_limit_in_multibyte_text(): void
+    {
+        $text = str_repeat('س', 100000);
+        $version = app(AdminPublicContentAuthoringService::class)->editorState()['editorVersion'];
+        $this->actingAs($this->admin(), 'web')->patch(route('admin.abouts.update'), [
+            'about_ar' => $text, 'about_en' => $text, 'editor_version' => $version,
+        ])->assertSessionHasNoErrors();
+        $about = About::query()->sole();
+        self::assertSame($text, $about->about_ar);
+        self::assertSame($text, $about->about_en);
+    }
+
     public function test_a_save_changes_only_the_submitted_text(): void
     {
         $before = About::query()->sole();
