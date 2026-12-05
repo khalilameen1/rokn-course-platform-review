@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Support\PublicDiskUrl;
-
 use App\Models\Lesson;
+use App\Support\PublicDiskUrl;
 
 final class SavedLessonCover
 {
@@ -20,7 +19,7 @@ final class SavedLessonCover
         $image = $thumbnail !== '' && $lesson->hasReadyMediaState()
             ? app(BunnyDeliveryService::class)->storageUrl($thumbnail)
             : null;
-        $image ??= self::publicLessonImage($lesson->image);
+        $image ??= self::publicLessonImage($lesson->getAttribute('image'));
         $image ??= $courseImage ?: null;
         return $image ?? asset('images/default-folder.png');
     }
