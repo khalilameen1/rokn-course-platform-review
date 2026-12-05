@@ -131,6 +131,18 @@ final class AdminDashboardListsAndExportsTest extends TestCase
         self::assertNotContains($draft->id, array_keys($courses));
     }
 
+    public function test_course_selectors_search_for_literal_characters_in_both_titles(): void
+    {
+        $arabic = Course::factory()->create(['tenant_id' => 1, 'name_ar' => 'خصم 50%', 'name_en' => 'Design']);
+        $english = Course::factory()->create(['tenant_id' => 1, 'name_ar' => 'تصميم', 'name_en' => 'Design_1!']);
+        Course::factory()->create(['tenant_id' => 1, 'name_ar' => 'خصم 500', 'name_en' => 'Design 1']);
+
+        $inventory = app(AdminContentInventoryReadService::class);
+        self::assertSame([$arabic->id], array_keys($inventory->searchCourseOptions('50%')));
+        self::assertSame([$english->id], array_keys($inventory->searchCourseOptions('_')));
+        self::assertSame([$english->id], array_keys($inventory->searchCourseOptions('!')));
+    }
+
     public function test_progress_search_treats_wildcards_literally(): void
     {
         $this->user('client', ['name' => 'Learner 50% off']);

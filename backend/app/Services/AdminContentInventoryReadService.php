@@ -9,6 +9,7 @@ use App\Models\CourseAuthoringRevision;
 use App\Models\CourseModule;
 use App\Models\CourseSection;
 use App\Models\Lesson;
+use App\Support\AdminStudentSearch;
 use Illuminate\Database\Eloquent\Builder;
 
 /** Counts logical courses, not their working copies or retained publication archives. */
@@ -28,8 +29,9 @@ final class AdminContentInventoryReadService
     {
         $query = $this->optionQuery($home);
         if ($search !== '') {
-            $query->where(fn (Builder $names) => $names->whereLike('name_ar', '%'.$search.'%')
-                ->orWhereLike('name_en', '%'.$search.'%'));
+            $pattern = '%'.AdminStudentSearch::escape($search).'%';
+            $query->where(fn (Builder $names) => $names->whereRaw("name_ar LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("name_en LIKE ? ESCAPE '!'", [$pattern]));
         }
 
         return $this->labels($query->limit(50));
