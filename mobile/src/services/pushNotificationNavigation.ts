@@ -1,3 +1,4 @@
+import {LRUCache} from 'lru-cache';
 import * as Notifications from 'expo-notifications';
 import {parseRoknDestination, safeRoknRouteId} from '../navigation/deepLinks';
 import {
@@ -87,11 +88,13 @@ const pendingNotificationStorageKey = (
 
 const openNotificationByIdFlights = new Map<string, Promise<boolean>>();
 const responseOpenFlights = new Map<string, Promise<boolean>>();
-const recentlyOpenedResponses = new Map<
-  string,
-  {at: number; intent: NotificationNavigationIntent}
->();
 const RESPONSE_DEDUPE_MS = 8_000;
+const recentlyOpenedResponses = new LRUCache<string, {at: number; intent: NotificationNavigationIntent}>({
+  max: 256,
+  ttl: RESPONSE_DEDUPE_MS,
+  ttlResolution: 0,
+  perf: {now: () => Date.now()},
+});
 let pushNavigationGeneration = 0;
 type NotificationNavigationIntent = {
   key: string;
@@ -318,11 +321,6 @@ export const openNotificationLink = async (
     if (opened) {
       const now = Date.now();
       recentlyOpenedResponses.set(responseKey, {at: now, intent});
-      recentlyOpenedResponses.forEach((openedAt, key) => {
-        if (now - openedAt.at >= RESPONSE_DEDUPE_MS) {
-          recentlyOpenedResponses.delete(key);
-        }
-      });
     }
     return opened;
   })().finally(() => {
