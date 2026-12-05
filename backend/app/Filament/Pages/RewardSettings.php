@@ -60,7 +60,7 @@ final class RewardSettings extends Page
         $defaults = [
             'rewards_help_ar' => Setting::defaultRewardsHelp('ar'), 'rewards_help_en' => Setting::defaultRewardsHelp('en'),
             'how_to_use_coins_ar' => null, 'how_to_use_coins_en' => null, 'reward_balance_cap' => LearningRewardConfigurationService::DEFAULT_REWARD_BALANCE_CAP,
-            'max_reward_contribution_per_course' => 1200, 'max_course_promotion_percent' => config('course_plans.max_promotion_percent', CoursePromotionPolicy::MAX_PERCENT),
+            'max_reward_contribution_per_course' => LearningRewardConfigurationService::DEFAULT_REWARD_CONTRIBUTION_PER_COURSE, 'max_course_promotion_percent' => config('course_plans.max_promotion_percent', CoursePromotionPolicy::MAX_PERCENT),
             'recommended_social_provider' => config('social_auth.recommended_provider'), 'recommended_provider_bonus_coins' => 0,
             'recommended_provider_badge_ar' => config('social_auth.recommended_provider_badge_ar'),
             'recommended_provider_badge_en' => config('social_auth.recommended_provider_badge_en'),

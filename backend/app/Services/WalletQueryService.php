@@ -68,7 +68,7 @@ final readonly class WalletQueryService
         $totalBalance = $balances['total'];
         $purchasedBalance = $balances['paid'];
         $rewardBalance = $balances['reward'];
-        $rewardContributionCap = max(0, (int) ($setting->max_reward_contribution_per_course ?? 1200));
+        $rewardContributionCap = max(0, (int) ($setting->max_reward_contribution_per_course ?? LearningRewardConfigurationService::DEFAULT_REWARD_CONTRIBUTION_PER_COURSE));
         $courseSpendableBalance = $purchasedBalance + min($rewardBalance, $rewardContributionCap);
 
         return [

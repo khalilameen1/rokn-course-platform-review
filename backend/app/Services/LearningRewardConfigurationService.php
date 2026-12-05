@@ -15,7 +15,7 @@ final class LearningRewardConfigurationService
 
     public const DEFAULT_REWARD_BALANCE_CAP = 1200;
 
-    private const DEFAULT_REWARD_CONTRIBUTION_PER_COURSE = 1200;
+    public const DEFAULT_REWARD_CONTRIBUTION_PER_COURSE = 1200;
 
     public function configuration(): array
     {
