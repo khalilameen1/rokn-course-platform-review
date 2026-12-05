@@ -34,18 +34,18 @@ final class AdminClassificationAuthoringService
     }
 
     /** @param array<string, mixed> $data Validated row fields with normalized show_on_home.
-     * @param  list<int>  $courseIds
+     * @param  list<int>|null  $courseIds
      */
-    public function update(Classification $classification, array $data, array $courseIds, string $editorVersion): void
+    public function update(Classification $classification, array $data, ?array $courseIds, string $editorVersion): void
     {
-        $courseIds = $this->validatedHomeCourseIds($courseIds);
+        $courseIds = $courseIds === null ? null : $this->validatedHomeCourseIds($courseIds);
         // Publishing owns the canonical Course row before it replaces this
         // pivot. Read the current membership first, then take every affected
         // Course lock before the Classification lock. The subsequent version
         // check rejects a membership change that landed between this snapshot
         // and the locks without ever reversing the publish lock order.
         $affectedCourseIds = collect($this->read->canonicalCourseIds($classification))
-            ->merge($courseIds)
+            ->merge($courseIds ?? [])
             ->map(fn ($id): int => (int) $id)
             ->unique()
             ->sort()
@@ -61,7 +61,7 @@ final class AdminClassificationAuthoringService
             $this->lockCoursesForHomeMembership($affectedCourseIds);
             // Eligibility may change after request validation while this save
             // waits for a concurrent publish. Never attach a now-hidden course.
-            $this->validatedHomeCourseIds($courseIds);
+            $this->validatedHomeCourseIds($courseIds ?? []);
             $locked = Classification::query()->whereKey($classification->id)->lockForUpdate()->firstOrFail();
             if (! hash_equals($this->read->editorVersion($locked), $editorVersion)) {
                 throw ValidationException::withMessages([
@@ -69,7 +69,9 @@ final class AdminClassificationAuthoringService
                 ]);
             }
             $locked->update($data);
-            $this->syncCanonicalHomeMembership($locked, $courseIds);
+            if ($courseIds !== null) {
+                $this->syncCanonicalHomeMembership($locked, $courseIds);
+            }
         }, 3);
     }
 

@@ -48,8 +48,10 @@ class ClassificationController extends Controller
     public function update(ClassificationProfileRequest $request, Classification $classification)
     {
         $validated = $request->validated();
-        $validated['show_on_home'] = $request->boolean('show_on_home');
-        $courseIds = $validated['course_ids'] ?? [];
+        if ($request->has('show_on_home')) {
+            $validated['show_on_home'] = $request->boolean('show_on_home');
+        }
+        $courseIds = array_key_exists('course_ids', $validated) ? ($validated['course_ids'] ?? []) : null;
         $editorVersion = (string) $validated['editor_version'];
         unset($validated['course_ids'], $validated['editor_version']);
         $this->authoring->update($classification, $validated, $courseIds, $editorVersion);

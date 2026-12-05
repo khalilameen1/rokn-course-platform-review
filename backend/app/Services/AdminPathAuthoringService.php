@@ -54,7 +54,12 @@ final readonly class AdminPathAuthoringService
                 ]);
             }
             $path->update($this->titles($data));
-            $path->interests()->sync($data['interest_ids'] ?? []);
+            if (array_key_exists('interest_ids', $data)) {
+                $path->interests()->sync($data['interest_ids'] ?? []);
+            }
+            if (! array_key_exists('course_ids', $data)) {
+                return;
+            }
             foreach ($courses as $course) {
                 $target = in_array((int) $course->id, $selected, true) ? $path->id : null;
                 if ((int) ($course->path_id ?? 0) !== (int) ($target ?? 0)) {
