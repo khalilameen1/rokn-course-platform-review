@@ -46,6 +46,15 @@
     @endif
 </div>
 
+<dialog id="courseArchiveDialog" class="delete-confirmation-modal" aria-labelledby="archiveTitle" aria-describedby="archiveMessage">
+    <div class="modal-icon" aria-hidden="true"><i class="fa fa-exclamation-triangle"></i></div>
+    <h3 id="archiveTitle" class="modal-title"></h3>
+    <p id="archiveMessage" class="modal-message"><span data-message></span><br><strong></strong></p>
+    <div class="modal-actions">
+        <button type="button" class="btn-modal btn-cancel" autofocus><i class="fa fa-times" aria-hidden="true"></i> إلغاء</button>
+        <button type="submit" class="btn-modal btn-confirm"><i class="fa fa-archive" aria-hidden="true"></i><span></span></button>
+    </div>
+</dialog>
 @endsection
 
 @section('scripts')

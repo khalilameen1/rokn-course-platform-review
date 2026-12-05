@@ -252,8 +252,8 @@ final class AdminDashboardViewTest extends TestCase
         $index = $this->dom($html);
         self::assertSame(1, $index->query('//select[@id="classificationFilter" and @name="classification_id"]')->length);
         self::assertSame(1, $index->query('//form[@action="'.route('admin.courses.destroy', $course->id).'"]')->length);
-        self::assertGreaterThan(0, $index->query('//button[starts-with(@onclick, "deleteCourse('.$course->id.',")]')->length);
-        self::assertStringContainsString('function deleteCourse(', (string) $index->evaluate('string(//body)'));
+        self::assertSame(1, $index->query('//button[@data-archive-form="deleteForm'.$course->id.'"]')->length);
+        self::assertSame(1, $index->query('//dialog[@id="courseArchiveDialog"]//button[@autofocus and @type="button"]')->length);
 
         $studio = $this->dom((string) $this->adminGet($admin, route('admin.courses.show', $course))->assertOk()->getContent());
         self::assertGreaterThan(0, $studio->query('//*[@id="courseStudio"]')->length);

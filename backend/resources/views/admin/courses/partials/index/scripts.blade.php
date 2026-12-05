@@ -11,68 +11,35 @@ function navigateToCourse(event, card) {
     }
 }
 
-function deleteCourse(courseId, preservesLearnerAccess) {
-    const title = preservesLearnerAccess ? 'إخفاء الكورس' : 'أرشفة المسودة';
-    const message = preservesLearnerAccess
-        ? 'سيتوقف ظهوره والشراء الجديد<br><strong>يستمر الطلاب الحاليون في فتح ما اشتروه</strong>'
-        : 'ستُنقل المسودة غير المنشورة إلى الأرشيف<br><strong>يمكنك استعادتها لاحقًا</strong>';
-    const action = preservesLearnerAccess ? 'إخفاء الكورس' : 'نقل إلى الأرشيف';
-    // Create modern confirmation modal
-    const modal = document.createElement('div');
-    modal.className = 'delete-confirmation-overlay';
-    modal.innerHTML = `
-        <div class="delete-confirmation-modal">
-            <div class="modal-icon">
-                <i class="fa fa-exclamation-triangle"></i>
-            </div>
-            <h3 class="modal-title">${title}</h3>
-            <p class="modal-message">
-                ${message}
-            </p>
-            <div class="modal-actions">
-                <button class="btn-modal btn-cancel" onclick="closeDeleteModal()">
-                    <i class="fa fa-times"></i>
-                    إلغاء
-                </button>
-                <button class="btn-modal btn-confirm" onclick="confirmDelete(${courseId})">
-                    <i class="fa fa-archive"></i>
-                    ${action}
-                </button>
-            </div>
-        </div>
-    `;
-
-    document.body.appendChild(modal);
-    document.body.style.overflow = 'hidden';
-
-    // Close modal when clicking outside
-    modal.addEventListener('click', function(e) {
-        if (e.target === modal) {
-            closeDeleteModal();
-        }
-    });
-}
-
-function closeDeleteModal() {
-    const modal = document.querySelector('.delete-confirmation-overlay');
-    if (modal) {
-        modal.style.animation = 'fadeOut 0.3s ease-out forwards';
-        setTimeout(() => {
-            modal.remove();
-            document.body.style.overflow = 'auto';
-        }, 300);
+const archiveDialog = document.getElementById('courseArchiveDialog');
+const archiveConfirm = archiveDialog.querySelector('.btn-confirm');
+document.addEventListener('click', event => {
+    const trigger = event.target.closest('[data-archive-form]');
+    if (!trigger) return;
+    const hide = trigger.dataset.archiveMode === 'hide';
+    archiveDialog.querySelector('h3').textContent = hide ? 'إخفاء الكورس' : 'أرشفة المسودة';
+    archiveDialog.querySelector('[data-message]').textContent = hide
+        ? 'سيتوقف ظهوره والشراء الجديد' : 'ستُنقل المسودة غير المنشورة إلى الأرشيف';
+    archiveDialog.querySelector('strong').textContent = hide
+        ? 'يستمر الطلاب الحاليون في فتح ما اشتروه' : 'يمكنك استعادتها لاحقًا';
+    archiveConfirm.querySelector('span').textContent = hide ? 'إخفاء الكورس' : 'نقل إلى الأرشيف';
+    archiveConfirm.setAttribute('form', trigger.dataset.archiveForm);
+    archiveDialog.showModal();
+});
+archiveDialog.querySelector('.btn-cancel').addEventListener('click', () => archiveDialog.close());
+archiveDialog.addEventListener('click', event => {
+    if (event.target !== archiveDialog) return;
+    const rect = archiveDialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) archiveDialog.close();
+});
+document.addEventListener('submit', event => {
+    if (archiveDialog.open && event.target === archiveConfirm.form) {
+        archiveConfirm.disabled = true;
+        archiveConfirm.querySelector('span').textContent = 'جارٍ النقل...';
     }
-}
-
-function confirmDelete(courseId) {
-    const confirmBtn = document.querySelector('.btn-confirm');
-
-    // Add loading state
-    confirmBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> جارٍ النقل...';
-    confirmBtn.disabled = true;
-    confirmBtn.style.opacity = '0.7';
-
-    document.getElementById('deleteForm' + courseId).submit();
-}
-
+});
+window.addEventListener('pageshow', () => {
+    archiveConfirm.disabled = false;
+    if (archiveDialog.open) archiveDialog.close();
+});
 </script>

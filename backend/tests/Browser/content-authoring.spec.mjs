@@ -2,6 +2,34 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from './support/settled-axe.mjs';
 import { browserDrafts } from './support/browser-drafts.mjs';
 
+test('course archive stays modal and submits the chosen course only on confirmation', async ({ page }) => {
+    await page.goto('/dashboard/courses');
+    const trigger = page.locator('[data-archive-form]').first();
+    const formId = await trigger.getAttribute('data-archive-form');
+    const dialog = page.locator('#courseArchiveDialog');
+    await expect(dialog).toBeHidden();
+    await trigger.click();
+    await expect(dialog.locator('.btn-cancel')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    expect(await dialog.evaluate(node => node.contains(document.activeElement) || document.activeElement === document.body)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await dialog.locator('.btn-cancel').click();
+    await expect(dialog).toBeHidden();
+    await trigger.click();
+    const form = page.locator('#' + formId);
+    const target = await form.getAttribute('action');
+    await page.route(target, route => route.fulfill({status: 200, body: 'archived'}));
+    const submit = page.waitForRequest(request => request.url() === target && request.method() === 'POST');
+    await dialog.locator('.btn-confirm').click();
+    const fields = new URLSearchParams((await submit).postData());
+    expect(fields.get('_method')?.toUpperCase()).toBe('DELETE');
+    expect(fields.get('_token')).toBeTruthy();
+    expect(fields.get('authoring_version')).toMatch(/^\d+$/);
+});
+
 test('native content workspace and daily home preserve the studio entry on phones', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/dashboard');

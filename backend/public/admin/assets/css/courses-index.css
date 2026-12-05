@@ -70,27 +70,16 @@
     overflow: hidden;
 }
 
-.delete-confirmation-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
+.delete-confirmation-modal:not([open]) { display: none; }
+body:has(#courseArchiveDialog[open]) { overflow: hidden; }
+.delete-confirmation-modal::backdrop {
     background: rgba(0, 0, 0, 0.5);
     backdrop-filter: blur(5px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 9999;
-    animation: fadeInOverlay 0.3s ease-out;
-}
-
-@keyframes fadeInOverlay {
-    from { opacity: 0; }
-    to { opacity: 1; }
 }
 
 .delete-confirmation-modal {
+    border: 0;
+    margin: auto;
     background: white;
     border-radius: 20px;
     padding: 2rem;
@@ -205,13 +194,6 @@
 .btn-confirm:active {
     transform: scale(0.98);
 }
-    `;
-
-@keyframes fadeOut {
-    from { opacity: 1; }
-    to { opacity: 0; }
-}
-
 .courses-management-header::before {
     content: '';
     position: absolute;

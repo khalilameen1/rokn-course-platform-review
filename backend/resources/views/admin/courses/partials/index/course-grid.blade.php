@@ -220,7 +220,7 @@
                                             <i class="fa fa-eye-slash"></i> مخفي
                                         </button>
                                     @else
-                                        <button onclick="deleteCourse({{ $course->id }}, {{ $preservesLearnerAccess ? 'true' : 'false' }})" class="btn-card btn-card-danger">
+                                        <button type="button" data-archive-form="deleteForm{{ $course->id }}" data-archive-mode="{{ $preservesLearnerAccess ? 'hide' : 'archive' }}" class="btn-card btn-card-danger">
                                             <i class="fa fa-archive"></i>
                                             {{ $preservesLearnerAccess ? 'إخفاء' : 'أرشفة' }}
                                         </button>
