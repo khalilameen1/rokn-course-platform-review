@@ -22,7 +22,7 @@ final class AppVersionProfileRequest extends FormRequest
         $existing = $record instanceof AppVersion ? $record : ($record !== null ? AppVersion::query()->whereKey($record)->firstOrFail() : null);
         $platform = (string) $this->input('platform');
         $channel = (string) $this->input('distribution_channel');
-        $requiresUrl = AppReleasePolicyService::requiresDownloadUrl($this->boolean('is_active'), $this->boolean('is_force_update'));
+        $requiresUrl = AppReleasePolicyService::requiresDownloadUrl($this->boolean('is_active', (bool) $existing?->is_active), $this->boolean('is_force_update', (bool) $existing?->is_force_update));
 
         return [
             'platform' => ['required', 'in:android,ios'],
@@ -57,7 +57,7 @@ final class AppVersionProfileRequest extends FormRequest
             'update_message_ar' => ['nullable', 'string', 'max:'.AppReleasePolicyService::UPDATE_MESSAGE_LENGTH],
             'update_message_en' => ['nullable', 'string', 'max:'.AppReleasePolicyService::UPDATE_MESSAGE_LENGTH],
             'download_url' => [
-                Rule::requiredIf($requiresUrl),
+                Rule::requiredIf($requiresUrl && ($this->has('download_url') || blank($existing?->download_url))),
                 'nullable',
                 'string',
                 'max:2048',
@@ -83,8 +83,11 @@ final class AppVersionProfileRequest extends FormRequest
     {
         $data = $this->validated();
         unset($data['authoring_request_id'], $data['editor_version']);
-        $data['is_force_update'] = $this->boolean('is_force_update');
-        $data['is_active'] = $this->boolean('is_active');
+        foreach (['is_force_update', 'is_active'] as $field) {
+            if ($this->isMethod('post') || $this->has($field)) {
+                $data[$field] = $this->boolean($field);
+            }
+        }
         $data['version_code'] = $data['platform'] === 'android' ? (int) $data['version_code'] : null;
         $data['build_number'] = $data['platform'] === 'ios' ? (int) $data['build_number'] : null;
 

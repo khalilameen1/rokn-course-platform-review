@@ -38,7 +38,7 @@ final class AppReleaseAuthoringService
             $version = AppVersion::query()->whereKey($id)->lockForUpdate()->firstOrFail();
             $this->assertCurrentVersion($version, $editorVersion);
             $this->assertIdentity($data, $version);
-            $this->assertDownloadPolicy($data);
+            $this->assertDownloadPolicy($data + $version->only(['is_active', 'is_force_update', 'download_url']));
             $version->update($data);
         }, 3);
     }
