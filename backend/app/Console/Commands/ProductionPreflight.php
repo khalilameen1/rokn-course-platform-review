@@ -22,6 +22,7 @@ use App\Support\AndroidPackageName;
 use App\Support\AppLinkIdentity;
 use App\Support\PaymentEvidencePath;
 use App\Support\StorageWriteOptions;
+use App\Support\TrustedProxyDefinition;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
@@ -265,8 +266,7 @@ class ProductionPreflight extends Command
             && filled($firebaseCredentialsData['client_email'] ?? null)
             && filled($firebaseCredentialsData['private_key'] ?? null);
         $trustedProxies = array_values(array_filter((array) config('trusted_proxies.proxies', [])));
-        $usesDynamicTrustedEdge = $trustedProxies === ['*']
-            && (bool) config('trusted_proxies.allow_dynamic_edge', false);
+        $usesDynamicTrustedEdge = TrustedProxyDefinition::usesDynamicEdge($trustedProxies);
         $coursePdfDisk = trim((string) config('course_pdfs.disk'));
         $coursePdfDiskConfig = $coursePdfDisk !== '' ? config("filesystems.disks.{$coursePdfDisk}") : null;
         $coursePdfDriver = is_array($coursePdfDiskConfig) ? strtolower((string) ($coursePdfDiskConfig['driver'] ?? '')) : '';
@@ -483,7 +483,7 @@ class ProductionPreflight extends Command
         $require(
             $usesDynamicTrustedEdge || (
                 $trustedProxies !== []
-                && collect($trustedProxies)->every(fn ($proxy) => $this->validTrustedProxy((string) $proxy))
+                && collect($trustedProxies)->every(fn ($proxy) => TrustedProxyDefinition::accepts((string) $proxy))
             ),
             'TRUSTED_PROXIES must contain explicit edge IPs/CIDRs, or use * with TRUSTED_PROXIES_ALLOW_DYNAMIC_EDGE=true only on a managed private origin.'
         );
@@ -1167,24 +1167,6 @@ class ProductionPreflight extends Command
         return is_string($value) ? trim($value) !== '' : $value !== null;
     }
 
-
-    private function validTrustedProxy(string $proxy): bool
-    {
-        $proxy = trim($proxy);
-        if ($proxy === '' || in_array($proxy, ['*', '0.0.0.0/0', '::/0'], true)) {
-            return false;
-        }
-        if (! str_contains($proxy, '/')) {
-            return filter_var($proxy, FILTER_VALIDATE_IP) !== false;
-        }
-        [$network, $prefix] = array_pad(explode('/', $proxy, 2), 2, null);
-        $max = filter_var($network, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? 32
-            : (filter_var($network, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? 128 : 0);
-        $minimum = $max === 32 ? 8 : 32;
-
-        return $max > 0 && ctype_digit((string) $prefix)
-            && (int) $prefix >= $minimum && (int) $prefix <= $max;
-    }
 
     private function validAndroidAssociation(Response $response): bool
     {
