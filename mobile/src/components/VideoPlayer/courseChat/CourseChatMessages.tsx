@@ -1,4 +1,4 @@
-import React, {memo, useEffect, useRef, useState} from 'react';
+import React, {memo, useEffect, useState} from 'react';
 import {ActivityIndicator, Animated, Pressable, Text, View} from 'react-native';
 import TriangleAlert from 'lucide-react-native/icons/triangle-alert';
 import Ellipsis from 'lucide-react-native/icons/ellipsis';
@@ -23,11 +23,7 @@ const canCopyMessage = (message: ChatMessage): boolean =>
   !courseChatTurnShowsActivity(message.deliveryStatus);
 
 const WorkingIndicator = () => {
-  const dots = useRef([
-    new Animated.Value(0.32),
-    new Animated.Value(0.32),
-    new Animated.Value(0.32),
-  ]).current;
+  const [dots] = useState(() => Array.from({length: 3}, () => new Animated.Value(0.32)));
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
