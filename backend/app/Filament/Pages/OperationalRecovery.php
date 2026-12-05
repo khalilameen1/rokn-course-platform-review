@@ -57,7 +57,9 @@ final class OperationalRecovery extends Page implements HasTable
         return Action::make($operation)->label($label)->visible(fn (array $record): bool => $record['kind'] === $kind)
             ->authorize(fn (): bool => $this->canRecover($route))->requiresConfirmation()
             ->modalHeading($label)->modalDescription($description)->modalSubmitActionLabel($label)
-            ->schema([Textarea::make('reason')->label('سبب الإجراء')->required()->minLength(8)->maxLength(190)->rows(3)])
+            ->schema([Textarea::make('reason')->label('سبب الإجراء')->required()
+                ->minLength(AdminOperationalRecoveryService::MIN_REASON_LENGTH)
+                ->maxLength(AdminOperationalRecoveryService::MAX_REASON_LENGTH)->rows(3)])
             ->action(function (array $record, array $data) use ($operation, $route, $kind): void {
                 abort_unless($this->canRecover($route), 403);
                 abort_unless($record['kind'] === $kind, 409);

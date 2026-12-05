@@ -14,6 +14,10 @@ use Illuminate\Support\Facades\Schema;
 /** Manual recovery commands; never replays an arbitrary failed job payload. */
 final class AdminOperationalRecoveryService
 {
+    public const MIN_REASON_LENGTH = 8;
+
+    public const MAX_REASON_LENGTH = 190;
+
     public function retryOutbox(int $eventId, int|string|null $actorId, string $reason): void
     {
         DB::transaction(function () use ($eventId): void {
