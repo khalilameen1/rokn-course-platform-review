@@ -2,6 +2,7 @@
 
 const crypto = require('crypto');
 const fs = require('fs');
+const {default: pMap} = require('p-map');
 const path = require('path');
 const tar = require('tar');
 const ssri = require('ssri');
@@ -750,32 +751,17 @@ const createSnapshotEntry = (item, source, canonicalTexts) => {
   };
 };
 
-const mapWithConcurrency = async (items, limit, mapper) => {
-  const result = new Array(items.length);
-  let nextIndex = 0;
-  const workers = Array.from(
-    {length: Math.min(limit, items.length)},
-    async () => {
-      while (nextIndex < items.length) {
-        const index = nextIndex;
-        nextIndex += 1;
-        result[index] = await mapper(items[index], index);
-      }
-    },
-  );
-  await Promise.all(workers);
-  return result;
-};
+
 
 const refreshSnapshot = async inventory => {
   const canonicalTexts = loadCanonicalLicenseTexts(inventory);
   // Refresh always reads the exact registry tarballs named by the lockfile and
   // verifies their Subresource Integrity. node_modules is used only by the
   // offline --check comparison, never as the source of a regenerated notice.
-  const sources = await mapWithConcurrency(
+  const sources = await pMap(
     inventory.packages,
-    10,
     downloadPackageSource,
+    {concurrency: 10},
   );
   const packages = inventory.packages.map((item, index) =>
     createSnapshotEntry(item, sources[index], canonicalTexts),

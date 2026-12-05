@@ -3,6 +3,7 @@
 const childProcess = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
+const {default: pMap} = require('p-map');
 const os = require('os');
 const {readPodVersions} = require('./pod-lock');
 const path = require('path');
@@ -1372,22 +1373,7 @@ const fetchBytes = async (url, label) => {
   return Buffer.from(await response.arrayBuffer());
 };
 
-const mapWithConcurrency = async (items, limit, mapper) => {
-  const result = new Array(items.length);
-  let next = 0;
-  const workers = Array.from(
-    {length: Math.min(limit, items.length)},
-    async () => {
-      while (next < items.length) {
-        const index = next;
-        next += 1;
-        result[index] = await mapper(items[index], index);
-      }
-    },
-  );
-  await Promise.all(workers);
-  return result;
-};
+
 
 const parseRubyPodspecMetadata = text => {
   const licenseBlock = text.match(/\.license\s*=\s*\{([\s\S]*?)\}/);
@@ -1715,9 +1701,8 @@ const buildPodsSnapshot = async (inventory, options = {}) => {
   const documents = new Map();
   const packageCache = new Map();
   const installed = await resolveInstalledPodBindings(inventory, options);
-  const dependencies = await mapWithConcurrency(
+  const dependencies = await pMap(
     inventory.pods,
-    8,
     async pod => {
       const record =
         pod.sourceKind === 'cocoapods-trunk'
@@ -1731,6 +1716,7 @@ const buildPodsSnapshot = async (inventory, options = {}) => {
         documents,
       );
     },
+    {concurrency: 8},
   );
   dependencies.sort((left, right) =>
     compareText(left.coordinate, right.coordinate),
