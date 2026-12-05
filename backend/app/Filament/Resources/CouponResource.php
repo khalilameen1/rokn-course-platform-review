@@ -80,7 +80,7 @@ final class CouponResource extends DomainResource
                     ->mutateStateForValidationUsing(fn ($state): string => UnicodeText::identifier($state))
                     ->dehydrateStateUsing(fn ($state): string => UnicodeText::identifier($state))
                     ->unique(ignoreRecord: true)->extraInputAttributes(['dir' => 'ltr']),
-                TextInput::make('balance')->label('نسبة الخصم')->suffix('٪')->required()->integer()->minValue(1)->maxValue(100),
+                TextInput::make('balance')->label('نسبة الخصم')->suffix('٪')->required()->integer()->minValue(Coupon::MIN_DISCOUNT_PERCENT)->maxValue(Coupon::MAX_DISCOUNT_PERCENT),
                 Select::make('course_id')->label('نطاق الكود')->placeholder('كل الكورسات')->searchable()
                     ->getSearchResultsUsing(fn (string $search): array => app(AdminCouponReadService::class)->courseOptions($search))
                     ->getOptionLabelUsing(fn ($value): ?string => app(AdminCouponReadService::class)->courseLabel($value))

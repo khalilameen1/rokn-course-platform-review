@@ -44,7 +44,7 @@ class CouponRequest extends FormRequest
                 ...Coupon::codeLengthRules(),
                 Rule::unique('coupons', 'code')->ignore($this->route('coupon') ?: $intentCouponId),
             ],
-            'balance' => 'required|integer|between:1,100',
+            'balance' => 'required|integer|between:'.Coupon::MIN_DISCOUNT_PERCENT.','.Coupon::MAX_DISCOUNT_PERCENT,
             'course_id' => 'nullable|integer|exists:courses,id',
             'starts_at' => ['nullable', new BusinessDateTime],
             'max_redemptions' => 'nullable|integer|min:1|max:'.Coupon::MAX_REDEMPTIONS,

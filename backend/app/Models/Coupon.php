@@ -14,6 +14,10 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Coupon extends Model
 {
+    public const MIN_DISCOUNT_PERCENT = 1;
+
+    public const MAX_DISCOUNT_PERCENT = 100;
+
     public const MAX_REDEMPTIONS = 10000000;
 
     public const CODE_MIN_LENGTH = 3;
@@ -102,8 +106,8 @@ class Coupon extends Model
             : BusinessClock::localDate(substr($expiryDate, 0, 10))->addDay()->startOfDay()->utc();
 
         return (bool) $this->active
-            && (int) $this->balance > 0
-            && (int) $this->balance <= 100
+            && (int) $this->balance >= self::MIN_DISCOUNT_PERCENT
+            && (int) $this->balance <= self::MAX_DISCOUNT_PERCENT
             && (! $this->starts_at || $this->starts_at->lessThanOrEqualTo($moment))
             && ($expiresAt === null || $moment->lessThan($expiresAt));
     }
