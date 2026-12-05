@@ -1,3 +1,4 @@
+import CHAT_ATTACHMENT_MIME_TYPES from '../../../config/contracts/coach_attachment_types.json';
 import {useCallback, useEffect, useRef} from 'react';
 import type {Dispatch, MutableRefObject, SetStateAction} from 'react';
 import * as DocumentPicker from 'expo-document-picker';
@@ -14,16 +15,6 @@ import {
 import {showMediaPickerFailure} from '../../../services/mediaPickerErrors';
 import {secureRandomUuid} from '../../../utils/secureRandom';
 import {reportClientError} from '../../../services/operationalTelemetry';
-
-const CHAT_ATTACHMENT_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'application/pdf',
-  'text/plain',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-];
 
 const discardPickedFiles = async (files: ChatAttachmentDraft[]) => {
   await Promise.all(files.map(removeLearnerDraftFile)).catch((error: unknown) => {

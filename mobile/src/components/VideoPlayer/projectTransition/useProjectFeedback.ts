@@ -1,3 +1,4 @@
+import coachAttachmentTypes from '../../../config/contracts/coach_attachment_types.json';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import * as DocumentPicker from 'expo-document-picker';
 
@@ -357,15 +358,7 @@ export const useProjectFeedback = ({
         throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
       }
       const result = await DocumentPicker.getDocumentAsync({
-        type: [
-          'image/jpeg',
-          'image/png',
-          'image/webp',
-          'application/pdf',
-          'text/plain',
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-        ],
+        type: coachAttachmentTypes,
         multiple: true,
         copyToCacheDirectory: true,
       });

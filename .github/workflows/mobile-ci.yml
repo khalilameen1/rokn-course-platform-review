@@ -7,11 +7,13 @@ on:
   pull_request:
     paths:
       - "mobile/**"
+      - "backend/resources/learner-contracts/**"
       - ".github/workflows/mobile-ci.yml"
   push:
     branches: [main, khalil, codex/launch-fixes-20261017]
     paths:
       - "mobile/**"
+      - "backend/resources/learner-contracts/**"
       - ".github/workflows/mobile-ci.yml"
   workflow_dispatch:
     inputs:
@@ -79,6 +81,7 @@ jobs:
           test "$(npm --version)" = "10.9.3"
       - name: Reject committed credentials and private keys
         run: node scripts/verify-repository-secrets.js --history ${{ github.event_name != 'workflow_dispatch' && '--shared-gitleaks' || '' }}
+      - run: node scripts/sync-learner-contracts.js --check
       - run: npm ci --include=dev
       - name: Verify the complete mobile release gate once
         run: npm run verify:release

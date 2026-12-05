@@ -33,12 +33,7 @@ final class AiAttachmentContent
     /** @return list<string> */
     public function allowedMimeTypes(): array
     {
-        return [
-            'image/jpeg', 'image/png', 'image/webp',
-            'application/pdf', 'text/plain',
-            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-        ];
+        return config('learner_contracts.coach_attachment_types');
     }
 
     /** Fileinfo reports valid OOXML packages as application/zip on some hosts. */
