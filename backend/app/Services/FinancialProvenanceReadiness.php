@@ -114,7 +114,7 @@ final class FinancialProvenanceReadiness
                 DB::table('wallet_transactions as wt')
                     ->leftJoin('wallet_debit_allocations as allocation', 'allocation.wallet_transaction_id', '=', 'wt.id')
                     ->where('wt.direction', 'debit')
-                    ->whereIn('wt.category', ['course_purchase', 'course_chat_upgrade', 'course_full_track_upgrade'])
+                    ->whereIn('wt.category', WalletTransaction::COURSE_DEBIT_CATEGORIES)
                     ->where('wt.paid_amount', '>', 0)
                     ->groupBy('wt.id', 'wt.paid_amount')
                     ->havingRaw('COALESCE(SUM(allocation.amount), 0) <> wt.paid_amount')

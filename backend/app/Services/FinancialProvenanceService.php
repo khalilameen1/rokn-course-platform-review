@@ -119,11 +119,7 @@ final readonly class FinancialProvenanceService
         }
         if (
             $originalDebit->direction !== WalletTransaction::DIRECTION_DEBIT
-            || ! in_array($originalDebit->category, [
-                'course_purchase',
-                'course_chat_upgrade',
-                'course_full_track_upgrade',
-            ], true)
+            || ! in_array($originalDebit->category, WalletTransaction::COURSE_DEBIT_CATEGORIES, true)
             || $originalDebit->source_type !== Course::class
             || $compensation->direction !== WalletTransaction::DIRECTION_CREDIT
             || $compensation->category !== 'course_service_compensation'
@@ -213,11 +209,7 @@ final readonly class FinancialProvenanceService
             ! $courseOrder->course_id
             || (int) $courseOrder->user_id !== (int) $debit->user_id
             || $debit->direction !== WalletTransaction::DIRECTION_DEBIT
-            || ! in_array($debit->category, [
-                'course_purchase',
-                'course_chat_upgrade',
-                'course_full_track_upgrade',
-            ], true)
+            || ! in_array($debit->category, WalletTransaction::COURSE_DEBIT_CATEGORIES, true)
             || $debit->source_type !== Course::class
             || (int) $debit->source_id !== (int) $courseOrder->course_id
             || (int) $courseOrder->wallet_transaction_id !== (int) $debit->id

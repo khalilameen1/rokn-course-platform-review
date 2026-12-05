@@ -12,6 +12,12 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class WalletTransaction extends Model
 {
+    public const COURSE_DEBIT_CATEGORIES = [
+        'course_purchase',
+        'course_chat_upgrade',
+        'course_full_track_upgrade',
+    ];
+
     public const DIRECTION_CREDIT = 'credit';
 
     public const DIRECTION_DEBIT = 'debit';

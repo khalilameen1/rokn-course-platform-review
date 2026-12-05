@@ -50,7 +50,7 @@ final class BackfillFinancialProvenance extends Command
                         ->where('paid_amount', '>', 0);
                 })->orWhere(function ($debits): void {
                     $debits->where('direction', WalletTransaction::DIRECTION_DEBIT)
-                        ->whereIn('category', ['course_purchase', 'course_chat_upgrade', 'course_full_track_upgrade'])
+                        ->whereIn('category', WalletTransaction::COURSE_DEBIT_CATEGORIES)
                         ->where('paid_amount', '>', 0);
                 });
             })
@@ -317,7 +317,7 @@ final class BackfillFinancialProvenance extends Command
         $debitRows = DB::table('wallet_transactions as wt')
             ->leftJoin('wallet_debit_allocations as allocation', 'allocation.wallet_transaction_id', '=', 'wt.id')
             ->where('wt.direction', WalletTransaction::DIRECTION_DEBIT)
-            ->whereIn('wt.category', ['course_purchase', 'course_chat_upgrade', 'course_full_track_upgrade'])
+            ->whereIn('wt.category', WalletTransaction::COURSE_DEBIT_CATEGORIES)
             ->where('wt.paid_amount', '>', 0)
             ->when($userId, fn ($query) => $query->where('wt.user_id', $userId))
             ->groupBy('wt.id', 'wt.paid_amount')

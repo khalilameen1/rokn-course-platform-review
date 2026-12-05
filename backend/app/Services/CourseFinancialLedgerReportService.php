@@ -16,12 +16,6 @@ use Illuminate\Support\Collection;
 /** Reads course coin spend from the immutable wallet ledger. */
 final class CourseFinancialLedgerReportService
 {
-    private const DEBIT_CATEGORIES = [
-        'course_purchase',
-        'course_chat_upgrade',
-        'course_full_track_upgrade',
-    ];
-
     /**
      * @param  Collection<int, Order>  $orders
      * @return Collection<int, array{total_coins:int,paid_coins:int,reward_coins:int,complete:bool}>
@@ -204,7 +198,7 @@ final class CourseFinancialLedgerReportService
                     ->on('wallet_ledger.source_id', '=', 'orders.course_id')
                     ->on('wallet_ledger.user_id', '=', 'orders.user_id')
                     ->where('wallet_ledger.direction', '=', WalletTransaction::DIRECTION_DEBIT)
-                    ->whereIn('wallet_ledger.category', self::DEBIT_CATEGORIES)
+                    ->whereIn('wallet_ledger.category', WalletTransaction::COURSE_DEBIT_CATEGORIES)
                     ->where('wallet_ledger.source_type', '=', Course::class)
                     ->where('wallet_ledger.amount', '>', 0)
                     ->whereRaw(
@@ -247,7 +241,7 @@ final class CourseFinancialLedgerReportService
     private function belongsToOrder(WalletTransaction $transaction, Order $order): bool
     {
         return $transaction->direction === WalletTransaction::DIRECTION_DEBIT
-            && in_array($transaction->category, self::DEBIT_CATEGORIES, true)
+            && in_array($transaction->category, WalletTransaction::COURSE_DEBIT_CATEGORIES, true)
             && $transaction->source_type === Course::class
             && (int) $transaction->source_id === (int) $order->course_id
             && (int) $transaction->user_id === (int) $order->user_id

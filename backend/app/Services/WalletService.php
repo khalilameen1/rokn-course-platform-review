@@ -33,11 +33,7 @@ final readonly class WalletService
             ->where('direction', WalletTransaction::DIRECTION_DEBIT)
             ->where('source_type', Course::class)
             ->where('source_id', $courseId)
-            ->whereIn('category', [
-                'course_purchase',
-                'course_chat_upgrade',
-                'course_full_track_upgrade',
-            ])
+            ->whereIn('category', WalletTransaction::COURSE_DEBIT_CATEGORIES)
             ->sum('reward_amount'));
 
         return [
@@ -86,11 +82,7 @@ final readonly class WalletService
             ->whereIn('source_id', $courseIds)
             ->where('direction', WalletTransaction::DIRECTION_DEBIT)
             ->where('source_type', Course::class)
-            ->whereIn('category', [
-                'course_purchase',
-                'course_chat_upgrade',
-                'course_full_track_upgrade',
-            ]);
+            ->whereIn('category', WalletTransaction::COURSE_DEBIT_CATEGORIES);
         $this->excludeInvalidatedCourseDebits($query);
 
         return $query
