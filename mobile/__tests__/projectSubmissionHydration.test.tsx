@@ -68,6 +68,44 @@ describe('project submission draft hydration', () => {
     jest.useRealTimers();
   });
 
+  it('applies the course minimum to Arabic graphemes and sends a note beyond the old editor limit', async () => {
+    const onSubmit = jest.fn(async () => ({
+      accepted: true,
+      canContinue: true,
+      submissionStatus: 'passed' as const,
+    }));
+    let current!: ReturnType<typeof useProjectSubmission>;
+    function Harness() {
+      current = useProjectSubmission({
+        appIsActive: true,
+        project: {...project(), submissionMinimumTextGraphemes: 12},
+        status: 'draft',
+        submissionAllowed: true,
+        onSubmit,
+        onOutcome: jest.fn(),
+      });
+      return null;
+    }
+    let renderer!: TestRenderer.ReactTestRenderer;
+    try {
+      await act(async () => {
+        renderer = TestRenderer.create(<Harness />);
+      });
+      act(() => current.changeNote('رُ'.repeat(11)));
+      expect(current.submitDisabled).toBe(true);
+      expect(current.shortNoteMinimum).toBe(12);
+      act(() => current.changeNote('رُ'.repeat(12)));
+      expect(current.submitDisabled).toBe(false);
+      const note = 'س'.repeat(19999);
+      act(() => current.changeNote(note + 'رُ'));
+      expect(current.note).toBe(note);
+      await act(async () => { await current.submit(); });
+      expect(onSubmit).toHaveBeenCalledWith([], note);
+    } finally {
+      act(() => renderer?.unmount());
+    }
+  });
+
   it.each([
     'matching acceptance',
     'previous pass',

@@ -157,6 +157,8 @@ export interface CourseProject {
   submissionTextEnabled?: boolean;
   submissionFilesEnabled?: boolean;
   submissionMaxFiles?: number;
+  submissionMinimumTextGraphemes?: number;
+  submissionReportEnabled?: boolean;
   submissionMaxFileBytes?: number;
   submissionAllowedMimeTypes?: string[];
 }

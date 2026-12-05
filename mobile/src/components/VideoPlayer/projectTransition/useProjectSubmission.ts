@@ -11,7 +11,9 @@ import {assertAccountSessionBoundary} from '../../../services/accountStorage';
 import {removeLearnerDraftFile} from '../../../services/learnerDraftFiles';
 import {cacheProjectDraftFile} from '../../../services/projectSubmissionDraft';
 import {errorStatus, learnerErrorMessage} from '../../../utils/errorPayload';
-import {cleanUnicodeText, truncateGraphemes} from '../../../utils/unicodeText';
+import {countGraphemes} from 'unicode-segmenter/grapheme';
+import textLimits from '../../../config/contracts/project_submission_text.json';
+import {cleanUnicodeText, truncateToCodePointLimit} from '../../../utils/unicodeText';
 import {resolveProjectJourneyState} from '../courseLearning/projectJourney';
 import type {ProjectSubmissionOutcome} from '../courseLearningApi';
 import type {CourseProject, ProjectStatus, SelectedProjectFile} from '../types';
@@ -120,6 +122,18 @@ export const useProjectSubmission = ({
 
   const normalizedNote = cleanUnicodeText(note);
   const textSubmissionEnabled = project.submissionTextEnabled !== false;
+  const minimumGraphemes =
+    project.submissionMinimumTextGraphemes ?? textLimits.minimum_graphemes;
+  const reportMinimum = (project.submissionReportEnabled ?? project.reportEnabled)
+    ? textLimits.report_minimum_code_points
+    : 0;
+  const hasEnoughText = useMemo(
+    () => Boolean(normalizedNote) &&
+      countGraphemes(normalizedNote) >= minimumGraphemes &&
+      Array.from(normalizedNote).length >= reportMinimum,
+    [minimumGraphemes, normalizedNote, reportMinimum],
+  );
+  const hasTextSubmission = textSubmissionEnabled && hasEnoughText;
   const fileSubmissionEnabled = project.submissionFilesEnabled !== false;
   const allowedMimeTypesKey = Array.from(
     new Set(
@@ -179,7 +193,7 @@ export const useProjectSubmission = ({
     Boolean(revision) ||
     incompatibleDraft ||
     ((!fileSubmissionEnabled || selectedFiles.length === 0) &&
-      (!textSubmissionEnabled || normalizedNote.length < 10));
+      !hasTextSubmission);
   const journeyState = resolveProjectJourneyState({
     status,
     draftReady,
@@ -285,7 +299,7 @@ export const useProjectSubmission = ({
       if (
         Platform.OS === 'android' &&
         NativeModules.RoknMediaInspector?.inspect &&
-        !(textSubmissionEnabled && normalizedNote.length >= 10) &&
+        !hasTextSubmission &&
         files.length > 0 &&
         files.every(file => file.type.startsWith('image/'))
       ) {
@@ -407,6 +421,7 @@ export const useProjectSubmission = ({
       allowedMimeTypes,
       fileSubmissionEnabled,
       normalizedNote,
+      hasTextSubmission,
       note,
       maximumFileBytes,
       maximumFileSizeLabel,
@@ -431,8 +446,7 @@ export const useProjectSubmission = ({
       return;
     }
     const hasFiles = fileSubmissionEnabled && selectedFiles.length > 0;
-    const hasText = textSubmissionEnabled && normalizedNote.length >= 10;
-    if (!hasFiles && !hasText) {
+    if (!hasFiles && !hasTextSubmission) {
       Alert.alert(
         'أضف محاولتك',
         textSubmissionEnabled && fileSubmissionEnabled
@@ -460,7 +474,7 @@ export const useProjectSubmission = ({
     incompatibleDraft,
     revision,
     fileSubmissionEnabled,
-    normalizedNote.length,
+    hasTextSubmission,
     ownsProject,
     selectedFiles,
     submissionAllowed,
@@ -573,7 +587,7 @@ export const useProjectSubmission = ({
   const changeNote = useCallback(
     (value: string) => {
       if (draftSession.ready && !submissionFlightRef.current) {
-        setNote(truncateGraphemes(value, 2000));
+        setNote(truncateToCodePointLimit(value, textLimits.maximum_code_points));
       }
     },
     [draftSession, setNote],
@@ -655,6 +669,10 @@ export const useProjectSubmission = ({
 
   return {
     maximumFileSizeLabel,
+    shortNoteMinimum:
+      textSubmissionEnabled && note && !hasEnoughText && (!fileSubmissionEnabled || !selectedFiles.length)
+        ? Math.max(1, minimumGraphemes, reportMinimum)
+        : undefined,
     revisionMessage: revision
       ? revisionError ||
         (revision.currentProjectId

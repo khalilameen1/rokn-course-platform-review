@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Support\ProjectSubmissionText;
 use App\Exceptions\AiPlanLimitReachedException;
 use App\Exceptions\AttachmentUploadRejected;
 use App\Exceptions\StudentCoachPausedException;
@@ -113,6 +114,7 @@ final class ProjectController extends Controller
             'submission_text_enabled' => (bool) $project->submission_text_enabled,
             'submission_files_enabled' => $submissionMimeTypes !== [],
             'submission_max_files' => ProjectSubmissionFilePolicy::maximumFiles($project),
+            'submission_minimum_text_graphemes' => ProjectSubmissionText::minimumGraphemes(),
             'submission_max_file_bytes' => ProjectSubmissionFilePolicy::maximumFileBytes(),
             'submission_allowed_mime_types' => $submissionMimeTypes,
             'is_graduation_project' => $project->is_graduation_project,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\ProjectSubmissionText;
 use App\Models\AiInputAttachment;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
@@ -14,7 +15,6 @@ use App\Models\User;
 use App\Support\DeterministicUuid;
 use App\Support\DownloadFilename;
 use App\Support\ProjectSubmissionEvaluationSnapshot;
-use App\Support\UnicodeText;
 use App\Support\UploadBudget;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
@@ -81,7 +81,7 @@ final class ProjectSubmissionService
     ): ProjectSubmission {
         $uploadBudget ??= UploadBudget::start((float) config('projects.submission_request_budget_seconds', 16));
         [$text, $files] = $this->inputs->normalize($text, $files);
-        if ($text !== null && UnicodeText::graphemeLength($text) > 20000) {
+        if ($text !== null && mb_strlen($text) > ProjectSubmissionText::maximumCodePoints()) {
             throw ValidationException::withMessages([
                 'submission_text' => ['نص المشروع أطول من الحد المتاح'],
             ]);

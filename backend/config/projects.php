@@ -51,7 +51,7 @@ return [
         5,
         min(17, (int) env('PROJECT_SUBMISSION_REQUEST_BUDGET_SECONDS', 16))
     ),
-    'minimum_text_length' => (int) env('PROJECT_MINIMUM_TEXT_LENGTH', 10),
+    'minimum_text_length' => env('PROJECT_MINIMUM_TEXT_LENGTH'),
     'minimum_file_bytes' => (int) env('PROJECT_MINIMUM_FILE_BYTES', 512),
     'maximum_file_kilobytes' => (int) env('PROJECT_MAXIMUM_FILE_KILOBYTES', 25600),
     'image_inspection_max_bytes' => (int) env('PROJECT_IMAGE_INSPECTION_MAX_BYTES', 8388608),

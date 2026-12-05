@@ -93,6 +93,11 @@ export const mapCourseProject = (
     feedbackThread,
     submissionTextEnabled: valueAsBoolean(content.submission_text_enabled),
     submissionFilesEnabled: valueAsBoolean(content.submission_files_enabled),
+    submissionMinimumTextGraphemes:
+      typeof content.submission_minimum_text_graphemes === 'number'
+        ? content.submission_minimum_text_graphemes
+        : undefined,
+    submissionReportEnabled: valueAsBoolean(projectFeedback.report_enabled),
     submissionMaxFileBytes:
       Number.isFinite(Number(content.submission_max_file_bytes)) &&
       Number(content.submission_max_file_bytes) > 0

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\ProjectSubmissionText;
 use App\Support\CoachMessageLimits;
 use App\Models\CourseEnrollment;
 use App\Models\CourseRating;
@@ -413,6 +414,7 @@ class CourseResource extends BaseCourseResource
                 $content['submission_text_enabled'] = (bool) $item->submission_text_enabled;
                 $content['submission_files_enabled'] = $projectSubmissionMimeTypes !== [];
                 $content['submission_max_files'] = ProjectSubmissionFilePolicy::maximumFiles($item);
+                $content['submission_minimum_text_graphemes'] = ProjectSubmissionText::minimumGraphemes();
                 $content['submission_max_file_bytes'] = ProjectSubmissionFilePolicy::maximumFileBytes();
                 $content['submission_allowed_mime_types'] = $projectSubmissionMimeTypes;
                 $submission = $this->projectSubmissions->get((int) $item->id);

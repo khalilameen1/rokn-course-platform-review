@@ -26,6 +26,7 @@ type Props = {
   maximumFiles: number;
   maximumFileSizeLabel?: string;
   note: string;
+  shortNoteMinimum?: number;
   selectedFiles: SelectedProjectFile[];
   sending: boolean;
   submitDisabled: boolean;
@@ -36,7 +37,6 @@ type Props = {
   onSubmit: () => void;
 };
 
-import {cleanUnicodeText} from '../../../utils/unicodeText';
 import {toArabicDigits} from '../../../constants/arabicFormatting';
 const AttachmentIcon = () => (
   <Svg width={22} height={22} viewBox="0 0 24 24">
@@ -66,6 +66,7 @@ const ProjectSubmissionEditor = ({
   maximumFiles,
   maximumFileSizeLabel,
   note,
+  shortNoteMinimum,
   selectedFiles,
   sending,
   submitDisabled,
@@ -125,12 +126,9 @@ const ProjectSubmissionEditor = ({
           textAlignVertical="top"
           style={styles.submissionNoteInput}
         />
-        {textSubmissionEnabled &&
-          !!note &&
-          cleanUnicodeText(note).length < 10 &&
-          (!fileSubmissionEnabled || selectedFiles.length === 0) && (
+        {shortNoteMinimum !== undefined && (
             <Text accessibilityLiveRegion="polite" style={styles.uploadHint}>
-              التسليم بنص يبدأ من ١٠ أحرف
+              التسليم بنص يبدأ من {toArabicDigits(shortNoteMinimum)} أحرف
             </Text>
           )}
       </View>

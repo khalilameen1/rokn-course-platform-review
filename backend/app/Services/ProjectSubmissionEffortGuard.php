@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\ProjectSubmissionText;
 use App\Models\ProjectSubmission;
 use App\Support\OfficeDocumentText;
 use App\Support\PdfPageCount;
@@ -42,7 +43,7 @@ final readonly class ProjectSubmissionEffortGuard
     {
         $text = UnicodeText::clean($text);
 
-        return UnicodeText::graphemeLength($text) >= (int) config('projects.minimum_text_length', 10)
+        return UnicodeText::graphemeLength($text) >= ProjectSubmissionText::minimumGraphemes()
             && ! $this->isObviousGaming($text);
     }
 

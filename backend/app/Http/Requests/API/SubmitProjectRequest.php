@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\API;
 
+use App\Support\ProjectSubmissionText;
 use App\Services\ProjectSubmissionFilePolicy;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -31,7 +32,7 @@ final class SubmitProjectRequest extends FormRequest
         ];
 
         return [
-            'submission_text' => 'nullable|string|max:20000',
+            'submission_text' => 'nullable|string|max:'.ProjectSubmissionText::maximumCodePoints(),
             'submission_file' => ['nullable', ...$file],
             'submission_files' => 'nullable|array|max:5',
             'submission_files.*' => $file,

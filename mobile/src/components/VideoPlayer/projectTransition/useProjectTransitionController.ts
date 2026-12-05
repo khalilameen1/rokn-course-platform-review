@@ -124,6 +124,7 @@ export const useProjectTransitionController = ({
     submissionMaximumFiles: submission.maximumFiles,
     submissionMaximumFileSizeLabel: submission.maximumFileSizeLabel,
     submissionNote: submission.note,
+    shortNoteMinimum: submission.shortNoteMinimum,
     submissionSending: submission.sending,
     submit: submission.submit,
     submitDisabled: submission.submitDisabled,

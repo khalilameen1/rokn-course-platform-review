@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\ProjectSubmissionText;
 use App\Models\Project;
 use App\Models\ProjectSubmission;
 use App\Models\User;
@@ -91,7 +92,7 @@ final class ProjectSubmissionOrchestrator
             && $this->courseAccess->enrollmentAllowsVariableCostFeatures($enrollment)
             && (bool) $feedbackContract['project_report_enabled'];
 
-        if ($reportEnabled && $files === [] && mb_strlen($learnerText) < 10) {
+        if ($reportEnabled && $files === [] && mb_strlen($learnerText) < ProjectSubmissionText::reportMinimumCodePoints()) {
             return ['state' => 'report_note_required'];
         }
         // The platform-funded progression review is independent of report quota.

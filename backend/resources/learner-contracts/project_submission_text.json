@@ -1,0 +1,5 @@
+{
+  "minimum_graphemes": 10,
+  "report_minimum_code_points": 10,
+  "maximum_code_points": 20000
+}

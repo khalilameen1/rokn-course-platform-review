@@ -575,6 +575,7 @@ const ProjectTransition = ({
                 maximumFiles={controller.submissionMaximumFiles}
                 maximumFileSizeLabel={controller.submissionMaximumFileSizeLabel}
                 note={controller.submissionNote}
+                shortNoteMinimum={controller.shortNoteMinimum}
                 selectedFiles={controller.selectedFiles}
                 sending={controller.submissionSending}
                 submitDisabled={controller.submitDisabled}
