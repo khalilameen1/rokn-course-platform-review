@@ -62,9 +62,9 @@ final class AppSettingsSchema
                 $copy('support_whatsapp_url', 'واتساب الدعم')->helperText('رقم دولي أو رابط wa.me')->extraInputAttributes(['dir' => 'ltr']),
             ])->columnSpanFull(),
             Section::make('روابط التواصل')->columns(2)->collapsible()->collapsed()->schema([
-                ...array_map(fn (string $field, string $label): TextInput => $copy($field, $label)->maxLength(2048)->url()->rules(['starts_with:https://'])->extraInputAttributes(['dir' => 'ltr']),
+                ...array_map(fn (string $field, string $label): TextInput => $copy($field, $label)->maxLength(PublicAppSettingsService::SOCIAL_URL_MAX_LENGTH)->url()->rules(['starts_with:https://'])->extraInputAttributes(['dir' => 'ltr']),
                     array_map(fn (string $key): string => $key.'_url', array_keys($channels)), array_values($channels)),
-                $copy('whatsapp_url', 'WhatsApp')->maxLength(2048)->helperText('رقم دولي أو رابط wa.me')->extraInputAttributes(['dir' => 'ltr']),
+                $copy('whatsapp_url', 'WhatsApp')->maxLength(PublicAppSettingsService::SOCIAL_URL_MAX_LENGTH)->helperText('رقم دولي أو رابط wa.me')->extraInputAttributes(['dir' => 'ltr']),
             ])->columnSpanFull(),
             Section::make('محركات البحث')->columns(2)->collapsible()->collapsed()->schema([
                 $copy('seo_meta_title_ar', 'عنوان الصفحة بالعربية'), $copy('seo_meta_title_en', 'عنوان الصفحة بالإنجليزية'),

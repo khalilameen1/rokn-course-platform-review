@@ -8,6 +8,7 @@ use App\Support\AiUsageAlertSettings;
 use App\Services\BunnyConfiguration;
 use App\Services\DeviceLoginService;
 use App\Services\PackageChannelPricingService;
+use App\Services\PublicAppSettingsService;
 use App\Models\CourseAccessPlan;
 use App\Http\Requests\Admin\Concerns\DoesNotFlashSecrets;
 use Illuminate\Foundation\Http\FormRequest;
@@ -44,12 +45,12 @@ final class AppSettingsRequest extends FormRequest
             'bunny_storage_password' => 'nullable|string|max:'.BunnyConfiguration::SECRET_MAX_LENGTH,
             'bunny_security_key' => 'nullable|string|max:'.BunnyConfiguration::SECRET_MAX_LENGTH,
             'support_whatsapp_url' => 'nullable|string|max:255',
-            'facebook_url' => 'nullable|url|starts_with:https://|max:2048',
-            'youtube_url' => 'nullable|url|starts_with:https://|max:2048',
-            'instagram_url' => 'nullable|url|starts_with:https://|max:2048',
-            'tiktok_url' => 'nullable|url|starts_with:https://|max:2048',
-            'telegram_url' => 'nullable|url|starts_with:https://|max:2048',
-            'whatsapp_url' => 'nullable|string|max:2048',
+            'facebook_url' => 'nullable|url|starts_with:https://|max:'.PublicAppSettingsService::SOCIAL_URL_MAX_LENGTH,
+            'youtube_url' => 'nullable|url|starts_with:https://|max:'.PublicAppSettingsService::SOCIAL_URL_MAX_LENGTH,
+            'instagram_url' => 'nullable|url|starts_with:https://|max:'.PublicAppSettingsService::SOCIAL_URL_MAX_LENGTH,
+            'tiktok_url' => 'nullable|url|starts_with:https://|max:'.PublicAppSettingsService::SOCIAL_URL_MAX_LENGTH,
+            'telegram_url' => 'nullable|url|starts_with:https://|max:'.PublicAppSettingsService::SOCIAL_URL_MAX_LENGTH,
+            'whatsapp_url' => 'nullable|string|max:'.PublicAppSettingsService::SOCIAL_URL_MAX_LENGTH,
             ...AiUsageAlertSettings::rules(),
             'ai_plan_policy' => 'sometimes|required|array:'.implode(',', CourseAccessPlan::codes()),
             'ai_plan_policy.*.chat_enabled' => 'nullable|boolean',

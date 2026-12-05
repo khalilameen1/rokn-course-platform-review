@@ -14,6 +14,8 @@ use Throwable;
 
 final class PublicAppSettingsService
 {
+    public const SOCIAL_URL_MAX_LENGTH = 2048;
+
     private const CACHE_KEY_PREFIX = 'public-app-settings:v8:';
 
     private const CACHE_GENERATION_KEY = 'public-app-settings:generation';

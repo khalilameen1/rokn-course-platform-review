@@ -416,6 +416,7 @@
         "2026_11_27_000001_normalize_legacy_public_document_markup.php": "523145aa8982baf73709adbae63334eb32915a8fa1d8e3c4761359cf4a94f7c0",
         "2026_11_27_210000_record_on_demand_trainer_requests.php": "c00e90ff6695576f522666a9de5d409029f5143682b1370d5beb91d482a8aa70",
         "2026_12_04_000001_add_coach_pause_to_users.php": "a4bfc25b461c3c2e5d1680fc536b6fc91abe26fb6a7590bc4ea8a0d9aacfcac1",
-        "2026_12_05_000001_expand_about_translations.php": "c2f8b9a7276a6e42d71c64395d5402d8aa6cc520566f393f731613d6c755b690"
+        "2026_12_05_000001_expand_about_translations.php": "c2f8b9a7276a6e42d71c64395d5402d8aa6cc520566f393f731613d6c755b690",
+        "2026_12_05_000002_expand_social_profile_urls.php": "3fd7e3abc164d1c656eb44273a9e9502279a6a6ad0c364982e7901c8c804890d"
     }
 }

@@ -27,12 +27,13 @@ final class AdminAppSettingsUpdateTest extends TestCase
     {
         $this->forbidController();
         $settings = Setting::query()->firstOrCreate([]);
+        $socialUrl = str_pad('https://www.youtube.com/@rokn?ref=', 2048, 'a');
         $settings->forceFill(['bunny_api_key_secret' => 'existing-test-key'])->save();
         app(AdminAppSettingsAuthoringService::class)->update([
             'editor_version' => $this->version(),
             'site_name_ar' => 'رُكن',
             'support_whatsapp_url' => '+٢٠١٠٠١٢٣٤٥٦٧',
-            'youtube_url' => 'https://www.youtube.com/@rokn',
+            'youtube_url' => $socialUrl,
             'bunny_api_key' => '',
             'bunny_storage_password' => 'new-test-storage-key',
         ]);
@@ -42,7 +43,8 @@ final class AdminAppSettingsUpdateTest extends TestCase
         self::assertSame('existing-test-key', $settings->bunny_api_key_secret);
         self::assertSame('new-test-storage-key', $settings->bunny_storage_password_secret);
         self::assertNotSame('new-test-storage-key', $settings->getRawOriginal('bunny_storage_password_secret'));
-        self::assertStringContainsString('youtube.com/@rokn', DesignSetting::query()->firstOrFail()->youtube_url);
+        self::assertSame($socialUrl, DesignSetting::query()->firstOrFail()->youtube_url);
+        self::assertSame($socialUrl, app(PublicAppSettingsService::class)->snapshot()['social_media']['youtube']);
         Http::assertNothingSent();
     }
 
