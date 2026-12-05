@@ -137,10 +137,7 @@ final readonly class AdminCouponAuthoringService
     /** @param array<string,mixed> $validated @return array<string,mixed> */
     private function payload(array $validated, bool $creating = false): array
     {
-        $payload = Arr::only($validated, [
-            'name_ar', 'name_en', 'code', 'course_id', 'starts_at', 'balance',
-            'max_redemptions', 'expiry_date', 'active',
-        ]);
+        $payload = Arr::only($validated, Coupon::EDITABLE_FIELDS);
         $payload['course_id'] = filled($payload['course_id'] ?? null) ? (int) $payload['course_id'] : null;
         $payload['starts_at'] = BusinessClock::localInputToUtc($payload['starts_at'] ?? null);
         $expiryDay = BusinessClock::localDate((string) $payload['expiry_date']);

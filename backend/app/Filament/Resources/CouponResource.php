@@ -50,7 +50,7 @@ final class CouponResource extends DomainResource
 
     public static function draftFields(): array
     {
-        return ['name_ar', 'name_en', 'code', 'balance', 'course_id', 'starts_at', 'max_redemptions', 'expiry_date', 'active'];
+        return Coupon::EDITABLE_FIELDS;
     }
 
     public static function draftFileFields(): array

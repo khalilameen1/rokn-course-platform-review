@@ -13,10 +13,7 @@ final class CouponEditorVersion
         $coupon->loadMissing('photo');
 
         return hash('sha256', json_encode([
-            AdminEditorVersion::for($coupon, [
-                'name_ar', 'name_en', 'code', 'course_id', 'starts_at', 'balance',
-                'max_redemptions', 'expiry_date', 'active',
-            ]),
+            AdminEditorVersion::for($coupon, Coupon::EDITABLE_FIELDS),
             (string) ($coupon->photo?->path ?? ''),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }

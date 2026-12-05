@@ -14,6 +14,11 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Coupon extends Model
 {
+    public const EDITABLE_FIELDS = [
+        'name_ar', 'name_en', 'code', 'course_id', 'starts_at', 'balance',
+        'max_redemptions', 'expiry_date', 'active',
+    ];
+
     use HasPhoto, SoftDeletes;
 
     protected $fillable = [
