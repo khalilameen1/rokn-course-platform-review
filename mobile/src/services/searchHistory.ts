@@ -26,14 +26,27 @@ const storedEntry = z.object({
 });
 
 const decodeEntry = (stored: unknown): SearchEntry | null => {
-  const result = storedEntry.safeParse(typeof stored === 'string' ? {label: stored} : stored);
+  const result = storedEntry.safeParse(
+    typeof stored === 'string' ? {label: stored} : stored,
+  );
   if (!result.success) return null;
   const label = cleanQuery(result.data.label);
   if (!label) return null;
-  return result.data.classificationId === undefined ? {label} : {label, classificationId: result.data.classificationId};
+  return result.data.classificationId === undefined
+    ? {label}
+    : {label, classificationId: result.data.classificationId};
 };
 
 const withHistoryLock = createKeyedAsyncQueue();
+
+const decodeHistory = (raw: string | null): SearchEntry[] => {
+  const entries: unknown = raw ? JSON.parse(raw) : [];
+  return Array.isArray(entries)
+    ? entries
+        .map(decodeEntry)
+        .filter((entry): entry is SearchEntry => entry !== null)
+    : [];
+};
 
 const readSearchHistory = async (
   key: string,
@@ -42,16 +55,50 @@ const readSearchHistory = async (
   const raw = await AsyncStorage.getItem(key);
   assertAccountSessionBoundary(boundary);
   try {
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed)
-      ? parsed
-          .map(decodeEntry)
-          .filter((item): item is SearchEntry => item !== null)
-          .slice(0, SEARCH_HISTORY_LIMIT)
-      : [];
+    return decodeHistory(raw).slice(0, SEARCH_HISTORY_LIMIT);
   } catch {
     return [];
   }
+};
+
+const searchEntryKey = ({label, classificationId}: SearchEntry) =>
+  JSON.stringify([label.toLocaleLowerCase('ar'), classificationId]);
+
+export const mergeGuestSearchHistory = async (
+  guestScope: string,
+  boundary: AccountSessionBoundary,
+) => {
+  if (guestScope === boundary.scope) return;
+  const source = `${SEARCH_HISTORY_KEY}:${guestScope}`;
+  const target = await historyKey(boundary);
+  await withHistoryLock(source, () =>
+    withHistoryLock(target, async () => {
+      const raw = await AsyncStorage.getItem(source);
+      if (raw === null) return;
+      assertAccountSessionBoundary(boundary);
+      let guest: SearchEntry[];
+      try {
+        guest = decodeHistory(raw);
+      } catch {
+        await AsyncStorage.setItem(`${source}:corrupt`, raw.slice(0, 8192));
+        await AsyncStorage.removeItem(source);
+        return;
+      }
+      const account = await readSearchHistory(target, boundary);
+      const seen = new Set<string>();
+      const merged = [...account, ...guest]
+        .filter(entry => {
+          const key = searchEntryKey(entry);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .slice(0, SEARCH_HISTORY_LIMIT);
+      await AsyncStorage.setItem(target, JSON.stringify(merged));
+      assertAccountSessionBoundary(boundary);
+      await AsyncStorage.removeItem(source);
+    }),
+  );
 };
 
 export const getSearchHistory = async (): Promise<SearchEntry[]> => {
@@ -60,7 +107,9 @@ export const getSearchHistory = async (): Promise<SearchEntry[]> => {
   return withHistoryLock(key, () => readSearchHistory(key, boundary));
 };
 
-export const rememberSearch = async (entry: SearchEntry): Promise<SearchEntry[]> => {
+export const rememberSearch = async (
+  entry: SearchEntry,
+): Promise<SearchEntry[]> => {
   const query = cleanQuery(entry.label);
   if (!query) return getSearchHistory();
   const boundary = await captureAccountSessionBoundary();
@@ -71,7 +120,12 @@ export const rememberSearch = async (entry: SearchEntry): Promise<SearchEntry[]>
     const next = [
       {...entry, label: query},
       ...current.filter(
-        item => item.label.toLocaleLowerCase('ar') !== query.toLocaleLowerCase('ar'),
+        item =>
+          item.label.toLocaleLowerCase('ar') !==
+            query.toLocaleLowerCase('ar') ||
+          (item.classificationId !== undefined &&
+            entry.classificationId !== undefined &&
+            item.classificationId !== entry.classificationId),
       ),
     ].slice(0, SEARCH_HISTORY_LIMIT);
     assertAccountSessionBoundary(boundary);

@@ -79,7 +79,7 @@ export default function SearchAssist({
           <View style={styles.chips}>
             {recent.map(item => (
               <Chip
-                key={`recent-${item.label}`}
+                key={JSON.stringify([item.label, item.classificationId])}
                 label={item.label}
                 onPress={() => onSelect(item.label, item.classificationId)}
               />

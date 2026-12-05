@@ -7,10 +7,10 @@ import {
   AsyncKeys,
 } from './accountStorage';
 import {migrateGuestLearningState} from '../components/VideoPlayer/courseLearningApi';
+import {mergeGuestSearchHistory} from './searchHistory';
 import {migrateGuestProductFeedback} from './productFeedback';
 
 const PENDING_GUEST_MIGRATION_KEY = '@rokn/pending-guest-migration/v1';
-const SEARCH_HISTORY_KEY = '@rokn/search-history/v1';
 const HOME_SCROLL_KEY = '@rokn/home-scroll/v1';
 const PRODUCT_EVENTS_KEY = '@rokn/product-events/v1';
 const ATTACHMENT_PROMPT_KEY = 'course-attachment-prompt-seen:v1';
@@ -97,44 +97,6 @@ export const stageGuestAccountMigration = async (guestScope: string) => {
     PENDING_GUEST_MIGRATION_KEY,
     JSON.stringify({guestScope} satisfies PendingGuestMigration),
   );
-};
-
-const mergeStringList = async (
-  baseKey: string,
-  guestScope: string,
-  accountScope: string,
-  limit: number,
-) => {
-  const sourceKey = scopedKey(baseKey, guestScope);
-  const targetKey = scopedKey(baseKey, accountScope);
-  const [[, sourceRaw], [, targetRaw]] = await AsyncStorage.multiGet([
-    sourceKey,
-    targetKey,
-  ]);
-  if (!sourceRaw) return;
-  let source: unknown;
-  let target: unknown;
-  try {
-    source = JSON.parse(sourceRaw);
-    target = targetRaw ? JSON.parse(targetRaw) : [];
-  } catch {
-    await retireCorruptGuestValue(sourceKey, sourceRaw);
-    return;
-  }
-  const values = [
-    ...(Array.isArray(target) ? target : []),
-    ...(Array.isArray(source) ? source : []),
-  ]
-    .filter(
-      (item): item is string =>
-        typeof item === 'string' && Boolean(item.trim()),
-    )
-    .map(item => item.trim());
-  await AsyncStorage.setItem(
-    targetKey,
-    JSON.stringify(Array.from(new Set(values)).slice(0, limit)),
-  );
-  await AsyncStorage.removeItem(sourceKey);
 };
 
 const mergeOutbox = async (guestScope: string, accountScope: string) => {
@@ -289,7 +251,7 @@ const resumeGuestAccountMigration = async (
   if (!(await migrateGuestLearningState(guestScope, accountBoundary)))
     return false;
   await Promise.all([
-    mergeStringList(SEARCH_HISTORY_KEY, guestScope, accountScope, 7),
+    mergeGuestSearchHistory(guestScope, accountBoundary),
     moveHomeScroll(guestScope, accountScope),
     mergeOutbox(guestScope, accountScope),
     copyPreferences(guestScope, accountScope),
