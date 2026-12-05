@@ -31,6 +31,9 @@ const ARABIC_DIGITS: Record<string, string> = {
   '۹': '9',
 };
 
+export const normalizeArabicDigits = (value: string): string =>
+  value.replace(/[٠-٩۰-۹]/g, digit => ARABIC_DIGITS[digit] ?? digit);
+
 const normalizeForm = (value: string, form: 'NFC' | 'NFKC') => {
   try {
     return value.normalize(form);
@@ -55,8 +58,7 @@ export const cleanUnicodeText = (
 };
 
 export const normalizeHumanIdentifier = (value: unknown): string =>
-  normalizeForm(String(value ?? ''), 'NFKC')
-    .replace(/[٠-٩۰-۹]/g, digit => ARABIC_DIGITS[digit] ?? digit)
+  normalizeArabicDigits(normalizeForm(String(value ?? ''), 'NFKC'))
     .replace(DIRECTIONAL_AND_INVISIBLE_CONTROLS, '')
     .replace(UNSAFE_CONTROLS, '')
     .replace(/\s+/g, '')
