@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\ProductionHost;
+
 use App\Jobs\RecordQueueHeartbeat;
 use App\Models\Package;
 use App\Models\Setting;
@@ -76,12 +78,12 @@ final class ProductionCapabilityService
         $uploadReady = $streamReady
             && (int) config('bunny.connect_timeout_seconds', 0) > 0
             && (int) config('bunny.upload_timeout_seconds', 0) >= 60;
-        $playbackReady = $bunnyEnabled && $this->validBareHostname($cdnHostname);
+        $playbackReady = $bunnyEnabled && ProductionHost::bare($cdnHostname);
         $signingReady = $bunnyEnabled && $signingKey !== '';
         $assetsReady = $bunnyEnabled
             && $storageZone !== ''
             && $storagePassword !== ''
-            && $this->validBareHostname($storageHostname)
+            && ProductionHost::bare($storageHostname)
             && $storageSigningKey !== '';
 
         $bunny = [
@@ -657,16 +659,6 @@ final class ProductionCapabilityService
             && filter_var($hostname, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) !== false;
     }
 
-    private function validBareHostname(string $hostname): bool
-    {
-        $hostname = strtolower(trim($hostname));
-
-        return $hostname !== ''
-            && ! str_contains($hostname, ':')
-            && ! str_contains($hostname, '/')
-            && ! str_contains($hostname, '@')
-            && filter_var($hostname, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) !== false;
-    }
 
     /** @return array{ready: bool, reason: string} */
     private function item(bool $ready, string $reason): array

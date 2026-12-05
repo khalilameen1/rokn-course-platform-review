@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Support\ProductionHost;
+
 use App\Models\CourseAuthoringRevision;
 use App\Models\Lesson;
 use App\Services\AppReleasePolicyService;
@@ -417,7 +419,7 @@ class ProductionPreflight extends Command
         );
         $require(
             $trustedHosts !== []
-                && collect($trustedHosts)->every(fn (string $host): bool => $this->validPublicHost($host))
+                && collect($trustedHosts)->every(fn (string $host): bool => ProductionHost::publicHost($host))
                 && in_array($appHost, $trustedHosts, true),
             'APP_TRUSTED_HOSTS must contain explicit non-local public hosts, including the APP_URL host.'
         );
@@ -503,7 +505,7 @@ class ProductionPreflight extends Command
         $require($this->configured('bunny.library_id'), 'BUNNY_STREAM_LIBRARY_ID is required.');
         $require($this->configured('bunny.cdn_hostname'), 'BUNNY_CDN_HOSTNAME is required.');
         $require(
-            $this->validBareHostname((string) config('bunny.cdn_hostname')),
+            ProductionHost::bare((string) config('bunny.cdn_hostname')),
             'BUNNY_CDN_HOSTNAME must be a bare HTTPS hostname without a scheme, port, path, or credentials.'
         );
         $require($this->configured('bunny.token_auth_key'), 'BUNNY_TOKEN_AUTH_KEY is required for signed playback.');
@@ -511,7 +513,7 @@ class ProductionPreflight extends Command
         $require($this->configured('bunny.storage_password'), 'BUNNY_STORAGE_PASSWORD is required for portfolio and thumbnail uploads.');
         $require($this->configured('bunny.storage_cdn_hostname'), 'BUNNY_STORAGE_CDN_HOSTNAME is required for asset delivery.');
         $require(
-            $this->validBareHostname((string) config('bunny.storage_cdn_hostname')),
+            ProductionHost::bare((string) config('bunny.storage_cdn_hostname')),
             'BUNNY_STORAGE_CDN_HOSTNAME must be a bare HTTPS hostname without a scheme, port, path, or credentials.'
         );
         $require($this->configured('bunny.storage_token_auth_key'), 'BUNNY_STORAGE_TOKEN_AUTH_KEY is required for signed asset delivery.');
@@ -1174,16 +1176,6 @@ class ProductionPreflight extends Command
         return is_string($value) ? trim($value) !== '' : $value !== null;
     }
 
-    private function validBareHostname(string $hostname): bool
-    {
-        $hostname = strtolower(trim($hostname));
-
-        return $hostname !== ''
-            && ! str_contains($hostname, ':')
-            && ! str_contains($hostname, '/')
-            && ! str_contains($hostname, '@')
-            && $this->validPublicHost($hostname);
-    }
 
     private function validTrustedProxy(string $proxy): bool
     {
@@ -1257,7 +1249,7 @@ class ProductionPreflight extends Command
         }
 
         return strtolower((string) ($parts['scheme'] ?? '')) === 'https'
-            && $this->validPublicHost((string) ($parts['host'] ?? ''))
+            && ProductionHost::publicHost((string) ($parts['host'] ?? ''))
             && ! isset($parts['user'])
             && ! isset($parts['pass'])
             && ! isset($parts['query'])
@@ -1270,36 +1262,4 @@ class ProductionPreflight extends Command
         return $url === 'rokn://auth';
     }
 
-    private function validPublicHost(string $host): bool
-    {
-        $host = strtolower(trim($host));
-        if ($host === '' || str_contains($host, ':') || ! str_contains($host, '.')) {
-            return false;
-        }
-
-        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
-            return filter_var(
-                $host,
-                FILTER_VALIDATE_IP,
-                FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
-            ) !== false;
-        }
-
-        if (filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false) {
-            return false;
-        }
-
-        foreach (['.localhost', '.local', '.test', '.example', '.invalid'] as $suffix) {
-            if (str_ends_with($host, $suffix)) {
-                return false;
-            }
-        }
-
-        return ! in_array($host, [
-            'localhost',
-            'example.com',
-            'example.net',
-            'example.org',
-        ], true);
-    }
 }
