@@ -14,6 +14,7 @@ use App\Services\AdminCourseCodeAuthoringService;
 use App\Services\AdminCourseCodeReadService;
 use App\Support\BusinessClock;
 use App\Support\CourseCodeFormData;
+use App\Support\CsvDownload;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -201,14 +202,9 @@ class CourseCodeController extends Controller
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ];
         $callback = function () use ($filters): void {
-            $file = fopen('php://output', 'w');
-            try {
-                fprintf($file, chr(0xEF).chr(0xBB).chr(0xBF));
-                foreach ($this->reader->csvRows($filters) as $row) {
-                    fputcsv($file, $row, escape: '');
-                }
-            } finally {
-                fclose($file);
+            $csv = CsvDownload::open();
+            foreach ($this->reader->csvRows($filters) as $row) {
+                $csv->insertOne($row);
             }
         };
 

@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\AdminStudentSearch;
 use App\Support\BusinessClock;
 use App\Support\CsvCell;
+use App\Support\CsvDownload;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Storage;
@@ -103,12 +104,11 @@ final readonly class AdminSupportCaseReadService
         $query->limit(10000);
 
         return response()->streamDownload(function () use ($query): void {
-            $file = fopen('php://output', 'wb');
-            fwrite($file, "\xEF\xBB\xBF");
-            fputcsv($file, ['case_number', 'status', 'category', 'priority', 'student', 'email', 'course', 'order_id', 'assignee', 'created_at', 'updated_at'], escape: '');
-            $query->reorder('id')->chunkById(500, function ($reports) use ($file): void {
+            $csv = CsvDownload::open();
+            $csv->insertOne(['case_number', 'status', 'category', 'priority', 'student', 'email', 'course', 'order_id', 'assignee', 'created_at', 'updated_at']);
+            $query->reorder('id')->chunkById(500, function ($reports) use ($csv): void {
                 foreach ($reports as $report) {
-                    fputcsv($file, CsvCell::row([
+                    $csv->insertOne(CsvCell::row([
                         strtoupper(substr((string) $report->public_id, -8)),
                         $report->status, $report->category, $report->priority,
                         $report->user?->name ?: 'guest',
@@ -117,10 +117,9 @@ final readonly class AdminSupportCaseReadService
                         $report->assignee?->name,
                         $report->created_at?->toIso8601String(),
                         $report->updated_at?->toIso8601String(),
-                    ]), escape: '');
+                    ]));
                 }
             });
-            fclose($file);
         }, 'support-cases-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 }

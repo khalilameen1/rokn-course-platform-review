@@ -18,6 +18,7 @@ use App\Services\AdminOperatingCostAuthoringService;
 use App\Services\CourseCostReportService;
 use App\Services\PlatformCommercialReportService;
 use App\Support\CsvCell;
+use App\Support\CsvDownload;
 use App\Support\ReportPeriod;
 use Illuminate\Http\RedirectResponse;
 
@@ -95,9 +96,8 @@ final class OperatingCostPoolController extends Controller
         $labels = CourseCostReportService::serviceLabels();
 
         return response()->streamDownload(function () use ($reports, $filters, $period, $labels): void {
-            $output = fopen('php://output', 'wb');
-            fwrite($output, "\xEF\xBB\xBF");
-            fputcsv($output, array_merge([
+            $csv = CsvDownload::open();
+            $csv->insertOne(array_merge([
                 'الفترة', 'الطالب', 'البريد', 'الكورسات', 'الباقات الحالية', 'مصادر الإتاحة الحالية', 'قنوات الشحن',
                 'صافي الدخل', 'تكلفة الخدمات', 'هامش المساهمة', 'نسبة التكلفة للصافي',
                 'حالة ربط دفتر العملات',
@@ -106,12 +106,12 @@ final class OperatingCostPoolController extends Controller
                 'توكنات AI', 'دقائق الفيديو',
                 'إشعارات داخل التطبيق', 'إشعارات مقروءة', 'محاولات Push', 'قبله مزود Push',
                 'نسبة قبول مزود Push',
-            ], array_map(fn (string $label): string => "تكلفة {$label}", $labels)), ',', '"', '');
-            $reports->eachExportStudent($filters, $period, function (array $row) use ($output, $labels, $period): void {
+            ], array_map(fn (string $label): string => "تكلفة {$label}", $labels)));
+            $reports->eachExportStudent($filters, $period, function (array $row) use ($csv, $labels, $period): void {
                 $serviceCosts = collect($labels)->keys()->map(
                     fn (string $key) => $row['actual_cost_by_service_egp']->get($key)
                 )->all();
-                fputcsv($output, CsvCell::row(array_merge([
+                $csv->insertOne(CsvCell::row(array_merge([
                     $period->label(),
                     $row['user']?->name ?? 'مستخدم محذوف',
                     $row['user']?->email,
@@ -137,9 +137,8 @@ final class OperatingCostPoolController extends Controller
                     $row['push_attempts'],
                     $row['push_provider_accepted'],
                     $row['push_provider_acceptance_rate_percentage'],
-                ], $serviceCosts)), ',', '"', '');
+                ], $serviceCosts)));
             });
-            fclose($output);
         }, 'rokn-platform-unit-economics.csv', [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);

@@ -8,6 +8,7 @@ use App\Models\AiUsageEvent;
 use App\Models\Course;
 use App\Models\Order;
 use App\Support\CsvCell;
+use App\Support\CsvDownload;
 use App\Support\ReportPeriod;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -41,16 +42,11 @@ final readonly class AdminCourseReportService
         ];
 
         return response()->streamDownload(function () use ($course, $period, $headings, $services): void {
-            $output = fopen('php://output', 'wb');
-            try {
-                fwrite($output, "\xEF\xBB\xBF");
-                fputcsv($output, $headings, escape: '');
-                $this->commercialReports->eachExportRow($course, $period, function (array $row) use ($output, $services): void {
-                    fputcsv($output, $this->csvRow($row, $services), escape: '');
-                });
-            } finally {
-                fclose($output);
-            }
+            $csv = CsvDownload::open();
+            $csv->insertOne($headings);
+            $this->commercialReports->eachExportRow($course, $period, function (array $row) use ($csv, $services): void {
+                $csv->insertOne($this->csvRow($row, $services));
+            });
         }, "course-{$course->id}-commercial-report.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 

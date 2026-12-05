@@ -13,6 +13,7 @@ use App\Services\AdminOrderSettlementService;
 use App\Services\AdminPaymentOperationsReadService;
 use App\Services\OrderLifecycleService;
 use App\Support\CsvCell;
+use App\Support\CsvDownload;
 use Illuminate\Http\RedirectResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -31,16 +32,15 @@ class OrdersController extends Controller
         $labels = $payments->channelLabels();
 
         return response()->streamDownload(function () use ($payments, $filters, $labels): void {
-            $file = fopen('php://output', 'wb');
-            fwrite($file, "\xEF\xBB\xBF");
-            fputcsv($file, [
+            $csv = CsvDownload::open();
+            $csv->insertOne([
                 'order_id', 'order_ref', 'created_at', 'student', 'email', 'phone', 'product',
                 'payment_method', 'operation_state', 'status', 'financial_status',
                 'amount', 'discount_amount', 'final_amount', 'gateway_currency',
                 'total_coins', 'paid_coins', 'reward_coins', 'coupon_code',
-            ], escape: '');
-            $payments->eachForExport($filters, function (Order $order) use ($file, $labels): void {
-                fputcsv($file, CsvCell::row([
+            ]);
+            $payments->eachForExport($filters, function (Order $order) use ($csv, $labels): void {
+                $csv->insertOne(CsvCell::row([
                     $order->id,
                     $order->order_ref,
                     $order->created_at?->toIso8601String(),
@@ -60,9 +60,8 @@ class OrdersController extends Controller
                     $order->paid_coins,
                     $order->reward_coins,
                     $order->coupon_code,
-                ]), escape: '');
+                ]));
             });
-            fclose($file);
         }, 'orders-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
