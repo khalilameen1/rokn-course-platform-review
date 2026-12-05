@@ -5,8 +5,9 @@ namespace App\Http\Resources;
 use App\Models\CourseEnrollment;
 use App\Models\CourseRating;
 use App\Models\CourseSection;
+use App\Models\Lesson;
+use App\Models\Project;
 use App\Models\User;
-use App\Services\BunnyDeliveryService;
 use App\Services\CourseAccessPlanService;
 use App\Services\CourseAttachmentService;
 use App\Services\CourseRatingEligibilityService;
@@ -21,8 +22,6 @@ use Illuminate\Support\Collection;
 
 class CourseResource extends BaseCourseResource
 {
-    private ?BunnyDeliveryService $delivery = null;
-
     private ?LessonMediaDeliveryService $lessonDelivery = null;
 
     private array $fullSectionContentCache = [];
@@ -365,40 +364,30 @@ class CourseResource extends BaseCourseResource
         );
     }
 
-    /**
-     * Get full section content including sensitive data
-     *
-     * @param  CourseSection  $section
-     * @return array
-     */
-    protected function getFullSectionContent($section)
+    protected function getFullSectionContent(CourseSection $section): ?array
     {
         $sectionId = (int) $section->id;
         if (array_key_exists($sectionId, $this->fullSectionContentCache)) {
             return $this->fullSectionContentCache[$sectionId];
         }
 
-        if (! $section->sectionable) {
+        $content = $this->sectionSummaryContent($section);
+        if ($content === null) {
             return null;
         }
 
-        $content = [
-            'id' => $section->sectionable->id,
-            'title' => $section->sectionable->title ?? $section->sectionable->name_ar ?? null,
-            'description' => $section->sectionable->description ?? $section->sectionable->description_ar ?? null,
-        ];
-
         // Add type-specific full data (including sensitive data)
+        $item = $section->sectionable;
         switch ($section->getSectionType()) {
             case 'lesson':
-                $delivery = $this->delivery ??= app(BunnyDeliveryService::class);
-                $isPreview = (bool) $section->sectionable->is_opened
-                    && $section->sectionable->hasReadyMediaState();
+                if (! $item instanceof Lesson) {
+                    return null;
+                }
                 // Paid media is issued only by the per-user playback manifest
                 // endpoint. Keeping it out of the broad course payload limits
                 // link reuse and makes session telemetry authoritative.
-                $videoData = $isPreview
-                    ? ($this->lessonDelivery ??= app(LessonMediaDeliveryService::class))->forLesson($section->sectionable)
+                $videoData = $content['is_opened']
+                    ? ($this->lessonDelivery ??= app(LessonMediaDeliveryService::class))->forLesson($item)
                     : [
                         'video_source_type' => 'bunny',
                         'video_link' => null,
@@ -409,29 +398,23 @@ class CourseResource extends BaseCourseResource
                 $content['video_link'] = $videoData['video_link'];
                 $content['bunny_video_url'] = $videoData['bunny_video_url'];
                 $content['bunny_video_expires_at'] = $videoData['bunny_video_expires_at'];
-                $content['is_opened'] = $isPreview;
-                $durationSeconds = $this->lessonDurationSeconds($section->sectionable);
-                $content['duration_minutes'] = $durationSeconds > 0
-                    ? (int) ceil($durationSeconds / 60)
-                    : max(0, (int) ($section->sectionable->duration_minutes ?? 0));
-                $content['duration_seconds'] = $durationSeconds ?: null;
-                $content['thumbnail_url'] = $section->sectionable->thumbnail_path
-                    ? $delivery->storageUrl($section->sectionable->thumbnail_path)
-                    : null;
                 break;
 
             case 'project':
+                if (! $item instanceof Project) {
+                    return null;
+                }
                 $projectSubmissionMimeTypes = app(
                     ProjectSubmissionFilePolicy::class
-                )->allowedMimeTypes($section->sectionable);
-                $content['requirements_text'] = $section->sectionable->requirements_text ?? null;
-                $content['is_graduation_project'] = $section->sectionable->is_graduation_project ?? false;
-                $content['submission_text_enabled'] = (bool) $section->sectionable->submission_text_enabled;
+                )->allowedMimeTypes($item);
+                $content['requirements_text'] = $item->requirements_text ?? null;
+                $content['is_graduation_project'] = $item->is_graduation_project ?? false;
+                $content['submission_text_enabled'] = (bool) $item->submission_text_enabled;
                 $content['submission_files_enabled'] = $projectSubmissionMimeTypes !== [];
-                $content['submission_max_files'] = ProjectSubmissionFilePolicy::maximumFiles($section->sectionable);
+                $content['submission_max_files'] = ProjectSubmissionFilePolicy::maximumFiles($item);
                 $content['submission_max_file_bytes'] = ProjectSubmissionFilePolicy::maximumFileBytes();
                 $content['submission_allowed_mime_types'] = $projectSubmissionMimeTypes;
-                $submission = $this->projectSubmissions->get((int) $section->sectionable->id);
+                $submission = $this->projectSubmissions->get((int) $item->id);
                 // A report tied to the resolved enrollment shares its financial entitlement.
                 $usesResolvedEnrollment = $this->resolvedEnrollment !== null
                     && (int) $submission?->feedbackThread?->enrollment_id === (int) $this->resolvedEnrollment->id;

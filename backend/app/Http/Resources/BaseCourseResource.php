@@ -18,6 +18,8 @@ use Illuminate\Support\Collection;
 
 class BaseCourseResource extends JsonResource
 {
+    private ?BunnyDeliveryService $delivery = null;
+
     private ?string $entitlementAccessType = null;
 
     private ?bool $entitlementChatAvailable = null;
@@ -248,50 +250,15 @@ class BaseCourseResource extends JsonResource
         ];
     }
 
-    /**
-     * Get basic section content without sensitive data
-     *
-     * @param  CourseSection  $section
-     * @return array
-     */
-    protected function getBasicSectionContent($section)
+    protected function getBasicSectionContent(CourseSection $section): ?array
     {
-        if (! $section->sectionable) {
-            return null;
-        }
-
-        $content = [
-            'id' => $section->sectionable->id,
-            'title' => $section->sectionable->title ?? $section->sectionable->name_ar ?? null,
-            'description' => $section->sectionable->description ?? $section->sectionable->description_ar ?? null,
-        ];
-
-        // Add type-specific basic data
-        switch ($section->getSectionType()) {
-            case 'lesson':
-                $durationSeconds = $this->lessonDurationSeconds($section->sectionable);
-                $content['is_opened'] = (bool) ($section->sectionable->is_opened ?? false)
-                    && $section->sectionable->hasReadyMediaState();
-                $content['duration_minutes'] = $durationSeconds > 0
-                    ? (int) ceil($durationSeconds / 60)
-                    : max(0, (int) ($section->sectionable->duration_minutes ?? 0));
-                $content['duration_seconds'] = $durationSeconds ?: null;
-                $delivery = app(BunnyDeliveryService::class);
-                $content['thumbnail_url'] = $section->sectionable->thumbnail_path
-                    ? $delivery->storageUrl($section->sectionable->thumbnail_path)
-                    : null;
-                if ((bool) $section->sectionable->is_opened && $section->sectionable->hasReadyMediaState()) {
-                    // Get video data with signed URL for Bunny videos
-                    $videoData = app(LessonMediaDeliveryService::class)->forLesson($section->sectionable);
-
-                    $content['video_source_type'] = $videoData['video_source_type'];
-                    $content['video_link'] = $videoData['video_link'];
-                    $content['bunny_video_url'] = $videoData['bunny_video_url'];
-                    $content['bunny_video_expires_at'] = $videoData['bunny_video_expires_at'];
-                }
-
-                break;
-
+        $content = $this->sectionSummaryContent($section);
+        $lesson = $section->sectionable;
+        if ($lesson instanceof Lesson && ($content['is_opened'] ?? false)) {
+            $video = app(LessonMediaDeliveryService::class)->forLesson($lesson);
+            foreach (['video_source_type', 'video_link', 'bunny_video_url', 'bunny_video_expires_at'] as $field) {
+                $content[$field] = $video[$field];
+            }
         }
 
         return $content;
@@ -324,6 +291,36 @@ class BaseCourseResource extends JsonResource
         }
 
         return $data;
+    }
+
+    protected function sectionSummaryContent(CourseSection $section): ?array
+    {
+        $item = $section->sectionable;
+        if ($item === null) {
+            return null;
+        }
+
+        $content = [
+            'id' => $item->getKey(),
+            'title' => $item->title ?? $item->name_ar ?? null,
+            'description' => $item->description ?? $item->description_ar ?? null,
+        ];
+
+        if ($item instanceof Lesson && $section->isLesson()) {
+            $durationSeconds = $this->lessonDurationSeconds($item);
+            $content['is_opened'] = (bool) ($item->is_opened ?? false)
+                && $item->hasReadyMediaState();
+            $content['duration_minutes'] = $durationSeconds > 0
+                ? (int) ceil($durationSeconds / 60)
+                : max(0, (int) ($item->duration_minutes ?? 0));
+            $content['duration_seconds'] = $durationSeconds ?: null;
+            $delivery = $this->delivery ??= app(BunnyDeliveryService::class);
+            $content['thumbnail_url'] = $item->thumbnail_path
+                ? $delivery->storageUrl($item->thumbnail_path)
+                : null;
+        }
+
+        return $content;
     }
 
     protected function lessonDurationSeconds(Lesson $lesson): int
