@@ -35,11 +35,20 @@ final class CourseRating extends Model
         'version' => 'integer',
     ];
 
+    /** @return array{int, int} */
+    public static function bounds(): array
+    {
+        $scores = config('learner_contracts.course_rating_scale');
+
+        return [min($scores), max($scores)];
+    }
+
     protected static function booted(): void
     {
         self::saving(function (CourseRating $rating): void {
-            if ((int) $rating->rating < 1 || (int) $rating->rating > 5) {
-                throw new \DomainException('Course rating must be between one and five.');
+            [$min, $max] = self::bounds();
+            if ((int) $rating->rating < $min || (int) $rating->rating > $max) {
+                throw new \DomainException("Course rating must be between {$min} and {$max}.");
             }
             if ($rating->exists && $rating->isDirty(['user_id', 'course_id'])) {
                 throw new \DomainException('A course rating cannot change ownership.');

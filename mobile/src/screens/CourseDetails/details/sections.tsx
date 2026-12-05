@@ -1,3 +1,5 @@
+import courseRatingScale from '../../../config/contracts/course_rating_scale.json';
+import {isCourseRatingInRange, maxCourseRating} from '../../../services/api/courseFields';
 import {ContentFiles} from './ContentFiles';
 import OutlineProjectCard from '../../../components/OutlineProjectCard';
 import ProjectAccessPrompt from '../../../components/ProjectAccessPrompt';
@@ -335,16 +337,14 @@ export const CourseIntro = ({
         {Number.isSafeInteger(ratingsCount) &&
         ratingsCount > 0 &&
         typeof ratingAverage === 'number' &&
-        Number.isFinite(ratingAverage) &&
-        ratingAverage >= 1 &&
-        ratingAverage <= 5 ? (
+        isCourseRatingInRange(ratingAverage) ? (
           <View
             accessible
             accessibilityRole="text"
             accessibilityLabel={`التقييم ${formatArabicNumber(ratingAverage, {
               minimumFractionDigits: 1,
               maximumFractionDigits: 1,
-            })} من ٥، ${formatArabicRatings(ratingsCount)}`}
+            })} من ${formatArabicNumber(maxCourseRating)}، ${formatArabicRatings(ratingsCount)}`}
             style={styles.ratingGroup}>
             <Text style={styles.ratingText}>
               ★{' '}
@@ -439,9 +439,9 @@ export const CourseRatingAction = ({
         {rating ? 'تقييمك للكورس' : 'قيّم الكورس'}
       </Text>
       <View style={styles.ratingStars}>
-        {[1, 2, 3, 4, 5].map(value => (
+        {courseRatingScale.map(value => (
           <Pressable
-            accessibilityLabel={`${value} من 5`}
+            accessibilityLabel={`${value} من ${maxCourseRating}`}
             accessibilityRole="button"
             accessibilityState={{
               selected: rating === value,

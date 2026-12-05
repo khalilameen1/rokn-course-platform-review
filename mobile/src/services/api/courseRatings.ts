@@ -1,6 +1,6 @@
 import {publicRequest} from '../../constants/api';
 import {isApiRecord, payload} from './responseDecoding';
-import {courseAverageRating, courseCount, numericRouteId} from './courseFields';
+import {courseAverageRating, courseCount, isCourseRatingInRange, numericRouteId} from './courseFields';
 
 export type CourseRatingResult = {
   rating: number | null;
@@ -44,7 +44,7 @@ export const rateCourse = async (
   version: number,
 ): Promise<CourseRatingResult> => {
   const id = numericRouteId(courseId, 'COURSE');
-  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+  if (!Number.isInteger(rating) || !isCourseRatingInRange(rating)) {
     throw new Error('INVALID_COURSE_RATING');
   }
   if (!Number.isSafeInteger(version) || version < 0) {

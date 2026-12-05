@@ -172,7 +172,7 @@ final readonly class CourseRatingService
     ): array {
         $aggregate = CourseRating::query()
             ->where('course_id', $course->id)
-            ->whereBetween('rating', [1, 5])
+            ->whereBetween('rating', CourseRating::bounds())
             ->selectRaw('COUNT(*) AS ratings_count, AVG(rating) AS average_rating')
             ->toBase()
             ->first();

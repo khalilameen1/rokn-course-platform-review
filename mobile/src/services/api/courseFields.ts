@@ -1,3 +1,10 @@
+import courseRatingScale from '../../config/contracts/course_rating_scale.json';
+
+export const maxCourseRating = Math.max(...courseRatingScale);
+const minCourseRating = Math.min(...courseRatingScale);
+export const isCourseRatingInRange = (value: number): boolean =>
+  value >= minCourseRating && value <= maxCourseRating;
+
 export const numericRouteId = (value: string, field: string): string => {
   const normalized = String(value).trim();
   if (!/^\d+$/.test(normalized) || Number(normalized) <= 0) {
@@ -62,7 +69,7 @@ export const courseCount = (value: unknown): number | undefined => {
 
 export const courseAverageRating = (value: unknown): number | undefined => {
   const parsed = socialProofNumber(value);
-  return parsed !== undefined && parsed >= 1 && parsed <= 5
+  return parsed !== undefined && isCourseRatingInRange(parsed)
     ? parsed
     : undefined;
 };

@@ -231,7 +231,7 @@ class Course extends Model
     public function ratings(): HasMany
     {
         return $this->hasMany(CourseRating::class)
-            ->whereBetween('rating', [1, 5]);
+            ->whereBetween('rating', CourseRating::bounds());
     }
 
     /** @return HasMany<Order, $this> */

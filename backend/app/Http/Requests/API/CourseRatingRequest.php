@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\API;
 
+use App\Models\CourseRating;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class CourseRatingRequest extends FormRequest
@@ -16,8 +17,10 @@ final class CourseRatingRequest extends FormRequest
     /** @return array<string, mixed> */
     public function rules(): array
     {
+        [$min, $max] = CourseRating::bounds();
+
         return [
-            'rating' => 'required|integer|min:1|max:5',
+            'rating' => "required|integer|min:{$min}|max:{$max}",
             'comment' => 'nullable|string|max:1000',
             'version' => 'required|integer|min:0',
         ];
