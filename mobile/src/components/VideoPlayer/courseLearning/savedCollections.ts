@@ -19,7 +19,7 @@ import {
 } from './savedMembershipCache';
 import {limitSavedFolderName} from './savedFolderNames';
 import {valueAsString} from './shared';
-import {ownerKey, singleFlight} from './savedCollectionConcurrency';
+import {createSingleFlight, ownerKey} from './savedCollectionConcurrency';
 import {acceptRemoteCacheRepair} from './savedCollectionCacheRepair';
 import {
   cacheCreatedSavedFolder,
@@ -37,14 +37,11 @@ import {ensureWatchLaterFolder, forgetWatchLaterHint} from './watchLaterFolder';
 export {getSavedFolderOptions} from './savedFolderIndex';
 export type {SavedFolderOption} from './savedFolderIndex';
 
-const createFolderFlights = new Map<string, Promise<SavedFolderOption>>();
-const deleteFolderFlights = new Map<string, Promise<void>>();
-const saveMembershipFlights = new Map<string, Promise<boolean>>();
-const removeMembershipFlights = new Map<
-  string,
-  Promise<{stillSaved: boolean | null}>
->();
-const watchLaterFlights = new Map<string, Promise<boolean>>();
+const createFolderFlights = createSingleFlight<SavedFolderOption>();
+const deleteFolderFlights = createSingleFlight<void>();
+const saveMembershipFlights = createSingleFlight<boolean>();
+const removeMembershipFlights = createSingleFlight<{stillSaved: boolean | null}>();
+const watchLaterFlights = createSingleFlight<boolean>();
 
 const responseStatus = (error: unknown) =>
   Number(
@@ -102,7 +99,7 @@ export const createSavedFolderOption = async (
   const flightKey = `${ownerKey(accountBoundary)}:${normalizedFolderName(
     name,
   )}`;
-  return singleFlight(createFolderFlights, flightKey, async () => {
+  return createFolderFlights(flightKey, async () => {
     const sessionAvailable = await hasSession();
     assertAccountSessionBoundary(accountBoundary);
     if (!sessionAvailable) {
@@ -125,9 +122,7 @@ export const deleteSavedFolderOption = async (folderId: string) => {
   const normalizedFolderId = folderId.trim();
   if (!normalizedFolderId) throw new Error('INVALID_SAVED_FOLDER_ROUTE');
   const accountBoundary = await captureAccountSessionBoundary();
-  return singleFlight(
-    deleteFolderFlights,
-    `${ownerKey(accountBoundary)}:${normalizedFolderId}`,
+  return deleteFolderFlights(`${ownerKey(accountBoundary)}:${normalizedFolderId}`,
     async () => {
       const sessionAvailable = await hasSession();
       assertAccountSessionBoundary(accountBoundary);
@@ -167,9 +162,7 @@ export const saveLessonToFolder = async (
     throw new Error('INVALID_SAVED_LESSON_ROUTE');
   }
   const accountBoundary = await captureAccountSessionBoundary();
-  return singleFlight(
-    saveMembershipFlights,
-    `${ownerKey(accountBoundary)}:${normalizedFolderId}:${normalizedLessonId}`,
+  return saveMembershipFlights(`${ownerKey(accountBoundary)}:${normalizedFolderId}:${normalizedLessonId}`,
     async () => {
       const sessionAvailable = await hasSession();
       assertAccountSessionBoundary(accountBoundary);
@@ -207,9 +200,7 @@ export const toggleWatchLater = async (
   if (!normalizedLessonId) throw new Error('INVALID_SAVED_LESSON_ROUTE');
   const accountBoundary = await captureAccountSessionBoundary();
   const nextSaved = !currentlySaved;
-  return singleFlight(
-    watchLaterFlights,
-    `${ownerKey(accountBoundary)}:${normalizedLessonId}`,
+  return watchLaterFlights(`${ownerKey(accountBoundary)}:${normalizedLessonId}`,
     async () => {
       const sessionAvailable = await hasSession();
       assertAccountSessionBoundary(accountBoundary);
@@ -393,9 +384,7 @@ export const removeLessonFromSavedFolder = async (
     throw new Error('INVALID_SAVED_LESSON_ROUTE');
   }
   const accountBoundary = await captureAccountSessionBoundary();
-  return singleFlight(
-    removeMembershipFlights,
-    `${ownerKey(accountBoundary)}:${normalizedFolderId}:${normalizedLessonId}`,
+  return removeMembershipFlights(`${ownerKey(accountBoundary)}:${normalizedFolderId}:${normalizedLessonId}`,
     async () => {
       const sessionAvailable = await hasSession();
       assertAccountSessionBoundary(accountBoundary);

@@ -1,23 +1,16 @@
+import memoize from 'lodash/memoize';
 import type {AccountSessionBoundary} from '../../../services/accountStorage';
 
-export const singleFlight = <T>(
-  flights: Map<string, Promise<T>>,
-  key: string,
-  operation: () => Promise<T>,
-): Promise<T> => {
-  const running = flights.get(key);
-  if (running) return running;
-  const flight = operation();
-  flights.set(key, flight);
-  flight.then(
-    () => {
-      if (flights.get(key) === flight) flights.delete(key);
-    },
-    () => {
-      if (flights.get(key) === flight) flights.delete(key);
-    },
-  );
-  return flight;
+export const createSingleFlight = <T>() => {
+  const run = memoize((key: string, operation: () => Promise<T>) => {
+    const flight = operation();
+    const release = () => {
+      if (run.cache.get(key) === flight) run.cache.delete(key);
+    };
+    flight.then(release, release);
+    return flight;
+  });
+  return run;
 };
 
 export const ownerKey = (boundary: AccountSessionBoundary) =>

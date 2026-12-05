@@ -12,7 +12,7 @@ import {hasSession} from '../../../services/roknApi';
 import {queryClient} from '../../../services/query/queryClient';
 import {accountQueryKeys} from '../../../services/query/queryKeys';
 import {settleWithin} from '../../../utils/settleWithin';
-import {ownerKey, singleFlight} from './savedCollectionConcurrency';
+import {createSingleFlight, ownerKey} from './savedCollectionConcurrency';
 import {acceptRemoteCacheRepair} from './savedCollectionCacheRepair';
 import {valueAsString} from './shared';
 
@@ -23,7 +23,7 @@ type SavedFolderDto = {
   lessons_count?: unknown;
 };
 
-const folderListFlights = new Map<string, Promise<SavedFolderOption[]>>();
+const folderListFlights = createSingleFlight<SavedFolderOption[]>();
 const folderListRevisions = new Map<string, number>();
 const folderCacheWrites = new Map<string, Promise<void>>();
 
@@ -31,8 +31,8 @@ export const invalidateFolderList = (boundary: AccountSessionBoundary) => {
   const key = ownerKey(boundary);
   folderListRevisions.set(key, (folderListRevisions.get(key) ?? 0) + 1);
   // A post-mutation refresh must not join a pre-mutation network snapshot.
-  folderListFlights.delete(key);
-  folderListFlights.delete(`${key}:fresh`);
+  folderListFlights.cache.delete(key);
+  folderListFlights.cache.delete(`${key}:fresh`);
   // Every confirmed folder or membership change passes here: ركني's saved
   // lists read again instead of keeping pre-mutation names and counts.
   void queryClient.invalidateQueries({
@@ -211,7 +211,7 @@ const loadSavedFolderOptions = async (
   const revision = folderListRevisions.get(key) ?? 0;
   const isCurrent = () => (folderListRevisions.get(key) ?? 0) === revision;
   const flightKey = requireFresh ? `${key}:fresh` : key;
-  return singleFlight(folderListFlights, flightKey, async () => {
+  return folderListFlights(flightKey, async () => {
     const sessionAvailable = await hasSession();
     assertAccountSessionBoundary(accountBoundary);
     if (!sessionAvailable) {

@@ -15,7 +15,7 @@ import {
 import {hasSession} from '../../../services/roknApi';
 import {secureRandomUuid} from '../../../utils/secureRandom';
 import {settleWithin} from '../../../utils/settleWithin';
-import {ownerKey, singleFlight} from './savedCollectionConcurrency';
+import {createSingleFlight, ownerKey} from './savedCollectionConcurrency';
 import {
   invalidateFolderList,
   requireSavedFolderList,
@@ -24,7 +24,7 @@ import {
 import {isWatchLaterFolderName, WATCH_LATER_FOLDER_NAME} from './savedFolderNames';
 import {valueAsString} from './shared';
 
-const watchLaterFolderFlights = new Map<string, Promise<string | null>>();
+const watchLaterFolderFlights = createSingleFlight<string | null>();
 const watchLaterHintOperations = new Map<string, Promise<void>>();
 
 const withWatchLaterHint = <T>(
@@ -66,9 +66,7 @@ export const ensureWatchLaterFolder = async (
   accountBoundary: AccountSessionBoundary,
   ignoreCached = false,
 ): Promise<string | null> =>
-  singleFlight(
-    watchLaterFolderFlights,
-    `${ownerKey(accountBoundary)}:${ignoreCached ? 'refresh' : 'cached'}`,
+  watchLaterFolderFlights(`${ownerKey(accountBoundary)}:${ignoreCached ? 'refresh' : 'cached'}`,
     async () => {
       // This is only a destination hint. A blocked old cleanup may delay its
       // raw queue, but the server can still identify the current default list.
