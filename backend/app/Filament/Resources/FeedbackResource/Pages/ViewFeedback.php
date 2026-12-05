@@ -50,7 +50,7 @@ final class ViewFeedback extends ViewRecord
 
     public function getTitle(): string
     {
-        return 'حالة '.strtoupper(substr($this->getRecord()->public_id, -8));
+        return 'حالة '.FeedbackReport::caseNumber($this->getRecord()->public_id);
     }
 
     public function details(): array

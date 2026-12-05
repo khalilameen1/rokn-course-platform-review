@@ -65,7 +65,7 @@ final class FeedbackResource extends ReadResource
     public static function table(Table $table): Table
     {
         return $table->columns([
-            TextColumn::make('public_id')->label('البلاغ')->formatStateUsing(fn (string $state): string => strtoupper(substr($state, -8)))
+            TextColumn::make('public_id')->label('البلاغ')->formatStateUsing(fn (string $state): string => FeedbackReport::caseNumber($state))
                 ->description(fn (FeedbackReport $record): string => (in_array($record->priority, ['high', 'urgent'], true)
                     ? 'أولوية '.self::PRIORITIES[$record->priority].' — ' : '').Str::limit($record->message, 85))->wrap(),
             TextColumn::make('category')->label('النوع')->formatStateUsing(fn (string $state): string => self::CATEGORIES[$state] ?? $state)->visibleFrom('md'),

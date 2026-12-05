@@ -21,6 +21,11 @@ final class FeedbackReport extends Model
 
     use HasFactory;
 
+    public static function caseNumber(string $publicId): string
+    {
+        return strtoupper(substr($publicId, -(int) config('learner_contracts.support_case_number.suffix_length')));
+    }
+
     protected $fillable = [
         'public_id', 'client_request_id', 'request_fingerprint',
         'guest_access_hash', 'requester_email', 'user_id', 'course_id',

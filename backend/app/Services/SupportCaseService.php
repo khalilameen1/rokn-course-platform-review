@@ -302,9 +302,9 @@ final class SupportCaseService
             return;
         }
         [$titleAr, $messageAr] = match ($status) {
-            'resolved' => ['تم حل البلاغ', 'راجع رد فريق الدعم على البلاغ '.strtoupper(substr((string) $report->public_id, -8))],
-            'waiting_for_user' => ['ينتظر الدعم ردك', 'أرسل التفاصيل المطلوبة في البلاغ '.strtoupper(substr((string) $report->public_id, -8))],
-            default => ['تحديث على بلاغك', 'راجع آخر تحديث على البلاغ '.strtoupper(substr((string) $report->public_id, -8))],
+            'resolved' => ['تم حل البلاغ', 'راجع رد فريق الدعم على البلاغ '.FeedbackReport::caseNumber((string) $report->public_id)],
+            'waiting_for_user' => ['ينتظر الدعم ردك', 'أرسل التفاصيل المطلوبة في البلاغ '.FeedbackReport::caseNumber((string) $report->public_id)],
+            default => ['تحديث على بلاغك', 'راجع آخر تحديث على البلاغ '.FeedbackReport::caseNumber((string) $report->public_id)],
         };
         $this->notifications->notifyUser(
             $user,
@@ -318,7 +318,7 @@ final class SupportCaseService
                 notifiableType: FeedbackReport::class,
                 notifiableId: (int) $report->id,
                 deliveryKey: $deliveryKey,
-                templateVariables: ['case' => strtoupper(substr((string) $report->public_id, -8))]
+                templateVariables: ['case' => FeedbackReport::caseNumber((string) $report->public_id)]
             )
         );
     }
@@ -353,13 +353,13 @@ final class SupportCaseService
                 notificationType: StudentNotificationService::TYPE_SUPPORT_CASE_UPDATE,
                 titleAr: 'رد فريق الدعم',
                 titleEn: 'Support replied',
-                messageAr: 'لديك رد جديد على البلاغ '.strtoupper(substr((string) $report->public_id, -8)),
+                messageAr: 'لديك رد جديد على البلاغ '.FeedbackReport::caseNumber((string) $report->public_id),
                 messageEn: 'You have a new support reply',
                 link: 'rokn://support/'.$report->public_id,
                 notifiableType: FeedbackReport::class,
                 notifiableId: (int) $report->id,
                 deliveryKey: 'support-case:'.$report->id.':message:'.$message->id,
-                templateVariables: ['case' => strtoupper(substr((string) $report->public_id, -8))]
+                templateVariables: ['case' => FeedbackReport::caseNumber((string) $report->public_id)]
             )
         );
     }

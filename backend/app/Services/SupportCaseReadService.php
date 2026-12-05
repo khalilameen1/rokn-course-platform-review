@@ -54,7 +54,7 @@ final class SupportCaseReadService
     {
         return [
             'public_id' => $report->public_id,
-            'case_number' => strtoupper(substr((string) $report->public_id, -8)),
+            'case_number' => FeedbackReport::caseNumber((string) $report->public_id),
             'category' => $report->category,
             'status' => $this->customerStatus((string) $report->status),
             'message' => $report->message,
@@ -120,7 +120,7 @@ final class SupportCaseReadService
 
         return [
             'id' => (string) $attachment->id,
-            'name' => 'support-'.strtoupper(substr((string) $report->public_id, -8))
+            'name' => 'support-'.FeedbackReport::caseNumber((string) $report->public_id)
                 .'-'.$attachment->id.'.jpg',
             'mime' => (string) ($attachment->mime_type ?: 'image/jpeg'),
             'size' => max(0, (int) $attachment->size_bytes),

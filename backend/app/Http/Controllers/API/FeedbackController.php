@@ -116,7 +116,7 @@ final class FeedbackController extends Controller
             ->where('scan_status', 'sanitized')
             ->firstOrFail();
         $bytes = $delivery->bytes($file);
-        $name = 'rokn-support-'.strtoupper(substr($publicId, -8))
+        $name = 'rokn-support-'.FeedbackReport::caseNumber($publicId)
             .'-'.$file->id.'.jpg';
 
         return response($bytes, 200, [

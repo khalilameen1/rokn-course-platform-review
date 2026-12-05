@@ -109,7 +109,7 @@ final readonly class AdminSupportCaseReadService
             $query->reorder('id')->chunkById(500, function ($reports) use ($csv): void {
                 foreach ($reports as $report) {
                     $csv->insertOne(CsvCell::row([
-                        strtoupper(substr((string) $report->public_id, -8)),
+                        FeedbackReport::caseNumber((string) $report->public_id),
                         $report->status, $report->category, $report->priority,
                         $report->user?->name ?: 'guest',
                         $report->user?->email ?: $report->getAttribute('requester_email'),

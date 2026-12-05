@@ -1,3 +1,4 @@
+import caseNumberPolicy from '../../config/contracts/support_case_number.json';
 import {z} from 'zod';
 import {osMajor} from '../../utils/osMajor';
 import {Dimensions, Platform} from 'react-native';
@@ -114,7 +115,7 @@ const safeCaseNumber = (value: unknown, publicId: string) => {
     .toUpperCase();
   return /^[0-9A-Z]{6,12}$/.test(candidate)
     ? candidate
-    : publicId.slice(-8).toUpperCase();
+    : publicId.slice(-caseNumberPolicy.suffix_length).toUpperCase();
 };
 
 const textField = z.string().trim().min(1);
