@@ -218,9 +218,7 @@ final readonly class CoursePlanAuthoringService
         );
 
         if ($chatEnabled && (
-            $chatBudget <= 0
-            || $chatReserve <= 0
-            || $chatReserve > $chatBudget
+            ! CoursePlanDefinitionService::fundsRequest($chatBudget, $chatReserve)
         )) {
             throw ValidationException::withMessages([
                 "access_plans.{$code}" => ['ميزانية المحادثة أو حجز الطلب غير صالحين لهذه الخطة.'],
@@ -240,9 +238,7 @@ final readonly class CoursePlanAuthoringService
         }
         if ($feedback !== 'pass_only' && (
             (int) ($row['project_feedback_token_budget'] ?? 0) < $maxOutputTokens
-            || $projectBudget <= 0
-            || $projectReserve <= 0
-            || $projectReserve > $projectBudget
+            || ! CoursePlanDefinitionService::fundsRequest($projectBudget, $projectReserve)
         )) {
             throw ValidationException::withMessages([
                 "access_plans.{$code}" => ['ميزانية تقرير المشروع أو حجزه غير صالحين لهذه الخطة.'],
@@ -250,9 +246,7 @@ final readonly class CoursePlanAuthoringService
         }
         if ($feedback === 'enhanced' && (
             $followupMessageLimit < 1
-            || $followupBudget <= 0
-            || $followupReserve <= 0
-            || $followupReserve > $followupBudget
+            || ! CoursePlanDefinitionService::fundsRequest($followupBudget, $followupReserve)
         )) {
             throw ValidationException::withMessages([
                 "access_plans.{$code}" => ['حدود محادثة تقرير المشروع أو حجزها غير صالحة لهذه الخطة.'],

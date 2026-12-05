@@ -10,6 +10,11 @@ use App\Models\Setting;
 /** Owns new-offer defaults and global runtime policy, never purchased receipts. */
 final readonly class CoursePlanDefinitionService
 {
+    public static function fundsRequest(float $budget, float $reserve): bool
+    {
+        return $reserve > 0 && $reserve <= $budget;
+    }
+
     public const AI_RUNTIME_FIELDS = [
         'chat_enabled', 'chat_message_limit', 'chat_token_budget',
         'chat_attachments_enabled', 'chat_attachment_max_files',
@@ -42,8 +47,7 @@ final readonly class CoursePlanDefinitionService
         $chat = $paid
             && ! empty($tier['chat_enabled'])
             && $chatLimit > 0
-            && (float) ($template['ai_budget_usd'] ?? 0) > 0
-            && (float) ($template['request_reserve_usd'] ?? 0) > 0;
+            && self::fundsRequest((float) ($template['ai_budget_usd'] ?? 0), (float) ($template['request_reserve_usd'] ?? 0));
         $feedback = $paid ? (string) ($tier['project_feedback_level'] ?? 'pass_only') : 'pass_only';
         if (! in_array($feedback, ['pass_only', 'report', 'enhanced'], true)) {
             $feedback = 'pass_only';
@@ -51,15 +55,13 @@ final readonly class CoursePlanDefinitionService
         $followupLimit = max(0, (int) ($tier['project_followup_message_limit'] ?? 0));
         if ($feedback !== 'pass_only' && (
             (int) ($template['project_feedback_token_budget'] ?? 0) < (int) ($template['max_output_tokens'] ?? 0)
-            || (float) ($template['project_feedback_budget_usd'] ?? 0) <= 0
-            || (float) ($template['project_feedback_reserve_usd'] ?? 0) <= 0
+            || ! self::fundsRequest((float) ($template['project_feedback_budget_usd'] ?? 0), (float) ($template['project_feedback_reserve_usd'] ?? 0))
         )) {
             $feedback = 'pass_only';
         }
         if ($feedback === 'enhanced' && (
             $followupLimit === 0
-            || (float) ($template['project_followup_budget_usd'] ?? 0) <= 0
-            || (float) ($template['project_followup_reserve_usd'] ?? 0) <= 0
+            || ! self::fundsRequest((float) ($template['project_followup_budget_usd'] ?? 0), (float) ($template['project_followup_reserve_usd'] ?? 0))
         )) {
             $feedback = 'report';
         }
