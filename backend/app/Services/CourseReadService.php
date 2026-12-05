@@ -141,7 +141,7 @@ final readonly class CourseReadService
                 'grade',
                 'coursePath',
                 'classifications',
-                'teacher' => fn ($teacher) => $teacher->visibleCourseTeacher(),
+                'teacher' => fn ($teacher) => $teacher->scopes('visibleCourseTeacher'),
                 'teacher.photo',
                 'teachers' => fn ($teachers) => $teachers
                     ->where('users.active', true)

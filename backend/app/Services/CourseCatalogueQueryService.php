@@ -190,7 +190,7 @@ final readonly class CourseCatalogueQueryService
             ->with([
                 'photo',
                 'coursePath',
-                'teacher' => fn ($teacher) => $teacher->visibleCourseTeacher(),
+                'teacher' => fn ($teacher) => $teacher->scopes('visibleCourseTeacher'),
                 'teacher.photo',
                 'teachers' => fn ($teachers) => $teachers
                     ->where('users.active', true)
@@ -376,7 +376,7 @@ final readonly class CourseCatalogueQueryService
                         });
                 })
                 ->orWhereHas('teacher', function (Builder $teacher) use ($relatedLiterals): void {
-                    $teacher->visibleCourseTeacher()
+                    $teacher->scopes('visibleCourseTeacher')
                         ->where(function (Builder $names) use ($relatedLiterals): void {
                             $this->whereRelatedNameMatches($names, $relatedLiterals);
                         });
