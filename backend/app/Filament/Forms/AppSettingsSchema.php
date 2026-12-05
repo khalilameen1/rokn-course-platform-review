@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Forms;
 
+use App\Services\PackageChannelPricingService;
 use App\Services\PublicAppSettingsService;
 
 use Filament\Forms\Components\Hidden;
@@ -41,7 +42,7 @@ final class AppSettingsSchema
                 $copy('site_name_ar', 'اسم الموقع ولوحة التحكم بالعربية'), $copy('site_name_en', 'اسم الموقع ولوحة التحكم بالإنجليزية')->extraInputAttributes(['dir' => 'ltr']),
                 $copy('email', 'بريد التواصل')->email(), $copy('phone', 'هاتف التواصل')->maxLength(20)->extraInputAttributes(['dir' => 'ltr']),
                 Toggle::make('english_translation')->label('تفعيل الترجمة الإنجليزية'),
-                TextInput::make('direct_checkout_discount_percent')->label('خصم الدفع المباشر')->suffix('٪')->required()->numeric()->minValue(0)->maxValue(50),
+                TextInput::make('direct_checkout_discount_percent')->label('خصم الدفع المباشر')->suffix('٪')->required()->numeric()->minValue(0)->maxValue(PackageChannelPricingService::MAX_DIRECT_DISCOUNT),
                 Select::make('device_login_policy')->label('دخول الأجهزة')->required()->options(['multiple_devices' => 'أجهزة متعددة', 'single_device' => 'جهاز واحد', 'single_device_permanent' => 'جهاز واحد ثابت']),
                 $copy('support_whatsapp_url', 'واتساب الدعم')->helperText('رقم دولي أو رابط wa.me')->extraInputAttributes(['dir' => 'ltr']),
             ])->columnSpanFull(),

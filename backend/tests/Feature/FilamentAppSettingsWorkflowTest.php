@@ -41,6 +41,16 @@ final class FilamentAppSettingsWorkflowTest extends TestCase
         $this->get(route('admin.settings'))->assertRedirect(AppSettings::getUrl());
     }
 
+    public function test_editor_discount_matches_checkout_before_setup_and_preserves_an_explicit_zero(): void
+    {
+        $pricing = app(\App\Services\PackageChannelPricingService::class);
+        self::assertSame(10.0, $pricing->directDiscountPercent());
+        $page = Livewire::test(AppSettings::class);
+        self::assertSame($pricing->directDiscountPercent(), (float) $page->get('data.direct_checkout_discount_percent'));
+        $page->fillForm(['direct_checkout_discount_percent' => 0])->call('save')->assertHasNoFormErrors();
+        self::assertSame(0.0, $pricing->directDiscountPercent());
+    }
+
     public function test_save_normalizes_links_preserves_blank_keys_and_rotates_version_for_a_second_save(): void
     {
         $setting = Setting::query()->create(['bunny_api_key_secret' => 'original-key']);

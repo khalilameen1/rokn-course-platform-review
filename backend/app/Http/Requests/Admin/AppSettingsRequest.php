@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\PackageChannelPricingService;
 use App\Models\CourseAccessPlan;
 use App\Http\Requests\Admin\Concerns\DoesNotFlashSecrets;
 use Illuminate\Foundation\Http\FormRequest;
@@ -25,7 +26,7 @@ final class AppSettingsRequest extends FormRequest
             'site_name_en' => 'nullable|string|max:255',
             'email' => 'nullable|email|max:255',
             'phone' => 'nullable|string|max:20',
-            'direct_checkout_discount_percent' => 'required|numeric|min:0|max:50',
+            'direct_checkout_discount_percent' => 'required|numeric|min:0|max:'.PackageChannelPricingService::MAX_DIRECT_DISCOUNT,
             'seo_meta_title_ar' => 'nullable|string|max:255',
             'seo_meta_description_ar' => 'nullable|string|max:500',
             'seo_meta_title_en' => 'nullable|string|max:255',

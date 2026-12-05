@@ -15,11 +15,14 @@ use Throwable;
 
 final class PackageChannelPricingService
 {
+    public const DEFAULT_DIRECT_DISCOUNT = 10;
+    public const MAX_DIRECT_DISCOUNT = 50;
+
     public function directDiscountPercent(): float
     {
         $load = static function (): float {
-            return min(50, max(0, (float) (
-                Setting::query()->value('direct_checkout_discount_percent') ?? 10
+            return min(self::MAX_DIRECT_DISCOUNT, max(0, (float) (
+                Setting::query()->value('direct_checkout_discount_percent') ?? self::DEFAULT_DIRECT_DISCOUNT
             )));
         };
 
@@ -33,7 +36,7 @@ final class PackageChannelPricingService
     public function directPrice(Package $package, ?float $discountPercent = null): float
     {
         $price = Money::ofEgp($package->price)->max(0);
-        $discount = min(50, max(0, $discountPercent ?? $this->directDiscountPercent()));
+        $discount = min(self::MAX_DIRECT_DISCOUNT, max(0, $discountPercent ?? $this->directDiscountPercent()));
 
         return $price->mul(Money::ofEgp(100)->sub($discount))->div(100)->max('0.01')->toFloat();
     }
