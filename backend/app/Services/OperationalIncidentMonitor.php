@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\OperationalIncident;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Monolog\Level;
 
 final readonly class OperationalIncidentMonitor
 {
@@ -219,8 +220,8 @@ final readonly class OperationalIncidentMonitor
     private function severityRank(string $severity): int
     {
         return match ($severity) {
-            'critical' => 2,
-            'warning' => 1,
+            'critical' => Level::Critical->value,
+            'warning' => Level::Warning->value,
             default => 0,
         };
     }
