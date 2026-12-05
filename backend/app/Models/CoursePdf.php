@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Storage;
+use App\Support\FileSize;
 
 class CoursePdf extends Model
 {
@@ -83,16 +84,7 @@ class CoursePdf extends Model
         if ($this->isExternal() || $this->file_size === null) {
             return '';
         }
-        $bytes = $this->file_size;
-        if ($bytes >= 1073741824) {
-            return number_format($bytes / 1073741824, 2).' GB';
-        } elseif ($bytes >= 1048576) {
-            return number_format($bytes / 1048576, 2).' MB';
-        } elseif ($bytes >= 1024) {
-            return number_format($bytes / 1024, 2).' KB';
-        } else {
-            return $bytes.' bytes';
-        }
+        return FileSize::display((int) $this->file_size);
     }
 
     /**

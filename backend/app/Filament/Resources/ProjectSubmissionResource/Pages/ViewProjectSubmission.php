@@ -71,7 +71,7 @@ final class ViewProjectSubmission extends ViewRecord
 
     private function attachment(AiInputAttachment $file): array
     {
-        return ['name' => $file->original_file_name, 'details' => $file->mime_type.' · '.number_format($file->size_bytes / 1024, 1).' KB',
+        return ['name' => $file->original_file_name, 'details' => $file->mime_type.' · '.\App\Support\FileSize::display((int) $file->size_bytes),
             'url' => route('admin.project-submissions.attachments.download', [$this->getRecord(), $file])];
     }
 
