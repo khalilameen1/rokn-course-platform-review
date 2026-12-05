@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Support\EnrollmentSource;
 use App\Auth\AdminPermissionMatrix;
 use App\Filament\Resources\OperatingCostResource;
 use App\Filament\Support\CommercialReportSchema;
@@ -73,9 +74,7 @@ final class CommercialReport extends Page implements HasTable
                     ->rules(['nullable', 'integer', 'exists:courses,id']),
                 Select::make('plan')->label('الفئة الحالية')->placeholder('كل الفئات')->searchable()->options(fn (): array => $this->report()['filter_options']['plans']
                     ->mapWithKeys(fn (array $plan): array => [$plan['code'] => $plan['name']])->all())->rules(['nullable', 'string', 'max:100']),
-                Select::make('source')->label('مصدر الإتاحة الحالي')->placeholder('كل المصادر')->options([
-                    'purchase' => 'شراء', 'grant' => 'منحة', 'course_code' => 'كود كورس', 'grant_plus_purchase' => 'منحة مع شراء', 'code_plus_purchase' => 'كود مع شراء',
-                ]),
+                Select::make('source')->label('مصدر الإتاحة الحالي')->placeholder('كل المصادر')->options(EnrollmentSource::class),
             ]),
         ]);
     }

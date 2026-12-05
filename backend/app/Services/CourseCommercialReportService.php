@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\EnrollmentSource;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use App\Models\CourseEnrollment;
@@ -258,16 +259,9 @@ final class CourseCommercialReportService
             $isGrant = $isCode && $origin->courseCode?->isInstitutionalGrant();
             $hasPaidPlan = (int) data_get($sourceCoins->get((int) $enrollment->access_plan_order_id), 'paid_coins', 0) > 0;
             $source = match (true) {
-                $isGrant => $hasPaidPlan ? 'grant_plus_purchase' : 'grant',
-                $isCode => $hasPaidPlan ? 'code_plus_purchase' : 'course_code',
-                default => 'purchase',
-            };
-            $sourceLabel = match ($source) {
-                'grant_plus_purchase' => 'منحة + شراء/ترقية',
-                'code_plus_purchase' => 'كود إتاحة + شراء/ترقية',
-                'grant' => 'منحة',
-                'course_code' => 'كود إتاحة',
-                default => 'شراء',
+                $isGrant => $hasPaidPlan ? EnrollmentSource::GrantWithPurchase : EnrollmentSource::Grant,
+                $isCode => $hasPaidPlan ? EnrollmentSource::CodeWithPurchase : EnrollmentSource::CourseCode,
+                default => EnrollmentSource::Purchase,
             };
 
             $cost = $learnerCosts->get(
@@ -294,8 +288,8 @@ final class CourseCommercialReportService
                 'search_name' => $enrollment->search_name ?? null,
                 'search_email' => $enrollment->email ?? null,
                 'is_active' => (bool) $enrollment->active,
-                'source' => $source,
-                'source_label' => $sourceLabel,
+                'source' => $source->value,
+                'source_label' => $source->reportLabel(),
                 'plan_code' => (string) ($snapshot['code'] ?? $enrollment->plan?->code ?? ''),
                 'plan_name' => (string) ($snapshot['name_ar'] ?? $enrollment->plan?->name_ar ?? 'إتاحة قديمة'),
                 'discount_coins' => (int) $learnerOrders->sum('discount_amount'),
