@@ -170,6 +170,23 @@ final class AdminDesignSettingsUpdateTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_brand_edits_preserve_the_video_and_explicit_disabling_can_clear_it(): void
+    {
+        $writer = app(AdminDesignSettingsAuthoringService::class);
+        $saved = $writer->save($this->fields() + ['show_how_platform_works' => true,
+            'how_platform_works_video_link' => 'https://vimeo.com/123456789'], [], $this->version(), static function (): void {});
+        $link = $saved->how_platform_works_video_link;
+        $writer->save(['name_en' => 'New brand name'], [], $this->version(), static function (): void {});
+        $saved->refresh();
+        self::assertTrue($saved->show_how_platform_works);
+        self::assertSame($link, $saved->how_platform_works_video_link);
+        $writer->save(['show_how_platform_works' => false, 'how_platform_works_video_link' => null],
+            [], $this->version(), static function (): void {});
+        $saved->refresh();
+        self::assertFalse($saved->show_how_platform_works);
+        self::assertNull($saved->how_platform_works_video_link);
+    }
+
     public function test_introduction_video_is_canonical_and_survives_a_second_save(): void
     {
         $settings = app(PublicAppSettingsService::class);

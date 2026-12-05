@@ -50,6 +50,17 @@ final readonly class AdminDesignSettingsAuthoringService
                         'editor_version' => ["عدّل شخص آخر إعدادات التصميم\nأعد تحميل الصفحة قبل الحفظ"],
                     ]);
                 }
+                if (! $locked) {
+                    $data += ['show_how_platform_works' => (bool) $current->show_how_platform_works];
+                }
+                $editsVideo = array_key_exists('show_how_platform_works', $data)
+                    || array_key_exists('how_platform_works_video_link', $data);
+                $effective = $data + $current->only(['show_how_platform_works', 'how_platform_works_video_link']);
+                if ($editsVideo && $effective['show_how_platform_works'] && blank($effective['how_platform_works_video_link'])) {
+                    throw ValidationException::withMessages([
+                        'how_platform_works_video_link' => ['أضف رابط الفيديو قبل إظهار هذا القسم'],
+                    ]);
+                }
                 $oldPaths = [];
                 foreach (array_keys($newFiles) as $attribute) {
                     $oldPath = PublicDiskUrl::pathFrom($current->{$attribute});
@@ -102,7 +113,9 @@ final readonly class AdminDesignSettingsAuthoringService
             'slogan_3_ar', 'slogan_3_en', 'color_1', 'color_2', 'color_3', 'color_4',
             'how_platform_works_title_ar', 'how_platform_works_title_en', 'how_platform_works_video_link',
         ]);
-        $data['show_how_platform_works'] = (bool) ($validated['show_how_platform_works'] ?? false);
+        if (array_key_exists('show_how_platform_works', $validated)) {
+            $data['show_how_platform_works'] = (bool) $validated['show_how_platform_works'];
+        }
         if (! empty($data['how_platform_works_video_link'])) {
             $data['how_platform_works_video_link'] = $this->publicSettings->embedVideoUrl($data['how_platform_works_video_link']);
             if ($data['how_platform_works_video_link'] === null) {
@@ -110,11 +123,6 @@ final readonly class AdminDesignSettingsAuthoringService
                     'how_platform_works_video_link' => ['استخدم رابط فيديو من YouTube أو Vimeo'],
                 ]);
             }
-        }
-        if ($data['show_how_platform_works'] && empty($data['how_platform_works_video_link'])) {
-            throw ValidationException::withMessages([
-                'how_platform_works_video_link' => ['أضف رابط الفيديو قبل إظهار هذا القسم'],
-            ]);
         }
 
         return $data;
