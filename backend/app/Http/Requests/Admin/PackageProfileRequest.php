@@ -19,7 +19,9 @@ final class PackageProfileRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         foreach (['is_active', 'direct_enabled', 'google_enabled', 'apple_enabled'] as $field) {
-            $this->merge([$field => $this->boolean($field)]);
+            if ($this->isMethod('post') || $this->has($field)) {
+                $this->merge([$field => $this->boolean($field)]);
+            }
         }
     }
 
@@ -29,8 +31,10 @@ final class PackageProfileRequest extends FormRequest
 
         $productIds = [];
         foreach (StoreProductId::cases() as $store) {
+            $enabled = $this->boolean($store->enabledField(), (bool) $package?->getAttribute($store->enabledField()));
+            $needsProductId = $enabled && ($this->has($store->field()) || blank($package?->getAttribute($store->field())));
             $productIds[$store->field()] = [
-                Rule::requiredIf($this->boolean($store->enabledField())), 'nullable', 'string',
+                Rule::requiredIf($needsProductId), 'nullable', 'string',
                 'max:'.StoreProductId::MAX_LENGTH, 'regex:'.$store->pattern(),
                 Rule::unique('packages', $store->field())->ignore($package?->id),
             ];
@@ -43,10 +47,10 @@ final class PackageProfileRequest extends FormRequest
             'price' => Package::PRICE_RULES,
             'coins' => 'required|integer|min:1',
             'sort_order' => 'nullable|integer|min:0|max:'.Package::MAX_SORT_ORDER,
-            'is_active' => 'required|boolean',
-            'direct_enabled' => 'required|boolean',
-            'google_enabled' => 'required|boolean',
-            'apple_enabled' => 'required|boolean',
+            'is_active' => 'sometimes|required|boolean',
+            'direct_enabled' => 'sometimes|required|boolean',
+            'google_enabled' => 'sometimes|required|boolean',
+            'apple_enabled' => 'sometimes|required|boolean',
             'authoring_request_id' => [$package ? 'nullable' : 'required', 'uuid'],
         ] + ['editor_version' => [$package ? 'required' : 'nullable', 'string', 'size:64']];
     }
