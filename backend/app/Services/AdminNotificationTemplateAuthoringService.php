@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\NotificationTemplateCopy;
 use App\Models\AdminNotification;
 use App\Support\BusinessClock;
 use App\Support\NotificationTemplateEditorVersion;
@@ -125,25 +126,14 @@ final class AdminNotificationTemplateAuthoringService
         if (blank($payload['system_key'] ?? null) && ($payload['surface'] ?? null) !== 'announcement') {
             throw ValidationException::withMessages(['surface' => 'الإعلان اليدوي يظهر في مساحة الإعلانات فقط']);
         }
-        if (! $payload['is_active']) {
-            return;
-        }
-        if (($payload['system_key'] ?? null) === 'guest_registration_prompt') {
-            foreach (['action_label_ar', 'secondary_action_label_ar'] as $field) {
-                if (blank($payload[$field] ?? null)) {
-                    throw ValidationException::withMessages([$field => 'اكتب نص الزر الظاهر للزائر']);
-                }
+        $required = NotificationTemplateCopy::requiredActions(
+            $payload['is_active'], ($payload['system_key'] ?? null) === 'guest_registration_prompt',
+            $payload['link'], $payload['action_label_ar'] ?? null
+        );
+        foreach ($required as $field => $message) {
+            if (blank($payload[$field] ?? null)) {
+                throw ValidationException::withMessages([$field => $message]);
             }
-
-            return;
-        }
-        $hasLink = filled($payload['link']);
-        $hasAction = filled($payload['action_label_ar'] ?? null);
-        if ($hasLink && ! $hasAction) {
-            throw ValidationException::withMessages(['action_label_ar' => 'اكتب نص الزر الذي سيفتح الوجهة']);
-        }
-        if (! $hasLink && $hasAction) {
-            throw ValidationException::withMessages(['link' => 'اختر وجهة للزر أو احذف نصه']);
         }
     }
 

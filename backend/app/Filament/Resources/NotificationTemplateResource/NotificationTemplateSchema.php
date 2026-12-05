@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\NotificationTemplateResource;
 
+use App\Support\NotificationTemplateCopy;
 use App\Models\AdminNotification;
 use App\Rules\KnownNotificationPlaceholders;
 use App\Rules\RoknNotificationDestination;
@@ -26,6 +27,13 @@ final class NotificationTemplateSchema
         return $record?->system_key === 'guest_registration_prompt';
     }
 
+    private static function actionRequired(string $field, Get $get, ?AdminNotification $record): bool
+    {
+        return isset(NotificationTemplateCopy::requiredActions(
+            (bool) $get('is_active'), self::welcome($record), $get('link'), $get('action_label_ar')
+        )[$field]);
+    }
+
     public static function components(): array
     {
         $copyRules = [new KnownNotificationPlaceholders];
@@ -37,21 +45,21 @@ final class NotificationTemplateSchema
                 Select::make('surface')->label('مكان الاستخدام')->options(AdminNotification::SURFACES)->default('announcement')->required()
                     ->disabled(fn (?AdminNotification $record): bool => ! $record?->isSystemTemplate() || self::welcome($record))->dehydrated()
                     ->dehydrateStateUsing(fn ($state, ?AdminNotification $record) => $record?->isSystemTemplate() ? $state : 'announcement'),
-                TextInput::make('title_ar')->label('العنوان بالعربية')->required()->minLength(3)->maxLength(80)->rules($copyRules),
-                TextInput::make('title_en')->label('العنوان بالإنجليزية')->minLength(3)->maxLength(80)->rules($copyRules)->extraInputAttributes(['dir' => 'ltr']),
+                TextInput::make('title_ar')->label('العنوان بالعربية')->required()->minLength(NotificationTemplateCopy::MIN_LENGTH)->maxLength(NotificationTemplateCopy::TITLE_MAX)->rules($copyRules),
+                TextInput::make('title_en')->label('العنوان بالإنجليزية')->minLength(NotificationTemplateCopy::MIN_LENGTH)->maxLength(NotificationTemplateCopy::TITLE_MAX)->rules($copyRules)->extraInputAttributes(['dir' => 'ltr']),
                 Textarea::make('description_ar')->label('النص بالعربية')->required(fn (?AdminNotification $record): bool => ! self::welcome($record))
-                    ->minLength(3)->maxLength(240)->rows(3)->rules($copyRules)
+                    ->minLength(NotificationTemplateCopy::MIN_LENGTH)->maxLength(NotificationTemplateCopy::BODY_MAX)->rows(3)->rules($copyRules)
                     ->helperText(fn (?AdminNotification $record): ?string => self::welcome($record) ? 'اختياري ولا يظهر في بطاقة الهدية' : null),
-                Textarea::make('description_en')->label('النص بالإنجليزية')->minLength(3)->maxLength(240)->rows(3)->rules($copyRules)->extraInputAttributes(['dir' => 'ltr']),
-                TextInput::make('action_label_ar')->label('نص الزر بالعربية')->maxLength(80)
-                    ->required(fn (Get $get, ?AdminNotification $record): bool => $get('is_active') && (self::welcome($record) || filled($get('link')))),
-                TextInput::make('action_label_en')->label('نص الزر بالإنجليزية')->maxLength(80)->extraInputAttributes(['dir' => 'ltr']),
-                TextInput::make('secondary_action_label_ar')->label('نص الإغلاق بالعربية')->maxLength(80)
-                    ->required(fn (Get $get, ?AdminNotification $record): bool => $get('is_active') && self::welcome($record)),
-                TextInput::make('secondary_action_label_en')->label('نص الإغلاق بالإنجليزية')->maxLength(80)->extraInputAttributes(['dir' => 'ltr']),
-                TextInput::make('link')->label('الوجهة داخل التطبيق')->maxLength(2000)->placeholder('/wallet أو /course/52')->rules([new RoknNotificationDestination])
+                Textarea::make('description_en')->label('النص بالإنجليزية')->minLength(NotificationTemplateCopy::MIN_LENGTH)->maxLength(NotificationTemplateCopy::BODY_MAX)->rows(3)->rules($copyRules)->extraInputAttributes(['dir' => 'ltr']),
+                TextInput::make('action_label_ar')->label('نص الزر بالعربية')->maxLength(NotificationTemplateCopy::ACTION_MAX)
+                    ->required(fn (Get $get, ?AdminNotification $record): bool => self::actionRequired('action_label_ar', $get, $record)),
+                TextInput::make('action_label_en')->label('نص الزر بالإنجليزية')->maxLength(NotificationTemplateCopy::ACTION_MAX)->extraInputAttributes(['dir' => 'ltr']),
+                TextInput::make('secondary_action_label_ar')->label('نص الإغلاق بالعربية')->maxLength(NotificationTemplateCopy::ACTION_MAX)
+                    ->required(fn (Get $get, ?AdminNotification $record): bool => self::actionRequired('secondary_action_label_ar', $get, $record)),
+                TextInput::make('secondary_action_label_en')->label('نص الإغلاق بالإنجليزية')->maxLength(NotificationTemplateCopy::ACTION_MAX)->extraInputAttributes(['dir' => 'ltr']),
+                TextInput::make('link')->label('الوجهة داخل التطبيق')->maxLength(NotificationTemplateCopy::LINK_MAX)->placeholder('/wallet أو /course/52')->rules([new RoknNotificationDestination])
                     ->visible(fn (?AdminNotification $record): bool => ! self::welcome($record))
-                    ->required(fn (Get $get, ?AdminNotification $record): bool => $get('is_active') && ! self::welcome($record) && filled($get('action_label_ar')))
+                    ->required(fn (Get $get, ?AdminNotification $record): bool => self::actionRequired('link', $get, $record))
                     ->extraInputAttributes(['dir' => 'ltr'])->columnSpanFull(),
                 TextEntry::make('welcome_policy')->label('هدية الترحيب')->visible(fn (?AdminNotification $record): bool => self::welcome($record))
                     ->state('تظهر مرة واحدة على الجهاز وتفتح تسجيل الدخول — العدد من مكافأة الترحيب والصورة الافتراضية من صور التطبيق')->columnSpanFull(),
