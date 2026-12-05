@@ -103,15 +103,7 @@ final readonly class AiUsageSettlementService
             ) !== false;
             $acceptedResponse = trim((string) data_get($providerResult, 'message', ''));
 
-            $usageUpdate = $usage ? [
-                'reserved_requests' => max(0, $usage->reserved_requests - 1),
-                'reserved_tokens' => max(0, $usage->reserved_tokens - $lockedEvent->reserved_tokens),
-                'reserved_cost_usd' => AiUsageCost::format(max(
-                    0,
-                    AiUsageCost::micros($usage->reserved_cost_usd)
-                        - AiUsageCost::micros($lockedEvent->reserved_cost_usd)
-                )),
-            ] : [];
+            $usageUpdate = $usage ? $usage->remainingReservation(1, $lockedEvent->reserved_tokens, AiUsageCost::micros($lockedEvent->reserved_cost_usd)) : [];
             if ($usage && $entitlementDelivered) {
                 $usageUpdate += [
                     'used_requests' => $usage->used_requests + 1,

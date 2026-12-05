@@ -320,15 +320,7 @@ final readonly class AiEntitlementBudgetService
                     ->where('feature', $lockedEvent->feature)
                     ->first();
             if ($usage) {
-                $usage->forceFill([
-                    'reserved_requests' => max(0, $usage->reserved_requests - 1),
-                    'reserved_tokens' => max(0, $usage->reserved_tokens - $lockedEvent->reserved_tokens),
-                    'reserved_cost_usd' => AiUsageCost::format(max(
-                        0,
-                        AiUsageCost::micros($usage->reserved_cost_usd)
-                            - AiUsageCost::micros($lockedEvent->reserved_cost_usd)
-                    )),
-                ])->save();
+                $usage->forceFill($usage->remainingReservation(1, $lockedEvent->reserved_tokens, AiUsageCost::micros($lockedEvent->reserved_cost_usd)))->save();
             }
             $metadata = is_array($lockedEvent->metadata) ? $lockedEvent->metadata : [];
             if ($reason) {
@@ -396,14 +388,7 @@ final readonly class AiEntitlementBudgetService
                 }
                 $costMicros = $events->sum(fn (AiUsageEvent $event): int => AiUsageCost::micros($event->reserved_cost_usd)
                 );
-                $usage->forceFill([
-                    'reserved_requests' => max(0, $usage->reserved_requests - $events->count()),
-                    'reserved_tokens' => max(0, $usage->reserved_tokens - (int) $events->sum('reserved_tokens')),
-                    'reserved_cost_usd' => AiUsageCost::format(max(
-                        0,
-                        AiUsageCost::micros($usage->reserved_cost_usd) - $costMicros
-                    )),
-                ])->save();
+                $usage->forceFill($usage->remainingReservation($events->count(), (int) $events->sum('reserved_tokens'), $costMicros))->save();
             }
 
             foreach ($safeToCancel as $event) {
@@ -538,14 +523,7 @@ final readonly class AiEntitlementBudgetService
         $reservedTokens = (int) $aggregateEvents->sum('reserved_tokens');
         $reservedCostMicros = $aggregateEvents->sum(fn (AiUsageEvent $event): int => AiUsageCost::micros($event->reserved_cost_usd)
         );
-        $usageUpdate = [
-            'reserved_requests' => max(0, $usage->reserved_requests - $aggregateEvents->count()),
-            'reserved_tokens' => max(0, $usage->reserved_tokens - $reservedTokens),
-            'reserved_cost_usd' => AiUsageCost::format(max(
-                0,
-                AiUsageCost::micros($usage->reserved_cost_usd) - $reservedCostMicros
-            )),
-        ];
+        $usageUpdate = $usage->remainingReservation($aggregateEvents->count(), $reservedTokens, $reservedCostMicros);
         if (DatabaseCapabilities::hasColumn(
             'ai_entitlement_usages',
             'unanswered_provider_requests'

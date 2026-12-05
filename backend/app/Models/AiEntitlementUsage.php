@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\AiUsageCost;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -20,6 +22,16 @@ final class AiEntitlementUsage extends Model
         self::FEATURE_PROJECT_FEEDBACK,
         self::FEATURE_PROJECT_FOLLOWUP,
     ];
+
+    /** @return array{reserved_requests:int,reserved_tokens:int,reserved_cost_usd:string} */
+    public function remainingReservation(int $requests, int $tokens, int $costMicros): array
+    {
+        return [
+            'reserved_requests' => max(0, $this->reserved_requests - $requests),
+            'reserved_tokens' => max(0, $this->reserved_tokens - $tokens),
+            'reserved_cost_usd' => AiUsageCost::format(max(0, AiUsageCost::micros($this->reserved_cost_usd) - $costMicros)),
+        ];
+    }
 
     protected $fillable = [
         'enrollment_id',
