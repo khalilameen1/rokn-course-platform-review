@@ -22,9 +22,14 @@ const lock = JSON.parse(
 const nodeForgeVersion = lock.packages['node_modules/node-forge'].version;
 
 const writeLock = (t, lockfile) => {
-  const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'notice-lock-'));
+  const directory = fs.mkdtempSync(
+    path.join(require('node:os').tmpdir(), 'notice-lock-'),
+  );
   t.after(() => fs.rmSync(directory, {recursive: true, force: true}));
-  fs.writeFileSync(path.join(directory, 'package-lock.json'), JSON.stringify(lockfile));
+  fs.writeFileSync(
+    path.join(directory, 'package-lock.json'),
+    JSON.stringify(lockfile),
+  );
   return directory;
 };
 
@@ -92,7 +97,8 @@ test('inventory rejects non-canonical or credentialed npm tarball URLs', async t
   });
 
   assert.equal(
-    (await buildInventory(writeLock(t, fixture(canonical)))).packages[0].resolved,
+    (await buildInventory(writeLock(t, fixture(canonical)))).packages[0]
+      .resolved,
     canonical,
   );
   for (const tampered of [

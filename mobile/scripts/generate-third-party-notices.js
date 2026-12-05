@@ -265,10 +265,19 @@ const collectProductionPackagePaths = async directory => {
   while (pending.length) {
     const node = pending.pop();
     for (const edge of node.edgesOut.values()) {
-      if (node === root ? edge.type !== 'prod' : !['prod', 'optional', 'peer'].includes(edge.type)) continue;
+      if (
+        node === root
+          ? edge.type !== 'prod'
+          : !['prod', 'optional', 'peer'].includes(edge.type)
+      )
+        continue;
       if (!edge.to) {
         if (edge.optional) continue;
-        throw new Error(`Missing production dependency ${edge.name} from ${node.location || '<root>'}.`);
+        throw new Error(
+          `Missing production dependency ${edge.name} from ${
+            node.location || '<root>'
+          }.`,
+        );
       }
       if (!paths.has(edge.to.location)) {
         paths.add(edge.to.location);
@@ -381,8 +390,11 @@ const validateLockResolvedTarballs = lock => {
 };
 
 const buildInventory = async (directory = ROOT) => {
-  const lock = JSON.parse(fs.readFileSync(path.join(directory, 'package-lock.json'), 'utf8'));
-  if (lock.lockfileVersion !== 3 || !lock.packages?.['']) throw new Error('Expected an npm v3 lockfile.');
+  const lock = JSON.parse(
+    fs.readFileSync(path.join(directory, 'package-lock.json'), 'utf8'),
+  );
+  if (lock.lockfileVersion !== 3 || !lock.packages?.[''])
+    throw new Error('Expected an npm v3 lockfile.');
   validateLockResolvedTarballs(lock);
   const packagePaths = await collectProductionPackagePaths(directory);
   const packagesByCoordinate = new Map();
@@ -517,8 +529,11 @@ const extractPackageTarball = async (archive, coordinate) => {
   for await (const entry of tar.entries(archive, {strict: true})) {
     const file = entry.path.replace(/\\/g, '/');
     const basename = path.posix.basename(file);
-    if (entry.type === 'File' && !file.split('/').includes('..') &&
-        (basename === 'package.json' || isLegalFileName(basename))) {
+    if (
+      entry.type === 'File' &&
+      !file.split('/').includes('..') &&
+      (basename === 'package.json' || isLegalFileName(basename))
+    ) {
       entries.push({path: file, data: Buffer.from(await entry.bytes())});
     }
   }
@@ -574,7 +589,8 @@ const extractPackageTarball = async (archive, coordinate) => {
 };
 
 const verifyIntegrity = (buffer, integrity, coordinate) => {
-  if (!ssri.checkData(buffer, integrity)) throw new Error(`Integrity mismatch for ${coordinate}.`);
+  if (!ssri.checkData(buffer, integrity))
+    throw new Error(`Integrity mismatch for ${coordinate}.`);
 };
 
 const downloadPackageSource = async item => {
@@ -751,18 +767,14 @@ const createSnapshotEntry = (item, source, canonicalTexts) => {
   };
 };
 
-
-
 const refreshSnapshot = async inventory => {
   const canonicalTexts = loadCanonicalLicenseTexts(inventory);
   // Refresh always reads the exact registry tarballs named by the lockfile and
   // verifies their Subresource Integrity. node_modules is used only by the
   // offline --check comparison, never as the source of a regenerated notice.
-  const sources = await pMap(
-    inventory.packages,
-    downloadPackageSource,
-    {concurrency: 10},
-  );
+  const sources = await pMap(inventory.packages, downloadPackageSource, {
+    concurrency: 10,
+  });
   const packages = inventory.packages.map((item, index) =>
     createSnapshotEntry(item, sources[index], canonicalTexts),
   );

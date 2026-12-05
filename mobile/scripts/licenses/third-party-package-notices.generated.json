@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "generatedFrom": "verified package-lock.json production closure",
   "packageCount": 758,
-  "packagePathCount": 826,
+  "packagePathCount": 824,
   "packages": [
     {
       "coordinate": "@babel/code-frame@7.10.4",
@@ -13255,15 +13255,15 @@
       ]
     },
     {
-      "coordinate": "semver@6.3.1",
+      "coordinate": "semver@6.3.2",
       "name": "semver",
-      "version": "6.3.1",
+      "version": "6.3.2",
       "selectedLicense": "ISC",
       "declaredLicense": "ISC",
-      "integrity": "sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==",
-      "resolved": "https://registry.npmjs.org/semver/-/semver-6.3.1.tgz",
+      "integrity": "sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==",
+      "resolved": "https://registry.npmjs.org/semver/-/semver-6.3.2.tgz",
       "legalSource": "package-root",
-      "sourceReference": "https://registry.npmjs.org/semver/-/semver-6.3.1.tgz",
+      "sourceReference": "https://registry.npmjs.org/semver/-/semver-6.3.2.tgz",
       "publishedLegalFileCount": 1,
       "apacheNotice": null,
       "files": [
@@ -13295,15 +13295,15 @@
       ]
     },
     {
-      "coordinate": "semver@7.8.5",
+      "coordinate": "semver@7.8.6",
       "name": "semver",
-      "version": "7.8.5",
+      "version": "7.8.6",
       "selectedLicense": "ISC",
       "declaredLicense": "ISC",
-      "integrity": "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==",
-      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz",
+      "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
+      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
       "legalSource": "package-root",
-      "sourceReference": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz",
+      "sourceReference": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
       "publishedLegalFileCount": 1,
       "apacheNotice": null,
       "files": [
@@ -15125,15 +15125,15 @@
       ]
     },
     {
-      "coordinate": "yaml@2.9.0",
+      "coordinate": "yaml@2.9.1",
       "name": "yaml",
-      "version": "2.9.0",
+      "version": "2.9.1",
       "selectedLicense": "ISC",
       "declaredLicense": "ISC",
-      "integrity": "sha512-2AvhNX3mb8zd6Zy7INTtSpl1F15HW6Wnqj0srWlkKLcpYl/gMIMJiyuGq2KeI2YFxUPjdlB+3Lc10seMLtL4cA==",
-      "resolved": "https://registry.npmjs.org/yaml/-/yaml-2.9.0.tgz",
+      "integrity": "sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==",
+      "resolved": "https://registry.npmjs.org/yaml/-/yaml-2.9.1.tgz",
       "legalSource": "package-root",
-      "sourceReference": "https://registry.npmjs.org/yaml/-/yaml-2.9.0.tgz",
+      "sourceReference": "https://registry.npmjs.org/yaml/-/yaml-2.9.1.tgz",
       "publishedLegalFileCount": 1,
       "apacheNotice": null,
       "files": [

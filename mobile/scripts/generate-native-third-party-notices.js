@@ -515,7 +515,12 @@ const parsePomLicenses = xml =>
   (pomParser.parse(xml).project?.licenses?.license ?? []).map(license => {
     const name = license.name || null;
     const url = license.url || null;
-    return {name, url, distribution: license.distribution || null, selectedLicense: normalizeLicense(name || url)};
+    return {
+      name,
+      url,
+      distribution: license.distribution || null,
+      selectedLicense: normalizeLicense(name || url),
+    };
   });
 
 const isLegalFileName = fileName =>
@@ -556,7 +561,9 @@ const collectLegalFilesFromArchive = async (buffer, label, depth = 0) => {
     const nested = depth < 2 && /\.(?:jar|zip)$/i.test(name);
     if (!legal && !nested) continue;
     if (legal && entry.uncompressedSize > 2 * 1024 * 1024) {
-      throw new Error(`Legal document is unexpectedly large: ${label}/${name}.`);
+      throw new Error(
+        `Legal document is unexpectedly large: ${label}/${name}.`,
+      );
     }
     const data = await streamBuffer(await archive.openReadStreamPromise(entry));
     if (legal) {
@@ -564,8 +571,13 @@ const collectLegalFilesFromArchive = async (buffer, label, depth = 0) => {
       files.push({path: name, sha256: sha256Text(text), text});
     } else {
       try {
-        const contents = await collectLegalFilesFromArchive(data, `${label}!/${name}`, depth + 1);
-        for (const file of contents) files.push({...file, path: `${name}!/${file.path}`});
+        const contents = await collectLegalFilesFromArchive(
+          data,
+          `${label}!/${name}`,
+          depth + 1,
+        );
+        for (const file of contents)
+          files.push({...file, path: `${name}!/${file.path}`});
       } catch (error) {
         if (depth === 0) throw error;
       }
@@ -969,7 +981,10 @@ const buildAndroidSnapshot = async input => {
       if (seenArtifacts.has(digest)) continue;
       seenArtifacts.add(digest);
       const legalFiles = /\.(?:aar|jar|zip)$/i.test(artifact.file)
-        ? await collectLegalFilesFromArchive(bytes, path.basename(artifact.file))
+        ? await collectLegalFilesFromArchive(
+            bytes,
+            path.basename(artifact.file),
+          )
         : [];
       for (const file of legalFiles) {
         legalDocumentSha256s.add(
@@ -1201,12 +1216,23 @@ const buildAndroidSnapshot = async input => {
 
 const parsePodLock = text => {
   const {lock, pods} = readPodVersions(text);
-  const checksums = new Map(Object.entries(lock['SPEC CHECKSUMS'] ?? {})
-    .filter(([, hash]) => /^[0-9a-f]{40}$/i.test(hash))
-    .map(([name, hash]) => [name, hash.toLowerCase()]));
+  const checksums = new Map(
+    Object.entries(lock['SPEC CHECKSUMS'] ?? {})
+      .filter(([, hash]) => /^[0-9a-f]{40}$/i.test(hash))
+      .map(([name, hash]) => [name, hash.toLowerCase()]),
+  );
   const repoPods = new Set(Object.values(lock['SPEC REPOS'] ?? {}).flat());
-  const external = new Map(Object.entries(lock['EXTERNAL SOURCES'] ?? {}).map(([name, properties]) =>
-    [name, Object.fromEntries(Object.entries(properties).map(([key, value]) => [key.replace(/^:/, ''), value]))]));
+  const external = new Map(
+    Object.entries(lock['EXTERNAL SOURCES'] ?? {}).map(([name, properties]) => [
+      name,
+      Object.fromEntries(
+        Object.entries(properties).map(([key, value]) => [
+          key.replace(/^:/, ''),
+          value,
+        ]),
+      ),
+    ]),
+  );
   const lockChecksum = lock['PODFILE CHECKSUM'];
   const cocoapodsVersion = lock.COCOAPODS;
   if (
@@ -1372,8 +1398,6 @@ const fetchBytes = async (url, label) => {
   }
   return Buffer.from(await response.arrayBuffer());
 };
-
-
 
 const parseRubyPodspecMetadata = text => {
   const licenseBlock = text.match(/\.license\s*=\s*\{([\s\S]*?)\}/);

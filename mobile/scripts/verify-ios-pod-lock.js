@@ -16,7 +16,8 @@ const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const fail = message => failures.push(message);
 const semver = require('semver');
 const versionAtLeast = (value, minimum) => {
-  const normalize = version => /^\d+\.\d+$/.test(version) ? version + '.0' : version;
+  const normalize = version =>
+    /^\d+\.\d+$/.test(version) ? version + '.0' : version;
   const actual = semver.valid(normalize(value));
   return actual !== null && semver.gte(actual, normalize(minimum));
 };
@@ -64,7 +65,8 @@ if (fs.existsSync(lockPath)) {
   const {lock, pods} = readPodVersions(fs.readFileSync(lockPath, 'utf8'));
   lockedCocoaPods = lock.COCOAPODS;
   podVersions = pods;
-  if (!lockedCocoaPods) fail('ios/Podfile.lock has no exact COCOAPODS version.');
+  if (!lockedCocoaPods)
+    fail('ios/Podfile.lock has no exact COCOAPODS version.');
 
   for (const corePod of ['React', 'React-Core']) {
     const podVersion = podVersions.get(corePod);

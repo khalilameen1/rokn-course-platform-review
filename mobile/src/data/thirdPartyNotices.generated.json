@@ -2,8 +2,8 @@
   "schemaVersion": 2,
   "generatedFrom": "package-lock.json production dependency closure",
   "packageCount": 758,
-  "packagePathCount": 826,
-  "inventoryHash": "e80c7fc8d871e44f8d54e0678e5ccc63175c54544048d154e46046414c07a3db",
+  "packagePathCount": 824,
+  "inventoryHash": "1123c240692ff5c3930bb9feb416bb6f24a322aa421e9f3b81f3582cdaf8a005",
   "packages": [
     {
       "name": "@babel/code-frame",
@@ -6617,10 +6617,10 @@
     },
     {
       "name": "semver",
-      "version": "6.3.1",
+      "version": "6.3.2",
       "license": "ISC",
       "declaredLicense": "ISC",
-      "sourceUrl": "https://www.npmjs.com/package/semver/v/6.3.1",
+      "sourceUrl": "https://www.npmjs.com/package/semver/v/6.3.2",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -6637,10 +6637,10 @@
     },
     {
       "name": "semver",
-      "version": "7.8.5",
+      "version": "7.8.6",
       "license": "ISC",
       "declaredLicense": "ISC",
-      "sourceUrl": "https://www.npmjs.com/package/semver/v/7.8.5",
+      "sourceUrl": "https://www.npmjs.com/package/semver/v/7.8.6",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -7547,10 +7547,10 @@
     },
     {
       "name": "yaml",
-      "version": "2.9.0",
+      "version": "2.9.1",
       "license": "ISC",
       "declaredLicense": "ISC",
-      "sourceUrl": "https://www.npmjs.com/package/yaml/v/2.9.0",
+      "sourceUrl": "https://www.npmjs.com/package/yaml/v/2.9.1",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null

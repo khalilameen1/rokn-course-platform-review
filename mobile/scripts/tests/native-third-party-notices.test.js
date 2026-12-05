@@ -525,14 +525,14 @@ test('native gates reject empty or unknown licenses even when LICENSE text exist
     fs.writeFileSync(emptyPom, '<project/>', 'utf8');
     await assert.rejects(
       buildAndroidSnapshot(
-          androidResolution([
-            {
-              coordinate: 'example:empty-license:1.0.0',
-              pom: emptyPom,
-              artifacts: [{file: artifact, type: 'jar', extension: 'jar'}],
-            },
-          ]),
-        ),
+        androidResolution([
+          {
+            coordinate: 'example:empty-license:1.0.0',
+            pom: emptyPom,
+            artifacts: [{file: artifact, type: 'jar', extension: 'jar'}],
+          },
+        ]),
+      ),
       /has no reviewed license classification.*LICENSE\/NOTICE file alone/s,
     );
 
@@ -544,14 +544,14 @@ test('native gates reject empty or unknown licenses even when LICENSE text exist
     );
     await assert.rejects(
       buildAndroidSnapshot(
-          androidResolution([
-            {
-              coordinate: 'example:unknown-license:1.0.0',
-              pom: unknownPom,
-              artifacts: [{file: artifact, type: 'jar', extension: 'jar'}],
-            },
-          ]),
-        ),
+        androidResolution([
+          {
+            coordinate: 'example:unknown-license:1.0.0',
+            pom: unknownPom,
+            artifacts: [{file: artifact, type: 'jar', extension: 'jar'}],
+          },
+        ]),
+      ),
       /Unreviewed Android license.*MIT AND GPL-3\.0-only/,
     );
 

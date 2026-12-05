@@ -7,7 +7,7 @@
 This file retains the legal documents published with every production package, including NOTICE files. An exact name/version/integrity-bound review record is used only when an npm package publishes no standalone legal file.
 
 - Unique packages: 758
-- Resolved production package paths: 826
+- Resolved production package paths: 824
 - Exact package-root legal documents: 633
 - Reviewed legal-file absence records: 125
 
@@ -43876,13 +43876,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### semver@6.3.1
+### semver@6.3.2
 
 - Selected license: `ISC`
 - Declared license: `ISC`
 - Legal source: `package-root`
-- Exact source: [npm](https://www.npmjs.com/package/semver/v/6.3.1)
-- Integrity: `sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==`
+- Exact source: [npm](https://www.npmjs.com/package/semver/v/6.3.2)
+- Integrity: `sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==`
 
 #### LICENSE
 
@@ -43936,13 +43936,13 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### semver@7.8.5
+### semver@7.8.6
 
 - Selected license: `ISC`
 - Declared license: `ISC`
 - Legal source: `package-root`
-- Exact source: [npm](https://www.npmjs.com/package/semver/v/7.8.5)
-- Integrity: `sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==`
+- Exact source: [npm](https://www.npmjs.com/package/semver/v/7.8.6)
+- Integrity: `sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==`
 
 #### LICENSE
 
@@ -47580,13 +47580,13 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
 IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### yaml@2.9.0
+### yaml@2.9.1
 
 - Selected license: `ISC`
 - Declared license: `ISC`
 - Legal source: `package-root`
-- Exact source: [npm](https://www.npmjs.com/package/yaml/v/2.9.0)
-- Integrity: `sha512-2AvhNX3mb8zd6Zy7INTtSpl1F15HW6Wnqj0srWlkKLcpYl/gMIMJiyuGq2KeI2YFxUPjdlB+3Lc10seMLtL4cA==`
+- Exact source: [npm](https://www.npmjs.com/package/yaml/v/2.9.1)
+- Integrity: `sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==`
 
 #### LICENSE
 

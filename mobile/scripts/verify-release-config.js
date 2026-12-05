@@ -12,28 +12,8 @@ const assert = (condition, message) => {
   if (!condition) failures.push(message);
 };
 
-const decodeXmlText = value =>
-  value.replace(/&(amp|lt|gt|quot|apos);/g, (_match, entity) => {
-    const entities = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'"};
-    return entities[entity];
-  });
-const parseFlatPlist = contents => {
-  const values = {};
-  const entryPattern =
-    /<key>([^<]+)<\/key>\s*<(string|true|false|integer|real)(?:>([\s\S]*?)<\/\2|\s*\/)>/g;
-  for (const match of contents.matchAll(entryPattern)) {
-    const [, rawKey, type, rawValue = ''] = match;
-    const key = decodeXmlText(rawKey);
-    if (type === 'true' || type === 'false') {
-      values[key] = type === 'true';
-    } else if (type === 'integer' || type === 'real') {
-      values[key] = Number(rawValue);
-    } else {
-      values[key] = decodeXmlText(rawValue);
-    }
-  }
-  return values;
-};
+const plist = require('plist');
+const xcode = require('xcode');
 const objectKeyPaths = (value, prefix = '') => {
   if (Array.isArray(value)) {
     return value.flatMap(item => objectKeyPaths(item, `${prefix}[]`));
@@ -71,18 +51,28 @@ const gitignore = read('.gitignore');
 const androidFirebase = json('android/app/google-services.json');
 const iosFirebaseSourceContents = read('ios/GoogleService-Info.plist');
 const iosFirebaseNativeContents = read('ios/Rokn/GoogleService-Info.plist');
-const iosFirebase = parseFlatPlist(iosFirebaseSourceContents);
+const iosFirebase = plist.parse(iosFirebaseSourceContents);
 const androidGradle = read('android/app/build.gradle');
 const {XMLParser} = require('fast-xml-parser');
 const manifest = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: '',
-  isArray: tag => ['uses-permission', 'uses-permission-sdk-23', 'activity', 'meta-data'].includes(tag),
+  isArray: tag =>
+    [
+      'uses-permission',
+      'uses-permission-sdk-23',
+      'activity',
+      'meta-data',
+    ].includes(tag),
 }).parse(read('android/app/src/main/AndroidManifest.xml')).manifest;
 const application = manifest.application;
 const activities = application.activity || [];
-const metadataOverride = (name, attribute) => application['meta-data']?.some(item =>
-  item['android:name'] === 'com.google.firebase.messaging.' + name && item['tools:replace'] === attribute);
+const metadataOverride = (name, attribute) =>
+  application['meta-data']?.some(
+    item =>
+      item['android:name'] === 'com.google.firebase.messaging.' + name &&
+      item['tools:replace'] === attribute,
+  );
 const notificationManifestPlugin = read(
   'plugins/withNotificationManifestOverrides.js',
 );
@@ -97,9 +87,9 @@ const debugNetworkConfig = read(
 );
 const iosProject = read('ios/Rokn.xcodeproj/project.pbxproj');
 const iosAppDelegate = read('ios/Rokn/AppDelegate.swift');
-const iosEntitlements = read('ios/Rokn/Rokn.entitlements');
-const iosInfoPlist = read('ios/Rokn/Info.plist');
-const iosPrivacyManifest = read('ios/Rokn/PrivacyInfo.xcprivacy');
+const iosEntitlements = plist.parse(read('ios/Rokn/Rokn.entitlements'));
+const iosInfoPlist = plist.parse(read('ios/Rokn/Info.plist'));
+const iosPrivacyManifest = plist.parse(read('ios/Rokn/PrivacyInfo.xcprivacy'));
 const iosPodfile = read('ios/Podfile');
 const androidCheckoutActivity = read(
   'android/app/src/main/java/com/rokn/checkout/CheckoutActivity.kt',
@@ -240,27 +230,39 @@ assert(
   ].some(contents => sensitiveFirebaseMaterial.test(contents)),
   'A Firebase client config contains credential-bearing material.',
 );
-const iosFirebaseFileReference = iosProject.match(
-  /([A-F0-9]{24}) \/\* GoogleService-Info\.plist \*\/ = \{isa = PBXFileReference;[^}]*path = "?Rokn\/GoogleService-Info\.plist"?;/,
+const project = xcode
+  .project(path.join(root, 'ios/Rokn.xcodeproj/project.pbxproj'))
+  .parseSync();
+const target = Object.values(project.pbxNativeTargetSection()).find(
+  item =>
+    item.name === 'Rokn' &&
+    item.productType === '"com.apple.product-type.application"',
 );
-const iosFirebaseBuildFile = iosFirebaseFileReference
-  ? iosProject.match(
-      new RegExp(
-        `([A-F0-9]{24}) \\/\\* GoogleService-Info\\.plist in Resources \\*\\/ = \\{isa = PBXBuildFile; fileRef = ${iosFirebaseFileReference[1]} \\/\\* GoogleService-Info\\.plist \\*\\/; \\};`,
-      ),
-    )
-  : null;
-const iosResourcesBuildPhases =
-  iosProject.match(
-    /\/\* Begin PBXResourcesBuildPhase section \*\/([\s\S]*?)\/\* End PBXResourcesBuildPhase section \*\//,
-  )?.[1] || '';
+if (!target) throw new Error('Missing Rokn application target.');
+const sections = project.hash.project.objects;
+const resources = new Set(
+  target.buildPhases.flatMap(({value}) =>
+    (sections.PBXResourcesBuildPhase[value]?.files || []).map(file => {
+      const ref = sections.PBXBuildFile[file.value]?.fileRef;
+      return sections.PBXFileReference[ref]?.path?.replace(/^"|"$/g, '');
+    }),
+  ),
+);
+const configurations = sections.XCConfigurationList[
+  target.buildConfigurationList
+].buildConfigurations.map(
+  ({value}) => sections.XCBuildConfiguration[value].buildSettings,
+);
+const settingMatches = (name, expected) =>
+  configurations.length > 0 &&
+  configurations.every(
+    settings =>
+      String(settings[name]).replace(/^"|"$/g, '') === String(expected),
+  );
 const pbxShellQuote = String.raw`\"`;
 const overEscapedPbxShellQuote = String.raw`\\\"`;
 assert(
-  iosFirebaseBuildFile &&
-    iosResourcesBuildPhases.includes(
-      `${iosFirebaseBuildFile[1]} /* GoogleService-Info.plist in Resources */`,
-    ),
+  resources.has('Rokn/GoogleService-Info.plist'),
   'The iOS Firebase config is not bundled in the Rokn application target.',
 );
 const firebaseAppVersion =
@@ -396,23 +398,23 @@ assert(
   'Native Android application id is not com.rokn.',
 );
 assert(
-  iosProject.includes('PRODUCT_BUNDLE_IDENTIFIER = com.rokn;'),
+  settingMatches('PRODUCT_BUNDLE_IDENTIFIER', 'com.rokn'),
   'Native iOS bundle identifier is not com.rokn.',
 );
 assert(
-  iosProject.includes(`MARKETING_VERSION = ${app.version};`),
+  settingMatches('MARKETING_VERSION', app.version),
   'Native iOS marketing version differs from app.json.',
 );
 assert(
-  iosProject.includes(`CURRENT_PROJECT_VERSION = ${app.ios.buildNumber};`),
+  settingMatches('CURRENT_PROJECT_VERSION', app.ios.buildNumber),
   'Native iOS build number differs from app.json.',
 );
 assert(
-  iosProject.includes('TARGETED_DEVICE_FAMILY = "1,2";'),
+  settingMatches('TARGETED_DEVICE_FAMILY', '1,2'),
   'iPad support is declared in Expo but missing from the native target.',
 );
 assert(
-  iosProject.includes('PrivacyInfo.xcprivacy in Resources') &&
+  resources.has('Rokn/PrivacyInfo.xcprivacy') &&
     [
       'NSPrivacyCollectedDataTypeName',
       'NSPrivacyCollectedDataTypeEmailAddress',
@@ -426,9 +428,12 @@ assert(
       'NSPrivacyCollectedDataTypeCrashData',
       'NSPrivacyCollectedDataTypePerformanceData',
       'NSPrivacyCollectedDataTypeOtherDiagnosticData',
-    ].every(dataType => iosPrivacyManifest.includes(dataType)) &&
-    iosPrivacyManifest.includes('<key>NSPrivacyTracking</key>') &&
-    /<key>NSPrivacyTracking<\/key>\s*<false\/>/.test(iosPrivacyManifest),
+    ].every(dataType =>
+      iosPrivacyManifest.NSPrivacyCollectedDataTypes?.some(
+        entry => entry.NSPrivacyCollectedDataType === dataType,
+      ),
+    ) &&
+    iosPrivacyManifest.NSPrivacyTracking === false,
   'The iOS privacy manifest is not bundled or omits a learner data family used by the app.',
 );
 assert(
@@ -441,29 +446,33 @@ assert(
   'Phone, tablet, foldable and checkout activities must remain resizeable in both orientations.',
 );
 assert(
-  /<key>UISupportedInterfaceOrientations<\/key>[\s\S]*UIInterfaceOrientationLandscapeLeft[\s\S]*UIInterfaceOrientationLandscapeRight/.test(
-    iosInfoPlist,
-  ) &&
-    /<key>UISupportedInterfaceOrientations~ipad<\/key>[\s\S]*UIInterfaceOrientationLandscapeLeft[\s\S]*UIInterfaceOrientationLandscapeRight/.test(
-      iosInfoPlist,
-    ),
+  [
+    'UISupportedInterfaceOrientations',
+    'UISupportedInterfaceOrientations~ipad',
+  ].every(key =>
+    [
+      'UIInterfaceOrientationLandscapeLeft',
+      'UIInterfaceOrientationLandscapeRight',
+    ].every(orientation => iosInfoPlist[key]?.includes(orientation)),
+  ),
   'The iPhone and iPad targets must support landscape resizing as well as portrait.',
 );
 assert(
   app.ios?.infoPlist?.ITSAppUsesNonExemptEncryption === false &&
-    /<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/.test(iosInfoPlist),
+    iosInfoPlist.ITSAppUsesNonExemptEncryption === false,
   'iOS export-compliance metadata is missing or differs between Expo and the native target.',
 );
 assert(
   app.ios?.infoPlist?.UIStatusBarStyle === 'UIStatusBarStyleLightContent' &&
     app.ios?.infoPlist?.UIViewControllerBasedStatusBarAppearance === false &&
-    /<key>UIStatusBarStyle<\/key>\s*<string>UIStatusBarStyleLightContent<\/string>/.test(
-      iosInfoPlist,
-    ),
+    iosInfoPlist.UIStatusBarStyle === 'UIStatusBarStyleLightContent' &&
+    iosInfoPlist.UIViewControllerBasedStatusBarAppearance === false,
   'The iOS system-bar contrast contract is missing or differs between Expo and the native target.',
 );
-const declaredAndroidPermissions = [...(manifest['uses-permission'] || []), ...(manifest['uses-permission-sdk-23'] || [])]
-  .map(permission => permission['android:name']);
+const declaredAndroidPermissions = [
+  ...(manifest['uses-permission'] || []),
+  ...(manifest['uses-permission-sdk-23'] || []),
+].map(permission => permission['android:name']);
 assert(
   declaredAndroidPermissions.every(permission =>
     [
@@ -477,19 +486,15 @@ assert(
   'Android declares a broad device permission that the learner journeys do not need.',
 );
 assert(
-  iosEntitlements.includes('<key>aps-environment</key>'),
+  Boolean(iosEntitlements['aps-environment']),
   'iOS remote-notification entitlement is missing.',
 );
 assert(
   Array.isArray(app.ios?.infoPlist?.UIBackgroundModes) &&
     app.ios.infoPlist.UIBackgroundModes.length === 1 &&
     app.ios.infoPlist.UIBackgroundModes[0] === 'remote-notification' &&
-    /<key>UIBackgroundModes<\/key>[\s\S]*?<array>[\s\S]*?<string>remote-notification<\/string>[\s\S]*?<\/array>/.test(
-      iosInfoPlist,
-    ) &&
-    !/<key>UIBackgroundModes<\/key>[\s\S]*?<string>fetch<\/string>/.test(
-      iosInfoPlist,
-    ),
+    iosInfoPlist.UIBackgroundModes?.length === 1 &&
+    iosInfoPlist.UIBackgroundModes[0] === 'remote-notification',
   'iOS must declare remote notifications without an unused background-fetch capability.',
 );
 assert(
@@ -538,7 +543,7 @@ assert(
   'The iOS Podfile does not link react-native-video to the React Native 0.83 CoreModules implementation.',
 );
 assert(
-  iosEntitlements.includes('com.apple.developer.applesignin'),
+  iosEntitlements['com.apple.developer.applesignin']?.includes('Default'),
   'Sign in with Apple entitlement is missing.',
 );
 assert(
@@ -792,7 +797,12 @@ assert(
 assert(
   /checkoutActivityEnabled:\s*roknDistributionChannel\s*!=\s*"play"\s*\?\s*"true"\s*:\s*"false"/.test(
     androidGradle,
-  ) && activities.some(activity => activity['android:name'] === '.checkout.CheckoutActivity' && activity['android:enabled'] === '${checkoutActivityEnabled}'),
+  ) &&
+    activities.some(
+      activity =>
+        activity['android:name'] === '.checkout.CheckoutActivity' &&
+        activity['android:enabled'] === '${checkoutActivityEnabled}',
+    ),
   'The native checkout Activity is not fail-closed for Google Play builds.',
 );
 
