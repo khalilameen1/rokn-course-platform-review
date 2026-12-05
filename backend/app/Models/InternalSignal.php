@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 final class InternalSignal extends Model
 {
@@ -18,11 +21,6 @@ final class InternalSignal extends Model
 
     public const WORKER_TIMEOUT_SECONDS = 150;
 
-    public static function leaseCutoff(): \Illuminate\Support\Carbon
-    {
-        return now()->subSeconds(self::WORKER_TIMEOUT_SECONDS + 30);
-    }
-
     public const MAX_ATTEMPTS = 12;
 
     public const OPERATIONAL_ALERT_EMAIL = 'operational_incident.alert_admin';
@@ -30,11 +28,6 @@ final class InternalSignal extends Model
     public const ADMIN_MFA_RESET = 'admin.mfa_reset';
 
     public const ADMIN_PASSWORD_RESET = 'admin.password_reset';
-
-    public function scopeAvailableBy(\Illuminate\Database\Eloquent\Builder $query, \DateTimeInterface $cutoff): void
-    {
-        $query->where(fn ($due) => $due->whereNull('available_at')->orWhere('available_at', '<=', $cutoff));
-    }
 
     protected $fillable = [
         'signal_key', 'type', 'aggregate_type', 'aggregate_id',
@@ -51,4 +44,14 @@ final class InternalSignal extends Model
         'locked_at' => 'immutable_datetime',
         'handled_at' => 'immutable_datetime',
     ];
+
+    public static function leaseCutoff(): Carbon
+    {
+        return now()->subSeconds(self::WORKER_TIMEOUT_SECONDS + 30);
+    }
+
+    public function scopeAvailableBy(Builder $query, DateTimeInterface $cutoff): void
+    {
+        $query->where(fn ($due) => $due->whereNull('available_at')->orWhere('available_at', '<=', $cutoff));
+    }
 }

@@ -13,10 +13,10 @@ use Illuminate\Support\Facades\Schema;
 final class StoredFileReferenceService
 {
     public const BUNNY_STORAGE_COLUMNS = [
-            ['lessons', 'thumbnail_path'],
-            ['portfolio_media', 'file_path'],
-            ['portfolio_media', 'thumbnail_path'],
-        ];
+        ['lessons', 'thumbnail_path'],
+        ['portfolio_media', 'file_path'],
+        ['portfolio_media', 'thumbnail_path'],
+    ];
 
     /** A Stream GUID must not be retired while any live graph still owns it. */
     public function isBunnyStreamVideoReferenced(string $videoGuid): bool
