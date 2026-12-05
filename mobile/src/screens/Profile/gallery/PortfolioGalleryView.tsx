@@ -30,7 +30,7 @@ import {PortfolioUploadStatus} from './PortfolioUploadStatus';
 import {PortfolioDraftMediaList} from './PortfolioDraftMediaList';
 
 import {PortfolioChipEditor} from './PortfolioChipEditor';
-import {MAX_PORTFOLIO_MEDIA_COUNT} from '../../../services/portfolioMediaPolicy';
+import {MAX_PORTFOLIO_BATCH_COUNT} from '../../../services/portfolioMediaPolicy';
 import {portfolioCoverMedia} from '../../../services/api/portfolioContract';
 
 import Svg, {Path} from 'react-native-svg';
@@ -1154,7 +1154,7 @@ export const PortfolioGalleryView = ({
                             saving ||
                             pickingMedia ||
                             !draftReady ||
-                            draftMediaAssets.length >= MAX_PORTFOLIO_MEDIA_COUNT
+                            draftMediaAssets.length >= MAX_PORTFOLIO_BATCH_COUNT
                           }
                           accessibilityState={{
                             busy: pickingMedia,
@@ -1163,7 +1163,7 @@ export const PortfolioGalleryView = ({
                               pickingMedia ||
                               !draftReady ||
                               draftMediaAssets.length >=
-                                MAX_PORTFOLIO_MEDIA_COUNT,
+                                MAX_PORTFOLIO_BATCH_COUNT,
                           }}
                           onPress={pickDraftMedia}
                           style={[
@@ -1191,7 +1191,7 @@ export const PortfolioGalleryView = ({
                               <Mark name="image" />
                               <Text style={styles.coverPickerLabel}>
                                 {draftMediaAssets.length >=
-                                MAX_PORTFOLIO_MEDIA_COUNT
+                                MAX_PORTFOLIO_BATCH_COUNT
                                   ? 'اكتمل عدد الملفات'
                                   : draftMediaAssets.length
                                   ? 'إضافة صور أو فيديوهات'

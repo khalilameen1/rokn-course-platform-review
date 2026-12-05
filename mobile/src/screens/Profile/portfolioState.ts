@@ -1,6 +1,5 @@
 import type {PortfolioItem, PortfolioProfile} from '../../services/api/portfolioContract';
-
-const MAX_PORTFOLIO_MEDIA = 12;
+import {MAX_PORTFOLIO_MEDIA_COUNT} from '../../services/portfolioMediaPolicy';
 
 type PortfolioMediaState = {
   media: Array<{id: string; status?: 'ready' | 'processing' | 'failed'}>;
@@ -17,7 +16,7 @@ export const portfolioMediaCount = (
 
 export const portfolioMediaSlots = (
   item: Pick<PortfolioMediaState, 'media' | 'uploadedMediaCount'>,
-) => Math.max(0, MAX_PORTFOLIO_MEDIA - portfolioMediaCount(item));
+) => Math.max(0, MAX_PORTFOLIO_MEDIA_COUNT - portfolioMediaCount(item));
 
 export type PortfolioAction = 'upload' | 'complete' | 'share';
 

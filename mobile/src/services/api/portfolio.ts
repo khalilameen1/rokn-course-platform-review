@@ -1,4 +1,4 @@
-import {isPortfolioVideo} from '../portfolioMediaPolicy';
+import {isPortfolioVideo, MAX_PORTFOLIO_BATCH_COUNT} from '../portfolioMediaPolicy';
 import {publicRequest} from '../../constants/api';
 import {subscriptionMessages} from '../../constants/subscriptionMessages';
 import {
@@ -197,7 +197,7 @@ export const createPortfolioItem = async (
         description: input.summary,
         expected_media_count: Math.max(
           0,
-          Math.min(12, input.expectedMediaCount),
+          Math.min(MAX_PORTFOLIO_BATCH_COUNT, input.expectedMediaCount),
         ),
         ...(input.sourceProjectId
           ? {source_project_id: input.sourceProjectId}

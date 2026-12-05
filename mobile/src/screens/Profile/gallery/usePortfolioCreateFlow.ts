@@ -44,7 +44,7 @@ import type {PortfolioPublicationResult} from './usePortfolioPublication';
 import type {PortfolioUploadProgress} from '../../../services/portfolioUploadProgress';
 import {usePortfolioUploadSession} from './usePortfolioUploadSession';
 import {
-  MAX_PORTFOLIO_MEDIA_COUNT,
+  MAX_PORTFOLIO_BATCH_COUNT,
   portfolioMediaByteLimit,
 } from '../../../services/portfolioMediaPolicy';
 import {learnerCopy} from '../../../constants/learnerCopy';
@@ -115,7 +115,7 @@ const submittedProjectImages = async (
     .filter(file =>
       PORTFOLIO_IMAGE_TYPES.includes(String(file.type || '').toLowerCase()),
     )
-    .slice(0, MAX_PORTFOLIO_MEDIA_COUNT);
+    .slice(0, MAX_PORTFOLIO_BATCH_COUNT);
   const copies: PortfolioDraftAsset[] = [];
   for (const file of images) {
     try {
@@ -304,7 +304,7 @@ export const usePortfolioCreateFlow = ({
     if (
       !editorOwner ||
       !draftReady ||
-      draftMediaAssets.length >= MAX_PORTFOLIO_MEDIA_COUNT ||
+      draftMediaAssets.length >= MAX_PORTFOLIO_BATCH_COUNT ||
       pickerFlightRef.current ||
       saving ||
       busyRef.current ||
@@ -323,7 +323,7 @@ export const usePortfolioCreateFlow = ({
         return;
       const result = await launchImageLibrary({
         mediaType: 'mixed' as MediaType,
-        selectionLimit: MAX_PORTFOLIO_MEDIA_COUNT - draftMediaAssets.length,
+        selectionLimit: MAX_PORTFOLIO_BATCH_COUNT - draftMediaAssets.length,
         ...PORTFOLIO_PICKER_IMAGE_OPTIONS,
       });
       assertAccountSessionBoundary(boundary);
@@ -335,7 +335,7 @@ export const usePortfolioCreateFlow = ({
       }
       const assets = (result.assets || [])
         .filter(asset => asset.uri)
-        .slice(0, MAX_PORTFOLIO_MEDIA_COUNT - draftMediaAssets.length);
+        .slice(0, MAX_PORTFOLIO_BATCH_COUNT - draftMediaAssets.length);
       if (!assets.length) return;
       const cached: Array<{
         uri: string;

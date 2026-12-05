@@ -27,8 +27,6 @@ final readonly class PortfolioVideoUploadService
 
     public const MIMES = ['video/mp4', 'video/quicktime', 'video/webm'];
 
-    private const MAX_MEDIA_PER_ITEM = 12;
-
     public function __construct(
         private BunnyService $bunny,
         private BunnyMediaRegistry $mediaRegistry,
@@ -500,7 +498,7 @@ final readonly class PortfolioVideoUploadService
         // expected_media_count reports the current upload batch to the app;
         // it is not a permanent quota. A learner may add another batch to an
         // existing item later, while the aggregate ceiling stays fixed.
-        return self::MAX_MEDIA_PER_ITEM;
+        return (int) config('learner_contracts.portfolio_media_limits.per_item');
     }
 
     private function notFound(string $model, int $id): ModelNotFoundException

@@ -116,7 +116,7 @@ final class PortfolioController extends Controller
             'completed_at' => 'nullable|date',
             'is_featured' => 'nullable|boolean',
             'sort_order' => 'nullable|integer|min:0|max:10000',
-            'expected_media_count' => 'nullable|integer|min:0|max:12',
+            'expected_media_count' => 'nullable|integer|min:0|max:'.config('learner_contracts.portfolio_media_limits.per_batch'),
             // Item creation is metadata-only. Images use /media and videos
             // use the resumable direct-upload contract; silently accepting an
             // inline file here would create an empty item on a modern client.

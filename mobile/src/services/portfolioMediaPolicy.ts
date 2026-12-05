@@ -1,7 +1,8 @@
+import limits from '../config/contracts/portfolio_media_limits.json';
 import {remainingServerMilliseconds} from '../utils/serverClock';
 
-// Matches PortfolioController.expected_media_count and the upload service cap.
-export const MAX_PORTFOLIO_MEDIA_COUNT = 12;
+export const MAX_PORTFOLIO_MEDIA_COUNT = limits.per_item;
+export const MAX_PORTFOLIO_BATCH_COUNT = Math.min(limits.per_batch, limits.per_item);
 
 const MEBIBYTE = 1024 * 1024;
 // Bunny Stream videos use the bounded resumable reader. Images use the
