@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Forms;
 
+use App\Services\BunnyConfiguration;
 use App\Services\DeviceLoginService;
 use App\Services\PackageChannelPricingService;
 use App\Services\PublicAppSettingsService;
@@ -27,8 +28,14 @@ final class AppSettingsSchema
 
     public static function secret(string $field, string $label): TextInput
     {
-        return TextInput::make($field)->label($label)->password()->autocomplete('new-password')->maxLength(4096)
+        return TextInput::make($field)->label($label)->password()->autocomplete('new-password')->maxLength(BunnyConfiguration::SECRET_MAX_LENGTH)
             ->placeholder('اتركه فارغًا للاحتفاظ بالمحفوظ')->extraInputAttributes(['dir' => 'ltr']);
+    }
+
+    public static function libraryId(string $field, string $label): TextInput
+    {
+        return TextInput::make($field)->label($label)->maxLength(BunnyConfiguration::LIBRARY_ID_MAX_LENGTH)
+            ->regex(BunnyConfiguration::LIBRARY_ID_PATTERN);
     }
 
     public static function components(): array
@@ -59,7 +66,7 @@ final class AppSettingsSchema
             ])->columnSpanFull(),
             Section::make('Bunny للفيديو')->columns(2)->collapsible()->collapsed()->schema([
                 Toggle::make('bunny_enabled')->label('تفعيل Bunny')->columnSpanFull(),
-                TextInput::make('bunny_library_id')->label('معرّف مكتبة الفيديو')->maxLength(40)->rules(['regex:/^\d+$/'])->extraInputAttributes(['dir' => 'ltr']),
+                self::libraryId('bunny_library_id', 'معرّف مكتبة الفيديو')->extraInputAttributes(['dir' => 'ltr']),
                 TextInput::make('bunny_cdn_hostname')->label('اسم نطاق CDN')->maxLength(253)->rules(['regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i'])->extraInputAttributes(['dir' => 'ltr']),
                 self::secret('bunny_api_key', 'مفتاح مكتبة الفيديو'), $copy('bunny_storage_zone_name', 'Storage Zone'),
                 self::secret('bunny_storage_password', 'Storage Password'), self::secret('bunny_security_key', 'Token Authentication Key'),

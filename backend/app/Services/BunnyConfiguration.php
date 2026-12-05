@@ -9,7 +9,17 @@ use App\Models\Setting;
 /** Resolves provider and delivery configuration; never performs remote IO. */
 class BunnyConfiguration
 {
+    public const LIBRARY_ID_MAX_LENGTH = 40;
+    public const LIBRARY_ID_PATTERN = '/^\d+$/';
+    public const SECRET_MAX_LENGTH = 4096;
+
     private ?Setting $settings = null;
+
+    /** @return list<string> */
+    public static function libraryIdRules(): array
+    {
+        return ['nullable', 'string', 'max:'.self::LIBRARY_ID_MAX_LENGTH, 'regex:'.self::LIBRARY_ID_PATTERN];
+    }
 
     /**
      * Get the current settings

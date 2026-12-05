@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\BunnyConfiguration;
 use App\Http\Requests\Admin\Concerns\DoesNotFlashSecrets;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -19,8 +20,8 @@ final class BunnyConnectionTestRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'api_key' => 'nullable|string|max:4096',
-            'library_id' => ['nullable', 'string', 'max:40', 'regex:/^\d+$/'],
+            'api_key' => 'nullable|string|max:'.BunnyConfiguration::SECRET_MAX_LENGTH,
+            'library_id' => BunnyConfiguration::libraryIdRules(),
         ];
     }
 

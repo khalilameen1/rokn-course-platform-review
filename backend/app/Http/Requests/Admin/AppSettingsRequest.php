@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\BunnyConfiguration;
 use App\Services\DeviceLoginService;
 use App\Services\PackageChannelPricingService;
 use App\Models\CourseAccessPlan;
@@ -35,12 +36,12 @@ final class AppSettingsRequest extends FormRequest
             'english_translation' => 'nullable|boolean',
             'device_login_policy' => ['nullable', Rule::in(array_keys(DeviceLoginService::POLICY_OPTIONS))],
             'bunny_enabled' => 'nullable|boolean',
-            'bunny_api_key' => 'nullable|string|max:4096',
-            'bunny_library_id' => ['nullable', 'string', 'max:40', 'regex:/^\d+$/'],
+            'bunny_api_key' => 'nullable|string|max:'.BunnyConfiguration::SECRET_MAX_LENGTH,
+            'bunny_library_id' => BunnyConfiguration::libraryIdRules(),
             'bunny_cdn_hostname' => ['nullable', 'string', 'max:253', 'regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i'],
             'bunny_storage_zone_name' => 'nullable|string',
-            'bunny_storage_password' => 'nullable|string|max:4096',
-            'bunny_security_key' => 'nullable|string|max:4096',
+            'bunny_storage_password' => 'nullable|string|max:'.BunnyConfiguration::SECRET_MAX_LENGTH,
+            'bunny_security_key' => 'nullable|string|max:'.BunnyConfiguration::SECRET_MAX_LENGTH,
             'support_whatsapp_url' => 'nullable|string|max:255',
             'facebook_url' => 'nullable|url|starts_with:https://|max:2048',
             'youtube_url' => 'nullable|url|starts_with:https://|max:2048',

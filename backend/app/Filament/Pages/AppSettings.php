@@ -16,7 +16,6 @@ use App\Services\AdminAppSettingsReadService;
 use App\Services\AdminBunnyConnectionService;
 use App\Support\AppSettingsEditorVersion;
 use Filament\Actions\Action;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
@@ -85,7 +84,7 @@ final class AppSettings extends Page
     {
         return [Action::make('testBunny')->label('اختبار اتصال Bunny')->authorize(fn (): bool => $this->canTestBunny())
             ->schema([AppSettingsSchema::secret('api_key', 'مفتاح اختبار بديل'),
-                TextInput::make('library_id')->label('معرّف المكتبة للاختبار')->maxLength(40)->rules(['regex:/^\d+$/'])
+                AppSettingsSchema::libraryId('library_id', 'معرّف المكتبة للاختبار')
                     ->helperText('اترك الحقلين فارغين لاختبار الاتصال المحفوظ')])
             ->action(function (array $data): void {
                 abort_unless($this->canTestBunny(), 403);
