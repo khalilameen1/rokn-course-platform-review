@@ -111,6 +111,8 @@
         const clearRecord = () => { resetClaim(); return records.clear().catch(() => show('تعذر مسح حالة الرفع', 0, true)); };
         const transfer = window.RoknBunnyUploadTransfer.create({
             records, currentAuthoringVersion, sectionId,
+            mimeByExtension: JSON.parse(form.dataset.videoMimes),
+            maxBytes: Number(form.dataset.videoMaxBytes),
             initUrl: form.dataset.bunnyUploadInit,
             renewUrl: form.dataset.bunnyUploadRenew,
             csrf: form.querySelector('input[name="_token"]')?.value || '',

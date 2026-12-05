@@ -52,7 +52,7 @@ const fixture = () => `<!doctype html><html lang="ar" dir="rtl"><head>
  <div id="studioInlineAuthoring">
   <section id="studioInlineEditor" hidden>
    <form id="sectionForm" action="/sections" data-course-id="3" data-create-receipt-url="/section-receipts/__INTENT__"
-     data-bunny-upload-init="/init" data-bunny-upload-renew="/renew" aria-busy="false">
+     data-video-max-bytes="5368709120" data-video-mimes='{"mp4":"video/mp4","mov":"video/quicktime","webm":"video/webm","avi":"video/x-msvideo"}' data-bunny-upload-init="/init" data-bunny-upload-renew="/renew" aria-busy="false">
     <input name="_token" value="browser-test-token"><input name="authoring_request_id">
     <input name="authoring_version" value="${version}"><input name="_method" value="POST" disabled>
     <input name="module_id"><input name="order"><input name="section_type" id="section_type" value="lesson">

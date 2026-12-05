@@ -13,6 +13,8 @@
             data-course-id="{{ $course->id }}"
             data-section-id=""
             data-create-receipt-url="{{ route('admin.courses.sections.create-intents.show', [$course, '__INTENT__']) }}"
+            data-video-mimes="{{ json_encode(\App\Services\BunnyDirectUploadService::MIME_BY_EXTENSION) }}"
+            data-video-max-bytes="{{ \App\Services\BunnyDirectUploadService::MAX_BYTES }}"
             data-bunny-upload-init="{{ route('admin.courses.sections.video-uploads.store', $course) }}"
             data-bunny-upload-renew="{{ route('admin.courses.sections.video-uploads.renew', $course) }}">
             @csrf
@@ -50,11 +52,11 @@
                         <input
                             type="file"
                             id="bunny_video"
-                            accept="video/mp4,video/quicktime,video/x-msvideo,video/webm"
+                            accept="{{ implode(',', \App\Services\BunnyDirectUploadService::MIME_BY_EXTENSION) }}"
                             data-video-required="true"
                             data-required="true"
                             required>
-                        <small>MP4 أو MOV أو AVI أو WebM حتى 5GB</small>
+                        <small>{{ strtoupper(implode(' أو ', array_keys(\App\Services\BunnyDirectUploadService::MIME_BY_EXTENSION))) }} حتى {{ \App\Services\BunnyDirectUploadService::MAX_BYTES / 1073741824 }}GB</small>
                         <span class="studio-inline-error" data-field-error="bunny_video_claim"></span>
                     </div>
 

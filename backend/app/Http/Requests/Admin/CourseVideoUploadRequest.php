@@ -30,7 +30,7 @@ final class CourseVideoUploadRequest extends FormRequest
         return [
             'title' => 'required|string|max:255',
             'size' => 'required|integer|min:1|max:'.BunnyDirectUploadService::MAX_BYTES,
-            'mime' => ['required', 'string', Rule::in(BunnyDirectUploadService::MIMES)],
+            'mime' => ['required', 'string', Rule::in(array_values(BunnyDirectUploadService::MIME_BY_EXTENSION))],
             'original_name' => ['required', 'string', 'max:255'],
             'idempotency_key' => ['required', 'uuid'],
             'authoring_version' => ['required', 'integer', 'min:1'],

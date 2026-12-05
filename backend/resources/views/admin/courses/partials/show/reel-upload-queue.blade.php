@@ -13,5 +13,5 @@
     </header>
     <p class="studio-reel-queue__hint">كل ملف يصبح مقطعًا في آخر الوحدة بعنوان اسم الملف. نرفع ملفًا واحدًا في كل مرة، وتبقى باقي أدوات الكورس متوقفة حتى تنتهي القائمة. يمكنك تعديل العنوان قبل بدء رفعه، وتعديل باقي التفاصيل من المقطع بعد حفظه.</p>
     <ol class="studio-reel-queue__list" id="studioReelQueueList"></ol>
-    <input type="file" id="studioReelQueueInput" accept="video/mp4,video/quicktime,video/x-msvideo,video/webm" multiple hidden>
+    <input type="file" id="studioReelQueueInput" accept="{{ implode(',', \App\Services\BunnyDirectUploadService::MIME_BY_EXTENSION) }}" multiple hidden>
 </section>

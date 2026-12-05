@@ -43,6 +43,8 @@
                     records,
                     currentAuthoringVersion: () => core.authoringVersion,
                     sectionId: () => 'new',
+                    mimeByExtension: JSON.parse(form.dataset.videoMimes),
+                    maxBytes: Number(form.dataset.videoMaxBytes),
                     initUrl: form.dataset.bunnyUploadInit,
                     renewUrl: form.dataset.bunnyUploadRenew,
                     csrf: form.querySelector('input[name="_token"]')?.value || '',

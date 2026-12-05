@@ -24,11 +24,11 @@ final readonly class BunnyDirectUploadService
 {
     public const MAX_BYTES = 5 * 1024 * 1024 * 1024;
 
-    public const MIMES = [
-        'video/mp4',
-        'video/quicktime',
-        'video/x-msvideo',
-        'video/webm',
+    public const MIME_BY_EXTENSION = [
+        'mp4' => 'video/mp4',
+        'mov' => 'video/quicktime',
+        'avi' => 'video/x-msvideo',
+        'webm' => 'video/webm',
     ];
 
     public function __construct(private BunnyService $bunny, private BunnyMediaRegistry $mediaRegistry) {}
@@ -54,17 +54,12 @@ final readonly class BunnyDirectUploadService
             throw ValidationException::withMessages(['title' => 'أضف عنوان المقطع أولًا']);
         }
         if ($size < 1 || $size > self::MAX_BYTES) {
-            throw ValidationException::withMessages(['size' => 'حجم الفيديو يجب ألا يتجاوز 5GB']);
+            throw ValidationException::withMessages(['size' => 'حجم الفيديو يجب ألا يتجاوز '.(self::MAX_BYTES / 1073741824).'GB']);
         }
-        if (! in_array($mime, self::MIMES, true)) {
+        if (! in_array($mime, self::MIME_BY_EXTENSION, true)) {
             throw ValidationException::withMessages(['mime' => 'صيغة الفيديو غير مدعومة']);
         }
-        $expectedExtension = match ($mime) {
-            'video/mp4' => 'mp4',
-            'video/quicktime' => 'mov',
-            'video/x-msvideo' => 'avi',
-            'video/webm' => 'webm',
-        };
+        $expectedExtension = array_search($mime, self::MIME_BY_EXTENSION, true);
         if (strtolower((string) pathinfo($originalName, PATHINFO_EXTENSION)) !== $expectedExtension) {
             throw ValidationException::withMessages([
                 'original_name' => 'صيغة الملف لا تطابق محتواه المعلن',
@@ -395,7 +390,7 @@ final readonly class BunnyDirectUploadService
             || ! $this->validGuid((string) ($payload['video_id'] ?? ''))
             || (int) ($payload['size'] ?? 0) < 1
             || (int) ($payload['size'] ?? 0) > self::MAX_BYTES
-            || ! in_array((string) ($payload['mime'] ?? ''), self::MIMES, true)
+            || ! in_array((string) ($payload['mime'] ?? ''), self::MIME_BY_EXTENSION, true)
             || trim((string) ($payload['title'] ?? '')) === ''
             || (int) ($payload['authoring_version'] ?? 0) < 1) {
             throw $this->terminalClaim('انتهت صلاحية الرفع أو لا يخص هذا الكورس');

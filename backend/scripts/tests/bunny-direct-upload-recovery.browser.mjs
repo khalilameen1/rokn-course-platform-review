@@ -23,7 +23,7 @@ const uploadBootstrap = blade.slice(blade.lastIndexOf('<script>'))
 const uploadScript = uploadModules.join('\n') + '\n' + uploadBootstrap;
 
 const fixture = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"></head><body>
-<form id="sectionForm" data-course-id="3" data-section-id="" data-bunny-upload-init="/init" data-bunny-upload-renew="/renew">
+<form id="sectionForm" data-course-id="3" data-section-id="" data-video-max-bytes="5368709120" data-video-mimes='{"mp4":"video/mp4","mov":"video/quicktime","webm":"video/webm","avi":"video/x-msvideo"}' data-bunny-upload-init="/init" data-bunny-upload-renew="/renew">
  <input name="_token" value="csrf"><input name="authoring_version" value="1">
  <input id="section_type" name="section_type" type="hidden" value="lesson"><input id="title_ar" name="title_ar" value="المقطع الثاني">
  <input id="bunny_video_claim" name="bunny_video_claim">

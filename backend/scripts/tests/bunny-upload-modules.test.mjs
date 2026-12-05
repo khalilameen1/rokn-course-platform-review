@@ -303,6 +303,8 @@ function transferFixture({server = tusServer(), ready = Promise.resolve(), alloc
         claim_expires_at: '2099-01-01T00:00:00Z',
     };
     const transfer = context.RoknBunnyUploadTransfer.create({
+        mimeByExtension: {mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', avi: 'video/x-msvideo'},
+        maxBytes: 5 * 1024 ** 3,
         records, currentAuthoringVersion: authoringVersion, sectionId: () => 'new',
         initUrl: '/init', renewUrl: '/renew', csrf: 'csrf',
         apiRequest: async (url, options) => {

@@ -15,16 +15,8 @@
  */
 (function (window) {
     // One resumable upload lifecycle. No DOM or browser storage access.
-    const create = ({records, currentAuthoringVersion, sectionId, initUrl, renewUrl, csrf,
+    const create = ({mimeByExtension, maxBytes, records, currentAuthoringVersion, sectionId, initUrl, renewUrl, csrf,
         apiRequest, onProgress, onClaim}) => {
-        const maxBytes = 5 * 1024 * 1024 * 1024;
-        const allowedMimes = ['video/mp4', 'video/quicktime', 'video/x-msvideo', 'video/webm'];
-        const mimeByExtension = {
-            mp4: 'video/mp4',
-            mov: 'video/quicktime',
-            avi: 'video/x-msvideo',
-            webm: 'video/webm',
-        };
         const chunkBytes = 20 * 1024 * 1024;
         const stallTimeoutMs = 120000;
         const tusRetryDelays = [0, 3000, 5000, 10000, 20000, 60000, 60000];
@@ -223,10 +215,10 @@
             throwIfStopped();
             const extension = String(file.name || '').split('.').pop().toLowerCase();
             const declaredMime = file.type || mimeByExtension[extension] || '';
-            if (!allowedMimes.includes(declaredMime) || mimeByExtension[extension] !== declaredMime) {
+            if (!Object.hasOwn(mimeByExtension, extension) || mimeByExtension[extension] !== declaredMime) {
                 throw new Error('صيغة الفيديو غير مدعومة');
             }
-            if (file.size < 1 || file.size > maxBytes) throw new Error('حجم الفيديو يجب ألا يتجاوز 5GB');
+            if (file.size < 1 || file.size > maxBytes) throw new Error('حجم الفيديو يجب ألا يتجاوز ' + (maxBytes / 1073741824) + 'GB');
             if (!title) throw new Error('أضف عنوان المقطع أولًا');
 
             let record = await records.read(file);
