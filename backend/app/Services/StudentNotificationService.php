@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\NotificationDeliveryKey;
 use App\Jobs\SendUserPushNotification;
 use App\Models\CoinEarningMethod;
 use App\Models\StudentNotification;
@@ -65,7 +66,7 @@ class StudentNotificationService
             $copy['action_label_ar'] ?? null,
             $copy['action_label_en'] ?? null
         );
-        $deliveryKey = $this->normalizeDeliveryKey($intent->deliveryKey ?: (string) Str::uuid());
+        $deliveryKey = NotificationDeliveryKey::normalize($intent->deliveryKey ?: (string) Str::uuid());
         $identity = [
             'user_id' => $user->id,
             'delivery_key' => $deliveryKey,
@@ -163,7 +164,7 @@ class StudentNotificationService
         $notification = StudentNotification::firstOrCreate(
             [
                 'user_id' => $user->id,
-                'delivery_key' => $this->normalizeDeliveryKey('registration-bonus:'.$user->id),
+                'delivery_key' => NotificationDeliveryKey::normalize('registration-bonus:'.$user->id),
             ],
             [
                 'notification_type' => self::TYPE_COINS_CLAIMED,
@@ -237,10 +238,4 @@ class StudentNotificationService
         ]);
     }
 
-    private function normalizeDeliveryKey(string $deliveryKey): string
-    {
-        $deliveryKey = trim($deliveryKey);
-
-        return strlen($deliveryKey) <= 64 ? $deliveryKey : hash('sha256', $deliveryKey);
-    }
 }

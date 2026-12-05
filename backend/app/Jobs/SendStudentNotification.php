@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Support\NotificationDeliveryKey;
 use App\Models\Course;
 use App\Models\NotificationCampaign;
 use App\Models\NotificationCampaignRecipient;
@@ -39,9 +40,7 @@ class SendStudentNotification implements ShouldBeUnique, ShouldQueue
             throw new \InvalidArgumentException('Notification delivery key is required.');
         }
 
-        $this->deliveryKey = strlen($deliveryKey) <= 64
-            ? $deliveryKey
-            : hash('sha256', $deliveryKey);
+        $this->deliveryKey = NotificationDeliveryKey::normalize($deliveryKey);
         $this->onQueue((string) config('queue.channels.notifications', 'notifications'));
     }
 

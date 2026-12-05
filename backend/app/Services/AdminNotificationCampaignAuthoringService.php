@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\NotificationDeliveryKey;
 use App\Data\NotificationAuthoringInput;
 use App\Models\Course;
 use App\Models\NotificationCampaign;
@@ -69,9 +70,7 @@ final readonly class AdminNotificationCampaignAuthoringService
         $deliveryKey = ($targetStudent
             ? 'admin-message:'.$authorId.':'.$targetStudent->id.':'
             : 'admin-broadcast:'.$authorId.':').$requestId;
-        if (strlen($deliveryKey) > 64) {
-            $deliveryKey = hash('sha256', $deliveryKey);
-        }
+        $deliveryKey = NotificationDeliveryKey::normalize($deliveryKey);
         $userIds = $targetStudent ? [(int) $targetStudent->id] : [];
         $imageIdentity = ($targetStudent ? 'notification-user|' : 'notification-campaign|').$deliveryKey;
 

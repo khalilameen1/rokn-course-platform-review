@@ -37,7 +37,7 @@ final readonly class NotificationCampaignIntent
         $deliveryKey = trim($deliveryKey);
         $this->deliveryKey = $deliveryKey === ''
             ? (string) Str::uuid()
-            : (strlen($deliveryKey) > 64 ? hash('sha256', $deliveryKey) : $deliveryKey);
+            : NotificationDeliveryKey::normalize($deliveryKey);
         $this->scheduledAt = $scheduledAt === null
             ? null
             : DateTimeImmutable::createFromInterface($scheduledAt);
