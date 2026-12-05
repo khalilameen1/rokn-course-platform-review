@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Support\BunnyStoragePath;
 use Illuminate\Support\Facades\Log;
+use ParagonIE\ConstantTime\Base64UrlSafe;
 use RuntimeException;
 
 /** Protected delivery URLs only; no provider requests or media lifecycle writes. */
@@ -156,7 +157,7 @@ class BunnyDeliveryService
             true
         );
 
-        return 'HS256-'.rtrim(strtr(base64_encode($digest), '+/', '-_'), '=');
+        return 'HS256-'.Base64UrlSafe::encodeUnpadded($digest);
     }
 
     private function generateSignedDirectoryUrl(

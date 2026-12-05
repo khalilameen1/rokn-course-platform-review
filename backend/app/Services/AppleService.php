@@ -8,13 +8,14 @@ use App\Models\SocialAccount;
 use App\Models\User;
 use Exception;
 use Firebase\JWT\CachedKeySet;
-use GuzzleHttp\Psr7\HttpFactory;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
+use GuzzleHttp\Psr7\HttpFactory;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
+use ParagonIE\ConstantTime\Base64UrlSafe;
 
 final class AppleService
 {
@@ -292,12 +293,10 @@ final class AppleService
 
     private function base64UrlDecode(string $value): string
     {
-        $padding = (4 - (strlen($value) % 4)) % 4;
-        $decoded = base64_decode(strtr($value.str_repeat('=', $padding), '-_', '+/'), true);
-        if ($decoded === false) {
+        try {
+            return Base64UrlSafe::decode($value, true);
+        } catch (\RangeException) {
             throw new Exception('Invalid base64url value.');
         }
-
-        return $decoded;
     }
 }

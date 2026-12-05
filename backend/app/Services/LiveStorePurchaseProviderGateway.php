@@ -19,6 +19,7 @@ use GuzzleHttp\Client as HttpClient;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use ParagonIE\ConstantTime\Base64UrlSafe;
 
 final class LiveStorePurchaseProviderGateway implements StorePurchaseProviderGateway
 {
@@ -481,11 +482,10 @@ final class LiveStorePurchaseProviderGateway implements StorePurchaseProviderGat
 
     private function base64UrlDecode(string $value): string
     {
-        $decoded = base64_decode(strtr($value, '-_', '+/').str_repeat('=', (4 - strlen($value) % 4) % 4), true);
-        if (! is_string($decoded)) {
+        try {
+            return Base64UrlSafe::decode($value, true);
+        } catch (\RangeException) {
             throw new StorePurchaseVerificationException('apple_transaction_signature_invalid');
         }
-
-        return $decoded;
     }
 }

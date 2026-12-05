@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\FeedbackReport;
 use App\Models\User;
+use ParagonIE\ConstantTime\Base64UrlSafe;
 
 /** Guest credentials and viewer authorization, independent of the HTTP transport. */
 final class SupportCaseAccessService
@@ -15,7 +16,7 @@ final class SupportCaseAccessService
         $secret = (string) config('app.key');
         abort_if($secret === '', 503, 'تعذّر فتح المتابعة الآن');
         $bytes = hash_hmac('sha256', 'support-case|'.$clientRequestId, $secret, true);
-        $token = rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+        $token = Base64UrlSafe::encodeUnpadded($bytes);
 
         return ['token' => $token, 'hash' => hash('sha256', $token)];
     }

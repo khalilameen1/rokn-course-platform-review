@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\SocialAccount;
 use App\Models\User;
 use Illuminate\Support\Facades\Crypt;
+use ParagonIE\ConstantTime\Base64UrlSafe;
 
 /**
  * Completes the browser wallet's OAuth hand-off with PKCE (RFC 7636).
@@ -37,7 +38,7 @@ final readonly class WebWalletSignInService
     /** S256 code challenge for a verifier (RFC 7636 section 4.2). */
     public function challenge(string $verifier): string
     {
-        return rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+        return Base64UrlSafe::encodeUnpadded(hash('sha256', $verifier, true));
     }
 
     /**

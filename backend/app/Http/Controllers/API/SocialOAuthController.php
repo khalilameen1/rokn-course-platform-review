@@ -31,6 +31,7 @@ use Illuminate\Validation\Rule;
 use Laravel\Socialite\Two\AbstractProvider;
 use Laravel\Socialite\Two\FacebookProvider;
 use Laravel\Socialite\Two\GoogleProvider;
+use ParagonIE\ConstantTime\Base64UrlSafe;
 use RuntimeException;
 
 final class SocialOAuthController extends Controller
@@ -544,6 +545,6 @@ final class SocialOAuthController extends Controller
 
     private function pkceChallenge(string $verifier): string
     {
-        return rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+        return Base64UrlSafe::encodeUnpadded(hash('sha256', $verifier, true));
     }
 }
