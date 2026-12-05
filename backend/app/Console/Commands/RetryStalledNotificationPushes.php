@@ -213,7 +213,7 @@ SQL);
 
         $settle(
             $this->untouchedParents()->whereDoesntHave('user', fn ($users) => $users
-                ->where('active', true)->students()),
+                ->where('active', true)->scopes('students')),
             'account_inactive'
         );
         $settle(

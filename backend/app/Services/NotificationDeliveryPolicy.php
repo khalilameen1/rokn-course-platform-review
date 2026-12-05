@@ -135,7 +135,7 @@ final class NotificationDeliveryPolicy
     public static function eligiblePushNotifications(): Builder
     {
         return StudentNotification::query()
-            ->whereHas('user', fn ($users) => $users->students()->where(self::recipientFlags(true, false)))
+            ->whereHas('user', fn ($users) => $users->scopes('students')->where(self::recipientFlags(true, false)))
             ->where(fn ($query) => $query->whereNotIn('notification_type', self::marketingTypes())
                 ->orWhereHas('user', fn ($users) => $users->where(self::recipientFlags(true, true))));
     }
