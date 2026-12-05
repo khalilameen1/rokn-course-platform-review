@@ -307,18 +307,7 @@ final readonly class AiEntitlementBudgetService
             if ($lockedEvent->status !== 'reserved') {
                 return;
             }
-            $detachedReservation = (bool) data_get(
-                $lockedEvent->metadata,
-                'reservation_detached',
-                false
-            );
-            $usage = $detachedReservation
-                ? null
-                : AiEntitlementUsage::query()
-                    ->lockForUpdate()
-                    ->where('enrollment_id', $lockedEvent->enrollment_id)
-                    ->where('feature', $lockedEvent->feature)
-                    ->first();
+            $usage = $lockedEvent->lockReservedEntitlementUsage();
             if ($usage) {
                 $usage->forceFill($usage->remainingReservation(1, $lockedEvent->reserved_tokens, AiUsageCost::micros($lockedEvent->reserved_cost_usd)))->save();
             }
@@ -515,7 +504,7 @@ final readonly class AiEntitlementBudgetService
             )
         );
         $aggregateEvents = $expired->reject(
-            static fn (AiUsageEvent $event): bool => (bool) data_get($event->metadata, 'reservation_detached', false)
+            static fn (AiUsageEvent $event): bool => $event->hasDetachedReservation()
         );
         $aggregateUnknownOutcomes = $unknownProviderOutcomes->filter(
             fn (AiUsageEvent $event): bool => $aggregateEvents->contains('id', $event->id)

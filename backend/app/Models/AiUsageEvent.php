@@ -22,6 +22,25 @@ final class AiUsageEvent extends Model
         'completed_at' => 'datetime',
     ];
 
+    public function hasDetachedReservation(): bool
+    {
+        return (bool) data_get($this->metadata, 'reservation_detached', false);
+    }
+
+    /** The caller already holds this event's row lock inside the transaction. */
+    public function lockReservedEntitlementUsage(): ?AiEntitlementUsage
+    {
+        if ($this->hasDetachedReservation()) {
+            return null;
+        }
+
+        return AiEntitlementUsage::query()
+            ->where('enrollment_id', $this->enrollment_id)
+            ->where('feature', $this->feature)
+            ->lockForUpdate()
+            ->first();
+    }
+
     /** @return BelongsTo<CourseEnrollment, $this> */
     public function enrollment(): BelongsTo
     {

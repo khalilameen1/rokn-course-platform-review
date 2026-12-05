@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Support\CoachMessageLimits;
-use App\Models\AiEntitlementUsage;
 use App\Models\AiUsageEvent;
 use App\Models\Setting;
 use App\Models\User;
@@ -63,15 +62,8 @@ final readonly class AiUsageSettlementService
             }
             $eventMetadata = is_array($lockedEvent->metadata)
                 ? $lockedEvent->metadata : [];
-            $detachedReservation = (bool) ($eventMetadata['reservation_detached'] ?? false);
-            $usage = $detachedReservation
-                ? null
-                : AiEntitlementUsage::query()
-                    ->lockForUpdate()
-                    ->where('enrollment_id', $lockedEvent->enrollment_id)
-                    ->where('feature', $lockedEvent->feature)
-                    ->first();
-            if (! $usage && ! $detachedReservation) {
+            $usage = $lockedEvent->lockReservedEntitlementUsage();
+            if (! $usage && ! $lockedEvent->hasDetachedReservation()) {
                 $lockedEvent->forceFill([
                     'status' => 'failed',
                     'metadata' => ['reason' => 'missing_entitlement_aggregate'],
