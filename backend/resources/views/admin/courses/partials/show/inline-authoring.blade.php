@@ -68,8 +68,8 @@
 
                     <div class="studio-inline-field">
                         <label for="lesson_thumbnail">الصورة المصغرة</label>
-                        <input type="file" id="lesson_thumbnail" name="lesson_thumbnail" accept="image/jpeg,image/png,image/webp">
-                        <small>JPG أو PNG أو WebP حتى 2MB</small>
+                        <input type="file" id="lesson_thumbnail" name="lesson_thumbnail" accept="{{ implode(',', \App\Http\Requests\Admin\CourseSectionRequest::THUMBNAIL_TYPES) }}">
+                        <small>{{ strtoupper(implode(' أو ', array_keys(\App\Http\Requests\Admin\CourseSectionRequest::THUMBNAIL_TYPES))) }} حتى {{ \App\Http\Requests\Admin\CourseSectionRequest::THUMBNAIL_MAX_KB / 1024 }}MB</small>
                         <span class="studio-inline-error" data-field-error="lesson_thumbnail"></span>
                     </div>
 

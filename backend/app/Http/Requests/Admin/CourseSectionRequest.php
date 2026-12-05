@@ -17,6 +17,10 @@ use Illuminate\Validation\Validator;
 /** One Laravel validation pass produces the existing detached section edit. */
 final class CourseSectionRequest extends FormRequest
 {
+    public const THUMBNAIL_TYPES = ['jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'gif' => 'image/gif'];
+
+    public const THUMBNAIL_MAX_KB = 2048;
+
     public function authorize(): bool
     {
         return true;
@@ -83,7 +87,7 @@ final class CourseSectionRequest extends FormRequest
         return $rules + match ($this->sectionType()) {
             'lesson' => [
                 'bunny_video_claim' => [Rule::requiredIf($this->videoRequired()), 'nullable', 'string', 'max:4096'],
-                'lesson_thumbnail' => 'nullable|file|mimes:jpeg,jpg,png,webp,gif|max:2048',
+                'lesson_thumbnail' => ['nullable', 'file', 'mimetypes:'.implode(',', self::THUMBNAIL_TYPES), 'max:'.self::THUMBNAIL_MAX_KB],
                 'lesson_description_ar' => $this->boundedTextRules(false),
                 'lesson_description_en' => $this->boundedTextRules(false),
                 'lesson_duration_minutes' => 'sometimes|nullable|integer|min:1',
