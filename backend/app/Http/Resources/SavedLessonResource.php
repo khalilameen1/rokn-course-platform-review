@@ -2,9 +2,8 @@
 
 namespace App\Http\Resources;
 
-use App\Services\BunnyDeliveryService;
+use App\Services\SavedLessonCover;
 use App\Support\BusinessClock;
-use App\Support\PublicDiskUrl;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -22,13 +21,7 @@ class SavedLessonResource extends JsonResource
         $durationSeconds = $providerSeconds > 0
             ? $providerSeconds
             : max(0, (int) $this->duration_minutes) * 60;
-        $thumbnail = trim((string) $this->thumbnail_path);
-        $image = $thumbnail !== '' && $this->hasReadyMediaState()
-            ? app(BunnyDeliveryService::class)->storageUrl($thumbnail)
-            : null;
-        $image ??= $this->publicLessonImage($this->image);
-        $image ??= $this->course?->image ? (string) $this->course->image : null;
-        $image ??= asset('images/default-folder.png');
+        $image = SavedLessonCover::for($this->resource, $this->course?->image);
 
         return [
             'id' => (int) $this->id,
@@ -66,19 +59,4 @@ class SavedLessonResource extends JsonResource
         ];
     }
 
-    private function publicLessonImage(mixed $value): ?string
-    {
-        $value = trim((string) $value);
-        if ($value === '') {
-            return null;
-        }
-        if (str_starts_with(strtolower($value), 'https://')) {
-            return $value;
-        }
-        if (str_starts_with(ltrim($value, '/'), 'storage/')) {
-            return PublicDiskUrl::from($value);
-        }
-
-        return asset(ltrim($value, '/'));
-    }
 }

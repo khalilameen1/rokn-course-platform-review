@@ -2,8 +2,7 @@
 
 namespace App\Http\Resources;
 
-use App\Services\BunnyDeliveryService;
-use App\Support\PublicDiskUrl;
+use App\Services\SavedLessonCover;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -32,44 +31,10 @@ class SavedFolderResource extends JsonResource
             ? $this->lessons->first()
             : null;
 
-        if ($firstLesson) {
-            $thumbnailPath = trim((string) $firstLesson->thumbnail_path);
-            if ($thumbnailPath !== '' && $firstLesson->hasReadyMediaState()) {
-                $signed = app(BunnyDeliveryService::class)->storageUrl($thumbnailPath);
-                if ($signed) {
-                    return $signed;
-                }
-            }
-
-            // `image` is the legacy public thumbnail column. It is not a Bunny
-            // object key, so signing it can manufacture a valid-looking URL
-            // on the wrong host when private media delivery is configured.
-            $legacyImage = $this->publicLessonImage($firstLesson->image);
-            if ($legacyImage !== null) {
-                return $legacyImage;
-            }
-
-            if ($firstLesson->relationLoaded('course') && $firstLesson->course && $firstLesson->course->image) {
-                return (string) $firstLesson->course->image;
-            }
-        }
-
-        return asset('images/default-folder.png');
+        return SavedLessonCover::for(
+            $firstLesson,
+            $firstLesson?->relationLoaded('course') ? $firstLesson->course?->image : null
+        );
     }
 
-    private function publicLessonImage(mixed $value): ?string
-    {
-        $value = trim((string) $value);
-        if ($value === '') {
-            return null;
-        }
-        if (str_starts_with(strtolower($value), 'https://')) {
-            return $value;
-        }
-        if (str_starts_with(ltrim($value, '/'), 'storage/')) {
-            return PublicDiskUrl::from($value);
-        }
-
-        return asset(ltrim($value, '/'));
-    }
 }
