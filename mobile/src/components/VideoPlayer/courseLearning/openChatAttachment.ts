@@ -15,17 +15,28 @@ export async function openChatAttachment(
   validateId?: (id: string) => string,
 ): Promise<void> {
   const unavailable =
-    scope === 'course' ? 'CHAT_ATTACHMENT_UNAVAILABLE' : 'PROJECT_ATTACHMENT_UNAVAILABLE';
+    scope === 'course'
+      ? 'CHAT_ATTACHMENT_UNAVAILABLE'
+      : 'PROJECT_ATTACHMENT_UNAVAILABLE';
   const expiresAt = Date.parse(file.downloadExpiresAt || '');
   let url = file.downloadUrl;
   if (!url || !Number.isFinite(expiresAt) || expiresAt <= Date.now() + 15_000) {
     if (!file.serverId) throw new Error(unavailable);
-    const response = await getAiInputAttachment(validateId ? validateId(file.serverId) : file.serverId);
+    const response = await getAiInputAttachment(
+      validateId ? validateId(file.serverId) : file.serverId,
+    );
     assertAccountSessionBoundary(boundary);
-    url = attachmentDownloadLink(asRecord(asRecord(response?.data).data)).downloadUrl;
+    url = attachmentDownloadLink(
+      asRecord(asRecord(response?.data).data),
+    ).downloadUrl;
   }
   if (!url) throw new Error(unavailable);
   assertAccountSessionBoundary(boundary);
-  const prefix = scope === 'course' ? 'course-chat-attachment' : 'project-input-attachment';
-  await openExternalUrlOnce(url, undefined, `${prefix}:${file.serverId || file.uploadId || url}`);
+  const prefix =
+    scope === 'course' ? 'course-chat-attachment' : 'project-input-attachment';
+  await openExternalUrlOnce(
+    url,
+    undefined,
+    `${prefix}:${file.serverId || file.uploadId || url}`,
+  );
 }
