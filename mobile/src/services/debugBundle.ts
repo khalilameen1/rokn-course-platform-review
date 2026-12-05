@@ -18,6 +18,7 @@ const MAX_OPERATIONAL_EVENTS = 8;
 
 const SAFE_EVENT_NAMES = [
   'app_crash',
+  'client_error',
   'video_failure',
   'payment_flow_failure',
   'course_chat_failure',
@@ -39,6 +40,7 @@ const SPECIFIC_ERROR_CODES = new Set([
 
 const GENERIC_ERROR_CODE: Record<SafeEventName, string> = {
   app_crash: 'APP_ERROR',
+  client_error: 'CLIENT_ERROR',
   video_failure: 'VIDEO_ERROR',
   payment_flow_failure: 'PAYMENT_ERROR',
   course_chat_failure: 'COURSE_CHAT_ERROR',

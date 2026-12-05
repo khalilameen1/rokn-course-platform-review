@@ -90,6 +90,21 @@ describe('operational telemetry contract', () => {
     });
     expect(payload).not.toHaveProperty('message');
   });
+  it.each([
+    ['notification_response_cleanup', false, 'client_error'],
+    ['portfolio_video_terminal_cleanup', false, 'client_error'],
+    ['native_store_billing', false, 'payment_flow_failure'],
+    ['video_primary', false, 'video_failure'],
+    ['javascript', true, 'app_crash'],
+  ] as const)('classifies %s with fatal=%s as %s', async (source, fatal, event_name) => {
+    (globalThis as any).__DEV__ = false;
+    const {reportClientError} = require('../src/services/operationalTelemetry');
+    await reportClientError(new Error('failed'), {source, fatal});
+    expect(JSON.parse(String(mockFetch.mock.calls[0][1].body))).toMatchObject({
+      event_name, severity: fatal ? 'fatal' : 'error',
+    });
+  });
+
   it('retains a throttled diagnostic until the retry window', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,

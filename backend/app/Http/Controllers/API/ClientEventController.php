@@ -22,6 +22,7 @@ final class ClientEventController extends Controller
     private const EVENTS = [
         'app_start',
         'app_crash',
+        'client_error',
         'api_failure',
         'video_failure',
         'payment_flow_failure',

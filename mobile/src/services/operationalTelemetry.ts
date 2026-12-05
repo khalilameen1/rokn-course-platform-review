@@ -120,16 +120,17 @@ const rememberDiagnostic = (payload: ClientEventPayload) => {
   return historyWrites(TELEMETRY_HISTORY_KEY, operation);
 };
 
-const eventNameFor = (source: string) => {
-  if (source.includes('video')) return 'video_failure';
+const eventNameFor = (source: string, fatal: boolean) => {
+  if (fatal) return 'app_crash';
+  if (source.startsWith('video_')) return 'video_failure';
   if (source.includes('course_chat')) return 'course_chat_failure';
-  if (source.includes('checkout') || source.includes('payment')) {
+  if (source.includes('checkout') || source.includes('payment') || source === 'native_store_billing') {
     return 'payment_flow_failure';
   }
   if (source.includes('project')) return 'project_upload_failure';
   if (source.includes('auth')) return 'authentication_failure';
   if (source.includes('api')) return 'api_failure';
-  return 'app_crash';
+  return 'client_error';
 };
 
 const errorCodeFor = (error: Error, source: string) => {
@@ -174,7 +175,7 @@ export const reportClientError = (error: Error, context: ErrorContext = {}) => {
   if (__DEV__) return Promise.resolve();
 
   const source = context.source || 'javascript';
-  const fingerprintSource = fingerprintFor(error, source);
+  const fingerprintSource = fingerprintFor(error, source) + (context.fatal ? '|fatal' : '');
   const now = Date.now();
   if (
     fingerprintSource === recentFingerprintSource &&
@@ -190,7 +191,7 @@ export const reportClientError = (error: Error, context: ErrorContext = {}) => {
   const correlation = requestCorrelationFor(error, context);
   const payload: ClientEventPayload = {
     client_event_id: eventId,
-    event_name: eventNameFor(source),
+    event_name: eventNameFor(source, Boolean(context.fatal)),
     severity: context.fatal ? 'fatal' : 'error',
     app_version: appConfig.expo.version,
     ...(buildNumber ? {build_number: buildNumber} : {}),
