@@ -4,7 +4,7 @@ import type {CourseDetails} from '../api/courseContractTypes';
 import type {PublishedCoursesPage} from '../api/courseContractTypes';
 import {isApiRecord, numeric} from '../api/responseDecoding';
 import {displayImageUrl} from '../api/courseFields';
-import {normalizeCachedLearningDashboard} from '../api/learningDashboardSnapshot';
+import {cachedLearningCourseLimit, normalizeCachedLearningDashboard} from '../api/learningDashboardSnapshot';
 import {PORTFOLIO_PAGE_SIZE} from '../api/portfolioContract';
 import {z} from 'zod';
 import type {Course} from '../../types/Course';
@@ -167,7 +167,7 @@ const learningDashboardPolicy: PersistedQueryPolicy = {
     return {
       ...dashboard,
       courses: Array.isArray(dashboard.courses)
-        ? dashboard.courses.slice(0, 100)
+        ? dashboard.courses.slice(0, cachedLearningCourseLimit)
         : dashboard.courses,
     };
   },

@@ -6,6 +6,8 @@ import type {
 } from './learning';
 import {numeric} from './responseDecoding';
 
+export const cachedLearningCourseLimit = 100;
+
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const id = z.string().regex(/^[1-9]\d*$/);
 const title = z.string().refine(value => value.trim().length > 0);
@@ -57,7 +59,7 @@ export const normalizeCachedLearningDashboard = (
   const paths = data.paths as LearningPathProgress[];
   const {badges, activityDays} = data;
   return {
-    courses: courses.slice(0, 100),
+    courses: courses.slice(0, cachedLearningCourseLimit),
     paths: paths.slice(0, 50),
     badges: badges.slice(0, 200),
     activityDays: Array.from(new Set(activityDays)).slice(-31),

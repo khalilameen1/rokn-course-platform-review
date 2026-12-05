@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Course;
+use App\Models\CourseCode;
 use App\Models\CourseEnrollment;
 use App\Models\CoursePdf;
 use App\Models\Lesson;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\ProductionCourseCodeSchema;
 use Tests\TestCase;
 
 final class CourseAttachmentLearnerLifecycleTest extends TestCase
@@ -77,6 +79,22 @@ final class CourseAttachmentLearnerLifecycleTest extends TestCase
             'original_filename' => 'original.txt', 'file_extension' => 'txt',
             'mime_type' => 'text/plain', 'file_size' => 14, 'is_active' => true,
         ]);
+    }
+
+    public function test_redeeming_a_grant_unlocks_the_course_attachment_download(): void
+    {
+        CourseEnrollment::query()->where('course_id', $this->course->id)->delete();
+        ProductionCourseCodeSchema::applySqliteBridge();
+        CourseCode::create([
+            'code' => 'FILES', 'type' => 'course',
+            'course_id' => $this->course->id, 'is_grant' => true,
+        ]);
+        $this->getJson('/api/v1/courses/'.$this->course->id.'/pdfs')->assertForbidden();
+        $this->postJson('/api/v1/course-codes/redeem', ['code' => 'FILES', 'course_id' => $this->course->id])
+            ->assertOk()->assertJsonPath('data.access_type', 'scholarship');
+        $file = $this->metadata($this->original->id);
+        $this->get($file['download_url'], ['X-Rokn-Download-Proof' => $file['download_proof']])
+            ->assertOk()->assertHeader('Content-Type', 'text/plain; charset=utf-8');
     }
 
     public function test_original_signed_link_and_refresh_id_follow_two_publications_without_exposing_the_draft(): void
