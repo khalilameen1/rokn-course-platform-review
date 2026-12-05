@@ -501,7 +501,7 @@
     },
     {
       "path": "public/js/authoring-draft.js",
-      "sha256": "ac11a56b037337c6595cb32366694d99a44046df5becc74472c2b30a9ba8e831",
+      "sha256": "7f99eb2b4909a1a32c39ada9eee472817a436e97bbc17759399fdf104d945f7f",
       "classification": "third_party",
       "family": "idb-keyval"
     },

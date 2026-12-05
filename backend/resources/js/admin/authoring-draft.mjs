@@ -1,4 +1,4 @@
-import {createStore, get, set, del, entries, promisifyRequest} from 'idb-keyval';
+import {createStore, get, set, del, entries, promisifyRequest, update} from 'idb-keyval';
 
 // Rokn's existing seven-day, account/route/tab-scoped authoring protocol.
 // The classic DOM and native Livewire adapters share this store and receipt identity.
@@ -43,13 +43,7 @@ export function createDraftStore({ actor, path, formId, version = '', receipt, c
             const raw = storage.getItem(k);
             const saved = parse(k, null);
             if (fresh(saved)) {
-                await database('readwrite', store => {
-                    const req = store.get(k);
-                    req.onsuccess = () => {
-                        if (!req.result || req.result.savedAt < saved.savedAt) store.put(saved, k);
-                    };
-                    return promisifyRequest(store.transaction);
-                });
+                await update(k, current => !current || current.savedAt < saved.savedAt ? saved : current, database);
             }
             if (storage.getItem(k) === raw) remove(k);
         }

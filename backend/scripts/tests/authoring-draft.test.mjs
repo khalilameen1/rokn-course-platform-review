@@ -1,6 +1,6 @@
 import {IDBFactory} from 'fake-indexeddb';
 import {beforeEach} from 'node:test';
-import {createStore, entries} from 'idb-keyval';
+import {createStore, entries, get, set} from 'idb-keyval';
 beforeEach(() => { globalThis.indexedDB = new IDBFactory(); });
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -169,6 +169,24 @@ test('legacy copies are retired only after migration and expired abandoned lanes
     assert.deepEqual(await createDraftStore(opts, env).recoverable(), []);
     assert.deepEqual(await entries(createStore('rokn-authoring-12', 'drafts')), []);
 });
+test('draft migration keeps the newer copy and prefers IndexedDB on a tie', async () => {
+    const env = environment();
+    const opts = config();
+    const db = createStore('rokn-authoring-12', 'drafts');
+    for (const offset of [-1, 0, 1]) {
+        const key = 'rokn:course-authoring-draft:12:' + opts.path + ':' + opts.formId + ':' + randomUUID();
+        const current = {savedAt: env.Date.now(), values: {name: 'current'}};
+        const legacy = {savedAt: current.savedAt + offset, values: {name: 'legacy'}};
+        await set(key, current, db);
+        env.localStorage.setItem(key, JSON.stringify(legacy));
+        const store = createDraftStore(opts, env);
+        await store.current();
+        assert.deepEqual(await get(key, db), offset > 0 ? legacy : current);
+        assert.equal(env.localStorage.getItem(key), null);
+        store.close();
+    }
+});
+
 test('a failed write reports the failure and preserves the previous draft', async () => {
     const env = environment();
     let failures = 0;
