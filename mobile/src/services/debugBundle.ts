@@ -1,3 +1,4 @@
+import validSemver from 'semver/functions/valid';
 import {osMajor} from '../utils/osMajor';
 import {Platform, Share} from 'react-native';
 
@@ -167,7 +168,7 @@ const safePositiveInteger = (value: unknown, maximum: number) => {
 
 const safeAppVersion = (value: unknown) => {
   const version = String(value || '').trim();
-  return /^\d+\.\d+\.\d+(?:[-+][a-z0-9.-]+)?$/i.test(version)
+  return validSemver(version) && /^[0-9]/.test(version)
     ? version
     : 'unknown';
 };
