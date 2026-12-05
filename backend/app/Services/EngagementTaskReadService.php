@@ -34,7 +34,7 @@ final readonly class EngagementTaskReadService
             $key = $this->tombstones->rewardKeyForMethod($method);
 
             return $method->hasUsableDestination()
-                && ($method->total_claim_limit === null || (int) $method->user_earnings_count < (int) $method->total_claim_limit)
+                && $method->hasClaimCapacity((int) $method->user_earnings_count)
                 && ($key === null || ! in_array($key, $consumed, true))
                 && ! $earned->has((int) $method->id) && ! $claimed->has((int) $method->id);
         });

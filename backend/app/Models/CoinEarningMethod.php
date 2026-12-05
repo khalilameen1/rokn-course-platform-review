@@ -141,10 +141,10 @@ class CoinEarningMethod extends Model
         return $this->hasMany(UserCoinTaskAttempt::class);
     }
 
-    public function hasClaimCapacity(): bool
+    public function hasClaimCapacity(?int $knownClaimCount = null): bool
     {
         return $this->total_claim_limit === null
-            || $this->userEarnings()->count() < (int) $this->total_claim_limit;
+            || ($knownClaimCount ?? $this->userEarnings()->count()) < (int) $this->total_claim_limit;
     }
 
     public function isAvailableNow(): bool

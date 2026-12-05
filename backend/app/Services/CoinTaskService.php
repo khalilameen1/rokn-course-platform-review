@@ -64,8 +64,7 @@ final readonly class CoinTaskService
             ->orderBy('id')
             ->get()
             ->filter(function (CoinEarningMethod $method): bool {
-                $hasCapacity = $method->total_claim_limit === null
-                    || (int) $method->user_earnings_count < (int) $method->total_claim_limit;
+                $hasCapacity = $method->hasClaimCapacity((int) $method->user_earnings_count);
 
                 return $method->completed_by_learner || ($method->hasUsableDestination() && $hasCapacity);
             })
