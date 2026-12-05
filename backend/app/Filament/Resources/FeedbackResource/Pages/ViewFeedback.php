@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\FeedbackResource\Pages;
 
+use App\Models\SupportCaseMessage;
 use App\Support\CourseCompensationInput;
 use App\Filament\Resources\FeedbackResource;
 use App\Models\FeedbackAttachment;
@@ -113,7 +114,7 @@ final class ViewFeedback extends ViewRecord
             Action::make('message')->label('الرد أو إضافة ملاحظة')->authorize(fn (): bool => FeedbackResource::allows('message'))
                 ->schema([
                     Select::make('visibility')->label('نوع الرسالة')->options(['customer' => 'رد يراه الطالب', 'internal' => 'ملاحظة داخلية للفريق'])->required()->default('customer'),
-                    Textarea::make('message')->label('الرسالة')->required()->minLength(2)->maxLength(4000)->rows(5),
+                    Textarea::make('message')->label('الرسالة')->required()->minLength(SupportCaseMessage::STAFF_MESSAGE_MIN_LENGTH)->maxLength(SupportCaseMessage::STAFF_MESSAGE_MAX_LENGTH)->rows(5),
                 ])->modalSubmitActionLabel('حفظ الرسالة')
                 ->action(function (Action $action, array $data): void {
                     $this->perform($action, 'message', fn () => app(SupportCaseService::class)->appendStaffMessage($this->getRecord(), auth('web')->user(),

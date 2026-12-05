@@ -8,6 +8,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 final class SupportCaseMessage extends Model
 {
+    public const STAFF_MESSAGE_MIN_LENGTH = 2;
+    public const STAFF_MESSAGE_MAX_LENGTH = 4000;
+
     public const AUTHOR_LEARNER = 'learner';
 
     public const AUTHOR_STAFF = 'staff';
