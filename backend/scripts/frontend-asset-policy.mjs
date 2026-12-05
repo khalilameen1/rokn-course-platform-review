@@ -133,6 +133,13 @@ export const thirdPartyFamilies = [
         modifications: 'Bundled with the Rokn authoring draft store.',
     },
     {
+        id: 'focus-trap', name: 'focus-trap with tabbable', version: '8.2.6', license: 'MIT',
+        source: 'https://github.com/focus-trap/focus-trap',
+        artifacts: ['public/admin/assets/js/vendor/focus-trap.js'],
+        legal: [['focus-trap', 'node_modules/focus-trap/LICENSE'], ['tabbable', 'node_modules/tabbable/LICENSE']],
+        modifications: 'Bundled together for keyboard navigation in the mobile admin sidebar.',
+    },
+    {
         id: 'sortablejs', name: 'SortableJS', version: '1.15.0', license: 'MIT',
         source: 'https://github.com/SortableJS/Sortable/tree/1.15.0',
         artifacts: ['public/admin/assets/js/vendor/sortablejs/Sortable.min.js'],

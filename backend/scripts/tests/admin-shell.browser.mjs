@@ -51,7 +51,7 @@ document.getElementById('ajaxForm').addEventListener('submit', event => {
  if (event.target.dataset.roknSubmitting === 'true') return;
  document.getElementById('saved').value = String(Number(document.getElementById('saved').value) + 1);
 });
-</script><script src="/js/app.js"></script><script src="/admin/assets/js/main.js"></script>
+</script><script src="/js/app.js"></script><script src="/admin/assets/js/vendor/focus-trap.js"></script><script src="/admin/assets/js/main.js"></script>
 </body></html>`;
 let submissions = 0;
 let logouts = 0;

@@ -243,7 +243,7 @@
     },
     {
       "path": "public/admin/assets/js/main.js",
-      "sha256": "a7cfec7c38c935ffec3b08c34a1aee460b73f610ac635b7ba1c5a8557893bce2",
+      "sha256": "fc1031a06a43928d4ffbaa41cbc89ae5e785063eb3fbfd039efda1acfcfc76df",
       "classification": "third_party",
       "family": "sufee"
     },
@@ -251,6 +251,12 @@
       "path": "public/admin/assets/js/request.js",
       "sha256": "c82f80332de0b26919e8660fafb681829dca6a5892c13bf6603b75dc56bb36e2",
       "classification": "first_party"
+    },
+    {
+      "path": "public/admin/assets/js/vendor/focus-trap.js",
+      "sha256": "908a4f08475fbfb09aa4386b6e31cbdb7476ba3313390536ca2f40983b85b7f3",
+      "classification": "third_party",
+      "family": "focus-trap"
     },
     {
       "path": "public/admin/assets/js/vendor/select2/select2.min.css",
@@ -580,7 +586,7 @@
     },
     {
       "path": "public/THIRD_PARTY_NOTICES.frontend.md",
-      "sha256": "d447773bdd989808f67b317c52d1287557da4de814b4d3b173f02d04ddb55617",
+      "sha256": "2d6577a40f37e6f8b9b2ecadaadf86b3bae9cd535431e1e242cf990884b3287f",
       "classification": "generated"
     },
     {

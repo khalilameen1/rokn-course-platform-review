@@ -68,26 +68,18 @@ jQuery(document).ready(function($) {
 	const rightPanel = document.getElementById('right-panel');
 	const mobileSidebar = window.matchMedia('(max-width: 768px)');
 	let desktopSidebarCollapsed = body.classList.contains('open');
-	let sidebarReturnFocus = null;
-
-	function sidebarFocusableElements() {
-		if (!sidebar) {
-			return [];
-		}
-
-		return Array.from(sidebar.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'))
-			.filter(function(element) {
-				return element.offsetParent !== null;
-			});
-	}
+	const sidebarTrap = sidebar && focusTrap.createFocusTrap(sidebar, {
+		initialFocus: sidebarClose || undefined,
+		checkCanFocusTrap: () => Promise.allSettled(sidebar.getAnimations().map(animation => animation.finished)),
+		fallbackFocus: sidebar,
+		setReturnFocus: menuToggle || undefined,
+		allowOutsideClick: event => event.target === sidebarOverlay,
+		escapeDeactivates: false,
+	});
 
 	function setMobileSidebar(open, restoreFocus) {
 		const shouldOpen = Boolean(open && mobileSidebar.matches);
 		const wasOpen = body.classList.contains('sidebar-open');
-
-		if (shouldOpen && !wasOpen) {
-			sidebarReturnFocus = document.activeElement;
-		}
 
 		body.classList.toggle('sidebar-open', shouldOpen);
 		body.classList.remove('open');
@@ -110,15 +102,9 @@ jQuery(document).ready(function($) {
 		menuToggle?.setAttribute('aria-label', shouldOpen ? 'إغلاق القائمة الرئيسية' : 'فتح القائمة الرئيسية');
 		sidebarOverlay?.setAttribute('aria-hidden', 'true');
 
-		if (shouldOpen) {
-			window.requestAnimationFrame(function() {
-				(sidebarClose || sidebarFocusableElements()[0])?.focus();
-			});
-		} else if (restoreFocus) {
-			const focusTarget = sidebarReturnFocus?.isConnected ? sidebarReturnFocus : menuToggle;
-			focusTarget?.focus();
-			sidebarReturnFocus = null;
-		}
+		if (shouldOpen && !wasOpen) sidebarTrap?.activate();
+		if (!shouldOpen && wasOpen) sidebarTrap?.deactivate({ returnFocus: restoreFocus });
+
 	}
 
 	function syncSidebarForViewport() {
@@ -128,6 +114,7 @@ jQuery(document).ready(function($) {
 			return;
 		}
 
+		sidebarTrap?.deactivate({ returnFocus: false });
 		body.classList.remove('sidebar-open');
 		body.classList.toggle('open', desktopSidebarCollapsed);
 		sidebar?.removeAttribute('aria-hidden');
@@ -178,28 +165,6 @@ jQuery(document).ready(function($) {
 			return;
 		}
 
-		if (event.key !== 'Tab') {
-			return;
-		}
-
-		const focusable = sidebarFocusableElements();
-		if (focusable.length === 0) {
-			event.preventDefault();
-			return;
-		}
-
-		const first = focusable[0];
-		const last = focusable[focusable.length - 1];
-		if (event.shiftKey && document.activeElement === first) {
-			event.preventDefault();
-			last.focus();
-		} else if (!event.shiftKey && document.activeElement === last) {
-			event.preventDefault();
-			first.focus();
-		} else if (!sidebar.contains(document.activeElement)) {
-			event.preventDefault();
-			first.focus();
-		}
 	});
 
 	if (typeof mobileSidebar.addEventListener === 'function') {

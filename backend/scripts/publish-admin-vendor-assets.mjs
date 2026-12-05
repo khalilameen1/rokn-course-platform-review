@@ -27,3 +27,10 @@ await build({
     bundle: true, minify: true, platform: 'browser', target: 'es2020',
     legalComments: 'none', outfile: resolve(root, 'public/admin/assets/js/course-studio-picker.js'),
 });
+
+await build({
+    entryPoints: [resolve(root, 'node_modules/focus-trap/dist/focus-trap.esm.js')],
+    bundle: true, minify: true, platform: 'browser', target: 'es2020',
+    format: 'iife', globalName: 'focusTrap', legalComments: 'inline',
+    outfile: resolve(root, 'public/admin/assets/js/vendor/focus-trap.js'),
+});

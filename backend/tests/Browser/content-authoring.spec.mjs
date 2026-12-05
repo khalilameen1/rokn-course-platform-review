@@ -236,3 +236,24 @@ test('badge image is uploaded and preserved in the editor', async ({ page }, tes
     await page.screenshot({ path: testInfo.outputPath('badge-edit-phone.png'), fullPage: true });
     expect(errors).toEqual([]);
 });
+
+test('course drawer keeps keyboard focus until dismissal or desktop layout', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/dashboard/courses/create');
+    const toggle = page.locator('#menuToggle');
+    const drawer = page.locator('#left-panel');
+    const close = page.locator('#adminSidebarClose');
+    await toggle.click();
+    await expect(drawer).toHaveAttribute('aria-modal', 'true');
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect.poll(() => drawer.evaluate(el => el.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Tab');
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(toggle).toBeFocused();
+    await toggle.click();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(drawer).not.toHaveAttribute('aria-modal', 'true');
+    await expect(page.locator('#right-panel')).not.toHaveAttribute('inert', '');
+});

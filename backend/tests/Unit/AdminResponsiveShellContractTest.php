@@ -48,22 +48,6 @@ final class AdminResponsiveShellContractTest extends TestCase
         self::assertMatchesRegularExpression('/\.table-responsive\s*\{[^}]*overflow-x:\s*auto;/s', $globalCss);
     }
 
-    public function test_shell_script_manages_drawer_state_focus_and_keyboard_dismissal(): void
-    {
-        $script = $this->source('public/admin/assets/js/main.js');
-
-        self::assertStringContainsString("window.matchMedia('(max-width: 768px)')", $script);
-        self::assertStringContainsString('function setMobileSidebar(open, restoreFocus)', $script);
-        self::assertStringContainsString("body.classList.toggle('sidebar-open', shouldOpen)", $script);
-        self::assertStringContainsString("sidebar?.toggleAttribute('inert', !shouldOpen)", $script);
-        self::assertStringContainsString("rightPanel?.toggleAttribute('inert', shouldOpen)", $script);
-        self::assertStringContainsString("sidebar?.setAttribute('aria-modal', 'true')", $script);
-        self::assertStringContainsString("sidebarOverlay?.addEventListener('click'", $script);
-        self::assertStringContainsString("event.key === 'Escape'", $script);
-        self::assertStringContainsString("event.key !== 'Tab'", $script);
-        self::assertStringContainsString('focusTarget?.focus()', $script);
-    }
-
     private function source(string $relativePath): string
     {
         $source = file_get_contents(dirname(__DIR__, 2).'/'.$relativePath);

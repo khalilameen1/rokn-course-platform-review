@@ -47,6 +47,7 @@
 @endauth
 <!-- Scripts -->
 <script src="{{ versioned_asset('js/app.js') }}"></script>
+<script src="{{ versioned_asset('admin/assets/js/vendor/focus-trap.js') }}"></script>
 <script src="{{ versioned_asset('admin/assets/js/main.js') }}"></script>
 <script src="{{ versioned_asset('admin/assets/js/request.js') }}"></script>
 
