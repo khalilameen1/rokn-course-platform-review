@@ -2,6 +2,8 @@
 
 return [
     'allowed_upload_extensions' => ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'jpg', 'jpeg', 'png', 'webp', 'zip'],
+    'cover_formats' => ['png' => 'image/png', 'jpg' => 'image/jpeg', 'webp' => 'image/webp'],
+    'cover_dimensions' => ['min_width' => 640, 'min_height' => 360, 'max_width' => 5000, 'max_height' => 5000],
     'cover_max_kilobytes' => 6144,
     'max_upload_kilobytes' => 51200,
     // System download managers refresh an expired capability through the API.

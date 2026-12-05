@@ -74,8 +74,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const showImage = file => {
         if (!fileInput || !imagePreview || !file) return;
         const maximumBytes = Number(fileInput.dataset.maxBytes || 0);
-        if (!file.type.startsWith('image/')) {
-            window.alert('اختر ملف صورة صحيحًا');
+        if (!fileInput.accept.split(',').includes(file.type)) {
+            window.alert(fileInput.dataset.typeError);
             fileInput.value = '';
             imagePreview.replaceChildren();
             refreshState();

@@ -42,6 +42,16 @@ final class CourseCoverDeliveryTest extends TestCase
         Http::preventStrayRequests();
     }
 
+    public function test_course_form_accepts_a_jpeg_cover_at_the_minimum_and_rejects_oversized_dimensions(): void
+    {
+        $rules = (new \App\Http\Requests\Admin\CourseRequest)->rules()['image'];
+        $validate = static fn (UploadedFile $file) => validator(['image' => $file], ['image' => $rules]);
+        self::assertTrue($validate(UploadedFile::fake()->image('cover.jpeg', 640, 360))->passes());
+        self::assertTrue($validate(UploadedFile::fake()->image('wide.png', 5001, 360))->fails());
+        self::assertTrue($validate(UploadedFile::fake()->image('small.png', 639, 360))->fails());
+        self::assertTrue($validate(UploadedFile::fake()->image('cover.gif', 640, 360))->fails());
+    }
+
     public function test_catalogue_uses_a_separate_bounded_rendition_and_authoring_keeps_original_bytes(): void
     {
         $upload = UploadedFile::fake()->image('cover.png', 1600, 2400);

@@ -89,7 +89,11 @@ class CourseRequest extends FormRequest
             'name_en' => 'nullable|string|max:255',
             'description_ar' => 'nullable|string|max:6000',
             'description_en' => 'nullable|string|max:6000',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:'.config('course_attachments.cover_max_kilobytes').'|dimensions:min_width=640,min_height=360,max_width=5000,max_height=5000',
+            'image' => [
+                'nullable', 'image', 'mimes:'.implode(',', array_keys(config('course_attachments.cover_formats'))),
+                'max:'.config('course_attachments.cover_max_kilobytes'),
+                Rule::dimensions(config('course_attachments.cover_dimensions')),
+            ],
             'grant_chat_attachments_to_current_enrollments' => 'nullable|boolean',
             'grant_project_followup_attachments_to_current_enrollments' => 'nullable|boolean',
             'attachment_prompt_enabled' => 'nullable|boolean',
