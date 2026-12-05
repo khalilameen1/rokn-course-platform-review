@@ -1,3 +1,4 @@
+import {PROJECT_SUBMISSION_MAX_BYTES} from '../config/projects';
 import isEqual from 'lodash/isEqual';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {learnerDraftStorage} from './learnerDraftStorage';
@@ -25,7 +26,6 @@ export type ProjectSubmissionDraft = {
 
 const KEY = learnerDraftStorage.projectEditor.namespace;
 const TTL_MS = 14 * 24 * 60 * 60 * 1000;
-const MAX_BYTES = 25 * 1024 * 1024;
 
 const withDraftLock = createKeyedAsyncQueue();
 
@@ -175,10 +175,11 @@ export const cacheProjectDraftFile = async (
       type: file.type,
       size: file.size,
     },
-    MAX_BYTES,
+    file.maximumBytes ?? PROJECT_SUBMISSION_MAX_BYTES,
     ownerBoundary,
   );
   return {
+    maximumBytes: file.maximumBytes,
     uri: cached.uri,
     name: cached.fileName || file.name,
     type: cached.type || file.type,

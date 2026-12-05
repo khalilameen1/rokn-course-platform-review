@@ -232,6 +232,7 @@ export type CourseFeedItem =
     };
 
 export interface SelectedProjectFile {
+  maximumBytes?: number;
   uri: string;
   name: string;
   type: string;

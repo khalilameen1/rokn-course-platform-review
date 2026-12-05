@@ -248,7 +248,7 @@ const cachePendingProjectFile = async (
   selectedFile: SelectedProjectFile,
   operation: ProjectSubmissionOperation,
 ): Promise<SelectedProjectFile> => {
-  const size = await validateProjectFile(selectedFile);
+  const size = await validateProjectFile(selectedFile, selectedFile.maximumBytes);
   assertProjectSubmissionOwner(operation);
   if (learnerDraftFileIsManaged(selectedFile)) {
     return {...selectedFile, size};
@@ -261,7 +261,7 @@ const cachePendingProjectFile = async (
       type: selectedFile.type,
       size,
     },
-    PROJECT_SUBMISSION_MAX_BYTES,
+    selectedFile.maximumBytes ?? PROJECT_SUBMISSION_MAX_BYTES,
     operation.boundary,
   );
   assertProjectSubmissionOwner(operation);

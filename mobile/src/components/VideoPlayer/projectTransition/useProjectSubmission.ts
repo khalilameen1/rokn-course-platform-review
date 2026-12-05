@@ -253,6 +253,7 @@ export const useProjectSubmission = ({
             }
             return {
               ...file,
+              maximumBytes: maximumFileBytes,
               size: await validateProjectFile(file, maximumFileBytes),
             };
           }),
@@ -512,7 +513,7 @@ export const useProjectSubmission = ({
         assertAccountSessionBoundary(ownerBoundary);
         if (!ownsPicker()) break;
         cached.push(
-          await cacheProjectDraftFile({...file, size}, ownerBoundary),
+          await cacheProjectDraftFile({...file, size, maximumBytes: maximumFileBytes}, ownerBoundary),
         );
         assertAccountSessionBoundary(ownerBoundary);
       }
