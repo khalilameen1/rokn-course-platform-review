@@ -1,11 +1,12 @@
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
+import {Snackbar} from 'react-native-paper';
 import {
   AccessibilityInfo,
-  Animated,
   Platform,
   Pressable,
   StyleSheet,
   Text,
+  View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -21,8 +22,7 @@ import {
 import {useReducedMotion} from '../../hooks/useReducedMotion';
 
 export const SNACKBAR_DURATION_MS = 4_000;
-const ENTER_MS = 180;
-const EXIT_MS = 160;
+const PAPER_EXIT_MS = 100;
 
 type Props = {
   message: string;
@@ -50,80 +50,60 @@ export const ActionSnackbar = ({
   style,
 }: Props) => {
   const reducedMotion = useReducedMotion();
-  const reducedMotionRef = useRef(reducedMotion);
-  reducedMotionRef.current = reducedMotion;
-  const progress = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
-  const onDismissRef = useRef(onDismiss);
-  onDismissRef.current = onDismiss;
-
+  const [visible, setVisible] = useState(true);
+  const dismiss = useRef(onDismiss);
+  dismiss.current = onDismiss;
   useEffect(() => {
-    // Android reads the live region below; iOS needs an explicit announcement.
-    if (Platform.OS === 'ios') {
-      AccessibilityInfo.announceForAccessibility(message);
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
+  useEffect(() => {
+    if (!reducedMotion || !visible) return;
+    const timer = setTimeout(() => setVisible(false), duration);
+    return () => clearTimeout(timer);
+  }, [duration, reducedMotion, visible]);
+  useEffect(() => {
+    if (visible) return;
+    if (reducedMotion) {
+      dismiss.current();
+      return;
     }
-    if (!reducedMotionRef.current) {
-      Animated.timing(progress, {
-        toValue: 1,
-        duration: ENTER_MS,
-        useNativeDriver: true,
-      }).start();
-    }
-    const timer = setTimeout(() => {
-      if (reducedMotionRef.current) {
-        onDismissRef.current();
-        return;
-      }
-      Animated.timing(progress, {
-        toValue: 0,
-        duration: EXIT_MS,
-        useNativeDriver: true,
-      }).start(({finished}) => {
-        if (finished) onDismissRef.current();
-      });
-    }, duration);
-    return () => {
-      clearTimeout(timer);
-      progress.stopAnimation();
-    };
-  }, [duration, message, progress]);
+    const timer = setTimeout(() => dismiss.current(), PAPER_EXIT_MS);
+    return () => clearTimeout(timer);
+  }, [visible, reducedMotion]);
 
   return (
-    <Animated.View
-      accessibilityLiveRegion="polite"
-      style={[
-        styles.bar,
-        style,
-        {
-          opacity: progress,
-          transform: [
-            {
-              translateY: progress.interpolate({
-                inputRange: [0, 1],
-                outputRange: [8, 0],
-              }),
-            },
-          ],
-        },
-      ]}>
-      <Text maxFontSizeMultiplier={1.3} numberOfLines={2} style={styles.message}>
-        {message}
-      </Text>
-      <Pressable
-        accessibilityHint={actionHint}
-        accessibilityLabel={actionLabel}
-        accessibilityRole="button"
-        hitSlop={4}
-        onPress={onAction}
-        style={({pressed}) => [styles.action, pressed && styles.pressed]}>
-        <Text maxFontSizeMultiplier={1.3} style={styles.actionText}>
-          {actionLabel}
+    <Snackbar
+      visible={visible}
+      duration={reducedMotion ? Infinity : Math.max(0, duration - 200)}
+      onDismiss={() => setVisible(false)}
+      theme={{animation: {scale: reducedMotion ? 0 : 1}}}
+      elevation={0}
+      contentStyle={{marginHorizontal: 0, marginVertical: 0}}
+      style={styles.surface}
+      wrapperStyle={[styles.wrapper, style]}>
+      <View style={styles.bar}>
+        <Text maxFontSizeMultiplier={1.3} numberOfLines={2} style={styles.message}>
+          {message}
         </Text>
-      </Pressable>
-    </Animated.View>
+        <Pressable
+          accessibilityHint={actionHint}
+          accessibilityLabel={actionLabel}
+          accessibilityRole="button"
+          hitSlop={4}
+          onPress={onAction}
+          style={({pressed}) => [styles.action, pressed && styles.pressed]}>
+          <Text maxFontSizeMultiplier={1.3} style={styles.actionText}>
+            {actionLabel}
+          </Text>
+        </Pressable>
+      </View>
+    </Snackbar>
   );
 };
 
 const styles = StyleSheet.create({
+  wrapper: {width: 'auto', paddingHorizontal: 0, paddingVertical: 0},
+  surface: {backgroundColor: Palette.surfaceRaised, margin: 0, borderRadius: Radius.md},
   bar: {
     ...rtlRowStyle,
     alignItems: 'center',

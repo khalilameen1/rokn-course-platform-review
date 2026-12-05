@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "generatedFrom": "package-lock.json production dependency closure",
-  "packageCount": 788,
-  "packagePathCount": 859,
-  "inventoryHash": "e1b69dc67ec64afb6286b5cfcc4ed072308336efa36319172c0caa0ac100f51d",
+  "packageCount": 792,
+  "packagePathCount": 865,
+  "inventoryHash": "0dcf57de7ce79bd909938be894abc8b7e0c76aec6dac1ea0ae02421aafb5b220",
   "packages": [
     {
       "name": "@babel/code-frame",
@@ -951,6 +951,16 @@
       "license": "MIT",
       "declaredLicense": "MIT",
       "sourceUrl": "https://www.npmjs.com/package/%40babel%2Ftypes/v/7.29.8",
+      "legalSource": "package-root",
+      "legalFileCount": 1,
+      "apacheNotice": null
+    },
+    {
+      "name": "@callstack/react-theme-provider",
+      "version": "3.0.9",
+      "license": "MIT",
+      "declaredLicense": "MIT",
+      "sourceUrl": "https://www.npmjs.com/package/%40callstack%2Freact-theme-provider/v/3.0.9",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -3487,6 +3497,16 @@
     },
     {
       "name": "color",
+      "version": "3.2.1",
+      "license": "MIT",
+      "declaredLicense": "MIT",
+      "sourceUrl": "https://www.npmjs.com/package/color/v/3.2.1",
+      "legalSource": "package-root",
+      "legalFileCount": 1,
+      "apacheNotice": null
+    },
+    {
+      "name": "color",
       "version": "4.2.3",
       "license": "MIT",
       "declaredLicense": "MIT",
@@ -3691,6 +3711,16 @@
       "license": "MIT",
       "declaredLicense": "MIT",
       "sourceUrl": "https://www.npmjs.com/package/decamelize/v/1.2.0",
+      "legalSource": "package-root",
+      "legalFileCount": 1,
+      "apacheNotice": null
+    },
+    {
+      "name": "deepmerge",
+      "version": "3.3.0",
+      "license": "MIT",
+      "declaredLicense": "MIT",
+      "sourceUrl": "https://www.npmjs.com/package/deepmerge/v/3.3.0",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
@@ -6471,6 +6501,16 @@
       "license": "MIT",
       "declaredLicense": "MIT",
       "sourceUrl": "https://www.npmjs.com/package/react-native-linear-gradient/v/2.8.3",
+      "legalSource": "package-root",
+      "legalFileCount": 1,
+      "apacheNotice": null
+    },
+    {
+      "name": "react-native-paper",
+      "version": "5.15.5",
+      "license": "MIT",
+      "declaredLicense": "MIT",
+      "sourceUrl": "https://www.npmjs.com/package/react-native-paper/v/5.15.5",
       "legalSource": "package-root",
       "legalFileCount": 1,
       "apacheNotice": null
