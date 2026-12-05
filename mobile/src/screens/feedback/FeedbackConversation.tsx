@@ -1,4 +1,4 @@
-import {FEEDBACK_MESSAGE_LIMIT} from '../../services/productFeedback/contracts';
+import {limitFeedbackText} from '../../services/productFeedback/contracts';
 import Svg, {Path} from 'react-native-svg';
 import React from 'react';
 import {
@@ -243,10 +243,9 @@ export const FeedbackConversation = ({
             <>
               <TextInput
                 accessibilityLabel="ردك"
-                maxLength={FEEDBACK_MESSAGE_LIMIT}
                 editable={!replyBusy}
                 multiline
-                onChangeText={onReplyChange}
+                onChangeText={value => onReplyChange(limitFeedbackText(value))}
                 placeholder="اكتب ردك"
                 placeholderTextColor={Palette.textFaint}
                 style={styles.replyInput}

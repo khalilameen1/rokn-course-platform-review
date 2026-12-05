@@ -128,6 +128,20 @@ describe('support case ownership and response contract', () => {
     expect(publicRequest.get).not.toHaveBeenCalled();
   });
 
+  it('counts the emoji once at the report minimum', async () => {
+    await expect(
+      submitProductFeedback(
+        {
+          category: 'problem',
+          clientRequestId: '63efe954-8f6d-4d9e-8859-1bb02108b166',
+          message: 'مفيش صوت😕',
+        },
+        {epoch: 0, scope: 'user-a'},
+      ),
+    ).rejects.toThrow('INVALID_FEEDBACK_ATTEMPT');
+    expect(publicRequest.post).not.toHaveBeenCalled();
+  });
+
   it('rejects a damaged request id before starting a write', async () => {
     await expect(
       submitProductFeedback(

@@ -1,3 +1,4 @@
+import {reportLongEnough} from '../../services/productFeedback/contracts';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useForm} from 'react-hook-form';
 import {Alert} from 'react-native';
@@ -170,7 +171,7 @@ export const useFeedbackComposer = ({
   const canSubmit = useMemo(
     () =>
       draftReady &&
-      message.trim().length >= 10 &&
+      reportLongEnough(message) &&
       !busy &&
       !screenshot.preparing &&
       !trackingRecoveryNeeded,

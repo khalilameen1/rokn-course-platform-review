@@ -1,4 +1,10 @@
-import {FEEDBACK_MESSAGE_LIMIT} from '../../services/productFeedback/contracts';
+import {
+  FEEDBACK_MESSAGE_LIMIT,
+  MIN_REPORT_LENGTH,
+  feedbackLength,
+  reportLongEnough,
+  limitFeedbackText,
+} from '../../services/productFeedback/contracts';
 import React from 'react';
 import {Pressable, Text, TextInput, View} from 'react-native';
 import {RasterImage as Image} from '../../components/ui/RasterImage';
@@ -20,6 +26,8 @@ const CATEGORIES: Array<{key: ProductFeedbackCategory; label: string}> = [
   {key: 'content', label: 'محتوى الكورس'},
   {key: 'playback', label: 'تشغيل الفيديو'},
 ];
+
+const minimumHint = `اكتب ${toArabicDigits(MIN_REPORT_LENGTH)} أحرف على الأقل`;
 
 type Props = {
   attachment?: FeedbackAttachment;
@@ -75,12 +83,12 @@ export const FeedbackForm = ({
     <>
       <View style={styles.form}>
         <TextInput
-          accessibilityHint="اكتب عشرة أحرف على الأقل"
+          accessibilityHint={minimumHint}
           accessibilityLabel="رسالتك"
           multiline
-          maxLength={FEEDBACK_MESSAGE_LIMIT}
+
           editable={ready && !busy}
-          onChangeText={onMessageChange}
+          onChangeText={value => onMessageChange(limitFeedbackText(value))}
           placeholder="اكتب رسالتك"
           placeholderTextColor={Palette.textFaint}
           selectionColor={Palette.primary}
@@ -88,14 +96,14 @@ export const FeedbackForm = ({
           textAlignVertical="top"
           value={message}
         />
-        {message.length > 0 && message.trim().length < 10 && (
+        {message.length > 0 && !reportLongEnough(message) && (
           <Text accessibilityLiveRegion="polite" style={styles.diagnosticsHint}>
-            اكتب ١٠ أحرف على الأقل
+            {minimumHint}
           </Text>
         )}
-        {message.length >= FEEDBACK_MESSAGE_LIMIT - 200 && (
+        {feedbackLength(message) >= FEEDBACK_MESSAGE_LIMIT - 200 && (
           <Text style={styles.counter}>
-            {toArabicDigits(message.length)} من {toArabicDigits(FEEDBACK_MESSAGE_LIMIT)}
+            {toArabicDigits(feedbackLength(message))} من {toArabicDigits(FEEDBACK_MESSAGE_LIMIT)}
           </Text>
         )}
 

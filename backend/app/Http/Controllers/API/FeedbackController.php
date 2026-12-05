@@ -91,7 +91,7 @@ final class FeedbackController extends Controller
         $this->ensureRequestIdentity($request);
         $validated = $request->validate([
             'client_request_id' => ['required', 'uuid'],
-            'message' => ['required', 'string', 'max:2000'],
+            'message' => ['required', 'string', 'max:'.config('learner_contracts.feedback_message.maximum_length')],
             'screenshot' => $this->screenshotRules(),
         ]);
         $report = FeedbackReport::query()->where('public_id', $publicId)->firstOrFail();
@@ -161,7 +161,7 @@ final class FeedbackController extends Controller
         return [
             'client_request_id' => ['required', 'uuid'],
             'category' => ['required', Rule::in(array_keys(FeedbackReport::CATEGORIES))],
-            'message' => ['required', 'string', 'min:10', 'max:2000'],
+            'message' => ['required', 'string', 'min:'.config('learner_contracts.feedback_message.minimum_report_length'), 'max:'.config('learner_contracts.feedback_message.maximum_length')],
             'requester_email' => ['nullable', 'email:rfc', 'max:254'],
             'screen_key' => ['nullable', 'string', 'max:64', 'regex:/^[a-z0-9._-]+$/'],
             'course_id' => 'nullable|integer|exists:courses,id',
