@@ -11,6 +11,10 @@ use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\Workflow\Definition;
+use Symfony\Component\Workflow\MarkingStore\MethodMarkingStore;
+use Symfony\Component\Workflow\StateMachine;
+use Symfony\Component\Workflow\Transition;
 
 final readonly class OrderLifecycleService
 {
@@ -138,7 +142,7 @@ final readonly class OrderLifecycleService
             if ($locked->status === Order::STATUS_REJECTED) {
                 return $this->freshWithReceipt($locked);
             }
-            if ($locked->status !== Order::STATUS_PENDING) {
+            if (! $this->canCloseOrder($locked, Order::STATUS_REJECTED)) {
                 throw new \DomainException(
                     'Only a pending order can be rejected.'
                 );
@@ -173,7 +177,7 @@ final readonly class OrderLifecycleService
             if ($locked->status === Order::STATUS_CANCELLED) {
                 return $this->freshWithReceipt($locked);
             }
-            if ($locked->status !== Order::STATUS_PENDING) {
+            if (! $this->canCloseOrder($locked, Order::STATUS_CANCELLED)) {
                 throw new \DomainException(
                     'Only a pending order can be cancelled.'
                 );
@@ -524,6 +528,20 @@ final readonly class OrderLifecycleService
 
             return $locked->fresh();
         }, 3);
+    }
+
+    private function canCloseOrder(Order $order, string $destination): bool
+    {
+        static $workflow;
+        $workflow ??= new StateMachine(new Definition(
+            [Order::STATUS_PENDING, Order::STATUS_APPROVED, Order::STATUS_REJECTED, Order::STATUS_CANCELLED],
+            [
+                new Transition(Order::STATUS_REJECTED, Order::STATUS_PENDING, Order::STATUS_REJECTED),
+                new Transition(Order::STATUS_CANCELLED, Order::STATUS_PENDING, Order::STATUS_CANCELLED),
+            ],
+        ), new MethodMarkingStore(true, 'status'));
+
+        return $workflow->can((object) ['status' => $order->status], $destination);
     }
 
     private function assertOrderShape(Order $order): void

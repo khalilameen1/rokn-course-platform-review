@@ -46,6 +46,7 @@
         "spatie/laravel-query-builder": "^7.3",
         "symfony/cache": "^7.4",
         "symfony/http-client": "^7.4",
+        "symfony/workflow": "^7.4",
         "zircote/swagger-php": "^4.11"
     },
     "require-dev": {
