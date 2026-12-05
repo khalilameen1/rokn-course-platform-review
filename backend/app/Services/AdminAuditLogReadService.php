@@ -10,7 +10,10 @@ use App\Support\AdminStudentSearch;
 use App\Support\BusinessClock;
 use App\Support\DatabaseCapabilities;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Spatie\QueryBuilder\AllowedFilter;
+use Spatie\QueryBuilder\QueryBuilder;
 
 /**
  * Read-only listing of the dashboard audit trail (filter by actor, action and
@@ -27,9 +30,13 @@ final class AdminAuditLogReadService
         $toExclusive = ! empty($filters['to']) ? BusinessClock::localDayRangeUtc($filters['to'])[1] : null;
         $action = trim((string) ($filters['action'] ?? ''));
 
-        return AdminAuditLog::query()
-            ->with('actor:id,name,name_ar,role,deleted_at')
-            ->when(! empty($filters['actor_id']), fn ($query) => $query->where('actor_id', (int) $filters['actor_id']))
+        $actor = empty($filters['actor_id']) ? [] : ['actor_id' => (int) $filters['actor_id']];
+        $request = new Request(['filter' => $actor]);
+        $logs = QueryBuilder::for(AdminAuditLog::class, $request)
+            ->allowedFilters(AllowedFilter::exact('actor_id'))
+            ->getEloquentBuilder();
+
+        return $logs->with('actor:id,name,name_ar,role,deleted_at')
             ->when($action !== '', function ($query) use ($action): void {
                 $query->where(function ($match) use ($action): void {
                     $escaped = AdminStudentSearch::escape($action);
