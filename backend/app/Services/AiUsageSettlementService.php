@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\CoachMessageLimits;
 use App\Models\AiEntitlementUsage;
 use App\Models\AiUsageEvent;
 use App\Models\Setting;
@@ -157,7 +158,7 @@ final readonly class AiUsageSettlementService
             if ($acceptedResponse !== '') {
                 // The accepted text enables a safe idempotent replay. The
                 // provider envelope and failed output are never persisted.
-                $metadata['accepted_response'] = mb_substr($acceptedResponse, 0, 12000);
+                $metadata['accepted_response'] = mb_substr($acceptedResponse, 0, CoachMessageLimits::MAX_ANSWER_CHARACTERS);
             }
             $fileAnnotations = $this->boundedFileAnnotations(
                 data_get($providerResult, 'file_annotations', [])
@@ -273,7 +274,7 @@ final readonly class AiUsageSettlementService
                         (string) data_get($providerResult, 'provider_request_id')
                     );
                 $outcome = $active && $stored !== '' && $received !== ''
-                    && hash_equals($stored, mb_substr($received, 0, 12000))
+                    && hash_equals($stored, mb_substr($received, 0, CoachMessageLimits::MAX_ANSWER_CHARACTERS))
                     && $sameProviderRequest
                     ? self::SETTLEMENT_ALREADY_ACCEPTED
                     : self::SETTLEMENT_TERMINAL_CONFLICT;

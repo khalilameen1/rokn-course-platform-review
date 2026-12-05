@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\CoachMessageLimits;
 use App\Exceptions\AiProviderUnavailableException;
 use Illuminate\Support\Facades\Log;
 use JsonException;
@@ -215,7 +216,7 @@ final class OpenRouterEventStream
         $this->model = (string) ($frame['model'] ?? $this->model);
         $delta = data_get($frame, 'choices.0.delta.content');
         $this->content .= $this->streamVisibleContent($delta);
-        if (mb_strlen($this->content) > 12000) {
+        if (mb_strlen($this->content) > CoachMessageLimits::MAX_ANSWER_CHARACTERS) {
             throw new AiProviderUnavailableException(
                 false,
                 'AI provider stream exceeded the answer limit.',

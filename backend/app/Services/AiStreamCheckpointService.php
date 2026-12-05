@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\CoachMessageLimits;
 use App\Models\CourseChatTurn;
 use App\Models\ProjectFeedbackMessage;
 
@@ -17,7 +18,7 @@ final class AiStreamCheckpointService
 {
     public function courseChat(CourseChatTurn $turn, string $content): bool
     {
-        $content = $this->content($content, 12000);
+        $content = $this->content($content);
         if ($content === '') {
             return false;
         }
@@ -36,7 +37,7 @@ final class AiStreamCheckpointService
 
     public function projectMessage(ProjectFeedbackMessage $message, string $content): bool
     {
-        $content = $this->content($content, 12000);
+        $content = $this->content($content);
         if ($content === '') {
             return false;
         }
@@ -54,7 +55,7 @@ final class AiStreamCheckpointService
         }
     }
 
-    private function content(string $content, int $limit): string
+    private function content(string $content): string
     {
         $content = (string) preg_replace(
             '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u',
@@ -62,6 +63,6 @@ final class AiStreamCheckpointService
             $content
         );
 
-        return mb_substr($content, 0, $limit);
+        return mb_substr($content, 0, CoachMessageLimits::MAX_ANSWER_CHARACTERS);
     }
 }

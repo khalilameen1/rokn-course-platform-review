@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\CoachMessageLimits;
 use App\Exceptions\StudentCoachPausedException;
 use App\Models\AiEntitlementUsage;
 use App\Models\AiUsageEvent;
@@ -249,7 +250,7 @@ final class PaidAiCallExecutionService
 
         return [
             'landing_fingerprint' => $this->landingFingerprint($result),
-            'message' => mb_substr(trim((string) ($result['message'] ?? '')), 0, 12000),
+            'message' => mb_substr(trim((string) ($result['message'] ?? '')), 0, CoachMessageLimits::MAX_ANSWER_CHARACTERS),
             'provider_request_id' => substr((string) ($result['provider_request_id'] ?? ''), 0, 255),
             'usage' => [
                 'prompt_tokens' => max(0, (int) ($usage['prompt_tokens'] ?? 0)),
@@ -280,7 +281,7 @@ final class PaidAiCallExecutionService
     {
         return hash('sha256', json_encode([
             'provider_request_id' => (string) ($result['provider_request_id'] ?? ''),
-            'message' => mb_substr(trim((string) ($result['message'] ?? '')), 0, 12000),
+            'message' => mb_substr(trim((string) ($result['message'] ?? '')), 0, CoachMessageLimits::MAX_ANSWER_CHARACTERS),
             'usage' => is_array($result['usage'] ?? null) ? $result['usage'] : [],
             'file_annotations' => is_array($result['file_annotations'] ?? null)
                 ? $result['file_annotations'] : [],

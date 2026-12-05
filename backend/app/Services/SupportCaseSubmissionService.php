@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\CoachMessageLimits;
 use App\Models\CourseChatTurn;
 use App\Models\FeedbackReport;
 use App\Models\Lesson;
@@ -146,7 +147,7 @@ final class SupportCaseSubmissionService
             }
             $body = "إبلاغ عن رد بالذكاء الاصطناعي\n"
                 .(trim((string) ($validated['reason'] ?? '')) ?: 'رد غير مناسب أو غير دقيق')
-                ."\n\nالرد المبلّغ عنه:\n".mb_substr($answer, 0, 12000);
+                ."\n\nالرد المبلّغ عنه:\n".mb_substr($answer, 0, CoachMessageLimits::MAX_ANSWER_CHARACTERS);
             $report = FeedbackReport::query()->create([
                 'public_id' => (string) Str::ulid(), 'client_request_id' => $requestId,
                 'request_fingerprint' => $hash, 'user_id' => $user->id,

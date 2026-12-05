@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\CoachMessageLimits;
 use App\Exceptions\AiProviderUnavailableException;
 use Illuminate\Support\Facades\Log;
 
@@ -42,7 +43,7 @@ final class OpenRouterResponseDecoder
         // Provider failures belong to the HTTP/error envelope. Technical terms
         // and code inside message.content can be exactly what the lesson teaches.
         $content = trim((string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $content));
-        if ($content === '' || mb_strlen($content) > 12000) {
+        if ($content === '' || mb_strlen($content) > CoachMessageLimits::MAX_ANSWER_CHARACTERS) {
             throw new AiProviderUnavailableException(
                 false,
                 'AI provider returned an unusable response.',

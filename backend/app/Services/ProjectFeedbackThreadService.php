@@ -107,7 +107,7 @@ final class ProjectFeedbackThreadService
         array $terms,
         string $report
     ): ProjectFeedbackThread {
-        $body = $this->safeBody($report, 12000);
+        $body = $this->safeBody($report, CoachMessageLimits::MAX_ANSWER_CHARACTERS);
         if ($body === '') {
             throw new \UnexpectedValueException('Project feedback is empty.');
         }

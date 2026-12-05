@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\CoachMessageLimits;
 use App\Models\AiInputAttachment;
 use App\Models\AiUsageEvent;
 use App\Models\CourseChatTurn;
@@ -224,7 +225,7 @@ final class CourseChatTurnService
         }
 
         return DB::transaction(function () use ($turn, $answer, $usage): bool {
-            $accepted = mb_substr(trim($answer), 0, 12000);
+            $accepted = mb_substr(trim($answer), 0, CoachMessageLimits::MAX_ANSWER_CHARACTERS);
             if ($accepted === '') {
                 return false;
             }
@@ -339,7 +340,7 @@ final class CourseChatTurnService
             if ($usage->status === 'completed' && $accepted !== '') {
                 $locked->forceFill([
                     'status' => CourseChatTurn::COMPLETED,
-                    'answer' => mb_substr($accepted, 0, 12000),
+                    'answer' => mb_substr($accepted, 0, CoachMessageLimits::MAX_ANSWER_CHARACTERS),
                     'error_code' => null,
                     'usage_event_id' => $usage->id,
                     'completed_at' => $usage->completed_at ?? now(),
@@ -570,7 +571,7 @@ final class CourseChatTurnService
                 }
                 $turn->forceFill([
                     'status' => CourseChatTurn::COMPLETED,
-                    'answer' => mb_substr($accepted, 0, 12000),
+                    'answer' => mb_substr($accepted, 0, CoachMessageLimits::MAX_ANSWER_CHARACTERS),
                     'error_code' => null,
                     'usage_event_id' => $usage->id,
                     'completed_at' => $usage->completed_at ?? now(),

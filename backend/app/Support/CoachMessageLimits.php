@@ -6,6 +6,8 @@ namespace App\Support;
 
 final class CoachMessageLimits
 {
+    public const MAX_ANSWER_CHARACTERS = 12000;
+
     public static function courseQuestionLength(): int
     {
         return (int) config('learner_contracts.coach_message_limits.course_question_graphemes');
