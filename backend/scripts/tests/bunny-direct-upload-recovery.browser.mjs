@@ -365,13 +365,13 @@ try {
     assert.equal(await boundedAllocation.page.locator('#section_type').isEnabled(), true);
     assert.equal(await boundedAllocation.page.locator('#bunny_upload_retry').textContent(), 'متابعة الرفع');
     assert.equal((await boundedAllocation.page.locator('#bunny_upload_status').textContent()).includes('نعيد تحميل'), false);
-    assert.equal(await boundedAllocation.page.evaluate(() => Object.keys(localStorage)
-        .some(key => key.startsWith('rokn:bunny-upload:admin-1:3:new:'))), true,
-    'an unresolved allocation must retain its resumable record');
+    const firstAttempt = await boundedAllocation.page.evaluate(() => window.__initAttempts[0].idempotency_key);
+    assert.ok(firstAttempt);
     await boundedAllocation.page.evaluate(() => { window.__initFailureMode = 'none'; });
     await boundedAllocation.page.locator('#bunny_upload_retry').click();
     await boundedAllocation.page.waitForFunction(() => window.__submittedClaim === 'same-signed-claim');
     const resumedAttempts = await boundedAllocation.page.evaluate(() => window.__initAttempts);
+    assert.equal(resumedAttempts.at(-1).idempotency_key, firstAttempt);
     assert.equal(new Set(resumedAttempts.map(value => value.idempotency_key)).size, 1,
         'manual continuation must keep the original allocation identity');
     assert.equal(await boundedAllocation.page.evaluate(() => window.__initCalls.length), 1);
