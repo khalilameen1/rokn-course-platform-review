@@ -74,7 +74,7 @@ final readonly class CourseLeaderboardService
         }
 
         $isVeryShortCourse = $totalSections <= 3;
-        $studentsData = $students
+        $bestStudents = $students
             ->map(function (User $student) use ($learningSections, $progressByStudent): array {
                 $enrollment = $student->enrollments->first();
                 $projectsEnabled = $enrollment !== null
@@ -88,20 +88,11 @@ final readonly class CourseLeaderboardService
 
                 return $this->studentPayload($student, $entitledSections->count(), $projectsEnabled);
             })
+            ->sort($isVeryShortCourse ? $this->shortCourseComparator(...) : $this->standardComparator(...))
+            ->take(10)
+            ->values()
+            ->map(static fn (array $student, int $index): array => [...$student, 'rank' => $index + 1])
             ->all();
-
-        usort(
-            $studentsData,
-            $isVeryShortCourse
-                ? $this->shortCourseComparator(...)
-                : $this->standardComparator(...)
-        );
-
-        $bestStudents = array_slice($studentsData, 0, 10);
-        foreach ($bestStudents as $index => &$student) {
-            $student['rank'] = $index + 1;
-        }
-        unset($student);
 
         return [
             'message' => 'تم تحميل قائمة الطلاب',
