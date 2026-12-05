@@ -147,7 +147,7 @@ final class CertificateController extends Controller
         }
 
         $request->validate([
-            'holder_name' => ['required', 'string', 'max:120'],
+            'holder_name' => ['required', 'string', 'max:'.CertificateHolderName::maximumLength()],
         ]);
         $holderName = CertificateHolderName::fromInput($request->input('holder_name'));
         if ($holderName === null) {

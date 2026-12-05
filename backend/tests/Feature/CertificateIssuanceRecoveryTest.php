@@ -30,6 +30,13 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
     protected function setUp(): void
     {
         parent::setUp();
+        Schema::create('orders', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('user_id');
+            $table->string('financial_status');
+            $table->unsignedInteger('unrecovered_coins')->default(0);
+            $table->softDeletes();
+        });
         Schema::create('certificates', function (Blueprint $table): void {
             $table->id();
             $table->uuid('public_id')->unique();

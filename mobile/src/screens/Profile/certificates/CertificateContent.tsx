@@ -6,7 +6,10 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Button from '../../../components/touchables/Button';
 
 import {StatusView} from '../../../components/ui/PremiumUI';
-import {certificateHolderName} from '../../../utils/certificateHolderName';
+import {
+  CERTIFICATE_NAME_MAX_LENGTH,
+  certificateHolderName,
+} from '../../../utils/certificateHolderName';
 import {Palette} from '../../../constants/designSystem';
 
 import {CertificateArtifactPreview} from './CertificateArtifactPreview';
@@ -119,7 +122,7 @@ export const CertificateNameForm = ({
       accessibilityLabel="اكتب اسمك الثلاثي بالعربي"
       autoCapitalize="words"
       editable={!controller.issuing}
-      maxLength={120}
+      maxLength={CERTIFICATE_NAME_MAX_LENGTH}
       onChangeText={controller.setIssueName}
       placeholder="اسمك الكامل"
       placeholderTextColor={Palette.textFaint}
