@@ -137,6 +137,14 @@ describe('course conversation keyboard ownership', () => {
     jest.restoreAllMocks();
   });
 
+  it('keeps the final Arabic grapheme intact at the course question limit', async () => {
+    mockChatState.messages = [];
+    await render();
+    const question = 'رُ'.repeat(1600);
+    act(() => renderer.root.findByType(TextInput).props.onChangeText(question + 'س'));
+    expect(mockChatState.setInput).toHaveBeenCalledWith(question);
+  });
+
   it.each(['', 'سؤال مكتوب'])(
     'keeps the composer free of sharing copy for draft %j',
     async draft => {

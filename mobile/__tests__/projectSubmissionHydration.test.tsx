@@ -38,6 +38,7 @@ import {useProjectSubmission} from '../src/components/VideoPlayer/projectTransit
 import {pickProjectFilesOwned} from '../src/components/VideoPlayer/projectTransition/pickers';
 import {ApiError} from '../src/constants/apiHttpError';
 import {cacheProjectDraftFile} from '../src/services/projectSubmissionDraft';
+import {PROJECT_SUBMISSION_MAX_BYTES} from '../src/config/projects';
 import type {CourseProject} from '../src/components/VideoPlayer/types';
 
 const DOCX =
@@ -119,6 +120,7 @@ describe('project submission draft hydration', () => {
       type: DOCX,
       size: 100,
     };
+    const retainedFile = {...file, maximumBytes: PROJECT_SUBMISSION_MAX_BYTES};
     const onOutcome = jest.fn();
     const onSubmit = jest.fn(async () => {
       if (outcomeKind === 'previous pending')
@@ -180,7 +182,7 @@ describe('project submission draft hydration', () => {
       expect(mockSaveDraft).toHaveBeenCalledWith(
         '41',
         expect.objectContaining({
-          files: [file],
+          files: [retainedFile],
           note: 'هذه تعديلات جديدة محفوظة',
         }),
         {scope: 'user-a', epoch: 1},
@@ -191,7 +193,7 @@ describe('project submission draft hydration', () => {
       if (outcomeKind === 'matching acceptance') {
         expect(current.selectedFiles).toEqual([]);
         expect(current.note).toBe('');
-        expect(mockClearDraft).toHaveBeenCalledWith('41', [file], {
+        expect(mockClearDraft).toHaveBeenCalledWith('41', [retainedFile], {
           scope: 'user-a',
           epoch: 1,
         });
@@ -205,7 +207,7 @@ describe('project submission draft hydration', () => {
             );
           });
         }
-        expect(current.selectedFiles).toEqual([file]);
+        expect(current.selectedFiles).toEqual([retainedFile]);
         expect(current.note).toBe('هذه تعديلات جديدة محفوظة');
         expect(mockClearDraft).not.toHaveBeenCalled();
       }
@@ -290,7 +292,9 @@ describe('project submission draft hydration', () => {
           expect(onSubmit).not.toHaveBeenCalled();
           expect(cacheProjectDraftFile).not.toHaveBeenCalled();
         } else {
-          expect(current.selectedFiles).toEqual([selected]);
+          expect(current.selectedFiles).toEqual([
+            {...selected, maximumBytes: value.submissionMaxFileBytes},
+          ]);
           expect(cacheProjectDraftFile).toHaveBeenCalledTimes(1);
           await act(async () => {
             await current.submit();
