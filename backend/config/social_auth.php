@@ -11,6 +11,7 @@ return [
     'recommended_provider' => env('SOCIAL_AUTH_RECOMMENDED_PROVIDER', 'google'),
     // Owner-authored marketing copy, not a value derived from usage analytics.
     // Dashboard-authored labels override these cross-surface defaults.
+    'recommendation_badge_max_length' => 255,
     'recommended_provider_badge_ar' => 'اختيار 89% من المستخدمين',
     'recommended_provider_badge_en' => 'Chosen by 89% of users',
     'welcome_bonus_coins' => (int) env('WELCOME_BONUS_COINS', 20),

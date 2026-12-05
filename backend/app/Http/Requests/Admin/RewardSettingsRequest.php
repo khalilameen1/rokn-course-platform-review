@@ -34,8 +34,8 @@ final class RewardSettingsRequest extends FormRequest
                 Rule::in(app(SocialAuthProviderRegistry::class)->declared()->all()),
             ],
             'recommended_provider_bonus_coins' => 'required|integer|min:0|max:1000000',
-            'recommended_provider_badge_ar' => 'nullable|string|max:255',
-            'recommended_provider_badge_en' => 'nullable|string|max:255',
+            'recommended_provider_badge_ar' => 'nullable|string|max:'.config('social_auth.recommendation_badge_max_length'),
+            'recommended_provider_badge_en' => 'nullable|string|max:'.config('social_auth.recommendation_badge_max_length'),
             'editor_version' => 'required|string|size:64',
         ];
     }

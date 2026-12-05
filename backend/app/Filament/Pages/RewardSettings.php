@@ -87,8 +87,8 @@ final class RewardSettings extends Page
                 Select::make('recommended_social_provider')->label('منصة الدخول المميزة')->options(fn (): array => app(SocialAuthProviderRegistry::class)->labels())
                     ->required()->rules([Rule::in(app(SocialAuthProviderRegistry::class)->declared()->all())]),
                 $amount('recommended_provider_bonus_coins')->label('عملات إضافية فوق هدية التسجيل'),
-                TextInput::make('recommended_provider_badge_ar')->label('نص الشارة بالعربية')->maxLength(255),
-                TextInput::make('recommended_provider_badge_en')->label('نص الشارة بالإنجليزية')->maxLength(255)->extraInputAttributes(['dir' => 'ltr']),
+                TextInput::make('recommended_provider_badge_ar')->label('نص الشارة بالعربية')->maxLength((int) config('social_auth.recommendation_badge_max_length')),
+                TextInput::make('recommended_provider_badge_en')->label('نص الشارة بالإنجليزية')->maxLength((int) config('social_auth.recommendation_badge_max_length'))->extraInputAttributes(['dir' => 'ltr']),
             ]),
             Section::make('الإصدارات السابقة والموقع')->collapsible()->collapsed()->columns(2)->schema([
                 Textarea::make('how_to_use_coins_ar')->label('نص المحفظة بالعربية')->rows(4)->maxLength(12000),

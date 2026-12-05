@@ -421,9 +421,7 @@ export default function SocialAuthShell() {
 
   const recommendedProvider = authMethods?.recommendedProvider;
   const recommendationText = authMethods?.recommendationText
-    ? formatAuthoredDisplayText(
-        cleanUnicodeText(authMethods.recommendationText).slice(0, 240),
-      )
+    ? formatAuthoredDisplayText(cleanUnicodeText(authMethods.recommendationText))
     : null;
   const providerOrder = [
     ...(recommendedProvider ? [recommendedProvider] : []),
