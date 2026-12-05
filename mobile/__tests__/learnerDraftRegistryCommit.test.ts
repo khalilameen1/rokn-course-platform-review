@@ -49,6 +49,14 @@ describe('learner attachment registry commits', () => {
     });
   });
 
+  it('releases a long draft owner after reloading its persisted references', async () => {
+    const owner = 'x'.repeat(179) + ' draft';
+    await saveNew(owner);
+    expect(Object.keys(JSON.parse(disk.get(target)!))).toContain(owner.slice(0, 180));
+    await retainLearnerDraftFiles(owner, [], 'account-a');
+    expect(JSON.parse(disk.get(target)!)).toEqual(initial);
+  });
+
   it.each(['temporary write', 'backup rename', 'publish rename'])(
     'preserves existing owners and allows retry after a failed %s',
     async stage => {

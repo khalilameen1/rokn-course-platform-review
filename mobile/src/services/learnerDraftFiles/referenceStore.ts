@@ -15,6 +15,8 @@ import {
 // a second lock here: copy, reference updates and cleanup form one operation.
 export const REFERENCE_WRITE_GRACE_MS = 5 * 60 * 1000;
 
+export const draftReferenceKey = (owner: string): string => owner.slice(0, 180);
+
 type DraftReferenceRegistry = Record<
   string,
   {paths: string[]; updatedAt: number}
@@ -51,7 +53,7 @@ export const readReferenceRegistry = async (
               accountScopeFromPath(path) === accountScope,
           );
         return paths.length
-          ? [[owner.slice(0, 180), {paths, updatedAt: Number(value.updatedAt)}]]
+          ? [[draftReferenceKey(owner), {paths, updatedAt: Number(value.updatedAt)}]]
           : [];
       }),
     );

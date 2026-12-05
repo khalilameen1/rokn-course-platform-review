@@ -20,6 +20,7 @@ import {
 } from './learnerDraftFiles/paths';
 import {
   REFERENCE_WRITE_GRACE_MS,
+  draftReferenceKey,
   readReferenceRegistry,
   writeReferenceRegistry,
   durableDraftPaths,
@@ -149,7 +150,7 @@ export const retainLearnerDraftFiles = async (
   files: Array<Pick<LearnerDraftFile, 'uri'>>,
   accountScope?: string,
 ): Promise<void> => {
-  const safeOwner = owner.trim().slice(0, 180);
+  const safeOwner = draftReferenceKey(owner.trim());
   if (!safeOwner) throw new Error('INVALID_DRAFT_REFERENCE_OWNER');
   const paths = Array.from(
     new Set(files.map(file => filePath(file.uri)).filter(isManagedPath)),
