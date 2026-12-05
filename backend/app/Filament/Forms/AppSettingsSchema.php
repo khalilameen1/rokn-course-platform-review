@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Forms;
 
+use App\Support\AiUsageAlertSettings;
 use App\Services\BunnyConfiguration;
 use App\Services\DeviceLoginService;
 use App\Services\PackageChannelPricingService;
@@ -43,6 +44,11 @@ final class AppSettingsSchema
         $copy = fn (string $field, string $label): TextInput => TextInput::make($field)->label($label)->maxLength(255);
         $integer = fn (string $field, string $label, int $min, int $max): TextInput => TextInput::make($field)->label($label)->integer()->required()->minValue($min)->maxValue($max);
 
+        $alertFields = [];
+        foreach (AiUsageAlertSettings::FIELDS as $key => $field) {
+            $alertFields[] = $integer($key, $field['label'], $field['min'], $field['max']);
+        }
+
         $channels = array_diff_key(PublicAppSettingsService::socialChannels(), ['whatsapp' => true]);
 
         return [
@@ -71,11 +77,7 @@ final class AppSettingsSchema
                 self::secret('bunny_api_key', 'مفتاح مكتبة الفيديو'), $copy('bunny_storage_zone_name', 'Storage Zone'),
                 self::secret('bunny_storage_password', 'Storage Password'), self::secret('bunny_security_key', 'Token Authentication Key'),
             ])->columnSpanFull(),
-            Section::make('تنبيهات تكلفة الشات')->description('حدود للتنبيه المبكر وليست لإيقاف الطلاب الدافعين')->columns(3)->collapsible()->collapsed()->schema([
-                $integer('ai_global_daily_request_limit', 'طلبات يومية', 1, 10000000),
-                $integer('ai_global_daily_token_budget', 'توكنز يومية', 1000, 1000000000),
-                $integer('ai_global_monthly_token_budget', 'توكنز شهرية', 1000, 10000000000),
-            ])->columnSpanFull(),
+            Section::make('تنبيهات تكلفة الشات')->description('حدود للتنبيه المبكر وليست لإيقاف الطلاب الدافعين')->columns(3)->collapsible()->collapsed()->schema($alertFields)->columnSpanFull(),
             Section::make('مزايا الاشتراكات الجديدة')->description('يمكن خفض الحدود ولا يمكن تجاوز سقف الخادم')->collapsible()->collapsed()->schema([
                 Section::make('Basic')->description('للمشاهدة فقط دون تدريب أو مشاريع أو شهادة')->schema(array_map(fn (string $key, $value): Hidden => Hidden::make('ai_plan_policy.basic.'.$key)->default($value),
                     ['chat_enabled', 'chat_message_limit', 'chat_attachments_enabled', 'project_feedback_level', 'project_followup_message_limit'], [false, 0, false, 'pass_only', 0])),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Support\AiUsageAlertSettings;
 use App\Services\BunnyConfiguration;
 use App\Services\DeviceLoginService;
 use App\Services\PackageChannelPricingService;
@@ -49,9 +50,7 @@ final class AppSettingsRequest extends FormRequest
             'tiktok_url' => 'nullable|url|starts_with:https://|max:2048',
             'telegram_url' => 'nullable|url|starts_with:https://|max:2048',
             'whatsapp_url' => 'nullable|string|max:2048',
-            'ai_global_daily_request_limit' => 'sometimes|required|integer|min:1|max:10000000',
-            'ai_global_daily_token_budget' => 'sometimes|required|integer|min:1000|max:1000000000',
-            'ai_global_monthly_token_budget' => 'sometimes|required|integer|min:1000|max:10000000000',
+            ...AiUsageAlertSettings::rules(),
             'ai_plan_policy' => 'sometimes|required|array:'.implode(',', CourseAccessPlan::codes()),
             'ai_plan_policy.*.chat_enabled' => 'nullable|boolean',
             'ai_plan_policy.*.chat_message_limit' => 'required|integer|min:0|max:'
