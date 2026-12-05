@@ -172,7 +172,7 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-bunny-upload-form.js",
-      "sha256": "9c18ba8490b0068819bd6a4cfede7302079829d9f8dde3c36a1ead5be6573df1",
+      "sha256": "707bbf9cf704988b0fe2920920f5b99930a3c63de21c15dc2f277bbaf7ff35d9",
       "classification": "third_party",
       "family": "uppy-control-lock"
     },
@@ -184,12 +184,13 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-bunny-upload-records.js",
-      "sha256": "01c6dc8777d5423b93422792ca14452410862569b0f28b3ccae2cc5fa3b12636",
-      "classification": "first_party"
+      "sha256": "6f5d192b355ba4b06613ac3c84633288fe40f2406b92a3fc9a7df1cc549a6d53",
+      "classification": "third_party",
+      "family": "idb-keyval"
     },
     {
       "path": "public/admin/assets/js/course-studio-bunny-upload-transfer.js",
-      "sha256": "988e5f1f0635aa2e13514d1d6620732419eed0517138bde0822fa20a7bd42627",
+      "sha256": "3e1c7d0c1a9a23abb07d54959befb91579056f2c68968c2adddb2e446efe6df1",
       "classification": "first_party"
     },
     {
@@ -225,7 +226,7 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-reel-queue.js",
-      "sha256": "a45f6c612e33a60cac1af3f8d3cc6b5fd5aaec1ea10f0ba1a451440d545c6618",
+      "sha256": "d3a8839f55509e5c2eac01876f46ae9a96c7b3686d5e012c72a1c2f9b33e7779",
       "classification": "first_party"
     },
     {
@@ -589,7 +590,7 @@
     },
     {
       "path": "public/THIRD_PARTY_NOTICES.frontend.md",
-      "sha256": "bfc7e891a7df9a183db7b213c5c93e3c698969381faa68f66c3b5365ffa69e6d",
+      "sha256": "a2a325a4995199a3c13cdc40630972b02fef542f9800fec06fa91a5e9a8fb628",
       "classification": "generated"
     },
     {

@@ -1045,7 +1045,7 @@ SOFTWARE.
 
 License: Apache-2.0
 Pinned source: https://github.com/jakearchibald/idb-keyval
-Distributed artifacts: public/js/authoring-draft.js
+Distributed artifacts: public/js/authoring-draft.js, public/admin/assets/js/course-studio-bunny-upload-records.js
 Modifications/provenance: Bundled with the Rokn authoring draft store.
 
 ### idb-keyval

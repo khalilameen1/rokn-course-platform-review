@@ -44,8 +44,8 @@
             progress = percent;
             onProgress(message, percent);
         };
-        const clearRecord = () => { records.clear(); onClaim(''); };
-        const saveRecord = record => records.save(record);
+        const clearRecord = async () => { await records.clear(); onClaim(''); };
+        const saveRecord = (record, file) => records.save(record, file);
         const cancelledError = () => Object.assign(new Error('تم إيقاف الرفع'), {cancelled: true});
         const throwIfStopped = () => {
             if (stopped) throw cancelledError();
@@ -112,7 +112,7 @@
             }
         };
 
-        const freshAuthorization = async record => {
+        const freshAuthorization = async (record, file) => {
             throwIfStopped();
             if (Number(record.authoringVersion) !== currentAuthoringVersion()) {
                 throw Object.assign(new Error('تغيّرت المسودة أثناء الرفع\nأعد تحميل الصفحة قبل المتابعة'), {
@@ -125,7 +125,7 @@
             const auth = await postJson(renewUrl, {claim: record.claim});
             throwIfStopped();
             applyAuthorization(record, auth);
-            saveRecord(record);
+            await saveRecord(record, file);
             return record.headers;
         };
 
@@ -141,6 +141,7 @@
 
         const sendWithTus = (file, mime, record, title) => new Promise((resolve, reject) => {
             throwIfStopped();
+            let urlSaved = Promise.resolve();
             const upload = new window.tus.Upload(file, {
                 endpoint: record.endpoint,
                 uploadUrl: record.uploadUrl || null,
@@ -152,7 +153,7 @@
                 metadata: {filename: file.name, filetype: mime, title},
                 onBeforeRequest: async req => {
                     try {
-                        const headers = await freshAuthorization(record);
+                        const headers = await freshAuthorization(record, file);
                         Object.entries(headers || {}).forEach(([name, value]) => req.setHeader(name, String(value)));
                     } catch (error) {
                         throw Object.assign(error, {roknHook: true});
@@ -199,13 +200,14 @@
                 onUploadUrlAvailable: () => {
                     if (record.uploadUrl === upload.url) return;
                     record.uploadUrl = upload.url;
-                    saveRecord(record);
+                    urlSaved = Promise.resolve(saveRecord(record, file));
+                    urlSaved.catch(error => { void upload.abort(); reject(error); });
                 },
                 onProgress: (sent, total) => {
                     const percent = total > 0 ? (sent / total) * 100 : 0;
                     show(`جاري الرفع ${Math.floor(percent)}٪`, percent);
                 },
-                onSuccess: () => resolve(),
+                onSuccess: () => urlSaved.then(resolve, reject),
                 onError: error => reject(error),
             });
             currentUpload = upload;
@@ -227,7 +229,8 @@
             if (file.size < 1 || file.size > maxBytes) throw new Error('حجم الفيديو يجب ألا يتجاوز 5GB');
             if (!title) throw new Error('أضف عنوان المقطع أولًا');
 
-            let record = records.read(file);
+            let record = await records.read(file);
+            throwIfStopped();
             if (!record) {
                 // Persist the operation identity before contacting our API. A lost
                 // response can then be retried without allocating a second video.
@@ -243,7 +246,7 @@
                     claimExpiresAt: null,
                     uploadUrl: null,
                 };
-                saveRecord(record);
+                await saveRecord(record, file);
             }
             if (!record.claim) {
                 show('جاري تجهيز الرفع', 0);
@@ -263,7 +266,7 @@
                     claimExpiresAt: issued.claim_expires_at,
                 });
                 applyAuthorization(record, issued);
-                saveRecord(record);
+                await saveRecord(record, file);
             }
             onClaim(record.claim);
 
@@ -279,7 +282,7 @@
                 // The provider no longer knows this video (deleted or expired):
                 // allocate once more, never loop.
                 if ([404, 410].includes(Number(failure.status || 0))) {
-                    clearRecord();
+                    await clearRecord();
                     if (restartCount >= 1) {
                         throw Object.assign(new Error('تعذر استئناف الرفع\nاختر الملف وحاول مرة أخرى'), {
                             code: 'bunny_remote_upload_unavailable',

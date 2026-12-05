@@ -87,11 +87,11 @@ test('resume survives reload but transient authorization is always renewed', asy
     const context = runtime();
     const records = recordsFor(context);
     await records.ready;
-    assert.equal(records.read(file), null);
+    assert.equal(await records.read(file), null);
     const record = savedRecord(records);
-    records.save(record);
+    await records.save(record);
     const reloaded = recordsFor(context);
-    const restored = reloaded.read(file);
+    const restored = await reloaded.read(file);
     assert.equal(restored.idempotencyKey, record.idempotencyKey);
     assert.equal(restored.uploadUrl, record.uploadUrl);
     assert.equal(restored.headers, null);
@@ -100,19 +100,19 @@ test('resume survives reload but transient authorization is always renewed', asy
     assert.equal(restored.authoringVersion, 7);
 });
 
-test('owner, section, file, tab and authoring revision cannot adopt another resume record', () => {
+test('owner, section, file, tab and authoring revision cannot adopt another resume record', async () => {
     const context = runtime();
     const records = recordsFor(context);
-    records.read(file);
-    records.save(savedRecord(records));
+    await records.read(file);
+    await records.save(savedRecord(records));
     const originalKey = Object.keys(context.localStorage)[0];
-    assert.equal(recordsFor(context, {ownerId: 'admin-2'}).read(file), null);
-    assert.equal(recordsFor(context, {sectionId: () => 'section-2'}).read(file), null);
-    assert.equal(recordsFor(context).read({...file, lastModified: 2000}), null);
+    assert.equal(await recordsFor(context, {ownerId: 'admin-2'}).read(file), null);
+    assert.equal(await recordsFor(context, {sectionId: () => 'section-2'}).read(file), null);
+    assert.equal(await recordsFor(context).read({...file, lastModified: 2000}), null);
     const otherTab = runtime({localStorage: context.localStorage});
-    assert.equal(recordsFor(otherTab).read(file), null);
+    assert.equal(await recordsFor(otherTab).read(file), null);
     assert.ok(context.localStorage.getItem(originalKey));
-    assert.equal(recordsFor(context, {currentAuthoringVersion: () => 8}).read(file), null);
+    assert.equal(await recordsFor(context, {currentAuthoringVersion: () => 8}).read(file), null);
     assert.equal(context.localStorage.getItem(originalKey), null);
 });
 
@@ -122,56 +122,75 @@ test('two upload owners on one page share the tab identity instead of evicting e
     const form = recordsFor(context);
     const queue = recordsFor(context);
     await Promise.all([form.ready, queue.ready]);
-    form.read(file);
-    form.save(savedRecord(form));
-    assert.equal(queue.read(file).claim, 'signed-claim');
+    await form.read(file);
+    await form.save(savedRecord(form));
+    assert.equal((await queue.read(file)).claim, 'signed-claim');
     assert.equal(Object.keys(context.sessionStorage).length, 1);
 });
 
-test('expired claims and abandoned preparations are discarded, not renewed', () => {
+test('expired claims and abandoned preparations are discarded, not renewed', async () => {
     for (const kind of ['claim', 'preparation']) {
         const context = runtime();
         const records = recordsFor(context);
-        records.read(file);
-        records.save(savedRecord(records));
+        await records.read(file);
+        await records.save(savedRecord(records));
         const key = Object.keys(context.localStorage)[0];
         const value = JSON.parse(context.localStorage.getItem(key));
         if (kind === 'claim') value.claimExpiresAt = '2000-01-01T00:00:00Z';
         else { value.claim = null; value.savedAt = Date.now() - 16 * 60 * 1000; }
         context.localStorage.setItem(key, JSON.stringify(value));
-        assert.equal(records.read(file), null, kind);
+        assert.equal(await records.read(file), null, kind);
         assert.equal(context.localStorage.getItem(key), null, kind);
     }
 });
 
-test('legacy key is migrated only when the full resume context matches', () => {
+test('legacy key is migrated only when the full resume context matches', async () => {
     const context = runtime();
     const records = recordsFor(context);
-    records.read(file);
-    records.save(savedRecord(records));
+    await records.read(file);
+    await records.save(savedRecord(records));
     const key = Object.keys(context.localStorage)[0];
     const legacyKey = 'rokn:bunny-upload:admin-1:course-3:new';
     context.localStorage.setItem(legacyKey, context.localStorage.getItem(key));
     context.localStorage.removeItem(key);
-    assert.equal(records.read(file).claim, 'signed-claim');
+    assert.equal((await records.read(file)).claim, 'signed-claim');
     assert.equal(context.localStorage.getItem(legacyKey), null);
     assert.ok(context.localStorage.getItem(key));
 });
 
-test('switching form context keeps recovery state; commit removes only the selected record', () => {
+test('switching form context keeps recovery state; commit removes only the selected record', async () => {
     const context = runtime();
     const records = recordsFor(context);
-    records.read(file);
-    records.save(savedRecord(records));
+    await records.read(file);
+    await records.save(savedRecord(records));
     const firstKey = Object.keys(context.localStorage)[0];
     records.release();
     assert.ok(context.localStorage.getItem(firstKey));
     const secondFile = {...file, name: 'next.mp4'};
-    records.read(secondFile);
-    records.save({...savedRecord(records), fingerprint: records.fingerprint(secondFile)});
+    await records.read(secondFile);
+    await records.save({...savedRecord(records), fingerprint: records.fingerprint(secondFile)});
     assert.equal(Object.keys(context.localStorage).length, 2);
-    records.clear();
+    await records.clear();
     assert.deepEqual(Object.keys(context.localStorage), [firstKey]);
+});
+
+
+test('a replacement page reads a migrated upload record from IndexedDB', async () => {
+    const {IDBFactory} = await import('fake-indexeddb');
+    const legacy = runtime();
+    const oldRecords = recordsFor(legacy);
+    await oldRecords.read(file);
+    const record = savedRecord(oldRecords);
+    await oldRecords.save(record);
+    const indexedDB = new IDBFactory();
+    const shared = {indexedDB, sessionStorage: legacy.sessionStorage, localStorage: legacy.localStorage};
+    const migrated = recordsFor(runtime(shared));
+    assert.equal((await migrated.read(file)).claim, record.claim);
+    assert.equal(Object.keys(shared.localStorage).length, 0);
+    const reopened = recordsFor(runtime(shared));
+    assert.equal((await reopened.read(file)).idempotencyKey, record.idempotencyKey);
+    await reopened.clear(file);
+    assert.equal(await migrated.read(file), null);
 });
 
 /*

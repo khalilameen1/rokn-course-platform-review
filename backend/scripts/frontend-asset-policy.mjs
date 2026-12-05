@@ -135,7 +135,7 @@ export const thirdPartyFamilies = [
     {
         id: 'idb-keyval', name: 'idb-keyval', version: '6.3.0', license: 'Apache-2.0',
         source: 'https://github.com/jakearchibald/idb-keyval',
-        artifacts: ['public/js/authoring-draft.js'],
+        artifacts: ['public/js/authoring-draft.js', 'public/admin/assets/js/course-studio-bunny-upload-records.js'],
         legal: [['idb-keyval', 'node_modules/idb-keyval/LICENCE']],
         modifications: 'Bundled with the Rokn authoring draft store.',
     },

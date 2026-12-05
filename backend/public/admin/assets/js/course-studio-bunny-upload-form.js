@@ -108,7 +108,7 @@
             fileInput.disabled = false;
             syncVideoRequired(fileInput.dataset.videoRequired === 'true');
         };
-        const clearRecord = () => { records.clear(); resetClaim(); };
+        const clearRecord = () => { resetClaim(); return records.clear().catch(() => show('تعذر مسح حالة الرفع', 0, true)); };
         const transfer = window.RoknBunnyUploadTransfer.create({
             records, currentAuthoringVersion, sectionId,
             initUrl: form.dataset.bunnyUploadInit,
@@ -242,16 +242,18 @@
             this.disabled = false;
             if (this.dataset.videoRequired === 'true') this.setAttribute('data-required', 'true');
             if (!currentFile) return;
-            void records.ready.then(() => {
-                if (!currentFile) return;
-                const saved = records.read(currentFile);
+            const selected = currentFile;
+            void records.ready.then(async () => {
+                if (selected !== currentFile) return;
+                const saved = await records.read(selected);
+                if (selected !== currentFile) return;
                 if (saved) {
                     claimInput.value = saved.claim;
                     show('يمكن متابعة الرفع السابق', 0, true);
                 } else {
                     progressBox?.classList.add('is-hidden');
                 }
-            });
+            }).catch(() => show('تعذر قراءة حالة الرفع', 0, true));
         });
 
         form.addEventListener('submit', function (event) {

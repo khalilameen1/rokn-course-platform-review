@@ -27,10 +27,7 @@
         const records = window.RoknBunnyUploadRecords.create({
             ownerId, courseId, sectionId: () => 'queue', currentAuthoringVersion: () => core.authoringVersion,
         });
-        const forgetRecord = file => {
-            records.read(file);
-            records.clear();
-        };
+        const forgetRecord = file => records.clear(file);
         const titleFromFile = file => String(file.name || '')
             .replace(/\.[^.]+$/, '')
             .replace(/\s+/g, ' ')
@@ -59,7 +56,7 @@
                     item.claim = await transfer.upload(item.file, item.title);
                     transfer.assertActive();
                 } catch (error) {
-                    if (terminalCodes.has(String(error?.code || ''))) forgetRecord(item.file);
+                    if (terminalCodes.has(String(error?.code || ''))) await forgetRecord(item.file);
                     throw error;
                 }
                 item.claimVersion = version;
@@ -75,7 +72,8 @@
                 state: item.createState,
             });
             if (result.created) {
-                forgetRecord(item.file);
+                // The lesson already exists. A failed local cleanup must not offer to create it again.
+                await forgetRecord(item.file).catch(() => {});
                 item.claim = '';
                 if (result.superseded) {
                     queue.cancelAll();
@@ -87,7 +85,7 @@
             if (failure?.fields?.includes('bunny_video_claim_terminal')) {
                 // The server will not attach this upload any more; a retry must
                 // upload again under a fresh claim.
-                forgetRecord(item.file);
+                await forgetRecord(item.file);
                 item.claim = '';
             }
             throw failure || new Error('تعذر حفظ المقطع');
