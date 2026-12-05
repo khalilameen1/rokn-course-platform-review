@@ -1,3 +1,4 @@
+import {isFinalNativeCheckoutStatus} from './nativeCheckoutStatus';
 import {finishTransaction, type Purchase} from 'expo-iap';
 import {publicRequest} from '../constants/api';
 import {accountScopedStorageKey} from './accountStorage';
@@ -125,7 +126,7 @@ export const verifyAndFinishNativePurchase = async (
       courseCheckoutId &&
       isApiRecord(verified.checkout) &&
       verified.checkout.id === courseCheckoutId &&
-      ['completed', 'cancelled', 'expired', 'reconfirm_required'].includes(
+      isFinalNativeCheckoutStatus(
         String(verified.checkout.status),
       )
     ) {

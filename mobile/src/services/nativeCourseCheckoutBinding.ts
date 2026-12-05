@@ -1,3 +1,4 @@
+import {isFinalNativeCheckoutStatus} from './nativeCheckoutStatus';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {accountScopedStorageKey} from './accountStorage';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
@@ -47,7 +48,7 @@ export async function rememberNativeCourseCheckout(
     if (validCourseCheckoutId(previous) && previous !== checkoutId) {
       const old = await getCourseCheckout(previous);
       if (
-        !['completed', 'cancelled', 'expired', 'reconfirm_required'].includes(
+        !isFinalNativeCheckoutStatus(
           old.status,
         )
       ) {
