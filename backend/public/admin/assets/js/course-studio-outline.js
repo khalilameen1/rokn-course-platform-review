@@ -235,7 +235,16 @@
             else actions.append(control);
         };
 
+        const savedRow = (html, selector) => {
+            const template = document.createElement('template');
+            template.innerHTML = (html || '').trim();
+            const row = template.content.firstElementChild;
+            if (template.content.childElementCount !== 1 || !row?.matches(selector)) throw core.invalid();
+            return row;
+        };
+
         core.provide('outline', {
+            savedRow,
             renderProjectAction,
             modulesList,
             host,

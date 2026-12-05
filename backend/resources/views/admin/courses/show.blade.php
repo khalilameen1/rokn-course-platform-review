@@ -12,15 +12,6 @@
 @endsection
 
 @section('content')
-@php
-    $sectionTypes = [
-        'lesson' => ['مقطع', 'fa-play-circle', 'lesson'],
-        'project' => ['مشروع', 'fa-briefcase', 'project'],
-    ];
-    $authoringSectionsById = collect($authoringGraph['modules'] ?? [])
-        ->flatMap(fn (array $module) => $module['sections'] ?? [])
-        ->keyBy(fn (array $section) => (int) $section['id']);
-@endphp
 <div class="admin-page course-studio" id="courseStudio" data-course-id="{{ $course->id }}" data-actor-id="{{ auth()->id() }}" data-summary-url="{{ route('admin.courses.show', [$course, 'summary' => 1]) }}" data-authoring-version="{{ $course->authoring_version }}" data-can-author="{{ $course->is_coming_soon ? '1' : '0' }}">
     <script type="application/json" id="courseAuthoringGraph">@json($authoringGraph, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)</script>
     @if($course->is_coming_soon)
@@ -66,33 +57,8 @@
                         <div class="course-outline__modules" id="studioModulesList"></div>
                     @else
                         <div class="course-outline__modules" id="studioModulesList">
-                            @foreach($course->modules as $module)
-                                <article class="outline-module" data-module-id="{{ $module->id }}">
-                                    <header class="outline-module__header">
-                                        @if($course->is_coming_soon)<button type="button" class="outline-module__drag studio-authoring-control" aria-label="اسحب لترتيب الوحدة"><i class="fa fa-bars" aria-hidden="true"></i></button>@endif
-                                        <button type="button" class="outline-module__toggle" aria-expanded="true" aria-controls="module-{{ $module->id }}-content"><span class="outline-module__number">{{ $loop->iteration }}</span><span class="outline-module__name"><small>الوحدة {{ $loop->iteration }}</small><strong>{{ $module->title_ar ?: $module->title_en ?: 'وحدة بلا عنوان' }}</strong></span><span class="outline-module__count">{{ $module->sections->count() }} عناصر</span><i class="fa fa-chevron-up" aria-hidden="true"></i></button>
-                                        @if($course->is_coming_soon)<button type="button" data-inline-module-edit data-module-id="{{ $module->id }}" class="outline-module__edit studio-authoring-control" aria-label="تعديل الوحدة"><i class="fa fa-pencil" aria-hidden="true"></i></button>@endif
-                                    </header>
-                                    <div class="outline-module__content studio-sortable-sections" id="module-{{ $module->id }}-content" data-module-id="{{ $module->id }}">
-                                        @foreach($module->sections as $section)
-                                            @php($type = $sectionTypes[$section->getSectionType()] ?? ['محتوى', 'fa-file-o', 'other'])
-                                            @php($authoringSection = $authoringSectionsById->get((int) $section->id))
-                                            @if($course->is_coming_soon)
-                                                <button type="button" class="outline-item-insert studio-authoring-control" data-inline-editor-open="lesson" data-module-id="{{ $module->id }}" data-insert-order="{{ $loop->iteration }}" aria-label="إضافة مقطع هنا"><i class="fa fa-plus" aria-hidden="true"></i><span>مقطع هنا</span></button>
-                                            @endif
-                                            <div class="outline-item" data-section-id="{{ $section->id }}" data-section-type="{{ $section->getSectionType() }}">
-                                                @if($course->is_coming_soon && $section->getSectionType() === 'lesson')<button type="button" class="outline-item__drag studio-authoring-control" aria-label="اسحب لترتيب المقطع"><i class="fa fa-ellipsis-v" aria-hidden="true"></i></button>@endif
-                                                <span class="outline-item__icon outline-item__icon--{{ $type[2] }}"><i class="fa {{ $type[1] }}" aria-hidden="true"></i></span>
-                                                <span class="outline-item__copy"><strong>{{ $authoringSection['title'] }}</strong><small>{{ $authoringSection['row_label'] }}</small></span>
-                                                @if($course->is_coming_soon)<button type="button" data-inline-section-edit="{{ $section->id }}" class="outline-item__edit studio-authoring-control"><i class="fa fa-pencil" aria-hidden="true"></i><span>تعديل</span></button>@endif
-                                            </div>
-                                        @endforeach
-                                        @if($course->is_coming_soon)<div class="outline-item-actions studio-authoring-control" data-module-actions="{{ $module->id }}">
-                                            <button type="button" data-reel-queue-open data-module-id="{{ $module->id }}"><i class="fa fa-upload" aria-hidden="true"></i> رفع عدة مقاطع</button>
-                                            @include('admin.courses.partials.project-action', ['moduleId' => $module->id, 'hasProject' => $module->sections->contains(fn ($section) => $section->getSectionType() === 'project')])
-                                        </div>@endif
-                                    </div>
-                                </article>
+                            @foreach($authoringGraph['modules'] as $module)
+                                @include('admin.courses.partials.show.module-row', ['module' => $module, 'position' => $loop->iteration, 'editable' => $course->is_coming_soon])
                             @endforeach
                         </div>
                     @endif

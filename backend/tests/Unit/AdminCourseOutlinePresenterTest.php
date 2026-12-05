@@ -41,7 +41,7 @@ final class AdminCourseOutlinePresenterTest extends TestCase
             'module_id' => 50,
             'sectionable_type' => Lesson::class,
             'sectionable_id' => 60,
-            'title_ar' => 'المقطع الأول',
+            'title_ar' => 'المقطع <الأول>',
             'order' => 1,
         ]);
         $lessonSection->setRelation('sectionable', $lesson);
@@ -82,6 +82,14 @@ final class AdminCourseOutlinePresenterTest extends TestCase
             ['text', 'pdf'],
             $graph['modules'][0]['sections'][1]['project_submission_types']
         );
+        $course->is_coming_soon = true;
+        $moduleHtml = $presenter->createdModule($course, $module)['row_html'];
+        $lessonHtml = $presenter->savedSection($course, $lessonSection)['row_html'];
+        self::assertStringContainsString(trim($lessonHtml), $moduleHtml);
+        self::assertStringContainsString('المقطع &lt;الأول&gt;', $lessonHtml);
+        self::assertStringContainsString('data-inline-section-edit="70"', $lessonHtml);
+        $course->is_coming_soon = false;
+        self::assertStringNotContainsString('data-inline-section-edit', $presenter->savedSection($course, $lessonSection)['row_html']);
         self::assertArrayNotHasKey('bunny_video_id', $lessonNode);
     }
 

@@ -124,16 +124,6 @@
             editor.scrollIntoView({behavior: 'smooth', block: 'center'});
             return true;
         };
-        const moduleNode = module => {
-            const node = document.createElement('article');
-            node.className = 'outline-module';
-            node.dataset.moduleId = String(module.id);
-            const contentId = `module-${module.id}-content`;
-            node.innerHTML = `<header class="outline-module__header"><button type="button" class="outline-module__drag studio-authoring-control" aria-label="اسحب لترتيب الوحدة"><i class="fa fa-bars" aria-hidden="true"></i></button><button type="button" class="outline-module__toggle" aria-expanded="true" aria-controls="${contentId}"><span class="outline-module__number"></span><span class="outline-module__name"><small></small><strong></strong></span><span class="outline-module__count">0 عناصر</span><i class="fa fa-chevron-up" aria-hidden="true"></i></button><button type="button" data-inline-module-edit data-module-id="${module.id}" class="outline-module__edit studio-authoring-control" aria-label="تعديل الوحدة"><i class="fa fa-pencil" aria-hidden="true"></i></button></header><div class="outline-module__content studio-sortable-sections" id="${contentId}" data-module-id="${module.id}"><div class="outline-item-actions studio-authoring-control" data-module-actions="${module.id}"><button type="button" data-reel-queue-open data-module-id="${module.id}"><i class="fa fa-upload" aria-hidden="true"></i> رفع عدة مقاطع</button></div></div>`;
-            outline.renderProjectAction(node.querySelector('[data-module-actions]'), false);
-            node.querySelector('.outline-module__name strong').textContent = module.title;
-            return node;
-        };
         const validModule = (response, expectedId = null) => response?.success === true
             && Number.isSafeInteger(Number(response.module?.id))
             && (!expectedId || Number(response.module.id) === Number(expectedId))
@@ -186,20 +176,18 @@
                     document.getElementById('studioEmptyCourse')?.remove();
                     node = outline.modulesList.querySelector(`:scope > .outline-module[data-module-id="${canonical.id}"]`);
                     if (!node) {
-                        node = moduleNode(canonical);
+                        node = outline.savedRow(response.module.row_html, `.outline-module[data-module-id="${Number(canonical.id)}"]`);
                         if (outline.host.parentElement === outline.modulesList) outline.host.before(node);
                         else outline.modulesList.append(node);
                         const list = node.querySelector('.studio-sortable-sections');
                         outline.rebuildSectionInsertions(list);
                         outline.initSectionSortable(list);
                     } else {
-                        outline.renderProjectAction(node.querySelector('[data-module-actions]'), false);
-            node.querySelector('.outline-module__name strong').textContent = canonical.title;
+                        node.querySelector('.outline-module__name strong').textContent = canonical.title;
                     }
                 } else {
                     node = target.node;
-                    outline.renderProjectAction(node.querySelector('[data-module-actions]'), false);
-            node.querySelector('.outline-module__name strong').textContent = canonical.title;
+                    node.querySelector('.outline-module__name strong').textContent = canonical.title;
                 }
                 outline.refreshModules();
                 outline.rebuildModuleInsertions();

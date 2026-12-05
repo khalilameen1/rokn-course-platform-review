@@ -135,36 +135,10 @@
             editor.scrollIntoView({behavior: 'smooth', block: 'center'});
         };
 
-        const sectionNode = section => {
-            const item = document.createElement('div');
-            item.className = 'outline-item';
-            item.dataset.sectionId = String(section.id);
-            item.dataset.sectionType = section.type;
-            if (section.type === 'lesson') {
-                item.innerHTML = '<button type="button" class="outline-item__drag studio-authoring-control" aria-label="اسحب لترتيب المقطع"><i class="fa fa-ellipsis-v" aria-hidden="true"></i></button>';
-            }
-            const icon = document.createElement('span');
-            icon.className = `outline-item__icon outline-item__icon--${section.type}`;
-            icon.innerHTML = `<i class="fa ${section.type === 'project' ? 'fa-briefcase' : 'fa-play-circle'}" aria-hidden="true"></i>`;
-            const copy = document.createElement('span');
-            copy.className = 'outline-item__copy';
-            const sectionTitle = document.createElement('strong');
-            sectionTitle.textContent = section.title;
-            const meta = document.createElement('small');
-            meta.textContent = section.row_label;
-            copy.append(sectionTitle, meta);
-            const edit = document.createElement('button');
-            edit.type = 'button';
-            edit.className = 'outline-item__edit studio-authoring-control';
-            edit.dataset.inlineSectionEdit = String(section.id);
-            edit.innerHTML = '<i class="fa fa-pencil" aria-hidden="true"></i><span>تعديل</span>';
-            item.append(icon, copy, edit);
-            return item;
-        };
         const placeSection = (canonical, anchor) => {
             const list = listFor(canonical.module_id);
             const oldNode = document.querySelector(`.outline-item[data-section-id="${canonical.id}"]`);
-            const node = sectionNode(canonical);
+            const node = outline.savedRow(canonical.row_html, `.outline-item[data-section-id="${Number(canonical.id)}"]`);
             if (oldNode) oldNode.replaceWith(node); else anchor.before(node);
             outline.putSection(canonical);
             outline.rebuildSectionInsertions(list);

@@ -76,7 +76,7 @@ class CourseSectionController extends Controller
         return response()->json([
             'state' => 'completed',
             'success' => true,
-            'section' => $this->outline->section($course, $section),
+            'section' => $this->outline->savedSection($course, $section),
             'receipt_authoring_version' => $receiptAuthoringVersion,
             'authoring_version' => (int) $course->authoring_version,
         ])->header('Cache-Control', 'no-store');

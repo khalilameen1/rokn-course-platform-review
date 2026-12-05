@@ -115,6 +115,26 @@ final readonly class AdminCourseOutlinePresenter
         ];
     }
 
+    /** @return array<string, mixed> */
+    public function createdModule(Course $course, CourseModule $model): array
+    {
+        $module = $this->module($course, $model);
+
+        return $module + ['row_html' => view('admin.courses.partials.show.module-row', [
+            'module' => $module, 'position' => $module['order'], 'editable' => $course->is_coming_soon,
+        ])->render()];
+    }
+
+    /** @return array<string, mixed> */
+    public function savedSection(Course $course, CourseSection $model): array
+    {
+        $section = $this->section($course, $model);
+
+        return $section + ['row_html' => view('admin.courses.partials.show.section-row', [
+            'section' => $section, 'editable' => $course->is_coming_soon,
+        ])->render()];
+    }
+
     /** @return list<string> */
     private function projectSubmissionTypes(?Project $project): array
     {

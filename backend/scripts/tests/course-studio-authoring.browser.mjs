@@ -41,10 +41,10 @@ const currentModulePayload = () => ({
     sections: committedSections.map(section => ({...section})),
 });
 const sectionMarkup = section => `<div class="outline-item" data-section-id="${section.id}" data-section-type="${section.type}"><span class="outline-item__copy"><strong>${section.title}</strong><small>${section.row_label}</small></span><button type="button" data-inline-section-edit="${section.id}">تعديل</button></div>`;
-const moduleMarkup = () => moduleCreated ? `<article class="outline-module" data-module-id="7">
+const moduleMarkup = (title = 'الوحدة الأحدث') => moduleCreated ? `<article class="outline-module" data-module-id="7">
  <header class="outline-module__header">
   <button type="button" class="outline-module__drag"></button>
-  <button type="button" class="outline-module__toggle" aria-expanded="true" aria-controls="module-7-content"><span class="outline-module__number">1</span><span class="outline-module__name"><small>الوحدة 1</small><strong>الوحدة الأحدث</strong></span><span class="outline-module__count">0 عناصر</span></button>
+  <button type="button" class="outline-module__toggle" aria-expanded="true" aria-controls="module-7-content"><span class="outline-module__number">1</span><span class="outline-module__name"><small>الوحدة 1</small><strong>${title}</strong></span><span class="outline-module__count">0 عناصر</span></button>
   <button type="button" data-inline-module-edit data-module-id="7" class="outline-module__edit">تعديل</button>
  </header>
  <div class="outline-module__content studio-sortable-sections" id="module-7-content" data-module-id="7">${committedSections.map(sectionMarkup).join('')}<div class="outline-item-actions" data-module-actions="7">${committedSections.some(section => section.type === 'project') ? '<span data-project-present>المشروع مضاف</span>' : '<button type="button" data-inline-editor-open="project" data-module-id="7">مشروع</button>'}</div></div>
@@ -117,7 +117,11 @@ window.RoknCourseStudio.start();
 
 const json = (response, body) => {
     response.setHeader('Content-Type', 'application/json; charset=utf-8');
-    response.end(JSON.stringify(body));
+    response.end(JSON.stringify({
+        ...body,
+        ...(body.module && {module: {...body.module, row_html: moduleMarkup(body.module.title)}}),
+        ...(body.section && {section: {...body.section, row_html: sectionMarkup(body.section)}}),
+    }));
 };
 const requestBody = async request => {
     const chunks = [];

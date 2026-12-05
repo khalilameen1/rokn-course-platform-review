@@ -207,12 +207,12 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-module-editor.js",
-      "sha256": "4d375073a6ca31bc58f81d2ce8900bbd1b04c527911382e778d61d177dc02d11",
+      "sha256": "33f134fc5b61d3fb68868ddbd4f6fb0866e198c96f98a59f4c2531fb8dc4dfe7",
       "classification": "first_party"
     },
     {
       "path": "public/admin/assets/js/course-studio-outline.js",
-      "sha256": "49edc1f82d1f1c4706a8b8c9c456ae2fb316af2e507292838df7fbb5e0350652",
+      "sha256": "3b82e902c37dc3d7628c4183e393c41c4401a3fc02f4720f3caa64f849228513",
       "classification": "first_party"
     },
     {
@@ -228,7 +228,7 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-section-editor.js",
-      "sha256": "ce9e830566d3bd772d31ac4aacbafffa5126fd2ba478bc1bf193faee1b0d8da0",
+      "sha256": "f9e778edfadb5c66460e4727ab236500d1b2b6415daa9a5f40183465f3a5ba9f",
       "classification": "first_party"
     },
     {

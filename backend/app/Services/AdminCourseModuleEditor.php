@@ -54,7 +54,7 @@ final class AdminCourseModuleEditor
             $payload = [
                 'success' => true,
                 'message' => 'تمت إضافة الوحدة',
-                'module' => $this->outline->module($lockedCourse, $module->fresh()),
+                'module' => $this->outline->createdModule($lockedCourse, $module->fresh()),
                 'authoring_version' => $version,
             ];
             $completeIntent($lockedCourse, $module, $payload);
