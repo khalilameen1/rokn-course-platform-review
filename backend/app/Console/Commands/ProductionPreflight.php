@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Services\OpenRouterRequestPolicy;
+
 use App\Support\ProductionHost;
 
 use App\Models\CourseAuthoringRevision;
@@ -603,7 +605,7 @@ class ProductionPreflight extends Command
         $require(
             in_array(
                 (string) config('openrouter.provider_sort'),
-                ['latency', 'throughput', 'price'],
+                OpenRouterRequestPolicy::PROVIDER_SORTS,
                 true
             ),
             'OPENROUTER_PROVIDER_SORT must be latency, throughput, or price.'
@@ -611,7 +613,7 @@ class ProductionPreflight extends Command
         $require(
             in_array(
                 (string) config('openrouter.provider_data_collection'),
-                ['allow', 'deny'],
+                OpenRouterRequestPolicy::DATA_COLLECTION_POLICIES,
                 true
             ),
             'OPENROUTER_PROVIDER_DATA_COLLECTION must be allow or deny.'

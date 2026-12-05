@@ -9,6 +9,10 @@ use App\Exceptions\AiProviderUnavailableException;
 /** Model selection and the provider request contract, without network or cache access. */
 final class OpenRouterRequestPolicy
 {
+    public const DATA_COLLECTION_POLICIES = ['allow', 'deny'];
+
+    public const PROVIDER_SORTS = ['latency', 'throughput', 'price'];
+
     public function configuredModel(string $preferredKey = 'default_model'): string
     {
         return $this->selectedModel($preferredKey) ?? throw new AiProviderUnavailableException(
@@ -100,12 +104,12 @@ final class OpenRouterRequestPolicy
                 'require_parameters' => true,
                 'data_collection' => in_array(
                     config('openrouter.provider_data_collection'),
-                    ['allow', 'deny'],
+                    self::DATA_COLLECTION_POLICIES,
                     true
                 ) ? config('openrouter.provider_data_collection') : 'deny',
                 'sort' => in_array(
                     config('openrouter.provider_sort'),
-                    ['latency', 'throughput', 'price'],
+                    self::PROVIDER_SORTS,
                     true
                 ) ? config('openrouter.provider_sort') : 'latency',
             ],
