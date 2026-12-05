@@ -1,0 +1,8 @@
+{
+  "default_hour": 20,
+  "options": [
+    {"hour": 10, "label": "١٠ صباحًا"},
+    {"hour": 15, "label": "٣ بعد الظهر"},
+    {"hour": 20, "label": "٨ مساءً"}
+  ]
+}

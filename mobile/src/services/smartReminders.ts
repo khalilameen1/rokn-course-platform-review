@@ -1,3 +1,4 @@
+import {defaultReminderHour} from '../config/learningReminder';
 import {REMINDER_ENABLED_KEY} from './guestStorageKeys';
 import {NativeModules, Platform} from 'react-native';
 import * as Notifications from 'expo-notifications';
@@ -258,7 +259,7 @@ export const areSmartRemindersSupported = () =>
 
 const safeReminderHour = (value: unknown) => {
   const hour = Number(value);
-  return Number.isInteger(hour) && hour >= 9 && hour <= 21 ? hour : 20;
+  return Number.isInteger(hour) && hour >= 9 && hour <= 21 ? hour : defaultReminderHour;
 };
 
 const nextPreferredTime = (hour = 20) => {

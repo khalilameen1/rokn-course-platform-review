@@ -1,3 +1,4 @@
+import {defaultReminderHour, reminderHours} from '../../config/learningReminder';
 import {isStoredQuality} from '../../config/playbackQuality';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
@@ -82,14 +83,14 @@ export const useSettingsPreferences = ({
   const [notifications, setNotifications] = useState(false);
   const [marketingNotifications, setMarketingNotifications] = useState(false);
   const [watchHistory, setWatchHistory] = useState(true);
-  const [reminderHour, setReminderHour] = useState(20);
+  const [reminderHour, setReminderHour] = useState(defaultReminderHour);
   const {dirtyKeys: privacyDirtyKeys, queue: queuePrivacyPreferenceSync} =
     usePrivacyPreferenceSync();
   const preferenceRevisionRef = useRef<Record<string, number>>({});
   // Rollback returns to a saved value, never an earlier optimistic tap.
   const savedPreferencesRef = useRef({
     quality: 'auto',
-    reminderHour: 20,
+    reminderHour: defaultReminderHour,
     toggles: {
       [REMINDER_ENABLED_KEY]: false,
       [WATCH_HISTORY_ENABLED_KEY]: true,
@@ -154,7 +155,7 @@ export const useSettingsPreferences = ({
     preferenceRevisionRef.current = {};
     savedPreferencesRef.current = {
       quality: 'auto',
-      reminderHour: 20,
+      reminderHour: defaultReminderHour,
       toggles: {
         [REMINDER_ENABLED_KEY]: false,
         [WATCH_HISTORY_ENABLED_KEY]: true,
@@ -169,7 +170,7 @@ export const useSettingsPreferences = ({
     setNotifications(false);
     setMarketingNotifications(false);
     setWatchHistory(true);
-    setReminderHour(20);
+    setReminderHour(defaultReminderHour);
   }, [accountIdentity, privacyDirtyKeys, setNotificationPrimer]);
 
   useEffect(() => {
@@ -247,7 +248,7 @@ export const useSettingsPreferences = ({
           savedMarketingNotifications;
       }
       if (
-        [10, 15, 20].includes(Number(savedReminderHour)) &&
+        reminderHours.includes(Number(savedReminderHour)) &&
         privacyIsUnchanged('reminder') &&
         isUnchanged('REMINDER_HOUR')
       ) {
@@ -291,7 +292,7 @@ export const useSettingsPreferences = ({
               localMarketing;
           }
           if (
-            [10, 15, 20].includes(Number(localReminder)) &&
+            reminderHours.includes(Number(localReminder)) &&
             isUnchanged('REMINDER_HOUR')
           ) {
             setReminderHour(Number(localReminder));
@@ -329,7 +330,7 @@ export const useSettingsPreferences = ({
               privacyIsUnchanged('reminder') &&
               pendingPrivacyAtRead.learningReminderHour === undefined &&
               pendingReminder.learningReminderHour === undefined &&
-              [10, 15, 20].includes(Number(remoteProfile.learningReminderHour))
+              reminderHours.includes(Number(remoteProfile.learningReminderHour))
             ) {
               const hour = Number(remoteProfile.learningReminderHour);
               setReminderHour(hour);

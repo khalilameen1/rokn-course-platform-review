@@ -9,15 +9,17 @@ use Carbon\CarbonInterface;
 /** One stored learner preference, not a second notification scheduler. */
 final class LearningReminderSchedule
 {
-    public const HOURS = [10, 15, 20];
-
-    public const DEFAULT_HOUR = 20;
+    /** @return list<int> */
+    public static function hours(): array
+    {
+        return array_column(config('learner_contracts.learning_reminder.options'), 'hour');
+    }
 
     public const DEFAULT_TIMEZONE = 'Africa/Cairo';
 
     public static function hour(mixed $value): int
     {
-        return in_array((int) $value, self::HOURS, true) ? (int) $value : self::DEFAULT_HOUR;
+        return in_array((int) $value, self::hours(), true) ? (int) $value : (int) config('learner_contracts.learning_reminder.default_hour');
     }
 
     public static function timezone(mixed $value): string
@@ -33,6 +35,6 @@ final class LearningReminderSchedule
     {
         $hour = (int) $clock->copy()->setTimezone(self::timezone($timezone))->format('G');
 
-        return in_array($hour, self::HOURS, true) ? $hour : null;
+        return in_array($hour, self::hours(), true) ? $hour : null;
     }
 }

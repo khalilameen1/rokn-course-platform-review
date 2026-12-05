@@ -1,3 +1,4 @@
+import {reminderHours} from '../config/learningReminder';
 import {isStoredQuality} from '../config/playbackQuality';
 import playbackSpeeds from '../config/contracts/playback_speeds.json';
 import {MARKETING_NOTIFICATIONS_KEY} from './guestStorageKeys';
@@ -73,7 +74,7 @@ const validPrivacyPatch = (value: unknown): PendingPrivacyPreferences => {
       candidate.marketingNotificationsEnabled;
   if (
     typeof candidate.learningReminderHour === 'number' &&
-    [10, 15, 20].includes(candidate.learningReminderHour) &&
+    reminderHours.includes(candidate.learningReminderHour) &&
     typeof candidate.learningReminderTimezone === 'string' &&
     candidate.learningReminderTimezone.trim()
   ) {

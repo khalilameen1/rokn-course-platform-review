@@ -1,3 +1,4 @@
+import {reminderTimeLabel} from '../../config/learningReminder';
 import i18n from '../../localization/i18n.config';
 import type {ComponentType} from 'react';
 import type {SvgProps} from 'react-native-svg';
@@ -36,11 +37,7 @@ export const qualityLabel = (value: string) => {
   return toArabicDigits(value);
 };
 
-export const reminderTimeLabel = (hour: number) => {
-  if (hour === 10) return '١٠ صباحًا';
-  if (hour === 15) return '٣ بعد الظهر';
-  return '٨ مساءً';
-};
+export {reminderTimeLabel};
 
 export type SettingRowModel = {
   id: string;

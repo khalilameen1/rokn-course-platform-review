@@ -78,7 +78,7 @@ final class ProfileController extends Controller
             'notifications_status' => 'nullable|boolean',
             'watch_history_enabled' => 'nullable|boolean',
             'marketing_notifications_enabled' => 'nullable|boolean',
-            'learning_reminder_hour' => ['required_with:learning_reminder_timezone', 'integer', Rule::in(LearningReminderSchedule::HOURS)],
+            'learning_reminder_hour' => ['required_with:learning_reminder_timezone', 'integer', Rule::in(LearningReminderSchedule::hours())],
             'learning_reminder_timezone' => 'required_with:learning_reminder_hour|string|max:64|timezone',
             'preferred_locale' => 'nullable|string|in:ar,en',
             'leaderboard_opt_in' => 'nullable|boolean',

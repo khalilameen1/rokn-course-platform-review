@@ -1,3 +1,4 @@
+import {defaultReminderHour, reminderHours} from '../../config/learningReminder';
 import {isVideoQuality} from '../../config/playbackQuality';
 import playbackSpeeds from '../../config/contracts/playback_speeds.json';
 import {publicRequest} from '../../constants/api';
@@ -79,8 +80,8 @@ const profileFromPayload = (
     playbackSpeed: playbackSpeeds.includes(speed)
       ? speed
       : 1,
-    learningReminderHour: [10, 15, 20].includes(Number(value.learning_reminder_hour))
-      ? Number(value.learning_reminder_hour) : 20,
+    learningReminderHour: reminderHours.includes(Number(value.learning_reminder_hour))
+      ? Number(value.learning_reminder_hour) : defaultReminderHour,
     learningReminderTimezone: typeof value.learning_reminder_timezone === 'string'
       ? value.learning_reminder_timezone : 'Africa/Cairo',
     profileRevision: Math.max(
@@ -203,7 +204,7 @@ export const updatePrivacyPreferences = async (
     body.marketing_notifications_enabled = input.marketingNotificationsEnabled;
   }
   if (input.learningReminderHour !== undefined) {
-    if (![10, 15, 20].includes(input.learningReminderHour)
+    if (!reminderHours.includes(input.learningReminderHour)
       || !input.learningReminderTimezone) throw new Error('REMINDER_PREFERENCE_INVALID');
     body.learning_reminder_hour = input.learningReminderHour;
     body.learning_reminder_timezone = input.learningReminderTimezone;

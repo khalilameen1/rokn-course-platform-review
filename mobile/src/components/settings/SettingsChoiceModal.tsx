@@ -1,3 +1,4 @@
+import {reminderTimeChoices} from '../../config/learningReminder';
 import {toArabicDigits} from '../../constants/arabicFormatting';
 import {resolutions} from '../../config/playbackQuality';
 import React from 'react';
@@ -33,11 +34,7 @@ type Props = {
 
 const choicesFor = (choice: SettingsChoice) => {
   if (choice === 'reminderTime') {
-    return [
-      {key: '10', label: '١٠ صباحًا'},
-      {key: '15', label: '٣ بعد الظهر'},
-      {key: '20', label: '٨ مساءً'},
-    ];
+    return reminderTimeChoices;
   }
   return [
     {key: 'auto', label: 'تلقائي'},
