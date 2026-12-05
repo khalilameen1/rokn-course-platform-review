@@ -1,4 +1,4 @@
-import {NativeModules, Platform} from 'react-native';
+import {Platform} from 'react-native';
 import * as Notifications from 'expo-notifications';
 import {
   deleteToken,
@@ -8,10 +8,6 @@ import {
   registerDeviceForRemoteMessages,
 } from '@react-native-firebase/messaging';
 
-type PushTokenNativeModule = {
-  deleteToken?: () => Promise<boolean>;
-};
-
 const rawTokenValue = (value: unknown): string => {
   if (typeof value === 'string') return value.trim();
   if (value && typeof value === 'object' && 'data' in value) {
@@ -19,9 +15,6 @@ const rawTokenValue = (value: unknown): string => {
   }
   return '';
 };
-
-const androidPushTokens = () =>
-  NativeModules?.RoknPushTokens as PushTokenNativeModule | undefined;
 
 /** Return the provider token understood by the backend on each native OS. */
 export const getBackendPushToken = async () => {
@@ -43,12 +36,12 @@ export const deleteBackendPushToken = async () => {
     return true;
   }
   if (Platform.OS === 'android') {
-    const nativePushTokens = androidPushTokens();
-    if (!nativePushTokens?.deleteToken) return false;
-    return nativePushTokens
-      .deleteToken()
-      .then(result => result !== false)
-      .catch(() => false);
+    try {
+      await Notifications.unregisterForNotificationsAsync();
+      return true;
+    } catch {
+      return false;
+    }
   }
   return true;
 };

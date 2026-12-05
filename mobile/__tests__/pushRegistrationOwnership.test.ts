@@ -16,9 +16,9 @@ const mockDeleteNativeToken = jest.fn();
 
 jest.mock('react-native', () => ({
   Platform: {OS: 'android'},
-  NativeModules: {RoknPushTokens: {deleteToken: () => mockDeleteNativeToken()}},
 }));
 jest.mock('expo-notifications', () => ({
+  unregisterForNotificationsAsync: () => mockDeleteNativeToken(),
   AndroidImportance: {DEFAULT: 3},
   getPermissionsAsync: () => mockPermissions(),
   requestPermissionsAsync: () => mockRequestPermission(),

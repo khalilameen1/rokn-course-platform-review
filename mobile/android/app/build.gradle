@@ -271,8 +271,7 @@ dependencies {
     // Compile the native partial Custom Tab bridge against the same browser
     // runtime already brought in by expo-web-browser.
     implementation("androidx.browser:browser:1.6.0")
-    // Used by RoknPushTokens to invalidate this installation after logout,
-    // even when the API cannot remove its device-token row.
+    // Keep FCM on the verified classpaths shared by Expo and Firebase Messaging.
     implementation("com.google.firebase:firebase-messaging:25.0.1")
 
     def isGifEnabled = (findProperty('expo.gif.enabled') ?: '') == 'true'

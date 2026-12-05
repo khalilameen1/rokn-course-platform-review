@@ -34,12 +34,10 @@ let mockSessionSnapshot: {ready: boolean; session: unknown} = {
 jest.mock('react-native', () => ({
   Platform: {OS: 'android'},
   Linking: {openURL: (url: unknown) => mockOpenUrl(url)},
-  NativeModules: {
-    RoknPushTokens: {deleteToken: () => mockDeleteNativeToken()},
-  },
 }));
 
 jest.mock('expo-notifications', () => ({
+  unregisterForNotificationsAsync: () => mockDeleteNativeToken(),
   AndroidImportance: {DEFAULT: 3},
   SchedulableTriggerInputTypes: {DATE: 'date'},
   cancelScheduledNotificationAsync: jest.fn(async () => undefined),
@@ -263,18 +261,13 @@ describe('push notification opt-in', () => {
   });
 
   it('fails closed when the native token module is missing', async () => {
-    const reactNative = jest.requireMock('react-native') as {
-      NativeModules: {RoknPushTokens?: unknown};
-    };
-    const module = reactNative.NativeModules.RoknPushTokens;
-    delete reactNative.NativeModules.RoknPushTokens;
+    mockDeleteNativeToken.mockRejectedValueOnce(new Error('Expo native unregister is unavailable'));
 
     await expect(invalidateLocalPushDeviceRegistration()).resolves.toBe(false);
     expect(mockSaveItem).toHaveBeenCalledWith(
       PUSH_TOKEN_INVALIDATION_PENDING_KEY,
       true,
     );
-    reactNative.NativeModules.RoknPushTokens = module;
   });
 
   it('opens a local reminder destination inside the app', async () => {
@@ -795,7 +788,7 @@ describe('notification tap navigation ownership', () => {
   });
 
   it('clears private notification presentation even when token retirement cannot be made durable', async () => {
-    mockDeleteNativeToken.mockResolvedValueOnce(false);
+    mockDeleteNativeToken.mockRejectedValueOnce(new Error('unregister failed'));
     mockSaveItem.mockResolvedValueOnce(false);
     await expect(clearAccountPushState()).rejects.toThrow(
       'PUSH_INVALIDATION_NOT_DURABLE',
