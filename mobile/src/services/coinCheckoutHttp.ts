@@ -1,3 +1,5 @@
+import {defer, firstValueFrom, retry, timer} from 'rxjs';
+import {retryAfterMs} from './networkExperience';
 import {publicRequest} from '../constants/api';
 import {
   assertAccountSessionBoundary,
@@ -142,7 +144,14 @@ export const reconcileCoinCheckoutOrder = async (
     throw new Error('PAYMENT_ORDER_REFERENCE_INVALID');
   }
 
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
+  const pending: CoinCheckoutOrderStatus = {
+    approved: false,
+    pending: true,
+    coinsAdded: 0,
+  };
+  if (attempts <= 0) return pending;
+  const retryPending = new Error('PAYMENT_CONFIRMATION_PENDING');
+  const readOrder = async (): Promise<CoinCheckoutOrderStatus> => {
     assertAccountSessionBoundary(boundary);
     let response: unknown;
     try {
@@ -164,12 +173,9 @@ export const reconcileCoinCheckoutOrder = async (
       ) {
         throw error;
       }
-      if (attempt + 1 < attempts) {
-        await new Promise<void>(resolve =>
-          setTimeout(resolve, 900 + attempt * 350),
-        );
-      }
-      continue;
+      // Resume on the next recovery pass instead of polling inside the provider cooldown.
+      if ((retryAfterMs(error) ?? 0) > 0) return pending;
+      throw retryPending;
     }
 
     const data = responseData(response, 'PAYMENT_STATUS_CONTRACT_INVALID');
@@ -196,13 +202,25 @@ export const reconcileCoinCheckoutOrder = async (
     if (!status || !financialStatus) {
       throw new Error('PAYMENT_STATUS_CONTRACT_INVALID');
     }
-    if (attempt + 1 < attempts) {
-      await new Promise<void>(resolve =>
-        setTimeout(resolve, 900 + attempt * 350),
-      );
-    }
+    throw retryPending;
+  };
+
+  try {
+    return await firstValueFrom(
+      defer(readOrder).pipe(
+        retry({
+          count: Math.max(0, Math.ceil(attempts) - 1),
+          delay: (error, retryCount) => {
+            if (error !== retryPending) throw error;
+            return timer(900 + (retryCount - 1) * 350);
+          },
+        }),
+      ),
+    );
+  } catch (error) {
+    if (error === retryPending) return pending;
+    throw error;
   }
-  return {approved: false, pending: true, coinsAdded: 0};
 };
 
 export const abandonCoinCheckoutOrder = async (

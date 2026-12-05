@@ -41,6 +41,16 @@ const coursePaymentPage = (courseCheckoutId: string) => {
 describe('coin checkout HTTP contract', () => {
   beforeEach(() => jest.clearAllMocks());
 
+  it('leaves a paid checkout pending while the server is cooling down', async () => {
+    jest.mocked(publicRequest.post).mockRejectedValueOnce({
+      response: {status: 503, headers: {'retry-after': '60'}},
+    });
+    await expect(reconcileCoinCheckoutOrder('PKG-RECOVERABLE', boundary)).resolves.toEqual({
+      approved: false, pending: true, coinsAdded: 0,
+    });
+    expect(publicRequest.post).toHaveBeenCalledTimes(1);
+  });
+
   it('requests the signed domain page for a bound browser course checkout', async () => {
     const courseCheckoutId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     const paymentUrl = coursePaymentPage(courseCheckoutId);
