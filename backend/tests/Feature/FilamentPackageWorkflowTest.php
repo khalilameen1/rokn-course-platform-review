@@ -46,6 +46,21 @@ final class FilamentPackageWorkflowTest extends TestCase
         Livewire::test(ViewPackage::class, ['record' => $package->id])->assertSee('rokn.native.900');
     }
 
+    public function test_both_package_editors_reject_prices_the_database_cannot_store_exactly(): void
+    {
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        foreach (['12.345', '100000000', '0'] as $price) {
+            $fields = [...$this->fields(), 'price' => $price];
+            Livewire::test(CreatePackage::class)->fillForm($fields)->call('create')->assertHasFormErrors(['price']);
+            $this->post(route('admin.packages.store'), $fields + ['authoring_request_id' => (string) \Illuminate\Support\Str::uuid()])
+                ->assertSessionHasErrors('price');
+        }
+        self::assertSame(0, Package::query()->count());
+        Livewire::test(CreatePackage::class)->fillForm([...$this->fields(), 'price' => '12.34'])
+            ->call('create')->assertHasNoFormErrors();
+        self::assertSame('12.34', Package::query()->sole()->price);
+    }
+
     public function test_channel_business_refusal_appears_on_the_actual_visibility_field(): void
     {
         Livewire::test(CreatePackage::class)->fillForm([...$this->fields(), 'direct_enabled' => false])

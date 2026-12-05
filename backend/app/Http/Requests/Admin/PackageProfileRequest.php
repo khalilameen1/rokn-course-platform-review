@@ -40,7 +40,7 @@ final class PackageProfileRequest extends FormRequest
             ...$productIds,
             'name_ar' => 'required|string|max:255',
             'name_en' => 'required|string|max:255',
-            'price' => 'required|numeric|min:0.01',
+            'price' => Package::PRICE_RULES,
             'coins' => 'required|integer|min:1',
             'sort_order' => 'nullable|integer|min:0|max:'.Package::MAX_SORT_ORDER,
             'is_active' => 'required|boolean',

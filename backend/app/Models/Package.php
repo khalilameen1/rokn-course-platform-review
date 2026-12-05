@@ -16,6 +16,10 @@ class Package extends Model
 
     public const MAX_SORT_ORDER = 10000;
 
+    public const PRICE_STEP = 0.01;
+
+    public const PRICE_RULES = ['required', 'numeric', 'decimal:0,2', 'min:'.self::PRICE_STEP, 'max:99999999.99'];
+
     protected $fillable = [
         'name_ar', 'name_en', 'price', 'coins',
         'is_active', 'direct_enabled', 'sort_order',
