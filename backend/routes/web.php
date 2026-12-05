@@ -182,7 +182,7 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
     Route::get('product-analytics', 'ProductAnalyticsController@index')
         ->middleware('admin.only')->name('product-analytics.index');
     Route::post('product-operations/features/{feature}', 'ProductOperationsController@updateFeature')
-        ->whereIn('feature', ['checkout', 'playback', 'project_uploads', 'ai_chat'])
+        ->whereIn('feature', array_keys(config('product_features.definitions')))
         ->middleware('admin.only')->name('product-operations.features.update');
     Route::post('product-operations/outbox/{outboxEvent}/retry', 'ProductOperationsController@retryOutbox')
         ->whereNumber('outboxEvent')->middleware('admin.only')->name('product-operations.outbox.retry');

@@ -5,11 +5,7 @@ import {serverNowMs} from '../utils/serverClock';
 import {settleWithin} from '../utils/settleWithin';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 
-export type ProductFeatureKey =
-  | 'checkout'
-  | 'playback'
-  | 'project_uploads'
-  | 'ai_chat';
+export type ProductFeatureKey = keyof typeof SAFE_DEFAULTS;
 
 type ProductFeatureSnapshot = {
   version: string;
@@ -30,12 +26,6 @@ export class ProductFeatureUnavailableError extends Error {
   }
 }
 
-const FEATURE_KEYS: ProductFeatureKey[] = [
-  'checkout',
-  'playback',
-  'project_uploads',
-  'ai_chat',
-];
 const SNAPSHOT_KEY = `@rokn/product-feature-snapshot/v3:${encodeURIComponent(
   roknApiUrl,
 )}`;
@@ -46,12 +36,13 @@ const REQUIRE_REMOTE_FLAGS =
 
 // Control-plane outages leave paid learning available while release builds
 // disables new financial, upload, and AI mutations.
-const SAFE_DEFAULTS: Record<ProductFeatureKey, boolean> = {
+const SAFE_DEFAULTS = {
   checkout: false,
   playback: true,
   project_uploads: false,
   ai_chat: false,
 };
+const FEATURE_KEYS = Object.keys(SAFE_DEFAULTS) as ProductFeatureKey[];
 const DEVELOPMENT_DEFAULTS: Record<ProductFeatureKey, boolean> = {
   checkout: true,
   playback: true,

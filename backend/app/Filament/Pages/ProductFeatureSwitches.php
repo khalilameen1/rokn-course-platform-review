@@ -55,7 +55,7 @@ final class ProductFeatureSwitches extends Page implements HasTable
     {
         return $table->records(function (): array {
             $records = app(ProductFeatureFlagService::class)->operationalSnapshot();
-            $labels = ['checkout' => 'الدفع', 'playback' => 'تشغيل الفيديو', 'project_uploads' => 'رفع المشاريع', 'ai_chat' => 'شات ركن'];
+            $labels = collect(config('product_features.definitions'))->map(fn (array $definition): string => $definition['label']);
             foreach ($records as $key => &$record) {
                 $record['feature'] = $key;
                 $record['label'] = $labels[$key] ?? $key;
