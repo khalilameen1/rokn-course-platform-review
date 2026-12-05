@@ -1,4 +1,7 @@
-export type SocialProvider = 'google' | 'tiktok' | 'facebook' | 'apple';
+const socialProviders = ['google', 'tiktok', 'facebook', 'apple'] as const;
+export type SocialProvider = (typeof socialProviders)[number];
+export const isSocialProvider = (value: unknown): value is SocialProvider =>
+  socialProviders.some(provider => provider === value);
 
 export type SocialAuthMethods = {
   providers: SocialProvider[];

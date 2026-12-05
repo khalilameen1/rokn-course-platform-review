@@ -1,9 +1,6 @@
+import {isSocialProvider} from './socialAuthTypes';
 import type {SocialAuthSession, SocialProvider} from './socialAuth';
 import {extractUserProfile} from './secureSession';
-
-const providers: SocialProvider[] = ['google', 'tiktok', 'facebook', 'apple'];
-const isSocialProvider = (value: string): value is SocialProvider =>
-  providers.includes(value as SocialProvider);
 
 const userId = (session: unknown) => {
   const profile = extractUserProfile(session);

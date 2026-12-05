@@ -1,3 +1,4 @@
+import {isSocialProvider, type SocialProvider} from './socialAuthTypes';
 import {serializeSecureSessionMutation} from './secureSessionMutation';
 import {
   PENDING_SOCIAL_AUTH_KEY,
@@ -7,7 +8,7 @@ import {
 } from './secureSessionStorage';
 
 export type PendingSocialAuthAttempt = {
-  provider: 'google' | 'tiktok' | 'facebook' | 'apple';
+  provider: SocialProvider;
   verifier: string;
   challenge?: string;
   flow?: 'browser' | 'native';
@@ -77,9 +78,7 @@ export const loadPendingSocialAuthAttempt = async () => {
   try {
     const attempt = JSON.parse(value) as Partial<PendingSocialAuthAttempt>;
     if (
-      !['google', 'tiktok', 'facebook', 'apple'].includes(
-        String(attempt.provider),
-      ) ||
+      !isSocialProvider(attempt.provider) ||
       typeof attempt.verifier !== 'string' ||
       !/^[A-Za-z0-9._~-]{43,128}$/.test(attempt.verifier) ||
       (attempt.challenge !== undefined &&

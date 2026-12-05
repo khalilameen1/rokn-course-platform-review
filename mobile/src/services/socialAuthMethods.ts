@@ -1,3 +1,4 @@
+import {isSocialProvider} from './socialAuthTypes';
 import isEqual from 'lodash/isEqual';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -21,9 +22,6 @@ const CACHE_KEY = '@rokn/social-auth-methods/v1';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const READ_BUDGET_MS = DEFAULT_READ_RECOVERY_BUDGET_MS;
 const CACHE_READ_BUDGET_MS = 350;
-
-const isSocialProvider = (value: string): value is SocialProvider =>
-  ['google', 'tiktok', 'facebook', 'apple'].includes(value);
 
 const nonEmptyString = (value: unknown) =>
   typeof value === 'string' && value.trim() ? value.trim() : '';
