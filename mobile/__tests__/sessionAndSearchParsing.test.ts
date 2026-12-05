@@ -6,7 +6,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 
 import {extractApiToken, extractUserProfile} from '../src/services/accountStorage';
-import {normalizeText} from '../src/utils/searchText';
+import {catalogueSearchTerm, normalizeText} from '../src/utils/searchText';
 
 describe('canonical secure session', () => {
   it('reads the top-level API token', () => {
@@ -31,6 +31,16 @@ describe('canonical secure session', () => {
 });
 
 describe('search normalization', () => {
+  it('keeps a supplementary letter at the last API character and drops the next one', () => {
+    const prefix = 'س'.repeat(119);
+    expect(catalogueSearchTerm(prefix + '𐑀س')).toBe(prefix + '𐑀');
+  });
+
+  it('drops a whole grapheme when its code points would exceed the API limit', () => {
+    const prefix = 'س'.repeat(119);
+    expect(catalogueSearchTerm(prefix + '\u1100\u1100')).toBe(prefix);
+  });
+
   it('normalizes every Arabic digit occurrence for consistent matching', () => {
     expect(normalizeText('كورس ٢٠٢٦ خطوة ٣٠')).toBe('كورس 2026 خطوه 30');
   });
