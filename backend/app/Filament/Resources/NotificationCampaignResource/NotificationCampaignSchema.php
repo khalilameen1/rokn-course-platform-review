@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\NotificationCampaignResource;
 
 use App\Filament\Resources\NotificationCampaignResource\Pages\CreateNotificationCampaign;
+use App\Models\NotificationCampaign;
 use App\Rules\RoknNotificationDestination;
 use App\Services\AdminNotificationCampaignAuthoringService;
 use App\Services\AdminNotificationCampaignReadService;
@@ -37,9 +38,9 @@ final class NotificationCampaignSchema
                     ->default('marketing')->required()->live()->visible(fn (Get $get, CreateNotificationCampaign $livewire): bool => $livewire->targetStudentId === null && blank($get('course_id'))),
             ])->columnSpanFull(),
             Section::make('محتوى الإشعار')->columns(2)->schema([
-                TextInput::make('title_ar')->label('العنوان بالعربية')->required()->maxLength(80),
-                TextInput::make('action_label')->label('نص الزر')->maxLength(40)->placeholder('ابدأ الكورس'),
-                Textarea::make('message_ar')->label('النص بالعربية')->required()->maxLength(240)->rows(3)->columnSpanFull(),
+                TextInput::make('title_ar')->label('العنوان بالعربية')->required()->maxLength(NotificationCampaign::TITLE_MAX_LENGTH),
+                TextInput::make('action_label')->label('نص الزر')->maxLength(NotificationCampaign::ACTION_LABEL_MAX_LENGTH)->placeholder('ابدأ الكورس'),
+                Textarea::make('message_ar')->label('النص بالعربية')->required()->maxLength(NotificationCampaign::MESSAGE_MAX_LENGTH)->rows(3)->columnSpanFull(),
                 TextInput::make('action_link')->label('الوجهة داخل التطبيق')->maxLength(2000)->rules([new RoknNotificationDestination])
                     ->visible(fn (Get $get): bool => blank($get('course_id')))
                     ->extraInputAttributes(['dir' => 'ltr'])->helperText('فارغة تفتح الرئيسية')->columnSpanFull(),
@@ -49,8 +50,8 @@ final class NotificationCampaignSchema
                     ->maxSize(4096)->disk('public')->visibility('public')->storeFiles(false)->columnSpanFull(),
             ])->columnSpanFull(),
             Section::make('النص الإنجليزي')->collapsible()->collapsed()->schema([
-                TextInput::make('title_en')->label('العنوان بالإنجليزية')->maxLength(80)->extraInputAttributes(['dir' => 'ltr']),
-                Textarea::make('message_en')->label('النص بالإنجليزية')->maxLength(240)->rows(3)->extraInputAttributes(['dir' => 'ltr']),
+                TextInput::make('title_en')->label('العنوان بالإنجليزية')->maxLength(NotificationCampaign::TITLE_MAX_LENGTH)->extraInputAttributes(['dir' => 'ltr']),
+                Textarea::make('message_en')->label('النص بالإنجليزية')->maxLength(NotificationCampaign::MESSAGE_MAX_LENGTH)->rows(3)->extraInputAttributes(['dir' => 'ltr']),
             ])->columnSpanFull(),
             Section::make('المراجعة والإرسال')->schema([
                 TextInput::make('send_at')->label('موعد الإرسال بتوقيت القاهرة')->type('datetime-local')->rules(['nullable', 'date_format:Y-m-d\TH:i'])

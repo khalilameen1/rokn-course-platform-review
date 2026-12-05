@@ -9,6 +9,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 final class NotificationCampaign extends Model
 {
+    public const TITLE_MAX_LENGTH = 80;
+
+    public const MESSAGE_MAX_LENGTH = 240;
+
+    public const ACTION_LABEL_MAX_LENGTH = 40;
+
     public const STATUS_QUEUED = 'queued';
 
     public const STATUS_SCHEDULED = 'scheduled';

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\NotificationCampaign;
 use App\Rules\RoknNotificationDestination;
 use App\Support\NotificationAudience;
 use Illuminate\Foundation\Http\FormRequest;
@@ -20,15 +21,15 @@ final class NotificationCampaignRequest extends FormRequest
     public function rules(): array
     {
         $rules = [
-            'title_ar' => ['required', 'string', 'max:80'],
-            'message_ar' => ['required', 'string', 'max:240'],
-            'title_en' => ['nullable', 'string', 'max:80'],
-            'message_en' => ['nullable', 'string', 'max:240'],
+            'title_ar' => ['required', 'string', 'max:'.NotificationCampaign::TITLE_MAX_LENGTH],
+            'message_ar' => ['required', 'string', 'max:'.NotificationCampaign::MESSAGE_MAX_LENGTH],
+            'title_en' => ['nullable', 'string', 'max:'.NotificationCampaign::TITLE_MAX_LENGTH],
+            'message_en' => ['nullable', 'string', 'max:'.NotificationCampaign::MESSAGE_MAX_LENGTH],
             'course_id' => ['nullable', 'required_unless:audience,all', 'integer', 'exists:courses,id'],
             'audience' => ['required', 'string', Rule::in(array_keys(NotificationAudience::LABELS))],
             'notification_kind' => ['nullable', 'string', 'in:marketing,service'],
             'image' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:4096'],
-            'action_label' => ['nullable', 'string', 'max:40'],
+            'action_label' => ['nullable', 'string', 'max:'.NotificationCampaign::ACTION_LABEL_MAX_LENGTH],
             'action_link' => [
                 'nullable',
                 'string',

@@ -61,6 +61,27 @@ final class FilamentNotificationCampaignEditorWorkflowTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_campaign_copy_limits_match_in_the_editor_and_dispatch_request(): void
+    {
+        $limits = ['title_ar' => 80, 'title_en' => 80, 'message_ar' => 240, 'message_en' => 240, 'action_label' => 40];
+        $fields = [...$this->fields(), 'audience' => 'all', 'confirm_send' => true];
+        foreach ($limits as $field => $length) {
+            $fields[$field] = str_repeat('س', $length);
+        }
+
+        $tooLong = $fields;
+        foreach (array_keys($limits) as $field) {
+            $tooLong[$field] .= 'س';
+        }
+        $this->post(route('admin.notifications.store'), [...$tooLong, 'authoring_request_id' => (string) Str::uuid()])
+            ->assertSessionHasErrors(array_keys($limits));
+        Livewire::test(CreateNotificationCampaign::class)->fillForm($tooLong)
+            ->call('create')->assertHasFormErrors(array_keys($limits));
+        Livewire::test(CreateNotificationCampaign::class)->fillForm($fields)
+            ->call('create')->assertHasNoFormErrors();
+        self::assertSame($fields['message_ar'], NotificationCampaign::query()->sole()->message_ar);
+    }
+
     public function test_saved_library_web_link_can_be_sent_from_the_editor(): void
     {
         Livewire::test(CreateNotificationCampaign::class)
