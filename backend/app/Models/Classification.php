@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Classification extends Model
 {
+    public const MAX_HOME_ORDER = 10000;
+
     use HasFactory, InvalidatesCourseCatalogue;
 
     public const MAX_COURSES = 500;

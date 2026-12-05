@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class UserNote extends Model
 {
+    public const MAX_LENGTH = 1000;
+
     use HasFactory;
 
     protected $fillable = [

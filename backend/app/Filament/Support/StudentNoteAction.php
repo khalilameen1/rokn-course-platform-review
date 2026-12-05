@@ -20,7 +20,7 @@ final class StudentNoteAction
     {
         return Action::make('addNote')->label('إضافة ملاحظة')->authorize(fn (): bool => StudentResource::allows('notes.store'))
             ->modalSubmitActionLabel('حفظ الملاحظة')
-            ->schema([Textarea::make('note')->label('الملاحظة')->required()->maxLength(1000)->rows(4)])
+            ->schema([Textarea::make('note')->label('الملاحظة')->required()->maxLength(UserNote::MAX_LENGTH)->rows(4)])
             ->action(function (Action $action, array $data) use ($studentId, $intent, $completed): void {
                 abort_unless(StudentResource::allows('notes.store'), 403);
                 $ownerId = (int) $action->evaluate($studentId);
