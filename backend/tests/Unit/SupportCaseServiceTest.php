@@ -6,10 +6,12 @@ namespace Tests\Unit;
 
 use App\Models\FeedbackReport;
 use App\Models\SupportCaseMessage;
+use App\Models\User;
 use App\Services\SupportCaseAccessService;
 use App\Services\SupportCaseReadService;
 use App\Services\SupportCaseService;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -124,6 +126,42 @@ final class SupportCaseServiceTest extends TestCase
         $payload = app(SupportCaseReadService::class)->customerPayload($report->fresh());
         self::assertCount(1, $payload['messages']);
         self::assertSame('تفاصيل المشكلة كاملة', $payload['messages'][0]['text']);
+    }
+
+    public function test_full_history_loads_each_relation_once_for_the_page(): void
+    {
+        $user = new User;
+        $user->id = 17;
+        $addCase = function () use ($user): void {
+            $report = $this->report(null);
+            $report->forceFill(['user_id' => $user->id])->save();
+            foreach ([SupportCaseMessage::VISIBILITY_INTERNAL, SupportCaseMessage::VISIBILITY_CUSTOMER] as $visibility) {
+                SupportCaseMessage::query()->create([
+                    'public_id' => (string) Str::ulid(), 'feedback_report_id' => $report->id,
+                    'author_type' => SupportCaseMessage::AUTHOR_STAFF, 'visibility' => $visibility, 'body' => $visibility,
+                ]);
+            }
+        };
+        $read = function () use ($user): array {
+            DB::enableQueryLog();
+            DB::flushQueryLog();
+            try {
+                $page = app(SupportCaseReadService::class)->customerHistory($user, 1, false, null);
+
+                return [$page['items'], count(DB::getQueryLog())];
+            } finally {
+                DB::disableQueryLog();
+            }
+        };
+        $addCase();
+        [, $oneCaseQueries] = $read();
+        $addCase();
+        [$items, $twoCaseQueries] = $read();
+        self::assertCount(2, $items);
+        self::assertSame($oneCaseQueries, $twoCaseQueries);
+        foreach ($items as $item) {
+            self::assertSame([SupportCaseMessage::VISIBILITY_CUSTOMER], array_column($item['messages'], 'text'));
+        }
     }
 
     private function report(?string $guestHash): FeedbackReport

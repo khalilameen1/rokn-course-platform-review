@@ -38,10 +38,14 @@ final class SupportCaseReadService
             ];
         }
 
+        if (! $summary) {
+            $reports->getCollection()->load($this->customerRelations());
+        }
+
         return [
             ...($summary ? ['view' => 'summary'] : []),
             'items' => $reports->getCollection()->map(fn (FeedbackReport $report) => $summary
-                ? $this->customerSummary($report) : $this->customerPayload($report))->all(),
+                ? $this->customerSummary($report) : $this->loadedCustomerPayload($report))->all(),
             'pagination' => $pagination,
         ];
     }
@@ -61,7 +65,14 @@ final class SupportCaseReadService
 
     public function customerPayload(FeedbackReport $report): array
     {
-        $report->load([
+        $report->load($this->customerRelations());
+
+        return $this->loadedCustomerPayload($report);
+    }
+
+    private function customerRelations(): array
+    {
+        return [
             'course:id,name_ar,name_en',
             'attachments' => fn ($query) => $query
                 ->whereNull('support_case_message_id')
@@ -73,8 +84,11 @@ final class SupportCaseReadService
                     ->where('scan_status', 'sanitized')
                     ->orderBy('id')])
                 ->orderBy('id'),
-        ]);
+        ];
+    }
 
+    private function loadedCustomerPayload(FeedbackReport $report): array
+    {
         return $this->customerSummary($report) + [
             'course' => $report->course ? ['id' => (int) $report->course->id, 'title' => $report->course->title] : null,
             'attachments' => $report->attachments
