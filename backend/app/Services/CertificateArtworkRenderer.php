@@ -272,16 +272,17 @@ final class CertificateArtworkRenderer
     private function visualDate(\DateTimeInterface $issuedAt): string
     {
         $date = CarbonImmutable::instance($issuedAt)->locale('ar');
-        $digits = static fn (string $value): string => strtr($value, [
-            '0' => '٠', '1' => '١', '2' => '٢', '3' => '٣', '4' => '٤',
-            '5' => '٥', '6' => '٦', '7' => '٧', '8' => '٨', '9' => '٩',
-        ]);
+        $digits = new \NumberFormatter('ar_EG@numbers=arab', \NumberFormatter::DECIMAL);
+        $digits->setAttribute(\NumberFormatter::GROUPING_USED, 0);
 
         // imagettftext paints left-to-right. Paint the RTL components from
         // their visual left edge: year, shaped month, then day.
-        return $digits($date->format('Y')).' '
+        $day = $digits->format((int) $date->format('j'));
+        $digits->setAttribute(\NumberFormatter::MIN_INTEGER_DIGITS, 4);
+
+        return $digits->format((int) $date->format('Y')).' '
             .$this->shape($date->translatedFormat('F')).' '
-            .$digits($date->format('j'));
+            .$day;
     }
 
     private function placeAsset(\GdImage $canvas, string $file, float $x, float $y,
