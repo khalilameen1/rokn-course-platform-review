@@ -46,7 +46,7 @@ class CouponRequest extends FormRequest
             'balance' => 'required|integer|between:1,100',
             'course_id' => 'nullable|integer|exists:courses,id',
             'starts_at' => 'nullable|date',
-            'max_redemptions' => 'nullable|integer|min:1|max:10000000',
+            'max_redemptions' => 'nullable|integer|min:1|max:'.Coupon::MAX_REDEMPTIONS,
             'expiry_date' => 'required|date_format:Y-m-d',
             'active' => 'required|boolean',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:4096',

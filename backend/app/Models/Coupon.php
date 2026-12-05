@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Coupon extends Model
 {
+    public const MAX_REDEMPTIONS = 10000000;
+
     public const CODE_MIN_LENGTH = 3;
     public const CODE_MAX_LENGTH = 50;
 

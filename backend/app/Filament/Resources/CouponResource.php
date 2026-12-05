@@ -84,7 +84,7 @@ final class CouponResource extends DomainResource
                     ->getSearchResultsUsing(fn (string $search): array => app(AdminCouponReadService::class)->courseOptions($search))
                     ->getOptionLabelUsing(fn ($value): ?string => app(AdminCouponReadService::class)->courseLabel($value))
                     ->rules(['integer', Rule::exists('courses', 'id')]),
-                TextInput::make('max_redemptions')->label('الحد الكلي للاستخدام')->placeholder('بلا حد')->integer()->minValue(1)->maxValue(10000000),
+                TextInput::make('max_redemptions')->label('الحد الكلي للاستخدام')->placeholder('بلا حد')->integer()->minValue(1)->maxValue(Coupon::MAX_REDEMPTIONS),
             ])->columnSpanFull(),
             Section::make('التوقيت والظهور')->columns(2)->schema([
                 // This is a local wall-time contract, not a UTC timestamp for Filament to convert a second time.
