@@ -73,7 +73,16 @@ const iosFirebaseSourceContents = read('ios/GoogleService-Info.plist');
 const iosFirebaseNativeContents = read('ios/Rokn/GoogleService-Info.plist');
 const iosFirebase = parseFlatPlist(iosFirebaseSourceContents);
 const androidGradle = read('android/app/build.gradle');
-const androidManifest = read('android/app/src/main/AndroidManifest.xml');
+const {XMLParser} = require('fast-xml-parser');
+const manifest = new XMLParser({
+  ignoreAttributes: false,
+  attributeNamePrefix: '',
+  isArray: tag => ['uses-permission', 'uses-permission-sdk-23', 'activity', 'meta-data'].includes(tag),
+}).parse(read('android/app/src/main/AndroidManifest.xml')).manifest;
+const application = manifest.application;
+const activities = application.activity || [];
+const metadataOverride = (name, attribute) => application['meta-data']?.some(item =>
+  item['android:name'] === 'com.google.firebase.messaging.' + name && item['tools:replace'] === attribute);
 const notificationManifestPlugin = read(
   'plugins/withNotificationManifestOverrides.js',
 );
@@ -428,7 +437,7 @@ assert(
 );
 assert(
   app.ios?.supportsTablet === true &&
-    !/android:screenOrientation=/.test(androidManifest),
+    activities.every(activity => !('android:screenOrientation' in activity)),
   'Phone, tablet, foldable and checkout activities must remain resizeable in both orientations.',
 );
 assert(
@@ -453,11 +462,8 @@ assert(
     ),
   'The iOS system-bar contrast contract is missing or differs between Expo and the native target.',
 );
-const declaredAndroidPermissions = [
-  ...androidManifest.matchAll(
-    /<uses-permission\s+android:name="([^"]+)"[\s\S]*?\/>/g,
-  ),
-].map(match => match[1]);
+const declaredAndroidPermissions = [...(manifest['uses-permission'] || []), ...(manifest['uses-permission-sdk-23'] || [])]
+  .map(permission => permission['android:name']);
 assert(
   declaredAndroidPermissions.every(permission =>
     [
@@ -467,10 +473,7 @@ assert(
       // This declaration only removes a transitive legacy permission.
       'android.permission.WRITE_EXTERNAL_STORAGE',
     ].includes(permission),
-  ) &&
-    !/(?:READ_MEDIA|READ_EXTERNAL_STORAGE|CAMERA|RECORD_AUDIO|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION)/.test(
-      androidManifest,
-    ),
+  ),
   'Android declares a broad device permission that the learner journeys do not need.',
 );
 assert(
@@ -498,12 +501,8 @@ assert(
 );
 assert(
   app.plugins?.includes('./plugins/withNotificationManifestOverrides') &&
-    /default_notification_color[\s\S]*tools:replace="android:resource"/.test(
-      androidManifest,
-    ) &&
-    /default_notification_channel_id[\s\S]*tools:replace="android:value"/.test(
-      androidManifest,
-    ) &&
+    metadataOverride('default_notification_color', 'android:resource') &&
+    metadataOverride('default_notification_channel_id', 'android:value') &&
     notificationManifestPlugin.includes("'tools:replace'"),
   'Android notification metadata overrides are not preserved across Expo prebuilds.',
 );
@@ -543,13 +542,11 @@ assert(
   'Sign in with Apple entitlement is missing.',
 );
 assert(
-  androidManifest.includes('android:allowBackup="false"'),
+  application['android:allowBackup'] === 'false',
   'Android application backups must be disabled.',
 );
 assert(
-  androidManifest.includes(
-    'android:dataExtractionRules="@xml/data_extraction_rules"',
-  ) &&
+  application['android:dataExtractionRules'] === '@xml/data_extraction_rules' &&
     [
       'root',
       'file',
@@ -795,7 +792,7 @@ assert(
 assert(
   /checkoutActivityEnabled:\s*roknDistributionChannel\s*!=\s*"play"\s*\?\s*"true"\s*:\s*"false"/.test(
     androidGradle,
-  ) && /android:enabled="\$\{checkoutActivityEnabled\}"/.test(androidManifest),
+  ) && activities.some(activity => activity['android:name'] === '.checkout.CheckoutActivity' && activity['android:enabled'] === '${checkoutActivityEnabled}'),
   'The native checkout Activity is not fail-closed for Google Play builds.',
 );
 

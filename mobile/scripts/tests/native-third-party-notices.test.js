@@ -109,9 +109,9 @@ test('normalizes reviewed Maven and Pod license metadata', () => {
   assert.equal(normalizeLicense('MIT AND GPL-3.0-only'), null);
   assert.equal(normalizeLicense('Apache 2.0 / proprietary'), null);
   const licenses = parsePomLicenses(`
-    <project><licenses><license><name>Apache License 2.0</name>
+    <m:project xmlns:m="http://maven.apache.org/POM/4.0.0"><m:licenses><m:license><m:name>Apache License 2.0</m:name>
     <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
-    </license></licenses></project>`);
+    </m:license></m:licenses></m:project>`);
   assert.deepEqual(licenses, [
     {
       name: 'Apache License 2.0',

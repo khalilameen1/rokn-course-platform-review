@@ -413,22 +413,6 @@ const decodeUtf8 = (buffer, label) => {
   return normalized;
 };
 
-const decodeXml = value =>
-  normalizeText(value)
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&');
-
-const xmlValue = (xml, tag) => {
-  const match = xml.match(
-    new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, 'i'),
-  );
-  return match ? decodeXml(match[1].replace(/<[^>]+>/g, ' ')) : null;
-};
-
 const normalizeLicense = value => {
   const text = normalizeText(value || '');
   const lower = text.toLowerCase();
@@ -518,23 +502,19 @@ const normalizeLicense = value => {
   return null;
 };
 
-const parsePomLicenses = xml => {
-  const block = xml.match(/<licenses(?:\s[^>]*)?>([\s\S]*?)<\/licenses>/i);
-  if (!block) return [];
-  const licenses = [];
-  const pattern = /<license(?:\s[^>]*)?>([\s\S]*?)<\/license>/gi;
-  let match;
-  while ((match = pattern.exec(block[1]))) {
-    const name = xmlValue(match[1], 'name');
-    const url = xmlValue(match[1], 'url');
-    const distribution = xmlValue(match[1], 'distribution');
-    const selectedLicense = name
-      ? normalizeLicense(name)
-      : normalizeLicense(url);
-    licenses.push({name, url, distribution, selectedLicense});
-  }
-  return licenses;
-};
+const {XMLParser} = require('fast-xml-parser');
+const pomParser = new XMLParser({
+  removeNSPrefix: true,
+  parseTagValue: false,
+  isArray: (_, path) => path === 'project.licenses.license',
+});
+
+const parsePomLicenses = xml =>
+  (pomParser.parse(xml).project?.licenses?.license ?? []).map(license => {
+    const name = license.name || null;
+    const url = license.url || null;
+    return {name, url, distribution: license.distribution || null, selectedLicense: normalizeLicense(name || url)};
+  });
 
 const isLegalFileName = fileName =>
   /^(?:licen[cs]e|copying|notice|copyright)(?:[._-].*)?$/i.test(fileName) &&
