@@ -39,7 +39,7 @@ final class AppSettingsRequest extends FormRequest
             'bunny_enabled' => 'nullable|boolean',
             'bunny_api_key' => 'nullable|string|max:'.BunnyConfiguration::SECRET_MAX_LENGTH,
             'bunny_library_id' => BunnyConfiguration::libraryIdRules(),
-            'bunny_cdn_hostname' => ['nullable', 'string', 'max:253', 'regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i'],
+            'bunny_cdn_hostname' => ['nullable', 'string', 'max:'.BunnyConfiguration::HOSTNAME_MAX_LENGTH, 'regex:'.BunnyConfiguration::HOSTNAME_PATTERN],
             'bunny_storage_zone_name' => 'nullable|string',
             'bunny_storage_password' => 'nullable|string|max:'.BunnyConfiguration::SECRET_MAX_LENGTH,
             'bunny_security_key' => 'nullable|string|max:'.BunnyConfiguration::SECRET_MAX_LENGTH,

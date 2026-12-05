@@ -11,6 +11,8 @@ class BunnyConfiguration
 {
     public const LIBRARY_ID_MAX_LENGTH = 40;
     public const LIBRARY_ID_PATTERN = '/^\d+$/';
+    public const HOSTNAME_MAX_LENGTH = 253;
+    public const HOSTNAME_PATTERN = '/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i';
     public const SECRET_MAX_LENGTH = 4096;
 
     private ?Setting $settings = null;
@@ -100,7 +102,7 @@ class BunnyConfiguration
 
         // Refuse schemes, ports, paths and user info before a configured value
         // can become the authority of a signed URL.
-        return preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $hostname) === 1
+        return strlen($hostname) <= self::HOSTNAME_MAX_LENGTH && preg_match(self::HOSTNAME_PATTERN, $hostname) === 1
             ? $hostname
             : null;
     }
