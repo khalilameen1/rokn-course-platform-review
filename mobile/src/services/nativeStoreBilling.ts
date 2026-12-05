@@ -1,3 +1,4 @@
+import {STORE_RECONCILIATION_KEY} from './financialRecoveryKeys';
 import {
   fetchProducts,
   getAvailablePurchases,
@@ -81,14 +82,14 @@ const currentStoreBillingOwner =
   async (): Promise<StoreBillingOwner | null> => {
     try {
       const accountScope = await accountScopedStorageKey(
-        '@rokn/native-store-reconciliation/v1',
+        STORE_RECONCILIATION_KEY,
       );
       const context = payload<StoreBillingContext>(
         await publicRequest.get('store-billing/context'),
       );
       const accountBinding = contextBinding(context);
       const confirmedAccountScope = await accountScopedStorageKey(
-        '@rokn/native-store-reconciliation/v1',
+        STORE_RECONCILIATION_KEY,
       );
       return accountBinding && confirmedAccountScope === accountScope
         ? {accountScope, accountBinding}
@@ -181,7 +182,7 @@ const boundActiveVerification = async (purchase: Purchase) => {
   try {
     // Local key only: a dropped network must not delay this bound.
     accountScope = await accountScopedStorageKey(
-      '@rokn/native-store-reconciliation/v1',
+      STORE_RECONCILIATION_KEY,
     );
   } catch {
     return;
@@ -441,7 +442,7 @@ export const purchaseNativeCoinPackage = async (
     throw new Error('STORE_PURCHASE_PENDING');
   }
   const confirmedAccountScope = await accountScopedStorageKey(
-    '@rokn/native-store-reconciliation/v1',
+    STORE_RECONCILIATION_KEY,
   );
   if (confirmedAccountScope !== owner.accountScope) {
     throw new Error('STORE_PURCHASE_ACCOUNT_CHANGED');

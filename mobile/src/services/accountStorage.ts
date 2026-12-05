@@ -1,3 +1,4 @@
+import {CHECKOUT_ATTEMPT_KEY, STORE_RECONCILIATION_KEY} from './financialRecoveryKeys';
 import {
   RECEIPTS_KEY,
   clearReceiptCredentials,
@@ -203,8 +204,8 @@ export const clearAccountScopedStorage = async (
 
   const keys = await AsyncStorage.getAllKeys();
   const financialRecoveryKeys = [
-    '@rokn/coin-checkout-attempt/v2',
-    '@rokn/native-store-reconciliation/v1',
+    CHECKOUT_ATTEMPT_KEY,
+    STORE_RECONCILIATION_KEY,
   ];
   const ownedKeys = keys.filter(key => {
     if (!belongsToAccountScope(key, normalizedScope)) return false;

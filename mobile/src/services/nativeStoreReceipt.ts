@@ -1,3 +1,4 @@
+import {STORE_RECONCILIATION_KEY} from './financialRecoveryKeys';
 import {isFinalNativeCheckoutStatus} from './nativeCheckoutStatus';
 import {finishTransaction, type Purchase} from 'expo-iap';
 import {publicRequest} from '../constants/api';
@@ -76,7 +77,7 @@ export const verifyAndFinishNativePurchase = async (
 
   const operation: Promise<CoinCheckoutResult> = (async () => {
     const currentScope = await accountScopedStorageKey(
-      '@rokn/native-store-reconciliation/v1',
+      STORE_RECONCILIATION_KEY,
     );
     if (currentScope !== accountScope) {
       throw new Error('STORE_PURCHASE_ACCOUNT_CHANGED');

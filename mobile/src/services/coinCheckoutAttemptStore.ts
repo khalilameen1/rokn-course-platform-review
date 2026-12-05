@@ -1,3 +1,4 @@
+import {CHECKOUT_ATTEMPT_KEY} from './financialRecoveryKeys';
 import {z} from 'zod';
 import {numeric} from './api/responseDecoding';
 import * as Crypto from 'expo-crypto';
@@ -17,7 +18,6 @@ type CoinCheckoutLedger = {
   attempts: CoinCheckoutAttempt[];
 };
 
-const CHECKOUT_ATTEMPT_KEY = '@rokn/coin-checkout-attempt/v2';
 const ORDER_REFERENCE_PATTERN = /^[a-zA-Z0-9_-]{8,100}$/;
 const serializeLedgerMutation = createKeyedAsyncQueue();
 

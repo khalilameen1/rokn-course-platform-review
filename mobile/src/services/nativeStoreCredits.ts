@@ -1,3 +1,4 @@
+import {STORE_RECONCILIATION_KEY} from './financialRecoveryKeys';
 import {
   accountScopedStorageKey,
   captureAccountSessionBoundary,
@@ -22,7 +23,7 @@ export const emitNativeStoreCreditOnce = async (
   try {
     boundary = await captureAccountSessionBoundary();
     currentScope = await accountScopedStorageKey(
-      '@rokn/native-store-reconciliation/v1',
+      STORE_RECONCILIATION_KEY,
       boundary,
     );
   } catch {
