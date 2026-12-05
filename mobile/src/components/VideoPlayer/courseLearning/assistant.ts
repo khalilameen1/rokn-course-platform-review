@@ -1,3 +1,4 @@
+import {courseChatBlockCodes, courseChatUnavailable} from './chatAccess';
 import {
   cancelCourseChatTurn,
   getAiInputAttachment,
@@ -73,14 +74,6 @@ const COURSE_CHAT_TURN_STATUSES = new Set([
   'cancelled',
 ]);
 
-const COURSE_CHAT_BLOCK_CODES = new Set([
-  'chat_upgrade_required',
-  'chat_plan_limit_reached',
-  'course_not_available',
-  'course_access_required',
-  'chat_disabled_for_course',
-]);
-
 const mapCourseAssistantTurn = (
   payload: unknown,
   expectedClientRequestId?: string,
@@ -106,7 +99,7 @@ const mapCourseAssistantTurn = (
   }
 
   const rawStatus = valueAsString(data.turn_status).toLowerCase();
-  const blocked = COURSE_CHAT_BLOCK_CODES.has(code);
+  const blocked = courseChatBlockCodes.has(code);
   const responseText =
     (code === 'ai_consent_required'
       ? 'أعد إرسال سؤالك'
@@ -496,11 +489,7 @@ export const askCourseAssistant = async ({
       };
     }
     if (
-      [
-        'course_not_available',
-        'course_access_required',
-        'chat_disabled_for_course',
-      ].includes(errorCode)
+      courseChatUnavailable(errorCode)
     ) {
       return {
         text:

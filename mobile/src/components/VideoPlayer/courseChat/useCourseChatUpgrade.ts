@@ -1,3 +1,4 @@
+import {courseChatUnavailable} from '../courseLearning/chatAccess';
 import {useCallback, useState} from 'react';
 import {
   useCourseUpgradeOffer,
@@ -39,11 +40,7 @@ export const useCourseChatUpgrade = ({
       ['chat_plan_limit_reached', 'chat_upgrade_required'].includes(
         serverBlockCode,
       ));
-  const blockedAccess = [
-    'course_not_available',
-    'course_access_required',
-    'chat_disabled_for_course',
-  ].includes(serverBlockCode);
+  const blockedAccess = courseChatUnavailable(serverBlockCode);
 
   const offer = useCourseUpgradeOffer({
     ownerKey: JSON.stringify([scope, serverBlockCode]),

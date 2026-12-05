@@ -1,3 +1,4 @@
+import {courseChatUnavailable} from '../courseLearning/chatAccess';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useSelector} from 'react-redux';
 
@@ -218,11 +219,7 @@ export const useCourseChat = ({
     assistantIncluded,
     preparingSend,
     attachments: conversation.attachments,
-    chatAccessUnavailable: [
-      'course_not_available',
-      'course_access_required',
-      'chat_disabled_for_course',
-    ].includes(upgrade.serverBlockCode),
+    chatAccessUnavailable: courseChatUnavailable(upgrade.serverBlockCode),
     hydrated: conversation.hydrated,
     hydrationError: conversation.hydrationError,
     retryHydration: conversation.retryHydration,
