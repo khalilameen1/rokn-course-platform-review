@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Support\ClientDiagnostics;
+
 use App\Http\Controllers\Controller;
 use App\Models\ClientEvent;
 use App\Services\ApiResponseService;
@@ -66,8 +68,8 @@ final class ClientEventController extends Controller
             'build_number' => ['nullable', 'integer', 'min:1', 'max:2147483647'],
             'platform' => ['required', Rule::in(['android', 'ios'])],
             'os_major' => ['nullable', 'integer', 'min:1', 'max:255'],
-            'device_tier' => ['sometimes', Rule::in(['low', 'mid', 'high', 'unknown'])],
-            'network_type' => ['nullable', Rule::in(['wifi', 'cellular', 'ethernet', 'offline', 'unknown'])],
+            'device_tier' => ['sometimes', Rule::in(ClientDiagnostics::DEVICE_TIERS)],
+            'network_type' => ['nullable', Rule::in(ClientDiagnostics::NETWORK_TYPES)],
             'screen_key' => ['nullable', 'string', 'max:64', 'regex:/^[a-z0-9._-]+$/'],
             'error_code' => ['nullable', 'string', 'max:64', 'regex:/^[A-Z0-9._-]+$/'],
             'error_fingerprint' => ['nullable', 'string', 'size:64', 'regex:/^[a-f0-9]{64}$/'],

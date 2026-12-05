@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Support\ClientDiagnostics;
+
 use App\Http\Controllers\Controller;
 use App\Models\FeedbackAttachment;
 use App\Models\FeedbackReport;
@@ -172,8 +174,8 @@ final class FeedbackController extends Controller
             'locale' => 'nullable|string|max:16',
             'screen_size' => ['nullable', 'string', 'max:32', 'regex:/^\d{2,5}x\d{2,5}$/'],
             'font_scale' => 'nullable|numeric|min:0.5|max:4',
-            'device_tier' => ['nullable', Rule::in(['low', 'mid', 'high', 'unknown'])],
-            'network_type' => ['nullable', Rule::in(['wifi', 'cellular', 'ethernet', 'offline', 'unknown'])],
+            'device_tier' => ['nullable', Rule::in(ClientDiagnostics::DEVICE_TIERS)],
+            'network_type' => ['nullable', Rule::in(ClientDiagnostics::NETWORK_TYPES)],
             'screenshot' => $this->screenshotRules(),
         ];
     }
