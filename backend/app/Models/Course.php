@@ -66,18 +66,7 @@ class Course extends Model
             }
 
             $normalizer = app(ArabicSearchNormalizer::class);
-            $course->search_title_normalized = $normalizer->normalize(implode(' ', array_filter([
-                $course->name_ar,
-                $course->name_en,
-            ])));
-            $course->search_terms_normalized = $normalizer->normalize(implode(' ', array_filter([
-                $course->name_ar,
-                $course->name_en,
-                $course->description_ar,
-                $course->description_en,
-                $course->search_keywords_ar,
-                $course->search_keywords_en,
-            ])));
+            [$course->search_title_normalized, $course->search_terms_normalized] = $normalizer->courseIndex($course);
         });
     }
 

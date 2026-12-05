@@ -148,26 +148,15 @@ class ProductionPreflight extends Command
                 ])
                 ->lazyById(250) as $course
         ) {
-            $title = implode(' ', array_filter([
-                $course->name_ar,
-                $course->name_en,
-            ], static fn ($value): bool => trim((string) $value) !== ''));
-            $terms = implode(' ', array_filter([
-                $course->name_ar,
-                $course->name_en,
-                $course->description_ar,
-                $course->description_en,
-                $course->search_keywords_ar,
-                $course->search_keywords_en,
-            ], static fn ($value): bool => trim((string) $value) !== ''));
+            [$title, $terms] = $normalizer->courseIndex($course);
             if (
                 ! hash_equals(
                     (string) $course->search_title_normalized,
-                    $normalizer->normalize($title)
+                    $title
                 )
                 || ! hash_equals(
                     (string) $course->search_terms_normalized,
-                    $normalizer->normalize($terms)
+                    $terms
                 )
             ) {
                 $stale++;

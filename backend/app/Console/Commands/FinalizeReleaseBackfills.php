@@ -132,7 +132,7 @@ final class FinalizeReleaseBackfills extends Command
             ->chunkById($batch, function ($courses) use ($normalizer, &$updated): void {
                 DB::transaction(function () use ($courses, $normalizer, &$updated): void {
                     foreach ($courses as $course) {
-                        [$title, $terms] = $this->normalizedCourseSearch($course, $normalizer);
+                        [$title, $terms] = $normalizer->courseIndex($course);
                         if (
                             hash_equals((string) $course->search_title_normalized, $title)
                             && hash_equals((string) $course->search_terms_normalized, $terms)
@@ -163,7 +163,7 @@ final class FinalizeReleaseBackfills extends Command
         $this->courseSearchQuery()
             ->chunkById($batch, function ($courses) use ($normalizer, &$stale): void {
                 foreach ($courses as $course) {
-                    [$title, $terms] = $this->normalizedCourseSearch($course, $normalizer);
+                    [$title, $terms] = $normalizer->courseIndex($course);
                     if (
                         ! hash_equals((string) $course->search_title_normalized, $title)
                         || ! hash_equals((string) $course->search_terms_normalized, $terms)
@@ -185,25 +185,6 @@ final class FinalizeReleaseBackfills extends Command
                 'search_title_normalized', 'search_terms_normalized',
             ])
             ->orderBy('id');
-    }
-
-    /** @return array{0: string, 1: string} */
-    private function normalizedCourseSearch(object $course, ArabicSearchNormalizer $normalizer): array
-    {
-        $title = implode(' ', array_filter([
-            $course->name_ar,
-            $course->name_en,
-        ], static fn ($value): bool => trim((string) $value) !== ''));
-        $terms = implode(' ', array_filter([
-            $course->name_ar,
-            $course->name_en,
-            $course->description_ar,
-            $course->description_en,
-            $course->search_keywords_ar,
-            $course->search_keywords_en,
-        ], static fn ($value): bool => trim((string) $value) !== ''));
-
-        return [$normalizer->normalize($title), $normalizer->normalize($terms)];
     }
 
     private function courseSearchSchemaExists(): bool

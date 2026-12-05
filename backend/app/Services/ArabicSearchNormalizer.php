@@ -32,6 +32,25 @@ final class ArabicSearchNormalizer
         return trim(preg_replace('/\s+/u', ' ', $value) ?? $value);
     }
 
+    /** @return array{0: string, 1: string} */
+    public function courseIndex(object $course): array
+    {
+        $title = implode(' ', array_filter([
+            $course->name_ar,
+            $course->name_en,
+        ], static fn ($value): bool => trim((string) $value) !== ''));
+        $terms = implode(' ', array_filter([
+            $course->name_ar,
+            $course->name_en,
+            $course->description_ar,
+            $course->description_en,
+            $course->search_keywords_ar,
+            $course->search_keywords_en,
+        ], static fn ($value): bool => trim((string) $value) !== ''));
+
+        return [$this->normalize($title), $this->normalize($terms)];
+    }
+
     public function courseTitle(?string $arabic, ?string $english): string
     {
         return $this->normalize(trim((string) $arabic.' '.(string) $english));
