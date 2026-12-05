@@ -222,86 +222,12 @@ final readonly class CertificateEligibilityService
     public function for(User $user, Course $course): array
     {
         $enrollment = $this->enrollmentFor($user, $course);
-        $earnedRevision = $enrollment
-            ? $this->curriculumCompletion->earnedRevision($enrollment)
-            : null;
-        if (! $enrollment) {
-            return ['included' => false, 'available' => false, 'reason' => 'upgrade_required'];
-        }
+        $courseId = (int) $course->id;
+        $statuses = $this->forCourses($user, collect([$course]), collect([$enrollment])->filter(), [
+            $courseId => ['certificate_available' => $enrollment && $this->courseAccess->enrollmentHasCertificateAccess($enrollment)],
+        ]);
 
-        $included = $this->courseAccess->enrollmentHasCertificateAccess($enrollment);
-        if (! $included) {
-            return ['included' => false, 'available' => false, 'reason' => 'upgrade_required'];
-        }
-        if ($earnedRevision === null && ! $enrollment->isActive()) {
-            return ['included' => true, 'available' => false, 'reason' => 'entitlement_inactive'];
-        }
-        if ($enrollment->order_id && Order::query()
-            ->whereKey($enrollment->order_id)
-            ->where('user_id', $user->id)
-            ->whereIn('financial_status', [Order::FINANCIAL_PARTIALLY_RECOVERED, Order::FINANCIAL_REVIEW_REQUIRED])
-            ->where('unrecovered_coins', '>', 0)
-            ->exists()) {
-            return ['included' => true, 'available' => false, 'reason' => 'financial_review'];
-        }
-
-        // Completion is an earned fact about a published revision. Moving the
-        // course to draft to author its next revision, adding sections, or
-        // changing its hierarchy must not revoke that fact.
-        if ($earnedRevision !== null) {
-            return ['included' => true, 'available' => true, 'reason' => 'ready'];
-        }
-        if (! $course->isPublishedForLearning()) {
-            return ['included' => true, 'available' => false, 'reason' => 'course_unavailable'];
-        }
-
-        $sections = $this->sectionSequence->learning(
-            CourseSection::query()
-                ->where('course_id', $course->id)
-                ->get(['id', 'course_id', 'section_type', 'sectionable_type', 'sectionable_id', 'module_id', 'order'])
-        );
-        if ($sections->isEmpty()) {
-            return ['included' => true, 'available' => false, 'reason' => 'course_incomplete'];
-        }
-        $completed = $this->revisionReads->completedSectionIds(
-            (int) $user->id,
-            $sections->pluck('id')
-        )->count();
-        if ($completed !== $sections->count()) {
-            return ['included' => true, 'available' => false, 'reason' => 'course_incomplete'];
-        }
-
-        $lessonSections = $sections->filter(
-            fn (CourseSection $section): bool => $section->getSectionType() === 'lesson'
-        );
-        $verifiedLessonIds = $this->learningEvidence->verifiedLessonIds(
-            (int) $user->id,
-            $lessonSections->pluck('sectionable_id')
-        )->flip();
-        if ($lessonSections->contains(fn (CourseSection $section): bool => ! $verifiedLessonIds->has((int) $section->sectionable_id))) {
-            return ['included' => true, 'available' => false, 'reason' => 'learning_evidence_incomplete'];
-        }
-
-        $graduationProjectIds = $sections
-            ->filter(fn (CourseSection $section): bool => $section->getSectionType() === 'project')
-            ->pluck('sectionable_id');
-        if ($graduationProjectIds->isNotEmpty()) {
-            $graduationProjectIds = Project::query()
-                ->whereIn('id', $graduationProjectIds)
-                ->where('is_graduation_project', true)
-                ->pluck('id');
-            if ($graduationProjectIds->isNotEmpty()) {
-                $passedGraduationProjects = $this->revisionReads->passedProjectIds(
-                    (int) $user->id,
-                    $graduationProjectIds
-                )->count();
-                if ($passedGraduationProjects !== $graduationProjectIds->count()) {
-                    return ['included' => true, 'available' => false, 'reason' => 'graduation_project_incomplete'];
-                }
-            }
-        }
-
-        return ['included' => true, 'available' => true, 'reason' => 'ready'];
+        return $statuses[$courseId];
     }
 
     /**
