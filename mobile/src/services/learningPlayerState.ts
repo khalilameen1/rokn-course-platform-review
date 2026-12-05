@@ -119,7 +119,7 @@ const compactPlayerState = (
 ): PersistedPlayerState => ({
   ...state,
   ...compactResumeState(state.positions, state.lastWatchedAt, state.historyClearedThroughMs),
-  activityDays: Array.from(new Set(state.activityDays)).slice(-60),
+  activityDays: Array.from(new Set(state.activityDays)).sort().slice(-60),
 });
 
 const readStoredPlayerState = async (
@@ -253,10 +253,7 @@ export const migrateGuestLearningState = async (
         ]),
       ),
       savedFolderLessons,
-      activityDays: mergeStringArrays(
-        asArray(source.activityDays),
-        asArray(target.activityDays),
-      ).slice(-60),
+      activityDays: [...asArray(source.activityDays), ...asArray(target.activityDays)],
     });
     if (accountBoundary) assertAccountSessionBoundary(accountBoundary);
     await AsyncStorage.setItem(targetKey, JSON.stringify(next));

@@ -67,6 +67,19 @@ describe('player state read recovery', () => {
     jest.restoreAllMocks();
   });
 
+  it('retains the latest sixty distinct activity days after guest migration', async () => {
+    const days = Array.from({length: 61}, (_, i) =>
+      new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10),
+    );
+    await AsyncStorage.setItem(KEY, JSON.stringify({activityDays: days.slice(0, 60)}));
+    await AsyncStorage.setItem(
+      '@rokn/course-player/v3:guest-test',
+      JSON.stringify({activityDays: days.slice(-2)}),
+    );
+    await migrateGuestLearningState('guest-test', boundary);
+    expect((await readPlayerState(undefined, boundary)).activityDays).toEqual(days.slice(1));
+  });
+
   it('returns a compacted display without writing during the read', async () => {
     await AsyncStorage.setItem(KEY, JSON.stringify(oversizedState()));
     const originalSetItem = (

@@ -119,9 +119,7 @@ const deliver = (
         completedSections: Array.from(
           new Set([...state.completedSections, completion.sectionId]),
         ),
-        activityDays: Array.from(
-          new Set([...state.activityDays, roknCalendarDay()]),
-        ).slice(-60),
+        activityDays: [...state.activityDays, roknCalendarDay()],
       }),
       boundary,
     ).catch(() => undefined);
