@@ -71,13 +71,13 @@ final class AppVersionResource extends DomainResource
             Section::make('هوية الإصدار')->columns(2)->schema([
                 Select::make('distribution_channel')->label('قناة التوزيع')->options(self::channels())->required()->live()
                     ->disabledOn('edit')->dehydrated(),
-                TextInput::make('version_name')->label('اسم الإصدار')->required()->maxLength(40)
-                    ->regex('/^\d+(?:\.\d+){1,3}$/')->disabledOn('edit')->dehydrated()->extraInputAttributes(['dir' => 'ltr']),
+                TextInput::make('version_name')->label('اسم الإصدار')->required()->maxLength(AppReleasePolicyService::VERSION_NAME_LENGTH)
+                    ->regex(AppReleasePolicyService::VERSION_PATTERN)->disabledOn('edit')->dehydrated()->extraInputAttributes(['dir' => 'ltr']),
                 $identity('version_code'), $identity('build_number'),
             ])->columnSpanFull(),
             Section::make('التحديث')->columns(2)->schema([
                 TextInput::make('download_url')->label('رابط التحديث')->url()->maxLength(2048)->columnSpanFull()
-                    ->required(fn (Get $get): bool => (bool) $get('is_active') || (bool) $get('is_force_update'))
+                    ->required(fn (Get $get): bool => AppReleasePolicyService::requiresDownloadUrl((bool) $get('is_active'), (bool) $get('is_force_update')))
                     ->extraInputAttributes(['dir' => 'ltr'])->rules(fn (Get $get): array => [
                         function (string $attribute, $value, $fail) use ($get): void {
                             if (! app(AppReleasePolicyService::class)->isAllowedDownloadUrl((string) $get('distribution_channel'), $value)) {

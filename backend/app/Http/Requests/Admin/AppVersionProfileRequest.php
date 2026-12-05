@@ -22,14 +22,14 @@ final class AppVersionProfileRequest extends FormRequest
         $existing = $record instanceof AppVersion ? $record : ($record !== null ? AppVersion::query()->whereKey($record)->firstOrFail() : null);
         $platform = (string) $this->input('platform');
         $channel = (string) $this->input('distribution_channel');
-        $requiresUrl = $this->boolean('is_active') || $this->boolean('is_force_update');
+        $requiresUrl = AppReleasePolicyService::requiresDownloadUrl($this->boolean('is_active'), $this->boolean('is_force_update'));
 
         return [
             'platform' => ['required', 'in:android,ios'],
             'distribution_channel' => $platform === 'ios'
                 ? ['required', Rule::in(['appstore'])]
                 : ['required', Rule::in(['play', 'direct'])],
-            'version_name' => ['required', 'string', 'max:40', 'regex:/^\d+(?:\.\d+){1,3}$/'],
+            'version_name' => ['required', 'string', 'max:'.AppReleasePolicyService::VERSION_NAME_LENGTH, 'regex:'.AppReleasePolicyService::VERSION_PATTERN],
             'version_code' => [
                 Rule::requiredIf($platform === 'android'),
                 'nullable',

@@ -11,6 +11,15 @@ use Throwable;
 
 final class AppReleasePolicyService
 {
+    public const VERSION_PATTERN = '/^\d+(?:\.\d+){1,3}$/';
+
+    public const VERSION_NAME_LENGTH = 40;
+
+    public static function requiresDownloadUrl(bool $active, bool $forced): bool
+    {
+        return $active || $forced;
+    }
+
     public const CHANNEL_PLAY = 'play';
 
     public const CHANNEL_DIRECT = 'direct';
