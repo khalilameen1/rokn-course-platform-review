@@ -20,6 +20,7 @@ import {useCourseChat} from './courseChat/useCourseChat';
 import type {CourseLearningData, CourseReel} from './types';
 import type {AssistantPresence} from './courseChat/useCourseChat';
 import {useReducedMotion} from '../../hooks/useReducedMotion';
+import coachMessageLimits from '../../config/contracts/coach_message_limits.json';
 import {cleanUnicodeText, truncateGraphemes} from '../../utils/unicodeText';
 import {removeLearnerDraftFile} from '../../services/learnerDraftFiles';
 import {openCourseAssistantAttachment} from './courseLearningApi';
@@ -344,7 +345,7 @@ const CourseChatOverlay = ({
                     composerLocked={preparingSend}
                     messages={messages}
                     onInputChange={value =>
-                      setInput(truncateGraphemes(value, 1600))
+                      setInput(truncateGraphemes(value, coachMessageLimits.course_question_graphemes))
                     }
                     onOpenAttachment={openMessageAttachment}
                     onPickAttachments={() => void pickAttachments()}

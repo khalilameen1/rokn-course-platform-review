@@ -351,7 +351,7 @@ final class CourseChatController extends Controller
         if ($question === '') {
             return $this->responses->error('اكتب سؤالك الأول', 422, null, ['code' => 'empty_chat_message']);
         }
-        if (UnicodeText::graphemeLength($question) > 1600) {
+        if (UnicodeText::graphemeLength($question) > CoachMessageLimits::courseQuestionLength()) {
             return $this->responses->error('الرسالة أطول من الحد المتاح', 422, null, ['code' => 'chat_message_too_long']);
         }
 

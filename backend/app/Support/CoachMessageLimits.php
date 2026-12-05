@@ -6,6 +6,11 @@ namespace App\Support;
 
 final class CoachMessageLimits
 {
+    public static function courseQuestionLength(): int
+    {
+        return (int) config('learner_contracts.coach_message_limits.course_question_graphemes');
+    }
+
     public static function attachmentsPerMessage(): int
     {
         return (int) config('learner_contracts.coach_message_limits.attachments_per_message');

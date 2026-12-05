@@ -1,4 +1,5 @@
 {
   "project_reply_code_points": 2000,
-  "attachments_per_message": 5
+  "attachments_per_message": 5,
+  "course_question_graphemes": 1600
 }
