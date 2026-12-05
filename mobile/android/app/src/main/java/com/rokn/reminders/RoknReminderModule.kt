@@ -73,45 +73,12 @@ class RoknReminderModule(
       promise.resolve(false)
       return
     }
-    val alarmManager =
-      reactContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    val notificationId = id.toInt()
-    val pendingIntent = PendingIntent.getBroadcast(
-      reactContext,
-      notificationId,
-      Intent(reactContext, ReminderReceiver::class.java).apply {
-        putExtra(ReminderReceiver.EXTRA_ID, notificationId)
-        putExtra(ReminderReceiver.EXTRA_TITLE, title)
-        putExtra(ReminderReceiver.EXTRA_BODY, body)
-        putExtra(ReminderReceiver.EXTRA_COURSE_ID, courseId)
-        putExtra(ReminderReceiver.EXTRA_LINK, link)
-        putExtra(ReminderReceiver.EXTRA_KIND, kind ?: ReminderReceiver.KIND_LEARNING)
-        putExtra(ReminderReceiver.EXTRA_IMAGE_URL, imageUrl)
-        putExtra(ReminderReceiver.EXTRA_ACTION_LABEL, actionLabel)
-      },
-      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    val reminder = StoredReminder(
+      id.toInt(), title, body, triggerAt.toLong().coerceAtLeast(System.currentTimeMillis() + 1_000),
+      courseId, link, kind ?: ReminderReceiver.KIND_LEARNING, imageUrl, actionLabel,
     )
-    val at = triggerAt.toLong().coerceAtLeast(System.currentTimeMillis() + 1_000)
-    alarmManager.setWindow(
-      AlarmManager.RTC_WAKEUP,
-      at,
-      10 * 60 * 1_000L,
-      pendingIntent,
-    )
-    ReminderScheduleStore.save(
-      reactContext,
-      StoredReminder(
-        notificationId,
-        title,
-        body,
-        at,
-        courseId,
-        link,
-        kind ?: ReminderReceiver.KIND_LEARNING,
-        imageUrl,
-        actionLabel,
-      ),
-    )
+    reminder.schedule(reactContext)
+    ReminderScheduleStore.save(reactContext, reminder)
     promise.resolve(true)
   }
 
