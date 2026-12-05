@@ -1,7 +1,8 @@
+import {accountSessionQuery} from '../../services/query/accountSessionQuery';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useCallback} from 'react';
 import {assertAccountSessionBoundary} from '../../services/accountStorage';
-import {getLearningCourses, hasSession} from '../../services/roknApi';
+import {getLearningCourses} from '../../services/roknApi';
 import {
   captureScopedBoundary,
   useAccountQueryScope,
@@ -34,11 +35,8 @@ export const useCourseAccessOverlay = ({active, identityKey, courseIds}: Params)
   const client = useQueryClient();
 
   const session = useQuery({
-    queryKey: keys.session(),
-    queryFn: () => hasSession().catch(() => false),
-    enabled: scope !== null,
+    ...accountSessionQuery(scope, 'course'),
     subscribed: active,
-    staleTime: 0,
   });
   const accessKey = [...keys.learningCourses(), courseIds] as const;
   const courses = useQuery({

@@ -1,3 +1,4 @@
+import {accountSessionQuery} from '../../../services/query/accountSessionQuery';
 import {useFocusEffect} from '@react-navigation/native';
 import {
   useInfiniteQuery,
@@ -17,7 +18,6 @@ import {restoreBeforeFailing} from '../../../services/query/queryPersistence';
 import {
   getPortfolioPage,
   getPortfolioItem,
-  hasSession,
 } from '../../../services/roknApi';
 import {isShareablePortfolioItem} from '../portfolioState';
 import {
@@ -114,13 +114,7 @@ export function usePortfolioLibrary({
   const coverRefreshAttemptsRef = useRef(new Set<string>());
   const coverRefreshFlightsRef = useRef(new Set<string>());
 
-  const session = useQuery({
-    queryKey: keys.session(),
-    queryFn: () => hasSession(),
-    enabled: scope !== null,
-    staleTime: 0,
-    refetchOnWindowFocus: false,
-  });
+  const session = useQuery(accountSessionQuery(scope));
   const signedIn = session.data === true;
 
   const portfolio = useInfiniteQuery<

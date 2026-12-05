@@ -1,3 +1,4 @@
+import {accountSessionQuery} from '../../services/query/accountSessionQuery';
 import {useFocusEffect} from '@react-navigation/native';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -16,7 +17,7 @@ import {
 } from '../../services/query/profileQueries';
 import {accountQueryKeys} from '../../services/query/queryKeys';
 import {trustedPortfolioShareUrl} from '../../services/publicLinks';
-import {hasSession, type PortfolioProfile} from '../../services/roknApi';
+import {type PortfolioProfile} from '../../services/roknApi';
 import {shareOnce} from '../../services/systemActions';
 import type {RootState} from '../../store/store';
 import {portfolioSharingNotice} from './portfolioState';
@@ -67,13 +68,7 @@ export function useProfileOverview() {
     shareCheckRef.current = null;
   }, [identityKey]);
 
-  const session = useQuery({
-    queryKey: keys.session(),
-    queryFn: () => hasSession(),
-    enabled: scope !== null,
-    staleTime: 0,
-    refetchOnWindowFocus: false,
-  });
+  const session = useQuery(accountSessionQuery(scope));
   const signedIn = session.data === true;
   const enabled = scope !== null && signedIn;
   const identity = useQuery({...accountProfileQueryOptions(scope), enabled});

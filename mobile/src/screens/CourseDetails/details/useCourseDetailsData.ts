@@ -1,3 +1,4 @@
+import {accountSessionQuery} from '../../../services/query/accountSessionQuery';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import type {Dispatch, SetStateAction} from 'react';
@@ -5,7 +6,6 @@ import type {CoinPackage} from '../../../services/api/coinPackageMapper';
 import {isCourseRevisionChangedError} from '../../../services/api/courseReadFailures';
 import {
   getCourseDetailsSnapshot,
-  hasSession,
   isCourseUnavailableError,
 } from '../../../services/roknApi';
 import type {CourseDetails as CourseDetailsDto} from '../../../services/roknApi';
@@ -197,12 +197,7 @@ export const useCourseDetailsData = ({
     : null;
   const detailsLoaded = remoteCourse !== null;
 
-  const session = useQuery({
-    queryKey: keys.session(),
-    queryFn: () => hasSession().catch(() => false),
-    enabled: scope !== null,
-    staleTime: 0,
-  });
+  const session = useQuery(accountSessionQuery(scope, 'course'));
 
   const needsCommerce = Boolean(
     detailsLoaded &&

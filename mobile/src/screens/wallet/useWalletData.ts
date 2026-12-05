@@ -1,3 +1,4 @@
+import {accountSessionQuery} from '../../services/query/accountSessionQuery';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
 import {
@@ -6,7 +7,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import {AppState} from 'react-native';
-import {hasSession, type CoinTask} from '../../services/roknApi';
+import {type CoinTask} from '../../services/roknApi';
 import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
@@ -56,13 +57,7 @@ export const useWalletData = (identityKey: string) => {
   const mountedRef = useRef(false);
   const manualRefreshRef = useRef<symbol | null>(null);
 
-  const session = useQuery({
-    queryKey: keys.session(),
-    queryFn: () => hasSession(),
-    enabled: scope !== null,
-    staleTime: 0,
-    refetchOnWindowFocus: false,
-  });
+  const session = useQuery(accountSessionQuery(scope));
   const signedIn = session.data === true;
   // Manual queries (TanStack "Disabling/Pausing Queries"): Rewards reads on
   // focus, foreground return, settlements and pull to refresh only.

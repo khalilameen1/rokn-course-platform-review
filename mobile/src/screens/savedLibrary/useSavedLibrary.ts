@@ -1,3 +1,4 @@
+import {accountSessionQuery} from '../../services/query/accountSessionQuery';
 import {useFocusEffect} from '@react-navigation/native';
 import {
   useInfiniteQuery,
@@ -33,7 +34,7 @@ import {
   savedRowKey,
   type SavedLessonsData,
 } from '../../services/query/savedLibraryQueries';
-import {hasSession, type SavedLesson} from '../../services/roknApi';
+import {type SavedLesson} from '../../services/roknApi';
 import type {RootState} from '../../store/store';
 
 type SavedGroup = {
@@ -161,13 +162,7 @@ export function useSavedLibrary(initialFolderId?: string) {
     requireFreshFoldersRef.current = false;
   }, [identityKey]);
 
-  const session = useQuery({
-    queryKey: keys.session(),
-    queryFn: () => hasSession(),
-    enabled: scope !== null,
-    staleTime: 0,
-    refetchOnWindowFocus: false,
-  });
+  const session = useQuery(accountSessionQuery(scope));
   const signedIn = session.data === true;
   const enabled = scope !== null && signedIn;
 

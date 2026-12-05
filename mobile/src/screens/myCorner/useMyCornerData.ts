@@ -1,3 +1,4 @@
+import {accountSessionQuery} from '../../services/query/accountSessionQuery';
 import {useFocusEffect} from '@react-navigation/native';
 import {
   useInfiniteQuery,
@@ -14,7 +15,6 @@ import {
   LEARNING_SHELF_PAGE_SIZE,
   getLearningDashboard,
   getLearningCourses,
-  hasSession,
   type LearningDashboard,
 } from '../../services/roknApi';
 import {
@@ -60,13 +60,7 @@ export const useMyCornerData = (identityKey: string) => {
   const coursesReadSerialRef = useRef(0);
   const [coursesReadSerial, setCoursesReadSerial] = useState(0);
 
-  const session = useQuery({
-    queryKey: keys.session(),
-    queryFn: () => hasSession(),
-    enabled: scope !== null,
-    staleTime: 0,
-    refetchOnWindowFocus: false,
-  });
+  const session = useQuery(accountSessionQuery(scope));
   const signedIn = session.data === true;
 
   const dashboard = useQuery({
