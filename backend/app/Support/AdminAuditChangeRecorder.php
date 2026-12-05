@@ -120,25 +120,18 @@ final class AdminAuditChangeRecorder
             return;
         }
 
-        $old = [];
-        $new = [];
-        if ($event === 'updated') {
-            // Cast values on both sides so a boolean column reads true/false
-            // before and after, not a raw 1 against a cast false.
-            foreach (array_intersect($fields, array_keys($model->getChanges())) as $field) {
-                $value = $original === null ? $model->getOriginal($field) : ($original[$field] ?? null);
-                $old[$field] = $this->scalar($value);
-                $new[$field] = $this->scalar($model->getAttribute($field));
-            }
-        } else {
-            $present = $event === 'deleted' ? $model->getRawOriginal() : $model->getAttributes();
-            foreach ($fields as $field) {
-                if (array_key_exists($field, $present)) {
-                    $value = $this->scalar($event === 'deleted' ? $model->getOriginal($field) : $model->getAttribute($field));
-                    $event === 'deleted' ? $old[$field] = $value : $new[$field] = $value;
-                }
-            }
-        }
+        $present = match ($event) {
+            'updated' => $model->getChanges(),
+            'deleted' => $model->getRawOriginal(),
+            default => $model->getAttributes(),
+        };
+        $keys = collect($fields)->filter(fn (string $field): bool => array_key_exists($field, $present));
+        $old = $event === 'created' ? [] : $keys->mapWithKeys(fn (string $field): array => [
+            $field => $this->scalar($original === null ? $model->getOriginal($field) : ($original[$field] ?? null)),
+        ])->all();
+        $new = $event === 'deleted' ? [] : $keys->mapWithKeys(fn (string $field): array => [
+            $field => $this->scalar($model->getAttribute($field)),
+        ])->all();
         if ($old === [] && $new === []) {
             return;
         }
