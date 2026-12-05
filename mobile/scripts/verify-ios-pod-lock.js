@@ -9,6 +9,7 @@ const lockPath = path.join(root, 'ios', 'Podfile.lock');
 const gemLockPath = path.join(root, 'Gemfile.lock');
 const packagePath = path.join(root, 'package.json');
 const packageLockPath = path.join(root, 'package-lock.json');
+const {readPodVersions} = require('./pod-lock');
 const failures = [];
 
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -62,22 +63,13 @@ if (installedReactNative && installedReactNative !== lockedReactNative) {
   );
 }
 
-const podVersions = new Map();
+let podVersions = new Map();
 let lockedCocoaPods;
 if (fs.existsSync(lockPath)) {
-  const lock = fs.readFileSync(lockPath, 'utf8');
-  lockedCocoaPods = lock.match(/^COCOAPODS: (\S+)$/m)?.[1];
+  const {lock, pods} = readPodVersions(fs.readFileSync(lockPath, 'utf8'));
+  lockedCocoaPods = lock.COCOAPODS;
+  podVersions = pods;
   if (!lockedCocoaPods) fail('ios/Podfile.lock has no exact COCOAPODS version.');
-  const podSection = lock.match(/^PODS:\r?\n([\s\S]*?)^DEPENDENCIES:/m)?.[1] || '';
-
-  for (const line of podSection.split(/\r?\n/)) {
-    const match = line.match(
-      /^  - ([A-Za-z0-9_.+-]+)(?:\/[A-Za-z0-9_.+-]+)? \(([^)]+)\)/,
-    );
-    if (match && !podVersions.has(match[1])) {
-      podVersions.set(match[1], match[2]);
-    }
-  }
 
   for (const corePod of ['React', 'React-Core']) {
     const podVersion = podVersions.get(corePod);

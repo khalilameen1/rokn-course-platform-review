@@ -4,6 +4,7 @@ const childProcess = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
+const {readPodVersions} = require('./pod-lock');
 const path = require('path');
 const yauzl = require('yauzl');
 const {buffer: streamBuffer} = require('node:stream/consumers');
@@ -1197,67 +1198,20 @@ const buildAndroidSnapshot = async input => {
   };
 };
 
-const sectionLines = (text, section) => {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  const start = lines.indexOf(`${section}:`);
-  if (start < 0) throw new Error(`Podfile.lock is missing ${section}.`);
-  let end = start + 1;
-  while (end < lines.length && (lines[end].startsWith(' ') || !lines[end]))
-    end += 1;
-  return lines.slice(start + 1, end);
-};
-
 const parsePodLock = text => {
-  const pods = new Map();
-  for (const line of sectionLines(text, 'PODS')) {
-    const match = line.match(
-      /^  - ['"]?([^'" (]+)['"]? \(([^ )]+)(?: [^)]+)?\):?/,
-    );
-    if (!match) continue;
-    const name = match[1].split('/')[0];
-    const version = match[2];
-    const existing = pods.get(name);
-    if (existing && existing !== version) {
-      throw new Error(
-        `Conflicting Pod versions for ${name}: ${existing}, ${version}.`,
-      );
-    }
-    pods.set(name, version);
-  }
-  const checksums = new Map();
-  for (const line of sectionLines(text, 'SPEC CHECKSUMS')) {
-    const match = line.match(/^  ([^:]+): ([0-9a-f]{40})$/i);
-    if (match) checksums.set(match[1], match[2].toLowerCase());
-  }
-  const repoPods = new Set();
-  for (const line of sectionLines(text, 'SPEC REPOS')) {
-    const match = line.match(/^    - (.+)$/);
-    if (match) repoPods.add(match[1]);
-  }
-  const external = new Map();
-  let current = null;
-  for (const line of sectionLines(text, 'EXTERNAL SOURCES')) {
-    const heading = line.match(/^  ([^:]+):$/);
-    if (heading) {
-      current = heading[1];
-      external.set(current, {});
-      continue;
-    }
-    const property = line.match(/^    :([^:]+): (.+)$/);
-    if (current && property) {
-      external.get(current)[property[1]] = property[2].replace(
-        /^['"]|['"]$/g,
-        '',
-      );
-    }
-  }
-  const lockChecksum =
-    text.match(/^PODFILE CHECKSUM: ([0-9a-f]{40})$/m)?.[1] || null;
-  const cocoapodsVersion = text.match(/^COCOAPODS: (.+)$/m)?.[1] || null;
+  const {lock, pods} = readPodVersions(text);
+  const checksums = new Map(Object.entries(lock['SPEC CHECKSUMS'] ?? {})
+    .filter(([, hash]) => /^[0-9a-f]{40}$/i.test(hash))
+    .map(([name, hash]) => [name, hash.toLowerCase()]));
+  const repoPods = new Set(Object.values(lock['SPEC REPOS'] ?? {}).flat());
+  const external = new Map(Object.entries(lock['EXTERNAL SOURCES'] ?? {}).map(([name, properties]) =>
+    [name, Object.fromEntries(Object.entries(properties).map(([key, value]) => [key.replace(/^:/, ''), value]))]));
+  const lockChecksum = lock['PODFILE CHECKSUM'];
+  const cocoapodsVersion = lock.COCOAPODS;
   if (
     pods.size === 0 ||
     checksums.size === 0 ||
-    !lockChecksum ||
+    !/^[0-9a-f]{40}$/i.test(lockChecksum ?? '') ||
     !cocoapodsVersion
   ) {
     throw new Error('Podfile.lock inventory is incomplete.');
