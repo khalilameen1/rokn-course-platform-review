@@ -27,6 +27,7 @@ import {useReducedMotion} from '../../hooks/useReducedMotion';
 
 export type HomeCampaign = {
   id: string;
+  campaignId?: string;
   title: string;
   description: string;
   courseId?: string;

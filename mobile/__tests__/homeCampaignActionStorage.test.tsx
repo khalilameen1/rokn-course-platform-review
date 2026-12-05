@@ -17,6 +17,7 @@ jest.mock('../src/services/api/notifications', () => ({
     notifications: [
       {
         id: '71',
+        campaignId: 'spring-launch',
         kind: 'course_recommendation',
         read: false,
         title: 'كورس جديد',
@@ -127,11 +128,19 @@ describe('Home campaign CTA is not owned by optional read receipts', () => {
     mockOpenCourse.mockReturnValue(destination);
     await mount();
     await act(async () => engagement.dismissCampaign(true));
+    expect(mockRead).toHaveBeenCalledWith('71', mockBoundary);
+    expect(mockTrack).toHaveBeenCalledWith({
+      event_name: 'notification_opened',
+      source: 'notification',
+      screen_key: 'home',
+      campaign_key: 'spring-launch',
+      course_id: '3',
+    });
     expect(mockTrack).toHaveBeenCalledWith({
       event_name: 'course_opened',
       source: 'notification',
       screen_key: screen,
-      campaign_key: '71',
+      campaign_key: 'spring-launch',
       course_id: '3',
     });
   });

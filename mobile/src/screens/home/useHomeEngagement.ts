@@ -152,6 +152,7 @@ export const useHomeEngagement = ({
           setCampaignImageFailed(false);
           setCampaign({
             id: notification.id,
+            campaignId: notification.campaignId,
             title: course.title,
             description: '',
             courseId: course.id,
@@ -226,14 +227,14 @@ export const useHomeEngagement = ({
         event_name: 'notification_opened',
         source: 'notification',
         screen_key: 'home',
-        campaign_key: selected.id,
+        campaign_key: selected.campaignId,
         course_id: selected.courseId,
       });
       void trackProductEvent({
         event_name: 'course_opened',
         source: 'notification',
         screen_key: destination === 'reels' ? 'player' : destination,
-        campaign_key: selected.id,
+        campaign_key: selected.campaignId,
         course_id: selected.courseId,
       });
     },
