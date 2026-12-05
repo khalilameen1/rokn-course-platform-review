@@ -6,10 +6,10 @@
 
 This file retains the legal documents published with every production package, including NOTICE files. An exact name/version/integrity-bound review record is used only when an npm package publishes no standalone legal file.
 
-- Unique packages: 759
-- Resolved production package paths: 825
+- Unique packages: 760
+- Resolved production package paths: 826
 - Exact package-root legal documents: 634
-- Reviewed legal-file absence records: 125
+- Reviewed legal-file absence records: 126
 
 ## Explicit license choices
 
@@ -31,7 +31,7 @@ This file retains the legal documents published with every production package, i
 | CC0-1.0 | 1 |
 | FSL-1.1-MIT | 9 |
 | ISC | 40 |
-| MIT | 582 |
+| MIT | 583 |
 | MPL-2.0 | 12 |
 | Python-2.0 | 1 |
 | Unlicense | 2 |
@@ -17747,6 +17747,63 @@ SHA-256: `212dbf14b113759356207347826f21ac3c81151943fdb89ce25da5dc6214831c`
 MIT License
 
 Copyright (c) 2015-present, Facebook, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### @react-native-community/slider@5.2.2
+
+- Selected license: `MIT`
+- Declared license: `MIT`
+- Legal source: `reviewed-metadata-fallback`
+- Exact source: [npm](https://www.npmjs.com/package/%40react-native-community%2Fslider/v/5.2.2)
+- Integrity: `sha512-KdWURcFqHZ/nvQwt9S7P2PHBREl83GZeflWZU1VpR/qJ+lF/mdiOBZshJQztE2hBDgW5iBIrRb3RY9uAie5k/w==`
+
+#### ROKN-REVIEWED-LEGAL-FILE-ABSENCE.txt
+
+SHA-256: `2b6cce71a8e265e3db92366a5b53be1dbabc803ffbc571af91ad6d2318ea1163`
+
+```text
+UPSTREAM PACKAGE LEGAL-FILE ABSENCE RECORD
+
+Package: @react-native-community/slider@5.2.2
+Exact npm tarball: https://registry.npmjs.org/@react-native-community/slider/-/slider-5.2.2.tgz
+Tarball integrity: sha512-KdWURcFqHZ/nvQwt9S7P2PHBREl83GZeflWZU1VpR/qJ+lF/mdiOBZshJQztE2hBDgW5iBIrRb3RY9uAie5k/w==
+Declared license: MIT
+Selected license: MIT
+Author metadata: react-native-community
+Repository metadata: https://github.com/callstack/react-native-slider.git
+Homepage metadata: https://github.com/callstack/react-native-slider#readme
+
+The exact npm package root was inspected and did not publish a standalone
+LICENSE, LICENCE, COPYING, NOTICE, or COPYRIGHT file. This coordinate is
+therefore covered by an exact, reviewed absence exception. The package
+metadata above and the selected standard license terms are retained here;
+the exception does not apply to any other name or version.
+
+Upstream terms source: https://github.com/callstack/react-native-slider/blob/76629d1f4051d31fab8495f71912c08e5e8c7cdf/LICENSE.md
+Retained upstream file: scripts/licenses/upstream/callstack-react-native-slider-LICENSE.md
+Upstream SHA-256: 7d060af61ae5e95c26d620ce2d40fec91ff3175824e516905e8a61b4d94b07af
+
+MIT License
+
+Copyright (c) 2019 react-native-community
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -7,7 +7,7 @@
 This file is bound to the resolved Gradle releaseRuntimeClasspath and retains package-specific LICENSE and NOTICE documents from the distributed artifacts.
 
 - Dependencies: 260
-- npm source-project components: 24
+- npm source-project components: 25
 - Retained unique legal texts: 28
 
 ### androidx.activity:activity-ktx:1.9.3
@@ -1919,6 +1919,13 @@ This file is bound to the resolved Gradle releaseRuntimeClasspath and retains pa
 - Selected license(s): MIT
 - Classified npm production source: `@react-native-community/netinfo@11.5.2`
 - Retained legal document(s): `212dbf14b113759356207347826f21ac3c81151943fdb89ce25da5dc6214831c`, `8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2`
+
+### gradle-project:::react-native-community_slider
+
+- Platform: Android project
+- Selected license(s): MIT
+- Classified npm production source: `@react-native-community/slider@5.2.2`
+- Retained legal document(s): `8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2`
 
 ### gradle-project:::react-native-firebase_app
 

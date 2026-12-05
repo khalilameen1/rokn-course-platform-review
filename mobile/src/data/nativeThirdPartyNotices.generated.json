@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "androidDependencyCount": 260,
-  "androidProjectComponentCount": 24,
+  "androidProjectComponentCount": 25,
   "podDependencyCount": 137,
   "android": [
     {
@@ -2157,6 +2157,14 @@
       "firstPartyGenerated": false
     },
     {
+      "coordinate": "gradle-project:::react-native-community_slider",
+      "licenses": [
+        "MIT"
+      ],
+      "legalDocumentCount": 1,
+      "firstPartyGenerated": false
+    },
+    {
       "coordinate": "gradle-project:::react-native-firebase_app",
       "licenses": [
         "Apache-2.0"
@@ -3433,5 +3441,5 @@
       ]
     }
   ],
-  "inventoryHash": "9a06d90bf2a4204787997dbfa4c21b67dfd0c9df437ff156f1d39cb54c31697d"
+  "inventoryHash": "55ab114741695d2bf89e9129dc940ed37e6e61e6b1d87554534a179e57f78b18"
 }

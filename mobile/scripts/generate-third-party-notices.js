@@ -100,11 +100,22 @@ const UPSTREAM_LICENSE_SOURCES = new Map(
   ]),
 );
 
+const sliderLicense = {
+  npmCoordinate: '@react-native-community/slider@5.2.2',
+  gitHead: '76629d1f4051d31fab8495f71912c08e5e8c7cdf',
+  integrity: 'sha512-KdWURcFqHZ/nvQwt9S7P2PHBREl83GZeflWZU1VpR/qJ+lF/mdiOBZshJQztE2hBDgW5iBIrRb3RY9uAie5k/w==',
+  path: 'scripts/licenses/upstream/callstack-react-native-slider-LICENSE.md',
+  sha256: '7d060af61ae5e95c26d620ce2d40fec91ff3175824e516905e8a61b4d94b07af',
+  sourceUrl: 'https://github.com/callstack/react-native-slider/blob/76629d1f4051d31fab8495f71912c08e5e8c7cdf/LICENSE.md',
+};
+UPSTREAM_LICENSE_SOURCES.set(sliderLicense.npmCoordinate, sliderLicense);
+
 // Each coordinate below was inspected because its exact npm package root
 // contains no LICENSE/LICENCE/COPYING/NOTICE/COPYRIGHT file. A new or changed
 // coordinate fails closed and requires a fresh review instead of inheriting a
 // broad family exception.
 const LEGAL_FILE_ABSENCE_ALLOWLIST = new Set([
+  sliderLicense.npmCoordinate,
   '@expo/cli@55.0.37',
   'expo@55.0.32',
   'expo-modules-autolinking@55.0.28',
@@ -664,7 +675,9 @@ const reviewedUpstreamLicense = (item, manifest = null) => {
   if (!review) return null;
   if (
     item.license !== 'MIT' ||
-    (manifest && manifest.gitHead !== review.gitHead)
+    (review.integrity
+      ? item.integrity !== review.integrity || (manifest?.gitHead && manifest.gitHead !== review.gitHead)
+      : manifest && manifest.gitHead !== review.gitHead)
   ) {
     throw new Error(`Stale upstream license review for ${item.coordinate}.`);
   }
@@ -1103,6 +1116,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  sliderLicense,
   ALLOWED_LICENSES,
   LEGAL_FILE_ABSENCE_ALLOWLIST,
   buildArtifacts,

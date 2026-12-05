@@ -5,13 +5,15 @@ import {
   StyleSheet,
   Text,
   View,
-  type GestureResponderHandlers,
+  I18nManager,
+  Platform,
 } from 'react-native';
 import {
   Gesture,
   GestureDetector,
   type ComposedGesture,
 } from 'react-native-gesture-handler';
+import Slider from '@react-native-community/slider';
 import LinearGradient from 'react-native-linear-gradient';
 import {Fonts} from '../../../constants/styleConstants';
 import {
@@ -43,7 +45,8 @@ type VideoChromeProps = {
   onToggleCaptions?: () => void;
   onResetZoom?: () => void;
   onTrackWidth: (width: number) => void;
-  panHandlers: GestureResponderHandlers;
+  onPreview: (seconds: number) => void;
+  onFinishScrub: (seconds: number) => void;
   pausedByUser: boolean;
   previewTime: number | null;
   recoveryMessage: string;
@@ -69,7 +72,8 @@ export const VideoChrome = ({
   onToggleCaptions,
   onResetZoom,
   onTrackWidth,
-  panHandlers,
+  onPreview,
+  onFinishScrub,
   pausedByUser,
   previewTime,
   recoveryMessage,
@@ -80,6 +84,7 @@ export const VideoChrome = ({
   zoomGesture,
   zoomed = false,
 }: VideoChromeProps) => {
+  const scrubOrigin = React.useRef(currentTime);
   const errorCopy = selectPlaybackErrorCopy(failureKind, unsupportedSource);
   const surfaceTap = React.useMemo(
     () =>
@@ -220,8 +225,7 @@ export const VideoChrome = ({
             }
           }}
           style={styles.touchTrack}
-          onLayout={event => onTrackWidth(event.nativeEvent.layout.width)}
-          {...panHandlers}>
+          onLayout={event => onTrackWidth(event.nativeEvent.layout.width)}>
           <View
             pointerEvents="none"
             style={styles.track}
@@ -249,6 +253,29 @@ export const VideoChrome = ({
                 styles.scrubber,
                 {start: Math.max(0, timeline.progress * trackWidth - 6)},
               ]}
+            />
+          )}
+          {timeline.duration > 0 && (
+            <Slider
+              testID="video-timeline-slider"
+              accessible={false}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={StyleSheet.absoluteFill}
+              minimumValue={0}
+              maximumValue={timeline.duration}
+              value={previewTime === null ? currentTime : scrubOrigin.current}
+              inverted={Platform.OS === 'ios' && I18nManager.isRTL}
+              tapToSeek
+              minimumTrackTintColor="transparent"
+              maximumTrackTintColor="transparent"
+              thumbTintColor="transparent"
+              onSlidingStart={value => {
+                scrubOrigin.current = currentTime;
+                onPreview(value);
+              }}
+              onValueChange={onPreview}
+              onSlidingComplete={onFinishScrub}
             />
           )}
         </View>

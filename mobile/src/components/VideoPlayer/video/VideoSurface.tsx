@@ -156,7 +156,8 @@ const VideoSurface = (controller: VideoController) => {
           zoomGesture={controller.zoom.gesture}
           zoomed={controller.zoom.zoomed}
           onTrackWidth={controller.setTrackWidth}
-          panHandlers={controller.panHandlers}
+          onPreview={controller.setPreviewTime}
+          onFinishScrub={controller.finishScrub}
           pausedByUser={playbackPaused}
           previewTime={controller.previewTime}
           recoveryMessage={controller.recoveryMessage}

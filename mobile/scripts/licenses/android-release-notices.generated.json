@@ -7440,7 +7440,7 @@
       "reviewedAbsence": null
     }
   ],
-  "projectComponentCount": 24,
+  "projectComponentCount": 25,
   "projectComponents": [
     {
       "coordinate": "gradle-project:::expo",
@@ -7563,6 +7563,21 @@
       ],
       "legalDocumentSha256s": [
         "212dbf14b113759356207347826f21ac3c81151943fdb89ce25da5dc6214831c",
+        "8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2"
+      ]
+    },
+    {
+      "coordinate": "gradle-project:::react-native-community_slider",
+      "buildPath": ":",
+      "displayName": "project :react-native-community_slider",
+      "projectPath": ":react-native-community_slider",
+      "classification": "npm-production-source-project",
+      "npmCoordinate": "@react-native-community/slider@5.2.2",
+      "npmIntegrity": "sha512-KdWURcFqHZ/nvQwt9S7P2PHBREl83GZeflWZU1VpR/qJ+lF/mdiOBZshJQztE2hBDgW5iBIrRb3RY9uAie5k/w==",
+      "selectedLicenses": [
+        "MIT"
+      ],
+      "legalDocumentSha256s": [
         "8f08c824b2bb54eda2b6ee6053d2eeed46877b3b7b2ef3f60fc2b9fa580f54b2"
       ]
     },
@@ -7827,9 +7842,9 @@
   "unresolvedDependencyCount": 0,
   "unclassifiedLocalFileCount": 0,
   "unclassifiedResolvedArtifactCount": 0,
-  "resolvedArtifactCount": 250,
+  "resolvedArtifactCount": 251,
   "moduleArtifactCount": 226,
-  "projectArtifactCount": 24,
+  "projectArtifactCount": 25,
   "documents": [
     {
       "sha256": "04caed11bcb1929847055fe6868c38489bd0b6d95957704d2a3aef4b56c0df7c",

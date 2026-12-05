@@ -1,5 +1,4 @@
-import {useCallback, useMemo, useRef, useState} from 'react';
-import {PanResponder} from 'react-native';
+import {useCallback, useRef, useState} from 'react';
 import type {VideoRef} from 'react-native-video';
 import {selectVideoTimeline} from './policy';
 
@@ -23,7 +22,6 @@ export const useVideoTimelineController = ({
   const [currentTime, setCurrentTime] = useState(initialPosition);
   const [previewTime, setPreviewTime] = useState<number | null>(null);
   const [trackWidth, setTrackWidth] = useState(0);
-  const dragStartXRef = useRef(0);
 
   const seekTo = useCallback(
     (seconds: number) => {
@@ -50,41 +48,15 @@ export const useVideoTimelineController = ({
     [],
   );
 
-  const seekFromX = useCallback(
-    (x: number, commit: boolean) => {
-      if (!trackWidth || !duration) return;
-      const seconds = Math.max(0, Math.min(1, x / trackWidth)) * duration;
-      setPreviewTime(seconds);
-      if (!commit) return;
-
-      pendingSeekRef.current = seconds;
-      pendingSeekStartedAtRef.current = Date.now();
-      lastPositionRef.current = seconds;
-      videoRef.current?.seek(seconds);
-      setCurrentTime(seconds);
+  const finishScrub = useCallback(
+    (value: number) => {
       setPreviewTime(null);
+      if (!duration || !Number.isFinite(value)) return;
+      const seconds = Math.max(0, Math.min(duration, value));
+      seekTo(seconds);
+      setCurrentTime(seconds);
     },
-    [duration, trackWidth, videoRef],
-  );
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => trackWidth > 0 && duration > 0,
-        onMoveShouldSetPanResponder: () => trackWidth > 0 && duration > 0,
-        // This touch began on the scrub target, not the surrounding pager.
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: event => {
-          dragStartXRef.current = event.nativeEvent.locationX;
-          seekFromX(dragStartXRef.current, false);
-        },
-        onPanResponderMove: (_event, gesture) =>
-          seekFromX(dragStartXRef.current + gesture.dx, false),
-        onPanResponderRelease: (_event, gesture) =>
-          seekFromX(dragStartXRef.current + gesture.dx, true),
-        onPanResponderTerminate: () => setPreviewTime(null),
-      }),
-    [duration, seekFromX, trackWidth],
+    [duration, seekTo],
   );
 
   const timeline = selectVideoTimeline({
@@ -101,14 +73,9 @@ export const useVideoTimelineController = ({
         0,
         Math.min(duration, timeline.displayedTime + offsetSeconds),
       );
-      pendingSeekRef.current = seconds;
-      pendingSeekStartedAtRef.current = Date.now();
-      lastPositionRef.current = seconds;
-      videoRef.current?.seek(seconds);
-      setCurrentTime(seconds);
-      setPreviewTime(null);
+      finishScrub(seconds);
     },
-    [duration, timeline.displayedTime, videoRef],
+    [duration, timeline.displayedTime, finishScrub],
   );
 
   return {
@@ -116,7 +83,7 @@ export const useVideoTimelineController = ({
     duration,
     durationRef,
     lastPositionRef,
-    panHandlers: panResponder.panHandlers,
+    finishScrub,
     pendingSeekRef,
     pendingSeekStartedAtRef,
     previewTime,

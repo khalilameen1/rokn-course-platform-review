@@ -15,6 +15,7 @@ const {
 } = require('./bundled-font-notices');
 const {
   buildInventory: buildNpmInventory,
+  sliderLicense,
 } = require('./generate-third-party-notices');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -255,6 +256,7 @@ const ANDROID_UPSTREAM_LEGAL_DOCUMENTS = new Map([
   ],
 ]);
 const POD_UPSTREAM_LEGAL_DOCUMENTS = new Map([
+  ['react-native-slider@5.2.2', {...sliderLicense, path: sliderLicense.path.split('/')}],
   [
     'ExpoImage@55.0.11',
     expoUpstreamLicense(
@@ -732,7 +734,10 @@ const upstreamLegalDocument = (coordinate, review, owner) => {
   if (
     review.npmCoordinate &&
     (npmCoordinate !== review.npmCoordinate ||
-      owner.manifest.gitHead !== review.gitHead)
+      (review.integrity
+        ? require('../package-lock.json').packages['node_modules/' + owner.manifest.name]?.integrity !== review.integrity ||
+          (owner.manifest.gitHead && owner.manifest.gitHead !== review.gitHead)
+        : owner.manifest.gitHead !== review.gitHead))
   ) {
     throw new Error(
       `Stale upstream legal-document review for ${coordinate}: installed npm owner or gitHead changed.`,

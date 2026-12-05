@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "generatedFrom": "package-lock.json production dependency closure",
-  "packageCount": 759,
-  "packagePathCount": 825,
-  "inventoryHash": "eb411ef6366d6d341019c4908dd1d0713227ec06ff51dfa6adb37ca839f129f4",
+  "packageCount": 760,
+  "packagePathCount": 826,
+  "inventoryHash": "ad99cf359c740931663c8680eb47efc200e84563da226ef661c170a3924eb0ec",
   "packages": [
     {
       "name": "@babel/code-frame",
@@ -2072,6 +2072,16 @@
       "declaredLicense": "MIT",
       "sourceUrl": "https://www.npmjs.com/package/%40react-native-community%2Fnetinfo/v/11.5.2",
       "legalSource": "package-root",
+      "legalFileCount": 1,
+      "apacheNotice": null
+    },
+    {
+      "name": "@react-native-community/slider",
+      "version": "5.2.2",
+      "license": "MIT",
+      "declaredLicense": "MIT",
+      "sourceUrl": "https://www.npmjs.com/package/%40react-native-community%2Fslider/v/5.2.2",
+      "legalSource": "reviewed-metadata-fallback",
       "legalFileCount": 1,
       "apacheNotice": null
     },
