@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Support\PortfolioRequestIdentity;
+
 use App\Exceptions\PortfolioOperationException;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -100,7 +102,7 @@ final class PortfolioController extends Controller
                 'client_request_id' => $candidate !== '' ? $candidate : (string) Str::uuid(),
             ]);
         }
-        $this->assertIdempotencyHeaderMatches($request, 'client_request_id');
+        PortfolioRequestIdentity::assertMatches($request, 'client_request_id', 'تغيّر معرّف الطلب أثناء التنفيذ');
         $request->validate([
             'client_request_id' => 'required|uuid',
             'title' => 'nullable|required_without:source_project_id|string|max:255',
@@ -265,17 +267,4 @@ final class PortfolioController extends Controller
         }
     }
 
-    private function assertIdempotencyHeaderMatches(Request $request, string $field): void
-    {
-        if (! $request->hasHeader('Idempotency-Key') || ! $request->has($field)) {
-            return;
-        }
-        $header = strtolower(trim((string) $request->header('Idempotency-Key')));
-        $body = strtolower(trim((string) $request->input($field)));
-        if ($header === '' || $body === '' || ! hash_equals($header, $body)) {
-            throw ValidationException::withMessages([
-                $field => ['تغيّر معرّف الطلب أثناء التنفيذ'],
-            ]);
-        }
-    }
 }

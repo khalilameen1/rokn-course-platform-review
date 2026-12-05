@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Support\PortfolioRequestIdentity;
+
 use App\Exceptions\PortfolioOperationException;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PortfolioMediaResource;
@@ -45,7 +47,7 @@ final class PortfolioMediaController extends Controller
                 'client_request_id' => $candidate !== '' ? $candidate : (string) Str::uuid(),
             ]);
         }
-        $this->assertIdempotencyHeaderMatches($request, 'client_request_id');
+        PortfolioRequestIdentity::assertMatches($request, 'client_request_id', 'تغيّر معرّف الرفع أثناء التنفيذ');
         $request->validate([
             'client_request_id' => 'required|uuid',
             'file' => [
@@ -89,7 +91,7 @@ final class PortfolioMediaController extends Controller
             'original_name' => ['required', 'string', 'max:255'],
             'sha256' => ['required', 'regex:/^[a-f0-9]{64}$/'],
         ]);
-        $this->assertIdempotencyHeaderMatches($request, 'idempotency_key');
+        PortfolioRequestIdentity::assertMatches($request, 'idempotency_key', 'تغيّر معرّف الرفع أثناء التنفيذ');
         try {
             $data = $this->mediaAuthoring->issueVideo($user, (int) $id, $validated);
         } catch (PortfolioOperationException $exception) {
@@ -162,19 +164,6 @@ final class PortfolioMediaController extends Controller
         );
     }
 
-    private function assertIdempotencyHeaderMatches(Request $request, string $field): void
-    {
-        if (! $request->hasHeader('Idempotency-Key') || ! $request->has($field)) {
-            return;
-        }
-        $header = strtolower(trim((string) $request->header('Idempotency-Key')));
-        $body = strtolower(trim((string) $request->input($field)));
-        if ($header === '' || $body === '' || ! hash_equals($header, $body)) {
-            throw ValidationException::withMessages([
-                $field => ['تغيّر معرّف الرفع أثناء التنفيذ'],
-            ]);
-        }
-    }
 
     private function portfolioOperationError(PortfolioOperationException $exception): JsonResponse
     {
