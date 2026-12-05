@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\NotificationImage;
+
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\StudentNotification;
@@ -18,7 +20,7 @@ final class StudentNotificationPresentationService
     public function homeCourse(Course $course): ?array
     {
         $title = UnicodeText::clean($course->title);
-        $image = $this->safeImageUrl($course->image);
+        $image = NotificationImage::url($course->image);
         if ($title === '' || $image === null) {
             return null;
         }
@@ -59,7 +61,7 @@ final class StudentNotificationPresentationService
         $actionEn = $courseUnavailable
             ? $fallbackActionEn
             : (trim((string) $notification->action_label_en) ?: $fallbackActionEn);
-        $explicitImage = $this->safeImageUrl($notification->image_url);
+        $explicitImage = NotificationImage::url($notification->image_url);
         $explicitLink = ! $courseUnavailable && trim((string) $notification->link) !== ''
             ? $notification->link
             : null;
@@ -70,7 +72,7 @@ final class StudentNotificationPresentationService
         return [
             'notification_type' => $type,
             'course_id' => $courseId,
-            'image_url' => $explicitImage ?: $this->safeImageUrl($course?->image),
+            'image_url' => $explicitImage ?: NotificationImage::url($course?->image),
             'action_label_ar' => $actionAr,
             'action_label_en' => $actionEn,
             'link' => $this->safeLink($explicitLink, $type, $courseId),
@@ -153,20 +155,4 @@ final class StudentNotificationPresentationService
         return RoknAppLink::normalize($link) ?? $fallback;
     }
 
-    private function safeImageUrl(mixed $value): ?string
-    {
-        $image = trim((string) $value);
-        if ($image === '') {
-            return null;
-        }
-        if (filter_var($image, FILTER_VALIDATE_URL)) {
-            return str_starts_with(strtolower($image), 'https://') ? $image : null;
-        }
-
-        $base = rtrim((string) config('app.url'), '/');
-
-        return str_starts_with(strtolower($base), 'https://')
-            ? $base.'/'.ltrim($image, '/')
-            : null;
-    }
 }

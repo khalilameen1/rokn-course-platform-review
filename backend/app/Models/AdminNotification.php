@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\NotificationImage;
+
 use App\Traits\HasPhoto;
 use App\Traits\HasTranslate;
 use Illuminate\Database\Eloquent\Model;
@@ -66,19 +68,7 @@ class AdminNotification extends Model
 
     public function getPublicImageUrlAttribute(): ?string
     {
-        $image = trim((string) $this->image);
-        if ($image === '') {
-            return null;
-        }
-        if (filter_var($image, FILTER_VALIDATE_URL)) {
-            return str_starts_with(strtolower($image), 'https://') ? $image : null;
-        }
-
-        $base = rtrim((string) config('app.url'), '/');
-
-        return str_starts_with(strtolower($base), 'https://')
-            ? $base.'/'.ltrim($image, '/')
-            : null;
+        return NotificationImage::url($this->image);
     }
 
     protected $fillable = [
