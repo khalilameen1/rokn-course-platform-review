@@ -61,7 +61,7 @@ final class ListOperatingCosts extends ListRecords
             Action::make('exchangeRate')->label('سعر تحويل OpenRouter')
                 ->modalSubmitActionLabel('حفظ سعر التحويل')
                 ->authorize(fn (): bool => $this->canUpdateExchangeRate())
-                ->schema([TextInput::make('rate')->label('الدولار بالجنيه')->numeric()->required()->minValue(0.0001)->maxValue(10000)->step('0.0001')])
+                ->schema([TextInput::make('rate')->label('الدولار بالجنيه')->numeric()->required()->minValue(OperatingCostPool::MIN_EXCHANGE_RATE)->maxValue(OperatingCostPool::MAX_EXCHANGE_RATE)->step('0.0001')])
                 ->modalDescription('للتقارير الجديدة فقط — لا يغيّر سعر تحويل الفواتير المسجلة')
                 ->fillForm(function (): array {
                     $settings = app(AdminOperatingCostReadService::class)->settings();

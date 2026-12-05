@@ -13,6 +13,10 @@ final class OperatingCostPool extends Model
 {
     use SoftDeletes;
 
+    public const MIN_EXCHANGE_RATE = 0.0001;
+
+    public const MAX_EXCHANGE_RATE = 10000;
+
     public const SERVICES = [
         'bunny_delivery' => 'Bunny: نقل الفيديو',
         'bunny_storage' => 'Bunny: التخزين',

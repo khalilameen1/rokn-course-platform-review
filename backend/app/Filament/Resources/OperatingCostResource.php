@@ -81,7 +81,7 @@ final class OperatingCostResource extends DomainResource
             Section::make('القيمة')->columns(2)->schema([
                 TextInput::make('amount')->label('المبلغ')->required()->numeric()->minValue(0)->maxValue(1000000000)->step('0.0001'),
                 Select::make('currency')->label('عملة الفاتورة')->options(['EGP' => 'جنيه مصري — EGP', 'USD' => 'دولار أمريكي — USD'])->required()->default('EGP')->live(),
-                TextInput::make('fx_rate_to_egp')->label('سعر الدولار لهذه الفاتورة')->suffix('ج.م')->numeric()->minValue(0.0001)->maxValue(10000)->step('0.0001')
+                TextInput::make('fx_rate_to_egp')->label('سعر الدولار لهذه الفاتورة')->suffix('ج.م')->numeric()->minValue(OperatingCostPool::MIN_EXCHANGE_RATE)->maxValue(OperatingCostPool::MAX_EXCHANGE_RATE)->step('0.0001')
                     ->visible(fn (Get $get): bool => $get('currency') === 'USD')->required(fn (Get $get): bool => $get('currency') === 'USD'),
                 Hidden::make('allocation_driver')->default('active_students')->required()->in(array_keys(OperatingCostPool::DRIVERS)),
                 Textarea::make('notes')->label('ملاحظات')->maxLength(2000)->rows(3)->columnSpanFull(),

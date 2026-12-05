@@ -25,7 +25,7 @@ final class OperatingCostProfileRequest extends FormRequest
             'period_end' => ['required', 'date', 'after_or_equal:period_start'],
             'amount' => ['required', 'numeric', 'min:0', 'max:1000000000'],
             'currency' => ['required', Rule::in(['EGP', 'USD'])],
-            'fx_rate_to_egp' => ['nullable', 'required_if:currency,USD', 'numeric', 'min:0.0001', 'max:10000'],
+            'fx_rate_to_egp' => ['nullable', 'required_if:currency,USD', 'numeric', 'min:'.OperatingCostPool::MIN_EXCHANGE_RATE, 'max:'.OperatingCostPool::MAX_EXCHANGE_RATE],
             'allocation_driver' => ['required', Rule::in(array_keys(OperatingCostPool::DRIVERS))],
             'is_final' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:2000'],
