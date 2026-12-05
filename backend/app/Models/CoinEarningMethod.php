@@ -22,6 +22,10 @@ class CoinEarningMethod extends Model
 {
     use SoftDeletes;
 
+    public const MAX_VERIFICATION_DELAY_SECONDS = 300;
+
+    public const MAX_TOTAL_CLAIMS = 10000000;
+
     public const AUTOMATIC_ACTION_KEYS = ['register', 'welcome_bonus'];
 
     public static function bootSoftDeletes(): void

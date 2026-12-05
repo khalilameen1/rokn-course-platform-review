@@ -79,7 +79,7 @@ final class CoinEarningMethodResource extends DomainResource
                 TextInput::make('action_url')->label('رابط المهمة')->url()->maxLength(2000)->extraInputAttributes(['dir' => 'ltr'])
                     ->helperText('رابط الحساب من إعدادات التطبيق يُستخدم عند ترك رابط مهمة السوشيال فارغًا'),
                 Toggle::make('requires_external_visit')->label('زيارة الرابط ثم العودة')->default(true),
-                TextInput::make('verification_delay_seconds')->label('مهلة العودة بالثواني')->integer()->minValue(0)->maxValue(300)->default(3),
+                TextInput::make('verification_delay_seconds')->label('مهلة العودة بالثواني')->integer()->minValue(0)->maxValue(CoinEarningMethod::MAX_VERIFICATION_DELAY_SECONDS)->default(3),
                 TextEntry::make('destination')->label('الرابط المستخدم حاليًا')->hiddenOn('create')->placeholder('لا يوجد رابط صالح')
                     ->state(fn (?CoinEarningMethod $record): ?string => $record?->resolvedActionUrl())
                     ->url(fn (?CoinEarningMethod $record): ?string => $record?->resolvedActionUrl())->openUrlInNewTab()->extraAttributes(['dir' => 'ltr']),
@@ -87,7 +87,7 @@ final class CoinEarningMethodResource extends DomainResource
             Section::make('الحملة')->description('بتوقيت القاهرة وكل حساب يستلم الحملة مرة واحدة')->columns(2)->schema([
                 TextInput::make('campaign_key')->label('مفتاح الحملة')->maxLength(80)->regex('/^[A-Za-z0-9._:-]+$/')->unique(ignoreRecord: true)
                     ->extraInputAttributes(['dir' => 'ltr']),
-                TextInput::make('total_claim_limit')->label('الحد الأقصى لإجمالي المطالبات')->integer()->minValue(1)->maxValue(10000000)->placeholder('بلا حد'),
+                TextInput::make('total_claim_limit')->label('الحد الأقصى لإجمالي المطالبات')->integer()->minValue(1)->maxValue(CoinEarningMethod::MAX_TOTAL_CLAIMS)->placeholder('بلا حد'),
                 TextInput::make('starts_at')->label('بداية الحملة')->type('datetime-local')->rules(['nullable', 'date']),
                 TextInput::make('ends_at')->label('نهاية الحملة')->type('datetime-local')->rules(['nullable', 'date'])
                     ->after(fn (Get $get): string => filled($get('starts_at')) ? 'starts_at' : ''),
