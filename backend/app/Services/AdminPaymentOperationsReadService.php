@@ -13,6 +13,12 @@ use Illuminate\Support\Collection;
 
 final readonly class AdminPaymentOperationsReadService
 {
+    public const SEARCH_LENGTH = 1000;
+
+    public const PARTY_SEARCH_LENGTH = 120;
+
+    public const MAX_FILTER_AMOUNT = 9999999999.99;
+
     public function __construct(
         private PaymentChannelReportService $channels,
         private CourseFinancialLedgerReportService $financialLedger,

@@ -108,12 +108,12 @@ final class OrderResource extends ReadResource
             Select::make('state')->label('حالة عملية الدفع')->options(AdminPaymentOperationsReadService::stateLabels()),
             Select::make('payment_method')->label('قناة الدفع')->options(fn (): array => app(AdminPaymentOperationsReadService::class)->channelLabels()),
             TextInput::make('package_id')->label('رقم حزمة المتجر')->integer()->minValue(1)->exists('packages', 'id'),
-            TextInput::make('user_search')->label('اسم أو بريد أو هاتف الطالب')->maxLength(120),
-            TextInput::make('course_search')->label('اسم الكورس')->maxLength(120),
+            TextInput::make('user_search')->label('اسم أو بريد أو هاتف الطالب')->maxLength(AdminPaymentOperationsReadService::PARTY_SEARCH_LENGTH),
+            TextInput::make('course_search')->label('اسم الكورس')->maxLength(AdminPaymentOperationsReadService::PARTY_SEARCH_LENGTH),
             DatePicker::make('date_from')->label('من تاريخ')->native(),
             DatePicker::make('date_to')->label('إلى تاريخ')->native()->afterOrEqual(fn (Get $get): ?string => filled($get('date_from')) ? 'date_from' : null),
-            TextInput::make('amount_min')->label('أقل مبلغ')->numeric()->minValue(0)->maxValue(9999999999.99),
-            TextInput::make('amount_max')->label('أعلى مبلغ')->numeric()->minValue(0)->maxValue(9999999999.99)
+            TextInput::make('amount_min')->label('أقل مبلغ')->numeric()->minValue(0)->maxValue(AdminPaymentOperationsReadService::MAX_FILTER_AMOUNT),
+            TextInput::make('amount_max')->label('أعلى مبلغ')->numeric()->minValue(0)->maxValue(AdminPaymentOperationsReadService::MAX_FILTER_AMOUNT)
                 ->gte(fn (Get $get): ?string => filled($get('amount_min')) ? 'amount_min' : null),
         ];
     }

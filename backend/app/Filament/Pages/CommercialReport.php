@@ -67,13 +67,13 @@ final class CommercialReport extends Page implements HasTable
         return $schema->statePath('filters')->components([
             Section::make('نطاق التقرير')->columns(['default' => 1, 'md' => 2, 'xl' => 3])->schema([
                 Select::make('period')->label('الفترة')->options(ReportPeriod::labels())->required(),
-                TextInput::make('q')->label('طالب أو كورس')->maxLength(160),
+                TextInput::make('q')->label('طالب أو كورس')->maxLength(PlatformCommercialReportService::SEARCH_LENGTH),
                 Select::make('course_id')->label('الكورس')->placeholder('كل الكورسات')->searchable()
                     ->getSearchResultsUsing(fn (string $search): array => app(AdminOperatingCostReadService::class)->courseOptions($search))
                     ->getOptionLabelUsing(fn ($value): ?string => app(AdminOperatingCostReadService::class)->courseLabel($value))
                     ->rules(['nullable', 'integer', 'exists:courses,id']),
                 Select::make('plan')->label('الفئة الحالية')->placeholder('كل الفئات')->searchable()->options(fn (): array => $this->report()['filter_options']['plans']
-                    ->mapWithKeys(fn (array $plan): array => [$plan['code'] => $plan['name']])->all())->rules(['nullable', 'string', 'max:100']),
+                    ->mapWithKeys(fn (array $plan): array => [$plan['code'] => $plan['name']])->all())->rules(['nullable', 'string', 'max:'.PlatformCommercialReportService::PLAN_FILTER_LENGTH]),
                 Select::make('source')->label('مصدر الإتاحة الحالي')->placeholder('كل المصادر')->options(EnrollmentSource::class),
             ]),
         ]);

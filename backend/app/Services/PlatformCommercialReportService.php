@@ -19,6 +19,10 @@ use Illuminate\Support\Facades\DB;
 /** Platform-wide unit economics assembled from the same auditable course ledger. */
 final readonly class PlatformCommercialReportService
 {
+    public const SEARCH_LENGTH = 160;
+
+    public const PLAN_FILTER_LENGTH = 100;
+
     private const LEGACY_PLAN = 'legacy';
 
     public function __construct(

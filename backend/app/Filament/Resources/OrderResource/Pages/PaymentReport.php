@@ -48,7 +48,7 @@ final class PaymentReport extends Page
     {
         return $schema->statePath('filters')->components([
             Section::make('تصفية التقرير')->collapsible()->collapsed()->columns(2)->schema([
-                TextInput::make('search')->label('رقم الطلب أو المرجع أو الطالب')->maxLength(1000),
+                TextInput::make('search')->label('رقم الطلب أو المرجع أو الطالب')->maxLength(AdminPaymentOperationsReadService::SEARCH_LENGTH),
                 ...OrderResource::filterSchema(),
             ])->footerActions([Action::make('apply')->label('تطبيق التصفيات')->submit('applyReportFilters')]),
         ]);
