@@ -1,3 +1,4 @@
+import isEqual from 'lodash/isEqual';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   DEFAULT_READ_RECOVERY_BUDGET_MS,
@@ -272,7 +273,7 @@ const fetchLiveMethods = () => {
 };
 
 const sameMethods = (left: SocialAuthMethods, right: SocialAuthMethods) =>
-  JSON.stringify(left) === JSON.stringify(right);
+  isEqual(left, right);
 
 /**
  * Stale-while-revalidate (RFC 5861 §3; the TanStack Query cache model): a

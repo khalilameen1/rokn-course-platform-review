@@ -1,3 +1,4 @@
+import isEqual from 'lodash/isEqual';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {learnerDraftStorage} from './learnerDraftStorage';
 
@@ -227,8 +228,7 @@ export const copyProjectSubmissionDraft = async (
           ) as ProjectSubmissionDraft;
           sameContent =
             existing.note === draft.note &&
-            JSON.stringify(existing.files || []) ===
-              JSON.stringify(draft.files || []);
+            isEqual(existing.files || [], draft.files || []);
         } catch {}
       }
       if (

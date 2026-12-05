@@ -1,3 +1,4 @@
+import isEqual from 'lodash/isEqual';
 import {useCallback, useEffect, useRef, useState} from 'react';
 
 import {
@@ -203,7 +204,7 @@ export const useProjectResolution = ({
     const continuationChanged =
       previous.state.contract.canContinue !== canContinue;
     const threadChanged =
-      JSON.stringify(previous.state.feedbackThread) !== JSON.stringify(thread);
+      !isEqual(previous.state.feedbackThread, thread);
     if (!continuationChanged && !threadChanged) return;
     setResolution(current => {
       const useSeedThread =

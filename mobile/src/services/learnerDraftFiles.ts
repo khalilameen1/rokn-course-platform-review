@@ -1,3 +1,4 @@
+import isEqual from 'lodash/isEqual';
 import {Platform} from 'react-native';
 import RNFS from 'react-native-fs';
 
@@ -92,7 +93,7 @@ const trimAccountDraftFiles = async (
   const registry = await readReferenceRegistry(accountScope);
   const referencedPaths = await durableDraftPaths(accountScope);
   const activeRegistry = reconcileReferenceRegistry(registry, referencedPaths);
-  if (JSON.stringify(activeRegistry) !== JSON.stringify(registry)) {
+  if (!isEqual(activeRegistry, registry)) {
     await writeReferenceRegistry(accountScope, activeRegistry);
   }
   Object.values(activeRegistry).forEach(value =>
