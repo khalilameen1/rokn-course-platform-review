@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\AccountFileDeletion;
+
 use App\Jobs\RecordQueueHeartbeat;
 use App\Models\Certificate;
 use App\Models\InternalSignal;
@@ -337,13 +339,14 @@ final class OperationalRuntimeService
             'failed_bunny_oldest_at' => null,
         ];
         if (Schema::hasTable('account_file_deletions')) {
-            $failed = DB::table('account_file_deletions')->where('status', 'failed');
+            $failed = AccountFileDeletion::query()->where('status', AccountFileDeletion::STATUS_FAILED)
+                ->where('attempts', '>=', AccountFileDeletion::maximumAttempts());
             $result['failed_files'] = (clone $failed)->count();
             $result['failed_files_affected'] = (clone $failed)->distinct()->count('user_id');
             $result['failed_files_oldest_at'] = (clone $failed)->min('updated_at');
-            $stale = DB::table('account_file_deletions')
-                ->where('status', 'processing')
-                ->where('updated_at', '<=', now()->subMinutes(15));
+            $stale = AccountFileDeletion::query()
+                ->where('status', AccountFileDeletion::STATUS_PROCESSING)
+                ->where('updated_at', '<=', now()->subMinutes(AccountFileDeletion::STALE_PROCESSING_MINUTES));
             $result['stale_files'] = (clone $stale)->count();
             $result['stale_files_affected'] = (clone $stale)->distinct()->count('user_id');
             $result['stale_files_oldest_at'] = (clone $stale)->min('updated_at');

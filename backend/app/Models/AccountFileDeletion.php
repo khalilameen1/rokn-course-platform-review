@@ -18,6 +18,13 @@ final class AccountFileDeletion extends Model
 
     public const STATUS_SKIPPED = 'skipped';
 
+    public const STALE_PROCESSING_MINUTES = 15;
+
+    public static function maximumAttempts(): int
+    {
+        return max(10, (int) config('operations.account_file_cleanup_max_attempts', 20));
+    }
+
     protected $fillable = [
         'user_id', 'disk', 'path_hash', 'path', 'status', 'attempts',
         'available_at', 'completed_at', 'last_error',
