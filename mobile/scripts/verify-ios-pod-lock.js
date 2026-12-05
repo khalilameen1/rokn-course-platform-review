@@ -14,16 +14,11 @@ const failures = [];
 
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const fail = message => failures.push(message);
+const semver = require('semver');
 const versionAtLeast = (value, minimum) => {
-  const parts = String(value || '')
-    .split('.')
-    .map(part => Number.parseInt(part, 10));
-  const required = minimum.split('.').map(part => Number.parseInt(part, 10));
-  for (let index = 0; index < required.length; index += 1) {
-    const actual = Number.isFinite(parts[index]) ? parts[index] : 0;
-    if (actual !== required[index]) return actual > required[index];
-  }
-  return true;
+  const normalize = version => /^\d+\.\d+$/.test(version) ? version + '.0' : version;
+  const actual = semver.valid(normalize(value));
+  return actual !== null && semver.gte(actual, normalize(minimum));
 };
 const toolVersion = value =>
   String(value || '').match(/(?:^|\s)(\d+\.\d+\.\d+)(?:\s|$)/)?.[1];
