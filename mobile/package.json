@@ -95,7 +95,8 @@
     "react-redux": "^9.2.0",
     "toqr": "^0.1.1",
     "tus-js-client": "4.3.1",
-    "unicode-segmenter": "0.17.3"
+    "unicode-segmenter": "0.17.3",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",

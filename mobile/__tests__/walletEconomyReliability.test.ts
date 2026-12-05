@@ -56,7 +56,12 @@ describe('wallet economy reliability', () => {
   });
 
   it('maps only the canonical direct package price and dashboard label', () => {
-    expect(mapCoinPackages([directPackage()], 'INVALID')).toEqual([
+    expect(
+      mapCoinPackages(
+        [directPackage({coins: '4200', direct_price: '224.1'})],
+        'INVALID',
+      ),
+    ).toEqual([
       expect.objectContaining({
         id: '4',
         coins: 4200,
@@ -76,6 +81,8 @@ describe('wallet economy reliability', () => {
   });
 
   it.each([
+    ['boolean price', {direct_price: true}],
+    ['boolean coin amount', {coins: true}],
     ['missing direct price', {direct_price: null}],
     ['fractional coin amount', {coins: 4200.5}],
     ['missing package label', {name: '', name_ar: '', name_en: ''}],
