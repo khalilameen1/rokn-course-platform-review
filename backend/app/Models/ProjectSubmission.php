@@ -179,6 +179,29 @@ class ProjectSubmission extends Model
         ]));
     }
 
+    /** @return list<array{disk:string,path:string}> */
+    public function storedFilePaths(bool $includeFallbackDisks = false): array
+    {
+        $paths = [];
+        $defaultDisk = $this->submission_disk;
+        if (trim((string) $this->submission_file) !== '') {
+            $legacy = blank(data_get($this->submission_metadata, 'storage_disk'));
+            foreach (($includeFallbackDisks || $legacy ? $this->submissionDiskCandidates() : [$defaultDisk]) as $disk) {
+                $paths[] = ['disk' => $disk, 'path' => (string) $this->submission_file];
+            }
+        }
+        foreach ((array) data_get($this->submission_metadata, 'files', []) as $file) {
+            if (is_array($file) && trim((string) ($file['path'] ?? '')) !== '') {
+                $paths[] = [
+                    'disk' => trim((string) ($file['storage_disk'] ?? '')) ?: $defaultDisk,
+                    'path' => (string) $file['path'],
+                ];
+            }
+        }
+
+        return $paths;
+    }
+
     public function getRouteKeyName(): string
     {
         return 'public_id';

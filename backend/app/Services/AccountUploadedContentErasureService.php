@@ -53,24 +53,7 @@ final class AccountUploadedContentErasureService
                 ->where('user_id', $userId)
                 ->get(['id', 'submission_file', 'submission_metadata'])
                 ->each(function (ProjectSubmission $submission) use (&$storedFiles): void {
-                    if (trim((string) $submission->submission_file) !== '') {
-                        foreach ($submission->submissionDiskCandidates() as $disk) {
-                            $storedFiles[] = [
-                                'disk' => $disk,
-                                'path' => (string) $submission->submission_file,
-                            ];
-                        }
-                    }
-                    foreach ((array) data_get($submission->submission_metadata, 'files', []) as $file) {
-                        if (! is_array($file) || trim((string) ($file['path'] ?? '')) === '') {
-                            continue;
-                        }
-                        $storedFiles[] = [
-                            'disk' => trim((string) ($file['storage_disk'] ?? ''))
-                                ?: $submission->submission_disk,
-                            'path' => (string) $file['path'],
-                        ];
-                    }
+                    array_push($storedFiles, ...$submission->storedFilePaths(includeFallbackDisks: true));
                 });
 
             DB::table('project_submissions')->where('user_id', $userId)->update([

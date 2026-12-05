@@ -27,7 +27,7 @@ final class ProjectSubmissionFileRetentionService
             }
 
             $metadata = is_array($locked->submission_metadata) ? $locked->submission_metadata : [];
-            $paths = $this->paths($locked, $metadata);
+            $paths = $locked->storedFilePaths();
             $attachments = AiInputAttachment::query()
                 ->where('owner_type', AiInputAttachment::OWNER_PROJECT_SUBMISSION)
                 ->where('owner_id', $locked->id)
@@ -163,7 +163,7 @@ final class ProjectSubmissionFileRetentionService
             foreach ($submissions as $submission) {
                 $paths = array_merge(
                     $paths,
-                    $this->paths($submission, (array) $submission->submission_metadata)
+                    $submission->storedFilePaths()
                 );
             }
             foreach ($attachments as $attachment) {
@@ -178,30 +178,6 @@ final class ProjectSubmissionFileRetentionService
 
             $this->files->queueReleasedFiles($paths);
         }, 3);
-    }
-
-    /**
-     * @param  array<string,mixed>  $metadata
-     * @return list<array{disk:string,path:string}>
-     */
-    private function paths(ProjectSubmission $submission, array $metadata): array
-    {
-        $paths = [];
-        $defaultDisk = $submission->submission_disk;
-        if (trim((string) $submission->submission_file) !== '') {
-            $paths[] = ['disk' => $defaultDisk, 'path' => (string) $submission->submission_file];
-        }
-        foreach ((array) data_get($metadata, 'files', []) as $file) {
-            if (! is_array($file) || trim((string) ($file['path'] ?? '')) === '') {
-                continue;
-            }
-            $paths[] = [
-                'disk' => trim((string) ($file['storage_disk'] ?? $defaultDisk)) ?: $defaultDisk,
-                'path' => (string) $file['path'],
-            ];
-        }
-
-        return $paths;
     }
 
     private function eligible(ProjectSubmission $submission, bool $expiredTerminalFailure): bool
