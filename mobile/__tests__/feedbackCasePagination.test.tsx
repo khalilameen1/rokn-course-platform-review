@@ -1,3 +1,6 @@
+import {createTestQueryClient, withQueryClient} from './helpers/queryClient';
+let feedbackClient: ReturnType<typeof createTestQueryClient>;
+beforeEach(() => { feedbackClient = createTestQueryClient(); });
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -92,7 +95,7 @@ describe('support history across account index pages', () => {
     let renderer!: TestRenderer.ReactTestRenderer;
     try {
       await act(async () => {
-        renderer = TestRenderer.create(<Harness />);
+        renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
         await flush();
       });
       expect(cases.casesBusy).toBe(false);
@@ -130,7 +133,7 @@ describe('support history across account index pages', () => {
     let renderer!: TestRenderer.ReactTestRenderer;
     try {
       await act(async () => {
-        renderer = TestRenderer.create(<Harness />);
+        renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
         await flush();
       });
       failLaterPage = true;

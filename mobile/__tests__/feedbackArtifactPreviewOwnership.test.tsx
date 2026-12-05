@@ -1,3 +1,6 @@
+import {createTestQueryClient, withQueryClient} from './helpers/queryClient';
+let feedbackClient: ReturnType<typeof createTestQueryClient>;
+beforeEach(() => { feedbackClient = createTestQueryClient(); });
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {ActivityIndicator, Image, Modal} from 'react-native';
@@ -118,7 +121,7 @@ const mount = async (fresh = false) => {
   };
   let renderer!: TestRenderer.ReactTestRenderer;
   await act(async () => {
-    renderer = TestRenderer.create(<Harness />);
+    renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
     await drain();
   });
   renderers.push(renderer);
@@ -127,7 +130,7 @@ const mount = async (fresh = false) => {
       return current;
     },
     renderer,
-    rerender: () => renderer.update(<Harness />),
+    rerender: () => renderer.update(withQueryClient(<Harness />, feedbackClient)),
     get image() {
       return current.selectedCase!.messages[0].attachments[0];
     },

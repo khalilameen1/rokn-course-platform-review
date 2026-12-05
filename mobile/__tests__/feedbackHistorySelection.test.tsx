@@ -1,3 +1,6 @@
+import {createTestQueryClient, withQueryClient} from './helpers/queryClient';
+let feedbackClient: ReturnType<typeof createTestQueryClient>;
+beforeEach(() => { feedbackClient = createTestQueryClient(); });
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {TextInput} from 'react-native';
@@ -101,6 +104,11 @@ it('loads the next support page and the selected transcript only on request', as
   });
   expect(view.current.selectedCase?.publicId).toBe(b.public_id);
   expect(publicRequest.get).toHaveBeenCalledTimes(3);
+  await act(async () => { view.current.selectCase(''); });
+  await act(async () => { await view.current.reloadCases(); });
+  expect(publicRequest.get).toHaveBeenCalledTimes(4);
+  expect(view.current.supportCases.map(item => item.publicId)).toEqual([a.public_id]);
+  expect(view.current.loadMoreCases).toBeDefined();
 });
 
 const drain = async () => {
@@ -156,7 +164,7 @@ const mount = async (initialRoute = a.public_id) => {
   };
   let renderer!: TestRenderer.ReactTestRenderer;
   await act(async () => {
-    renderer = TestRenderer.create(<Harness />);
+    renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
     await drain();
   });
   renderers.push(renderer);
@@ -167,7 +175,7 @@ const mount = async (initialRoute = a.public_id) => {
     renderer,
     routeTo: (caseId: string) => {
       requested = caseId;
-      renderer.update(<Harness />);
+      renderer.update(withQueryClient(<Harness />, feedbackClient));
     },
     refreshButton: () =>
       renderer.root.findByProps({
@@ -313,9 +321,9 @@ it('explicit follow-up targets a guest receipt and retains that intent through r
   expect(view.current.selectedCase?.accessToken).toBe(token);
   expect(publicRequest.get).toHaveBeenLastCalledWith(
     `feedback/${c.public_id}`,
-    {
+    expect.objectContaining({
       headers: {'X-Support-Access': token},
-    },
+    }),
   );
   await act(async () => view.current.selectCase(''));
   await act(async () => view.current.reloadCases('', receipt));

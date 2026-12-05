@@ -6,16 +6,15 @@ import {
 } from '../../services/accountStorage';
 import {
   loadProductFeedbackCase,
-  loadProductFeedbackCases,
   mergeProductFeedbackHistory,
   ProductFeedbackHistoryIncompleteError,
-  type FeedbackHistoryPage,
   type ProductFeedbackCase,
   type ProductFeedbackReceipt,
   replyToProductFeedback,
 } from '../../services/productFeedback';
 import {settleWithin} from '../../utils/settleWithin';
 import {useFeedbackArtifactPreview} from './useFeedbackArtifactPreview';
+import {useFeedbackHistoryPages} from './useFeedbackHistoryPages';
 import {useFeedbackReplyDraft} from './useFeedbackReplyDraft';
 import {useFeedbackScreenshotPreparation} from './useFeedbackScreenshotPreparation';
 import {learnerCopy} from '../../constants/learnerCopy';
@@ -27,7 +26,7 @@ export const useFeedbackCases = (
   refreshSequence = 0,
 ) => {
   const [supportCases, setSupportCases] = useState<ProductFeedbackCase[]>([]);
-  const [nextPage, setNextPage] = useState<FeedbackHistoryPage>();
+  const history = useFeedbackHistoryPages(identityKey, requestedCaseId);
   const [casesBusy, setCasesBusy] = useState(true);
   const [casesError, setCasesError] = useState('');
   const [selectedCaseId, setSelectedCaseId] = useState('');
@@ -83,7 +82,6 @@ export const useFeedbackCases = (
     replyGenerationRef.current += 1;
     replyFlightsRef.current.clear();
     setSupportCases([]);
-    setNextPage(undefined);
     setCasesBusy(true);
     setCasesError('');
     setSelectedCaseId('');
@@ -94,7 +92,7 @@ export const useFeedbackCases = (
   const reloadCases = async (
     preferredCaseId = '',
     received?: ProductFeedbackReceipt | ProductFeedbackCase,
-    cursor?: FeedbackHistoryPage,
+    more = false,
   ) => {
     // Refresh reads data; it does not replay the route that opened this screen.
     // Only an explicit open-follow-up action may select a target here.
@@ -117,9 +115,8 @@ export const useFeedbackCases = (
       const boundary = await captureAccountSessionBoundary();
       if (!ownsRead()) return;
       assertAccountSessionBoundary(boundary);
-      let next: FeedbackHistoryPage | undefined;
-      let summarized = false;
       const target = preferredCaseId || selectedCaseId;
+      const page = received ? undefined : await history.read(boundary, target, more);
       const loaded = received
         ? [
             {
@@ -131,18 +128,11 @@ export const useFeedbackCases = (
               accessToken: received.accessToken,
             },
           ]
-        : await loadProductFeedbackCases(boundary, {
-            cursor,
-            detailId: target,
-            onPage: value => {
-              summarized = true;
-              next = value;
-            },
-          });
+        : [...(page?.cases ?? [])];
       if (!ownsRead()) return;
       const summary = loaded.find(item => item.publicId === target);
-      const needsTranscript = summary?.summaryOnly || (summarized && !summary);
-      if (!received && !cursor && target && needsTranscript) {
+      const needsTranscript = summary?.summaryOnly || (page?.summarized && !summary);
+      if (!received && !more && target && needsTranscript) {
         const token =
           summary?.accessToken ||
           supportCases.find(item => item.publicId === target)?.accessToken;
@@ -153,9 +143,8 @@ export const useFeedbackCases = (
       }
       assertAccountSessionBoundary(boundary);
       if (!ownsRead()) return;
-      if (!received) setNextPage(next);
       setSupportCases(current => {
-        if (cursor) return mergeProductFeedbackHistory(current, loaded);
+        if (more) return mergeProductFeedbackHistory(current, loaded);
         if (received)
           return [
             ...current.filter(item => item.publicId !== received.publicId),
@@ -343,8 +332,8 @@ export const useFeedbackCases = (
     replyAttachmentBusy: screenshot.preparing,
     ...artifactPreview,
     reloadCases,
-    loadMoreCases: nextPage
-      ? () => void reloadCases('', undefined, nextPage)
+    loadMoreCases: history.hasMore
+      ? () => void reloadCases('', undefined, true)
       : undefined,
     removeReplyScreenshot,
     replyAttachment: replyDraft.attachment,

@@ -208,6 +208,7 @@ export const loadProductFeedbackCases = async (
   ownerBoundary?: AccountSessionBoundary,
   page?: {
     cursor?: FeedbackHistoryPage;
+    signal?: AbortSignal;
     detailId?: string;
     onPage: (next?: FeedbackHistoryPage) => void;
   },
@@ -226,6 +227,7 @@ export const loadProductFeedbackCases = async (
       for (let read = 0; requested && read < 100_000; read += 1) {
         assertAccountSessionBoundary(boundary);
         const response = await publicRequest.get('feedback', {
+          ...(page?.signal ? {signal: page.signal} : {}),
           params: page ? {...requested, view: 'summary'} : requested,
         });
         assertAccountSessionBoundary(boundary);
@@ -269,7 +271,7 @@ export const loadProductFeedbackCases = async (
         receipt.publicId,
         receipt.accessToken,
         boundary,
-        undefined,
+        page?.signal,
         Boolean(page && page.detailId !== receipt.publicId),
       ),
     })),

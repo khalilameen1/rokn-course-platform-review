@@ -1,3 +1,6 @@
+import {createTestQueryClient, withQueryClient} from './helpers/queryClient';
+let feedbackClient: ReturnType<typeof createTestQueryClient>;
+beforeEach(() => { feedbackClient = createTestQueryClient(); });
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -150,7 +153,7 @@ describe('local conversation hydration failure is not an empty draft', () => {
       };
       await act(async () => {
         renderer = TestRenderer.create(
-          kind === 'new' ? <Composer /> : <Cases />,
+          kind === 'new' ? <Composer /> : withQueryClient(<Cases />, feedbackClient),
         );
         await flush();
       });
@@ -266,7 +269,7 @@ describe('local conversation hydration failure is not an empty draft', () => {
         return null;
       };
       await act(async () => {
-        renderer = TestRenderer.create(<Harness />);
+        renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
         await flush();
       });
       expect(composer.draftRestoreError).toBe(true);
@@ -287,7 +290,7 @@ describe('local conversation hydration failure is not an empty draft', () => {
       await act(async () => {
         if (change === 'destination')
           cases.selectCase('01ARZ3NDEKTSV4RRFFQ69G5FAW');
-        renderer!.update(<Harness />);
+        renderer!.update(withQueryClient(<Harness />, feedbackClient));
         await flush();
       });
       await act(async () => jest.advanceTimersByTimeAsync(1000));
@@ -352,13 +355,13 @@ describe('local conversation hydration failure is not an empty draft', () => {
       return null;
     };
     await act(async () => {
-      renderer = TestRenderer.create(<Harness />);
+      renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
       await flush();
     });
     expect(learnerDraftFileIsReadable).toHaveBeenCalled();
     mockBoundary = {scope: 'user-2', epoch: mockBoundary.epoch + 1};
     await act(async () => {
-      renderer!.update(<Harness />);
+      renderer!.update(withQueryClient(<Harness />, feedbackClient));
       await flush();
       release(true);
       await flush();
@@ -419,7 +422,7 @@ describe('local conversation hydration failure is not an empty draft', () => {
         return null;
       };
       await act(async () => {
-        renderer = TestRenderer.create(<Harness />);
+        renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
         await flush();
       });
       await act(async () => jest.advanceTimersByTimeAsync(1000));
@@ -458,7 +461,7 @@ describe('local conversation hydration failure is not an empty draft', () => {
         return null;
       };
       await act(async () => {
-        renderer = TestRenderer.create(<Harness />);
+        renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
         await flush();
       });
       await act(async () => jest.advanceTimersByTimeAsync(1000));
@@ -518,7 +521,7 @@ describe('local conversation hydration failure is not an empty draft', () => {
         return null;
       };
       await act(async () => {
-        renderer = TestRenderer.create(<Harness />);
+        renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
         await flush();
       });
       expect(hook.hydrated).toBe(false);

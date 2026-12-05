@@ -1,3 +1,6 @@
+import {createTestQueryClient, withQueryClient} from './helpers/queryClient';
+let feedbackClient: ReturnType<typeof createTestQueryClient>;
+beforeEach(() => { feedbackClient = createTestQueryClient(); });
 import React from 'react';
 import {Alert} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -112,7 +115,7 @@ const mountComposer = async (sourceScreen = 'settings') => {
   };
   let renderer!: TestRenderer.ReactTestRenderer;
   await act(async () => {
-    renderer = TestRenderer.create(<Harness />);
+    renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
     await drain();
   });
   return {
@@ -296,7 +299,7 @@ describe('feedback server delivery and local receipt completion', () => {
         await act(async () => {
           if (departure === 'background') mockForeground = false;
           else mockFocused = false;
-          view.renderer.update(<view.Harness />);
+          view.renderer.update(withQueryClient(<view.Harness />, feedbackClient));
           await drain();
         });
         expect(
@@ -306,7 +309,7 @@ describe('feedback server delivery and local receipt completion', () => {
           .mocked(AsyncStorage.setItem)
           .mock.calls.filter(call => call[0] === key).length;
         await act(async () => {
-          view.renderer.update(<view.Harness />);
+          view.renderer.update(withQueryClient(<view.Harness />, feedbackClient));
           jest.advanceTimersByTime(300);
           await drain();
         });
@@ -793,7 +796,7 @@ describe('feedback server delivery and local receipt completion', () => {
         await act(async () => {
           if (departure === 'background') mockForeground = false;
           else mockFocused = false;
-          view.renderer.update(<view.Harness />);
+          view.renderer.update(withQueryClient(<view.Harness />, feedbackClient));
           await drain();
         });
         expect((await loadProductFeedbackDraft(mockBoundary))?.message).toBe(
@@ -882,7 +885,7 @@ describe('feedback server delivery and local receipt completion', () => {
       mockBoundary = {scope: 'user-2', epoch: mockBoundary.epoch + 1};
       await saveProductFeedbackDraft(next, mockBoundary);
       await act(async () => {
-        view.renderer.update(<view.Harness />);
+        view.renderer.update(withQueryClient(<view.Harness />, feedbackClient));
         await drain();
       });
       expect(view.current.message).toBe(next.message);
@@ -976,7 +979,7 @@ describe('feedback server delivery and local receipt completion', () => {
       await act(async () => {
         mockForeground = false;
         mockFocused = false;
-        view.renderer.update(<view.Harness />);
+        view.renderer.update(withQueryClient(<view.Harness />, feedbackClient));
         await drain();
         view.renderer.unmount();
         await drain();
@@ -1091,7 +1094,7 @@ describe('feedback server delivery and local receipt completion', () => {
       expect(view.current.sent).toBe(true);
       await act(async () => {
         mockBoundary = {scope: 'user-2', epoch: mockBoundary.epoch + 1};
-        view.renderer.update(<view.Harness />);
+        view.renderer.update(withQueryClient(<view.Harness />, feedbackClient));
         await drain();
       });
       expect(view.current.ready).toBe(true);
@@ -1925,7 +1928,7 @@ describe('feedback server delivery and local receipt completion', () => {
         });
         await act(async () => {
           mockBoundary = {scope: 'user-2', epoch: mockBoundary.epoch + 1};
-          view.renderer.update(<view.Harness />);
+          view.renderer.update(withQueryClient(<view.Harness />, feedbackClient));
           await drain();
         });
         if (kind === 'reply') {
@@ -2175,7 +2178,7 @@ describe('feedback server delivery and local receipt completion', () => {
             unmounted = true;
           } else if (reason === 'account-change') {
             mockBoundary = {scope: 'user-2', epoch: mockBoundary.epoch + 1};
-            view.renderer.update(<view.Harness />);
+            view.renderer.update(withQueryClient(<view.Harness />, feedbackClient));
           }
           await drain();
         });

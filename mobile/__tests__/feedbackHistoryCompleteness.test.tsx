@@ -1,3 +1,6 @@
+import {createTestQueryClient, withQueryClient} from './helpers/queryClient';
+let feedbackClient: ReturnType<typeof createTestQueryClient>;
+beforeEach(() => { feedbackClient = createTestQueryClient(); });
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Text} from 'react-native';
@@ -159,7 +162,7 @@ const mount = async (initialCaseId = '') => {
   };
   let renderer!: TestRenderer.ReactTestRenderer;
   await act(async () => {
-    renderer = TestRenderer.create(<Harness />);
+    renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
     await drain();
   });
   renderers.push(renderer);
@@ -170,7 +173,7 @@ const mount = async (initialCaseId = '') => {
     renderer,
     routeTo: (id: string) => {
       requested = id;
-      renderer.update(<Harness />);
+      renderer.update(withQueryClient(<Harness />, feedbackClient));
     },
     refresh: () =>
       renderer.root
