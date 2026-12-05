@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Forms;
 
+use App\Models\Setting;
+
 use App\Models\CourseAccessPlan;
 use App\Support\AiUsageAlertSettings;
 use App\Services\BunnyConfiguration;
@@ -68,8 +70,8 @@ final class AppSettingsSchema
             ])->columnSpanFull(),
             Section::make('محركات البحث')->columns(2)->collapsible()->collapsed()->schema([
                 $copy('seo_meta_title_ar', 'عنوان الصفحة بالعربية'), $copy('seo_meta_title_en', 'عنوان الصفحة بالإنجليزية'),
-                Textarea::make('seo_meta_description_ar')->label('الوصف بالعربية')->rows(3)->maxLength(500),
-                Textarea::make('seo_meta_description_en')->label('الوصف بالإنجليزية')->rows(3)->maxLength(500)->extraInputAttributes(['dir' => 'ltr']),
+                Textarea::make('seo_meta_description_ar')->label('الوصف بالعربية')->rows(3)->maxLength(Setting::SEO_DESCRIPTION_MAX_LENGTH),
+                Textarea::make('seo_meta_description_en')->label('الوصف بالإنجليزية')->rows(3)->maxLength(Setting::SEO_DESCRIPTION_MAX_LENGTH)->extraInputAttributes(['dir' => 'ltr']),
             ])->columnSpanFull(),
             Section::make('Bunny للفيديو')->columns(2)->collapsible()->collapsed()->schema([
                 Toggle::make('bunny_enabled')->label('تفعيل Bunny')->columnSpanFull(),

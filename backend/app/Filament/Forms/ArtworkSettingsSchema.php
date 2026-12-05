@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Forms;
 
+use App\Models\DesignSetting;
+
 use App\Filament\Pages\ArtworkSettings;
 use App\Services\AppArtworkService;
 use App\Support\ArtworkUpload;
@@ -49,13 +51,13 @@ final class ArtworkSettingsSchema
             ])->collapsible()->collapsed()->columnSpanFull(),
             ...$pictures,
             Section::make('الألوان')->columns(2)->schema(array_map(fn (string $field, string $label): ColorPicker => ColorPicker::make($field)
-                ->label($label)->required()->rules(['regex:/^#[0-9A-Fa-f]{6}$/'])->extraInputAttributes(['dir' => 'ltr']),
+                ->label($label)->required()->rules([DesignSetting::COLOR_RULE])->extraInputAttributes(['dir' => 'ltr']),
                 ['color_1', 'color_2', 'color_3', 'color_4'], ['اللون الأساسي', 'اللون الثانوي', 'اللون المحايد', 'اللون المميز']))->collapsible()->collapsed()->columnSpanFull(),
             Section::make('فيديو التعريف في الموقع')->columns(2)->schema([
                 Toggle::make('show_how_platform_works')->label('إظهار الفيديو')->live()->columnSpanFull(),
                 $copy('how_platform_works_title_ar', 'العنوان بالعربية'),
                 $copy('how_platform_works_title_en', 'العنوان بالإنجليزية')->extraInputAttributes(['dir' => 'ltr']),
-                TextInput::make('how_platform_works_video_link')->label('رابط YouTube أو Vimeo')->url()->rules(['starts_with:https://'])->maxLength(2048)
+                TextInput::make('how_platform_works_video_link')->label('رابط YouTube أو Vimeo')->url()->rules(DesignSetting::INTRO_VIDEO_URL_RULES)->maxLength(DesignSetting::INTRO_VIDEO_URL_MAX_LENGTH)
                     ->required(fn (Get $get): bool => (bool) $get('show_how_platform_works'))->extraInputAttributes(['dir' => 'ltr'])->columnSpanFull(),
             ])->collapsible()->collapsed()->columnSpanFull(),
         ];

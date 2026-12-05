@@ -10,6 +10,12 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class DesignSetting extends Model
 {
+    public const COLOR_RULE = 'regex:/^#[0-9A-Fa-f]{6}$/';
+
+    public const INTRO_VIDEO_URL_MAX_LENGTH = 2048;
+
+    public const INTRO_VIDEO_URL_RULES = ['url', 'starts_with:https://'];
+
     use HasFactory, SoftDeletes;
 
     protected $fillable = [

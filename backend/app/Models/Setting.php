@@ -12,6 +12,8 @@ use Throwable;
 
 class Setting extends Model
 {
+    public const SEO_DESCRIPTION_MAX_LENGTH = 500;
+
     private const DERIVED_CACHE_KEYS = [
         'auth-methods:dynamic:v2',
         'packages:direct-discount:v2',

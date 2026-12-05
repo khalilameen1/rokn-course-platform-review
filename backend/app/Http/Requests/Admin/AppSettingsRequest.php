@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\Setting;
+
 use App\Support\AiUsageAlertSettings;
 use App\Services\BunnyConfiguration;
 use App\Services\DeviceLoginService;
@@ -32,9 +34,9 @@ final class AppSettingsRequest extends FormRequest
             'phone' => 'nullable|string|max:20',
             'direct_checkout_discount_percent' => 'required|numeric|min:0|max:'.PackageChannelPricingService::MAX_DIRECT_DISCOUNT,
             'seo_meta_title_ar' => 'nullable|string|max:255',
-            'seo_meta_description_ar' => 'nullable|string|max:500',
+            'seo_meta_description_ar' => 'nullable|string|max:'.Setting::SEO_DESCRIPTION_MAX_LENGTH,
             'seo_meta_title_en' => 'nullable|string|max:255',
-            'seo_meta_description_en' => 'nullable|string|max:500',
+            'seo_meta_description_en' => 'nullable|string|max:'.Setting::SEO_DESCRIPTION_MAX_LENGTH,
             'english_translation' => 'nullable|boolean',
             'device_login_policy' => ['nullable', Rule::in(array_keys(DeviceLoginService::POLICY_OPTIONS))],
             'bunny_enabled' => 'nullable|boolean',
