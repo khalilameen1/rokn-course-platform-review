@@ -31,7 +31,7 @@ final class CourseController extends Controller
     {
         $filters = $request->validate([
             'page' => 'nullable|integer|min:1',
-            'per_page' => 'nullable|integer|min:1|max:50',
+            'per_page' => 'nullable|integer|min:1|max:'.config('learner_contracts.catalogue_page_limits.browse'),
             'grade_id' => 'nullable|integer',
             'type' => 'nullable|string|max:50',
             'course_type' => 'nullable|string|max:50',

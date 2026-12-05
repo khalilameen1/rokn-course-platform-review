@@ -3,6 +3,7 @@ import {
   publicRequest,
   type RoknRequestConfig,
 } from '../../constants/api';
+import pageLimits from '../../config/contracts/catalogue_page_limits.json';
 import type {Course} from '../../types/Course';
 import {catalogueSearchTerm} from '../../utils/searchText';
 import {payload} from './responseDecoding';
@@ -63,7 +64,7 @@ export const getPublishedCoursesPage = async ({
       : undefined;
   const safePerPage = Math.max(
     1,
-    Math.min(searching ? 20 : 50, Math.floor(perPage)),
+    Math.min(searching ? pageLimits.search : pageLimits.browse, Math.floor(perPage)),
   );
   const retryDeadlineAt = Date.now() + DEFAULT_READ_RECOVERY_BUDGET_MS;
 
