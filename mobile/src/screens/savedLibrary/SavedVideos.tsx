@@ -1,5 +1,6 @@
 import {
   isWatchLaterFolderName,
+  limitSavedFolderName,
   WATCH_LATER_LABEL,
 } from '../../components/VideoPlayer/courseLearning/savedFolderNames';
 import {BookmarkIcon} from '../../components/ui/BookmarkIcon';
@@ -144,8 +145,7 @@ export default function SavedVideos({
             <TextInput
               accessibilityLabel="اسم القائمة الجديدة"
               autoFocus
-              maxLength={60}
-              onChangeText={setNewFolderName}
+              onChangeText={text => setNewFolderName(limitSavedFolderName(text))}
               onSubmitEditing={createFolder}
               placeholder="اسم القائمة"
               placeholderTextColor={Palette.textFaint}

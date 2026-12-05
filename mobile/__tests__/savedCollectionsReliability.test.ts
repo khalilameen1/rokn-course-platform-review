@@ -82,6 +82,28 @@ describe('saved collection daily reliability', () => {
     mockPublicRequest.delete.mockResolvedValue({data: {}});
   });
 
+  it.each([
+    ['📷', '📷'],
+    ['👩‍💻', ''],
+    ['بِ', ''],
+  ])(
+    'saves only whole characters that fit the folder name limit with %s',
+    async (suffix, kept) => {
+      const prefix = 'م'.repeat(59);
+      const name = prefix + kept;
+      mockPublicRequest.post.mockResolvedValueOnce({
+        data: {data: {id: 7, name, lessons_count: 0}},
+      });
+
+      const folder = await createSavedFolderOption(prefix + suffix);
+      expect(mockPublicRequest.post).toHaveBeenCalledWith(
+        'saved-folders',
+        expect.objectContaining({name}),
+      );
+      expect(folder.name).toBe(name);
+    },
+  );
+
   it('coalesces the same folder creation across concurrent surfaces', async () => {
     mockPublicRequest.post.mockResolvedValueOnce({
       data: {data: {id: 7, name: 'للمراجعة', lessons_count: 0}},

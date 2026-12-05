@@ -96,6 +96,22 @@ export const truncateGraphemes = (value: string, maximum: number): string => {
   return value.slice(0, end);
 };
 
+// Laravel counts code points while a displayed grapheme can contain several.
+export const truncateToCodePointLimit = (
+  text: string,
+  maximum: number,
+): string => {
+  if (text.length <= maximum) return text;
+  let remaining = maximum;
+  let end = 0;
+  for (const grapheme of splitGraphemes(text)) {
+    remaining -= Array.from(grapheme).length;
+    if (remaining < 0) break;
+    end += grapheme.length;
+  }
+  return text.slice(0, end);
+};
+
 export const safeFilenameStem = (value: unknown, maximum = 80): string =>
   truncateGraphemes(
     cleanUnicodeText(value, false)

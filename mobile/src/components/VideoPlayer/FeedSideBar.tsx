@@ -1,4 +1,4 @@
-import {WATCH_LATER_LABEL} from './courseLearning/savedFolderNames';
+import {limitSavedFolderName, WATCH_LATER_LABEL} from './courseLearning/savedFolderNames';
 import Svg, {Path} from 'react-native-svg';
 import {
   BottomSheetBackdrop,
@@ -521,8 +521,7 @@ const FeedSideBar = ({
             <View style={{gap: 10}}>
               <TextInput
                 accessibilityLabel="اسم قائمة جديدة"
-                maxLength={60}
-                onChangeText={setNewFolderName}
+                onChangeText={text => setNewFolderName(limitSavedFolderName(text))}
                 onSubmitEditing={() => void createAndSave()}
                 autoFocus
                 placeholder="اسم القائمة"

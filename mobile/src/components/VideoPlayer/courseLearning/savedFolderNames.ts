@@ -1,3 +1,8 @@
+import {truncateToCodePointLimit} from '../../../utils/unicodeText';
+
+export const limitSavedFolderName = (value: string) =>
+  truncateToCodePointLimit(value, 60);
+
 /** Folder names compare as the server's normalized_name does. */
 export const normalizedFolderName = (value: string) =>
   value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('ar');

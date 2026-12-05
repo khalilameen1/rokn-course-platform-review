@@ -17,6 +17,7 @@ import {
   repairSavedMembershipCache,
   reconcileSavedMembershipCache,
 } from './savedMembershipCache';
+import {limitSavedFolderName} from './savedFolderNames';
 import {valueAsString} from './shared';
 import {ownerKey, singleFlight} from './savedCollectionConcurrency';
 import {acceptRemoteCacheRepair} from './savedCollectionCacheRepair';
@@ -95,7 +96,7 @@ const saveMembershipOnServer = async (
 export const createSavedFolderOption = async (
   rawName: string,
 ): Promise<SavedFolderOption> => {
-  const name = rawName.trim().slice(0, 60);
+  const name = limitSavedFolderName(rawName.trim());
   if (!name) throw new Error('FOLDER_NAME_REQUIRED');
   const accountBoundary = await captureAccountSessionBoundary();
   const flightKey = `${ownerKey(accountBoundary)}:${normalizedFolderName(

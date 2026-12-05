@@ -1,4 +1,4 @@
-import {WATCH_LATER_LABEL} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
+import {limitSavedFolderName, WATCH_LATER_LABEL} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
 import React, {useState} from 'react';
 import {Pressable, Text, TextInput, View} from 'react-native';
 import {AddNewGroupIcon} from '../../assets/SVG';
@@ -116,11 +116,10 @@ export function SavedPreview({
             accessibilityLabel="اسم القائمة"
             autoFocus
             value={name}
-            maxLength={60}
             placeholder="اسم القائمة"
             placeholderTextColor={Palette.textMuted}
             onSubmitEditing={() => void create()}
-            onChangeText={setName}
+            onChangeText={text => setName(limitSavedFolderName(text))}
             style={[
               styles.courseTitle,
               {flex: 1, color: Palette.text, textAlign: 'right', minHeight: 44},
