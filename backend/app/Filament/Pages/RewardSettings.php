@@ -9,6 +9,7 @@ use App\Filament\Support\FormValidation;
 use App\Models\Setting;
 use App\Services\AdminEconomyReadService;
 use App\Services\AdminRewardAuthoringService;
+use App\Services\CoursePromotionPolicy;
 use App\Services\SocialAuthProviderRegistry;
 use App\Support\RewardConfigurationVersion;
 use Filament\Forms\Components\Select;
@@ -58,7 +59,7 @@ final class RewardSettings extends Page
         $defaults = [
             'rewards_help_ar' => Setting::defaultRewardsHelp('ar'), 'rewards_help_en' => Setting::defaultRewardsHelp('en'),
             'how_to_use_coins_ar' => null, 'how_to_use_coins_en' => null, 'reward_balance_cap' => 1200,
-            'max_reward_contribution_per_course' => 1200, 'max_course_promotion_percent' => config('course_plans.max_promotion_percent', 20),
+            'max_reward_contribution_per_course' => 1200, 'max_course_promotion_percent' => config('course_plans.max_promotion_percent', CoursePromotionPolicy::MAX_PERCENT),
             'recommended_social_provider' => config('social_auth.recommended_provider'), 'recommended_provider_bonus_coins' => 0,
             'recommended_provider_badge_ar' => config('social_auth.recommended_provider_badge_ar'),
             'recommended_provider_badge_en' => config('social_auth.recommended_provider_badge_en'),
@@ -81,7 +82,7 @@ final class RewardSettings extends Page
             Section::make('حدود المكافآت والخصم')->columns(2)->schema([
                 $amount('reward_balance_cap')->label('أقصى رصيد مكافآت بالعملات'),
                 TextInput::make('max_course_promotion_percent')->label('أقصى خصم للمكافآت والكوبونات معًا')->suffix('٪')
-                    ->required()->integer()->minValue(0)->maxValue(20)->helperText('من سعر الاشتراك ولا يقيّد العملات المشتراة'),
+                    ->required()->integer()->minValue(0)->maxValue(CoursePromotionPolicy::MAX_PERCENT)->helperText('من سعر الاشتراك ولا يقيّد العملات المشتراة'),
             ]),
             Section::make('التسجيل الموصى به')->columns(2)->schema([
                 Select::make('recommended_social_provider')->label('منصة الدخول المميزة')->options(fn (): array => app(SocialAuthProviderRegistry::class)->labels())

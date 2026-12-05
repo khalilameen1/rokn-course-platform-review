@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\CoursePromotionPolicy;
 use App\Services\SocialAuthProviderRegistry;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -27,7 +28,7 @@ final class RewardSettingsRequest extends FormRequest
             'rewards_help_en' => 'nullable|string|max:600',
             'reward_balance_cap' => 'required|integer|min:0|max:1000000',
             'max_reward_contribution_per_course' => 'required|integer|min:0|max:1000000',
-            'max_course_promotion_percent' => 'sometimes|required|integer|min:0|max:20',
+            'max_course_promotion_percent' => 'sometimes|required|integer|min:0|max:'.CoursePromotionPolicy::MAX_PERCENT,
             'recommended_social_provider' => [
                 'required',
                 'string',

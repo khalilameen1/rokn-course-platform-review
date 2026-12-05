@@ -14,6 +14,11 @@ final readonly class CoursePromotionPolicy
 
     public function __construct(private WalletService $wallet) {}
 
+    public static function effectivePercent(int|string|null $configured): int
+    {
+        return min(self::MAX_PERCENT, max(0, (int) ($configured ?? config('course_plans.max_promotion_percent', self::MAX_PERCENT))));
+    }
+
     public static function discountCap(int $price, int $percent): int
     {
         return intdiv(max(0, $price) * min(self::MAX_PERCENT, max(0, $percent)), 100);
@@ -25,8 +30,7 @@ final readonly class CoursePromotionPolicy
         // select(*) also supports an older rolling-upgrade/partial test schema;
         // an existing configured percentage is never silently ignored.
         $setting = Setting::query()->sharedLock()->first();
-        $percent = min(self::MAX_PERCENT, max(0, (int) ($setting?->getAttribute('max_course_promotion_percent')
-            ?? config('course_plans.max_promotion_percent', self::MAX_PERCENT))));
+        $percent = self::effectivePercent($setting?->max_course_promotion_percent);
         $cap = self::discountCap($targetPrice, $percent);
         // Lifetime debit history deliberately does not reset after a refund.
         $reward = $this->wallet->courseRewardContribution($userId, $courseId, $cap)['used'];

@@ -6,6 +6,7 @@ namespace App\Support;
 
 use App\Models\CoinEarningMethod;
 use App\Models\RewardRule;
+use App\Services\CoursePromotionPolicy;
 use App\Models\Setting;
 
 /** Stable editor fingerprints shared by rendering and locked writes. No database reads. */
@@ -20,7 +21,7 @@ final class RewardConfigurationVersion
             (string) ($setting?->rewards_help_en ?? ''),
             (int) ($setting?->reward_balance_cap ?? 1200),
             (int) ($setting?->max_reward_contribution_per_course ?? 1200),
-            (int) ($setting?->max_course_promotion_percent ?? config('course_plans.max_promotion_percent', 20)),
+            (int) ($setting?->max_course_promotion_percent ?? config('course_plans.max_promotion_percent', CoursePromotionPolicy::MAX_PERCENT)),
             (string) ($setting?->recommended_social_provider ?? config('social_auth.recommended_provider')),
             (int) ($setting?->recommended_provider_bonus_coins ?? 0),
             (string) ($setting?->recommended_provider_badge_ar ?? ''),

@@ -1,7 +1,9 @@
 <?php
 
+use App\Services\CoursePromotionPolicy;
+
 return [
-    'max_promotion_percent' => 20,
+    'max_promotion_percent' => CoursePromotionPolicy::MAX_PERCENT,
     'target_contribution_margin_percent' => 40,
     // Suggested positioning, not an automatic repricing of live offers.
     'price_ratio_to_plus' => ['basic' => 0.60, 'guided' => 1.00, 'mentor' => 1.50],

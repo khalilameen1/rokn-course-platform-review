@@ -12,8 +12,7 @@ final class CoursePlanEconomicsService
 {
     public function promotionPercent(): int
     {
-        return min(20, max(0, (int) (Setting::query()->value('max_course_promotion_percent')
-            ?? config('course_plans.max_promotion_percent', 20))));
+        return CoursePromotionPolicy::effectivePercent(Setting::query()->value('max_course_promotion_percent'));
     }
 
     /**
