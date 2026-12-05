@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {loadProjectFeedbackThread} from '../courseLearningApi';
+import {observeProjectRead} from './observeProjectRead';
 import {projectFeedbackThreadIsPending} from '../projectFeedback/policy';
 import type {ProjectFeedbackThread, ProjectReportStatus} from '../types';
 
@@ -162,8 +163,6 @@ export const useProjectFeedbackThread = ({
     )
       return;
     const generation = generationRef.current;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
     let loadingReport = needsHydration;
     let manualReadPending = manualRetry;
@@ -172,31 +171,29 @@ export const useProjectFeedbackThread = ({
       setReadError('');
     }
     setHydrating(needsHydration || manualRetry);
-    const ownsThread = () =>
-      !cancelled &&
+    const ownsThread = (signal: AbortSignal) =>
+      !signal.aborted &&
       generationRef.current === generation &&
       activeProjectIdRef.current === projectId &&
       activeThreadIdRef.current === threadId;
-    const schedule = () => {
-      const delay = loadingReport
+    const nextDelay = () =>
+      loadingReport
         ? 1200 * attempts
         : Math.round(
             Math.min(10000, 1800 * Math.pow(1.35, attempts)) *
               pollJitterRef.current,
           );
-      timer = setTimeout(() => void load(), delay);
-    };
     const finishRetry = () => {
       retryFlightRef.current = false;
       setReadRetrying(false);
     };
-    const load = async () => {
+    const load = async (signal: AbortSignal): Promise<number | false> => {
       const explicitAttempt = manualReadPending;
       manualReadPending = false;
       attempts += 1;
       try {
         const next = await loadProjectFeedbackThread(projectId, threadId);
-        if (!ownsThread()) return;
+        if (!ownsThread(signal)) return false;
         if (next?.id === threadId && next.messages.length > 0) {
           hydratedThreadRef.current = threadId;
           hydratedAccessRef.current = accessKey;
@@ -209,15 +206,14 @@ export const useProjectFeedbackThread = ({
             reportStatus !== 'ready' ||
             !projectFeedbackThreadIsPending(next.messages)
           )
-            return;
+            return false;
           if (explicitAttempt) attempts = 0;
           if (attempts < 30) {
-            schedule();
-            return;
+            return nextDelay();
           }
         }
       } catch (caught) {
-        if (!ownsThread()) return;
+        if (!ownsThread(signal)) return false;
         if (
           caught instanceof Error &&
           caught.message === 'ACCOUNT_CHANGED_DURING_REQUEST'
@@ -225,25 +221,27 @@ export const useProjectFeedbackThread = ({
           setReadError('');
           setHydrating(false);
           finishRetry();
-          return;
+          return false;
         }
       }
-      if (!ownsThread()) return;
+      if (!ownsThread(signal)) return false;
       // Explicit retries acknowledge a failed GET immediately. Automatic
       // hydration/polling retains its existing bounded backoff budget.
       if (!explicitAttempt && attempts < (loadingReport ? 3 : 30)) {
-        schedule();
-        return;
+        return nextDelay();
       }
       setHydrating(false);
       finishRetry();
       setReadError(loadingReport ? 'تعذّر تحميل التقرير' : 'تعذّر تحديث الرد');
+      return false;
     };
-    if (needsHydration || manualRetry) void load();
-    else schedule();
+    const stop = observeProjectRead(
+      ['discussion', projectId, threadId],
+      load,
+      needsHydration || manualRetry ? undefined : nextDelay(),
+    );
     return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
+      stop();
       retryFlightRef.current = false;
     };
   }, [

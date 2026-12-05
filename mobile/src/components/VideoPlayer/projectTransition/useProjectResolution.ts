@@ -7,6 +7,7 @@ import {
   retryProjectReview,
   type ProjectSubmissionOutcome,
 } from '../courseLearningApi';
+import {observeProjectRead} from './observeProjectRead';
 import type {
   CourseProject,
   ProjectFeedbackThread,
@@ -242,38 +243,26 @@ export const useProjectResolution = ({
       return;
     }
     const projectId = project.id;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
-    const ownsRead = () => !cancelled && ownsProject(projectId);
-    const schedule = () => {
-      attempts += 1;
-      timer = setTimeout(() => void refresh(), attempts < 6 ? 5000 : 30000);
-    };
-    const refresh = async () => {
-      if (reviewFlightRef.current) {
-        schedule();
-        return;
-      }
-      try {
-        const next = await loadProjectResolution(projectId);
-        if (!ownsRead()) return;
-        if (next.status !== 'review_unavailable') {
-          // The refreshed course map, not this small resolution response,
-          // owns the newly unlocked content and signed media.
-          applyResolution({...next, canContinue: false});
-          onReviewResolution?.(next);
-          return;
+    return observeProjectRead(['review', projectId], async signal => {
+      if (!reviewFlightRef.current) {
+        try {
+          const next = await loadProjectResolution(projectId);
+          if (signal.aborted || !ownsProject(projectId)) return false;
+          if (next.status !== 'review_unavailable') {
+            // The refreshed map also unlocks signed media.
+            applyResolution({...next, canContinue: false});
+            onReviewResolution?.(next);
+            return false;
+          }
+          applyResolution(next);
+          if (next.canRetryReview) return false;
+        } catch {
+          if (signal.aborted || !ownsProject(projectId)) return false;
         }
-        applyResolution(next);
-      } catch {}
-      if (ownsRead()) schedule();
-    };
-    void refresh();
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-    };
+      }
+      return ++attempts < 6 ? 5000 : 30000;
+    });
   }, [
     active,
     appIsActive,
@@ -307,15 +296,24 @@ export const useProjectResolution = ({
     }
 
     const generation = reportReadGenerationRef.current;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     let attempts = 0;
-    const ownsRead = () =>
-      !cancelled &&
-      ownsVisit() &&
-      ownsProject(projectId) &&
-      generation === reportReadGenerationRef.current;
-    const schedule = (minimumMs: number) => {
+    return observeProjectRead(['report', projectId], async signal => {
+      const ownsRead = () =>
+        !signal.aborted &&
+        ownsVisit() &&
+        ownsProject(projectId) &&
+        generation === reportReadGenerationRef.current;
+      if (!ownsRead()) return false;
+      let minimumMs = 2200;
+      try {
+        const next = await loadProjectResolution(projectId);
+        if (!ownsRead()) return false;
+        applyResolution(next);
+        if (!queued || next.reportStatus !== 'queued') return false;
+      } catch {
+        if (!queued || !ownsRead()) return false;
+        minimumMs = 3500;
+      }
       attempts += 1;
       const backoff =
         attempts > 30
@@ -324,27 +322,8 @@ export const useProjectResolution = ({
               12000,
               minimumMs * Math.pow(1.45, Math.min(8, attempts - 1)),
             );
-      timer = setTimeout(
-        () => void refresh(),
-        Math.round(backoff * pollJitterRef.current),
-      );
-    };
-    const refresh = async () => {
-      if (!ownsRead()) return;
-      try {
-        const next = await loadProjectResolution(projectId);
-        if (!ownsRead()) return;
-        applyResolution(next);
-        if (queued && next.reportStatus === 'queued') schedule(2200);
-      } catch {
-        if (queued && ownsRead()) schedule(3500);
-      }
-    };
-    void refresh();
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-    };
+      return Math.round(backoff * pollJitterRef.current);
+    });
   }, [
     applyResolution,
     ownsProject,
@@ -437,7 +416,8 @@ export const useProjectResolution = ({
         !boundary ||
         !ownsFlight() ||
         flight.phase !== 'dispatched'
-      ) return;
+      )
+        return;
       try {
         assertAccountSessionBoundary(boundary);
         const next = await loadProjectResolution(projectId);
@@ -469,89 +449,100 @@ export const useProjectResolution = ({
     resolution.contract,
   ]);
 
-  const updateReview = useCallback(async (action: 'retry' | 'human') => {
-    const {canRetryReview, reviewRetryEndpoint, humanReviewEndpoint} =
-      resolution.contract;
-    const readOnly = reviewReadOnlyRef.current;
-    const endpoint = action === 'human' ? humanReviewEndpoint : reviewRetryEndpoint;
-    if (
-      !ownsVisit() ||
-      !ownsProject(project.id) ||
-      reviewFlightRef.current ||
-      (!readOnly &&
-        (!endpoint ||
-          (action === 'retry' &&
-            (!canRetryReview || resolution.status !== 'review_unavailable')) ||
-          (action === 'human' &&
-            !['review_unavailable', 'needs_changes'].includes(resolution.status))))
-    )
-      return;
-    const projectId = project.id;
-    const flight: PreparedMutationFlight = {phase: 'preparing', ownsVisit};
-    reviewFlightRef.current = flight;
-    const ownsFlight = () =>
-      ownsProject(projectId) && reviewFlightRef.current === flight;
-    const ownsPreparation = () => ownsFlight() && flight.ownsVisit();
-    setReviewRetrying(true);
-    setReviewRecoveryError('');
-    const apply = (next: ProjectResolution) => {
-      if (!ownsFlight()) return;
-      reviewReadOnlyRef.current = false;
-      setReviewRecoveryRequired(false);
-      // A pass needs the course's fresh media entitlement before continuing.
-      applyResolution({...next, canContinue: false});
-      onReviewResolution?.(next);
-    };
-    let boundary: AccountSessionBoundary | undefined;
-    try {
-      boundary = await captureAccountSessionBoundary();
-      assertAccountSessionBoundary(boundary);
-      if (!ownsPreparation()) return;
-      flight.phase = 'dispatched';
-      const next = readOnly
-        ? await loadProjectResolution(projectId)
-        : action === 'human'
-        ? await requestProjectHumanReview(endpoint!)
-        : await retryProjectReview(endpoint!);
-      assertAccountSessionBoundary(boundary);
-      apply(next);
-    } catch {
-      // A timed-out POST may already be queued. Read the existing submission;
-      // never turn an uncertain retry into a second review request.
+  const updateReview = useCallback(
+    async (action: 'retry' | 'human') => {
+      const {canRetryReview, reviewRetryEndpoint, humanReviewEndpoint} =
+        resolution.contract;
+      const readOnly = reviewReadOnlyRef.current;
+      const endpoint =
+        action === 'human' ? humanReviewEndpoint : reviewRetryEndpoint;
+      if (
+        !ownsVisit() ||
+        !ownsProject(project.id) ||
+        reviewFlightRef.current ||
+        (!readOnly &&
+          (!endpoint ||
+            (action === 'retry' &&
+              (!canRetryReview ||
+                resolution.status !== 'review_unavailable')) ||
+            (action === 'human' &&
+              !['review_unavailable', 'needs_changes'].includes(
+                resolution.status,
+              ))))
+      )
+        return;
+      const projectId = project.id;
+      const flight: PreparedMutationFlight = {phase: 'preparing', ownsVisit};
+      reviewFlightRef.current = flight;
+      const ownsFlight = () =>
+        ownsProject(projectId) && reviewFlightRef.current === flight;
+      const ownsPreparation = () => ownsFlight() && flight.ownsVisit();
+      setReviewRetrying(true);
+      setReviewRecoveryError('');
+      const apply = (next: ProjectResolution) => {
+        if (!ownsFlight()) return;
+        reviewReadOnlyRef.current = false;
+        setReviewRecoveryRequired(false);
+        // A pass needs the course's fresh media entitlement before continuing.
+        applyResolution({...next, canContinue: false});
+        onReviewResolution?.(next);
+      };
+      let boundary: AccountSessionBoundary | undefined;
       try {
-        if (!boundary || !ownsFlight() || flight.phase !== 'dispatched') return;
+        boundary = await captureAccountSessionBoundary();
         assertAccountSessionBoundary(boundary);
-        const next = await loadProjectResolution(projectId);
+        if (!ownsPreparation()) return;
+        flight.phase = 'dispatched';
+        const next = readOnly
+          ? await loadProjectResolution(projectId)
+          : action === 'human'
+          ? await requestProjectHumanReview(endpoint!)
+          : await retryProjectReview(endpoint!);
         assertAccountSessionBoundary(boundary);
         apply(next);
-        if (ownsFlight() && action === 'human' && next.humanReviewEndpoint) {
-          setReviewRecoveryError('تعذّر إرسال طلب المراجعة  حاول مرة أخرى');
-        }
       } catch {
+        // A timed-out POST may already be queued. Read the existing submission;
+        // never turn an uncertain retry into a second review request.
+        try {
+          if (!boundary || !ownsFlight() || flight.phase !== 'dispatched')
+            return;
+          assertAccountSessionBoundary(boundary);
+          const next = await loadProjectResolution(projectId);
+          assertAccountSessionBoundary(boundary);
+          apply(next);
+          if (ownsFlight() && action === 'human' && next.humanReviewEndpoint) {
+            setReviewRecoveryError('تعذّر إرسال طلب المراجعة  حاول مرة أخرى');
+          }
+        } catch {
+          if (ownsFlight()) {
+            reviewReadOnlyRef.current = true;
+            setReviewRecoveryRequired(true);
+            setReviewRecoveryError('تعذّر تحديث حالة المراجعة  تسليمك محفوظ');
+          }
+        }
+      } finally {
         if (ownsFlight()) {
-          reviewReadOnlyRef.current = true;
-          setReviewRecoveryRequired(true);
-          setReviewRecoveryError('تعذّر تحديث حالة المراجعة  تسليمك محفوظ');
+          reviewFlightRef.current = null;
+          setReviewRetrying(false);
         }
       }
-    } finally {
-      if (ownsFlight()) {
-        reviewFlightRef.current = null;
-        setReviewRetrying(false);
-      }
-    }
-  }, [
-    applyResolution,
-    onReviewResolution,
-    ownsProject,
-    ownsVisit,
-    project.id,
-    resolution.contract,
-    resolution.status,
-  ]);
+    },
+    [
+      applyResolution,
+      onReviewResolution,
+      ownsProject,
+      ownsVisit,
+      project.id,
+      resolution.contract,
+      resolution.status,
+    ],
+  );
 
   const retryReview = useCallback(() => updateReview('retry'), [updateReview]);
-  const requestHumanReview = useCallback(() => updateReview('human'), [updateReview]);
+  const requestHumanReview = useCallback(
+    () => updateReview('human'),
+    [updateReview],
+  );
 
   return {
     ...resolution,
