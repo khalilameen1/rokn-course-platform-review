@@ -95,7 +95,7 @@ final class ProductAnalyticsSchema
                         self::rows('analytics.activity', [self::event(), ...self::numbers(['total' => 'أحداث', 'unique_actors' => 'أشخاص']),
                             TextEntry::make('change')->label('تغير الأحداث')]),
                     ]),
-                    Section::make('مصدر الوصول والشراء')->schema([
+                    Section::make('فتح الكورسات وعمليات الشراء')->description('تظهر الحملة عند فتح الكورس ويسجل الشراء دون إسناده لحملة')->schema([
                         self::rows('analytics.attribution', [TextEntry::make('source')->label('المصدر'), TextEntry::make('campaign')->label('الحملة')->default('غير منسوب'), self::event(), ...self::numbers(['actors' => 'أشخاص'])]),
                         TextEntry::make('no_attribution')->hiddenLabel()->state('لا توجد أحداث منسوبة في هذه الفترة')->visible($analytics['attribution']->isEmpty()),
                     ]),
