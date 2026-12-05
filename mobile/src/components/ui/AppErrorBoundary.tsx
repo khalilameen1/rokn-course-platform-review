@@ -1,3 +1,4 @@
+import {ErrorBoundary} from 'react-error-boundary';
 import React, {ErrorInfo, ReactNode} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
@@ -17,20 +18,8 @@ type Props = {
   children: ReactNode;
   screen?: {name: string; renderFallback: (retry: () => void) => ReactNode};
 };
-type State = {hasError: boolean};
-
-/**
- * Catch render failures at either the screen or application boundary.
- */
-export default class AppErrorBoundary extends React.Component<Props, State> {
-  state: State = {hasError: false};
-
-  static getDerivedStateFromError(): State {
-    return {hasError: true};
-  }
-
-  componentDidCatch(error: Error, info: ErrorInfo) {
-    const {screen} = this.props;
+export default function AppErrorBoundary({children, screen}: Props) {
+  const onError = (error: Error, info: ErrorInfo) => {
     if (!screen) {
       // StartupExperience may have unmounted before it released native launch.
       hideNativeSplash();
@@ -45,61 +34,60 @@ export default class AppErrorBoundary extends React.Component<Props, State> {
       componentStack: info.componentStack,
       fatal: !screen,
     });
-  }
+  };
 
-  private retry = () => this.setState({hasError: false});
-
-  render() {
-    if (!this.state.hasError) {
-      return this.props.children;
-    }
-    if (this.props.screen) {
-      return this.props.screen.renderFallback(this.retry);
-    }
-
-    return (
-      <SafeAreaProvider>
-        <SafeAreaView style={styles.safeArea}>
-          <ScrollView
-            bounces={false}
-            contentContainerStyle={styles.frame}
-            contentInsetAdjustmentBehavior="automatic"
-            showsVerticalScrollIndicator={false}>
-            <View accessibilityLiveRegion="assertive" style={styles.copy}>
-              <View style={styles.mark}>
-                <Text style={styles.markText}>ر</Text>
-              </View>
-              <Text accessibilityRole="header" style={styles.title}>
-                حدث توقف غير متوقع
-              </Text>
-              <Text style={styles.message}>
-                حاول المتابعة
-                {'\n'}أو أعد تشغيل ركن
-              </Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              onPress={this.retry}
-              style={({pressed}) => [
-                styles.primary,
-                pressed && styles.pressed,
-              ]}>
-              <Text style={styles.primaryText}>حاول المتابعة</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => RNRestart.Restart()}
-              style={({pressed}) => [
-                styles.secondary,
-                pressed && styles.pressed,
-              ]}>
-              <Text style={styles.secondaryText}>إعادة تشغيل التطبيق</Text>
-            </Pressable>
-          </ScrollView>
-        </SafeAreaView>
-      </SafeAreaProvider>
-    );
-  }
+  return (
+    <ErrorBoundary
+      onError={onError}
+      fallbackRender={({resetErrorBoundary}) =>
+        screen ? (
+          screen.renderFallback(resetErrorBoundary)
+        ) : (
+          <SafeAreaProvider>
+            <SafeAreaView style={styles.safeArea}>
+              <ScrollView
+                bounces={false}
+                contentContainerStyle={styles.frame}
+                contentInsetAdjustmentBehavior="automatic"
+                showsVerticalScrollIndicator={false}>
+                <View accessibilityLiveRegion="assertive" style={styles.copy}>
+                  <View style={styles.mark}>
+                    <Text style={styles.markText}>ر</Text>
+                  </View>
+                  <Text accessibilityRole="header" style={styles.title}>
+                    حدث توقف غير متوقع
+                  </Text>
+                  <Text style={styles.message}>
+                    حاول المتابعة
+                    {'\n'}أو أعد تشغيل ركن
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={resetErrorBoundary}
+                  style={({pressed}) => [
+                    styles.primary,
+                    pressed && styles.pressed,
+                  ]}>
+                  <Text style={styles.primaryText}>حاول المتابعة</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => RNRestart.Restart()}
+                  style={({pressed}) => [
+                    styles.secondary,
+                    pressed && styles.pressed,
+                  ]}>
+                  <Text style={styles.secondaryText}>إعادة تشغيل التطبيق</Text>
+                </Pressable>
+              </ScrollView>
+            </SafeAreaView>
+          </SafeAreaProvider>
+        )
+      }>
+      {children}
+    </ErrorBoundary>
+  );
 }
 
 const styles = StyleSheet.create({
