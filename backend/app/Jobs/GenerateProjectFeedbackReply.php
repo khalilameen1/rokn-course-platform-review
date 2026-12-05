@@ -895,18 +895,10 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
                 }
             }
         }
-        if ($event?->status === 'reserved') {
-            $calls = app(PaidAiCallExecutionService::class);
-            if ($calls->landedResult($event) !== null) {
-                return;
-            }
-            if ($calls->providerWasStarted($event)) {
-                app(AiUsageSettlementService::class)->settleUnknown($event, [
-                    'thread_id' => (int) $message->thread_id,
-                ]);
-            } else {
-                app(AiEntitlementBudgetService::class)->release($event, 'project_followup_worker_failed');
-            }
+        if ($event?->status === 'reserved' && app(PaidAiCallExecutionService::class)->recoverInterruptedReservation(
+            $event, ['thread_id' => (int) $message->thread_id], 'project_followup_worker_failed'
+        )) {
+            return;
         }
         $this->markFailedWithReply(
             (int) $message->id,

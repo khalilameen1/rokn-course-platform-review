@@ -651,18 +651,10 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
             // will replay the settled answer without another provider call.
             return;
         }
-        if ($event?->status === 'reserved') {
-            $calls = app(PaidAiCallExecutionService::class);
-            if ($calls->landedResult($event) !== null) {
-                return;
-            }
-            if ($calls->providerWasStarted($event)) {
-                app(AiUsageSettlementService::class)->settleUnknown($event, [
-                    'submission_id' => (string) $submission?->public_id,
-                ]);
-            } else {
-                app(AiEntitlementBudgetService::class)->release($event, 'project_feedback_worker_failed');
-            }
+        if ($event?->status === 'reserved' && app(PaidAiCallExecutionService::class)->recoverInterruptedReservation(
+            $event, ['submission_id' => (string) $submission?->public_id], 'project_feedback_worker_failed'
+        )) {
+            return;
         }
         $this->markUnavailable($this->submissionId, 'worker_failed');
         if ($submission) {

@@ -84,6 +84,25 @@ final class AiUsageResponsibilityBoundaryTest extends TestCase
         self::assertSame($source, data_get($event->fresh()->metadata, 'cost_usage_source'));
     }
 
+    #[\PHPUnit\Framework\Attributes\TestWith(['landed', true, 'reserved', 1])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['started', false, 'completed', 0])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['unstarted', false, 'failed', 0])]
+    public function test_interrupted_worker_uses_the_current_reservation(string $state, bool $replay, string $status, int $reserved): void
+    {
+        [, $usage, $event] = $this->reservation();
+        $current = $event->fresh();
+        $current->update(['metadata' => match ($state) {
+            'landed' => ['provider_success_landing' => ['message' => 'Saved reply']],
+            'started' => ['provider_call_state' => 'started'],
+            default => [],
+        }]);
+        $calls = app(PaidAiCallExecutionService::class);
+        self::assertSame($replay, $calls->recoverInterruptedReservation($event, [], 'worker_failed'));
+        self::assertSame($status, $current->fresh()->status);
+        self::assertSame($reserved, $usage->fresh()->reserved_requests);
+        Http::assertNothingSent();
+    }
+
     public static function providerCostFacts(): array
     {
         return [

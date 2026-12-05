@@ -179,6 +179,26 @@ final class PaidAiCallExecutionService
         return $landing;
     }
 
+    /** A landed reply stays available for recovery after the worker exits. */
+    public function recoverInterruptedReservation(AiUsageEvent $event, array $context, string $releaseReason): bool
+    {
+        return DB::transaction(function () use ($event, $context, $releaseReason): bool {
+            $locked = AiUsageEvent::query()->lockForUpdate()->find($event->id);
+            if ($this->landedResult($locked) !== null || filled(data_get($locked?->metadata, 'accepted_response'))) {
+                return true;
+            }
+            if ($locked?->status === 'reserved') {
+                if ($this->providerWasStarted($locked)) {
+                    app(AiUsageSettlementService::class)->settleUnknown($locked, $context);
+                } else {
+                    app(AiEntitlementBudgetService::class)->release($locked, $releaseReason);
+                }
+            }
+
+            return false;
+        }, 3);
+    }
+
     public function markPresented(?AiUsageEvent $event): void
     {
         if (! $event) {
