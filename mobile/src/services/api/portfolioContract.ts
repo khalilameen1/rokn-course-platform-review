@@ -1,3 +1,4 @@
+import chipLimits from '../../config/contracts/portfolio_chips.json';
 import reviewStatuses from '../../config/contracts/portfolio_review.json';
 import {truncateToCodePointLimit} from '../../utils/unicodeText';
 import {usablePortfolioMediaUrl} from '../portfolioMediaPolicy';
@@ -335,11 +336,10 @@ export const isValidPortfolioList = (
   });
 };
 
-// Limits mirror PortfolioController (tools) and PortfolioProfileController.
-export const PORTFOLIO_TOOLS_MAX = 20;
+export const PORTFOLIO_TOOLS_MAX = chipLimits.tools_per_project;
 export const PORTFOLIO_PAGE_SIZE = 20;
-export const PORTFOLIO_SKILLS_MAX = 30;
-export const PORTFOLIO_CHIP_MAX_LENGTH = 80;
+export const PORTFOLIO_SKILLS_MAX = chipLimits.skills_per_profile;
+export const PORTFOLIO_CHIP_MAX_LENGTH = chipLimits.max_length;
 
 /** Trimmed, de-duplicated chips within the server's count and length limits. */
 export const normalizePortfolioChips = (

@@ -110,8 +110,7 @@ final class PortfolioController extends Controller
             'course_id' => 'nullable|integer|exists:courses,id',
             'source_project_id' => 'nullable|integer|exists:projects,id',
             'role' => 'nullable|string|max:255',
-            'tools' => 'nullable|array|max:20',
-            'tools.*' => 'string|max:80',
+            ...$this->toolRules(),
             'external_url' => ['nullable', 'string', 'max:2000', SafeExternalUrl::validationRule()],
             'completed_at' => 'nullable|date',
             'is_featured' => 'nullable|boolean',
@@ -174,8 +173,7 @@ final class PortfolioController extends Controller
             'title' => 'sometimes|required|string|max:255',
             'description' => 'nullable|string',
             'role' => 'nullable|string|max:255',
-            'tools' => 'nullable|array|max:20',
-            'tools.*' => 'string|max:80',
+            ...$this->toolRules(),
             'external_url' => ['nullable', 'string', 'max:2000', SafeExternalUrl::validationRule()],
             'completed_at' => 'nullable|date',
             'is_featured' => 'nullable|boolean',
@@ -228,6 +226,14 @@ final class PortfolioController extends Controller
         }
 
         return $this->responses->success($item, 'تم حفظ المشروع للمراجعة');
+    }
+
+    private function toolRules(): array
+    {
+        return [
+            'tools' => 'nullable|array|max:'.config('learner_contracts.portfolio_chips.tools_per_project'),
+            'tools.*' => 'string|max:'.config('learner_contracts.portfolio_chips.max_length'),
+        ];
     }
 
     private function user(): User
