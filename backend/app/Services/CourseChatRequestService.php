@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\CoachMessageLimits;
 use App\Exceptions\AttachmentUploadRejected;
 use App\Models\AiInputAttachment;
 use App\Models\Course;
@@ -61,7 +62,7 @@ final class CourseChatRequestService
 
         return [
             'enabled' => (bool) ($payload['chat_attachments_enabled'] ?? false) && $maximum > 0,
-            'max_files' => min(5, $maximum),
+            'max_files' => min(CoachMessageLimits::attachmentsPerMessage(), $maximum),
         ];
     }
 }

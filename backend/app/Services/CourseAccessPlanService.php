@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\CoachMessageLimits;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use App\Models\CourseEnrollment;
@@ -257,7 +258,7 @@ final readonly class CourseAccessPlanService
                 : 0,
             'chat_attachments_enabled' => $chatAttachmentsEnabled,
             'chat_attachment_max_files' => $chatAttachmentsEnabled
-                ? min(5, max(1, (int) ($terms['chat_attachment_max_files'] ?? 1)))
+                ? min(CoachMessageLimits::attachmentsPerMessage(), max(1, (int) ($terms['chat_attachment_max_files'] ?? 1)))
                 : 0,
             'project_feedback_level' => $effectiveFeedback,
             'project_report_enabled' => $reportEnabled,
@@ -270,7 +271,7 @@ final readonly class CourseAccessPlanService
                 : 0,
             'project_attachments_enabled' => $projectAttachmentsEnabled,
             'project_attachment_max_files' => $projectAttachmentsEnabled
-                ? min(5, max(1, (int) ($terms['project_followup_attachment_max_files'] ?? 1)))
+                ? min(CoachMessageLimits::attachmentsPerMessage(), max(1, (int) ($terms['project_followup_attachment_max_files'] ?? 1)))
                 : 0,
             'project_output_enabled' => $threadEnabled
                 && (bool) ($terms['project_output_enabled'] ?? false),

@@ -1,3 +1,4 @@
 {
-  "project_reply_code_points": 2000
+  "project_reply_code_points": 2000,
+  "attachments_per_message": 5
 }

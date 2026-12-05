@@ -235,7 +235,7 @@ final class ProjectFeedbackThreadService
             if (! $contract) {
                 throw new AuthorizationException('Replies are not included in this course plan.');
             }
-            $maxAttachments = min(5, max(0, (int) ($contract['project_attachment_max_files'] ?? 0)));
+            $maxAttachments = min(CoachMessageLimits::attachmentsPerMessage(), max(0, (int) ($contract['project_attachment_max_files'] ?? 0)));
             if ($attachmentIds !== [] && (
                 ! (bool) ($contract['project_attachments_enabled'] ?? false)
                 || count($attachmentIds) > $maxAttachments
@@ -403,7 +403,7 @@ final class ProjectFeedbackThreadService
             'reply_enabled' => $replyIncluded,
             'attachments_enabled' => $canReply && (bool) ($contract['project_attachments_enabled'] ?? false),
             'attachment_max_files' => $canReply
-                ? min(5, max(0, (int) ($contract['project_attachment_max_files'] ?? 0)))
+                ? min(CoachMessageLimits::attachmentsPerMessage(), max(0, (int) ($contract['project_attachment_max_files'] ?? 0)))
                 : 0,
             'status' => $thread->status,
             'report_status' => $reportStatus,

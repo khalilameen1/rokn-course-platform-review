@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Support\CoachMessageLimits;
 use App\Exceptions\AiChatDailyLimitReachedException;
 use App\Http\Controllers\Controller;
 use App\Models\AiInputAttachment;
@@ -320,7 +321,7 @@ final class CourseChatController extends Controller
     ): JsonResponse {
         $validated = $request->validate([
             'message' => 'nullable|string|max:16000|required_without:attachment_ids',
-            'attachment_ids' => 'nullable|array|max:5|required_without:message',
+            'attachment_ids' => 'nullable|array|max:'.CoachMessageLimits::attachmentsPerMessage().'|required_without:message',
             'attachment_ids.*' => 'required|uuid|distinct',
             'client_request_id' => 'nullable|uuid',
             'lesson_id' => 'nullable|integer|exists:lessons,id',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\CoachMessageLimits;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use App\Models\CourseEnrollment;
@@ -98,12 +99,12 @@ final readonly class CoursePlanAttachmentGrantService
         $snapshot['chat_attachments_enabled'] = $existingChat || $addChat;
         $snapshot['chat_attachment_max_files'] = max(
             $existingChat ? (int) $snapshot['chat_attachment_max_files'] : 0,
-            $addChat ? min(5, max(1, (int) $plan->chat_attachment_max_files)) : 0
+            $addChat ? min(CoachMessageLimits::attachmentsPerMessage(), max(1, (int) $plan->chat_attachment_max_files)) : 0
         );
         $snapshot['project_followup_attachments_enabled'] = $existingProject || $addProject;
         $snapshot['project_followup_attachment_max_files'] = max(
             $existingProject ? (int) $snapshot['project_followup_attachment_max_files'] : 0,
-            $addProject ? min(5, max(1, (int) $plan->project_followup_attachment_max_files)) : 0
+            $addProject ? min(CoachMessageLimits::attachmentsPerMessage(), max(1, (int) $plan->project_followup_attachment_max_files)) : 0
         );
         if ($snapshot === $original) {
             return false;

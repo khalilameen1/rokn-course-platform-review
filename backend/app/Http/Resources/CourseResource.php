@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\CoachMessageLimits;
 use App\Models\CourseEnrollment;
 use App\Models\CourseRating;
 use App\Models\CourseSection;
@@ -259,7 +260,7 @@ class CourseResource extends BaseCourseResource
             && (bool) ($this->projectFeedbackContract['chat_attachments_enabled'] ?? false)
             && $planAttachmentMax > 0;
         $baseData['chat_attachment_max_files'] = $baseData['chat_attachments_enabled']
-            ? min(5, $planAttachmentMax)
+            ? min(CoachMessageLimits::attachmentsPerMessage(), $planAttachmentMax)
             : 0;
         $baseData['projects_available'] = $hasCourseAccess && $this->projectsEnabled;
 

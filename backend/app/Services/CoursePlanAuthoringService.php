@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\CoachMessageLimits;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use Illuminate\Support\Collection;
@@ -270,11 +271,11 @@ final readonly class CoursePlanAuthoringService
             'chat_token_budget' => $chatEnabled ? max(100, (int) ($row['chat_token_budget'] ?? 100)) : 0,
             'chat_attachments_enabled' => $chatAttachmentsEnabled,
             'chat_attachment_max_files' => $chatAttachmentsEnabled
-                ? min(5, max(1, (int) ($row['chat_attachment_max_files'] ?? 1)))
+                ? min(CoachMessageLimits::attachmentsPerMessage(), max(1, (int) ($row['chat_attachment_max_files'] ?? 1)))
                 : 0,
             'project_followup_attachments_enabled' => $projectAttachmentsEnabled,
             'project_followup_attachment_max_files' => $projectAttachmentsEnabled
-                ? min(5, max(1, (int) ($row['project_followup_attachment_max_files'] ?? 1)))
+                ? min(CoachMessageLimits::attachmentsPerMessage(), max(1, (int) ($row['project_followup_attachment_max_files'] ?? 1)))
                 : 0,
             // Runtime limits are copied from the global tier policy
             // above. A course save may change the commercial offer,

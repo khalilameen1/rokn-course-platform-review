@@ -1,3 +1,4 @@
+import coachMessageLimits from '../../../config/contracts/coach_message_limits.json';
 import {readChatAttachments} from './chatAttachments';
 import type {ProjectFeedbackThread} from '../types';
 import {
@@ -28,7 +29,7 @@ export const mapProjectFeedbackThread = (
     replyLimitReached: explicitBoolean(thread.reply_limit_reached),
     attachmentsEnabled: valueAsBoolean(thread.attachments_enabled),
     attachmentMaxFiles: Math.min(
-      5,
+      coachMessageLimits.attachments_per_message,
       Math.max(0, Number(thread.attachment_max_files) || 0),
     ),
     messages: asArray<DataRecord>(thread.messages).flatMap(message => {

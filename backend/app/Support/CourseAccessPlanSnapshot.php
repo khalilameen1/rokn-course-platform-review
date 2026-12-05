@@ -137,7 +137,7 @@ final class CourseAccessPlanSnapshot
             }
             $enabled = (bool) $snapshot['chat_attachments_enabled'];
             $maximum = (int) $snapshot['chat_attachment_max_files'];
-            if (($enabled && (! $snapshot['chat_enabled'] || $maximum < 1 || $maximum > 5))
+            if (($enabled && (! $snapshot['chat_enabled'] || $maximum < 1 || $maximum > CoachMessageLimits::attachmentsPerMessage()))
                 || (! $enabled && $maximum !== 0)) {
                 throw new LogicException('The access-plan snapshot contains an invalid attachment contract.');
             }
@@ -151,7 +151,7 @@ final class CourseAccessPlanSnapshot
             $projectEnabled = (bool) $snapshot['project_followup_attachments_enabled'];
             $projectMaximum = (int) $snapshot['project_followup_attachment_max_files'];
             $enhanced = (string) $snapshot['project_feedback_level'] === CourseAccessPlan::FEEDBACK_ENHANCED;
-            if (($projectEnabled && (! $enhanced || $projectMaximum < 1 || $projectMaximum > 5))
+            if (($projectEnabled && (! $enhanced || $projectMaximum < 1 || $projectMaximum > CoachMessageLimits::attachmentsPerMessage()))
                 || (! $projectEnabled && $projectMaximum !== 0)) {
                 throw new LogicException('The access-plan snapshot contains an invalid project attachment contract.');
             }

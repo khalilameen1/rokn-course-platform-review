@@ -23,6 +23,11 @@ final class SendProjectFeedbackMessageRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['message' => 'nullable|string|max:'.CoachMessageLimits::projectReplyLength().'|required_without:attachment_ids', 'attachment_ids' => 'nullable|array|max:5|required_without:message', 'attachment_ids.*' => 'uuid|distinct', 'client_request_id' => 'required|string|min:8|max:100'];
+        return [
+            'message' => 'nullable|string|max:'.CoachMessageLimits::projectReplyLength().'|required_without:attachment_ids',
+            'attachment_ids' => 'nullable|array|max:'.CoachMessageLimits::attachmentsPerMessage().'|required_without:message',
+            'attachment_ids.*' => 'uuid|distinct',
+            'client_request_id' => 'required|string|min:8|max:100',
+        ];
     }
 }

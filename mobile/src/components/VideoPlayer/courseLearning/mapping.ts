@@ -1,3 +1,4 @@
+import coachMessageLimits from '../../../config/contracts/coach_message_limits.json';
 import {requestCourseDetails} from '../../../services/api/courseDetailsRequest';
 import {learnerErrorMessage} from '../../../utils/errorPayload';
 import type {
@@ -219,7 +220,7 @@ export const mapCoursePayload = (
       valueAsString(rawCourse.chat_entitlement_revision).trim() || undefined,
     chatAttachmentsEnabled: explicitBoolean(rawCourse.chat_attachments_enabled),
     chatAttachmentMaxFiles: Math.min(
-      5,
+      coachMessageLimits.attachments_per_message,
       Math.max(0, Number(rawCourse.chat_attachment_max_files ?? 0) || 0),
     ),
     certificateAvailable,
