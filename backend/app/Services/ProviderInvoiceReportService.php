@@ -12,6 +12,15 @@ use App\Support\ReportPeriod;
 /** Recorded final invoices; no inferred bill or allocation by usage. */
 final class ProviderInvoiceReportService
 {
+    public static function costsComplete(array $invoices, mixed $aiCost): bool
+    {
+        $costs = $invoices['services']->pluck('actual_egp', 'key');
+
+        return ! $invoices['shared_costs'] && $invoices['missing_fx'] === 0 && $aiCost !== null
+            && collect(['bunny_delivery', 'bunny_storage', 'infrastructure'])
+                ->every(fn (string $key): bool => $costs->get($key) !== null);
+    }
+
     public function summary(ReportPeriod $period, ?int $courseId = null): array
     {
         $query = OperatingCostPool::query()->where('is_final', true);

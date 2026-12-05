@@ -253,9 +253,7 @@ final readonly class PlatformCommercialReportService
                 'ai_cost_usd' => $ai['cost_usd'], 'ai_cost_complete' => $ai['cost_complete'],
                 'ai_estimated_requests' => $ai['estimated_cost_requests'],
             ]);
-            $complete = ! $invoiceReport['shared_costs'] && $invoiceReport['missing_fx'] === 0
-                && $ai['cost_egp'] !== null && collect(['bunny_delivery', 'bunny_storage', 'infrastructure'])
-                    ->every(fn (string $key): bool => $invoiceReport['services']->firstWhere('key', $key)['actual_egp'] !== null);
+            $complete = ProviderInvoiceReportService::costsComplete($invoiceReport, $ai['cost_egp']);
             $summary['service_cost_complete'] = $complete;
             $summary['service_cost_egp'] = $complete
                 ? Money::ofEgp($ai['cost_egp'])->add($invoiceReport['known_total_egp'])->toFloat(4) : null;

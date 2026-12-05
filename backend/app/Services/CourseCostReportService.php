@@ -50,10 +50,7 @@ final class CourseCostReportService
         $services->prepend(['key' => self::OPENROUTER_SERVICE, 'label' => 'OpenRouter',
             'actual_egp' => $summary['cost_egp'], 'actual_complete' => $summary['cost_egp'] !== null,
             'with_estimates_egp' => null, 'estimate_complete' => false]);
-        $complete = ! $invoices['shared_costs'] && $invoices['missing_fx'] === 0
-            && $summary['cost_egp'] !== null
-            && $services->whereIn('key', ['bunny_delivery', 'bunny_storage', 'infrastructure'])
-                ->every(fn (array $service): bool => $service['actual_complete']);
+        $complete = ProviderInvoiceReportService::costsComplete($invoices, $summary['cost_egp']);
 
         return [
             'users' => $rows,
