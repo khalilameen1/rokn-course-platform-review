@@ -158,12 +158,14 @@ final class FeedbackController extends Controller
 
     private function writeRules(): array
     {
+        $screenKey = config('learner_contracts.feedback_screen_key');
+
         return [
             'client_request_id' => ['required', 'uuid'],
             'category' => ['required', Rule::in(array_keys(FeedbackReport::CATEGORIES))],
             'message' => ['required', 'string', 'min:'.config('learner_contracts.feedback_message.minimum_report_length'), 'max:'.config('learner_contracts.feedback_message.maximum_length')],
             'requester_email' => ['nullable', 'email:rfc', 'max:254'],
-            'screen_key' => ['nullable', 'string', 'max:64', 'regex:/^[a-z0-9._-]+$/'],
+            'screen_key' => ['nullable', 'string', 'max:'.$screenKey['max_length'], 'regex:/^['.$screenKey['character_class'].']+$/D'],
             'course_id' => 'nullable|integer|exists:courses,id',
             'lesson_id' => 'nullable|integer|exists:lessons,id',
             'order_id' => 'nullable|integer|exists:orders,id',

@@ -1,0 +1,4 @@
+{
+  "max_length": 64,
+  "character_class": "a-z0-9._-"
+}

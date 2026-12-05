@@ -1,4 +1,5 @@
 import {appBuildNumber} from '../../utils/appBuildNumber';
+import screenKeyPolicy from '../../config/contracts/feedback_screen_key.json';
 import caseNumberPolicy from '../../config/contracts/support_case_number.json';
 import {z} from 'zod';
 import {osMajor} from '../../utils/osMajor';
@@ -18,13 +19,15 @@ import {
   type ProductFeedbackReceipt,
 } from './contracts';
 
+const invalidScreenCharacters = new RegExp(`[^${screenKeyPolicy.character_class}]+`, 'g');
+
 const normalizeScreenKey = (value?: string) => {
   const normalized = String(value || 'feedback')
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, '_')
+    .replace(invalidScreenCharacters, '_')
     .replace(/^_+|_+$/g, '')
-    .slice(0, 64);
+    .slice(0, screenKeyPolicy.max_length);
   return normalized || 'feedback';
 };
 

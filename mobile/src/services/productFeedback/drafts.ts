@@ -1,3 +1,4 @@
+import screenKeyPolicy from '../../config/contracts/feedback_screen_key.json';
 import {
   FEEDBACK_MESSAGE_LIMIT,
   feedbackLength,
@@ -297,7 +298,7 @@ export const loadProductFeedbackDraft = async (
       typeof parsed.includeDiagnostics === 'boolean' &&
       (parsed.sourceScreen === undefined ||
         (typeof parsed.sourceScreen === 'string' &&
-          parsed.sourceScreen.length <= 64)) &&
+          parsed.sourceScreen.length <= screenKeyPolicy.max_length)) &&
       isUuid(parsed.clientRequestId) &&
       Number.isFinite(parsed.updatedAt) &&
       Number(parsed.updatedAt) <= Date.now() + 5 * 60 * 1000 &&
@@ -339,7 +340,7 @@ export const saveProductFeedbackDraft = async (
       typeof draft.includeDiagnostics !== 'boolean' ||
       (draft.sourceScreen !== undefined &&
         (typeof draft.sourceScreen !== 'string' ||
-          draft.sourceScreen.length > 64)) ||
+          draft.sourceScreen.length > screenKeyPolicy.max_length)) ||
       typeof draft.message !== 'string' ||
       !Number.isFinite(draft.updatedAt) ||
       feedbackLength(draft.message) > FEEDBACK_MESSAGE_LIMIT
