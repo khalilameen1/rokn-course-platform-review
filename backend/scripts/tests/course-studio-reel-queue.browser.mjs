@@ -144,6 +144,8 @@ const server = createServer(async (request, response) => {
         const section = {id, module_id: 7, type: 'lesson', title: fields.title_ar, title_ar: fields.title_ar,
             order: Number(fields.order), update_url: `/sections/${id}`, delete_url: `/sections/${id}`, has_video: true,
             row_label: 'مقطع'};
+        const title = section.title.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+        section.row_html = `<div class="outline-item" data-section-id="${id}" data-section-type="lesson"><strong>${title}</strong></div>`;
         sections.push(section);
         return json(response, 200, {success: true, authoring_version: version, section});
     }
