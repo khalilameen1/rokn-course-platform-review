@@ -12,6 +12,7 @@ jest.mock('@react-native-clipboard/clipboard', () => ({
 jest.mock('react-native-svg', () => ({
   __esModule: true,
   default: 'Svg',
+  Svg: 'Svg',
   Path: 'Path',
   Rect: 'Rect',
 }));
