@@ -43,7 +43,7 @@ final class AdminCoursePdfCreateReceiptTest extends TestCase
             'pdf_file' => new UploadedFile($fixture->getPathname(), 'notes.txt', 'text/plain', null, true),
         ], ['Accept' => 'application/json'])->assertOk();
         $pdf = CoursePdf::findOrFail($response->json('pdf.id'));
-        $pdf->forceFill(['title' => 'Current title', 'platform' => 'computer'])->save();
+        $pdf->forceFill(['title' => 'Notes <final>', 'platform' => 'computer'])->save();
         $course->forceFill(['authoring_version' => 7])->save();
         $before = DB::table('admin_authoring_create_intents')->first();
 
@@ -53,7 +53,9 @@ final class AdminCoursePdfCreateReceiptTest extends TestCase
                 ->assertJsonPath('state', 'completed')
                 ->assertJsonPath('success', true)
                 ->assertJsonPath('pdf.id', $pdf->id)
-                ->assertJsonPath('pdf.title', 'Current title')
+                ->assertJsonPath('pdf.title', 'Notes <final>')
+                ->assertJsonPath('pdf.row_html', static fn (string $html): bool => str_contains($html, 'Notes &lt;final&gt;')
+                    && str_contains($html, 'للكمبيوتر · نسخ الرابط'))
                 ->assertJsonPath('pdf.platform', 'computer')
                 ->assertJsonPath('receipt_authoring_version', 5)
                 ->assertJsonPath('authoring_version', 7);

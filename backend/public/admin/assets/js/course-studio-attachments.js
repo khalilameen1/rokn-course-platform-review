@@ -109,34 +109,21 @@
             activeStatus.classList.toggle('inactive', !active);
         };
 
-        const card = pdf => {
-            const node = document.createElement('article');
-            node.className = 'studio-attachment';
-            node.dataset.pdfId = String(pdf.id);
-            node.innerHTML = '<span class="studio-attachment__drag" aria-label="اسحب لترتيب المرفق"><i class="fa fa-bars" aria-hidden="true"></i></span><span class="studio-attachment__icon"><i class="fa" aria-hidden="true"></i></span><span class="studio-attachment__copy"><strong></strong><small></small></span><span class="studio-attachment__actions"><a target="_blank" rel="noopener" aria-label="فتح المرفق"><i class="fa fa-eye" aria-hidden="true"></i></a><button type="button" data-studio-pdf-toggle aria-label=""><i class="fa" aria-hidden="true"></i></button><button type="button" data-studio-pdf-edit aria-label="تعديل المرفق"><i class="fa fa-pencil" aria-hidden="true"></i></button></span>';
-            const external = sourceType(pdf) === 'external';
-            node.querySelector('.studio-attachment__icon').classList.toggle('studio-attachment__icon--link', external);
-            node.querySelector('.studio-attachment__icon i').classList.add(external ? 'fa-link' : 'fa-file-o');
-            node.querySelector('strong').textContent = pdf.title;
-            node.querySelector('small').textContent = [
-                external ? 'رابط' : pdf.formatted_file_size,
-                platform(pdf) === 'computer' ? 'للكمبيوتر · نسخ الرابط' : 'للهاتف · تحميل',
-                pdf.is_active ? 'ظاهر للطلاب' : 'مخفي',
-            ].filter(Boolean).join(' · ');
-            node.querySelector('a').href = pdf.preview_url;
-            const toggle = node.querySelector('[data-studio-pdf-toggle]');
-            toggle.dataset.studioPdfToggle = String(pdf.id);
-            toggle.setAttribute('aria-label', pdf.is_active ? 'إخفاء المرفق' : 'إظهار المرفق');
-            toggle.querySelector('i').classList.add(pdf.is_active ? 'fa-eye-slash' : 'fa-eye');
-            node.querySelector('[data-studio-pdf-edit]').dataset.studioPdfEdit = String(pdf.id);
-            return node;
-        };
-
-        const render = ordered => {
+        const render = (ordered, saved) => {
             const canonical = ordered.slice().sort((left, right) => Number(left.order) - Number(right.order));
+            const nodes = new Map(Array.from(list.children, node => [node.dataset.pdfId, node]));
+            if (saved) {
+                const template = document.createElement('template');
+                template.innerHTML = saved.row_html || '';
+                const node = template.content.firstElementChild;
+                if (!node?.matches('article.studio-attachment') || node.dataset.pdfId !== String(saved.id)) throw core.invalid();
+                nodes.set(node.dataset.pdfId, node);
+            }
+            const rows = canonical.map(pdf => nodes.get(String(pdf.id)));
+            if (rows.some(node => !node)) throw core.invalid();
             pdfs.clear();
             canonical.forEach(pdf => pdfs.set(Number(pdf.id), pdf));
-            list.replaceChildren(...canonical.map(card));
+            list.replaceChildren(...rows);
             empty.hidden = canonical.length > 0;
         };
 
@@ -225,7 +212,7 @@
                     if (!validPdf(response.pdf) || Number(response.pdf.id) !== id || response.pdf.is_active === current.is_active) throw core.invalid();
                     core.syncVersion(nextVersion);
                     pdfs.set(id, response.pdf);
-                    render(Array.from(pdfs.values()));
+                    render(Array.from(pdfs.values()), response.pdf);
                     if (editingId === id) setActive(Boolean(response.pdf.is_active));
                     core.notify(response.message || 'تم تحديث ظهور المرفق');
                 }, {reloadOnError: true});
@@ -337,7 +324,7 @@
                 const nextVersion = core.requireMutation(response, expectedVersion, !duplicateCreate);
                 core.syncVersion(nextVersion);
                 pdfs.set(Number(response.pdf.id), response.pdf);
-                render(Array.from(pdfs.values()));
+                render(Array.from(pdfs.values()), response.pdf);
                 clearPendingSave();
                 resetCreate();
                 editor.hidden = true;

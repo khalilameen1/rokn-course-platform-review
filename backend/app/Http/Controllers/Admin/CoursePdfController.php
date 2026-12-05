@@ -88,7 +88,7 @@ final class CoursePdfController extends Controller
         return response()->json([
             'state' => 'completed',
             'success' => true,
-            'pdf' => $presenter->one($editable, $pdf),
+            'pdf' => $presenter->savedRow($editable, $pdf),
             'receipt_authoring_version' => $receiptVersion,
             'authoring_version' => $version,
         ])->header('Cache-Control', 'no-store');

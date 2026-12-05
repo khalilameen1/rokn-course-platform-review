@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 
 const {chromium} = await import(process.env.ROKN_PLAYWRIGHT_MODULE || 'playwright');
 const backendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const scripts = ['request.js', 'course-studio-core.js', 'course-studio-attachments.js', 'course-studio.js'];
+const scripts = ['request.js', 'course-studio-core.js', 'course-studio-attachments.js', 'course-studio.js', 'course-studio-picker.js'];
 // Exercise the actual shared form and its browser behaviour, not a second
 // handwritten source/target editor that could drift from the Blade partial.
 const formMarkup = (await readFile(resolve(backendRoot, 'resources/views/admin/course-pdfs/partials/form.blade.php'), 'utf8'))
@@ -14,7 +14,6 @@ const formMarkup = (await readFile(resolve(backendRoot, 'resources/views/admin/c
     .replace(/\{\{[\s\S]*?\}\}/g, expression => expression.includes('allowed_upload_extensions')
         ? '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.jpg,.jpeg,.png,.webp,.zip'
         : '1');
-const sharedScript = await readFile(resolve(backendRoot, 'resources/views/admin/course-pdfs/partials/form-scripts.blade.php'), 'utf8');
 let version = 7;
 let nextId = 3;
 let validationFailure = false;
@@ -37,6 +36,7 @@ const row = (id, attributes = {}) => ({
     toggle_url: `/pdfs/${id}/toggle`, delete_url: `/pdfs/${id}`,
     ...attributes,
 });
+const rowMarkup = pdf => `<article class="studio-attachment" data-pdf-id="${pdf.id}"><small>${pdf.source_type === 'external' ? 'رابط' : pdf.formatted_file_size} · ${pdf.platform === 'computer' ? 'للكمبيوتر · نسخ الرابط' : 'للهاتف · تحميل'}</small><button data-studio-pdf-edit="${pdf.id}">تعديل</button><button data-studio-pdf-toggle="${pdf.id}">ظهور</button></article>`;
 const records = new Map([
     [1, row(1)],
     [2, row(2, {source_type: 'external', platform: 'computer', external_url: 'https://www.dropbox.com/s/example/file.zip?dl=1', formatted_file_size: null})],
@@ -49,7 +49,7 @@ const fixture = () => `<!doctype html><html dir="rtl" lang="ar"><head><meta char
   <button type="button" data-studio-attachments-close>إغلاق</button>
   <script type="application/json" id="coursePdfAuthoringGraph">${JSON.stringify({store_url: '/pdfs', create_receipt_url: '/pdfs/create-intents/__INTENT__', reorder_url: '/pdfs/reorder', pdfs: [...records.values()]})}</script>
   <div class="studio-attachments-panel__body">
-   <div id="studioCoursePdfList" class="studio-attachments-list">${[...records.values()].map(pdf => `<article class="studio-attachment" data-pdf-id="${pdf.id}"><button data-studio-pdf-edit="${pdf.id}">تعديل</button><button data-studio-pdf-toggle="${pdf.id}">ظهور</button></article>`).join('')}</div>
+   <div id="studioCoursePdfList" class="studio-attachments-list">${[...records.values()].map(pdf => rowMarkup(pdf)).join('')}</div>
    <div id="studioCoursePdfEmpty" hidden>لا توجد مرفقات</div><button type="button" data-studio-pdf-add>إضافة</button>
    <div id="studioCoursePdfEditor" class="studio-attachment-editor" hidden><form id="coursePdfForm" action="/pdfs" enctype="multipart/form-data">
     <input type="hidden" name="_token" value="fixture-token"><input type="hidden" name="authoring_request_id"><input type="hidden" name="authoring_version" value="${version}"><input type="hidden" name="_method" value="POST" disabled>
@@ -61,11 +61,11 @@ const fixture = () => `<!doctype html><html dir="rtl" lang="ar"><head><meta char
 <script>window.Sortable=class{constructor(element,options){window.attachmentSortable={element,options};}};
 window.attachmentFetches=[];const nativeFetch=window.fetch;window.fetch=(url,options)=>{window.attachmentFetches.push({url:String(url),method:options?.method||'GET'});return nativeFetch(url,options);};</script>
 ${scripts.map(name => `<script src="/${name}"></script>`).join('')}
-${sharedScript}
 </body></html>`;
 
 const json = (response, value, status = 200) => {
     response.writeHead(status, {'Content-Type': 'application/json; charset=utf-8'});
+    if (value.pdf && !value.pdf.deleted) value = {...value, pdf: {...value.pdf, row_html: rowMarkup(value.pdf)}};
     response.end(JSON.stringify(value));
 };
 const server = createServer(async (request, response) => {
@@ -180,7 +180,12 @@ try {
     const source = page.locator('#attachmentSource');
     const target = page.locator('#attachmentPlatform');
     const url = page.locator('#attachmentExternalUrl');
-    const file = page.locator('#pdfFile');
+    const file = page.locator('.filepond--browser');
+    const selectedFile = () => page.locator('#coursePdfForm').evaluate(form => new FormData(form).get('pdf_file')?.name ?? null);
+    const chooseFile = async upload => {
+        await file.setInputFiles(upload);
+        await page.waitForFunction(name => new FormData(document.getElementById('coursePdfForm')).get('pdf_file')?.name === name, upload.name);
+    };
     const submit = page.locator('#coursePdfForm button[type="submit"]');
     const title = page.locator('#coursePdfForm [name="title"]');
     const waitIdle = () => page.waitForFunction(() => document.getElementById('coursePdfForm').getAttribute('aria-busy') !== 'true' && !document.getElementById('courseStudio').inert);
@@ -195,10 +200,10 @@ try {
     assert.equal(await file.getAttribute('required'), '');
     assert.equal(await url.isDisabled(), true);
     await title.fill('ملفات التطبيق');
-    await file.setInputFiles(pdfFile);
+    await chooseFile(pdfFile);
     await source.selectOption('external');
-    assert.equal(await file.evaluate(input => input.files.length), 0, 'switching to link must discard a selected stale upload');
-    assert.equal(await file.isDisabled(), true);
+    assert.equal(await selectedFile(), null, 'switching to link must discard a selected stale upload');
+    await page.locator('.filepond--root[data-disabled]').waitFor({state: 'attached'});
     assert.equal(await url.getAttribute('maxlength'), '2000');
     const signedUrl = 'https://files.example.com/project.zip?token=A%2Fb%3D&download=1';
     await url.fill(signedUrl);
@@ -230,21 +235,22 @@ try {
     await source.selectOption('upload');
     assert.equal(await url.inputValue(), '');
     assert.equal(await url.isDisabled(), true);
-    assert.equal(await file.getAttribute('required'), '', 'an external row has no existing uploaded file');
+    await page.locator('.filepond--browser[required]').waitFor({state: 'attached'});
     const beforeInvalid = requests.length;
     await submit.click();
     assert.equal(requests.length, beforeInvalid);
     await file.setInputFiles({name: 'page.html', mimeType: 'text/html', buffer: Buffer.from('not a PDF')});
-    assert.equal(await file.evaluate(input => input.checkValidity()), false);
+    assert.equal(await selectedFile(), null);
+    await page.waitForFunction(() => document.querySelector('[data-picker-error]').textContent.includes('ZIP'));
     await file.evaluate(input => {
         const transfer = new DataTransfer();
         transfer.items.add(new File([new Uint8Array(50 * 1024 * 1024 + 1)], 'too-large.zip', {type: 'application/zip'}));
         input.files = transfer.files;
         input.dispatchEvent(new Event('change', {bubbles: true}));
     });
-    assert.match(await file.evaluate(input => input.validationMessage), /50/);
-    assert.equal(await file.evaluate(input => input.checkValidity()), false);
-    await file.setInputFiles(pdfFile);
+    await page.waitForFunction(() => document.querySelector('[data-picker-error]').textContent.includes('50'));
+    assert.equal(await selectedFile(), null);
+    await chooseFile(pdfFile);
     await target.selectOption('mobile');
     await save();
     assert.equal(records.get(3).source_type, 'upload');
@@ -253,18 +259,18 @@ try {
     assert.equal(requests.at(-1).pdf_file.name, 'guide.pdf');
 
     await edit(1);
-    assert.equal(await file.getAttribute('required'), null, 'metadata editing keeps the existing uploaded file');
+    await page.locator('.filepond--browser:not([required])').waitFor({state: 'attached'});
     await target.selectOption('computer');
     await save();
     assert.equal(records.get(1).platform, 'computer', 'source and target must remain independent');
     assert.equal(records.get(1).formatted_file_size, '2 KB');
 
     await edit(3);
-    await file.setInputFiles({name: 'replacement.zip', mimeType: 'application/zip', buffer: Buffer.from('ZIP fixture payload')});
+    await chooseFile({name: 'replacement.zip', mimeType: 'application/zip', buffer: Buffer.from('ZIP fixture payload')});
     await save();
     assert.equal(requests.at(-1).pdf_file.name, 'replacement.zip');
     await edit(3);
-    await file.setInputFiles({name: 'reference.png', mimeType: 'image/png', buffer: Buffer.from('image fixture payload')});
+    await chooseFile({name: 'reference.png', mimeType: 'image/png', buffer: Buffer.from('image fixture payload')});
     await save();
     assert.equal(requests.at(-1).pdf_file.name, 'reference.png');
     await edit(3);
@@ -309,7 +315,7 @@ try {
     assert.equal(await source.inputValue(), 'upload');
     assert.equal(await target.inputValue(), 'mobile');
     assert.equal(await url.inputValue(), '');
-    assert.equal(await file.evaluate(input => input.files.length), 0);
+    assert.equal(await selectedFile(), null);
     await source.selectOption('external');
     await url.fill('https://files.example.com/discard.zip');
     await page.locator('[data-studio-pdf-cancel]').click();
@@ -320,7 +326,7 @@ try {
     // A real pending browser request owns this selection. Inert blocks normal
     // editing/removal/revisit; failed HTTP admission must keep the same file.
     await title.fill('مسودة مرفق لم يقبلها الخادم');
-    await file.setInputFiles(pdfFile);
+    await chooseFile(pdfFile);
     const pendingRequestId = await page.locator('[name="authoring_request_id"]').inputValue();
     const pendingRequests = requests.length;
     deferNextPost = true;
@@ -329,22 +335,22 @@ try {
     await page.waitForFunction(() => document.getElementById('coursePdfForm').getAttribute('aria-busy') === 'true');
     while (!releasePost) await new Promise(resolveWait => setTimeout(resolveWait, 10));
     assert.equal(await page.locator('#courseStudio').evaluate(element => element.inert), true);
-    assert.equal(await page.locator('#removeFile').isDisabled(), true);
+    assert.equal(await page.locator('.filepond--action-remove-item').isDisabled(), true);
     assert.equal(await page.locator('[data-studio-pdf-edit="1"]').isDisabled(), true);
     assert.equal(await page.locator('[data-studio-pdf-cancel]').isDisabled(), true);
-    const removeBounds = await page.locator('#removeFile').boundingBox();
+    const removeBounds = await page.locator('.filepond--action-remove-item').boundingBox();
     await page.mouse.click(removeBounds.x + removeBounds.width / 2, removeBounds.y + removeBounds.height / 2);
-    assert.equal(await file.evaluate(input => input.files[0].name), pdfFile.name);
+    assert.equal(await selectedFile(), pdfFile.name);
     assert.equal(requests.length, pendingRequests + 1);
     releasePost();
     await waitIdle();
     assert.equal(await title.inputValue(), 'مسودة مرفق لم يقبلها الخادم');
-    assert.equal(await file.evaluate(input => input.files[0].name), pdfFile.name);
+    assert.equal(await selectedFile(), pdfFile.name);
     assert.equal(await page.locator('[name="authoring_request_id"]').inputValue(), pendingRequestId);
     assert.match(await page.locator('[data-pdf-feedback]').textContent(), /تعذر حفظ/);
     nextPostFailure = 422;
     await save();
-    assert.equal(await file.evaluate(input => input.files[0].name), pdfFile.name);
+    assert.equal(await selectedFile(), pdfFile.name);
     assert.equal(await title.inputValue(), 'مسودة مرفق لم يقبلها الخادم');
     assert.equal(await page.locator('[name="authoring_request_id"]').inputValue(), pendingRequestId);
 
@@ -360,9 +366,9 @@ try {
     assert.equal(await page.evaluate(() => window.admissionDocument), true, 'uncertain admission must stay in the original document');
     assert.equal(await page.locator('html').getAttribute('data-authoring-reconciliation'), null);
     assert.equal(await title.inputValue(), 'مسودة مرفق لم يقبلها الخادم', 'connection recovery must retain the unaccepted attachment draft');
-    assert.equal(await file.evaluate(input => input.files[0]?.name), pdfFile.name);
+    assert.equal(await selectedFile(), pdfFile.name);
     assert.equal(await title.isDisabled(), true, 'an unresolved retry keeps its captured fields immutable');
-    assert.equal(await file.isDisabled(), true);
+    await page.locator('.filepond--root[data-disabled]').waitFor({state: 'attached'});
     assert.equal(receiptRequests.at(-1), pendingRequestId);
     const beforeExplicitRetry = requests.length;
     await save();
@@ -375,7 +381,7 @@ try {
 
     await page.locator('[data-studio-pdf-add]').click();
     await title.fill('حُفظ ولم يصل الرد');
-    await file.setInputFiles(pdfFile);
+    await chooseFile(pdfFile);
     const beforeAcceptedRequest = await page.evaluate(() => window.attachmentFetches.filter(request => request.method === 'POST').length);
     const beforeAcceptedLookups = receiptRequests.length;
     const beforeAcceptedRecords = records.size;
@@ -385,12 +391,12 @@ try {
     assert.equal(receiptRequests.length, beforeAcceptedLookups + 1);
     assert.equal(records.size, beforeAcceptedRecords + 1);
     assert.equal(await page.locator('#studioCoursePdfEditor').isHidden(), true);
-    assert.equal(await file.evaluate(input => input.files.length), 0, 'only a confirmed receipt retires this selection');
+    assert.equal(await selectedFile(), null, 'only a confirmed receipt retires this selection');
 
     for (const duplicate of [false, true]) {
         await page.locator('[data-studio-pdf-add]').click();
         await title.fill('ملف تأكد حفظه بإيصال صحيح');
-        await file.setInputFiles(pdfFile);
+        await chooseFile(pdfFile);
         const beforeIncompleteRecords = records.size;
         const beforeIncompleteVersion = version;
         const beforeIncompletePosts = requests.length;
@@ -401,13 +407,13 @@ try {
         assert.equal(records.size, beforeIncompleteRecords + (duplicate ? 0 : 1));
         assert.equal(version, beforeIncompleteVersion + (duplicate ? 0 : 1));
         assert.equal(await page.locator('#studioCoursePdfEditor').isHidden(), true, 'a complete receipt recovers malformed ACKs, including unchanged-version content dedupe');
-        assert.equal(await file.evaluate(input => input.files.length), 0);
+        assert.equal(await selectedFile(), null);
         assert.equal(await page.locator('html').getAttribute('data-authoring-reconciliation'), null);
     }
 
     await page.locator('[data-studio-pdf-add]').click();
     await title.fill('محاولة قيد التحقق');
-    await file.setInputFiles(pdfFile);
+    await chooseFile(pdfFile);
     nextPostFailure = 'disconnect';
     receiptState = 'processing';
     await save();
@@ -418,7 +424,7 @@ try {
     receiptUnavailable = true;
     await save();
     assert.equal(requests.length, checkingRequests, 'unavailable receipt reads must not blindly replay');
-    assert.equal(await file.evaluate(input => input.files[0]?.name), pdfFile.name);
+    assert.equal(await selectedFile(), pdfFile.name);
     receiptUnavailable = false;
     receiptState = 'failed';
     await save();
@@ -432,22 +438,22 @@ try {
     await edit(1);
     await title.fill('استبدال لم يصل تأكيده');
     const replacement = {name: 'admission-replacement.zip', mimeType: 'application/zip', buffer: Buffer.from('pending replacement')};
-    await file.setInputFiles(replacement);
+    await chooseFile(replacement);
     nextPostFailure = 'accepted-disconnect';
     await save();
     const committedReplacementVersion = version;
     droppedPatchAcks.clear();
-    assert.equal(await file.evaluate(input => input.files[0]?.name), replacement.name);
+    assert.equal(await selectedFile(), replacement.name);
     await save();
     assert.equal(version, committedReplacementVersion, 'a stale PATCH retry must not apply the mutation twice');
-    assert.equal(await file.evaluate(input => input.files[0]?.name), replacement.name);
+    assert.equal(await selectedFile(), replacement.name);
     assert.equal(await title.inputValue(), 'استبدال لم يصل تأكيده');
     assert.equal(await submit.isDisabled(), true);
     assert.equal(await page.locator('[data-pdf-review-latest]').isVisible(), true);
     assert.match(await page.locator('[data-pdf-feedback]').textContent(), /لم نتأكد/);
     acceptDialog = false;
     await page.locator('[data-studio-pdf-cancel]').click();
-    assert.equal(await file.evaluate(input => input.files[0]?.name), replacement.name, 'declining discard keeps the selected file');
+    assert.equal(await selectedFile(), replacement.name, 'declining discard keeps the selected file');
     acceptDialog = true;
     await Promise.all([page.waitForEvent('load'), page.locator('[data-studio-pdf-cancel]').click()]);
     assert.equal(records.get(1).title, 'استبدال لم يصل تأكيده');

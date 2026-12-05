@@ -70,7 +70,7 @@ final class AdminCoursePdfEditor
                 $payload = $this->payload(
                     'هذا الملف مضاف بالفعل',
                     (int) $lockedCourse->authoring_version,
-                    ['pdf' => $this->presenter->one($lockedCourse, $lockedPdf)]
+                    ['pdf' => $this->presenter->savedRow($lockedCourse, $lockedPdf)]
                 );
                 $completeIntent($lockedCourse, $lockedPdf, $payload);
 
@@ -110,7 +110,7 @@ final class AdminCoursePdfEditor
                     $payload = $this->payload(
                         'هذا الملف مضاف بالفعل',
                         (int) $lockedCourse->authoring_version,
-                        ['pdf' => $this->presenter->one($lockedCourse, $existingPdf)]
+                        ['pdf' => $this->presenter->savedRow($lockedCourse, $existingPdf)]
                     );
                     $completeIntent($lockedCourse, $existingPdf, $payload);
 
@@ -141,7 +141,7 @@ final class AdminCoursePdfEditor
                 $payload = $this->payload(
                     'تم رفع المرفق بنجاح',
                     $version,
-                    ['pdf' => $this->presenter->one($lockedCourse, $pdf)]
+                    ['pdf' => $this->presenter->savedRow($lockedCourse, $pdf)]
                 );
                 $completeIntent($lockedCourse, $pdf, $payload);
 
@@ -280,7 +280,7 @@ final class AdminCoursePdfEditor
                 return $this->payload(
                     'تم تحديث المرفق بنجاح',
                     $version,
-                    ['pdf' => $this->presenter->one($lockedCourse, $lockedPdf)]
+                    ['pdf' => $this->presenter->savedRow($lockedCourse, $lockedPdf)]
                 );
             }, 3);
         } catch (\Throwable $exception) {
@@ -389,7 +389,7 @@ final class AdminCoursePdfEditor
             return $this->payload(
                 $lockedPdf->is_active ? 'تم تفعيل الملف' : 'تم إلغاء تفعيل الملف',
                 $version,
-                ['pdf' => $this->presenter->one($lockedCourse, $lockedPdf)]
+                ['pdf' => $this->presenter->savedRow($lockedCourse, $lockedPdf)]
             );
         }, 3);
     }
@@ -431,7 +431,7 @@ final class AdminCoursePdfEditor
                 $version = $this->authoring->advance($lockedCourse);
             }
             $payload = $this->payload($duplicate ? 'هذا الرابط مضاف بالفعل لهذا الجهاز' : 'تم حفظ المرفق',
-                $version, ['pdf' => $this->presenter->one($lockedCourse, $pdf)]);
+                $version, ['pdf' => $this->presenter->savedRow($lockedCourse, $pdf)]);
             $completeIntent($lockedCourse, $pdf, $payload);
 
             return $payload;

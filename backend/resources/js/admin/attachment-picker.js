@@ -20,7 +20,7 @@ document.addEventListener('DOMContentLoaded', function () {
     form.addEventListener('formdata', ({formData}) => {
         formData.delete('pdf_file');
         const file = pond.getFile()?.file;
-        if (file && form.elements.source_type.value === 'upload') formData.append('pdf_file', file, file.name);
+        if (file instanceof Blob && form.elements.source_type.value === 'upload') formData.append('pdf_file', file, file.name);
     });
     form.addEventListener('rokn:attachment-locked', e => { pond.disabled = e.detail || form.elements.source_type.value === 'external'; });
     const sourceInput = form.elements.source_type;

@@ -166,7 +166,7 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-attachments.js",
-      "sha256": "24ddaf9f616fdb050f8d4e5ced592d66b6872d5270bf92356894f94086f2851d",
+      "sha256": "165f92739cef8861bce66c26b3598b0cc9e40ae0cdff924eb4d85eb80f98d605",
       "classification": "first_party"
     },
     {
@@ -217,7 +217,7 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-picker.js",
-      "sha256": "df09f1dc54323e63c0f3be5415333f3987b7a6aaf7dda109f5edece15fb6d4f5",
+      "sha256": "19f1c594e589f47864c8f00a3a8f99b169bd1f21cc5fa9fe30c5516f18e4d6ab",
       "classification": "third_party",
       "family": "filepond"
     },
