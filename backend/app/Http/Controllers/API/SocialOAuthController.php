@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Auth\OAuthHttpClient;
 use App\Auth\SocialLoginCredentials;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\API\ClientDeviceInput;
@@ -27,6 +28,9 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Laravel\Socialite\Two\AbstractProvider;
+use Laravel\Socialite\Two\FacebookProvider;
+use Laravel\Socialite\Two\GoogleProvider;
 use RuntimeException;
 
 final class SocialOAuthController extends Controller
@@ -398,33 +402,15 @@ final class SocialOAuthController extends Controller
     private function authorizationUrl(string $provider, string $state, ?string $nonce = null): string
     {
         $redirectUri = $this->callbackUrl($provider);
-        if ($provider === 'google') {
-            $clientId = (string) config('services.google.client_id');
-            $this->requireValue($clientId, 'Google client ID');
-            $this->requireValue((string) $nonce, 'Google OAuth nonce');
+        if ($provider !== 'tiktok') {
+            // The mobile attempt binds its own state across the browser and the app.
+            $parameters = ['state' => $state];
+            if ($provider === 'google') {
+                $this->requireValue((string) $nonce, 'Google OAuth nonce');
+                $parameters += ['nonce' => $nonce, 'prompt' => 'select_account'];
+            }
 
-            return 'https://accounts.google.com/o/oauth2/v2/auth?'.http_build_query([
-                'client_id' => $clientId,
-                'redirect_uri' => $redirectUri,
-                'response_type' => 'code',
-                'scope' => 'openid email profile',
-                'prompt' => 'select_account',
-                'state' => $state,
-                'nonce' => $nonce,
-            ]);
-        }
-
-        if ($provider === 'facebook') {
-            $clientId = (string) config('services.facebook.client_id');
-            $this->requireValue($clientId, 'Facebook client ID');
-
-            return 'https://www.facebook.com/'.$this->facebookGraphVersion().'/dialog/oauth?'.http_build_query([
-                'client_id' => $clientId,
-                'redirect_uri' => $redirectUri,
-                'response_type' => 'code',
-                'scope' => 'email,public_profile',
-                'state' => $state,
-            ]);
+            return $this->browserProvider($provider)->with($parameters)->redirect()->getTargetUrl();
         }
 
         $clientKey = (string) config('services.tiktok.client_key');
@@ -439,31 +425,25 @@ final class SocialOAuthController extends Controller
         ]);
     }
 
+    private function browserProvider(string $name): AbstractProvider
+    {
+        $clientId = (string) config("services.$name.client_id");
+        $this->requireValue($clientId, "$name client ID");
+        $credentials = [request(), $clientId, (string) config("services.$name.client_secret"), $this->callbackUrl($name)];
+        $provider = $name === 'google'
+            ? new GoogleProvider(...$credentials)
+            : (new FacebookProvider(...$credentials))->usingGraphVersion($this->facebookGraphVersion())->setScopes(['email', 'public_profile']);
+
+        return $provider->stateless()->setHttpClient(OAuthHttpClient::make($this->requestTimeout()));
+    }
+
     private function exchangeCode(string $provider, string $code): string
     {
         $redirectUri = $this->callbackUrl($provider);
-        if ($provider === 'google') {
-            $response = Http::asForm()->timeout($this->requestTimeout())->post('https://oauth2.googleapis.com/token', [
-                'client_id' => config('services.google.client_id'),
-                'client_secret' => config('services.google.client_secret'),
-                'code' => $code,
-                'redirect_uri' => $redirectUri,
-                'grant_type' => 'authorization_code',
-            ])->throw();
+        if ($provider !== 'tiktok') {
+            $tokens = $this->browserProvider($provider)->getAccessTokenResponse($code);
 
-            return $this->token($response->json('id_token'));
-        }
-
-        if ($provider === 'facebook') {
-            $response = Http::timeout($this->requestTimeout())->get(
-                'https://graph.facebook.com/'.$this->facebookGraphVersion().'/oauth/access_token', [
-                    'client_id' => config('services.facebook.client_id'),
-                    'client_secret' => config('services.facebook.client_secret'),
-                    'code' => $code,
-                    'redirect_uri' => $redirectUri,
-                ])->throw();
-
-            return $this->token($response->json('access_token'));
+            return $this->token($tokens[$provider === 'google' ? 'id_token' : 'access_token'] ?? null);
         }
 
         $response = Http::asForm()->timeout($this->requestTimeout())->post('https://open.tiktokapis.com/v2/oauth/token/', [

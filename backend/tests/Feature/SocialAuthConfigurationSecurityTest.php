@@ -62,7 +62,7 @@ final class SocialAuthConfigurationSecurityTest extends TestCase
 
         $response->assertRedirect();
         self::assertStringStartsWith(
-            'https://accounts.google.com/o/oauth2/v2/auth?',
+            'https://accounts.google.com/o/oauth2/auth?',
             (string) $response->headers->get('Location')
         );
     }
@@ -91,6 +91,43 @@ final class SocialAuthConfigurationSecurityTest extends TestCase
             'error' => 'login_cancelled',
             'attempt' => $challenge,
         ]));
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('browserProviders')]
+    public function test_browser_callback_returns_to_the_app_with_the_provider_credential(string $provider, string $tokenField): void
+    {
+        config([
+            'social_auth.providers' => [$provider],
+            'social_auth.return_urls' => ['rokn://auth'],
+            "services.$provider.client_id" => 'client-id',
+            "services.$provider.client_secret" => 'client-secret',
+            'services.facebook.graph_version' => 'v23.0',
+        ]);
+        Http::fakeSequence()->push(['id_token' => 'identity-example', 'access_token' => 'access-example']);
+        $challenge = str_repeat('E', 43);
+        $start = $this->get("/api/v1/social-auth/$provider/start?".http_build_query([
+            'code_challenge' => $challenge, 'code_challenge_method' => 'S256', 'return_to' => 'rokn://auth',
+        ]));
+        parse_str(parse_url($start->headers->get('Location'), PHP_URL_QUERY), $auth);
+        self::assertNotEmpty($auth['state']);
+        if ($provider === 'google') {
+            self::assertNotEmpty($auth['nonce']);
+        }
+        $callback = $this->get("/api/v1/social-auth/$provider/callback?".http_build_query([
+            'state' => $auth['state'], 'code' => 'provider-code',
+        ]));
+        self::assertStringStartsWith('rokn://auth?', $callback->headers->get('Location'));
+        parse_str(parse_url($callback->headers->get('Location'), PHP_URL_QUERY), $handoff);
+        self::assertSame($challenge, $handoff['attempt']);
+        self::assertNotEmpty($handoff['code']);
+        $attempt = SocialOAuthAttempt::where('state_hash', hash('sha256', $auth['state']))->firstOrFail();
+        self::assertSame($tokenField, \Illuminate\Support\Facades\Crypt::decryptString($attempt->encrypted_token));
+        Http::assertSentCount(1);
+    }
+
+    public static function browserProviders(): array
+    {
+        return [['google', 'identity-example'], ['facebook', 'access-example']];
     }
 
     public function test_transient_token_exchange_failure_does_not_replay_provider_code(): void

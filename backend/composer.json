@@ -29,6 +29,7 @@
         "laravel/horizon": "^5.0",
         "laravel/nightwatch": "^1.30",
         "laravel/pulse": "^1.0",
+        "laravel/socialite": "^5.33",
         "laravel/tinker": "^2.10",
         "laravel/ui": "^4.6.3",
         "league/csv": "^9.28.1",
