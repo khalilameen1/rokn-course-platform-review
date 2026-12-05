@@ -1,3 +1,4 @@
+import {attachmentDownloadLink, readChatAttachments} from './chatAttachments';
 import {courseChatBlockCodes, courseChatUnavailable} from './chatAccess';
 import {
   cancelCourseChatTurn,
@@ -214,19 +215,7 @@ export const loadCourseAssistantHistory = async (
         : role === 'assistant' && status === 'cancelled'
         ? 'تم إيقاف الرد'
         : '');
-    const attachments = asArray<Record<string, unknown>>(
-      message.attachments,
-    ).map(file => ({
-      uri: '',
-      name: cleanUnicodeText(valueAsString(file.name, 'مرفق'), false),
-      type: valueAsString(file.mime_type, 'application/octet-stream'),
-      size: Number(file.size_bytes) || undefined,
-      uploadId: valueAsString(file.id),
-      serverId: valueAsString(file.id),
-      downloadUrl: valueAsString(file.download_url) || undefined,
-      downloadExpiresAt:
-        valueAsString(file.download_url_expires_at) || undefined,
-    }));
+    const attachments = readChatAttachments(message.attachments);
     return [
       {
         id,
@@ -265,9 +254,7 @@ const openCourseAssistantAttachmentInternal = async (
     const refreshed = asRecord(asRecord(response?.data).data);
     candidate = {
       ...candidate,
-      downloadUrl: valueAsString(refreshed.download_url) || undefined,
-      downloadExpiresAt:
-        valueAsString(refreshed.download_url_expires_at) || undefined,
+      ...attachmentDownloadLink(refreshed),
     };
   }
   if (!candidate.downloadUrl) throw new Error('CHAT_ATTACHMENT_UNAVAILABLE');

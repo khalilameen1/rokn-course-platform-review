@@ -1,3 +1,4 @@
+import {attachmentDownloadLink} from './chatAttachments';
 import {isResourceUuid} from '../../../utils/resourceUuid';
 import {getAiInputAttachment} from '../../../services/api/courseChat';
 import {
@@ -330,9 +331,7 @@ const openAttachment = async (
     const payload = payloadFrom(response);
     candidate = {
       ...candidate,
-      downloadUrl: valueAsString(payload.download_url) || undefined,
-      downloadExpiresAt:
-        valueAsString(payload.download_url_expires_at) || undefined,
+      ...attachmentDownloadLink(payload),
     };
   }
   if (!candidate.downloadUrl) throw new Error('PROJECT_ATTACHMENT_UNAVAILABLE');

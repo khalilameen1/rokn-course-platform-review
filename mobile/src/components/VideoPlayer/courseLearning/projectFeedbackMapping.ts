@@ -1,3 +1,4 @@
+import {readChatAttachments} from './chatAttachments';
 import type {ProjectFeedbackThread} from '../types';
 import {
   asArray,
@@ -63,17 +64,7 @@ export const mapProjectFeedbackThread = (
           canRetry: explicitBoolean(message.can_retry),
           text: valueAsString(message.text) || undefined,
           createdAt: valueAsString(message.created_at) || undefined,
-          attachments: asArray<DataRecord>(message.attachments).map(file => ({
-            uri: '',
-            name: valueAsString(file.name, 'مرفق'),
-            type: valueAsString(file.mime_type, 'application/octet-stream'),
-            size: Number(file.size_bytes) || undefined,
-            uploadId: valueAsString(file.id),
-            serverId: valueAsString(file.id),
-            downloadUrl: valueAsString(file.download_url) || undefined,
-            downloadExpiresAt:
-              valueAsString(file.download_url_expires_at) || undefined,
-          })),
+          attachments: readChatAttachments(message.attachments),
         },
       ];
     }),
