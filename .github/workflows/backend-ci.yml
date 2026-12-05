@@ -36,7 +36,7 @@ jobs:
           php-version: "8.4"
           coverage: none
       - name: Reject committed credentials and private keys
-        run: php scripts/verify-repository-secrets.php --history
+        run: php scripts/verify-repository-secrets.php --history --shared-gitleaks
 
   certificate-artwork:
     name: Certificate artwork QA

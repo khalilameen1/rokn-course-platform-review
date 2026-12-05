@@ -1,3 +1,5 @@
 # One-off historical findings reviewed on 2026-10-18 (gitleaks fingerprints).
 # Deleted doc; the bearer value is the placeholder YOUR_TOKEN.
 b6b3ba4d244e3bff99da8bf77dfe175855635103:backend/course_code_functionality_report.md:curl-auth-header:116
+# Prose describing mocked Axios and keychain dependencies in the startup test.
+6ea5814b8328e09b836d4214dc01d5fd132b1cd0:mobile/__tests__/appColdStart.test.tsx:generic-api-key:6

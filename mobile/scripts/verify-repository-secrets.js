@@ -467,7 +467,7 @@ function gitOutput(root, args, options = {}) {
   }
 }
 
-function historyContentIssues(root, commits) {
+function historyContentIssues(root, commits, sharedGitleaks = false) {
   const issues = [];
   const blobs = new Map();
   // ls-tree is scoped to the caller's directory. Preserve every historical
@@ -578,6 +578,7 @@ function historyContentIssues(root, commits) {
     }
 
     for (const [rule, pattern] of historyContentPatterns) {
+      if (sharedGitleaks && ['aws_access_key', 'github_access_token', 'stripe_live_secret', 'slack_access_token'].includes(rule)) continue;
       for (let offset = 0; offset < ids.length; offset += 50) {
         const blobChunk = ids.slice(offset, offset + 50);
         const result = spawnSync(
@@ -673,7 +674,7 @@ function historyContentIssues(root, commits) {
   }
 }
 
-function verify({root = repositoryRoot, includeHistory = false} = {}) {
+function verify({root = repositoryRoot, includeHistory = false, sharedGitleaks = false} = {}) {
   const currentOutput = gitOutput(root, [
     'ls-files',
     '--cached',
@@ -711,7 +712,7 @@ function verify({root = repositoryRoot, includeHistory = false} = {}) {
       .split(/\r?\n/)
       .map(value => value.trim())
       .filter(value => /^[0-9a-f]{40}$/.test(value));
-    issues.push(...historyContentIssues(root, commits));
+    issues.push(...historyContentIssues(root, commits, sharedGitleaks));
   }
 
   const deduplicatedIssues = [
@@ -729,7 +730,7 @@ function verify({root = repositoryRoot, includeHistory = false} = {}) {
 }
 
 function main() {
-  const result = verify({includeHistory: process.argv.includes('--history')});
+  const result = verify({includeHistory: process.argv.includes('--history'), sharedGitleaks: process.argv.includes('--shared-gitleaks')});
 
   if (result.issues.length > 0) {
     console.error(

@@ -8,6 +8,7 @@ require_once __DIR__.'/RepositorySecretScanner.php';
 
 $root = dirname(__DIR__);
 $scanHistory = false;
+$sharedHistoryScan = in_array('--shared-gitleaks', $argv, true);
 
 foreach (array_slice($argv, 1) as $argument) {
     if (str_starts_with($argument, '--root=')) {
@@ -129,6 +130,9 @@ if ($scanHistory) {
     ));
 
     foreach ($scanner->historyContentPatterns() as $rule => $pattern) {
+        if ($sharedHistoryScan && in_array($rule, ['aws_access_key', 'github_access_token', 'stripe_live_secret', 'slack_access_token'], true)) {
+            continue;
+        }
         foreach (array_chunk($commits, 50) as $commitChunk) {
             $process = proc_open(
                 array_merge(
