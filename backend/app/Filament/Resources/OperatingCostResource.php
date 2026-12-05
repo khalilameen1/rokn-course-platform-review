@@ -71,7 +71,7 @@ final class OperatingCostResource extends DomainResource
         return $schema->components([
             self::draftRecovery(),
             Section::make('الفاتورة')->columns(2)->schema([
-                TextInput::make('name')->label('اسم الفاتورة')->required()->maxLength(160),
+                TextInput::make('name')->label('اسم الفاتورة')->required()->maxLength(OperatingCostPool::NAME_MAX_LENGTH),
                 Select::make('service_key')->label('الخدمة')->options(OperatingCostPool::SERVICES)->required(),
                 self::courseField()->helperText('اختر كورسًا فقط إذا كانت الفاتورة تخصه مباشرة'),
                 Toggle::make('is_final')->label('فاتورة نهائية مؤكدة من المزود')->default(true),
@@ -79,12 +79,12 @@ final class OperatingCostResource extends DomainResource
                 DatePicker::make('period_end')->label('نهاية الفترة')->required()->native()->afterOrEqual('period_start'),
             ])->columnSpanFull(),
             Section::make('القيمة')->columns(2)->schema([
-                TextInput::make('amount')->label('المبلغ')->required()->numeric()->minValue(0)->maxValue(1000000000)->step('0.0001'),
+                TextInput::make('amount')->label('المبلغ')->required()->numeric()->minValue(0)->maxValue(OperatingCostPool::MAX_AMOUNT)->step('0.0001'),
                 Select::make('currency')->label('عملة الفاتورة')->options(OperatingCostPool::CURRENCIES)->required()->default(OperatingCostPool::BASE_CURRENCY)->live(),
                 TextInput::make('fx_rate_to_egp')->label('سعر الدولار لهذه الفاتورة')->suffix('ج.م')->numeric()->minValue(OperatingCostPool::MIN_EXCHANGE_RATE)->maxValue(OperatingCostPool::MAX_EXCHANGE_RATE)->step('0.0001')
                     ->visible(fn (Get $get): bool => OperatingCostPool::requiresExchangeRate($get('currency')))->required(fn (Get $get): bool => OperatingCostPool::requiresExchangeRate($get('currency'))),
                 Hidden::make('allocation_driver')->default('active_students')->required()->in(array_keys(OperatingCostPool::DRIVERS)),
-                Textarea::make('notes')->label('ملاحظات')->maxLength(2000)->rows(3)->columnSpanFull(),
+                Textarea::make('notes')->label('ملاحظات')->maxLength(OperatingCostPool::NOTES_MAX_LENGTH)->rows(3)->columnSpanFull(),
             ])->columnSpanFull(),
         ]);
     }

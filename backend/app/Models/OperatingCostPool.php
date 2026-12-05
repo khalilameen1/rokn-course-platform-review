@@ -24,6 +24,12 @@ final class OperatingCostPool extends Model
         return is_string($currency) && isset(self::CURRENCIES[$currency]) && $currency !== self::BASE_CURRENCY;
     }
 
+    public const NAME_MAX_LENGTH = 160;
+
+    public const NOTES_MAX_LENGTH = 2000;
+
+    public const MAX_AMOUNT = 1000000000;
+
     public const MIN_EXCHANGE_RATE = 0.0001;
 
     public const MAX_EXCHANGE_RATE = 10000;

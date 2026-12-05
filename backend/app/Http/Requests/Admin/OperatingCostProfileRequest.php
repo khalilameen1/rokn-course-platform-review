@@ -18,17 +18,17 @@ final class OperatingCostProfileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:160'],
+            'name' => ['required', 'string', 'max:'.OperatingCostPool::NAME_MAX_LENGTH],
             'service_key' => ['required', Rule::in(array_keys(OperatingCostPool::SERVICES))],
             'course_id' => ['nullable', 'integer', 'exists:courses,id'],
             'period_start' => ['required', 'date'],
             'period_end' => ['required', 'date', 'after_or_equal:period_start'],
-            'amount' => ['required', 'numeric', 'min:0', 'max:1000000000'],
+            'amount' => ['required', 'numeric', 'min:0', 'max:'.OperatingCostPool::MAX_AMOUNT],
             'currency' => ['required', Rule::in(array_keys(OperatingCostPool::CURRENCIES))],
             'fx_rate_to_egp' => ['nullable', Rule::requiredIf(OperatingCostPool::requiresExchangeRate($this->input('currency'))), 'numeric', 'min:'.OperatingCostPool::MIN_EXCHANGE_RATE, 'max:'.OperatingCostPool::MAX_EXCHANGE_RATE],
             'allocation_driver' => ['required', Rule::in(array_keys(OperatingCostPool::DRIVERS))],
             'is_final' => ['nullable', 'boolean'],
-            'notes' => ['nullable', 'string', 'max:2000'],
+            'notes' => ['nullable', 'string', 'max:'.OperatingCostPool::NOTES_MAX_LENGTH],
             'authoring_request_id' => [$this->isMethod('post') ? 'required' : 'nullable', 'uuid'],
         ] + ['editor_version' => [$this->isMethod('post') ? 'nullable' : 'required', 'string', 'size:64']];
     }
