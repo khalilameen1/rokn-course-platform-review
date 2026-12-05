@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Support\StaffPasswordPolicy;
 use App\Auth\AdminSessionIdentity;
 use App\Http\Controllers\Controller;
 use App\Rules\BcryptPasswordLength;
@@ -43,7 +44,7 @@ class ResetPasswordController extends Controller
         return [
             'token' => ['required', 'string'],
             'email' => ['required', 'email:rfc', 'max:254'],
-            'password' => ['required', 'confirmed', Rules\Password::min(10), new BcryptPasswordLength],
+            'password' => ['required', 'confirmed', Rules\Password::min(StaffPasswordPolicy::MIN_LENGTH), new BcryptPasswordLength],
         ];
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Support\StaffPasswordPolicy;
 use App\Auth\AdminPermissionMatrix;
 use App\Models\User;
 use App\Rules\BcryptPasswordLength;
@@ -42,7 +43,7 @@ final class ModeratorProfileRequest extends FormRequest
                 Rule::unique('users', 'phone')->ignore($moderator?->id),
             ] : ['exclude'],
             'password' => $manageCredentials
-                ? [$isEdit ? 'nullable' : 'required', 'string', 'min:10', new BcryptPasswordLength, 'confirmed']
+                ? [$isEdit ? 'nullable' : 'required', 'string', 'min:'.StaffPasswordPolicy::MIN_LENGTH, new BcryptPasswordLength, 'confirmed']
                 : ['exclude'],
             'password_confirmation' => $manageCredentials
                 ? [$isEdit ? 'nullable' : 'required', 'same:password']
