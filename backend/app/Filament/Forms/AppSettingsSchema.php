@@ -34,7 +34,7 @@ final class AppSettingsSchema
         $copy = fn (string $field, string $label): TextInput => TextInput::make($field)->label($label)->maxLength(255);
         $integer = fn (string $field, string $label, int $min, int $max): TextInput => TextInput::make($field)->label($label)->integer()->required()->minValue($min)->maxValue($max);
 
-        $channels = array_diff_key(PublicAppSettingsService::SOCIAL_CHANNELS, ['whatsapp' => true]);
+        $channels = array_diff_key(PublicAppSettingsService::socialChannels(), ['whatsapp' => true]);
 
         return [
             Section::make('عام')->columns(2)->schema([

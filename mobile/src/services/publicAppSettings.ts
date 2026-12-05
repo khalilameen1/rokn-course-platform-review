@@ -1,3 +1,4 @@
+import socialChannels from '../config/contracts/social_channels.json';
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
 import {getItem, saveItem} from './accountStorage';
 import {isServerTimestampFresh, serverNowMs} from '../utils/serverClock';
@@ -20,14 +21,7 @@ export type PublicAppSettings = {
   ios_app_url?: unknown;
   direct_android_app_url?: unknown;
   support_whatsapp_url?: unknown;
-  social_media?: {
-    facebook?: unknown;
-    youtube?: unknown;
-    instagram?: unknown;
-    tiktok?: unknown;
-    whatsapp?: unknown;
-    telegram?: unknown;
-  };
+  social_media?: Partial<Record<keyof typeof socialChannels, unknown>>;
 };
 
 let cachedSettings: PublicAppSettings | null = null;
@@ -129,9 +123,9 @@ const normalizeSettings = (value: unknown): PublicAppSettings | null => {
     support_whatsapp_url:
       safeWhatsAppUrl(raw.support_whatsapp_url) || undefined,
     social_media: Object.fromEntries(
-      Object.entries(social).map(([channel, value]) => [
+      Object.keys(socialChannels).map(channel => [
         channel,
-        (channel === 'whatsapp' ? safeWhatsAppUrl(value) : safeHttpsUrl(value)) || undefined,
+        (channel === 'whatsapp' ? safeWhatsAppUrl(social[channel]) : safeHttpsUrl(social[channel])) || undefined,
       ]),
     ),
   };

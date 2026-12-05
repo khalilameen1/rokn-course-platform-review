@@ -18,14 +18,15 @@ final class PublicAppSettingsService
 
     private const CACHE_GENERATION_KEY = 'public-app-settings:generation';
 
-    public const SOCIAL_CHANNELS = [
-        'facebook' => 'Facebook', 'youtube' => 'YouTube', 'instagram' => 'Instagram',
-        'tiktok' => 'TikTok', 'telegram' => 'Telegram', 'whatsapp' => 'WhatsApp',
-    ];
+    /** @return array<string,string> */
+    public static function socialChannels(): array
+    {
+        return config('learner_contracts.social_channels');
+    }
 
     public static function socialFields(): array
     {
-        return array_map(fn (string $channel): string => $channel.'_url', array_keys(self::SOCIAL_CHANNELS));
+        return array_map(fn (string $channel): string => $channel.'_url', array_keys(self::socialChannels()));
     }
 
     private const SOCIAL_HOSTS = [
@@ -49,7 +50,7 @@ final class PublicAppSettingsService
             $general = Setting::query()->first() ?? new Setting;
             $design = DesignSetting::getDefaultSettings();
             $socialLinks = [];
-            foreach (array_keys(self::SOCIAL_CHANNELS) as $channel) {
+            foreach (array_keys(self::socialChannels()) as $channel) {
                 $value = $design->getAttribute($channel.'_url');
                 $socialLinks[$channel] = $channel === 'whatsapp' ? $this->whatsAppUrl($value) : $this->socialUrl($channel, $value);
             }
