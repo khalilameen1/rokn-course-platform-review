@@ -10,6 +10,7 @@ use App\Models\Lesson;
 use App\Models\Order;
 use App\Models\ProjectFeedbackMessage;
 use App\Models\User;
+use App\Support\DeterministicUuid;
 use App\Support\PrivacyFingerprint;
 use App\Support\SupportCaseSubmissionResult;
 use Illuminate\Database\QueryException;
@@ -137,8 +138,8 @@ final class SupportCaseSubmissionService
             }
             abort_if($answer === '', 422, 'لا يوجد رد للإبلاغ عنه');
             $hash = hash('sha256', 'ai-report|'.$user->id.'|'.$validated['scope'].'|'.$identity);
-            $requestId = substr($hash, 0, 8).'-'.substr($hash, 8, 4).'-5'.substr($hash, 13, 3)
-                .'-a'.substr($hash, 17, 3).'-'.substr($hash, 20, 12);
+            // Existing report receipts use a fixed variant nibble for idempotency.
+            $requestId = DeterministicUuid::fromSha256(substr_replace($hash, 'a', 16, 1));
             $existing = FeedbackReport::query()->where('client_request_id', $requestId)->first();
             if ($existing) {
                 return $existing;
