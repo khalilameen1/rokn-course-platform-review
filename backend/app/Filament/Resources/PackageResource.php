@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Support\StoreProductId;
 use App\Filament\Resources\PackageResource\Pages\ListPackages;
 use App\Models\Package;
 use App\Services\AdminEconomyReadService;
@@ -74,15 +75,19 @@ final class PackageResource extends DomainResource
             Section::make('قنوات الشراء')->columns(2)->schema([
                 Toggle::make('direct_enabled')->label('كاشير')->default(false)->columnSpanFull(),
                 Toggle::make('google_enabled')->label('Google Play')->default(false)->live(),
-                TextInput::make('google_product_id')->label('معرّف منتج Google Play')->maxLength(191)->regex('/^[a-z0-9._]+$/')
-                    ->required(fn (Get $get): bool => (bool) $get('google_enabled'))->unique(ignoreRecord: true)
-                    ->disabled(fn (?Package $record): bool => filled($record?->getAttribute('google_product_id')))->dehydrated()->extraInputAttributes(['dir' => 'ltr']),
+                self::productIdInput(StoreProductId::Google, 'معرّف منتج Google Play'),
                 Toggle::make('apple_enabled')->label('App Store')->default(false)->live(),
-                TextInput::make('apple_product_id')->label('معرّف منتج App Store')->maxLength(191)->regex('/^[A-Za-z0-9._-]+$/')
-                    ->required(fn (Get $get): bool => (bool) $get('apple_enabled'))->unique(ignoreRecord: true)
-                    ->disabled(fn (?Package $record): bool => filled($record?->getAttribute('apple_product_id')))->dehydrated()->extraInputAttributes(['dir' => 'ltr']),
+                self::productIdInput(StoreProductId::Apple, 'معرّف منتج App Store'),
             ])->columnSpanFull(),
         ]);
+    }
+
+    private static function productIdInput(StoreProductId $store, string $label): TextInput
+    {
+        return TextInput::make($store->field())->label($label)->maxLength(StoreProductId::MAX_LENGTH)->regex($store->pattern())
+            ->required(fn (Get $get): bool => (bool) $get($store->enabledField()))->unique(ignoreRecord: true)
+            ->disabled(fn (?Package $record): bool => filled($record?->getAttribute($store->field())))
+            ->dehydrated()->extraInputAttributes(['dir' => 'ltr']);
     }
 
     public static function infolist(Schema $schema): Schema

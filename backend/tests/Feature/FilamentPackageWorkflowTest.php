@@ -59,6 +59,16 @@ final class FilamentPackageWorkflowTest extends TestCase
         self::assertFalse($package->fresh()->is_active);
     }
 
+    public function test_direct_checkout_does_not_make_enabled_store_ids_optional(): void
+    {
+        $this->withoutMiddleware(RequireAdminMfa::class)
+            ->post(route('admin.packages.store'), [...$this->fields(),
+                'direct_enabled' => '1', 'google_enabled' => '1', 'apple_enabled' => '1',
+                'authoring_request_id' => (string) \Illuminate\Support\Str::uuid(),
+            ])->assertSessionHasErrors(['google_product_id', 'apple_product_id']);
+        self::assertSame(0, Package::query()->count());
+    }
+
     public function test_sku_validation_and_the_issued_identity_owner_are_not_bypassed_by_native_forms(): void
     {
         $package = Package::query()->create([...$this->fields(), 'google_enabled' => true, 'google_product_id' => 'rokn.native.900']);
