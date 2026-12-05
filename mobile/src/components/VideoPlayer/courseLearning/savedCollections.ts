@@ -1,3 +1,4 @@
+import chunkLessons from 'lodash/chunk';
 import {
   addLessonToSavedFolder,
   createSavedFolder,
@@ -286,8 +287,7 @@ export const reconcileServerSavedLessons = async (
     };
     try {
       const saved = new Set<string>();
-      for (let offset = 0; offset < lessonIds.length; offset += 200) {
-        const chunk = lessonIds.slice(offset, offset + 200);
+      for (const chunk of chunkLessons(lessonIds, 200)) {
         const response = await getSavedLessonsState(chunk);
         assertCurrent();
         const ids = response?.data?.data?.saved_lesson_ids;
