@@ -299,7 +299,7 @@ final class AdminRewardAuthoringService
         if ($event === 'welcome_bonus') {
             $promised += max(0, (int) ($settings?->recommended_provider_bonus_coins ?? 0));
         }
-        $balanceCap = max(0, (int) ($settings?->reward_balance_cap ?? 1200));
+        $balanceCap = max(0, (int) ($settings?->reward_balance_cap ?? LearningRewardConfigurationService::DEFAULT_REWARD_BALANCE_CAP));
         $this->ensurePositiveCapFundsAmount(
             $promised,
             $balanceCap,
@@ -315,7 +315,7 @@ final class AdminRewardAuthoringService
         }
 
         $amount = max(0, (int) ($payload['coins_amount'] ?? 0));
-        $balanceCap = max(0, (int) ($settings?->reward_balance_cap ?? 1200));
+        $balanceCap = max(0, (int) ($settings?->reward_balance_cap ?? LearningRewardConfigurationService::DEFAULT_REWARD_BALANCE_CAP));
         $this->ensurePositiveCapFundsAmount(
             $amount,
             $balanceCap,

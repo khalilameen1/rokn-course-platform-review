@@ -6,6 +6,7 @@ namespace App\Support;
 
 use App\Models\CoinEarningMethod;
 use App\Models\RewardRule;
+use App\Services\LearningRewardConfigurationService;
 use App\Services\CoursePromotionPolicy;
 use App\Models\Setting;
 
@@ -19,7 +20,7 @@ final class RewardConfigurationVersion
             (string) ($setting?->how_to_use_coins_en ?? ''),
             (string) ($setting?->rewards_help_ar ?? ''),
             (string) ($setting?->rewards_help_en ?? ''),
-            (int) ($setting?->reward_balance_cap ?? 1200),
+            (int) ($setting?->reward_balance_cap ?? LearningRewardConfigurationService::DEFAULT_REWARD_BALANCE_CAP),
             (int) ($setting?->max_reward_contribution_per_course ?? 1200),
             (int) ($setting?->max_course_promotion_percent ?? config('course_plans.max_promotion_percent', CoursePromotionPolicy::MAX_PERCENT)),
             (string) ($setting?->recommended_social_provider ?? config('social_auth.recommended_provider')),

@@ -219,7 +219,7 @@ final readonly class WalletService
 
     private function rewardBalanceCap(): int
     {
-        return max(0, (int) (Setting::query()->value('reward_balance_cap') ?? 1200));
+        return max(0, (int) (Setting::query()->value('reward_balance_cap') ?? LearningRewardConfigurationService::DEFAULT_REWARD_BALANCE_CAP));
     }
 
     /** Refunds preserve the original paid and reward attribution. */
