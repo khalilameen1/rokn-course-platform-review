@@ -48,6 +48,10 @@ export const isLearnerDraftStorageKey = (
     const prefix = `${source.namespace}:`;
     if (!key.startsWith(prefix)) return false;
     const segments = key.slice(prefix.length).split(':');
+    if (
+      (source === learnerDraftStorage.projectSubmission || source === learnerDraftStorage.portfolioMedia) &&
+      segments.length === 3 && segments[1] === 'row'
+    ) return segments[0] === accountScope;
     return (
       (source.account === 'first'
         ? segments[0]

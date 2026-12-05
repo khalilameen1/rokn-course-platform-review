@@ -1,3 +1,4 @@
+import {Platform} from 'react-native';
 const mockMovedScopes = new Set<string>();
 
 jest.mock('../src/services/accountStorage', () => ({
@@ -49,6 +50,24 @@ describe('durable outbox engine', () => {
     expect((await reopened.list({boundary: owner})).map(item => item.id)).toEqual(ids);
     await reopened.flush({boundary: owner, deliver: async () => 'ack'});
     expect((await reopened.list({boundary: owner})).map(item => item.id)).toEqual(['51']);
+  });
+
+  it('keeps the previous Android submission when the SQLite batch cannot commit', async () => {
+    const previousOS = Platform.OS;
+    Object.defineProperty(Platform, 'OS', {configurable: true, value: 'android'});
+    try {
+      const queue = createDurableOutbox<number>(policy({preservePending: true}));
+      await queue.enqueue('lesson:1', 10, {boundary: owner});
+      const key = queue.storageKey(owner);
+      expect(JSON.parse((await AsyncStorage.getItem(key))!)).toEqual({format: 'rows-v1', ids: ['lesson:1']});
+      jest.spyOn(AsyncStorage, 'multiSet').mockRejectedValueOnce(new Error('FULL'));
+      await expect(queue.enqueue('lesson:1', 20, {boundary: owner})).rejects.toThrow('FULL');
+      expect((await queue.list({boundary: owner}))[0].payload).toBe(10);
+      await queue.clear({boundary: owner});
+      expect((await AsyncStorage.getAllKeys()).filter(value => value.startsWith(key))).toEqual([]);
+    } finally {
+      Object.defineProperty(Platform, 'OS', {configurable: true, value: previousOS});
+    }
   });
 
   it('deduplicates by id and acknowledges only delivered records', async () => {

@@ -1,3 +1,5 @@
+import {Platform} from 'react-native';
+import {isOutboxIndex, readOutboxRows, writeOutboxRows} from './outboxRows';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   assertAccountSessionBoundary,
@@ -276,7 +278,7 @@ export const createDurableOutbox = <T, Ref = unknown>(
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) throw new Error('INVALID_OUTBOX_SHAPE');
+      if (!Array.isArray(parsed) && !isOutboxIndex(parsed)) throw new Error('INVALID_OUTBOX_SHAPE');
     } catch {
       // Do not let one damaged record poison all future enqueue attempts. Keep
       // the exact bytes first; if the device is full and the backup cannot be
@@ -285,7 +287,8 @@ export const createDurableOutbox = <T, Ref = unknown>(
       await AsyncStorage.removeItem(key);
       return [];
     }
-    return parsed
+    const rows = isOutboxIndex(parsed) ? await readOutboxRows(key, parsed) : parsed;
+    return rows
       .map(decodeItem)
       .filter((item): item is DurableOutboxItem<T> => item !== null);
   };
@@ -313,7 +316,11 @@ export const createDurableOutbox = <T, Ref = unknown>(
       await refs.retain([...union.values()], scope);
     }
     try {
-      if (next.length) await AsyncStorage.setItem(key, JSON.stringify(next));
+      if (Platform.OS === 'android' && policy.preservePending) {
+        const raw = await AsyncStorage.getItem(key);
+        const indexed = raw !== null && isOutboxIndex(JSON.parse(raw));
+        await writeOutboxRows(key, previous, next, indexed);
+      } else if (next.length) await AsyncStorage.setItem(key, JSON.stringify(next));
       else await AsyncStorage.removeItem(key);
     } catch (error) {
       if (refs && grows) {
