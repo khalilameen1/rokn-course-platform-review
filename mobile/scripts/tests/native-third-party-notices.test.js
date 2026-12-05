@@ -343,12 +343,12 @@ test('applies exact reviewed license selections to remote CocoaPods specs', asyn
   }
 });
 
-test('retains package-specific LICENSE and NOTICE entries from native archives', () => {
+test('retains package-specific LICENSE and NOTICE entries from native archives', async () => {
   const archive = zipEntry(
     'META-INF/NOTICE.txt',
     'Copyright Example. This package includes an attributed component.',
   );
-  const files = collectLegalFilesFromArchive(archive, 'fixture.jar');
+  const files = await collectLegalFilesFromArchive(archive, 'fixture.jar');
   assert.equal(files.length, 1);
   assert.equal(files[0].path, 'META-INF/NOTICE.txt');
   assert.equal(files[0].sha256, sha256(files[0].text));

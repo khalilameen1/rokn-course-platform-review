@@ -5,7 +5,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const zlib = require('zlib');
+const yauzl = require('yauzl');
+const {buffer: streamBuffer} = require('node:stream/consumers');
 const {
   buildBundledFontInventory,
   renderBundledFontMarkdown,
@@ -564,98 +565,27 @@ const collectLegalFilesFromDirectory = directory => {
   return result.sort((left, right) => compareText(left.path, right.path));
 };
 
-const findEndOfCentralDirectory = buffer => {
-  const minimum = Math.max(0, buffer.length - 65557);
-  for (let offset = buffer.length - 22; offset >= minimum; offset -= 1) {
-    if (buffer.readUInt32LE(offset) === 0x06054b50) return offset;
-  }
-  throw new Error('ZIP end-of-central-directory record is missing.');
-};
-
-const readZipEntries = (buffer, label) => {
-  const eocd = findEndOfCentralDirectory(buffer);
-  const entryCount = buffer.readUInt16LE(eocd + 10);
-  const centralSize = buffer.readUInt32LE(eocd + 12);
-  const centralOffset = buffer.readUInt32LE(eocd + 16);
-  if (
-    entryCount === 0xffff ||
-    centralSize === 0xffffffff ||
-    centralOffset === 0xffffffff
-  ) {
-    throw new Error(`ZIP64 is not supported for legal scan: ${label}.`);
-  }
-  const result = [];
-  let cursor = centralOffset;
-  for (let index = 0; index < entryCount; index += 1) {
-    if (buffer.readUInt32LE(cursor) !== 0x02014b50) {
-      throw new Error(`Malformed ZIP central directory: ${label}.`);
-    }
-    const flags = buffer.readUInt16LE(cursor + 8);
-    const method = buffer.readUInt16LE(cursor + 10);
-    const compressedSize = buffer.readUInt32LE(cursor + 20);
-    const uncompressedSize = buffer.readUInt32LE(cursor + 24);
-    const nameLength = buffer.readUInt16LE(cursor + 28);
-    const extraLength = buffer.readUInt16LE(cursor + 30);
-    const commentLength = buffer.readUInt16LE(cursor + 32);
-    const localOffset = buffer.readUInt32LE(cursor + 42);
-    if (
-      compressedSize === 0xffffffff ||
-      uncompressedSize === 0xffffffff ||
-      localOffset === 0xffffffff
-    ) {
-      throw new Error(`ZIP64 entry is not supported for legal scan: ${label}.`);
-    }
-    const name = buffer
-      .subarray(cursor + 46, cursor + 46 + nameLength)
-      .toString(flags & 0x800 ? 'utf8' : 'utf8')
-      .replace(/\\/g, '/');
-    cursor += 46 + nameLength + extraLength + commentLength;
-    if (name.endsWith('/')) continue;
-    if (buffer.readUInt32LE(localOffset) !== 0x04034b50) {
-      throw new Error(`Malformed ZIP local header: ${label}/${name}.`);
-    }
-    const localNameLength = buffer.readUInt16LE(localOffset + 26);
-    const localExtraLength = buffer.readUInt16LE(localOffset + 28);
-    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
-    const compressed = buffer.subarray(dataStart, dataStart + compressedSize);
-    let data;
-    if (method === 0) data = compressed;
-    else if (method === 8) data = zlib.inflateRawSync(compressed);
-    else continue;
-    if (data.length !== uncompressedSize) {
-      throw new Error(`ZIP size mismatch: ${label}/${name}.`);
-    }
-    result.push({name, data});
-  }
-  return result;
-};
-
-const collectLegalFilesFromArchive = (buffer, label, depth = 0) => {
-  if (depth > 2) return [];
+const collectLegalFilesFromArchive = async (buffer, label, depth = 0) => {
+  const archive = await yauzl.fromBufferPromise(buffer);
   const files = [];
-  for (const entry of readZipEntries(buffer, label)) {
-    const basename = path.posix.basename(entry.name);
-    if (isLegalFileName(basename)) {
-      if (entry.data.length > 2 * 1024 * 1024) {
-        throw new Error(
-          `Legal document is unexpectedly large: ${label}/${entry.name}.`,
-        );
-      }
-      const text = decodeUtf8(entry.data, `${label}/${entry.name}`);
-      files.push({path: entry.name, sha256: sha256Text(text), text});
-    } else if (/\.(?:jar|zip)$/i.test(entry.name)) {
+  for await (const entry of archive.eachEntry()) {
+    const name = entry.fileName;
+    const legal = isLegalFileName(path.posix.basename(name));
+    const nested = depth < 2 && /\.(?:jar|zip)$/i.test(name);
+    if (!legal && !nested) continue;
+    if (legal && entry.uncompressedSize > 2 * 1024 * 1024) {
+      throw new Error(`Legal document is unexpectedly large: ${label}/${name}.`);
+    }
+    const data = await streamBuffer(await archive.openReadStreamPromise(entry));
+    if (legal) {
+      const text = decodeUtf8(data, `${label}/${name}`);
+      files.push({path: name, sha256: sha256Text(text), text});
+    } else {
       try {
-        for (const nested of collectLegalFilesFromArchive(
-          entry.data,
-          `${label}!/${entry.name}`,
-          depth + 1,
-        )) {
-          files.push({...nested, path: `${entry.name}!/${nested.path}`});
-        }
+        const contents = await collectLegalFilesFromArchive(data, `${label}!/${name}`, depth + 1);
+        for (const file of contents) files.push({...file, path: `${name}!/${file.path}`});
       } catch (error) {
-        if (depth === 0) {
-          throw error;
-        }
+        if (depth === 0) throw error;
       }
     }
   }
@@ -1057,7 +987,7 @@ const buildAndroidSnapshot = async input => {
       if (seenArtifacts.has(digest)) continue;
       seenArtifacts.add(digest);
       const legalFiles = /\.(?:aar|jar|zip)$/i.test(artifact.file)
-        ? collectLegalFilesFromArchive(bytes, path.basename(artifact.file))
+        ? await collectLegalFilesFromArchive(bytes, path.basename(artifact.file))
         : [];
       for (const file of legalFiles) {
         legalDocumentSha256s.add(
