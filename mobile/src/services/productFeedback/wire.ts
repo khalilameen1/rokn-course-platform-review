@@ -1,3 +1,4 @@
+import {z} from 'zod';
 import {osMajor} from '../../utils/osMajor';
 import {Dimensions, Platform} from 'react-native';
 import appConfig from '../../../app.json';
@@ -5,7 +6,6 @@ import {firstBoolean} from '../api/responseDecoding';
 import {
   backendCategory,
   isFeedbackPublicId,
-  isRecord,
   safeAccessToken,
   type FeedbackAttachment,
   type ProductFeedbackCategory,
@@ -117,77 +117,78 @@ const safeCaseNumber = (value: unknown, publicId: string) => {
     : publicId.slice(-8).toUpperCase();
 };
 
-const parseArtifacts = (value: unknown): ProductFeedbackArtifact[] =>
-  (Array.isArray(value) ? value : [])
-    .map((item): ProductFeedbackArtifact | null => {
-      if (!isRecord(item)) return null;
-      const id = String(item.id || '').trim();
-      const name = String(item.name || '').trim();
-      const mime = String(item.mime || '')
-        .trim()
-        .toLowerCase();
-      const url = String(item.url || '').trim();
-      const expiresAt = String(item.expires_at || '').trim();
-      if (
-        !/^\d+$/.test(id) ||
-        !name ||
-        !mime.startsWith('image/') ||
-        !/^https:\/\//i.test(url) ||
-        !Number.isFinite(Date.parse(expiresAt))
-      )
-        return null;
-      const width = Number(item.width);
-      const height = Number(item.height);
-      return {
-        expiresAt,
-        height: Number.isFinite(height) && height > 0 ? height : undefined,
-        id,
-        mime,
-        name,
-        size: Math.max(0, Number(item.size) || 0),
-        url,
-        width: Number.isFinite(width) && width > 0 ? width : undefined,
-      };
-    })
-    .filter((item): item is ProductFeedbackArtifact => item !== null);
+const textField = z.string().trim().min(1);
+const timestamp = textField.refine(value => Number.isFinite(Date.parse(value)));
+const dimension = z.coerce.number().positive().optional().catch(undefined);
+const artifact = z
+  .object({
+    id: z
+      .union([z.number(), z.string()])
+      .pipe(z.coerce.string<string | number>().trim().regex(/^\d+$/)),
+    name: textField,
+    mime: textField.toLowerCase().startsWith('image/'),
+    url: textField.regex(/^https:\/\//i),
+    expires_at: timestamp,
+    width: dimension,
+    height: dimension,
+    size: z.coerce.number().nonnegative().catch(0),
+  })
+  .transform(
+    ({expires_at, ...item}): ProductFeedbackArtifact => ({
+      ...item,
+      expiresAt: expires_at,
+    }),
+  );
 
-const parseMessages = (value: unknown): ProductFeedbackMessage[] =>
-  (Array.isArray(value) ? value : [])
-    .map(item => {
-      if (!isRecord(item)) return null;
-      const publicId = String(item.public_id || '').trim();
-      const text = String(item.text || '').trim();
-      const createdAt = String(item.created_at || '').trim();
-      if (!publicId || !text || !Number.isFinite(Date.parse(createdAt)))
-        return null;
-      return {
-        attachments: parseArtifacts(item.attachments),
-        author:
-          item.author === 'learner'
-            ? ('learner' as const)
-            : ('support' as const),
-        createdAt,
-        hasAttachment: firstBoolean(item.has_attachment) ?? false,
-        publicId,
-        text,
-      };
-    })
-    .filter((item): item is ProductFeedbackMessage => item !== null);
+function validItems<T>(schema: z.ZodType<T>, value: unknown): T[] {
+  return Array.isArray(value)
+    ? value.flatMap(item => {
+        const parsed = schema.safeParse(item);
+        return parsed.success ? [parsed.data] : [];
+      })
+    : [];
+}
 
-export const parseCase = (value: unknown): ProductFeedbackCase => {
-  if (!isRecord(value)) throw new Error('INVALID_SUPPORT_CASE');
-  const publicId = String(value.public_id || '').trim();
-  const createdAt = String(value.created_at || '').trim();
-  const updatedAt = String(value.updated_at || '').trim();
-  const message = String(value.message || '').trim();
-  if (
-    !isFeedbackPublicId(publicId) ||
-    !message ||
-    !Number.isFinite(Date.parse(createdAt)) ||
-    !Number.isFinite(Date.parse(updatedAt))
-  ) {
-    throw new Error('INVALID_SUPPORT_CASE');
-  }
+const parseArtifacts = (value: unknown) => validItems(artifact, value);
+const messageSchema = z
+  .object({
+    public_id: textField,
+    text: textField,
+    created_at: timestamp,
+    attachments: z.unknown(),
+    has_attachment: z.unknown(),
+    author: z.unknown(),
+  })
+  .transform(
+    (item): ProductFeedbackMessage => ({
+      publicId: item.public_id,
+      text: item.text,
+      createdAt: item.created_at,
+      attachments: parseArtifacts(item.attachments),
+      hasAttachment: firstBoolean(item.has_attachment) ?? false,
+      author: item.author === 'learner' ? 'learner' : 'support',
+    }),
+  );
+const parseMessages = (value: unknown) => validItems(messageSchema, value);
+
+const receiptSchema = z.looseObject({
+  public_id: textField.refine(isFeedbackPublicId),
+  created_at: timestamp,
+});
+const caseSchema = receiptSchema.extend({
+  updated_at: timestamp,
+  message: textField,
+});
+
+export const parseCase = (input: unknown): ProductFeedbackCase => {
+  const {data: value} = caseSchema.safeParse(input);
+  if (!value) throw new Error('INVALID_SUPPORT_CASE');
+  const {
+    public_id: publicId,
+    created_at: createdAt,
+    updated_at: updatedAt,
+    message,
+  } = value;
   return {
     ...(!Array.isArray(value.messages) ? {summaryOnly: true} : {}),
     attachments: parseArtifacts(value.attachments),
@@ -205,16 +206,10 @@ export const parseCase = (value: unknown): ProductFeedbackCase => {
 export const parseReceipt = (
   payload: Record<string, unknown>,
 ): ProductFeedbackReceipt => {
-  const publicId = String(payload.public_id || '').trim();
-  const createdAt = String(payload.created_at || '').trim();
-  if (
-    !isFeedbackPublicId(publicId) ||
-    !createdAt ||
-    !Number.isFinite(Date.parse(createdAt))
-  ) {
-    throw new Error('INVALID_FEEDBACK_RECEIPT');
-  }
-  const receipt = {
+  const {data} = receiptSchema.safeParse(payload);
+  if (!data) throw new Error('INVALID_FEEDBACK_RECEIPT');
+  const {public_id: publicId, created_at: createdAt} = data;
+  return {
     accessToken: safeAccessToken(payload.access_token),
     attachments: parseArtifacts(payload.attachments),
     caseNumber: safeCaseNumber(payload.case_number, publicId),
@@ -224,5 +219,4 @@ export const parseReceipt = (
     replayed: firstBoolean(payload.replayed) ?? false,
     messages: parseMessages(payload.messages),
   };
-  return receipt;
 };

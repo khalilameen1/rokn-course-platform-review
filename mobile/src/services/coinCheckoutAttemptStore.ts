@@ -1,3 +1,5 @@
+import {z} from 'zod';
+import {numeric} from './api/responseDecoding';
 import * as Crypto from 'expo-crypto';
 import {
   accountScopedStorageKey,
@@ -16,8 +18,6 @@ type CoinCheckoutLedger = {
 };
 
 const CHECKOUT_ATTEMPT_KEY = '@rokn/coin-checkout-attempt/v2';
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ORDER_REFERENCE_PATTERN = /^[a-zA-Z0-9_-]{8,100}$/;
 const serializeLedgerMutation = createKeyedAsyncQueue();
 
@@ -38,40 +38,26 @@ const withStorageLock = async <T>(
   });
 };
 
-const normalizeAttempt = (value: unknown): CoinCheckoutAttempt | null => {
-  if (!value || typeof value !== 'object') return null;
-  const candidate = value as Partial<CoinCheckoutAttempt>;
-  const packageId = Number(candidate.packageId);
-  const idempotencyKey = String(candidate.idempotencyKey || '').toLowerCase();
-  const orderRef = String(candidate.orderRef || '').trim();
-  const createdAt = String(candidate.createdAt || '').trim();
-  const expectedPrice = Number(candidate.expectedPrice);
-  const expectedCoins = Number(candidate.expectedCoins);
-
-  if (
-    !Number.isSafeInteger(packageId) ||
-    packageId <= 0 ||
-    !UUID_PATTERN.test(idempotencyKey) ||
-    (orderRef !== '' && !ORDER_REFERENCE_PATTERN.test(orderRef)) ||
-    !createdAt ||
-    !Number.isFinite(Date.parse(createdAt)) ||
-    !Number.isFinite(expectedPrice) ||
-    expectedPrice <= 0 ||
-    !Number.isSafeInteger(expectedCoins) ||
-    expectedCoins <= 0
-  ) {
-    throw new Error('CHECKOUT_RECOVERY_RECORD_INVALID');
-  }
-
-  return {
-    idempotencyKey,
-    packageId,
-    expectedPrice,
-    expectedCoins,
-    createdAt,
-    ...(orderRef ? {orderRef} : {}),
-  };
-};
+const positiveInteger = numeric.pipe(z.int().positive());
+const attemptSchema = z
+  .object({
+    idempotencyKey: z.uuidv4().toLowerCase(),
+    packageId: positiveInteger,
+    expectedPrice: numeric.pipe(z.number().positive()),
+    expectedCoins: positiveInteger,
+    createdAt: z
+      .string()
+      .trim()
+      .refine(value => Number.isFinite(Date.parse(value))),
+    orderRef: z
+      .string()
+      .trim()
+      .pipe(z.union([z.literal(''), z.string().regex(ORDER_REFERENCE_PATTERN)]))
+      .nullish(),
+  })
+  .transform(({orderRef, ...attempt}) =>
+    orderRef ? {...attempt, orderRef} : attempt,
+  );
 
 const normalizeLedger = (value: unknown): CoinCheckoutAttempt[] => {
   if (!value || typeof value !== 'object') return [];
@@ -80,13 +66,8 @@ const normalizeLedger = (value: unknown): CoinCheckoutAttempt[] => {
 
   const byPackage = new Map<number, CoinCheckoutAttempt>();
   rawAttempts.forEach(raw => {
-    try {
-      const attempt = normalizeAttempt(raw);
-      if (attempt) byPackage.set(attempt.packageId, attempt);
-    } catch {
-      // One damaged row cannot block valid sibling attempts. The server still
-      // owns the corresponding order and can recover it on the next tap.
-    }
+    const attempt = attemptSchema.safeParse(raw);
+    if (attempt.success) byPackage.set(attempt.data.packageId, attempt.data);
   });
   return [...byPackage.values()];
 };
@@ -187,7 +168,7 @@ export const reassociateCoinCheckoutAttempt = async (
   withStorageLock(boundary, async storageKey => {
     const attempts = normalizeLedger(await getItem(storageKey));
     assertAccountSessionBoundary(boundary);
-    const replacement = normalizeAttempt({
+    const replacement = attemptSchema.safeParse({
       idempotencyKey: attempt.idempotencyKey,
       packageId: serverAttempt.packageId,
       expectedPrice: serverAttempt.expectedPrice,
@@ -195,7 +176,8 @@ export const reassociateCoinCheckoutAttempt = async (
       createdAt: attempt.createdAt,
       orderRef: serverAttempt.orderRef,
     });
-    if (!replacement) return false;
+    if (!replacement.success)
+      throw new Error('CHECKOUT_RECOVERY_RECORD_INVALID');
 
     return saveAttempts(storageKey, [
       ...attempts.filter(
@@ -203,7 +185,7 @@ export const reassociateCoinCheckoutAttempt = async (
           candidate.idempotencyKey !== attempt.idempotencyKey &&
           candidate.packageId !== serverAttempt.packageId,
       ),
-      replacement,
+      replacement.data,
     ]);
   });
 
