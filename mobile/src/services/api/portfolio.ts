@@ -1,3 +1,4 @@
+import portfolioOrder from '../../config/contracts/portfolio_order.json';
 import {isPortfolioVideo, MAX_PORTFOLIO_BATCH_COUNT} from '../portfolioMediaPolicy';
 import {publicRequest} from '../../constants/api';
 import {subscriptionMessages} from '../../constants/subscriptionMessages';
@@ -255,7 +256,7 @@ export const portfolioItemPatchBody = (input: PortfolioItemPatch) => {
       input.coverMediaId === null ? null : Number(input.coverMediaId);
   if (input.featured !== undefined) body.is_featured = input.featured;
   if (input.sortOrder !== undefined)
-    body.sort_order = Math.max(0, Math.min(10000, Math.round(input.sortOrder)));
+    body.sort_order = Math.max(0, Math.min(portfolioOrder.max_position, Math.round(input.sortOrder)));
   return body;
 };
 

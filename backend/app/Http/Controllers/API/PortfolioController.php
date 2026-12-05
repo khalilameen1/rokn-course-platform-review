@@ -226,7 +226,7 @@ final class PortfolioController extends Controller
             'external_url' => ['nullable', 'string', 'max:2000', SafeExternalUrl::validationRule()],
             'completed_at' => 'nullable|date',
             'is_featured' => 'nullable|boolean',
-            'sort_order' => 'nullable|integer|min:0|max:10000',
+            'sort_order' => 'nullable|integer|min:0|max:'.config('learner_contracts.portfolio_order.max_position'),
         ];
     }
 

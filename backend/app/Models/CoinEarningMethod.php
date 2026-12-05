@@ -30,6 +30,11 @@ class CoinEarningMethod extends Model
         'is_repeatable' => false,
     ];
 
+    public const MAX_SORT_ORDER = 10000;
+    public const MAX_ACTION_URL_LENGTH = 2000;
+    public const MAX_CAMPAIGN_KEY_LENGTH = 80;
+    public const CAMPAIGN_KEY_PATTERN = '/^[A-Za-z0-9._:-]+$/';
+
     public const MAX_VERIFICATION_DELAY_SECONDS = 300;
 
     public const MAX_TOTAL_CLAIMS = 10000000;

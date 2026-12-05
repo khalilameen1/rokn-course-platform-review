@@ -70,9 +70,9 @@ final class NotificationTemplateSchema
             Section::make('الظهور والتوقيت')->columns(2)->schema([
                 Toggle::make('is_active')->label('مفعّل')->default(true)->live(),
                 Toggle::make('is_dismissible')->label('يمكن للطالب إغلاقه')->default(true)->disabled(fn (?AdminNotification $record): bool => self::welcome($record))->dehydrated(),
-                TextInput::make('priority')->label('الأولوية')->helperText('الرقم الأقل يظهر أولًا')->required()->integer()->minValue(0)->maxValue(1000)->default(100)
+                TextInput::make('priority')->label('الأولوية')->helperText('الرقم الأقل يظهر أولًا')->required()->integer()->minValue(0)->maxValue(AdminNotification::MAX_PRIORITY)->default(100)
                     ->disabled(fn (?AdminNotification $record): bool => self::welcome($record))->dehydrated(),
-                TextInput::make('cooldown_hours')->label('الساعات بين الظهورين')->required()->integer()->minValue(0)->maxValue(8760)->default(72)
+                TextInput::make('cooldown_hours')->label('الساعات بين الظهورين')->required()->integer()->minValue(0)->maxValue(AdminNotification::MAX_COOLDOWN_HOURS)->default(72)
                     ->disabled(fn (?AdminNotification $record): bool => self::welcome($record))->dehydrated(),
                 TextInput::make('starts_at')->label('يبدأ بتوقيت القاهرة')->type('datetime-local')->rules(['nullable', new BusinessDateTime]),
                 TextInput::make('ends_at')->label('ينتهي بتوقيت القاهرة')->type('datetime-local')

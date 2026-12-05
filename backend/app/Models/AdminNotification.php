@@ -20,6 +20,9 @@ class AdminNotification extends Model
 {
     use HasPhoto, HasTranslate;
 
+    public const MAX_PRIORITY = 1000;
+    public const MAX_COOLDOWN_HOURS = 8760;
+
     public const SURFACES = [
         'guest_prompt' => 'قبل تسجيل الدخول',
         'transactional' => 'بعد إجراء مؤكد',
