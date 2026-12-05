@@ -28,3 +28,13 @@ export const courseCategory = (course: CourseDto): Course['category'] => {
   }
   return 'freelance';
 };
+
+const LEARNING_ACCESS_TYPES = new Set([
+  'paid',
+  'scholarship',
+  'course_code',
+  'free',
+]);
+
+export const isLearningAccessType = (value: unknown) =>
+  LEARNING_ACCESS_TYPES.has(String(value ?? '').trim().toLowerCase());

@@ -1,3 +1,4 @@
+import {isLearningAccessType} from './courseContractShared';
 import {courseDurationMinutes} from '../../utils/courseDetailsPresentation';
 import {
   firstBoolean,
@@ -23,19 +24,8 @@ import type {
   CourseSectionDto,
 } from './courseContractTypes';
 
-const LEARNING_ACCESS_TYPES = new Set([
-  'paid',
-  'scholarship',
-  'course_code',
-  'free',
-]);
-
 const hasLearningAccess = (course: CourseDto): boolean =>
-  LEARNING_ACCESS_TYPES.has(
-    String(course.access_type || 'none')
-      .trim()
-      .toLowerCase(),
-  );
+  isLearningAccessType(course.access_type);
 
 const courseUserRating = (value: unknown): number | null => {
   const raw = isApiRecord(value) ? value.rating : value;

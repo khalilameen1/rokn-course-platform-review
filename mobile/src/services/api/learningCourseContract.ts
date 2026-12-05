@@ -1,3 +1,4 @@
+import {isLearningAccessType} from './courseContractShared';
 import {
   firstBoolean,
   isApiRecord,
@@ -12,13 +13,6 @@ import {
 } from './courseFields';
 import {courseCategory} from './courseContractShared';
 import type {CourseDto, CourseProgress} from './courseContractTypes';
-
-const LEARNING_ACCESS_TYPES = new Set([
-  'paid',
-  'scholarship',
-  'course_code',
-  'free',
-]);
 
 const invalidLearningCourse = (
   item: CourseDto,
@@ -54,7 +48,7 @@ const invalidLearningCourse = (
     total < (archived ? 0 : 1) ||
     completed > total ||
     learningStarted === undefined ||
-    (!archived && !LEARNING_ACCESS_TYPES.has(access)) ||
+    (!archived && !isLearningAccessType(access)) ||
     firstBoolean(item.chat_available) === undefined ||
     firstBoolean(item.certificate_available) === undefined ||
     !resume ||
