@@ -6,15 +6,10 @@ namespace App\Services;
 
 use App\Models\About;
 use App\Support\DatabaseCapabilities;
+use App\Support\ManagedContentPage;
 
 final class ManagedPublicContentService
 {
-    private const FIELDS = [
-        'about' => ['ar' => 'about_ar', 'en' => 'about_en'],
-        'privacy' => ['ar' => 'privacy_ar', 'en' => 'privacy_en'],
-        'terms' => ['ar' => 'policy_ar', 'en' => 'policy_en'],
-    ];
-
     // Seed prompts are not published policy text. Keep genuine dashboard edits.
     private const SEED_PLACEHOLDERS = [
         'about_ar' => 'ركن منصة تعليمية تعتمد على خطوات قصيرة وتطبيق عملي.',
@@ -27,7 +22,7 @@ final class ManagedPublicContentService
 
     public function body(string $page, string $locale): ?string
     {
-        $field = self::FIELDS[$page][$locale === 'en' ? 'en' : 'ar'] ?? null;
+        $field = ManagedContentPage::tryFrom($page)?->field($locale);
         if ($field === null || ! DatabaseCapabilities::hasTable('abouts')) {
             return null;
         }

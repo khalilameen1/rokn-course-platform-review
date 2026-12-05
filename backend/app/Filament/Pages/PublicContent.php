@@ -7,6 +7,7 @@ namespace App\Filament\Pages;
 use App\Auth\AdminPermissionMatrix;
 use App\Filament\Support\FormValidation;
 use App\Services\AdminPublicContentAuthoringService;
+use App\Support\ManagedContentPage;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Textarea;
@@ -54,25 +55,25 @@ final class PublicContent extends Page
     {
         $state = app(AdminPublicContentAuthoringService::class)->editorState();
         $this->editorVersion = $state['editorVersion'];
-        $this->form->fill($state['about']->only(AdminPublicContentAuthoringService::FIELDS));
+        $this->form->fill($state['about']->only(ManagedContentPage::fields()));
     }
 
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('data')->disabled(fn (): bool => ! $this->canSave())->components([
             Tabs::make('published-content')->persistTabInQueryString('tab')->tabs(
-                array_map(fn (string $key, string $label): Tab => Tab::make($label)->key($key, isInheritable: false)->schema([
-                    Textarea::make($key.'_ar')->label($label.' بالعربية')->rows(15)->maxLength(AdminPublicContentAuthoringService::MAX_TEXT_LENGTH),
-                    Textarea::make($key.'_en')->label($label.' بالإنجليزية')->rows(15)->maxLength(AdminPublicContentAuthoringService::MAX_TEXT_LENGTH)->extraInputAttributes(['dir' => 'ltr']),
-                ]), ['about', 'privacy', 'policy'], ['عن ركن', 'سياسة الخصوصية', 'شروط الاستخدام'])
+                array_map(fn (ManagedContentPage $page): Tab => Tab::make($page->label())->key($page->tab(), isInheritable: false)->schema([
+                    Textarea::make($page->field('ar'))->label($page->label().' بالعربية')->rows(15)->maxLength(AdminPublicContentAuthoringService::MAX_TEXT_LENGTH),
+                    Textarea::make($page->field('en'))->label($page->label().' بالإنجليزية')->rows(15)->maxLength(AdminPublicContentAuthoringService::MAX_TEXT_LENGTH)->extraInputAttributes(['dir' => 'ltr']),
+                ]), ManagedContentPage::cases())
             ),
         ])->columns(1);
     }
 
     protected function getHeaderActions(): array
     {
-        return [ActionGroup::make(array_map(fn (string $route, string $label): Action => Action::make('preview-'.$route)->label($label)->url(route($route))->openUrlInNewTab(),
-            ['about', 'privacy', 'terms'], ['عن ركن', 'سياسة الخصوصية', 'شروط الاستخدام']))->label('معاينة الصفحة')->button()];
+        return [ActionGroup::make(array_map(fn (ManagedContentPage $page): Action => Action::make('preview-'.$page->value)->label($page->label())->url(route($page->value))->openUrlInNewTab(),
+            ManagedContentPage::cases()))->label('معاينة الصفحة')->button()];
     }
 
     public function save(): void

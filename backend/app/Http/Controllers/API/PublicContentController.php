@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Services\ApiResponseService;
 use App\Services\ManagedPublicContentService;
 use App\Services\PublicAppSettingsService;
+use App\Support\ManagedContentPage;
 use App\Support\RoknLocale;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,13 +16,12 @@ use Illuminate\Support\Facades\Lang;
 
 final class PublicContentController extends Controller
 {
-    public const PAGES = [
-        'about' => 'about',
-        'privacy' => 'privacy',
-        'terms' => 'terms',
-        'returns' => 'returns-policy',
-        'contact' => 'contact',
-    ];
+    public static function pageRoutes(): array
+    {
+        $managed = array_column(ManagedContentPage::cases(), 'value', 'value');
+
+        return $managed + ['returns' => 'returns-policy', 'contact' => 'contact'];
+    }
 
     public function show(
         Request $request,
@@ -30,7 +30,8 @@ final class PublicContentController extends Controller
         ManagedPublicContentService $managedContent,
         PublicAppSettingsService $publicSettings
     ): JsonResponse {
-        abort_unless(isset(self::PAGES[$page]), 404);
+        $route = self::pageRoutes()[$page] ?? null;
+        abort_if($route === null, 404);
 
         $locale = RoknLocale::fromRequest($request);
         $translation = Lang::get($page, [], $locale);
@@ -42,7 +43,7 @@ final class PublicContentController extends Controller
             'title' => (string) ($translation['title'] ?? $translation['heading'] ?? ''),
             'heading' => (string) ($translation['heading'] ?? $translation['title'] ?? ''),
             'content' => $translation,
-            'web_url' => route(self::PAGES[$page]),
+            'web_url' => route($route),
         ];
 
         $managedBody = $managedContent->body($page, $locale);

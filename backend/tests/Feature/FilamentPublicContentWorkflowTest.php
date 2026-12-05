@@ -47,9 +47,10 @@ final class FilamentPublicContentWorkflowTest extends TestCase
         self::assertSame('', About::query()->sole()->about_ar);
         self::assertNotSame($version, $page->get('editorVersion'));
         self::assertSame('سياسة الخصوصية المحررة', app(ManagedPublicContentService::class)->body('privacy', 'ar'));
-        $page->fillForm(['policy_ar' => 'شروط الاستخدام المحررة'])->call('save')->assertHasNoFormErrors();
+        $page->fillForm(['policy_ar' => 'شروط الاستخدام المحررة', 'policy_en' => 'Published terms'])->call('save')->assertHasNoFormErrors();
         self::assertSame('سياسة الخصوصية المحررة', About::query()->sole()->privacy_ar);
         self::assertSame('شروط الاستخدام المحررة', app(ManagedPublicContentService::class)->body('terms', 'ar'));
+        self::assertSame('Published terms', app(ManagedPublicContentService::class)->body('terms', 'en'));
     }
 
     public function test_newer_content_refuses_a_stale_editor_and_preserves_all_other_documents(): void

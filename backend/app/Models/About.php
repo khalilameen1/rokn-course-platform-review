@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ManagedContentPage;
 use App\Traits\ResolvesLocalizedAttributes;
 use Illuminate\Database\Eloquent\Model;
 
@@ -9,7 +10,11 @@ class About extends Model
 {
     use ResolvesLocalizedAttributes;
 
-    protected $fillable = ['about_ar', 'about_en', 'privacy_ar', 'policy_ar', 'privacy_en', 'policy_en'];
+    public function __construct(array $attributes = [])
+    {
+        $this->fillable(ManagedContentPage::fields());
+        parent::__construct($attributes);
+    }
 
     public function getAboutAttribute()
     {
