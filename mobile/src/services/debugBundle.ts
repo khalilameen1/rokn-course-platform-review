@@ -1,3 +1,4 @@
+import diagnosticEvents from '../config/contracts/client_events.json';
 import {appBuildNumber} from '../utils/appBuildNumber';
 import validSemver from 'semver/functions/valid';
 import {osMajor} from '../utils/osMajor';
@@ -16,38 +17,20 @@ import {getProductFeatureDiagnosticsSnapshot} from './productFeatures';
 
 const MAX_OPERATIONAL_EVENTS = 8;
 
-const SAFE_EVENT_NAMES = [
-  'app_crash',
-  'client_error',
-  'video_failure',
-  'payment_flow_failure',
-  'course_chat_failure',
-  'project_upload_failure',
-  'authentication_failure',
-  'api_failure',
-] as const;
-
-type SafeEventName = (typeof SAFE_EVENT_NAMES)[number];
+type SafeEventName = {
+  [Name in keyof typeof diagnosticEvents]: (typeof diagnosticEvents)[Name] extends string ? Name : never;
+}[keyof typeof diagnosticEvents];
 type SafeSeverity = 'error' | 'fatal';
 
-const EVENT_NAMES = new Set<string>(SAFE_EVENT_NAMES);
+const isShareableEvent = (name: string): name is SafeEventName =>
+  Object.prototype.hasOwnProperty.call(diagnosticEvents, name) &&
+  typeof diagnosticEvents[name as keyof typeof diagnosticEvents] === 'string';
 
 const SPECIFIC_ERROR_CODES = new Set([
   'VIDEO_BUFFER_TIMEOUT',
   'VIDEO_PLAYBACK',
   'PAYMENT_STATUS_TIMEOUT',
 ]);
-
-const GENERIC_ERROR_CODE: Record<SafeEventName, string> = {
-  app_crash: 'APP_ERROR',
-  client_error: 'CLIENT_ERROR',
-  video_failure: 'VIDEO_ERROR',
-  payment_flow_failure: 'PAYMENT_ERROR',
-  course_chat_failure: 'COURSE_CHAT_ERROR',
-  project_upload_failure: 'PROJECT_ERROR',
-  authentication_failure: 'AUTHENTICATION_ERROR',
-  api_failure: 'API_ERROR',
-};
 
 export type DebugBundleOperationalEvent = {
   event: SafeEventName;
@@ -173,7 +156,7 @@ const safeErrorCode = (value: unknown, event: SafeEventName) => {
   const code = String(value || '')
     .trim()
     .toUpperCase();
-  return SPECIFIC_ERROR_CODES.has(code) ? code : GENERIC_ERROR_CODE[event];
+  return SPECIFIC_ERROR_CODES.has(code) ? code : diagnosticEvents[event];
 };
 
 const sanitizeOperationalEvent = (
@@ -181,9 +164,8 @@ const sanitizeOperationalEvent = (
 ): DebugBundleOperationalEvent | undefined => {
   if (!value || typeof value !== 'object') return undefined;
   const candidate = value as Record<string, unknown>;
-  if (!EVENT_NAMES.has(String(candidate.event))) return undefined;
-
-  const event = String(candidate.event) as SafeEventName;
+  const event = String(candidate.event);
+  if (!isShareableEvent(event)) return undefined;
   const severity = String(candidate.severity);
   if (severity !== 'error' && severity !== 'fatal') return undefined;
 

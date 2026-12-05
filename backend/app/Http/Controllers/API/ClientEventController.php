@@ -19,18 +19,6 @@ use Throwable;
 
 final class ClientEventController extends Controller
 {
-    private const EVENTS = [
-        'app_start',
-        'app_crash',
-        'client_error',
-        'api_failure',
-        'video_failure',
-        'payment_flow_failure',
-        'course_chat_failure',
-        'project_upload_failure',
-        'authentication_failure',
-    ];
-
     private const FIELDS = [
         'client_event_id',
         'event_name',
@@ -63,7 +51,7 @@ final class ClientEventController extends Controller
 
         $data = $request->validate([
             'client_event_id' => ['required', 'uuid'],
-            'event_name' => ['required', Rule::in(self::EVENTS)],
+            'event_name' => ['required', Rule::in(array_keys(config('learner_contracts.client_events')))],
             'severity' => ['sometimes', Rule::in(['info', 'warning', 'error', 'fatal'])],
             'app_version' => ['nullable', 'string', 'max:32', 'regex:/^[0-9A-Za-z._-]+$/'],
             'build_number' => ['nullable', 'integer', 'min:1', 'max:'.config('learner_contracts.diagnostic_build.maximum')],

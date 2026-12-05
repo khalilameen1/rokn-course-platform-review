@@ -1,0 +1,11 @@
+{
+  "app_start": null,
+  "app_crash": "APP_ERROR",
+  "client_error": "CLIENT_ERROR",
+  "video_failure": "VIDEO_ERROR",
+  "payment_flow_failure": "PAYMENT_ERROR",
+  "course_chat_failure": "COURSE_CHAT_ERROR",
+  "project_upload_failure": "PROJECT_ERROR",
+  "authentication_failure": "AUTHENTICATION_ERROR",
+  "api_failure": "API_ERROR"
+}

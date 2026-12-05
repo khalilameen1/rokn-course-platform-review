@@ -1,3 +1,4 @@
+import type clientEvents from '../config/contracts/client_events.json';
 import {appBuildNumber} from '../utils/appBuildNumber';
 import {osMajor} from '../utils/osMajor';
 import {NativeModules, Platform} from 'react-native';
@@ -120,7 +121,7 @@ const rememberDiagnostic = (payload: ClientEventPayload) => {
   return historyWrites(TELEMETRY_HISTORY_KEY, operation);
 };
 
-const eventNameFor = (source: string, fatal: boolean) => {
+const eventNameFor = (source: string, fatal: boolean): keyof typeof clientEvents => {
   if (fatal) return 'app_crash';
   if (source.startsWith('video_')) return 'video_failure';
   if (source.includes('course_chat')) return 'course_chat_failure';
