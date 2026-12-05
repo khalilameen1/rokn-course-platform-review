@@ -21,7 +21,7 @@ final class AdminPackageAuthoringService
     {
         return DB::transaction(function () use ($validated, $complete): Package {
             $package = new Package;
-            $package->fill($this->fields($validated) + ['sort_order' => 100]);
+            $package->fill($this->fields($validated) + ['sort_order' => Package::DEFAULT_SORT_ORDER]);
             $this->assertPurchasableWhenActive($package);
             $package->save();
             $complete($package);

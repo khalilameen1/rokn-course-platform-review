@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\Package;
 use App\Support\StoreProductId;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -41,7 +42,7 @@ final class PackageProfileRequest extends FormRequest
             'name_en' => 'required|string|max:255',
             'price' => 'required|numeric|min:0.01',
             'coins' => 'required|integer|min:1',
-            'sort_order' => 'nullable|integer|min:0|max:10000',
+            'sort_order' => 'nullable|integer|min:0|max:'.Package::MAX_SORT_ORDER,
             'is_active' => 'required|boolean',
             'direct_enabled' => 'required|boolean',
             'google_enabled' => 'required|boolean',
@@ -54,7 +55,9 @@ final class PackageProfileRequest extends FormRequest
     {
         $data = $this->validated();
         unset($data['authoring_request_id'], $data['editor_version']);
-        $data['sort_order'] = (int) ($data['sort_order'] ?? 100);
+        if (array_key_exists('sort_order', $data)) {
+            $data['sort_order'] = (int) ($data['sort_order'] ?? Package::DEFAULT_SORT_ORDER);
+        }
 
         return $data;
     }

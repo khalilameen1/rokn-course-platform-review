@@ -12,6 +12,10 @@ use Throwable;
 
 class Package extends Model
 {
+    public const DEFAULT_SORT_ORDER = 100;
+
+    public const MAX_SORT_ORDER = 10000;
+
     protected $fillable = [
         'name_ar', 'name_en', 'price', 'coins',
         'is_active', 'direct_enabled', 'sort_order',

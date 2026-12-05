@@ -69,7 +69,7 @@ final class PackageResource extends DomainResource
                 TextInput::make('price')->label('سعر كاشير بالجنيه')->required()->numeric()->minValue(0.01),
                 TextInput::make('coins')->label('عدد عملات رُكن')->required()->integer()->minValue(1)
                     ->disabled(fn (?Package $record): bool => filled($record?->getAttribute('google_product_id')) || filled($record?->getAttribute('apple_product_id')))->dehydrated(),
-                TextInput::make('sort_order')->label('الترتيب')->integer()->minValue(0)->maxValue(10000)->required()->default(100),
+                TextInput::make('sort_order')->label('الترتيب')->integer()->minValue(0)->maxValue(Package::MAX_SORT_ORDER)->required()->default(Package::DEFAULT_SORT_ORDER),
                 Toggle::make('is_active')->label('ظاهرة للشراء')->default(false),
             ])->columnSpanFull(),
             Section::make('قنوات الشراء')->columns(2)->schema([

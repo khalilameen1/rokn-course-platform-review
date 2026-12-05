@@ -26,7 +26,7 @@ final class AdminEconomyHttpInputTest extends TestCase
 
     public function test_package_form_creates_and_updates_through_the_existing_writer(): void
     {
-        $payload = ['name_ar' => 'حزمة محلية', 'name_en' => 'Local draft', 'price' => 100, 'coins' => 1000, 'authoring_request_id' => (string) Str::uuid()];
+        $payload = ['name_ar' => 'حزمة محلية', 'name_en' => 'Local draft', 'price' => 100, 'coins' => 1000, 'sort_order' => 3, 'authoring_request_id' => (string) Str::uuid()];
         $this->post(route('admin.packages.store'), $payload)->assertRedirect(route('admin.packages.index'))->assertSessionHasNoErrors();
         $package = Package::query()->sole();
         self::assertFalse($package->is_active);
@@ -37,6 +37,12 @@ final class AdminEconomyHttpInputTest extends TestCase
         ])->assertRedirect(route('admin.packages.index'))->assertSessionHasNoErrors();
         self::assertSame('حزمة محدثة', $package->fresh()->name_ar);
         self::assertSame('150.00', $package->fresh()->price);
+        self::assertSame(3, $package->fresh()->sort_order);
+
+        $this->patch(route('admin.packages.update', $package), [
+            ...$payload, 'sort_order' => 0, 'editor_version' => PackageEditorVersion::for($package->fresh()),
+        ])->assertSessionHasNoErrors();
+        self::assertSame(0, $package->fresh()->sort_order);
     }
 
     public function test_task_with_an_expiry_date_does_not_require_a_separate_start_date(): void
