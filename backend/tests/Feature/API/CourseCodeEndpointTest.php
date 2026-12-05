@@ -31,6 +31,19 @@ class CourseCodeEndpointTest extends ApiTestCase
         }
     }
 
+    public function test_disabled_expired_code_has_the_dashboard_reason_on_preview_and_redemption(): void
+    {
+        DB::table('course_codes')->where('code', 'TESTCODE')->update([
+            'is_active' => false, 'expiry_date' => now()->subDay(),
+        ]);
+        $this->actingAs($this->user, 'api');
+        $input = ['code' => 'TESTCODE'];
+        $this->postJson('/api/v1/course-codes/check', $input)->assertOk()
+            ->assertJsonPath('data.can_use', false)->assertJsonPath('data.error_message', 'الكود معطل');
+        $this->postJson('/api/v1/course-codes/redeem', $input)->assertStatus(400)
+            ->assertJsonPath('message', 'الكود معطل');
+    }
+
     public function test_can_check_course_code(): void
     {
         $response = $this->actingAs($this->user, 'api')->postJson('/api/v1/course-codes/check', ['code' => 'TESTCODE']);

@@ -28,17 +28,15 @@ final class CourseCodeEligibilityService
         if (! $this->emailEligible($code, $user)) {
             return CourseCodeRejection::EMAIL_NOT_ELIGIBLE;
         }
-        if ($code->is_expired) {
-            return CourseCodeRejection::EXPIRED;
-        }
-        if ($code->is_not_yet_active) {
-            return CourseCodeRejection::NOT_STARTED;
-        }
-        if (! $code->is_active) {
-            return CourseCodeRejection::DISABLED;
-        }
-        if ($code->used_count >= $code->max_uses) {
-            return CourseCodeRejection::EXHAUSTED;
+        $availabilityRejection = match ($code->availabilityStatus()) {
+            'active' => null,
+            'inactive' => CourseCodeRejection::DISABLED,
+            'expired' => CourseCodeRejection::EXPIRED,
+            'not_yet_active' => CourseCodeRejection::NOT_STARTED,
+            'exhausted' => CourseCodeRejection::EXHAUSTED,
+        };
+        if ($availabilityRejection !== null) {
+            return $availabilityRejection;
         }
 
         return $code->usages()->where('user_id', $user->id)->exists()
