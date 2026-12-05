@@ -1,3 +1,4 @@
+import {isRemoteChatStatus} from '../chatDeliveryStatus';
 import {readChatAttachments} from './chatAttachments';
 import {courseChatBlockCodes, courseChatUnavailable} from './chatAccess';
 import {
@@ -65,15 +66,6 @@ const expiredCourseAssistantTurn = (
   canRetry: false,
 });
 
-const COURSE_CHAT_TURN_STATUSES = new Set([
-  'queued',
-  'sent',
-  'streaming',
-  'completed',
-  'failed',
-  'cancelled',
-]);
-
 const mapCourseAssistantTurn = (
   payload: unknown,
   expectedClientRequestId?: string,
@@ -116,8 +108,8 @@ const mapCourseAssistantTurn = (
       : cleanUnicodeText(
           valueAsString(data.message, valueAsString(data.reply)),
         )) || '';
-  const turnStatus = COURSE_CHAT_TURN_STATUSES.has(rawStatus)
-    ? (rawStatus as ChatMessage['deliveryStatus'])
+  const turnStatus = isRemoteChatStatus(rawStatus)
+    ? rawStatus
     : code === 'chat_answer_in_progress'
     ? 'queued'
     : blocked || data.unavailable === true || code !== ''
@@ -190,14 +182,7 @@ export const loadCourseAssistantHistory = async (
     if (
       !id ||
       !['user', 'assistant'].includes(role) ||
-      ![
-        'queued',
-        'sent',
-        'streaming',
-        'completed',
-        'failed',
-        'cancelled',
-      ].includes(status)
+      !isRemoteChatStatus(status)
     )
       return [];
     const createdAt = Date.parse(valueAsString(message.created_at));
@@ -222,7 +207,7 @@ export const loadCourseAssistantHistory = async (
         text,
         createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
         clientRequestId: valueAsString(message.client_request_id) || undefined,
-        deliveryStatus: status as ChatMessage['deliveryStatus'],
+        deliveryStatus: status,
         errorCode: valueAsString(message.error_code) || undefined,
         canRetry,
         retryAfterSeconds: Math.max(

@@ -1,3 +1,4 @@
+import type {RemoteChatStatus} from './chatDeliveryStatus';
 import type {VideoQuality} from '../../config/playbackQuality';
 export type {VideoQuality} from '../../config/playbackQuality';
 
@@ -99,13 +100,7 @@ export interface ProjectFeedbackMessage {
   id: string;
   clientRequestId?: string;
   role: 'assistant' | 'user';
-  status:
-    | 'queued'
-    | 'sent'
-    | 'streaming'
-    | 'completed'
-    | 'failed'
-    | 'cancelled';
+  status: RemoteChatStatus;
   errorCode?: string;
   /** Server-owned decision for retrying this exact paid follow-up. */
   canRetry?: boolean;
@@ -248,16 +243,7 @@ export interface ChatMessage {
   text: string;
   createdAt: number;
   clientRequestId?: string;
-  deliveryStatus?:
-    | 'submitting'
-    | 'checking'
-    | 'queued'
-    | 'sent'
-    | 'streaming'
-    | 'interrupted'
-    | 'completed'
-    | 'failed'
-    | 'cancelled';
+  deliveryStatus?: RemoteChatStatus | 'submitting' | 'checking' | 'interrupted';
   errorCode?: string;
   /** Server-owned terminal retry decision for this exact logical turn. */
   canRetry?: boolean;

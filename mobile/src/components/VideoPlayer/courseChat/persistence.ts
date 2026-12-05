@@ -1,3 +1,4 @@
+import {remoteChatStatuses} from '../chatDeliveryStatus';
 import {
   courseChatHistoryKey as historyKey,
   readCourseChatHistory,
@@ -19,17 +20,7 @@ import {courseChatTurnHasRetryAction, courseChatTurnIsUnresolved} from './policy
 const MAX_STORED_MESSAGES = 36;
 const writeFlights = new Map<string, Promise<void>>();
 let persistenceGeneration = 0;
-const DELIVERY_STATUSES = new Set([
-  'submitting',
-  'checking',
-  'queued',
-  'sent',
-  'streaming',
-  'interrupted',
-  'completed',
-  'failed',
-  'cancelled',
-]);
+const DELIVERY_STATUSES = new Set<string>([...remoteChatStatuses, 'submitting', 'checking', 'interrupted']);
 
 const referenceOwner = (courseId: string, lessonId?: string) =>
   `course-chat:${encodeURIComponent(courseId)}:${encodeURIComponent(

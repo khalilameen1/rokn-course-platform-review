@@ -1,3 +1,4 @@
+import {isRemoteChatStatus} from '../chatDeliveryStatus';
 import coachMessageLimits from '../../../config/contracts/coach_message_limits.json';
 import {readChatAttachments} from './chatAttachments';
 import type {ProjectFeedbackThread} from '../types';
@@ -37,14 +38,7 @@ export const mapProjectFeedbackThread = (
       const status = valueAsString(message.status);
       if (
         !['assistant', 'user'].includes(role) ||
-        ![
-          'queued',
-          'sent',
-          'streaming',
-          'completed',
-          'failed',
-          'cancelled',
-        ].includes(status)
+        !isRemoteChatStatus(status)
       ) {
         return [];
       }
@@ -54,13 +48,7 @@ export const mapProjectFeedbackThread = (
           clientRequestId:
             valueAsString(message.client_request_id) || undefined,
           role: role as 'assistant' | 'user',
-          status: status as
-            | 'queued'
-            | 'sent'
-            | 'streaming'
-            | 'completed'
-            | 'failed'
-            | 'cancelled',
+          status,
           errorCode: valueAsString(message.error_code) || undefined,
           canRetry: firstBoolean(message.can_retry),
           text: valueAsString(message.text) || undefined,
