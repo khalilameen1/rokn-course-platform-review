@@ -67,7 +67,7 @@ final class SendUserPushNotification implements ShouldBeUnique, ShouldQueue
     private function handlePerDeviceDelivery(StudentNotificationPresentationService $presentations): void
     {
         $notification = StudentNotification::query()
-            ->with(['user.deviceTokens', 'notifiable'])
+            ->with(['user.deviceTokens', 'notifiable', 'campaign:id,delivery_key'])
             ->find($this->notificationId);
         if (! $notification || ! $notification->user) {
             return;
@@ -238,7 +238,7 @@ final class SendUserPushNotification implements ShouldBeUnique, ShouldQueue
                     'action_label_ar' => $presentation['action_label_ar'],
                     'action_label_en' => $presentation['action_label_en'],
                     'notification_id' => (string) $notification->id,
-                    'campaign_id' => (string) $notification->delivery_key,
+                    ...($notification->campaign ? ['campaign_id' => $notification->campaign->delivery_key] : []),
                     'channel_id' => $this->channelFor((string) $presentation['notification_type']),
                 ]
             );

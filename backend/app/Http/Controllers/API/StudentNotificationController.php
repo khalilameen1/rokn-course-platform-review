@@ -214,6 +214,7 @@ final class StudentNotificationController extends Controller
         $models = $notifications instanceof \Illuminate\Database\Eloquent\Collection
             ? $notifications
             : new \Illuminate\Database\Eloquent\Collection($notifications->all());
+        $models->loadMissing('campaign:id,delivery_key');
         $models->loadMorph('notifiable', [
             Lesson::class => [
                 'course' => fn ($query) => $query

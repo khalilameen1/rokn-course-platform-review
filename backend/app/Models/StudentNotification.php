@@ -70,6 +70,12 @@ class StudentNotification extends Model
         return $this->morphTo();
     }
 
+    /** @return BelongsTo<NotificationCampaign, $this> */
+    public function campaign(): BelongsTo
+    {
+        return $this->belongsTo(NotificationCampaign::class, 'delivery_key', 'delivery_key');
+    }
+
     /** @return HasMany<NotificationPushDelivery, $this> */
     public function pushDeliveries(): HasMany
     {

@@ -50,6 +50,10 @@ final class StudentNotificationDeliveryTest extends TestCase
             $table->string('device_id')->nullable();
             $table->timestamps();
         });
+        Schema::create('notification_campaigns', function (Blueprint $table): void {
+            $table->id();
+            $table->string('delivery_key', 64)->unique();
+        });
         Schema::create('student_notifications', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('user_id');
@@ -97,6 +101,7 @@ final class StudentNotificationDeliveryTest extends TestCase
         Carbon::setTestNow();
         Schema::dropIfExists('notification_push_deliveries');
         Schema::dropIfExists('student_notifications');
+        Schema::dropIfExists('notification_campaigns');
         Schema::dropIfExists('user_device_tokens');
         Schema::dropIfExists('users');
 
@@ -174,9 +179,11 @@ final class StudentNotificationDeliveryTest extends TestCase
             'message_en' => 'English message',
         ]);
 
+        DB::table('notification_campaigns')->insert(['delivery_key' => 'authored:inbox']);
         $request = Request::create('/api/v1/notifications');
         $request->headers->set('Accept-Language', 'ar');
         $payload = (new StudentNotificationResource($notification))->toArray($request);
+        self::assertSame('authored:inbox', $payload['campaign_id']);
         self::assertSame($title, $payload['title']);
         self::assertSame($message, $payload['message']);
         self::assertSame($title, $payload['title_ar']);

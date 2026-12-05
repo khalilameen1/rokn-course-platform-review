@@ -55,6 +55,7 @@ final class WelcomeRewardOwnershipTest extends TestCase
         self::assertSame(29, (int) $user->coinEarnings()->sole()->amount);
         $receipt = StudentNotification::query()->sole();
         self::assertSame('registration-bonus:'.$user->id, $receipt->delivery_key);
+        self::assertNull((new \App\Http\Resources\StudentNotificationResource($receipt))->resolve(request())['campaign_id']);
         self::assertSame('coins_claimed', $receipt->notification_type);
         Bus::assertDispatchedTimes(SendUserPushNotification::class, 1);
         Bus::assertDispatched(SendUserPushNotification::class,

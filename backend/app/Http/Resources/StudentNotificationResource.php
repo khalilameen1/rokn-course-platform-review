@@ -40,7 +40,7 @@ class StudentNotificationResource extends JsonResource
 
         return [
             'id' => $this->id,
-            'campaign_id' => $this->delivery_key,
+            'campaign_id' => $this->resource->campaign?->delivery_key,
             'notification_type' => $this->notification_type,
             'title' => $isArabic ? $titleAr : $titleEn,
             'title_ar' => $titleAr,

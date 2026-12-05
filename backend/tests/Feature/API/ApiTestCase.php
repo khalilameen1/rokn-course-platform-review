@@ -541,6 +541,10 @@ abstract class ApiTestCase extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('notification_campaigns', function (Blueprint $table): void {
+            $table->id();
+            $table->string('delivery_key', 64)->unique();
+        });
         Schema::create('student_notifications', function (Blueprint $table) {
             $table->bigIncrements('id');
             $table->unsignedBigInteger('user_id');
@@ -1130,7 +1134,7 @@ abstract class ApiTestCase extends TestCase
             'course_authoring_revision_entities', 'course_authoring_revisions',
             'watching_logs',
             'payment_methods', 'categories', 'portfolios', 'portfolio_video_uploads', 'portfolio_media', 'portfolio_items', 'saved_folder_lessons', 'saved_sections', 'wallet_transactions', 'reward_rules', 'user_reward_checkins', 'user_daily_learning_activities', 'playback_sessions', 'lesson_media_states', 'lesson_watch_evidence', 'lessons', 'saved_folders',
-            'student_notifications', 'classification_user', 'classifications', 'paths', 'certificates',
+            'student_notifications', 'notification_campaigns', 'classification_user', 'classifications', 'paths', 'certificates',
             'course_pdfs', 'project_submissions', 'course_codes', 'bills', 'orders',
             'course_enrollments', 'course_access_plans', 'attachments', 'course_sections', 'course_modules', 'projects', 'course_ratings', 'course_teacher', 'classification_course', 'courses', 'grades', 'profile_update_receipts', 'users', 'settings',
         ];
