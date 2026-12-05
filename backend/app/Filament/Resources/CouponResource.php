@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Support\EditorialImageUpload;
+
 use App\Rules\BusinessDateTime;
 use App\Filament\Resources\CouponResource\Pages\ListCoupons;
 use App\Models\Coupon;
@@ -97,8 +99,8 @@ final class CouponResource extends DomainResource
             Section::make('الصورة')->columns(2)->collapsible()->collapsed()->schema([
                 ImageEntry::make('current_image')->label('الصورة الحالية')->hiddenOn('create')->imageHeight(112)
                     ->state(fn (?Coupon $record): ?string => $record?->photo?->assetPath()),
-                FileUpload::make('image')->label('صورة الكود')->image()->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp'])
-                    ->maxSize(4096)->disk('public')->visibility('public')->storeFiles(false),
+                FileUpload::make('image')->label('صورة الكود')->image()->acceptedFileTypes(EditorialImageUpload::mimeTypes())
+                    ->maxSize(EditorialImageUpload::MAX_KILOBYTES)->disk('public')->visibility('public')->storeFiles(false),
             ])->columnSpanFull(),
         ]);
     }

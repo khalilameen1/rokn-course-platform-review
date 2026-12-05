@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Support\EditorialImageUpload;
+
 use App\Support\StaffPasswordPolicy;
 use App\Auth\AdminPermissionMatrix;
 use App\Models\User;
@@ -108,8 +110,8 @@ final class TeacherResource extends DomainResource
             Textarea::make('bio_ar')->label('نبذة بالعربية')->rows(4),
             Textarea::make('bio_en')->label('نبذة بالإنجليزية')->rows(4)->extraInputAttributes(['dir' => 'ltr']),
             // The domain service owns the permanent upload and photo replacement.
-            FileUpload::make('image')->label('صورة المحاضر')->image()->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
-                ->maxSize(4096)->disk('public')->visibility('public')->storeFiles(false)->deletable(false),
+            FileUpload::make('image')->label('صورة المحاضر')->image()->acceptedFileTypes(EditorialImageUpload::mimeTypes())
+                ->maxSize(EditorialImageUpload::MAX_KILOBYTES)->disk('public')->visibility('public')->storeFiles(false)->deletable(false),
         ];
         if (self::canManageCredentials()) {
             $fields[] = Section::make('بيانات تسجيل الدخول')->columns(2)->columnSpanFull()->schema([

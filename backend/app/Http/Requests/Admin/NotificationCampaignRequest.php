@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Support\EditorialImageUpload;
+
 use App\Models\NotificationCampaign;
 use App\Rules\RoknNotificationDestination;
 use App\Support\NotificationAudience;
@@ -28,7 +30,7 @@ final class NotificationCampaignRequest extends FormRequest
             'course_id' => ['nullable', 'required_unless:audience,all', 'integer', 'exists:courses,id'],
             'audience' => ['required', 'string', Rule::in(array_keys(NotificationAudience::LABELS))],
             'notification_kind' => ['nullable', 'string', 'in:marketing,service'],
-            'image' => ['nullable', 'image', 'mimes:jpeg,png,webp', 'max:4096'],
+            'image' => EditorialImageUpload::requestRules(),
             'action_label' => ['nullable', 'string', 'max:'.NotificationCampaign::ACTION_LABEL_MAX_LENGTH],
             'action_link' => [
                 'nullable',

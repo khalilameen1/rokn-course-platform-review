@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Support\EditorialImageUpload;
+
 use App\Rules\BusinessDateTime;
 use App\Models\Coupon;
 use App\Support\UnicodeText;
@@ -50,7 +52,7 @@ class CouponRequest extends FormRequest
             'max_redemptions' => 'nullable|integer|min:1|max:'.Coupon::MAX_REDEMPTIONS,
             'expiry_date' => 'required|date_format:Y-m-d',
             'active' => 'required|boolean',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:4096',
+            'image' => EditorialImageUpload::requestRules(),
             'authoring_request_id' => [$this->isMethod('post') ? 'required' : 'nullable', 'uuid'],
             'editor_version' => [$this->isMethod('put') || $this->isMethod('patch') ? 'required' : 'nullable', 'string', 'size:64'],
         ];

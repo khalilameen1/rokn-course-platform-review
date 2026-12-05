@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Support\EditorialImageUpload;
+
 use App\Support\StaffPasswordPolicy;
 use App\Auth\AdminPermissionMatrix;
 use App\Rules\BcryptPasswordLength;
@@ -31,7 +33,7 @@ final class TeacherProfileRequest extends FormRequest
             'name_ar' => 'required|string|max:255',
             'name_en' => 'nullable|string|max:255',
             ...$this->credentialRules($teacherId),
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:4096',
+            'image' => EditorialImageUpload::requestRules(),
             'job_title' => 'nullable|string|max:255',
             'bio_ar' => 'nullable|string',
             'bio_en' => 'nullable|string',

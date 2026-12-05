@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\NotificationCampaignResource;
 
+use App\Support\EditorialImageUpload;
+
 use App\Filament\Resources\NotificationCampaignResource\Pages\CreateNotificationCampaign;
 use App\Models\NotificationCampaign;
 use App\Rules\RoknNotificationDestination;
@@ -46,8 +48,8 @@ final class NotificationCampaignSchema
                     ->extraInputAttributes(['dir' => 'ltr'])->helperText('فارغة تفتح الرئيسية')->columnSpanFull(),
                 TextEntry::make('course_destination')->label('الوجهة')->state('صفحة الكورس المختار')
                     ->visible(fn (Get $get): bool => filled($get('course_id')))->columnSpanFull(),
-                FileUpload::make('image')->label('صورة الإشعار')->image()->rules(['image'])->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
-                    ->maxSize(4096)->disk('public')->visibility('public')->storeFiles(false)->columnSpanFull(),
+                FileUpload::make('image')->label('صورة الإشعار')->image()->rules(['image'])->acceptedFileTypes(EditorialImageUpload::mimeTypes())
+                    ->maxSize(EditorialImageUpload::MAX_KILOBYTES)->disk('public')->visibility('public')->storeFiles(false)->columnSpanFull(),
             ])->columnSpanFull(),
             Section::make('النص الإنجليزي')->collapsible()->collapsed()->schema([
                 TextInput::make('title_en')->label('العنوان بالإنجليزية')->maxLength(NotificationCampaign::TITLE_MAX_LENGTH)->extraInputAttributes(['dir' => 'ltr']),
