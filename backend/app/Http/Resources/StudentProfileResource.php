@@ -212,7 +212,7 @@ class StudentProfileResource extends JsonResource
             $course = $courses->get($level->pivot->course_id);
 
             return $course
-                && in_array($course->badge_track, ['professional', 'freelance'], true);
+                && $course->hasBadgeTrack();
         });
         $visibleLevels->filter(fn (Level $level): bool => ! $level->badge_image)->loadMissing('photo');
 

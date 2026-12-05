@@ -22,6 +22,13 @@ class Course extends Model
     //
     use HasFactory, HasPhoto, InvalidatesCourseCatalogue, ResolvesLocalizedAttributes, SoftDeletes;
 
+    public const BADGE_TRACKS = ['professional' => 'مهني', 'freelance' => 'فريلانس'];
+
+    public function hasBadgeTrack(): bool
+    {
+        return isset(self::BADGE_TRACKS[$this->badge_track]);
+    }
+
     protected $fillable = [
         'name_ar', 'name_en', 'description_ar', 'description_en', 'image', 'grade_id', 'teacher_id', 'store_id',
         'price', 'price_before_discount', 'currency', 'course_type',

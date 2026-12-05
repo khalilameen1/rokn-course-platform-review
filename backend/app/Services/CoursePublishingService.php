@@ -308,8 +308,8 @@ class CoursePublishingService
             }
         }
 
-        if ($course->awards_badge && ! in_array($course->badge_track, ['professional', 'freelance'], true)) {
-            $issues['الشارات متاحة فقط للمسار المهني أو الفريلانس؛ صحح سياسة الشارة.'] = 'settings';
+        if ($course->awards_badge && ! $course->hasBadgeTrack()) {
+            $issues['اختر مسارًا متاحًا للشارة في إعدادات الكورس.'] = 'settings';
         }
 
         $graduationProjectsCount = $course->sections->filter(function ($section): bool {

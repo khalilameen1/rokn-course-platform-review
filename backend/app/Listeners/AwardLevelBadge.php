@@ -116,7 +116,7 @@ class AwardLevelBadge implements ShouldQueue
     private function awardsBadge(Course $course): bool
     {
         return (bool) $course->level_id && $course->awards_badge
-            && in_array($course->badge_track, ['professional', 'freelance'], true);
+            && $course->hasBadgeTrack();
     }
 
     /** The caller holds the learner lock and a shared lock on the course. */

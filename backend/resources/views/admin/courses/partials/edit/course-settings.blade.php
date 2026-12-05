@@ -123,10 +123,11 @@
                         </label>
                         <select name="badge_track" class="form-control-modern">
                             <option value="">بدون شارة (الديني واللغات وغيرهما)</option>
-                            <option value="professional" {{ old('badge_track', $course->badge_track) === 'professional' ? 'selected' : '' }}>مهني</option>
-                            <option value="freelance" {{ old('badge_track', $course->badge_track) === 'freelance' ? 'selected' : '' }}>فريلانس</option>
+                            @foreach (\App\Models\Course::BADGE_TRACKS as $track => $label)
+                                <option value="{{ $track }}" @selected(old('badge_track', $course->badge_track) === $track)>{{ $label }}</option>
+                            @endforeach
                         </select>
-                        <div class="form-help">لن تُمنح الشارة إلا عند تفعيل الخيار واختيار مهني أو فريلانس.</div>
+                        <div class="form-help">لن تُمنح الشارة إلا عند تفعيل الخيار واختيار مسار للشارة.</div>
                     </div>
 
                     @include('admin.courses.partials.certificate-text-template')

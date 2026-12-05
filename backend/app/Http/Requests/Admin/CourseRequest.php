@@ -6,6 +6,7 @@ use App\Support\CourseBadge;
 
 use App\Auth\AdminPermissionMatrix;
 use App\Data\CourseAuthoringEdit;
+use App\Models\Course;
 use App\Services\CertificateTextTemplateService;
 use App\Support\UnicodeText;
 use Illuminate\Foundation\Http\FormRequest;
@@ -115,7 +116,7 @@ class CourseRequest extends FormRequest
             'search_keywords_en' => 'nullable|string|max:2000',
             'level_id' => 'nullable|required_if:awards_badge,1|exists:levels,id',
             'awards_badge' => 'nullable|boolean',
-            'badge_track' => 'nullable|required_if:awards_badge,1|in:professional,freelance',
+            'badge_track' => ['nullable', 'required_if:awards_badge,1', Rule::in(array_keys(Course::BADGE_TRACKS))],
             'certificate_text_template_key' => $updating
                 ? ['sometimes', 'required', Rule::in($certificateTemplateKeys)]
                 : ['required', Rule::in($certificateTemplateKeys)],
