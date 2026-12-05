@@ -12,7 +12,7 @@ return [
         static fn (string $queue): string => trim($queue),
         explode(',', (string) env(
             'QUEUE_HEARTBEAT_REQUIRED_QUEUES',
-            'default,notifications,ai-chat,ai-feedback,media,operations,webhooks'
+            implode(',', \App\Support\WorkerQueues::REQUIRED)
         ))
     )))),
     'queue_heartbeat_ttl_seconds' => (int) env('QUEUE_HEARTBEAT_TTL_SECONDS', 600),

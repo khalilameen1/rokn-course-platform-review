@@ -205,7 +205,7 @@ return [
     'defaults' => [
         'supervisor-1' => [
             'connection' => 'redis',
-            'queue' => ['default', 'notifications', 'ai-chat', 'ai-feedback', 'media', 'operations', 'webhooks'],
+            'queue' => \App\Support\WorkerQueues::REQUIRED,
             // Native shared priority pool: the small cluster's process budget
             // applies to all seven queues, not a minimum per queue.
             'balance' => false,

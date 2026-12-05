@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Support\WorkerQueues;
+
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -53,15 +55,7 @@ final class RecordQueueHeartbeat implements ShouldQueue
     /** @return list<string> */
     public static function requiredQueues(): array
     {
-        $configured = config('operations.queue_heartbeat_required_queues', [
-            'default',
-            'notifications',
-            'ai-chat',
-            'ai-feedback',
-            'media',
-            'operations',
-            'webhooks',
-        ]);
+        $configured = config('operations.queue_heartbeat_required_queues', WorkerQueues::REQUIRED);
 
         if (is_string($configured)) {
             $configured = explode(',', $configured);
