@@ -79,7 +79,9 @@ final class ProductFeatureSwitches extends Page implements HasTable
                     TextInput::make('rollout_percentage')->label('نسبة المستخدمين')->numeric()->integer()->minValue(0)->maxValue(100)->required()->suffix('٪'),
                     TextInput::make('expires_at')->label('ينتهي تلقائيًا بتوقيت القاهرة')->type('datetime-local')
                         ->helperText('عند الانتهاء يعود الفيديو للتشغيل وتتوقف الميزات الأخرى حتى يصدر قرار جديد')->nullable()->rules(['nullable', 'date_format:Y-m-d\TH:i']),
-                    Textarea::make('reason')->label('سبب القرار')->required()->minLength(8)->maxLength(255)->rows(3),
+                    Textarea::make('reason')->label('سبب القرار')->required()
+                        ->minLength(AdminProductFeatureAuthoringService::MIN_REASON_LENGTH)
+                        ->maxLength(AdminProductFeatureAuthoringService::MAX_REASON_LENGTH)->rows(3),
                 ])->mountUsing(function (Schema $schema, array $record): void {
                     abort_unless($this->canSave(), 403);
                     $this->pendingFeature = $record['feature'];

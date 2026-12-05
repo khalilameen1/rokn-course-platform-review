@@ -12,6 +12,10 @@ use Illuminate\Validation\ValidationException;
 
 final class AdminProductFeatureAuthoringService
 {
+    public const MIN_REASON_LENGTH = 8;
+
+    public const MAX_REASON_LENGTH = 255;
+
     public function __construct(private readonly ProductFeatureFlagService $features) {}
 
     /** @param array<string, mixed> $validated Validated editor fields including editor_version. */
