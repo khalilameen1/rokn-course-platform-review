@@ -15,13 +15,7 @@ use Illuminate\Support\Facades\Lang;
 
 final class PublicContentController extends Controller
 {
-    private const PAGES = [
-        'about' => 'about',
-        'privacy' => 'privacy',
-        'terms' => 'terms',
-        'returns' => 'returns',
-        'contact' => 'contact',
-    ];
+    public const PAGES = ['about', 'privacy', 'terms', 'returns', 'contact'];
 
     public function show(
         Request $request,
@@ -30,10 +24,10 @@ final class PublicContentController extends Controller
         ManagedPublicContentService $managedContent,
         PublicAppSettingsService $publicSettings
     ): JsonResponse {
-        abort_unless(array_key_exists($page, self::PAGES), 404);
+        abort_unless(in_array($page, self::PAGES, true), 404);
 
         $locale = RoknLocale::fromRequest($request);
-        $translation = Lang::get(self::PAGES[$page], [], $locale);
+        $translation = Lang::get($page, [], $locale);
         abort_unless(is_array($translation), 404);
 
         $payload = [

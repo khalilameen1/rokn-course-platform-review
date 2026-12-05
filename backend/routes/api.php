@@ -96,7 +96,7 @@ $registerCourseApiRoutes = function () {
     Route::group(['middleware' => ['WebsiteVisitorCount']], function () {
         Route::get('settings', [HomeController::class, 'settings']);
         Route::get('content/pages/{page}', [PublicContentController::class, 'show'])
-            ->whereIn('page', ['about', 'privacy', 'terms', 'returns', 'contact']);
+            ->whereIn('page', PublicContentController::PAGES);
         Route::post('contact', [TasksController::class, 'contact'])
             ->middleware('throttle:5,1');
         Route::get('economy-config', [LearningRewardController::class, 'configuration']);
