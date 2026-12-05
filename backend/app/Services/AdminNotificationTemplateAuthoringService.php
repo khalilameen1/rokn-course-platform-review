@@ -62,18 +62,30 @@ final class AdminNotificationTemplateAuthoringService
     /** @param array<string, mixed> $validated */
     public function update(int $id, array $validated, string $editorVersion, ?UploadedFile $image, bool $removeImage): void
     {
-        $payload = $this->payload($validated);
         $path = $this->stageImage($image, implode('|', ['admin-message-template-update', $id, $editorVersion]));
         try {
-            DB::transaction(function () use ($id, $payload, $editorVersion, $path, $removeImage): void {
+            DB::transaction(function () use ($id, $validated, $editorVersion, $path, $removeImage): void {
                 $notification = AdminNotification::query()->whereKey($id)->lockForUpdate()->firstOrFail();
                 $this->assertCurrentVersion($notification, $editorVersion, 'الحفظ');
+                $payload = $this->payload($validated + $notification->only([
+                    'surface', 'title_ar', 'title_en', 'description_ar', 'description_en', 'link',
+                    'action_label_ar', 'secondary_action_label_ar', 'is_active', 'is_dismissible',
+                ]));
+                foreach (['starts_at', 'ends_at'] as $field) {
+                    if (! array_key_exists($field, $validated)) {
+                        $payload[$field] = $notification->{$field};
+                    }
+                }
+                if ($payload['starts_at'] && $payload['ends_at'] && $payload['ends_at'] <= $payload['starts_at']) {
+                    throw ValidationException::withMessages(['ends_at' => 'انتهاء العرض لازم يكون بعد بدايته']);
+                }
                 $payload['system_key'] = $notification->system_key;
                 // The locked template identity, not a submitted key, owns its
                 // fixed journey policy. Other template options stay authored.
                 $payload = array_replace($payload, AdminNotification::presentationOverrides($payload['system_key'] ?? null));
                 $this->assertPresentation($payload);
-                $notification->update($payload);
+                $notification->update(array_intersect_key($payload, $validated)
+                    + AdminNotification::presentationOverrides($notification->system_key));
                 if ($path !== null) {
                     $oldPhotos = $notification->allPhotos()->where('type', 'featured')->lockForUpdate()->get();
                     $newPhoto = $notification->allPhotos()->firstOrCreate(['path' => $path, 'type' => 'featured']);

@@ -92,6 +92,26 @@ final class AdminNotificationTemplateOwnershipTest extends TestCase
         self::assertSame([$photoPath], $template->allPhotos()->pluck('path')->all());
     }
 
+    public function test_copy_edit_preserves_schedule_actions_and_flags_until_explicitly_cleared(): void
+    {
+        $writer = app(AdminNotificationTemplateAuthoringService::class);
+        $template = $writer->create([...$this->payload(), 'title_en' => 'Original title',
+            'starts_at' => '2026-12-01 09:00', 'ends_at' => '2026-12-03 10:00'],
+            (string) Str::uuid(), null, static function (): void {});
+        $before = $template->fresh();
+        $writer->update($template->id, ['title_ar' => 'عنوان جديد'], NotificationTemplateEditorVersion::for($before), null, false);
+        $after = $template->fresh();
+        foreach (['title_en', 'starts_at', 'ends_at', 'link', 'action_label_ar', 'is_active', 'is_dismissible'] as $field) {
+            self::assertEquals($before->{$field}, $after->{$field}, $field);
+        }
+        $writer->update($template->id, ['ends_at' => null, 'link' => null, 'action_label_ar' => null, 'is_active' => false],
+            NotificationTemplateEditorVersion::for($after), null, false);
+        $after = $template->fresh();
+        self::assertNull($after->ends_at);
+        self::assertNull($after->link);
+        self::assertFalse($after->is_active);
+    }
+
     public function test_receipt_failure_does_not_leave_an_active_template_or_photo(): void
     {
         $requestId = (string) Str::uuid();

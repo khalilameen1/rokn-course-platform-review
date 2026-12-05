@@ -61,9 +61,9 @@ class AdminNotificationRequest extends FormRequest
                 'string', 'min:3', 'max:240', new KnownNotificationPlaceholders,
             ],
             'description_en' => ['nullable', 'string', 'min:3', 'max:240', new KnownNotificationPlaceholders],
-            'action_label_ar' => [Rule::requiredIf($this->isWelcomeOffer() && $this->boolean('is_active')), 'nullable', 'string', 'max:80'],
+            'action_label_ar' => [Rule::requiredIf($this->isWelcomeOffer() && $this->boolean('is_active') && ($this->has('action_label_ar') || blank($notification?->action_label_ar))), 'nullable', 'string', 'max:80'],
             'action_label_en' => 'nullable|string|max:80',
-            'secondary_action_label_ar' => [Rule::requiredIf($this->isWelcomeOffer() && $this->boolean('is_active')), 'nullable', 'string', 'max:80'],
+            'secondary_action_label_ar' => [Rule::requiredIf($this->isWelcomeOffer() && $this->boolean('is_active') && ($this->has('secondary_action_label_ar') || blank($notification?->secondary_action_label_ar))), 'nullable', 'string', 'max:80'],
             'secondary_action_label_en' => 'nullable|string|max:80',
             'link' => [
                 'nullable',
@@ -76,7 +76,7 @@ class AdminNotificationRequest extends FormRequest
             'priority' => 'required|integer|min:0|max:1000',
             'cooldown_hours' => 'required|integer|min:0|max:8760',
             'starts_at' => 'nullable|date',
-            'ends_at' => 'nullable|date|after:starts_at',
+            'ends_at' => ['nullable', 'date', ...($this->filled('starts_at') ? ['after:starts_at'] : [])],
             'image' => 'nullable|image|max:4096',
             'remove_image' => 'nullable|boolean',
             'authoring_request_id' => [$this->isMethod('post') ? 'required' : 'nullable', 'uuid'],
@@ -121,8 +121,9 @@ class AdminNotificationRequest extends FormRequest
                 return;
             }
 
-            $hasLink = RoknAppLink::normalize($this->input('link')) !== null;
-            $hasArabicAction = trim((string) $this->input('action_label_ar')) !== '';
+            $stored = $this->route('admin_notification');
+            $hasLink = RoknAppLink::normalize($this->input('link', $stored?->link)) !== null;
+            $hasArabicAction = trim((string) $this->input('action_label_ar', $stored?->action_label_ar)) !== '';
             if ($hasLink && ! $hasArabicAction) {
                 $validator->errors()->add('action_label_ar', 'اكتب نص الزر الذي سيفتح الوجهة');
             } elseif (! $hasLink && $hasArabicAction) {
