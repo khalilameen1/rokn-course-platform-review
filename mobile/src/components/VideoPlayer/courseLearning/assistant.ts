@@ -1,8 +1,7 @@
-import {attachmentDownloadLink, readChatAttachments} from './chatAttachments';
+import {readChatAttachments} from './chatAttachments';
 import {courseChatBlockCodes, courseChatUnavailable} from './chatAccess';
 import {
   cancelCourseChatTurn,
-  getAiInputAttachment,
   getCourseChatMessages,
   getCourseChatTurn,
   postCourseChatMessage,
@@ -18,7 +17,7 @@ import {
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
 } from '../../../services/accountStorage';
-import {openExternalUrlOnce} from '../../../services/systemActions';
+import {openChatAttachment} from './openChatAttachment';
 import {friendlyNetworkMessage} from '../../../services/networkExperience';
 import {withUploadStallTimeout} from '../../../services/uploadStallTimeout';
 import {cleanUnicodeText} from '../../../utils/unicodeText';
@@ -237,37 +236,6 @@ export const loadCourseAssistantHistory = async (
   });
 };
 
-const openCourseAssistantAttachmentInternal = async (
-  file: import('../types').ChatAttachmentDraft,
-  boundary: Awaited<ReturnType<typeof captureAccountSessionBoundary>>,
-) => {
-  let candidate = file;
-  const expiresAt = Date.parse(String(candidate.downloadExpiresAt || ''));
-  if (
-    !candidate.downloadUrl ||
-    !Number.isFinite(expiresAt) ||
-    expiresAt <= Date.now() + 15000
-  ) {
-    if (!candidate.serverId) throw new Error('CHAT_ATTACHMENT_UNAVAILABLE');
-    const response = await getAiInputAttachment(candidate.serverId);
-    assertAccountSessionBoundary(boundary);
-    const refreshed = asRecord(asRecord(response?.data).data);
-    candidate = {
-      ...candidate,
-      ...attachmentDownloadLink(refreshed),
-    };
-  }
-  if (!candidate.downloadUrl) throw new Error('CHAT_ATTACHMENT_UNAVAILABLE');
-  assertAccountSessionBoundary(boundary);
-  await openExternalUrlOnce(
-    candidate.downloadUrl,
-    undefined,
-    `course-chat-attachment:${
-      file.serverId || file.uploadId || file.downloadUrl || ''
-    }`,
-  );
-};
-
 export const openCourseAssistantAttachment = (
   file: import('../types').ChatAttachmentDraft,
 ) =>
@@ -282,10 +250,7 @@ export const openCourseAssistantAttachment = (
     const key = `${boundary.scope}:${attachmentKey}`;
     const existing = assistantAttachmentOpenFlights.get(key);
     if (existing) return existing;
-    const flight = openCourseAssistantAttachmentInternal(
-      file,
-      boundary,
-    ).finally(() => {
+    const flight = openChatAttachment(file, boundary, 'course').finally(() => {
       if (assistantAttachmentOpenFlights.get(key) === flight) {
         assistantAttachmentOpenFlights.delete(key);
       }

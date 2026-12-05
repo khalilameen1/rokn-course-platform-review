@@ -1,6 +1,4 @@
-import {attachmentDownloadLink} from './chatAttachments';
 import {isResourceUuid} from '../../../utils/resourceUuid';
-import {getAiInputAttachment} from '../../../services/api/courseChat';
 import {
   getProject,
   getProjectFeedbackThread,
@@ -13,7 +11,7 @@ import {
   captureAccountSessionBoundary,
   type AccountSessionBoundary,
 } from '../../../services/accountStorage';
-import {openExternalUrlOnce} from '../../../services/systemActions';
+import {openChatAttachment} from './openChatAttachment';
 import {secureRandomUuid} from '../../../utils/secureRandom';
 import {cleanUnicodeText} from '../../../utils/unicodeText';
 import type {
@@ -308,43 +306,6 @@ export const watchProjectResolution = <T extends {status: ProjectStatus}>({
   };
 };
 
-const openAttachment = async (
-  input: {
-    projectId: string;
-    threadId?: string;
-    file: ChatAttachmentDraft;
-  },
-  boundary: AccountSessionBoundary,
-) => {
-  let candidate = input.file;
-  const expiresAt = Date.parse(String(candidate.downloadExpiresAt || ''));
-  if (
-    !candidate.downloadUrl ||
-    !Number.isFinite(expiresAt) ||
-    expiresAt <= Date.now() + 15000
-  ) {
-    if (!candidate.serverId) throw new Error('PROJECT_ATTACHMENT_UNAVAILABLE');
-    const response = await getAiInputAttachment(
-      publicId(candidate.serverId, 'ATTACHMENT'),
-    );
-    assertAccountSessionBoundary(boundary);
-    const payload = payloadFrom(response);
-    candidate = {
-      ...candidate,
-      ...attachmentDownloadLink(payload),
-    };
-  }
-  if (!candidate.downloadUrl) throw new Error('PROJECT_ATTACHMENT_UNAVAILABLE');
-  assertAccountSessionBoundary(boundary);
-  await openExternalUrlOnce(
-    candidate.downloadUrl,
-    undefined,
-    `project-input-attachment:${
-      candidate.serverId || candidate.uploadId || candidate.downloadUrl
-    }`,
-  );
-};
-
 export const openProjectInputAttachment = (input: {
   projectId: string;
   threadId?: string;
@@ -367,7 +328,7 @@ export const openProjectInputAttachment = (input: {
     ].join(':');
     const existing = attachmentFlights.get(key);
     if (existing) return existing;
-    const flight = openAttachment(input, boundary).finally(() => {
+    const flight = openChatAttachment(input.file, boundary, 'project', id => publicId(id, 'ATTACHMENT')).finally(() => {
       if (attachmentFlights.get(key) === flight) attachmentFlights.delete(key);
     });
     attachmentFlights.set(key, flight);
