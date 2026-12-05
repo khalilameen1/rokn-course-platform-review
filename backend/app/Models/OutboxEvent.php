@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -20,6 +22,16 @@ final class OutboxEvent extends Model
     public const STATUS_FAILED = 'failed';
 
     public const STATUS_SKIPPED = 'skipped';
+
+    /** @return Builder<self> */
+    public function blockingPredecessors(): Builder
+    {
+        return self::query()
+            ->where('aggregate_type', $this->aggregate_type)
+            ->where('aggregate_id', $this->aggregate_id)
+            ->where('id', '<', $this->id)
+            ->whereNotIn('status', [self::STATUS_DELIVERED, self::STATUS_SKIPPED]);
+    }
 
     protected $fillable = [
         'event_key', 'topic', 'aggregate_type', 'aggregate_id', 'payload',

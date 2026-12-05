@@ -52,14 +52,7 @@ final class MaintainOutbox extends Command
             ->limit($dispatchLimit)
             ->get(['id', 'aggregate_type', 'aggregate_id']);
         foreach ($blocked as $event) {
-            $hasPredecessor = OutboxEvent::query()
-                ->where('aggregate_type', $event->aggregate_type)
-                ->where('aggregate_id', $event->aggregate_id)
-                ->where('id', '<', $event->id)
-                ->whereNotIn('status', [
-                    OutboxEvent::STATUS_DELIVERED,
-                    OutboxEvent::STATUS_SKIPPED,
-                ])
+            $hasPredecessor = $event->blockingPredecessors()
                 ->exists();
             if ($hasPredecessor) {
                 continue;

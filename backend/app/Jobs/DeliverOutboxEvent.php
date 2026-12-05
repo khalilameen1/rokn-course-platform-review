@@ -137,14 +137,7 @@ final class DeliverOutboxEvent implements ShouldQueue
             }
 
             if ($event->aggregate_type && $event->aggregate_id) {
-                $predecessor = OutboxEvent::query()
-                    ->where('aggregate_type', $event->aggregate_type)
-                    ->where('aggregate_id', $event->aggregate_id)
-                    ->where('id', '<', $event->id)
-                    ->whereNotIn('status', [
-                        OutboxEvent::STATUS_DELIVERED,
-                        OutboxEvent::STATUS_SKIPPED,
-                    ])
+                $predecessor = $event->blockingPredecessors()
                     ->orderBy('id')
                     ->first(['id']);
                 if ($predecessor) {
