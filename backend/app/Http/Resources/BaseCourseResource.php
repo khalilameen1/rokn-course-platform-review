@@ -109,8 +109,7 @@ class BaseCourseResource extends JsonResource
             : ($loadedSections !== null
                 ? $loadedSections->filter(fn ($section) => $section->getSectionType() === 'lesson'
                     && $section->relationLoaded('sectionable')
-                    && (bool) ($section->sectionable?->is_opened ?? false)
-                    && $section->sectionable->hasReadyMediaState()
+                    && ($section->sectionable?->isPlayablePreview() ?? false)
                 )->count()
                 : 0);
         $activeStudentsCount = array_key_exists('active_enrollments_count', $attributes)
@@ -275,8 +274,7 @@ class BaseCourseResource extends JsonResource
         $isPreview = $coursePublished
             && $section->getSectionType() === 'lesson'
             && $section->relationLoaded('sectionable')
-            && (bool) ($section->sectionable?->is_opened ?? false)
-            && $section->sectionable->hasReadyMediaState();
+            && ($section->sectionable?->isPlayablePreview() ?? false);
         $data = [
             'id' => $section->id,
             'content_id' => $section->sectionable_id,
@@ -313,8 +311,7 @@ class BaseCourseResource extends JsonResource
 
         if ($item instanceof Lesson && $section->isLesson()) {
             $durationSeconds = $this->lessonDurationSeconds($item);
-            $content['is_opened'] = (bool) ($item->is_opened ?? false)
-                && $item->hasReadyMediaState();
+            $content['is_opened'] = $item->isPlayablePreview();
             $content['duration_minutes'] = $durationSeconds > 0
                 ? (int) ceil($durationSeconds / 60)
                 : max(0, (int) ($item->duration_minutes ?? 0));

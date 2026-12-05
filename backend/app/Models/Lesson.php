@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Traits\InvalidatesCourseCatalogue;
 use App\Traits\ResolvesLocalizedAttributes;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -106,6 +107,25 @@ class Lesson extends Model
     public function mediaState(): HasOne
     {
         return $this->hasOne(LessonMediaState::class);
+    }
+
+    public function isPlayablePreview(): bool
+    {
+        return (bool) $this->is_opened && $this->hasReadyMediaState();
+    }
+
+    /** @param Builder<Lesson> $query */
+    public function scopePlayablePreview(Builder $query): void
+    {
+        $query->where('is_opened', true)
+            ->where('video_source_type', 'bunny')
+            ->whereRaw("TRIM(bunny_video_id) <> ''")
+            ->whereHas('mediaState', static function (Builder $states): void {
+                $states->where('status', 'ready')
+                    ->whereNotNull('last_reconciled_at')
+                    ->where('integrity_status', '<>', 'quarantined')
+                    ->whereRaw('LOWER(TRIM(lesson_media_states.provider_media_id)) = LOWER(TRIM(lessons.bunny_video_id))');
+            });
     }
 
     /** A lesson is playable only when its loaded authoritative generation is ready. */

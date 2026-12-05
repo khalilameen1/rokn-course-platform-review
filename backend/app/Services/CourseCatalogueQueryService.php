@@ -208,13 +208,7 @@ final readonly class CourseCatalogueQueryService
                             'sectionable_id',
                             Lesson::query()
                                 ->select('id')
-                                ->where('is_opened', true)
-                                ->whereHas('mediaState', function ($states): void {
-                                    $states->where('status', 'ready')
-                                        ->whereNotNull('last_reconciled_at')
-                                        ->where('integrity_status', '<>', 'quarantined')
-                                        ->whereColumn('lesson_media_states.provider_media_id', 'lessons.bunny_video_id');
-                                })
+                                ->playablePreview()
                         );
                 },
             ]);

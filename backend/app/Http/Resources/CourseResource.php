@@ -319,8 +319,7 @@ class CourseResource extends BaseCourseResource
     {
         $isLocked = $this->isSectionLockedFromState($section);
         $isPreview = $section->getSectionType() === 'lesson'
-            && (bool) ($section->sectionable?->is_opened ?? false)
-            && $section->sectionable->hasReadyMediaState();
+            && ($section->sectionable?->isPlayablePreview() ?? false);
         $mediaUnavailable = $section->getSectionType() === 'lesson'
             && ! ($section->sectionable?->hasReadyMediaState() ?? false);
         $isLocked = $isLocked || $mediaUnavailable;
