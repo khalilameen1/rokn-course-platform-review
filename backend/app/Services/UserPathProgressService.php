@@ -66,11 +66,7 @@ final readonly class UserPathProgressService
                     ->pluck('level')
                     ->filter()
                     ->unique('id')
-                    ->sortBy(fn (Level $level): string => sprintf(
-                        '%010d:%020d',
-                        (int) $level->order,
-                        (int) $level->id
-                    ))
+                    ->sortBy([['order', 'asc'], ['id', 'asc']], SORT_NUMERIC)
                     ->values());
         }
 
@@ -98,11 +94,7 @@ final readonly class UserPathProgressService
                         && $course->relationLoaded('level')
                         && $course->level !== null;
                 })
-                ->sortBy(fn (Course $course): string => sprintf(
-                    '%010d:%020d',
-                    (int) ($course->level->order ?? 0),
-                    (int) $course->id
-                ))
+                ->sortBy([['level.order', 'asc'], ['id', 'asc']], SORT_NUMERIC)
                 ->values();
 
             $sectionIds = $sectionsByCourse->only($courses->pluck('id')->all())->flatten(1)->pluck('id')->unique()->values();

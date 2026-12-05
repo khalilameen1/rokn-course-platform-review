@@ -78,11 +78,7 @@ final class PathController extends Controller
                 ->pluck('level')
                 ->filter()
                 ->unique('id')
-                ->sortBy(fn ($level): string => sprintf(
-                    '%010d:%020d',
-                    (int) $level->order,
-                    (int) $level->id
-                ))
+                ->sortBy([['order', 'asc'], ['id', 'asc']], SORT_NUMERIC)
                 ->values()
         );
     }

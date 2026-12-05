@@ -107,15 +107,10 @@ final class CourseSectionSequenceService
             throw new \LogicException('A learning section references a missing course module.');
         }
 
-        return $sections->sortBy(function ($section) use ($moduleOrders): string {
-            $moduleOrder = (int) $moduleOrders->get((int) $section->module_id);
-
-            return sprintf(
-                '%010d:%010d:%010d',
-                $moduleOrder,
-                (int) $section->order,
-                (int) $section->id
-            );
-        })->values();
+        return $sections->sortBy(fn ($section): array => [
+            (int) $moduleOrders->get($section->module_id),
+            (int) $section->order,
+            (int) $section->id,
+        ])->values();
     }
 }
