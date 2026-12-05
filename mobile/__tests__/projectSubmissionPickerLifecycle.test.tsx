@@ -45,6 +45,7 @@ const deferred = <T,>() => {
   });
   return {promise, resolve};
 };
+const maximumBytes = 32 * 1024 * 1024;
 const project = (id = '41'): CourseProject => ({
   id,
   sectionId: `section-${id}`,
@@ -57,6 +58,7 @@ const project = (id = '41'): CourseProject => ({
   canContinue: false,
   submissionTextEnabled: true,
   submissionFilesEnabled: true,
+  submissionMaxFileBytes: maximumBytes,
   submissionAllowedMimeTypes: ['application/pdf'],
 });
 
@@ -211,8 +213,8 @@ describe('project submission native picker visit ownership', () => {
       });
       await picking;
     });
-    expect(cacheProjectDraftFile).toHaveBeenCalledWith(selected, {...mockBoundary});
-    expect(current.selectedFiles).toEqual([selected]);
+    expect(cacheProjectDraftFile).toHaveBeenCalledWith({...selected, maximumBytes}, {...mockBoundary});
+    expect(current.selectedFiles).toEqual([{...selected, maximumBytes}]);
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
@@ -251,12 +253,12 @@ describe('project submission native picker visit ownership', () => {
       assets: [{...selected, mimeType: selected.type, lastModified: 1}],
     });
     await act(async () => current.chooseProjectFile());
-    expect(current.selectedFiles).toEqual([selected]);
+    expect(current.selectedFiles).toEqual([{...selected, maximumBytes}]);
     jest
       .mocked(DocumentPicker.getDocumentAsync)
       .mockRejectedValueOnce(new Error('Native picker failed'));
     await act(async () => current.chooseProjectFile());
-    expect(current.selectedFiles).toEqual([selected]);
+    expect(current.selectedFiles).toEqual([{...selected, maximumBytes}]);
     expect(showMediaPickerFailure).toHaveBeenCalledWith(
       'document_picker_failed',
     );
