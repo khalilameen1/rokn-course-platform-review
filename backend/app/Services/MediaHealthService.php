@@ -72,33 +72,10 @@ final class MediaHealthService
             ], true);
         }
 
-        $resolutions = collect(explode(',', (string) ($details['availableResolutions'] ?? '')))
-            ->map(fn ($value) => trim((string) $value))->filter()->values();
-        $providerStatus = (int) ($details['status'] ?? -1);
-        $ready = BunnyService::providerVideoStatusIsPlayable($providerStatus);
-        $failed = BunnyService::providerVideoStatusIsFailure($providerStatus);
-        $qualities = $resolutions
-            ->map(fn ($value) => str_ends_with($value, 'p') ? $value : $value.'p')
-            ->filter(fn ($value) => in_array($value, ['1080p', '720p', '480p', '360p'], true))
-            ->prepend('auto')->unique()->values()->all();
+        $observation = BunnyService::videoObservation($details);
+        $failed = $observation['status'] === 'failed';
 
-        return $this->persistObservation($lessonId, $observedGuid, true, $probeStartedAt, $probeGeneration, [
-            'status' => $failed ? 'failed' : ($ready ? 'ready' : 'processing'),
-            'duration_seconds' => isset($details['length'])
-                ? max(0, (int) round((float) $details['length']))
-                : null,
-            'available_qualities' => $qualities ?: ['auto'],
-            'manifest' => [
-                'status' => $details['status'] ?? null,
-                'encode_progress' => $details['encodeProgress'] ?? null,
-                'video_library_id' => $details['videoLibraryId'] ?? null,
-                'width' => $details['width'] ?? null,
-                'height' => $details['height'] ?? null,
-                'available_resolutions' => $resolutions->all(),
-                'thumbnail_file_name' => $details['thumbnailFileName'] ?? null,
-                'captions' => BunnyService::captionTracks($details),
-            ],
-            'last_error_code' => $failed ? 'provider_encode_failed' : null,
+        return $this->persistObservation($lessonId, $observedGuid, true, $probeStartedAt, $probeGeneration, $observation + [
             'last_error_message' => $failed ? 'Bunny reported a failed encode.' : null,
         ], $failed, ! $failed);
     }
