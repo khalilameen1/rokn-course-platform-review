@@ -1,3 +1,4 @@
+import {reelSpeeds} from '../../config/reelSpeeds';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Alert} from 'react-native';
 import type {VideoQuality} from '../../components/VideoPlayer/types';
@@ -73,12 +74,8 @@ export const usePlaybackPreferences = (accountIdentity: string) => {
         setSelectedQuality(normalizedQuality as VideoQuality);
       }
       const normalizedSpeed = Number(savedSpeed);
-      if (
-        fields.speed &&
-        ownsPreferenceRead('speed') &&
-        [0.75, 1, 1.25, 1.5, 2].includes(normalizedSpeed)
-      ) {
-        setPlaybackSpeed(normalizedSpeed);
+      if (fields.speed && ownsPreferenceRead('speed')) {
+        setPlaybackSpeed(reelSpeeds.includes(normalizedSpeed) ? normalizedSpeed : 1);
       }
     };
     const durablePreferenceRead = (async () => {

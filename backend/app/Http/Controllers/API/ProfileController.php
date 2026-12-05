@@ -87,7 +87,7 @@ final class ProfileController extends Controller
             'autoplay_next_enabled' => 'prohibited',
             'video_quality_preference' => 'nullable|string|in:auto,360p,480p,720p,1080p',
             'video_fit_mode' => 'prohibited',
-            'playback_speed' => 'nullable|numeric|in:0.5,0.75,1,1.25,1.5,1.75,2',
+            'playback_speed' => ['nullable', 'numeric', Rule::in(config('learner_contracts.playback_speeds'))],
             'profile_image' => 'nullable|file|min:1|image|mimes:jpeg,png,jpg,webp|mimetypes:image/jpeg,image/png,image/webp|max:2048|dimensions:max_width=6000,max_height=6000',
         ], [
             'name.required' => 'اكتب الاسم الظاهر',

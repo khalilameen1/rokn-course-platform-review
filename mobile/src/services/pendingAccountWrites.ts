@@ -1,3 +1,4 @@
+import playbackSpeeds from '../config/contracts/playback_speeds.json';
 import {MARKETING_NOTIFICATIONS_KEY} from './guestStorageKeys';
 import {serverNowMs} from '../utils/serverClock';
 import {
@@ -54,7 +55,6 @@ type AccountWrite =
   | {kind: 'watch_history_clear'; throughMs?: number};
 
 const qualityValues = ['auto', 'data_saver', '1080p', '720p', '480p', '360p'];
-const speedValues = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const playbackCacheFields = [
   ['videoQualityPreference', 'VIDEO_QUALITY'],
   ['playbackSpeed', 'VIDEO_PLAYBACK_SPEED'],
@@ -97,7 +97,7 @@ const validPlaybackPatch = (value: unknown): PlaybackPreferencePatch => {
   }
   if (
     typeof candidate.playbackSpeed === 'number' &&
-    speedValues.includes(candidate.playbackSpeed)
+    playbackSpeeds.includes(candidate.playbackSpeed)
   ) {
     patch.playbackSpeed = candidate.playbackSpeed;
   }

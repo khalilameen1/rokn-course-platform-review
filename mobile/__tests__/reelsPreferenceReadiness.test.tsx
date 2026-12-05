@@ -68,6 +68,19 @@ describe('bounded playback preference readiness', () => {
     jest.useRealTimers();
   });
 
+  it.each([
+    [0.5, 1],
+    [0.75, 1],
+    [1.75, 1.75],
+  ])('restores account speed %s as %s for reels', async (stored, expected) => {
+    mockProfile.mockResolvedValue({
+      videoQualityPreference: 'auto',
+      playbackSpeed: stored,
+    });
+    await mount();
+    expect(preferences.playbackSpeed).toBe(expected);
+  });
+
   it('uses a timely stored preference without awaiting the profile', async () => {
     mockGetItem.mockImplementation(async (key: string) =>
       key.startsWith('VIDEO_QUALITY') ? '720p' : 1.25,

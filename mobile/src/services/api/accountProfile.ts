@@ -1,3 +1,4 @@
+import playbackSpeeds from '../../config/contracts/playback_speeds.json';
 import {publicRequest} from '../../constants/api';
 import {
   assertAccountSessionBoundary,
@@ -76,7 +77,7 @@ const profileFromPayload = (
     )
       ? quality
       : 'auto',
-    playbackSpeed: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].includes(speed)
+    playbackSpeed: playbackSpeeds.includes(speed)
       ? speed
       : 1,
     learningReminderHour: [10, 15, 20].includes(Number(value.learning_reminder_hour))

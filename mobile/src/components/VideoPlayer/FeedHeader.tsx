@@ -1,3 +1,4 @@
+import {reelSpeeds} from '../../config/reelSpeeds';
 import {useNavigation} from '@react-navigation/native';
 import type {RootNavigation} from '../../navigation/types';
 import React, {useCallback, useEffect, useState} from 'react';
@@ -24,7 +25,6 @@ import {VideoQuality} from './types';
 import {goBackOrHome} from '../../navigation/rootNavigation';
 import {useFocusedOverlayBack} from './useFocusedOverlayBack';
 
-const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
 
 interface FeedHeaderProps {
   playbackSpeed: number;
@@ -155,7 +155,7 @@ const FeedHeader = ({
 
               <Text style={styles.sectionLabel}>السرعة</Text>
               <View accessibilityRole="radiogroup" style={styles.speedRow}>
-                {SPEED_OPTIONS.map(speed => {
+                {reelSpeeds.map(speed => {
                   const selected = playbackSpeed === speed;
                   return (
                     <Pressable
@@ -172,7 +172,10 @@ const FeedHeader = ({
                           styles.speedText,
                           selected && styles.selectedText,
                         ]}>
-                        {formatArabicNumber(speed, {maximumFractionDigits: 2})}×
+                        {formatArabicNumber(speed, {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 2,
+                        })}×{speed === 1 ? ' عادية' : ''}
                       </Text>
                     </Pressable>
                   );

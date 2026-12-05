@@ -153,10 +153,10 @@ const sidebar = () => (
     currentTime={0}
   />
 );
-const header = () => (
+const header = (speed = 1, changeSpeed = jest.fn()) => (
   <FeedHeader
-    playbackSpeed={1}
-    onPlaybackSpeedChange={jest.fn()}
+    playbackSpeed={speed}
+    onPlaybackSpeedChange={changeSpeed}
     selectedQuality="auto"
     qualityOptions={['auto']}
     onQualityChange={jest.fn()}
@@ -281,6 +281,28 @@ it('does not swallow another screen Back and cleans up on unmount', () => {
   act(() => renderer.unmount());
   expect(callbacks).toHaveLength(0);
   expect(overlayChanged).toHaveBeenLastCalledWith(false);
+});
+
+it('offers the five reel speeds in order and selects the saved preference', () => {
+  const changeSpeed = jest.fn();
+  act(() => {
+    renderer = TestRenderer.create(header(1.75, changeSpeed));
+  });
+  const settings = renderer.root.findAll(
+    node => node.props.accessibilityLabel === 'إعدادات المشاهدة' &&
+      typeof node.props.onPress === 'function',
+  )[0];
+  act(() => settings.props.onPress());
+  const group = renderer.root.findAll(node => node.props.accessibilityRole === 'radiogroup')[0];
+  const buttons = group.findAll(
+    node => node.props.accessibilityRole === 'radio' && typeof node.props.onPress === 'function',
+    {deep: false},
+  );
+  expect(buttons.map(button => button.props.accessibilityState.checked)).toEqual([
+    false, false, false, true, false,
+  ]);
+  buttons.forEach(button => act(() => button.props.onPress()));
+  expect(changeSpeed.mock.calls.flat()).toEqual([1, 1.25, 1.5, 1.75, 2]);
 });
 
 it('closes viewing settings before navigation, using the same focused back lifecycle', () => {
