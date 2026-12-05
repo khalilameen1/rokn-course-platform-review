@@ -1,3 +1,4 @@
+import {isResourceUuid} from '../utils/resourceUuid';
 import {
   PROJECT_SUBMISSION_MAX_BYTES,
   validateProjectFile,
@@ -24,7 +25,6 @@ import {
   type ProjectSubmissionOperation,
 } from './projectSubmissionOwnership';
 import {
-  PUBLIC_SUBMISSION_ID_PATTERN,
   type PendingProjectSubmission,
 } from './projectSubmissionTypes';
 
@@ -93,7 +93,7 @@ const validPending = (value: unknown): value is PendingProjectSubmission => {
     Boolean(pending.clientSubmissionId) &&
     typeof pending.fingerprint === 'string' &&
     Boolean(pending.fingerprint) &&
-    (!pending.publicId || PUBLIC_SUBMISSION_ID_PATTERN.test(pending.publicId))
+    (!pending.publicId || isResourceUuid(pending.publicId))
   );
 };
 

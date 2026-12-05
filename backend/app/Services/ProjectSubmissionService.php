@@ -11,6 +11,7 @@ use App\Models\CourseSection;
 use App\Models\Project;
 use App\Models\ProjectSubmission;
 use App\Models\User;
+use App\Support\DeterministicUuid;
 use App\Support\DownloadFilename;
 use App\Support\ProjectSubmissionEvaluationSnapshot;
 use App\Support\UnicodeText;
@@ -414,12 +415,6 @@ final class ProjectSubmissionService
 
     private function deterministicUploadId(string $identity): string
     {
-        $hex = substr(hash('sha256', $identity), 0, 32);
-        $hex[12] = '5';
-        $hex[16] = dechex((hexdec($hex[16]) & 0x3) | 0x8);
-
-        return substr($hex, 0, 8).'-'.substr($hex, 8, 4).'-'
-            .substr($hex, 12, 4).'-'.substr($hex, 16, 4).'-'
-            .substr($hex, 20, 12);
+        return DeterministicUuid::fromSha256(hash('sha256', $identity));
     }
 }

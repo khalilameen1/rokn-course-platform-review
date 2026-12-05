@@ -1,3 +1,4 @@
+import {isResourceUuid} from '../../utils/resourceUuid';
 export type ProductFeedbackCategory =
   | 'problem'
   | 'idea'
@@ -77,9 +78,6 @@ export type ProductFeedbackDraftConflict = {
   type: 'new' | 'reply';
 };
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
 export const backendCategory: Record<ProductFeedbackCategory, string> = {
   problem: 'bug',
   idea: 'suggestion',
@@ -87,8 +85,7 @@ export const backendCategory: Record<ProductFeedbackCategory, string> = {
   playback: 'playback',
 };
 
-export const isUuid = (value: unknown) =>
-  UUID_PATTERN.test(String(value || ''));
+export const isUuid = (value: unknown) => isResourceUuid(String(value || ''));
 
 export const isFeedbackPublicId = (value: string): boolean =>
   /^[0-9A-HJKMNP-TV-Z]{26}$/i.test(value);

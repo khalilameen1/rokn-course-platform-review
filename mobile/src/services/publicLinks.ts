@@ -1,3 +1,4 @@
+import {isResourceUuid} from '../utils/resourceUuid';
 import {roknApiUrl} from '../constants/apiBaseUrl';
 
 const publicWebBaseUrl = roknApiUrl.replace(/api(?:\/v1)?\/?$/i, '');
@@ -12,8 +13,6 @@ const portfolioBaseUrl = /^https:\/\/(?:www\.)?rokn\.app$/i.test(
   ? configuredPublicBase
   : 'https://rokn.app';
 const trustedPublicHosts = new Set(['rokn.app', 'www.rokn.app']);
-const certificateCredentialPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 try {
   // Test deployments legitimately issue unlisted links on the exact API
   // origin until the canonical domain is attached. Trust that one configured
@@ -70,7 +69,7 @@ export const trustedCertificateVerificationUrl = (
   if (
     typeof value !== 'string' ||
     !value.trim() ||
-    !certificateCredentialPattern.test(normalizedCredential)
+    !isResourceUuid(normalizedCredential, 8)
   ) {
     return null;
   }
@@ -105,7 +104,7 @@ export const trustedCertificateFileUrl = (
   if (
     typeof value !== 'string' ||
     !value.trim() ||
-    !certificateCredentialPattern.test(normalizedCredential)
+    !isResourceUuid(normalizedCredential, 8)
   ) {
     return null;
   }

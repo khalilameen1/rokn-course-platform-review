@@ -1,8 +1,6 @@
+import {isResourceUuid} from '../utils/resourceUuid';
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
 import {firstBoolean, payload, resourceList} from './api/responseDecoding';
-
-const SESSION_ID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export type DeviceSession = {
   id: string;
@@ -24,7 +22,7 @@ export const getDeviceSessions = async (): Promise<DeviceSession[]> => {
   }
   return resourceList<Record<string, unknown>>(data).flatMap(row => {
     const id = String(row.id ?? '').trim();
-    if (!SESSION_ID_PATTERN.test(id)) return [];
+    if (!isResourceUuid(id)) return [];
     const rawPlatform = String(row.platform || 'other').toLowerCase();
     const platform: DeviceSession['platform'] = [
       'android',
@@ -57,7 +55,7 @@ export const getDeviceSessions = async (): Promise<DeviceSession[]> => {
 
 export const revokeDeviceSession = async (sessionId: string) => {
   const normalizedSessionId = String(sessionId).trim().toLowerCase();
-  if (!SESSION_ID_PATTERN.test(normalizedSessionId)) {
+  if (!isResourceUuid(normalizedSessionId)) {
     throw new Error('INVALID_DEVICE_SESSION_ID');
   }
   await publicRequest.delete(`user/sessions/${normalizedSessionId}`);

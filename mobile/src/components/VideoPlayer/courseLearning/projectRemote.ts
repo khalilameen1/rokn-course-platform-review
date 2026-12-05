@@ -1,3 +1,4 @@
+import {isResourceUuid} from '../../../utils/resourceUuid';
 import {getAiInputAttachment} from '../../../services/api/courseChat';
 import {
   getProject,
@@ -30,8 +31,6 @@ import {mapProjectFeedbackThread} from './projectFeedbackMapping';
 import {reviewFeedbackForStatus} from './projectJourney';
 import {publishCourseRevisionChange} from './playbackRevision';
 
-const PUBLIC_ID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const attachmentFlights = new Map<string, Promise<void>>();
 
 /** The editor owns revision parsing and navigation after its draft is safe. */
@@ -47,7 +46,7 @@ const numericProjectId = (value: string) => {
 
 const publicId = (value: string, field: string) => {
   const id = String(value).trim().toLowerCase();
-  if (!PUBLIC_ID.test(id)) throw new Error(`INVALID_${field}_ID`);
+  if (!isResourceUuid(id)) throw new Error(`INVALID_${field}_ID`);
   return id;
 };
 
@@ -177,7 +176,8 @@ const postProjectReviewAction = async (
   action: 'retry' | 'request-human',
 ): Promise<ProjectResolution> => {
   const route = endpoint.replace(/^\/?api\/v1\//, '');
-  const match = /^project-submissions\/([^/]+)\/review\/(retry|request-human)$/.exec(route);
+  const match =
+    /^project-submissions\/([^/]+)\/review\/(retry|request-human)$/.exec(route);
   if (match?.[2] !== action) {
     throw new Error(
       action === 'retry'

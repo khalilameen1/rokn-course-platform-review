@@ -1,3 +1,4 @@
+import {isResourceUuid} from '../../../utils/resourceUuid';
 import {requireProductFeature} from '../../../services/productFeatures';
 import {retryAfterMs} from '../../../services/networkExperience';
 import {
@@ -30,7 +31,6 @@ import {
 } from '../../../services/projectSubmissionStore';
 import {
   canonicalSubmissionPublicId,
-  PUBLIC_SUBMISSION_ID_PATTERN,
   type PendingProjectSubmission,
   type SubmissionSyncResult,
 } from '../../../services/projectSubmissionTypes';
@@ -77,7 +77,7 @@ const stageProjectFiles = async (
   for (const [index, file] of files.entries()) {
     assertProjectSubmissionOwner(operation);
     let id = valueAsString(received[index]);
-    if (!PUBLIC_SUBMISSION_ID_PATTERN.test(id)) {
+    if (!isResourceUuid(id)) {
       const form = new FormData();
       form.append('client_submission_id', pending.clientSubmissionId);
       form.append('slot', String(index));
@@ -94,7 +94,7 @@ const stageProjectFiles = async (
       );
       assertProjectSubmissionOwner(operation);
       id = valueAsString(unwrapResponseData(response).id);
-      if (!PUBLIC_SUBMISSION_ID_PATTERN.test(id)) throw new Error('PROJECT_UPLOAD_RECEIPT_INVALID');
+      if (!isResourceUuid(id)) throw new Error('PROJECT_UPLOAD_RECEIPT_INVALID');
     }
     ids.push(id);
     completed += Number(file.size) || 0;
@@ -292,7 +292,7 @@ export const recoverSubmissionAcknowledgement = async (
     if (
       payload.client_submission_id !== pending.clientSubmissionId ||
       String(payload.project_id) !== pending.projectId ||
-      !PUBLIC_SUBMISSION_ID_PATTERN.test(id)
+      !isResourceUuid(id)
     ) {
       reportUncertainSubmission('invalid_ack');
       return {kind: 'unavailable'};
@@ -463,7 +463,7 @@ const performProjectSubmissionSync = async (
   }
 
   const publicId = valueAsString(payload.id);
-  if (!PUBLIC_SUBMISSION_ID_PATTERN.test(publicId)) {
+  if (!isResourceUuid(publicId)) {
     return resolveUncertainSubmission(pending, operation, 'invalid_ack');
   }
   pending.publicId = publicId.toLowerCase();

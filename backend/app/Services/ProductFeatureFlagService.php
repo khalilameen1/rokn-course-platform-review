@@ -9,6 +9,7 @@ use App\Support\AdminEditorVersion;
 use App\Support\DatabaseCapabilities;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Throwable;
 
 final class ProductFeatureFlagService
@@ -122,10 +123,7 @@ final class ProductFeatureFlagService
     public function subjectForRequest(Request $request): string
     {
         $installation = strtolower(trim((string) $request->header('X-Rokn-Installation')));
-        if (preg_match(
-            '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/',
-            $installation
-        ) === 1) {
+        if (Str::isUuid($installation) && Str::isUuid($installation, 4)) {
             return 'installation:'.$installation;
         }
 
