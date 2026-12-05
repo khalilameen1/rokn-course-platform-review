@@ -23,10 +23,10 @@ final class RewardSettingsRequest extends FormRequest
             // Both columns are MySQL TEXT. A 12k-character ceiling remains
             // below 65,535 bytes even when every character uses four UTF-8
             // bytes, so oversized Arabic copy is rejected before the write.
-            'how_to_use_coins_ar' => 'nullable|string|max:12000',
-            'how_to_use_coins_en' => 'nullable|string|max:12000',
-            'rewards_help_ar' => 'nullable|string|max:600',
-            'rewards_help_en' => 'nullable|string|max:600',
+            'how_to_use_coins_ar' => 'nullable|string|max:'.LearningRewardConfigurationService::WALLET_INSTRUCTIONS_MAX_LENGTH,
+            'how_to_use_coins_en' => 'nullable|string|max:'.LearningRewardConfigurationService::WALLET_INSTRUCTIONS_MAX_LENGTH,
+            'rewards_help_ar' => 'nullable|string|max:'.LearningRewardConfigurationService::HELP_MAX_LENGTH,
+            'rewards_help_en' => 'nullable|string|max:'.LearningRewardConfigurationService::HELP_MAX_LENGTH,
             'reward_balance_cap' => 'required|integer|min:0|max:'.LearningRewardConfigurationService::MAX_CONFIGURED_COINS,
             'max_reward_contribution_per_course' => 'required|integer|min:0|max:'.LearningRewardConfigurationService::MAX_CONFIGURED_COINS,
             'max_course_promotion_percent' => 'sometimes|required|integer|min:0|max:'.CoursePromotionPolicy::MAX_PERCENT,

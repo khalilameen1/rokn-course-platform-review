@@ -77,8 +77,8 @@ final class RewardSettings extends Page
 
         return $schema->statePath('data')->disabled(fn (): bool => ! $this->canSave())->components([
             Section::make('كيف يعمل الرصيد')->columns(2)->schema([
-                Textarea::make('rewards_help_ar')->label('الشرح بالعربية')->rows(3)->maxLength(600),
-                Textarea::make('rewards_help_en')->label('الشرح بالإنجليزية')->rows(3)->maxLength(600)->extraInputAttributes(['dir' => 'ltr']),
+                Textarea::make('rewards_help_ar')->label('الشرح بالعربية')->rows(3)->maxLength(LearningRewardConfigurationService::HELP_MAX_LENGTH),
+                Textarea::make('rewards_help_en')->label('الشرح بالإنجليزية')->rows(3)->maxLength(LearningRewardConfigurationService::HELP_MAX_LENGTH)->extraInputAttributes(['dir' => 'ltr']),
             ]),
             Section::make('حدود المكافآت والخصم')->columns(2)->schema([
                 $amount('reward_balance_cap')->label('أقصى رصيد مكافآت بالعملات'),
@@ -93,8 +93,8 @@ final class RewardSettings extends Page
                 TextInput::make('recommended_provider_badge_en')->label('نص الشارة بالإنجليزية')->maxLength((int) config('social_auth.recommendation_badge_max_length'))->extraInputAttributes(['dir' => 'ltr']),
             ]),
             Section::make('الإصدارات السابقة والموقع')->collapsible()->collapsed()->columns(2)->schema([
-                Textarea::make('how_to_use_coins_ar')->label('نص المحفظة بالعربية')->rows(4)->maxLength(12000),
-                Textarea::make('how_to_use_coins_en')->label('نص المحفظة بالإنجليزية')->rows(4)->maxLength(12000)->extraInputAttributes(['dir' => 'ltr']),
+                Textarea::make('how_to_use_coins_ar')->label('نص المحفظة بالعربية')->rows(4)->maxLength(LearningRewardConfigurationService::WALLET_INSTRUCTIONS_MAX_LENGTH),
+                Textarea::make('how_to_use_coins_en')->label('نص المحفظة بالإنجليزية')->rows(4)->maxLength(LearningRewardConfigurationService::WALLET_INSTRUCTIONS_MAX_LENGTH)->extraInputAttributes(['dir' => 'ltr']),
                 $amount('max_reward_contribution_per_course')->label('السقف القديم بالعملات وليس بالنسبة'),
             ]),
         ])->columns(1);

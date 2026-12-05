@@ -11,6 +11,10 @@ use App\Support\BusinessClock;
 /** Read-only dashboard configuration; never creates settings or credits a learner. */
 final class LearningRewardConfigurationService
 {
+    public const HELP_MAX_LENGTH = 600;
+
+    public const WALLET_INSTRUCTIONS_MAX_LENGTH = 12000;
+
     public const MAX_CONFIGURED_COINS = 1000000;
 
     public const DEFAULT_REWARD_BALANCE_CAP = 1200;
