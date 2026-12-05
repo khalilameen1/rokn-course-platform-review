@@ -155,9 +155,9 @@ const messageSchema = z
     public_id: textField,
     text: textField,
     created_at: timestamp,
-    attachments: z.unknown(),
-    has_attachment: z.unknown(),
-    author: z.unknown(),
+    attachments: z.unknown().optional(),
+    has_attachment: z.unknown().optional(),
+    author: z.unknown().optional(),
   })
   .transform(
     (item): ProductFeedbackMessage => ({

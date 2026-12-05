@@ -1,3 +1,4 @@
+import {z} from 'zod';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   accountScopedStorageKey,
@@ -19,15 +20,17 @@ const cleanQuery = (value: string) =>
 
 export type SearchEntry = {label: string; classificationId?: string};
 
+const storedEntry = z.object({
+  label: z.string(),
+  classificationId: z.string().optional().catch(undefined),
+});
+
 const decodeEntry = (stored: unknown): SearchEntry | null => {
-  const entry = typeof stored === 'string' ? {label: stored} : stored;
-  if (!entry || typeof entry !== 'object' || !('label' in entry) ||
-      typeof entry.label !== 'string') return null;
-  const label = cleanQuery(entry.label);
+  const result = storedEntry.safeParse(typeof stored === 'string' ? {label: stored} : stored);
+  if (!result.success) return null;
+  const label = cleanQuery(result.data.label);
   if (!label) return null;
-  return 'classificationId' in entry && typeof entry.classificationId === 'string'
-    ? {label, classificationId: entry.classificationId}
-    : {label};
+  return result.data.classificationId === undefined ? {label} : {label, classificationId: result.data.classificationId};
 };
 
 const withHistoryLock = createKeyedAsyncQueue();

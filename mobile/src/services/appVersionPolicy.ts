@@ -1,3 +1,4 @@
+import {z} from 'zod';
 import type {DistributionChannel} from '../constants/distribution';
 import {cleanUnicodeText} from '../utils/unicodeText';
 import {formatAuthoredDisplayText} from '../constants/arabicFormatting';
@@ -25,9 +26,12 @@ export const MOBILE_API_CAPABILITIES = [
   'app_update_policy_v2',
 ];
 
+const versionCode = z.number().int().positive();
+
 const positiveInteger = (value: unknown) => {
   const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+  const result = versionCode.safeParse(parsed);
+  return result.success ? result.data : null;
 };
 
 export type VersionCheckPayload =

@@ -1,3 +1,4 @@
+import {z} from 'zod';
 import {publicRequest} from '../../constants/api';
 import {
   assertAccountSessionBoundary,
@@ -31,6 +32,15 @@ type NotificationDto = Parameters<typeof mapNotification>[0] & {
   id?: unknown;
 };
 
+const notificationFields = z.object({
+  id: z.string().regex(/^\d+$/),
+  title: z.string().min(1),
+  message: z.string().min(1),
+  type: z.string().min(1),
+  createdAt: z.string().refine(value => Number.isFinite(Date.parse(value))),
+  read: z.boolean(),
+});
+
 const mapNotificationContract = (
   value: unknown,
   home = false,
@@ -44,15 +54,7 @@ const mapNotificationContract = (
   const type = String(value.notification_type ?? '').trim();
   const createdAt = String(value.created_at ?? '').trim();
   const read = firstBoolean(value.is_read);
-  if (
-    !/^\d+$/.test(id) ||
-    !title ||
-    !message ||
-    !type ||
-    !createdAt ||
-    !Number.isFinite(Date.parse(createdAt)) ||
-    read === undefined
-  ) {
+  if (!notificationFields.safeParse({id, title, message, type, createdAt, read}).success) {
     throw new Error('NOTIFICATIONS_CONTRACT_INVALID');
   }
   const mapped = mapNotification(value);
