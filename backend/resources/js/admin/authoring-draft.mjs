@@ -24,7 +24,7 @@ export function createDraftStore({ actor, path, formId, version = '', receipt, c
     if (environment.performance.getEntriesByType?.('navigation')?.[0]?.type !== 'reload'
         && lease && lease.documentId !== documentId && now() - Number(lease.seenAt || 0) < 10000) tabId = uuid();
     try { session.setItem(tabKey, tabId); } catch { /* No cross-refresh recovery in this browser. */ }
-    const key = `rokn:course-authoring-draft:${actor}:${path}:${formId}:${tabId}`;
+    let key = `rokn:course-authoring-draft:${actor}:${path}:${formId}:${tabId}`;
     const registryKey = `rokn:course-authoring-draft-index:${actor}`;
     const consumedReceipts = new Set(consumed);
     const fresh = saved => saved && now() - Number(saved.savedAt || 0) < 7 * 86400000;
@@ -65,7 +65,34 @@ export function createDraftStore({ actor, path, formId, version = '', receipt, c
             return promisifyRequest(store.transaction);
         });
     };
-    let pending = initialize().catch(failed);
+    let release;
+    let heartbeat;
+    let closed = false;
+    const renew = () => write(leaseKey(), {documentId, seenAt: now()});
+    const startHeartbeat = () => {
+        if (closed) return;
+        renew();
+        heartbeat = environment.setInterval(renew, 3000);
+    };
+    const acquire = () => new Promise((ready, reject) => {
+        environment.navigator.locks.request(tabKey + ':' + tabId, {ifAvailable: true}, lock => {
+            if (closed) { ready(); return; }
+            if (!lock) {
+                tabId = uuid();
+                key = lane + tabId;
+                try { session.setItem(tabKey, tabId); } catch { /* Private browsing. */ }
+                ready(acquire());
+                return;
+            }
+            renew();
+            ready();
+            return new Promise(resolve => { release = resolve; });
+        }).catch(reject);
+    });
+    let ownership;
+    if (environment.navigator?.locks) ownership = acquire().catch(startHeartbeat);
+    else startHeartbeat();
+    let pending = Promise.resolve(ownership).then(initialize).catch(failed);
     const mutate = work => {
         pending = pending.then(work).then(() => { warned = false; return true; }, () => { failed(); return false; });
         return pending;
@@ -83,16 +110,15 @@ export function createDraftStore({ actor, path, formId, version = '', receipt, c
             return saved ?? null;
         } catch { failed(); return null; }
     };
-    const renew = () => write(leaseKey(), { documentId, seenAt: now() });
-    renew();
-    const timer = environment.setInterval(renew, 3000);
     const close = () => {
-        environment.clearInterval(timer);
+        closed = true;
+        if (heartbeat !== undefined) environment.clearInterval(heartbeat);
         if (parse(leaseKey(), null)?.documentId === documentId) remove(leaseKey());
+        release?.();
     };
-    environment.addEventListener('pagehide', close, { once: true });
+    environment.addEventListener('pagehide', event => { if (!event?.persisted) close(); });
     return {
-        key, tabId, forget, save, current, close,
+        get key() { return key; }, get tabId() { return tabId; }, forget, save, current, close,
         snapshot(values, hadFiles = false) { return save({ version: String(version), savedAt: now(), hadFiles, receipt, values }); },
         setIdentity(nextVersion, nextReceipt) { version = String(nextVersion); receipt = nextReceipt; },
         async recoverable() {

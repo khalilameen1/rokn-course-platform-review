@@ -196,3 +196,31 @@ test('a failed write reports the failure and preserves the previous draft', asyn
     assert.equal(failures, 1);
     assert.deepEqual((await store.current()).values, {name: 'first'});
 });
+
+test('Web Locks isolate two live tabs cloned from the same session', async () => {
+    const {locks: nativeLocks} = await import('node:worker_threads');
+    const held = new Set();
+    const locks = nativeLocks ?? {
+        async request(name, {ifAvailable}, callback) {
+            assert.equal(ifAvailable, true);
+            if (held.has(name)) return callback(null);
+            held.add(name);
+            try { return await callback({name}); } finally { held.delete(name); }
+        },
+    };
+    const first = environment();
+    first.navigator = {locks};
+    const a = createDraftStore(config(), first);
+    try {
+        await a.snapshot({title_ar: 'الأول'});
+        const second = environment(first.localStorage, first.sessionStorage);
+        second.navigator = {locks};
+        const b = createDraftStore(config(), second);
+        try {
+            await b.snapshot({title_ar: 'الثاني'});
+            assert.notEqual(a.key, b.key);
+            assert.equal((await a.current()).values.title_ar, 'الأول');
+            assert.equal((await b.current()).values.title_ar, 'الثاني');
+        } finally { b.close(); }
+    } finally { a.close(); }
+});
