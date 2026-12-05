@@ -193,7 +193,7 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-core.js",
-      "sha256": "2acead4fec6af9c3801edb9e63e646b01e090a6fd6fa627536dd8a562aeeec45",
+      "sha256": "47809bad3a4e9519f2c27260b0867a33e7cf86c4cea82646f1a4334be3da380d",
       "classification": "first_party"
     },
     {
@@ -250,8 +250,9 @@
     },
     {
       "path": "public/admin/assets/js/request.js",
-      "sha256": "c82f80332de0b26919e8660fafb681829dca6a5892c13bf6603b75dc56bb36e2",
-      "classification": "first_party"
+      "sha256": "70bbbc67a257f116109290d1e8a5b2c67deb55ca04a01a0d3950c3bad0a9be2a",
+      "classification": "third_party",
+      "family": "axios"
     },
     {
       "path": "public/admin/assets/js/vendor/focus-trap.js",
@@ -587,7 +588,7 @@
     },
     {
       "path": "public/THIRD_PARTY_NOTICES.frontend.md",
-      "sha256": "2d6577a40f37e6f8b9b2ecadaadf86b3bae9cd535431e1e242cf990884b3287f",
+      "sha256": "4bec6f4d1e65bc2ce597976843fcfd07b926cf4d967e815510e77dd9a31bcf45",
       "classification": "generated"
     },
     {

@@ -140,6 +140,13 @@ export const thirdPartyFamilies = [
         modifications: 'Bundled with the Rokn authoring draft store.',
     },
     {
+        id: 'axios', name: 'Axios', version: '1.22.0', license: 'MIT',
+        source: 'https://github.com/axios/axios',
+        artifacts: ['public/admin/assets/js/request.js'],
+        legal: [['axios', 'node_modules/axios/LICENSE']],
+        modifications: 'Bundled with the course studio.',
+    },
+    {
         id: 'focus-trap', name: 'focus-trap with tabbable', version: '8.2.6', license: 'MIT',
         source: 'https://github.com/focus-trap/focus-trap',
         artifacts: ['public/admin/assets/js/vendor/focus-trap.js'],

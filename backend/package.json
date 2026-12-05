@@ -28,7 +28,7 @@
         "inventory:public-assets:candidate": "node scripts/render-public-asset-inventory.mjs",
         "verify:public-assets": "node scripts/verify-public-assets.mjs",
         "test:public-assets": "node --test scripts/tests/public-asset-policy.test.mjs",
-        "test:admin-upload": "node --test scripts/tests/bunny-upload-modules.test.mjs",
+        "test:admin-upload": "node --test scripts/tests/bunny-upload-modules.test.mjs scripts/tests/dashboard-request.test.mjs",
         "test:authoring-draft": "node --test scripts/tests/authoring-draft.test.mjs",
         "test:dashboard": "playwright test",
         "measure:dashboard": "node scripts/measure-dashboard.mjs",
@@ -37,6 +37,7 @@
     "devDependencies": {
         "@axe-core/playwright": "4.14.0",
         "@playwright/test": "1.64.1",
+        "axios": "1.22.0",
         "bootstrap": "4.6.2",
         "chart.js": "4.5.1",
         "chrome-launcher": "1.2.2",

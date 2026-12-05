@@ -40,3 +40,11 @@ await build({
     bundle: true, minify: true, platform: 'browser', target: 'es2020',
     legalComments: 'inline', outfile: resolve(root, 'public/admin/assets/js/admin-identity-theme.js'),
 });
+
+for (const entry of ['request']) {
+    await build({
+        entryPoints: [resolve(root, `resources/js/admin/${entry}.js`)],
+        bundle: true, minify: true, platform: 'browser', target: 'es2020',
+        legalComments: 'inline', outfile: resolve(root, `public/admin/assets/js/${entry}.js`),
+    });
+}
