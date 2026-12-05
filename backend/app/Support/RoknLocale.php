@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support;
 
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 /**
  * The only locale boundary used by HTTP presentation code.
@@ -26,33 +27,27 @@ final class RoknLocale
             return null;
         }
 
-        $matches = [];
-        foreach (explode(',', strtolower(trim($value))) as $index => $candidate) {
-            $parts = array_map('trim', explode(';', $candidate));
-            $tag = array_shift($parts) ?? '';
-            $base = explode('-', str_replace('_', '-', $tag), 2)[0];
-            if (! in_array($base, [self::ARABIC, self::ENGLISH], true)) {
+        $preferred = null;
+        $highestQuality = 0.0;
+        // Keep the strongest occurrence of a repeated language and the first on ties.
+        foreach (HeaderUtils::split(strtolower($value), ',;=') as $parts) {
+            $language = explode('-', str_replace('_', '-', array_shift($parts)[0] ?? ''), 2)[0];
+            if (! in_array($language, [self::ARABIC, self::ENGLISH], true)) {
                 continue;
             }
-            $quality = 1.0;
-            foreach ($parts as $parameter) {
-                if (str_starts_with($parameter, 'q')) {
-                    $quality = preg_match(
-                        '/^q\s*=\s*(0(?:\.\d+)?|1(?:\.0+)?)$/',
-                        $parameter,
-                        $qualityMatch
-                    ) ? (float) $qualityMatch[1] : 0.0;
-                }
+
+            $weight = HeaderUtils::combine($parts)['q'] ?? '1';
+            if (! is_string($weight) || ! preg_match('/^(?:0(?:\\.\\d+)?|1(?:\\.0+)?)$/D', $weight)) {
+                continue;
             }
-            if ($quality > 0) {
-                $matches[] = ['locale' => $base, 'quality' => $quality, 'index' => $index];
+
+            if ((float) $weight > $highestQuality) {
+                $preferred = $language;
+                $highestQuality = (float) $weight;
             }
         }
 
-        usort($matches, static fn (array $left, array $right): int => ($right['quality'] <=> $left['quality']) ?: ($left['index'] <=> $right['index'])
-        );
-
-        return $matches[0]['locale'] ?? null;
+        return $preferred;
     }
 
     /** @return self::ARABIC|self::ENGLISH */
