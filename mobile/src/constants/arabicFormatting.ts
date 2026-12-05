@@ -1,3 +1,4 @@
+import {ar as arabicPlural} from 'make-plural/cardinals';
 import {LinkifyIt} from 'linkify-it';
 import {
   cleanUnicodeText,
@@ -124,16 +125,10 @@ export const formatArabicCount = (
 ): string => {
   if (!Number.isFinite(value)) return '';
   const count = Math.max(0, Math.trunc(value));
-  const modulo100 = count % 100;
-  if (count === 0 && forms.zero) return forms.zero;
-  if (count === 1) return forms.one;
-  if (count === 2) return forms.two;
-  const noun =
-    modulo100 >= 3 && modulo100 <= 10
-      ? forms.few
-      : modulo100 >= 11 && modulo100 <= 99
-        ? forms.many
-        : forms.other;
+  const category = arabicPlural(count);
+  if (category === 'zero' && forms.zero) return forms.zero;
+  if (category === 'one' || category === 'two') return forms[category];
+  const noun = category === 'few' || category === 'many' ? forms[category] : forms.other;
   return `${formatArabicNumber(count)} ${noun}`;
 };
 

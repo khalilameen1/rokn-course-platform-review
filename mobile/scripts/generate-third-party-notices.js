@@ -51,6 +51,7 @@ const ALLOWED_LICENSES = new Set([
   'MIT',
   'MPL-2.0',
   'Python-2.0',
+  'Unicode-DFS-2016',
   'Unlicense',
 ]);
 
@@ -59,6 +60,7 @@ const ALLOWED_LICENSES = new Set([
 // Package-specific files always take precedence and are never replaced by
 // these texts.
 const CANONICAL_LICENSE_SOURCES = {
+  'Unicode-DFS-2016': ['node_modules/make-plural', 'LICENSE'],
   '0BSD': ['node_modules/jsc-safe-url', 'LICENSE'],
   'Apache-2.0': ['node_modules/baseline-browser-mapping', 'LICENSE.txt'],
   'BSD-2-Clause': ['node_modules/css-select', 'LICENSE'],
