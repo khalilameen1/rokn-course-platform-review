@@ -45,4 +45,19 @@ final class BusinessClockTest extends TestCase
         self::assertSame('أمس', BusinessClock::relative('2026-08-31T20:30:00Z'));
         self::assertSame('منذ دقيقتين', BusinessClock::relative('2026-09-01T06:58:00Z'));
     }
+
+    public function test_relative_labels_keep_calendar_days_and_localized_units(): void
+    {
+        config()->set('app.business_timezone', 'Africa/Cairo');
+        app()->setLocale('ar');
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-09-09T10:00:00+03:00'));
+
+        self::assertSame('منذ ١٣ دقيقة', BusinessClock::relative('2026-09-09T09:47:00+03:00'));
+        self::assertSame('منذ ساعتين', BusinessClock::relative('2026-09-09T08:00:00+03:00'));
+        self::assertSame('1 hour ago', BusinessClock::relative('2026-09-09T09:00:00+03:00', 'en'));
+        self::assertSame('2 days ago', BusinessClock::relative('2026-09-07T23:59:00+03:00', 'en'));
+        self::assertSame('منذ ٦ أيام', BusinessClock::relative('2026-09-03T20:00:00+03:00'));
+        self::assertSame('٢٠٢٦-٠٩-٠٢ ٢٠:٠٠', BusinessClock::relative('2026-09-02T20:00:00+03:00'));
+        self::assertSame('الآن', BusinessClock::relative('2026-09-09T10:05:00+03:00'));
+    }
 }

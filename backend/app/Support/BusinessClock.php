@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Support;
 
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Carbon\CarbonInterval;
 use DateTimeInterface;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -122,28 +124,18 @@ final class BusinessClock
         if ($calendarDays === 1) {
             return $locale === RoknLocale::ARABIC ? 'أمس' : 'yesterday';
         }
-        if ($calendarDays > 1 && $calendarDays <= 6) {
-            return $locale === RoknLocale::ARABIC
-                ? 'منذ '.self::arabicCount($calendarDays, 'يوم', 'يومين', 'أيام', 'يومًا', 'يوم')
-                : $calendarDays.' days ago';
-        }
         if ($calendarDays > 6) {
             return self::display($value);
         }
 
-        if ($elapsed < 3600) {
-            $minutes = max(1, intdiv($elapsed, 60));
+        $interval = match (true) {
+            $calendarDays > 1 => CarbonInterval::days($calendarDays),
+            $elapsed < 3600 => CarbonInterval::minutes(intdiv($elapsed, 60)),
+            default => CarbonInterval::hours(intdiv($elapsed, 3600)),
+        };
+        $label = $interval->locale($locale)->forHumans(CarbonInterface::DIFF_RELATIVE_TO_NOW);
 
-            return $locale === RoknLocale::ARABIC
-                ? 'منذ '.self::arabicCount($minutes, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة', 'دقيقة')
-                : ($minutes === 1 ? '1 minute ago' : $minutes.' minutes ago');
-        }
-
-        $hours = max(1, intdiv($elapsed, 3600));
-
-        return $locale === RoknLocale::ARABIC
-            ? 'منذ '.self::arabicCount($hours, 'ساعة', 'ساعتين', 'ساعات', 'ساعة', 'ساعة')
-            : ($hours === 1 ? '1 hour ago' : $hours.' hours ago');
+        return $locale === RoknLocale::ARABIC ? self::arabicDigits($label) : $label;
     }
 
     /** Format a visible Cairo date with the UI locale's digits. */
@@ -154,35 +146,15 @@ final class BusinessClock
             return $formatted;
         }
 
-        return strtr($formatted, [
+        return self::arabicDigits($formatted);
+    }
+
+    private static function arabicDigits(string $label): string
+    {
+        return strtr($label, [
             '0' => '٠', '1' => '١', '2' => '٢', '3' => '٣', '4' => '٤',
             '5' => '٥', '6' => '٦', '7' => '٧', '8' => '٨', '9' => '٩',
         ]);
-    }
-
-    private static function arabicCount(
-        int $value,
-        string $one,
-        string $two,
-        string $few,
-        string $many,
-        string $other
-    ): string {
-        if ($value === 1) {
-            return $one;
-        }
-        if ($value === 2) {
-            return $two;
-        }
-        $modulo = $value % 100;
-        $noun = $modulo >= 3 && $modulo <= 10
-            ? $few
-            : ($modulo >= 11 && $modulo <= 99 ? $many : $other);
-
-        return strtr((string) $value, [
-            '0' => '٠', '1' => '١', '2' => '٢', '3' => '٣', '4' => '٤',
-            '5' => '٥', '6' => '٦', '7' => '٧', '8' => '٨', '9' => '٩',
-        ]).' '.$noun;
     }
 
     /**
