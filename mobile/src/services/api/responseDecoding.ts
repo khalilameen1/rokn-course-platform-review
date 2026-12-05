@@ -1,3 +1,5 @@
+import {z} from 'zod';
+
 export type ApiRecord = Record<string, unknown>;
 
 export const isApiRecord = (value: unknown): value is ApiRecord =>
@@ -35,8 +37,7 @@ export const resourceList = <T = ApiRecord>(value: unknown): T[] => {
 };
 
 export const isResourceListPayload = (value: unknown): boolean =>
-  Array.isArray(value) ||
-  (isApiRecord(value) && Array.isArray(value.data));
+  Array.isArray(value) || (isApiRecord(value) && Array.isArray(value.data));
 
 export const valueAsBoolean = (...values: unknown[]): boolean =>
   values.some(
@@ -64,10 +65,15 @@ export const firstBoolean = (...values: unknown[]): boolean | undefined => {
   return undefined;
 };
 
+export const numeric = z
+  .union([z.number(), z.string().trim().min(1)])
+  .pipe(z.coerce.number());
+
+const amountSchema = numeric.pipe(z.number().nonnegative());
+
 export const nonNegativeNumber = (value: unknown): number | null => {
-  if (value === null || value === undefined || value === '') return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  const result = amountSchema.safeParse(value);
+  return result.success ? result.data : null;
 };
 
 export const requireNonNegativeNumber = (

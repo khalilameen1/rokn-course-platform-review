@@ -2,6 +2,8 @@ import {courseDurationMinutes} from '../../utils/courseDetailsPresentation';
 import {
   firstBoolean,
   isApiRecord,
+  nonNegativeNumber,
+  requireNonNegativeNumber,
   resourceList,
   valueAsBoolean,
 } from './responseDecoding';
@@ -95,8 +97,8 @@ const hasValidAccessPlans = (plans: unknown): boolean => {
       const code = String(plan.code || '')
         .trim()
         .toLowerCase();
-      const price = Number(plan.price_coins);
-      const minimumPaid = Number(plan.minimum_paid_coins);
+      const price = nonNegativeNumber(plan.price_coins);
+      const minimumPaid = nonNegativeNumber(plan.minimum_paid_coins);
       const feedback = String(plan.project_feedback_level || '');
       const booleans = [
         plan.chat_enabled,
@@ -110,9 +112,9 @@ const hasValidAccessPlans = (plans: unknown): boolean => {
         planCodes.has(code) ||
         !String(plan.name || '').trim() ||
         !Number.isSafeInteger(price) ||
-        price < 0 ||
+        price === null ||
         !Number.isSafeInteger(minimumPaid) ||
-        minimumPaid < 0 ||
+        minimumPaid === null ||
         minimumPaid > price ||
         !['pass_only', 'report', 'enhanced'].includes(feedback) ||
         booleans.some(value => firstBoolean(value) === undefined)
@@ -237,12 +239,10 @@ const mapAccessPlans = (course: CourseDto): CourseAccessPlan[] => {
   const seenPlanCodes = new Set<string>();
   return resourceList<CourseAccessPlanDto>(course.access_plans)
     .filter(plan => {
-      const price = Number(plan.price_coins);
+      const price = nonNegativeNumber(plan.price_coins);
       return (
         String(plan.code || '').trim().length > 0 &&
-        plan.price_coins !== '' &&
-        plan.price_coins !== null &&
-        plan.price_coins !== undefined &&
+        price !== null &&
         Number.isSafeInteger(price) &&
         price >= 0
       );
@@ -252,8 +252,11 @@ const mapAccessPlans = (course: CourseDto): CourseAccessPlan[] => {
       return {
         code,
         name: String(plan.name).trim(),
-        priceCoins: Number(plan.price_coins),
-        minimumPaidCoins: Math.max(0, Number(plan.minimum_paid_coins) || 0),
+        priceCoins: requireNonNegativeNumber(plan.price_coins, 'PLAN_PRICE'),
+        minimumPaidCoins: requireNonNegativeNumber(
+          plan.minimum_paid_coins,
+          'PLAN_MINIMUM_PAID',
+        ),
         chatEnabled: valueAsBoolean(plan.chat_enabled),
         projectsEnabled:
           plan.projects_enabled === undefined

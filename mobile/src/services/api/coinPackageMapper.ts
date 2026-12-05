@@ -3,7 +3,7 @@ import {
   DISTRIBUTION_CHANNEL,
   type DistributionChannel,
 } from '../../constants/distribution';
-import {resourceList} from './responseDecoding';
+import {numeric, resourceList} from './responseDecoding';
 
 export type CoinPackage = {
   id: string;
@@ -18,21 +18,13 @@ export type CoinPackage = {
   };
 };
 
-const numeric = z
-  .union([z.number(), z.string().trim().min(1)])
-  .pipe(z.coerce.number());
 const priceSchema = numeric.pipe(z.number().positive());
 const text = z.string().trim().nullish();
 const coinPackage = z.object({
   id: z
     .union([z.number(), z.string()])
     .transform(String)
-    .pipe(
-      z
-        .string()
-        .trim()
-        .regex(/^\d+$/),
-    )
+    .pipe(z.string().trim().regex(/^\d+$/))
     .refine(id => Number.isSafeInteger(Number(id)) && Number(id) > 0),
   coins: numeric.pipe(z.int().positive()),
   name_ar: text,
