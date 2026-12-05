@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Forms;
 
+use App\Services\DeviceLoginService;
 use App\Services\PackageChannelPricingService;
 use App\Services\PublicAppSettingsService;
 
@@ -43,7 +44,7 @@ final class AppSettingsSchema
                 $copy('email', 'بريد التواصل')->email(), $copy('phone', 'هاتف التواصل')->maxLength(20)->extraInputAttributes(['dir' => 'ltr']),
                 Toggle::make('english_translation')->label('تفعيل الترجمة الإنجليزية'),
                 TextInput::make('direct_checkout_discount_percent')->label('خصم الدفع المباشر')->suffix('٪')->required()->numeric()->minValue(0)->maxValue(PackageChannelPricingService::MAX_DIRECT_DISCOUNT),
-                Select::make('device_login_policy')->label('دخول الأجهزة')->required()->options(['multiple_devices' => 'أجهزة متعددة', 'single_device' => 'جهاز واحد', 'single_device_permanent' => 'جهاز واحد ثابت']),
+                Select::make('device_login_policy')->label('دخول الأجهزة')->required()->options(DeviceLoginService::POLICY_OPTIONS),
                 $copy('support_whatsapp_url', 'واتساب الدعم')->helperText('رقم دولي أو رابط wa.me')->extraInputAttributes(['dir' => 'ltr']),
             ])->columnSpanFull(),
             Section::make('روابط التواصل')->columns(2)->collapsible()->collapsed()->schema([

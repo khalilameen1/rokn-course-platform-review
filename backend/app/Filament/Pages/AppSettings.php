@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Services\DeviceLoginService;
 use App\Services\PackageChannelPricingService;
 use App\Services\PublicAppSettingsService;
 
@@ -58,7 +59,7 @@ final class AppSettings extends Page
     {
         ['settings' => $settings, 'design' => $design] = app(AdminAppSettingsReadService::class)->snapshot();
         $this->editorVersion = AppSettingsEditorVersion::for($settings, $design);
-        $data = ['direct_checkout_discount_percent' => PackageChannelPricingService::DEFAULT_DIRECT_DISCOUNT, 'device_login_policy' => 'multiple_devices',
+        $data = ['direct_checkout_discount_percent' => PackageChannelPricingService::DEFAULT_DIRECT_DISCOUNT, 'device_login_policy' => DeviceLoginService::POLICY_MULTIPLE,
             'ai_global_daily_request_limit' => config('openrouter.global_daily_request_limit', 5000),
             'ai_global_daily_token_budget' => config('openrouter.global_daily_token_budget', 2100000),
             'ai_global_monthly_token_budget' => config('openrouter.global_monthly_token_budget', 50000000),

@@ -24,6 +24,12 @@ class DeviceLoginService
 
     public const POLICY_SINGLE_PERMANENT = 'single_device_permanent';
 
+    public const POLICY_OPTIONS = [
+        self::POLICY_MULTIPLE => 'أجهزة متعددة',
+        self::POLICY_SINGLE => 'جهاز واحد',
+        self::POLICY_SINGLE_PERMANENT => 'جهاز واحد ثابت',
+    ];
+
     /**
      * A missing/corrupt setting must not silently remove the device boundary.
      * The rotating single-device policy contains concurrent variable-cost use
@@ -88,11 +94,7 @@ class DeviceLoginService
     {
         $normalized = strtolower(trim((string) $policy));
 
-        return in_array($normalized, [
-            self::POLICY_MULTIPLE,
-            self::POLICY_SINGLE,
-            self::POLICY_SINGLE_PERMANENT,
-        ], true)
+        return isset(self::POLICY_OPTIONS[$normalized])
             ? $normalized
             : self::SAFE_FALLBACK_POLICY;
     }

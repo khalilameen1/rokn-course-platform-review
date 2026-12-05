@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\DeviceLoginService;
 use App\Services\PackageChannelPricingService;
 use App\Models\CourseAccessPlan;
 use App\Http\Requests\Admin\Concerns\DoesNotFlashSecrets;
@@ -32,7 +33,7 @@ final class AppSettingsRequest extends FormRequest
             'seo_meta_title_en' => 'nullable|string|max:255',
             'seo_meta_description_en' => 'nullable|string|max:500',
             'english_translation' => 'nullable|boolean',
-            'device_login_policy' => 'nullable|in:multiple_devices,single_device,single_device_permanent',
+            'device_login_policy' => ['nullable', Rule::in(array_keys(DeviceLoginService::POLICY_OPTIONS))],
             'bunny_enabled' => 'nullable|boolean',
             'bunny_api_key' => 'nullable|string|max:4096',
             'bunny_library_id' => ['nullable', 'string', 'max:40', 'regex:/^\d+$/'],
