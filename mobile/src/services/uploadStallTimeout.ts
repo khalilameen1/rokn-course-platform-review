@@ -1,3 +1,4 @@
+import {Subject, switchMap, timer} from 'rxjs';
 import type {AxiosProgressEvent} from 'axios';
 
 /**
@@ -45,20 +46,17 @@ export const withUploadStallTimeout = async <T>(
   const controller = new AbortController();
   let stalled = false;
   let settled = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const arm = (milliseconds: number) => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      stalled = true;
-      controller.abort();
-    }, milliseconds);
-  };
+  const deadlines = new Subject<number>();
+  const watchdog = deadlines.pipe(switchMap(ms => timer(ms))).subscribe(() => {
+    stalled = true;
+    controller.abort();
+  });
   // The caller's pause/cancel stays authoritative and is never reported as a
   // stall, so existing pause and retry classification is unchanged.
   const forwardAbort = () => controller.abort();
   if (signal?.aborted) controller.abort();
   else signal?.addEventListener?.('abort', forwardAbort, {once: true});
-  arm(stallMs);
+  deadlines.next(stallMs);
   try {
     return await send({
       signal: controller.signal,
@@ -68,7 +66,7 @@ export const withUploadStallTimeout = async <T>(
         const total = Number(event.total);
         const sent =
           Number.isFinite(total) && total > 0 && Number(event.loaded) >= total;
-        arm(sent ? responseMs : stallMs);
+        deadlines.next(sent ? responseMs : stallMs);
         try {
           onUploadProgress?.(event);
         } catch {
@@ -88,7 +86,7 @@ export const withUploadStallTimeout = async <T>(
     throw error;
   } finally {
     settled = true;
-    if (timer) clearTimeout(timer);
+    watchdog.unsubscribe();
     signal?.removeEventListener?.('abort', forwardAbort);
   }
 };
