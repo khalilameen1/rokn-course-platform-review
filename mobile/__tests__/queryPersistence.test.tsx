@@ -1,3 +1,4 @@
+import {persistedQueryPolicy} from '../src/services/query/persistedQueryPolicies';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {QueryClient} from '@tanstack/react-query';
 import {createTestQueryClient} from './helpers/queryClient';
@@ -195,7 +196,11 @@ describe('device snapshot of reads (persistQueryClient)', () => {
       (client.getQueryData(publicQueryKeys.cataloguePages('')) as any).pages[0]
         .courses,
     ).toMatchObject([
-      {id: '1', owned: false, image: {uri: 'https://cdn.example.test/cover.jpg'}},
+      {
+        id: '1',
+        owned: false,
+        image: {uri: 'https://cdn.example.test/cover.jpg'},
+      },
       {id: '2', owned: false, image: DEFAULT_MEDIA_COVER},
     ]);
   });
@@ -508,4 +513,23 @@ describe('device snapshot of reads (persistQueryClient)', () => {
         .queries[0].state.data,
     ).toMatchObject({balance: 40});
   });
+});
+
+it('restores genuine zero balances and rejects absent or blank wallet amounts', () => {
+  const key = ['user-a', 'wallet'];
+  const revive = persistedQueryPolicy(key)!.revive;
+  const fields = (amount: unknown) => ({
+    balance: amount,
+    paidBalance: amount,
+    rewardBalance: amount,
+    spendableBalance: amount,
+    rewardContributionCap: amount,
+    spendPolicy: 'reward_first_then_paid',
+    coinRules: [],
+    transactions: [],
+  });
+  expect(revive(fields(0), key)).toEqual(fields(0));
+  expect(revive(fields('0'), key)).toEqual(fields(0));
+  for (const invalid of [null, '', ' ', false])
+    expect(revive(fields(invalid), key)).toBeNull();
 });

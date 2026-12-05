@@ -2,11 +2,11 @@ import {DEFAULT_MEDIA_COVER} from '../../assets/mediaArtwork';
 import type {CoinTask} from '../api/coinTasks';
 import type {CourseDetails} from '../api/courseContractTypes';
 import type {PublishedCoursesPage} from '../api/courseContractTypes';
-import {isApiRecord} from '../api/responseDecoding';
+import {isApiRecord, numeric} from '../api/responseDecoding';
 import {displayImageUrl} from '../api/courseFields';
 import {normalizeCachedLearningDashboard} from '../api/learningDashboardSnapshot';
 import {PORTFOLIO_PAGE_SIZE} from '../api/portfolioContract';
-import type {WalletSnapshot} from '../api/walletEconomy';
+import {z} from 'zod';
 import type {Course} from '../../types/Course';
 import {isAccountScope, PUBLIC_QUERY_SCOPE} from './queryKeys';
 
@@ -177,59 +177,41 @@ const learningDashboardPolicy: PersistedQueryPolicy = {
 const isNonNegativeFinite = (value: unknown) =>
   Number.isFinite(Number(value)) && Number(value) >= 0;
 
-const validWallet = (value: unknown): value is WalletSnapshot => {
-  if (!value || typeof value !== 'object') return false;
-  const wallet = value as WalletSnapshot;
-  return (
-    isNonNegativeFinite(wallet.balance) &&
-    isNonNegativeFinite(wallet.paidBalance) &&
-    isNonNegativeFinite(wallet.rewardBalance) &&
-    isNonNegativeFinite(wallet.spendableBalance) &&
-    isNonNegativeFinite(wallet.rewardContributionCap) &&
-    Number(wallet.paidBalance) + Number(wallet.rewardBalance) ===
-      Number(wallet.balance) &&
-    wallet.spendPolicy === 'reward_first_then_paid' &&
-    Number(wallet.spendableBalance) ===
-      Number(wallet.paidBalance) +
-        Math.min(
-          Number(wallet.rewardBalance),
-          Number(wallet.rewardContributionCap),
-        ) &&
-    Array.isArray(wallet.coinRules) &&
-    wallet.coinRules.every(rule => typeof rule === 'string') &&
-    (wallet.rewardRules === undefined ||
-      (Array.isArray(wallet.rewardRules) &&
-        wallet.rewardRules.every(rule => typeof rule === 'string'))) &&
-    (wallet.rewardTransactions === undefined ||
-      (Array.isArray(wallet.rewardTransactions) &&
-        wallet.rewardTransactions.every(
-          item =>
-            item &&
-            typeof item.id === 'string' &&
-            item.id.trim().length > 0 &&
-            typeof item.label === 'string' &&
-            item.label.trim().length > 0 &&
-            Number.isSafeInteger(item.amount) &&
-            item.amount !== 0 &&
-            (item.category === undefined ||
-              typeof item.category === 'string') &&
-            (item.occurred_at === undefined ||
-              typeof item.occurred_at === 'string'),
-        ))) &&
-    Array.isArray(wallet.transactions) &&
-    wallet.transactions.every(
-      item =>
-        item &&
-        typeof item.id === 'string' &&
-        item.id.length > 0 &&
-        Number.isFinite(Number(item.amount)) &&
-        typeof item.label === 'string' &&
-        item.label.trim().length > 0 &&
-        (item.occurred_at === undefined ||
-          typeof item.occurred_at === 'string'),
-    )
+const balance = numeric.pipe(z.number().nonnegative());
+const transaction = z.looseObject({
+  id: z.string().min(1),
+  label: z.string().refine(value => value.trim().length > 0),
+  amount: numeric,
+  occurred_at: z.string().optional(),
+});
+const walletSnapshot = z
+  .looseObject({
+    balance,
+    paidBalance: balance,
+    rewardBalance: balance,
+    spendableBalance: balance,
+    rewardContributionCap: balance,
+    spendPolicy: z.literal('reward_first_then_paid'),
+    coinRules: z.array(z.string()),
+    rewardRules: z.array(z.string()).optional(),
+    transactions: z.array(transaction),
+    rewardTransactions: z
+      .array(
+        transaction.extend({
+          id: z.string().refine(value => value.trim().length > 0),
+          amount: z.int().refine(value => value !== 0),
+          category: z.string().optional(),
+        }),
+      )
+      .optional(),
+  })
+  .refine(
+    wallet =>
+      wallet.paidBalance + wallet.rewardBalance === wallet.balance &&
+      wallet.spendableBalance ===
+        wallet.paidBalance +
+          Math.min(wallet.rewardBalance, wallet.rewardContributionCap),
   );
-};
 
 const validTasks = (value: unknown): value is CoinTask[] =>
   Array.isArray(value) &&
@@ -258,11 +240,11 @@ const validTasks = (value: unknown): value is CoinTask[] =>
 /** The wallet snapshot had no age limit; it is replaced by every read. */
 const walletPolicy = (
   family: 'wallet' | 'coin-tasks',
-  valid: (value: unknown) => boolean,
+  revive: (value: unknown) => unknown | null,
 ): PersistedQueryPolicy => ({
   maxAgeMs: Number.POSITIVE_INFINITY,
   accepts: queryKey => isAccountScope(queryKey[0]) && queryKey[1] === family,
-  revive: data => (valid(data) ? data : null),
+  revive,
 });
 
 const nonEmptyString = (value: unknown): value is string =>
@@ -346,7 +328,9 @@ const validPortfolioProject = (value: unknown) =>
   value.media.every(validPortfolioMedia) &&
   typeof value.shareReady === 'boolean' &&
   (value.publicationState === undefined ||
-    ['draft', 'uploading', 'published', 'deleting'].includes(String(value.publicationState))) &&
+    ['draft', 'uploading', 'published', 'deleting'].includes(
+      String(value.publicationState),
+    )) &&
   optional(value.publicId, isString) &&
   optional(value.coverMediaId, isString) &&
   optional(value.role, isString) &&
@@ -361,7 +345,9 @@ const validPortfolioProject = (value: unknown) =>
   optional(value.expectedMediaCount, isCount);
 
 const remoteCover = (cover: unknown) =>
-  isApiRecord(cover) && nonEmptyString(cover.uri) ? {uri: cover.uri} : undefined;
+  isApiRecord(cover) && nonEmptyString(cover.uri)
+    ? {uri: cover.uri}
+    : undefined;
 
 /**
  * Keep one bounded portfolio page and migrate the previous flat snapshot.
@@ -437,8 +423,13 @@ const policies: Record<string, PersistedQueryPolicy> = {
   catalogue: cataloguePolicy,
   'course-details': courseDetailsPolicy,
   'learning-dashboard': learningDashboardPolicy,
-  wallet: walletPolicy('wallet', validWallet),
-  'coin-tasks': walletPolicy('coin-tasks', validTasks),
+  wallet: walletPolicy(
+    'wallet',
+    data => walletSnapshot.safeParse(data).data ?? null,
+  ),
+  'coin-tasks': walletPolicy('coin-tasks', data =>
+    validTasks(data) ? data : null,
+  ),
   'saved-lessons': savedLessonsPolicy,
   portfolio: portfolioPolicy,
 };
