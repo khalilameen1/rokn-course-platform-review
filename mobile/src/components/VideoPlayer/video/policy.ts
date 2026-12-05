@@ -1,3 +1,4 @@
+import {Duration} from 'luxon';
 import {toArabicDigits} from '../../../constants/arabicFormatting';
 import type {VideoQuality, VideoQualitySources} from '../types';
 import {isUnsupportedVideoPageUri} from '../../../services/videoSourcePolicy';
@@ -228,9 +229,7 @@ export const selectVideoTimeline = ({
 
 export const formatVideoDuration = (seconds: number) => {
   const safeSeconds = Math.max(0, Math.round(seconds));
-  const minutes = Math.floor(safeSeconds / 60);
-  const remainder = safeSeconds % 60;
-  return toArabicDigits(`${minutes}:${remainder.toString().padStart(2, '0')}`);
+  return toArabicDigits(Duration.fromObject({seconds: safeSeconds}, {locale: 'en-US'}).toFormat('m:ss'));
 };
 
 const LEFT_TO_RIGHT_ISOLATE = '⁦';

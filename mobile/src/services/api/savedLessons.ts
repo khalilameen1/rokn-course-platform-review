@@ -1,3 +1,4 @@
+import {Duration} from 'luxon';
 import {publicRequest} from '../../constants/api';
 import {
   assertAccountSessionBoundary,
@@ -190,10 +191,7 @@ const mapSavedLesson = (lesson: SavedLessonDto): SavedLesson[] => {
     // optional display metadata, not a reason to reject all saved lessons.
     duration:
       durationSeconds > 0
-        ? `${String(Math.floor(durationSeconds / 60)).padStart(
-            2,
-            '0',
-          )}:${String(durationSeconds % 60).padStart(2, '0')}`
+        ? Duration.fromObject({seconds: durationSeconds}, {locale: 'en-US'}).toFormat('mm:ss')
         : '',
     imageUrl: imageUrl || undefined,
   }));
