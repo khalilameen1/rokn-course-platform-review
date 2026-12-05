@@ -100,17 +100,6 @@ const fixture = () => `<!doctype html><html lang="ar" dir="rtl"><head>
 <script>window.RoknCourseVideoUpload={isBusy:()=>false,setSectionContext:()=>{document.getElementById('bunny_video').required=false;},resetAfterCommit:()=>{}};</script>
 ${scripts.map(file => `<script src="/${file}"></script>`).join('')}
 <script>
-const studioFetch = window.fetch.bind(window);
-window.fetch = async (url, options = {}) => {
- const response = await studioFetch(url, options);
- if (String(url).endsWith('/sections') && String(options.method || 'GET').toUpperCase() === 'POST') {
-  if (options.body?.get?.('section_type') === 'lesson') {
-   return new Response('{"success":', {status: 200, headers: {'Content-Type': 'application/json'}});
-  }
-  throw new TypeError('response lost after commit');
- }
- return response;
-};
 window.RoknCourseStudio.start();
 </script>
 </body></html>`;
@@ -177,8 +166,14 @@ const server = createServer(async (request, response) => {
         const committedIndex = committedSections.findIndex(section => section.id === id);
         if (committedIndex >= 0) committedSections.splice(committedIndex, 1, payload.section);
         else committedSections.push(payload.section);
-        if (type === 'lesson') version += 2;
-        return json(response, payload);
+        if (type === 'lesson') {
+            version += 2;
+            response.setHeader('Content-Type', 'application/json');
+            return response.end('{"success":');
+        }
+        response.writeHead(200, {'Content-Type': 'application/json', 'Content-Length': '120'});
+        response.write('{"success":', () => response.destroy());
+        return;
     }
     if (request.method === 'GET' && path.startsWith('/section-receipts/')) {
         sectionReceiptGetCount += 1;
