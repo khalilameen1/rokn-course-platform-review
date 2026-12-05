@@ -1,6 +1,6 @@
-const mockFetch = jest.fn(
-  async (_url: string, _request: {body?: string}) => ({ok: true}),
-);
+const mockFetch = jest.fn(async (_url: string, _request: {body?: string}) => ({
+  ok: true,
+}));
 jest.mock('react-native', () => ({
   NativeModules: {},
   Platform: {OS: 'android', Version: 34, constants: {Release: '14'}},
@@ -54,8 +54,8 @@ describe('operational telemetry contract', () => {
     expect(payload).not.toHaveProperty('component_stack');
     expect(JSON.stringify(payload)).not.toContain('user@example.com');
     expect(JSON.stringify(payload)).not.toContain('secret');
-    const diagnostics = await require('../src/services/operationalTelemetry')
-      .getOperationalDiagnosticsSnapshot();
+    const diagnostics =
+      await require('../src/services/operationalTelemetry').getOperationalDiagnosticsSnapshot();
     expect(diagnostics).toEqual([
       expect.objectContaining({
         event: 'payment_flow_failure',
@@ -89,5 +89,21 @@ describe('operational telemetry contract', () => {
       request_id: '1f87903b-6035-4d5d-bb12-c6f796a71f47',
     });
     expect(payload).not.toHaveProperty('message');
+  });
+  it('retains a throttled diagnostic until the retry window', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      headers: {get: () => '60'},
+    } as Awaited<ReturnType<typeof mockFetch>>);
+    const telemetry = require('../src/services/operationalTelemetry');
+    await telemetry.reportClientError(new Error('media_timeout'), {
+      source: 'player',
+    });
+    expect(await telemetry.getOperationalDiagnosticsSnapshot()).toEqual(
+      expect.arrayContaining([expect.objectContaining({attempts: 1})]),
+    );
+    await telemetry.flushOperationalTelemetry();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 });

@@ -30,6 +30,9 @@ const asRecord = (value: unknown): Record<string, unknown> =>
 /** Statuses a caller may repeat unchanged later (RFC 9110 §15.5.9, §15.6.3-5; RFC 6585 §4; RFC 8470 §5.2). */
 const RETRYABLE_HTTP_STATUSES = [408, 425, 429, 502, 503, 504];
 
+export const isRetryableHttpStatus = (status: number) =>
+  RETRYABLE_HTTP_STATUSES.includes(status);
+
 export class ApiError extends Error {
   readonly isRoknApiError = true;
   readonly status: number;
@@ -68,7 +71,7 @@ export class ApiError extends Error {
     this.config = response.config ?? original.config;
     this.request = response.request ?? original.request;
     this.response = response;
-    this.retryable = RETRYABLE_HTTP_STATUSES.includes(response.status);
+    this.retryable = isRetryableHttpStatus(response.status);
     this.cause = cause;
   }
 }
@@ -126,7 +129,9 @@ export const httpFailureOf = (error: unknown): HttpFailure => {
   const hasNested = Object.keys(nested).length > 0;
   return {
     status,
-    data: asRecord(hasNested && nested.data !== undefined ? nested.data : root.data),
+    data: asRecord(
+      hasNested && nested.data !== undefined ? nested.data : root.data,
+    ),
     headers: hasNested ? nested.headers : root.headers,
   };
 };

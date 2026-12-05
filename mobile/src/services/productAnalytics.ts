@@ -9,7 +9,7 @@ import {
   type AccountSessionBoundary,
 } from './accountStorage';
 import {createDurableOutbox} from './durableOutbox';
-import {errorStatus} from '../utils/errorPayload';
+import {eventDeliveryFailure} from './eventDelivery';
 
 export type ProductEventName =
   | 'app_opened'
@@ -62,6 +62,7 @@ const FLUSH_DEBOUNCE_MS = 1_200;
 
 const productEventsOutbox = createDurableOutbox<QueuedEvent>({
   namespace: QUEUE_KEY,
+  classify: eventDeliveryFailure,
   accountScoped: true,
   maxItems: MAX_QUEUE_SIZE,
   ttlMs: 7 * 24 * 60 * 60 * 1000,
@@ -85,35 +86,16 @@ const sessionKeyForQueue = (storageKey: string) => {
 };
 const scheduledFlushes = new Map<string, ReturnType<typeof setTimeout>>();
 
-const deliver = async (
-  event: QueuedEvent,
-): Promise<'ack' | 'retry' | 'drop'> => {
-  try {
-    await publicRequest.post('product-events', event, {timeout: 6000});
-    return 'ack';
-  } catch (error) {
-    const status = errorStatus(error);
-    return status >= 400 && status < 500 ? 'drop' : 'retry';
-  }
-};
-
-const deliverBatch = async (
-  events: QueuedEvent[],
-): Promise<'ack' | 'retry' | 'drop'> => {
-  try {
-    await publicRequest.post('product-events', {events}, {timeout: 6000});
-    return 'ack';
-  } catch (error) {
-    const status = errorStatus(error);
-    return status >= 400 && status < 500 ? 'drop' : 'retry';
-  }
+const sendEvents = async (body: QueuedEvent | {events: QueuedEvent[]}) => {
+  await publicRequest.post('product-events', body, {timeout: 6000});
+  return 'ack' as const;
 };
 
 const flushQueue = (boundary: AccountSessionBoundary) =>
   productEventsOutbox.flush({
     boundary,
-    deliver: item => deliver(item.payload),
-    deliverBatch,
+    deliver: item => sendEvents(item.payload),
+    deliverBatch: events => sendEvents({events}),
     maxBatch: MAX_BATCH_SIZE,
   });
 

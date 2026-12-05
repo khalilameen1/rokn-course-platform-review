@@ -4,7 +4,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import appConfig from '../../app.json';
 import {roknApiUrl} from '../constants/apiBaseUrl';
-import {createDurableOutbox} from './durableOutbox';
+import {createDurableOutbox, type DurableOutboxOutcome} from './durableOutbox';
+import {eventDeliveryFailure} from './eventDelivery';
 import {sha256Hex} from '../utils/sha256';
 import {
   captureSentryDiagnostic,
@@ -236,7 +237,7 @@ export const reportClientError = (error: Error, context: ErrorContext = {}) => {
 
 const deliverClientEvent = async (
   payload: ClientEventPayload,
-): Promise<'ack' | 'retry' | 'drop'> => {
+): Promise<DurableOutboxOutcome> => {
   const controller = new AbortController();
   const timeout = setTimeout(
     () => controller.abort(),
@@ -256,7 +257,7 @@ const deliverClientEvent = async (
     });
     const status = Number(response.status || 0);
     if (response.ok || (status >= 200 && status < 300)) return 'ack';
-    return status >= 400 && status < 500 ? 'drop' : 'retry';
+    return eventDeliveryFailure({status, headers: response.headers});
   } catch {
     return 'retry';
   } finally {

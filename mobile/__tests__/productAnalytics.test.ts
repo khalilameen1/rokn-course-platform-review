@@ -17,7 +17,9 @@ describe('product analytics', () => {
   });
 
   it('sends a bounded structured event without free-form metadata', async () => {
-    (publicRequest.post as jest.Mock).mockResolvedValue({data: {accepted: true}});
+    (publicRequest.post as jest.Mock).mockResolvedValue({
+      data: {accepted: true},
+    });
 
     await trackProductEvent({
       event_name: 'course_opened',
@@ -46,14 +48,40 @@ describe('product analytics', () => {
   it('persists distinct native event IDs and keeps them when delivering the batch', async () => {
     const uuids = jest.requireMock('expo-crypto').randomUUID as jest.Mock;
     let sequence = 0;
-    uuids.mockImplementation(() => '00000000-0000-4000-8000-' + String(++sequence).padStart(12, '0'));
+    uuids.mockImplementation(
+      () => '00000000-0000-4000-8000-' + String(++sequence).padStart(12, '0'),
+    );
     await trackProductEvent({event_name: 'home_viewed', screen_key: 'home'});
     await trackProductEvent({event_name: 'home_viewed', screen_key: 'home'});
-    const payloads = (await readQueuedProductEvents()).map(item => item.payload);
+    const payloads = (await readQueuedProductEvents()).map(
+      item => item.payload,
+    );
     expect(new Set(payloads.map(event => event.event_id)).size).toBe(2);
     expect(new Set(payloads.map(event => event.session_key)).size).toBe(1);
     await flushProductEvents();
-    expect(publicRequest.post).toHaveBeenCalledWith('product-events', {events: payloads}, {timeout: 6000});
+    expect(publicRequest.post).toHaveBeenCalledWith(
+      'product-events',
+      {events: payloads},
+      {timeout: 6000},
+    );
+  });
+
+  it('keeps the whole batch until the server allows another attempt', async () => {
+    (publicRequest.post as jest.Mock).mockRejectedValueOnce({
+      response: {status: 429, headers: {'retry-after': '60'}},
+    });
+    await trackProductEvent({event_name: 'home_viewed'});
+    await trackProductEvent({event_name: 'search_submitted'});
+    const before = Date.now();
+    await flushProductEvents();
+    const pending = await readQueuedProductEvents();
+    expect(pending).toHaveLength(2);
+    for (const item of pending)
+      expect(Date.parse(item.nextAttemptAt)).toBeGreaterThanOrEqual(
+        before + 60_000,
+      );
+    await flushProductEvents();
+    expect(publicRequest.post).toHaveBeenCalledTimes(1);
   });
 
   it('keeps an event locally when the endpoint is unavailable', async () => {
