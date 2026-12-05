@@ -1,4 +1,5 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
+import debounce from 'lodash/debounce';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ScrollView} from 'react-native';
 import {
   accountScopedStorageKey,
@@ -39,7 +40,6 @@ export const useHomeScrollMemory = ({
   setSearchQuery,
 }: HomeScrollMemoryInput) => {
   const scrollRef = useRef<ScrollView | null>(null);
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const boundaryRef = useRef<AccountSessionBoundary | null>(null);
   const boundaryFlightRef = useRef<Promise<AccountSessionBoundary> | null>(
@@ -63,8 +63,6 @@ export const useHomeScrollMemory = ({
     userMovedRef.current = false;
     latestOffsetRef.current = null;
     setRestorePosition(null);
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = null;
   }, [identityKey]);
 
   const boundary = useCallback(() => {
@@ -108,9 +106,12 @@ export const useHomeScrollMemory = ({
       .catch(() => undefined);
   }, [boundary]);
 
+  const scheduleSave = useMemo(() => debounce(persist, 600), [persist]);
+  useEffect(() => () => scheduleSave.cancel(), [identityKey, scheduleSave]);
+
   useEffect(() => {
     return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      scheduleSave.cancel();
       const owner = boundaryRef.current;
       const offset = latestOffsetRef.current;
       const query = searchQueryRef.current.trim();
@@ -129,7 +130,7 @@ export const useHomeScrollMemory = ({
       }
       persist();
     };
-  }, [persist]);
+  }, [persist, scheduleSave]);
 
   useEffect(() => {
     let current = true;
@@ -177,12 +178,9 @@ export const useHomeScrollMemory = ({
 
   useEffect(() => {
     if (active) return;
-    if (saveTimerRef.current) {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
+    scheduleSave.cancel();
     persist();
-  }, [active, persist]);
+  }, [active, persist, scheduleSave]);
 
   useEffect(() => {
     if (
@@ -230,13 +228,9 @@ export const useHomeScrollMemory = ({
     (offset: number) => {
       if (searchQueryRef.current.trim()) return;
       latestOffsetRef.current = Math.max(0, offset);
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(() => {
-        saveTimerRef.current = null;
-        persist();
-      }, 600);
+      scheduleSave();
     },
-    [persist],
+    [scheduleSave],
   );
 
   const markUserMoved = useCallback(() => {

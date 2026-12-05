@@ -1,3 +1,4 @@
+import debounce from 'lodash/debounce';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -97,11 +98,9 @@ export const usePublishedCourseCatalogue = ({
       setRequestedQuery(currentQuery);
       return;
     }
-    const timer = setTimeout(
-      () => setRequestedQuery(currentQuery),
-      SEARCH_DEBOUNCE_MS,
-    );
-    return () => clearTimeout(timer);
+    const applySearch = debounce(setRequestedQuery, SEARCH_DEBOUNCE_MS);
+    applySearch(currentQuery);
+    return () => applySearch.cancel();
   }, [classificationId, client, currentQuery, requestedQuery]);
 
   // The result owner for the typed query: the observer once it follows that
