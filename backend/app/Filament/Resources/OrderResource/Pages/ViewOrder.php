@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\OrderResource\Pages;
 
+use App\Exceptions\SettlementRejected;
+
 use App\Filament\Resources\OrderResource;
 use App\Models\Order;
 use App\Services\AdminOrderSettlementService;
@@ -121,6 +123,9 @@ final class ViewOrder extends ViewRecord
                 $errors[$path.'.'.$key] = $messages;
             }
             throw ValidationException::withMessages($errors);
+        } catch (SettlementRejected $exception) {
+            Notification::make()->title($exception->reason->message())->warning()->send();
+            throw new Halt;
         } catch (\DomainException|\InvalidArgumentException|\UnexpectedValueException) {
             Notification::make()->title('تعذر حفظ الإجراء — راجع البيانات وحالة الطلب ثم أعد المحاولة')->warning()->send();
             throw new Halt;

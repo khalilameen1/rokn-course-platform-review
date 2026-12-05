@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\SettlementRefusal;
+
+use App\Exceptions\SettlementRejected;
+
 use App\Models\Order;
 use App\Support\BusinessClock;
 use App\Support\Money;
@@ -25,19 +29,19 @@ final class AdminOrderSettlementService
         $currency = strtoupper((string) $input['currency']);
         $settledAt = BusinessClock::localInputToUtc((string) $input['settled_at']);
         if ($settledAt === null || $settledAt->isAfter(BusinessClock::utcNow()->addMinute())) {
-            throw new \DomainException('Settlement time cannot be in the future.');
+            throw new SettlementRejected(SettlementRefusal::FutureDate);
         }
         if ($gross->sub($fee)->differsFrom($net, self::SETTLEMENT_TOLERANCE_EGP)) {
-            throw new \DomainException('Settlement net does not equal gross minus fees.');
+            throw new SettlementRejected(SettlementRefusal::NetMismatch);
         }
         if (
             $order->gateway_gross_amount !== null
             && Money::ofEgp($order->gateway_gross_amount)->differsFrom($gross, self::SETTLEMENT_TOLERANCE_EGP)
         ) {
-            throw new \DomainException('Settlement gross does not match the captured gross.');
+            throw new SettlementRejected(SettlementRefusal::GrossMismatch);
         }
         if (filled($order->gateway_currency) && strtoupper((string) $order->gateway_currency) !== $currency) {
-            throw new \DomainException('Settlement currency does not match the captured currency.');
+            throw new SettlementRejected(SettlementRefusal::CurrencyMismatch);
         }
 
         DB::transaction(function () use ($order, $input, $actorId, $gross, $fee, $net, $currency, $settledAt): void {
@@ -77,13 +81,13 @@ final class AdminOrderSettlementService
             || $order->package_id === null
             || ! $order->isFinanciallyEffective()
         ) {
-            throw new \DomainException('Only an approved paid package can be settled.');
+            throw new SettlementRejected(SettlementRefusal::IneligibleOrder);
         }
         if ($order->gateway_settlement_status === 'test_purchase') {
-            throw new \DomainException('Test purchases cannot be settled as live revenue.');
+            throw new SettlementRejected(SettlementRefusal::TestPurchase);
         }
         if ($order->gateway_net_amount !== null) {
-            throw new \DomainException('Settlement was already recorded.');
+            throw new SettlementRejected(SettlementRefusal::AlreadySettled);
         }
     }
 }

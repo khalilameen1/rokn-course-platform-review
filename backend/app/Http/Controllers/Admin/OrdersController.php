@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\SettlementRejected;
+
 use App\Filament\Resources\OrderResource;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\OrderCompensationRequest;
@@ -148,6 +150,10 @@ class OrdersController extends Controller
 
     private function lifecycleError(\Throwable $exception): string
     {
+        if ($exception instanceof SettlementRejected) {
+            return $exception->reason->message();
+        }
+
         return match ($exception->getMessage()) {
             'A financially reversed order cannot be approved again.' => 'لا يمكن اعتماد طلب عُكس ماليًا',
             'Wallet course orders can only be created by the wallet purchase flow.' => 'طلبات الكورسات بعملات ركن تُنشأ من مسار الشراء فقط',
@@ -169,13 +175,6 @@ class OrdersController extends Controller
             'An order must belong to a learner.',
             'Coin package order is incomplete and cannot be approved.',
             'Course order is incomplete and cannot be approved.' => 'بيانات الطلب غير مكتملة ولا يمكن اعتماده',
-            'Only an approved paid package can be settled.' => 'التسوية متاحة فقط لطلب شحن مدفوع ومعتمد',
-            'Test purchases cannot be settled as live revenue.' => 'عمليات الاختبار لا تتحول إلى إيراد حقيقي',
-            'Settlement was already recorded.' => 'تم توثيق صافي العملية بالفعل',
-            'Settlement time cannot be in the future.' => 'وقت التسوية لا يمكن أن يكون في المستقبل',
-            'Settlement net does not equal gross minus fees.' => 'يجب أن يساوي الصافي الإجمالي ناقص رسوم المزود',
-            'Settlement gross does not match the captured gross.' => 'إجمالي كشف التسوية لا يطابق إجمالي العملية المسجل',
-            'Settlement currency does not match the captured currency.' => 'عملة كشف التسوية لا تطابق عملة العملية',
             default => $this->unexpectedLifecycleError($exception),
         };
     }
