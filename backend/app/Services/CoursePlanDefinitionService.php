@@ -10,6 +10,29 @@ use App\Models\Setting;
 /** Owns new-offer defaults and global runtime policy, never purchased receipts. */
 final readonly class CoursePlanDefinitionService
 {
+    public const WATCH_ONLY_CAPABILITIES = [
+        'projects_enabled' => false,
+        'certificate_enabled' => false,
+        'chat_enabled' => false,
+        'chat_message_limit' => 0,
+        'chat_token_budget' => 0,
+        'chat_attachments_enabled' => false,
+        'chat_attachment_max_files' => 0,
+        'ai_budget_usd' => 0,
+        'request_reserve_usd' => 0,
+        'project_feedback_level' => CourseAccessPlan::FEEDBACK_PASS_ONLY,
+        'project_feedback_token_budget' => 0,
+        'project_feedback_budget_usd' => 0,
+        'project_feedback_reserve_usd' => 0,
+        'project_followup_message_limit' => 0,
+        'project_followup_token_budget' => 0,
+        'project_followup_budget_usd' => 0,
+        'project_followup_reserve_usd' => 0,
+        'project_followup_attachments_enabled' => false,
+        'project_followup_attachment_max_files' => 0,
+        'project_output_enabled' => false,
+    ];
+
     public static function fundsRequest(float $budget, float $reserve): bool
     {
         return $reserve > 0 && $reserve <= $budget;
@@ -127,27 +150,8 @@ final readonly class CoursePlanDefinitionService
                 'name_en' => CourseAccessPlan::LABELS[CourseAccessPlan::BASIC],
                 'price_coins' => $base,
                 'minimum_paid_coins' => 0,
-                'chat_enabled' => false,
-                'chat_message_limit' => 0,
-                'chat_token_budget' => 0,
-                'chat_attachments_enabled' => false,
-                'chat_attachment_max_files' => 0,
-                'project_followup_attachments_enabled' => false,
-                'project_followup_attachment_max_files' => 0,
-                'ai_budget_usd' => 0,
-                'request_reserve_usd' => 0,
+                ...self::WATCH_ONLY_CAPABILITIES,
                 'max_output_tokens' => 260,
-                'project_feedback_token_budget' => 0,
-                'project_feedback_budget_usd' => 0,
-                'project_feedback_reserve_usd' => 0,
-                'project_followup_message_limit' => 0,
-                'project_followup_token_budget' => 0,
-                'project_followup_budget_usd' => 0,
-                'project_followup_reserve_usd' => 0,
-                'project_feedback_level' => 'pass_only',
-                'project_output_enabled' => false,
-                'projects_enabled' => false,
-                'certificate_enabled' => false,
                 'is_active' => true,
                 'sort_order' => 10,
             ],

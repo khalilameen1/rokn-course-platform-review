@@ -9,6 +9,7 @@ use App\Models\CourseAccessPlan;
 use App\Models\CourseAuthoringRevision;
 use App\Services\CourseAccessPlanService;
 use App\Services\CourseAuthoringConcurrencyService;
+use App\Services\CoursePlanDefinitionService;
 use App\Services\CoursePublishingService;
 use App\Services\CourseStagedAuthoringService;
 use App\Support\CourseAccessPlanSnapshot;
@@ -25,29 +26,6 @@ final class ActivateWatchOnlyBasic extends Command
         {--apply : Publish the previewed Basic-only change}';
 
     protected $description = 'Preview or publish watch-only Basic without repricing or rewriting purchased receipts';
-
-    private const WATCH_ONLY = [
-        'projects_enabled' => false,
-        'certificate_enabled' => false,
-        'chat_enabled' => false,
-        'chat_message_limit' => 0,
-        'chat_token_budget' => 0,
-        'chat_attachments_enabled' => false,
-        'chat_attachment_max_files' => 0,
-        'ai_budget_usd' => 0,
-        'request_reserve_usd' => 0,
-        'project_feedback_level' => CourseAccessPlan::FEEDBACK_PASS_ONLY,
-        'project_feedback_token_budget' => 0,
-        'project_feedback_budget_usd' => 0,
-        'project_feedback_reserve_usd' => 0,
-        'project_followup_message_limit' => 0,
-        'project_followup_token_budget' => 0,
-        'project_followup_budget_usd' => 0,
-        'project_followup_reserve_usd' => 0,
-        'project_followup_attachments_enabled' => false,
-        'project_followup_attachment_max_files' => 0,
-        'project_output_enabled' => false,
-    ];
 
     public function handle(
         CourseAccessPlanService $plans,
@@ -89,7 +67,7 @@ final class ActivateWatchOnlyBasic extends Command
                 }
                 $basic = $offers->firstWhere('code', CourseAccessPlan::BASIC);
                 $candidate = clone $basic;
-                $candidate->forceFill(self::WATCH_ONLY);
+                $candidate->forceFill(CoursePlanDefinitionService::WATCH_ONLY_CAPABILITIES);
                 if (! $candidate->isDirty()) {
                     return ['status' => 'unchanged', 'version' => $expected];
                 }
@@ -123,7 +101,7 @@ final class ActivateWatchOnlyBasic extends Command
                 // canonical choice without introducing any curation changes.
                 $lockedDraft->forceFill(['is_main_course' => $course->is_main_course])->saveQuietly();
                 $lockedDraft->accessPlans()->where('code', CourseAccessPlan::BASIC)
-                    ->firstOrFail()->forceFill(self::WATCH_ONLY)->save();
+                    ->firstOrFail()->forceFill(CoursePlanDefinitionService::WATCH_ONLY_CAPABILITIES)->save();
                 $draftVersion = $authoring->advance($lockedDraft);
                 $published = $staged->publish($lockedDraft, $draftVersion, (bool) $course->is_catalog_visible, false, false);
                 $after = $published['course'];
