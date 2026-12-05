@@ -17,7 +17,7 @@ use Filament\Schemas\Schema;
 final class ProductAnalyticsSchema
 {
     public const EVENTS = [
-        'course_impression' => 'ظهر الكورس', 'course_opened' => 'فتح التفاصيل',
+        'course_impression' => 'ظهر الكورس', 'course_opened' => 'فتح الكورس',
         'sample_started' => 'بدأ العينة', 'sample_completed' => 'أكمل العينة', 'paywall_viewed' => 'فتح نافذة الاشتراك',
         'earn_tasks_opened' => 'فتح مهام العملات', 'checkout_quoted' => 'طلب تفاصيل الاشتراك', 'purchase_started' => 'بدأ الشراء',
         'purchase_completed' => 'اكتمل الشراء', 'project_submitted' => 'سلّم مشروعًا', 'project_passed' => 'اجتاز مشروعًا', 'certificate_issued' => 'صدرت شهادة',
