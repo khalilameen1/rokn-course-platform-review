@@ -1,3 +1,4 @@
+import clamp from 'lodash/clamp';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Animated} from 'react-native';
 import {Gesture} from 'react-native-gesture-handler';
@@ -13,9 +14,6 @@ type ZoomState = {
   startX: number;
   startY: number;
 };
-
-const clamp = (value: number, min: number, max: number) =>
-  Math.min(max, Math.max(min, value));
 
 /** Keeps the zoomed picture covering the frame: no empty edge while panning. */
 export const clampVideoPan = (
