@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "generatedFrom": "package-lock.json production dependency closure",
-  "packageCount": 758,
-  "packagePathCount": 824,
-  "inventoryHash": "1123c240692ff5c3930bb9feb416bb6f24a322aa421e9f3b81f3582cdaf8a005",
+  "packageCount": 759,
+  "packagePathCount": 825,
+  "inventoryHash": "eb411ef6366d6d341019c4908dd1d0713227ec06ff51dfa6adb37ca839f129f4",
   "packages": [
     {
       "name": "@babel/code-frame",
@@ -5313,6 +5313,16 @@
       "sourceUrl": "https://www.npmjs.com/package/lru-cache/v/5.1.1",
       "legalSource": "package-root",
       "legalFileCount": 1,
+      "apacheNotice": null
+    },
+    {
+      "name": "lucide-react-native",
+      "version": "1.87.0",
+      "license": "ISC",
+      "declaredLicense": "ISC",
+      "sourceUrl": "https://www.npmjs.com/package/lucide-react-native/v/1.87.0",
+      "legalSource": "package-root",
+      "legalFileCount": 6,
       "apacheNotice": null
     },
     {
