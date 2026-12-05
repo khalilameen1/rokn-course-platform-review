@@ -80,9 +80,9 @@ final class OperatingCostResource extends DomainResource
             ])->columnSpanFull(),
             Section::make('القيمة')->columns(2)->schema([
                 TextInput::make('amount')->label('المبلغ')->required()->numeric()->minValue(0)->maxValue(1000000000)->step('0.0001'),
-                Select::make('currency')->label('عملة الفاتورة')->options(['EGP' => 'جنيه مصري — EGP', 'USD' => 'دولار أمريكي — USD'])->required()->default('EGP')->live(),
+                Select::make('currency')->label('عملة الفاتورة')->options(OperatingCostPool::CURRENCIES)->required()->default(OperatingCostPool::BASE_CURRENCY)->live(),
                 TextInput::make('fx_rate_to_egp')->label('سعر الدولار لهذه الفاتورة')->suffix('ج.م')->numeric()->minValue(OperatingCostPool::MIN_EXCHANGE_RATE)->maxValue(OperatingCostPool::MAX_EXCHANGE_RATE)->step('0.0001')
-                    ->visible(fn (Get $get): bool => $get('currency') === 'USD')->required(fn (Get $get): bool => $get('currency') === 'USD'),
+                    ->visible(fn (Get $get): bool => OperatingCostPool::requiresExchangeRate($get('currency')))->required(fn (Get $get): bool => OperatingCostPool::requiresExchangeRate($get('currency'))),
                 Hidden::make('allocation_driver')->default('active_students')->required()->in(array_keys(OperatingCostPool::DRIVERS)),
                 Textarea::make('notes')->label('ملاحظات')->maxLength(2000)->rows(3)->columnSpanFull(),
             ])->columnSpanFull(),
@@ -95,7 +95,7 @@ final class OperatingCostResource extends DomainResource
             TextColumn::make('name')->label('الفاتورة')->searchable()->wrap()
                 ->description(fn (OperatingCostPool $record): string => OperatingCostPool::SERVICES[$record->getAttribute('service_key')] ?? $record->getAttribute('service_key')),
             TextColumn::make('amount')->label('المبلغ')->formatStateUsing(fn ($state, OperatingCostPool $record): string => number_format((float) $state, 4).' '.$record->getAttribute('currency'))
-                ->description(fn (OperatingCostPool $record): ?string => $record->getAttribute('currency') === 'USD' ? ($record->amountEgp() ? number_format($record->amountEgp()->toFloat(), 2).' ج.م' : 'ينقص سعر التحويل') : null),
+                ->description(fn (OperatingCostPool $record): ?string => OperatingCostPool::requiresExchangeRate($record->getAttribute('currency')) ? ($record->amountEgp() ? number_format($record->amountEgp()->toFloat(), 2).' ج.م' : 'ينقص سعر التحويل') : null),
             TextColumn::make('is_final')->label('الحالة')->badge()->formatStateUsing(fn ($state): string => $state ? 'نهائية' : 'غير نهائية')
                 ->color(fn ($state): string => $state ? 'success' : 'warning'),
             TextColumn::make('period_end')->label('الفترة')->date('Y-m-d')->sortable()->visibleFrom('md')

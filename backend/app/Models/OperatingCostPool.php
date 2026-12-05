@@ -13,6 +13,17 @@ final class OperatingCostPool extends Model
 {
     use SoftDeletes;
 
+    public const BASE_CURRENCY = 'EGP';
+    public const CURRENCIES = [
+        self::BASE_CURRENCY => 'جنيه مصري — EGP',
+        'USD' => 'دولار أمريكي — USD',
+    ];
+
+    public static function requiresExchangeRate(mixed $currency): bool
+    {
+        return is_string($currency) && isset(self::CURRENCIES[$currency]) && $currency !== self::BASE_CURRENCY;
+    }
+
     public const MIN_EXCHANGE_RATE = 0.0001;
 
     public const MAX_EXCHANGE_RATE = 10000;
@@ -65,10 +76,10 @@ final class OperatingCostPool extends Model
     /** Exact invoice value in EGP (a USD invoice at its recorded rate); null without a rate. */
     public function amountEgp(): ?Money
     {
-        if ($this->currency === 'EGP') {
+        if ($this->currency === self::BASE_CURRENCY) {
             return Money::ofEgp($this->amount);
         }
-        if ($this->currency === 'USD' && Money::ofEgp($this->fx_rate_to_egp)->isPositive()) {
+        if (self::requiresExchangeRate($this->currency) && Money::ofEgp($this->fx_rate_to_egp)->isPositive()) {
             return Money::ofEgp($this->amount)->mul($this->fx_rate_to_egp);
         }
 
