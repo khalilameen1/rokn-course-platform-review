@@ -32,7 +32,7 @@ final class NotificationTemplateSchema
 
         return [
             Hidden::make('system_key')->dehydrateStateUsing(fn (?AdminNotification $record): ?string => $record?->system_key),
-            Section::make('النص والوجهة')->description('المتغيرات المتاحة {coins} {course} {task} {lesson} {project} {case}')->columns(2)->schema([
+            Section::make('النص والوجهة')->description('المتغيرات المتاحة {'.implode('} {', KnownNotificationPlaceholders::NAMES).'}')->columns(2)->schema([
                 TextEntry::make('event_identity')->label('الحدث')->state(fn (?AdminNotification $record): string => $record?->system_key ?: 'إعلان يدوي'),
                 Select::make('surface')->label('مكان الاستخدام')->options(AdminNotification::SURFACES)->default('announcement')->required()
                     ->disabled(fn (?AdminNotification $record): bool => ! $record?->isSystemTemplate() || self::welcome($record))->dehydrated()
