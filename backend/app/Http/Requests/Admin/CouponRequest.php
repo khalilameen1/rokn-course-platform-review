@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\BusinessDateTime;
 use App\Models\Coupon;
 use App\Support\UnicodeText;
 use Illuminate\Foundation\Http\FormRequest;
@@ -45,7 +46,7 @@ class CouponRequest extends FormRequest
             ],
             'balance' => 'required|integer|between:1,100',
             'course_id' => 'nullable|integer|exists:courses,id',
-            'starts_at' => 'nullable|date',
+            'starts_at' => ['nullable', new BusinessDateTime],
             'max_redemptions' => 'nullable|integer|min:1|max:'.Coupon::MAX_REDEMPTIONS,
             'expiry_date' => 'required|date_format:Y-m-d',
             'active' => 'required|boolean',

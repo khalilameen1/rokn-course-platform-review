@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\BusinessDateTime;
 use App\Services\AdminCourseCodeAuthoringService;
 use App\Support\BusinessClock;
 use App\Support\UnicodeText;
@@ -40,8 +41,8 @@ class CourseCodeRequest extends FormRequest
             // enrollment. Until entitlement scopes exist, only honest
             // course-level codes are accepted.
             'type' => 'required|in:course',
-            'start_date' => 'nullable|date',
-            'expiry_date' => 'nullable|date|after:start_date',
+            'start_date' => ['nullable', new BusinessDateTime],
+            'expiry_date' => ['nullable', new BusinessDateTime, 'after:start_date'],
             'max_uses' => 'required|integer|min:1|max:'.AdminCourseCodeAuthoringService::MAX_USES,
             'description' => 'nullable|string|max:1000',
             'allowed_email_domains' => 'nullable|string|max:'.AdminCourseCodeAuthoringService::MAX_EMAIL_DOMAINS_LENGTH,

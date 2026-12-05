@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\NotificationTemplateResource;
 
+use App\Rules\BusinessDateTime;
 use App\Support\NotificationTemplateCopy;
 use App\Models\AdminNotification;
 use App\Rules\KnownNotificationPlaceholders;
@@ -73,9 +74,9 @@ final class NotificationTemplateSchema
                     ->disabled(fn (?AdminNotification $record): bool => self::welcome($record))->dehydrated(),
                 TextInput::make('cooldown_hours')->label('الساعات بين الظهورين')->required()->integer()->minValue(0)->maxValue(8760)->default(72)
                     ->disabled(fn (?AdminNotification $record): bool => self::welcome($record))->dehydrated(),
-                TextInput::make('starts_at')->label('يبدأ بتوقيت القاهرة')->type('datetime-local')->rules(['nullable', 'date']),
+                TextInput::make('starts_at')->label('يبدأ بتوقيت القاهرة')->type('datetime-local')->rules(['nullable', new BusinessDateTime]),
                 TextInput::make('ends_at')->label('ينتهي بتوقيت القاهرة')->type('datetime-local')
-                    ->rules(fn (Get $get): array => ['nullable', 'date', ...(filled($get('starts_at')) ? ['after:data.starts_at'] : [])]),
+                    ->rules(fn (Get $get): array => ['nullable', new BusinessDateTime, ...(filled($get('starts_at')) ? ['after:data.starts_at'] : [])]),
             ])->columnSpanFull(),
             Section::make('الصورة')->columns(2)->schema([
                 ImageEntry::make('current_image')->label('الصورة الحالية')->hiddenOn('create')->imageHeight(144)->state(fn (?AdminNotification $record): ?string => $record?->photo?->assetPath()),

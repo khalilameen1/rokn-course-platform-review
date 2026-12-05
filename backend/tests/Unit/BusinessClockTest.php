@@ -10,6 +10,14 @@ use Tests\TestCase;
 
 final class BusinessClockTest extends TestCase
 {
+    public function test_business_form_accepts_local_minutes_and_rejects_date_only_or_offset(): void
+    {
+        foreach (['2026-12-06T19:30' => true, '2026-12-06 19:30:20' => true, '2026-12-06' => false, '2026-12-06T19:30:00Z' => false] as $input => $accepted) {
+            $validator = validator(['when' => $input], ['when' => ['required', new \App\Rules\BusinessDateTime]]);
+            self::assertSame($accepted, $validator->passes(), $input);
+        }
+    }
+
     protected function tearDown(): void
     {
         CarbonImmutable::setTestNow();

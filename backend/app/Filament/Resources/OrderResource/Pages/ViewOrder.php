@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\OrderResource\Pages;
 
+use App\Rules\BusinessDateTime;
 use App\Http\Requests\Admin\OrderSettlementRequest;
 use App\Support\CourseCompensationInput;
 use App\Exceptions\SettlementRejected;
@@ -78,7 +79,7 @@ final class ViewOrder extends ViewRecord
                     TextInput::make('currency')->label('العملة')->required()->length(3)->regex(OrderSettlementRequest::CURRENCY_PATTERN),
                     TextInput::make('fee_amount')->label('كل الرسوم والاستقطاعات')->required()->numeric()->minValue(0)->maxValue(OrderSettlementRequest::MAX_AMOUNT),
                     TextInput::make('net_amount')->label('الصافي')->required()->numeric()->minValue(0)->maxValue(OrderSettlementRequest::MAX_AMOUNT),
-                    DateTimePicker::make('settled_at')->label('تاريخ التسوية بتوقيت القاهرة')->native()->seconds(false)->required(),
+                    DateTimePicker::make('settled_at')->label('تاريخ التسوية بتوقيت القاهرة')->native()->seconds(false)->required()->rule(new BusinessDateTime),
                     TextInput::make('provider_reference')->label('مرجع كشف المزود')->required()->minLength(OrderSettlementRequest::MIN_REFERENCE_LENGTH)->maxLength(OrderSettlementRequest::MAX_REFERENCE_LENGTH),
                 ])->action(fn (Action $action, array $data) => $this->perform($action, 'record-settlement', fn () => app(AdminOrderSettlementService::class)->record($this->getRecord(), $data, (int) auth('web')->id()))),
             Action::make('compensate')->label('تعويض الطالب')->color('warning')->authorize(fn (): bool => OrderResource::allows('compensate-course'))

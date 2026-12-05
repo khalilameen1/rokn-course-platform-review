@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\BusinessDateTime;
 use App\Models\CoinEarningMethod;
 use App\Support\RewardMethodInput;
 use Illuminate\Foundation\Http\FormRequest;
@@ -32,8 +33,8 @@ final class CoinEarningMethodProfileRequest extends FormRequest
             'action_url' => ['nullable', 'url', 'max:2000'],
             'requires_external_visit' => ['nullable', 'boolean'],
             'verification_delay_seconds' => ['nullable', 'integer', 'min:0', 'max:'.CoinEarningMethod::MAX_VERIFICATION_DELAY_SECONDS],
-            'starts_at' => ['nullable', 'date'],
-            'ends_at' => ['nullable', 'date', ...($this->filled('starts_at') ? ['after:starts_at'] : [])],
+            'starts_at' => ['nullable', new BusinessDateTime],
+            'ends_at' => ['nullable', new BusinessDateTime, ...($this->filled('starts_at') ? ['after:starts_at'] : [])],
             'total_claim_limit' => ['nullable', 'integer', 'min:1', 'max:'.CoinEarningMethod::MAX_TOTAL_CLAIMS],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:10000'],
             'is_active' => ['nullable', 'boolean'],

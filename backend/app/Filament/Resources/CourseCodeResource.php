@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Rules\BusinessDateTime;
 use App\Auth\AdminPermissionMatrix;
 use App\Filament\Resources\CourseCodeResource\Pages\ListCourseCodes;
 use App\Models\CourseCode;
@@ -103,9 +104,9 @@ final class CourseCodeResource extends DomainResource
             Section::make('التوقيت والملاحظات')->columns(2)->schema([
                 // Local wall time is converted exactly once by CourseCodeFormData.
                 TextInput::make('start_date')->label('يبدأ بتوقيت القاهرة')->type('datetime-local')
-                    ->rules(fn (string $operation): array => ['nullable', 'date', ...($operation === 'create' ? ['after_or_equal:'.BusinessClock::now()->startOfMinute()->format('Y-m-d\TH:i')] : [])]),
+                    ->rules(fn (string $operation): array => ['nullable', new BusinessDateTime, ...($operation === 'create' ? ['after_or_equal:'.BusinessClock::now()->startOfMinute()->format('Y-m-d\TH:i')] : [])]),
                 TextInput::make('expiry_date')->label('ينتهي بتوقيت القاهرة')->type('datetime-local')
-                    ->rules(fn (Get $get): array => ['nullable', 'date', ...(filled($get('start_date')) ? ['after:data.start_date'] : [])]),
+                    ->rules(fn (Get $get): array => ['nullable', new BusinessDateTime, ...(filled($get('start_date')) ? ['after:data.start_date'] : [])]),
                 Textarea::make('description')->label('ملاحظات داخلية')->maxLength(1000)->rows(3)->columnSpanFull()
                     ->mutateStateForValidationUsing(fn ($state) => UnicodeText::clean($state))
                     ->dehydrateStateUsing(fn ($state) => UnicodeText::clean($state)),

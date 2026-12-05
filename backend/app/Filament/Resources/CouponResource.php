@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Rules\BusinessDateTime;
 use App\Filament\Resources\CouponResource\Pages\ListCoupons;
 use App\Models\Coupon;
 use App\Services\AdminCouponReadService;
@@ -88,7 +89,7 @@ final class CouponResource extends DomainResource
             ])->columnSpanFull(),
             Section::make('التوقيت والظهور')->columns(2)->schema([
                 // This is a local wall-time contract, not a UTC timestamp for Filament to convert a second time.
-                TextInput::make('starts_at')->label('يبدأ بتوقيت القاهرة')->type('datetime-local')->rules(['nullable', 'date']),
+                TextInput::make('starts_at')->label('يبدأ بتوقيت القاهرة')->type('datetime-local')->rules(['nullable', new BusinessDateTime]),
                 DatePicker::make('expiry_date')->label('تاريخ الانتهاء')->required()->native()
                     ->minDate(fn (string $operation) => $operation === 'create' ? BusinessClock::now()->format('Y-m-d') : null),
                 Toggle::make('active')->label('مفعّل')->default(false),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Rules\BusinessDateTime;
 use App\Auth\AdminPermissionMatrix;
 use App\Services\AdminProductFeatureAuthoringService;
 use App\Services\ProductFeatureFlagService;
@@ -78,7 +79,7 @@ final class ProductFeatureSwitches extends Page implements HasTable
                     Toggle::make('enabled')->label('تشغيل')->required(),
                     TextInput::make('rollout_percentage')->label('نسبة المستخدمين')->numeric()->integer()->minValue(0)->maxValue(100)->required()->suffix('٪'),
                     TextInput::make('expires_at')->label('ينتهي تلقائيًا بتوقيت القاهرة')->type('datetime-local')
-                        ->helperText('عند الانتهاء يعود الفيديو للتشغيل وتتوقف الميزات الأخرى حتى يصدر قرار جديد')->nullable()->rules(['nullable', 'date_format:Y-m-d\TH:i']),
+                        ->helperText('عند الانتهاء يعود الفيديو للتشغيل وتتوقف الميزات الأخرى حتى يصدر قرار جديد')->nullable()->rules(['nullable', new BusinessDateTime]),
                     Textarea::make('reason')->label('سبب القرار')->required()
                         ->minLength(AdminProductFeatureAuthoringService::MIN_REASON_LENGTH)
                         ->maxLength(AdminProductFeatureAuthoringService::MAX_REASON_LENGTH)->rows(3),

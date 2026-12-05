@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\BusinessDateTime;
 use App\Support\NotificationTemplateCopy;
 use App\Models\AdminNotification;
 use App\Rules\KnownNotificationPlaceholders;
@@ -76,8 +77,8 @@ class AdminNotificationRequest extends FormRequest
             'is_dismissible' => 'nullable|boolean',
             'priority' => 'required|integer|min:0|max:1000',
             'cooldown_hours' => 'required|integer|min:0|max:8760',
-            'starts_at' => 'nullable|date',
-            'ends_at' => ['nullable', 'date', ...($this->filled('starts_at') ? ['after:starts_at'] : [])],
+            'starts_at' => ['nullable', new BusinessDateTime],
+            'ends_at' => ['nullable', new BusinessDateTime, ...($this->filled('starts_at') ? ['after:starts_at'] : [])],
             'image' => 'nullable|image|max:4096',
             'remove_image' => 'nullable|boolean',
             'authoring_request_id' => [$this->isMethod('post') ? 'required' : 'nullable', 'uuid'],

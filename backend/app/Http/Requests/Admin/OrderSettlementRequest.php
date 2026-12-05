@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\BusinessDateTime;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class OrderSettlementRequest extends FormRequest
@@ -26,7 +27,7 @@ final class OrderSettlementRequest extends FormRequest
             'fee_amount' => ['required', 'numeric', 'min:0', 'max:'.self::MAX_AMOUNT],
             'net_amount' => ['required', 'numeric', 'min:0', 'max:'.self::MAX_AMOUNT],
             'currency' => ['required', 'string', 'size:3', 'regex:'.self::CURRENCY_PATTERN],
-            'settled_at' => ['required', 'date'],
+            'settled_at' => ['required', new BusinessDateTime],
             'provider_reference' => ['required', 'string', 'min:'.self::MIN_REFERENCE_LENGTH, 'max:'.self::MAX_REFERENCE_LENGTH],
         ];
     }

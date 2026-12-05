@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Rules\BusinessDateTime;
 use App\Filament\Resources\CoinEarningMethodResource\Pages\ListCoinEarningMethods;
 use App\Models\CoinEarningMethod;
 use App\Services\AdminEconomyReadService;
@@ -88,8 +89,8 @@ final class CoinEarningMethodResource extends DomainResource
                 TextInput::make('campaign_key')->label('مفتاح الحملة')->maxLength(80)->regex('/^[A-Za-z0-9._:-]+$/')->unique(ignoreRecord: true)
                     ->extraInputAttributes(['dir' => 'ltr']),
                 TextInput::make('total_claim_limit')->label('الحد الأقصى لإجمالي المطالبات')->integer()->minValue(1)->maxValue(CoinEarningMethod::MAX_TOTAL_CLAIMS)->placeholder('بلا حد'),
-                TextInput::make('starts_at')->label('بداية الحملة')->type('datetime-local')->rules(['nullable', 'date']),
-                TextInput::make('ends_at')->label('نهاية الحملة')->type('datetime-local')->rules(['nullable', 'date'])
+                TextInput::make('starts_at')->label('بداية الحملة')->type('datetime-local')->rules(['nullable', new BusinessDateTime]),
+                TextInput::make('ends_at')->label('نهاية الحملة')->type('datetime-local')->rules(['nullable', new BusinessDateTime])
                     ->after(fn (Get $get): string => filled($get('starts_at')) ? 'starts_at' : ''),
             ])->columnSpanFull(),
         ]);
