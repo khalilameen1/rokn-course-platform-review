@@ -8,6 +8,7 @@ use App\Models\DesignSetting;
 use App\Models\Setting;
 use App\Services\ManagedPublicContentService;
 use App\Services\PublicAppSettingsService;
+use App\Support\RoknLocale;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -45,14 +46,7 @@ class StaticPageController extends Controller
 
     private function renderPage(Request $request, string $view, ?string $managedPage = null): View
     {
-        $locale = $request->query('lang');
-
-        if ($locale && in_array($locale, config('app.locales', ['ar', 'en']))) {
-            session(['locale' => $locale]);
-        }
-
-        $locale = session('locale', config('app.locale', 'ar'));
-        app()->setLocale($locale);
+        $locale = RoknLocale::applyPublicPageLanguage($request);
 
         $setting = Setting::first();
         $designSetting = DesignSetting::getDefaultSettings();

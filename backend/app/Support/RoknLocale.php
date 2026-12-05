@@ -59,6 +59,20 @@ final class RoknLocale
             ?? self::ARABIC;
     }
 
+    public static function applyPublicPageLanguage(Request $request): string
+    {
+        $locale = $request->query('lang');
+
+        if ($locale && in_array($locale, config('app.locales', ['ar', 'en']))) {
+            session(['locale' => $locale]);
+        }
+
+        $locale = session('locale', config('app.locale', 'ar'));
+        app()->setLocale($locale);
+
+        return $locale;
+    }
+
     public static function isArabic(?string $locale = null): bool
     {
         return (self::normalize($locale ?? app()->getLocale()) ?? self::ARABIC) === self::ARABIC;

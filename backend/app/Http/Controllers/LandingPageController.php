@@ -9,6 +9,7 @@ use App\Models\Setting;
 use App\Services\AppReleaseChannelService;
 use App\Services\PublicAppSettingsService;
 use App\Services\WelcomeRewardOfferService;
+use App\Support\RoknLocale;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -20,14 +21,7 @@ class LandingPageController extends Controller
         PublicAppSettingsService $publicSettings,
         WelcomeRewardOfferService $welcomeOffer
     ): View {
-        $locale = $request->query('lang');
-
-        if ($locale && in_array($locale, config('app.locales', ['ar', 'en']))) {
-            session(['locale' => $locale]);
-        }
-
-        $locale = session('locale', config('app.locale', 'ar'));
-        app()->setLocale($locale);
+        $locale = RoknLocale::applyPublicPageLanguage($request);
 
         $setting = Setting::first();
         $designSetting = DesignSetting::getDefaultSettings();
