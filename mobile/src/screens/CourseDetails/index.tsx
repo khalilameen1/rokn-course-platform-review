@@ -332,7 +332,10 @@ export default function CourseDetails() {
         bottomInset={insets.bottom}
         isTablet={layout.isTablet}
         onClose={purchase.retention.close}
-        onOpenWallet={() => openRootTab(navigation, 'Wallet')}
+        onOpenWallet={() => {
+          openRootTab(navigation, 'Wallet');
+          void trackProductEvent({event_name: 'earn_tasks_opened', course_id: courseId, screen_key: 'course_details'});
+        }}
         owned={owned}
         retentionVisible={purchase.retention.visible}
       />

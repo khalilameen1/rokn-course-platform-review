@@ -68,6 +68,17 @@ describe('course details fixed safe-area viewport', () => {
   let renderer: TestRenderer.ReactTestRenderer;
   afterEach(() => act(() => renderer?.unmount()));
 
+  it('records the course that opened reward tasks from the exit offer', () => {
+    act(() => {
+      renderer = TestRenderer.create(<CourseDetails />);
+    });
+    const offer = renderer.root.findByType('CourseRetentionDialog' as never);
+    act(() => offer.props.onOpenWallet());
+    expect(require('../src/services/productAnalytics').trackProductEvent).toHaveBeenCalledWith({
+      event_name: 'earn_tasks_opened', course_id: '7', screen_key: 'course_details',
+    });
+  });
+
   it.each([0, 24, 59])(
     'keeps the top inset outside scrolling content (%s)',
     top => {
