@@ -93,7 +93,7 @@ export const FeedbackForm = ({
             اكتب ١٠ أحرف على الأقل
           </Text>
         )}
-        {message.length >= 1400 && (
+        {message.length >= FEEDBACK_MESSAGE_LIMIT - 200 && (
           <Text style={styles.counter}>
             {toArabicDigits(message.length)} من {toArabicDigits(FEEDBACK_MESSAGE_LIMIT)}
           </Text>

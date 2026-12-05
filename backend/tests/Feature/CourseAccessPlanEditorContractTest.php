@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Services\CoursePlanDefinitionService;
+
 use App\Http\Controllers\Admin\CourseController;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
@@ -16,6 +18,20 @@ use Tests\TestCase;
 final class CourseAccessPlanEditorContractTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_project_report_requires_enough_budget_for_one_request(): void
+    {
+        $service = app(CoursePlanDefinitionService::class);
+        $template = [
+            'project_feedback_token_budget' => 500, 'max_output_tokens' => 500,
+            'project_feedback_budget_usd' => 1, 'project_feedback_reserve_usd' => 2,
+        ];
+        $plan = ['price_coins' => 100, 'minimum_paid_coins' => 10];
+        $tier = ['project_feedback_level' => 'report'];
+        self::assertSame('pass_only', $service->applyAiPolicy($plan, $tier, $template)['project_feedback_level']);
+        $template['project_feedback_reserve_usd'] = 1;
+        self::assertSame('report', $service->applyAiPolicy($plan, $tier, $template)['project_feedback_level']);
+    }
 
     public function test_legacy_course_defaults_are_previewed_without_writing_commercial_rows(): void
     {

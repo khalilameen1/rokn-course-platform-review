@@ -221,8 +221,8 @@ describe('Compact learning surfaces preserve their actions', () => {
       renderer = TestRenderer.create(<FeedbackForm {...props} />);
     });
     expect(texts()).not.toContain('نوع الرسالة');
-    expect(texts()).not.toContain('١٦٠٠');
-    expect(renderer.root.findByType(TextInput).props.maxLength).toBe(1600);
+    expect(texts()).not.toContain('٢٠٠٠');
+    expect(renderer.root.findByType(TextInput).props.maxLength).toBe(2000);
     const consent = renderer.root
       .findAll(node => typeof node.props.onPress === 'function')
       .find(node => node.props.accessibilityRole === 'checkbox')!;
@@ -230,8 +230,8 @@ describe('Compact learning surfaces preserve their actions', () => {
     act(() => consent.props.onPress());
     expect(toggle).toHaveBeenCalledWith(true);
     act(() => {
-      renderer.update(<FeedbackForm {...props} message={'س'.repeat(1450)} />);
+      renderer.update(<FeedbackForm {...props} message={'س'.repeat(1850)} />);
     });
-    expect(texts()).toContain('١٦٠٠');
+    expect(texts()).toContain('٢٠٠٠');
   });
 });

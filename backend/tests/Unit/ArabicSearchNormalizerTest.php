@@ -19,6 +19,16 @@ final class ArabicSearchNormalizerTest extends TestCase
         yield 'Arabic and Persian digits' => ['المستوى ٣', 'المستوي 3'];
     }
 
+    public function test_zero_is_a_searchable_course_keyword(): void
+    {
+        $course = (object) [
+            'name_ar' => null, 'name_en' => 'Motion',
+            'description_ar' => '', 'description_en' => '',
+            'search_keywords_ar' => '0', 'search_keywords_en' => null,
+        ];
+        self::assertSame(['motion', 'motion 0'], (new ArabicSearchNormalizer)->courseIndex($course));
+    }
+
     #[DataProvider('equivalentArabicSpellings')]
     public function test_normalizes_common_arabic_input_variants(
         string $first,

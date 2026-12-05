@@ -285,13 +285,20 @@ final class KashierReconciliationTest extends TestCase
     public function test_captured_amount_mismatch_is_quarantined_and_deduplicated(): void
     {
         $order = $this->pendingOrder('PKG-RECON-MISMATCH');
-        Http::fake($this->providerResponse($order, 'CAPTURED', 'TXN-RECON-MISMATCH', 149));
+        Http::fake(['https://test-api.kashier.io/*' => Http::response([
+            'response' => [
+                'status' => 'CAPTURED', 'transactionId' => 'TXN-RECON-MISMATCH',
+                'order_ref' => $order->order_ref, 'paymentAmount' => 149, 'currency' => 'EGP',
+            ],
+        ])]);
 
         app(KashierReconciliationService::class)->reconcile(100);
         app(KashierReconciliationService::class)->reconcile(100, true);
 
         $finding = PaymentReconciliationFinding::query()->firstOrFail();
         self::assertSame('captured_evidence_mismatch', $finding->kind);
+        self::assertSame(149, $finding->evidence['amount']);
+        self::assertSame($order->order_ref, $finding->evidence['merchant_order_id']);
         self::assertSame(PaymentReconciliationFinding::STATE_OPEN, $finding->state);
         self::assertSame(2, $finding->attempts);
         self::assertSame(Order::FINANCIAL_REVIEW_REQUIRED, $order->fresh()->financial_status);

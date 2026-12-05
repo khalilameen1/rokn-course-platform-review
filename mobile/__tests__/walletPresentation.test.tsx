@@ -46,7 +46,7 @@ const makeController = (
     {
       id: 'production-1',
       serverId: '1',
-      title: 'تابع ركن على يوتيوب',
+      title: 'قناة رُكن على يوتيوب',
       description: 'شرح طويل لا يظهر في الصفحة',
       reward: 50,
       actionKey: 'follow_youtube',
@@ -190,7 +190,7 @@ describe('rewards presentation', () => {
   it('keeps the task title, brand and reward without a description paragraph', async () => {
     const controller = makeController();
     const root = await render(controller);
-    expect(texts()).toContain('اشترك في قناتنا على يوتيوب');
+    expect(texts()).toContain('قناة رُكن على يوتيوب');
     expect(texts()).not.toContain(controller.displayedTasks[0].description);
     expect(root.findByType(TaskBrandIcon).props).toEqual({
       value: 'follow_youtube',
@@ -236,14 +236,14 @@ describe('rewards presentation', () => {
     ]);
     expect(tasks).toEqual([completed]);
     const root = await render({...controller, displayedTasks: tasks});
-    expect(texts()).not.toContain('اشترك في قناتنا على يوتيوب');
+    expect(texts()).not.toContain('قناة رُكن على يوتيوب');
     const toggle = root.findAll(
       node =>
         node.props['aria-expanded'] === false &&
         typeof node.props.onPress === 'function',
     )[0];
     await act(async () => toggle.props.onPress());
-    expect(texts()).toContain('اشترك في قناتنا على يوتيوب');
+    expect(texts()).toContain('قناة رُكن على يوتيوب');
     expect(root.findAllByType(CoinAmount)).toHaveLength(0);
   });
   it('has matching disclosure styling and safe touch targets', async () => {
