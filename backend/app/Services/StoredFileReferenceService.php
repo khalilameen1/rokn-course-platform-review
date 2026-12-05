@@ -12,6 +12,12 @@ use Illuminate\Support\Facades\Schema;
 /** Final guard against a delayed cleanup deleting a path reused by new data. */
 final class StoredFileReferenceService
 {
+    public const BUNNY_STORAGE_COLUMNS = [
+            ['lessons', 'thumbnail_path'],
+            ['portfolio_media', 'file_path'],
+            ['portfolio_media', 'thumbnail_path'],
+        ];
+
     /** A Stream GUID must not be retired while any live graph still owns it. */
     public function isBunnyStreamVideoReferenced(string $videoGuid): bool
     {
@@ -78,19 +84,22 @@ final class StoredFileReferenceService
     }
 
     /** Bunny Storage paths do not carry a Laravel disk column in legacy rows. */
-    public function isBunnyStoragePathReferenced(string $path): bool
+    public function isBunnyStoragePathReferenced(string $path, ?int $exceptPortfolioMediaId = null): bool
     {
         $path = ltrim(trim($path), '/');
         if ($path === '') {
             return true;
         }
 
-        foreach ([
-            ['lessons', 'thumbnail_path'],
-            ['portfolio_media', 'file_path'],
-            ['portfolio_media', 'thumbnail_path'],
-        ] as [$table, $column]) {
-            if ($this->exists($table, $column, $path)) {
+        foreach (self::BUNNY_STORAGE_COLUMNS as [$table, $column]) {
+            if (! Schema::hasTable($table) || ! Schema::hasColumn($table, $column)) {
+                continue;
+            }
+            $query = DB::table($table)->where($column, $path);
+            if ($table === 'portfolio_media' && $exceptPortfolioMediaId !== null) {
+                $query->where('id', '<>', $exceptPortfolioMediaId);
+            }
+            if ($query->exists()) {
                 return true;
             }
         }
@@ -103,31 +112,7 @@ final class StoredFileReferenceService
         string $path,
         int $portfolioMediaId
     ): bool {
-        $path = ltrim(trim($path), '/');
-        if ($path === '' || $portfolioMediaId <= 0) {
-            return true;
-        }
-
-        if ($this->exists('lessons', 'thumbnail_path', $path)) {
-            return true;
-        }
-        if (! Schema::hasTable('portfolio_media')) {
-            return false;
-        }
-
-        foreach (['file_path', 'thumbnail_path'] as $column) {
-            if (
-                Schema::hasColumn('portfolio_media', $column)
-                && DB::table('portfolio_media')
-                    ->where('id', '<>', $portfolioMediaId)
-                    ->where($column, $path)
-                    ->exists()
-            ) {
-                return true;
-            }
-        }
-
-        return false;
+        return $portfolioMediaId <= 0 || $this->isBunnyStoragePathReferenced($path, $portfolioMediaId);
     }
 
     public function isReferenced(string $disk, string $path): bool

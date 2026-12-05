@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Services\StoredFileReferenceService;
+
 use App\Models\AiInputAttachment;
 use App\Services\BunnyDeliveryService;
 use App\Services\BunnyService;
@@ -468,11 +470,7 @@ final class VerifyRestoreDrill extends Command
             }
         }
 
-        foreach ([
-            ['lessons', 'thumbnail_path'],
-            ['portfolio_media', 'file_path'],
-            ['portfolio_media', 'thumbnail_path'],
-        ] as [$table, $column]) {
+        foreach (StoredFileReferenceService::BUNNY_STORAGE_COLUMNS as [$table, $column]) {
             if (! $schema->hasTable($table) || ! $schema->hasColumn($table, $column)) {
                 continue;
             }
