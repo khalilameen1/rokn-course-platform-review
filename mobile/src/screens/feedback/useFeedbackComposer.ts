@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useForm} from 'react-hook-form';
 import {Alert} from 'react-native';
 
 import {
@@ -24,6 +25,16 @@ import {secureRandomUuid} from '../../utils/secureRandom';
 import {useFeedbackScreenshotPreparation} from './useFeedbackScreenshotPreparation';
 import {learnerCopy} from '../../constants/learnerCopy';
 
+type FeedbackFields = Pick<
+  ProductFeedbackDraft,
+  'category' | 'message' | 'attachment' | 'includeDiagnostics'
+>;
+const emptyFeedback: FeedbackFields = {
+  category: 'problem',
+  message: '',
+  includeDiagnostics: false,
+};
+
 type Options = {
   focused?: boolean;
   identityKey: string;
@@ -38,10 +49,10 @@ export const useFeedbackComposer = ({
   sourceScreen,
 }: Options) => {
   const appActive = useAppForegroundState();
-  const [category, setCategory] = useState<ProductFeedbackCategory>('problem');
-  const [message, setMessage] = useState('');
-  const [attachment, setAttachment] = useState<FeedbackAttachment>();
-  const [includeDiagnostics, setIncludeDiagnostics] = useState(false);
+  const {watch, reset: resetFields} = useForm<FeedbackFields>({
+    defaultValues: emptyFeedback,
+  });
+  const {attachment, category, message, includeDiagnostics} = watch();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
@@ -124,10 +135,12 @@ export const useFeedbackComposer = ({
       updatedAt: Date.now(),
     };
     draftDirtyRef.current = true;
-    setAttachment(next.attachment);
-    setCategory(next.category);
-    setMessage(next.message);
-    setIncludeDiagnostics(next.includeDiagnostics);
+    resetFields({
+      attachment: next.attachment,
+      category: next.category,
+      message: next.message,
+      includeDiagnostics: next.includeDiagnostics,
+    });
     setClientRequestId(next.clientRequestId);
     setDraftSourceScreen(next.sourceScreen);
     setReceipt(undefined);
@@ -216,10 +229,7 @@ export const useFeedbackComposer = ({
     draftDirtyRef.current = false;
     draftOwnerScopeRef.current = '';
     discardedAttachmentsRef.current = [];
-    setCategory('problem');
-    setMessage('');
-    setAttachment(undefined);
-    setIncludeDiagnostics(false);
+    resetFields(emptyFeedback);
     setBusy(false);
     setError('');
     setSent(false);
@@ -229,7 +239,7 @@ export const useFeedbackComposer = ({
     setReceipt(undefined);
     setTrackingRecoveryNeeded(false);
     setDraftSourceScreen(sourceScreen);
-  }, [identityKey, sourceScreen]);
+  }, [identityKey, sourceScreen, resetFields]);
 
   useEffect(() => {
     let active = true;
@@ -263,11 +273,13 @@ export const useFeedbackComposer = ({
         draftOwnerScopeRef.current = boundary.scope;
         draftDirtyRef.current = false;
         if (draft) {
-          setCategory(draft.category);
-          setMessage(draft.message);
-          setAttachment(draft.attachment);
+          resetFields({
+            attachment: draft.attachment,
+            category: draft.category,
+            message: draft.message,
+            includeDiagnostics: draft.includeDiagnostics,
+          });
           setClientRequestId(draft.clientRequestId);
-          setIncludeDiagnostics(draft.includeDiagnostics);
           setDraftSourceScreen(draft.sourceScreen || sourceScreen);
         }
         setDraftReady(true);
@@ -325,11 +337,13 @@ export const useFeedbackComposer = ({
                     }
                     if (!value) throw new Error('DRAFT_RESTORE_UNAVAILABLE');
                     draftDirtyRef.current = false;
-                    setCategory(value.category);
-                    setMessage(value.message);
-                    setAttachment(value.attachment);
+                    resetFields({
+                      attachment: value.attachment,
+                      category: value.category,
+                      message: value.message,
+                      includeDiagnostics: value.includeDiagnostics,
+                    });
                     setClientRequestId(value.clientRequestId);
-                    setIncludeDiagnostics(value.includeDiagnostics);
                     setDraftSourceScreen(value.sourceScreen || sourceScreen);
                     setDraftReady(true);
                   } catch {
@@ -356,7 +370,13 @@ export const useFeedbackComposer = ({
     return () => {
       active = false;
     };
-  }, [identityKey, sourceScreen, draftRestoreRevision, invalidateScreenshot]);
+  }, [
+    identityKey,
+    sourceScreen,
+    draftRestoreRevision,
+    invalidateScreenshot,
+    resetFields,
+  ]);
 
   useEffect(() => {
     if (
@@ -448,7 +468,9 @@ export const useFeedbackComposer = ({
           dataOwnerRef.current === identityKey
         ) {
           setDraftSaveError(true);
-          setError(`تعذّر حفظ الرسالة على الجهاز\nحرر مساحة و${learnerCopy.retry}`);
+          setError(
+            `تعذّر حفظ الرسالة على الجهاز\nحرر مساحة و${learnerCopy.retry}`,
+          );
         }
         return;
       }
@@ -509,10 +531,7 @@ export const useFeedbackComposer = ({
   const resetDraft = () => {
     const requestId = secureRandomUuid();
     draftDirtyRef.current = false;
-    setCategory('problem');
-    setMessage('');
-    setAttachment(undefined);
-    setIncludeDiagnostics(false);
+    resetFields(emptyFeedback);
     setClientRequestId(requestId);
     setDraftSourceScreen(sourceScreen);
     setDraftSaveError(false);
