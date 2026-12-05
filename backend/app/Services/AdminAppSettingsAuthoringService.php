@@ -57,7 +57,7 @@ final class AdminAppSettingsAuthoringService
                 }
                 if ($code === 'basic') {
                     $feedback = 'pass_only';
-                } elseif ($code === 'guided' && $feedback === 'enhanced') {
+                } elseif (! isset(CourseAccessPlan::feedbackOptionsFor($code)[$feedback])) {
                     throw ValidationException::withMessages([
                         "ai_plan_policy.{$code}.project_feedback_level" => 'المتابعة المتبادلة مخصصة لفئة التعلّم بمتابعة',
                     ]);

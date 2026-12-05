@@ -72,7 +72,7 @@ final readonly class CoursePlanDefinitionService
             && $chatLimit > 0
             && self::fundsRequest((float) ($template['ai_budget_usd'] ?? 0), (float) ($template['request_reserve_usd'] ?? 0));
         $feedback = $paid ? (string) ($tier['project_feedback_level'] ?? 'pass_only') : 'pass_only';
-        if (! in_array($feedback, ['pass_only', 'report', 'enhanced'], true)) {
+        if (! in_array($feedback, CourseAccessPlan::PROJECT_FEEDBACK_LEVELS, true)) {
             $feedback = 'pass_only';
         }
         $followupLimit = max(0, (int) ($tier['project_followup_message_limit'] ?? 0));

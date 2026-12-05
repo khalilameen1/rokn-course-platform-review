@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Forms;
 
+use App\Models\CourseAccessPlan;
 use App\Support\AiUsageAlertSettings;
 use App\Services\BunnyConfiguration;
 use App\Services\DeviceLoginService;
@@ -86,7 +87,7 @@ final class AppSettingsSchema
                     $integer('ai_plan_policy.'.$code.'.chat_message_limit', 'عدد الرسائل', 0, (int) config('course_plans.ai_tiers.'.$code.'.chat_message_limit', 0)),
                     Toggle::make('ai_plan_policy.'.$code.'.chat_attachments_enabled')->label('مرفقات الشات'),
                     Select::make('ai_plan_policy.'.$code.'.project_feedback_level')->label('تقييم المشروع')->required()
-                        ->options($code === 'mentor' ? ['pass_only' => 'عبور فقط', 'report' => 'تقرير', 'enhanced' => 'تدريب أعمق'] : ['pass_only' => 'عبور فقط', 'report' => 'تقرير']),
+                        ->options(CourseAccessPlan::feedbackOptionsFor($code)),
                     $integer('ai_plan_policy.'.$code.'.project_followup_message_limit', 'رسائل متابعة المشروع', 0, (int) config('course_plans.ai_tiers.'.$code.'.project_followup_message_limit', 0)),
                 ]), ['guided', 'mentor'], ['Plus', 'Pro']),
             ])->columnSpanFull(),

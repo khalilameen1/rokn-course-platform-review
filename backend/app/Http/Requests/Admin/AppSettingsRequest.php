@@ -56,7 +56,7 @@ final class AppSettingsRequest extends FormRequest
             'ai_plan_policy.*.chat_message_limit' => 'required|integer|min:0|max:'
                 .max(1, (int) config('course_plans.ai_tiers.mentor.chat_message_limit', 150)),
             'ai_plan_policy.*.chat_attachments_enabled' => 'nullable|boolean',
-            'ai_plan_policy.*.project_feedback_level' => ['required', Rule::in(['pass_only', 'report', 'enhanced'])],
+            'ai_plan_policy.*.project_feedback_level' => ['required', Rule::in(CourseAccessPlan::PROJECT_FEEDBACK_LEVELS)],
             'ai_plan_policy.*.project_followup_message_limit' => 'required|integer|min:0|max:'
                 .max(1, (int) config('course_plans.ai_tiers.mentor.project_followup_message_limit', 50)),
             'editor_version' => 'required|string|size:64',

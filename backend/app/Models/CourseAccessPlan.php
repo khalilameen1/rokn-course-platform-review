@@ -34,6 +34,20 @@ final class CourseAccessPlan extends Model
         self::FEEDBACK_ENHANCED,
     ];
 
+    /** @return array<string,string> */
+    public static function feedbackOptionsFor(string $code): array
+    {
+        $options = [self::FEEDBACK_PASS_ONLY => 'عبور فقط'];
+        if ($code === self::GUIDED || $code === self::MENTOR) {
+            $options[self::FEEDBACK_REPORT] = 'تقرير';
+        }
+        if ($code === self::MENTOR) {
+            $options[self::FEEDBACK_ENHANCED] = 'تدريب أعمق';
+        }
+
+        return $options;
+    }
+
     /** @return list<string> */
     public static function codes(): array
     {
