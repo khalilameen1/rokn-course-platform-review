@@ -19,6 +19,10 @@ use Illuminate\Support\Collection;
 /** Shared filtered selection and export rows; never authors or redeems a code. */
 final class AdminCourseCodeReadService
 {
+    public const FILTER_CODE_LENGTH = 120;
+
+    public const FILTER_NAME_LENGTH = 255;
+
     public const PDF_LIMIT = 500;
 
     public const STATUS_LABELS = [

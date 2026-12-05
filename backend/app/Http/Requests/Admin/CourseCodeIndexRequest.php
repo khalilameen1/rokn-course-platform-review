@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\AdminCourseCodeReadService;
+
 use Illuminate\Foundation\Http\FormRequest;
 
 final class CourseCodeIndexRequest extends FormRequest
@@ -16,8 +18,8 @@ final class CourseCodeIndexRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'code' => ['nullable', 'string'],
-            'name' => ['nullable', 'string'],
+            'code' => ['nullable', 'string', 'max:'.AdminCourseCodeReadService::FILTER_CODE_LENGTH],
+            'name' => ['nullable', 'string', 'max:'.AdminCourseCodeReadService::FILTER_NAME_LENGTH],
             'type' => ['nullable', 'string'],
             'course_id' => ['nullable', 'integer'],
             'lesson_id' => ['nullable', 'integer'],

@@ -174,8 +174,8 @@ final class CourseCodeResource extends DomainResource
                 ->formatStateUsing(fn (string $state): string => self::STATES[$state])->badge()->visibleFrom('md'),
             TextColumn::make('expiry_date')->label('الانتهاء بتوقيت القاهرة')->dateTime('Y-m-d H:i')->timezone(BusinessClock::timezoneName())->placeholder('بلا نهاية')->visibleFrom('lg'),
         ])->searchable(false)->filters([Filter::make('criteria')->schema([
-            TextInput::make('code')->label('الكود')->maxLength(120)->extraInputAttributes(['dir' => 'ltr']),
-            TextInput::make('name')->label('اسم الدفعة')->maxLength(255),
+            TextInput::make('code')->label('الكود')->maxLength(AdminCourseCodeReadService::FILTER_CODE_LENGTH)->extraInputAttributes(['dir' => 'ltr']),
+            TextInput::make('name')->label('اسم الدفعة')->maxLength(AdminCourseCodeReadService::FILTER_NAME_LENGTH),
             Select::make('course_id')->label('الكورس')->searchable()->options(fn (): array => app(AdminContentInventoryReadService::class)->searchCourseOptions(''))
                 ->getSearchResultsUsing(fn (string $search): array => app(AdminContentInventoryReadService::class)->searchCourseOptions($search))
                 ->getOptionLabelUsing(fn ($value): ?string => app(AdminContentInventoryReadService::class)->selectedCourseLabel($value)),
