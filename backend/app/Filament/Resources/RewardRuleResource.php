@@ -68,13 +68,13 @@ final class RewardRuleResource extends DomainResource
             ])->columnSpanFull(),
             Section::make('حدود المنح')->description('الصفر يوقف المنح عند هذا الحد')->columns(2)->schema([
                 TextInput::make('interval_count')->label(fn (Get $get): string => $get('event_key') === 'streak_milestone' ? 'مدة الاستمرارية بالأيام' : 'مدة الدراسة بالدقائق')
-                    ->integer()->minValue(fn (Get $get): int => $get('event_key') === 'streak_milestone' ? 2 : 1)->maxValue(1440)
-                    ->visible(fn (Get $get): bool => in_array($get('event_key'), ['streak_milestone', 'study_session'], true))->required(),
+                    ->integer()->minValue(fn (Get $get): int => $get('event_key') === 'streak_milestone' ? RewardRule::MIN_STREAK_DAYS : 1)->maxValue(1440)
+                    ->visible(fn (Get $get): bool => in_array($get('event_key'), RewardRule::INTERVAL_EVENTS, true))->required(),
                 TextInput::make('daily_cap')->label('حد عملات الدراسة يوميًا')->integer()->minValue(0)->maxValue(1000000)
                     ->visible(fn (Get $get): bool => $get('event_key') === 'study_session'),
                 TextInput::make('rolling_30_day_cap')->label(fn (Get $get): string => $get('event_key') === 'first_project_passed' ? 'سقف عملات أول مشروع' : 'حد العملات خلال 30 يومًا')
                     ->integer()->minValue(0)->maxValue(1000000)->visible(fn (Get $get): bool => $get('event_key') !== 'welcome_bonus')
-                    ->required(fn (Get $get): bool => (bool) $get('is_active') && (int) $get('coins_amount') > 0 && in_array($get('event_key'), ['daily_checkin', 'streak_milestone', 'study_session', 'course_completed'], true)),
+                    ->required(fn (Get $get): bool => (bool) $get('is_active') && (int) $get('coins_amount') > 0 && in_array($get('event_key'), RewardRule::CAPPED_EVENTS, true)),
             ])->visible(fn (Get $get): bool => filled($get('event_key')) && $get('event_key') !== 'welcome_bonus')->columnSpanFull(),
         ]);
     }

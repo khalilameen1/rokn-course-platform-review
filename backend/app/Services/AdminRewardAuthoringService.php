@@ -214,13 +214,13 @@ final class AdminRewardAuthoringService
     private function normalizeRewardRule(array $payload): array
     {
         $event = (string) $payload['event_key'];
-        $usesInterval = in_array($event, ['streak_milestone', 'study_session'], true);
+        $usesInterval = in_array($event, RewardRule::INTERVAL_EVENTS, true);
         if ($usesInterval && ! filled($payload['interval_count'] ?? null)) {
             throw ValidationException::withMessages([
                 'interval_count' => ['أدخل مدة الاستمرارية أو الدراسة لهذه القاعدة.'],
             ]);
         }
-        if ($event === 'streak_milestone' && (int) $payload['interval_count'] < 2) {
+        if ($event === 'streak_milestone' && (int) $payload['interval_count'] < RewardRule::MIN_STREAK_DAYS) {
             throw ValidationException::withMessages([
                 'interval_count' => ['مدة الاستمرارية تبدأ من يومين.'],
             ]);
@@ -240,7 +240,7 @@ final class AdminRewardAuthoringService
         if (
             $payload['is_active']
             && $payload['coins_amount'] > 0
-            && in_array($event, ['daily_checkin', 'streak_milestone', 'study_session', 'course_completed'], true)
+            && in_array($event, RewardRule::CAPPED_EVENTS, true)
             && $payload['rolling_30_day_cap'] === null
         ) {
             throw ValidationException::withMessages([

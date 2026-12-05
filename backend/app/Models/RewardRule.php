@@ -27,6 +27,12 @@ final class RewardRule extends Model
         ];
     }
 
+    public const INTERVAL_EVENTS = ['streak_milestone', 'study_session'];
+
+    public const CAPPED_EVENTS = ['daily_checkin', 'streak_milestone', 'study_session', 'course_completed'];
+
+    public const MIN_STREAK_DAYS = 2;
+
     public const EVENTS = [
         'welcome_bonus' => 'أول تسجيل موثّق',
         'daily_checkin' => 'فتح التطبيق يوميًا',
