@@ -16,17 +16,8 @@ import {
 import {showMediaPickerFailure} from '../../../services/mediaPickerErrors';
 import type {SelectedProjectFile} from '../types';
 
-/** Every format the backend project catalogue accepts (config/projects.php). */
-export const PROJECT_SUBMISSION_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'application/pdf',
-  'text/plain',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-];
-const PROJECT_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+import {PROJECT_IMAGE_MIME_TYPES, PROJECT_SUBMISSION_MIME_TYPES} from '../../../config/projectSubmissionFormats';
+export {PROJECT_SUBMISSION_MIME_TYPES} from '../../../config/projectSubmissionFormats';
 
 export type ProjectFileSource = 'photos' | 'camera' | 'files';
 

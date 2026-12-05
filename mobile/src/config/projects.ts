@@ -1,3 +1,4 @@
+import {PROJECT_SUBMISSION_MIME_TYPES} from './projectSubmissionFormats';
 import mimeTypes from 'mime';
 import RNFS from 'react-native-fs';
 
@@ -19,16 +20,7 @@ export const assertPendingProjectCacheCapacity = (
   }
 };
 
-const allowedMimeTypes = new Set([
-  'image/jpeg',
-  'image/jpg',
-  'image/png',
-  'image/webp',
-  'application/pdf',
-  'text/plain',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-]);
+const allowedMimeTypes = new Set(PROJECT_SUBMISSION_MIME_TYPES);
 
 const canonicalMime = (value?: string) => {
   const mime = String(value || '')

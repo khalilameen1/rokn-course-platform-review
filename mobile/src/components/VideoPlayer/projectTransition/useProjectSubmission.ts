@@ -7,6 +7,7 @@ import {
   projectFileMatchesAllowedTypes,
   validateProjectFile,
 } from '../../../config/projects';
+import {allowedFileTypesLabel} from '../../../config/projectSubmissionFormats';
 import {assertAccountSessionBoundary} from '../../../services/accountStorage';
 import {removeLearnerDraftFile} from '../../../services/learnerDraftFiles';
 import {cacheProjectDraftFile} from '../../../services/projectSubmissionDraft';
@@ -33,28 +34,6 @@ import {learnerCopy} from '../../../constants/learnerCopy';
 
 const EMPTY_MIME_TYPES: string[] = [];
 type SubmissionFlight = {phase: 'preparing' | 'dispatched' | 'revision'};
-
-const allowedFileTypesLabel = (mimeTypes: string[]) => {
-  const labels: string[] = [];
-  if (mimeTypes.some(type => type.startsWith('image/'))) labels.push('صور');
-  if (mimeTypes.includes('application/pdf')) labels.push('PDF');
-  if (
-    mimeTypes.includes(
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    )
-  ) {
-    labels.push('Word');
-  }
-  if (
-    mimeTypes.includes(
-      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    )
-  ) {
-    labels.push('PowerPoint');
-  }
-  if (mimeTypes.includes('text/plain')) labels.push('ملف نصي');
-  return labels.join(' أو ');
-};
 
 export const useProjectSubmission = ({
   active = true,

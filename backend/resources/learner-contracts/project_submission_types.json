@@ -1,0 +1,38 @@
+{
+  "text": {
+    "label": "كتابة داخل التطبيق",
+    "mime_types": []
+  },
+  "images": {
+    "label": "صور",
+    "mime_types": [
+      "image/jpeg",
+      "image/png",
+      "image/webp"
+    ]
+  },
+  "pdf": {
+    "label": "PDF",
+    "mime_types": [
+      "application/pdf"
+    ]
+  },
+  "word": {
+    "label": "Word",
+    "mime_types": [
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ]
+  },
+  "presentation": {
+    "label": "PowerPoint",
+    "mime_types": [
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    ]
+  },
+  "text_file": {
+    "label": "ملف نصي",
+    "mime_types": [
+      "text/plain"
+    ]
+  }
+}

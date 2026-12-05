@@ -1,38 +1,6 @@
 <?php
 
-// One catalogue owns both the dashboard choices and the runtime whitelist.
-// Adding a delivery type therefore cannot expose a format that submission
-// validation or the mobile picker does not understand.
-$submissionTypes = [
-    'text' => [
-        'label' => 'كتابة داخل التطبيق',
-        'mime_types' => [],
-    ],
-    'images' => [
-        'label' => 'صور',
-        'mime_types' => ['image/jpeg', 'image/png', 'image/webp'],
-    ],
-    'pdf' => [
-        'label' => 'PDF',
-        'mime_types' => ['application/pdf'],
-    ],
-    'word' => [
-        'label' => 'Word',
-        'mime_types' => [
-            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        ],
-    ],
-    'presentation' => [
-        'label' => 'PowerPoint',
-        'mime_types' => [
-            'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-        ],
-    ],
-    'text_file' => [
-        'label' => 'ملف نصي',
-        'mime_types' => ['text/plain'],
-    ],
-];
+$submissionTypes = config('learner_contracts.project_submission_types');
 
 return [
     // The platform pays for the submission gate. Twenty checks a day covers
