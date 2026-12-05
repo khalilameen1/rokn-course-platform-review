@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\StudentNotification;
+
+use Illuminate\Database\Eloquent\Builder;
+
 use App\Models\AdminNotification;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -113,16 +117,50 @@ final class NotificationDeliveryPolicy
         return $time->utc();
     }
 
-    public static function allowsInbox(User $user, string $type): bool
+    /** @return array<string,bool> */
+    private static function recipientFlags(bool $push, bool $marketing): array
     {
-        return (bool) $user->active
-            && strtolower(trim((string) $user->role)) === 'client'
-            && (! self::isMarketing($type) || (bool) $user->marketing_notifications_enabled);
+        $flags = ['active' => true];
+        if ($push) {
+            $flags['notifications_status'] = true;
+        }
+        if ($marketing) {
+            $flags['marketing_notifications_enabled'] = true;
+        }
+
+        return $flags;
     }
 
-    /** Service receipts remain in the inbox; this only controls waking a device. */
+    /** @return Builder<StudentNotification> */
+    public static function eligiblePushNotifications(): Builder
+    {
+        return StudentNotification::query()
+            ->whereHas('user', fn ($users) => $users->students()->where(self::recipientFlags(true, false)))
+            ->where(fn ($query) => $query->whereNotIn('notification_type', self::marketingTypes())
+                ->orWhereHas('user', fn ($users) => $users->where(self::recipientFlags(true, true))));
+    }
+
+    private static function allows(User $user, string $type, bool $push): bool
+    {
+        if (strtolower(trim((string) $user->role)) !== 'client') {
+            return false;
+        }
+        foreach (self::recipientFlags($push, self::isMarketing($type)) as $field => $required) {
+            if ((bool) $user->getAttribute($field) !== $required) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public static function allowsInbox(User $user, string $type): bool
+    {
+        return self::allows($user, $type, false);
+    }
+
     public static function allowsPush(User $user, string $type): bool
     {
-        return self::allowsInbox($user, $type) && (bool) $user->notifications_status;
+        return self::allows($user, $type, true);
     }
 }

@@ -83,17 +83,7 @@ final class RetryStalledNotificationPushes extends Command
                 NotificationPushDelivery::STATUS_PENDING,
                 NotificationPushDelivery::STATUS_RETRYABLE,
             ])
-            ->where(function ($query): void {
-                $query->where('owner.active', false)
-                    ->orWhereRaw('LOWER(owner.role) <> ?', ['client'])
-                    ->orWhere('owner.notifications_status', false)
-                    ->orWhere(function ($marketing): void {
-                        $marketing->whereIn(
-                            'notification.notification_type',
-                            NotificationDeliveryPolicy::marketingTypes()
-                        )->where('owner.marketing_notifications_enabled', false);
-                    });
-            })
+            ->whereNotIn('notification.id', NotificationDeliveryPolicy::eligiblePushNotifications()->select('id'))
             ->limit(5000)
             ->pluck('delivery.id');
         $ineligibleNotificationIds = NotificationPushDelivery::query()
@@ -125,20 +115,9 @@ final class RetryStalledNotificationPushes extends Command
 
         $queued = 0;
         $dispatchFailures = 0;
-        StudentNotification::query()
+        NotificationDeliveryPolicy::eligiblePushNotifications()
             ->where('created_at', '>=', now()->subDays(7))
-            ->whereHas('user', fn ($users) => $users
-                ->where('active', true)
-                ->students()
-                ->where('notifications_status', true)
-                ->whereHas('deviceTokens'))
-            ->where(function ($policy): void {
-                $policy->whereNotIn(
-                    'notification_type',
-                    NotificationDeliveryPolicy::marketingTypes()
-                )->orWhereHas('user', fn ($users) => $users
-                    ->where('marketing_notifications_enabled', true));
-            })
+            ->whereHas('user.deviceTokens')
             ->where(function ($query): void {
                 $query->where(function ($untouched): void {
                     $untouched->whereDoesntHave('pushDeliveries')
@@ -238,36 +217,12 @@ SQL);
             'account_inactive'
         );
         $settle(
-            $this->untouchedParents()->where(function ($ineligible): void {
-                $ineligible->whereHas('user', fn ($users) => $users
-                    ->where('active', true)
-                    ->students()
-                    ->where('notifications_status', false))
-                    ->orWhere(function ($marketing): void {
-                        $marketing->whereIn(
-                            'notification_type',
-                            NotificationDeliveryPolicy::marketingTypes()
-                        )->whereHas('user', fn ($users) => $users
-                            ->where('active', true)
-                            ->students()
-                            ->where('marketing_notifications_enabled', false));
-                    });
-            }),
+            $this->untouchedParents()->whereNotIn('id', NotificationDeliveryPolicy::eligiblePushNotifications()->select('id')),
             'preference_disabled'
         );
         $settle(
             $this->untouchedParents()
-                ->whereHas('user', fn ($users) => $users
-                    ->where('active', true)
-                    ->students()
-                    ->where('notifications_status', true))
-                ->where(function ($policy): void {
-                    $policy->whereNotIn(
-                        'notification_type',
-                        NotificationDeliveryPolicy::marketingTypes()
-                    )->orWhereHas('user', fn ($users) => $users
-                        ->where('marketing_notifications_enabled', true));
-                })
+                ->whereIn('id', NotificationDeliveryPolicy::eligiblePushNotifications()->select('id'))
                 ->whereDoesntHave('user.deviceTokens'),
             'no_registered_device'
         );
