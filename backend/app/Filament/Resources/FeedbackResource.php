@@ -28,15 +28,13 @@ use Illuminate\Support\Str;
 /** @extends ReadResource<FeedbackReport> */
 final class FeedbackResource extends ReadResource
 {
-    public const STATUSES = ['new' => 'جديد', 'reviewing' => 'قيد المراجعة', 'waiting_for_user' => 'بانتظار الطالب',
-        'resolved' => 'محلول', 'closed' => 'مغلق', 'dismissed' => 'مغلق قديم'];
+    public const STATUSES = FeedbackReport::STATUSES;
 
     public const CATEGORIES = FeedbackReport::CATEGORIES;
 
-    public const PRIORITIES = ['low' => 'منخفضة', 'normal' => 'عادية', 'high' => 'عالية', 'urgent' => 'عاجلة'];
+    public const PRIORITIES = FeedbackReport::PRIORITIES;
 
-    public const RESOLUTIONS = ['fixed' => 'تم الإصلاح', 'guidance' => 'تم الإرشاد', 'compensated' => 'تم التعويض',
-        'not_reproducible' => 'تعذر تكرار المشكلة', 'duplicate' => 'بلاغ مكرر'];
+    public const RESOLUTIONS = FeedbackReport::RESOLUTIONS;
 
     protected static bool $isDiscovered = true;
 

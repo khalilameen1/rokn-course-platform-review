@@ -11,6 +11,14 @@ final class FeedbackReport extends Model
 {
     public const CATEGORIES = ['bug' => 'مشكلة', 'suggestion' => 'اقتراح', 'course_content' => 'محتوى', 'playback' => 'تشغيل'];
 
+    public const STATUSES = ['new' => 'جديد', 'reviewing' => 'قيد المراجعة', 'waiting_for_user' => 'بانتظار الطالب',
+        'resolved' => 'محلول', 'closed' => 'مغلق', 'dismissed' => 'مغلق قديم'];
+
+    public const PRIORITIES = ['low' => 'منخفضة', 'normal' => 'عادية', 'high' => 'عالية', 'urgent' => 'عاجلة'];
+
+    public const RESOLUTIONS = ['fixed' => 'تم الإصلاح', 'guidance' => 'تم الإرشاد', 'compensated' => 'تم التعويض',
+        'not_reproducible' => 'تعذر تكرار المشكلة', 'duplicate' => 'بلاغ مكرر'];
+
     use HasFactory;
 
     protected $fillable = [

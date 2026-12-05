@@ -18,8 +18,6 @@ use Illuminate\Support\Str;
 
 final class SupportCaseService
 {
-    public const CUSTOMER_STATUSES = ['new', 'reviewing', 'waiting_for_user', 'resolved', 'closed', 'dismissed'];
-
     public const CLOSED_STATUSES = ['resolved', 'closed', 'dismissed'];
 
     public function __construct(
