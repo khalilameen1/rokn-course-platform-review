@@ -61,13 +61,13 @@ final class LevelResource extends DomainResource
             self::draftRecovery(),
             TextInput::make('name_ar')->label('الاسم بالعربية')->required()->maxLength(255),
             TextInput::make('name_en')->label('الاسم بالإنجليزية')->required()->maxLength(255)->extraInputAttributes(['dir' => 'ltr']),
-            TextInput::make('order')->label('الترتيب')->integer()->required()->minValue(1)->maxValue(1000)->default(1),
+            TextInput::make('order')->label('الترتيب')->integer()->required()->minValue(1)->maxValue(Level::MAX_ORDER)->default(1),
             ImageEntry::make('current_badge')->label('الصورة الحالية')->hiddenOn('create')->imageHeight(112)
                 ->state(fn (?Level $record): ?string => $record?->badge_image_url ? url($record->badge_image_url) : null),
-            FileUpload::make('badge_upload')->label('صورة الشارة')->image()->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp'])
-                ->maxSize(4096)->disk('public')->visibility('public')->storeFiles(false),
-            Textarea::make('description_ar')->label('الوصف بالعربية')->maxLength(1000)->rows(3),
-            Textarea::make('description_en')->label('الوصف بالإنجليزية')->maxLength(1000)->rows(3)->extraInputAttributes(['dir' => 'ltr']),
+            FileUpload::make('badge_upload')->label('صورة الشارة')->image()->acceptedFileTypes(array_map(fn (string $format): string => 'image/'.$format, Level::BADGE_FORMATS))
+                ->maxSize(Level::BADGE_MAX_KILOBYTES)->disk('public')->visibility('public')->storeFiles(false),
+            Textarea::make('description_ar')->label('الوصف بالعربية')->maxLength(Level::DESCRIPTION_MAX_LENGTH)->rows(3),
+            Textarea::make('description_en')->label('الوصف بالإنجليزية')->maxLength(Level::DESCRIPTION_MAX_LENGTH)->rows(3)->extraInputAttributes(['dir' => 'ltr']),
         ]);
     }
 

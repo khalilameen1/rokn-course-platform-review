@@ -14,6 +14,14 @@ class Level extends Model
 {
     use HasFactory, HasPhoto;
 
+    public const MAX_ORDER = 1000;
+
+    public const DESCRIPTION_MAX_LENGTH = 1000;
+
+    public const BADGE_MAX_KILOBYTES = 4096;
+
+    public const BADGE_FORMATS = ['png', 'jpeg', 'webp'];
+
     protected $fillable = [
         'name_ar',
         'name_en',
