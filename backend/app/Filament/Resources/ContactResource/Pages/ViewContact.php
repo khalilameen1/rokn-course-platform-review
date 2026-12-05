@@ -77,8 +77,8 @@ final class ViewContact extends ViewRecord
             Action::make('closeRequest')->label('إغلاق الطلب')->authorize(fn (): bool => ContactResource::allows('close-deletion-request'))
                 ->visible(fn (): bool => $this->getRecord()->isProcessing() && ! $this->getRecord()->isResolved())
                 ->schema([
-                    Select::make('outcome')->label('نتيجة المعالجة')->options(ContactResource::OUTCOMES)->required(),
-                    Textarea::make('resolution_note')->label('ملاحظة داخلية')->maxLength(500),
+                    Select::make('outcome')->label('نتيجة المعالجة')->options(Contact::CLOSURE_OUTCOMES)->required(),
+                    Textarea::make('resolution_note')->label('ملاحظة داخلية')->maxLength(Contact::NOTE_MAX_LENGTH),
                     Checkbox::make('confirm_close')->label('راجعت الطلب واخترت النتيجة الصحيحة')->accepted(),
                 ])->modalSubmitActionLabel('حفظ النتيجة وإغلاق الطلب')
                 ->action(fn (Action $action, array $data) => $this->perform($action, 'close-deletion-request', fn ($workflow) => $workflow->closeDeletionRequest(
@@ -89,7 +89,7 @@ final class ViewContact extends ViewRecord
                 ->modalDescription('حذف نهائي للحساب المطابق بعد التحقق من صاحبه — ينهي جلساته ويبدأ تنظيف ملفاته')
                 ->schema([
                     TextInput::make('account_email')->label('بريد الحساب للتأكيد')->required()->maxLength(255)->extraInputAttributes(['dir' => 'ltr', 'autocomplete' => 'off']),
-                    Textarea::make('verification_note')->label('كيف تحققت من صاحب الحساب')->required()->minLength(8)->maxLength(500),
+                    Textarea::make('verification_note')->label('كيف تحققت من صاحب الحساب')->required()->minLength(Contact::VERIFICATION_NOTE_MIN_LENGTH)->maxLength(Contact::NOTE_MAX_LENGTH),
                     Checkbox::make('confirm_identity')->label('تحققت من أن مقدم الطلب صاحب الحساب')->accepted(),
                     Checkbox::make('confirm_delete')->label('أؤكد حذف الحساب نهائيًا وإنهاء جلساته')->accepted(),
                 ])->modalSubmitActionLabel('حذف الحساب نهائيًا')

@@ -74,7 +74,7 @@ final class AdminContactWorkflowService
                 ]);
             }
             $matchedUser = $this->accountsByEmail->forEmail($locked->email);
-            if (in_array($validated['outcome'], ['self_service_completed', 'no_account_found'], true) && $matchedUser) {
+            if (in_array($validated['outcome'], [Contact::SELF_SERVICE_COMPLETED, Contact::NO_ACCOUNT_FOUND], true) && $matchedUser) {
                 throw ValidationException::withMessages([
                     'outcome' => ['الحساب المطابق ما زال موجودًا'],
                 ]);

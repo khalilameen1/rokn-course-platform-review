@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\Contact;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class ContactAccountDeletionRequest extends FormRequest
@@ -18,7 +19,7 @@ final class ContactAccountDeletionRequest extends FormRequest
         return [
             'editor_version' => ['required', 'string', 'size:64'],
             'account_email' => ['required', 'string', 'max:255'],
-            'verification_note' => ['required', 'string', 'min:8', 'max:500'],
+            'verification_note' => ['required', 'string', 'min:'.Contact::VERIFICATION_NOTE_MIN_LENGTH, 'max:'.Contact::NOTE_MAX_LENGTH],
             'confirm_identity' => ['accepted'],
             'confirm_delete' => ['accepted'],
         ];

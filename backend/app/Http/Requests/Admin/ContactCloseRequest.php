@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\Contact;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 final class ContactCloseRequest extends FormRequest
 {
@@ -17,8 +19,8 @@ final class ContactCloseRequest extends FormRequest
     {
         return [
             'editor_version' => ['required', 'string', 'size:64'],
-            'outcome' => ['required', 'in:self_service_completed,no_account_found,duplicate,withdrawn'],
-            'resolution_note' => ['nullable', 'string', 'max:500'],
+            'outcome' => ['required', Rule::in(array_keys(Contact::CLOSURE_OUTCOMES))],
+            'resolution_note' => ['nullable', 'string', 'max:'.Contact::NOTE_MAX_LENGTH],
             'confirm_close' => ['accepted'],
         ];
     }

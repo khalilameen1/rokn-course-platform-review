@@ -36,13 +36,6 @@ final class ContactResource extends ReadResource
 
     protected static string $legacyListRoute = 'admin.contacts.index';
 
-    public const OUTCOMES = [
-        'self_service_completed' => 'حذف صاحب الحساب حسابه من التطبيق',
-        'no_account_found' => 'لا يوجد حساب مطابق بعد التحقق',
-        'duplicate' => 'طلب مكرر',
-        'withdrawn' => 'صاحب الطلب تراجع عنه',
-    ];
-
     public static function allows(string $action, string $method = 'POST'): bool
     {
         return app(AdminPermissionMatrix::class)->allows(auth('web')->user(), 'admin.contacts.'.$action, $method);
@@ -96,7 +89,7 @@ final class ContactResource extends ReadResource
             ])->columnSpanFull(),
             Section::make('نتيجة المعالجة')->visible(fn (Contact $record): bool => $record->isResolved())->columns(2)->schema([
                 TextEntry::make('outcome')->label('النتيجة')->state(fn (Contact $record): string => [
-                    ...self::OUTCOMES, 'manual_verified_deletion' => 'حُذف الحساب بعد التحقق من صاحبه',
+                    ...Contact::CLOSURE_OUTCOMES, 'manual_verified_deletion' => 'حُذف الحساب بعد التحقق من صاحبه',
                 ][data_get($record->getAttribute('resolution_metadata'), 'outcome')] ?? 'مغلق بعد المراجعة'),
                 TextEntry::make('resolver.name')->label('أغلق الطلب')->placeholder('مسؤول غير متاح'),
                 TextEntry::make('resolved_at')->label('وقت الإغلاق')->dateTime('Y-m-d H:i')->timezone(BusinessClock::timezoneName()),

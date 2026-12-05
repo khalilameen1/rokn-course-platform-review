@@ -20,6 +20,21 @@ class Contact extends Model
 
     public const RESOLUTION_FULFILLED = 'fulfilled';
 
+    public const SELF_SERVICE_COMPLETED = 'self_service_completed';
+
+    public const NO_ACCOUNT_FOUND = 'no_account_found';
+
+    public const NOTE_MAX_LENGTH = 500;
+
+    public const VERIFICATION_NOTE_MIN_LENGTH = 8;
+
+    public const CLOSURE_OUTCOMES = [
+        self::SELF_SERVICE_COMPLETED => 'حذف صاحب الحساب حسابه من التطبيق',
+        self::NO_ACCOUNT_FOUND => 'لا يوجد حساب مطابق بعد التحقق',
+        'duplicate' => 'طلب مكرر',
+        'withdrawn' => 'صاحب الطلب تراجع عنه',
+    ];
+
     // Workflow/audit columns are deliberately omitted. Only trusted server
     // code may assign them with forceFill(); public contact payloads cannot.
     protected $fillable = [
