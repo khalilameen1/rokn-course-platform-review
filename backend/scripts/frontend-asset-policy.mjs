@@ -1,3 +1,4 @@
+import { coursePickerAssets } from './course-picker-assets.mjs';
 import { filamentAssetFamily } from './filament-asset-policy.mjs';
 
 export const thirdPartyFamilies = [
@@ -128,7 +129,7 @@ export const thirdPartyFamilies = [
     {
         id: 'filepond', name: 'FilePond', version: '4.32.14', license: 'MIT',
         source: 'https://github.com/pqina/filepond',
-        artifacts: ['public/admin/assets/css/filepond.min.css', 'public/admin/assets/js/course-studio-picker.js'],
+        artifacts: [coursePickerAssets.stylesheet, coursePickerAssets.bundle],
         legal: [['FilePond', 'node_modules/filepond/LICENSE']],
         modifications: 'Unmodified CSS and bundled picker with Arabic locale and Rokn attachment adapter.',
     },
