@@ -13,6 +13,8 @@ class Path extends Model
 {
     use HasFactory, InvalidatesCourseCatalogue, ResolvesLocalizedAttributes;
 
+    public const MAX_COURSES = 200;
+
     protected $fillable = [
         'title_ar',
         'title_en',

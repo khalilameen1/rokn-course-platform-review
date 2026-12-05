@@ -11,6 +11,8 @@ class Classification extends Model
 {
     use HasFactory, InvalidatesCourseCatalogue;
 
+    public const MAX_COURSES = 500;
+
     protected $fillable = ['name_ar', 'name_en', 'show_on_home', 'home_order'];
 
     protected $casts = [

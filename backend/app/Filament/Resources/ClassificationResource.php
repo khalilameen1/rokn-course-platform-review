@@ -60,7 +60,7 @@ final class ClassificationResource extends DomainResource
             TextInput::make('name_en')->label('الاسم بالإنجليزية')->required()->maxLength(255)->extraInputAttributes(['dir' => 'ltr']),
             TextInput::make('home_order')->label('الترتيب')->integer()->required()->minValue(0)->maxValue(10000)->default(0),
             Toggle::make('show_on_home')->label('يظهر في الرئيسية')->default(true),
-            Select::make('course_ids')->label('الكورسات')->multiple()->searchable()->columnSpanFull()->maxItems(500)->default([])
+            Select::make('course_ids')->label('الكورسات')->multiple()->searchable()->columnSpanFull()->maxItems(Classification::MAX_COURSES)->default([])
                 ->options(fn (): array => app(AdminContentInventoryReadService::class)->searchCourseOptions('', true))
                 ->getSearchResultsUsing(fn (string $search): array => app(AdminContentInventoryReadService::class)->searchCourseOptions($search, true))
                 ->getOptionLabelsUsing(fn (array $values): array => app(AdminContentInventoryReadService::class)->selectedCourseLabels($values, true))

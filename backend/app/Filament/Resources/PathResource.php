@@ -67,7 +67,7 @@ final class PathResource extends DomainResource
                         $livewire->rememberCourseOwners($state ?? []);
                     }
                 })
-                ->maxItems(200)->nestedRecursiveRules(['integer', 'distinct', Rule::exists('courses', 'id')])->default([]),
+                ->maxItems(Path::MAX_COURSES)->nestedRecursiveRules(['integer', 'distinct', Rule::exists('courses', 'id')])->default([]),
         ]);
     }
 
