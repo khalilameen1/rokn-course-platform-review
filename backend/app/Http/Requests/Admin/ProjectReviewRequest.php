@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Support\ProjectReviewFeedback;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class ProjectReviewRequest extends FormRequest
@@ -15,6 +16,6 @@ final class ProjectReviewRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['feedback' => $this->routeIs('admin.project-submissions.reject') ? 'required|string|min:3|max:2000' : 'nullable|string|max:2000'];
+        return ['feedback' => ProjectReviewFeedback::rules(! $this->routeIs('admin.project-submissions.reject'))];
     }
 }

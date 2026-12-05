@@ -11,6 +11,7 @@ use App\Models\ProjectSubmission;
 use App\Services\AdminProjectSubmissionReviewReadService;
 use App\Services\ProjectSubmissionReviewService;
 use App\Support\BusinessClock;
+use App\Support\ProjectReviewFeedback;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
@@ -83,7 +84,9 @@ final class ViewProjectSubmission extends ViewRecord
             ->visible(fn (): bool => $this->canDecide($passed))->requiresConfirmation()
             ->modalDescription($passed ? 'يُسجّل قبولك باسمك ويُحدّث تقدم الطالب' : 'يظهر السبب للطالب لإعادة تنفيذ المشروع')
             ->schema([Textarea::make('feedback')->label($passed ? 'ملاحظة القبول' : 'سبب طلب إعادة الإرسال')
-                ->required(! $passed)->minLength($passed ? 0 : 3)->maxLength(2000)->rows(4)])
+                ->required(ProjectReviewFeedback::minimumLength($passed) > 0)
+                ->minLength(ProjectReviewFeedback::minimumLength($passed))
+                ->maxLength(ProjectReviewFeedback::MAX_LENGTH)->rows(4)])
             ->modalSubmitActionLabel($passed ? 'تأكيد القبول' : 'طلب إعادة الإرسال')
             ->action(fn (Action $action, array $data) => $this->decide($action, $passed, $data)), [true, false]);
     }
