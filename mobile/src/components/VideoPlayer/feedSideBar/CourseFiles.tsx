@@ -1,3 +1,4 @@
+import promptCopy from '../../../config/contracts/attachment_prompt_copy.json';
 import React, {useEffect, useRef, useState, useMemo} from 'react';
 import {
   Text,
@@ -28,16 +29,18 @@ export function CourseFiles({
   const cancellationForAttachment = useAttachmentDownloadCancellation();
   const prompt = course.attachmentPrompt;
   const authoredTitle =
-    prompt?.title !== 'مرفقات تساعدك في التطبيق' && prompt?.title;
+    prompt?.title !== promptCopy.title && prompt?.title;
   const authoredBody =
     prompt?.body &&
     ![
       'حمّل الملفات واستخدمها مع محتوى الكورس',
-      'يحتوي الكورس على ملفات تساعدك في التطبيق',
+      promptCopy.body,
     ].includes(prompt.body) &&
     prompt.body;
   const customAction =
-    prompt?.buttonText !== 'عرض المرفقات' && prompt?.buttonText;
+    prompt?.buttonText &&
+    ![promptCopy.button_text, 'عرض المرفقات'].includes(prompt.buttonText) &&
+    prompt.buttonText;
   const pendingAttachmentsRef = useRef(new Set<string>());
   const [pendingAttachments, setPendingAttachments] = useState(
     new Set<string>(),

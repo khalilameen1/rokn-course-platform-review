@@ -94,7 +94,7 @@
                         </div>
                         <div class="form-group-modern">
                             <label class="form-label-modern">عنوان النافذة</label>
-                            <input class="form-control-modern" type="text" maxlength="120" name="attachment_prompt_title" value="{{ old('attachment_prompt_title', $course->attachment_prompt_title ?: config('course_attachments.prompt.title')) }}">
+                            <input class="form-control-modern" type="text" maxlength="120" name="attachment_prompt_title" value="{{ old('attachment_prompt_title', $course->attachment_prompt_title ?: config('learner_contracts.attachment_prompt_copy.title')) }}">
                         </div>
                     </div>
                     <div class="form-group-modern">
@@ -107,11 +107,11 @@
                     </div>
                     <div class="form-group-modern">
                         <label class="form-label-modern">نص النافذة</label>
-                        <textarea class="form-control-modern" rows="3" maxlength="500" name="attachment_prompt_body">{{ old('attachment_prompt_body', $course->attachment_prompt_body ?: config('course_attachments.prompt.body')) }}</textarea>
+                        <textarea class="form-control-modern" rows="3" maxlength="500" name="attachment_prompt_body">{{ old('attachment_prompt_body', $course->attachment_prompt_body ?: config('learner_contracts.attachment_prompt_copy.body')) }}</textarea>
                     </div>
                     <div class="form-group-modern">
                         <label class="form-label-modern">نص زر الفتح</label>
-                        <input class="form-control-modern" type="text" maxlength="80" name="attachment_prompt_button_text" value="{{ old('attachment_prompt_button_text', $course->attachment_prompt_button_text ?: config('course_attachments.prompt.button_text')) }}">
+                        <input class="form-control-modern" type="text" maxlength="80" name="attachment_prompt_button_text" value="{{ old('attachment_prompt_button_text', $course->attachment_prompt_button_text ?: config('learner_contracts.attachment_prompt_copy.button_text')) }}">
                     </div>
                 </div>
                     <div class="form-group-modern">

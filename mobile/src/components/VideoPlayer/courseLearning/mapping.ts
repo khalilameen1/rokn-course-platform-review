@@ -1,3 +1,4 @@
+import promptCopy from '../../../config/contracts/attachment_prompt_copy.json';
 import coachMessageLimits from '../../../config/contracts/coach_message_limits.json';
 import {requestCourseDetails} from '../../../services/api/courseDetailsRequest';
 import {learnerErrorMessage} from '../../../utils/errorPayload';
@@ -234,15 +235,15 @@ export const mapCoursePayload = (
           atSeconds: Math.max(0, Number(attachmentPrompt.at_seconds) || 0),
           title: valueAsString(
             attachmentPrompt.title,
-            'مرفقات تساعدك في التطبيق',
+            promptCopy.title,
           ),
           body: valueAsString(
             attachmentPrompt.body,
-            'يحتوي الكورس على ملفات تساعدك في التطبيق',
+            promptCopy.body,
           ),
           buttonText: valueAsString(
             attachmentPrompt.button_text,
-            'عرض المرفقات',
+            promptCopy.button_text,
           ),
           frequency: 'once_per_course',
         }

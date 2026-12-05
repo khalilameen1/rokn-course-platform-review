@@ -172,6 +172,21 @@ describe('attachment row preparation feedback', () => {
     jest.restoreAllMocks();
   });
 
+  it.each([
+    ['تحميل المرفقات', false],
+    ['عرض المرفقات', false],
+    ['نزّل ملف التدريب', true],
+  ] as const)('shows only authored download labels on mobile files: %s', async (buttonText, visible) => {
+    await act(async () => renderer.update(render({
+      ...course,
+      attachmentPrompt: {
+        enabled: true, atSeconds: 0, title: '', body: '', buttonText, frequency: 'once_per_course',
+      },
+    })));
+    const labels = row('ملف الهاتف').findAll(node => node.props.children === buttonText);
+    expect(labels.length > 0).toBe(visible);
+  });
+
   it('immediately marks only the pressed row busy and permits independent actions', async () => {
     const phone = deferred();
     const computer = deferred();

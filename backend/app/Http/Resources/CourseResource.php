@@ -214,11 +214,11 @@ class CourseResource extends BaseCourseResource
                 ?? config('course_attachments.prompt.at_seconds', 20)
             )),
             'title' => trim((string) $this->attachment_prompt_title)
-                ?: (string) config('course_attachments.prompt.title'),
+                ?: (string) config('learner_contracts.attachment_prompt_copy.title'),
             'body' => trim((string) $this->attachment_prompt_body)
-                ?: (string) config('course_attachments.prompt.body'),
+                ?: (string) config('learner_contracts.attachment_prompt_copy.body'),
             'button_text' => trim((string) $this->attachment_prompt_button_text)
-                ?: (string) config('course_attachments.prompt.button_text'),
+                ?: (string) config('learner_contracts.attachment_prompt_copy.button_text'),
             'frequency' => $promptFrequency,
         ];
 
