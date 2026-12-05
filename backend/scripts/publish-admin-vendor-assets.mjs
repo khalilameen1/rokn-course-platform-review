@@ -34,3 +34,9 @@ await build({
     format: 'iife', globalName: 'focusTrap', legalComments: 'inline',
     outfile: resolve(root, 'public/admin/assets/js/vendor/focus-trap.js'),
 });
+
+await build({
+    entryPoints: [resolve(root, 'resources/js/admin/identity-theme.js')],
+    bundle: true, minify: true, platform: 'browser', target: 'es2020',
+    legalComments: 'inline', outfile: resolve(root, 'public/admin/assets/js/admin-identity-theme.js'),
+});

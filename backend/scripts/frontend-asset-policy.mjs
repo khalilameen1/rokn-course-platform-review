@@ -1,6 +1,13 @@
 import { filamentAssetFamily } from './filament-asset-policy.mjs';
 
 export const thirdPartyFamilies = [
+    {
+        id: 'color-convert', name: 'color-convert', version: '2.0.1', license: 'MIT',
+        source: 'https://github.com/Qix-/color-convert',
+        artifacts: ['public/admin/assets/js/admin-identity-theme.js'],
+        legal: [['color-convert', 'node_modules/color-convert/LICENSE'], ['color-name', 'node_modules/color-name/LICENSE']],
+        modifications: 'Bundled with the dashboard theme.',
+    },
     filamentAssetFamily,
     {
         id: 'lucide-lesson-icons', name: 'Lucide lesson illustration icons',

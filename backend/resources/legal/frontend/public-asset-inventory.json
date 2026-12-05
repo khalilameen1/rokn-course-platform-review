@@ -161,8 +161,9 @@
     },
     {
       "path": "public/admin/assets/js/admin-identity-theme.js",
-      "sha256": "a332b442cc9937cb0237b651734b5c5ffd0d044d926d0e8a585e4cd919134ad3",
-      "classification": "first_party"
+      "sha256": "26f4342a4af911de57718d9c0729320109032df6f21c9d64b2d079fc5fbc5e3d",
+      "classification": "third_party",
+      "family": "color-convert"
     },
     {
       "path": "public/admin/assets/js/course-studio-attachments.js",
