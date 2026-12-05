@@ -37,7 +37,7 @@ final class CertificateController extends Controller
         }
 
         $validated = $request->validate(['course_id' => 'sometimes|integer|min:1', 'per_page' => 'sometimes|integer|min:1|max:100',
-            'shelf' => 'sometimes|boolean', 'course_ids' => 'sometimes|array|min:1|max:50', 'course_ids.*' => 'integer|min:1|distinct']);
+            'shelf' => 'sometimes|boolean', 'course_ids' => 'sometimes|array|min:1|max:'.config('learner_contracts.certificate_shelf.course_ids_per_request'), 'course_ids.*' => 'integer|min:1|distinct']);
         // Revoked credentials stay in the owner's contract even though the
         // app does not render them as usable certificates. Omitting them made
         // the learning screen mistake a terminal credential for a course that

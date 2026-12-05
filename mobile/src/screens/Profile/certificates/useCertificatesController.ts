@@ -22,6 +22,7 @@ import {
   sessionIdentityKey,
 } from '../../../services/accountStorage';
 import type {RootState} from '../../../store/store';
+import certificateShelf from '../../../config/contracts/certificate_shelf.json';
 import {certificateHolderName} from '../../../utils/certificateHolderName';
 import {learnerErrorMessage} from '../../../utils/errorPayload';
 import {openCourseAttachment} from '../../../components/VideoPlayer/attachmentActions';
@@ -377,7 +378,7 @@ export function useCertificatesController(
     try {
       const boundary = await captureAccountSessionBoundary();
       if (!current()) return;
-      const ids = remainingIds.slice(0, 50);
+      const ids = remainingIds.slice(0, certificateShelf.course_ids_per_request);
       const page = await getCertificates(boundary, undefined, ids);
       assertAccountSessionBoundary(boundary);
       if (!current()) return;
