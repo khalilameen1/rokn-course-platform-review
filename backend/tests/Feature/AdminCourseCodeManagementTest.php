@@ -257,6 +257,19 @@ final class AdminCourseCodeManagementTest extends TestCase
         }
     }
 
+    public function test_renaming_a_grant_keeps_its_domains_and_explicit_clearing_removes_them(): void
+    {
+        $writer = app(AdminCourseCodeAuthoringService::class);
+        $grant = $writer->createBatch($this->payload() + ['is_grant' => true, 'allowed_email_domains' => ['campus.edu']],
+            1, static function (): void {});
+        foreach ([['name' => 'اسم جديد'], ['allowed_email_domains' => null, 'is_grant' => false]] as $edit) {
+            $writer->update($grant->id, \App\Support\CourseCodeFormData::payload($edit), CourseCodeEditorVersion::for($grant->fresh()));
+            $grant->refresh();
+            self::assertSame(! isset($edit['is_grant']), $grant->is_grant);
+            self::assertSame(isset($edit['name']) ? ['campus.edu'] : null, $grant->allowed_email_domains);
+        }
+    }
+
     private function payload(): array
     {
         return ['name' => 'دفعة تدريبية', 'type' => 'course', 'max_uses' => 100, 'is_active' => true,
