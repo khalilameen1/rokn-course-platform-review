@@ -40,7 +40,7 @@ final class ProductEventController extends Controller
             }
 
             $batchValidator = Validator::make($payload, [
-                'events' => ['required', 'array', 'min:1', 'max:12'],
+                'events' => ['required', 'array', 'min:1', 'max:'.config('learner_contracts.product_events.max_batch_size')],
             ]);
             $batchValidator->validate();
             $rawEvents = $payload['events'];

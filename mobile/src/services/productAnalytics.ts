@@ -1,3 +1,4 @@
+import eventContract from '../config/contracts/product_events.json';
 import {productEventQueue} from './productEventQueue';
 import {secureRandomUuid} from '../utils/secureRandom';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -57,7 +58,6 @@ type QueuedEvent = ProductEvent & {
   occurred_at: string;
 };
 
-const MAX_BATCH_SIZE = 12;
 const FLUSH_DEBOUNCE_MS = 1_200;
 
 const productEventsOutbox = createDurableOutbox<QueuedEvent>({
@@ -90,7 +90,7 @@ const flushQueue = (boundary: AccountSessionBoundary) =>
     boundary,
     deliver: item => sendEvents(item.payload),
     deliverBatch: events => sendEvents({events}),
-    maxBatch: MAX_BATCH_SIZE,
+    maxBatch: eventContract.max_batch_size,
   });
 
 const scheduleQueueFlush = (
