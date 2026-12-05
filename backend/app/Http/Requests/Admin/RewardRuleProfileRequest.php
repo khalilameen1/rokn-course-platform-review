@@ -39,8 +39,12 @@ final class RewardRuleProfileRequest extends FormRequest
     {
         $data = $this->validated();
         unset($data['authoring_request_id'], $data['editor_version']);
-        $data['is_active'] = $this->boolean('is_active');
-        $data['sort_order'] = (int) ($data['sort_order'] ?? 100);
+        if (array_key_exists('is_active', $data)) {
+            $data['is_active'] = $this->boolean('is_active');
+        }
+        if (array_key_exists('sort_order', $data)) {
+            $data['sort_order'] = (int) ($data['sort_order'] ?? RewardRule::DEFAULT_SORT_ORDER);
+        }
         $data['coins_amount'] = (int) $data['coins_amount'];
 
         return $data;

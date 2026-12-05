@@ -33,6 +33,7 @@ final class RewardRule extends Model
 
     public const MAX_COINS = 1000000;
     public const MAX_INTERVAL_COUNT = 1440;
+    public const DEFAULT_SORT_ORDER = 100;
     public const MAX_SORT_ORDER = 10000;
 
     public const MIN_STREAK_DAYS = 2;

@@ -81,7 +81,8 @@ final class AdminRewardAuthoringService
     {
         return DB::transaction(function () use ($payload, $completeIntent): CoinEarningMethod {
             AdminSingletonLock::acquire('settings');
-            $this->ensureUsableDestination($payload);
+            $payload += CoinEarningMethod::AUTHORING_DEFAULTS;
+            $this->validateMethodConfiguration(new CoinEarningMethod($payload));
             $this->ensureExecutableCoinMethod($payload, $this->lockedSettings());
             $method = CoinEarningMethod::create($payload);
             $completeIntent($method);
@@ -96,7 +97,7 @@ final class AdminRewardAuthoringService
      */
     public function createRule(array $payload, Closure $completeIntent): RewardRule
     {
-        $payload = $this->normalizeRewardRule($payload);
+        $payload = $this->normalizeRewardRule($payload + ['is_active' => false, 'sort_order' => RewardRule::DEFAULT_SORT_ORDER]);
 
         return DB::transaction(function () use ($payload, $completeIntent): RewardRule {
             AdminSingletonLock::acquire('settings');
@@ -125,9 +126,10 @@ final class AdminRewardAuthoringService
                         'editor_version' => "تغيّرت المهمة منذ فتح الصفحة\nأعد تحميلها قبل الحفظ",
                     ]);
                 }
-                $this->ensureUsableDestination($payload, $locked);
-                $this->ensureExecutableCoinMethod($payload, $settings);
-                $locked->update($payload);
+                $locked->fill($payload);
+                $this->validateMethodConfiguration($locked);
+                $this->ensureExecutableCoinMethod($locked->only(['is_active', 'coins_amount']), $settings);
+                $locked->save();
             }, 3);
         } catch (\DomainException $exception) {
             throw ValidationException::withMessages([
@@ -155,7 +157,6 @@ final class AdminRewardAuthoringService
     /** @param array<string, mixed> $payload Validated, normalized editor values. */
     public function updateRule(RewardRule $rewardRule, array $payload, string $editorVersion): void
     {
-        $payload = $this->normalizeRewardRule($payload);
         DB::transaction(function () use ($rewardRule, $payload, $editorVersion): void {
             AdminSingletonLock::acquire('settings');
             $settings = $this->lockedSettings();
@@ -169,6 +170,7 @@ final class AdminRewardAuthoringService
                     'editor_version' => "تغيّرت قاعدة المكافأة منذ فتح الصفحة\nأعد تحميلها قبل الحفظ",
                 ]);
             }
+            $payload = $this->normalizeRewardRule($payload + $locked->only($locked->getFillable()));
             $this->ensureExecutableRewardRule($payload, $settings);
             $locked->update($payload);
         }, 3);
@@ -191,10 +193,11 @@ final class AdminRewardAuthoringService
         }, 3);
     }
 
-    private function ensureUsableDestination(array $payload, ?CoinEarningMethod $existing = null): void
+    private function validateMethodConfiguration(CoinEarningMethod $method): void
     {
-        $method = $existing ? clone $existing : new CoinEarningMethod;
-        $method->forceFill($payload);
+        if ($method->starts_at && $method->ends_at && $method->ends_at->lte($method->starts_at)) {
+            throw ValidationException::withMessages(['ends_at' => ['نهاية الحملة لازم تكون بعد بدايتها']]);
+        }
         // A broken or retired destination must never prevent an administrator
         // from stopping the task. Destination readiness matters only while the
         // task is exposed to learners.

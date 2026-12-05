@@ -22,6 +22,14 @@ class CoinEarningMethod extends Model
 {
     use SoftDeletes;
 
+    public const AUTHORING_DEFAULTS = [
+        'requires_external_visit' => true,
+        'verification_delay_seconds' => 3,
+        'sort_order' => 100,
+        'is_active' => false,
+        'is_repeatable' => false,
+    ];
+
     public const MAX_VERIFICATION_DELAY_SECONDS = 300;
 
     public const MAX_TOTAL_CLAIMS = 10000000;

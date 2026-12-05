@@ -63,7 +63,7 @@ final class RewardRuleResource extends DomainResource
                 TextInput::make('coins_amount')->label('عدد العملات')->required()->integer()->minValue(0)->maxValue(RewardRule::MAX_COINS),
                 TextInput::make('title_ar')->label('الاسم بالعربية')->required()->maxLength(255),
                 TextInput::make('title_en')->label('الاسم بالإنجليزية')->maxLength(255)->extraInputAttributes(['dir' => 'ltr']),
-                TextInput::make('sort_order')->label('الترتيب')->integer()->minValue(0)->maxValue(RewardRule::MAX_SORT_ORDER)->default(100)->required(),
+                TextInput::make('sort_order')->label('الترتيب')->integer()->minValue(0)->maxValue(RewardRule::MAX_SORT_ORDER)->default(RewardRule::DEFAULT_SORT_ORDER)->required(),
                 Toggle::make('is_active')->label('مفعّلة')->default(false),
             ])->columnSpanFull(),
             Section::make('حدود المنح')->description('الصفر يوقف المنح عند هذا الحد')->columns(2)->schema([

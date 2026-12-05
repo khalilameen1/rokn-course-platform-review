@@ -253,6 +253,50 @@ final class AdminCoinRewardConfigurationTest extends TestCase
         self::assertSame(1200, $setting->fresh()->reward_balance_cap);
     }
 
+    public function test_task_edits_preserve_omitted_settings_and_accept_explicit_zeroes(): void
+    {
+        $method = CoinEarningMethod::query()->create([
+            'title_ar' => 'زيارة', 'title_en' => 'Visit', 'action_key' => 'visit_source',
+            'coins_amount' => 10, 'campaign_key' => 'summer', 'requires_external_visit' => true,
+            'verification_delay_seconds' => 12, 'sort_order' => 7, 'is_active' => false,
+        ]);
+        $edit = function (array $changes) use ($method): void {
+            $payload = $changes + [
+                'title_ar' => 'زيارة الموقع', 'title_en' => 'Visit site', 'action_key' => $method->action_key,
+                'coins_amount' => 10, 'editor_version' => RewardConfigurationVersion::method($method),
+            ];
+            $request = $this->validatedFormRequest(CoinEarningMethodProfileRequest::class,
+                Request::create('/', 'PUT', $payload), 'admin.coin-earning-methods.update', ['coin_earning_method' => $method]);
+            $this->controller()->update($request, $method);
+            $method->refresh();
+        };
+        $edit([]);
+        self::assertSame('زيارة الموقع', $method->title_ar);
+        self::assertTrue($method->requires_external_visit);
+        self::assertSame(12, $method->verification_delay_seconds);
+        self::assertSame(7, $method->sort_order);
+        self::assertSame('summer', $method->campaign_key);
+        $edit(['requires_external_visit' => false, 'verification_delay_seconds' => 0, 'sort_order' => 0, 'campaign_key' => null]);
+        self::assertFalse($method->requires_external_visit);
+        self::assertSame(0, $method->verification_delay_seconds);
+        self::assertSame(0, $method->sort_order);
+        self::assertNull($method->campaign_key);
+    }
+
+    public function test_rule_edit_keeps_its_interval_caps_and_order_when_omitted(): void
+    {
+        $rule = $this->rule('study_session', 10, 100);
+        $rule->update(['interval_count' => 5, 'daily_cap' => 20]);
+        $request = $this->validatedFormRequest(RewardRuleProfileRequest::class, Request::create('/', 'PUT', [
+            'event_key' => 'study_session', 'title_ar' => 'دراسة', 'coins_amount' => 10,
+            'editor_version' => RewardConfigurationVersion::rule($rule),
+        ]), 'admin.reward-rules.update', ['rewardRule' => $rule]);
+        $this->controller()->updateRewardRule($request, $rule);
+        $rule->refresh();
+        self::assertTrue($rule->is_active);
+        self::assertSame([5, 20, 100, 10], [$rule->interval_count, $rule->daily_cap, $rule->rolling_30_day_cap, $rule->sort_order]);
+    }
+
     private function controller(): CoinEarningMethodController
     {
         return app(CoinEarningMethodController::class);

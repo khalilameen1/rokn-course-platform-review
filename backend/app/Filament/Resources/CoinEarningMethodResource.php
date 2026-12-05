@@ -72,14 +72,14 @@ final class CoinEarningMethodResource extends DomainResource
                 TextInput::make('coins_amount')->label('عدد العملات')->required()->integer()->minValue(1),
                 $trimmed('action_key')->label('مفتاح الإجراء')->required()->rules([Rule::notIn(CoinEarningMethod::AUTOMATIC_ACTION_KEYS)])
                     ->extraInputAttributes(['dir' => 'ltr']),
-                TextInput::make('sort_order')->label('ترتيب الظهور')->integer()->minValue(0)->maxValue(10000)->default(100),
-                Toggle::make('is_active')->label('مفعّلة')->default(false),
+                TextInput::make('sort_order')->label('ترتيب الظهور')->integer()->minValue(0)->maxValue(10000)->default(CoinEarningMethod::AUTHORING_DEFAULTS['sort_order']),
+                Toggle::make('is_active')->label('مفعّلة')->default(CoinEarningMethod::AUTHORING_DEFAULTS['is_active']),
             ])->columnSpanFull(),
             Section::make('الوصول للمهمة')->columns(2)->schema([
                 TextInput::make('action_url')->label('رابط المهمة')->url()->maxLength(2000)->extraInputAttributes(['dir' => 'ltr'])
                     ->helperText('رابط الحساب من إعدادات التطبيق يُستخدم عند ترك رابط مهمة السوشيال فارغًا'),
-                Toggle::make('requires_external_visit')->label('زيارة الرابط ثم العودة')->default(true),
-                TextInput::make('verification_delay_seconds')->label('مهلة العودة بالثواني')->integer()->minValue(0)->maxValue(CoinEarningMethod::MAX_VERIFICATION_DELAY_SECONDS)->default(3),
+                Toggle::make('requires_external_visit')->label('زيارة الرابط ثم العودة')->default(CoinEarningMethod::AUTHORING_DEFAULTS['requires_external_visit']),
+                TextInput::make('verification_delay_seconds')->label('مهلة العودة بالثواني')->integer()->minValue(0)->maxValue(CoinEarningMethod::MAX_VERIFICATION_DELAY_SECONDS)->default(CoinEarningMethod::AUTHORING_DEFAULTS['verification_delay_seconds']),
                 TextEntry::make('destination')->label('الرابط المستخدم حاليًا')->hiddenOn('create')->placeholder('لا يوجد رابط صالح')
                     ->state(fn (?CoinEarningMethod $record): ?string => $record?->resolvedActionUrl())
                     ->url(fn (?CoinEarningMethod $record): ?string => $record?->resolvedActionUrl())->openUrlInNewTab()->extraAttributes(['dir' => 'ltr']),
