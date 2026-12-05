@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\CoachMessageLimits;
 use App\Exceptions\AiPlanLimitReachedException;
 use App\Exceptions\AttachmentUploadRejected;
 use App\Exceptions\StudentCoachPausedException;
@@ -208,7 +209,7 @@ final class ProjectFeedbackThreadService
         array $attachmentIds = [],
         bool $trainerRequested = false
     ): ProjectFeedbackMessage {
-        $body = $this->safeBody($body, 2000);
+        $body = $this->safeBody($body, CoachMessageLimits::projectReplyLength());
         if ($body === '' && $attachmentIds === []) {
             throw ValidationException::withMessages(['message' => ['اكتب رسالتك أولًا']]);
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\API;
 
+use App\Support\CoachMessageLimits;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class SendProjectFeedbackMessageRequest extends FormRequest
@@ -22,6 +23,6 @@ final class SendProjectFeedbackMessageRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['message' => 'nullable|string|max:2000|required_without:attachment_ids', 'attachment_ids' => 'nullable|array|max:5|required_without:message', 'attachment_ids.*' => 'uuid|distinct', 'client_request_id' => 'required|string|min:8|max:100'];
+        return ['message' => 'nullable|string|max:'.CoachMessageLimits::projectReplyLength().'|required_without:attachment_ids', 'attachment_ids' => 'nullable|array|max:5|required_without:message', 'attachment_ids.*' => 'uuid|distinct', 'client_request_id' => 'required|string|min:8|max:100'];
     }
 }

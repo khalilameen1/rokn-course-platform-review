@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Support\CoachMessageLimits;
 use App\Exceptions\AiPlanLimitReachedException;
 use App\Exceptions\AiProviderUnavailableException;
 use App\Exceptions\StudentCoachPausedException;
@@ -275,7 +276,7 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
             'project_title' => $projectTitle,
         ]);
         $prompt = $promptPolicy->projectFollowupMessages(
-            UnicodeText::limit(UnicodeText::clean((string) $message->body), 2000),
+            UnicodeText::limit(UnicodeText::clean((string) $message->body), CoachMessageLimits::projectReplyLength()),
             [
                 'course_title' => $courseTitle,
                 'project_title' => $projectTitle,

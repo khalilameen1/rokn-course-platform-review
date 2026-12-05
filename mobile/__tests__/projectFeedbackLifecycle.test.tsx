@@ -470,6 +470,15 @@ describe('project inquiry lost acknowledgement', () => {
     jest.useRealTimers();
   });
 
+  it('keeps a vowelled Arabic letter intact at the server reply limit', async () => {
+    await mount();
+    const prefix = 'س'.repeat(1998);
+    act(() => current.changeDraft(prefix + 'رُس'));
+    expect(current.draft).toBe(prefix + 'رُ');
+    act(() => current.changeDraft(prefix + 'سرُ'));
+    expect(current.draft).toBe(prefix + 'س');
+  });
+
   it('does not dispatch after departure while the mandatory request draft is being staged', async () => {
     const staging = deferred<void>();
     jest.mocked(saveProjectFeedbackDraft).mockReturnValueOnce(staging.promise);

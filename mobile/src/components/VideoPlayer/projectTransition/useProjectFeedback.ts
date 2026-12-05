@@ -1,3 +1,4 @@
+import messageLimits from '../../../config/contracts/coach_message_limits.json';
 import coachAttachmentTypes from '../../../config/contracts/coach_attachment_types.json';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import * as DocumentPicker from 'expo-document-picker';
@@ -15,7 +16,7 @@ import {
   learnerErrorMessage,
 } from '../../../utils/errorPayload';
 import {secureRandomUuid} from '../../../utils/secureRandom';
-import {cleanUnicodeText, truncateGraphemes} from '../../../utils/unicodeText';
+import {cleanUnicodeText, truncateToCodePointLimit} from '../../../utils/unicodeText';
 import {
   loadProjectFeedbackThread,
   sendProjectFeedbackMessage,
@@ -172,7 +173,7 @@ export const useProjectFeedback = ({
       forceNewRequest?: boolean;
       files?: ChatAttachmentDraft[];
     } = {}) => {
-      const value = cleanUnicodeText(text);
+      const value = truncateToCodePointLimit(cleanUnicodeText(text), messageLimits.project_reply_code_points);
       const fingerprint = draftFingerprint(value, files);
       if (
         !ownsVisit() ||
@@ -455,7 +456,7 @@ export const useProjectFeedback = ({
   const changeDraft = useCallback(
     (value: string) => {
       if (draftSession.ready && !sendFlightRef.current)
-        setDraft(truncateGraphemes(value, 2000));
+        setDraft(truncateToCodePointLimit(value, messageLimits.project_reply_code_points));
     },
     [draftSession, setDraft],
   );
