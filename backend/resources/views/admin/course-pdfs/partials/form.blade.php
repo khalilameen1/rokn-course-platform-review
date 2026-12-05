@@ -52,7 +52,7 @@
         اختر الملف
         <span class="required" data-studio-pdf-file-required>*</span>
     </label>
-    <input type="file" name="pdf_file" id="pdfFile"
+    <input type="file" name="pdf_file" id="pdfFile" data-max-bytes="{{ config('course_attachments.max_upload_kilobytes') * 1024 }}"
            accept="{{ implode(',', array_map(fn ($extension) => '.'.$extension, config('course_attachments.allowed_upload_extensions', ['pdf']))) }}" required>
     <div role="alert" class="text-danger" data-picker-error></div>
     @error('pdf_file')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror

@@ -172,7 +172,7 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-bunny-upload-form.js",
-      "sha256": "707bbf9cf704988b0fe2920920f5b99930a3c63de21c15dc2f277bbaf7ff35d9",
+      "sha256": "3c91519b1fdeb0b1f82f76091b0d3d610c8d13aba9ff98bb2d5ef62bb6dea8fd",
       "classification": "third_party",
       "family": "uppy-control-lock"
     },
@@ -190,7 +190,7 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-bunny-upload-transfer.js",
-      "sha256": "3e1c7d0c1a9a23abb07d54959befb91579056f2c68968c2adddb2e446efe6df1",
+      "sha256": "19fbae85a809df206645a7130b28dddd77e4c492d1444612c2735c98afbe1c09",
       "classification": "first_party"
     },
     {
@@ -220,13 +220,13 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-picker.js",
-      "sha256": "19f1c594e589f47864c8f00a3a8f99b169bd1f21cc5fa9fe30c5516f18e4d6ab",
+      "sha256": "c00ad2c714f1ced829fb1929682fc2c5d2cb2b41e4218751ac69c753b107d78c",
       "classification": "third_party",
       "family": "filepond"
     },
     {
       "path": "public/admin/assets/js/course-studio-reel-queue.js",
-      "sha256": "d3a8839f55509e5c2eac01876f46ae9a96c7b3686d5e012c72a1c2f9b33e7779",
+      "sha256": "a3a5ae523402e9b568915a8657000c7ffc8b8e0e53dfdda85b8b41237b543e89",
       "classification": "first_party"
     },
     {

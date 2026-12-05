@@ -13,7 +13,7 @@ const formMarkup = (await readFile(resolve(backendRoot, 'resources/views/admin/c
     .replace(/@error\([^)]*\)[\s\S]*?@enderror/g, '')
     .replace(/\{\{[\s\S]*?\}\}/g, expression => expression.includes('allowed_upload_extensions')
         ? '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.jpg,.jpeg,.png,.webp,.zip'
-        : '1');
+        : expression.includes('max_upload_kilobytes') ? '52428800' : '1');
 let version = 7;
 let nextId = 3;
 let validationFailure = false;

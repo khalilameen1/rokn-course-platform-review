@@ -17,8 +17,8 @@
         <label class="file-upload-area" for="image">
             <div class="upload-icon"><i class="fa fa-cloud-upload"></i></div>
             <div class="upload-text">{{ $editedCourse?->image ? 'اضغط لاختيار صورة جديدة أو اسحبها هنا' : 'اضغط لاختيار صورة أو اسحبها هنا' }}</div>
-            <div class="upload-subtext">PNG أو JPG أو WebP حتى 6MB وبحد أدنى 640×360</div>
-            <input type="file" name="image" id="image" class="file-input-hidden" accept="image/jpeg,image/png,image/webp" data-max-bytes="6291456">
+            <div class="upload-subtext">PNG أو JPG أو WebP حتى {{ config('course_attachments.cover_max_kilobytes') / 1024 }}MB وبحد أدنى 640×360</div>
+            <input type="file" name="image" id="image" class="file-input-hidden" accept="image/jpeg,image/png,image/webp" data-max-bytes="{{ config('course_attachments.cover_max_kilobytes') * 1024 }}">
         </label>
         <div id="imagePreview"></div>
         @if ($errors->has('image'))

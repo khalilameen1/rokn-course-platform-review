@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', function () {
         beforeAddFile(item) {
             const name = item.filename.toLowerCase();
             error.textContent = !allowed.some(ext => name.endsWith(ext)) ? 'اختر مستندًا أو صورة أو ملف ZIP من الأنواع المتاحة'
-                : item.fileSize > 50 * 1024 * 1024 ? 'الحد الأقصى للملف هو 50 ميجابايت' : '';
+                : item.fileSize > Number(fileInput.dataset.maxBytes) ? 'الحد الأقصى للملف هو ' + (Number(fileInput.dataset.maxBytes) / 1048576) + ' ميجابايت' : '';
             return !error.textContent;
         },
     });

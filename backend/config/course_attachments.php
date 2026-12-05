@@ -2,6 +2,7 @@
 
 return [
     'allowed_upload_extensions' => ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'jpg', 'jpeg', 'png', 'webp', 'zip'],
+    'cover_max_kilobytes' => 6144,
     'max_upload_kilobytes' => 51200,
     // System download managers refresh an expired capability through the API.
     // Keep copied links short-lived and re-check entitlement on every request.
