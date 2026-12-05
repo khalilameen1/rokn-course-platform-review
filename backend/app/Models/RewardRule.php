@@ -12,6 +12,21 @@ use Throwable;
 
 final class RewardRule extends Model
 {
+    /** @return array<string,int|null> */
+    public function rewardSnapshot(): array
+    {
+        return [
+            'rule_id' => (int) $this->id,
+            'coins_amount' => max(0, (int) $this->coins_amount),
+            'interval_count' => max(1, (int) $this->interval_count),
+            'daily_cap' => $this->daily_cap === null ? null : max(0, (int) $this->daily_cap),
+            'rolling_30_day_cap' => max(
+                0,
+                (int) ($this->rolling_30_day_cap ?? $this->coins_amount)
+            ),
+        ];
+    }
+
     public const EVENTS = [
         'welcome_bonus' => 'أول تسجيل موثّق',
         'daily_checkin' => 'فتح التطبيق يوميًا',

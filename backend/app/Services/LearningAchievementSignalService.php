@@ -116,15 +116,6 @@ final readonly class LearningAchievementSignalService
             ];
         }
 
-        return [
-            'rule_id' => (int) $rule->id,
-            'coins_amount' => max(0, (int) $rule->coins_amount),
-            'interval_count' => max(1, (int) $rule->interval_count),
-            'daily_cap' => $rule->daily_cap === null ? null : max(0, (int) $rule->daily_cap),
-            'rolling_30_day_cap' => max(
-                0,
-                (int) ($rule->rolling_30_day_cap ?? $rule->coins_amount)
-            ),
-        ];
+        return $rule->rewardSnapshot();
     }
 }
