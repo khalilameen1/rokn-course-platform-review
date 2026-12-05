@@ -221,11 +221,11 @@ final class ProductionCapabilityTest extends TestCase
             'queue.default' => 'redis',
             'bunny.stream_api_key' => 'stream-secret',
             'bunny.library_id' => '1234',
-            'bunny.cdn_hostname' => 'cdn.production.test',
+            'bunny.cdn_hostname' => 'media-fixture.b-cdn.net',
             'bunny.token_auth_key' => 'signing-secret',
             'bunny.storage_zone' => 'production-assets',
             'bunny.storage_password' => 'storage-secret',
-            'bunny.storage_cdn_hostname' => 'assets.production.test',
+            'bunny.storage_cdn_hostname' => 'asset-fixture.b-cdn.net',
             'bunny.storage_token_auth_key' => 'asset-signing-secret',
             'bunny.connect_timeout_seconds' => 15,
             'bunny.upload_timeout_seconds' => 3600,
@@ -408,6 +408,18 @@ final class ProductionCapabilityTest extends TestCase
         $this->getJson('/api/health/launch-ready', ['X-Health-Token' => 'test-health-token'])
             ->assertStatus(503)
             ->assertJsonPath('checks.queue', false);
+    }
+
+    public function test_social_callback_query_blocks_readiness_with_otherwise_valid_services(): void
+    {
+        $this->recordAllQueueHeartbeats();
+        config(['social_auth.public_api_url' => 'https://api.rokn.test/api/v1?lang=ar']);
+
+        $report = app(ProductionCapabilityService::class)->report();
+
+        self::assertTrue($report['capabilities']['bunny']['ready']);
+        self::assertFalse($report['capabilities']['social']['callbacks']['ready']);
+        self::assertFalse($report['ready']);
     }
 
     public function test_launch_details_need_the_health_token(): void

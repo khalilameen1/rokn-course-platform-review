@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\SocialEndpoint;
+
 use App\Support\ProductionHost;
 
 use App\Jobs\RecordQueueHeartbeat;
@@ -635,17 +637,10 @@ final class ProductionCapabilityService
 
     private function validSocialApiUrl(string $url): bool
     {
-        if ($url === '' || filter_var($url, FILTER_VALIDATE_URL) === false) {
-            return false;
-        }
+        $endpoint = SocialEndpoint::parse($url);
 
-        $parts = parse_url($url);
-
-        return is_array($parts)
-            && strtolower((string) ($parts['scheme'] ?? '')) === 'https'
-            && $this->validHostname((string) ($parts['host'] ?? ''))
-            && ! isset($parts['user'], $parts['pass'], $parts['query'], $parts['fragment'])
-            && rtrim((string) ($parts['path'] ?? ''), '/') === '/api/v1';
+        return $endpoint !== null && $this->validHostname($endpoint['host'])
+            && rtrim($endpoint['path'], '/') === '/api/v1';
     }
 
     private function validHostname(string $hostname): bool

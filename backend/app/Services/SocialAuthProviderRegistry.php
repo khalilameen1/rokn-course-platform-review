@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\SocialEndpoint;
+
 use App\Exceptions\SocialProviderUnavailableException;
 use App\Support\FacebookGraphVersion;
 use Illuminate\Support\Collection;
@@ -78,7 +80,7 @@ final class SocialAuthProviderRegistry
                 && FacebookGraphVersion::normalize(config('services.facebook.graph_version')) !== null,
             'tiktok' => $this->nonBlank(config('services.tiktok.client_key'))
                 && $this->nonBlank(config('services.tiktok.client_secret'))
-                && $this->validHttpsEndpoint(config('social_auth.tiktok.user_info_url')),
+                && SocialEndpoint::parse(config('social_auth.tiktok.user_info_url')) !== null,
             'apple' => $this->appleClientIdsAreValid() && $this->apple->revocationConfigured(),
             default => false,
         };
@@ -208,18 +210,4 @@ final class SocialAuthProviderRegistry
         return trim((string) $value) !== '';
     }
 
-    private function validHttpsEndpoint(mixed $value): bool
-    {
-        $url = trim((string) $value);
-        if ($url === '' || filter_var($url, FILTER_VALIDATE_URL) === false) {
-            return false;
-        }
-
-        $parts = parse_url($url);
-
-        return is_array($parts)
-            && strtolower((string) ($parts['scheme'] ?? '')) === 'https'
-            && trim((string) ($parts['host'] ?? '')) !== ''
-            && ! isset($parts['user'], $parts['pass'], $parts['query'], $parts['fragment']);
-    }
 }
