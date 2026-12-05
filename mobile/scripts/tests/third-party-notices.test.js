@@ -21,7 +21,14 @@ const lock = JSON.parse(
 );
 const nodeForgeVersion = lock.packages['node_modules/node-forge'].version;
 
-test('production closure follows runtime, optional and required peer edges only', () => {
+const writeLock = (t, lockfile) => {
+  const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'notice-lock-'));
+  t.after(() => fs.rmSync(directory, {recursive: true, force: true}));
+  fs.writeFileSync(path.join(directory, 'package-lock.json'), JSON.stringify(lockfile));
+  return directory;
+};
+
+test('production closure follows runtime, optional and required peer edges only', async t => {
   const fixture = {
     lockfileVersion: 3,
     packages: {
@@ -42,7 +49,7 @@ test('production closure follows runtime, optional and required peer edges only'
     },
   };
 
-  assert.deepEqual(collectProductionPackagePaths(fixture), [
+  assert.deepEqual(await collectProductionPackagePaths(writeLock(t, fixture)), [
     'node_modules/app',
     'node_modules/optional',
     'node_modules/peer',
@@ -69,7 +76,7 @@ test('documented exceptional package licenses fail closed', () => {
   );
 });
 
-test('inventory rejects non-canonical or credentialed npm tarball URLs', () => {
+test('inventory rejects non-canonical or credentialed npm tarball URLs', async t => {
   const canonical = 'https://registry.npmjs.org/example/-/example-1.0.0.tgz';
   const fixture = resolved => ({
     lockfileVersion: 3,
@@ -85,7 +92,7 @@ test('inventory rejects non-canonical or credentialed npm tarball URLs', () => {
   });
 
   assert.equal(
-    buildInventory(fixture(canonical)).packages[0].resolved,
+    (await buildInventory(writeLock(t, fixture(canonical)))).packages[0].resolved,
     canonical,
   );
   for (const tampered of [
@@ -95,8 +102,8 @@ test('inventory rejects non-canonical or credentialed npm tarball URLs', () => {
     'https://registry.npmjs.org/example/-/renamed-1.0.0.tgz',
     'https://registry.npmjs.org/example/-/example-1.0.0.tgz?token=value',
   ]) {
-    assert.throws(
-      () => buildInventory(fixture(tampered)),
+    await assert.rejects(
+      buildInventory(writeLock(t, fixture(tampered))),
       /Non-canonical npm tarball URL/,
       tampered,
     );
@@ -110,8 +117,8 @@ test('inventory rejects non-canonical or credentialed npm tarball URLs', () => {
     integrity: 'sha512-fixture',
     resolved: 'https://example.invalid/dev-only-2.0.0.tgz',
   };
-  assert.throws(
-    () => buildInventory(tamperedDevOnly),
+  await assert.rejects(
+    buildInventory(writeLock(t, tamperedDevOnly)),
     /Non-canonical npm tarball URL for dev-only@2\.0\.0/,
   );
 
@@ -122,14 +129,14 @@ test('inventory rejects non-canonical or credentialed npm tarball URLs', () => {
     license: 'MIT',
     integrity: 'sha512-fixture',
   };
-  assert.throws(
-    () => buildInventory(missingResolvedDevOnly),
+  await assert.rejects(
+    buildInventory(writeLock(t, missingResolvedDevOnly)),
     /Incomplete resolved npm lock entry: node_modules\/dev-only/,
   );
 });
 
-test('retains every package legal file and every reviewed absence record', () => {
-  const artifacts = buildArtifacts(lock);
+test('retains every package legal file and every reviewed absence record', async () => {
+  const artifacts = await buildArtifacts(root);
   assert.ok(artifacts.inventory.packages.length > 500);
   assert.ok(
     artifacts.inventory.packagePathCount >= artifacts.inventory.packages.length,
@@ -274,8 +281,8 @@ test('retains every package legal file and every reviewed absence record', () =>
   );
 });
 
-test('new Expo modules retain their actual upstream copyright even without installed comparison', () => {
-  const artifacts = buildArtifacts(lock);
+test('new Expo modules retain their actual upstream copyright even without installed comparison', async () => {
+  const artifacts = await buildArtifacts(root);
   const upstream = fs
     .readFileSync(
       path.join(root, 'scripts/licenses/upstream/expo-expo-LICENSE'),
@@ -312,8 +319,8 @@ test('new Expo modules retain their actual upstream copyright even without insta
   }
 });
 
-test('gate rejects removal of a published Apache NOTICE', () => {
-  const artifacts = buildArtifacts(lock);
+test('gate rejects removal of a published Apache NOTICE', async () => {
+  const artifacts = await buildArtifacts(root);
   const tampered = {
     ...artifacts.snapshot,
     packages: artifacts.snapshot.packages.map(item =>

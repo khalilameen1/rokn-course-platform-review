@@ -354,7 +354,7 @@ test('retains package-specific LICENSE and NOTICE entries from native archives',
   assert.equal(files[0].sha256, sha256(files[0].text));
 });
 
-test('installed Pod provenance hashes source bytes and scans every legal-file family', () => {
+test('installed Pod provenance hashes source bytes and scans every legal-file family', async () => {
   const iosDirectory = fs.mkdtempSync(
     path.join(os.tmpdir(), 'rokn-pod-source-test-'),
   );
@@ -402,7 +402,7 @@ test('installed Pod provenance hashes source bytes and scans every legal-file fa
         },
       ],
     };
-    const first = resolveInstalledPodBindings(inventory, {iosDirectory});
+    const first = await resolveInstalledPodBindings(inventory, {iosDirectory});
     const binding = first.bindings.get('FixturePod@1.0.0');
     assert.equal(binding.kind, 'pod-sandbox-source-tree');
     assert.match(binding.treeSha256, /^[0-9a-f]{64}$/);
@@ -420,7 +420,7 @@ test('installed Pod provenance hashes source bytes and scans every legal-file fa
       'int fixture(void) { return 2; }',
       'utf8',
     );
-    const second = resolveInstalledPodBindings(inventory, {iosDirectory});
+    const second = await resolveInstalledPodBindings(inventory, {iosDirectory});
     assert.notEqual(
       second.bindings.get('FixturePod@1.0.0').treeSha256,
       binding.treeSha256,
@@ -430,8 +430,8 @@ test('installed Pod provenance hashes source bytes and scans every legal-file fa
       `${lockText}# stale\n`,
       'utf8',
     );
-    assert.throws(
-      () => resolveInstalledPodBindings(inventory, {iosDirectory}),
+    await assert.rejects(
+      resolveInstalledPodBindings(inventory, {iosDirectory}),
       /Manifest\.lock does not exactly match/,
     );
   } finally {
@@ -472,7 +472,7 @@ test('Gradle resolver forbids unresolved, lenient, and local-file omissions', ()
   assert.match(initScript, /unclassifiedResolvedArtifacts/);
 });
 
-test('Android gate rejects a missing retained NOTICE text', () => {
+test('Android gate rejects a missing retained NOTICE text', async () => {
   const directory = fs.mkdtempSync(
     path.join(os.tmpdir(), 'rokn-native-gate-test-'),
   );
@@ -495,12 +495,12 @@ test('Android gate rejects a missing retained NOTICE text', () => {
         artifacts: [{file: artifact, type: 'jar', extension: 'jar'}],
       },
     ]);
-    const snapshot = buildAndroidSnapshot(input);
+    const snapshot = await buildAndroidSnapshot(input);
     snapshot.documents = snapshot.documents.filter(
       document => !document.text.includes('Copyright Fixture Project.'),
     );
-    assert.throws(
-      () => validateAndroidSnapshot(input, snapshot),
+    await assert.rejects(
+      validateAndroidSnapshot(input, snapshot),
       /Missing Android legal text/,
     );
   } finally {
@@ -508,7 +508,7 @@ test('Android gate rejects a missing retained NOTICE text', () => {
   }
 });
 
-test('native gates reject empty or unknown licenses even when LICENSE text exists', () => {
+test('native gates reject empty or unknown licenses even when LICENSE text exists', async () => {
   const directory = fs.mkdtempSync(
     path.join(os.tmpdir(), 'rokn-native-license-test-'),
   );
@@ -523,9 +523,8 @@ test('native gates reject empty or unknown licenses even when LICENSE text exist
     );
     const emptyPom = path.join(directory, 'empty.pom');
     fs.writeFileSync(emptyPom, '<project/>', 'utf8');
-    assert.throws(
-      () =>
-        buildAndroidSnapshot(
+    await assert.rejects(
+      buildAndroidSnapshot(
           androidResolution([
             {
               coordinate: 'example:empty-license:1.0.0',
@@ -543,9 +542,8 @@ test('native gates reject empty or unknown licenses even when LICENSE text exist
       '<project><licenses><license><name>MIT AND GPL-3.0-only</name></license></licenses></project>',
       'utf8',
     );
-    assert.throws(
-      () =>
-        buildAndroidSnapshot(
+    await assert.rejects(
+      buildAndroidSnapshot(
           androidResolution([
             {
               coordinate: 'example:unknown-license:1.0.0',

@@ -1000,7 +1000,7 @@ const verifyIosLock = () => {
   }
 };
 
-const buildAndroidSnapshot = input => {
+const buildAndroidSnapshot = async input => {
   const documents = new Map();
   const packageDocuments = new Map();
   const dependencies = [];
@@ -1195,9 +1195,7 @@ const buildAndroidSnapshot = input => {
       'Android resolver did not prove a complete release artifact closure with zero unresolved or unclassified dependencies.',
     );
   }
-  const npmInventory = buildNpmInventory(
-    JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8')),
-  );
+  const npmInventory = await buildNpmInventory();
   const npmByCoordinate = new Map(
     npmInventory.packages.map(item => [item.coordinate, item]),
   );
@@ -1396,7 +1394,7 @@ const resolveLocalPodSourceRoot = (pod, iosDirectory) => {
   return null;
 };
 
-const resolveInstalledPodBindings = (
+const resolveInstalledPodBindings = async (
   inventory,
   {
     iosDirectory = IOS_DIRECTORY,
@@ -1417,9 +1415,7 @@ const resolveInstalledPodBindings = (
       'ios/Pods/Manifest.lock does not exactly match ios/Podfile.lock. Refusing to inventory a stale installed Pod sandbox.',
     );
   }
-  const npmInventory = buildNpmInventory(
-    JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8')),
-  );
+  const npmInventory = await buildNpmInventory();
   const npmByCoordinate = new Map(
     npmInventory.packages.map(item => [item.coordinate, item]),
   );
@@ -1854,7 +1850,7 @@ const attachInstalledPodBinding = (record, binding, documents) => {
 const buildPodsSnapshot = async (inventory, options = {}) => {
   const documents = new Map();
   const packageCache = new Map();
-  const installed = resolveInstalledPodBindings(inventory, options);
+  const installed = await resolveInstalledPodBindings(inventory, options);
   const dependencies = await mapWithConcurrency(
     inventory.pods,
     8,
@@ -1923,7 +1919,7 @@ const comparableAndroid = snapshot => ({
   })),
 });
 
-const validateAndroidSnapshot = (input, snapshot) => {
+const validateAndroidSnapshot = async (input, snapshot) => {
   if (
     snapshot.schemaVersion !== 1 ||
     snapshot.configuration !== 'releaseRuntimeClasspath' ||
@@ -2012,7 +2008,7 @@ const validateAndroidSnapshot = (input, snapshot) => {
       throw new Error(`Stale Android exact license selection: ${coordinate}.`);
     }
   }
-  const rebuilt = buildAndroidSnapshot(input);
+  const rebuilt = await buildAndroidSnapshot(input);
   if (
     JSON.stringify(comparableAndroid(snapshot)) !==
     JSON.stringify(comparableAndroid(rebuilt))
@@ -2024,13 +2020,13 @@ const validateAndroidSnapshot = (input, snapshot) => {
   return snapshot;
 };
 
-const validateInstalledPodBindings = (
+const validateInstalledPodBindings = async (
   inventory,
   snapshot,
   documents,
   options = {},
 ) => {
-  const installed = resolveInstalledPodBindings(inventory, options);
+  const installed = await resolveInstalledPodBindings(inventory, options);
   if (
     snapshot.manifestSha256 !== installed.manifestSha256 ||
     snapshot.installedSourceCount !==
@@ -2107,7 +2103,7 @@ const validateInstalledPodBindings = (
   return installed;
 };
 
-const validatePodsSnapshot = (
+const validatePodsSnapshot = async (
   inventory,
   snapshot,
   {verifyInstalled = true, verifyLocal = true, ...installedOptions} = {},
@@ -2123,7 +2119,7 @@ const validatePodsSnapshot = (
   }
   const documents = validateDocumentTable(snapshot, 'CocoaPods snapshot');
   if (verifyInstalled) {
-    validateInstalledPodBindings(
+    await validateInstalledPodBindings(
       inventory,
       snapshot,
       documents,
@@ -2497,7 +2493,7 @@ const main = async () => {
     }
     const podInventory = parsePodLock(fs.readFileSync(POD_LOCK_PATH, 'utf8'));
     const pods = JSON.parse(fs.readFileSync(PODS_SNAPSHOT_PATH, 'utf8'));
-    validatePodsSnapshot(podInventory, pods, {verifyLocal: false});
+    await validatePodsSnapshot(podInventory, pods, {verifyLocal: false});
     const iosMarkdown = renderPlatformMarkdown(pods, 'iOS', bundledFont);
     writeOrCheck(IOS_MARKDOWN_PATH, iosMarkdown, true);
     writeOrCheck(IOS_NOTICE_PATH, iosMarkdown, true);
@@ -2510,8 +2506,8 @@ const main = async () => {
   const androidInput = resolveAndroidInputs();
   const android = check
     ? JSON.parse(fs.readFileSync(ANDROID_SNAPSHOT_PATH, 'utf8'))
-    : buildAndroidSnapshot(androidInput);
-  validateAndroidSnapshot(androidInput, android);
+    : await buildAndroidSnapshot(androidInput);
+  await validateAndroidSnapshot(androidInput, android);
   const androidText = `${JSON.stringify(android, null, 2)}\n`;
   const androidMarkdown = renderPlatformMarkdown(
     android,
@@ -2540,7 +2536,7 @@ const main = async () => {
   const pods = check
     ? JSON.parse(fs.readFileSync(PODS_SNAPSHOT_PATH, 'utf8'))
     : await buildPodsSnapshot(podInventory);
-  validatePodsSnapshot(
+  await validatePodsSnapshot(
     podInventory,
     pods,
     portableCheck ? {verifyInstalled: false} : {},

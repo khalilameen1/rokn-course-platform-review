@@ -7,7 +7,7 @@ const tar = require('tar');
 const ssri = require('ssri');
 
 const ROOT = path.resolve(__dirname, '..');
-const LOCK_PATH = path.join(ROOT, 'package-lock.json');
+const Arborist = require('@npmcli/arborist');
 const SNAPSHOT_PATH = path.join(
   ROOT,
   'scripts',
@@ -257,66 +257,25 @@ const packageNameFromLockPath = lockPath => {
   return lockPath.slice(index + marker.length);
 };
 
-const resolveDependencyPath = (packages, fromPath, dependencyName) => {
-  let cursor = fromPath;
-  while (true) {
-    const candidate = path.posix.join(cursor, 'node_modules', dependencyName);
-    if (packages[candidate]) return candidate;
-    if (!cursor) return null;
-    const parent = path.posix.dirname(cursor);
-    cursor = parent === '.' ? '' : parent;
-  }
-};
-
-const collectProductionPackagePaths = lock => {
-  if (lock.lockfileVersion !== 3 || !lock.packages || !lock.packages['']) {
-    throw new Error('Expected an npm lockfileVersion 3 package-lock.json.');
-  }
-  const packages = lock.packages;
-  const visited = new Set();
-
-  const visit = (fromPath, dependencyName, optional = false) => {
-    const dependencyPath = resolveDependencyPath(
-      packages,
-      fromPath,
-      dependencyName,
-    );
-    if (!dependencyPath) {
-      if (optional) return;
-      throw new Error(
-        `Production dependency ${dependencyName} from ${
-          fromPath || '<root>'
-        } is missing from package-lock.json.`,
-      );
-    }
-    if (visited.has(dependencyPath)) return;
-    visited.add(dependencyPath);
-    const entry = packages[dependencyPath];
-    for (const name of Object.keys(entry.dependencies || {}).sort(
-      compareText,
-    )) {
-      visit(dependencyPath, name);
-    }
-    for (const name of Object.keys(entry.optionalDependencies || {}).sort(
-      compareText,
-    )) {
-      visit(dependencyPath, name, true);
-    }
-    for (const name of Object.keys(entry.peerDependencies || {}).sort(
-      compareText,
-    )) {
-      if (!entry.peerDependenciesMeta?.[name]?.optional) {
-        visit(dependencyPath, name);
+const collectProductionPackagePaths = async directory => {
+  const root = await new Arborist({path: directory}).loadVirtual();
+  const paths = new Set();
+  const pending = [root];
+  while (pending.length) {
+    const node = pending.pop();
+    for (const edge of node.edgesOut.values()) {
+      if (node === root ? edge.type !== 'prod' : !['prod', 'optional', 'peer'].includes(edge.type)) continue;
+      if (!edge.to) {
+        if (edge.optional) continue;
+        throw new Error(`Missing production dependency ${edge.name} from ${node.location || '<root>'}.`);
+      }
+      if (!paths.has(edge.to.location)) {
+        paths.add(edge.to.location);
+        pending.push(edge.to);
       }
     }
-  };
-
-  for (const name of Object.keys(lock.packages[''].dependencies || {}).sort(
-    compareText,
-  )) {
-    visit('', name);
   }
-  return [...visited].sort(compareText);
+  return [...paths].sort(compareText);
 };
 
 const selectLicense = ({name, version, declaredLicense}) => {
@@ -420,9 +379,11 @@ const validateLockResolvedTarballs = lock => {
   }
 };
 
-const buildInventory = lock => {
+const buildInventory = async (directory = ROOT) => {
+  const lock = JSON.parse(fs.readFileSync(path.join(directory, 'package-lock.json'), 'utf8'));
+  if (lock.lockfileVersion !== 3 || !lock.packages?.['']) throw new Error('Expected an npm v3 lockfile.');
   validateLockResolvedTarballs(lock);
-  const packagePaths = collectProductionPackagePaths(lock);
+  const packagePaths = await collectProductionPackagePaths(directory);
   const packagesByCoordinate = new Map();
   for (const lockPath of packagePaths) {
     const lockEntry = lock.packages[lockPath];
@@ -1079,8 +1040,8 @@ const renderAppData = (inventory, snapshot) => {
   )}\n`;
 };
 
-const buildArtifacts = (lock, suppliedSnapshot = null) => {
-  const inventory = buildInventory(lock);
+const buildArtifacts = async (directory = ROOT, suppliedSnapshot = null) => {
+  const inventory = await buildInventory(directory);
   const snapshot =
     suppliedSnapshot || JSON.parse(fs.readFileSync(SNAPSHOT_PATH, 'utf8'));
   validateSnapshot(inventory, snapshot);
@@ -1113,8 +1074,7 @@ const writeOrCheck = (filePath, expected, check) => {
 
 const main = async () => {
   const check = process.argv.includes('--check');
-  const lock = JSON.parse(fs.readFileSync(LOCK_PATH, 'utf8'));
-  const inventory = buildInventory(lock);
+  const inventory = await buildInventory();
   const snapshot = check
     ? JSON.parse(fs.readFileSync(SNAPSHOT_PATH, 'utf8'))
     : await refreshSnapshot(inventory);
