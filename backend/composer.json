@@ -29,6 +29,7 @@
         "laravel/framework": "^12.69.0",
         "laravel/horizon": "^5.0",
         "laravel/nightwatch": "^1.30",
+        "laravel/pennant": "^1.28",
         "laravel/pulse": "^1.0",
         "laravel/socialite": "^5.33",
         "laravel/tinker": "^2.10",

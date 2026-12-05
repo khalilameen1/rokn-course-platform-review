@@ -10,6 +10,7 @@ use App\Support\DatabaseCapabilities;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Laravel\Pennant\Drivers\ArrayDriver;
 use Throwable;
 
 final class ProductFeatureFlagService
@@ -63,19 +64,21 @@ final class ProductFeatureFlagService
         }
         $rows = $this->rows();
         $state = $this->resolvedState($key, $definitions[$key], $rows?->get($key), $rows !== null);
-        if (! $state['enabled']) {
-            return false;
+        $bucket = $subject === null || trim((string) $subject) === '' ? null : $this->bucket($key, (string) $subject);
+
+        return $this->rolloutDriver([$key => $state])->get($key, $bucket);
+    }
+
+    /** A snapshot owns its resolvers so a dashboard change takes effect on the next read. */
+    private function rolloutDriver(array $states): ArrayDriver
+    {
+        $resolvers = [];
+        foreach ($states as $key => $state) {
+            $resolvers[$key] = static fn (?int $bucket): bool => $state['enabled']
+                && ($state['rollout_percentage'] >= 100 || ($bucket !== null && $bucket < $state['rollout_percentage']));
         }
 
-        $rollout = $state['rollout_percentage'];
-        if ($rollout >= 100) {
-            return true;
-        }
-        if ($rollout <= 0 || $subject === null || trim((string) $subject) === '') {
-            return false;
-        }
-
-        return $this->bucket($key, (string) $subject) < $rollout;
+        return new ArrayDriver(app('events'), $resolvers);
     }
 
     /** @return array{contract_version: int, version: string, ttl_seconds: int, expires_at: string, flags: array<string, bool>} */
@@ -89,6 +92,8 @@ final class ProductFeatureFlagService
         $rows ??= collect();
         $flags = [];
         $versionSource = [];
+        $states = [];
+        $buckets = [];
 
         foreach ($definitions as $key => $definition) {
             $bucket = is_int($subject)
@@ -99,11 +104,17 @@ final class ProductFeatureFlagService
             $expired = $state['expired'];
             $enabled = $state['enabled'];
             $rollout = $state['rollout_percentage'];
-            $flags[$key] = $enabled && $bucket < $rollout;
+            $states[$key] = $state;
+            $buckets[$key] = $bucket;
             $versionSource[$key] = [
                 $configurationAvailable,
                 $enabled, $rollout, $expired, $row?->updated_at?->getTimestamp() ?? 0,
             ];
+        }
+
+        $driver = $this->rolloutDriver($states);
+        foreach ($buckets as $key => $bucket) {
+            $flags[$key] = $driver->get($key, $bucket);
         }
 
         $disasterRecoveryMode = (bool) config('operations.disaster_recovery_mode', false);
