@@ -45,7 +45,7 @@ class UserRequest extends FormRequest
             // An admin password field would claim to repair a login path the
             // mobile product deliberately does not expose.
             'password' => ['prohibited'],
-            'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:4096'],
+            'image' => $this->isMethod('post') ? ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:4096'] : ['prohibited'],
             'authoring_request_id' => [$this->isMethod('post') ? 'required' : 'nullable', 'uuid'],
             'editor_version' => [$this->isMethod('post') ? 'nullable' : 'required', 'string', 'size:64'],
         ];
