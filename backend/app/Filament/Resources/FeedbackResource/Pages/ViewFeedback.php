@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\FeedbackResource\Pages;
 
+use App\Support\CourseCompensationInput;
 use App\Filament\Resources\FeedbackResource;
 use App\Models\FeedbackAttachment;
 use App\Models\FeedbackReport;
@@ -136,9 +137,9 @@ final class ViewFeedback extends ViewRecord
                 ->modalDescription('تُضاف العملات إلى محفظة الطالب فور التأكيد')
                 ->schema([
                     TextInput::make('amount')->label('عدد عملات التعويض')->required()->integer()->minValue(1)
-                        ->maxValue(fn (): int => min(100000000, $this->compensableCoins()))
+                        ->maxValue(fn (): int => min(CourseCompensationInput::MAX_COINS, $this->compensableCoins()))
                         ->helperText(fn (): string => 'الحد الأقصى المتاح للتعويض '.$this->compensableCoins()),
-                    Textarea::make('note')->label('سبب التعويض')->required()->minLength(8)->maxLength(1000),
+                    Textarea::make('note')->label('سبب التعويض')->required()->minLength(CourseCompensationInput::MIN_NOTE_LENGTH)->maxLength(CourseCompensationInput::MAX_NOTE_LENGTH),
                     Checkbox::make('confirm_credit')->label('أؤكد إضافة التعويض إلى محفظة الطالب')->accepted(),
                 ])->modalSubmitActionLabel('تأكيد التعويض')
                 ->action(fn (Action $action, array $data) => $this->perform($action, 'compensate', function () use ($data): void {

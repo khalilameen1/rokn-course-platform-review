@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Support\CourseCompensationInput;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class OrderCompensationRequest extends FormRequest
@@ -15,9 +16,6 @@ final class OrderCompensationRequest extends FormRequest
 
     public function rules(): array
     {
-        return [
-            'amount' => ['required', 'integer', 'min:1', 'max:100000000'],
-            'note' => ['required', 'string', 'min:8', 'max:1000'],
-        ];
+        return CourseCompensationInput::rules();
     }
 }

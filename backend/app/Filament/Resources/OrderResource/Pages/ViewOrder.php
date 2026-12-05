@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\OrderResource\Pages;
 
+use App\Support\CourseCompensationInput;
 use App\Exceptions\SettlementRejected;
 
 use App\Filament\Resources\OrderResource;
@@ -83,9 +84,9 @@ final class ViewOrder extends ViewRecord
                 ->visible(fn (): bool => $this->canCompensate())->requiresConfirmation()
                 ->modalDescription('تعود العملات إلى مكوناتها الأصلية دون إلغاء وصول الطالب إلى الكورس')->modalSubmitActionLabel('تأكيد التعويض')
                 ->schema([
-                    TextInput::make('amount')->label('عدد العملات')->required()->integer()->minValue(1)->maxValue(fn (): int => min(100000000, $this->compensableCoins()))
+                    TextInput::make('amount')->label('عدد العملات')->required()->integer()->minValue(1)->maxValue(fn (): int => min(CourseCompensationInput::MAX_COINS, $this->compensableCoins()))
                         ->helperText(fn (): string => 'المتاح للتعويض '.$this->compensableCoins().' عملة'),
-                    Textarea::make('note')->label('سبب التعويض ورقم المرجع')->required()->minLength(8)->maxLength(1000)->rows(3),
+                    Textarea::make('note')->label('سبب التعويض ورقم المرجع')->required()->minLength(CourseCompensationInput::MIN_NOTE_LENGTH)->maxLength(CourseCompensationInput::MAX_NOTE_LENGTH)->rows(3),
                 ])->action(fn (Action $action, array $data) => $this->perform($action, 'compensate-course', fn () => app(OrderLifecycleService::class)->compensateCourseOrder(
                     $this->getRecord(), (int) $data['amount'], trim($data['note']),
                     sprintf('admin-course-compensation:%d:%s', $this->getRecord()->id, hash('sha256', $data['amount'].'|'.trim($data['note']))), (int) auth('web')->id()))),
