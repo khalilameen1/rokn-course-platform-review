@@ -24,6 +24,16 @@ final readonly class OrderLifecycleService
         private CourseEnrollmentWriter $enrollments
     ) {}
 
+    public static function resolutionKey(int $orderId, string $resolution, string $note): string
+    {
+        return sprintf('admin-resolution:%d:%s:%s', $orderId, $resolution, hash('sha256', trim($note)));
+    }
+
+    public static function compensationKey(int $orderId, int|string $amount, string $note): string
+    {
+        return sprintf('admin-course-compensation:%d:%s', $orderId, hash('sha256', $amount.'|'.trim($note)));
+    }
+
     /** Approval side effects use order-scoped idempotency keys. */
     public function approve(
         Order $order,

@@ -79,12 +79,7 @@ class OrdersController extends Controller
         OrderLifecycleService $lifecycle
     ) {
         $validated = $request->validated();
-        $eventKey = sprintf(
-            'admin-resolution:%d:%s:%s',
-            $order->id,
-            $validated['resolution'],
-            hash('sha256', trim($validated['note']))
-        );
+        $eventKey = OrderLifecycleService::resolutionKey($order->id, $validated['resolution'], $validated['note']);
 
         try {
             $lifecycle->resolveFinancialReview(
@@ -112,11 +107,7 @@ class OrdersController extends Controller
         OrderLifecycleService $lifecycle
     ) {
         $validated = $request->validated();
-        $eventKey = sprintf(
-            'admin-course-compensation:%d:%s',
-            $order->id,
-            hash('sha256', $validated['amount'].'|'.trim($validated['note']))
-        );
+        $eventKey = OrderLifecycleService::compensationKey($order->id, $validated['amount'], $validated['note']);
 
         try {
             $lifecycle->compensateCourseOrder(

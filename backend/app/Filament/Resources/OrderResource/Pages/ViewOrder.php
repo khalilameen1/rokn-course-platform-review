@@ -89,7 +89,7 @@ final class ViewOrder extends ViewRecord
                     Textarea::make('note')->label('سبب التعويض ورقم المرجع')->required()->minLength(CourseCompensationInput::MIN_NOTE_LENGTH)->maxLength(CourseCompensationInput::MAX_NOTE_LENGTH)->rows(3),
                 ])->action(fn (Action $action, array $data) => $this->perform($action, 'compensate-course', fn () => app(OrderLifecycleService::class)->compensateCourseOrder(
                     $this->getRecord(), (int) $data['amount'], trim($data['note']),
-                    sprintf('admin-course-compensation:%d:%s', $this->getRecord()->id, hash('sha256', $data['amount'].'|'.trim($data['note']))), (int) auth('web')->id()))),
+                    OrderLifecycleService::compensationKey($this->getRecord()->id, $data['amount'], $data['note']), (int) auth('web')->id()))),
             Action::make('resolve')->label('اعتماد قرار المراجعة')->color('warning')->authorize(fn (): bool => OrderResource::allows('resolve-financial-review'))
                 ->visible(fn (): bool => $this->order()->financial_status === Order::FINANCIAL_REVIEW_REQUIRED && $this->order()->package_id !== null)
                 ->requiresConfirmation()->modalDescription('راجع مستندات القرار — يؤثر القرار في رصيد الطالب واستحقاقاته')->modalSubmitActionLabel('اعتماد القرار')
@@ -97,7 +97,7 @@ final class ViewOrder extends ViewRecord
                     Select::make('resolution')->label('القرار')->required()->options(['repaid' => 'تم السداد أو قبول الاعتراض', 'waived' => 'إعفاء موثق']),
                     Textarea::make('note')->label('سبب القرار ورقم المرجع')->required()->minLength(5)->maxLength(1000)->rows(3),
                 ])->action(fn (Action $action, array $data) => $this->perform($action, 'resolve-financial-review', fn () => app(OrderLifecycleService::class)->resolveFinancialReview(
-                    $this->getRecord(), $data['resolution'], sprintf('admin-resolution:%d:%s:%s', $this->getRecord()->id, $data['resolution'], hash('sha256', trim($data['note']))),
+                    $this->getRecord(), $data['resolution'], OrderLifecycleService::resolutionKey($this->getRecord()->id, $data['resolution'], $data['note']),
                     (int) auth('web')->id(), trim($data['note'])))),
         ];
     }
