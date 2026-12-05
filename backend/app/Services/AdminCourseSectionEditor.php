@@ -170,7 +170,7 @@ final readonly class AdminCourseSectionEditor
 
     public function assertDraft(Course $course): void
     {
-        if (! $course->is_coming_soon) {
+        if (! $course->allowsContentEditing()) {
             throw ValidationException::withMessages([
                 'course' => ['حوّل الكورس إلى مسودة قبل تغيير بنية المحتوى أو الفيديو ثم أعد نشره بعد الفحص'],
             ]);

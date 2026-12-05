@@ -70,6 +70,11 @@ class Course extends Model
         });
     }
 
+    public function allowsContentEditing(): bool
+    {
+        return (bool) $this->is_coming_soon;
+    }
+
     /** Public catalogue delivery; the authoring image still points to its original. */
     public function getCatalogueImageAttribute(): ?string
     {

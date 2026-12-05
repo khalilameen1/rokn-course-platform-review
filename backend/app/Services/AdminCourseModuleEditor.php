@@ -190,7 +190,7 @@ final class AdminCourseModuleEditor
 
     private function assertDraft(Course $course): void
     {
-        if (! $course->is_coming_soon) {
+        if (! $course->allowsContentEditing()) {
             throw ValidationException::withMessages([
                 'course' => [
                     'حوّل الكورس إلى مسودة قبل إضافة وحدة ثم أعد نشره بعد اكتمال محتواها',
