@@ -341,6 +341,17 @@ class Course extends Model
         });
     }
 
+    /** @param Builder<Course> $query */
+    public function scopeWithPublicTeachingTeam(Builder $query): void
+    {
+        $query->with([
+            'teacher' => fn ($teacher) => $teacher->scopes('visibleCourseTeacher'),
+            'teacher.photo',
+            'teachers' => fn ($teachers) => $teachers->where('users.active', true)->orderBy('users.id'),
+            'teachers.photo',
+        ]);
+    }
+
     public function teachers(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'course_teacher', 'course_id', 'teacher_id')

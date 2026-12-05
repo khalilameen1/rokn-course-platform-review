@@ -134,6 +134,7 @@ final readonly class CourseReadService
         }
 
         $course = $query
+            ->scopes('withPublicTeachingTeam')
             ->withCount(['ratings', 'sections'])
             ->withAvg('ratings', 'rating')
             ->with([
@@ -141,12 +142,6 @@ final readonly class CourseReadService
                 'grade',
                 'coursePath',
                 'classifications',
-                'teacher' => fn ($teacher) => $teacher->scopes('visibleCourseTeacher'),
-                'teacher.photo',
-                'teachers' => fn ($teachers) => $teachers
-                    ->where('users.active', true)
-                    ->orderBy('users.id'),
-                'teachers.photo',
                 'activePdfs',
                 'accessPlans' => fn ($plans) => $plans->where('is_active', true),
                 'modules' => function ($modules): void {

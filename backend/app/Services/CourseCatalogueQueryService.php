@@ -187,15 +187,10 @@ final readonly class CourseCatalogueQueryService
     public function applyPublicContract(Builder $query): Builder
     {
         $query = $this->applyPublicBoundary($query)
+            ->scopes('withPublicTeachingTeam')
             ->with([
                 'photo',
                 'coursePath',
-                'teacher' => fn ($teacher) => $teacher->scopes('visibleCourseTeacher'),
-                'teacher.photo',
-                'teachers' => fn ($teachers) => $teachers
-                    ->where('users.active', true)
-                    ->orderBy('users.id'),
-                'teachers.photo',
                 'classifications',
             ])
             ->withCount('ratings')
