@@ -100,6 +100,23 @@ describe('learner locale formatting', () => {
     },
   );
 
+  it.each([
+    ['0', '٠ مقطع'],
+    ['١', 'مقطع واحد'],
+    ['۲', 'مقطعين'],
+    ['٣', '٣ مقاطع'],
+    ['10', '١٠ مقاطع'],
+    ['11', '١١ مقطع'],
+    ['١١', '١١ مقطع'],
+    ['۱۱', '١١ مقطع'],
+    ['١٠٢', '١٠٢ مقطع'],
+    ['١٠٣', '١٠٣ مقاطع'],
+  ])('formats a reward task written with %s reels', (digits, phrase) => {
+    expect(formatArabicDisplayText('شاهد ' + digits + ' ريلز')).toBe(
+      'شاهد ' + phrase,
+    );
+  });
+
   it('uses Arabic count forms instead of an English singular rule', () => {
     expect(formatArabicMinutes(1)).toBe('دقيقة');
     expect(formatArabicMinutes(2)).toBe('دقيقتان');

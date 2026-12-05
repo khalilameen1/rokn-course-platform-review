@@ -1,5 +1,9 @@
 import {LinkifyIt} from 'linkify-it';
-import {cleanUnicodeText, truncateGraphemes} from '../utils/unicodeText';
+import {
+  cleanUnicodeText,
+  normalizeHumanIdentifier,
+  truncateGraphemes,
+} from '../utils/unicodeText';
 
 const ARABIC_INDIC_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'] as const;
 
@@ -65,20 +69,15 @@ export const formatAuthoredDisplayText = (value: VisibleValue): string =>
 
 const localizeProse = (part: string): string => {
   const counted = part.replace(
-    /(\d+)\s+(?:الريلز|ريلز|الريلات|ريلات)(?=$|[^\u0621-\u064A])/g,
-    (_, rawCount: string) => {
-      const count = Number(rawCount);
-      const modulo = count % 100;
-      const noun =
-        count === 1
-          ? 'مقطع'
-          : count === 2
-            ? 'مقطعان'
-            : modulo >= 3 && modulo <= 10
-              ? 'مقاطع'
-              : 'مقطع';
-      return `${rawCount} ${noun}`;
-    },
+    /([0-9٠-٩۰-۹]+)\s+(?:الريلز|ريلز|الريلات|ريلات)(?=$|[^\u0621-\u064A])/g,
+    (_, digits: string) =>
+      formatArabicCount(Number(normalizeHumanIdentifier(digits)), {
+        one: 'مقطع واحد',
+        two: 'مقطعين',
+        few: 'مقاطع',
+        many: 'مقطع',
+        other: 'مقطع',
+      }),
   );
   const localized = LEARNING_TERM_REPLACEMENTS.reduce(
     (text, [pattern, replacement]) => text.replace(pattern, replacement),
