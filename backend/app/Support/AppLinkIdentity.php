@@ -6,6 +6,19 @@ namespace App\Support;
 
 final readonly class AppLinkIdentity
 {
+    public const PUBLIC_PATHS = [
+            '/home',
+            '/profile',
+            '/saved',
+            '/profile/saved',
+            '/profile/certificates',
+            '/profile/portfolio',
+            '/wallet',
+            '/contact',
+            '/support/*',
+            '/course/*',
+        ];
+
     /** @param list<string> $fingerprints
      * @param  list<string>  $appleIds
      */
