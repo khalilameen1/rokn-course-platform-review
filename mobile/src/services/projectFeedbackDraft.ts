@@ -1,3 +1,4 @@
+import {writeRetainedDraft} from './writeRetainedDraft';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {learnerDraftStorage} from './learnerDraftStorage';
 
@@ -165,13 +166,22 @@ export const saveProjectFeedbackDraft = async (
       );
       return;
     }
-    await retainLearnerDraftFiles(
+    const previous = await AsyncStorage.getItem(key);
+    let files: ChatAttachmentDraft[] = [];
+    if (previous) {
+      try {
+        const stored = JSON.parse(previous);
+        if (Array.isArray(stored?.attachments)) files = stored.attachments;
+      } catch {}
+    }
+    await writeRetainedDraft(
+      key,
       referenceOwner(threadId),
+      draft,
+      files,
       draft.attachments,
-      ownerBoundary.scope,
+      ownerBoundary,
     );
-    await AsyncStorage.setItem(key, JSON.stringify(draft));
-    assertAccountSessionBoundary(ownerBoundary);
   });
 };
 

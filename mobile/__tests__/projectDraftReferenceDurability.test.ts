@@ -13,6 +13,7 @@ import {
   copyProjectSubmissionDraft,
   saveProjectSubmissionDraft,
 } from '../src/services/projectSubmissionDraft';
+import {saveProjectFeedbackDraft} from '../src/services/projectFeedbackDraft';
 import {learnerDraftFileIsReadable} from '../src/services/learnerDraftFiles';
 
 const boundary = {scope: 'learner-a', epoch: 1};
@@ -73,6 +74,37 @@ describe('project draft durable file references', () => {
         ReturnType<typeof RNFS.stat>
       >;
     });
+  });
+
+  it('keeps the last feedback attachment readable after a failed replacement', async () => {
+    const draft = {
+      text: 'original',
+      attachments: [{...oldFile, uploadId: 'old'}],
+      updatedAt: Date.now(),
+    };
+    await saveProjectSubmissionDraft(
+      '41',
+      {files: [oldFile], note: '', updatedAt: Date.now()},
+      boundary,
+    );
+    await saveProjectFeedbackDraft('42', draft, boundary);
+    jest.mocked(AsyncStorage.setItem).mockImplementation(async (key, value) => {
+      if (value.includes('"text":"replacement"')) throw new Error('DISK_FULL');
+      return storageSetItem(key, value);
+    });
+    await expect(
+      saveProjectFeedbackDraft(
+        '42',
+        {
+          ...draft,
+          text: 'replacement',
+          attachments: [{...newFile, uploadId: 'new'}],
+        },
+        boundary,
+      ),
+    ).rejects.toThrow('DISK_FULL');
+    await clearProjectSubmissionDraft('41', [oldFile], boundary);
+    expect(await learnerDraftFileIsReadable(oldFile)).toBe(true);
   });
 
   it.each(['ordinary save', 'confirmed conflict replacement'])(

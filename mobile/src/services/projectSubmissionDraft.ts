@@ -1,3 +1,4 @@
+import {writeRetainedDraft} from './writeRetainedDraft';
 import {PROJECT_SUBMISSION_MAX_BYTES} from '../config/projects';
 import isEqual from 'lodash/isEqual';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -64,25 +65,14 @@ const writeDraft = async (
     } catch {}
   }
   assertAccountSessionBoundary(boundary);
-  // Both versions own their files until the new record is durable. Replacing
-  // these references early lets another owner's cleanup erase the old draft
-  // when the following storage write fails.
-  await retainLearnerDraftFiles(
+  await writeRetainedDraft(
+    key,
     submissionReferenceOwner(projectId),
-    [...previousFiles, ...(draft.files || [])],
-    boundary.scope,
-  );
-  assertAccountSessionBoundary(boundary);
-  await AsyncStorage.setItem(key, JSON.stringify(draft));
-  assertAccountSessionBoundary(boundary);
-  // This is maintenance after a committed save. A failed trim keeps extra
-  // references safely until reconciliation, not a false failed draft copy.
-  await retainLearnerDraftFiles(
-    submissionReferenceOwner(projectId),
+    draft,
+    previousFiles,
     draft.files || [],
-    boundary.scope,
-  ).catch(() => undefined);
-  assertAccountSessionBoundary(boundary);
+    boundary,
+  );
 };
 
 export const loadProjectSubmissionDraft = async (
