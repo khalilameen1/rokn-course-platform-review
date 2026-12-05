@@ -158,7 +158,7 @@ final class FeedbackController extends Controller
     {
         return [
             'client_request_id' => ['required', 'uuid'],
-            'category' => ['required', Rule::in(['bug', 'suggestion', 'course_content', 'playback'])],
+            'category' => ['required', Rule::in(array_keys(FeedbackReport::CATEGORIES))],
             'message' => ['required', 'string', 'min:10', 'max:2000'],
             'requester_email' => ['nullable', 'email:rfc', 'max:254'],
             'screen_key' => ['nullable', 'string', 'max:64', 'regex:/^[a-z0-9._-]+$/'],

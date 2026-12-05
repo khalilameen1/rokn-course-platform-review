@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 final class FeedbackReport extends Model
 {
+    public const CATEGORIES = ['bug' => 'مشكلة', 'suggestion' => 'اقتراح', 'course_content' => 'محتوى', 'playback' => 'تشغيل'];
+
     use HasFactory;
 
     protected $fillable = [

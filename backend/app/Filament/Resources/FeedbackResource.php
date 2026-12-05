@@ -31,7 +31,7 @@ final class FeedbackResource extends ReadResource
     public const STATUSES = ['new' => 'جديد', 'reviewing' => 'قيد المراجعة', 'waiting_for_user' => 'بانتظار الطالب',
         'resolved' => 'محلول', 'closed' => 'مغلق', 'dismissed' => 'مغلق قديم'];
 
-    public const CATEGORIES = ['bug' => 'مشكلة', 'suggestion' => 'اقتراح', 'course_content' => 'محتوى', 'playback' => 'تشغيل'];
+    public const CATEGORIES = FeedbackReport::CATEGORIES;
 
     public const PRIORITIES = ['low' => 'منخفضة', 'normal' => 'عادية', 'high' => 'عالية', 'urgent' => 'عاجلة'];
 
