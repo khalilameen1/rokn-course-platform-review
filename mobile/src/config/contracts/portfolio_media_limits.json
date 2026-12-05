@@ -1,4 +1,6 @@
 {
   "per_item": 12,
-  "per_batch": 12
+  "per_batch": 12,
+  "image_mib": 50,
+  "video_mib": 128
 }

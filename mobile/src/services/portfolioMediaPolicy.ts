@@ -11,7 +11,7 @@ export const isPortfolioVideo = (mime?: string | null) =>
   Boolean(mime?.toLowerCase().startsWith('video/'));
 
 export const portfolioMediaByteLimit = (mime?: string | null) =>
-  (isPortfolioVideo(mime) ? 128 : 50) * MEBIBYTE;
+  (isPortfolioVideo(mime) ? limits.video_mib : limits.image_mib) * MEBIBYTE;
 
 export const usablePortfolioMediaUrl = (
   value: unknown,

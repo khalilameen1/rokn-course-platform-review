@@ -27,8 +27,6 @@ use Throwable;
 
 final class PortfolioMediaAuthoringService
 {
-    public const VIDEO_MAX_BYTES = PortfolioVideoUploadService::MAX_BYTES;
-
     public const VIDEO_MIMES = PortfolioVideoUploadService::MIMES;
 
     private const MAX_IMAGE_DECODE_PIXELS = 12_000_000;

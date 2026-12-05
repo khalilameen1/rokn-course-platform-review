@@ -23,8 +23,6 @@ use Throwable;
 
 final readonly class PortfolioVideoUploadService
 {
-    public const MAX_BYTES = 128 * 1024 * 1024;
-
     public const MIMES = ['video/mp4', 'video/quicktime', 'video/webm'];
 
     public function __construct(
@@ -32,6 +30,11 @@ final readonly class PortfolioVideoUploadService
         private BunnyMediaRegistry $mediaRegistry,
         private PortfolioUploadAccessService $uploadAccess,
     ) {}
+
+    public static function maximumBytes(): int
+    {
+        return (int) config('learner_contracts.portfolio_media_limits.video_mib') * 1024 * 1024;
+    }
 
     /** @return array<string,mixed> */
     public function issue(
@@ -46,7 +49,7 @@ final readonly class PortfolioVideoUploadService
         $this->uploadAccess->assertAllowed($user);
         $mime = strtolower(trim($mime));
         $originalName = basename(str_replace('\\', '/', trim($originalName)));
-        if ($size < 1 || $size > self::MAX_BYTES || ! in_array($mime, self::MIMES, true)) {
+        if ($size < 1 || $size > self::maximumBytes() || ! in_array($mime, self::MIMES, true)) {
             throw ValidationException::withMessages(['file' => 'ملف الفيديو غير صالح']);
         }
         $expectedExtension = match ($mime) {

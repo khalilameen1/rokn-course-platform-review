@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Services\PortfolioVideoUploadService;
 use App\Support\PortfolioRequestIdentity;
 
 use App\Exceptions\PortfolioOperationException;
@@ -54,7 +55,7 @@ final class PortfolioMediaController extends Controller
                 'required',
                 'file',
                 'min:1',
-                'max:51200',
+                'max:'.((int) config('learner_contracts.portfolio_media_limits.image_mib') * 1024),
                 'mimetypes:image/jpeg,image/png,image/webp',
             ],
             'file_type' => ['required', Rule::in(['image'])],
@@ -86,7 +87,7 @@ final class PortfolioMediaController extends Controller
 
         $validated = $request->validate([
             'idempotency_key' => ['required', 'uuid'],
-            'size' => ['required', 'integer', 'min:1', 'max:'.PortfolioMediaAuthoringService::VIDEO_MAX_BYTES],
+            'size' => ['required', 'integer', 'min:1', 'max:'.PortfolioVideoUploadService::maximumBytes()],
             'mime' => ['required', Rule::in(PortfolioMediaAuthoringService::VIDEO_MIMES)],
             'original_name' => ['required', 'string', 'max:255'],
             'sha256' => ['required', 'regex:/^[a-f0-9]{64}$/'],
