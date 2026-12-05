@@ -1,7 +1,7 @@
 import React, {useMemo} from 'react';
-import {StyleProp, ViewStyle} from 'react-native';
-import Svg, {Path, Rect} from 'react-native-svg';
-import {toQR} from 'toqr';
+import {View, type StyleProp, type ViewStyle} from 'react-native';
+import {create} from 'qrcode';
+import QrSymbol from 'react-native-qrcode-svg';
 
 export default function QRCode({
   value,
@@ -18,31 +18,25 @@ export default function QRCode({
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 }) {
-  const matrix = useMemo(() => toQR(value, 2), [value]);
-  const dimension = Math.round(Math.sqrt(matrix.length));
-  const quietZone = 4;
-  const viewBoxSize = dimension + quietZone * 2;
-  const path = useMemo(() => {
-    let result = '';
-    for (let index = 0; index < matrix.length; index += 1) {
-      if (!matrix[index]) continue;
-      const x = (index % dimension) + quietZone;
-      const y = Math.floor(index / dimension) + quietZone;
-      result += `M${x} ${y}h1v1h-1z`;
-    }
-    return result;
-  }, [dimension, matrix]);
+  const quietZone = useMemo(() => {
+    const modules = create(value, {errorCorrectionLevel: 'H'}).modules.size;
+    return (size * 4) / modules;
+  }, [size, value]);
 
   return (
-    <Svg
-      accessibilityLabel={accessibilityLabel}
+    <View
+      accessible
       accessibilityRole="image"
-      height={size}
-      style={style}
-      viewBox={`0 0 ${viewBoxSize} ${viewBoxSize}`}
-      width={size}>
-      <Rect width={viewBoxSize} height={viewBoxSize} fill={backgroundColor} />
-      <Path d={path} fill={color} />
-    </Svg>
+      accessibilityLabel={accessibilityLabel}
+      style={style}>
+      <QrSymbol
+        value={value}
+        ecl="H"
+        color={color}
+        backgroundColor={backgroundColor}
+        size={size}
+        quietZone={quietZone}
+      />
+    </View>
   );
 }

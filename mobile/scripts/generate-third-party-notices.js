@@ -302,6 +302,9 @@ const collectProductionPackagePaths = async directory => {
 };
 
 const selectLicense = ({name, version, declaredLicense}) => {
+  if (name === 'text-encoding' && version === '0.7.0' && declaredLicense === '(Unlicense OR Apache-2.0)') {
+    return 'Apache-2.0';
+  }
   if (name === 'base-64' && version === '0.1.0' && !declaredLicense) {
     return 'MIT';
   }
