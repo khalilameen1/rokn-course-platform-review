@@ -12,6 +12,10 @@ const mockGetPermissions = jest.fn();
 const mockRequestPermissions = jest.fn();
 const mockGetDeviceToken = jest.fn();
 const mockNavigate = jest.fn();
+const mockTrackProductEvent = jest.fn();
+jest.mock('../src/services/productAnalytics', () => ({
+  trackProductEvent: (...args: unknown[]) => mockTrackProductEvent(...args),
+}));
 const mockDeleteNativeToken = jest.fn(async () => true);
 const mockFirebaseRegister = jest.fn(async (_messaging?: unknown) => undefined);
 const mockFirebaseGetToken = jest.fn(
@@ -332,6 +336,7 @@ describe('push notification opt-in', () => {
           message_ar: 'شاهد التفاصيل',
           action_label_ar: 'افتح الكورس',
           link: '/course/42',
+          campaign_id: 'launch-42',
           is_read: false,
           created_at: '2026-09-04T10:00:00+03:00',
         },
@@ -348,6 +353,10 @@ describe('push notification opt-in', () => {
       },
     } as any);
 
+    expect(mockTrackProductEvent.mock.calls.map(([event]) => event)).toEqual([
+      {event_name: 'notification_opened', screen_key: 'notification', source: 'notification', campaign_key: 'launch-42', course_id: '42'},
+      {event_name: 'course_opened', screen_key: 'course_details', source: 'notification', campaign_key: 'launch-42', course_id: '42'},
+    ]);
     expect(mockGet).toHaveBeenCalledWith('notifications/9');
     expect(mockNavigate).toHaveBeenCalledWith('CourseDetails', {
       courseId: '42',

@@ -1,3 +1,4 @@
+import {trackNotificationOpen} from '../../services/notificationOpenAnalytics';
 import {filter, interval, take} from 'rxjs';
 import {useFocusEffect} from '@react-navigation/native';
 import {
@@ -390,6 +391,7 @@ export function useNotificationsInbox() {
       time: formatRoknRelativeDate(item.createdAt),
       read: item.read,
       tone: item.tone,
+      campaignId: item.campaignId,
       link: item.link,
       image: item.imageUrl
         ? {uri: item.imageUrl}
@@ -538,7 +540,9 @@ export function useNotificationsInbox() {
       if (item.link) {
         const destination = parseRoknDestination(item.link);
         if (destination) {
-          openRoknDestination(destination);
+          if (openRoknDestination(destination)) {
+            trackNotificationOpen(item.campaignId, 'notification', destination);
+          }
           return;
         }
         try {

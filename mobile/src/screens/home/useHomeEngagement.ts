@@ -11,7 +11,7 @@ import {
   type AccountSessionBoundary,
 } from '../../services/accountStorage';
 import {getNotificationsPage} from '../../services/api/notifications';
-import {trackProductEvent} from '../../services/productAnalytics';
+import {trackNotificationOpen} from '../../services/notificationOpenAnalytics';
 import {
   type EngagementMessage,
   getEngagementMessage,
@@ -223,19 +223,9 @@ export const useHomeEngagement = ({
       if (!open || !selected.courseId) return;
       const destination = openCourse({id: selected.courseId});
       if (!destination) return;
-      void trackProductEvent({
-        event_name: 'notification_opened',
-        source: 'notification',
-        screen_key: 'home',
-        campaign_key: selected.campaignId,
-        course_id: selected.courseId,
-      });
-      void trackProductEvent({
-        event_name: 'course_opened',
-        source: 'notification',
-        screen_key: destination === 'reels' ? 'player' : destination,
-        campaign_key: selected.campaignId,
-        course_id: selected.courseId,
+      trackNotificationOpen(selected.campaignId, 'home', {
+        name: destination === 'reels' ? 'Reels' : 'CourseDetails',
+        params: {courseId: selected.courseId},
       });
     },
     [campaign, identityKey, openCourse],

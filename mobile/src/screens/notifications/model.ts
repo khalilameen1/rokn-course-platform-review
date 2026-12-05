@@ -7,6 +7,7 @@ export type NotificationItem = {
   time: string;
   read: boolean;
   tone: 'learning' | 'project' | 'coins';
+  campaignId?: string;
   link?: string;
   image?: ImageSourcePropType;
   actionLabel?: string;

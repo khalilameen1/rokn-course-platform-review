@@ -1,3 +1,4 @@
+import {trackNotificationOpen} from './notificationOpenAnalytics';
 import {LRUCache} from 'lru-cache';
 import * as Notifications from 'expo-notifications';
 import {parseRoknDestination, safeRoknRouteId} from '../navigation/deepLinks';
@@ -222,6 +223,7 @@ const openNotificationById = async (
         ? openRoknDestination(destination)
         : navigate('Notifications');
       if (opened) {
+        if (destination) trackNotificationOpen(notification.campaignId, 'notification', destination);
         void markNotificationRead(notificationId).catch(() => undefined);
       }
       return opened;
