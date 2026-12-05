@@ -4,7 +4,7 @@ import {
   asArray,
   asRecord,
   type DataRecord,
-  explicitBoolean,
+  firstBoolean,
   valueAsBoolean,
   valueAsString,
 } from './shared';
@@ -146,8 +146,8 @@ export const hasValidLearningContract = (
 
         const content = courseRecord(section.content);
         const contentId = stableCourseContentId(section.content_id);
-        const isPreview = explicitBoolean(section.is_preview);
-        const isLocked = explicitBoolean(section.is_locked);
+        const isPreview = firstBoolean(section.is_preview);
+        const isLocked = firstBoolean(section.is_locked);
         if (
           isPreview === undefined ||
           isLocked === undefined ||

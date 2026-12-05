@@ -13,22 +13,10 @@ export const asRecord = (value: unknown): DataRecord =>
 export const valueAsString = (value: unknown, fallback = ''): string =>
   value === null || value === undefined ? fallback : String(value);
 
-export {valueAsBoolean} from '../../../services/api/responseDecoding';
-
-export const explicitBoolean = (...values: unknown[]): boolean | undefined => {
-  for (const value of values) {
-    if (value === true || value === 1 || value === '1') return true;
-    if (
-      value === false ||
-      value === 0 ||
-      value === '0' ||
-      String(value).toLowerCase() === 'false'
-    ) {
-      return false;
-    }
-  }
-  return undefined;
-};
+export {
+  firstBoolean,
+  valueAsBoolean,
+} from '../../../services/api/responseDecoding';
 
 export const qualitySources = (raw: unknown): VideoQualitySources => {
   const supported = ['1080p', '720p', '480p', '360p'] as const;

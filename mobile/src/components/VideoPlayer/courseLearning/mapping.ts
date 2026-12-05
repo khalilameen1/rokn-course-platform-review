@@ -22,7 +22,7 @@ import {retryPendingSectionCompletions} from './playback';
 import {mapCourseProject} from './projectMapping';
 import {
   asArray,
-  explicitBoolean,
+  firstBoolean,
   valueAsBoolean,
   valueAsString,
 } from './shared';
@@ -171,8 +171,8 @@ export const mapCoursePayload = (
     typeof rawCourse.attachment_prompt === 'object' &&
     !Array.isArray(rawCourse.attachment_prompt);
   const attachmentPrompt = courseRecord(rawCourse.attachment_prompt);
-  const certificateAvailable = explicitBoolean(rawCourse.certificate_available);
-  const certificateIncluded = explicitBoolean(rawCourse.certificate_included);
+  const certificateAvailable = firstBoolean(rawCourse.certificate_available);
+  const certificateIncluded = firstBoolean(rawCourse.certificate_included);
   const resume = courseRecord(rawCourse.resume);
   const lessonId = stableCourseContentId(resume.lesson_id);
   const position = resume.position_seconds;
@@ -216,10 +216,10 @@ export const mapCoursePayload = (
             Number(courseRecord(value).chat_message_limit) > 0,
         )
       : undefined,
-    chatAvailable: explicitBoolean(rawCourse.chat_available),
+    chatAvailable: firstBoolean(rawCourse.chat_available),
     chatEntitlementRevision:
       valueAsString(rawCourse.chat_entitlement_revision).trim() || undefined,
-    chatAttachmentsEnabled: explicitBoolean(rawCourse.chat_attachments_enabled),
+    chatAttachmentsEnabled: firstBoolean(rawCourse.chat_attachments_enabled),
     chatAttachmentMaxFiles: Math.min(
       coachMessageLimits.attachments_per_message,
       Math.max(0, Number(rawCourse.chat_attachment_max_files ?? 0) || 0),

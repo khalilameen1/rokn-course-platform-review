@@ -6,7 +6,7 @@ import {
 } from './projects';
 import {
   asArray,
-  explicitBoolean,
+  firstBoolean,
   valueAsBoolean,
   valueAsString,
 } from './shared';
@@ -85,7 +85,7 @@ export const mapCourseProject = (
       rawStatus,
       valueAsString(submission.feedback),
     ),
-    canRetryReport: explicitBoolean(submission.can_retry_report),
+    canRetryReport: firstBoolean(submission.can_retry_report),
     ...projectReviewRetryFields(submission),
     ...projectHumanReviewFields(submission),
     reportRetryEndpoint:

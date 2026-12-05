@@ -5,7 +5,7 @@ import {
   asArray,
   asRecord,
   type DataRecord,
-  explicitBoolean,
+  firstBoolean,
   valueAsBoolean,
   valueAsString,
 } from './shared';
@@ -26,7 +26,7 @@ export const mapProjectFeedbackThread = (
     canReply: valueAsBoolean(thread.can_reply),
     status: valueAsString(thread.status, 'ready'),
     remainingMessages: Math.max(0, Number(thread.remaining_messages) || 0),
-    replyLimitReached: explicitBoolean(thread.reply_limit_reached),
+    replyLimitReached: firstBoolean(thread.reply_limit_reached),
     attachmentsEnabled: valueAsBoolean(thread.attachments_enabled),
     attachmentMaxFiles: Math.min(
       coachMessageLimits.attachments_per_message,
@@ -62,7 +62,7 @@ export const mapProjectFeedbackThread = (
             | 'failed'
             | 'cancelled',
           errorCode: valueAsString(message.error_code) || undefined,
-          canRetry: explicitBoolean(message.can_retry),
+          canRetry: firstBoolean(message.can_retry),
           text: valueAsString(message.text) || undefined,
           createdAt: valueAsString(message.created_at) || undefined,
           attachments: readChatAttachments(message.attachments),
