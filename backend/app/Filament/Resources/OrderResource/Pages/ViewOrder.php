@@ -53,11 +53,7 @@ final class ViewOrder extends ViewRecord
 
     public function canRecordSettlement(): bool
     {
-        $order = $this->order();
-
-        return $order->isFinanciallyEffective() && $order->package_id !== null
-            && in_array($order->payment_method, [Order::PAYMENT_METHOD_KASHIER, Order::PAYMENT_METHOD_GOOGLE_PLAY, Order::PAYMENT_METHOD_APP_STORE], true)
-            && $order->gateway_settlement_status !== 'test_purchase' && $order->gateway_net_amount === null;
+        return AdminOrderSettlementService::refusalFor($this->order()) === null;
     }
 
     public function canCompensate(): bool

@@ -70,7 +70,7 @@ final class AdminOrderSettlementService
         }, 3);
     }
 
-    private function assertRecordable(Order $order): void
+    public static function refusalFor(Order $order): ?SettlementRefusal
     {
         if (
             ! in_array($order->payment_method, [
@@ -81,13 +81,23 @@ final class AdminOrderSettlementService
             || $order->package_id === null
             || ! $order->isFinanciallyEffective()
         ) {
-            throw new SettlementRejected(SettlementRefusal::IneligibleOrder);
+            return SettlementRefusal::IneligibleOrder;
         }
         if ($order->gateway_settlement_status === 'test_purchase') {
-            throw new SettlementRejected(SettlementRefusal::TestPurchase);
+            return SettlementRefusal::TestPurchase;
         }
         if ($order->gateway_net_amount !== null) {
-            throw new SettlementRejected(SettlementRefusal::AlreadySettled);
+            return SettlementRefusal::AlreadySettled;
+        }
+
+        return null;
+    }
+
+    private function assertRecordable(Order $order): void
+    {
+        $reason = self::refusalFor($order);
+        if ($reason !== null) {
+            throw new SettlementRejected($reason);
         }
     }
 }
