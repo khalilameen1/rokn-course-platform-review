@@ -15,6 +15,10 @@ final class AppReleasePolicyService
 
     public const VERSION_NAME_LENGTH = 40;
 
+    public const UPDATE_MESSAGE_LENGTH = 500;
+
+    public const RELEASE_NOTES_LENGTH = 5000;
+
     public static function requiresDownloadUrl(bool $active, bool $forced): bool
     {
         return $active || $forced;

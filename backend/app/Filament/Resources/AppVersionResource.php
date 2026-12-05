@@ -87,12 +87,12 @@ final class AppVersionResource extends DomainResource
                     ]),
                 Toggle::make('is_active')->label('نشط')->default(false)->live(),
                 Toggle::make('is_force_update')->label('تحديث إجباري')->default(false)->live(),
-                Textarea::make('update_message_ar')->label('رسالة التحديث بالعربية')->maxLength(500)->rows(2),
-                Textarea::make('update_message_en')->label('رسالة التحديث بالإنجليزية')->maxLength(500)->rows(2)->extraInputAttributes(['dir' => 'ltr']),
+                Textarea::make('update_message_ar')->label('رسالة التحديث بالعربية')->maxLength(AppReleasePolicyService::UPDATE_MESSAGE_LENGTH)->rows(2),
+                Textarea::make('update_message_en')->label('رسالة التحديث بالإنجليزية')->maxLength(AppReleasePolicyService::UPDATE_MESSAGE_LENGTH)->rows(2)->extraInputAttributes(['dir' => 'ltr']),
             ])->columnSpanFull(),
             Section::make('ملاحظات الإصدار')->columns(2)->collapsible()->schema([
-                Textarea::make('release_notes_ar')->label('بالعربية')->maxLength(5000)->rows(4),
-                Textarea::make('release_notes_en')->label('بالإنجليزية')->maxLength(5000)->rows(4)->extraInputAttributes(['dir' => 'ltr']),
+                Textarea::make('release_notes_ar')->label('بالعربية')->maxLength(AppReleasePolicyService::RELEASE_NOTES_LENGTH)->rows(4),
+                Textarea::make('release_notes_en')->label('بالإنجليزية')->maxLength(AppReleasePolicyService::RELEASE_NOTES_LENGTH)->rows(4)->extraInputAttributes(['dir' => 'ltr']),
             ])->columnSpanFull(),
         ]);
     }

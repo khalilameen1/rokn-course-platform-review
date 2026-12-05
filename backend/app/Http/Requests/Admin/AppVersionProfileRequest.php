@@ -54,8 +54,8 @@ final class AppVersionProfileRequest extends FormRequest
             ],
             'is_force_update' => ['sometimes', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
-            'update_message_ar' => ['nullable', 'string', 'max:500'],
-            'update_message_en' => ['nullable', 'string', 'max:500'],
+            'update_message_ar' => ['nullable', 'string', 'max:'.AppReleasePolicyService::UPDATE_MESSAGE_LENGTH],
+            'update_message_en' => ['nullable', 'string', 'max:'.AppReleasePolicyService::UPDATE_MESSAGE_LENGTH],
             'download_url' => [
                 Rule::requiredIf($requiresUrl),
                 'nullable',
@@ -73,8 +73,8 @@ final class AppVersionProfileRequest extends FormRequest
                     }
                 },
             ],
-            'release_notes_ar' => ['nullable', 'string', 'max:5000'],
-            'release_notes_en' => ['nullable', 'string', 'max:5000'],
+            'release_notes_ar' => ['nullable', 'string', 'max:'.AppReleasePolicyService::RELEASE_NOTES_LENGTH],
+            'release_notes_en' => ['nullable', 'string', 'max:'.AppReleasePolicyService::RELEASE_NOTES_LENGTH],
             'authoring_request_id' => [$existing ? 'nullable' : 'required', 'uuid'],
         ] + ['editor_version' => [$existing ? 'required' : 'nullable', 'string', 'size:64']];
     }
