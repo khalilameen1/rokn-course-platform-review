@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\ProjectSubmission;
+use App\Support\OfficeDocumentText;
 use App\Support\PdfPageCount;
 use App\Support\UnicodeText;
 use Illuminate\Http\UploadedFile;
@@ -106,8 +107,7 @@ final readonly class ProjectSubmissionEffortGuard
                         continue;
                     }
                     $xml = $archive->getFromIndex($index);
-                    if (is_string($xml)
-                        && preg_match('/<(?:w:t|a:t)(?:\s[^>]*)?>\s*[^<\s][^<]*</u', $xml) === 1) {
+                    if (is_string($xml) && OfficeDocumentText::hasSubmissionText($xml)) {
                         return true;
                     }
                 }

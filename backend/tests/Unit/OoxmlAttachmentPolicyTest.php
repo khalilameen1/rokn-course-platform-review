@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Services\AiInputAttachmentService;
+use App\Services\ProjectSubmissionEffortGuard;
 use App\Support\DownloadFilename;
 use Illuminate\Http\UploadedFile;
 use PhpOffice\PhpWord\IOFactory as WordIOFactory;
@@ -29,6 +30,9 @@ final class OoxmlAttachmentPolicyTest extends TestCase
                 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
                 $service->canonicalMime(new UploadedFile($valid, 'project.docx', 'application/zip', null, true))
             );
+            self::assertSame('valid', app(ProjectSubmissionEffortGuard::class)->assess(null, [
+                new UploadedFile($valid, 'project.docx', 'application/zip', null, true),
+            ]));
             // Estimate tokens from the text Tika reads from a real Word package.
             $octetStream = new class($word, 'project.docx', 'application/octet-stream', null, true) extends UploadedFile
             {
@@ -98,8 +102,8 @@ final class OoxmlAttachmentPolicyTest extends TestCase
         self::assertTrue($zip->open($path, ZipArchive::OVERWRITE) === true);
         $main = $type === 'docx' ? 'word/document.xml' : 'ppt/presentation.xml';
         $root = $type === 'docx'
-            ? '<w:document><w:p><w:r><w:t>محاولة مشروع مكتوبة بوضوح</w:t></w:r></w:p></w:document>'
-            : '<p:presentation/>';
+            ? '<doc:document xmlns:doc="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><doc:p><doc:r><doc:t>محاولة مشروع مكتوبة بوضوح</doc:t></doc:r></doc:p></doc:document>'
+            : '<presentation xmlns="http://schemas.openxmlformats.org/presentationml/2006/main"/>';
         $zip->addFromString(
             '_rels/.rels',
             "<Relationships><Relationship Type=\"officeDocument\" Target=\"{$main}\"/></Relationships>"

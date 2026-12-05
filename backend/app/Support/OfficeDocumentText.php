@@ -7,10 +7,58 @@ namespace App\Support;
 use DOMDocument;
 use DOMXPath;
 use Symfony\Component\Process\Process;
+use XMLReader;
 
 /** Extracts text from Office packages already bounded by the upload service. */
 final class OfficeDocumentText
 {
+    private static function namespaceMatches(XMLReader $reader, string $vocabulary): bool
+    {
+        return in_array($reader->namespaceURI, [
+            "http://schemas.openxmlformats.org/{$vocabulary}/2006/main",
+            "http://purl.oclc.org/ooxml/{$vocabulary}/main",
+        ], true);
+    }
+
+    public static function hasPackageRoot(string $xml, bool $word): bool
+    {
+        if ($xml === '') {
+            return false;
+        }
+        $reader = XMLReader::fromString($xml, flags: LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        while ($reader->read()) {
+            if ($reader->nodeType === XMLReader::DOC_TYPE) {
+                return false;
+            }
+            if ($reader->nodeType === XMLReader::ELEMENT) {
+                return $reader->localName === ($word ? 'document' : 'presentation')
+                    && self::namespaceMatches($reader, $word ? 'wordprocessingml' : 'presentationml');
+            }
+        }
+
+        return false;
+    }
+
+    public static function hasSubmissionText(string $xml): bool
+    {
+        if ($xml === '') {
+            return false;
+        }
+        $reader = XMLReader::fromString($xml, flags: LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        while ($reader->read()) {
+            if ($reader->nodeType === XMLReader::DOC_TYPE) {
+                return false;
+            }
+            if ($reader->nodeType === XMLReader::ELEMENT && $reader->localName === 't'
+                && (self::namespaceMatches($reader, 'wordprocessingml') || self::namespaceMatches($reader, 'drawingml'))
+                && trim($reader->readString()) !== '') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static function word(string $path): string
     {
         return trim(self::tikaOutput($path, '-t'));

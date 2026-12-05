@@ -136,7 +136,6 @@ final class AiAttachmentContent
                 : 'presentationml.presentation.main+xml';
             $relationships = $zip->getFromName('_rels/.rels');
             $mainXml = $zip->getFromName($main);
-            $mainRoot = $extension === 'docx' ? '<w:document' : '<p:presentation';
 
             return is_string($types)
                 && str_contains($types, $marker)
@@ -144,7 +143,7 @@ final class AiAttachmentContent
                 && str_contains($relationships, 'officeDocument')
                 && str_contains($relationships, $main)
                 && is_string($mainXml)
-                && str_contains($mainXml, $mainRoot);
+                && OfficeDocumentText::hasPackageRoot($mainXml, $extension === 'docx');
         } finally {
             $zip->close();
         }
