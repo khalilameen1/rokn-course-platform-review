@@ -1,3 +1,4 @@
+import {filter, interval, take} from 'rxjs';
 import debounce from 'lodash/debounce';
 import {
   keepPreviousData,
@@ -213,14 +214,10 @@ export const usePublishedCourseCatalogue = ({
   refetchRef.current = current.refetch;
   useEffect(() => {
     if (!active || !appIsActive || !retryNeeded) return;
-    let attempts = 0;
-    const timer = setInterval(() => {
-      if (isFetchingRef.current) return;
-      if (attempts >= RETRY_ATTEMPTS) return clearInterval(timer);
-      attempts += 1;
-      void refetchRef.current().catch(() => undefined);
-    }, RETRY_INTERVAL_MS);
-    return () => clearInterval(timer);
+    const retries = interval(RETRY_INTERVAL_MS)
+      .pipe(filter(() => !isFetchingRef.current), take(RETRY_ATTEMPTS))
+      .subscribe(() => void refetchRef.current().catch(() => undefined));
+    return () => retries.unsubscribe();
   }, [active, appIsActive, retryNeeded]);
 
   // Returning to Home while it shows an error or a saved copy asks again even

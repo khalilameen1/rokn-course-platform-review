@@ -1,3 +1,4 @@
+import {filter, interval, take} from 'rxjs';
 import {useFocusEffect} from '@react-navigation/native';
 import {
   infiniteQueryOptions,
@@ -360,21 +361,10 @@ export function useNotificationsInbox() {
           }
         },
       );
-      let reconnectAttempts = 0;
-      const reconnectTimer = setInterval(() => {
-        if (
-          notificationErrorRef.current &&
-          !refreshingRef.current &&
-          AppState.currentState === 'active'
-        ) {
-          if (reconnectAttempts >= 3) {
-            clearInterval(reconnectTimer);
-            return;
-          }
-          reconnectAttempts += 1;
-          void refreshNotifications();
-        }
-      }, 20_000);
+      const retries = interval(20_000).pipe(
+        filter(() => Boolean(notificationErrorRef.current) && !refreshingRef.current && AppState.currentState === 'active'),
+        take(3),
+      ).subscribe(() => void refreshNotifications());
       return () => {
         cancelPageRead();
         refreshingRef.current = false;
@@ -384,7 +374,7 @@ export function useNotificationsInbox() {
         notificationCacheBoundaryRef.current = null;
         markAllFlightRef.current = null;
         readFlightsRef.current.clear();
-        clearInterval(reconnectTimer);
+        retries.unsubscribe();
       };
     }, [cancelPageRead, refreshNotifications]),
   );
