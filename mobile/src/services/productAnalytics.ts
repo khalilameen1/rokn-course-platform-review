@@ -1,3 +1,4 @@
+import {productEventQueue} from './productEventQueue';
 import {secureRandomUuid} from '../utils/secureRandom';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {AppState} from 'react-native';
@@ -56,22 +57,19 @@ type QueuedEvent = ProductEvent & {
   occurred_at: string;
 };
 
-const QUEUE_KEY = '@rokn/product-events/v1';
-const MAX_QUEUE_SIZE = 50;
 const MAX_BATCH_SIZE = 12;
 const FLUSH_DEBOUNCE_MS = 1_200;
 
 const productEventsOutbox = createDurableOutbox<QueuedEvent>({
-  namespace: QUEUE_KEY,
+  ...productEventQueue,
   classify: eventDeliveryFailure,
   accountScoped: true,
-  maxItems: MAX_QUEUE_SIZE,
   ttlMs: 7 * 24 * 60 * 60 * 1000,
   backoff: {baseMs: 2_000, maxMs: 60 * 60 * 1000},
 });
 
 const queueKey = (boundary?: AccountSessionBoundary) =>
-  accountScopedStorageKey(QUEUE_KEY, boundary);
+  accountScopedStorageKey(productEventQueue.namespace, boundary);
 const sessionKeys = new LRUCache<string, string>({max: 4});
 const sessionKeyForQueue = (storageKey: string) => {
   const current = sessionKeys.peek(storageKey);

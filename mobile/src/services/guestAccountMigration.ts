@@ -1,3 +1,4 @@
+import {productEventQueue} from './productEventQueue';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   assertAccountSessionBoundary,
@@ -12,7 +13,6 @@ import {migrateGuestProductFeedback} from './productFeedback';
 
 const PENDING_GUEST_MIGRATION_KEY = '@rokn/pending-guest-migration/v1';
 const HOME_SCROLL_KEY = '@rokn/home-scroll/v1';
-const PRODUCT_EVENTS_KEY = '@rokn/product-events/v1';
 const ATTACHMENT_PROMPT_KEY = 'course-attachment-prompt-seen:v1';
 const ACCOUNT_PREFERENCES = [
   'PREF_WATCH_HISTORY',
@@ -100,8 +100,8 @@ export const stageGuestAccountMigration = async (guestScope: string) => {
 };
 
 const mergeOutbox = async (guestScope: string, accountScope: string) => {
-  const sourceKey = scopedKey(PRODUCT_EVENTS_KEY, guestScope);
-  const targetKey = scopedKey(PRODUCT_EVENTS_KEY, accountScope);
+  const sourceKey = scopedKey(productEventQueue.namespace, guestScope);
+  const targetKey = scopedKey(productEventQueue.namespace, accountScope);
   const [[, sourceRaw], [, targetRaw]] = await AsyncStorage.multiGet([
     sourceKey,
     targetKey,
@@ -129,7 +129,7 @@ const mergeOutbox = async (guestScope: string, accountScope: string) => {
   });
   await AsyncStorage.setItem(
     targetKey,
-    JSON.stringify(Array.from(byId.values()).slice(-50)),
+    JSON.stringify(Array.from(byId.values()).slice(-productEventQueue.maxItems)),
   );
   await AsyncStorage.removeItem(sourceKey);
 };
