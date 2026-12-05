@@ -75,6 +75,11 @@ class BaseCourseResource extends JsonResource
      */
     public function toArray($request)
     {
+        return $this->courseData($request, includePublicModules: true);
+    }
+
+    protected function courseData($request, bool $includePublicModules): array
+    {
         $attributes = $this->resource->getAttributes();
         $activePlans = $this->relationLoaded('accessPlans')
             ? $this->accessPlans->where('is_active', true)
@@ -215,7 +220,7 @@ class BaseCourseResource extends JsonResource
 
             // The module graph is the only public course map. Paid reel
             // content remains absent; explicit previews keep playable data.
-            'modules' => $this->whenLoaded('modules', function () use ($coursePublished) {
+            'modules' => ! $includePublicModules ? null : $this->whenLoaded('modules', function () use ($coursePublished) {
                 return $this->modules->sortBy([
                     ['order', 'asc'],
                     ['id', 'asc'],

@@ -103,7 +103,7 @@ class CourseResource extends BaseCourseResource
      */
     public function toArray($request)
     {
-        $baseData = parent::toArray($request);
+        $baseData = $this->courseData($request, includePublicModules: false);
 
         $user = $this->dashboardPreviewUser ?? $this->resourceUser;
         // A dashboard actor supplies identity only so the entitled resource
