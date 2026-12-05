@@ -236,6 +236,24 @@ final class AdminCouponManagementTest extends TestCase
         Storage::disk('public')->assertExists($path);
     }
 
+    public function test_edit_keeps_the_course_and_start_until_explicitly_cleared(): void
+    {
+        $writer = app(AdminCouponAuthoringService::class);
+        $course = $this->course();
+        $fields = $this->fields($course) + ['starts_at' => now()->subDay()->format('Y-m-d H:i')];
+        $coupon = $writer->create($fields, (string) Str::uuid(), null, static function (): void {})->fresh();
+        $start = $coupon->starts_at;
+        unset($fields['starts_at'], $fields['course_id']);
+        $writer->update($coupon, $fields, CouponEditorVersion::for($coupon), null);
+        $coupon->refresh();
+        self::assertEquals($course->id, $coupon->course_id);
+        self::assertEquals($start, $coupon->starts_at);
+        $writer->update($coupon, $fields + ['starts_at' => null, 'course_id' => null], CouponEditorVersion::for($coupon), null);
+        $coupon->refresh();
+        self::assertNull($coupon->course_id);
+        self::assertNull($coupon->starts_at);
+    }
+
     private function fields(?Course $course = null): array
     {
         return [

@@ -74,7 +74,7 @@ final readonly class AdminCouponAuthoringService
     /** @param array<string,mixed> $validated */
     public function update(Coupon $coupon, array $validated, string $editorVersion, ?UploadedFile $image): void
     {
-        $payload = $this->payload($validated);
+        $payload = $this->payload($validated, existing: $coupon);
         $path = $this->stageImage($image, 'admin-coupon-update|'.$coupon->id.'|'.$editorVersion);
         try {
             DB::transaction(function () use ($coupon, $payload, $editorVersion, $path): void {
@@ -135,11 +135,14 @@ final readonly class AdminCouponAuthoringService
     }
 
     /** @param array<string,mixed> $validated @return array<string,mixed> */
-    private function payload(array $validated, bool $creating = false): array
+    private function payload(array $validated, bool $creating = false, ?Coupon $existing = null): array
     {
         $payload = Arr::only($validated, Coupon::EDITABLE_FIELDS);
-        $payload['course_id'] = filled($payload['course_id'] ?? null) ? (int) $payload['course_id'] : null;
-        $payload['starts_at'] = BusinessClock::localInputToUtc($payload['starts_at'] ?? null);
+        $courseId = array_key_exists('course_id', $payload) ? $payload['course_id'] : $existing?->course_id;
+        $payload['course_id'] = filled($courseId) ? (int) $courseId : null;
+        $payload['starts_at'] = array_key_exists('starts_at', $payload)
+            ? BusinessClock::localInputToUtc($payload['starts_at'])
+            : $existing?->starts_at;
         $expiryDay = BusinessClock::localDate((string) $payload['expiry_date']);
         if ($creating && $expiryDay->isBefore(BusinessClock::now()->startOfDay())) {
             throw ValidationException::withMessages(['expiry_date' => 'تاريخ الانتهاء يجب أن يكون اليوم أو بعده']);
