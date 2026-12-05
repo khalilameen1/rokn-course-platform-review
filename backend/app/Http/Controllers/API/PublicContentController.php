@@ -15,7 +15,13 @@ use Illuminate\Support\Facades\Lang;
 
 final class PublicContentController extends Controller
 {
-    public const PAGES = ['about', 'privacy', 'terms', 'returns', 'contact'];
+    public const PAGES = [
+        'about' => 'about',
+        'privacy' => 'privacy',
+        'terms' => 'terms',
+        'returns' => 'returns-policy',
+        'contact' => 'contact',
+    ];
 
     public function show(
         Request $request,
@@ -24,7 +30,7 @@ final class PublicContentController extends Controller
         ManagedPublicContentService $managedContent,
         PublicAppSettingsService $publicSettings
     ): JsonResponse {
-        abort_unless(in_array($page, self::PAGES, true), 404);
+        abort_unless(isset(self::PAGES[$page]), 404);
 
         $locale = RoknLocale::fromRequest($request);
         $translation = Lang::get($page, [], $locale);
@@ -36,7 +42,7 @@ final class PublicContentController extends Controller
             'title' => (string) ($translation['title'] ?? $translation['heading'] ?? ''),
             'heading' => (string) ($translation['heading'] ?? $translation['title'] ?? ''),
             'content' => $translation,
-            'web_url' => $this->webUrl($page),
+            'web_url' => route(self::PAGES[$page]),
         ];
 
         $managedBody = $managedContent->body($page, $locale);
@@ -73,16 +79,5 @@ final class PublicContentController extends Controller
         $response->isNotModified($request);
 
         return $response;
-    }
-
-    private function webUrl(string $page): string
-    {
-        return match ($page) {
-            'about' => route('about'),
-            'privacy' => route('privacy'),
-            'terms' => route('terms'),
-            'returns' => route('returns-policy'),
-            'contact' => route('contact'),
-        };
     }
 }
