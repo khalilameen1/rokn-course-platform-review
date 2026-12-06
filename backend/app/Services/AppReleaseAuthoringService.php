@@ -120,12 +120,7 @@ final class AppReleaseAuthoringService
         }
         if (! $this->releasePolicy->isAllowedDownloadUrl($data['distribution_channel'], $url)) {
             throw ValidationException::withMessages([
-                'download_url' => match ($data['distribution_channel']) {
-                    'play' => 'استخدم صفحة تطبيق ركن الصحيحة على Google Play',
-                    'appstore' => 'استخدم صفحة تطبيق ركن على App Store',
-                    'direct' => 'استخدم رابط APK مباشرًا على rokn.app',
-                    default => 'رابط التحديث لا يطابق قناة التوزيع',
-                },
+                'download_url' => AppReleasePolicyService::invalidDownloadUrlMessage($data['distribution_channel']),
             ]);
         }
     }

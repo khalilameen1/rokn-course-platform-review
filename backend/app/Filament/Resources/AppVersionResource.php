@@ -76,12 +76,12 @@ final class AppVersionResource extends DomainResource
                 $identity('version_code'), $identity('build_number'),
             ])->columnSpanFull(),
             Section::make('التحديث')->columns(2)->schema([
-                TextInput::make('download_url')->label('رابط التحديث')->url()->maxLength(2048)->columnSpanFull()
+                TextInput::make('download_url')->label('رابط التحديث')->url()->maxLength(AppReleasePolicyService::DOWNLOAD_URL_LENGTH)->columnSpanFull()
                     ->required(fn (Get $get): bool => AppReleasePolicyService::requiresDownloadUrl((bool) $get('is_active'), (bool) $get('is_force_update')))
                     ->extraInputAttributes(['dir' => 'ltr'])->rules(fn (Get $get): array => [
                         function (string $attribute, $value, $fail) use ($get): void {
                             if (! app(AppReleasePolicyService::class)->isAllowedDownloadUrl((string) $get('distribution_channel'), $value)) {
-                                $fail('استخدم رابط التحديث الرسمي المطابق لقناة التوزيع');
+                                $fail(AppReleasePolicyService::invalidDownloadUrlMessage((string) $get('distribution_channel')));
                             }
                         },
                     ]),

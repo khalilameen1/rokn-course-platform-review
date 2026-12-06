@@ -60,16 +60,11 @@ final class AppVersionProfileRequest extends FormRequest
                 Rule::requiredIf($requiresUrl && ($this->has('download_url') || blank($existing?->download_url))),
                 'nullable',
                 'string',
-                'max:2048',
+                'max:'.AppReleasePolicyService::DOWNLOAD_URL_LENGTH,
                 'url',
                 function (string $attribute, $value, $fail) use ($channel, $releasePolicy): void {
                     if (! $releasePolicy->isAllowedDownloadUrl($channel, $value)) {
-                        $fail(match ($channel) {
-                            'play' => 'استخدم صفحة تطبيق ركن الصحيحة على Google Play',
-                            'appstore' => 'استخدم صفحة تطبيق ركن على App Store',
-                            'direct' => 'استخدم رابط APK مباشرًا على rokn.app',
-                            default => 'رابط التحديث لا يطابق قناة التوزيع',
-                        });
+                        $fail(AppReleasePolicyService::invalidDownloadUrlMessage($channel));
                     }
                 },
             ],

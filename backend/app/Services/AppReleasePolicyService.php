@@ -17,6 +17,8 @@ final class AppReleasePolicyService
 
     public const UPDATE_MESSAGE_LENGTH = 500;
 
+    public const DOWNLOAD_URL_LENGTH = 2048;
+
     public const RELEASE_NOTES_LENGTH = 5000;
 
     public static function requiresDownloadUrl(bool $active, bool $forced): bool
@@ -65,6 +67,16 @@ final class AppReleasePolicyService
             'api_contract' => max(1, (int) config('mobile_contract.current_version', 1)),
             'api_minimum' => max(1, (int) config('mobile_contract.minimum_supported_version', 1)),
         ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+    }
+
+    public static function invalidDownloadUrlMessage(string $channel): string
+    {
+        return match ($channel) {
+            'play' => 'استخدم صفحة تطبيق ركن الصحيحة على Google Play',
+            'appstore' => 'استخدم صفحة تطبيق ركن على App Store',
+            'direct' => 'استخدم رابط APK مباشرًا على rokn.app',
+            default => 'رابط التحديث لا يطابق قناة التوزيع',
+        };
     }
 
     public function isAllowedDownloadUrl(string $channel, mixed $value): bool
