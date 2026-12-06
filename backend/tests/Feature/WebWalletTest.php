@@ -181,6 +181,14 @@ final class WebWalletTest extends TestCase
         $this->post('/recharge/orders/'.$order->order_ref.'/resume')->assertStatus(303);
     }
 
+    public function test_reversed_topup_shows_its_final_state_without_a_new_payment_prompt(): void
+    {
+        $order = $this->pendingOrder();
+        $order->update(['status' => Order::STATUS_APPROVED, 'financial_status' => Order::FINANCIAL_REVERSED]);
+        $this->actingAs($this->student, 'student')->get('/recharge/orders/'.$order->order_ref)
+            ->assertOk()->assertSee('تم عكس عملية الشحن')->assertDontSee('يمكنك اختيار الباقة والمحاولة من جديد');
+    }
+
     public function test_cancelled_and_review_receipts_still_refresh_on_return(): void
     {
         $order = $this->pendingOrder();

@@ -52,6 +52,11 @@ const finitePositiveNumber = (value: unknown) => {
   return Number.isFinite(number) && number > 0 ? number : undefined;
 };
 
+const isClosedWithoutCredit = (status: string, financialStatus: string) =>
+  ['failed', 'cancelled', 'rejected'].includes(status) ||
+  (status === 'approved' &&
+    ['refunded', 'chargeback', 'reversed', 'partially_recovered'].includes(financialStatus));
+
 const positiveInteger = (value: unknown) => {
   const number = Number(value);
   return Number.isSafeInteger(number) && number > 0 ? number : undefined;
@@ -190,13 +195,7 @@ export const reconcileCoinCheckoutOrder = async (
     if (status === 'approved' && financialStatus === 'review_required') {
       return {approved: false, pending: true, coinsAdded: 0};
     }
-    if (
-      (status === 'approved' &&
-        ['refunded', 'chargeback', 'reversed', 'partially_recovered'].includes(
-          financialStatus,
-        )) ||
-      ['failed', 'cancelled', 'rejected'].includes(status)
-    ) {
+    if (isClosedWithoutCredit(status, financialStatus)) {
       return {approved: false, pending: false, coinsAdded: 0};
     }
     if (!status || !financialStatus) {
@@ -238,7 +237,7 @@ export const abandonCoinCheckoutOrder = async (
     const financialStatus = String(data.financial_status || '').toLowerCase();
     const coinsAdded = positiveInteger(data.coins_added) ?? 0;
     const approved = status === 'approved' && financialStatus === 'settled';
-    const terminal = ['cancelled', 'rejected', 'failed'].includes(status);
+    const terminal = isClosedWithoutCredit(status, financialStatus);
     return {
       approved,
       pending: !approved && !terminal,

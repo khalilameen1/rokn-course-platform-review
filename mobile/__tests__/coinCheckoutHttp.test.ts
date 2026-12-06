@@ -179,6 +179,18 @@ describe('coin checkout HTTP contract', () => {
     },
   );
 
+  it.each(['refunded', 'chargeback', 'reversed', 'partially_recovered'])(
+    'retires an approved order after %s',
+    async financialStatus => {
+      (publicRequest.post as jest.Mock).mockResolvedValueOnce({
+        data: {data: {status: 'approved', financial_status: financialStatus, coins_added: 0}},
+      });
+      await expect(abandonCoinCheckoutOrder('PKG-REVERSED', boundary)).resolves.toEqual({
+        approved: false, pending: false, coinsAdded: 0,
+      });
+    },
+  );
+
   it('retires an orphaned local attempt when the server has no order', async () => {
     (publicRequest.post as jest.Mock).mockRejectedValueOnce({
       status: 404,
