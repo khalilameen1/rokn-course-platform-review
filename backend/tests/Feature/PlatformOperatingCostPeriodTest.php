@@ -85,6 +85,17 @@ final class PlatformOperatingCostPeriodTest extends TestCase
             $exported[] = $row;
         });
         self::assertEquals($report['student_rows']->toArray(), collect($exported)->toArray());
+
+        $request = $this->validatedFormRequest(OperatingCostReportRequest::class, Request::create('/report', 'GET', ['period' => '7d']));
+        $download = app(OperatingCostPoolController::class)->exportReport($request, app(PlatformCommercialReportService::class));
+        ob_start();
+        $download->sendContent();
+        $csv = \League\Csv\Reader::fromString((string) ob_get_clean())->setHeaderOffset(0);
+        $student = $csv->first();
+        self::assertSame('1', $student['طلبات AI ناجحة']);
+        self::assertSame('1', $student['طلبات AI فاشلة']);
+        self::assertSame('1', $student['بلا نتيجة']);
+        self::assertSame('66.67', $student['نسبة فشل AI']);
     }
 
     public function test_course_scope_does_not_adopt_shared_invoice_and_cohort_never_allocates_it(): void
