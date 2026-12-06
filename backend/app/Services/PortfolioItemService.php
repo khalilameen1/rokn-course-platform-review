@@ -454,6 +454,15 @@ final readonly class PortfolioItemService
 
             $ranks = array_column($items, 'sort_order');
             [$items[$index], $items[$target]] = [$items[$target], $items[$index]];
+            // Reserve space below the maximum for any later pair that cannot share a rank.
+            $ceiling = (int) config('learner_contracts.portfolio_order.max_position');
+            for ($i = count($items) - 1; $i >= 0; $i--) {
+                if (isset($items[$i + 1]) && $items[$i]->id < $items[$i + 1]->id) {
+                    $ceiling--;
+                }
+                abort_if($ceiling < 0, 409);
+                $ranks[$i] = min($ranks[$i], $ceiling);
+            }
             $previous = null;
             $rank = 0;
             $changes = [];

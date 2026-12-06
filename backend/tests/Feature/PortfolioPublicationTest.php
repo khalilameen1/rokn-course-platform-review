@@ -536,6 +536,19 @@ final class PortfolioPublicationTest extends TestCase
         $this->assertSame($order, $owner->portfolioItems()->orderBy('sort_order')->orderByDesc('id')->pluck('id')->all());
     }
 
+    public function test_adjacent_projects_tied_at_the_maximum_remain_inside_the_position_range(): void
+    {
+        $owner = $this->owner();
+        $maximum = (int) config('learner_contracts.portfolio_order.max_position');
+        $older = $owner->portfolioItems()->create(['title' => 'Older', 'sort_order' => $maximum]);
+        $newer = $owner->portfolioItems()->create(['title' => 'Newer', 'sort_order' => $maximum]);
+        $this->actingAs($owner, 'api')->postJson("/api/v1/portfolio/{$newer->id}/move", [
+            'neighbor_id' => $older->id, 'direction' => 1,
+        ])->assertOk();
+        $this->assertSame($maximum - 1, $older->fresh()->sort_order);
+        $this->assertSame($maximum, $newer->fresh()->sort_order);
+    }
+
     public function test_cover_featured_order_and_skills_alias_follow_the_owner(): void
     {
         $owner = $this->owner();
