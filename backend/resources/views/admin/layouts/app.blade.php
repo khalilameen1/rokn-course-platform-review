@@ -53,6 +53,7 @@
 
 @yield('scripts')
 @stack('scripts')
+@include('shared.text-length')
 </body>
 </html>
 

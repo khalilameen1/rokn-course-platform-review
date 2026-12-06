@@ -94,7 +94,7 @@
                         </div>
                         <div class="form-group-modern">
                             <label class="form-label-modern">عنوان النافذة</label>
-                            <input class="form-control-modern" type="text" maxlength="{{ \App\Http\Requests\Admin\CourseRequest::ATTACHMENT_TITLE_MAX_LENGTH }}" name="attachment_prompt_title" value="{{ old('attachment_prompt_title', $course->attachment_prompt_title ?: config('learner_contracts.attachment_prompt_copy.title')) }}">
+                            <input class="form-control-modern" type="text" data-max-codepoints="{{ \App\Http\Requests\Admin\CourseRequest::ATTACHMENT_TITLE_MAX_LENGTH }}" name="attachment_prompt_title" value="{{ old('attachment_prompt_title', $course->attachment_prompt_title ?: config('learner_contracts.attachment_prompt_copy.title')) }}">
                         </div>
                     </div>
                     <div class="form-group-modern">
@@ -107,11 +107,11 @@
                     </div>
                     <div class="form-group-modern">
                         <label class="form-label-modern">نص النافذة</label>
-                        <textarea class="form-control-modern" rows="3" maxlength="{{ \App\Http\Requests\Admin\CourseRequest::ATTACHMENT_BODY_MAX_LENGTH }}" name="attachment_prompt_body">{{ old('attachment_prompt_body', $course->attachment_prompt_body ?: config('learner_contracts.attachment_prompt_copy.body')) }}</textarea>
+                        <textarea class="form-control-modern" rows="3" data-max-codepoints="{{ \App\Http\Requests\Admin\CourseRequest::ATTACHMENT_BODY_MAX_LENGTH }}" name="attachment_prompt_body">{{ old('attachment_prompt_body', $course->attachment_prompt_body ?: config('learner_contracts.attachment_prompt_copy.body')) }}</textarea>
                     </div>
                     <div class="form-group-modern">
                         <label class="form-label-modern">نص زر الفتح</label>
-                        <input class="form-control-modern" type="text" maxlength="{{ \App\Http\Requests\Admin\CourseRequest::ATTACHMENT_BUTTON_MAX_LENGTH }}" name="attachment_prompt_button_text" value="{{ old('attachment_prompt_button_text', $course->attachment_prompt_button_text ?: config('learner_contracts.attachment_prompt_copy.button_text')) }}">
+                        <input class="form-control-modern" type="text" data-max-codepoints="{{ \App\Http\Requests\Admin\CourseRequest::ATTACHMENT_BUTTON_MAX_LENGTH }}" name="attachment_prompt_button_text" value="{{ old('attachment_prompt_button_text', $course->attachment_prompt_button_text ?: config('learner_contracts.attachment_prompt_copy.button_text')) }}">
                     </div>
                 </div>
                     <div class="form-group-modern">
@@ -200,14 +200,14 @@
                     </div>
                     <div class="form-group-modern">
                         <label for="catalog_badge_ar" class="form-label-modern">شارة البطاقة</label>
-                        <input type="text" id="catalog_badge_ar" name="catalog_badge_ar" class="form-control-modern" placeholder="مثال مجاني أو جديد" maxlength="{{ \App\Http\Requests\Admin\CourseRequest::CATALOG_BADGE_MAX_LENGTH }}" value="{{ old('catalog_badge_ar', $course->catalog_badge_ar ?? '') }}">
+                        <input type="text" id="catalog_badge_ar" name="catalog_badge_ar" class="form-control-modern" placeholder="مثال مجاني أو جديد" data-max-codepoints="{{ \App\Http\Requests\Admin\CourseRequest::CATALOG_BADGE_MAX_LENGTH }}" value="{{ old('catalog_badge_ar', $course->catalog_badge_ar ?? '') }}">
                         <div class="form-help">اتركها فارغة إذا لم تكن لها قيمة حقيقية.</div>
                     </div>
                 </div>
                 <div class="form-row">
                     <div class="form-group-modern">
                         <label for="catalog_badge_en" class="form-label-modern">شارة البطاقة بالإنجليزية</label>
-                        <input type="text" id="catalog_badge_en" name="catalog_badge_en" class="form-control-modern" maxlength="{{ \App\Http\Requests\Admin\CourseRequest::CATALOG_BADGE_MAX_LENGTH }}" value="{{ old('catalog_badge_en', $course->catalog_badge_en ?? '') }}">
+                        <input type="text" id="catalog_badge_en" name="catalog_badge_en" class="form-control-modern" data-max-codepoints="{{ \App\Http\Requests\Admin\CourseRequest::CATALOG_BADGE_MAX_LENGTH }}" value="{{ old('catalog_badge_en', $course->catalog_badge_en ?? '') }}">
                     </div>
                     <div class="form-group-modern">
                         <label for="catalog_badge_tone" class="form-label-modern">لون الشارة</label>

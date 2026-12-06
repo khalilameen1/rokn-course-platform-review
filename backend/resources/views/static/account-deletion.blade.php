@@ -4,6 +4,7 @@
 @section('meta_description', __('account-deletion.description'))
 
 @section('content')
+    @include('shared.text-length')
     <style>
         .deletion-page{max-width:860px;margin:0 auto;padding:72px 22px 96px;color:#f5f7fb;text-align:start}
         .deletion-shell{background:linear-gradient(155deg,#111827 0%,#0b1020 100%);border:1px solid rgba(132,151,190,.22);border-radius:28px;padding:clamp(24px,5vw,48px);box-shadow:0 28px 80px rgba(0,0,0,.28)}
@@ -72,7 +73,7 @@
 
                     <div class="deletion-field">
                         <label for="name">{{ __('account-deletion.name') }}</label>
-                        <input id="name" name="name" type="text" maxlength="{{ \App\Support\AccountDeletionFields::NAME_MAX_LENGTH }}" value="{{ old('name') }}" autocomplete="name" required>
+                        <input id="name" name="name" type="text" data-max-codepoints="{{ \App\Support\AccountDeletionFields::NAME_MAX_LENGTH }}" value="{{ old('name') }}" autocomplete="name" required>
                     </div>
                     <div class="deletion-field">
                         <label for="email">{{ __('account-deletion.email') }}</label>
@@ -84,7 +85,7 @@
                     </div>
                     <div class="deletion-field">
                         <label for="reason">{{ __('account-deletion.reason') }} <span class="deletion-note">{{ __('account-deletion.optional') }}</span></label>
-                        <textarea id="reason" name="reason" maxlength="{{ \App\Support\AccountDeletionFields::REASON_MAX_LENGTH }}">{{ old('reason') }}</textarea>
+                        <textarea id="reason" name="reason" data-max-codepoints="{{ \App\Support\AccountDeletionFields::REASON_MAX_LENGTH }}">{{ old('reason') }}</textarea>
                     </div>
                     <label class="deletion-confirm">
                         <input name="confirm" type="checkbox" value="1" required @checked(old('confirm'))>

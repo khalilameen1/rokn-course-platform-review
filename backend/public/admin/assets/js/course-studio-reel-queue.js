@@ -27,17 +27,19 @@
             ownerId, courseId, sectionId: () => 'queue', currentAuthoringVersion: () => core.authoringVersion,
         });
         const forgetRecord = file => records.clear(file);
-        const titleLimit = form.elements.title_ar?.maxLength;
-        const titleFromFile = file => String(file.name || '')
+        const titleLimit = Number(form.elements.title_ar?.dataset.maxCodepoints);
+        const titleFromFile = file => Array.from(String(file.name || '')
             .replace(/\.[^.]+$/, '')
             .replace(/\s+/g, ' ')
-            .trim()
-            .slice(0, titleLimit > 0 ? titleLimit : undefined) || 'مقطع جديد';
+            .trim()).slice(0, titleLimit > 0 ? titleLimit : undefined).join('') || 'مقطع جديد';
         const moduleTitle = moduleId => outline.getModule(moduleId)?.title || 'الوحدة';
 
         const run = async (item, control) => {
             if (item.claim && item.claimVersion !== core.authoringVersion) item.claim = '';
             if (!item.title) throw new Error('أضف عنوان المقطع أولًا');
+            if (titleLimit > 0 && Array.from(item.title).length > titleLimit) {
+                throw new Error(`الحد الأقصى للعنوان ${titleLimit} حرف`);
+            }
             if (!item.claim) {
                 const transfer = window.RoknBunnyUploadTransfer.createForForm(form, {
                     records,
@@ -109,7 +111,7 @@
             const buttons = row.querySelector('.studio-reel-queue__buttons');
             buttons.append(button('cancel', 'إيقاف'), button('retry', 'إعادة المحاولة'), button('remove', 'إزالة'));
             const titleInput = row.querySelector('input');
-            if (titleLimit > 0) titleInput.maxLength = titleLimit;
+            if (titleLimit > 0) titleInput.dataset.maxCodepoints = String(titleLimit);
             titleInput.addEventListener('change', event => queue.rename(snapshot.id, event.target.value));
             rows.set(snapshot.id, row);
             list.append(row);

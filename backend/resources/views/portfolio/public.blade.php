@@ -42,7 +42,7 @@
             <input type="hidden" name="revision" value="{{ $portfolio['review']['revision'] }}">
             <input type="hidden" name="snapshot_hash" value="{{ $portfolio['review']['snapshot_hash'] }}">
             <label for="review-reason">سبب الرفض لصاحب المعرض (مطلوب عند الرفض)</label>
-            <textarea id="review-reason" name="reason" rows="3" maxlength="{{ \App\Http\Requests\Admin\PortfolioDecisionRequest::REJECTION_REASON_MAX_LENGTH }}">{{ old('reason') }}</textarea>
+            <textarea id="review-reason" name="reason" rows="3" data-max-codepoints="{{ \App\Http\Requests\Admin\PortfolioDecisionRequest::REJECTION_REASON_MAX_LENGTH }}">{{ old('reason') }}</textarea>
             <button type="submit" name="decision" value="approved">اعتماد هذه النسخة للمشاركة</button>
             <button type="submit" name="decision" value="rejected">رفض المشاركة</button>
         </form>
@@ -102,7 +102,7 @@
         <form method="POST" action="{{ route('portfolio.report', $profile['slug']) }}">
             @csrf
             <label for="report-message">ما المشكلة؟</label>
-            <textarea id="report-message" name="message" rows="3" minlength="{{ \App\Support\PortfolioReportFields::MIN_MESSAGE_LENGTH }}" maxlength="{{ \App\Support\PortfolioReportFields::MAX_MESSAGE_LENGTH }}" required>{{ old('message') }}</textarea>
+            <textarea id="report-message" name="message" rows="3" data-min-codepoints="{{ \App\Support\PortfolioReportFields::MIN_MESSAGE_LENGTH }}" data-max-codepoints="{{ \App\Support\PortfolioReportFields::MAX_MESSAGE_LENGTH }}" required>{{ old('message') }}</textarea>
             <label for="report-email">بريدك للمتابعة (اختياري)</label>
             <input id="report-email" name="email" type="email" maxlength="{{ \App\Support\PortfolioReportFields::MAX_EMAIL_LENGTH }}" autocomplete="email" value="{{ old('email') }}">
             <button type="submit">إرسال البلاغ</button>
@@ -112,5 +112,6 @@
     <p><a href="{{ route('contact') }}">تواصل مع ركن</a></p>
 </div></footer>
 @include('portfolio.partials.lightbox')
+@include('shared.text-length')
 </body>
 </html>

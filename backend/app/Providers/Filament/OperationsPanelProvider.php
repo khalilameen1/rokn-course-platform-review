@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers\Filament;
 
 use App\Filament\Auth\EditStaffProfile;
+use App\Filament\Forms\TextLength;
 use App\Filament\Navigation\LegacyWorkspaces;
 use App\Filament\Pages\Dashboard;
 use App\Http\Middleware\ApplyLocale;
@@ -15,6 +16,9 @@ use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\Actions\Action;
 use Filament\FontProviders\LocalFontProvider;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\View\PanelsRenderHook;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
@@ -49,6 +53,13 @@ final class OperationsPanelProvider extends PanelProvider
             );
         });
 
+        foreach ([TextInput::class, Textarea::class] as $type) {
+            $type::configureUsing(static fn (TextInput|Textarea $component) => $component->extraAlpineAttributes(
+                static fn (TextInput|Textarea $component): array => TextLength::attributes($component),
+                merge: true
+            ));
+        }
+
         // FilePond's async initial reads must start after draft restoration.
         // Otherwise their older Livewire snapshots can replace restored values.
         FileUpload::configureUsing(static function (FileUpload $field): void {
@@ -62,6 +73,7 @@ final class OperationsPanelProvider extends PanelProvider
         return $panel
             ->default()
             ->id('operations')
+            ->renderHook(PanelsRenderHook::BODY_END, fn () => view('shared.text-length'))
             ->path('operations')
             ->authGuard('web')
             ->profile(EditStaffProfile::class, isSimple: false)
