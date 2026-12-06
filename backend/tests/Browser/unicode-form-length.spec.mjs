@@ -3,6 +3,9 @@ import { expect, test } from '@playwright/test';
 const valid = field => field.evaluate(element => element.checkValidity());
 
 test('portfolio review and public reporting count complete Arabic text and emoji', async ({ page }) => {
+    await page.route('https://media.dashboard.localhost/**', route => route.fulfill({
+        contentType: 'image/png', path: 'public/assets/app-artwork/v1/coin.png',
+    }));
     await page.goto('/operations/portfolio-reviews');
     const row = page.getByRole('row').filter({ hasText: 'حساب المتصفح client' });
     await row.getByRole('link', { name: 'معاينة ومراجعة', exact: true }).click();
@@ -15,6 +18,7 @@ test('portfolio review and public reporting count complete Arabic text and emoji
     await reason.fill('');
     await page.getByRole('button', { name: 'اعتماد هذه النسخة للمشاركة' }).click();
 
+    await expect(page.getByText('تم حفظ قرار المراجعة لهذه النسخة')).toBeVisible();
     await page.goto('/@rokn-bbbbbbbbbbbbbbbbbbbbbbbb');
     await page.locator('#report summary').click();
     const message = page.locator('#report-message');

@@ -64,6 +64,7 @@ foreach ([
     'APP_CONFIG_CACHE' => $storage.'/unused-config.php',
     'LARAVEL_STORAGE_PATH' => $storage,
     'DB_CONNECTION' => 'sqlite', 'DB_DATABASE' => $storage.'/database.sqlite',
+    'BUNNY_STORAGE_CDN_HOSTNAME' => 'media.dashboard.localhost', 'BUNNY_STORAGE_TOKEN_AUTH_KEY' => 'browser-fixture-only',
     'SESSION_DRIVER' => 'file', 'SESSION_COOKIE' => 'rokn_dashboard_browser',
     'SESSION_SECURE_COOKIE' => 'false', 'SESSION_DOMAIN' => '',
     // Filament's notification mailbox must survive its follow-up HTTP request.
