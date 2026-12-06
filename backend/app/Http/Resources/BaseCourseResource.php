@@ -268,6 +268,18 @@ class BaseCourseResource extends JsonResource
         return $content;
     }
 
+    protected function sectionIdentity(CourseSection $section): array
+    {
+        return [
+            'id' => $section->id,
+            'content_id' => $section->sectionable_id,
+            'title' => $section->title,
+            'type' => $section->getSectionType(),
+            'order' => $section->order,
+            'module_id' => $section->module_id,
+        ];
+    }
+
     /** Build a public section inside the canonical module graph. */
     protected function publicSectionPayload($section, bool $coursePublished): array
     {
@@ -275,13 +287,7 @@ class BaseCourseResource extends JsonResource
             && $section->getSectionType() === 'lesson'
             && $section->relationLoaded('sectionable')
             && ($section->sectionable?->isPlayablePreview() ?? false);
-        $data = [
-            'id' => $section->id,
-            'content_id' => $section->sectionable_id,
-            'title' => $section->title,
-            'type' => $section->getSectionType(),
-            'order' => $section->order,
-            'module_id' => $section->module_id,
+        $data = $this->sectionIdentity($section) + [
             'is_preview' => $isPreview,
             'is_locked' => ! $isPreview,
             'lock_reason' => $isPreview ? null : 'course_purchase_required',

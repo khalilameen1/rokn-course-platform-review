@@ -323,13 +323,7 @@ class CourseResource extends BaseCourseResource
         $mediaUnavailable = $section->getSectionType() === 'lesson'
             && ! ($section->sectionable?->hasReadyMediaState() ?? false);
         $isLocked = $isLocked || $mediaUnavailable;
-        $data = [
-            'id' => $section->id,
-            'content_id' => $section->sectionable_id,
-            'title' => $section->title,
-            'type' => $section->getSectionType(),
-            'order' => $section->order,
-            'module_id' => $section->module_id,
+        $data = $this->sectionIdentity($section) + [
             'is_preview' => $isPreview,
             'is_locked' => $isLocked,
             'is_completed' => (bool) (
