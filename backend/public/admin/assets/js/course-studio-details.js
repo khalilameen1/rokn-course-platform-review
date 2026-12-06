@@ -49,8 +49,25 @@
             window.setTimeout(() => focusable?.focus(), 180);
         };
 
+        // Native reset restores the last acknowledged save, including every selected option.
+        const rememberSavedFields = () => {
+            for (const field of form.querySelectorAll('input[name], textarea[name], select[name]')) {
+                if (field.type === 'hidden' || field.type === 'file') continue;
+                if (field.options) {
+                    for (const option of field.options) option.defaultSelected = option.selected;
+                } else if (field.type === 'checkbox' || field.type === 'radio') {
+                    field.defaultChecked = field.checked;
+                } else {
+                    field.defaultValue = field.value;
+                }
+            }
+        };
         const close = () => {
             if (form.getAttribute('aria-busy') === 'true') return;
+            form.reset();
+            for (const field of form.querySelectorAll('select, input[type="checkbox"], input[type="radio"]')) {
+                field.dispatchEvent(new Event('change', {bubbles: true}));
+            }
             panel.hidden = true;
             core.showFeedback(feedback);
         };
@@ -104,6 +121,7 @@
                     && currentUrl.pathname === destination.pathname
                     && currentUrl.search === destination.search;
                 applySavedCourse(course);
+                rememberSavedFields();
                 coordinator.markClean('course');
                 if (staysInDraft || (intent === 'save' && !coordinator.confirmDiscard())) {
                     core.showFeedback(feedback, message, Boolean(issues.length));

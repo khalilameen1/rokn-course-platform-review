@@ -71,7 +71,7 @@ ${module.sections.map(item => `<div class="outline-item" data-section-id="${item
 <button type="submit">حفظ الوحدة</button></form></section></div>
 <button data-studio-course-open="publish">إعدادات النشر</button><section id="studioCoursePanel" hidden>
 <form id="studioCourseForm" action="/course"><input type="hidden" name="authoring_version"><input name="title_ar" value="${courseTitle}">
-<button type="submit" name="publishing_intent" value="save">حفظ المسودة</button>
+<button type="button" data-studio-course-close>إلغاء</button><button type="submit" name="publishing_intent" value="save">حفظ المسودة</button>
 <button type="submit" name="publishing_intent" value="publish">نشر التعديلات</button></form><div data-course-feedback hidden></div></section>
 <div id="courseStudioToast"></div></div>
 <script>window.RoknCourseVideoUpload={isBusy:()=>false,setSectionContext:()=>{
@@ -149,6 +149,21 @@ try {
     const moduleEdit = id => page.locator(`[data-inline-module-edit][data-module-id="${id}"]`).click();
     const title = page.locator('#sectionForm [name="title_ar"]');
 
+    await check('cancelling course settings restores the last acknowledged title', async () => {
+        const open = () => page.locator('[data-studio-course-open]').click();
+        await open();
+        const field = page.locator('#studioCourseForm [name="title_ar"]');
+        await field.fill('Saved title');
+        await page.locator('[value="save"]').click();
+        await settled();
+        await field.fill('Discard this title');
+        await page.locator('[data-studio-course-close]').click();
+        await open();
+        assert.equal(await field.inputValue(), 'Saved title');
+        await page.locator('[value="save"]').click();
+        await settled();
+        assert.equal(requests.at(-1).body.title_ar, 'Saved title');
+    });
     await check('same-kind section replacement retains unsaved title and caption on decline', async () => {
         await sectionEdit(101);
         await title.fill('عنوان لم يحفظ');
