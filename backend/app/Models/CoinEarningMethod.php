@@ -284,7 +284,7 @@ class CoinEarningMethod extends Model
     private function socialChannel(): ?string
     {
         $key = strtolower(trim((string) $this->action_key));
-        foreach (['instagram', 'tiktok', 'facebook', 'youtube'] as $channel) {
+        foreach (array_keys(config('learner_contracts.reward_social_actions')) as $channel) {
             if ($key === $channel || str_contains($key, $channel)) {
                 return $channel;
             }

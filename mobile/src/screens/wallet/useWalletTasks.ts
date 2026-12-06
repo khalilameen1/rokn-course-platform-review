@@ -1,3 +1,4 @@
+import socialActions from '../../config/contracts/reward_social_actions.json';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useIsFocused} from '@react-navigation/native';
 import {Alert} from 'react-native';
@@ -23,12 +24,10 @@ const isCoinGuideTask = (task: CoinTask) =>
 
 const isWhatsAppTask = (task: CoinTask) => task.actionKey === 'link_whatsapp';
 
-const isSocialTask = (task: CoinTask) => {
-  const action = task.actionKey.toLowerCase();
-  return ['instagram', 'tiktok', 'facebook', 'youtube'].some(channel =>
-    action.includes(channel),
-  );
-};
+const socialAction = (task: CoinTask) =>
+  Object.entries(socialActions).find(([channel]) =>
+    task.actionKey.toLowerCase().includes(channel),
+  )?.[1];
 
 export const walletTaskActionLabel = (
   task: CoinTask,
@@ -45,9 +44,7 @@ export const walletTaskActionLabel = (
   if (isTimedTaskPending(task)) return 'قيد الانتظار';
   if (isCoinGuideTask(task)) return 'اعرف أكثر';
   if (isWhatsAppTask(task)) return 'اربط';
-  if (task.actionKey.toLowerCase().includes('youtube')) return 'اشتراك';
-  if (isSocialTask(task)) return 'متابعة';
-  return 'ابدأ';
+  return socialAction(task) ?? 'ابدأ';
 };
 
 type WalletTaskData = Pick<
