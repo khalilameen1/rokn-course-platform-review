@@ -175,7 +175,13 @@ class PathEndpointTest extends ApiTestCase
             ->assertJsonPath('data.id', $this->pathId);
     }
 
-    public function test_authenticated_user_can_view_user_paths(): void
+    public static function nextLevelRanks(): array
+    {
+        return ['different ranks' => [2], 'same rank in publication order' => [1]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('nextLevelRanks')]
+    public function test_authenticated_user_can_view_user_paths(int $nextRank): void
     {
         $currentLevelId = DB::table('levels')->insertGetId([
             'name_ar' => 'مبتدئ',
@@ -187,7 +193,7 @@ class PathEndpointTest extends ApiTestCase
         $nextLevelId = DB::table('levels')->insertGetId([
             'name_ar' => 'متوسط',
             'name_en' => 'Mid-level',
-            'order' => 2,
+            'order' => $nextRank,
             'created_at' => now(),
             'updated_at' => now(),
         ]);

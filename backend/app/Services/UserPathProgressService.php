@@ -94,7 +94,7 @@ final readonly class UserPathProgressService
                         && $course->relationLoaded('level')
                         && $course->level !== null;
                 })
-                ->sortBy([['level.order', 'asc'], ['id', 'asc']], SORT_NUMERIC)
+                ->sortBy([['level.order', 'asc'], ['level.id', 'asc'], ['id', 'asc']], SORT_NUMERIC)
                 ->values();
 
             $sectionIds = $sectionsByCourse->only($courses->pluck('id')->all())->flatten(1)->pluck('id')->unique()->values();
@@ -126,9 +126,9 @@ final readonly class UserPathProgressService
             $currentLevel = $currentCourse?->level;
 
             $levelsForPath = $levelsByPath->get($pathId, collect());
-            $nextLevel = $levelsForPath
-                ->first(fn (Level $level): bool => $currentLevel === null
-                    || (int) $level->order > (int) $currentLevel->order);
+            $upcoming = $levelsForPath->filter(fn (Level $level): bool => $currentLevel === null
+                || [(int) $level->order, (int) $level->id] > [(int) $currentLevel->order, (int) $currentLevel->id]);
+            $nextLevel = $upcoming->first();
             $currentLevelCourseIds = $currentLevel
                 ? $coursesWithLevels
                     ->where('level_id', $currentLevel->id)
@@ -143,14 +143,7 @@ final readonly class UserPathProgressService
             $currentLevelProgress = $currentLevelTotal > 0
                 ? round(($currentLevelCompleted / $currentLevelTotal) * 100, 2)
                 : 0.0;
-            $levels = $levelsForPath
-                // The mobile contract calls these upcoming levels. Returning
-                // already-completed levels made a valid response look as if
-                // the learner had several next targets and hid the real
-                // progression order. Keep the current level in its dedicated
-                // field and return only what can still be reached.
-                ->filter(fn (Level $level): bool => $currentLevel === null
-                    || (int) $level->order > (int) $currentLevel->order)
+            $levels = $upcoming
                 ->map(fn (Level $level): array => [
                     'id' => $level->id,
                     'name_ar' => $level->name_ar,
