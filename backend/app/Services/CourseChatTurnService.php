@@ -373,11 +373,16 @@ final class CourseChatTurnService
      */
     public function recoverOpenTurns(int $limit = 200): int
     {
-        $turns = CourseChatTurn::query()
+        $cursorKey = 'course-chat:recovery:last-turn';
+        $after = (int) Cache::get($cursorKey, 0);
+        $open = CourseChatTurn::query()
             ->whereIn('status', [CourseChatTurn::QUEUED, CourseChatTurn::STREAMING])
             ->orderBy('id')
-            ->limit(max(1, min(1000, $limit)))
-            ->get();
+            ->limit(max(1, min(1000, $limit)));
+        $turns = (clone $open)->where('id', '>', $after)->get();
+        if ($turns->isEmpty() && $after > 0) {
+            $turns = $open->get();
+        }
         $closed = 0;
         foreach ($turns as $turn) {
             $recovered = $this->recover($turn);
@@ -387,6 +392,10 @@ final class CourseChatTurnService
             ], true)) {
                 $closed++;
             }
+        }
+
+        if ($last = $turns->last()) {
+            Cache::put($cursorKey, $last->getKey(), now()->addDay());
         }
 
         return $closed;

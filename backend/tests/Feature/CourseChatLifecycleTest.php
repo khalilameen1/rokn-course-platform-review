@@ -470,6 +470,22 @@ final class CourseChatLifecycleTest extends LearningPlatformTestCase
         self::assertTrue($observedAt->equalTo($turn->updated_at));
     }
 
+    public function test_recovery_reaches_a_stalled_turn_behind_a_live_one(): void
+    {
+        $user = $this->user();
+        $course = $this->course();
+        $turns = app(CourseChatTurnService::class);
+        $start = fn (string $id) => $turns->begin($user->id, $course->id, null, null, $id, 'سؤال', 'ar', 'prompt-v1');
+        $live = $start((string) \Illuminate\Support\Str::uuid());
+        $stalled = $start((string) \Illuminate\Support\Str::uuid());
+        $stalled->forceFill(['updated_at' => now()->subHour()])->save();
+
+        $this->assertSame(0, $turns->recoverOpenTurns(1));
+        $this->assertSame(1, $turns->recoverOpenTurns(1));
+        $this->assertSame(CourseChatTurn::QUEUED, $live->fresh()->status);
+        $this->assertSame(CourseChatTurn::FAILED, $stalled->fresh()->status);
+    }
+
     public function test_course_chat_poll_never_recovers_a_stalled_turn_and_the_scheduler_does(): void
     {
         $user = $this->user();
