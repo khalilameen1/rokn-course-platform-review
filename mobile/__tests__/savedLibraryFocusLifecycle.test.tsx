@@ -495,6 +495,11 @@ describe('saved library focus lifecycle', () => {
       }
       await settle();
       expect(view.current.folderCounts.get('7')).toBe(0);
+      act(() => view.current.selectFolder('8'));
+      await settle();
+      expect(view.current.folderCounts.get('7')).toBe(0);
+      act(() => view.current.selectFolder('all'));
+      await settle();
       for (const index of firstSettlesFirst ? [0, 1] : [1, 0]) {
         await act(async () => requests[index].reject(new Error('offline')));
         await settle();

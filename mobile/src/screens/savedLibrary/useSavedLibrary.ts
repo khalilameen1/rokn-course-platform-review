@@ -390,10 +390,10 @@ export function useSavedLibrary(initialFolderId?: string) {
   const pendingRemovals = useMutationState({
     filters: {mutationKey: removalKey, status: 'pending'},
     select: mutation =>
-      savedRowKey((mutation.state.variables as {item: SavedLesson}).item),
+      (mutation.state.variables as {item: SavedLesson}).item,
   });
   const removingSaved = useMemo(
-    () => new Set(pendingRemovals),
+    () => new Set(pendingRemovals.map(savedRowKey)),
     [pendingRemovals],
   );
   const creatingFolder = useIsMutating({mutationKey: folderCreateKey}) > 0;
@@ -521,8 +521,10 @@ export function useSavedLibrary(initialFolderId?: string) {
       }
       folderCounts.set(activeFolderId, firstPage.total);
     }
-    for (const item of cachedRows) {
-      if (!removingSaved.has(savedRowKey(item))) continue;
+    const displayedMemberships = new Set(cachedRows.map(savedRowKey));
+    for (const item of pendingRemovals) {
+      const lookingAtItem = activeFolderId === item.folderId || activeFolderId === ALL_SAVED_LESSONS;
+      if (lookingAtItem && !displayedMemberships.has(savedRowKey(item))) continue;
       const count = folderCounts.get(item.folderId);
       if (count !== undefined) folderCounts.set(item.folderId, Math.max(0, count - 1));
     }
@@ -556,7 +558,7 @@ export function useSavedLibrary(initialFolderId?: string) {
       groupedSaved: grouped,
       visibleSaved: visible,
     };
-  }, [activeFolderId, deletingFolder, firstPage, folderIndex, rows, cachedRows, removingSaved]);
+  }, [activeFolderId, deletingFolder, firstPage, folderIndex, rows, cachedRows, pendingRemovals]);
 
   const readingFirstPage = lessons.isFetching && !lessons.isFetchingNextPage;
   const loading =
