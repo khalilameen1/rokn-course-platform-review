@@ -91,6 +91,16 @@ describe('certificate cache QR migration', () => {
     expect(saveItem).toHaveBeenLastCalledWith(expect.any(String), {version: 2, certificates: []});
   });
 
+  it('preserves the offline inventory when an earlier page cannot be revalidated', async () => {
+    mockGetItem.mockResolvedValueOnce({version: 2, certificates: [legacyCertificate]});
+    jest.mocked(saveItem).mockClear();
+    jest.mocked(publicRequest.get)
+      .mockResolvedValueOnce({data: {data: [], remaining_course_ids: [52, 72]}})
+      .mockRejectedValueOnce(new Error('offline'));
+    await expect(getCertificates()).rejects.toThrow('offline');
+    expect(saveItem).not.toHaveBeenCalled();
+  });
+
   it('keeps a valid legacy certificate offline while hiding its unknown QR', async () => {
     mockGetItem.mockResolvedValue({
       version: 2,

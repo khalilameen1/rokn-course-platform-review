@@ -148,11 +148,15 @@ export function useCertificatesController(
     identityOwnerRef.current = identityKey;
   }, [identityKey]);
 
+  useEffect(() => {
+    setRemainingIds([]);
+    setMoreError(false);
+  }, [courseId, identityKey]);
+
   const loadCertificates = useCallback(async () => {
     if (!ownsPresentation(identityKey)) return;
     const generation = ++loadGeneration.current;
     moreFlight.current = null;
-    setRemainingIds([]);
     setMoreError(false);
     retryableArtifacts.current = null;
     eligibilityReadReady.current = false;
@@ -326,6 +330,7 @@ export function useCertificatesController(
         setReadyCourses([]);
         setCertificatePending(false);
         setCertificates([]);
+        setRemainingIds([]);
         setUnavailableCertificateCount(0);
       }
     } catch (error: unknown) {
@@ -369,7 +374,7 @@ export function useCertificatesController(
   );
 
   const loadMoreCertificates = async () => {
-    if (!remainingIds.length || moreFlight.current || !ownsPresentation(identityKey)) return;
+    if (!certificateReadSettled.current || !remainingIds.length || moreFlight.current || !ownsPresentation(identityKey)) return;
     const flight = Symbol();
     const generation = loadGeneration.current;
     const current = () => moreFlight.current === flight &&

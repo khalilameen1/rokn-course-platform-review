@@ -217,6 +217,17 @@ describe('certificate issue and recovery presentation ownership', () => {
     jest.useRealTimers();
   });
 
+  it('keeps unvisited certificates pageable after a failed refresh and clears them on account change', async () => {
+    mockGet.mockResolvedValueOnce({data: {data: [], remaining_course_ids: [72]}});
+    await mount();
+    expect(controller.hasMoreCertificates).toBe(true);
+    mockGet.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => controller.loadCertificates());
+    expect(controller.hasMoreCertificates).toBe(true);
+    await changeAccount();
+    expect(controller.hasMoreCertificates).toBe(false);
+  });
+
   it.each(['screen', 'background', 'unmount'] as const)(
     'does not send an issue prepared by a departed %s presentation',
     async departure => {
