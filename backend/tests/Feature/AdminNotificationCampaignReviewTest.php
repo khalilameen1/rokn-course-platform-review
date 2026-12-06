@@ -92,6 +92,24 @@ final class AdminNotificationCampaignReviewTest extends TestCase
         self::assertSame(1, NotificationCampaign::query()->count());
     }
 
+    public function test_past_schedule_is_rejected_and_a_near_future_schedule_waits(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-06 12:00:45', 'Africa/Cairo'));
+        $this->actingAs($this->user('admin'));
+        $url = route('admin.notifications.store');
+        $this->post($url, $this->payload(['send_at' => '2026-12-05T12:00']))->assertSessionHasErrors('send_at');
+        self::assertSame(0, NotificationCampaign::query()->count());
+
+        $body = $this->payload(['send_at' => '2026-12-06T12:01']);
+        $this->post($url, $body)->assertSessionHasNoErrors();
+        self::assertSame(NotificationCampaign::STATUS_SCHEDULED, NotificationCampaign::query()->sole()->status);
+        Queue::assertNotPushed(SendStudentNotification::class);
+        $this->travel(20)->seconds();
+        $this->artisan('notifications:dispatch-scheduled')->assertSuccessful();
+        $this->post($url, $body)->assertSessionHasNoErrors();
+        Queue::assertPushed(SendStudentNotification::class, 1);
+    }
+
     public function test_scheduled_campaign_can_be_cancelled_and_is_never_released(): void
     {
         $campaign = $this->campaign(['status' => NotificationCampaign::STATUS_SCHEDULED, 'scheduled_at' => now()->subMinute()]);

@@ -40,9 +40,8 @@ final class NotificationCampaignService
             ? Carbon::instance($intent->scheduledAt)->utc()
             : now();
         $allowedAt = NotificationDeliveryPolicy::nextAllowedAt($intent->notificationType, $requestedAt);
-        $scheduledAt = $allowedAt->isAfter(now()->addSeconds(30)) ? $allowedAt : null;
-        $isScheduled = $scheduledAt
-            && $scheduledAt->isAfter(now()->addSeconds(30));
+        $isScheduled = $intent->scheduledAt !== null || $allowedAt->isAfter(now()->addSeconds(30));
+        $scheduledAt = $isScheduled ? $allowedAt : null;
         $campaignValues = [
             'notification_type' => $intent->notificationType,
             'audience' => $intent->audience->selector,

@@ -90,6 +90,10 @@ final readonly class AdminNotificationCampaignAuthoringService
             return $existing;
         }
 
+        if ($scheduledAt !== null && $scheduledAt->lessThanOrEqualTo(now())) {
+            throw ValidationException::withMessages(['send_at' => ['اختر موعد إرسال قادم']]);
+        }
+
         $imagePath = null;
         $imageUrl = null;
         if ($input->image !== null) {
@@ -256,7 +260,7 @@ final readonly class AdminNotificationCampaignAuthoringService
                 $expected['notificationType'],
                 $scheduledAt
             );
-            if (! $effectiveSchedule->isAfter(now()->addSeconds(30))) {
+            if ($existing->scheduled_at === null && ! $effectiveSchedule->isAfter($existing->created_at->copy()->addSeconds(30))) {
                 $effectiveSchedule = null;
             }
             $sameSchedule = $effectiveSchedule === null
