@@ -1,3 +1,4 @@
+import type {createSingleFlight} from '../../utils/singleFlight';
 import {playbackBitratesKbps} from '../../config/playbackQuality';
 import {useCallback} from 'react';
 import type {Dispatch, MutableRefObject, SetStateAction} from 'react';
@@ -18,7 +19,7 @@ import {learnerCopy} from '../../constants/learnerCopy';
 type PlaybackManifestRefs = {
   activeReel: MutableRefObject<CourseReel | undefined>;
   course: MutableRefObject<CourseLearningData | null>;
-  flights: MutableRefObject<Map<string, Promise<void>>>;
+  flights: MutableRefObject<ReturnType<typeof createSingleFlight<void>>>;
   mounted: MutableRefObject<boolean>;
   ownerGeneration: MutableRefObject<number>;
   playbackActive: MutableRefObject<boolean>;
@@ -85,182 +86,173 @@ export const usePlaybackManifest = ({
       // flight is cheaper and prevents the later request from invalidating a
       // perfectly usable signed response from the earlier one.
       const flightKey = lessonId;
-      const existingFlight = refs.flights.current.get(flightKey);
-      if (existingFlight) return existingFlight;
-      const requestVersion = (refs.versions.current[lessonId] || 0) + 1;
-      refs.versions.current[lessonId] = requestVersion;
-      const scheduleAutomaticRetry = (delayMs: number) => {
-        if (!ownsVisibleLesson()) return false;
-        const attempts = refs.retries.current[lessonId] || 0;
-        if (attempts >= MAX_AUTOMATIC_MANIFEST_RETRIES) return false;
-        scheduleDelayedAction(() => {
-          if (
-            !refs.mounted.current ||
-            !ownsVisibleLesson() ||
-            refs.ownerGeneration.current !== ownerGeneration ||
-            refs.course.current?.id !== sourceCourseId ||
-            refs.versions.current[lessonId] !== requestVersion
-          ) {
-            return;
-          }
-          const currentAttempts = refs.retries.current[lessonId] || 0;
-          if (currentAttempts >= MAX_AUTOMATIC_MANIFEST_RETRIES) return;
-          refs.retries.current[lessonId] = currentAttempts + 1;
-          setManifestRefreshNonce(value => value + 1);
-        }, delayMs);
-        return true;
-      };
-      const flight = openPlaybackSession(lessonId, {
-        dataSaver,
-        maxBitrateKbps,
-        playbackSessionId: reuseExpectedSession ? expectedSessionId : undefined,
-      })
-        .then(manifest => {
-          if (
-            !refs.mounted.current ||
-            refs.ownerGeneration.current !== ownerGeneration ||
-            refs.course.current?.id !== sourceCourseId ||
-            refs.versions.current[lessonId] !== requestVersion
-          ) {
-            return;
-          }
-          if (!manifest) {
-            const scheduled = scheduleAutomaticRetry(10_000);
+      return refs.flights.current(flightKey, () => {
+        const requestVersion = (refs.versions.current[lessonId] || 0) + 1;
+        refs.versions.current[lessonId] = requestVersion;
+        const scheduleAutomaticRetry = (delayMs: number) => {
+          if (!ownsVisibleLesson()) return false;
+          const attempts = refs.retries.current[lessonId] || 0;
+          if (attempts >= MAX_AUTOMATIC_MANIFEST_RETRIES) return false;
+          scheduleDelayedAction(() => {
+            if (
+              !refs.mounted.current ||
+              !ownsVisibleLesson() ||
+              refs.ownerGeneration.current !== ownerGeneration ||
+              refs.course.current?.id !== sourceCourseId ||
+              refs.versions.current[lessonId] !== requestVersion
+            ) {
+              return;
+            }
+            const currentAttempts = refs.retries.current[lessonId] || 0;
+            if (currentAttempts >= MAX_AUTOMATIC_MANIFEST_RETRIES) return;
+            refs.retries.current[lessonId] = currentAttempts + 1;
+            setManifestRefreshNonce(value => value + 1);
+          }, delayMs);
+          return true;
+        };
+        return openPlaybackSession(lessonId, {
+          dataSaver,
+          maxBitrateKbps,
+          playbackSessionId: reuseExpectedSession ? expectedSessionId : undefined,
+        })
+          .then(manifest => {
+            if (
+              !refs.mounted.current ||
+              refs.ownerGeneration.current !== ownerGeneration ||
+              refs.course.current?.id !== sourceCourseId ||
+              refs.versions.current[lessonId] !== requestVersion
+            ) {
+              return;
+            }
+            if (!manifest) {
+              const scheduled = scheduleAutomaticRetry(10_000);
+              if (ownsVisibleLesson()) {
+                setConnectionNote(
+                  scheduled
+                    ? 'تعذّر تجديد رابط الفيديو\nسنحاول مرة أخرى'
+                    : `تعذّر تجديد رابط الفيديو\n${learnerCopy.retry}`,
+                );
+              }
+              return;
+            }
+
+            delete refs.retries.current[lessonId];
+
+            if (
+              expectedSessionId &&
+              expectedSessionId !== manifest.playbackSessionId
+            ) {
+              closeReplacedSession(reel, expectedSessionId);
+            }
+
+            if (ownsVisibleLesson()) {
+              setConnectionNote(current =>
+                current === 'تعذّر تجديد رابط الفيديو\nسنحاول مرة أخرى' ||
+                current === `تعذّر تجديد رابط الفيديو\n${learnerCopy.retry}` ||
+                current === `الفيديو قيد التجهيز\n${learnerCopy.retryLater}`
+                  ? ''
+                  : current,
+              );
+            }
+            setCourse(previous =>
+              applyPlaybackManifest(previous, {
+                courseId: sourceCourseId,
+                lessonId,
+                expectedSessionId,
+                manifest,
+                revision: requestVersion,
+              }),
+            );
+          })
+          .catch((error: unknown) => {
+            if (
+              !refs.mounted.current ||
+              refs.ownerGeneration.current !== ownerGeneration ||
+              refs.course.current?.id !== sourceCourseId ||
+              refs.versions.current[lessonId] !== requestVersion
+            ) {
+              return;
+            }
+            const code = playbackFeatureErrorCode(error).toLowerCase();
+            const status = playbackManifestHttpStatus(error);
+            if (code === 'course_revision_changed') {
+              onCourseRevisionChanged();
+              return;
+            }
+            if (code === 'feature_playback_disabled') {
+              if (ownsVisibleLesson()) {
+                setConnectionNote('تشغيل الفيديو متوقف مؤقتًا للصيانة');
+              }
+              return;
+            }
+            if (code === 'course_purchase_required') {
+              if (onCourseAccessLost) {
+                onCourseAccessLost();
+                return;
+              }
+              if (ownsVisibleLesson()) {
+                setConnectionNote('اختر فئة الكورس لتشغيل هذا المقطع');
+              }
+              setCourse(previous =>
+                disableLessonPlayback(
+                  previous,
+                  sourceCourseId,
+                  lessonId,
+                  'course_purchase_required',
+                ),
+              );
+              return;
+            }
+            if (code === 'module_project_not_passed') {
+              if (ownsVisibleLesson()) {
+                setConnectionNote('اجتز مشروع العبور لتشغيل هذا المقطع');
+              }
+              setCourse(previous =>
+                disableLessonPlayback(
+                  previous,
+                  sourceCourseId,
+                  lessonId,
+                  'module_project_not_passed',
+                ),
+              );
+              return;
+            }
+            if (status === 403 || status === 404 || code === 'lesson_locked') {
+              if (ownsVisibleLesson()) {
+                setConnectionNote('هذا المقطع غير متاح الآن');
+              }
+              setCourse(previous =>
+                disableLessonPlayback(
+                  previous,
+                  sourceCourseId,
+                  lessonId,
+                  code === 'lesson_locked'
+                    ? 'previous_section_incomplete'
+                    : 'lesson_unavailable',
+                ),
+              );
+              return;
+            }
+            if (status === 401) {
+              if (ownsVisibleLesson()) {
+                setConnectionNote('انتهى تسجيل الدخول\nسجّل الدخول ثم أكمل');
+              }
+              return;
+            }
+            const scheduled = scheduleAutomaticRetry(
+              status === 409 ? 15_000 : 4_000,
+            );
             if (ownsVisibleLesson()) {
               setConnectionNote(
-                scheduled
+                code === 'video_processing'
+                  ? `الفيديو قيد التجهيز\n${learnerCopy.retryLater}`
+                  : scheduled
                   ? 'تعذّر تجديد رابط الفيديو\nسنحاول مرة أخرى'
                   : `تعذّر تجديد رابط الفيديو\n${learnerCopy.retry}`,
               );
             }
-            return;
-          }
-
-          delete refs.retries.current[lessonId];
-
-          if (
-            expectedSessionId &&
-            expectedSessionId !== manifest.playbackSessionId
-          ) {
-            closeReplacedSession(reel, expectedSessionId);
-          }
-
-          if (ownsVisibleLesson()) {
-            setConnectionNote(current =>
-              current === 'تعذّر تجديد رابط الفيديو\nسنحاول مرة أخرى' ||
-              current === `تعذّر تجديد رابط الفيديو\n${learnerCopy.retry}` ||
-              current === `الفيديو قيد التجهيز\n${learnerCopy.retryLater}`
-                ? ''
-                : current,
-            );
-          }
-          setCourse(previous =>
-            applyPlaybackManifest(previous, {
-              courseId: sourceCourseId,
-              lessonId,
-              expectedSessionId,
-              manifest,
-              revision: requestVersion,
-            }),
-          );
-        })
-        .catch((error: unknown) => {
-          if (
-            !refs.mounted.current ||
-            refs.ownerGeneration.current !== ownerGeneration ||
-            refs.course.current?.id !== sourceCourseId ||
-            refs.versions.current[lessonId] !== requestVersion
-          ) {
-            return;
-          }
-          const code = playbackFeatureErrorCode(error).toLowerCase();
-          const status = playbackManifestHttpStatus(error);
-          if (code === 'course_revision_changed') {
-            onCourseRevisionChanged();
-            return;
-          }
-          if (code === 'feature_playback_disabled') {
-            if (ownsVisibleLesson()) {
-              setConnectionNote('تشغيل الفيديو متوقف مؤقتًا للصيانة');
-            }
-            return;
-          }
-          if (code === 'course_purchase_required') {
-            if (onCourseAccessLost) {
-              onCourseAccessLost();
-              return;
-            }
-            if (ownsVisibleLesson()) {
-              setConnectionNote('اختر فئة الكورس لتشغيل هذا المقطع');
-            }
-            setCourse(previous =>
-              disableLessonPlayback(
-                previous,
-                sourceCourseId,
-                lessonId,
-                'course_purchase_required',
-              ),
-            );
-            return;
-          }
-          if (code === 'module_project_not_passed') {
-            if (ownsVisibleLesson()) {
-              setConnectionNote('اجتز مشروع العبور لتشغيل هذا المقطع');
-            }
-            setCourse(previous =>
-              disableLessonPlayback(
-                previous,
-                sourceCourseId,
-                lessonId,
-                'module_project_not_passed',
-              ),
-            );
-            return;
-          }
-          if (status === 403 || status === 404 || code === 'lesson_locked') {
-            if (ownsVisibleLesson()) {
-              setConnectionNote('هذا المقطع غير متاح الآن');
-            }
-            setCourse(previous =>
-              disableLessonPlayback(
-                previous,
-                sourceCourseId,
-                lessonId,
-                code === 'lesson_locked'
-                  ? 'previous_section_incomplete'
-                  : 'lesson_unavailable',
-              ),
-            );
-            return;
-          }
-          if (status === 401) {
-            if (ownsVisibleLesson()) {
-              setConnectionNote('انتهى تسجيل الدخول\nسجّل الدخول ثم أكمل');
-            }
-            return;
-          }
-          const scheduled = scheduleAutomaticRetry(
-            status === 409 ? 15_000 : 4_000,
-          );
-          if (ownsVisibleLesson()) {
-            setConnectionNote(
-              code === 'video_processing'
-                ? `الفيديو قيد التجهيز\n${learnerCopy.retryLater}`
-                : scheduled
-                ? 'تعذّر تجديد رابط الفيديو\nسنحاول مرة أخرى'
-                : `تعذّر تجديد رابط الفيديو\n${learnerCopy.retry}`,
-            );
-          }
-        })
-        .finally(() => {
-          // Delete only the flight we own. A new account/course generation
-          // may already have registered its own lesson request.
-          if (refs.flights.current.get(flightKey) === flight) {
-            refs.flights.current.delete(flightKey);
-          }
-        });
-      refs.flights.current.set(flightKey, flight);
-      return flight;
+          });
+      });
     },
     [
       closeReplacedSession,

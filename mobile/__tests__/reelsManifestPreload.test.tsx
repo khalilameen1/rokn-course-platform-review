@@ -96,6 +96,34 @@ describe('bounded adjacent-reel manifest preloading', () => {
     act(() => renderer.unmount());
   });
 
+  it('renews a session once and lets it renew again after 64 newer sessions', async () => {
+    jest.useFakeTimers();
+    const params = {...createParams(), dataSaver: true};
+    const refreshAfter = new Date(Date.now() + 1000).toISOString();
+    let renderer: TestRenderer.ReactTestRenderer | undefined;
+    const visit = (id: number) => {
+      const session = 'session-' + id;
+      const reel = {...reels[0], playbackSessionId: session, playbackRefreshAfter: refreshAfter,
+        playbackExpiresAt: new Date(Date.now() + 600_000).toISOString(), videoUrl: 'https://cdn.example/video'};
+      act(() => {
+        const element = <Harness params={{...params, currentReel: reel}} />;
+        if (renderer) renderer.update(element);
+        else renderer = TestRenderer.create(element);
+      });
+      act(() => { jest.advanceTimersByTime(1000); });
+      return mockRequestManifest.mock.calls.filter(([, expectedSession]) => expectedSession === session).length;
+    };
+    try {
+      expect(visit(0)).toBe(1);
+      expect(visit(0)).toBe(1);
+      for (let id = 1; id <= 64; id++) visit(id);
+      expect(visit(0)).toBe(2);
+    } finally {
+      act(() => renderer?.unmount());
+      jest.useRealTimers();
+    }
+  });
+
   it('requests both actual neighbours when entering a middle reel', async () => {
     const params = createParams();
     params.currentIndex = 1;

@@ -1,3 +1,4 @@
+import {createSingleFlight} from '../utils/singleFlight';
 import pLimit from 'p-limit';
 import {
   latestExternalTap,
@@ -92,8 +93,8 @@ const pendingNotificationStorageKey = (
   ownerBoundary?: AccountSessionBoundary,
 ) => pushStorageKey(PENDING_NOTIFICATION_OPEN_KEY, ownerBoundary);
 
-const openNotificationByIdFlights = new Map<string, Promise<boolean>>();
-const responseOpenFlights = new Map<string, Promise<boolean>>();
+const openNotificationByIdFlights = createSingleFlight<boolean>();
+const responseOpenFlights = createSingleFlight<boolean>();
 const RESPONSE_DEDUPE_MS = 8_000;
 const recentlyOpenedResponses = new LRUCache<string, {at: number; intent: NotificationNavigationIntent}>({
   max: 256,
@@ -229,59 +230,52 @@ const openNotificationById = async (
   if (!ownsNotificationIntent(intent)) return false;
   const generation = pushNavigationGeneration;
   const flightKey = `${accountScope}:${notificationId}:${intent.sequence}`;
-  const existing = openNotificationByIdFlights.get(flightKey);
-  if (existing) return existing;
-  const flight = getNotification(notificationId)
-    .then(async notification => {
-      if (
-        generation !== pushNavigationGeneration ||
-        (await getCurrentAccountStorageScope()) !== accountScope ||
-        !ownsNotificationIntent(intent)
-      ) {
-        return false;
-      }
-      // The fetched inbox row is the immutable delivery snapshot. Do not
-      // reinterpret a missing/invalid admin destination from its broad kind;
-      // that can turn a certificate or support button into Home. The inbox is
-      // the only honest fallback when this exact delivery has no route.
-      const destination = parseRoknDestination(notification.link);
-      const opened = destination
-        ? openRoknDestination(destination)
-        : navigate('Notifications');
-      if (opened) {
-        if (destination) trackNotificationOpen(notification.campaignId, 'notification', destination);
-        void markNotificationRead(notificationId).catch(() => undefined);
-      }
-      return opened;
-    })
-    .catch(async error => {
-      if (
-        generation !== pushNavigationGeneration ||
-        (await getCurrentAccountStorageScope()) !== accountScope ||
-        !ownsNotificationIntent(intent)
-      ) {
-        return false;
-      }
-      const status = Number(
-        (error as {status?: unknown})?.status ||
-          (error as {response?: {status?: unknown}})?.response?.status ||
-          0,
-      );
-      // The inbox may have been pruned after the OS kept an old tap. Never
-      // route from its stale push payload; open the current inbox instead.
-      if (status === 404) return navigate('Notifications');
-      // A notification tap must still lead somewhere useful while the network
-      // is slow or unavailable. The inbox owns its account-scoped stale cache
-      // and retry state, so it is the safe fallback for every fetch failure.
-      return navigate('Notifications');
-    })
-    .finally(() => {
-      if (openNotificationByIdFlights.get(flightKey) === flight) {
-        openNotificationByIdFlights.delete(flightKey);
-      }
-    });
-  openNotificationByIdFlights.set(flightKey, flight);
-  return flight;
+  return openNotificationByIdFlights(flightKey, () =>
+    getNotification(notificationId)
+      .then(async notification => {
+        if (
+          generation !== pushNavigationGeneration ||
+          (await getCurrentAccountStorageScope()) !== accountScope ||
+          !ownsNotificationIntent(intent)
+        ) {
+          return false;
+        }
+        // The fetched inbox row is the immutable delivery snapshot. Do not
+        // reinterpret a missing/invalid admin destination from its broad kind;
+        // that can turn a certificate or support button into Home. The inbox is
+        // the only honest fallback when this exact delivery has no route.
+        const destination = parseRoknDestination(notification.link);
+        const opened = destination
+          ? openRoknDestination(destination)
+          : navigate('Notifications');
+        if (opened) {
+          if (destination) trackNotificationOpen(notification.campaignId, 'notification', destination);
+          void markNotificationRead(notificationId).catch(() => undefined);
+        }
+        return opened;
+      })
+      .catch(async error => {
+        if (
+          generation !== pushNavigationGeneration ||
+          (await getCurrentAccountStorageScope()) !== accountScope ||
+          !ownsNotificationIntent(intent)
+        ) {
+          return false;
+        }
+        const status = Number(
+          (error as {status?: unknown})?.status ||
+            (error as {response?: {status?: unknown}})?.response?.status ||
+            0,
+        );
+        // The inbox may have been pruned after the OS kept an old tap. Never
+        // route from its stale push payload; open the current inbox instead.
+        if (status === 404) return navigate('Notifications');
+        // A notification tap must still lead somewhere useful while the network
+        // is slow or unavailable. The inbox owns its account-scoped stale cache
+        // and retry state, so it is the safe fallback for every fetch failure.
+        return navigate('Notifications');
+      }),
+  );
 };
 
 export const openNotificationLink = async (
@@ -302,10 +296,7 @@ export const openNotificationLink = async (
   )
     return true;
   const flightKey = `${responseKey}:${intent.sequence}`;
-  const existing = responseOpenFlights.get(flightKey);
-  if (existing) return existing;
-
-  const flight = (async () => {
+  return responseOpenFlights(flightKey, async () => {
     if (
       generation !== pushNavigationGeneration ||
       (await getCurrentAccountStorageScope()) !== accountScope ||
@@ -351,13 +342,7 @@ export const openNotificationLink = async (
       recentlyOpenedResponses.set(responseKey, {at: now, intent});
     }
     return opened;
-  })().finally(() => {
-    if (responseOpenFlights.get(flightKey) === flight) {
-      responseOpenFlights.delete(flightKey);
-    }
   });
-  responseOpenFlights.set(flightKey, flight);
-  return flight;
 };
 
 let pendingNotificationResponse:
@@ -555,8 +540,8 @@ export const clearNotificationNavigation = async (
   pushNavigationGeneration += 1;
   latestNotificationIntent = null;
   pendingNotificationResponse = null;
-  openNotificationByIdFlights.clear();
-  responseOpenFlights.clear();
+  openNotificationByIdFlights.cache.clear?.();
+  responseOpenFlights.cache.clear?.();
   recentlyOpenedResponses.clear();
 
   const pendingKey = await pendingNotificationStorageKey(ownerBoundary);

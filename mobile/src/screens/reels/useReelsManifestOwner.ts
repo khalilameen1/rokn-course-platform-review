@@ -1,3 +1,4 @@
+import {createSingleFlight} from '../../utils/singleFlight';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {Dispatch, MutableRefObject, SetStateAction} from 'react';
 import {Platform} from 'react-native';
@@ -71,7 +72,7 @@ export const useReelsManifestOwner = ({
   setCourse,
   sessionsClosed,
 }: Params) => {
-  const flights = useRef(new Map<string, Promise<void>>());
+  const flights = useRef(createSingleFlight<void>());
   const versions = useRef<Record<string, number>>({});
   const retries = useRef<Record<string, number>>({});
   const scheduledRefreshes = useRef(new Set<string>());
@@ -79,7 +80,7 @@ export const useReelsManifestOwner = ({
   const [refreshNonce, setRefreshNonce] = useState(0);
 
   useEffect(() => {
-    flights.current.clear();
+    flights.current.cache.clear?.();
     versions.current = {};
     retries.current = {};
     scheduledRefreshes.current.clear();
@@ -240,7 +241,7 @@ export const useReelsManifestOwner = ({
     });
     retries.current = {};
     scheduledRefreshes.current.clear();
-    flights.current.clear();
+    flights.current.cache.clear?.();
   }, []);
 
   return {

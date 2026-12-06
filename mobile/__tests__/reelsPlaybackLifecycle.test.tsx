@@ -1,3 +1,4 @@
+import {createSingleFlight} from '../src/utils/singleFlight';
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
@@ -341,7 +342,7 @@ describe('reels native playback lifecycle', () => {
           refs: {
             activeReel: runtime.activeReel,
             course: {current: course},
-            flights: {current: new Map()},
+            flights: {current: createSingleFlight<void>()},
             mounted,
             ownerGeneration,
             playbackActive: {current: true},
@@ -703,15 +704,15 @@ describe('reels native playback lifecycle', () => {
   });
 
   it('preloads the next signed source and never retains decoders behind another screen', () => {
-    const manifestOwner = fs.readFileSync(
-      path.resolve(__dirname, '../src/screens/reels/useReelsManifestOwner.ts'),
-      'utf8',
-    );
     const renderer = fs.readFileSync(
       path.resolve(__dirname, '../src/screens/reels/useReelsFeedRenderer.tsx'),
       'utf8',
     );
 
+    const manifestOwner = fs.readFileSync(
+      path.resolve(__dirname, '../src/screens/reels/useReelsManifestOwner.ts'),
+      'utf8',
+    );
     expect(manifestOwner).toMatch(
       /for \(const nextItem of \[\s*feedItems\[currentIndex \+ 1\],\s*feedItems\[currentIndex - 1\],\s*\]\)/,
     );
@@ -800,10 +801,6 @@ describe('reels native playback lifecycle', () => {
       path.resolve(__dirname, '../src/screens/reels/usePlaybackManifest.ts'),
       'utf8',
     );
-    const manifestOwner = fs.readFileSync(
-      path.resolve(__dirname, '../src/screens/reels/useReelsManifestOwner.ts'),
-      'utf8',
-    );
     const courseState = fs.readFileSync(
       path.resolve(__dirname, '../src/screens/reels/useReelsCourseState.ts'),
       'utf8',
@@ -843,8 +840,6 @@ describe('reels native playback lifecycle', () => {
     expect(controller).not.toContain('persistLocalPlaybackPosition');
     expect(controller).toContain('useReelsManifestOwner({');
     expect(controller).not.toContain('scheduledManifestRefreshesRef');
-    expect(manifestOwner).toContain('scheduledRefreshes.current.has');
-    expect(manifestOwner).toContain('scheduledRefreshes.current.size > 64');
     expect(courseState).toContain('loadedCourseRef.current = next;');
     expect(courseLoader).toContain('requestInitialPosition({');
     expect(courseLoader).not.toContain('pendingInitialIndex.current');

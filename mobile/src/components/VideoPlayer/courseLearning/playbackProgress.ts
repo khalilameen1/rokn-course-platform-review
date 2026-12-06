@@ -1,3 +1,4 @@
+import {createSingleFlight} from '../../../utils/singleFlight';
 import {serverNowMs} from '../../../utils/serverClock';
 import {AppState} from 'react-native';
 import {
@@ -36,7 +37,7 @@ import {
  * 30-second heartbeat throttle; the engine owns storage and the retry clock.
  */
 const WATCH_HISTORY_SYNC_INTERVAL_MS = 30_000;
-const replayFlights = new Map<string, Promise<void>>();
+const replayFlights = createSingleFlight<void>();
 const watchHistoryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const watchHistoryFlights = new Map<string, Promise<boolean>>();
 const watchHistoryLastSyncedAt = new Map<string, number>();
@@ -403,13 +404,9 @@ export const flushPendingPlaybackPositions = async () => {
     return;
   }
   const key = `${generation}:${boundary.scope}:${boundary.epoch}`;
-  const running = replayFlights.get(key);
-  if (running) return running;
-  const flight = replayPending(boundary, generation)
-    .catch(() => undefined)
-    .finally(() => replayFlights.delete(key));
-  replayFlights.set(key, flight);
-  return flight;
+  return replayFlights(key, () =>
+    replayPending(boundary, generation).catch(() => undefined),
+  );
 };
 
 const replayPending = async (boundary: AccountSessionBoundary, generation: number) => {

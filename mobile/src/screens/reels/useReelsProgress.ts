@@ -1,3 +1,4 @@
+import {createSingleFlight} from '../../utils/singleFlight';
 import {trackProductEvent} from '../../services/productAnalytics';
 import {
   useCallback,
@@ -69,7 +70,7 @@ export const useReelsProgress = ({
   const renderOwnerGeneration = refs.ownerGeneration.current;
   const activeContextRef = useRef({courseId: '', feedKey: ''});
   const completedPreview = useRef<string | null>(null);
-  const completionFlightsRef = useRef(new Map<string, Promise<boolean>>());
+  const completionFlightsRef = useRef(createSingleFlight<boolean>());
   activeContextRef.current = {
     courseId: course?.id || '',
     feedKey: feedItems[currentIndex]?.key || '',
@@ -118,9 +119,7 @@ export const useReelsProgress = ({
       if (!course) return Promise.resolve(false);
       const courseId = course.id;
       const flightKey = `${renderOwnerGeneration}:${courseId}:${reel.sectionId}`;
-      const existing = completionFlightsRef.current.get(flightKey);
-      if (existing) return existing;
-      const flight = (async () => {
+      return completionFlightsRef.current(flightKey, async () => {
         try {
           await evidenceSave;
           if (!ownsCourse(courseId)) return false;
@@ -138,14 +137,7 @@ export const useReelsProgress = ({
           refs.completionSent.current.delete(reel.sectionId);
           return false;
         }
-      })();
-      completionFlightsRef.current.set(flightKey, flight);
-      void flight.finally(() => {
-        if (completionFlightsRef.current.get(flightKey) === flight) {
-          completionFlightsRef.current.delete(flightKey);
-        }
       });
-      return flight;
     },
     [
       course,
