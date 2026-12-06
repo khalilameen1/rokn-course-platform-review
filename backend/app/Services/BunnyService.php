@@ -12,6 +12,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
@@ -377,8 +378,7 @@ class BunnyService
     private function recordProbeFailure(string $reason): void
     {
         try {
-            Cache::add(self::PROBE_FAILURE_KEY, 0, now()->addMinute());
-            $failures = (int) Cache::increment(self::PROBE_FAILURE_KEY);
+            $failures = RateLimiter::hit(self::PROBE_FAILURE_KEY, 60);
             if ($failures < max(2, (int) config('bunny.probe_circuit_failure_threshold', 3))) {
                 return;
             }
@@ -398,7 +398,7 @@ class BunnyService
     private function recordProbeSuccess(): void
     {
         try {
-            Cache::forget(self::PROBE_FAILURE_KEY);
+            RateLimiter::clear(self::PROBE_FAILURE_KEY);
             Cache::forget(self::PROBE_CIRCUIT_KEY);
         } catch (Throwable) {
             // Provider success must never be converted into application failure.

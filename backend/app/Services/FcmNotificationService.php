@@ -10,6 +10,7 @@ use App\Support\AuthoredDisplayText;
 use App\Support\RoknLocale;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Kreait\Firebase\Contract\Messaging;
 use Kreait\Firebase\Exception\Messaging\ApiConnectionFailed;
 use Kreait\Firebase\Exception\Messaging\AuthenticationError;
@@ -202,8 +203,7 @@ class FcmNotificationService
     private static function recordFailure(string $reason): void
     {
         try {
-            Cache::add(self::FAILURE_KEY, 0, now()->addMinute());
-            $failures = (int) Cache::increment(self::FAILURE_KEY);
+            $failures = RateLimiter::hit(self::FAILURE_KEY, 60);
             if ($failures < max(2, (int) config('operations.fcm_circuit_failure_threshold', 3))) {
                 return;
             }
@@ -223,7 +223,7 @@ class FcmNotificationService
     private static function recordSuccess(): void
     {
         try {
-            Cache::forget(self::FAILURE_KEY);
+            RateLimiter::clear(self::FAILURE_KEY);
             Cache::forget(self::CIRCUIT_KEY);
         } catch (\Throwable) {
             // Push delivery remains successful when monitoring state is unavailable.
