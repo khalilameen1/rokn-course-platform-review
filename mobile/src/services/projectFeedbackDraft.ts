@@ -1,5 +1,6 @@
 import {writeRetainedDraft} from './writeRetainedDraft';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {coachAttachmentByteLimit} from '../config/coachAttachments';
 import {learnerDraftStorage} from './learnerDraftStorage';
 
 import type {ChatAttachmentDraft} from '../components/VideoPlayer/types';
@@ -27,7 +28,6 @@ export type ProjectFeedbackDraft = {
 
 const STORAGE_KEY = learnerDraftStorage.projectFeedback.namespace;
 const MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
-const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
 
 const withDraftLock = createKeyedAsyncQueue();
 
@@ -48,6 +48,7 @@ const referenceOwner = (threadId: string) =>
 export const cacheProjectFeedbackFile = async (
   file: ChatAttachmentDraft,
   boundary?: AccountSessionBoundary,
+  maximumBytes?: number,
 ): Promise<ChatAttachmentDraft> => {
   if (file.serverId || !file.uri) return file;
   const cached = await cacheLearnerDraftFile(
@@ -58,7 +59,7 @@ export const cacheProjectFeedbackFile = async (
       type: file.type,
       size: file.size,
     },
-    MAX_ATTACHMENT_BYTES,
+    coachAttachmentByteLimit(maximumBytes),
     boundary,
   );
   return {

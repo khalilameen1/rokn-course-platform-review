@@ -207,6 +207,7 @@ export interface CourseLearningData {
   chatEntitlementRevision?: string;
   chatAttachmentsEnabled?: boolean;
   chatAttachmentMaxFiles?: number;
+  chatAttachmentMaxBytes?: number;
   /** Explicit false keeps certificate generation server- and client-locked. */
   certificateAvailable?: boolean;
   /** The purchased/granted plan includes certificate issuance after completion. */

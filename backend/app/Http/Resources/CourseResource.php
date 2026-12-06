@@ -260,6 +260,7 @@ class CourseResource extends BaseCourseResource
         $baseData['chat_attachments_enabled'] = $hasCourseAccess
             && (bool) ($this->projectFeedbackContract['chat_attachments_enabled'] ?? false)
             && $planAttachmentMax > 0;
+        $baseData['chat_attachment_max_bytes'] = ProjectSubmissionFilePolicy::maximumFileKilobytes() * 1024;
         $baseData['chat_attachment_max_files'] = $baseData['chat_attachments_enabled']
             ? min(CoachMessageLimits::attachmentsPerMessage(), $planAttachmentMax)
             : 0;

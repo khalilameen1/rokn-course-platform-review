@@ -220,6 +220,7 @@ export const mapCoursePayload = (
     chatEntitlementRevision:
       valueAsString(rawCourse.chat_entitlement_revision).trim() || undefined,
     chatAttachmentsEnabled: firstBoolean(rawCourse.chat_attachments_enabled),
+    chatAttachmentMaxBytes: Number(rawCourse.chat_attachment_max_bytes) || undefined,
     chatAttachmentMaxFiles: Math.min(
       coachMessageLimits.attachments_per_message,
       Math.max(0, Number(rawCourse.chat_attachment_max_files ?? 0) || 0),

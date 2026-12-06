@@ -143,6 +143,7 @@ export const useCourseChat = ({
       Boolean(course.chatAttachmentsEnabled),
     isSendInFlight,
     limit: Math.max(0, course.chatAttachmentMaxFiles || 0),
+    maximumBytes: course.chatAttachmentMaxBytes,
     sending: turn.sending,
     setAttachments,
     visible,

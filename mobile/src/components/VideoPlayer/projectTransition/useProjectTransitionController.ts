@@ -50,6 +50,7 @@ export const useProjectTransitionController = ({
     active,
     appIsActive,
     projectId: project.id,
+    maximumAttachmentBytes: project.submissionMaxFileBytes,
     seedThread: resolution.feedbackThread,
     feedbackLevel: resolution.contract.feedbackLevel,
     replyEnabled: resolution.contract.replyEnabled,

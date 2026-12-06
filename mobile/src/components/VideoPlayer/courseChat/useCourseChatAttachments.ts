@@ -13,6 +13,7 @@ import {
   removeLearnerDraftFile,
 } from '../../../services/learnerDraftFiles';
 import {showMediaPickerFailure} from '../../../services/mediaPickerErrors';
+import {coachAttachmentByteLimit} from '../../../config/coachAttachments';
 import {secureRandomUuid} from '../../../utils/secureRandom';
 import {reportClientError} from '../../../services/operationalTelemetry';
 
@@ -32,6 +33,7 @@ export const useCourseChatAttachments = ({
   enabled,
   isSendInFlight,
   limit,
+  maximumBytes,
   sending,
   setAttachments,
   visible,
@@ -42,17 +44,19 @@ export const useCourseChatAttachments = ({
   enabled: boolean;
   isSendInFlight: () => boolean;
   limit: number;
+  maximumBytes?: number;
   sending: boolean;
   setAttachments: Dispatch<SetStateAction<ChatAttachmentDraft[]>>;
   visible: boolean;
 }) => {
   const available = visible && enabled && limit > 0;
-  const visitRef = useRef({conversationScope, available, limit});
+  const bytes = coachAttachmentByteLimit(maximumBytes);
+  const visitRef = useRef({conversationScope, available, limit, bytes});
   if (
     visitRef.current.conversationScope !== conversationScope ||
     visitRef.current.available !== available ||
-    visitRef.current.limit !== limit
-  ) visitRef.current = {conversationScope, available, limit};
+    visitRef.current.limit !== limit || visitRef.current.bytes !== bytes
+  ) visitRef.current = {conversationScope, available, limit, bytes};
   const visit = visitRef.current;
   // Native document selection temporarily backgrounds the app. Retire only
   // pre-launch preparation on a foreground change, not the native selection.
@@ -144,7 +148,7 @@ export const useCourseChatAttachments = ({
             type: asset.mimeType || 'application/octet-stream',
             size: asset.size,
           },
-          8 * 1024 * 1024,
+          visit.bytes,
           boundary,
         );
         selected.push({

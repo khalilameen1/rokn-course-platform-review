@@ -64,7 +64,7 @@ describe('course chat native picker belongs to one conversation visit', () => {
     useEffect(() => commitFiles([]), [scope]);
     files = attachments;
     picker = useCourseChatAttachments({
-      appIsActive, attachmentsRef: filesRef, conversationScope: scope, enabled, limit,
+      appIsActive, attachmentsRef: filesRef, conversationScope: scope, enabled, limit, maximumBytes: 4096,
       sending, isSendInFlight: () => sendInFlight, setAttachments: commitFiles, visible,
     });
     return null;
@@ -243,7 +243,7 @@ describe('course chat native picker belongs to one conversation visit', () => {
     expect(DocumentPicker.getDocumentAsync).toHaveBeenCalledTimes(1);
     expect(cacheLearnerDraftFile).toHaveBeenCalledTimes(2);
     expect(cacheLearnerDraftFile).toHaveBeenCalledWith(
-      'course_chat', expect.any(Object), 8 * 1024 * 1024, {scope: 'user-a', epoch: 1},
+      'course_chat', expect.any(Object), 4096, {scope: 'user-a', epoch: 1},
     );
   });
 

@@ -53,6 +53,7 @@ export const useProjectFeedback = ({
   appIsActive,
   projectId,
   seedThread,
+  maximumAttachmentBytes,
   feedbackLevel,
   replyEnabled,
   reportStatus,
@@ -61,6 +62,7 @@ export const useProjectFeedback = ({
   appIsActive: boolean;
   projectId: string;
   seedThread?: ProjectFeedbackThread;
+  maximumAttachmentBytes?: number;
   feedbackLevel: FeedbackLevel;
   replyEnabled: boolean;
   reportStatus: ProjectReportStatus;
@@ -378,6 +380,7 @@ export const useProjectFeedback = ({
               uploadId: secureRandomUuid(),
             },
             boundary,
+            maximumAttachmentBytes,
           ),
         );
         assertAccountSessionBoundary(boundary);
@@ -420,6 +423,7 @@ export const useProjectFeedback = ({
     }
   }, [
     attachments.length,
+    maximumAttachmentBytes,
     canReply,
     draftSession,
     projectId,

@@ -22,6 +22,7 @@ use App\Services\CourseChatPromptContextService;
 use App\Services\CourseChatReplyDispatcher;
 use App\Services\CourseChatRequestService;
 use App\Services\CourseChatTurnService;
+use App\Services\ProjectSubmissionFilePolicy;
 use App\Services\CourseEntitlementService;
 use App\Services\ProjectAttachmentDownloadService;
 use App\Support\RoknLocale;
@@ -52,10 +53,7 @@ final class CourseChatController extends Controller
             'client_upload_id' => 'required|uuid',
             'attachment' => [
                 'required', 'file',
-                'max:'.min(
-                    (int) config('projects.maximum_file_kilobytes', 25600),
-                    (int) floor((int) config('openrouter.attachment_provider_max_bytes', 8388608) / 1024)
-                ),
+                'max:'.ProjectSubmissionFilePolicy::maximumFileKilobytes(),
                 'mimetypes:'.implode(',', [
                     ...$this->attachments->allowedMimeTypes(),
                     'application/zip',
