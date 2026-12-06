@@ -1,3 +1,4 @@
+import pLimit from 'p-limit';
 import axios, {type AxiosInstance} from 'axios';
 import {roknApiUrl} from '../constants/apiBaseUrl';
 import {observeServerTime, serverNowMs} from '../utils/serverClock';
@@ -25,14 +26,8 @@ let flight: {bindingHash: string; promise: Promise<string>} | undefined;
 const REVOCATION_KEY = 'rokn.auth.pending-session-revocations.v1';
 const REVOCATION_LIFETIME_MS = 60 * 24 * 60 * 60_000;
 type PendingRevocation = {token: string; queuedAt: number};
-let revocationTail: Promise<unknown> = Promise.resolve();
+const withRevocations = pLimit(1);
 let revocationFlush: Promise<void> | undefined;
-
-const withRevocations = <T>(operation: () => Promise<T>): Promise<T> => {
-  const result = revocationTail.then(operation, operation);
-  revocationTail = result.catch(() => undefined);
-  return result;
-};
 
 const readRevocations = async (): Promise<PendingRevocation[]> => {
   const raw = await secureGetItem(REVOCATION_KEY);

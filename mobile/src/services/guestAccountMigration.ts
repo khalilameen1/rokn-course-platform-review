@@ -1,3 +1,4 @@
+import pLimit from 'p-limit';
 import {
   homeScrollKey,
   MARKETING_NOTIFICATIONS_KEY,
@@ -269,18 +270,11 @@ const resumeGuestAccountMigration = async (
   return true;
 };
 
-let migrationQueue: Promise<unknown> = Promise.resolve();
+const migrationQueue = pLimit(1);
 
 export const resumePendingGuestAccountMigration = (
   syncRemoteFeedback = true,
-): Promise<boolean> => {
-  const operation = migrationQueue.then(
-    () => resumeGuestAccountMigration(syncRemoteFeedback),
-    () => resumeGuestAccountMigration(syncRemoteFeedback),
-  );
-  migrationQueue = operation.catch(() => undefined);
-  return operation;
-};
+): Promise<boolean> => migrationQueue(resumeGuestAccountMigration, syncRemoteFeedback);
 
 /**
  * Finish the one guest-to-account handoff in order. Local learning data moves

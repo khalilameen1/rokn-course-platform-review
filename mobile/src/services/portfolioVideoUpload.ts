@@ -1,3 +1,4 @@
+import pLimit from 'p-limit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {toByteArray} from 'base64-js';
 import RNFS from 'react-native-fs';
@@ -109,15 +110,7 @@ const responseData = <T>(response: unknown): T => {
   return ((root && 'data' in root ? root.data : root) ?? {}) as T;
 };
 
-let recordsOperation: Promise<unknown> = Promise.resolve();
-const withRecordsLock = <T>(callback: () => Promise<T>): Promise<T> => {
-  const result = recordsOperation.then(callback, callback);
-  recordsOperation = result.then(
-    () => undefined,
-    () => undefined,
-  );
-  return result;
-};
+const withRecordsLock = pLimit(1);
 
 const readRecordsUnlocked = async (
   key: string,

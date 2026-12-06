@@ -1,3 +1,4 @@
+import pLimit from 'p-limit';
 import {
   latestExternalTap,
   recordNotificationTap,
@@ -109,7 +110,6 @@ type NotificationNavigationIntent = {
 };
 let notificationIntentSequence = 0;
 let latestNotificationIntent: NotificationNavigationIntent | null = null;
-let pendingMarkerTail: Promise<unknown> = Promise.resolve();
 
 const ownsNotificationIntent = (intent: NotificationNavigationIntent) =>
   latestNotificationIntent === intent &&
@@ -117,11 +117,7 @@ const ownsNotificationIntent = (intent: NotificationNavigationIntent) =>
 
 // One queue owns every marker mutation, including account teardown. A native
 // write already in progress cannot be cancelled by invalidating its intent.
-const enqueuePendingMarker = (operation: () => Promise<unknown>) => {
-  const write = pendingMarkerTail.then(operation);
-  pendingMarkerTail = write.catch(() => undefined);
-  return write;
-};
+const enqueuePendingMarker = pLimit(1);
 
 const updatePendingMarker = (
   intent: NotificationNavigationIntent,

@@ -1,8 +1,9 @@
+import pLimit from 'p-limit';
 import {AppState, type NativeEventSubscription} from 'react-native';
 import Share from 'react-native-share';
 
 type SaveReceipt = Awaited<ReturnType<typeof Share.open>>;
-let presentationTail: Promise<void> = Promise.resolve();
+const presentOneAtATime = pLimit(1);
 const waitingSaves = new Set<() => void>();
 
 /** Retire waits, not an already displayed native picker and its receipt. */
@@ -18,7 +19,7 @@ export const saveAttachmentToFiles = (
 ): Promise<SaveReceipt | null> => {
   // RNShare's Files picker owns one native delegate receipt slot. Transfers
   // stay parallel; only a foreground save presentation takes this slot.
-  const presentation = presentationTail.then(
+  return presentOneAtATime(
     () =>
       new Promise<SaveReceipt | null>((resolve, reject) => {
         let finished = false;
@@ -70,9 +71,4 @@ export const saveAttachmentToFiles = (
         }
       }),
   );
-  presentationTail = presentation.then(
-    () => undefined,
-    () => undefined,
-  );
-  return presentation;
 };

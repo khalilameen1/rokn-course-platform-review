@@ -1,16 +1,7 @@
-let mutationTail: Promise<unknown> = Promise.resolve();
+import pLimit from 'p-limit';
 
-export const serializeSecureSessionMutation = <T>(
-  operation: () => Promise<T>,
-) => {
-  const result = mutationTail.then(operation, operation);
-  mutationTail = result.then(
-    () => undefined,
-    () => undefined,
-  );
-  return result;
-};
+export let serializeSecureSessionMutation = pLimit(1);
 
 export const resetSecureSessionMutationForTests = () => {
-  mutationTail = Promise.resolve();
+  serializeSecureSessionMutation = pLimit(1);
 };
