@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use Illuminate\Database\Eloquent\Builder;
 use App\Models\BunnyDirectUpload;
 use App\Models\BunnyVideoAllocationIntent;
 use App\Models\BunnyVideoCleanupCandidate;
@@ -30,83 +31,28 @@ final class RecoverBunnyAllocations extends Command
                 $this->recoverPersistedIntent($intent, $bunny, $mediaRegistry);
             });
 
-        BunnyDirectUpload::query()
-            ->where('status', 'allocating')
-            ->whereNull('video_guid')
-            ->where('updated_at', '<=', now()->subMinutes(5))
-            ->orderBy('id')->limit($limit)->get()
-            ->each(function (BunnyDirectUpload $upload) use ($bunny, $mediaRegistry): void {
-                $this->recover(
-                    $bunny,
-                    $mediaRegistry,
-                    '[rokn:'.strtolower((string) $upload->idempotency_key).']',
-                    function (string $guid) use ($upload): void {
-                        $upload->forceFill([
-                            'video_guid' => $guid,
-                            'status' => 'failed',
-                            'allocation_token' => null,
-                        ])->save();
-                    }
-                );
-            });
-        BunnyDirectUpload::query()
-            ->where('status', 'allocating')
-            ->whereNotNull('video_guid')
-            ->where('updated_at', '<=', now()->subMinutes(5))
-            ->orderBy('id')->limit($limit)->get()
-            ->each(function (BunnyDirectUpload $upload) use ($mediaRegistry): void {
-                $candidate = $mediaRegistry->queueVideoCleanup(
-                    (string) $upload->video_guid,
-                    null,
-                    'interrupted_direct_upload_allocation',
-                    1,
-                    false
-                );
-                if (! $candidate) {
-                    throw new \RuntimeException('Unable to persist recovered allocation.');
-                }
-                $upload->forceFill(['status' => 'failed', 'allocation_token' => null])->save();
-            });
+        foreach ([BunnyDirectUpload::class, PortfolioVideoUpload::class] as $model) {
+            $portfolio = $model === PortfolioVideoUpload::class;
+            $stale = $model::query()->where('status', 'allocating')
+                ->where('updated_at', '<=', now()->subMinutes(5));
+            $unassigned = (clone $stale)->whereNull('video_guid');
+            if ($portfolio) {
+                $unassigned->whereNotExists(fn ($query) => $query->from('bunny_video_allocation_intents')
+                    ->whereColumn('bunny_video_allocation_intents.marker', 'portfolio_video_uploads.allocation_token'));
+            }
+            foreach ($unassigned->orderBy('id')->limit($limit)->get() as $upload) {
+                $prefix = $portfolio ? 'rokn-portfolio' : 'rokn';
+                $marker = '['.$prefix.':'.strtolower((string) $upload->idempotency_key).']';
+                $guids = $bunny->findVideoGuidsByTitleMarker($marker);
+                $this->retireUpload($unassigned, $upload, $guids, 'interrupted_allocation', $mediaRegistry);
+            }
 
-        PortfolioVideoUpload::query()
-            ->where('status', 'allocating')
-            ->whereNull('video_guid')
-            ->whereNotExists(fn ($query) => $query->from('bunny_video_allocation_intents')
-                ->whereColumn('bunny_video_allocation_intents.marker', 'portfolio_video_uploads.allocation_token'))
-            ->where('updated_at', '<=', now()->subMinutes(5))
-            ->orderBy('id')->limit($limit)->get()
-            ->each(function (PortfolioVideoUpload $upload) use ($bunny, $mediaRegistry): void {
-                $this->recover(
-                    $bunny,
-                    $mediaRegistry,
-                    '[rokn-portfolio:'.strtolower((string) $upload->idempotency_key).']',
-                    function (string $guid) use ($upload): void {
-                        $upload->forceFill([
-                            'video_guid' => $guid,
-                            'status' => 'failed',
-                            'allocation_token' => null,
-                        ])->save();
-                    }
-                );
-            });
-        PortfolioVideoUpload::query()
-            ->where('status', 'allocating')
-            ->whereNotNull('video_guid')
-            ->where('updated_at', '<=', now()->subMinutes(5))
-            ->orderBy('id')->limit($limit)->get()
-            ->each(function (PortfolioVideoUpload $upload) use ($mediaRegistry): void {
-                $candidate = $mediaRegistry->queueVideoCleanup(
-                    (string) $upload->video_guid,
-                    null,
-                    'interrupted_portfolio_upload_allocation',
-                    1,
-                    false
-                );
-                if (! $candidate) {
-                    throw new \RuntimeException('Unable to persist recovered allocation.');
-                }
-                $upload->forceFill(['status' => 'failed', 'allocation_token' => null])->save();
-            });
+            $assigned = (clone $stale)->whereNotNull('video_guid');
+            $reason = $portfolio ? 'interrupted_portfolio_upload_allocation' : 'interrupted_direct_upload_allocation';
+            foreach ($assigned->orderBy('id')->limit($limit)->get() as $upload) {
+                $this->retireUpload($assigned, $upload, [$upload->video_guid], $reason, $mediaRegistry);
+            }
+        }
 
         BunnyVideoAllocationIntent::query()
             ->whereIn('status', ['uploaded', 'recovered', 'failed'])
@@ -158,20 +104,33 @@ final class RecoverBunnyAllocations extends Command
         }, 3);
     }
 
-    private function recover(BunnyService $bunny, BunnyMediaRegistry $mediaRegistry, string $marker, callable $commit): void
-    {
-        foreach ($bunny->findVideoGuidsByTitleMarker($marker) as $guid) {
-            $candidate = $mediaRegistry->queueVideoCleanup(
-                $guid,
-                null,
-                'interrupted_allocation',
-                1,
-                false
-            );
-            if (! $candidate) {
-                throw new \RuntimeException('Unable to persist recovered allocation.');
-            }
-            $commit($guid);
+    /** @param list<string> $guids */
+    private function retireUpload(
+        Builder $stale,
+        BunnyDirectUpload|PortfolioVideoUpload $upload,
+        array $guids,
+        string $reason,
+        BunnyMediaRegistry $mediaRegistry,
+    ): void {
+        if ($guids === []) {
+            return;
         }
+
+        DB::transaction(function () use ($stale, $upload, $guids, $reason, $mediaRegistry): void {
+            $retired = (clone $stale)->whereKey($upload->id)
+                ->where('updated_at', $upload->updated_at)
+                ->where('allocation_token', $upload->allocation_token)
+                ->where('video_guid', $upload->video_guid)
+                ->update(['video_guid' => end($guids), 'status' => 'failed', 'allocation_token' => null]);
+            if ($retired !== 1) {
+                return;
+            }
+
+            foreach ($guids as $guid) {
+                if (! $mediaRegistry->queueVideoCleanup($guid, null, $reason, 1, false)) {
+                    throw new \RuntimeException('Unable to persist recovered allocation.');
+                }
+            }
+        }, 3);
     }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\PortfolioVideoUpload;
+use App\Models\PortfolioItem;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\BunnyDirectUpload;
 use App\Models\BunnyVideoCleanupCandidate;
@@ -22,6 +24,37 @@ use Tests\TestCase;
 final class BunnyDirectUploadLeaseTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_recovery_keeps_course_and_portfolio_uploads_renewed_during_provider_lookup(): void
+    {
+        [$user, $course] = $this->authoringContext();
+        $key = '96e07193-d6a9-4b62-9976-b652b4e4f8a7';
+        $direct = $this->allocation($user, $course, $key, now()->subMinutes(10));
+        $item = PortfolioItem::query()->create(['user_id' => $user->id, 'title' => 'مشروع']);
+        $portfolio = PortfolioVideoUpload::query()->create([
+            'user_id' => $user->id, 'portfolio_item_id' => $item->id,
+            'idempotency_key' => $key, 'allocation_token' => $key,
+            'request_hash' => str_repeat('a', 64), 'content_sha256' => str_repeat('b', 64),
+            'size_bytes' => 1024, 'mime_type' => 'video/mp4', 'original_name' => 'project.mp4',
+            'status' => 'allocating', 'expires_at' => now()->addDay(),
+        ]);
+        PortfolioVideoUpload::query()->whereKey($portfolio->id)->update(['updated_at' => now()->subMinutes(10)]);
+        $guid = '12345678-1234-4234-8234-123456789abe';
+        $bunny = $this->mock(BunnyService::class);
+        foreach (['rokn' => $direct, 'rokn-portfolio' => $portfolio] as $prefix => $upload) {
+            $bunny->shouldReceive('findVideoGuidsByTitleMarker')->once()->with("[$prefix:$key]")
+                ->andReturnUsing(function () use ($upload, $guid): array {
+                    $upload->update(['status' => 'pending', 'video_guid' => $guid]);
+
+                    return [$guid];
+                });
+        }
+
+        $this->artisan('bunny:recover-allocations')->assertSuccessful();
+        self::assertSame('pending', $direct->fresh()->status);
+        self::assertSame('pending', $portfolio->fresh()->status);
+        self::assertFalse(BunnyVideoCleanupCandidate::query()->where('video_guid', $guid)->exists());
+    }
 
     public function test_a_fresh_allocation_cannot_be_taken_over(): void
     {
