@@ -124,7 +124,7 @@ final class MaintainOutbox extends Command
     {
         $deliveredBefore = now()->subDays(max(1, (int) config('retention.outbox_delivered_days', 30)));
         $failedBefore = now()->subDays(max(1, (int) config('retention.outbox_failed_days', 180)));
-        $ids = OutboxEvent::query()
+        $eligible = OutboxEvent::query()
             ->where(function ($query) use ($deliveredBefore, $failedBefore): void {
                 $query->where(function ($delivered) use ($deliveredBefore): void {
                     $delivered->where('status', OutboxEvent::STATUS_DELIVERED)
@@ -136,8 +136,8 @@ final class MaintainOutbox extends Command
                     ])
                         ->where('updated_at', '<=', $failedBefore);
                 });
-            })
-            ->orderBy('id')
+            });
+        $ids = (clone $eligible)->orderBy('id')
             ->limit($limit)
             ->pluck('id');
 
@@ -145,11 +145,15 @@ final class MaintainOutbox extends Command
             return 0;
         }
 
-        DB::transaction(function () use ($ids): void {
-            DB::table('webhook_deliveries')->whereIn('outbox_event_id', $ids)->delete();
-            DB::table('outbox_events')->whereIn('id', $ids)->delete();
-        });
+        return DB::transaction(function () use ($eligible, $ids): int {
+            // An operator may have requeued a failed event since the candidate scan.
+            $terminalIds = $eligible->whereKey($ids)->orderBy('id')->lockForUpdate()->pluck('id');
+            if ($terminalIds->isEmpty()) {
+                return 0;
+            }
+            DB::table('webhook_deliveries')->whereIn('outbox_event_id', $terminalIds)->delete();
 
-        return $ids->count();
+            return DB::table('outbox_events')->whereIn('id', $terminalIds)->delete();
+        }, 3);
     }
 }

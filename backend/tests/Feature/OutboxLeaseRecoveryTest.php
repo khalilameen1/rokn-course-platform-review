@@ -58,6 +58,29 @@ final class OutboxLeaseRecoveryTest extends TestCase
         Bus::assertDispatched(DeliverOutboxEvent::class, fn ($job) => $job->outboxEventId === $ready->id);
     }
 
+    public function test_pruning_preserves_a_failed_event_requeued_after_candidate_selection(): void
+    {
+        Bus::fake();
+        $event = $this->staleEvent();
+        OutboxEvent::query()->whereKey($event->id)->update([
+            'status' => OutboxEvent::STATUS_FAILED, 'updated_at' => now()->subYears(2),
+        ]);
+        $requeued = false;
+        DB::listen(function (QueryExecuted $query) use ($event, &$requeued): void {
+            if ($requeued || ! str_starts_with(strtolower($query->sql), 'select')
+                || ! str_contains($query->sql, 'outbox_events') || ! str_contains($query->sql, 'delivered_at')) {
+                return;
+            }
+            $requeued = true;
+            $event->update(['status' => OutboxEvent::STATUS_PENDING]);
+        });
+
+        $this->artisan('outbox:maintain', ['--dispatch' => 0, '--prune' => 1])->assertSuccessful();
+
+        self::assertTrue($requeued);
+        self::assertSame(OutboxEvent::STATUS_PENDING, $event->fresh()?->status);
+    }
+
     private function staleEvent(): OutboxEvent
     {
         return OutboxEvent::create([
