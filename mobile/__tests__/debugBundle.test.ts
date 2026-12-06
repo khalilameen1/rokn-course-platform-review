@@ -106,7 +106,9 @@ describe('debug bundle privacy boundary', () => {
         distribution_channel: expect.stringMatching(/^(direct|play|appstore)$/),
       },
       feature_flags: {
-        external_checkout_enabled: expect.any(Boolean),
+        external_checkout_enabled: true,
+        course_checkout: 'external',
+        wallet_checkout: 'native',
         play_distribution: expect.any(Boolean),
         app_store_distribution: expect.any(Boolean),
         store_distribution: expect.any(Boolean),

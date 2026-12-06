@@ -6,12 +6,12 @@ import {Platform, Share} from 'react-native';
 
 import appConfig from '../../app.json';
 import {
-  CAN_START_EXTERNAL_CHECKOUT,
   DISTRIBUTION_CHANNEL,
   IS_APP_STORE_DISTRIBUTION,
   IS_PLAY_DISTRIBUTION,
   IS_STORE_DISTRIBUTION,
 } from '../constants/distribution';
+import {canRecoverExternalCheckout, courseCheckoutTransport, walletCheckoutTransport} from './checkoutRouting';
 import {getOperationalDiagnosticsSnapshot} from './operationalTelemetry';
 import {getProductFeatureDiagnosticsSnapshot} from './productFeatures';
 
@@ -52,6 +52,8 @@ export type DebugBundle = {
   };
   feature_flags: {
     external_checkout_enabled: boolean;
+    course_checkout: 'native' | 'external';
+    wallet_checkout: 'native' | 'external';
     play_distribution: boolean;
     app_store_distribution: boolean;
     store_distribution: boolean;
@@ -228,7 +230,9 @@ export const createDebugBundle = async (
       distribution_channel: DISTRIBUTION_CHANNEL,
     },
     feature_flags: {
-      external_checkout_enabled: CAN_START_EXTERNAL_CHECKOUT,
+      external_checkout_enabled: canRecoverExternalCheckout,
+      course_checkout: courseCheckoutTransport.kind,
+      wallet_checkout: walletCheckoutTransport.kind,
       play_distribution: IS_PLAY_DISTRIBUTION,
       app_store_distribution: IS_APP_STORE_DISTRIBUTION,
       store_distribution: IS_STORE_DISTRIBUTION,
