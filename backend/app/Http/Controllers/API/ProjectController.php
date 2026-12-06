@@ -221,7 +221,7 @@ final class ProjectController extends Controller
                 $request->input('submission_text'),
                 $files,
                 $attempt,
-                (array) $request->input('metadata', []),
+                $request->filled('metadata') ? ['client' => $request->validated('metadata')] : [],
                 $uploadBudget,
                 AiConsentService::onDemand($request)
             );

@@ -77,8 +77,14 @@ final class ProjectSubmissionBudgetTest extends TestCase
         self::assertSame($one, $postFile(0, $first));
         $two = $postFile(1, $second);
         $this->postJson($url, [...$key, 'submission_attachment_ids' => [$two, $one]])->assertUnprocessable();
-        $response = $this->postJson($url, [...$key, 'submission_attachment_ids' => [$one, $two]]);
+        $response = $this->postJson($url, [
+            ...$key, 'submission_attachment_ids' => [$one, $two],
+            'metadata' => ['app_version' => '1.0'],
+        ]);
         $response->assertStatus(202);
+        $metadata = json_decode(DB::table('project_submissions')->value('submission_metadata'), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['app_version' => '1.0'], $metadata['client']);
+        self::assertArrayNotHasKey('app_version', $metadata);
         self::assertSame(2, DB::table('ai_input_attachments')->whereNotNull('owner_id')->count());
         self::assertCount(2, Storage::disk('project-budget-local')->allFiles());
         self::assertSame(1, DB::table('project_submissions')->count());
