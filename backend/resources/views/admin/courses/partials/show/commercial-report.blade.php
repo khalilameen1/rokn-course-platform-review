@@ -23,49 +23,32 @@
     @endif
 
     <div class="statistics-grid">
-        <div class="stat-card">
-            <span class="stat-counter">{{ number_format($commercialReport['active_students']) }}</span>
-            <span class="stat-label">طلاب نشطون حاليًا</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-counter">{{ number_format($commercialReport['historical_students']) }}</span>
-            <span class="stat-label">إجمالي من التحقوا بكل الأوقات</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-counter">{{ number_format($commercialReport['new_students']) }}</span>
-            <span class="stat-label">طلاب جدد في الفترة</span>
-            @include('admin.reports.growth', ['change' => $commercialReport['comparisons']['new_students']])
-        </div>
-        <div class="stat-card">
-            <span class="stat-counter">{{ number_format($commercialReport['grant_students']) }}</span>
-            <span class="stat-label">استفادوا من منحة</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-counter">{{ number_format($commercialReport['code_students']) }}</span>
-            <span class="stat-label">استفادوا من كود إتاحة</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-counter">{{ number_format($commercialReport['paid_students']) }}</span>
-            <span class="stat-label">استخدموا عملات مشتراة</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-counter">{{ number_format($commercialReport['paid_coins']) }}</span>
-            <span class="stat-label">عملات مشتراة صُرفت</span>
-            @include('admin.reports.growth', ['change' => $commercialReport['comparisons']['paid_coins']])
-        </div>
-        <div class="stat-card">
-            <span class="stat-counter">{{ number_format($commercialReport['reward_coins']) }}</span>
-            <span class="stat-label">عملات مكافآت صُرفت</span>
-            @include('admin.reports.growth', ['change' => $commercialReport['comparisons']['reward_coins'], 'neutral' => true])
-        </div>
-        <div class="stat-card">
-            <span class="stat-counter">{{ number_format($commercialReport['cash_gross_egp'], 2) }} ج.م</span>
-            <span class="stat-label">إجمالي نقدي مؤكد منسوب للكورس</span>
+        @foreach([
+            'active_students' => 'طلاب نشطون حاليًا',
+            'historical_students' => 'إجمالي من التحقوا بكل الأوقات',
+            'new_students' => 'طلاب جدد في الفترة',
+            'grant_students' => 'استفادوا من منحة',
+            'code_students' => 'استفادوا من كود إتاحة',
+            'paid_students' => 'استخدموا عملات مشتراة',
+            'paid_coins' => 'عملات مشتراة صُرفت',
+            'reward_coins' => 'عملات مكافآت صُرفت',
+        ] as $metric => $label)
+            <x-filament::section compact>
+                <x-slot name="heading">{{ number_format($commercialReport[$metric]) }}</x-slot>
+                {{ $label }}
+                @if(in_array($metric, ['new_students', 'paid_coins', 'reward_coins'], true))
+                    @include('admin.reports.growth', ['change' => $commercialReport['comparisons'][$metric], 'neutral' => $metric === 'reward_coins'])
+                @endif
+            </x-filament::section>
+        @endforeach
+        <x-filament::section compact>
+            <x-slot name="heading">{{ number_format($commercialReport['cash_gross_egp'], 2) }} ج.م</x-slot>
+            إجمالي نقدي مؤكد منسوب للكورس
             @include('admin.reports.growth', ['change' => $commercialReport['comparisons']['cash_gross_egp']])
             @if($commercialReport['cash_estimated_gross_egp'] > 0)<small class="text-warning">+ {{ number_format($commercialReport['cash_estimated_gross_egp'], 2) }} ج.م بسعر الكتالوج بانتظار كشف المزود</small>@endif
-        </div>
-        <div class="stat-card">
-            <span class="stat-counter">
+        </x-filament::section>
+        <x-filament::section compact>
+            <x-slot name="heading">
                 @if($commercialReport['cash_net_complete'])
                     {{ number_format($commercialReport['cash_net_egp'], 2) }} ج.م
                 @elseif($commercialReport['cash_net_known_egp'] > 0)
@@ -73,41 +56,41 @@
                 @else
                     بانتظار التسوية
                 @endif
-            </span>
-            <span class="stat-label">صافي بوابة الدفع الفعلي</span>
+            </x-slot>
+            صافي بوابة الدفع الفعلي
             @include('admin.reports.growth', ['change' => $commercialReport['comparisons']['cash_net_egp']])
-        </div>
-        <div class="stat-card">
-            <span class="stat-counter">{{ $commercialReport['ai_cost_usd'] == 0 && !$commercialReport['ai_cost_complete'] ? 'بانتظار التأكيد' : '$'.number_format($commercialReport['ai_cost_usd'], 6) }}</span>
-            <span class="stat-label">OpenRouter مؤكد من المزود</span>
+        </x-filament::section>
+        <x-filament::section compact>
+            <x-slot name="heading">{{ $commercialReport['ai_cost_usd'] == 0 && !$commercialReport['ai_cost_complete'] ? 'بانتظار التأكيد' : '$'.number_format($commercialReport['ai_cost_usd'], 6) }}</x-slot>
+            OpenRouter مؤكد من المزود
             @if(($commercialReport['ai_estimated_requests'] ?? 0) > 0)<small class="text-warning">{{ number_format($commercialReport['ai_estimated_requests']) }} طلب ينتظر تكلفة المزود وغير محسوب في الإجمالي</small>@endif
             @include('admin.reports.growth', ['change' => $commercialReport['comparisons']['ai_cost_usd'], 'lowerIsBetter' => true])
-        </div>
-        <div class="stat-card">
-            <span class="stat-counter">
+        </x-filament::section>
+        <x-filament::section compact>
+            <x-slot name="heading">
                 {{ $commercialReport['service_cost_complete'] ? number_format($commercialReport['service_cost_actual_egp'], 2).' ج.م' : 'بيانات ناقصة' }}
-            </span>
-            <span class="stat-label">الخدمات والتشغيل الفعلي</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-counter">
+            </x-slot>
+            الخدمات والتشغيل الفعلي
+        </x-filament::section>
+        <x-filament::section compact>
+            <x-slot name="heading">
                 {{ $commercialReport['contribution_margin_egp'] === null ? 'بانتظار الاكتمال' : number_format($commercialReport['contribution_margin_egp'], 2).' ج.م' }}
-            </span>
-            <span class="stat-label">هامش المساهمة</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-counter">{{ number_format($commercialReport['playback_minutes'], 0) }} دقيقة</span>
-            <span class="stat-label">دقائق مشاهدة مسجلة</span>
+            </x-slot>
+            هامش المساهمة
+        </x-filament::section>
+        <x-filament::section compact>
+            <x-slot name="heading">{{ number_format($commercialReport['playback_minutes'], 0) }} دقيقة</x-slot>
+            دقائق مشاهدة مسجلة
             @include('admin.reports.growth', ['change' => $commercialReport['comparisons']['playback_minutes']])
-        </div>
-        <div class="stat-card">
-            <span class="stat-counter">{{ $commercialReport['cost_to_net_revenue_percentage'] === null ? '—' : number_format($commercialReport['cost_to_net_revenue_percentage'], 2).'%' }}</span>
-            <span class="stat-label">التكلفة من صافي سعر الكورس</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-counter">{{ $commercialReport['contribution_margin_percentage'] === null ? '—' : number_format($commercialReport['contribution_margin_percentage'], 2).'%' }}</span>
-            <span class="stat-label">نسبة هامش المساهمة</span>
-        </div>
+        </x-filament::section>
+        <x-filament::section compact>
+            <x-slot name="heading">{{ $commercialReport['cost_to_net_revenue_percentage'] === null ? '—' : number_format($commercialReport['cost_to_net_revenue_percentage'], 2).'%' }}</x-slot>
+            التكلفة من صافي سعر الكورس
+        </x-filament::section>
+        <x-filament::section compact>
+            <x-slot name="heading">{{ $commercialReport['contribution_margin_percentage'] === null ? '—' : number_format($commercialReport['contribution_margin_percentage'], 2).'%' }}</x-slot>
+            نسبة هامش المساهمة
+        </x-filament::section>
     </div>
 
     @if(!$commercialReport['cash_net_complete'] || !$commercialReport['cash_gross_complete'])
