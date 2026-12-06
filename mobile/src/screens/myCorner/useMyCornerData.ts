@@ -1,7 +1,6 @@
 import {accountSessionQuery} from '../../services/query/accountSessionQuery';
 import {useFocusEffect} from '@react-navigation/native';
 import {
-  useInfiniteQuery,
   useQuery,
   useQueryClient,
   type QueryFunctionContext,
@@ -69,9 +68,10 @@ export const useMyCornerData = (identityKey: string) => {
       async ({signal}: QueryFunctionContext<typeof dashboardKey>) => {
         const read = ++readSerialRef.current;
         const boundary = await captureScopedBoundary(scope!);
-        return getLearningDashboard({
+        const result = await getLearningDashboard({
           signal,
-          previous: client.getQueryData<LearningDashboard>(dashboardKey) ?? null,
+          previous:
+            client.getQueryData<LearningDashboard>(dashboardKey) ?? null,
           onCoursesReady: (courses, shelf) => {
             // The early publication is a separate cache write, so it must
             // observe TanStack's cancellation as well as the account boundary.
@@ -92,6 +92,17 @@ export const useMyCornerData = (identityKey: string) => {
             setCoursesReadSerial(read);
           },
         });
+        // A shelf page can arrive while the secondary panels are still loading.
+        const current = client.getQueryData<LearningDashboard>(dashboardKey);
+        if (
+          read === readSerialRef.current &&
+          coursesReadSerialRef.current === read &&
+          current?.shelf &&
+          result.shelf
+        ) {
+          return {...result, courses: current.courses, shelf: current.shelf};
+        }
+        return result;
       },
     ),
     // A focused, verified dashboard must participate in learning invalidation.
@@ -146,34 +157,46 @@ export const useMyCornerData = (identityKey: string) => {
     .getQueryCache()
     .find({queryKey: dashboardKey, exact: true});
   const data = signedIn ? dashboard.data ?? null : null;
-  const remaining = data?.shelf?.remainingCourseIds;
-  const extra = useInfiniteQuery({
-    queryKey: [...dashboardKey, 'shelf-pages', coursesReadSerial, remaining ?? []],
+  const shelf = data?.shelf;
+  const nextIds = shelf?.remainingCourseIds.slice(0, LEARNING_SHELF_PAGE_SIZE);
+  const nextPage = useQuery({
+    queryKey: [...dashboardKey, 'shelf-page', coursesReadSerial, nextIds ?? []],
     enabled: false,
-    initialPageParam: 0,
-    queryFn: async ({pageParam, signal}) => {
-      const boundary = await captureScopedBoundary(scope!);
-      const ids = (remaining ?? []).slice(pageParam, pageParam + LEARNING_SHELF_PAGE_SIZE);
-      const courses = await getLearningCourses({signal, courseIds: ids});
+    queryFn: async ({signal}) => {
+      if (!scope || !shelf || !nextIds?.length) return false;
+      const boundary = await captureScopedBoundary(scope);
+      const courses = await getLearningCourses({courseIds: nextIds, signal});
       assertAccountSessionBoundary(boundary);
-      return courses;
-    },
-    getNextPageParam: (_last, _pages, offset) => {
-      const next = offset + LEARNING_SHELF_PAGE_SIZE;
-      return next < (remaining?.length ?? 0) ? next : undefined;
+      if (signal.aborted || coursesReadSerial !== coursesReadSerialRef.current)
+        return false;
+      client.setQueryData<LearningDashboard>(dashboardKey, current => {
+        if (!current || current.shelf !== shelf) return current;
+        const byId = new Map(
+          current.courses.map(course => [course.id, course]),
+        );
+        courses.forEach(course => byId.set(course.id, course));
+        return {
+          ...current,
+          courses: [...byId.values()],
+          shelf: {
+            ...shelf,
+            remainingCourseIds: shelf.remainingCourseIds.slice(nextIds.length),
+          },
+        };
+      });
+      return true;
     },
   });
-  const shelfData = useMemo(() => {
-    if (!data || !extra.data) return data;
-    const courses = new Map(data.courses.map(course => [course.id, course]));
-    for (const page of extra.data.pages) {
-      for (const course of page) courses.set(course.id, course);
-    }
-    return {...data, courses: [...courses.values()]};
-  }, [data, extra.data]);
   const loadMore = () => {
-    if (signedIn && scope && remaining?.length && !extra.isFetching &&
-        (!extra.data || extra.hasNextPage)) void extra.fetchNextPage({cancelRefetch: false});
+    if (
+      signedIn &&
+      scope &&
+      nextIds?.length &&
+      coursesReadSerial > 0 &&
+      coursesReadSerial === readSerialRef.current
+    ) {
+      void nextPage.refetch({cancelRefetch: false});
+    }
   };
   const error = dashboard.isError ? dashboard.error : null;
   const fetching = dashboard.isFetching;
@@ -206,9 +229,9 @@ export const useMyCornerData = (identityKey: string) => {
   }
 
   return {
-    dashboard: shelfData,
+    dashboard: data,
     loadMore,
-    moreFailed: extra.isError,
+    moreFailed: nextPage.isError,
     dashboardError,
     dashboardLoading:
       signedIn && fetching && !(coursesFreshThisRead && data !== null),

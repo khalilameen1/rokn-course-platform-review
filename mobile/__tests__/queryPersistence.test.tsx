@@ -144,6 +144,25 @@ describe('device snapshot of reads (persistQueryClient)', () => {
     client.clear();
   });
 
+  it('keeps trimmed course IDs pageable when restoring a full shelf', () => {
+    const key = accountQueryKeys('user-a').learningDashboard();
+    const policy = persistedQueryPolicy(key)!;
+    const courses = Array.from({length: 101}, (_, i) => ({
+      ...dashboard.courses[0],
+      id: String(i + 1),
+    }));
+    const saved = policy.dehydrate!({
+      ...dashboard,
+      courses,
+      shelf: {remainingCourseIds: ['102'], hasActive: true, allCompleted: false},
+    });
+    expect(policy.revive(saved, key)).toMatchObject({
+      courses: courses.slice(0, 100),
+      shelf: {remainingCourseIds: ['101', '102']},
+    });
+    expect(persistedQueryPolicy([...key, 'shelf-pages', 1, ['101']])).toBeNull();
+  });
+
   it('restores the public catalogue and an account snapshot on cold start', async () => {
     const cataloguePage = coursePage(['1', '2']);
     const snapshot = catalogueData([cataloguePage]);

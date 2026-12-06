@@ -34,6 +34,13 @@ const course = z
 
 const dashboard = z.object({
   courses: z.array(course),
+  shelf: z
+    .object({
+      remainingCourseIds: z.array(id),
+      hasActive: z.boolean(),
+      allCompleted: z.boolean(),
+    })
+    .optional(),
   paths: z.array(
     z.looseObject({
       id: z.string().min(1),
@@ -60,6 +67,7 @@ export const normalizeCachedLearningDashboard = (
   const {badges, activityDays} = data;
   return {
     courses: courses.slice(0, cachedLearningCourseLimit),
+    ...(data.shelf ? {shelf: data.shelf} : {}),
     paths: paths.slice(0, 50),
     badges: badges.slice(0, 200),
     activityDays: Array.from(new Set(activityDays)).slice(-31),

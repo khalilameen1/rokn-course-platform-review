@@ -158,12 +158,31 @@ const courseDetailsPolicy: PersistedQueryPolicy = {
 const learningDashboardPolicy: PersistedQueryPolicy = {
   maxAgeMs: 6 * HOUR,
   accepts: queryKey =>
-    isAccountScope(queryKey[0]) && queryKey[1] === 'learning-dashboard',
+    isAccountScope(queryKey[0]) &&
+    queryKey[1] === 'learning-dashboard' &&
+    queryKey.length === 2,
   dehydrate: data => {
     if (!isApiRecord(data)) return data;
     // A partial read is persisted with the panels it kept, without its notice.
     const dashboard = {...data};
     delete dashboard.partialError;
+    if (
+      Array.isArray(dashboard.courses) &&
+      dashboard.courses.length > cachedLearningCourseLimit &&
+      isApiRecord(dashboard.shelf) &&
+      Array.isArray(dashboard.shelf.remainingCourseIds)
+    ) {
+      const overflow = dashboard.courses.slice(cachedLearningCourseLimit);
+      dashboard.shelf = {
+        ...dashboard.shelf,
+        remainingCourseIds: [
+          ...new Set([
+            ...overflow.filter(isApiRecord).map(course => course.id),
+            ...dashboard.shelf.remainingCourseIds,
+          ]),
+        ],
+      };
+    }
     return {
       ...dashboard,
       courses: Array.isArray(dashboard.courses)
