@@ -81,7 +81,7 @@
             && ['upload', 'external'].includes(sourceType(pdf))
             && ['mobile', 'computer'].includes(platform(pdf))
             && (sourceType(pdf) === 'external'
-                ? typeof pdf?.external_url === 'string' && pdf.external_url.startsWith('https://')
+                ? typeof pdf?.external_url === 'string' && /^https:\/\//i.test(pdf.external_url)
                 : typeof pdf?.formatted_file_size === 'string')
             && typeof pdf?.preview_url === 'string' && pdf.preview_url !== ''
             && typeof pdf?.update_url === 'string' && pdf.update_url !== ''

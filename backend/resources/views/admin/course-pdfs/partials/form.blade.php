@@ -61,7 +61,7 @@
 <div class="form-group" data-attachment-external-fields hidden>
     <label class="form-label" for="attachmentExternalUrl">رابط التنزيل <span class="required">*</span></label>
     <input type="url" name="external_url" id="attachmentExternalUrl" class="form-control"
-           dir="ltr" inputmode="url" placeholder="https://" pattern="https://.+" maxlength="2000" disabled
+           dir="ltr" inputmode="url" placeholder="https://" pattern="[Hh][Tt][Tt][Pp][Ss]://.+" maxlength="2000" disabled
            aria-describedby="attachmentExternalUrlHint">
     <span class="form-text" id="attachmentExternalUrlHint">أدخل رابط تنزيل الملف المتاح للطالب</span>
     @error('external_url')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror

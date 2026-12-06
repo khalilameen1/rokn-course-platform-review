@@ -206,7 +206,7 @@ try {
     assert.equal(await selectedFile(), null, 'switching to link must discard a selected stale upload');
     await page.locator('.filepond--root[data-disabled]').waitFor({state: 'attached'});
     assert.equal(await url.getAttribute('maxlength'), '2000');
-    const signedUrl = 'https://files.example.com/project.zip?token=A%2Fb%3D&download=1';
+    const signedUrl = 'HTTPS://files.example.com/project.zip?token=A%2Fb%3D&download=1';
     await url.fill(signedUrl);
     await target.selectOption('computer');
     await save();
