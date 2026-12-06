@@ -38,17 +38,22 @@ final class UnicodeText
         if (class_exists(\Normalizer::class)) {
             $text = \Normalizer::normalize($text, \Normalizer::FORM_KC) ?: $text;
         }
-        $text = strtr($text, [
-            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
-            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
-            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
-            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
-        ]);
+        $text = self::asciiDigits($text);
         $text = preg_replace(self::BIDI_AND_INVISIBLE_PATTERN, '', $text) ?? '';
         $text = preg_replace('/[\x00-\x1F\x7F]/u', '', $text) ?? '';
         $text = preg_replace('/\s+/u', '', $text) ?? '';
 
         return mb_strtoupper($text, 'UTF-8');
+    }
+
+    public static function asciiDigits(string $text): string
+    {
+        return strtr($text, [
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+        ]);
     }
 
     public static function graphemeLength(string $value): int

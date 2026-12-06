@@ -23,13 +23,6 @@ final class CoachReplyText
 
     private const TOKEN = "\u{E000}%d\u{E001}";
 
-    private const DIGITS = [
-        '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
-        '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
-        '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
-        '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
-    ];
-
     public static function format(string $text): string
     {
         $original = trim($text);
@@ -49,7 +42,7 @@ final class CoachReplyText
 
         $text = str_replace(["\r\n", "\r"], "\n", $text);
         // House style writes digits 0-9 in Arabic prose.
-        $text = strtr($text, self::DIGITS);
+        $text = UnicodeText::asciiDigits($text);
         // Markdown is never rendered by the app, so markers show as noise.
         $text = (string) preg_replace('/^[ \t]*#{1,6}[ \t]+/mu', '', $text);
         $text = implode("\n", array_map(self::withoutEmphasis(...), explode("\n", $text)));
