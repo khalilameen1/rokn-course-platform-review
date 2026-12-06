@@ -39,7 +39,7 @@ final class CommerceQuotaMysqlTest extends TestCase
         self::assertSame('mysql', $writer->getDriverName());
         self::assertMatchesRegularExpression('/(?:^|_)test(?:_|$)/i', $writer->getDatabaseName());
         config(['database.connections.quota_reader' => [
-            ...$writer->getConfig(), 'isolation_level' => 'REPEATABLE READ',
+            ...$writer->getConfig(), 'name' => 'quota_reader', 'isolation_level' => 'REPEATABLE READ',
         ]]);
     }
 
