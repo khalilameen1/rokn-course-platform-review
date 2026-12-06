@@ -80,6 +80,17 @@ describe('certificate cache QR migration', () => {
     expect(publicRequest.get).toHaveBeenCalledWith('certificates', {params: {page: 1, per_page: 50, shelf: 1}});
   });
 
+  it('rechecks previously opened older credentials before replacing the shelf cache', async () => {
+    mockGetItem.mockResolvedValueOnce({version: 2, certificates: [legacyCertificate]});
+    jest.mocked(publicRequest.get)
+      .mockResolvedValueOnce({data: {data: [], remaining_course_ids: [52, 72]}})
+      .mockResolvedValueOnce({data: {data: [], unavailable_course_ids: [52]}});
+    const result = await getCertificates();
+    expect(publicRequest.get).toHaveBeenLastCalledWith('certificates', {params: {course_ids: ['52']}});
+    expect(result).toEqual({certificates: [], remainingCourseIds: ['72'], unavailableCourseIds: ['52']});
+    expect(saveItem).toHaveBeenLastCalledWith(expect.any(String), {version: 2, certificates: []});
+  });
+
   it('keeps a valid legacy certificate offline while hiding its unknown QR', async () => {
     mockGetItem.mockResolvedValue({
       version: 2,

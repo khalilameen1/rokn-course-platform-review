@@ -1,3 +1,4 @@
+import certificateShelf from '../../config/contracts/certificate_shelf.json';
 import {certificateHolderName} from '../../utils/certificateHolderName';
 import {publicRequest} from '../../constants/api';
 import {
@@ -313,7 +314,7 @@ export const cacheCertificateInventory = async (
     boundary,
   );
   assertAccountSessionBoundary(boundary);
-  void saveItem(cacheKey, {
+  await saveItem(cacheKey, {
     version: 2,
     certificates,
   } satisfies CertificatesCache).catch(() => undefined);
@@ -372,6 +373,19 @@ export const getCertificates = async (
       certificates: certificates.filter(item => selected.has(item.courseId)),
       unavailableCourseIds: unavailableCourseIds.filter(id => selected.has(id)),
     };
+  }
+  if (!courseId && remainingCourseIds?.length) {
+    // Refresh the older pages this account already opened, in server order.
+    const cached = await getCachedCertificates(boundary);
+    const previous = new Set(cached.map(item => item.courseId));
+    const refresh = remainingCourseIds.filter(id => previous.has(id));
+    const size = certificateShelf.course_ids_per_request;
+    for (let start = 0; start < refresh.length; start += size) {
+      const page = await getCertificates(boundary, undefined, refresh.slice(start, start + size));
+      certificates.push(...page.certificates);
+      unavailableCourseIds.push(...page.unavailableCourseIds);
+    }
+    remainingCourseIds = remainingCourseIds.filter(id => !previous.has(id));
   }
   await cacheCertificateInventory(boundary, certificates, courseId);
   return {certificates, unavailableCourseIds, ...(remainingCourseIds ? {remainingCourseIds} : {})};
