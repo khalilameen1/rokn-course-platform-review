@@ -53,7 +53,6 @@ final readonly class StudentProfileService
         }
 
         $newImagePath = null;
-        $oldImagePath = $user->profile_image;
         $applied = false;
         $replayed = false;
         try {
@@ -92,6 +91,9 @@ final readonly class StudentProfileService
                 }
 
                 $nextRevision = $currentRevision + 1;
+                if (isset($changes['profile_image']) && $locked->profile_image) {
+                    $this->files->queueReleasedFiles([['disk' => 'public', 'path' => $locked->profile_image]], (int) $locked->id);
+                }
                 $locked->forceFill($changes + ['profile_revision' => $nextRevision])->save();
                 ProfileUpdateReceipt::query()->create([
                     'user_id' => $locked->id,
@@ -110,9 +112,6 @@ final readonly class StudentProfileService
 
         if ($newImagePath && ! $applied) {
             $this->files->deleteOrQueue('public', $newImagePath);
-        }
-        if ($applied && $newImagePath && $oldImagePath && ! filter_var($oldImagePath, FILTER_VALIDATE_URL)) {
-            $this->files->deleteOrQueue('public', $oldImagePath);
         }
 
         return ['user' => $this->presentable($user->fresh()), 'replayed' => $replayed];

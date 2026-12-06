@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\API;
 
+use App\Services\StudentProfileService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 final class ProfileImageSecurityTest extends ApiTestCase
 {
@@ -37,6 +40,24 @@ final class ProfileImageSecurityTest extends ApiTestCase
         self::assertMatchesRegularExpression('#^profiles/[0-9a-f-]+\.jpg$#', $path);
         Storage::disk('public')->assertExists($path);
         self::assertSame("\xFF\xD8", substr((string) Storage::disk('public')->get($path), 0, 2));
+    }
+
+    public function test_replacement_releases_the_avatar_from_the_locked_profile(): void
+    {
+        Storage::fake('public');
+        Queue::fake();
+        $previous = 'profiles/previous.jpg';
+        $staleUser = $this->user->fresh();
+        $this->user->forceFill(['profile_image' => $previous])->save();
+        app(StudentProfileService::class)->update(
+            $staleUser, (string) Str::uuid(), hash('sha256', 'avatar'), [], null,
+            UploadedFile::fake()->image('new.png', 32, 32)
+        );
+
+        self::assertNotSame($previous, $this->user->fresh()->profile_image);
+        $this->assertDatabaseHas('account_file_deletions', [
+            'user_id' => $this->user->id, 'disk' => 'public', 'path' => $previous, 'status' => 'pending',
+        ]);
     }
 
     public function test_legacy_svg_quarantine_keeps_a_private_copy_and_clears_public_reference(): void
