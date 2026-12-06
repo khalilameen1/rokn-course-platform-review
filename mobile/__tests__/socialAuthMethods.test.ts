@@ -49,6 +49,8 @@ import {
   resetSocialAuthMethodsForTests,
   subscribeToSocialAuthMethods,
 } from '../src/services/socialAuthMethods';
+import {queryClient} from '../src/services/query/queryClient';
+import {publicQueryKeys} from '../src/services/query/queryKeys';
 import {roknApiUrl} from '../src/constants/apiBaseUrl';
 
 const reviewApi =
@@ -128,10 +130,9 @@ describe('social auth discovery', () => {
         google: 'https://identity.rokn.app/api/v1/social-auth/google/start',
       },
     });
-    expect(mockStorageSet).toHaveBeenCalledWith(
-      '@rokn/social-auth-methods/v1',
-      expect.stringContaining('identity.rokn.app'),
-    );
+    expect(queryClient.getQueryData(publicQueryKeys.socialAuthMethods(roknApiUrl))).toMatchObject({
+      providers: expect.arrayContaining(['google']),
+    });
   });
 
   it('does not advertise Apple when the current iOS device cannot use it', async () => {
@@ -432,10 +433,9 @@ describe('social auth discovery', () => {
       providers: ['google', 'tiktok'],
       recommendedProvider: 'tiktok',
     });
-    expect(mockStorageSet).toHaveBeenCalledWith(
-      '@rokn/social-auth-methods/v1',
-      expect.stringContaining('tiktok'),
-    );
+    expect(queryClient.getQueryData(publicQueryKeys.socialAuthMethods(roknApiUrl))).toMatchObject({
+      providers: expect.arrayContaining(['google']),
+    });
   });
 
   it('keeps cached methods silently when background revalidation is offline', async () => {

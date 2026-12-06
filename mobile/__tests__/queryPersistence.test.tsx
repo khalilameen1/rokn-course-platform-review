@@ -1,3 +1,4 @@
+import {roknApiUrl} from '../src/constants/apiBaseUrl';
 import {persistedQueryPolicy} from '../src/services/query/persistedQueryPolicies';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {QueryClient} from '@tanstack/react-query';
@@ -161,6 +162,19 @@ describe('device snapshot of reads (persistQueryClient)', () => {
       shelf: {remainingCourseIds: ['101', '102']},
     });
     expect(persistedQueryPolicy([...key, 'shelf-pages', 1, ['101']])).toBeNull();
+  });
+
+  it('restores validated login methods only for this host and for one day', async () => {
+    const key = publicQueryKeys.socialAuthMethods(roknApiUrl);
+    const other = publicQueryKeys.socialAuthMethods('https://other.example/api');
+    const methods = {providers: ['apple'], authorizationUrls: {}, authorizationApiUrl: roknApiUrl};
+    await writeSnapshot(PUBLIC_QUERY_CACHE_KEY, [{queryKey: [...key], data: methods}, {queryKey: [...other], data: methods}]);
+    const persistence = attachQueryPersistence(client, {throttleTime: 0});
+    await persistence.restorePublic();
+    expect(client.getQueryData(key)).toMatchObject(methods);
+    expect(client.getQueryData(other)).toBeUndefined();
+    expect(persistedQueryPolicy(key)?.maxAgeMs).toBe(24 * HOUR);
+    expect(persistedQueryPolicy(key)?.revive({...methods, providers: ['google']}, key)).toBeNull();
   });
 
   it('restores the public catalogue and an account snapshot on cold start', async () => {

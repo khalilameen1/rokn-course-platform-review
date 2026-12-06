@@ -1,3 +1,5 @@
+import {AUTH_METHODS_MAX_AGE, decodeStoredMethods} from '../socialAuthMethodsContract';
+import {roknApiUrl} from '../../constants/apiBaseUrl';
 import {DEFAULT_MEDIA_COVER} from '../../assets/mediaArtwork';
 import type {CoinTask} from '../api/coinTasks';
 import type {CourseDetails} from '../api/courseContractTypes';
@@ -439,6 +441,18 @@ const portfolioPolicy: PersistedQueryPolicy = {
 };
 
 const policies: Record<string, PersistedQueryPolicy> = {
+  'social-auth-methods': {
+    maxAgeMs: AUTH_METHODS_MAX_AGE,
+    accepts: key => key[0] === PUBLIC_QUERY_SCOPE && key[2] === roknApiUrl,
+    revive: data => {
+      try {
+        const methods = decodeStoredMethods(data);
+        return methods.providers.length ? methods : null;
+      } catch {
+        return null;
+      }
+    },
+  },
   catalogue: cataloguePolicy,
   'course-details': courseDetailsPolicy,
   'learning-dashboard': learningDashboardPolicy,
