@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Auth\AdminPermissionMatrix;
+use App\Filament\Pages\PublicContent;
+
 use App\Filament\Resources\OrderResource;
 use App\Filament\Resources\PortfolioReviewResource;
 use App\Filament\Resources\StaffMemberResource;
@@ -17,6 +19,8 @@ use App\Services\StaffRoleService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+
 use Tests\TestCase;
 
 final class StaffPermissionsTest extends TestCase
@@ -60,6 +64,29 @@ final class StaffPermissionsTest extends TestCase
         self::assertFalse(StaffMemberResource::canViewAny());
         $this->get(route('admin.dashboard'))->assertRedirect('/operations');
     }
+
+    public function test_removing_content_access_after_opening_the_editor_preserves_the_published_text(): void
+    {
+        $owner = $this->user('owner');
+        $editor = $this->user('editor');
+        $roles = app(StaffRoleService::class);
+        $roles->seedDefaults();
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        $this->actingAs($editor, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+
+        $page = Livewire::test(PublicContent::class);
+        $page->fillForm(['about_ar' => 'النص المعتمد'])->call('save')->assertNotified('تم حفظ النص المنشور');
+        $page->set('data.about_ar', 'تعديل لم ينشر');
+        $roles->assign($owner, $editor->id, [(int) StaffRole::findByName('finance', 'web')->id]);
+        $page->call('save')->assertForbidden();
+
+        $this->getJson('/api/v1/content/pages/about', ['locale' => 'ar'])
+            ->assertOk()->assertJsonPath('data.managed_body', 'النص المعتمد');
+        $this->get(PublicContent::getUrl())->assertForbidden();
+        $this->get('/operations/orders')->assertOk();
+    }
+
 
     public function test_portfolio_reviewer_cannot_read_finance_or_change_roles(): void
     {

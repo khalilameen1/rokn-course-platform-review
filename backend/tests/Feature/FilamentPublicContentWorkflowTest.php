@@ -62,6 +62,34 @@ final class FilamentPublicContentWorkflowTest extends TestCase
         self::assertNotSame('نص قديم', About::query()->sole()->about_ar);
     }
 
+    public function test_concurrent_edits_and_explicit_clear_reach_web_and_mobile_readers(): void
+    {
+        $stale = Livewire::test(PublicContent::class)->fillForm(['privacy_ar' => 'مسودة قديمة']);
+        $editor = Livewire::test(PublicContent::class)->fillForm([
+            'privacy_ar' => 'النص المنشور من الإدارة',
+            'privacy_en' => 'Published English policy',
+        ]);
+        $uri = '/api/v1/content/pages/privacy';
+        $previousTag = $this->getJson($uri, ['locale' => 'ar'])->assertOk()->headers->get('ETag');
+        self::assertNotEmpty($previousTag);
+        $editor->call('save')->assertHasNoFormErrors();
+        $stale->call('save')->assertNotified('تغيّر النص المنشور');
+
+        $published = $this->getJson($uri, ['locale' => 'ar', 'If-None-Match' => $previousTag])->assertOk()
+            ->assertJsonPath('data.managed_body', 'النص المنشور من الإدارة');
+        $this->get('/privacy-policy?lang=ar')->assertOk()->assertSee('النص المنشور من الإدارة')->assertDontSee('مسودة قديمة');
+        $tag = $published->headers->get('ETag');
+        self::assertNotEmpty($tag);
+        $this->getJson($uri, ['locale' => 'ar', 'If-None-Match' => $tag])->assertNotModified();
+
+        $editor->set('data.privacy_ar', '')->call('save')->assertHasNoFormErrors();
+        $this->getJson($uri, ['locale' => 'ar', 'If-None-Match' => $tag])->assertOk()
+            ->assertJsonPath('data.source', 'application')->assertJsonPath('data.managed_body', null);
+        $this->get('/privacy-policy?lang=ar')->assertOk()->assertDontSee('النص المنشور من الإدارة')
+            ->assertSee(trans('privacy.intro_text', [], 'ar'));
+        $this->getJson($uri, ['locale' => 'en'])->assertOk()->assertJsonPath('data.managed_body', 'Published English policy');
+    }
+
     public function test_long_text_is_a_visible_validation_error(): void
     {
         Livewire::test(PublicContent::class)->fillForm(['about_ar' => str_repeat('a', 100001)])->call('save')->assertHasFormErrors(['about_ar' => 'max']);
