@@ -214,7 +214,13 @@ export function useSavedLibrary(initialFolderId?: string) {
     reloadRef.current();
   }, [retryScope, scopeFailed]);
 
+  const folderIntent = useRef(0);
+  const editFolderName = useCallback((name: string) => {
+    folderIntent.current += 1;
+    setNewFolderName(name);
+  }, []);
   const selectFolder = useCallback((folderId: string) => {
+    folderIntent.current += 1;
     setActiveFolderId(current => (current === folderId ? current : folderId));
   }, []);
 
@@ -320,9 +326,9 @@ export function useSavedLibrary(initialFolderId?: string) {
 
   const folderCreation = useMutation({
     mutationKey: folderCreateKey,
-    mutationFn: ({name}: {name: string; owner: string}) =>
+    mutationFn: ({name}: {name: string; owner: string; intent: number}) =>
       createSavedFolderOption(name),
-    onSuccess: (created, {owner}) => {
+    onSuccess: (created, {owner, intent}) => {
       if (owner !== scopeRef.current) return;
       client.setQueryData<SavedFolderOption[]>(
         accountQueryKeys(owner).savedFolders(),
@@ -331,12 +337,13 @@ export function useSavedLibrary(initialFolderId?: string) {
           created,
         ],
       );
+      if (intent !== folderIntent.current) return;
       setActiveFolderId(created.id);
       setNewFolderName('');
       setShowCreateFolder(false);
     },
-    onError: (_error, {owner}) => {
-      if (owner !== scopeRef.current) return;
+    onError: (_error, {owner, intent}) => {
+      if (owner !== scopeRef.current || intent !== folderIntent.current) return;
       setFolderError(`تعذّر إنشاء القائمة\n${learnerCopy.networkRetry}`);
     },
   });
@@ -375,8 +382,9 @@ export function useSavedLibrary(initialFolderId?: string) {
       );
       return {folderIndex, positions, interrupted};
     },
-    onSuccess: (_result, {owner}) => {
-      if (owner === scopeRef.current) setActiveFolderId(ALL_SAVED_LESSONS);
+    onSuccess: (_result, {owner, folder}) => {
+      if (owner !== scopeRef.current) return;
+      setActiveFolderId(current => current === folder.id ? ALL_SAVED_LESSONS : current);
     },
     onError: (_error, {folder, owner}, context) => {
       if (owner !== scopeRef.current || !context) return;
@@ -404,7 +412,6 @@ export function useSavedLibrary(initialFolderId?: string) {
         });
       });
       resumeReads(client, owner, context.interrupted);
-      setActiveFolderId(folder.id);
       setFolderError(`تعذّر حذف القائمة\n${learnerCopy.networkRetry}`);
     },
   });
@@ -468,7 +475,7 @@ export function useSavedLibrary(initialFolderId?: string) {
       return;
     }
     setFolderError('');
-    await createMutate({name, owner}).catch(() => undefined);
+    await createMutate({name, owner, intent: folderIntent.current}).catch(() => undefined);
   }, [
     client,
     createMutate,
@@ -508,6 +515,7 @@ export function useSavedLibrary(initialFolderId?: string) {
   }, [activeFolderId, client, deleteMutate, folderDeleteKey, folderIndex]);
 
   const toggleCreateFolder = useCallback(() => {
+    folderIntent.current += 1;
     setShowCreateFolder(value => !value);
     setFolderError('');
   }, []);
@@ -643,7 +651,7 @@ export function useSavedLibrary(initialFolderId?: string) {
     saved: rows,
     selectFolder,
     serverSession,
-    setNewFolderName,
+    setNewFolderName: editFolderName,
     showCreateFolder,
     toggleCreateFolder,
   };

@@ -194,6 +194,50 @@ describe('saved library focus lifecycle', () => {
     );
   });
 
+  it('keeps a newer draft and selection when the previous folder creation finishes', async () => {
+    const view = await mountLibrary();
+    const creation = deferred<{id: string; name: string}>();
+    mockCreateSavedFolderOption.mockReturnValueOnce(creation.promise);
+    try {
+      act(() => {
+        view.current.toggleCreateFolder();
+        view.current.setNewFolderName('تصوير');
+      });
+      await act(async () => { void view.current.createFolder(); });
+      act(() => {
+        view.current.setNewFolderName('إضاءة');
+        view.current.selectFolder('8');
+      });
+      await act(async () => creation.resolve({id: '7', name: 'تصوير'}));
+      await settle();
+      expect(view.current.activeFolderId).toBe('8');
+      expect(view.current.newFolderName).toBe('إضاءة');
+      expect(view.current.showCreateFolder).toBe(true);
+      expect(view.current.folderOptions.some(folder => folder.id === '7')).toBe(true);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it.each(['success', 'failure'])('retains the new selection when deletion settles (%s)', async outcome => {
+    mockGetSavedFolderOptions.mockResolvedValue([{id: '7', name: 'تصوير'}]);
+    const view = await mountLibrary('7');
+    const deletion = deferred<void>();
+    mockDeleteSavedFolderOption.mockReturnValueOnce(deletion.promise);
+    try {
+      await confirmDelete(view);
+      act(() => view.current.selectFolder('8'));
+      await act(async () => {
+        if (outcome === 'success') deletion.resolve();
+        else deletion.reject(new Error('offline'));
+      });
+      await settle();
+      expect(view.current.activeFolderId).toBe('8');
+    } finally {
+      await view.unmount();
+    }
+  });
+
   it('clears the folder editor when the account changes without remounting the screen', async () => {
     const view = await mountLibrary();
     try {
