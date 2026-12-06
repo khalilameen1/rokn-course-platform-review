@@ -209,37 +209,6 @@
             return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
         };
 
-        const activateTabs = () => {
-            const tabs = Array.from(document.querySelectorAll('[data-studio-tab]'));
-            const activate = button => {
-                tabs.forEach(tab => {
-                    const active = tab === button;
-                    tab.classList.toggle('is-active', active);
-                    tab.setAttribute('aria-selected', active ? 'true' : 'false');
-                    tab.tabIndex = active ? 0 : -1;
-                });
-                document.querySelectorAll('[data-studio-panel]').forEach(panel => {
-                    const active = panel.id === button.dataset.studioTab;
-                    panel.classList.toggle('is-active', active);
-                    panel.hidden = !active;
-                });
-            };
-            tabs.forEach((button, index) => {
-                button.addEventListener('click', () => activate(button));
-                button.addEventListener('keydown', event => {
-                    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-                    event.preventDefault();
-                    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
-                        : (index + (event.key === 'ArrowLeft' ? 1 : -1) + tabs.length) % tabs.length;
-                    tabs[next]?.focus();
-                    if (tabs[next]) activate(tabs[next]);
-                });
-            });
-            const requested = new URLSearchParams(window.location.search).get('tab') || window.location.hash.replace(/^#/, '');
-            const requestedButton = tabs.find(button => button.dataset.studioTab === requested);
-            if (requestedButton) activate(requestedButton);
-        };
-
         return {
             studio,
             graph,
@@ -287,7 +256,6 @@
                 return new window.RoknAdminRequest.AdminRequestError(message, 200, 'invalid_authoring_response');
             },
             start() {
-                activateTabs();
                 try {
                     const reconciliationMessage = window.sessionStorage.getItem(reconciliationMessageKey);
                     const savedMessage = window.sessionStorage.getItem(savedMessageKey);

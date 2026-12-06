@@ -93,7 +93,7 @@ final class CourseController extends Controller
             ])->header('Cache-Control', 'private, no-store');
         }
 
-        return view('admin.courses.show', $data);
+        return view('admin.courses.show', $data + ['studioData' => $data]);
     }
 
     public function studentPreview(

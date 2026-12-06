@@ -267,7 +267,10 @@ final class AdminDashboardViewTest extends TestCase
     {
         $xpath = $this->dom($html);
         self::assertSame(1, $xpath->query('//main')->length, $page);
-        self::assertSame(0, $xpath->query('//main//*[@id="courseStudio" or @id="courseForm"]//*[@style]')->length, $page);
+        foreach ($xpath->query('//main//*[@id="courseStudio" or @id="courseForm"]//*[@style]') as $element) {
+            // Filament sizes its schema grid with CSS custom properties.
+            self::assertMatchesRegularExpression('/\A(?:\s*--(?:cols|col-(?:span|start|order))-[\w-]+:[^;]+;?\s*)+\z/', $element->getAttribute('style'), $page);
+        }
     }
 
     private function draftCourse(): Course

@@ -56,6 +56,25 @@ test('native content workspace and daily home preserve the studio entry on phone
     await page.screenshot({ path: testInfo.outputPath('content-workspace-desktop.png'), fullPage: true });
 });
 
+test('course studio switches sections by keyboard and opens the report on demand', async ({page}) => {
+    await page.goto('/operations/content-workspace');
+    const row = page.getByRole('row').filter({hasText: 'كورس المتصفح'});
+    const url = await row.getByRole('link', {name: 'فتح الاستوديو'}).getAttribute('href');
+    await page.goto(url + '#statistics');
+    const builder = page.getByRole('tab', {name: 'بناء الكورس'});
+    const statistics = page.getByRole('tab', {name: 'أداء الكورس'});
+    await expect(statistics).toHaveAttribute('aria-selected', 'true');
+    await statistics.focus();
+    await page.keyboard.press('Home');
+    await expect(builder).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('tabpanel', {name: 'بناء الكورس'})).toBeVisible();
+    await expect(page.getByText('الفئات خلال الفترة')).toHaveCount(0);
+    await page.getByRole('tab', {name: 'الطلاب والدخل'}).click();
+    await expect(page.getByText('الفئات خلال الفترة')).toBeVisible();
+    await expect(page).toHaveURL(/tab=commercial-report/);
+});
+
 test('instructor native profile keeps course navigation usable on a phone', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/operations/teachers');

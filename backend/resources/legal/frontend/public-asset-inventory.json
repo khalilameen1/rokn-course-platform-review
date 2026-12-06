@@ -41,7 +41,7 @@
     },
     {
       "path": "public/admin/assets/css/course-studio.css",
-      "sha256": "5f698162bed03594cdfd3041d95f4db90e4695e708a1c790714a2f2d45ac16a7",
+      "sha256": "2045c5e376ab9ad80e72b7b5e692fd8d8d080904fe83a2cca67b3f82d95cc5ed",
       "classification": "first_party"
     },
     {
@@ -180,7 +180,7 @@
     },
     {
       "path": "public/admin/assets/js/course-studio-core.js",
-      "sha256": "e7948ce13a0b6fc9030ddcb0c2435ea0d0a967f118f72d38f98f4fb1de71451b",
+      "sha256": "fd71c3b2c31dc022562c2cf584b7fe2c6359eb76044d6404693af5a0d6ec462d",
       "classification": "first_party"
     },
     {

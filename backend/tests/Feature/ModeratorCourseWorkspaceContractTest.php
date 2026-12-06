@@ -266,7 +266,7 @@ final class ModeratorCourseWorkspaceContractTest extends TestCase
         self::assertSame(1, $report['student_rows']->total());
 
         $xpath = $this->dom($response);
-        $panel = '//section[@id="commercial-report"]';
+        $panel = '//*[@role="tabpanel" and @id="commercial-report"]';
         self::assertStringContainsString('كشف الطلاب', $xpath->evaluate("string({$panel})"));
         $studentHeaders = array_map(
             static fn (\DOMElement $cell): string => trim($cell->textContent),
@@ -455,8 +455,8 @@ final class ModeratorCourseWorkspaceContractTest extends TestCase
 
         self::assertSame(1, $xpath->query('//*[@id="statistics"]')->length);
         self::assertSame(1, $xpath->query('//*[@id="commercial-report"]')->length);
-        self::assertSame('section', $xpath->query('//*[@id="statistics"]')->item(0)?->nodeName);
-        self::assertSame('section', $xpath->query('//*[@id="commercial-report"]')->item(0)?->nodeName);
+        self::assertSame(1, $xpath->query('//*[@role="tab" and @aria-controls="statistics"]')->length);
+        self::assertSame(1, $xpath->query('//*[@role="tab" and @aria-controls="commercial-report"]')->length);
         self::assertSame(0, $xpath->query('//link[contains(@href, "courses-show.css")]')->length);
     }
 
