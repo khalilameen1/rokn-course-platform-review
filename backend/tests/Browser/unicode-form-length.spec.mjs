@@ -15,7 +15,7 @@ test('portfolio review and public reporting count complete Arabic text and emoji
     await reason.fill('');
     await page.getByRole('button', { name: 'اعتماد هذه النسخة للمشاركة' }).click();
 
-    await page.goto('/@browser-selected-work');
+    await page.goto('/@rokn-bbbbbbbbbbbbbbbbbbbbbbbb');
     await page.locator('#report summary').click();
     const message = page.locator('#report-message');
     await message.fill('عرب😀');

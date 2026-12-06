@@ -142,7 +142,7 @@ try {
     User::query()->forceCreate(['name_ar' => 'مسؤول استعادة الدخول', 'email' => 'browser-recovery@dashboard.example.test', 'role' => 'moderator', 'active' => true,
         'password' => Hash::make('Recovery-fixture-password-2026'), 'admin_totp_secret' => 'JBSWY3DPEHPK3PXP', 'admin_totp_confirmed_at' => now()]);
     BunnyVideoCleanupCandidate::query()->create(['video_guid' => 'browser-cleanup-video', 'reason' => 'superseded_video', 'requires_review' => true, 'eligible_after' => now()->addDay()]);
-    $student->forceFill(['portfolio_slug' => 'browser-selected-work'])->save();
+    $student->forceFill(['portfolio_slug' => 'rokn-bbbbbbbbbbbbbbbbbbbbbbbb'])->save();
     $portfolioItem = PortfolioItem::query()->create(['user_id' => $student->id, 'title' => 'عمل المتصفح المختار', 'is_public' => true]);
     $portfolioItem->mediaFiles()->create(['file_path' => 'portfolio/browser-fixture.jpg', 'file_type' => 'image', 'content_sha256' => str_repeat('a', 64)]);
     $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس المتصفح', 'is_coming_soon' => false, 'is_catalog_visible' => true, 'authoring_version' => 1]);
