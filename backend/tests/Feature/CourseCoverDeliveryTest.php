@@ -147,6 +147,22 @@ final class CourseCoverDeliveryTest extends TestCase
         Exceptions::throwFirstReported();
     }
 
+    public function test_an_operator_can_resume_past_a_missing_original(): void
+    {
+        $this->course()->allPhotos()->create(['path' => 'courses/absent.png', 'type' => 'featured']);
+        $disk = Storage::disk('public');
+        $upload = UploadedFile::fake()->image('available.png', 640, 360);
+        $disk->put('courses/available.png', file_get_contents($upload->getRealPath()));
+        $later = $this->course()->allPhotos()->create(['path' => 'courses/available.png', 'type' => 'featured']);
+
+        $this->artisan('courses:generate-cover-previews', ['--limit' => 1])
+            ->expectsOutputToContain('courses/absent.png')->assertFailed();
+        $this->artisan('courses:generate-cover-previews', ['--limit' => 1, '--after' => 'courses/absent.png'])
+            ->assertSuccessful();
+
+        $disk->assertExists($later->refresh()->preview_path);
+    }
+
     public function test_corrupt_cover_is_rejected_before_any_storage_write(): void
     {
         try {

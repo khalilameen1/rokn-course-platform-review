@@ -16,6 +16,7 @@ final class GenerateCourseCoverPreviews extends Command
 {
     protected $signature = 'courses:generate-cover-previews
         {--limit=100 : Maximum distinct original covers to process}
+        {--after= : Resume after this original cover path}
         {--dry-run : Count missing renditions without reading or changing storage}';
 
     protected $description = 'Create lightweight renditions of existing course covers while retaining originals';
@@ -28,6 +29,10 @@ final class GenerateCourseCoverPreviews extends Command
         $pending = Photo::query()->where('photoable_type', Course::class)
             ->where('type', 'featured')->whereNull('preview_path');
         $limit = max(1, min(1000, (int) $this->option('limit')));
+        $after = (string) $this->option('after');
+        if ($after !== '') {
+            $pending->where('path', '>', $after);
+        }
         $paths = (clone $pending)->select('path')->distinct()->orderBy('path')->limit($limit)->pluck('path');
         if ($this->option('dry-run')) {
             $this->info('Pending original covers in this batch: '.$paths->count());
@@ -61,6 +66,10 @@ final class GenerateCourseCoverPreviews extends Command
             }
         }
         $this->info("Processed: {$completed}; failed: {$failed}. Originals retained.");
+
+        if ($failed > 0 && $paths->count() === $limit) {
+            $this->warn('To continue past this batch, supply --after with the last path: '.$paths->last());
+        }
 
         return $failed === 0 ? self::SUCCESS : self::FAILURE;
     }
