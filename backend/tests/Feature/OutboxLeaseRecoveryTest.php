@@ -41,6 +41,23 @@ final class OutboxLeaseRecoveryTest extends TestCase
         Bus::assertDispatched(DeliverOutboxEvent::class, fn ($job) => $job->outboxEventId === $abandoned->id);
     }
 
+    public function test_blocked_aggregate_does_not_starve_an_independent_ready_event(): void
+    {
+        Bus::fake();
+        $event = fn (string $aggregate, string $status) => OutboxEvent::create([
+            'event_key' => (string) Str::uuid(), 'topic' => 'course.updated', 'payload' => [],
+            'aggregate_type' => 'course', 'aggregate_id' => $aggregate, 'status' => $status,
+        ]);
+        $event('1', OutboxEvent::STATUS_FAILED);
+        $waiting = $event('1', OutboxEvent::STATUS_BLOCKED);
+        $ready = $event('2', OutboxEvent::STATUS_BLOCKED);
+
+        $this->artisan('outbox:maintain', ['--dispatch' => 1])->assertSuccessful();
+
+        self::assertSame(OutboxEvent::STATUS_BLOCKED, $waiting->refresh()->status);
+        Bus::assertDispatched(DeliverOutboxEvent::class, fn ($job) => $job->outboxEventId === $ready->id);
+    }
+
     private function staleEvent(): OutboxEvent
     {
         return OutboxEvent::create([

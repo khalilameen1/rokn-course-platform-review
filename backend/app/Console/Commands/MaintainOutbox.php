@@ -48,6 +48,13 @@ final class MaintainOutbox extends Command
         $unblocked = 0;
         $blocked = OutboxEvent::query()
             ->where('status', OutboxEvent::STATUS_BLOCKED)
+            ->whereNotExists(function ($predecessor): void {
+                $predecessor->selectRaw('1')->from('outbox_events as predecessor')
+                    ->whereColumn('predecessor.aggregate_type', 'outbox_events.aggregate_type')
+                    ->whereColumn('predecessor.aggregate_id', 'outbox_events.aggregate_id')
+                    ->whereColumn('predecessor.id', '<', 'outbox_events.id')
+                    ->whereNotIn('predecessor.status', OutboxEvent::ORDER_RELEASED_STATUSES);
+            })
             ->orderBy('id')
             ->limit($dispatchLimit)
             ->get(['id', 'aggregate_type', 'aggregate_id']);

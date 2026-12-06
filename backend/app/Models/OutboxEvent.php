@@ -23,6 +23,8 @@ final class OutboxEvent extends Model
 
     public const STATUS_SKIPPED = 'skipped';
 
+    public const ORDER_RELEASED_STATUSES = [self::STATUS_DELIVERED, self::STATUS_SKIPPED];
+
     /** @return Builder<self> */
     public function blockingPredecessors(): Builder
     {
@@ -30,7 +32,7 @@ final class OutboxEvent extends Model
             ->where('aggregate_type', $this->aggregate_type)
             ->where('aggregate_id', $this->aggregate_id)
             ->where('id', '<', $this->id)
-            ->whereNotIn('status', [self::STATUS_DELIVERED, self::STATUS_SKIPPED]);
+            ->whereNotIn('status', self::ORDER_RELEASED_STATUSES);
     }
 
     protected $fillable = [
