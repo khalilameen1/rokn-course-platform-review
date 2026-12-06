@@ -215,16 +215,6 @@
             });
         }
 
-        document.addEventListener('click', event => {
-            const toggle = event.target.closest('.outline-module__toggle[aria-controls]');
-            if (!toggle) return;
-            const content = document.getElementById(toggle.getAttribute('aria-controls'));
-            if (!content) return;
-            const expanded = toggle.getAttribute('aria-expanded') !== 'false';
-            toggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
-            content.hidden = expanded;
-        });
-
         const renderProjectAction = (actions, hasProject) => {
             if (!actions) return;
             const template = document.getElementById(hasProject ? 'studio-project-present' : 'studio-project-add');

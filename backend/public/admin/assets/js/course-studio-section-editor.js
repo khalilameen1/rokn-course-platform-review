@@ -44,9 +44,8 @@
         };
         const listFor = moduleId => document.querySelector(`.studio-sortable-sections[data-module-id="${Number(moduleId)}"]`);
         const expandList = list => {
-            if (!list?.hidden) return;
-            list.hidden = false;
-            list.closest('.outline-module')?.querySelector('.outline-module__toggle')?.setAttribute('aria-expanded', 'true');
+            const module = list?.closest('details');
+            if (module) module.open = true;
         };
         const close = (force = false) => {
             if (!force && (form.getAttribute('aria-busy') === 'true' || window.RoknCourseVideoUpload?.isBusy())) return false;
