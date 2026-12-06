@@ -16,6 +16,7 @@ use App\Support\CsvDownload;
 use Illuminate\Database\Eloquent\Builder;
 use League\Csv\Writer;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -44,6 +45,9 @@ final readonly class AdminSupportCaseReadService
 
         $query = FeedbackReport::query()
             ->with(['user:id,name,email', 'course:id,name_ar,name_en', 'assignee:id,name'])
+            ->where(array_filter(Arr::only($filters, [
+                'status', 'category', 'priority', 'assigned_to', 'app_version', 'course_id',
+            ])))
             ->when($queryText !== '', function ($query) use ($queryText): void {
                 $escaped = '%'.AdminStudentSearch::escape($queryText).'%';
                 $query->where(function ($nested) use ($escaped): void {
@@ -55,15 +59,9 @@ final readonly class AdminSupportCaseReadService
                             ->orWhereRaw("email LIKE ? ESCAPE '!'", [$escaped]));
                 });
             })
-            ->when($filters['status'] ?? null, fn ($q, $value) => $q->where('status', $value))
-            ->when($filters['category'] ?? null, fn ($q, $value) => $q->where('category', $value))
-            ->when($filters['priority'] ?? null, fn ($q, $value) => $q->where('priority', $value))
-            ->when($filters['assigned_to'] ?? null, fn ($q, $value) => $q->where('assigned_to', $value))
             ->when(($filters['overdue'] ?? false), fn ($q) => $q
                 ->whereNull('last_staff_message_at')->where('first_response_due_at', '<', now())
                 ->whereNotIn('status', SupportCaseService::CLOSED_STATUSES))
-            ->when($filters['app_version'] ?? null, fn ($q, $value) => $q->where('app_version', $value))
-            ->when($filters['course_id'] ?? null, fn ($q, $value) => $q->where('course_id', $value))
             ->when($from, fn ($q, $value) => $q->where('created_at', '>=', $value))
             ->when($toExclusive, fn ($q, $value) => $q->where('created_at', '<', $value));
 
