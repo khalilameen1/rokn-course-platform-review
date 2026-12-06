@@ -218,7 +218,8 @@ final class AccountUploadedContentErasureTest extends TestCase
         $other['user']->forceFill(['profile_image' => '/storage/'.$path])->save();
 
         app(AccountDeletionService::class)->delete($owner['user']);
-        $release = AccountFileDeletion::query()->where('disk', 'public')->where('path', $path)->firstOrFail();
+        $release = AccountFileDeletion::query()->where('disk', 'public')->where('path_hash', hash('sha256', $path))->sole();
+        self::assertSame($path, $release->path);
         $references = app(StoredFileReferenceService::class);
         self::assertTrue($references->isReferenced('public', $path));
         (new DeleteAccountFile($release->id))->handle($references);

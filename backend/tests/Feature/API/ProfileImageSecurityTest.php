@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\API;
 
+use App\Models\AccountFileDeletion;
 use App\Services\StudentProfileService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
@@ -55,9 +56,11 @@ final class ProfileImageSecurityTest extends ApiTestCase
         );
 
         self::assertNotSame($previous, $this->user->fresh()->profile_image);
-        $this->assertDatabaseHas('account_file_deletions', [
-            'user_id' => $this->user->id, 'disk' => 'public', 'path' => $previous, 'status' => 'pending',
-        ]);
+        $release = AccountFileDeletion::query()->where('disk', 'public')
+            ->where('path_hash', hash('sha256', $previous))->sole();
+        self::assertSame($previous, $release->path);
+        self::assertSame((int) $this->user->id, (int) $release->user_id);
+        self::assertSame(AccountFileDeletion::STATUS_PENDING, $release->status);
     }
 
     public function test_legacy_svg_quarantine_keeps_a_private_copy_and_clears_public_reference(): void
