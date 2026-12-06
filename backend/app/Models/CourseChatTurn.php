@@ -28,6 +28,16 @@ final class CourseChatTurn extends Model
         'expires_at' => 'datetime',
     ];
 
+    public static function queuedGraceSeconds(): int
+    {
+        return max(30, (int) config('openrouter.queue_stale_seconds', 60));
+    }
+
+    public static function streamingGraceSeconds(): int
+    {
+        return max(75, (int) config('openrouter.timeout_seconds', 45) + 45);
+    }
+
     public function hasExpired(): bool
     {
         return $this->expires_at->lte(now());

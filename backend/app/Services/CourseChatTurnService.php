@@ -524,8 +524,8 @@ final class CourseChatTurnService
     private function staleCutoffs(): array
     {
         return [
-            now()->subSeconds(max(30, (int) config('openrouter.queue_stale_seconds', 60))),
-            now()->subSeconds(max(75, (int) config('openrouter.timeout_seconds', 45) + 45)),
+            now()->subSeconds(CourseChatTurn::queuedGraceSeconds()),
+            now()->subSeconds(CourseChatTurn::streamingGraceSeconds()),
         ];
     }
 

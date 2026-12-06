@@ -538,8 +538,8 @@ final class CourseChatController extends Controller
     /** Keep the foreground owner alive until the worker or stale-turn repair can decide. */
     private function pollWindowSeconds(): int
     {
-        $queuedWindow = max(30, (int) config('openrouter.queue_stale_seconds', 60)) + 5;
-        $providerWindow = max(75, (int) config('openrouter.timeout_seconds', 45) + 45) + 5;
+        $queuedWindow = CourseChatTurn::queuedGraceSeconds() + 5;
+        $providerWindow = CourseChatTurn::streamingGraceSeconds() + 5;
 
         return min(110, max($queuedWindow, $providerWindow));
     }
