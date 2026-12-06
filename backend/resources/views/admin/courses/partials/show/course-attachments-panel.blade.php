@@ -13,7 +13,7 @@
 
     <header class="studio-course-panel__header">
         <div><span>مواد الكورس</span><h2 id="studioCourseAttachmentsTitle">مرفقات الكورس</h2></div>
-        <button type="button" data-studio-attachments-close aria-label="إغلاق المرفقات"><i class="fa fa-times" aria-hidden="true"></i></button>
+        <x-filament::icon-button type="button" data-studio-attachments-close icon="heroicon-o-x-mark" color="gray" label="إغلاق المرفقات" />
     </header>
 
     <div class="studio-attachments-panel__body">
@@ -23,7 +23,7 @@
             @endforeach
         </div>
         <div class="studio-attachments-empty" id="studioCoursePdfEmpty" @if($coursePdfs->isNotEmpty()) hidden @endif>لا توجد مرفقات حتى الآن</div>
-        <button type="button" class="studio-attachments-add" data-studio-pdf-add><i class="fa fa-plus" aria-hidden="true"></i> إضافة مرفق</button>
+        <x-filament::button type="button" icon="heroicon-o-plus" data-studio-pdf-add>إضافة مرفق</x-filament::button>
 
         <div class="studio-attachment-editor" id="studioCoursePdfEditor" hidden>
             <form action="{{ $coursePdfStoreUrl }}" method="POST" enctype="multipart/form-data" id="coursePdfForm">

@@ -11,8 +11,8 @@
     <span class="studio-attachment__icon {{ $externalAttachment ? 'studio-attachment__icon--link' : '' }}"><i class="fa {{ $externalAttachment ? 'fa-link' : 'fa-file-o' }}" aria-hidden="true"></i></span>
     <span class="studio-attachment__copy"><strong>{{ $pdf['title'] }}</strong><small>{{ $attachmentMeta }}</small></span>
     <span class="studio-attachment__actions">
-        <a href="{{ $pdf['preview_url'] }}" target="_blank" rel="noopener" aria-label="فتح المرفق"><i class="fa fa-eye" aria-hidden="true"></i></a>
-        <button type="button" data-studio-pdf-toggle="{{ $pdf['id'] }}" aria-label="{{ $pdf['is_active'] ? 'إخفاء المرفق' : 'إظهار المرفق' }}"><i class="fa {{ $pdf['is_active'] ? 'fa-eye-slash' : 'fa-eye' }}" aria-hidden="true"></i></button>
-        <button type="button" data-studio-pdf-edit="{{ $pdf['id'] }}" aria-label="تعديل المرفق"><i class="fa fa-pencil" aria-hidden="true"></i></button>
+        <x-filament::icon-button tag="a" :href="$pdf['preview_url']" target="_blank" rel="noopener" icon="heroicon-o-arrow-top-right-on-square" label="فتح المرفق" />
+        <x-filament::icon-button data-studio-pdf-toggle="{{ $pdf['id'] }}" :icon="$pdf['is_active'] ? 'heroicon-o-eye-slash' : 'heroicon-o-eye'" :label="$pdf['is_active'] ? 'إخفاء المرفق' : 'إظهار المرفق'" />
+        <x-filament::icon-button data-studio-pdf-edit="{{ $pdf['id'] }}" icon="heroicon-o-pencil-square" label="تعديل المرفق" />
     </span>
 </article>
