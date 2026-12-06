@@ -27,7 +27,7 @@ export default function Feedback() {
   const [showComposer, setShowComposer] = useState(false);
   useEffect(() => {
     if (requestedCaseId) setShowComposer(false);
-  }, [requestedCaseId]);
+  }, [requestedCaseId, route.params?.refreshSequence]);
   const composer = useFeedbackComposer({
     focused,
     identityKey,
@@ -41,7 +41,7 @@ export default function Feedback() {
     route.params?.refreshSequence,
   );
 
-  if (composer.sent) {
+  if (showComposer && composer.sent) {
     return (
       <Container noPadding>
         <Content noPadding>
