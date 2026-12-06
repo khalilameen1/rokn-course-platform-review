@@ -1,3 +1,4 @@
+import {z} from 'zod';
 import SAFE_DEFAULTS from '../config/contracts/feature_safe_defaults.json';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
@@ -57,32 +58,24 @@ const isFreshSnapshot = (snapshot: ProductFeatureSnapshot | null): boolean =>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const flagsAreValid = (
-  value: unknown,
-): value is Record<ProductFeatureKey, boolean> =>
-  isRecord(value) && FEATURE_KEYS.every(key => typeof value[key] === 'boolean');
+const flagShape = Object.fromEntries(
+  FEATURE_KEYS.map(key => [key, z.boolean()]),
+) as Record<ProductFeatureKey, z.ZodBoolean>;
+const snapshotContract = z.object({
+  version: z.string().min(1).max(128),
+  flags: z.object(flagShape),
+});
+const storedContract = snapshotContract.extend({
+  expiresAt: z.number().finite(),
+  retrievedAt: z.number().finite(),
+  flags: z.object(flagShape).passthrough(),
+});
+const remoteContract = snapshotContract.extend({expires_at: z.unknown()});
 
 const parsePersistedSnapshot = (value: string | null) => {
   if (!value) return null;
   try {
-    const parsed: unknown = JSON.parse(value);
-    if (
-      !isRecord(parsed) ||
-      typeof parsed.version !== 'string' ||
-      !parsed.version ||
-      parsed.version.length > 128 ||
-      !Number.isFinite(parsed.expiresAt) ||
-      !Number.isFinite(parsed.retrievedAt) ||
-      !flagsAreValid(parsed.flags)
-    ) {
-      return null;
-    }
-    return {
-      version: parsed.version,
-      expiresAt: Number(parsed.expiresAt),
-      retrievedAt: Number(parsed.retrievedAt),
-      flags: parsed.flags,
-    };
+    return storedContract.safeParse(JSON.parse(value)).data ?? null;
   } catch {
     return null;
   }
@@ -107,31 +100,20 @@ const loadSnapshot = async () => {
 const normalizeRemoteSnapshot = (
   raw: unknown,
 ): ProductFeatureSnapshot | null => {
-  if (
-    !isRecord(raw) ||
-    typeof raw.version !== 'string' ||
-    !raw.version ||
-    raw.version.length > 128 ||
-    !flagsAreValid(raw?.flags)
-  ) {
-    return null;
-  }
-  const remoteExpiry = Date.parse(String(raw.expires_at || ''));
+  const parsed = remoteContract.safeParse(raw);
+  if (!parsed.success) return null;
+  const remoteExpiry = Date.parse(String(parsed.data.expires_at || ''));
   if (!Number.isFinite(remoteExpiry)) return null;
   const retrievedAt = serverNowMs();
   const expiresAt = Math.min(
     Math.max(retrievedAt, remoteExpiry),
     retrievedAt + MAX_SNAPSHOT_TTL_MS,
   );
-  const flags = raw.flags;
   return {
-    version: raw.version,
+    version: parsed.data.version,
     retrievedAt,
     expiresAt,
-    flags: FEATURE_KEYS.reduce(
-      (snapshotFlags, key) => ({...snapshotFlags, [key]: flags[key]}),
-      {} as Record<ProductFeatureKey, boolean>,
-    ),
+    flags: parsed.data.flags,
   };
 };
 
