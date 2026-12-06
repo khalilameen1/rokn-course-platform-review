@@ -334,6 +334,31 @@ class SavedFolderEndpointTest extends ApiTestCase
             ->exists());
     }
 
+    public function test_removing_a_lesson_everywhere_is_repeatable_and_preserves_another_learners_copy(): void
+    {
+        $other = User::query()->create([
+            'name' => 'Second learner', 'email' => 'saved-peer@rokn.test',
+            'phone' => '01000000002', 'password' => bcrypt('password'), 'active' => true,
+        ]);
+        foreach ([$this->user, $other] as $owner) {
+            $folder = DB::table('saved_folders')->insertGetId([
+                'user_id' => $owner->id, 'name' => 'مشاريع', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            DB::table('saved_folder_lessons')->insert([
+                'saved_folder_id' => $folder, 'lesson_id' => 10, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        $this->actingAs($this->user, 'api');
+        foreach ([2, 0] as $expected) {
+            $this->deleteJson('/api/v1/saved-lessons/10')->assertOk()
+                ->assertJsonPath('data.removed_memberships', $expected);
+            $this->getJson('/api/v1/saved-lessons/state?lesson_ids[]=10')
+                ->assertOk()->assertJsonCount(0, 'data.saved_lesson_ids');
+        }
+        $this->actingAs($other, 'api')->getJson('/api/v1/saved-lessons/state?lesson_ids[]=10')
+            ->assertOk()->assertJsonPath('data.saved_lesson_ids', [10]);
+    }
+
     public function test_can_delete_saved_folder(): void
     {
         $response = $this->actingAs($this->user, 'api')->deleteJson('/api/v1/saved-folders/1');

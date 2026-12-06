@@ -203,6 +203,29 @@ final class WhatsAppTaskRetirementTest extends TestCase
         $this->assertDatabaseCount('user_coin_earnings', 1);
     }
 
+    public function test_replaying_the_link_after_withdrawal_preserves_verification_and_the_student_preference(): void
+    {
+        [, $token, , $message] = $this->openTask();
+        $connection = '/api/v1/whatsapp-connection';
+        $preference = $connection.'/consent';
+
+        $this->withToken($token)->putJson($preference, ['marketing_opt_in' => true])->assertConflict();
+        $this->postInbound($message)->assertOk()->assertJsonPath('coins_added', 43);
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson($connection)->assertOk()
+            ->assertJsonPath('data.connected', true)->assertJsonPath('data.marketing_opt_in', false);
+        $this->putJson($preference, ['marketing_opt_in' => true])->assertOk()
+            ->assertJsonPath('data.connection.marketing_opt_in', true);
+        $withdrawal = $this->putJson($preference, ['marketing_opt_in' => false])->assertOk()
+            ->json('data.connection.marketing_withdrawn_at');
+        self::assertNotNull($withdrawal);
+        $this->postInbound($message)->assertOk()->assertJsonPath('coins_added', 0);
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson($connection)->assertOk()
+            ->assertJsonPath('data.connected', true)->assertJsonPath('data.marketing_opt_in', false)
+            ->assertJsonPath('data.marketing_withdrawn_at', $withdrawal);
+    }
+
     /** @return array{User, string, CoinEarningMethod, string} */
     private function openTask(?int $quota = null): array
     {
