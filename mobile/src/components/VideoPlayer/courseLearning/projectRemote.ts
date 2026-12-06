@@ -136,23 +136,25 @@ export const projectHumanReviewFields = (submission: DataRecord) =>
       }
     : {};
 
-const projectResolutionFromSubmission = (submission: DataRecord) => {
+export const projectFeedbackLevelFrom = (value: unknown): 'pass_only' | 'report' | 'enhanced' =>
+  value === 'report' || value === 'enhanced' ? value : 'pass_only';
+
+export const projectResolutionFromSubmission = (submission: DataRecord, summary = false) => {
   if (!submission.id) throw new Error('PROJECT_SUBMISSION_CONTRACT_INVALID');
   const status = parseProjectSubmissionStatus(
     submission.submission_status,
     true,
   );
 
+  const feedbackLevel = projectFeedbackLevelFrom(submission.feedback_level);
+  const reportEnabled = valueAsBoolean(submission.report_enabled);
+
   return {
     status,
     canSubmit: valueAsBoolean(submission.can_submit),
     canContinue: valueAsBoolean(submission.can_continue),
-    feedbackLevel: (['report', 'enhanced'].includes(
-      valueAsString(submission.feedback_level),
-    )
-      ? valueAsString(submission.feedback_level)
-      : 'pass_only') as 'pass_only' | 'report' | 'enhanced',
-    reportEnabled: valueAsBoolean(submission.report_enabled),
+    feedbackLevel,
+    reportEnabled,
     reportStatus: parseProjectReportStatus(submission.report_status),
     replyEnabled: valueAsBoolean(submission.reply_enabled),
     reviewFeedback: reviewFeedbackForStatus(
@@ -164,7 +166,9 @@ const projectResolutionFromSubmission = (submission: DataRecord) => {
     ...projectHumanReviewFields(submission),
     reportRetryEndpoint:
       valueAsString(submission.report_retry_endpoint) || undefined,
-    feedbackThread: mapProjectFeedbackThread(submission.feedback_thread),
+    feedbackThread: summary && (!reportEnabled || feedbackLevel === 'pass_only')
+      ? undefined
+      : mapProjectFeedbackThread(submission.feedback_thread, {transcriptIncluded: !summary}),
   };
 };
 
