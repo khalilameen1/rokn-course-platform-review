@@ -33,6 +33,7 @@ jest.mock('../src/services/mediaPickerErrors', () => ({
 }));
 
 import {useProjectSubmission} from '../src/components/VideoPlayer/projectTransition/useProjectSubmission';
+import {mapCourseProject} from '../src/components/VideoPlayer/courseLearning/projectMapping';
 import type {CourseProject} from '../src/components/VideoPlayer/types';
 import {cacheProjectDraftFile} from '../src/services/projectSubmissionDraft';
 import {removeLearnerDraftFile} from '../src/services/learnerDraftFiles';
@@ -69,17 +70,19 @@ describe('project submission native picker visit ownership', () => {
 
   function Harness({
     id = '41',
+    courseProject = project(id),
     active = true,
     appIsActive = true,
   }: {
     id?: string;
+    courseProject?: CourseProject;
     active?: boolean;
     appIsActive?: boolean;
   }) {
     current = useProjectSubmission({
       active,
       appIsActive,
-      project: project(id),
+      project: courseProject,
       status: 'draft',
       submissionAllowed: true,
       onSubmit,
@@ -139,6 +142,33 @@ describe('project submission native picker visit ownership', () => {
       expect(onSubmit).not.toHaveBeenCalled();
     },
   );
+
+  it('accepts six files when the course allows six and ignores the seventh', async () => {
+    const courseProject = mapCourseProject({
+      id: 11,
+      content_id: 41,
+      content: {
+        submission_files_enabled: true,
+        submission_max_files: 6,
+        submission_max_file_bytes: maximumBytes,
+        submission_allowed_mime_types: ['application/pdf'],
+      },
+    }, 'module-1');
+    expect(courseProject?.submissionMaxFiles).toBe(6);
+    await act(async () => {
+      renderer = TestRenderer.create(<Harness courseProject={courseProject} />);
+    });
+    const assets = Array.from({length: 7}, (_, index) => ({
+      name: 'work-' + index + '.pdf',
+      uri: 'file:///work-' + index + '.pdf',
+      size: 100,
+      mimeType: 'application/pdf',
+      lastModified: 1,
+    }));
+    jest.mocked(DocumentPicker.getDocumentAsync).mockResolvedValueOnce({canceled: false, assets});
+    await act(async () => current.chooseProjectFile());
+    expect(current.selectedFiles.map(file => file.name)).toEqual(assets.slice(0, 6).map(file => file.name));
+  });
 
   it('opens once for a current explicit tap and allows retry after cancellation', async () => {
     await act(async () => {

@@ -103,10 +103,9 @@ export const mapCourseProject = (
       Number(content.submission_max_file_bytes) > 0
         ? Number(content.submission_max_file_bytes)
         : undefined,
-    submissionMaxFiles: Math.min(
-      5,
-      Math.max(1, Number(content.submission_max_files) || 3),
-    ),
+    submissionMaxFiles: Number.isSafeInteger(Number(content.submission_max_files)) && Number(content.submission_max_files) > 0
+      ? Number(content.submission_max_files)
+      : undefined,
     submissionAllowedMimeTypes: asArray<string>(
       content.submission_allowed_mime_types,
     )

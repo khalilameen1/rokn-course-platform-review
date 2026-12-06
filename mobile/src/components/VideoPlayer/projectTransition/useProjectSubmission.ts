@@ -136,10 +136,7 @@ export const useProjectSubmission = ({
     [allowedMimeTypesKey],
   );
   const fileTypesLabel = allowedFileTypesLabel(allowedMimeTypes);
-  const maximumFiles = Math.max(
-    1,
-    Math.min(5, project.submissionMaxFiles || 3),
-  );
+  const maximumFiles = project.submissionMaxFiles ?? 3;
   const maximumFileBytes =
     project.submissionMaxFileBytes ?? PROJECT_SUBMISSION_MAX_BYTES;
   const maximumFileSizeLabel = `${formatArabicNumber(
