@@ -1,7 +1,7 @@
 import {LRUCache} from 'lru-cache';
-import {Linking, Share} from 'react-native';
+import {Linking, Platform, Share} from 'react-native';
 
-type SharePayload = Parameters<typeof Share.share>[0];
+type ShareLink = {url: string; message: string; title?: string};
 type ShareOptions = Parameters<typeof Share.share>[1];
 
 const openFlights = new Map<string, Promise<void>>();
@@ -53,13 +53,17 @@ export const openExternalUrlOnce = async (
 /** Keeps a rapid double tap from opening two native share sheets. */
 export const shareOnce = async (
   key: string,
-  payload: SharePayload,
+  link: ShareLink,
   options?: ShareOptions,
 ): Promise<void> => {
   const stableKey = key.trim();
   if (!stableKey) throw new Error('SHARE_DESTINATION_UNAVAILABLE');
   const existing = shareFlights.get(stableKey);
   if (existing) return existing;
+  const payload =
+    Platform.OS === 'ios'
+      ? link
+      : {title: link.title, message: [link.message, link.url].join('\n')};
   const flight = Share.share(payload, options)
     .then(() => undefined)
     .finally(() => shareFlights.delete(stableKey));

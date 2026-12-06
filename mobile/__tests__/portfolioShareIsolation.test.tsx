@@ -167,8 +167,7 @@ describe('portfolio share isolation', () => {
 
     expect(mockShareOnce).toHaveBeenCalledWith('portfolio', {
       title: 'بورتفوليو سارة على ركن',
-      message:
-        'شاهد أعمالي على ركن\nhttps://rokn.app/@rokn-aaaaaaaaaaaaaaaaaaaaaaaa',
+      message: 'شاهد أعمالي على ركن',
       url: 'https://rokn.app/@rokn-aaaaaaaaaaaaaaaaaaaaaaaa',
     });
     expect(mockShareOnce.mock.calls[0][1].message).not.toContain('شهاد');

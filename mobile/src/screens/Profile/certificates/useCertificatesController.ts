@@ -482,7 +482,7 @@ export function useCertificatesController(
     const owner = identityKey;
     try {
       await shareOnce(`certificate:${activeCredential}`, {
-        message: `شهادتي على رُكن\n${activeCertificateLink}`,
+        message: `شهادتي على رُكن`,
         url: activeCertificateLink,
       });
     } catch {

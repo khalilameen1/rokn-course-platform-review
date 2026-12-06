@@ -26,7 +26,7 @@ export const usePortfolioProjectShare = ({
     try {
       await shareOnce(`portfolio-project:${selected.id}`, {
         title: selected.title,
-        message: `شوف مشروعي ${selected.title} على ركن\n${shareUrl}`,
+        message: `شوف مشروعي ${selected.title} على ركن`,
         url: shareUrl,
       });
     } catch {

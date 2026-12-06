@@ -295,7 +295,7 @@ export function useProfileOverview() {
     try {
       await shareOnce('portfolio', {
         title: `بورتفوليو ${displayName} على ركن`,
-        message: `شاهد أعمالي على ركن\n${shareUrl}`,
+        message: `شاهد أعمالي على ركن`,
         url: shareUrl,
       });
     } catch {
