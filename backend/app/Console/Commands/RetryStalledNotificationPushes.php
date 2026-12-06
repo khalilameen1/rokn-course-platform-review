@@ -103,6 +103,8 @@ final class RetryStalledNotificationPushes extends Command
                         // accepted it and a current token has no delivery row.
                         $rotated->whereNull('push_sent_at')
                             ->whereHas('pushDeliveries')
+                            ->whereDoesntHave('pushDeliveries', fn ($devices) => $devices
+                                ->where('status', NotificationPushDelivery::STATUS_ACCEPTED))
                             ->whereRaw(<<<'SQL'
 EXISTS (
     SELECT 1
@@ -224,6 +226,10 @@ SQL);
                         ->where('status', NotificationPushDelivery::STATUS_UNKNOWN))
                         ->where(fn ($code) => $code->whereNull('push_failure_code')
                             ->orWhere('push_failure_code', '!=', 'delivery_unknown_after_worker_loss'));
+                })->orWhere(function ($accepted): void {
+                    $accepted->whereNull('push_sent_at')
+                        ->whereHas('pushDeliveries', fn ($devices) => $devices
+                            ->where('status', NotificationPushDelivery::STATUS_ACCEPTED)->whereNotNull('accepted_at'));
                 })->orWhere(function ($terminal): void {
                     $terminal->whereNull('push_failed_at')
                         ->whereHas('pushDeliveries', fn ($devices) => $devices->whereIn('status', [

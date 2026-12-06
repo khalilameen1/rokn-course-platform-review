@@ -151,6 +151,28 @@ final class StudentNotificationDeliveryTest extends TestCase
         Queue::assertNothingPushed();
     }
 
+    public function test_accepted_device_repairs_the_parent_without_replaying_to_a_new_token(): void
+    {
+        Queue::fake([SendUserPushNotification::class]);
+        $user = $this->user('accepted@example.com');
+        $notification = $this->notification($user, 'push:accepted');
+        $acceptedAt = now()->subHour()->startOfSecond();
+        DB::table('notification_push_deliveries')->insert([
+            'student_notification_id' => $notification->id,
+            'user_device_token_id' => $this->token($user, 'accepted'),
+            'token_fingerprint' => hash('sha256', 'accepted'),
+            'status' => 'accepted', 'attempted_at' => $acceptedAt, 'accepted_at' => $acceptedAt,
+        ]);
+        $this->token($user, 'newly-bound');
+
+        $this->artisan('notifications:retry-stalled')->assertSuccessful();
+
+        self::assertEquals($acceptedAt->getTimestamp(), $notification->fresh()->push_sent_at->getTimestamp());
+        Queue::assertNothingPushed();
+        (new SendUserPushNotification($notification->id))->handle(app(StudentNotificationPresentationService::class));
+        self::assertSame(1, $notification->pushDeliveries()->count());
+    }
+
     public function test_scheduler_finishes_an_old_unknown_delivery_without_contacting_the_provider_again(): void
     {
         Queue::fake([SendUserPushNotification::class]);

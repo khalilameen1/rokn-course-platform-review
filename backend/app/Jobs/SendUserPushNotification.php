@@ -121,15 +121,18 @@ final class SendUserPushNotification implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        foreach ($tokens as $token) {
-            NotificationPushDelivery::query()->firstOrCreate([
-                'student_notification_id' => $notification->id,
-                'user_device_token_id' => $token->id,
-            ], [
-                'token_fingerprint' => hash('sha256', (string) $token->device_token),
-                'device_os' => $token->device_os ?: $token->device_type,
-                'status' => NotificationPushDelivery::STATUS_PENDING,
-            ]);
+        // After one device accepts, only finish devices already in this notification's ledger.
+        if (! $notification->pushDeliveries()->where('status', NotificationPushDelivery::STATUS_ACCEPTED)->exists()) {
+            foreach ($tokens as $token) {
+                NotificationPushDelivery::query()->firstOrCreate([
+                    'student_notification_id' => $notification->id,
+                    'user_device_token_id' => $token->id,
+                ], [
+                    'token_fingerprint' => hash('sha256', (string) $token->device_token),
+                    'device_os' => $token->device_os ?: $token->device_type,
+                    'status' => NotificationPushDelivery::STATUS_PENDING,
+                ]);
+            }
         }
         $currentTokenIds = $tokens->pluck('id')->map(fn ($id): int => (int) $id)->all();
         NotificationPushDelivery::query()
