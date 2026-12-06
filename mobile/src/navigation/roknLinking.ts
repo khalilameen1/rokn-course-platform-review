@@ -4,6 +4,7 @@ import {
 } from '@react-navigation/native';
 import {Linking} from 'react-native';
 
+import {latestExternalTap, recordLinkTap} from './externalNavigationTap';
 import {openRoknDestination} from './rootNavigation';
 import {
   parseRoknDestination,
@@ -18,7 +19,6 @@ let lastDeliveredDestination = '';
 let lastDeliveredAt = 0;
 let lateInitialDestination: RoknDestination | null = null;
 // The native launch URL is read once per process and can resolve after a later tap.
-let receivedWarmLink = false;
 let navigationReady = false;
 const WARM_LINK_DEDUPE_MS = 1_500;
 let initialAppUrlFlight: Promise<string | null> | null = null;
@@ -38,7 +38,7 @@ const rememberDeliveredDestination = (destination: RoknDestination) => {
 
 const deliverLateInitialUrl = (url: string | null) => {
   const destination = parseRoknDestination(url);
-  if (!destination || receivedWarmLink) return;
+  if (!destination || latestExternalTap()) return;
   rememberDeliveredDestination(destination);
   if (!navigationReady || !openRoknDestination(destination)) {
     lateInitialDestination = destination;
@@ -59,6 +59,10 @@ export const markRoknNavigationReady = () => {
 export const flushLateInitialDestination = () => {
   if (!navigationReady || !lateInitialDestination) return false;
   const destination = lateInitialDestination;
+  if (latestExternalTap() === 'notification') {
+    lateInitialDestination = null;
+    return false;
+  }
   if (!openRoknDestination(destination)) return false;
   lateInitialDestination = null;
   return true;
@@ -71,7 +75,7 @@ export const roknLinking: LinkingOptions<RootStackParamList> = {
       getInitialAppUrl(),
       deliverLateInitialUrl,
     );
-    if (receivedWarmLink) return null;
+    if (latestExternalTap()) return null;
     const destination = parseRoknDestination(url);
     if (destination) rememberDeliveredDestination(destination);
     return url;
@@ -80,7 +84,7 @@ export const roknLinking: LinkingOptions<RootStackParamList> = {
     const subscription = Linking.addEventListener('url', ({url}) => {
       const destination = parseRoknDestination(url);
       if (!destination) return;
-      receivedWarmLink = true;
+      recordLinkTap();
       lateInitialDestination = null;
       const destinationKey = roknDestinationKey(destination);
       const now = Date.now();

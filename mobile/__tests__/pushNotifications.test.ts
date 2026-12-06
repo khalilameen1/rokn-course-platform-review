@@ -455,6 +455,26 @@ describe('notification tap navigation ownership', () => {
     },
   );
 
+  it('keeps the external link open when an older push finishes fetching its course', async () => {
+    const {recordLinkTap} = require('../src/navigation/externalNavigationTap');
+    let finish!: (value: ReturnType<typeof delivery>) => void;
+    mockGet.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve;
+        }),
+    );
+    const older = openNotificationLink(response(101));
+    await drain();
+    recordLinkTap();
+    finish(delivery(101));
+    await expect(older).resolves.toBe(false);
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockPost).not.toHaveBeenCalled();
+    mockGet.mockResolvedValueOnce(delivery(102));
+    await expect(openNotificationLink(response(102))).resolves.toBe(true);
+  });
+
   it('shares a pending read for repeated taps on the same notification', async () => {
     let finish!: (value: ReturnType<typeof delivery>) => void;
     mockGet.mockImplementationOnce(

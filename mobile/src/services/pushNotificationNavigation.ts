@@ -1,3 +1,7 @@
+import {
+  latestExternalTap,
+  recordNotificationTap,
+} from '../navigation/externalNavigationTap';
 import {trackNotificationOpen} from './notificationOpenAnalytics';
 import {LRUCache} from 'lru-cache';
 import * as Notifications from 'expo-notifications';
@@ -101,6 +105,7 @@ type NotificationNavigationIntent = {
   key: string;
   generation: number;
   sequence: number;
+  markerKey?: string;
 };
 let notificationIntentSequence = 0;
 let latestNotificationIntent: NotificationNavigationIntent | null = null;
@@ -174,11 +179,33 @@ const clearConsumedNativeResponse = (
   }
 };
 
+const cancelNotificationForLink = () => {
+  const pending = pendingNotificationResponse;
+  const markerKey = latestNotificationIntent?.markerKey;
+  latestNotificationIntent = null;
+  pendingNotificationResponse = null;
+  if (pending) {
+    clearConsumedNativeResponse(candidate =>
+      'response' in pending
+        ? notificationResponseKey(candidate) ===
+          notificationResponseKey(pending.response)
+        : notificationIdFromResponse(candidate) === pending.notificationId,
+    );
+  }
+  if (markerKey) {
+    void enqueuePendingMarker(() => removeItem(markerKey)).catch(error => {
+      if (error instanceof Error)
+        void reportClientError(error, {source: 'notification_marker_cleanup'});
+    });
+  }
+};
+
 const claimNotificationIntent = (key: string) => {
   if (
     latestNotificationIntent?.key !== key ||
     latestNotificationIntent.generation !== pushNavigationGeneration
   ) {
+    recordNotificationTap(cancelNotificationForLink);
     latestNotificationIntent = {
       key,
       generation: pushNavigationGeneration,
@@ -384,6 +411,8 @@ const deliverNotificationResponse = async (
   }
   if (notificationId) {
     const key = await pendingNotificationStorageKey();
+    if (!ownsNotificationIntent(intent)) return false;
+    intent.markerKey = key;
     await updatePendingMarker(intent, () => saveItem(key, notificationId));
   }
   if (!ownsNotificationIntent(intent)) return false;
@@ -408,7 +437,8 @@ const deliverNotificationResponse = async (
 
 /** Complete a notification tap only after NavigationContainer is ready. */
 export const flushPendingNotificationNavigation = async () => {
-  if (!notificationNavigationReady) return false;
+  if (!notificationNavigationReady || latestExternalTap() === 'link')
+    return false;
   let pending = pendingNotificationResponse;
   if (pending && 'response' in pending) {
     if (!ownsNotificationIntent(pending.intent)) return false;
@@ -427,6 +457,7 @@ export const flushPendingNotificationNavigation = async () => {
     if (
       (await getCurrentAccountStorageScope()) !== accountScope ||
       generation !== pushNavigationGeneration ||
+      latestExternalTap() === 'link' ||
       latestNotificationIntent ||
       pendingNotificationResponse
     )
@@ -437,6 +468,7 @@ export const flushPendingNotificationNavigation = async () => {
     }
     if (!storedId) return false;
     const intent = claimNotificationIntent(`notification:${storedId}`);
+    intent.markerKey = storedKey;
     if (!/^\d+$/.test(storedId)) {
       await updatePendingMarker(intent, () => removeItem(storedKey));
       return false;
@@ -477,6 +509,7 @@ export const subscribeToPushResponses = () => {
     .then(async response => {
       if (
         !response ||
+        latestExternalTap() === 'link' ||
         latestNotificationIntent !== initialIntent ||
         pushNavigationGeneration !== initialGeneration
       )
