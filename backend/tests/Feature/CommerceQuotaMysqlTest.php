@@ -10,6 +10,7 @@ use App\Models\CoinEarningMethod;
 use App\Models\Coupon;
 use App\Models\CouponRedemption;
 use App\Models\Course;
+use App\Models\CourseModule;
 use App\Models\CourseSection;
 use App\Models\Lesson;
 use App\Models\Order;
@@ -121,7 +122,8 @@ final class CommerceQuotaMysqlTest extends TestCase
         $course = Course::forceCreate(['is_catalog_visible' => true, 'is_coming_soon' => false, 'name_ar' => 'كورس', 'name_en' => 'Quota course',
             'description_ar' => 'كورس', 'description_en' => 'Course', 'price' => 100, 'course_type' => 'online']);
         $lesson = Lesson::forceCreate(['list_id' => $course->id, 'title_ar' => 'ريل', 'duration_minutes' => 1]);
-        CourseSection::create(['course_id' => $course->id, 'title_ar' => 'ريل', 'section_type' => 'lesson',
+        $module = CourseModule::create(['course_id' => $course->id, 'title_ar' => 'وحدة', 'order' => 1]);
+        CourseSection::create(['course_id' => $course->id, 'module_id' => $module->id, 'title_ar' => 'ريل', 'section_type' => 'lesson',
             'sectionable_type' => Lesson::class, 'sectionable_id' => $lesson->id, 'order' => 1]);
         $course->accessPlans()->create(['code' => 'basic', 'name_ar' => 'مشاهدة', 'price_coins' => 100,
             'is_active' => true, 'sort_order' => 1]);
