@@ -126,6 +126,31 @@ final class StudentNotificationDeliveryTest extends TestCase
         Queue::assertNotPushed(SendUserPushNotification::class);
     }
 
+    public function test_expired_device_claims_settle_without_losing_an_accepted_sibling(): void
+    {
+        Queue::fake();
+        $user = $this->user('expired@example.com');
+        $notification = $this->notification($user, 'push:expired');
+        DB::table('student_notifications')->where('id', $notification->id)->update(['created_at' => now()->subDays(8)]);
+        foreach (['accepted', 'retryable'] as $status) {
+            DB::table('notification_push_deliveries')->insert([
+                'student_notification_id' => $notification->id,
+                'user_device_token_id' => $this->token($user, $status),
+                'token_fingerprint' => hash('sha256', $status),
+                'status' => $status, 'accepted_at' => $status === 'accepted' ? now()->subDays(8) : null,
+            ]);
+        }
+        (new SendUserPushNotification($notification->id))->handle(app(StudentNotificationPresentationService::class));
+        $this->artisan('notifications:retry-stalled')->assertSuccessful();
+
+        $this->assertDatabaseHas('notification_push_deliveries', ['status' => 'superseded', 'failure_code' => 'delivery_window_expired']);
+        $notification->refresh();
+        self::assertNotNull($notification->push_sent_at);
+        self::assertNotNull($notification->push_failed_at);
+        self::assertSame('partial_delivery', $notification->push_failure_code);
+        Queue::assertNothingPushed();
+    }
+
     public function test_scheduler_finishes_an_old_unknown_delivery_without_contacting_the_provider_again(): void
     {
         Queue::fake([SendUserPushNotification::class]);

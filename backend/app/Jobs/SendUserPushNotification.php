@@ -67,6 +67,7 @@ final class SendUserPushNotification implements ShouldBeUnique, ShouldQueue
     private function handlePerDeviceDelivery(StudentNotificationPresentationService $presentations): void
     {
         $notification = StudentNotification::query()
+            ->where('created_at', '>=', NotificationDeliveryPolicy::pushWindowStart())
             ->with(['user.deviceTokens', 'notifiable', 'campaign:id,delivery_key'])
             ->find($this->notificationId);
         if (! $notification || ! $notification->user) {
@@ -207,6 +208,8 @@ final class SendUserPushNotification implements ShouldBeUnique, ShouldQueue
 
             $claimed = NotificationPushDelivery::query()
                 ->whereKey($delivery->id)
+                ->whereHas('notification', fn ($parent) => $parent
+                    ->where('created_at', '>=', NotificationDeliveryPolicy::pushWindowStart()))
                 ->whereIn('status', [
                     NotificationPushDelivery::STATUS_PENDING,
                     NotificationPushDelivery::STATUS_RETRYABLE,

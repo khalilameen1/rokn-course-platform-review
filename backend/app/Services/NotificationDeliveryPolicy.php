@@ -129,6 +129,11 @@ final class NotificationDeliveryPolicy
         return $flags;
     }
 
+    public static function pushWindowStart(): Carbon
+    {
+        return now()->subDays(7);
+    }
+
     /** @return Builder<StudentNotification> */
     public static function eligiblePushNotifications(): Builder
     {

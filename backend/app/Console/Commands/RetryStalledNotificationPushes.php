@@ -63,6 +63,10 @@ final class RetryStalledNotificationPushes extends Command
         [$unboundCount, $unboundNotificationIds] = $this->retireDeviceClaims($unbound, 'token_unbound');
         [$ineligibleCount, $ineligibleNotificationIds] = $this->retireDeviceClaims($ineligible, 'push_preference_changed');
 
+        $expired = (clone $pending)->whereHas('notification', fn ($parent) => $parent
+            ->where('created_at', '<', NotificationDeliveryPolicy::pushWindowStart()));
+        [$expiredCount, $expiredIds] = $this->retireDeviceClaims($expired, 'delivery_window_expired');
+
         $staleClaimed = NotificationPushDelivery::query()
             ->where('status', NotificationPushDelivery::STATUS_DISPATCHING)
             ->where('attempted_at', '<=', now()->subMinutes(15))
@@ -79,7 +83,7 @@ final class RetryStalledNotificationPushes extends Command
         $queued = 0;
         $dispatchFailures = 0;
         NotificationDeliveryPolicy::eligiblePushNotifications()
-            ->where('created_at', '>=', now()->subDays(7))
+            ->where('created_at', '>=', NotificationDeliveryPolicy::pushWindowStart())
             ->whereHas('user.deviceTokens')
             ->where(function ($query): void {
                 $query->where(function ($untouched): void {
@@ -135,10 +139,10 @@ SQL);
                 return $remaining > 0;
             });
 
-        $this->refreshParentOutcomes($unboundNotificationIds->merge($ineligibleNotificationIds)->unique());
+        $this->refreshParentOutcomes($unboundNotificationIds->merge($ineligibleNotificationIds)->merge($expiredIds)->unique());
         $this->reconcileDeviceOutcomes();
 
-        $this->info("Queued {$queued} push job(s); {$dispatchFailures} queue write(s) failed; retired {$retiredUntouched} untouched parent(s), {$unboundCount} unbound and {$ineligibleCount} ineligible device claim(s); quarantined {$staleClaimed} uncertain device claim(s) and {$legacyClaimed} legacy claim(s).");
+        $this->info("Queued {$queued} push job(s); {$dispatchFailures} queue write(s) failed; retired {$retiredUntouched} untouched parent(s), {$unboundCount} unbound and {$ineligibleCount} ineligible and {$expiredCount} expired device claim(s); quarantined {$staleClaimed} uncertain device claim(s) and {$legacyClaimed} legacy claim(s).");
 
         return self::SUCCESS;
     }
@@ -180,7 +184,7 @@ SQL);
             'no_registered_device'
         );
         $settle(
-            $this->untouchedParents()->where('created_at', '<', now()->subDays(7)),
+            $this->untouchedParents()->where('created_at', '<', NotificationDeliveryPolicy::pushWindowStart()),
             'delivery_window_expired'
         );
 
