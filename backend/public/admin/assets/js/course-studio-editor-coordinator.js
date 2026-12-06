@@ -6,13 +6,19 @@
         let active = null;
         // Compare editable content, not hidden version/intent fields which can
         // legitimately change when another studio form is saved.
-        const snapshot = form => JSON.stringify(Array.from(form.querySelectorAll(
-            'input:not([type="hidden"]), textarea, select, [name="bunny_video_claim"]'
-        ), control => {
-            if (control.type === 'file') return Array.from(control.files, file => [file.name, file.size, file.lastModified]);
-            if (['checkbox', 'radio'].includes(control.type)) return [control.value, control.checked];
-            return control.value;
-        }));
+        const snapshot = form => {
+            const fields = form.querySelectorAll(
+                'input:not([type="hidden"]), textarea, select, [name="bunny_video_claim"]'
+            );
+            return JSON.stringify(Array.from(fields)
+                .filter(field => field.type === 'file' ? field.files.length > 0 : field.name)
+                .map(field => {
+                    if (field.type === 'file') return Array.from(field.files, file => [file.name, file.size, file.lastModified]);
+                    if (field.multiple && field.options) return Array.from(field.selectedOptions, option => option.value);
+                    if (['checkbox', 'radio'].includes(field.type)) return [field.value, field.checked];
+                    return field.value;
+                }));
+        };
         const isDirty = name => {
             const editor = editors.get(name);
             return Boolean(editor && editor.saved !== snapshot(editor.form));

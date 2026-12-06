@@ -31,6 +31,9 @@ const reset = () => {
     rejectNextEdit = false;
     courseTitle = 'الكورس';
 };
+const sectionRow = item => `<div class="outline-item" data-section-id="${item.id}" data-section-type="${item.type}">
+<span class="outline-item__copy"><strong>${item.title}</strong><small>${item.row_label}</small></span>
+<button data-inline-section-edit="${item.id}">تعديل المحتوى</button></div>`;
 const fixture = () => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="csrf-token" content="local-test"></head><body>
 <a id="otherCourse" href="/other-course">فتح كورس آخر</a>
@@ -44,9 +47,7 @@ const fixture = () => `<!doctype html><html lang="ar" dir="rtl"><head><meta char
 <span class="outline-module__name"><small></small><strong>${module.title}</strong></span>
 <span class="outline-module__count"></span><button data-inline-module-edit data-module-id="${module.id}">تعديل الوحدة</button></header>
 <div class="studio-sortable-sections outline-module__content" data-module-id="${module.id}">
-${module.sections.map(item => `<div class="outline-item" data-section-id="${item.id}" data-section-type="${item.type}">
-<span class="outline-item__copy"><strong>${item.title}</strong><small>${item.row_label}</small></span>
-<button data-inline-section-edit="${item.id}">تعديل المحتوى</button></div>`).join('')}
+${module.sections.map(sectionRow).join('')}
 <div class="outline-item-actions" data-module-actions="${module.id}"><button data-inline-editor-open="project" data-module-id="${module.id}">إضافة مشروع</button></div>
 </div></article>`).join('')}</div>
 <div id="studioInlineAuthoring"><section id="studioInlineEditor" hidden>
@@ -71,6 +72,7 @@ ${module.sections.map(item => `<div class="outline-item" data-section-id="${item
 <button type="submit">حفظ الوحدة</button></form></section></div>
 <button data-studio-course-open="publish">إعدادات النشر</button><section id="studioCoursePanel" hidden>
 <form id="studioCourseForm" action="/course"><input type="hidden" name="authoring_version"><input name="title_ar" value="${courseTitle}">
+<select name="classification_ids[]" multiple><option value="1" selected>A</option><option value="2">B</option></select>
 <button type="button" data-studio-course-close>إلغاء</button><button type="submit" name="publishing_intent" value="save">حفظ المسودة</button>
 <button type="submit" name="publishing_intent" value="publish">نشر التعديلات</button></form><div data-course-feedback hidden></div></section>
 <div id="courseStudioToast"></div></div>
@@ -119,7 +121,7 @@ const server = createServer(async (request, response) => {
     const target = (isSection ? modules[0].sections : modules).find(item => item.id === id);
     target.title = target.title_ar = body.title_ar;
     if (isSection) target.lesson_description_ar = body.lesson_description_ar;
-    return json(response, {success: true, authoring_version: ++version, [isSection ? 'section' : 'module']: target});
+    return json(response, {success: true, authoring_version: ++version, [isSection ? 'section' : 'module']: isSection ? {...target, row_html: sectionRow(target)} : target});
 });
 
 await new Promise(done => server.listen(0, '127.0.0.1', done));
@@ -149,6 +151,18 @@ try {
     const moduleEdit = id => page.locator(`[data-inline-module-edit][data-module-id="${id}"]`).click();
     const title = page.locator('#sectionForm [name="title_ar"]');
 
+    await check('a second selected classification triggers the unsaved changes warning', async () => {
+        await page.locator('[data-studio-course-open]').click();
+        await page.locator('[value="save"]').click();
+        await settled();
+        await page.selectOption('[name="classification_ids[]"]', ['1', '2']);
+        const willWarn = await page.evaluate(() => {
+            const leaving = new Event('beforeunload', {cancelable: true});
+            window.dispatchEvent(leaving);
+            return leaving.defaultPrevented;
+        });
+        assert.equal(willWarn, true);
+    });
     await check('cancelling course settings restores the last acknowledged title', async () => {
         const open = () => page.locator('[data-studio-course-open]').click();
         await open();
