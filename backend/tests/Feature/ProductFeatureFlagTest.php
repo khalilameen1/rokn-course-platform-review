@@ -205,6 +205,18 @@ final class ProductFeatureFlagTest extends TestCase
         self::assertSame('Provider incident INC-301', $flag->reason);
     }
 
+    public function test_database_recovery_blocks_receipt_and_cancel_writes_but_allows_checkout_reads(): void
+    {
+        $user = User::query()->forceCreate(['name' => 'Buyer', 'role' => 'client', 'active' => true]);
+        $this->actingAs($user, 'api');
+        config(['operations.disaster_recovery_mode' => true]);
+        $checkout = '/api/v1/course-checkouts/12345678-1234-4234-8234-123456789abc';
+
+        $this->postJson('/api/v1/store-purchases/verify')->assertStatus(503)->assertJsonPath('code', 'recovery_in_progress');
+        $this->postJson($checkout.'/cancel')->assertStatus(503)->assertJsonPath('code', 'recovery_in_progress');
+        $this->getJson($checkout)->assertNotFound();
+    }
+
     public function test_purchase_and_chat_recovery_routes_remain_available_during_a_pause(): void
     {
         $checkout = '12345678-1234-4234-8234-123456789abc';

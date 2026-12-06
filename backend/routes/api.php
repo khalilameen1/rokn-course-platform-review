@@ -256,7 +256,7 @@ $registerCourseApiRoutes = function () {
             Route::post('course-checkouts/{checkout}/resume', [CourseCheckoutController::class, 'resume'])
                 ->whereUuid('checkout')->middleware(['product.feature:checkout', 'throttle:30,1']);
             Route::post('course-checkouts/{checkout}/cancel', [CourseCheckoutController::class, 'cancel'])
-                ->whereUuid('checkout')->middleware('throttle:20,1');
+                ->whereUuid('checkout')->middleware(['recovery.write', 'throttle:20,1']);
             Route::post('courses/purchase-quote', [CoursePurchaseController::class, 'quote'])
                 ->middleware('throttle:20,1');
             Route::post('courses/authorize', [CoursePurchaseController::class, 'authorizeCourse'])
@@ -319,7 +319,7 @@ $registerCourseApiRoutes = function () {
             Route::get('store-billing/context', [StorePurchaseController::class, 'context'])
                 ->middleware(['product.feature:checkout', 'throttle:payment-read']);
             Route::post('store-purchases/verify', [StorePurchaseController::class, 'verify'])
-                ->middleware('throttle:payment-write');
+                ->middleware(['recovery.write', 'throttle:payment-write']);
 
         });
 

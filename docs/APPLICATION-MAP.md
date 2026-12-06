@@ -345,11 +345,11 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 <details>
 <summary>مسارات الطلب والمعالج</summary>
 
-- [`GET /api/v1/course-checkouts`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `latest` · `product.feature:checkout`
+- [`GET /api/v1/course-checkouts`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `latest`
 - [`POST /api/v1/course-checkouts`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `create` · `product.feature:checkout`
-- [`GET /api/v1/course-checkouts/{checkout}`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `show` · `product.feature:checkout`
+- [`GET /api/v1/course-checkouts/{checkout}`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `show`
 - [`POST /api/v1/course-checkouts/{checkout}/authorize`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `authorizeCheckout` · `product.feature:checkout`
-- [`POST /api/v1/course-checkouts/{checkout}/cancel`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `cancel` · `product.feature:checkout`
+- [`POST /api/v1/course-checkouts/{checkout}/cancel`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `cancel` · `recovery.write`
 - [`POST /api/v1/course-checkouts/{checkout}/resume`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `resume` · `product.feature:checkout`
 - [`POST /api/v1/courses/authorize`](../backend/app/Http/Controllers/API/CoursePurchaseController.php) → `authorizeCourse` · `product.feature:checkout`
 - [`POST /api/v1/courses/purchase-quote`](../backend/app/Http/Controllers/API/CoursePurchaseController.php) → `quote`
@@ -465,7 +465,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`GET /api/v1/packages`](../backend/app/Http/Controllers/API/PackageController.php) → `index`
 - [`GET /api/v1/packages/{id}`](../backend/app/Http/Controllers/API/PackageController.php) → `show`
 - [`GET /api/v1/store-billing/context`](../backend/app/Http/Controllers/API/StorePurchaseController.php) → `context` · `product.feature:checkout`
-- [`POST /api/v1/store-purchases/verify`](../backend/app/Http/Controllers/API/StorePurchaseController.php) → `verify` · `product.feature:checkout`
+- [`POST /api/v1/store-purchases/verify`](../backend/app/Http/Controllers/API/StorePurchaseController.php) → `verify` · `recovery.write`
 
 </details>
 
@@ -740,9 +740,9 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`GET /api/v1/ai-consent`](../backend/app/Http/Controllers/API/AiConsentController.php) → `show`
 - [`PUT /api/v1/ai-consent`](../backend/app/Http/Controllers/API/AiConsentController.php) → `update`
 - [`POST /api/v1/ai-content-reports`](../backend/app/Http/Controllers/API/AiContentReportController.php) → `store`
-- [`GET /api/v1/course-chat/messages`](../backend/app/Http/Controllers/API/CourseChatController.php) → `history` · `product.feature:ai_chat`
-- [`GET /api/v1/course-chat/turns/{clientRequestId}`](../backend/app/Http/Controllers/API/CourseChatController.php) → `status` · `product.feature:ai_chat`
-- [`DELETE /api/v1/course-chat/turns/{clientRequestId}`](../backend/app/Http/Controllers/API/CourseChatController.php) → `cancel` · `product.feature:ai_chat`
+- [`GET /api/v1/course-chat/messages`](../backend/app/Http/Controllers/API/CourseChatController.php) → `history`
+- [`GET /api/v1/course-chat/turns/{clientRequestId}`](../backend/app/Http/Controllers/API/CourseChatController.php) → `status`
+- [`DELETE /api/v1/course-chat/turns/{clientRequestId}`](../backend/app/Http/Controllers/API/CourseChatController.php) → `cancel`
 - [`POST /api/v1/courses/{course}/chat`](../backend/app/Http/Controllers/API/CourseChatController.php) → `sendForCourse` · `product.feature:ai_chat ai.consent`
 - [`POST /api/v1/courses/{course}/chat/attachments`](../backend/app/Http/Controllers/API/CourseChatController.php) → `uploadAttachment` · `product.feature:ai_chat ai.consent`
 
