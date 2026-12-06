@@ -57,7 +57,7 @@ final class AuditLogResource extends ReadResource
             TextColumn::make('response_status')->label('النتيجة')->badge()->color(fn ($state): string => $state < 400 ? 'success' : 'danger'),
         ])->searchable(false)->filters([Filter::make('criteria')->schema([
             Select::make('actor_id')->label('المنفّذ')->searchable()->options(fn (): array => app(AdminAuditLogReadService::class)->actors()->mapWithKeys(fn ($actor): array => [$actor->id => $actor->name ?: $actor->name_ar])->all()),
-            TextInput::make('action')->label('الإجراء أو المسار')->maxLength(120)->extraInputAttributes(['dir' => 'ltr']),
+            TextInput::make('action')->label('الإجراء أو المسار')->maxLength(AdminAuditLogReadService::ACTION_FILTER_LENGTH)->extraInputAttributes(['dir' => 'ltr']),
             DatePicker::make('from')->label('من')->native(),
             DatePicker::make('to')->label('إلى')->native()->afterOrEqual(fn (Get $get): string => filled($get('from')) ? 'from' : ''),
         ])->indicateUsing(fn (array $data): array => collect(array_filter($data, fn ($value): bool => filled($value)))

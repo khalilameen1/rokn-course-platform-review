@@ -23,6 +23,8 @@ use Spatie\QueryBuilder\QueryBuilder;
  */
 final class AdminAuditLogReadService
 {
+    public const ACTION_FILTER_LENGTH = 120;
+
     /** @return Builder<AdminAuditLog> */
     public function query(array $filters = []): Builder
     {
