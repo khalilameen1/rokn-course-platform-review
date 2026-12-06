@@ -317,8 +317,8 @@ final readonly class CourseCatalogueQueryService
             ->when($filters['course_type'] ?? null, function (Builder $courses, $courseType): void {
                 $courses->where('course_type', $courseType);
             })
-            ->when($filters['search'] ?? null, function (Builder $courses, $search): void {
-                $this->applySearch($courses, (string) $search);
+            ->when(isset($filters['search']), function (Builder $courses) use ($filters): void {
+                $this->applySearch($courses, $filters['search']);
             });
     }
 
