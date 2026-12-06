@@ -132,6 +132,7 @@ final class PortfolioReviewReadOwnershipTest extends TestCase
         $published = $public->find($owner->portfolio_slug);
         self::assertNull($published['projects'][0]['description']);
         $preview = $public->adminPreview($owner);
+        self::assertSame('approved', $preview['review']['decision']);
         self::assertSame('pending', $preview['review']['status']);
         self::assertSame('Needs another review', $preview['projects'][0]['description']);
         self::assertSame($revision, $preview['review']['revision']);
@@ -159,6 +160,31 @@ final class PortfolioReviewReadOwnershipTest extends TestCase
         $this->assertOnlyReadQueries();
         self::assertSame($before, $owner->fresh()->getAttributes());
         self::assertSame(0, PortfolioPublication::query()->count());
+    }
+
+    public function test_inactive_owner_keeps_the_recorded_decision_without_a_public_link(): void
+    {
+        [$owner] = $this->approvedWork();
+        // Existing rows can retain approval when a bulk update bypasses the model observer.
+        DB::table('users')->where('id', $owner->id)->update(['active' => false]);
+        $review = app(PublicPortfolioService::class)->adminPreview($owner)['review'];
+
+        self::assertSame('approved', $review['decision']);
+        self::assertSame('pending', $review['status']);
+        self::assertFalse($review['account_active']);
+        self::assertFalse($review['published']);
+    }
+
+    public function test_disabling_an_approved_owner_normally_invalidates_the_decision_and_hides_the_link(): void
+    {
+        [$owner] = $this->approvedWork();
+        $owner->forceFill(['active' => false])->save();
+        $review = app(PublicPortfolioService::class)->adminPreview($owner)['review'];
+
+        self::assertSame('pending', $review['decision']);
+        self::assertSame('pending', $review['status']);
+        self::assertFalse($review['account_active']);
+        self::assertFalse($review['published']);
     }
 
     private function approvedWork(): array

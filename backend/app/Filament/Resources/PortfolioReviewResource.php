@@ -42,13 +42,13 @@ final class PortfolioReviewResource extends ReadResource
                     .' · النسخة '.$record->portfolio_sharing_revision),
             TextColumn::make('selected_projects_count')->label('الأعمال')->numeric(),
             TextColumn::make('portfolio_sharing_revision')->label('النسخة')->numeric()->visibleFrom('md'),
-            TextColumn::make('review_state')->label('المراجعة')->state(fn (User $record): string => AdminPortfolioReviewReadService::status($record))
+            TextColumn::make('review_state')->label('قرار المراجعة')->state(fn (User $record): string => AdminPortfolioReviewReadService::status($record))
                 ->formatStateUsing(fn (string $state): string => AdminPortfolioReviewReadService::statuses()[$state] ?? $state)->badge()->visibleFrom('lg')
                 ->color(fn (string $state): string => ['pending' => 'warning', 'approved' => 'success', 'rejected' => 'danger', 'suspended' => 'danger'][$state] ?? 'gray'),
             TextColumn::make('updated_at')->label('آخر تحديث بتوقيت القاهرة')->dateTime('Y-m-d H:i')->timezone(BusinessClock::timezoneName())->visibleFrom('md'),
         ])->searchable()->searchPlaceholder('اسم صاحب المعرض')
             ->searchUsing(fn (Builder $query, string $search): Builder => app(AdminPortfolioReviewReadService::class)->search($query, $search))
-            ->filters([SelectFilter::make('status')->label('حالة المراجعة')->options(AdminPortfolioReviewReadService::statuses())->default('pending')
+            ->filters([SelectFilter::make('status')->label('قرار المراجعة')->options(AdminPortfolioReviewReadService::statuses())->default('pending')
                 ->query(fn (Builder $query, array $data): Builder => app(AdminPortfolioReviewReadService::class)->filterStatus($query, $data['value'] ?? null))])
             ->recordActions([Action::make('preview')->label('معاينة ومراجعة')->url(fn (User $record): string => route('admin.portfolio-preview.show', $record))])
             ->recordUrl(null)->poll('30s')->defaultPaginationPageOption(25)->emptyStateHeading('لا توجد معارض بهذه الحالة')->emptyStateDescription('');

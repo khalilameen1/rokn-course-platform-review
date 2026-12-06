@@ -23,9 +23,15 @@
 <main class="wrap">
     @if($isAdminPreview)
         <p role="status">معاينة إدارية خاصة — لا تعيد هذه المعاينة نشر الأعمال أو تفعيل مشاركتها</p>
-        @php($reviewLabels = ['pending' => 'بانتظار المراجعة', 'approved' => 'معتمد للمشاركة', 'rejected' => 'مرفوض للمشاركة', 'suspended' => 'المشاركة موقوفة'])
-        <p>الحالة: {{ $reviewLabels[$portfolio['review']['status']] }} — النسخة {{ $portfolio['review']['revision'] }}</p>
-        @if($portfolio['review']['published'] ?? false)<p>النسخة المعتمدة السابقة ظاهرة على الرابط العام حتى تعتمد هذه النسخة</p>@endif
+        @php($reviewLabels = \App\Services\AdminPortfolioReviewReadService::statuses())
+        <p>قرار المراجعة: {{ $reviewLabels[$portfolio['review']['decision']] ?? $portfolio['review']['decision'] }} — النسخة {{ $portfolio['review']['revision'] }}</p>
+        @if(! $portfolio['review']['account_active'])
+            <p>الحساب غير نشط ومشاركة الأعمال غير متاحة</p>
+        @elseif($portfolio['review']['status'] === 'pending' && $portfolio['review']['published'])
+            <p>النسخة المعتمدة السابقة ظاهرة على الرابط العام حتى تعتمد هذه النسخة</p>
+        @elseif($portfolio['review']['decision'] === 'approved' && $portfolio['review']['status'] === 'pending')
+            <p>النسخة المعروضة غير متاحة للمشاركة</p>
+        @endif
         @if($portfolio['review']['status'] === 'suspended')<p>يبقى إيقاف المشاركة ساريًا بعد الاعتماد ويمكن رفعه من البلاغ المرتبط</p>@endif
         @if($portfolio['review']['rejection_reason'])<p>سبب الرفض: {{ $portfolio['review']['rejection_reason'] }}</p>@endif
         @if(session('success'))<p role="status">{{ session('success') }}</p>@endif

@@ -124,6 +124,8 @@ final class PublicPortfolioService
             null
         ) + [
             'review' => [
+                'decision' => AdminPortfolioReviewReadService::status($user),
+                'account_active' => (bool) $user->active,
                 'status' => $status,
                 'revision' => $snapshot['revision'],
                 'snapshot_hash' => $snapshot['hash'],
