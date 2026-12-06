@@ -89,11 +89,12 @@ final class RecoverStalledAiFeedback extends Command
             ->limit($limit)
             ->get(['id', 'updated_at']);
         foreach ($queuedMessages as $message) {
+            $claimedAt = now();
             $claimed = ProjectFeedbackMessage::query()
                 ->whereKey($message->id)
                 ->where('status', ProjectFeedbackMessage::QUEUED)
                 ->where('updated_at', $message->updated_at)
-                ->update(['updated_at' => now()]);
+                ->update(['updated_at' => $claimedAt]);
             if ($claimed !== 1) {
                 continue;
             }
@@ -101,9 +102,10 @@ final class RecoverStalledAiFeedback extends Command
                 DurableJobDispatch::now(new GenerateProjectFeedbackReply((int) $message->id));
                 $queued++;
             } catch (\Throwable $exception) {
-                ProjectFeedbackMessage::query()->whereKey($message->id)->update([
-                    'updated_at' => $message->updated_at,
-                ]);
+                ProjectFeedbackMessage::query()->whereKey($message->id)
+                    ->where('status', ProjectFeedbackMessage::QUEUED)
+                    ->where('updated_at', $claimedAt)
+                    ->update(['updated_at' => $message->updated_at]);
                 Log::warning('Stalled AI feedback could not be requeued.', [
                     'message_id' => $message->id,
                     'exception' => $exception::class,

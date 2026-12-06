@@ -114,6 +114,31 @@ final class ProjectFeedbackReplyPublicationRecoveryTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_dispatch_failure_preserves_a_reply_already_claimed_by_a_worker(): void
+    {
+        $this->freezeSecond();
+        [$submission, $enrollment, $terms] = $this->fixture();
+        $thread = app(ProjectFeedbackThreadService::class)->storeInitialReport(
+            $submission, $enrollment, $enrollment->course_id, $terms, 'التقرير الأول'
+        );
+        $message = ProjectFeedbackMessage::query()->create([
+            'public_id' => (string) Str::uuid(), 'thread_id' => $thread->id,
+            'client_request_id' => (string) Str::uuid(), 'role' => 'user',
+            'status' => ProjectFeedbackMessage::QUEUED, 'body' => 'كيف أحسن الشعار؟',
+            'updated_at' => now()->subMinutes(5),
+        ]);
+        $this->mock(\Illuminate\Contracts\Bus\Dispatcher::class)
+            ->shouldReceive('dispatch')->once()->andReturnUsing(function () use ($message): never {
+                $message->update(['status' => ProjectFeedbackMessage::SENT]);
+                throw new \RuntimeException('Broker acknowledgement unavailable');
+            });
+
+        $this->artisan('ai:recover-stalled-feedback')->assertSuccessful();
+        $message->refresh();
+        self::assertSame(ProjectFeedbackMessage::SENT, $message->status);
+        self::assertTrue($message->updated_at->equalTo(now()));
+    }
+
     private function fixture(): array
     {
         $user = new User;
