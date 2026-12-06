@@ -46,7 +46,7 @@ final class AppArtworkManagementTest extends TestCase
     {
         $editor = $this->get(ArtworkSettings::getUrl())->assertOk();
         $snapshot = app(PublicAppSettingsService::class)->snapshot();
-        foreach (AppArtworkService::ASSETS as $key => $asset) {
+        foreach (AppArtworkService::assets() as $key => $asset) {
             self::assertFileExists(public_path('assets/app-artwork/v1/'.$asset['file']));
             $editor->assertSee($key.'_image_file')->assertSee($snapshot['artwork'][$key]);
             self::assertStringEndsWith('/assets/app-artwork/v1/'.$asset['file'], $snapshot['artwork'][$key]);
@@ -59,14 +59,14 @@ final class AppArtworkManagementTest extends TestCase
     {
         $before = app(PublicAppSettingsService::class)->snapshot();
         $data = $this->payload();
-        foreach (array_keys(AppArtworkService::ASSETS) as $key) {
+        foreach (array_keys(AppArtworkService::assets()) as $key) {
             $data[$key.'_image_file'] = $this->image($key.'.png');
         }
         $this->post(route('admin.design-settings.store'), $data)->assertSessionHasNoErrors()->assertRedirect(route('admin.design-settings.index'));
         $settings = DesignSetting::sole();
         $after = app(PublicAppSettingsService::class)->snapshot();
         self::assertNotSame($before['revision'], $after['revision']);
-        foreach (array_keys(AppArtworkService::ASSETS) as $key) {
+        foreach (array_keys(AppArtworkService::assets()) as $key) {
             $url = $settings->getAttribute($key.'_image_url');
             self::assertSame($url, $after['artwork'][$key]);
             self::assertArrayNotHasKey($key, $after['artwork_defaults']);

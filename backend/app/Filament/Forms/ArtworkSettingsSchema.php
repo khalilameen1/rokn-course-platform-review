@@ -27,7 +27,7 @@ final class ArtworkSettingsSchema
 
     public static function fileFields(): array
     {
-        return ['logo_file', 'icon_file', 'home_background_file', ...array_map(fn (string $key): string => $key.'_image_file', array_keys(AppArtworkService::ASSETS))];
+        return ['logo_file', 'icon_file', 'home_background_file', ...array_map(fn (string $key): string => $key.'_image_file', array_keys(AppArtworkService::assets()))];
     }
 
     public static function components(): array
@@ -37,7 +37,7 @@ final class ArtworkSettingsSchema
             self::picture('logo', 'شعار المنصة', ArtworkUpload::BrandMark), self::picture('icon', 'أيقونة الموقع', ArtworkUpload::BrandMark),
             self::picture('home_background', 'خلفية الرئيسية', ArtworkUpload::HomeBackground),
         ];
-        foreach (AppArtworkService::ASSETS as $key => $asset) {
+        foreach (AppArtworkService::assets() as $key => $asset) {
             $pictures[] = self::picture($key, $asset['label'], ArtworkUpload::RewardArtwork);
         }
 

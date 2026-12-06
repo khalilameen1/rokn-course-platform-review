@@ -16,20 +16,18 @@ final class AppArtworkService
         $this->levelUrls = null;
     }
 
-    public const ASSETS = [
-        'coin' => ['label' => 'رمز العملة', 'file' => 'coin.png'],
-        'coin_stack' => ['label' => 'صورة رصيد العملات', 'file' => 'coin-stack.png'],
-        'badge_junior' => ['label' => 'شارة Junior الافتراضية', 'file' => 'junior.png'],
-        'badge_mid' => ['label' => 'شارة Mid-level الافتراضية', 'file' => 'mid-level.png'],
-        'badge_senior' => ['label' => 'شارة Senior الافتراضية', 'file' => 'senior.png'],
-    ];
+    /** @return array<string,array{label:string,file:string}> */
+    public static function assets(): array
+    {
+        return config('learner_contracts.app_artwork.assets');
+    }
 
     /** @return array<string, string> */
     public function urls(?DesignSetting $settings = null): array
     {
         $settings ??= DesignSetting::getDefaultSettings();
         $urls = [];
-        foreach (self::ASSETS as $key => $asset) {
+        foreach (self::assets() as $key => $asset) {
             $urls[$key] = $settings->getAttribute($key.'_image_url')
                 ?: asset('assets/app-artwork/v1/'.$asset['file']);
         }
@@ -42,7 +40,7 @@ final class AppArtworkService
     {
         $settings ??= DesignSetting::getDefaultSettings();
         $urls = [];
-        foreach (self::ASSETS as $key => $asset) {
+        foreach (self::assets() as $key => $asset) {
             if (! $settings->getAttribute($key.'_image_url')) {
                 $urls[$key] = asset('assets/app-artwork/v1/'.$asset['file']);
             }
@@ -53,7 +51,8 @@ final class AppArtworkService
 
     public function levelDefault(int $order): string
     {
-        $key = $order <= 1 ? 'badge_junior' : ($order === 2 ? 'badge_mid' : 'badge_senior');
+        $levels = config('learner_contracts.app_artwork.badge_levels');
+        $key = $levels[max(0, $order - 1)] ?? $levels[array_key_last($levels)];
         $this->levelUrls ??= $this->urls();
 
         return $this->levelUrls[$key];

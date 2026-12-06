@@ -1,6 +1,7 @@
 import React, {createContext, useContext, useEffect, useState} from 'react';
 import {type ImageProps} from 'react-native';
 import {RasterImage as Image} from './RasterImage';
+import artworkCatalogue from '../../config/contracts/app_artwork.json';
 import type {AppArtworkUrls} from '../../services/publicAppSettings';
 
 export type AppArtworkState = {
@@ -15,10 +16,12 @@ const bundled = {
   badge_junior: require('../../assets/images/badges/junior-printed.png'),
   badge_mid: require('../../assets/images/badges/mid-level-printed.png'),
   badge_senior: require('../../assets/images/badges/senior-printed.png'),
-};
+} satisfies Record<keyof AppArtworkUrls, ImageProps['source']>;
+
+const badgeLevels = artworkCatalogue.badge_levels as (keyof AppArtworkUrls)[];
 
 export const levelArtworkKey = (order = 1): keyof AppArtworkUrls =>
-  order <= 1 ? 'badge_junior' : order === 2 ? 'badge_mid' : 'badge_senior';
+  badgeLevels[Math.max(0, order - 1)] ?? badgeLevels[badgeLevels.length - 1];
 
 /** Per-level upload, dashboard default, then a bundled offline fallback. */
 export const AppArtwork = ({

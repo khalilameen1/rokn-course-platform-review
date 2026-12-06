@@ -46,7 +46,7 @@ final class FilamentArtworkSettingsWorkflowTest extends TestCase
             $queries[] = $query->sql;
         });
         $page = Livewire::test(ArtworkSettings::class);
-        foreach (AppArtworkService::ASSETS as $key => $asset) {
+        foreach (AppArtworkService::assets() as $key => $asset) {
             $page->assertSee($asset['label'])->assertSet('images.'.$key, asset('assets/app-artwork/v1/'.$asset['file']));
         }
         self::assertSame(0, DesignSetting::query()->count());
@@ -62,13 +62,13 @@ final class FilamentArtworkSettingsWorkflowTest extends TestCase
         $settings->forceFill(['instagram_url' => 'https://instagram.com/rokn.app'])->save();
         $before = app(PublicAppSettingsService::class)->snapshot();
         $files = [];
-        foreach (array_keys(AppArtworkService::ASSETS) as $key) {
+        foreach (array_keys(AppArtworkService::assets()) as $key) {
             $files[$key.'_image_file'] = UploadedFile::fake()->image($key.'.png', 20, 20);
         }
         $page = Livewire::test(ArtworkSettings::class)->fillForm($files)->call('save')->assertHasNoFormErrors()->assertNotified('تم الحفظ');
         $after = app(PublicAppSettingsService::class)->snapshot();
         self::assertNotSame($before['revision'], $after['revision']);
-        foreach (array_keys(AppArtworkService::ASSETS) as $key) {
+        foreach (array_keys(AppArtworkService::assets()) as $key) {
             $url = DesignSetting::query()->sole()->getAttribute($key.'_image_url');
             self::assertSame($url, $after['artwork'][$key]);
             Storage::disk('public')->assertExists(PublicDiskUrl::pathFrom($url));

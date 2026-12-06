@@ -11,10 +11,16 @@ jest.mock('../src/services/accountStorage', () => ({
   saveItem: (...args: unknown[]) => mockSave(...args),
 }));
 
+const clients: Array<{clear(): void}> = [];
+afterEach(() => {
+  clients.splice(0).forEach(client => client.clear());
+});
+
 const readFresh = () => {
   let read!: typeof import('../src/services/publicAppSettings').getPublicAppSettings;
   jest.isolateModules(() => {
     read = require('../src/services/publicAppSettings').getPublicAppSettings;
+    clients.push(require('../src/services/query/queryClient').queryClient);
   });
   return read;
 };

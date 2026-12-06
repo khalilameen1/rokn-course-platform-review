@@ -43,7 +43,7 @@ final class DesignSettingsRequest extends FormRequest
             'editor_version' => ['required', 'string', 'size:64'],
             'authoring_request_id' => ['required', 'uuid'],
         ];
-        foreach (array_keys(AppArtworkService::ASSETS) as $key) {
+        foreach (array_keys(AppArtworkService::assets()) as $key) {
             $rules[$key.'_image_file'] = ArtworkUpload::RewardArtwork->requestRules();
         }
 

@@ -1,0 +1,29 @@
+{
+  "assets": {
+    "coin": {
+      "label": "رمز العملة",
+      "file": "coin.png"
+    },
+    "coin_stack": {
+      "label": "صورة رصيد العملات",
+      "file": "coin-stack.png"
+    },
+    "badge_junior": {
+      "label": "شارة Junior الافتراضية",
+      "file": "junior.png"
+    },
+    "badge_mid": {
+      "label": "شارة Mid-level الافتراضية",
+      "file": "mid-level.png"
+    },
+    "badge_senior": {
+      "label": "شارة Senior الافتراضية",
+      "file": "senior.png"
+    }
+  },
+  "badge_levels": [
+    "badge_junior",
+    "badge_mid",
+    "badge_senior"
+  ]
+}

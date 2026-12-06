@@ -99,7 +99,7 @@ final readonly class AdminDesignSettingsAuthoringService
             'icon_file' => ['icon_url', 'design-settings/icons'],
             'home_background_file' => ['home_background_url', 'design-settings/home-backgrounds'],
         ];
-        foreach (array_keys(AppArtworkService::ASSETS) as $key) {
+        foreach (array_keys(AppArtworkService::assets()) as $key) {
             $fields[$key.'_image_file'] = [$key.'_image_url', 'design-settings/artwork'];
         }
 

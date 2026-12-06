@@ -1,3 +1,4 @@
+import artworkCatalogue from '../config/contracts/app_artwork.json';
 import socialChannels from '../config/contracts/social_channels.json';
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
 import {getItem, saveItem} from './accountStorage';
@@ -6,11 +7,9 @@ import {trustedUpdateUrl} from './appVersionPolicy';
 import {payload as apiPayload} from './api/responseDecoding';
 
 export type AppArtworkUrls = Partial<
-  Record<
-    'coin' | 'coin_stack' | 'badge_junior' | 'badge_mid' | 'badge_senior',
-    string
-  >
+  Record<keyof typeof artworkCatalogue.assets, string>
 >;
+const artworkKeys = Object.keys(artworkCatalogue.assets);
 
 export type PublicAppSettings = {
   artwork?: AppArtworkUrls;
@@ -94,20 +93,16 @@ const normalizeSettings = (value: unknown): PublicAppSettings | null => {
       : {};
   return {
     artwork: Object.fromEntries(
-      ['coin', 'coin_stack', 'badge_junior', 'badge_mid', 'badge_senior'].map(
-        key => [key, safeHttpsUrl(artwork[key]) || undefined],
-      ),
+      artworkKeys.map(key => [key, safeHttpsUrl(artwork[key]) || undefined]),
     ),
     artwork_defaults: Object.fromEntries(
-      ['coin', 'coin_stack', 'badge_junior', 'badge_mid', 'badge_senior'].map(
-        key => {
-          const url = safeHttpsUrl(artworkDefaults[key]);
-          return [
-            key,
-            url && url === safeHttpsUrl(artwork[key]) ? url : undefined,
-          ];
-        },
-      ),
+      artworkKeys.map(key => {
+        const url = safeHttpsUrl(artworkDefaults[key]);
+        return [
+          key,
+          url && url === safeHttpsUrl(artwork[key]) ? url : undefined,
+        ];
+      }),
     ),
     contract_version: Number.isInteger(raw.contract_version)
       ? Number(raw.contract_version)
