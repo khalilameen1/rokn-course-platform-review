@@ -361,7 +361,10 @@ class SavedFolderEndpointTest extends ApiTestCase
 
     public function test_can_delete_saved_folder(): void
     {
-        $response = $this->actingAs($this->user, 'api')->deleteJson('/api/v1/saved-folders/1');
-        $this->assertNotEquals(404, $response->status());
+        $this->actingAs($this->user, 'api')->deleteJson('/api/v1/saved-folders/1')
+            ->assertOk()->assertJsonPath('data.already_deleted', false);
+        $this->deleteJson('/api/v1/saved-folders/1')
+            ->assertOk()->assertJsonPath('data.already_deleted', true);
+        $this->assertDatabaseMissing('saved_folders', ['id' => 1, 'user_id' => $this->user->id]);
     }
 }
