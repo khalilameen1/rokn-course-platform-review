@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\ProjectEvaluationAttempt;
 use App\Support\ProjectSubmissionText;
 use App\Models\AiInputAttachment;
 use App\Models\Course;
@@ -292,14 +293,7 @@ final class ProjectSubmissionService
                         // PROJECT_SUBMISSION_DISK later must not orphan uploads
                         // created by an older web or queue node.
                         'storage_disk' => $primaryDescriptor['storage_disk'] ?? $submissionDisk,
-                        'evaluation' => $isInvalid ? null : [
-                            'version' => 1,
-                            'status' => 'queued',
-                            'request_id' => (string) Str::uuid(),
-                            'queued_at' => now()->toIso8601String(),
-                            'retry_count' => 0,
-                            'retry_safe' => false,
-                        ],
+                        'evaluation' => $isInvalid ? null : ProjectEvaluationAttempt::queued(),
                     ]),
                     'evaluation_snapshot' => $evaluationSnapshot,
                     'effort_status' => $effortStatus,

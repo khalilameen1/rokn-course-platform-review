@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\ProjectEvaluationAttempt;
 use App\Jobs\EvaluateProjectSubmission;
 use App\Models\ProjectSubmission;
 use App\Models\User;
 use App\Support\DurableJobDispatch;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /** Durable evaluation scheduling only: a recovery deadline never grants a pass. */
 final class ProjectSubmissionEvaluationScheduler
@@ -45,14 +45,7 @@ final class ProjectSubmissionEvaluationScheduler
                 return $locked;
             }
             if ($evaluation === []) {
-                $evaluation = [
-                    'version' => 1,
-                    'status' => 'queued',
-                    'request_id' => (string) Str::uuid(),
-                    'queued_at' => now()->toIso8601String(),
-                    'retry_count' => 0,
-                    'retry_safe' => false,
-                ];
+                $evaluation = ProjectEvaluationAttempt::queued();
             }
             $metadata['evaluation'] = $evaluation;
             $locked->forceFill([
