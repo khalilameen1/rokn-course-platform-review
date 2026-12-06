@@ -176,7 +176,7 @@ final readonly class AdminPaymentOperationsReadService
     /** @param array<string, mixed> $filters */
     public function applyStudentFilter(Builder $query, array $filters): void
     {
-        if (empty($filters['user_search'])) {
+        if (blank($filters['user_search'] ?? null)) {
             return;
         }
 
@@ -205,9 +205,7 @@ final readonly class AdminPaymentOperationsReadService
     /** @param array<string, mixed> $filters */
     public function applyFilters(Builder $query, array $filters): void
     {
-        if (! empty($filters['search'])) {
-            $this->applySearch($query, (string) $filters['search']);
-        }
+        $this->applySearch($query, (string) ($filters['search'] ?? ''));
         if (! empty($filters['state'])) {
             $this->states->applyFilter($query, (string) $filters['state']);
         }
@@ -217,7 +215,7 @@ final readonly class AdminPaymentOperationsReadService
         if (! empty($filters['package_id'])) {
             $query->where('package_id', (int) $filters['package_id']);
         }
-        if (! empty($filters['course_search'])) {
+        if (filled($filters['course_search'] ?? null)) {
             $search = '%'.addcslashes(trim((string) $filters['course_search']), '%_\\').'%';
             $query->whereHas('course', static function (Builder $course) use ($search): void {
                 $course->where(function (Builder $match) use ($search): void {

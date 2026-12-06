@@ -18,6 +18,24 @@ final class AdminPaymentOperationsReadServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_zero_search_matches_the_same_orders_in_the_table_report_and_export(): void
+    {
+        [$user, $package] = $this->fixtures();
+        $user->forceFill(['phone' => null, 'email' => 'buyer@rokn.test'])->save();
+        $match = $this->packageOrder($user, $package, ['order_ref' => 'SALE-0']);
+        $this->packageOrder($user, $package, ['order_ref' => 'SALE-A']);
+        $read = app(AdminPaymentOperationsReadService::class);
+        $query = $read->ordersQuery();
+        $read->applySearch($query, '0');
+        self::assertSame([$match->id], $query->pluck('orders.id')->all());
+        self::assertSame(1, $read->report(['search' => '0'])['stats']['total']);
+        $ids = [];
+        $read->eachForExport(['search' => '0'], function (Order $order) use (&$ids): void {
+            $ids[] = $order->id;
+        });
+        self::assertSame([$match->id], $ids);
+    }
+
     public function test_paid_state_only_contains_financially_effective_orders(): void
     {
         [$user, $package] = $this->fixtures();
