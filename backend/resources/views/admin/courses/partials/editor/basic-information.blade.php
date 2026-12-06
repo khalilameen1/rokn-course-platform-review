@@ -53,12 +53,12 @@
     <div class="form-row">
         <div class="form-group-modern">
             <label for="search_keywords_ar" class="form-label-modern">كلمات البحث العربية</label>
-            <textarea id="search_keywords_ar" name="search_keywords_ar" class="form-control-modern" placeholder="مرادفات وعبارات يبحث بها الطالب" rows="2" maxlength="2000">{{ old('search_keywords_ar', $course->search_keywords_ar ?? '') }}</textarea>
+            <textarea id="search_keywords_ar" name="search_keywords_ar" class="form-control-modern" placeholder="مرادفات وعبارات يبحث بها الطالب" rows="2" maxlength="{{ \App\Http\Requests\Admin\CourseRequest::SEARCH_KEYWORDS_MAX_LENGTH }}">{{ old('search_keywords_ar', $course->search_keywords_ar ?? '') }}</textarea>
             <div class="form-help">افصل الكلمات والعبارات بمسافة أو فاصلة</div>
         </div>
         <div class="form-group-modern">
             <label for="search_keywords_en" class="form-label-modern">كلمات البحث الإنجليزية</label>
-            <textarea id="search_keywords_en" name="search_keywords_en" class="form-control-modern" rows="2" maxlength="2000">{{ old('search_keywords_en', $course->search_keywords_en ?? '') }}</textarea>
+            <textarea id="search_keywords_en" name="search_keywords_en" class="form-control-modern" rows="2" maxlength="{{ \App\Http\Requests\Admin\CourseRequest::SEARCH_KEYWORDS_MAX_LENGTH }}">{{ old('search_keywords_en', $course->search_keywords_en ?? '') }}</textarea>
         </div>
     </div>
 </div>

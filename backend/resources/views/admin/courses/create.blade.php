@@ -30,7 +30,7 @@
 
             <div class="course-shell-create__field">
                 <label for="name_ar">اسم الكورس</label>
-                <input type="text" id="name_ar" name="name_ar" class="form-control{{ $errors->has('name_ar') ? ' is-invalid' : '' }}" autocomplete="off" placeholder="مثال  أساسيات التصميم البصري" maxlength="255" required autofocus value="{{ old('name_ar') }}">
+                <input type="text" id="name_ar" name="name_ar" class="form-control{{ $errors->has('name_ar') ? ' is-invalid' : '' }}" autocomplete="off" placeholder="مثال  أساسيات التصميم البصري" maxlength="{{ \App\Http\Requests\Admin\CourseRequest::NAME_MAX_LENGTH }}" required autofocus value="{{ old('name_ar') }}">
                 @error('name_ar')<small class="course-shell-create__error">{{ $message }}</small>@enderror
                 @error('certificate_text_template_key')<small class="course-shell-create__error">تعذر إنشاء المسودة الآن</small>@enderror
             </div>

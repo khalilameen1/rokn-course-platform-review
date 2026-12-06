@@ -15,6 +15,20 @@ use Illuminate\Validation\Rule;
 
 class CourseRequest extends FormRequest
 {
+    public const NAME_MAX_LENGTH = 255;
+
+    public const DESCRIPTION_MAX_LENGTH = 6000;
+
+    public const ATTACHMENT_TITLE_MAX_LENGTH = 120;
+
+    public const ATTACHMENT_BODY_MAX_LENGTH = 500;
+
+    public const ATTACHMENT_BUTTON_MAX_LENGTH = 80;
+
+    public const CATALOG_BADGE_MAX_LENGTH = 40;
+
+    public const SEARCH_KEYWORDS_MAX_LENGTH = 2000;
+
     private const EDITABLE_PLAN_FIELDS = [
         'price_coins',
         'minimum_paid_coins',
@@ -82,13 +96,13 @@ class CourseRequest extends FormRequest
 
         return [
             'name_ar' => $updating
-                ? ['sometimes', 'required', 'string', 'min:3', 'max:255']
-                : ['required', 'string', 'min:3', 'max:255'],
+                ? ['sometimes', 'required', 'string', 'min:3', 'max:'.self::NAME_MAX_LENGTH]
+                : ['required', 'string', 'min:3', 'max:'.self::NAME_MAX_LENGTH],
             'authoring_version' => [$updating ? 'required' : 'nullable', 'integer', 'min:1'],
             'authoring_request_id' => [$this->isMethod('post') ? 'required' : 'nullable', 'uuid'],
-            'name_en' => 'nullable|string|max:255',
-            'description_ar' => 'nullable|string|max:6000',
-            'description_en' => 'nullable|string|max:6000',
+            'name_en' => 'nullable|string|max:'.self::NAME_MAX_LENGTH,
+            'description_ar' => 'nullable|string|max:'.self::DESCRIPTION_MAX_LENGTH,
+            'description_en' => 'nullable|string|max:'.self::DESCRIPTION_MAX_LENGTH,
             'image' => [
                 'nullable', 'image', 'mimes:'.implode(',', array_keys(config('course_attachments.cover_formats'))),
                 'max:'.config('course_attachments.cover_max_kilobytes'),
@@ -103,9 +117,9 @@ class CourseRequest extends FormRequest
                 'nullable',
                 Rule::in(array_keys((array) config('course_attachments.prompt.frequencies', []))),
             ],
-            'attachment_prompt_title' => 'nullable|string|max:120',
-            'attachment_prompt_body' => 'nullable|string|max:500',
-            'attachment_prompt_button_text' => 'nullable|string|max:80',
+            'attachment_prompt_title' => 'nullable|string|max:'.self::ATTACHMENT_TITLE_MAX_LENGTH,
+            'attachment_prompt_body' => 'nullable|string|max:'.self::ATTACHMENT_BODY_MAX_LENGTH,
+            'attachment_prompt_button_text' => 'nullable|string|max:'.self::ATTACHMENT_BUTTON_MAX_LENGTH,
             'path_id' => 'nullable|exists:paths,id',
             'publishing_intent' => ['nullable', Rule::in(['save', 'publish'])],
             'is_catalog_visible' => 'nullable|boolean',
@@ -114,11 +128,11 @@ class CourseRequest extends FormRequest
             // the database has a safe default of 100.  When it is supplied it
             // must still be a concrete, bounded integer (never null).
             'home_sort_order' => 'sometimes|required|integer|min:0|max:10000',
-            'catalog_badge_ar' => 'nullable|string|max:40',
-            'catalog_badge_en' => 'nullable|string|max:40',
+            'catalog_badge_ar' => 'nullable|string|max:'.self::CATALOG_BADGE_MAX_LENGTH,
+            'catalog_badge_en' => 'nullable|string|max:'.self::CATALOG_BADGE_MAX_LENGTH,
             'catalog_badge_tone' => ['nullable', Rule::in(array_keys(CourseBadge::TONES))],
-            'search_keywords_ar' => 'nullable|string|max:2000',
-            'search_keywords_en' => 'nullable|string|max:2000',
+            'search_keywords_ar' => 'nullable|string|max:'.self::SEARCH_KEYWORDS_MAX_LENGTH,
+            'search_keywords_en' => 'nullable|string|max:'.self::SEARCH_KEYWORDS_MAX_LENGTH,
             'level_id' => 'nullable|required_if:awards_badge,1|exists:levels,id',
             'awards_badge' => 'nullable|boolean',
             'badge_track' => ['nullable', 'required_if:awards_badge,1', Rule::in(array_keys(Course::BADGE_TRACKS))],
