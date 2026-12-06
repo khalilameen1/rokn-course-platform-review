@@ -8,6 +8,7 @@ use App\Models\ProjectSubmission;
 use App\Support\ProjectSubmissionText;
 use App\Services\ProjectSubmissionFilePolicy;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 final class SubmitProjectRequest extends FormRequest
 {
@@ -39,7 +40,10 @@ final class SubmitProjectRequest extends FormRequest
             'submission_files.*' => $file,
             'submission_attachment_ids' => 'sometimes|required|array|list|min:1|max:'.ProjectSubmissionFilePolicy::MAX_FILES.'|prohibits:submission_file,submission_files',
             'submission_attachment_ids.*' => 'required|uuid|distinct',
-            'client_submission_id' => 'nullable|string|max:'.ProjectSubmission::CLIENT_SUBMISSION_ID_MAX_LENGTH,
+            'client_submission_id' => [
+                'nullable', 'string', 'max:'.ProjectSubmission::CLIENT_SUBMISSION_ID_MAX_LENGTH,
+                ...($this->hasHeader('Idempotency-Key') ? [Rule::in([$this->header('Idempotency-Key')])] : []),
+            ],
             'metadata' => 'nullable|array',
         ];
     }

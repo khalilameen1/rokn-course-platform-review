@@ -76,6 +76,8 @@ final class ProjectSubmissionBudgetTest extends TestCase
         $this->getJson($url.'/uploads?client_submission_id=other')->assertOk()->assertJsonMissing([$one]);
         self::assertSame($one, $postFile(0, $first));
         $two = $postFile(1, $second);
+        $this->postJson($url, [...$key, 'submission_attachment_ids' => [$one, $two]], ['Idempotency-Key' => 'another-attempt'])
+            ->assertUnprocessable()->assertJsonValidationErrors('client_submission_id');
         $this->postJson($url, [...$key, 'submission_attachment_ids' => [$two, $one]])->assertUnprocessable();
         $response = $this->postJson($url, [
             ...$key, 'submission_attachment_ids' => [$one, $two],

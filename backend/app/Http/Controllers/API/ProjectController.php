@@ -211,7 +211,7 @@ final class ProjectController extends Controller
                 ...($request->file('submission_files', []) ?: []),
                 $request->file('submission_file'),
             ]));
-            $attempt = (string) ($request->header('Idempotency-Key') ?: $request->input('client_submission_id'));
+            $attempt = (string) $request->validated('client_submission_id');
             if ($ids = $request->input('submission_attachment_ids')) {
                 $files = $slots->files($user, $project, $attempt, $ids);
             }
