@@ -176,6 +176,11 @@ class CoinEarningMethod extends Model
         return $method;
     }
 
+    public function acceptsClaimUnderLock(): bool
+    {
+        return $this->isAvailableNow() && $this->hasRemainingClaimUnderLock();
+    }
+
     public function hasRemainingClaimUnderLock(): bool
     {
         // A transaction can have an older consistent read view even after it

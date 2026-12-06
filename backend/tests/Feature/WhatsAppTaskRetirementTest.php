@@ -10,7 +10,9 @@ use App\Http\Middleware\RequireAdminMfa;
 use App\Jobs\SendUserPushNotification;
 use App\Jobs\SendWhatsAppMessage;
 use App\Models\CoinEarningMethod;
+use App\Models\Setting;
 use App\Models\User;
+use App\Services\WalletService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -70,7 +72,9 @@ final class WhatsAppTaskRetirementTest extends TestCase
             ->assertJsonCount(0, 'data.recent_transactions');
 
         // The accepted token remains idempotent and cannot credit on replay.
-        $this->postInbound($message)->assertOk()->assertJsonPath('coins_added', 0);
+        $this->postInbound($message)->assertOk()->assertJsonPath('coins_added', 0)
+            ->assertJsonPath('reward_unavailable', true)
+            ->assertJsonPath('reward_deferred', false);
         $this->assertDatabaseMissing('wallet_transactions', ['user_id' => $student->id]);
     }
 
@@ -166,6 +170,37 @@ final class WhatsAppTaskRetirementTest extends TestCase
         $this->assertDatabaseHas('user_whatsapp_connections', [
             'user_id' => $student->id, 'ownership_verified' => true,
         ]);
+    }
+
+    public function test_inbound_retry_keeps_the_pending_reward_reply_until_the_student_claims(): void
+    {
+        [$student, $token, $method, $message] = $this->openTask();
+        Setting::query()->firstOrCreate()->forceFill(['reward_balance_cap' => 100])->save();
+        $wallet = app(WalletService::class);
+        $wallet->credit($student->id, 100, 'test_reward', 'full-reward-balance');
+
+        for ($delivery = 0; $delivery < 2; $delivery++) {
+            $this->postInbound($message)->assertOk()
+                ->assertJsonPath('coins_added', 0)
+                ->assertJsonPath('reward_deferred', true)
+                ->assertJsonPath('reward_unavailable', false);
+            Queue::assertPushed(SendWhatsAppMessage::class, 1);
+        }
+        $pendingReply = new SendWhatsAppMessage('201012345678', "تم ربط حسابك\nافتح التطبيق لاستلام المكافأة");
+        Queue::assertPushed(SendWhatsAppMessage::class, fn ($job) => $job->uniqueId() === $pendingReply->uniqueId());
+        $this->withToken($token)->getJson('/api/v1/wallet/transactions')
+            ->assertOk()->assertJsonPath('data.pagination.total', 1);
+
+        $wallet->debit($student->id, 60, 'test_purchase', 'room-for-reward');
+        $this->withToken($token)->postJson('/api/v1/claim-coins', ['method_id' => $method->id])
+            ->assertOk()->assertJsonPath('data.new_balance', 83);
+        $this->postInbound($message)->assertOk()
+            ->assertJsonPath('coins_added', 0)
+            ->assertJsonPath('already_claimed', true)
+            ->assertJsonPath('reward_deferred', false);
+        $this->withToken($token)->getJson('/api/v1/wallet/transactions')
+            ->assertOk()->assertJsonPath('data.pagination.total', 3);
+        $this->assertDatabaseCount('user_coin_earnings', 1);
     }
 
     /** @return array{User, string, CoinEarningMethod, string} */

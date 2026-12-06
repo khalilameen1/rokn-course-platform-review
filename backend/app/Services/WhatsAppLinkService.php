@@ -214,6 +214,7 @@ final readonly class WhatsAppLinkService
                 $rewardKey = $this->rewardTombstones->rewardKeyForMethod($method);
                 $alreadyClaimed = $alreadyClaimed || ($rewardKey !== null
                     && $this->rewardTombstones->identityHasConsumed('whatsapp', $phone, $rewardKey));
+                $canStillClaim = ! $alreadyClaimed && $method->acceptsClaimUnderLock();
 
                 return [
                     'matched' => true,
@@ -226,8 +227,8 @@ final readonly class WhatsAppLinkService
                     // HTTP process stopped before enqueueing its push.
                     'earned_coins' => (int) ($earning?->amount ?? 0),
                     'balance' => $this->wallet->balances($user)['total'],
-                    'reward_deferred' => false,
-                    'reward_unavailable' => false,
+                    'reward_deferred' => $canStillClaim,
+                    'reward_unavailable' => ! $alreadyClaimed && ! $canStillClaim,
                 ];
             }
 
@@ -284,7 +285,7 @@ final readonly class WhatsAppLinkService
             $alreadyClaimed = $earning !== null
                 || $attempt->status === UserCoinTaskAttempt::STATUS_CLAIMED
                 || $identityAlreadyConsumed;
-            $rewardAvailable = $method->isAvailableNow() && $method->hasRemainingClaimUnderLock();
+            $rewardAvailable = $method->acceptsClaimUnderLock();
             $coins = 0;
             $earnedCoins = (int) ($earning?->amount ?? 0);
             $balance = $this->wallet->balances($user)['total'];
