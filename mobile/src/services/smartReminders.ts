@@ -82,12 +82,31 @@ export const setSmartReminderHour = async (
   ownerBoundary?: AccountSessionBoundary,
 ) => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
-  const saved = await saveItem(
-    await reminderHourStorageKey(boundary),
-    safeReminderHour(hour),
-  );
+  const key = await reminderHourStorageKey(boundary);
+  const nextHour = safeReminderHour(hour);
   assertAccountSessionBoundary(boundary);
-  return saved;
+  if (!boundary.scope.startsWith('guest-')) {
+    const saved = await saveItem(key, nextHour);
+    assertAccountSessionBoundary(boundary);
+    return saved;
+  }
+
+  return reminderMutations(reminderMutationKey, async () => {
+    assertAccountSessionBoundary(boundary);
+    const previousHour = await getSmartReminderHourFor(boundary);
+    if (!(await saveItem(key, nextHour))) return false;
+    assertAccountSessionBoundary(boundary);
+    try {
+      if (!(await getSmartRemindersEnabledFor(boundary))) return true;
+      await movePendingLearningReminder(nextPreferredTime(nextHour));
+      assertAccountSessionBoundary(boundary);
+      return true;
+    } catch (error) {
+      assertAccountSessionBoundary(boundary);
+      await saveItem(key, previousHour);
+      throw error;
+    }
+  });
 };
 
 type ReminderModule = {
@@ -103,6 +122,7 @@ type ReminderModule = {
     imageUrl?: string,
     actionLabel?: string,
   ) => Promise<boolean>;
+  reschedulePending: (id: number, triggerAt: number) => Promise<void>;
   preview: (
     title: string,
     body: string,
@@ -119,7 +139,8 @@ const nativeReminders = NativeModules?.RoknReminders as
   | undefined;
 
 const expoReminderId = (id: number) => `rokn-local-${id}`;
-const localReminderIds = [8101, 8102, 8103];
+const learningReminderId = 8101;
+const localReminderIds = [learningReminderId, 8102, 8103];
 const reminderMutations = createKeyedAsyncQueue();
 const reminderMutationKey = 'device-local-reminders';
 let reminderGeneration = 0;
@@ -171,6 +192,21 @@ const scheduleExpoReminder = async ({
       : null,
   });
   return true;
+};
+
+const movePendingLearningReminder = async (date: number) => {
+  if (nativeReminders) return nativeReminders.reschedulePending(learningReminderId, date);
+  const requests = await Notifications.getAllScheduledNotificationsAsync();
+  const pending = requests.find(
+    request => request.content.data?.rokn_reminder_id === expoReminderId(learningReminderId),
+  );
+  if (!pending) return;
+  const {title, body, data} = pending.content;
+  await Notifications.scheduleNotificationAsync({
+    identifier: pending.identifier,
+    content: {title, body, data},
+    trigger: {type: Notifications.SchedulableTriggerInputTypes.DATE, date},
+  });
 };
 
 const deliverReminder = (content: ReminderContent) => {
@@ -361,12 +397,10 @@ export const scheduleNextLearningReminder = async (
     return reminderMutations(reminderMutationKey, async () => {
       assertAccountSessionBoundary(boundary);
       if (revision !== learningReminderRevision || generation !== reminderGeneration) return false;
-      await cancelReminderIds([8101]);
+      await cancelReminderIds([learningReminderId]);
       return true;
     });
   }
-  const storedHour = await getSmartReminderHourFor(boundary);
-  const reminderHour = safeReminderHour(preferredHour ?? storedHour);
   const kind: NotificationKind =
     streakDays > 1 ? 'streak_reminder' : 'learning_reminder';
   const body = nextReelTitle
@@ -381,22 +415,23 @@ export const scheduleNextLearningReminder = async (
   const title = formatArabicDisplayText(
     streakDays > 1 ? 'حافظ على استمراريتك اليوم' : 'أكمل من مكانك',
   );
-  const triggerAt = nextPreferredTime(reminderHour);
   if (revision !== learningReminderRevision) return false;
   const target = lessonId ? `?lessonId=${encodeURIComponent(lessonId)}` : '';
   const link = `rokn://course/${encodeURIComponent(destinationCourseId)}/watch${target}`;
-  return scheduleForAccount(8101, boundary, generation, () =>
-    deliverReminder({
-      id: 8101,
+  return scheduleForAccount(learningReminderId, boundary, generation, async () => {
+    const hour = preferredHour ?? (await getSmartReminderHourFor(boundary));
+    if (revision !== learningReminderRevision || generation !== reminderGeneration) return false;
+    return deliverReminder({
+      id: learningReminderId,
       title,
       body,
-      triggerAt,
+      triggerAt: nextPreferredTime(hour),
       courseId: destinationCourseId,
       link,
       kind,
       actionLabel: notificationDefaultAction[kind],
-    }),
-  );
+    });
+  });
 };
 
 export const scheduleProjectReviewResult = async (

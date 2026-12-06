@@ -14,6 +14,9 @@ const mockCancelGates = new Map<number, Promise<void>>();
 const mockCancelFailures = new Set<number>();
 const mockEvents: string[] = [];
 
+const mockMove = jest.fn(async (_id: number, _date: number) => {});
+const mockExpoSchedule = jest.fn();
+let mockHour = 20;
 const mockCancel = jest.fn(async (id: number) => {
   mockEvents.push(`cancel-start:${id}`);
   await mockCancelGates.get(id);
@@ -39,6 +42,7 @@ const mockRead = jest.fn(async (key: string) => {
     await gate;
     return enabled;
   }
+  if (key.startsWith('PREF_REMINDER_HOUR')) return mockHour;
   return key === 'USER_DATA' ? {api_token: mockToken} : null;
 });
 
@@ -46,7 +50,7 @@ jest.mock('react-native', () => ({
   Platform: {OS: 'android'},
   NativeModules: {
     get RoknReminders() {
-      return mockNative ? {schedule: mockSchedule, cancel: mockCancel} : undefined;
+      return mockNative ? {schedule: mockSchedule, cancel: mockCancel, reschedulePending: mockMove} : undefined;
     },
   },
 }));
@@ -62,6 +66,7 @@ jest.mock('expo-notifications', () => ({
     await mockCancel(id);
   },
   scheduleNotificationAsync: async (request: Timer) => {
+    mockExpoSchedule(request);
     const id = Number(request.content.data.rokn_reminder_id.replace('rokn-local-', ''));
     await mockSchedule(id);
     return `timer-${id}`;
@@ -78,7 +83,10 @@ jest.mock('../src/services/accountStorage', () => ({
   },
   extractApiToken: (session: {api_token?: string}) => session?.api_token || '',
   getItem: (key: string) => mockRead(key),
-  saveItem: jest.fn(),
+  saveItem: async (_key: string, value: number) => {
+    mockHour = value;
+    return true;
+  },
 }));
 
 const deferred = () => {
@@ -106,9 +114,38 @@ describe.each(['native', 'expo'])('%s local reminder mutation ownership', adapte
     mockCancelFailures.clear();
     mockEvents.length = 0;
     mockRead.mockClear();
+    mockMove.mockReset();
+    mockExpoSchedule.mockClear();
+    mockHour = 20;
     mockCancel.mockClear();
     mockSchedule.mockClear();
     service = require('../src/services/smartReminders');
+  });
+
+  it('moves a booked guest reminder to the chosen hour without changing its destination', async () => {
+    mockBoundary = {scope: 'guest-installation', epoch: 1};
+    const content = {title: 'درس', body: 'تابع', data: {
+      rokn_reminder_id: 'rokn-local-8101', link: 'rokn://course/7/watch?lessonId=2',
+    }};
+    mockTimers.set(8101, {identifier: 'timer-8101', content});
+    await expect(service.setSmartReminderHour(15, mockBoundary)).resolves.toBe(true);
+    expect(mockHour).toBe(15);
+    if (adapter === 'native') {
+      expect(mockMove).toHaveBeenCalledWith(8101, expect.any(Number));
+      expect(new Date(mockMove.mock.calls[0][1]).getHours()).toBe(15);
+    } else {
+      const request = mockExpoSchedule.mock.calls[0][0];
+      expect(request).toMatchObject({identifier: 'timer-8101', content});
+      expect(new Date(request.trigger.date).getHours()).toBe(15);
+    }
+    expect(mockCancel).not.toHaveBeenCalled();
+  });
+
+  it('keeps account reminder changes away from local timers', async () => {
+    mockBoundary = {scope: 'user-1', epoch: 2};
+    await expect(service.setSmartReminderHour(10, mockBoundary)).resolves.toBe(true);
+    expect(mockMove).not.toHaveBeenCalled();
+    expect(mockExpoSchedule).not.toHaveBeenCalled();
   });
 
   it('does not recreate a timer whose preference read began before cancellation', async () => {

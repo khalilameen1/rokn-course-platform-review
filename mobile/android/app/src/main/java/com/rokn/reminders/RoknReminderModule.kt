@@ -83,6 +83,21 @@ class RoknReminderModule(
   }
 
   @ReactMethod
+  fun reschedulePending(id: Double, triggerAt: Double, promise: Promise) {
+    try {
+      val pending = ReminderScheduleStore.all(reactContext).firstOrNull { it.id == id.toInt() }
+      if (pending != null) {
+        val updated = pending.copy(triggerAt = triggerAt.toLong())
+        updated.schedule(reactContext)
+        ReminderScheduleStore.save(reactContext, updated)
+      }
+      promise.resolve(null)
+    } catch (error: Exception) {
+      promise.reject("REMINDER_RESCHEDULE_FAILED", error)
+    }
+  }
+
+  @ReactMethod
   fun preview(
     title: String,
     body: String,
