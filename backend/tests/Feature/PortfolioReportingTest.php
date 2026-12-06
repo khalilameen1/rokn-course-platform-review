@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\PortfolioReviewReadService;
 use App\Services\PublicPortfolioService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -42,6 +43,31 @@ final class PortfolioReportingTest extends TestCase
         self::assertNull($report->user_id);
         $this->get(route('portfolio.public', $owner->portfolio_slug))
             ->assertOk()->assertSee('الإبلاغ عن محتوى')->assertDontSee('reporter@rokn.test');
+    }
+
+    public function test_duplicate_check_shares_the_report_transaction_and_expires_after_ten_minutes(): void
+    {
+        $owner = $this->owner();
+        $this->approveFixture($owner);
+        $url = route('portfolio.report', $owner->portfolio_slug);
+        $payload = ['message' => 'محتوى يحتاج مراجعة'];
+        $outside = DB::transactionLevel();
+        $checkedAt = [];
+        DB::listen(static function ($event) use (&$checkedAt): void {
+            if (str_starts_with(strtolower($event->sql), 'select exists')
+                && str_contains($event->sql, 'request_fingerprint')) {
+                $checkedAt[] = DB::transactionLevel();
+            }
+        });
+
+        $this->post($url, $payload)->assertRedirect();
+        $this->post($url, $payload)->assertRedirect();
+        self::assertSame(1, FeedbackReport::query()->count());
+        $this->travel(11)->minutes();
+        $this->post($url, $payload)->assertRedirect();
+        self::assertSame(2, FeedbackReport::query()->count());
+        self::assertCount(3, $checkedAt);
+        self::assertGreaterThan($outside, min($checkedAt));
     }
 
     public function test_only_admin_can_suspend_and_restore_sharing_without_deleting_work(): void

@@ -172,15 +172,15 @@ final class SupportCaseSubmissionService
      */
     public function reportPublicPortfolio(string $slug, array $validated, ?string $ip, ?string $userAgent): void
     {
-        $owner = User::query()->where('portfolio_slug', $slug)->firstOrFail();
         $fingerprint = hash_hmac('sha256', implode('|', [
             $slug, trim($validated['message']), (string) $ip,
         ]), (string) config('app.key'));
-        if (FeedbackReport::query()->where('request_fingerprint', $fingerprint)
-            ->where('created_at', '>=', now()->subMinutes(10))->exists()) {
-            return;
-        }
-        DB::transaction(function () use ($validated, $owner, $slug, $fingerprint, $ip, $userAgent): void {
+        DB::transaction(function () use ($validated, $slug, $fingerprint, $ip, $userAgent): void {
+            $owner = User::query()->where('portfolio_slug', $slug)->lockForUpdate()->firstOrFail();
+            if (FeedbackReport::query()->where('request_fingerprint', $fingerprint)
+                ->where('created_at', '>=', now()->subMinutes(10))->exists()) {
+                return;
+            }
             $report = FeedbackReport::query()->create([
                 'public_id' => (string) Str::ulid(),
                 'client_request_id' => (string) Str::uuid(),
@@ -200,7 +200,7 @@ final class SupportCaseSubmissionService
                 'retention_until' => now()->addDays(max(30, (int) config('retention.support_cases_days', 365))),
             ]);
             $this->cases->event($report, null, 'created', null, 'new');
-        });
+        }, 3);
     }
 
     private function assertReplay(FeedbackReport $report, string $fingerprint, ?User $user): void
