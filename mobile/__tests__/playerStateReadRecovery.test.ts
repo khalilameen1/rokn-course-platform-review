@@ -28,6 +28,7 @@ jest.mock('../src/services/accountStorage', () => ({
   getCurrentAccountStorageScope: jest.fn(async () => 'user-account-a'),
 }));
 
+import fc from 'fast-check';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {quiesceLearningRuntime} from '../src/components/VideoPlayer/courseLearning/learningRuntime';
 import {
@@ -78,6 +79,62 @@ describe('player state read recovery', () => {
     );
     await migrateGuestLearningState('guest-test', boundary);
     expect((await readPlayerState(undefined, boundary)).activityDays).toEqual(days.slice(1));
+  });
+
+  it('persists each guest and account activity day once even after a retry', async () => {
+    await AsyncStorage.setItem(
+      KEY,
+      JSON.stringify({activityDays: ['2026-01-04', '2026-01-02', null]}),
+    );
+    await AsyncStorage.setItem(
+      '@rokn/course-player/v3:guest-test',
+      JSON.stringify({
+        activityDays: ['2026-01-02', '2026-01-01', '2026-01-01'],
+      }),
+    );
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(await migrateGuestLearningState('guest-test', boundary)).toBe(true);
+      const stored = JSON.parse((await AsyncStorage.getItem(KEY))!);
+      expect(stored.activityDays).toEqual([
+        '2026-01-01',
+        '2026-01-02',
+        '2026-01-04',
+      ]);
+    }
+  });
+
+  it('keeps the newest distinct days across both histories on every migration retry', async () => {
+    const calendar = Array.from({length: 90}, (_, index) =>
+      new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10),
+    );
+    const history = fc.array(fc.integer({min: 0, max: calendar.length - 1}), {
+      maxLength: 110,
+    });
+    await fc.assert(
+      fc.asyncProperty(history, history, async (account, guest) => {
+        const storedDays = (indexes: number[]) =>
+          JSON.stringify({activityDays: indexes.map(index => calendar[index])});
+        await AsyncStorage.multiSet([
+          [KEY, storedDays(account)],
+          ['@rokn/course-player/v3:guest-test', storedDays(guest)],
+        ]);
+        const expected = calendar
+          .filter(
+            (_, index) => account.includes(index) || guest.includes(index),
+          )
+          .slice(-60);
+        for (let attempt = 0; attempt < 2; attempt++) {
+          await migrateGuestLearningState('guest-test', boundary);
+          expect(
+            (await readPlayerState(undefined, boundary)).activityDays,
+          ).toEqual(expected);
+        }
+      }),
+      {
+        numRuns: 48,
+        examples: [[calendar.map((_, i) => i).reverse(), [0, 89, 89]]],
+      },
+    );
   });
 
   it('returns a compacted display without writing during the read', async () => {

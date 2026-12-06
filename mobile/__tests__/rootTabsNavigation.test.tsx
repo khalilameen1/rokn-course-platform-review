@@ -10,6 +10,7 @@ import * as checkoutReturns from '../src/navigation/checkoutReturn';
 import {serverNowMs} from '../src/utils/serverClock';
 
 import authReducer, {saveLoginData} from '../src/store/reducers/auth';
+import fc from 'fast-check';
 import type {RootNavigation} from '../src/navigation/types';
 import {reportClientError} from '../src/services/operationalTelemetry';
 
@@ -206,6 +207,42 @@ describe('root bottom tabs', () => {
     if (renderer) await act(async () => renderer!.unmount());
     renderer = undefined;
     jest.restoreAllMocks();
+  });
+
+  it('keeps the last valid course tap across repeated and unrelated links', async () => {
+    await open();
+    const native = jest.spyOn(Linking, 'addEventListener');
+    const {roknLinking} = jest.requireActual<
+      typeof import('../src/navigation/roknLinking')
+    >('../src/navigation/roknLinking');
+    const unsubscribe = roknLinking.subscribe!(jest.fn());
+    const deliver = native.mock.lastCall![1];
+    const actions = fc.array(fc.constantFrom('11', '72', '99', 'unrelated'), {
+      minLength: 1,
+      maxLength: 6,
+    });
+    try {
+      await fc.assert(
+        fc.asyncProperty(actions, async taps => {
+          let expected = '18';
+          await act(async () => deliver({url: 'https://rokn.app/course/18'}));
+          for (const tap of taps) {
+            const url =
+              tap === 'unrelated'
+                ? 'https://example.org/other'
+                : 'https://rokn.app/course/' + tap;
+            if (tap !== 'unrelated') expected = tap;
+            await act(async () => deliver({url}));
+            expect(currentRoute()?.name).toBe('CourseDetails');
+            expect(currentRoute()?.params).toMatchObject({courseId: expected});
+          }
+        }),
+        {numRuns: 12},
+      );
+    } finally {
+      unsubscribe?.();
+      native.mockRestore();
+    }
   });
 
   it('does not evaluate offscreen screen modules during startup', async () => {

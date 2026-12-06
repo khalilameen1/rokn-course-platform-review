@@ -1,4 +1,5 @@
 import {cleanUnicodeText} from '../src/utils/unicodeText';
+import fc from 'fast-check';
 import React from 'react';
 import {Text, TextInput} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -309,6 +310,77 @@ describe('Home renders and records only settled search results', () => {
       }
     },
   );
+
+  it('shows only the last typed search across three overlapping requests', async () => {
+    const outcome = fc.constantFrom('matches', 'empty', 'offline');
+    const terms = ['تصميم', 'برمجة', 'تصوير'];
+    const order = fc.shuffledSubarray([0, 1, 2], {minLength: 3, maxLength: 3});
+    await fc.assert(
+      fc.asyncProperty(
+        order,
+        fc.tuple(outcome, outcome, outcome),
+        async (arrivals, outcomes) => {
+          await mount();
+          try {
+            const replies = terms.map(() => deferred());
+            for (const [index, term] of terms.entries()) {
+              mockPage.mockReturnValueOnce(replies[index].promise);
+              await type(term);
+              await request();
+            }
+            let latestSettled = false;
+            for (const index of arrivals) {
+              const result = outcomes[index];
+              await act(async () => {
+                if (result === 'offline')
+                  replies[index].reject(new Error('offline'));
+                else
+                  replies[index].resolve(
+                    page(
+                      result === 'matches'
+                        ? terms[index] + '-result'
+                        : undefined,
+                    ),
+                  );
+              });
+              if (index === 2) latestSettled = true;
+              const visible = text();
+              expect(visible).not.toContain(terms[0] + '-result');
+              expect(visible).not.toContain(terms[1] + '-result');
+              expect(visible.includes(terms[2] + '-result')).toBe(
+                latestSettled && outcomes[2] === 'matches',
+              );
+              expect(visible.includes('تعذّر البحث الآن')).toBe(
+                latestSettled && outcomes[2] === 'offline',
+              );
+              expect(visible.includes('مفيش نتائج للبحث ده')).toBe(
+                latestSettled && outcomes[2] === 'empty',
+              );
+              expect(zeroEvents()).toHaveLength(
+                latestSettled && outcomes[2] === 'empty' ? 1 : 0,
+              );
+            }
+          } finally {
+            await act(async () => renderer?.unmount());
+            renderer = undefined;
+          }
+        },
+      ),
+      {
+        numRuns: 12,
+        examples: [
+          [
+            [2, 0, 1],
+            ['offline', 'matches', 'empty'],
+          ],
+          [
+            [1, 2, 0],
+            ['empty', 'offline', 'offline'],
+          ],
+        ],
+      },
+    );
+  });
 
   it('does not recount an accepted empty result for an equivalent Arabic spelling', async () => {
     await mount();
