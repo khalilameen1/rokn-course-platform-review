@@ -8,6 +8,19 @@ use Illuminate\Support\Facades\Schema;
 
 final class ProductSchemaReadiness
 {
+    public const PLAYBACK_COLUMNS = [
+        'playback_session_id',
+        'playback_session_started_at',
+        'last_playback_sequence',
+    ];
+
+    public const PROJECT_FOLLOWUP_COLUMNS = [
+        'project_followup_message_limit',
+        'project_followup_token_budget',
+        'project_followup_budget_usd',
+        'project_followup_reserve_usd',
+    ];
+
     /** @return list<string> */
     public function failures(): array
     {
@@ -76,11 +89,7 @@ final class ProductSchemaReadiness
         $requiredColumns = [
             'photos' => ['preview_path'],
             'student_section_progress' => ['completed_at'],
-            'watching_logs' => [
-                'playback_session_id',
-                'playback_session_started_at',
-                'last_playback_sequence',
-            ],
+            'watching_logs' => self::PLAYBACK_COLUMNS,
             'saved_folders' => ['normalized_name', 'client_request_id'],
             'feedback_reports' => [
                 'client_request_id', 'request_fingerprint', 'guest_access_hash',
@@ -107,10 +116,7 @@ final class ProductSchemaReadiness
             ],
             'course_access_plans' => [
                 'projects_enabled', 'delivery_cost_usd',
-                'project_followup_message_limit',
-                'project_followup_token_budget',
-                'project_followup_budget_usd',
-                'project_followup_reserve_usd',
+                ...self::PROJECT_FOLLOWUP_COLUMNS,
             ],
             'course_enrollments' => [
                 'user_id', 'course_id', 'order_id',

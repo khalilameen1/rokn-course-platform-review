@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Services\ProductSchemaReadiness;
 use App\Services\SocialAuthProviderRegistry;
 use App\Http\Controllers\Controller;
 use App\Services\AppReleasePolicyService;
@@ -61,17 +62,8 @@ final class OperationalHealthController extends Controller
             'completion_claim_id',
         ],
         'packages' => ['is_active', 'direct_enabled'],
-        'course_access_plans' => [
-            'project_followup_message_limit',
-            'project_followup_token_budget',
-            'project_followup_budget_usd',
-            'project_followup_reserve_usd',
-        ],
-        'watching_logs' => [
-            'playback_session_id',
-            'playback_session_started_at',
-            'last_playback_sequence',
-        ],
+        'course_access_plans' => ProductSchemaReadiness::PROJECT_FOLLOWUP_COLUMNS,
+        'watching_logs' => ProductSchemaReadiness::PLAYBACK_COLUMNS,
         'student_section_progress' => ['completed_at'],
     ];
 
