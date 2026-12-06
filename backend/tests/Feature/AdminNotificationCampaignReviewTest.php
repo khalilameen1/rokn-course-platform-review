@@ -111,6 +111,19 @@ final class AdminNotificationCampaignReviewTest extends TestCase
         self::assertSame(0, NotificationCampaignRecipient::query()->count());
     }
 
+    public function test_dispatch_failure_does_not_reschedule_a_campaign_cancelled_during_dispatch(): void
+    {
+        $campaign = $this->campaign(['status' => NotificationCampaign::STATUS_SCHEDULED, 'scheduled_at' => now()->subMinute()]);
+        $this->mock(\Illuminate\Contracts\Bus\Dispatcher::class)
+            ->shouldReceive('dispatch')->once()->andReturnUsing(function () use ($campaign): never {
+                self::assertTrue(app(NotificationCampaignService::class)->cancel($campaign->fresh()));
+                throw new \RuntimeException('Broker acknowledgement unavailable');
+            });
+
+        $this->artisan('notifications:dispatch-scheduled')->assertSuccessful();
+        self::assertSame(NotificationCampaign::STATUS_CANCELLED, $campaign->fresh()->status);
+    }
+
     public function test_started_campaigns_cannot_be_half_cancelled(): void
     {
         $service = app(NotificationCampaignService::class);

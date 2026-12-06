@@ -29,13 +29,14 @@ final class DispatchScheduledNotificationCampaigns extends Command
             ->get();
 
         foreach ($due as $campaign) {
+            $queuedAt = now();
             $claimed = NotificationCampaign::query()
                 ->whereKey($campaign->id)
                 ->where('status', NotificationCampaign::STATUS_SCHEDULED)
                 ->where('scheduled_at', '<=', now())
                 ->update([
                     'status' => NotificationCampaign::STATUS_QUEUED,
-                    'queued_at' => now(),
+                    'queued_at' => $queuedAt,
                     'updated_at' => now(),
                 ]);
             if ($claimed !== 1) {
@@ -46,12 +47,17 @@ final class DispatchScheduledNotificationCampaigns extends Command
                 DurableJobDispatch::now($campaigns->jobForCampaign($campaign));
                 $queued++;
             } catch (\Throwable $exception) {
-                NotificationCampaign::query()->whereKey($campaign->id)->update([
-                    'status' => NotificationCampaign::STATUS_SCHEDULED,
-                    'queued_at' => null,
-                    'failure_code' => 'schedule_queue_'.substr(hash('sha256', $exception::class), 0, 12),
-                    'updated_at' => now(),
-                ]);
+                NotificationCampaign::query()
+                    ->whereKey($campaign->id)
+                    ->where('status', NotificationCampaign::STATUS_QUEUED)
+                    ->where('queued_at', $queuedAt)
+                    ->where('retry_count', $campaign->retry_count)
+                    ->update([
+                        'status' => NotificationCampaign::STATUS_SCHEDULED,
+                        'queued_at' => null,
+                        'failure_code' => 'schedule_queue_'.substr(hash('sha256', $exception::class), 0, 12),
+                        'updated_at' => now(),
+                    ]);
                 report($exception);
             }
         }
