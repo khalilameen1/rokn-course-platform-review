@@ -98,6 +98,25 @@ final class ProjectSubmissionFileRetentionContractTest extends TestCase
         }
     }
 
+    public function test_owner_can_refresh_an_expired_attachment_link_until_the_submission_file_is_retired(): void
+    {
+        $submission = $this->submission(ProjectSubmission::STATUS_NEEDS_RESUBMISSION, null);
+        $attachment = $this->attachment($submission, 'ai-inputs/student-work.png');
+        $this->actingAs(User::findOrFail($submission->user_id), 'api');
+        $metadata = '/api/v1/ai-input-attachments/'.$attachment->public_id;
+        $first = $this->getJson($metadata)->assertOk()->json('data');
+        self::assertSame('learner bytes', $this->get($first['download_url'])->assertOk()->streamedContent());
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse($first['download_url_expires_at'])->addSecond());
+        $this->get($first['download_url'])->assertForbidden();
+        $fresh = $this->getJson($metadata)->assertOk()->json('data.download_url');
+        self::assertSame('learner bytes', $this->get($fresh)->assertOk()->streamedContent());
+
+        self::assertTrue(app(ProjectSubmissionFileRetentionService::class)->purgeIfEligible($submission));
+        $this->getJson($metadata)->assertNotFound();
+        $this->get($fresh)->assertNotFound();
+    }
+
     public function test_retention_preserves_file_references_when_the_cleanup_ledger_write_fails(): void
     {
         $submission = $this->submission(ProjectSubmission::STATUS_NEEDS_RESUBMISSION, null);
