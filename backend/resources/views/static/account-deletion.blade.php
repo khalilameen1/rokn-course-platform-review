@@ -72,19 +72,19 @@
 
                     <div class="deletion-field">
                         <label for="name">{{ __('account-deletion.name') }}</label>
-                        <input id="name" name="name" type="text" maxlength="120" value="{{ old('name') }}" autocomplete="name" required>
+                        <input id="name" name="name" type="text" maxlength="{{ \App\Support\AccountDeletionFields::NAME_MAX_LENGTH }}" value="{{ old('name') }}" autocomplete="name" required>
                     </div>
                     <div class="deletion-field">
                         <label for="email">{{ __('account-deletion.email') }}</label>
-                        <input id="email" name="email" type="email" maxlength="255" value="{{ old('email') }}" autocomplete="email" inputmode="email" dir="ltr" required>
+                        <input id="email" name="email" type="email" maxlength="{{ \App\Support\AccountDeletionFields::EMAIL_MAX_LENGTH }}" value="{{ old('email') }}" autocomplete="email" inputmode="email" dir="ltr" required>
                     </div>
                     <div class="deletion-field">
                         <label for="phone">{{ __('account-deletion.phone') }} <span class="deletion-note">{{ __('account-deletion.optional') }}</span></label>
-                        <input id="phone" name="phone" type="tel" maxlength="40" value="{{ old('phone') }}" autocomplete="tel" inputmode="tel">
+                        <input id="phone" name="phone" type="tel" maxlength="{{ \App\Support\AccountDeletionFields::PHONE_MAX_LENGTH }}" value="{{ old('phone') }}" autocomplete="tel" inputmode="tel">
                     </div>
                     <div class="deletion-field">
                         <label for="reason">{{ __('account-deletion.reason') }} <span class="deletion-note">{{ __('account-deletion.optional') }}</span></label>
-                        <textarea id="reason" name="reason" maxlength="1000">{{ old('reason') }}</textarea>
+                        <textarea id="reason" name="reason" maxlength="{{ \App\Support\AccountDeletionFields::REASON_MAX_LENGTH }}">{{ old('reason') }}</textarea>
                     </div>
                     <label class="deletion-confirm">
                         <input name="confirm" type="checkbox" value="1" required @checked(old('confirm'))>

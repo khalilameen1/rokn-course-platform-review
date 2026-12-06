@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Support\AccountDeletionFields;
 use App\Models\Contact;
 use App\Models\DesignSetting;
 use App\Models\Setting;
@@ -29,15 +30,7 @@ class AccountDeletionRequestController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $this->applyRequestedLocale($request);
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'email' => ['required', 'email:rfc', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:40'],
-            'reason' => ['nullable', 'string', 'max:1000'],
-            'confirm' => ['accepted'],
-            // Intentionally invisible to humans. A value marks automated spam.
-            'website' => ['nullable', 'string', 'max:0'],
-        ], __('account-deletion.validation'));
+        $validated = $request->validate(AccountDeletionFields::rules(), __('account-deletion.validation'));
 
         $reference = 'DEL-'.now()->format('Ymd').'-'.Str::upper(Str::random(8));
         $email = Str::lower(trim($validated['email']));
