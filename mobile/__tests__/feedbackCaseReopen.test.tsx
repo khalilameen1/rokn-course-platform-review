@@ -17,8 +17,12 @@ jest.mock('../src/services/accountStorage', () => ({
 jest.mock('../src/screens/feedback/useFeedbackCases', () => ({
   useFeedbackCases: (...args: []) => mockCases(...args),
 }));
+let mockSent = false;
+const mockDismissReceipt = jest.fn(() => { mockSent = false; });
 jest.mock('../src/screens/feedback/useFeedbackComposer', () => ({
-  useFeedbackComposer: () => ({message: 'نص المسودة'}),
+  useFeedbackComposer: () => ({
+    message: 'نص المسودة', sent: mockSent, dismissReceipt: mockDismissReceipt,
+  }),
 }));
 jest.mock('../src/components/containers/Containers', () => ({
   Container: 'Container',
@@ -49,6 +53,8 @@ it('reopens the same support case on a second tap without clearing the composer 
       view.update(<Feedback />);
     });
     expect(view.root.findAllByType(FeedbackForm)).toHaveLength(0);
+    mockSent = true;
+    act(() => view.update(<Feedback />));
     expect(mockCases).toHaveBeenLastCalledWith(
       'student',
       'CASE-A',
@@ -57,7 +63,9 @@ it('reopens the same support case on a second tap without clearing the composer 
     );
     act(() => view.root.findByType(FeedbackConversation).props.onCompose());
     expect(view.root.findByType(FeedbackForm).props.message).toBe('نص المسودة');
+    expect(mockDismissReceipt).toHaveBeenCalledTimes(1);
   } finally {
+    mockSent = false;
     act(() => view.unmount());
   }
 });

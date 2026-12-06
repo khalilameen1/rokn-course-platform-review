@@ -41,6 +41,11 @@ export default function Feedback() {
     route.params?.refreshSequence,
   );
 
+  const openComposer = () => {
+    if (composer.sent && !composer.trackingRecoveryNeeded) composer.dismissReceipt();
+    setShowComposer(true);
+  };
+
   if (showComposer && composer.sent) {
     return (
       <Container noPadding>
@@ -164,7 +169,7 @@ export default function Feedback() {
                 ? () => (
                     <Pressable
                       accessibilityRole="button"
-                      onPress={() => setShowComposer(true)}
+                      onPress={openComposer}
                       style={{minHeight: 48, justifyContent: 'center'}}>
                       <Text style={styles.attachmentButtonText}>
                         رسالة جديدة
@@ -176,7 +181,7 @@ export default function Feedback() {
           />
           {!showComposer && (
             <FeedbackConversation
-              onCompose={() => setShowComposer(true)}
+              onCompose={openComposer}
               cases={cases.supportCases}
               casesBusy={cases.casesBusy}
               casesError={cases.casesError}
