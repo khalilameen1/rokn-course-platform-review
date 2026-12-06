@@ -149,7 +149,7 @@ final class ReconcileMedia extends Command
             );
 
             $this->writeStatus($statusKey, [
-                'state' => ($summary['attention'] + $summary['quarantined']) > 0 ? 'attention' : 'completed',
+                'state' => ($summary['issues'] > 0 || $summary['attention'] > 0 || $summary['quarantined'] > 0) ? 'attention' : 'completed',
                 'mode' => $dryRun ? 'dry-run' : 'apply',
                 'started_at' => $startedAt,
                 'finished_at' => now()->toIso8601String(),

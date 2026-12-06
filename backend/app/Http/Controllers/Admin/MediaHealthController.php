@@ -36,11 +36,14 @@ class MediaHealthController extends Controller
         $unavailable = (int) ($result['counts']['quarantined'] ?? 0);
         $attention = (int) ($result['counts']['attention'] ?? 0);
 
+        if ($result['lessons'] === 0) {
+            return back()->with('warning', 'لا توجد مقاطع لفحصها');
+        }
         if ($unavailable > 0) {
             return back()->with('warning', "تعذر تشغيل {$unavailable} من فيديوهات الكورس");
         }
         if ($attention > 0) {
-            return back()->with('warning', 'الفيديوهات تعمل لكن توجد تفاصيل تحتاج مراجعة');
+            return back()->with('warning', 'توجد مقاطع تحتاج إلى مراجعة');
         }
 
         return back()->with('success', 'تم تشغيل وفحص فيديوهات الكورس');

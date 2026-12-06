@@ -29,6 +29,21 @@ final class MediaReconciliationBoundedProbeTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_empty_course_needs_attention_without_counting_a_failed_video(): void
+    {
+        $course = new Course;
+        $course->forceFill(['tenant_id' => 1, 'name_ar' => 'كورس جديد', 'is_coming_soon' => false])->save();
+
+        $response = app(\App\Http\Controllers\Admin\MediaHealthController::class)
+            ->probeCourse($course, app(MediaReconciliationService::class));
+        self::assertSame('لا توجد مقاطع لفحصها', $response->getSession()->get('warning'));
+        $this->artisan('media:reconcile', ['--course' => $course->id])->assertSuccessful();
+        $status = \Illuminate\Support\Facades\Cache::get(config('operations.media_reconcile_status_key'));
+        self::assertSame('attention', $status['state']);
+        self::assertSame(0, $status['summary']['lessons']);
+        self::assertSame(0, $status['summary']['quarantined']);
+    }
+
     #[DataProvider('fallbackStatuses')]
     public function test_image_fallback_ignoring_range_does_not_download_the_stalled_body(int $status): void
     {
