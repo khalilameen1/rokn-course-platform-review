@@ -267,20 +267,12 @@ final class CoursePlanUpgradeAction
             ])->save();
             $provenance->allocateCourseDebit($order, $walletTransaction);
 
-            Bill::create([
-                'order_id' => $order->id,
-                'user_id' => $user->id,
-                'course_id' => $paidCourse->id,
-                'bill_number' => Bill::numberForOrder((int) $order->id),
-                'amount' => $price,
-                'tax_amount' => 0,
-                'total_amount' => $price,
-                'payment_status' => Bill::PAYMENT_STATUS_PAID,
-                'payment_method' => Order::PAYMENT_METHOD_WALLET_COINS,
-                'due_date' => now(),
-                'paid_at' => now(),
-                'notes' => 'Paid course access-plan upgrade via Rokn coins',
-            ]);
+            Bill::issueCoinBill(
+                $order,
+                $price,
+                $price,
+                'Paid course access-plan upgrade via Rokn coins',
+            );
 
             // Keep learning and plan-upgrade order lineage independent.
             $this->enrollments->applyPlanUpgrade($enrollment, $order, $targetPlan, $planSnapshot);

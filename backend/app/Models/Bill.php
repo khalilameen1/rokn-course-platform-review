@@ -44,6 +44,26 @@ class Bill extends Model
 
     const PAYMENT_METHOD_WALLET = 'wallet';
 
+    public static function issueCoinBill(Order $order, int $amount, int $total, string $notes): self
+    {
+        $paidAt = now();
+
+        return self::create([
+            'order_id' => $order->id,
+            'course_id' => $order->course_id,
+            'user_id' => $order->user_id,
+            'bill_number' => self::numberForOrder((int) $order->id),
+            'amount' => $amount,
+            'total_amount' => $total,
+            'tax_amount' => 0,
+            'payment_status' => self::PAYMENT_STATUS_PAID,
+            'payment_method' => Order::PAYMENT_METHOD_WALLET_COINS,
+            'due_date' => $paidAt,
+            'paid_at' => $paidAt,
+            'notes' => $notes,
+        ]);
+    }
+
     /** Course access paid from the in-app wallet is denominated in Rokn coins. */
     public function isCoinDenominated(): bool
     {

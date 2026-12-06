@@ -247,22 +247,14 @@ final class CoursePurchaseAction
             ])->save();
             $provenance->allocateCourseDebit($order, $walletTransaction);
 
-            $bill = Bill::create([
-                'order_id' => $order->id,
-                'user_id' => $user->id,
-                'course_id' => $lockedCourse->id,
-                'bill_number' => Bill::numberForOrder((int) $order->id),
-                'amount' => $amount,
-                'tax_amount' => 0,
-                'total_amount' => $finalAmount,
-                'payment_status' => Bill::PAYMENT_STATUS_PAID,
-                'payment_method' => Order::PAYMENT_METHOD_WALLET_COINS,
-                'due_date' => now(),
-                'paid_at' => now(),
-                'notes' => $couponQuote['coupon']
+            $bill = Bill::issueCoinBill(
+                $order,
+                $amount,
+                $finalAmount,
+                $couponQuote['coupon']
                     ? 'Paid via Rokn coins with coupon #'.$couponQuote['coupon']->id
                     : 'Paid via Rokn coins',
-            ]);
+            );
 
             if ($couponQuote['coupon']) {
                 CouponRedemption::create([
