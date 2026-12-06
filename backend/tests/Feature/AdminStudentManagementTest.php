@@ -101,6 +101,21 @@ final class AdminStudentManagementTest extends TestCase
         self::assertNotNull($student->fresh()->email_verified_at);
     }
 
+    public function test_renaming_an_imported_student_updates_the_displayed_name_in_both_locales(): void
+    {
+        $writer = app(AdminStudentAuthoringService::class);
+        $student = $writer->create($this->payload(), (string) Str::uuid(), null, static function (): void {});
+        $student->forceFill(['name_ar' => 'اسم قديم', 'name_en' => 'Previous'])->save();
+        $writer->update($student->id, [...$this->payload(), 'name' => $student->name], StudentEditorVersion::for($student));
+        self::assertSame('Previous', $student->fresh()->name_en);
+        self::assertSame('اسم قديم', $student->fresh()->name_ar);
+
+        $writer->update($student->id, [...$this->payload(), 'name' => 'Updated'], StudentEditorVersion::for($student->fresh()));
+        self::assertSame('Updated', $student->fresh()->name);
+        self::assertNull($student->fresh()->name_en);
+        self::assertNull($student->fresh()->name_ar);
+    }
+
     public function test_profile_update_resets_verification_only_when_email_changes_and_rejects_stale_editor(): void
     {
         $writer = app(AdminStudentAuthoringService::class);

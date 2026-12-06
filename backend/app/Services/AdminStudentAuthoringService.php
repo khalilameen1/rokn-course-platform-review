@@ -83,9 +83,12 @@ final class AdminStudentAuthoringService
             }
             $email = strtolower(trim($data['email']));
             $updates = [
-                'name' => $data['name'], 'email' => $email, 'phone' => trim($data['phone']),
+                'email' => $email, 'phone' => trim($data['phone']),
                 'profile_revision' => (int) $user->profile_revision + 1,
             ];
+            if ($data['name'] !== $user->name) {
+                $updates += ['name' => $data['name'], 'name_ar' => null, 'name_en' => null];
+            }
             if (! hash_equals(strtolower(trim((string) $user->email)), $email)) {
                 $updates['email_verified_at'] = null;
             }
