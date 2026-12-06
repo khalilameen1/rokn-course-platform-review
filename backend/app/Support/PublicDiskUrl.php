@@ -38,7 +38,7 @@ final class PublicDiskUrl
         }
 
         if (preg_match('#^https?://#i', $value) !== 1 && ! str_starts_with($value, '//')) {
-            return self::normalisedPath(self::urlPath($value));
+            return parse_url($value, PHP_URL_SCHEME) === null ? self::normalisedPath(self::urlPath($value)) : null;
         }
 
         $probe = '__rokn_public_path_probe__';

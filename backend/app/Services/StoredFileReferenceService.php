@@ -127,7 +127,6 @@ final class StoredFileReferenceService
             foreach ([
                 ['photos', 'path'],
                 ['photos', 'preview_path'],
-                ['users', 'profile_image'],
                 ['courses', 'image'],
                 ['levels', 'badge_image'],
             ] as [$table, $column]) {
@@ -136,7 +135,7 @@ final class StoredFileReferenceService
                 }
             }
             $publicUrl = PublicDiskUrl::from($path);
-            if ($this->exists('levels', 'badge_image', '/'.$path)) {
+            if ($this->hasProfileImageReference($path, $publicUrl) || $this->exists('levels', 'badge_image', '/'.$path)) {
                 return true;
             }
             foreach ([
@@ -179,6 +178,22 @@ final class StoredFileReferenceService
         }
 
         return false;
+    }
+
+    private function hasProfileImageReference(string $path, ?string $publicUrl): bool
+    {
+        if (! Schema::hasTable('users') || ! Schema::hasColumn('users', 'profile_image')) {
+            return false;
+        }
+        $aliases = array_unique(array_filter([$path, '/'.$path, 'storage/'.$path, '/storage/'.$path, $publicUrl]));
+        $query = DB::table('users')->whereIn('profile_image', $aliases);
+        foreach ($aliases as $alias) {
+            $escaped = strtr($alias, ['!' => '!!', '%' => '!%', '_' => '!_']);
+            $query->orWhereRaw("profile_image LIKE ? ESCAPE '!'", [$escaped.'?%'])
+                ->orWhereRaw("profile_image LIKE ? ESCAPE '!'", [$escaped.'#%']);
+        }
+
+        return $query->exists();
     }
 
     private function exists(string $table, string $column, string $path): bool

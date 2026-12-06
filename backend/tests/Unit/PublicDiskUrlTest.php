@@ -79,6 +79,7 @@ class PublicDiskUrlTest extends TestCase
             PublicDiskUrl::pathFrom('/storage/courses/cover.webp?version=2#preview')
         );
         self::assertNull(PublicDiskUrl::pathFrom('https://external.example.test/cover.webp'));
+        self::assertNull(PublicDiskUrl::pathFrom('ftp://external.example.test/courses/cover.webp'));
         self::assertNull(PublicDiskUrl::pathFrom('https://media.example.test/roknx/courses/cover.webp'));
         self::assertNull(PublicDiskUrl::pathFrom('http://media.example.test/rokn/courses/cover.webp'));
         self::assertNull(PublicDiskUrl::pathFrom('https://media.example.test:444/rokn/courses/cover.webp'));

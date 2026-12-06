@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\ProjectSubmission;
 use App\Models\User;
+use App\Support\PublicDiskUrl;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
@@ -27,10 +28,9 @@ final class AccountUploadedContentErasureService
         $this->assertDeletionTransaction();
         $userId = (int) $user->id;
         $storedFiles = [];
-        $profileImage = trim((string) $user->getRawOriginal('profile_image'));
-
-        if ($profileImage !== '' && ! filter_var($profileImage, FILTER_VALIDATE_URL)) {
-            $storedFiles[] = ['disk' => 'public', 'path' => ltrim($profileImage, '/')];
+        $profileImage = PublicDiskUrl::pathFrom($user->getRawOriginal('profile_image'));
+        if ($profileImage !== null) {
+            $storedFiles[] = ['disk' => 'public', 'path' => $profileImage];
         }
 
         if (Schema::hasTable('ai_input_attachments')) {

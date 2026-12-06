@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\ProfileUpdateReceipt;
 use App\Models\User;
+use App\Support\PublicDiskUrl;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -91,8 +92,11 @@ final readonly class StudentProfileService
                 }
 
                 $nextRevision = $currentRevision + 1;
-                if (isset($changes['profile_image']) && $locked->profile_image) {
-                    $this->files->queueReleasedFiles([['disk' => 'public', 'path' => $locked->profile_image]], (int) $locked->id);
+                if (array_key_exists('profile_image', $changes)) {
+                    $previous = PublicDiskUrl::pathFrom($locked->getRawOriginal('profile_image'));
+                    if ($previous !== null) {
+                        $this->files->queueReleasedFiles([['disk' => 'public', 'path' => $previous]], (int) $locked->id);
+                    }
                 }
                 $locked->forceFill($changes + ['profile_revision' => $nextRevision])->save();
                 ProfileUpdateReceipt::query()->create([

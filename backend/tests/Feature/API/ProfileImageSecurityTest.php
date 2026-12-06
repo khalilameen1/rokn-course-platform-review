@@ -48,7 +48,7 @@ final class ProfileImageSecurityTest extends ApiTestCase
         Queue::fake();
         $previous = 'profiles/previous.jpg';
         $staleUser = $this->user->fresh();
-        $this->user->forceFill(['profile_image' => $previous])->save();
+        $this->user->forceFill(['profile_image' => '/storage/'.$previous])->save();
         app(StudentProfileService::class)->update(
             $staleUser, (string) Str::uuid(), hash('sha256', 'avatar'), [], null,
             UploadedFile::fake()->image('new.png', 32, 32)

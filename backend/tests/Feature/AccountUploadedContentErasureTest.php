@@ -207,6 +207,31 @@ final class AccountUploadedContentErasureTest extends TestCase
         Queue::assertPushed(DeleteAccountFile::class, count($owned['files']));
     }
 
+    public function test_owned_avatar_url_is_retired_only_after_the_last_stored_alias_is_released(): void
+    {
+        $cdn = 'https://media.example.test/public';
+        Storage::fake('public', ['url' => $cdn]);
+        $owner = $this->fixture('avatar-owner');
+        $other = $this->fixture('avatar-reference');
+        $path = 'avatar-owner/profile.jpg';
+        $owner['user']->forceFill(['profile_image' => $cdn.'/'.$path])->save();
+        $other['user']->forceFill(['profile_image' => '/storage/'.$path])->save();
+
+        app(AccountDeletionService::class)->delete($owner['user']);
+        $release = AccountFileDeletion::query()->where('disk', 'public')->where('path', $path)->firstOrFail();
+        $references = app(StoredFileReferenceService::class);
+        self::assertTrue($references->isReferenced('public', $path));
+        (new DeleteAccountFile($release->id))->handle($references);
+        Storage::disk('public')->assertExists($path);
+
+        $other['user']->forceFill(['profile_image' => $cdn.'/'.$path.'?v=2'])->save();
+        self::assertTrue($references->isReferenced('public', $path));
+        app(AccountDeletionService::class)->delete($other['user']);
+        self::assertFalse($references->isReferenced('public', $path));
+        (new DeleteAccountFile($release->id))->handle($references);
+        Storage::disk('public')->assertMissing($path);
+    }
+
     public function test_external_profile_images_and_pending_certificates_are_not_disk_cleanup_targets(): void
     {
         $owned = $this->fixture('external');
