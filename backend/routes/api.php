@@ -343,6 +343,8 @@ $registerCourseApiRoutes = function () {
             ->only(['index', 'show']);
         Route::get('grades/{grade}/courses', [GradeController::class, 'courses']);
 
+        Route::get('support/widget-session', \App\Http\Controllers\API\SupportWidgetSessionController::class)
+            ->middleware(['auth.optional', 'throttle:feedback-read']);
         Route::get('feedback', [FeedbackController::class, 'index'])
             ->middleware(['auth.optional', 'throttle:feedback-read']);
         Route::post('feedback', [FeedbackController::class, 'store'])

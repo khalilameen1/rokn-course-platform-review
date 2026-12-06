@@ -19,6 +19,12 @@ return [
         'project_token' => env('POSTHOG_PROJECT_TOKEN'),
     ],
 
+    'chatwoot' => [
+        'url' => env('CHATWOOT_URL'),
+        'website_token' => env('CHATWOOT_WEBSITE_TOKEN'),
+        'identity_secret' => env('CHATWOOT_IDENTITY_SECRET'),
+    ],
+
     'mailgun' => [
         'domain' => env('MAILGUN_DOMAIN'),
         'secret' => env('MAILGUN_SECRET'),
