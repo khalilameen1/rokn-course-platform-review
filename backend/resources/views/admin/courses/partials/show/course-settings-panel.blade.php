@@ -21,9 +21,9 @@
             @include('admin.courses.partials.editor.course-image')
         </div>
         <footer class="studio-course-panel__actions">
-            <button type="button" class="studio-inline-secondary" data-studio-course-close>إلغاء</button>
-            <button type="submit" name="publishing_intent" value="save" class="studio-inline-secondary"><i class="fa fa-save" aria-hidden="true"></i> حفظ المسودة</button>
-            <button type="submit" name="publishing_intent" value="publish" class="studio-inline-primary"><i class="fa fa-paper-plane" aria-hidden="true"></i> {{ $hasPublishedRevision ? 'نشر التعديلات' : 'نشر الكورس' }}</button>
+            <x-filament::button type="button" color="gray" data-studio-course-close>إلغاء</x-filament::button>
+            <x-filament::button type="submit" name="publishing_intent" value="save" color="gray" icon="heroicon-o-document-check">حفظ المسودة</x-filament::button>
+            <x-filament::button type="submit" name="publishing_intent" value="publish" icon="heroicon-o-paper-airplane"> {{ $hasPublishedRevision ? 'نشر التعديلات' : 'نشر الكورس' }}</x-filament::button>
         </footer>
     </form>
 </section>
