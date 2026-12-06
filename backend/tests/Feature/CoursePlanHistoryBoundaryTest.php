@@ -82,6 +82,20 @@ final class CoursePlanHistoryBoundaryTest extends TestCase
         self::assertSame(0, $history['guided']['period_metrics']['students']);
     }
 
+    public function test_an_empty_usage_period_skips_the_course_contract_history(): void
+    {
+        $this->contract('guided', $this->period->start->subYear());
+        $this->usage($this->period->end, 1.0);
+        $loadedOrders = 0;
+        Order::retrieved(static function () use (&$loadedOrders): void {
+            $loadedOrders++;
+        });
+
+        $history = $this->history();
+        self::assertSame(0, $loadedOrders);
+        self::assertSame(0, $history['mentor']['period_metrics']['ai_requests']);
+    }
+
     public function test_missing_contract_marks_tier_usage_unknown_instead_of_assigning_it_to_the_current_tier(): void
     {
         $this->usage($this->period->start, 0.01);
@@ -100,7 +114,7 @@ final class CoursePlanHistoryBoundaryTest extends TestCase
         $this->usage($this->period->start, 0.02, 'failed');
         $this->usage($this->period->start->addHour(), 0.03, 'completed', ['entitlement_delivered' => false]);
         $history = $this->history();
-        self::assertSame(0, $history['guided']['period_metrics']['ai_requests']);
+        self::assertSame(0, $history['mentor']['period_metrics']['ai_requests']);
         self::assertSame(100, $history['guided']['period_metrics']['ai_tokens']);
         self::assertSame(0.05, $history['guided']['period_metrics']['ai_cost_usd']);
     }

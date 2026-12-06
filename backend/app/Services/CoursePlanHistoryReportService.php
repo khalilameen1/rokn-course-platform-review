@@ -113,12 +113,15 @@ final readonly class CoursePlanHistoryReportService
     /** Resolve usage against an already accepted contract at the event time. */
     private function historicalAiByPlan(Course $course, ReportPeriod $period): array
     {
-        $contracts = Order::withTrashed()->where('course_id', $course->id)
-            ->whereNotNull('approved_at')->whereNotNull('access_plan_snapshot')
-            ->orderByDesc('approved_at')->orderByDesc('id')
-            ->get(['user_id', 'access_plan_id', 'access_plan_snapshot', 'approved_at'])
-            ->groupBy('user_id');
-        $query = AiUsageEvent::query()->where('course_id', $course->id);
+        $contractAtUsage = Order::withTrashed()->select('access_plan_snapshot->code')
+            ->whereColumn('orders.course_id', 'ai_usage_events.course_id')
+            ->whereColumn('orders.user_id', 'ai_usage_events.user_id')
+            ->whereColumn('orders.access_plan_id', 'ai_usage_events.access_plan_id')
+            ->whereColumn('orders.approved_at', '<=', 'ai_usage_events.created_at')
+            ->whereNotNull('orders.access_plan_snapshot')
+            ->orderByDesc('orders.approved_at')->orderByDesc('orders.id')->limit(1);
+        $query = AiUsageEvent::query()->where('course_id', $course->id)
+            ->addSelect(['historical_plan_code' => $contractAtUsage]);
         $period->apply($query, 'created_at');
         $plans = [];
         $complete = true;
@@ -131,11 +134,7 @@ final readonly class CoursePlanHistoryReportService
             if ($event->status !== 'completed' && ! $providerCost) {
                 continue;
             }
-            $contract = $contracts->get($event->user_id, collect())->first(fn (Order $order): bool => $event->access_plan_id !== null
-                && (int) $order->access_plan_id === (int) $event->access_plan_id
-                && $order->approved_at <= $event->created_at
-            );
-            $code = trim((string) data_get($contract?->access_plan_snapshot, 'code'));
+            $code = trim((string) $event->getAttribute('historical_plan_code'));
             if ($code === '') {
                 $complete = false;
 
