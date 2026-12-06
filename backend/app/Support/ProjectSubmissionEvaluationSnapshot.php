@@ -17,6 +17,19 @@ final class ProjectSubmissionEvaluationSnapshot
 
     public const SUPPORTED_VERSIONS = [3, self::CURRENT_VERSION];
 
+    /** @return array{course_title: string, project_title: string, requirements: string} */
+    public static function coachContext(array $snapshot, ?string $courseFallback = null): array
+    {
+        $course = $snapshot['course'] ?? [];
+        $project = $snapshot['project'] ?? [];
+
+        return [
+            'course_title' => UnicodeText::limit(UnicodeText::clean((string) (($course['title_ar'] ?? null) ?: ($course['title_en'] ?? null) ?: $courseFallback)), 240),
+            'project_title' => UnicodeText::limit(UnicodeText::clean((string) (($project['title_ar'] ?? null) ?: ($project['title_en'] ?? null) ?: ($project['title'] ?? null))), 240),
+            'requirements' => UnicodeText::limit(UnicodeText::clean((string) ($project['requirements_text'] ?? '')), 6000),
+        ];
+    }
+
     /** @param array<string,mixed>|null $accessTerms */
     public static function capture(
         Project $project,

@@ -137,7 +137,6 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
 
             return;
         }
-        $projectPolicy = (array) $evaluationSnapshot['project'];
         $snapshotFingerprint = (string) $evaluationSnapshot['fingerprint'];
 
         $metadata = is_array($submission->submission_metadata) ? $submission->submission_metadata : [];
@@ -232,21 +231,8 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
             (int) (($evaluationTerms['max_output_tokens'] ?? null) ?: 320)
         ));
         $reasoningEffort = (string) config('openrouter.project_report_reasoning_effort', 'medium');
-        $requirements = UnicodeText::limit(
-            UnicodeText::clean((string) ($projectPolicy['requirements_text'] ?? '')),
-            6000
-        );
-        $courseTitle = UnicodeText::limit(UnicodeText::clean((string) (
-            data_get($evaluationSnapshot, 'course.title_ar')
-            ?: data_get($evaluationSnapshot, 'course.title_en')
-            ?: $course->name_ar
-            ?: $course->name_en
-        )), 240);
-        $projectTitle = UnicodeText::limit(UnicodeText::clean((string) (
-            ($projectPolicy['title_ar'] ?? null)
-            ?: ($projectPolicy['title_en'] ?? null)
-            ?: ($projectPolicy['title'] ?? null)
-        )), 240);
+        ['requirements' => $requirements, 'course_title' => $courseTitle, 'project_title' => $projectTitle]
+            = ProjectSubmissionEvaluationSnapshot::coachContext($evaluationSnapshot, $course->name_ar ?: $course->name_en);
         $promptVersion = $promptPolicy->version('project-report', [
             'snapshot' => $snapshotFingerprint,
             'requirements' => $requirements,

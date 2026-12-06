@@ -229,13 +229,10 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
 
             return;
         }
-        $projectPolicy = (array) $evaluationSnapshot['project'];
         $model = '';
         $maxTokens = AiRequestTokenEstimate::projectFollowupOutputEstimate($terms);
-        $requirements = UnicodeText::limit(
-            UnicodeText::clean((string) ($projectPolicy['requirements_text'] ?? '')),
-            6000
-        );
+        ['requirements' => $requirements, 'course_title' => $courseTitle, 'project_title' => $projectTitle]
+            = ProjectSubmissionEvaluationSnapshot::coachContext($evaluationSnapshot);
         $submission = UnicodeText::limit(
             UnicodeText::clean((string) $projectSubmission->submission_text),
             6000
@@ -258,15 +255,6 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
         ));
         $history = $this->boundedConversationHistory($thread, $terms, $referenceCharacters);
-        $courseTitle = UnicodeText::limit(UnicodeText::clean((string) (
-            data_get($evaluationSnapshot, 'course.title_ar')
-            ?: data_get($evaluationSnapshot, 'course.title_en')
-        )), 240);
-        $projectTitle = UnicodeText::limit(UnicodeText::clean((string) (
-            ($projectPolicy['title_ar'] ?? null)
-            ?: ($projectPolicy['title_en'] ?? null)
-            ?: ($projectPolicy['title'] ?? null)
-        )), 240);
         $promptVersion = $promptPolicy->version('project-followup', [
             'format' => 'user-reference-v2',
             'snapshot' => (string) $evaluationSnapshot['fingerprint'],
