@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\ProjectEvaluationAttempt;
 use App\Exceptions\AiPlanLimitReachedException;
 use App\Exceptions\AiProviderUnavailableException;
 use App\Models\AiUsageEvent;
@@ -325,7 +326,7 @@ final class ProjectSubmissionEvaluationService
             }
             $metadata['evaluation'] = array_merge($evaluation, ['status' => 'processing',
                 'started_at' => now()->toIso8601String(), 'worker_execution_id' => $executionId]);
-            $locked->forceFill(['submission_metadata' => $metadata, 'auto_pass_at' => now()->addSeconds(100)])->save();
+            $locked->forceFill(['submission_metadata' => $metadata, 'auto_pass_at' => now()->addSeconds(ProjectEvaluationAttempt::RECOVERY_DELAY_SECONDS)])->save();
 
             return $locked;
         }, 3);

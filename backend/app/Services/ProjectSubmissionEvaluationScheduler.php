@@ -50,7 +50,7 @@ final class ProjectSubmissionEvaluationScheduler
             $metadata['evaluation'] = $evaluation;
             $locked->forceFill([
                 'submission_metadata' => $metadata,
-                'auto_pass_at' => now()->addSeconds(100),
+                'auto_pass_at' => now()->addSeconds(ProjectEvaluationAttempt::RECOVERY_DELAY_SECONDS),
             ])->save();
             $dispatch = true;
 
