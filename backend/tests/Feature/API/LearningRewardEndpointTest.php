@@ -124,6 +124,29 @@ final class LearningRewardEndpointTest extends ApiTestCase
             ->assertJsonPath('data.days_until_reward', null)->assertJsonPath('data.checked_in_today', true);
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('studyWalletRoom')]
+    public function test_one_heartbeat_reports_every_credit_it_committed(int $room, int $expected): void
+    {
+        DB::table('settings')->update(['reward_balance_cap' => $room]);
+        RewardRule::where('event_key', 'study_session')->firstOrFail()->update([
+            'is_active' => true, 'interval_count' => 1, 'coins_amount' => 10, 'daily_cap' => 20, 'rolling_30_day_cap' => 20,
+        ]);
+        DB::table('wallet_transactions')->where('user_id', $this->user->id)->delete();
+        $this->user->forceFill(['wallet_coins' => 0, 'wallet_reward_coins' => 0, 'wallet_purchased_coins' => 0])->save();
+        $rewards = app(LearningRewardService::class);
+        $rewards->recordStudy($this->user, 50);
+        $result = $rewards->recordStudy($this->user, 80);
+        self::assertSame($expected, $result['awarded']);
+        self::assertSame($expected, (int) $result['reward_balance']);
+        self::assertNotNull($result['transaction_id']);
+        self::assertSame(intdiv($expected, 10), $result['rewarded_slots_today']);
+    }
+
+    public static function studyWalletRoom(): array
+    {
+        return ['both slots fit' => [20, 20], 'only the first fits' => [10, 10]];
+    }
+
     public function test_daily_reward_cap_holds_until_the_utc_instant_of_cairo_calendar_expiry(): void
     {
         config()->set('app.business_timezone', 'Africa/Cairo');

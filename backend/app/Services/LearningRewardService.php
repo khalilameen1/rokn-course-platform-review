@@ -177,10 +177,11 @@ final class LearningRewardService
             ->where('idempotency_key', 'like', "study-reward:{$user->id}:{$today}:%")
             ->count();
 
-        $last = null;
+        $lastCredit = null;
+        $awarded = 0;
         $sourceRule = RewardRule::query()->find((int) ($contract['rule_id'] ?? 0));
         for ($sequence = $creditedSlots + 1; $sequence <= $targetSlots; $sequence++) {
-            $last = $this->credits->credit(
+            $credit = $this->credits->credit(
                 user: $user,
                 requested: $coinsPerSlot,
                 category: 'study_reward',
@@ -195,6 +196,10 @@ final class LearningRewardService
                     'reward_contract' => $contract,
                 ]
             );
+            if ($credit !== null) {
+                $lastCredit = $credit;
+                $awarded += (int) $credit->amount;
+            }
         }
 
         $rewardedSlots = WalletTransaction::query()
@@ -203,7 +208,8 @@ final class LearningRewardService
             ->where('idempotency_key', 'like', "study-reward:{$user->id}:{$today}:%")
             ->count();
 
-        return $this->result($user, $last, [
+        return $this->result($user, $lastCredit, [
+            'awarded' => $awarded,
             'qualified_seconds_today' => (int) $activity->qualified_seconds,
             'rewarded_slots_today' => $rewardedSlots,
         ]);
