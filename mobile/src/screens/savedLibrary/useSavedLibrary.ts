@@ -43,14 +43,6 @@ type SavedGroup = {
   data: SavedLesson[];
 };
 
-/** Where a row sat in each loaded list, for a rollback to its old place. */
-type RowPositions = Array<[readonly unknown[], number]>;
-
-type RemovalContext = {
-  positions: RowPositions;
-  optimisticFolders: SavedFolderOption[] | undefined;
-  interrupted: InterruptedReads;
-};
 type FolderDeletionContext = {
   folderIndex: number;
   positions: Array<[readonly unknown[], Array<[SavedLesson, number]>]>;
@@ -272,54 +264,31 @@ export function useSavedLibrary(initialFolderId?: string) {
     mutationFn: async ({item}: {item: SavedLesson; owner: string}) => {
       await removeLessonFromSavedFolder(item.id, item.folderId);
     },
-    onMutate: async ({item, owner}): Promise<RemovalContext> => {
+    onMutate: ({owner}) => pauseReads(client, owner),
+    onSuccess: (_result, {item, owner}) => {
+      if (owner !== scopeRef.current) return;
       const ownedKeys = accountQueryKeys(owner);
-      const interrupted = await pauseReads(client, owner);
-      const key = savedRowKey(item);
-      const positions: RowPositions = client
-        .getQueriesData<SavedLessonsData>({
-          queryKey: ownedKeys.savedLessonLists(),
-        })
-        .map(([queryKey, data]) => [
-          queryKey,
-          savedLessonRows(data).findIndex(row => savedRowKey(row) === key),
-        ]);
+      const rowKey = savedRowKey(item);
+      let removed = false;
       client.setQueriesData<SavedLessonsData>(
         {queryKey: ownedKeys.savedLessonLists()},
-        data => data && removeSavedRows(data, row => savedRowKey(row) !== key),
+        data => {
+          if (!data) return data;
+          const next = removeSavedRows(data, row => savedRowKey(row) !== rowKey);
+          if (next !== data) removed = true;
+          return next;
+        },
       );
-      client.setQueryData<SavedFolderOption[]>(
-        ownedKeys.savedFolders(),
-        current => current && adjustFolderCount(current, item.folderId, -1),
-      );
-      // The stored value (after structural sharing) is the receipt a rollback
-      // compares against: only our own decrement is undone.
-      const optimisticFolders = client.getQueryData<SavedFolderOption[]>(
-        ownedKeys.savedFolders(),
-      );
-      return {positions, optimisticFolders, interrupted};
-    },
-    onError: (_error, {item, owner}, context) => {
-      // Another account owns the screen now; its queries were removed.
-      if (owner !== scopeRef.current || !context) return;
-      const ownedKeys = accountQueryKeys(owner);
-      context.positions.forEach(([queryKey, index]) => {
-        if (index < 0) return;
-        client.setQueryData<SavedLessonsData>(
-          queryKey,
-          data => data && insertSavedRow(data, item, index),
+      // The write service may already have refreshed these caches from the server.
+      if (removed) {
+        client.setQueryData<SavedFolderOption[]>(ownedKeys.savedFolders(), folders =>
+          folders && adjustFolderCount(folders, item.folderId, -1),
         );
-      });
-      // A newer index already supplied the total; only our own decrement
-      // is undone.
-      client.setQueryData<SavedFolderOption[]>(
-        ownedKeys.savedFolders(),
-        current =>
-          current && current === context.optimisticFolders
-            ? adjustFolderCount(current, item.folderId, 1)
-            : current,
-      );
-      resumeReads(client, owner, context.interrupted);
+      }
+    },
+    onError: (_error, {owner}, interrupted) => {
+      if (owner !== scopeRef.current || !interrupted) return;
+      resumeReads(client, owner, interrupted);
       setActionError(`تعذّرت إزالة المقطع\n${learnerCopy.retry}`);
     },
   });
@@ -520,9 +489,15 @@ export function useSavedLibrary(initialFolderId?: string) {
     setFolderError('');
   }, []);
 
-  const rows = useMemo(
+  const cachedRows = useMemo(
     () => (signedIn ? savedLessonRows(lessons.data) : NO_ROWS),
     [lessons.data, signedIn],
+  );
+  // Pending removals are a view of the last confirmed rows. Failures reveal
+  // those rows in server order, even when several writes finish out of order.
+  const rows = useMemo(
+    () => cachedRows.filter(row => !removingSaved.has(savedRowKey(row))),
+    [cachedRows, removingSaved],
   );
   const firstPage = signedIn ? lessons.data?.pages[0] : undefined;
   const derived = useMemo(() => {
@@ -545,6 +520,11 @@ export function useSavedLibrary(initialFolderId?: string) {
         });
       }
       folderCounts.set(activeFolderId, firstPage.total);
+    }
+    for (const item of cachedRows) {
+      if (!removingSaved.has(savedRowKey(item))) continue;
+      const count = folderCounts.get(item.folderId);
+      if (count !== undefined) folderCounts.set(item.folderId, Math.max(0, count - 1));
     }
     rows.forEach(item => {
       if (!folderMap.has(item.folderId)) {
@@ -576,7 +556,7 @@ export function useSavedLibrary(initialFolderId?: string) {
       groupedSaved: grouped,
       visibleSaved: visible,
     };
-  }, [activeFolderId, deletingFolder, firstPage, folderIndex, rows]);
+  }, [activeFolderId, deletingFolder, firstPage, folderIndex, rows, cachedRows, removingSaved]);
 
   const readingFirstPage = lessons.isFetching && !lessons.isFetchingNextPage;
   const loading =

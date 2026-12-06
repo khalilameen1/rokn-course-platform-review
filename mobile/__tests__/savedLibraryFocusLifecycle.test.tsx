@@ -482,6 +482,30 @@ describe('saved library focus lifecycle', () => {
     },
   );
 
+  it.each([true, false])('restores both failed removals in server order (first settles first: %s)', async firstSettlesFirst => {
+    const rows = ['one', 'two'].map(id => ({...folderPage('7').lessons[0], id}));
+    mockGetSavedFolderOptions.mockResolvedValue([{id: '7', name: 'تصوير', lessonsCount: 2}]);
+    mockGetSavedLessonsPage.mockResolvedValue({...page(1), lessons: rows, total: 2});
+    const requests = [deferred<void>(), deferred<void>()];
+    requests.forEach(request => mockRemoveLessonFromSavedFolder.mockReturnValueOnce(request.promise));
+    const view = await mountLibrary();
+    try {
+      for (const row of rows) {
+        await act(async () => { void view.current.removeSaved(row); });
+      }
+      await settle();
+      expect(view.current.folderCounts.get('7')).toBe(0);
+      for (const index of firstSettlesFirst ? [0, 1] : [1, 0]) {
+        await act(async () => requests[index].reject(new Error('offline')));
+        await settle();
+      }
+      expect(view.current.saved.map(row => row.id)).toEqual(['one', 'two']);
+      expect(view.current.folderCounts.get('7')).toBe(2);
+    } finally {
+      await view.unmount();
+    }
+  });
+
   it.each(['success', 'failure'])(
     'removes a page-two row optimistically and puts it back in place on failure (%s)',
     async outcome => {
