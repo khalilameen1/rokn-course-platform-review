@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Course;
 use App\Models\Lesson;
+use App\Models\ProductEvent;
 use App\Support\BusinessClock;
 use App\Support\ReportPeriod;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,7 @@ final readonly class LessonCompletionReportService
     {
         $observedAt = BusinessClock::utcNow()->startOfSecond();
         $journeys = $this->journeys->build($courseId, $period,
-            ['lesson_started', 'lesson_completed'], ['course_id', 'lesson_id'],
+            ProductEvent::LESSON_TRANSITIONS, ['course_id', 'lesson_id'],
             self::WINDOW_DAYS, $observedAt);
         // Preserve the original lesson identity across editorial revisions.
         // Correlation is enforced before counting each learner once per lesson.

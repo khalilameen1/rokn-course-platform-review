@@ -49,7 +49,7 @@ final class ProductEventService
     public function recordLessonWatchTransition(User $user, Lesson $lesson,
         LessonWatchEvidence $evidence, string $event, DateTimeInterface $occurredAt, int $courseId): void
     {
-        if (! in_array($event, ['lesson_started', 'lesson_completed'], true)) {
+        if (! in_array($event, ProductEvent::LESSON_TRANSITIONS, true)) {
             throw new \LogicException('Unsupported lesson product event.');
         }
         $this->record([

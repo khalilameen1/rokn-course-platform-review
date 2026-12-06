@@ -14,6 +14,11 @@ return [
     |
     */
 
+    'posthog' => [
+        'host' => env('POSTHOG_INGEST_HOST'),
+        'project_token' => env('POSTHOG_PROJECT_TOKEN'),
+    ],
+
     'mailgun' => [
         'domain' => env('MAILGUN_DOMAIN'),
         'secret' => env('MAILGUN_SECRET'),

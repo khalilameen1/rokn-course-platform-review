@@ -3,6 +3,7 @@
 namespace App\Console;
 
 use App\Jobs\PurgeExpiredApiTokens;
+use App\Jobs\SendPostHogJourneys;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
 
@@ -32,6 +33,9 @@ class Kernel extends ConsoleKernel
             ->onOneServer();
         if ((bool) config('operations.disaster_recovery_mode', false)) {
             return;
+        }
+        if (filled(config('services.posthog.host')) && filled(config('services.posthog.project_token'))) {
+            $schedule->job(new SendPostHogJourneys, 'operations')->everyMinute()->onOneServer();
         }
         if ((bool) config('operations.horizon_enabled', false)) {
             $schedule->command('horizon:snapshot')->everyFiveMinutes()->onOneServer()->withoutOverlapping(5);

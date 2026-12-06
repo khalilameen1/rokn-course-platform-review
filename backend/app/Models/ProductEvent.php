@@ -12,6 +12,8 @@ final class ProductEvent extends Model
 
     public const CHECKOUT_TRANSITIONS = ['checkout_quoted', 'purchase_started', 'purchase_completed'];
 
+    public const LESSON_TRANSITIONS = ['lesson_started', 'lesson_completed'];
+
     public $timestamps = false;
 
     protected $fillable = [
