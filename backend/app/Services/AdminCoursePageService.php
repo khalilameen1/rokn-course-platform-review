@@ -35,7 +35,7 @@ final readonly class AdminCoursePageService
     ) {}
 
     /** @param array<string, mixed> $filters @return array<string, mixed> */
-    public function index(array $filters, bool $administrator): array
+    public function index(array $filters, bool $administrator, int $page = 1): array
     {
         $filters['state'] = $administrator ? (string) ($filters['state'] ?? 'active') : 'active';
         $query = ($administrator && $filters['state'] !== 'active'
@@ -60,7 +60,7 @@ final readonly class AdminCoursePageService
             $query->withCount(['activeEnrollments', 'ratings'])->withAvg('ratings', 'rating');
         }
 
-        $courses = $query->latest('updated_at')->latest('id')->paginate(24)->withQueryString();
+        $courses = $query->latest('updated_at')->latest('id')->paginate(24, page: $page)->withQueryString();
         $courseIds = collect($courses->getCollection()->modelKeys())->map(fn ($id): int => (int) $id);
         $activeRevisions = CourseAuthoringRevision::query()
             ->where('status', CourseAuthoringRevision::DRAFT)
@@ -100,7 +100,6 @@ final readonly class AdminCoursePageService
             ),
             'courseHasActiveDrafts' => $activeRevisions->keys()
                 ->mapWithKeys(fn ($courseId): array => [(int) $courseId => true]),
-            'designSettings' => DesignSetting::getDefaultSettings(),
             'canViewFinance' => $administrator,
             'classificationOptions' => Classification::query()
                 ->orderBy('home_order')->orderBy('name_ar')->orderBy('id')

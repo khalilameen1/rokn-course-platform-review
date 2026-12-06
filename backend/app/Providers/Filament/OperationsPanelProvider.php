@@ -6,7 +6,6 @@ namespace App\Providers\Filament;
 
 use App\Filament\Auth\EditStaffProfile;
 use App\Filament\Forms\TextLength;
-use App\Filament\Navigation\LegacyWorkspaces;
 use App\Filament\Pages\Dashboard;
 use App\Http\Middleware\ApplyLocale;
 use App\Http\Middleware\AuditAdminMutation;
@@ -86,7 +85,6 @@ final class OperationsPanelProvider extends PanelProvider
             ->colors(['primary' => array_replace(Color::Blue, [500 => Color::Blue[600]])])
             ->font('Cairo', url: asset('css/operations-font.css'), provider: LocalFontProvider::class)
             ->sidebarCollapsibleOnDesktop()
-            ->navigationItems(LegacyWorkspaces::items())
             ->navigationGroups(['المحتوى', 'الطلبة', 'المراجعة', 'التجارة', 'التطبيق', 'التشغيل', 'الإدارة'])
             ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->resourceCreatePageRedirect('index')

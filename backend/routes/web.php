@@ -149,7 +149,7 @@ Route::group([
         ->middleware('admin.mfa')->name('backup-codes');
 });
 
-Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.', 'middleware' => ['admin', 'admin.mfa', 'admin.audit']], function () {
+Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.', 'middleware' => ['admin', 'admin.mfa', 'admin.audit', \Filament\Http\Middleware\SetUpPanel::class.':operations']], function () {
     Route::get('/', 'HomeController@index')->name('dashboard');
     Route::get('product-operations', 'ProductOperationsController@index')
         ->middleware('admin.only')->name('product-operations.index');
@@ -211,7 +211,8 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
     Route::resource('courses', 'CourseController')
         ->only(['destroy'])
         ->middleware('admin.only');
-    Route::resource('courses', 'CourseController')->only(['index', 'show']);
+    Route::get('courses', [\App\Filament\Pages\CourseCatalogue::class, '__invoke'])->name('courses.index');
+    Route::resource('courses', 'CourseController')->only(['show']);
     // Preview is a read. A published course without an active working copy
     // must not acquire a cloned draft merely because a moderator opened it.
     Route::get('courses/{course}/student-preview', 'CourseController@studentPreview')

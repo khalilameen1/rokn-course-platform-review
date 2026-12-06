@@ -7,7 +7,6 @@ namespace App\Http\Controllers\Admin;
 use App\Auth\AdminPermissionMatrix;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CourseAuthoringVersionRequest;
-use App\Http\Requests\Admin\CourseIndexRequest;
 use App\Http\Requests\Admin\CourseRequest;
 use App\Http\Requests\Admin\CourseStudentPreviewRequest;
 use App\Http\Requests\Admin\ReportPeriodRequest;
@@ -29,16 +28,6 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class CourseController extends Controller
 {
-    public function index(CourseIndexRequest $request, AdminCoursePageService $pages)
-    {
-        $filters = $request->validated();
-
-        return view(
-            'admin.courses.index',
-            $pages->index($filters, $this->isAdministrator())
-        );
-    }
-
     public function create()
     {
         return view('admin.courses.create');
