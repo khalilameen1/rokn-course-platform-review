@@ -116,6 +116,30 @@ final class WebWalletTest extends TestCase
         self::assertSame(0, (int) $this->student->fresh()->wallet_coins);
     }
 
+    public function test_repeating_an_old_cancellation_keeps_the_new_wallet_form_and_its_retry_key(): void
+    {
+        Http::fake(['*' => Http::response([], 404)]);
+        $this->actingAs($this->student, 'student');
+        $original = $this->get('/recharge')->assertOk()->viewData('intent')['key'];
+        $this->post('/recharge/checkout', [...$this->terms(), 'idempotency_key' => $original])
+            ->assertStatus(303);
+        $old = Order::query()->sole();
+        $cancel = '/recharge/orders/'.$old->order_ref.'/abandon';
+        $this->post($cancel)->assertRedirect('/recharge')->assertSessionMissing('wallet.intent');
+        self::assertSame(Order::STATUS_CANCELLED, $old->fresh()->status);
+
+        $current = $this->get('/recharge')->assertOk()->viewData('intent')['key'];
+        self::assertNotSame($original, $current);
+        $this->post($cancel)->assertRedirect('/recharge');
+        $this->get('/recharge')->assertOk()->assertViewHas('intent', fn ($intent) => $intent['key'] === $current)
+            ->assertSee('name="idempotency_key" value="'.$current.'"', false);
+        $terms = [...$this->terms(), 'idempotency_key' => $current];
+        $this->post('/recharge/checkout', $terms)->assertStatus(303);
+        $this->post('/recharge/checkout', $terms)->assertStatus(303);
+        $this->assertDatabaseCount('orders', 2);
+        $this->assertDatabaseCount('wallet_transactions', 0);
+    }
+
     public function test_mobile_checkout_retains_its_callback_and_price(): void
     {
         Auth::guard('api')->setUser($this->student);

@@ -95,9 +95,8 @@ final class WebWalletController extends Controller
     {
         $order = $this->ownedOrder($request, $orderRef);
         $student = $request->user('student');
-        if ($order->status !== Order::STATUS_PENDING
-            && $request->session()->get('wallet.intent.key') === $order->checkout_request_key) {
-            $request->session()->forget('wallet.intent');
+        if ($order->status !== Order::STATUS_PENDING) {
+            $this->forgetMatchingIntent($request, $order);
         }
 
         return view('web-wallet.receipt', [
@@ -144,7 +143,7 @@ final class WebWalletController extends Controller
         $this->checkout->abandon($orderRef, $request->user('student'));
         $order->refresh();
         if ($order->status === Order::STATUS_CANCELLED || $order->status === Order::STATUS_REJECTED) {
-            $request->session()->forget('wallet.intent');
+            $this->forgetMatchingIntent($request, $order);
 
             return redirect()->route('web-wallet.index');
         }
@@ -165,6 +164,13 @@ final class WebWalletController extends Controller
 
         return redirect()->route('web-wallet.index')
             ->with('error', 'سجّل الدخول بنفس حسابك لمتابعة الرصيد وحالة الدفع');
+    }
+
+    private function forgetMatchingIntent(Request $request, Order $order): void
+    {
+        if ($request->session()->get('wallet.intent.key') === $order->checkout_request_key) {
+            $request->session()->forget('wallet.intent');
+        }
     }
 
     private function ownedOrder(Request $request, string $orderRef): Order
