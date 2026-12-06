@@ -38,8 +38,8 @@ class CouponRequest extends FormRequest
             : null;
 
         return [
-            'name_ar' => 'required|string|min:2|max:100',
-            'name_en' => 'nullable|string|max:100',
+            'name_ar' => 'required|string|min:'.Coupon::ARABIC_NAME_MIN_LENGTH.'|max:'.Coupon::NAME_LENGTH,
+            'name_en' => 'nullable|string|max:'.Coupon::NAME_LENGTH,
             'code' => [
                 'required',
                 'string',

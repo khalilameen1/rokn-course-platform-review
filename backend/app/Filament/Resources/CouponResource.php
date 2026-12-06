@@ -69,7 +69,7 @@ final class CouponResource extends DomainResource
     public static function form(Schema $schema): Schema
     {
         $name = fn (string $field) => TextInput::make($field)->label($field === 'name_ar' ? 'الاسم بالعربية' : 'الاسم بالإنجليزية')
-            ->required($field === 'name_ar')->minLength($field === 'name_ar' ? 2 : null)->maxLength(100)
+            ->required($field === 'name_ar')->minLength($field === 'name_ar' ? Coupon::ARABIC_NAME_MIN_LENGTH : null)->maxLength(Coupon::NAME_LENGTH)
             ->mutateStateForValidationUsing(fn ($state) => UnicodeText::clean($state, false))
             ->dehydrateStateUsing(fn ($state) => UnicodeText::clean($state, false))
             ->extraInputAttributes(['dir' => $field === 'name_ar' ? 'rtl' : 'ltr']);

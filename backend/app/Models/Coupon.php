@@ -14,6 +14,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Coupon extends Model
 {
+    public const NAME_LENGTH = 100;
+    public const ARABIC_NAME_MIN_LENGTH = 2;
+
     public const MIN_DISCOUNT_PERCENT = 1;
 
     public const MAX_DISCOUNT_PERCENT = 100;
