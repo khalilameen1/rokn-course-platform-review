@@ -21,6 +21,25 @@ final class InternalSignalOwnershipTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_fast_worker_keeps_its_own_retry_deadline_after_dispatch_returns(): void
+    {
+        config(['queue.default' => 'sync']);
+        $signal = InternalSignal::create([
+            'type' => 'unknown.type', 'signal_key' => hash('sha256', 'signal-retry'),
+            'payload' => [], 'payload_fingerprint' => hash('sha256', '[]'),
+            'status' => InternalSignal::STATUS_PENDING, 'available_at' => now(),
+        ]);
+
+        $this->artisan('internal-signals:maintain')->assertSuccessful();
+
+        self::assertSame(1, $signal->refresh()->attempts);
+        self::assertSame(InternalSignal::STATUS_PENDING, $signal->status);
+        self::assertNull($signal->dispatched_at);
+        $this->travel(16)->seconds();
+        $this->artisan('internal-signals:maintain')->assertSuccessful();
+        self::assertSame(2, $signal->refresh()->attempts);
+    }
+
     public function test_exhausted_signals_survive_maintenance_and_only_an_explicit_replay_reopens_them(): void
     {
         Queue::fake();

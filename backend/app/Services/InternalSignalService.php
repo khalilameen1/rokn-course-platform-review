@@ -76,10 +76,7 @@ final class InternalSignalService
                 try {
                     ProcessInternalSignal::dispatch((int) $signal->id, (string) $signal->type)
                         ->onQueue(ProcessInternalSignal::queueForType((string) $signal->type));
-                    InternalSignal::query()
-                        ->whereKey($signal->id)
-                        ->where('status', InternalSignal::STATUS_PENDING)
-                        ->update(['dispatched_at' => now(), 'updated_at' => now()]);
+                    $signal->markDispatchedIfStillDue();
                 } catch (\Throwable $exception) {
                     // The row is the hand-off. Queue dispatch is only a fast
                     // path and must not turn the committed user action into a

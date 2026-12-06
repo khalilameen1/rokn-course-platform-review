@@ -76,17 +76,14 @@ final class MaintainInternalSignals extends Command
             })
             ->orderBy('id')
             ->limit($limit)
-            ->get(['id', 'type']);
+            ->get(['id', 'type', 'attempts', 'available_at']);
 
         $dispatched = 0;
         foreach ($signals as $signal) {
             try {
                 ProcessInternalSignal::dispatch((int) $signal->id, (string) $signal->type)
                     ->onQueue(ProcessInternalSignal::queueForType((string) $signal->type));
-                InternalSignal::query()->whereKey($signal->id)->update([
-                    'dispatched_at' => now(),
-                    'updated_at' => now(),
-                ]);
+                $signal->markDispatchedIfStillDue();
                 $dispatched++;
             } catch (\Throwable $exception) {
                 Log::warning('Internal signal dispatch failed.', [

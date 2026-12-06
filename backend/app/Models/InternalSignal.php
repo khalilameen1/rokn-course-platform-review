@@ -45,6 +45,14 @@ final class InternalSignal extends Model
         'handled_at' => 'immutable_datetime',
     ];
 
+    public function markDispatchedIfStillDue(): void
+    {
+        // An inline or fast worker can already have scheduled the next attempt.
+        self::query()->whereKey($this->getKey())->where('status', self::STATUS_PENDING)
+            ->where('attempts', (int) $this->attempts)->where('available_at', $this->available_at)
+            ->availableBy(now())->update(['dispatched_at' => now()]);
+    }
+
     public static function leaseCutoff(): Carbon
     {
         return now()->subSeconds(self::WORKER_TIMEOUT_SECONDS + 30);
