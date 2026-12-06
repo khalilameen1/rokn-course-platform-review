@@ -223,6 +223,28 @@ final class NotificationCampaignIntentWorkflowTest extends TestCase
         self::assertSame($intent->deliveryKey, $delivered->delivery_key);
     }
 
+    public function test_recovery_leaves_a_campaign_with_new_delivery_progress_alone(): void
+    {
+        app(NotificationCampaignService::class)->queue($this->intent());
+        $campaign = NotificationCampaign::query()->sole();
+        $campaign->update(['status' => NotificationCampaign::STATUS_DELIVERING]);
+        $this->travel(31)->minutes();
+        $advanced = false;
+        DB::listen(static function ($event) use ($campaign, &$advanced): void {
+            if (! $advanced && str_starts_with(strtolower($event->sql), 'select')
+                && str_contains($event->sql, 'notification_campaigns') && str_contains($event->sql, 'retry_count')) {
+                $advanced = true;
+                DB::table('notification_campaigns')->where('id', $campaign->id)->update(['updated_at' => now()]);
+            }
+        });
+
+        $this->artisan('notifications:retry-campaigns')->expectsOutput('Queued 0 stalled notification campaign(s).')->assertSuccessful();
+
+        self::assertTrue($advanced);
+        self::assertSame(NotificationCampaign::STATUS_DELIVERING, $campaign->fresh()->status);
+        self::assertSame(0, (int) $campaign->fresh()->retry_count);
+    }
+
     public function test_recovery_unblocks_previously_exhausted_queue_failures_but_keeps_worker_failures_terminal(): void
     {
         $service = app(NotificationCampaignService::class);

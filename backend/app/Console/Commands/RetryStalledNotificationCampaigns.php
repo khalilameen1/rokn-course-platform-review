@@ -40,7 +40,7 @@ final class RetryStalledNotificationCampaigns extends Command
             ]);
 
         $queued = 0;
-        $candidates = NotificationCampaign::query()
+        $eligible = NotificationCampaign::query()
             ->where(function ($budget): void {
                 $budget->where('retry_count', '<', self::MAX_RECOVERY_ATTEMPTS)
                     ->orWhere(function ($transportFailure): void {
@@ -63,15 +63,13 @@ final class RetryStalledNotificationCampaigns extends Command
                     $failed->where('status', NotificationCampaign::STATUS_FAILED)
                         ->where('failed_at', '<=', now()->subMinutes(15));
                 });
-            })
-            ->orderBy('id')
-            ->limit($limit)
-            ->get();
+            });
+        $candidates = (clone $eligible)->orderBy('id')->limit($limit)->get();
 
         foreach ($candidates as $campaign) {
             $previousAttempts = min($campaign->retry_count, self::MAX_RECOVERY_ATTEMPTS - 1);
             $queuedAt = now();
-            $claimed = NotificationCampaign::query()
+            $claimed = (clone $eligible)
                 ->whereKey($campaign->id)
                 ->where('status', $campaign->status)
                 ->where('retry_count', $campaign->retry_count)
