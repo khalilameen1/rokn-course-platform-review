@@ -16,6 +16,22 @@ jest.mock('react-native', () => ({
   },
 }));
 
+it('gives the launch URL priority over a restored notification but not a live tap', async () => {
+  await jest.isolateModulesAsync(async () => {
+    const {recordNotificationTap, latestExternalTap} = require('../src/navigation/externalNavigationTap');
+    const linking = require('../src/navigation/roknLinking').roknLinking;
+    const native = require('react-native').Linking;
+    const cancel = jest.fn();
+    recordNotificationTap(cancel, true);
+    native.getInitialURL.mockResolvedValue('https://rokn.app/course/12');
+    await expect(linking.getInitialURL()).resolves.toBe('https://rokn.app/course/12');
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(latestExternalTap()).toBe('link');
+    recordNotificationTap(jest.fn());
+    await expect(linking.getInitialURL()).resolves.toBeNull();
+  });
+});
+
 it('keeps the later course tap when the native launch link arrives after startup', async () => {
   jest.useFakeTimers();
   try {

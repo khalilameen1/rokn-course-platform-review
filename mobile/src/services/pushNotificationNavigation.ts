@@ -200,26 +200,29 @@ const cancelNotificationForLink = () => {
   }
 };
 
-const claimNotificationIntent = (key: string) => {
+const claimNotificationIntent = (key: string, restored = false) => {
   if (
     latestNotificationIntent?.key !== key ||
     latestNotificationIntent.generation !== pushNavigationGeneration
   ) {
-    recordNotificationTap(cancelNotificationForLink);
+    recordNotificationTap(cancelNotificationForLink, restored);
     latestNotificationIntent = {
       key,
       generation: pushNavigationGeneration,
       sequence: ++notificationIntentSequence,
     };
+  } else if (!restored) {
+    recordNotificationTap(cancelNotificationForLink);
   }
   return latestNotificationIntent;
 };
 
-const intentForResponse = (response: Notifications.NotificationResponse) =>
+const intentForResponse = (response: Notifications.NotificationResponse, restored = false) =>
   claimNotificationIntent(
     notificationIdFromResponse(response)
       ? `notification:${notificationIdFromResponse(response)}`
       : notificationResponseKey(response),
+    restored,
   );
 
 const openNotificationById = async (
@@ -382,8 +385,8 @@ export const setNotificationNavigationReady = (ready: boolean) => {
 
 const deliverNotificationResponse = async (
   response: Notifications.NotificationResponse,
+  intent = intentForResponse(response),
 ) => {
-  const intent = intentForResponse(response);
   const responseKey = notificationResponseKey(response);
   // Capture the latest tap before keychain/storage waits. A stale completion
   // must never replace this pending response during bootstrap.
@@ -435,21 +438,47 @@ const deliverNotificationResponse = async (
   return true;
 };
 
+let launchMarkerRetired = false;
+
 /** Complete a notification tap only after NavigationContainer is ready. */
 export const flushPendingNotificationNavigation = async () => {
-  if (!notificationNavigationReady || latestExternalTap() === 'link')
+  if (!notificationNavigationReady) return false;
+  if (latestExternalTap() === 'link') {
+    // A cold URL can arrive before the saved marker is read. Retire that marker
+    // under the same queue as a subsequent live tap so it cannot reopen next launch.
+    if (launchMarkerRetired) return false;
+    launchMarkerRetired = true;
+    const generation = pushNavigationGeneration;
+    const previous = readNativeStartupResponse();
+    try {
+      await enqueuePendingMarker(async () => {
+        const key = await pendingNotificationStorageKey();
+        if (generation !== pushNavigationGeneration || latestExternalTap() !== 'link') return;
+        if (previous) {
+          clearConsumedNativeResponse(candidate =>
+            notificationResponseKey(candidate) === notificationResponseKey(previous),
+          );
+        }
+        await removeItem(key);
+      });
+    } catch (error) {
+      launchMarkerRetired = false;
+      if (error instanceof Error)
+        void reportClientError(error, {source: 'notification_marker_cleanup'});
+    }
     return false;
+  }
   let pending = pendingNotificationResponse;
   if (pending && 'response' in pending) {
     if (!ownsNotificationIntent(pending.intent)) return false;
-    return deliverNotificationResponse(pending.response);
+    return deliverNotificationResponse(pending.response, pending.intent);
   }
   if (!pending) {
     // Navigation can be ready before the response listener is installed.
     // Prefer the OS tap to a marker left by an earlier process.
     if (latestNotificationIntent) return false;
     const nativeResponse = readNativeStartupResponse();
-    if (nativeResponse) return deliverNotificationResponse(nativeResponse);
+    if (nativeResponse) return deliverNotificationResponse(nativeResponse, intentForResponse(nativeResponse, true));
     const generation = pushNavigationGeneration;
     const accountScope = await getCurrentAccountStorageScope();
     const storedKey = await pendingNotificationStorageKey();
@@ -464,10 +493,10 @@ export const flushPendingNotificationNavigation = async () => {
       return false;
     const responseDuringRestore = readNativeStartupResponse();
     if (responseDuringRestore) {
-      return deliverNotificationResponse(responseDuringRestore);
+      return deliverNotificationResponse(responseDuringRestore, intentForResponse(responseDuringRestore, true));
     }
     if (!storedId) return false;
-    const intent = claimNotificationIntent(`notification:${storedId}`);
+    const intent = claimNotificationIntent(`notification:${storedId}`, true);
     intent.markerKey = storedKey;
     if (!/^\d+$/.test(storedId)) {
       await updatePendingMarker(intent, () => removeItem(storedKey));
@@ -514,7 +543,7 @@ export const subscribeToPushResponses = () => {
         pushNavigationGeneration !== initialGeneration
       )
         return;
-      await deliverNotificationResponse(response);
+      await deliverNotificationResponse(response, intentForResponse(response, true));
     })
     .catch(() => undefined);
   void flushPendingNotificationNavigation().catch(() => undefined);

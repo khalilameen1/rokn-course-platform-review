@@ -4,7 +4,7 @@ import {
 } from '@react-navigation/native';
 import {Linking} from 'react-native';
 
-import {latestExternalTap, recordLinkTap} from './externalNavigationTap';
+import {latestExternalTap, recordLaunchLink, recordLinkTap} from './externalNavigationTap';
 import {openRoknDestination} from './rootNavigation';
 import {
   parseRoknDestination,
@@ -38,7 +38,7 @@ const rememberDeliveredDestination = (destination: RoknDestination) => {
 
 const deliverLateInitialUrl = (url: string | null) => {
   const destination = parseRoknDestination(url);
-  if (!destination || latestExternalTap()) return;
+  if (!destination || !recordLaunchLink()) return;
   rememberDeliveredDestination(destination);
   if (!navigationReady || !openRoknDestination(destination)) {
     lateInitialDestination = destination;
@@ -75,9 +75,11 @@ export const roknLinking: LinkingOptions<RootStackParamList> = {
       getInitialAppUrl(),
       deliverLateInitialUrl,
     );
-    if (latestExternalTap()) return null;
     const destination = parseRoknDestination(url);
-    if (destination) rememberDeliveredDestination(destination);
+    if (destination) {
+      if (!recordLaunchLink()) return null;
+      rememberDeliveredDestination(destination);
+    }
     return url;
   },
   subscribe(listener) {
