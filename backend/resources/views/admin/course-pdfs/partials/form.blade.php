@@ -1,30 +1,17 @@
-<h4 class="section-title"><i class="fa fa-language"></i> المحتوى العربي</h4>
-<div class="form-group">
-    <label class="form-label">العنوان <span class="required">*</span></label>
-    <input type="text" name="title" class="form-control @error('title') is-invalid @enderror"
-           value="" placeholder="عنوان المرفق" required>
-    @error('title')<div class="invalid-feedback">{{ $message }}</div>@enderror
-</div>
-<div class="form-group">
-    <label class="form-label">الوصف</label>
-    <textarea name="description" class="form-control @error('description') is-invalid @enderror"
-              rows="3" placeholder="أدخل وصف الملف (اختياري)"></textarea>
-    @error('description')<div class="invalid-feedback">{{ $message }}</div>@enderror
-</div>
-
-<h4 class="section-title mt-4"><i class="fa fa-globe"></i> المحتوى الإنجليزي (اختياري)</h4>
-<div class="form-group">
-    <label class="form-label">Title (English)</label>
-    <input type="text" name="title_en" class="form-control @error('title_en') is-invalid @enderror"
-           value="" placeholder="Enter file title in English">
-    @error('title_en')<div class="invalid-feedback">{{ $message }}</div>@enderror
-</div>
-<div class="form-group">
-    <label class="form-label">Description (English)</label>
-    <textarea name="description_en" class="form-control @error('description_en') is-invalid @enderror"
-              rows="3" placeholder="Enter file description in English"></textarea>
-    @error('description_en')<div class="invalid-feedback">{{ $message }}</div>@enderror
-</div>
+@foreach(['' => ['المحتوى العربي', 'العنوان', 'الوصف'], '_en' => ['المحتوى الإنجليزي (اختياري)', 'Title (English)', 'Description (English)']] as $suffix => [$heading, $titleLabel, $descriptionLabel])
+    @php($titleField = 'title'.$suffix)
+    @php($descriptionField = 'description'.$suffix)
+    <x-filament::section :heading="$heading" compact>
+        <label for="pdf-{{ $titleField }}">{{ $titleLabel }}</label>
+        <x-filament::input.wrapper :valid="! $errors->has($titleField)">
+            <x-filament::input type="text" id="pdf-{{ $titleField }}" :name="$titleField" :required="$suffix === ''" />
+        </x-filament::input.wrapper>
+        @error($titleField)<p role="alert">{{ $message }}</p>@enderror
+        <label for="pdf-{{ $descriptionField }}">{{ $descriptionLabel }}</label>
+        <textarea id="pdf-{{ $descriptionField }}" name="{{ $descriptionField }}" class="form-control" rows="3"></textarea>
+        @error($descriptionField)<p role="alert">{{ $message }}</p>@enderror
+    </x-filament::section>
+@endforeach
 
 <h4 class="section-title mt-4"><i class="fa fa-paperclip"></i> المرفق</h4>
 <div class="attachment-source-controls">
@@ -104,6 +91,6 @@
 </div>
 
 <div class="form-actions">
-    <button type="button" class="btn-cancel" data-studio-pdf-cancel><i class="fa fa-times"></i> إلغاء</button>
-    <button type="submit" class="btn-submit"><i class="fa fa-save"></i> <span data-studio-pdf-submit-label>حفظ المرفق</span></button>
+    <x-filament::button type="button" color="gray" data-studio-pdf-cancel>إلغاء</x-filament::button>
+    <x-filament::button type="submit" icon="heroicon-o-document-check"><span data-studio-pdf-submit-label>حفظ المرفق</span></x-filament::button>
 </div>
