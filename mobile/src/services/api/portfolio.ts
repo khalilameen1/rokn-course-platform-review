@@ -260,6 +260,17 @@ export const portfolioItemPatchBody = (input: PortfolioItemPatch) => {
   return body;
 };
 
+export const movePortfolioItem = async (
+  id: string,
+  neighborId: string,
+  direction: -1 | 1,
+  boundary: AccountSessionBoundary,
+): Promise<void> => {
+  assertAccountSessionBoundary(boundary);
+  await publicRequest.post(`portfolio/${id}/move`, {neighbor_id: Number(neighborId), direction});
+  assertAccountSessionBoundary(boundary);
+};
+
 export const updatePortfolioItem = async (
   id: string,
   input: PortfolioItemPatch,

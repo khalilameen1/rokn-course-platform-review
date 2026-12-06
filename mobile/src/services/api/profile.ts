@@ -17,6 +17,7 @@ export {
   getPortfolioPage,
   getPortfolioItem,
   getPortfolioProfile,
+  movePortfolioItem,
   updatePortfolioItem,
   updatePortfolioProfile,
   type EligibleProject,

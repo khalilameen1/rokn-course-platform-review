@@ -100,6 +100,7 @@ describe('real portfolio selection, durable pause, transport abort and explicit 
     ]);
     projects = library;
     owner = usePortfolioProjectDetails({
+      reloadLibraryOrder: async () => undefined,
       cancelLibraryLoad,
       captureBoundary,
       isCreateBusy,

@@ -43,6 +43,7 @@ export const usePortfolioGalleryController = (props: GalleryProps) => {
   });
   const details = usePortfolioProjectDetails({
     onSubscriptions,
+    reloadLibraryOrder: library.loadProjects,
     cancelLibraryLoad: library.cancelLoad,
     captureBoundary,
     isCreateBusy,

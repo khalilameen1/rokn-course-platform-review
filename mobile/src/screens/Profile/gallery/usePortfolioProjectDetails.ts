@@ -7,6 +7,7 @@ import {
 import {
   deletePortfolioItem,
   deletePortfolioMedia,
+  movePortfolioItem,
   updatePortfolioItem,
   type PortfolioItem,
   type PortfolioMedia,
@@ -40,6 +41,7 @@ import {usePortfolioMediaAttachments} from './usePortfolioMediaAttachments';
 type Options = {
   onSubscriptions?: PortfolioSubscriptionAction;
   cancelLibraryLoad: () => void;
+  reloadLibraryOrder: () => Promise<void>;
   /** Displayed library order, for move up/down. */
   libraryProjects?: Project[];
   captureBoundary: () => Promise<AccountSessionBoundary>;
@@ -64,6 +66,7 @@ export const portfolioExternalUrlError = (value: string) => {
 export const usePortfolioProjectDetails = ({
   onSubscriptions,
   cancelLibraryLoad,
+  reloadLibraryOrder,
   libraryProjects = EMPTY_PROJECTS,
   captureBoundary,
   isCreateBusy,
@@ -491,56 +494,26 @@ export const usePortfolioProjectDetails = ({
       const {group, index} = placement;
       const target = index + direction;
       if (target < 0 || target >= group.length) return;
-      const reordered = [...group];
-      [reordered[index], reordered[target]] = [
-        reordered[target],
-        reordered[index],
-      ];
-      // Explicit positions: projects created with sort_order 0 tie otherwise.
-      const changes = reordered
-        .map((project, position) => ({project, position}))
-        .filter(({project, position}) => (project.sortOrder ?? 0) !== position);
       const flight = beginMutation();
       if (!flight) return;
-      const generation = detailGenerationRef.current;
+      let refresh = false;
       try {
         const boundary = await captureBoundary();
-        for (const {project, position} of changes) {
-          const item = await updatePortfolioItem(
-            project.id,
-            {sortOrder: position},
-            boundary,
-          );
-          assertAccountSessionBoundary(boundary);
-          commitRemoteProject(
-            item,
-            selectedRef.current?.id === item.id ? generation : undefined,
-          );
-        }
+        await movePortfolioItem(group[index].id, group[target].id, direction, boundary);
+        assertAccountSessionBoundary(boundary);
+        refresh = true;
       } catch (error: unknown) {
         if (!isPortfolioAccountChangedError(error) && mountedRef.current) {
-          Alert.alert(
-            'تعذّر تغيير الترتيب',
-            learnerErrorMessage(error, learnerCopy.retry),
-          );
+          refresh = true;
+          Alert.alert('تعذّر تغيير الترتيب', learnerErrorMessage(error, learnerCopy.retry));
         }
       } finally {
-        if (mountedRef.current) setLibraryProjects(sortPortfolioProjects);
         finishMutation(flight);
       }
+      // Refetch retained pages together so their cursors follow the new positions.
+      if (refresh && mountedRef.current) await reloadLibraryOrder();
     },
-    [
-      beginMutation,
-      captureBoundary,
-      commitRemoteProject,
-      detailGenerationRef,
-      finishMutation,
-      mountedRef,
-      saving,
-      selectedOrderGroup,
-      selectedRef,
-      setLibraryProjects,
-    ],
+    [beginMutation, captureBoundary, finishMutation, mountedRef, reloadLibraryOrder, saving, selectedOrderGroup],
   );
 
   const selectedPlacement = selectedOrderGroup(selected);

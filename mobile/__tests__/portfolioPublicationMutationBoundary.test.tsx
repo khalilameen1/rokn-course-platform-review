@@ -109,6 +109,7 @@ describe('portfolio publication versus newer mutations', () => {
     const [library, setLibrary] = useState([toPortfolioProject(item())]);
     projects = library;
     owner = usePortfolioProjectDetails({
+      reloadLibraryOrder: async () => undefined,
       cancelLibraryLoad: mockCancelLibraryLoad,
       captureBoundary,
       isCreateBusy,

@@ -521,6 +521,21 @@ final class PortfolioPublicationTest extends TestCase
             ->assertDontSee('wa.me/201001234567');
     }
 
+    public function test_adjacent_moves_preserve_unloaded_ties_and_replay_once(): void
+    {
+        $owner = $this->owner();
+        $items = collect(range(1, 31))->map(fn ($n) => $owner->portfolioItems()->create(['title' => "Work {$n}"]));
+        $order = $items->reverse()->pluck('id')->values()->all();
+        [$first, $second] = $order;
+        $url = "/api/v1/portfolio/{$first}/move";
+        $payload = ['neighbor_id' => $second, 'direction' => 1];
+        $this->actingAs($owner, 'api')->postJson($url, $payload)->assertOk();
+        $this->postJson($url, $payload)->assertOk();
+        $this->postJson($url, ['neighbor_id' => end($order), 'direction' => 1])->assertConflict();
+        [$order[0], $order[1]] = [$order[1], $order[0]];
+        $this->assertSame($order, $owner->portfolioItems()->orderBy('sort_order')->orderByDesc('id')->pluck('id')->all());
+    }
+
     public function test_cover_featured_order_and_skills_alias_follow_the_owner(): void
     {
         $owner = $this->owner();

@@ -436,6 +436,49 @@ final readonly class PortfolioItemService
         });
     }
 
+    public function move(User $user, int $id, int $neighborId, int $direction): void
+    {
+        DB::transaction(function () use ($user, $id, $neighborId, $direction): void {
+            $owner = User::query()->lockForUpdate()->findOrFail($user->id);
+            $item = $owner->portfolioItems()->available()->findOrFail($id);
+            $items = $owner->portfolioItems()->available()->where('is_featured', $item->is_featured)
+                ->orderBy('sort_order')->orderByDesc('id')->lockForUpdate()
+                ->get(['id', 'sort_order', 'is_public'])->all();
+            $index = array_search($id, array_column($items, 'id'), true);
+            abort_if($index === false, 409);
+            if (($items[$index - $direction]->id ?? null) === $neighborId) {
+                return; // The same move already landed.
+            }
+            $target = $index + $direction;
+            abort_unless(($items[$target]->id ?? null) === $neighborId, 409);
+
+            $ranks = array_column($items, 'sort_order');
+            [$items[$index], $items[$target]] = [$items[$target], $items[$index]];
+            $previous = null;
+            $rank = 0;
+            $changes = [];
+            $affectsPublic = false;
+            foreach ($items as $position => $row) {
+                // Equal ranks sort newest-first. Split a tie only where that order would undo the move.
+                $rank = max((int) $ranks[$position], $rank + (int) ($previous !== null && $row->id > $previous));
+                $previous = $row->id;
+                if ($row->sort_order !== $rank) {
+                    $changes[$rank][] = $row->id;
+                    $affectsPublic = $affectsPublic || $row->is_public;
+                }
+            }
+            if ($affectsPublic) {
+                PortfolioModerationService::preserveLegacyPublication((int) $owner->id);
+            }
+            foreach ($changes as $position => $ids) {
+                $owner->portfolioItems()->whereIntegerInRaw('id', $ids)->update(['sort_order' => $position]);
+            }
+            if ($affectsPublic) {
+                PortfolioModerationService::invalidate((int) $owner->id);
+            }
+        }, 3);
+    }
+
     public function show(User $user, int|string $id): ?PortfolioItemResource
     {
         $item = $user->portfolioItems()

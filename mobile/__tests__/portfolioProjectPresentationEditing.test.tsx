@@ -4,6 +4,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 const mockGetItem = jest.fn();
 const mockUpdate = jest.fn();
+const mockMove = jest.fn();
 
 jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
@@ -13,6 +14,7 @@ jest.mock('../src/services/roknApi', () => ({
   finalizePortfolioItem: jest.fn(),
   getPortfolioItem: (...args: unknown[]) => mockGetItem(...args),
   updatePortfolioItem: (...args: unknown[]) => mockUpdate(...args),
+  movePortfolioItem: (...args: unknown[]) => mockMove(...args),
   deletePortfolioMedia: jest.fn(async () => undefined),
   deletePortfolioItem: jest.fn(async () => undefined),
 }));
@@ -95,6 +97,7 @@ describe('portfolio project editor fields and presentation (Behance/Dribbble)', 
     );
     projects = library;
     owner = usePortfolioProjectDetails({
+      reloadLibraryOrder: async () => setLibrary(['2', '3', '1'].map((id, index) => ({...toPortfolioProject(server.get(id)!), sortOrder: index}))),
       cancelLibraryLoad,
       captureBoundary,
       isCreateBusy,
@@ -237,16 +240,13 @@ describe('portfolio project editor fields and presentation (Behance/Dribbble)', 
     expect(projects.map(p => p.id)).toEqual(['1', '3', '2']);
   });
 
-  it('moves a project down by renumbering only the changed positions', async () => {
+  it('sends one adjacent move and reads the resulting shelf order', async () => {
     await open('3');
     expect(owner.canMoveSelectedUp).toBe(false);
     expect(owner.canMoveSelectedDown).toBe(true);
     await settle(() => owner.moveSelectedProject(1));
-    // New order 2, 3, 1 -> positions 0, 1, 2 (all differed from 0 except 2).
-    expect(mockUpdate.mock.calls.map(call => [call[0], call[1]])).toEqual([
-      ['3', {sortOrder: 1}],
-      ['1', {sortOrder: 2}],
-    ]);
+    expect(mockMove).toHaveBeenCalledWith('3', '2', 1, boundary);
+    expect(mockUpdate).not.toHaveBeenCalled();
     expect(projects.map(p => p.id)).toEqual(['2', '3', '1']);
     expect(owner.canMoveSelectedUp).toBe(true);
   });

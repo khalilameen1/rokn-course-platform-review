@@ -183,6 +183,14 @@ final class PortfolioController extends Controller
         );
     }
 
+    public function move(Request $request, int $id): JsonResponse
+    {
+        $input = $request->validate(['neighbor_id' => 'required|integer|min:1', 'direction' => 'required|integer|in:-1,1']);
+        $this->items->move($this->user(), $id, (int) $input['neighbor_id'], (int) $input['direction']);
+
+        return $this->responses->success(null, 'تم تغيير الترتيب');
+    }
+
     /**
      * Delete a portfolio item.
      */

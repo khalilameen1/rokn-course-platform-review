@@ -209,6 +209,7 @@ $registerCourseApiRoutes = function () {
             Route::post('portfolio', [PortfolioController::class, 'store']);
             Route::get('portfolio/{id}', [PortfolioController::class, 'show']);
             Route::post('portfolio/{id}', [PortfolioController::class, 'update']); // Using POST for file update
+            Route::post('portfolio/{id}/move', [PortfolioController::class, 'move']);
             Route::post('portfolio/{id}/finalize', [PortfolioController::class, 'finalize']);
             Route::delete('portfolio/{id}', [PortfolioController::class, 'destroy']);
 

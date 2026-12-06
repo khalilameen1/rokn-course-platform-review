@@ -130,6 +130,7 @@ describe('confirmed portfolio actions versus native outbox cleanup', () => {
     ]);
     projects = library;
     owner = usePortfolioProjectDetails({
+      reloadLibraryOrder: async () => undefined,
       cancelLibraryLoad,
       captureBoundary,
       isCreateBusy,
