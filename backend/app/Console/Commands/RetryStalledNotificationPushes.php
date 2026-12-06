@@ -135,17 +135,8 @@ SQL);
                 return $remaining > 0;
             });
 
-        // Refresh only the parent rows touched by uncertain device attempts.
-        $unknownNotificationIds = NotificationPushDelivery::query()
-            ->where('status', NotificationPushDelivery::STATUS_UNKNOWN)
-            ->where('updated_at', '>=', now()->subMinutes(1))
-            ->pluck('student_notification_id');
-        $this->refreshParentOutcomes(
-            $unboundNotificationIds
-                ->merge($ineligibleNotificationIds)
-                ->merge($unknownNotificationIds)
-                ->unique()
-        );
+        $this->refreshParentOutcomes($unboundNotificationIds->merge($ineligibleNotificationIds)->unique());
+        $this->reconcileDeviceOutcomes();
 
         $this->info("Queued {$queued} push job(s); {$dispatchFailures} queue write(s) failed; retired {$retiredUntouched} untouched parent(s), {$unboundCount} unbound and {$ineligibleCount} ineligible device claim(s); quarantined {$staleClaimed} uncertain device claim(s) and {$legacyClaimed} legacy claim(s).");
 
@@ -216,6 +207,36 @@ SQL);
             ->whereNull('push_attempted_at')
             ->whereNull('push_sent_at')
             ->whereNull('push_failed_at');
+    }
+
+    private function reconcileDeviceOutcomes(): void
+    {
+        // A worker can exit after updating the device but before refreshing
+        // its parent. The outstanding state must survive the next scheduler run.
+        $ids = StudentNotification::query()
+            ->where(function ($query): void {
+                $query->where(function ($unknown): void {
+                    $unknown->whereHas('pushDeliveries', fn ($devices) => $devices
+                        ->where('status', NotificationPushDelivery::STATUS_UNKNOWN))
+                        ->where(fn ($code) => $code->whereNull('push_failure_code')
+                            ->orWhere('push_failure_code', '!=', 'delivery_unknown_after_worker_loss'));
+                })->orWhere(function ($terminal): void {
+                    $terminal->whereNull('push_failed_at')
+                        ->whereHas('pushDeliveries', fn ($devices) => $devices->whereIn('status', [
+                            NotificationPushDelivery::STATUS_UNKNOWN,
+                            NotificationPushDelivery::STATUS_FAILED,
+                            NotificationPushDelivery::STATUS_SUPERSEDED,
+                        ]))
+                        ->whereDoesntHave('pushDeliveries', fn ($devices) => $devices->whereIn('status', [
+                            NotificationPushDelivery::STATUS_PENDING,
+                            NotificationPushDelivery::STATUS_DISPATCHING,
+                            NotificationPushDelivery::STATUS_RETRYABLE,
+                        ]));
+                });
+            })
+            ->orderBy('id')->limit(5000)->pluck('id');
+
+        $this->refreshParentOutcomes($ids);
     }
 
     private function refreshParentOutcomes(Collection $notificationIds): void

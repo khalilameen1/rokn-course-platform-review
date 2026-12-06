@@ -126,6 +126,31 @@ final class StudentNotificationDeliveryTest extends TestCase
         Queue::assertNotPushed(SendUserPushNotification::class);
     }
 
+    public function test_scheduler_finishes_an_old_unknown_delivery_without_contacting_the_provider_again(): void
+    {
+        Queue::fake([SendUserPushNotification::class]);
+        $user = $this->user('unknown@example.com');
+        $notification = $this->notification($user, 'push:unknown');
+        DB::table('notification_push_deliveries')->insert([
+            'student_notification_id' => $notification->id,
+            'user_device_token_id' => $this->token($user, 'unknown'),
+            'token_fingerprint' => hash('sha256', 'unknown'),
+            'status' => 'unknown', 'attempts' => 1,
+            'attempted_at' => now()->subHours(2),
+            'failed_at' => now()->subHour(), 'updated_at' => now()->subHour(),
+        ]);
+
+        $this->artisan('notifications:retry-stalled')->assertSuccessful();
+        $notification->refresh();
+        self::assertSame('delivery_unknown_after_worker_loss', $notification->push_failure_code);
+        self::assertNotNull($notification->push_failed_at);
+        $failedAt = $notification->push_failed_at;
+        $this->travel(2)->minutes();
+        $this->artisan('notifications:retry-stalled')->assertSuccessful();
+        self::assertEquals($failedAt, $notification->fresh()->push_failed_at);
+        Queue::assertNothingPushed();
+    }
+
     public function test_retirement_rechecks_both_preference_and_delivery_status_after_selection(): void
     {
         Queue::fake([SendUserPushNotification::class]);
