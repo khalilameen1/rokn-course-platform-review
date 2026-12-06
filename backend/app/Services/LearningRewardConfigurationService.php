@@ -68,6 +68,18 @@ final class LearningRewardConfigurationService
         ];
     }
 
+    /** @param array<string,int|null>|null $contract */
+    public function daysUntilStreakReward(int $days, ?array $contract): ?int
+    {
+        $amount = (int) ($contract['coins_amount'] ?? 0);
+        if ($amount <= 0 || $amount > (int) ($contract['rolling_30_day_cap'] ?? $amount)
+            || $amount > $this->balanceCap()) {
+            return null;
+        }
+
+        return RewardRule::daysUntilStreakMilestone($days, (int) $contract['interval_count']);
+    }
+
     public function balanceCap(): int
     {
         return (int) $this->settings()->reward_balance_cap;

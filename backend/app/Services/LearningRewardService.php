@@ -97,7 +97,7 @@ final class LearningRewardService
 
         return $this->result($user, $transaction, [
             'current_streak_days' => $streakDays,
-            'next_streak_reward_at' => RewardRule::daysUntilStreakMilestone($streakDays, $milestoneDays),
+            'next_streak_reward_at' => app(LearningRewardConfigurationService::class)->daysUntilStreakReward($streakDays, $streakContract),
             'streak_awarded' => $streakTransaction ? (int) $streakTransaction->amount : 0,
         ]);
     }

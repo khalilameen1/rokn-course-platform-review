@@ -112,6 +112,18 @@ final class LearningRewardEndpointTest extends ApiTestCase
         $this->getJson($path)->assertOk()->assertJsonPath('data.days_until_reward', null);
     }
 
+    public function test_a_disabled_streak_reward_still_records_the_visit_without_promising_coins(): void
+    {
+        RewardRule::where('event_key', 'streak_milestone')->firstOrFail()->update([
+            'coins_amount' => 10, 'rolling_30_day_cap' => 0, 'is_active' => true,
+        ]);
+        $this->withToken($this->user->generateApiToken())->postJson('/api/v1/rewards/daily')
+            ->assertOk()->assertJsonPath('data.current_streak_days', 1)
+            ->assertJsonPath('data.next_streak_reward_at', null);
+        $this->getJson('/api/v1/streaks')->assertOk()
+            ->assertJsonPath('data.days_until_reward', null)->assertJsonPath('data.checked_in_today', true);
+    }
+
     public function test_daily_reward_cap_holds_until_the_utc_instant_of_cairo_calendar_expiry(): void
     {
         config()->set('app.business_timezone', 'Africa/Cairo');

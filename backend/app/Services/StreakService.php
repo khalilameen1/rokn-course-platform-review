@@ -131,9 +131,8 @@ class StreakService
         $reward = RewardRule::activeFor('streak_milestone');
 
         return [
-            'days_until_reward' => $reward && $reward->coins_amount > 0
-                ? RewardRule::daysUntilStreakMilestone($currentStreak, (int) $reward->interval_count)
-                : null,
+            'days_until_reward' => app(LearningRewardConfigurationService::class)
+                ->daysUntilStreakReward($currentStreak, $reward?->rewardSnapshot()),
             'week' => [
                 'start' => $weekStart->format('Y-m-d'),
                 'end' => $weekEnd->format('Y-m-d'),
