@@ -49,17 +49,19 @@ final class CourseCouponService
             throw new CourseCheckoutRejected(CourseCheckoutRejected::COUPON_NOT_APPLICABLE);
         }
 
-        $alreadyUsed = CouponRedemption::query()
-            ->where('coupon_id', $coupon->id)
-            ->where('user_id', $userId)
-            ->exists();
-        if ($alreadyUsed) {
+        $uses = CouponRedemption::query()->where('coupon_id', $coupon->id);
+        if ($lockForUpdate) {
+            // The purchase may have read its plan before acquiring the coupon
+            // lock. Financial admission must include the preceding buyer.
+            $uses->sharedLock();
+        }
+        if ((clone $uses)->where('user_id', $userId)->exists()) {
             throw new CourseCheckoutRejected(CourseCheckoutRejected::COUPON_ALREADY_USED);
         }
         if (
             $coupon->max_redemptions !== null
-            && CouponRedemption::query()->where('coupon_id', $coupon->id)->count()
-                >= (int) $coupon->max_redemptions
+            && ((int) $coupon->max_redemptions <= 0 || $uses->select('id')
+                ->offset((int) $coupon->max_redemptions - 1)->limit(1)->exists())
         ) {
             throw new CourseCheckoutRejected(CourseCheckoutRejected::COUPON_QUOTA_REACHED);
         }

@@ -5,6 +5,12 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Exceptions\CoinTaskRejected;
+use App\Exceptions\CourseCheckoutRejected;
+use App\Models\Coupon;
+use App\Models\Course;
+use App\Models\CouponRedemption;
+use App\Models\Order;
+use App\Services\CourseCouponService;
 use App\Models\CoinEarningMethod;
 use App\Models\User;
 use App\Models\UserCoinTaskAttempt;
@@ -61,6 +67,46 @@ final class CommerceQuotaMysqlTest extends TestCase
         } finally {
             DB::table('users')->whereIn('id', [$winner->id, $learner->id])->delete();
             $method->forceDelete();
+        }
+    }
+
+    public function test_locked_purchase_quote_reads_the_last_committed_redemption(): void
+    {
+        $winner = $this->learner();
+        $learner = $this->learner();
+        $course = Course::forceCreate(['tenant_id' => 1, 'name_ar' => 'كورس', 'name_en' => 'Quota course',
+            'description_ar' => 'كورس', 'description_en' => 'Course', 'price' => 100, 'course_type' => 'online']);
+        $coupon = Coupon::forceCreate(['name_ar' => 'خصم', 'name_en' => 'Discount', 'balance' => 10,
+            'code' => strtoupper(Str::random(12)), 'active' => true, 'max_redemptions' => 1]);
+        $order = Order::create(['user_id' => $winner->id, 'course_id' => $course->id,
+            'amount' => 100, 'discount_amount' => 10, 'final_amount' => 90,
+            'payment_method' => Order::PAYMENT_METHOD_WALLET_COINS, 'status' => Order::STATUS_APPROVED]);
+        $coupons = app(CourseCouponService::class);
+        try {
+            $this->afterConcurrentCommit(
+                fn () => DB::transaction(function () use ($coupons, $winner, $course, $coupon, $order): void {
+                    $quote = $coupons->quote($winner->id, $course->id, 100, 0, $coupon->code, true);
+                    CouponRedemption::create(['coupon_id' => $coupon->id, 'user_id' => $winner->id,
+                        'course_id' => $course->id, 'order_id' => $order->id, 'coupon_code' => $coupon->code,
+                        'discount_percentage' => $quote['percentage'], 'discount_coins' => $quote['discount'],
+                        'redeemed_at' => now()]);
+                }),
+                function () use ($coupons, $learner, $course, $coupon): void {
+                    try {
+                        $coupons->quote($learner->id, $course->id, 100, 0, $coupon->code, true);
+                        self::fail('The second buyer was offered the already redeemed final discount.');
+                    } catch (CourseCheckoutRejected $exception) {
+                        self::assertSame(CourseCheckoutRejected::COUPON_QUOTA_REACHED, $exception->getMessage());
+                    }
+                }
+            );
+            self::assertSame(1, $coupon->redemptions()->count());
+        } finally {
+            $coupon->redemptions()->delete();
+            DB::table('orders')->where('id', $order->id)->delete();
+            $coupon->forceDelete();
+            $course->forceDelete();
+            DB::table('users')->whereIn('id', [$winner->id, $learner->id])->delete();
         }
     }
 
