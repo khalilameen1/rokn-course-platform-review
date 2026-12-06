@@ -48,7 +48,8 @@ export default function Profile() {
   const {t} = useTranslation(undefined, {i18n});
   const navigation = useNavigation<RootNavigation>();
   const route = useRoute<RootRoute<'Profile'>>();
-  const [activeTab, setActiveTab] = useState<ProfileTab>('portfolio');
+  const activeTab =
+    route.params?.tab === 'certificates' ? 'certificates' : 'portfolio';
   const [failedAvatarUri, setFailedAvatarUri] = useState<string>();
   const dimensions = useWindowDimensions();
   const qrSize = Math.min(
@@ -87,16 +88,6 @@ export default function Profile() {
   useEffect(() => {
     if (!showPortfolioActions) setShowPortfolioQr(false);
   }, [showPortfolioActions]);
-
-  useEffect(() => {
-    const requestedTab = route.params?.tab;
-    // A stale route from before المحفوظات moved to ركني may still carry
-    // another tab; only the two أنا tabs are selectable. The أنا tab stays
-    // mounted, so each navigation request (new params) applies its tab again.
-    if (requestedTab === 'portfolio' || requestedTab === 'certificates') {
-      setActiveTab(requestedTab);
-    }
-  }, [route.params]);
 
   // One-shot request from a passed project; consumed by the gallery.
   const clearAddPortfolioProject = useCallback(
@@ -258,7 +249,7 @@ export default function Profile() {
               accessibilityRole="tab"
               aria-selected={selected}
               key={tab.key}
-              onPress={() => setActiveTab(tab.key)}
+              onPress={() => navigation.setParams({tab: tab.key})}
               style={({pressed}) => [
                 styles.tab,
                 selected && styles.activeTab,

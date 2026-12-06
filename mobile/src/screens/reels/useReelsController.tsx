@@ -1,7 +1,10 @@
 import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {goBackOrHome} from '../../navigation/rootNavigation';
+import {
+  goBackOrHome,
+  registerVisibleReel,
+} from '../../navigation/rootNavigation';
 import {submitProjectAttempt} from '../../components/VideoPlayer/courseLearningApi';
 import {
   CourseReel,
@@ -11,6 +14,7 @@ import {
   buildAccessibleFeed,
   buildPreviewFeed,
   resolveReelsFrameWidth,
+  resolveReelsFeedAnchor,
   type ReelsRouteParams,
   updateProjectStatusOnly,
 } from './presentation';
@@ -192,6 +196,21 @@ export const useReelsController = () => {
     scopeKey: `${identityKey}:${requestedCourseViewKey}`,
   });
   const currentItem = feedItems[currentIndex] || feedItems[0];
+  useEffect(
+    () =>
+      registerVisibleReel(route.key, target => {
+        const item = feedItems[currentIndexRef.current];
+        if (!item) return undefined;
+        return (
+          resolveReelsFeedAnchor([item], {
+            reelId: String(target.reelId ?? ''),
+            lessonId: String(target.lessonId ?? ''),
+            projectId: String(target.projectId ?? ''),
+          }) !== null
+        );
+      }),
+    [currentIndexRef, feedItems, route.key],
+  );
   const currentReel: CourseReel | undefined =
     currentItem?.type === 'reel' ? currentItem.reel : undefined;
   const {

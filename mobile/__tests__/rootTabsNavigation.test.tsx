@@ -387,6 +387,38 @@ describe('root bottom tabs', () => {
     expect(currentRoute()?.name).toBe('Wallet');
   });
 
+  it('reopens the linked reel after a swipe and preserves it on duplicate delivery', async () => {
+    await open();
+    const destination = {
+      name: 'Reels',
+      params: {courseId: '12', reelId: '7'},
+    } as const;
+    await act(async () => {
+      openRoknDestination(destination);
+    });
+    const firstKey = currentRoute()!.key;
+    const {registerVisibleReel} = require('../src/navigation/rootNavigation');
+    let visible = '7';
+    const release = registerVisibleReel(
+      firstKey,
+      (target: {reelId?: string}) => target.reelId === visible,
+    );
+    try {
+      await act(async () => {
+        openRoknDestination(destination);
+      });
+      expect(currentRoute()!.key).toBe(firstKey);
+      visible = '8';
+      await act(async () => {
+        openRoknDestination(destination);
+      });
+      expect(currentRoute()!.key).not.toBe(firstKey);
+      expect(currentRoute()!.params).toEqual(destination.params);
+    } finally {
+      release();
+    }
+  });
+
   it('opens a warm notification or app link in its tab', async () => {
     await open();
     await act(async () => {

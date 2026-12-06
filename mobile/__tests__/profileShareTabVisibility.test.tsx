@@ -13,9 +13,17 @@ let mockCanSharePortfolio = true;
 let mockProfileError = '';
 let mockSharingNotice = '';
 
+let mockSetProfileParams: (params: {tab: string}) => void;
 jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({navigate: jest.fn()}),
-  useRoute: () => ({params: undefined}),
+  useNavigation: () => ({
+    navigate: jest.fn(),
+    setParams: (params: {tab: string}) => mockSetProfileParams(params),
+  }),
+  useRoute: () => {
+    const [params, setParams] = require('react').useState();
+    mockSetProfileParams = setParams;
+    return {params};
+  },
 }));
 jest.mock('../src/screens/Profile/useProfileOverview', () => ({
   useProfileOverview: () => ({

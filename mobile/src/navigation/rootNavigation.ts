@@ -15,6 +15,21 @@ type NavigationParams = Record<string, unknown> | undefined;
 
 export const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
+type VisibleReelReader = (
+  target: NonNullable<NavigationParams>,
+) => boolean | undefined;
+const reelReaders = new Map<string, VisibleReelReader>();
+
+export function registerVisibleReel(
+  routeKey: string,
+  reader: VisibleReelReader,
+) {
+  reelReaders.set(routeKey, reader);
+  return () => {
+    reelReaders.delete(routeKey);
+  };
+}
+
 const sameLinkableDestination = (
   name: string,
   params?: NavigationParams,
@@ -37,6 +52,18 @@ const sameLinkableDestination = (
 
   const currentParams = (current.params || {}) as Record<string, unknown>;
   const nextParams = params || {};
+  if (
+    name === 'Reels' &&
+    (nextParams.reelId || nextParams.lessonId || nextParams.projectId)
+  ) {
+    if (
+      String(currentParams.courseId) !== String(nextParams.courseId) ||
+      currentParams.preview
+    )
+      return false;
+    const visible = reelReaders.get(current.key)?.(nextParams);
+    if (visible !== undefined) return visible;
+  }
   return (
     String(currentParams.courseId || '') === String(nextParams.courseId || '') &&
     String(currentParams.reelId || '') === String(nextParams.reelId || '') &&
