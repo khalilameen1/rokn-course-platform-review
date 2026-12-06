@@ -86,7 +86,7 @@ Route::get('feedback/{publicId}/attachments/{attachment}', [FeedbackController::
 
 $registerCourseApiRoutes = function () {
     Route::post('whatsapp/webhook', [WhatsAppConnectionController::class, 'webhook'])
-        ->middleware('throttle:whatsapp-webhook');
+        ->middleware(['recovery.write', 'throttle:whatsapp-webhook']);
     Route::get('product-features', [ProductFeatureController::class, 'index'])
         ->middleware('throttle:60,1');
     Route::post('client-events', [ClientEventController::class, 'store'])
@@ -225,8 +225,10 @@ $registerCourseApiRoutes = function () {
 
             // Coin Earning Methods
             Route::get('coin-earning-methods', [CoinEarningMethodController::class, 'index']);
-            Route::post('coin-earning-methods/{method}/start', [CoinEarningMethodController::class, 'start']);
-            Route::post('claim-coins', [CoinEarningMethodController::class, 'claim']);
+            Route::post('coin-earning-methods/{method}/start', [CoinEarningMethodController::class, 'start'])
+                ->middleware('recovery.write');
+            Route::post('claim-coins', [CoinEarningMethodController::class, 'claim'])
+                ->middleware('recovery.write');
             Route::get('engagement/next', [EngagementController::class, 'next']);
             Route::get('whatsapp-connection', [WhatsAppConnectionController::class, 'show']);
             Route::put('whatsapp-connection/consent', [WhatsAppConnectionController::class, 'consent'])->middleware('throttle:10,1');
@@ -235,11 +237,12 @@ $registerCourseApiRoutes = function () {
             Route::get('wallet', [WalletController::class, 'show']);
             Route::get('wallet/transactions', [WalletController::class, 'transactions']);
             Route::get('learning/courses', [LearningDashboardController::class, 'courses']);
-            Route::post('rewards/daily', [LearningRewardController::class, 'daily']);
+            Route::post('rewards/daily', [LearningRewardController::class, 'daily'])
+                ->middleware('recovery.write');
 
             // Course Codes routes
             Route::post('course-codes/redeem', [CourseCodeController::class, 'redeem'])
-                ->middleware('throttle:10,1');
+                ->middleware(['recovery.write', 'throttle:10,1']);
             Route::post('course-codes/check', [CourseCodeController::class, 'check'])
                 ->middleware('throttle:20,1');
             Route::get('course-codes/my-codes', [CourseCodeController::class, 'myCodes']);

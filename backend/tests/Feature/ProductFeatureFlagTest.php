@@ -216,6 +216,9 @@ final class ProductFeatureFlagTest extends TestCase
         $this->postJson($checkout.'/resume')->assertStatus(503)->assertJsonPath('code', 'recovery_in_progress');
         $this->postJson($checkout.'/cancel')->assertStatus(503)->assertJsonPath('code', 'recovery_in_progress');
         $this->getJson($checkout)->assertNotFound();
+        foreach (['whatsapp/webhook', 'rewards/daily', 'claim-coins', 'coin-earning-methods/1/start', 'course-codes/redeem'] as $path) {
+            $this->postJson('/api/v1/'.$path)->assertServiceUnavailable()->assertJsonPath('code', 'recovery_in_progress');
+        }
         $signed = \Illuminate\Support\Facades\URL::temporarySignedRoute('course-payment.show', now()->addMinutes(5), [
             'checkoutId' => basename($checkout), 'order' => 1,
         ]);

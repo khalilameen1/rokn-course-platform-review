@@ -388,7 +388,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 - [`POST /api/v1/course-codes/check`](../backend/app/Http/Controllers/API/CourseCodeController.php) → `check`
 - [`GET /api/v1/course-codes/my-codes`](../backend/app/Http/Controllers/API/CourseCodeController.php) → `myCodes`
-- [`POST /api/v1/course-codes/redeem`](../backend/app/Http/Controllers/API/CourseCodeController.php) → `redeem`
+- [`POST /api/v1/course-codes/redeem`](../backend/app/Http/Controllers/API/CourseCodeController.php) → `redeem` · `recovery.write`
 
 </details>
 
@@ -499,15 +499,15 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 <details>
 <summary>مسارات الطلب والمعالج</summary>
 
-- [`POST /api/v1/claim-coins`](../backend/app/Http/Controllers/API/CoinEarningMethodController.php) → `claim`
+- [`POST /api/v1/claim-coins`](../backend/app/Http/Controllers/API/CoinEarningMethodController.php) → `claim` · `recovery.write`
 - [`GET /api/v1/coin-earning-methods`](../backend/app/Http/Controllers/API/CoinEarningMethodController.php) → `index`
-- [`POST /api/v1/coin-earning-methods/{method}/start`](../backend/app/Http/Controllers/API/CoinEarningMethodController.php) → `start`
+- [`POST /api/v1/coin-earning-methods/{method}/start`](../backend/app/Http/Controllers/API/CoinEarningMethodController.php) → `start` · `recovery.write`
 - [`GET /api/v1/economy-config`](../backend/app/Http/Controllers/API/LearningRewardController.php) → `configuration`
 - [`GET /api/v1/wallet`](../backend/app/Http/Controllers/API/WalletController.php) → `show`
 - [`GET /api/v1/wallet/transactions`](../backend/app/Http/Controllers/API/WalletController.php) → `transactions`
 - [`GET /api/v1/whatsapp-connection`](../backend/app/Http/Controllers/API/WhatsAppConnectionController.php) → `show`
 - [`PUT /api/v1/whatsapp-connection/consent`](../backend/app/Http/Controllers/API/WhatsAppConnectionController.php) → `consent`
-- [`POST /api/v1/whatsapp/webhook`](../backend/app/Http/Controllers/API/WhatsAppConnectionController.php) → `webhook`
+- [`POST /api/v1/whatsapp/webhook`](../backend/app/Http/Controllers/API/WhatsAppConnectionController.php) → `webhook` · `recovery.write`
 
 </details>
 
@@ -543,7 +543,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 <details>
 <summary>مسارات الطلب والمعالج</summary>
 
-- [`POST /api/v1/rewards/daily`](../backend/app/Http/Controllers/API/LearningRewardController.php) → `daily`
+- [`POST /api/v1/rewards/daily`](../backend/app/Http/Controllers/API/LearningRewardController.php) → `daily` · `recovery.write`
 - [`GET /api/v1/streaks`](../backend/app/Http/Controllers/API/StreakController.php) → `index`
 
 </details>
