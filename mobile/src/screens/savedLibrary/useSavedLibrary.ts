@@ -281,8 +281,8 @@ export function useSavedLibrary(initialFolderId?: string) {
       );
       // The write service may already have refreshed these caches from the server.
       if (removed) {
-        client.setQueryData<SavedFolderOption[]>(ownedKeys.savedFolders(), folders =>
-          folders && adjustFolderCount(folders, item.folderId, -1),
+        client.setQueryData<SavedFolderOption[]>(ownedKeys.savedFolders(), cachedFolders =>
+          cachedFolders && adjustFolderCount(cachedFolders, item.folderId, -1),
         );
       }
     },
