@@ -251,15 +251,7 @@ final readonly class CoinTaskService
             ];
         }
 
-        $methodQuery = CoinEarningMethod::withTrashed();
-        // Unlimited campaigns have no shared financial aggregate. Only a
-        // finite global quota needs the campaign-row lock; otherwise every
-        // learner claiming the same task would queue behind one unrelated
-        // catalogue row.
-        if ($method->total_claim_limit !== null) {
-            $methodQuery->lockForUpdate();
-        }
-        $lockedMethod = $methodQuery->findOrFail($method->id);
+        $lockedMethod = $method->lockForClaim();
         if ($lockedMethod->trashed() || ! $lockedMethod->isLearnerTask()) {
             throw new CoinTaskRejected(CoinTaskRejected::TASK_UNAVAILABLE);
         }
@@ -272,7 +264,7 @@ final readonly class CoinTaskService
         ) {
             throw new CoinTaskRejected(CoinTaskRejected::WHATSAPP_NOT_VERIFIED);
         }
-        if (! $lockedMethod->hasClaimCapacity()) {
+        if (! $lockedMethod->hasRemainingClaimUnderLock()) {
             throw new CoinTaskRejected(CoinTaskRejected::TASK_QUOTA_REACHED);
         }
 

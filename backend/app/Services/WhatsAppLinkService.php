@@ -191,11 +191,7 @@ final readonly class WhatsAppLinkService
             // consume the one-time token rather than making the webhook retry
             // forever because the method is now soft-deleted.
             $method = CoinEarningMethod::withTrashed()->findOrFail($link->coin_earning_method_id);
-            if ($method->total_claim_limit !== null) {
-                $method = CoinEarningMethod::withTrashed()
-                    ->lockForUpdate()
-                    ->findOrFail($method->id);
-            }
+            $method = $method->lockForClaim();
 
             if ($link->consumed_at) {
                 // consumed_at was also used by older releases to invalidate a
@@ -288,7 +284,7 @@ final readonly class WhatsAppLinkService
             $alreadyClaimed = $earning !== null
                 || $attempt->status === UserCoinTaskAttempt::STATUS_CLAIMED
                 || $identityAlreadyConsumed;
-            $rewardAvailable = $method->isAvailableNow() && $method->hasClaimCapacity();
+            $rewardAvailable = $method->isAvailableNow() && $method->hasRemainingClaimUnderLock();
             $coins = 0;
             $earnedCoins = (int) ($earning?->amount ?? 0);
             $balance = $this->wallet->balances($user)['total'];

@@ -164,6 +164,30 @@ class CoinEarningMethod extends Model
             || ($knownClaimCount ?? $this->userEarnings()->count()) < (int) $this->total_claim_limit;
     }
 
+    public function lockForClaim(): self
+    {
+        // Unlimited campaigns can share the authoring lock across learners.
+        $wasLimited = $this->total_claim_limit !== null;
+        $method = self::withTrashed()->lock($wasLimited)->findOrFail($this->getKey());
+        if (! $wasLimited && $method->total_claim_limit !== null) {
+            $method = self::withTrashed()->lockForUpdate()->findOrFail($this->getKey());
+        }
+
+        return $method;
+    }
+
+    public function hasRemainingClaimUnderLock(): bool
+    {
+        // A transaction can have an older consistent read view even after it
+        // acquires the campaign lock. Locking reads include committed claims.
+        if ($this->total_claim_limit === null) {
+            return true;
+        }
+
+        return $this->total_claim_limit > 0 && ! $this->userEarnings()->select('id')
+            ->offset($this->total_claim_limit - 1)->limit(1)->sharedLock()->exists();
+    }
+
     public function isAvailableNow(): bool
     {
         return ! $this->trashed()
