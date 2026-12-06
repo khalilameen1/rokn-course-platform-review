@@ -21,6 +21,7 @@ use App\Support\CsvCell;
 use App\Support\CsvDownload;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use League\Csv\Writer;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class UsersController extends Controller
@@ -40,10 +41,11 @@ class UsersController extends Controller
     {
         $filters = $request->validated();
 
-        return response()->streamDownload(function () use ($students, $filters): void {
-            $csv = CsvDownload::open();
+        $filename = 'students-'.now()->format('Ymd-His').'.csv';
+
+        return CsvDownload::bounded($filename, function (Writer $csv) use ($students, $filters): bool {
             $csv->insertOne(['student_id', 'name', 'email', 'phone', 'active', 'marketing_opt_in', 'created_at']);
-            $students->eachForExport($filters, function (User $user) use ($csv): void {
+            return $students->eachForExport($filters, function (User $user) use ($csv): void {
                 $csv->insertOne(CsvCell::row([
                     $user->id,
                     $user->name ?: ($user->name_ar ?: $user->name_en),
@@ -54,7 +56,7 @@ class UsersController extends Controller
                     $user->created_at?->toIso8601String(),
                 ]));
             });
-        }, 'students-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        });
     }
 
     public function create(): RedirectResponse

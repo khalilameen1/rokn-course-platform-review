@@ -18,6 +18,7 @@ use App\Services\OrderLifecycleService;
 use App\Support\CsvCell;
 use App\Support\CsvDownload;
 use Illuminate\Http\RedirectResponse;
+use League\Csv\Writer;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrdersController extends Controller
@@ -34,15 +35,16 @@ class OrdersController extends Controller
         $filters = $request->validated();
         $labels = $payments->channelLabels();
 
-        return response()->streamDownload(function () use ($payments, $filters, $labels): void {
-            $csv = CsvDownload::open();
+        $filename = 'orders-'.now()->format('Ymd-His').'.csv';
+
+        return CsvDownload::bounded($filename, function (Writer $csv) use ($payments, $filters, $labels): bool {
             $csv->insertOne([
                 'order_id', 'order_ref', 'created_at', 'student', 'email', 'phone', 'product',
                 'payment_method', 'operation_state', 'status', 'financial_status',
                 'amount', 'discount_amount', 'final_amount', 'gateway_currency',
                 'total_coins', 'paid_coins', 'reward_coins', 'coupon_code',
             ]);
-            $payments->eachForExport($filters, function (Order $order) use ($csv, $labels): void {
+            return $payments->eachForExport($filters, function (Order $order) use ($csv, $labels): void {
                 $csv->insertOne(CsvCell::row([
                     $order->id,
                     $order->order_ref,
@@ -65,7 +67,7 @@ class OrdersController extends Controller
                     $order->coupon_code,
                 ]));
             });
-        }, 'orders-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        });
     }
 
     /** Keep saved detail links, not a second financial interface. */

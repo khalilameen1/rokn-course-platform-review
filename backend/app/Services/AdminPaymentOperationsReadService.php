@@ -83,12 +83,13 @@ final readonly class AdminPaymentOperationsReadService
      *
      * @param  array<string, mixed>  $filters
      * @param  callable(Order):void  $each
+     * @return bool Whether matching records remain after the export limit.
      */
-    public function eachForExport(array $filters, callable $each, int $limit = 50000): void
+    public function eachForExport(array $filters, callable $each, int $limit = 50000): bool
     {
         $query = $this->filteredOrders($filters);
         $seen = 0;
-        $query->reorder()->chunkById(500, function (Collection $orders) use ($each, $limit, &$seen): bool {
+        return ! $query->reorder()->limit($limit + 1)->chunkById(500, function (Collection $orders) use ($each, $limit, &$seen): bool {
             $this->decorate($orders);
             foreach ($orders as $order) {
                 if ($seen++ >= $limit) {

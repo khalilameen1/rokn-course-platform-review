@@ -48,12 +48,13 @@ final readonly class AdminStudentReadService
      *
      * @param  array{search?:?string,active?:?string}  $filters
      * @param  callable(User):void  $each
+     * @return bool Whether matching records remain after the export limit.
      */
-    public function eachForExport(array $filters, callable $each, int $limit = 100000): void
+    public function eachForExport(array $filters, callable $each, int $limit = 100000): bool
     {
         $query = $this->listQuery($filters)->withoutEagerLoads();
         $seen = 0;
-        $query->select([
+        return ! $query->limit($limit + 1)->select([
             'id', 'name', 'name_ar', 'name_en', 'email', 'phone', 'active',
             'marketing_notifications_enabled', 'created_at',
         ])->chunkById(1000, function ($users) use ($each, $limit, &$seen): bool {

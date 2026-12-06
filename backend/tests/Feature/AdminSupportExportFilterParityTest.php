@@ -31,6 +31,21 @@ final class AdminSupportExportFilterParityTest extends TestCase
 
     private FeedbackReport $guest;
 
+    public function test_download_is_marked_partial_only_when_a_matching_case_is_omitted(): void
+    {
+        $reads = app(\App\Services\AdminSupportCaseReadService::class);
+        $partial = $reads->export([], 1);
+        self::assertStringContainsString('partial-', (string) $partial->headers->get('Content-Disposition'));
+        ob_start();
+        $partial->sendContent();
+        $csv = \League\Csv\Reader::fromString((string) ob_get_clean())->setHeaderOffset(0);
+        self::assertCount(1, $csv);
+        self::assertSame(FeedbackReport::caseNumber((string) $this->wanted->public_id), $csv->first()['case_number']);
+
+        $complete = $reads->export(['course_id' => $this->course->id], 1);
+        self::assertStringNotContainsString('partial-', (string) $complete->headers->get('Content-Disposition'));
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

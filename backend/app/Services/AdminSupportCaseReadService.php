@@ -14,6 +14,7 @@ use App\Support\BusinessClock;
 use App\Support\CsvCell;
 use App\Support\CsvDownload;
 use Illuminate\Database\Eloquent\Builder;
+use League\Csv\Writer;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -102,16 +103,19 @@ final readonly class AdminSupportCaseReadService
         return compact('feedback', 'admins', 'compensableCoins', 'portfolioOwner');
     }
 
-    public function export(array $filters): StreamedResponse
+    public function export(array $filters, int $limit = 10000): StreamedResponse
     {
-        $query = $this->query($filters);
-        $query->limit(10000);
+        $query = $this->query($filters)->limit($limit + 1);
+        $filename = 'support-cases-'.now()->format('Ymd-His').'.csv';
 
-        return response()->streamDownload(function () use ($query): void {
-            $csv = CsvDownload::open();
+        return CsvDownload::bounded($filename, function (Writer $csv) use ($query, $limit): bool {
             $csv->insertOne(['case_number', 'status', 'category', 'priority', 'student', 'email', 'course', 'order_id', 'assignee', 'created_at', 'updated_at']);
-            $query->reorder('id')->chunkById(500, function ($reports) use ($csv): void {
+            $seen = 0;
+            return ! $query->reorder('id')->chunkById(500, function ($reports) use ($csv, $limit, &$seen): bool {
                 foreach ($reports as $report) {
+                    if ($seen++ >= $limit) {
+                        return false;
+                    }
                     $csv->insertOne(CsvCell::row([
                         FeedbackReport::caseNumber((string) $report->public_id),
                         $report->status, $report->category, $report->priority,
@@ -123,7 +127,9 @@ final readonly class AdminSupportCaseReadService
                         $report->updated_at?->toIso8601String(),
                     ]));
                 }
+
+                return true;
             });
-        }, 'support-cases-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        });
     }
 }

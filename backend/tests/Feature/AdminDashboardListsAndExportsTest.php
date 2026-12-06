@@ -70,6 +70,26 @@ final class AdminDashboardListsAndExportsTest extends TestCase
         self::assertStringStartsWith("'=", $rows[1][6]);
     }
 
+    public function test_student_and_order_limits_distinguish_an_exact_fit_from_an_omitted_row(): void
+    {
+        $first = $this->user('client');
+        $second = $this->user('client');
+        $course = Course::factory()->create(['tenant_id' => 1]);
+        $this->order($first, $course, ['final_amount' => 10]);
+        $this->order($second, $course, ['final_amount' => 20]);
+
+        foreach ([app(\App\Services\AdminStudentReadService::class), app(\App\Services\AdminPaymentOperationsReadService::class)] as $read) {
+            foreach ([1 => true, 2 => false, 3 => false] as $limit => $expectedPartial) {
+                $ids = [];
+                $partial = $read->eachForExport([], function ($record) use (&$ids): void {
+                    $ids[] = $record->id;
+                }, $limit);
+                self::assertSame($expectedPartial, $partial);
+                self::assertCount(min($limit, 2), $ids);
+            }
+        }
+    }
+
     public function test_students_csv_uses_list_filters_and_only_students(): void
     {
         $this->user('client', ['name' => 'Active Learner', 'email' => 'active@rokn.test']);
