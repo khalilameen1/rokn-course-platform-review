@@ -1,6 +1,8 @@
 import {useFocusEffect, useIsFocused} from '@react-navigation/native';
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useId, useRef, useState} from 'react';
 import {Alert} from 'react-native';
+import {queryClient} from '../../../services/query/queryClient';
+import {useInfiniteQuery} from '@tanstack/react-query';
 import {useSelector} from 'react-redux';
 import {
   getCertificates,
@@ -61,9 +63,12 @@ export function useCertificatesController(
   const [certificates, setCertificates] = useState<CertificateDto[]>([]);
   const [unavailableCertificateCount, setUnavailableCertificateCount] = useState(0);
   const [readyCourses, setReadyCourses] = useState<CourseProgress[]>([]);
-  const [remainingIds, setRemainingIds] = useState<string[]>([]);
-  const [moreError, setMoreError] = useState(false);
-  const moreFlight = useRef<symbol | null>(null);
+  const shelfId = useId();
+  const [shelf, setShelf] = useState<{
+    owner: string;
+    generation: number;
+    ids: string[];
+  } | null>(null);
   const [grantCourses, setGrantCourses] = useState<CourseProgress[]>([]);
   const [selectedGrantId, setSelectedGrantId] = useState<string | null>(null);
   const [serverSession, setServerSession] = useState<boolean | null>(null);
@@ -149,15 +154,12 @@ export function useCertificatesController(
   }, [identityKey]);
 
   useEffect(() => {
-    setRemainingIds([]);
-    setMoreError(false);
+    setShelf(null);
   }, [courseId, identityKey]);
 
   const loadCertificates = useCallback(async () => {
     if (!ownsPresentation(identityKey)) return;
     const generation = ++loadGeneration.current;
-    moreFlight.current = null;
-    setMoreError(false);
     retryableArtifacts.current = null;
     eligibilityReadReady.current = false;
     certificateReadSettled.current = false;
@@ -292,7 +294,7 @@ export function useCertificatesController(
         if (!isCurrent()) return;
         if (certificatesResult.status === 'fulfilled') {
           const remaining = certificatesResult.value.remainingCourseIds ?? [];
-          setRemainingIds(remaining);
+          setShelf({owner: identityKey, generation, ids: remaining});
           remaining.forEach(id => deferredIssued.add(id));
           remoteCertificates = certificatesResult.value.certificates.filter(
             item => !courseId || item.courseId === courseId,
@@ -330,7 +332,7 @@ export function useCertificatesController(
         setReadyCourses([]);
         setCertificatePending(false);
         setCertificates([]);
-        setRemainingIds([]);
+        setShelf(null);
         setUnavailableCertificateCount(0);
       }
     } catch (error: unknown) {
@@ -373,35 +375,55 @@ export function useCertificatesController(
     [identityKey, loadCertificates, ownsFlight, ownsIssue, ownsPresentation],
   );
 
-  const loadMoreCertificates = async () => {
-    if (!certificateReadSettled.current || !remainingIds.length || moreFlight.current || !ownsPresentation(identityKey)) return;
-    const flight = Symbol();
-    const generation = loadGeneration.current;
-    const current = () => moreFlight.current === flight &&
-      generation === loadGeneration.current && ownsPresentation(identityKey);
-    moreFlight.current = flight;
-    try {
+  const extraPages = useInfiniteQuery({
+    queryKey: ['certificate-shelf', identityKey, courseId ?? null, shelfId, shelf?.generation],
+    enabled: false,
+    gcTime: 0,
+    retry: false,
+    initialPageParam: 0,
+    queryFn: async ({pageParam}) => {
+      const generation = loadGeneration.current;
+      if (!shelf || shelf.owner !== identityKey || !ownsPresentation(identityKey)) throw new Error('Certificate shelf expired');
       const boundary = await captureAccountSessionBoundary();
-      if (!current()) return;
-      const ids = remainingIds.slice(0, certificateShelf.course_ids_per_request);
-      const page = await getCertificates(boundary, undefined, ids);
       assertAccountSessionBoundary(boundary);
-      if (!current()) return;
-      const visible = page.certificates.filter(item => item.status !== 'revoked');
-      const merged = [...new Map([...certificates, ...visible].map(item => [item.publicId, item])).values()];
-      setCertificates(merged);
-      setMoreError(false);
-      void cacheCertificateInventory(boundary, merged).catch(() => undefined);
-      for (const item of visible) {
-        if (item.status === 'pending' && item.canRetry) retryableArtifacts.current?.set(item.publicId, item.courseId);
+      if (generation !== loadGeneration.current || !ownsPresentation(identityKey)) {
+        throw new Error('Certificate shelf expired');
       }
-      if (visible.some(isCertificatePreparing)) setCertificatePending(true);
-      setUnavailableCertificateCount(count => count + page.unavailableCourseIds.length);
-      setRemainingIds(remainingIds.slice(ids.length));
-    } catch {
-      if (current()) setMoreError(true);
-    } finally {
-      if (moreFlight.current === flight) moreFlight.current = null;
+      const ids = shelf.ids.slice(pageParam, pageParam + certificateShelf.course_ids_per_request);
+      const inventory = await getCertificates(boundary, undefined, ids);
+      assertAccountSessionBoundary(boundary);
+      if (generation !== loadGeneration.current || !ownsPresentation(identityKey)) {
+        throw new Error('Certificate shelf expired');
+      }
+      return {boundary, inventory, generation, offset: pageParam + ids.length};
+    },
+    getNextPageParam: last => shelf && last.offset < shelf.ids.length ? last.offset : undefined,
+  }, queryClient);
+
+  const pages = extraPages.data?.pages;
+  const lastPage = pages?.[pages.length - 1];
+  const appliedPage = useRef<typeof lastPage>(undefined);
+  useEffect(() => {
+    if (!lastPage || lastPage === appliedPage.current || shelf?.owner !== identityKey ||
+        lastPage.generation !== loadGeneration.current || !ownsPresentation(identityKey)) return;
+    appliedPage.current = lastPage;
+    const page = lastPage.inventory;
+    const visible = page.certificates.filter(item => item.status !== 'revoked');
+    const merged = [...new Map([...certificates, ...visible].map(item => [item.publicId, item])).values()];
+    setCertificates(merged);
+    void cacheCertificateInventory(lastPage.boundary, merged).catch(() => undefined);
+    for (const item of visible) {
+      if (item.status === 'pending' && item.canRetry) retryableArtifacts.current?.set(item.publicId, item.courseId);
+    }
+    if (visible.some(isCertificatePreparing)) setCertificatePending(true);
+    setUnavailableCertificateCount(count => count + page.unavailableCourseIds.length);
+  }, [certificates, identityKey, lastPage, ownsPresentation, shelf]);
+
+  const hasMoreCertificates = !!shelf && shelf.owner === identityKey &&
+    (lastPage?.offset ?? 0) < shelf.ids.length;
+  const loadMoreCertificates = () => {
+    if (hasMoreCertificates && certificateReadSettled.current && ownsPresentation(identityKey)) {
+      return extraPages.fetchNextPage({cancelRefetch: false});
     }
   };
 
@@ -667,8 +689,8 @@ export function useCertificatesController(
   };
 
   return {
-    moreError,
-    hasMoreCertificates: remainingIds.length > 0 && identityOwnerRef.current === identityKey,
+    moreError: hasMoreCertificates && extraPages.isError,
+    hasMoreCertificates,
     loadMoreCertificates,
     activeCertificateQrDestination,
     activeCourseTitle,

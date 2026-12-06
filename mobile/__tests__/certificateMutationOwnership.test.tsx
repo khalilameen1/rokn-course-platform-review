@@ -228,6 +228,22 @@ describe('certificate issue and recovery presentation ownership', () => {
     expect(controller.hasMoreCertificates).toBe(false);
   });
 
+  it('retries the same certificate page after an offline read and appends it once', async () => {
+    mockGet.mockResolvedValueOnce({data: {data: [], remaining_course_ids: [52]}});
+    await mount();
+    mockGet.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => { await controller.loadMoreCertificates(); });
+    await act(async () => { jest.advanceTimersByTime(1); });
+    expect(controller.moreError).toBe(true);
+    expect(controller.hasMoreCertificates).toBe(true);
+    mockGet.mockResolvedValueOnce({data: {data: [pendingDto]}});
+    await act(async () => { await controller.loadMoreCertificates(); });
+    await act(async () => { jest.advanceTimersByTime(1); });
+    expect(controller.certificates.map(item => item.publicId)).toEqual([credential]);
+    expect(controller.hasMoreCertificates).toBe(false);
+    expect(controller.moreError).toBe(false);
+  });
+
   it.each(['screen', 'background', 'unmount'] as const)(
     'does not send an issue prepared by a departed %s presentation',
     async departure => {
