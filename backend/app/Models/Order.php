@@ -136,13 +136,15 @@ class Order extends Model
         return max(0, (int) $this->package_coins);
     }
 
+    public const PROVIDER_PAYMENT_METHODS = [
+        self::PAYMENT_METHOD_KASHIER,
+        self::PAYMENT_METHOD_GOOGLE_PLAY,
+        self::PAYMENT_METHOD_APP_STORE,
+    ];
+
     public function requiresProviderVerification(): bool
     {
-        return $this->package_id !== null && in_array($this->payment_method, [
-            self::PAYMENT_METHOD_KASHIER,
-            self::PAYMENT_METHOD_GOOGLE_PLAY,
-            self::PAYMENT_METHOD_APP_STORE,
-        ], true);
+        return in_array($this->payment_method, self::PROVIDER_PAYMENT_METHODS, true);
     }
 
     // Order statuses
@@ -338,17 +340,11 @@ class Order extends Model
                 }
             }
 
-            if (
-                in_array($order->getOriginal('payment_method'), [
-                    self::PAYMENT_METHOD_KASHIER,
-                    self::PAYMENT_METHOD_GOOGLE_PLAY,
-                    self::PAYMENT_METHOD_APP_STORE,
-                ], true)
-                && $order->getOriginal('package_id') !== null
-            ) {
+            if (in_array($order->getOriginal('payment_method'), self::PROVIDER_PAYMENT_METHODS, true)) {
                 foreach ([
                     'user_id',
                     'order_ref',
+                    'course_id',
                     'package_id',
                     'payment_method',
                     'amount',

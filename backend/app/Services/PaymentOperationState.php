@@ -9,12 +9,6 @@ use Illuminate\Database\Eloquent\Builder;
 
 final readonly class PaymentOperationState
 {
-    private const PROVIDER_METHODS = [
-        Order::PAYMENT_METHOD_KASHIER,
-        Order::PAYMENT_METHOD_GOOGLE_PLAY,
-        Order::PAYMENT_METHOD_APP_STORE,
-    ];
-
     private const FAILURE_STATUSES = [
         'UNPAID', 'FAILED', 'FAILURE', 'DECLINED', 'VOIDED',
     ];
@@ -35,8 +29,7 @@ final readonly class PaymentOperationState
     public function openProviderCheckouts(): Builder
     {
         return Order::query()
-            ->whereIn('payment_method', self::PROVIDER_METHODS)
-            ->whereNotNull('package_id')
+            ->whereIn('payment_method', Order::PROVIDER_PAYMENT_METHODS)
             ->where('status', Order::STATUS_PENDING)
             ->where(fn (Builder $open) => $this->whereOperationallyOpen($open));
     }
@@ -65,7 +58,7 @@ final readonly class PaymentOperationState
         }
         if ($state === 'created') {
             $query->where('status', Order::STATUS_PENDING)
-                ->whereIn('payment_method', self::PROVIDER_METHODS)->whereNotNull('package_id')
+                ->whereIn('payment_method', Order::PROVIDER_PAYMENT_METHODS)
                 ->where(fn (Builder $evidence) => $this->whereKnownProviderStatus($evidence, self::CREATED_STATUSES, true))
                 ->where(fn (Builder $open) => $this->whereOperationallyOpen($open));
 
@@ -74,8 +67,9 @@ final readonly class PaymentOperationState
         if ($state === 'pending') {
             $query->where('status', Order::STATUS_PENDING)
                 ->where(function (Builder $pending): void {
-                    $pending->whereNotIn('payment_method', self::PROVIDER_METHODS)
-                        ->orWhereNull('package_id')->orWhere(function (Builder $provider): void {
+                    $pending->whereNotIn('payment_method', Order::PROVIDER_PAYMENT_METHODS)
+                        ->orWhereNull('payment_method')
+                        ->orWhere(function (Builder $provider): void {
                             $provider->whereNot(fn (Builder $evidence) => $this->whereKnownProviderStatus($evidence, self::CREATED_STATUSES, true))
                                 ->where(fn (Builder $open) => $this->whereOperationallyOpen($open));
                         });
@@ -127,7 +121,7 @@ final readonly class PaymentOperationState
 
     private function whereOperationallyExpired(Builder $query): void
     {
-        $query->whereIn('payment_method', self::PROVIDER_METHODS)->whereNotNull('package_id')
+        $query->whereIn('payment_method', Order::PROVIDER_PAYMENT_METHODS)
             ->where(function (Builder $expired): void {
                 $expired->where(function (Builder $providerExpired): void {
                     $providerExpired

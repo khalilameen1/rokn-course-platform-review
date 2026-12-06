@@ -804,13 +804,19 @@ final class FinancialProvenanceTest extends ApiTestCase
         self::assertSame(0, DB::table('package_user')->count());
     }
 
-    public function test_provider_controlled_order_cannot_be_approved_without_provider_evidence(): void
+    public static function kashierOrderTargets(): array
     {
-        $packageId = $this->packageRecord(500);
+        return ['course' => [true], 'coin package' => [false]];
+    }
+
+    #[DataProvider('kashierOrderTargets')]
+    public function test_provider_controlled_order_cannot_be_approved_without_provider_evidence(bool $course): void
+    {
         $order = Order::query()->create([
             'user_id' => $this->user->id,
-            'package_id' => $packageId,
-            'package_coins' => 500,
+            'course_id' => $course ? $this->courseId : null,
+            'package_id' => $course ? null : $this->packageRecord(500),
+            'package_coins' => $course ? null : 500,
             'payment_method' => Order::PAYMENT_METHOD_KASHIER,
             'amount' => 100,
             'final_amount' => 100,
@@ -828,6 +834,13 @@ final class FinancialProvenanceTest extends ApiTestCase
         self::assertSame(Order::STATUS_PENDING, $order->fresh()->status);
         self::assertSame(0, (int) $this->user->fresh()->wallet_coins);
         self::assertSame(0, WalletTransaction::query()->count());
+        self::assertFalse(CourseEnrollment::query()->where('order_id', $order->id)->exists());
+
+        if ($course) {
+            $this->expectException(\LogicException::class);
+            $this->expectExceptionMessage('Issued payment checkout facts are immutable.');
+            $order->update(['course_id' => null]);
+        }
     }
 
     public function test_backfill_reconstructs_fifo_and_preflight_blocks_unreconciled_history(): void
