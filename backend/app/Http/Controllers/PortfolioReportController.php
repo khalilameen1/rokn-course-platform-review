@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Support\PortfolioReportFields;
 use App\Models\FeedbackReport;
 use App\Services\PortfolioModerationService;
 use App\Services\PublicPortfolioService;
@@ -20,10 +21,7 @@ final class PortfolioReportController extends Controller
         SupportCaseSubmissionService $submissions
     ): RedirectResponse {
         abort_unless($portfolios->find($slug, 1, 1), 404);
-        $validated = $request->validate([
-            'message' => ['required', 'string', 'min:5', 'max:2000'],
-            'email' => ['nullable', 'email', 'max:255'],
-        ]);
+        $validated = $request->validate(PortfolioReportFields::rules());
         $submissions->reportPublicPortfolio($slug, $validated, $request->ip(), $request->userAgent());
 
         return redirect()->route('portfolio.public', $slug)->with('portfolio_report_sent', true);

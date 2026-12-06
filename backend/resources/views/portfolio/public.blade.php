@@ -102,9 +102,9 @@
         <form method="POST" action="{{ route('portfolio.report', $profile['slug']) }}">
             @csrf
             <label for="report-message">ما المشكلة؟</label>
-            <textarea id="report-message" name="message" rows="3" minlength="5" maxlength="2000" required>{{ old('message') }}</textarea>
+            <textarea id="report-message" name="message" rows="3" minlength="{{ \App\Support\PortfolioReportFields::MIN_MESSAGE_LENGTH }}" maxlength="{{ \App\Support\PortfolioReportFields::MAX_MESSAGE_LENGTH }}" required>{{ old('message') }}</textarea>
             <label for="report-email">بريدك للمتابعة (اختياري)</label>
-            <input id="report-email" name="email" type="email" maxlength="255" autocomplete="email" value="{{ old('email') }}">
+            <input id="report-email" name="email" type="email" maxlength="{{ \App\Support\PortfolioReportFields::MAX_EMAIL_LENGTH }}" autocomplete="email" value="{{ old('email') }}">
             <button type="submit">إرسال البلاغ</button>
         </form>
     </details>
