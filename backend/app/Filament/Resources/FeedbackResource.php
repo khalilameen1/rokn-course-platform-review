@@ -52,6 +52,13 @@ final class FeedbackResource extends ReadResource
 
     protected static string $legacyListRoute = 'admin.feedback.index';
 
+    public static function getNavigationBadge(): ?string
+    {
+        $count = app(\App\Services\AdminSidebarDataService::class)->forUser(auth('web')->user())['pending_support_count'];
+
+        return $count > 99 ? '99+' : ($count ? (string) $count : null);
+    }
+
     public static function allows(string $action, string $method = 'POST'): bool
     {
         return app(AdminPermissionMatrix::class)->allows(auth('web')->user(), 'admin.feedback.'.$action, $method);

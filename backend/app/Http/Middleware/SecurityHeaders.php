@@ -44,8 +44,12 @@ final class SecurityHeaders
         $contentType = strtolower((string) $response->headers->get('Content-Type'));
         if (str_contains($contentType, 'text/html')) {
             // Filament's Alpine expressions require eval. Keep that exception
-            // on the operations panel only; no CDN scripts run in this panel.
-            $scriptSources = $request->is('operations', 'operations/*')
+            // on staff routes that render the panel; only same-origin scripts run there.
+            $staffPanel = $request->is('operations', 'operations/*') || $request->routeIs(
+                'admin.courses.index', 'admin.courses.create', 'admin.courses.show',
+                'admin.courses.student-preview', 'admin.courses.certificate-preview'
+            );
+            $scriptSources = $staffPanel
                 ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
                 : "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://maps.googleapis.com https://maps.gstatic.com https://checkout.kashier.io https://*.kashier.io";
             // Existing dashboard templates still use inline handlers, scripts

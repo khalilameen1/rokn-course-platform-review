@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Auth\AdminPermissionMatrix;
-use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
+use App\Filament\Pages\CourseCatalogue;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema;
+use Tests\Support\RendersAdminPages;
 use Tests\TestCase;
 
 final class AdminAuthorizationMatrixTest extends TestCase
 {
+    use RefreshDatabase;
+    use RendersAdminPages;
+
     public function test_moderator_permissions_are_an_explicit_fail_closed_allow_list(): void
     {
         $matrix = app(AdminPermissionMatrix::class);
@@ -143,52 +146,22 @@ final class AdminAuthorizationMatrixTest extends TestCase
 
     public function test_moderator_navigation_does_not_render_administrator_only_links(): void
     {
-        $moderator = new User(['name' => 'Content Moderator']);
-        $moderator->role = 'moderator';
-        $this->app['auth']->guard()->setUser($moderator);
-
-        $html = view('admin.includes.aside')->render();
-
-        self::assertStringContainsString(route('admin.courses.index'), $html);
-        self::assertStringContainsString('مساحة المحتوى', $html);
-        self::assertStringContainsString('صناعة الكورس', $html);
-        self::assertStringContainsString(route('admin.teachers.index'), $html);
-        self::assertStringContainsString(route('admin.classifications.index'), $html);
-        self::assertStringContainsString('صفوف الرئيسية', $html);
-        self::assertStringNotContainsString(route('admin.levels.index'), $html);
-        self::assertStringNotContainsString(route('admin.paths.index'), $html);
-        self::assertStringNotContainsString(route('admin.settings'), $html);
-        self::assertStringNotContainsString(route('admin.orders.index'), $html);
-        self::assertStringNotContainsString(route('admin.payment-reconciliation-findings.index'), $html);
-        self::assertStringNotContainsString(route('admin.users.index'), $html);
-        self::assertStringNotContainsString(route('admin.student-progress.index'), $html);
-        self::assertStringNotContainsString(route('admin.feedback.index'), $html);
-        self::assertStringNotContainsString(route('admin.contacts.index'), $html);
-        self::assertStringNotContainsString(route('admin.operating-costs.index'), $html);
-        self::assertStringNotContainsString(route('admin.notifications.index'), $html);
-        self::assertStringContainsString(route('admin.project-submissions.index'), $html);
+        $html = $this->adminGet($this->dashboardUser('moderator'), route('admin.courses.create'))->assertOk()->getContent();
+        $xpath = $this->dom($html);
+        foreach (['course-catalogue', 'teachers', 'classifications', 'project-submissions'] as $slug) {
+            self::assertGreaterThan(0, $xpath->query('//*[@id="fi-main-sidebar"]//a[@href="'.url('operations/'.$slug).'"]')->length, $slug);
+        }
+        foreach (['levels', 'paths', 'app-settings', 'orders', 'payment-findings', 'students', 'student-progress', 'feedback', 'contacts', 'operating-costs', 'notifications'] as $slug) {
+            self::assertSame(0, $xpath->query('//*[@id="fi-main-sidebar"]//a[@href="'.url('operations/'.$slug).'"]')->length, $slug);
+        }
     }
 
     public function test_administrator_navigation_normalizes_legacy_role_case(): void
     {
-        Schema::create('contacts', function (Blueprint $table): void {
-            $table->id();
-            $table->boolean('read')->default(false);
-        });
-        $administrator = new User(['name' => 'Rokn Owner']);
-        $administrator->role = 'Admin';
-        $this->app['auth']->guard()->setUser($administrator);
-
-        try {
-            $html = view('admin.includes.aside')->render();
-
-            self::assertStringContainsString(route('admin.dashboard'), $html);
-            self::assertStringContainsString(route('admin.settings'), $html);
-            self::assertStringContainsString(route('admin.orders.index'), $html);
-            self::assertStringContainsString(route('admin.users.index'), $html);
-            self::assertStringNotContainsString('مساحة المحتوى', $html);
-        } finally {
-            Schema::dropIfExists('contacts');
+        $page = $this->adminGet($this->dashboardUser('Admin'), route('admin.courses.create'))->assertOk();
+        $xpath = $this->dom($page->getContent());
+        foreach ([CourseCatalogue::getUrl(), \App\Filament\Pages\AppSettings::getUrl(), \App\Filament\Resources\OrderResource::getUrl(), \App\Filament\Resources\StudentResource::getUrl()] as $url) {
+            self::assertGreaterThan(0, $xpath->query('//*[@id="fi-main-sidebar"]//a[@href="'.$url.'"]')->length, $url);
         }
     }
 }

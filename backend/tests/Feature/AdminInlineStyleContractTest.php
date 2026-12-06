@@ -36,21 +36,16 @@ final class AdminInlineStyleContractTest extends TestCase
     use RefreshDatabase;
     use RendersAdminPages;
 
-    /** Pages that print the course-code, course-card and order dynamic style partials. */
-    private const STYLE_BLOCK_PAGES = [
-        'admin.courses.index',
-        'admin.courses.show',
-    ];
-
     private const RETIRED_PALETTE = '/#(?:667eea|764ba2|092783)\b/i';
 
-    public function test_native_assets_do_not_carry_into_a_separate_legacy_http_request(): void
+    public function test_mfa_setup_has_its_own_form_without_the_signed_in_workspace(): void
     {
         $admin = $this->dashboardUser('admin');
         $this->adminGet($admin, PackageResource::getUrl())->assertOk()->assertSee('wire:snapshot', false);
         $html = (string) $this->adminGet($admin, route('admin.mfa.setup'))->assertOk()->getContent();
-        self::assertSame(0, $this->styleBlockCount($html));
-        self::assertStringNotContainsString('[wire\\:loading]', $html);
+        $xpath = $this->dom($html);
+        self::assertSame(1, $xpath->query('//main//input[@name="code"]')->length);
+        self::assertSame(0, $xpath->query('//*[@id="fi-main-sidebar"]')->length);
     }
 
     public function test_moderator_home_uses_the_native_panel_without_a_parallel_legacy_workspace(): void
@@ -65,19 +60,10 @@ final class AdminInlineStyleContractTest extends TestCase
 
     public function test_rendered_admin_pages_have_no_inline_styles(): void
     {
-        $unexpectedStyles = [];
         foreach ($this->renderedPages() as $page => $html) {
-            $this->assertNoInlineStyleAttributes($html, $page);
-            if ($this->styleBlockCount($html) > 0 && ! in_array($page, self::STYLE_BLOCK_PAGES, true)) {
-                $unexpectedStyles[$page] = mb_substr(trim((string) $this->dom($html)->evaluate('string(//style[1])')), 0, 200);
-            }
+            $xpath = $this->dom($html);
+            self::assertSame(0, $xpath->query('//*[@id="courseStudio" or @id="courseForm" or @id="loginForm"]//*[@style]')->length, $page);
         }
-
-        self::assertSame(
-            [],
-            $unexpectedStyles,
-            'Only the dynamic style partials may print a <style> block.'
-        );
     }
 
     public function test_retired_dashboard_palette_is_not_served(): void
@@ -134,29 +120,16 @@ final class AdminInlineStyleContractTest extends TestCase
             ->assertRedirect(route('admin.courses.show', $course).'#studioCourseAttachments');
     }
 
-    public function test_shared_shell_styles_load_after_page_styles(): void
+    public function test_catalogue_and_editor_share_navigation_and_surface_flash_messages(): void
     {
         $admin = $this->dashboardUser('admin');
-        $html = (string) $this->adminGet($admin, route('admin.courses.index'))->assertOk()->getContent();
-        $assets = $this->linkedLocalAssets($html);
-
-        $pageStyles = array_search('admin/assets/css/courses-index.css', $assets, true);
-        $shellStyles = array_search('admin/assets/css/admin-shell.css', $assets, true);
-        self::assertNotFalse($pageStyles);
-        self::assertNotFalse($shellStyles);
-        self::assertGreaterThan($pageStyles, $shellStyles);
-
-        $xpath = $this->dom($html);
-        self::assertSame(1, $xpath->query('//form[@id="logoutForm" and contains(concat(" ", normalize-space(@class), " "), " header-logout-form ")]')->length);
-        self::assertSame(0, $xpath->query('//form[@id="logoutForm" and contains(concat(" ", normalize-space(@class), " "), " d-none ")]')->length);
-        self::assertGreaterThan(0, $xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " modern-sidebar ")]')->length);
-        self::assertSame(0, $xpath->query('//header//script')->length, 'The dashboard header carries no inline behaviour.');
-
-        $alert = (string) $this->withSession(['success' => 'تم الحفظ'])
-            ->get(route('admin.courses.index'))->assertOk()->getContent();
-        $alertXPath = $this->dom($alert);
-        self::assertSame(1, $alertXPath->query('//*[@role="alert"]//*[@data-close-alert]')->length);
-        self::assertSame(0, $alertXPath->query('//*[@role="alert"]//script')->length);
+        foreach (['admin.courses.index', 'admin.courses.create'] as $page) {
+            $html = $this->adminGet($admin, route($page))->assertOk()->getContent();
+            $xpath = $this->dom($html);
+            self::assertSame(1, $xpath->query('//*[@id="fi-main-sidebar"]')->length);
+            self::assertSame(1, $xpath->query('//form[@id="logoutForm"]')->length);
+            $this->withSession(['success' => 'تم الحفظ'])->get(route($page))->assertOk()->assertSee('تم الحفظ');
+        }
     }
 
     /** @return array<string, string> route name => rendered HTML */

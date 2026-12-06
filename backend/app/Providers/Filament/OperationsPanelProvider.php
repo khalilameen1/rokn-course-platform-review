@@ -79,6 +79,8 @@ final class OperationsPanelProvider extends PanelProvider
             ->plugin(FilamentShieldPlugin::make()->navigationGroup('الإدارة')->navigationLabel('الأدوار')->navigationSort(40))
             ->login(fn () => redirect()->route('login'))
             ->brandName('رُكن')
+            ->userMenuItems(['logout' => fn (Action $action): Action => $action->visible(false)])
+            ->renderHook(PanelsRenderHook::TOPBAR_END, fn () => view('filament.staff-notifications'))
             // Filament uses shade 500 for light-mode filled-button hover.
             // Blue 500 with white 14px text is only 3.76:1; retain the normal
             // approved blue (600) for that state rather than weakening contrast.
