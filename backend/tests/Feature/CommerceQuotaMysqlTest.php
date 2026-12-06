@@ -154,7 +154,7 @@ final class CommerceQuotaMysqlTest extends TestCase
             $coupon->redemptions()->delete();
             DB::table('orders')->where('id', $order->id)->delete();
             $coupon->forceDelete();
-            $lesson->forceDelete();
+            $lesson->delete();
             $course->forceDelete();
             $this->deleteLearners($winner, $learner);
         }
