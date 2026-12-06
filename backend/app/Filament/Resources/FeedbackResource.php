@@ -81,14 +81,14 @@ final class FeedbackResource extends ReadResource
             TextColumn::make('updated_at')->label('آخر تحديث بتوقيت القاهرة')->dateTime('Y-m-d H:i')->timezone(BusinessClock::timezoneName())->visibleFrom('md'),
         ])->searchable(false)->filters([
             Filter::make('criteria')->schema([
-                TextInput::make('q')->label('رقم الحالة أو الرسالة أو الطالب')->maxLength(120),
+                TextInput::make('q')->label('رقم الحالة أو الرسالة أو الطالب')->maxLength(AdminSupportCaseReadService::SEARCH_LENGTH),
                 Select::make('status')->label('الحالة')->options(self::STATUSES),
                 Select::make('category')->label('النوع')->options(self::CATEGORIES),
                 Select::make('priority')->label('الأولوية')->options(self::PRIORITIES),
                 Select::make('assigned_to')->label('المسؤول')->searchable()->options(fn (): array => app(AdminSupportCaseReadService::class)->assignees()
                     ->mapWithKeys(fn ($user): array => [$user->id => $user->getFilamentName()])->all()),
                 Select::make('overdue')->label('الاستجابة')->options(['1' => 'تجاوز الموعد']),
-                TextInput::make('app_version')->label('إصدار التطبيق')->maxLength(32)->extraInputAttributes(['dir' => 'ltr']),
+                TextInput::make('app_version')->label('إصدار التطبيق')->maxLength(AdminSupportCaseReadService::APP_VERSION_LENGTH)->extraInputAttributes(['dir' => 'ltr']),
                 TextInput::make('course_id')->label('رقم الكورس')->integer(),
                 DatePicker::make('from')->label('من')->native(),
                 DatePicker::make('to')->label('إلى')->native()->afterOrEqual(fn (Get $get): string => filled($get('from')) ? 'from' : ''),

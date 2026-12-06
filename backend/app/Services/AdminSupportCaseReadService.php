@@ -21,6 +21,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** Shared read projection for the support inbox, case detail and filtered export. */
 final readonly class AdminSupportCaseReadService
 {
+    public const APP_VERSION_LENGTH = 32;
+
+    public const SEARCH_LENGTH = 120;
+
     public function __construct(private SupportCaseCompensationService $compensation) {}
 
     /** @return Collection<int, User> */
