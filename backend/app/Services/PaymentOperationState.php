@@ -29,23 +29,6 @@ final readonly class PaymentOperationState
         'AUTHORIZED', 'PROCESSING', 'SUCCESS', 'CAPTURED', 'PAID',
     ];
 
-    /** Same first-non-null precedence as KashierGatewayEvidenceService::status(). */
-    private const EVIDENCE_STATUS_PATHS = [
-        'payment_gateway_response->response->paymentStatus',
-        'payment_gateway_response->response->payment_status',
-        'payment_gateway_response->response->order->paymentStatus',
-        'payment_gateway_response->response->order->payment_status',
-        'payment_gateway_response->response->data[0]->paymentStatus',
-        'payment_gateway_response->response->data[0]->payment_status',
-        'payment_gateway_response->data->paymentStatus',
-        'payment_gateway_response->data->payment_status',
-        'payment_gateway_response->paymentStatus',
-        'payment_gateway_response->payment_status',
-        'payment_gateway_response->response->status',
-        'payment_gateway_response->data->status',
-        'payment_gateway_response->status',
-    ];
-
     public function __construct(private KashierGatewayEvidenceService $gatewayEvidence) {}
 
     /** Provider checkout attempts that still need operational follow-up. */
@@ -82,18 +65,8 @@ final readonly class PaymentOperationState
         }
         if ($state === 'created') {
             $query->where('status', Order::STATUS_PENDING)
-                ->whereIn('payment_method', self::PROVIDER_METHODS)
-                ->where(function (Builder $evidence): void {
-                    $evidence->where(function (Builder $missing): void {
-                        $missing->whereNull('payment_gateway_response')
-                            ->whereDoesntHave(
-                                'latestPaymentReconciliationFinding',
-                                static fn (Builder $finding) => $finding->whereNotNull('provider_status')
-                            );
-                    })->orWhere(
-                        fn (Builder $known) => $this->whereKnownProviderStatus($known, self::CREATED_STATUSES)
-                    );
-                })
+                ->whereIn('payment_method', self::PROVIDER_METHODS)->whereNotNull('package_id')
+                ->where(fn (Builder $evidence) => $this->whereKnownProviderStatus($evidence, self::CREATED_STATUSES, true))
                 ->where(fn (Builder $open) => $this->whereOperationallyOpen($open));
 
             return;
@@ -102,16 +75,8 @@ final readonly class PaymentOperationState
             $query->where('status', Order::STATUS_PENDING)
                 ->where(function (Builder $pending): void {
                     $pending->whereNotIn('payment_method', self::PROVIDER_METHODS)
-                        ->orWhere(function (Builder $provider): void {
-                            $provider->whereIn('payment_method', self::PROVIDER_METHODS)
-                                ->where(function (Builder $evidence): void {
-                                    $evidence->whereNotNull('payment_gateway_response')
-                                        ->orWhereHas(
-                                            'latestPaymentReconciliationFinding',
-                                            static fn (Builder $finding) => $finding->whereNotNull('provider_status')
-                                        );
-                                })
-                                ->where(fn (Builder $known) => $this->whereNoKnownProviderStatus($known, self::CREATED_STATUSES))
+                        ->orWhereNull('package_id')->orWhere(function (Builder $provider): void {
+                            $provider->whereNot(fn (Builder $evidence) => $this->whereKnownProviderStatus($evidence, self::CREATED_STATUSES, true))
                                 ->where(fn (Builder $open) => $this->whereOperationallyOpen($open));
                         });
                 });
@@ -162,7 +127,7 @@ final readonly class PaymentOperationState
 
     private function whereOperationallyExpired(Builder $query): void
     {
-        $query->whereIn('payment_method', self::PROVIDER_METHODS)
+        $query->whereIn('payment_method', self::PROVIDER_METHODS)->whereNotNull('package_id')
             ->where(function (Builder $expired): void {
                 $expired->where(function (Builder $providerExpired): void {
                     $providerExpired
@@ -202,56 +167,40 @@ final readonly class PaymentOperationState
     }
 
     /** @param list<string> $statuses */
-    private function whereKnownProviderStatus(Builder $query, array $statuses): void
+    private function whereKnownProviderStatus(Builder $query, array $statuses, bool $includeMissing = false): void
     {
-        $this->whereProviderStatusMatches($query, $statuses, true);
+        $path = 'payment_gateway_response->'.KashierGatewayEvidenceService::STATUS_KEY;
+        $statuses = array_merge($statuses, array_map('strtolower', $statuses));
+        $query->where(function (Builder $provider) use ($statuses, $path, $includeMissing): void {
+            $provider->where(function (Builder $kashier) use ($statuses, $path, $includeMissing): void {
+                $kashier->where('payment_method', Order::PAYMENT_METHOD_KASHIER)
+                    ->where(function (Builder $evidence) use ($statuses, $path, $includeMissing): void {
+                        $evidence->where(fn (Builder $known) => $known->whereNotNull($path)->whereIn($path, $statuses))
+                            ->orWhere(function (Builder $fallback) use ($statuses, $path, $includeMissing): void {
+                                $fallback->whereNull($path)->where(function (Builder $finding) use ($statuses, $includeMissing): void {
+                                    $finding->whereHas('latestPaymentReconciliationFinding', fn (Builder $row) => $row->whereIn('provider_status', $statuses));
+                                    if ($includeMissing) {
+                                        $finding->orWhereDoesntHave('latestPaymentReconciliationFinding', fn (Builder $row) => $row->whereNotNull('provider_status')->where('provider_status', '!=', ''));
+                                    }
+                                });
+                            });
+                    });
+            })->orWhere(function (Builder $other) use ($statuses, $includeMissing): void {
+                $other->where('payment_method', '!=', Order::PAYMENT_METHOD_KASHIER)
+                    ->where(function (Builder $store) use ($statuses, $includeMissing): void {
+                        $store->whereHas('storePurchase', fn (Builder $row) => $row->whereIn('status', $statuses));
+                        if ($includeMissing) {
+                            $store->orWhereDoesntHave('storePurchase', fn (Builder $row) => $row->whereNotNull('status')->where('status', '!=', ''));
+                        }
+                    });
+            });
+        });
     }
 
     /** @param list<string> $statuses */
     private function whereNoKnownProviderStatus(Builder $query, array $statuses): void
     {
-        $this->whereProviderStatusMatches($query, $statuses, false);
-    }
-
-    /** @param list<string> $statuses */
-    private function whereProviderStatusMatches(Builder $query, array $statuses, bool $matches): void
-    {
-        $statuses = array_values(array_unique(array_merge(
-            $statuses,
-            array_map('strtolower', $statuses)
-        )));
-        $query->where(function (Builder $status) use ($statuses, $matches): void {
-            foreach (self::EVIDENCE_STATUS_PATHS as $index => $path) {
-                $method = $index === 0 ? 'where' : 'orWhere';
-                $earlierPaths = array_slice(self::EVIDENCE_STATUS_PATHS, 0, $index);
-                $status->{$method}(function (Builder $candidate) use (
-                    $earlierPaths,
-                    $path,
-                    $statuses,
-                    $matches
-                ): void {
-                    foreach ($earlierPaths as $earlierPath) {
-                        $candidate->whereNull($earlierPath);
-                    }
-                    if ($matches) {
-                        $candidate->whereIn($path, $statuses);
-                    } else {
-                        $candidate->whereNotNull($path)->whereNotIn($path, $statuses);
-                    }
-                });
-            }
-            $status->orWhere(function (Builder $fallback) use ($statuses, $matches): void {
-                foreach (self::EVIDENCE_STATUS_PATHS as $path) {
-                    $fallback->whereNull($path);
-                }
-                $relation = static fn (Builder $finding) => $finding->whereIn('provider_status', $statuses);
-                if ($matches) {
-                    $fallback->whereHas('latestPaymentReconciliationFinding', $relation);
-                } else {
-                    $fallback->whereDoesntHave('latestPaymentReconciliationFinding', $relation);
-                }
-            });
-        });
+        $query->whereNot(fn (Builder $matched) => $this->whereKnownProviderStatus($matched, $statuses));
     }
 
     public function classify(Order $order, ?string $providerStatus): string

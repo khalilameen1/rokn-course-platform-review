@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\KashierGatewayEvidenceService;
 use App\Support\CourseAccessPlanSnapshot;
 use App\Support\PaymentEvidencePath;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -313,6 +314,13 @@ class Order extends Model
     protected static function booted(): void
     {
         static::saving(function (Order $order): void {
+            if ($order->payment_method === self::PAYMENT_METHOD_KASHIER
+                && $order->isDirty(['payment_gateway_response', 'payment_method'])
+                && is_array($order->payment_gateway_response)) {
+                $order->payment_gateway_response = app(KashierGatewayEvidenceService::class)
+                    ->withStatusForFiltering($order->payment_gateway_response);
+            }
+
             if (! $order->exists || $order->isDirty(['access_plan_id', 'access_plan_snapshot'])) {
                 CourseAccessPlanSnapshot::assertValidForPlan(
                     $order->access_plan_id !== null ? (int) $order->access_plan_id : null,

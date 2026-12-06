@@ -149,6 +149,22 @@ final class AdminPaymentOperationsReadServiceTest extends TestCase
         self::assertNotContains($authorized->id, $expiredIds);
     }
 
+    public function test_a_decline_in_transaction_history_matches_the_failed_filter_for_old_and_new_orders(): void
+    {
+        [$user, $package] = $this->fixtures();
+        $decline = ['response' => ['transactions' => [['operation' => 'PAY', 'status' => 'DECLINED']]]];
+        $order = $this->packageOrder($user, $package, ['status' => Order::STATUS_CANCELLED, 'payment_gateway_response' => $decline]);
+        $read = app(AdminPaymentOperationsReadService::class);
+        $failed = fn () => $read->index(['state' => 'failed'])['orders']->getCollection()->firstWhere('id', $order->id);
+        self::assertSame('failed', $failed()?->payment_operation_state);
+        \Illuminate\Support\Facades\DB::table('orders')->where('id', $order->id)->update([
+            'payment_gateway_response' => json_encode($decline, JSON_THROW_ON_ERROR),
+        ]);
+        (require database_path('migrations/2026_12_06_000001_index_kashier_evidence_status.php'))->up();
+        self::assertSame('failed', $failed()?->payment_operation_state);
+        self::assertNotContains($order->id, $read->index(['state' => 'cancelled'])['orders']->getCollection()->modelKeys());
+    }
+
     /** @return array{User, Package} */
     private function fixtures(): array
     {

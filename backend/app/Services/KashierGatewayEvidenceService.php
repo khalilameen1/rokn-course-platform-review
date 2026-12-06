@@ -43,6 +43,20 @@ final readonly class KashierGatewayEvidenceService
         return in_array(strtoupper(trim((string) $status)), ['SUCCESS', 'CAPTURED', 'PAID'], true);
     }
 
+    public const STATUS_KEY = 'rokn_payment_status';
+
+    /** @param array<string,mixed> $evidence @return array<string,mixed> */
+    public function withStatusForFiltering(array $evidence): array
+    {
+        unset($evidence[self::STATUS_KEY]);
+        $status = $this->status($evidence);
+        if ($status !== null) {
+            $evidence[self::STATUS_KEY] = $status;
+        }
+
+        return $evidence;
+    }
+
     /** @param array<string,mixed>|null $response */
     public function status(?array $response): ?string
     {
