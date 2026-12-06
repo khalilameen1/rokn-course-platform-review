@@ -1,3 +1,4 @@
+import type {ChatMessage} from '../types';
 import {asRecord} from '../courseLearning/shared';
 
 export type CourseChatTurnPhase =
@@ -93,3 +94,8 @@ export const courseChatTurnHasRetryAction = (
   if (phase === 'interrupted') return true;
   return phase === 'failed' && courseChatFailureHasRetryAction(code, canRetry);
 };
+
+export const isRecoverableChatMessage = (message: ChatMessage): boolean =>
+  message.role === 'assistant' &&
+  Boolean(message.clientRequestId) &&
+  courseChatTurnIsUnresolved(message.deliveryStatus);

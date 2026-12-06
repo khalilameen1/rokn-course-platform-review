@@ -20,7 +20,7 @@ import {
   mergeCourseChatHistories,
   saveCourseChatHistory,
 } from './persistence';
-import {courseChatTurnIsUnresolved} from './policy';
+import {isRecoverableChatMessage} from './policy';
 import {learnerCopy} from '../../../constants/learnerCopy';
 
 type Params = {
@@ -34,12 +34,7 @@ type Params = {
 };
 
 const hasRecoverableTurn = (messages: ChatMessage[]) =>
-  messages.some(
-    message =>
-      message.role === 'assistant' &&
-      Boolean(message.clientRequestId) &&
-      courseChatTurnIsUnresolved(message.deliveryStatus),
-  );
+  messages.some(isRecoverableChatMessage);
 
 /**
  * Owns the account/course-scoped transcript and composer draft. Server history

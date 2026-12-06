@@ -27,6 +27,7 @@ import {cleanUnicodeText} from '../../../utils/unicodeText';
 import {
   courseChatFailureCanStartFreshTurn,
   courseChatTurnIsUnresolved,
+  isRecoverableChatMessage,
 } from './policy';
 import {saveCourseChatHistory} from './persistence';
 import {pollAcceptedCourseChatTurn} from './turnPolling';
@@ -544,12 +545,7 @@ export const useCourseChatTurn = ({
     ) return;
     const pending = [...messagesRef.current]
       .reverse()
-      .find(
-        item =>
-          item.role === 'assistant' &&
-          item.clientRequestId &&
-          courseChatTurnIsUnresolved(item.deliveryStatus),
-      );
+      .find(isRecoverableChatMessage);
     if (!pending?.clientRequestId) return;
     const stopFlight = {
       conversation: conversationScope,
@@ -666,12 +662,7 @@ export const useCourseChatTurn = ({
     resumeInterruptedTurnRef.current = false;
     const assistant = [...messagesRef.current]
       .reverse()
-      .find(
-        message =>
-          message.role === 'assistant' &&
-          Boolean(message.clientRequestId) &&
-          courseChatTurnIsUnresolved(message.deliveryStatus),
-      );
+      .find(isRecoverableChatMessage);
     if (!assistant?.clientRequestId) return;
     const user = messagesRef.current.find(
       message =>
