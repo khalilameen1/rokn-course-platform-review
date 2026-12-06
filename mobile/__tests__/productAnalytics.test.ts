@@ -13,6 +13,11 @@ jest.mock('../src/constants/api', () => ({
 describe('product analytics', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
+    const uuids = jest.requireMock('expo-crypto').randomUUID as jest.Mock;
+    let sequence = 0;
+    uuids.mockImplementation(
+      () => '00000000-0000-4000-8000-' + String(++sequence).padStart(12, '0'),
+    );
     await AsyncStorage.clear();
   });
 
@@ -46,11 +51,6 @@ describe('product analytics', () => {
   });
 
   it('persists distinct native event IDs and keeps them when delivering the batch', async () => {
-    const uuids = jest.requireMock('expo-crypto').randomUUID as jest.Mock;
-    let sequence = 0;
-    uuids.mockImplementation(
-      () => '00000000-0000-4000-8000-' + String(++sequence).padStart(12, '0'),
-    );
     await trackProductEvent({event_name: 'home_viewed', screen_key: 'home'});
     await trackProductEvent({event_name: 'home_viewed', screen_key: 'home'});
     const payloads = (await readQueuedProductEvents()).map(
