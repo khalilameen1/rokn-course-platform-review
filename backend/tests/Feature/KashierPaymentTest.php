@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Exceptions\KashierCheckoutConflict;
 use App\Http\Middleware\AppFrontNameSpace;
 use App\Http\Middleware\WebsiteVisitorCount;
+use App\Models\CourseCheckout;
 use App\Models\Order;
 use App\Models\Package;
 use App\Models\User;
@@ -65,6 +66,7 @@ class KashierPaymentTest extends TestCase
     {
         parent::setUp();
         $this->setUpSchema();
+        (require database_path('migrations/2026_09_15_000100_create_course_checkouts_table.php'))->up();
         $this->setUpData();
 
         // Disable tenant & visitor-count middleware that block all API requests
@@ -367,6 +369,7 @@ class KashierPaymentTest extends TestCase
 
     private function tearDownSchema(): void
     {
+        Schema::dropIfExists('course_checkouts');
         Schema::dropIfExists('payment_reconciliation_findings');
         Schema::dropIfExists('product_feature_flags');
         Schema::dropIfExists('financial_entitlement_holds');
@@ -507,10 +510,23 @@ class KashierPaymentTest extends TestCase
     // 1. INITIATE PAYMENT
     // =========================================================================
 
-    public function test_authenticated_user_can_initiate_payment_for_a_package(): void
+    private function authorizedCheckout(Package $package): string
+    {
+        $funding = ['id' => $package->id, 'coins' => $package->coins, 'price' => $package->price, 'direct_price' => $package->price];
+
+        return CourseCheckout::firstOrCreate(['user_id' => $this->user->id, 'package_id' => $package->id], [
+            'public_id' => (string) \Illuminate\Support\Str::uuid(), 'course_id' => 1,
+            'channel' => 'direct', 'status' => 'pending_payment',
+            'terms' => ['selected_package' => $funding], 'terms_hash' => hash('sha256', json_encode($funding)),
+            'authorized_at' => now()->subSecond(), 'expires_at' => now()->addMinutes(20),
+        ])->public_id;
+    }
+
+    public function test_authenticated_user_can_fund_an_authorized_course_checkout(): void
     {
         $response = $this->actingAs($this->user, 'api')
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
             ]);
 
@@ -557,6 +573,7 @@ class KashierPaymentTest extends TestCase
 
         $response = $this->actingAs($this->user, 'api')
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
             ]);
 
@@ -575,6 +592,7 @@ class KashierPaymentTest extends TestCase
 
         $response = $this->actingAs($this->user, 'api')
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
             ]);
 
@@ -590,6 +608,7 @@ class KashierPaymentTest extends TestCase
     public function test_unauthenticated_user_cannot_initiate_payment(): void
     {
         $response = $this->postJson('/api/v1/payment/initiate', [
+            'course_checkout_id' => $this->authorizedCheckout($this->package),
             'package_id' => $this->package->id,
         ]);
 
@@ -627,13 +646,13 @@ class KashierPaymentTest extends TestCase
     {
         // First initiation
         $first = $this->actingAs($this->user, 'api')
-            ->postJson('/api/v1/payment/initiate', ['package_id' => $this->package->id]);
+            ->postJson('/api/v1/payment/initiate', ['package_id' => $this->package->id, 'course_checkout_id' => $this->authorizedCheckout($this->package)]);
         $first->assertStatus(200);
         $firstRef = $first->json('order_ref');
 
         // Second initiation — same user, same package
         $second = $this->actingAs($this->user, 'api')
-            ->postJson('/api/v1/payment/initiate', ['package_id' => $this->package->id]);
+            ->postJson('/api/v1/payment/initiate', ['package_id' => $this->package->id, 'course_checkout_id' => $this->authorizedCheckout($this->package)]);
         $second->assertStatus(200);
         $secondRef = $second->json('order_ref');
 
@@ -664,6 +683,7 @@ class KashierPaymentTest extends TestCase
         $fresh = $this->actingAs($this->user, 'api')
             ->withHeader('Idempotency-Key', $key)
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
                 'idempotency_key' => $key,
             ]);
@@ -688,6 +708,7 @@ class KashierPaymentTest extends TestCase
         $response = $this->actingAs($this->user, 'api')
             ->withHeader('Idempotency-Key', $key)
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
                 'idempotency_key' => $key,
             ]);
@@ -808,6 +829,7 @@ class KashierPaymentTest extends TestCase
         $response = $this->actingAs($this->user, 'api')
             ->withHeader('Idempotency-Key', '96e07193-d6a9-4b62-9976-b652b4e4f8a7')
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($otherPackage),
                 'package_id' => $otherPackage->id,
                 'idempotency_key' => '96e07193-d6a9-4b62-9976-b652b4e4f8a7',
             ]);
@@ -854,6 +876,7 @@ class KashierPaymentTest extends TestCase
         $response = $this->actingAs($this->user, 'api')
             ->withHeader('Idempotency-Key', '96e07193-d6a9-4b62-9976-b652b4e4f8a7')
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
                 'idempotency_key' => '96e07193-d6a9-4b62-9976-b652b4e4f8a7',
             ]);
@@ -880,6 +903,7 @@ class KashierPaymentTest extends TestCase
         $response = $this->actingAs($this->user, 'api')
             ->withHeader('Idempotency-Key', $key)
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
                 'idempotency_key' => $key,
             ]);
@@ -910,11 +934,13 @@ class KashierPaymentTest extends TestCase
         $this->actingAs($this->user, 'api')
             ->withHeader('Idempotency-Key', '96e07193-d6a9-4b62-9976-b652b4e4f8a7')
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
                 'idempotency_key' => '96e07193-d6a9-4b62-9976-b652b4e4f8a7',
             ])
             ->assertStatus(409)
             ->assertJsonPath('code', 'pending_checkout_exists')
+            ->assertJsonPath('payment_url', null)
             ->assertJsonPath('order_ref', $pending->order_ref);
 
         self::assertSame(Order::STATUS_PENDING, $pending->fresh()->status);
@@ -949,6 +975,7 @@ class KashierPaymentTest extends TestCase
         $response = $this->actingAs($this->user, 'api')
             ->withHeader('Idempotency-Key', $key)
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
                 'expected_amount' => self::PACKAGE_PRICE,
                 'expected_coins' => self::PACKAGE_COINS,
@@ -1002,6 +1029,7 @@ class KashierPaymentTest extends TestCase
         $this->actingAs($this->user, 'api')
             ->withHeader('Idempotency-Key', $key)
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
                 'expected_amount' => self::PACKAGE_PRICE,
                 'expected_coins' => self::PACKAGE_COINS,
@@ -1039,9 +1067,12 @@ class KashierPaymentTest extends TestCase
             ], 200),
         ]);
 
+        CourseCheckout::where('public_id', $this->authorizedCheckout($this->package))
+            ->update(['funding_order_id' => $pending->id]);
         $this->actingAs($this->user, 'api')
             ->withHeader('Idempotency-Key', $key)
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
                 'idempotency_key' => $key,
             ])
@@ -1067,6 +1098,7 @@ class KashierPaymentTest extends TestCase
         $response = $this->actingAs($this->user, 'api')
             ->withHeader('Idempotency-Key', '96e07193-d6a9-4b62-9976-b652b4e4f8a7')
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
                 'idempotency_key' => '96e07193-d6a9-4b62-9976-b652b4e4f8a7',
             ]);
@@ -1094,6 +1126,7 @@ class KashierPaymentTest extends TestCase
         $response = $this->actingAs($this->user, 'api')
             ->withHeader('Idempotency-Key', $key)
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
                 'idempotency_key' => $key,
             ]);
@@ -1128,6 +1161,7 @@ class KashierPaymentTest extends TestCase
         $response = $this->actingAs($this->user, 'api')
             ->withHeader('Idempotency-Key', '96e07193-d6a9-4b62-9976-b652b4e4f8a7')
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($otherPackage),
                 'package_id' => $otherPackage->id,
                 'idempotency_key' => '96e07193-d6a9-4b62-9976-b652b4e4f8a7',
             ]);
@@ -1142,6 +1176,7 @@ class KashierPaymentTest extends TestCase
     {
         $key = '96e07193-d6a9-4b62-9976-b652b4e4f8a7';
         $payload = [
+            'course_checkout_id' => $this->authorizedCheckout($this->package),
             'package_id' => $this->package->id,
             'idempotency_key' => $key,
         ];
@@ -1170,6 +1205,7 @@ class KashierPaymentTest extends TestCase
     {
         $key = '96e07193-d6a9-4b62-9976-b652b4e4f8a7';
         $payload = [
+            'course_checkout_id' => $this->authorizedCheckout($this->package),
             'package_id' => $this->package->id,
             'idempotency_key' => $key,
         ];
@@ -1205,6 +1241,7 @@ class KashierPaymentTest extends TestCase
         $response = $this->actingAs($this->user, 'api')
             ->withHeader('Idempotency-Key', '96e07193-d6a9-4b62-9976-b652b4e4f8a7')
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
                 'idempotency_key' => '1bc7f205-2870-456f-90f2-eed50143f46a',
             ]);
@@ -1226,6 +1263,7 @@ class KashierPaymentTest extends TestCase
 
         $this->actingAs($this->user, 'api')
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
                 'idempotency_key' => $key,
             ])
@@ -1233,6 +1271,7 @@ class KashierPaymentTest extends TestCase
 
         $this->actingAs($this->user, 'api')
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($otherPackage),
                 'package_id' => $otherPackage->id,
                 'idempotency_key' => $key,
             ])
@@ -1246,6 +1285,7 @@ class KashierPaymentTest extends TestCase
     {
         $this->actingAs($this->user, 'api')
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
                 'expected_amount' => self::PACKAGE_PRICE + 1,
                 'idempotency_key' => 'typed-reason-terms-changed-0001',
@@ -1256,6 +1296,7 @@ class KashierPaymentTest extends TestCase
         $this->package->forceFill(['is_active' => false])->save();
         $this->actingAs($this->user, 'api')
             ->postJson('/api/v1/payment/initiate', [
+                'course_checkout_id' => $this->authorizedCheckout($this->package),
                 'package_id' => $this->package->id,
                 'idempotency_key' => 'typed-reason-unavailable-0001',
             ])
@@ -1318,14 +1359,16 @@ class KashierPaymentTest extends TestCase
         }
     }
 
-    public function test_successful_callback_approves_order_and_credits_coins(): void
+    #[TestWith(['/payment/callback'])]
+    #[TestWith(['/recharge/callback'])]
+    public function test_successful_callback_approves_order_and_credits_coins(string $path): void
     {
         $this->createPendingOrder();
         $this->fakeKashierCapture($this->orderRef, 'TXN-SUCCESS-001');
 
         $params = $this->buildKashierParams($this->orderRef, 'SUCCESS', 'TXN-SUCCESS-001');
 
-        $response = $this->getJson('/payment/callback?'.http_build_query($params));
+        $response = $this->getJson($path.'?'.http_build_query($params));
 
         $response->assertStatus(200);
         // Should render the Blade result page — check it contains the success indicator

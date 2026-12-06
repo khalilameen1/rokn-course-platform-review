@@ -46,7 +46,7 @@ final class LandingViewTest extends TestCase
             self::assertStringNotContainsString('معاينة واجهة المشغّل', $html);
             self::assertStringNotContainsString('عبر كاشير', $html);
             self::assertStringNotContainsString('نفس الحساب', $html);
-            self::assertStringNotContainsString(route('web-wallet.index'), $html);
+            self::assertStringNotContainsString('/recharge', $html);
             self::assertStringNotContainsString('class="account-nav"', $html);
             self::assertStringNotContainsString('class="recharge-section"', $html);
             self::assertStringNotContainsString('class="recharge-nav"', $html);

@@ -37,6 +37,11 @@ final class CourseCheckoutController extends Controller
             'package_id' => ['nullable', 'integer', 'min:1'],
         ]);
 
+        if ($input['channel'] === 'direct') {
+            $input['funding_mode'] = 'exact_shortfall';
+            unset($input['package_id']);
+        }
+
         return $this->respond(fn (User $user) => $this->checkouts->create($user, $input));
     }
 

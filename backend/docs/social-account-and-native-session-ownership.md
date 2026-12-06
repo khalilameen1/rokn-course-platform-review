@@ -76,11 +76,6 @@ response renderer. Browser replay/finalization remains at the completion boundar
 including revocation if claim finalization loses ownership and retry after a
 transient failure. The browser credential validation limits are preserved.
 
-Browser recharge login intentionally has a different contract: it may resolve
-only an already-linked exact provider identity and must never create/link an
-account by matching email. `WebWalletAuthController` does not use the new binding
-owner. Do not merge the two policies merely to reuse code.
-
 ## Evidence and remaining work
 
 - `SocialAccountBindingOwnershipTest` covers first-insert identity, replay,

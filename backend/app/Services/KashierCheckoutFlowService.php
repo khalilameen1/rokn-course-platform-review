@@ -73,7 +73,7 @@ final readonly class KashierCheckoutFlowService
                 'package_id' => 'required|integer|exists:packages,id',
                 'expected_amount' => 'nullable|numeric|min:0.01|max:100000000',
                 'expected_coins' => 'nullable|integer|min:1|max:1000000000',
-                'course_checkout_id' => 'nullable|uuid',
+                'course_checkout_id' => 'required|uuid',
                 'checkout_surface' => 'nullable|in:browser',
                 'idempotency_key' => [
                     'nullable',
@@ -82,10 +82,7 @@ final readonly class KashierCheckoutFlowService
                     'max:140',
                     'regex:/\A[A-Za-z0-9][A-Za-z0-9._:-]{15,139}\z/D',
                 ],
-            ]);
-            if (($validated['checkout_surface'] ?? null) === 'browser' && empty($validated['course_checkout_id'])) {
-                throw ValidationException::withMessages(['course_checkout_id' => 'اختر الاشتراك قبل الدفع']);
-            }
+            ], ['course_checkout_id.required' => 'اختر اشتراك الكورس قبل الدفع']);
         } catch (ValidationException $exception) {
             return $this->responses->make(
                 false,
@@ -136,9 +133,9 @@ final readonly class KashierCheckoutFlowService
                     $clientRequestKey,
                     isset($validated['expected_amount']) ? Money::ofEgp($validated['expected_amount']) : null,
                     isset($validated['expected_coins']) ? (int) $validated['expected_coins'] : null,
-                    $validated['course_checkout_id'] ?? null
+                    $validated['course_checkout_id']
                 );
-                if ($checkout['closed'] === null && ! empty($validated['course_checkout_id'])) {
+                if ($checkout['closed'] === null) {
                     // Bind before returning any payment URL. A rejected binding
                     // rolls back the local order and cannot leave a phantom payment.
                     app(CourseCheckoutService::class)->bindFundingOrder(
@@ -159,7 +156,7 @@ final readonly class KashierCheckoutFlowService
                 if ($checkout['closed'] === 'expired' && $order->status === Order::STATUS_PENDING) {
                     $order = $this->reconcileProviderOrder($order);
                     if ($order->status === Order::STATUS_PENDING) {
-                        return $this->pendingCheckoutResponse($order, $callbackUrl, $browserCheckoutId);
+                        return $this->pendingCheckoutResponse($order, $callbackUrl, $validated['course_checkout_id'], $browserCheckoutId !== null);
                     }
                 }
                 if ($order->isFinanciallyEffective()) {
@@ -248,7 +245,7 @@ final readonly class KashierCheckoutFlowService
                     return $this->initiate($request, false, $user, $callbackUrl);
                 }
                 if ($pendingOrder->status === Order::STATUS_PENDING) {
-                    return $this->pendingCheckoutResponse($pendingOrder, $callbackUrl, $browserCheckoutId);
+                    return $this->pendingCheckoutResponse($pendingOrder, $callbackUrl, $validated['course_checkout_id'], $browserCheckoutId !== null);
                 }
             }
 
@@ -579,13 +576,14 @@ final readonly class KashierCheckoutFlowService
         );
     }
 
-    private function pendingCheckoutResponse(Order $order, string $callbackUrl, ?string $browserCheckoutId = null): JsonResponse
+    private function pendingCheckoutResponse(Order $order, string $callbackUrl, string $checkoutId, bool $browser): JsonResponse
     {
         $paymentUrl = null;
-        if ($order->financial_status !== Order::FINANCIAL_REVIEW_REQUIRED) {
+        $coursePayments = app(CourseBrowserPaymentService::class);
+        if ($coursePayments->payableCheckout($order, $checkoutId)) {
             try {
-                $paymentUrl = $browserCheckoutId !== null
-                    ? app(CourseBrowserPaymentService::class)->urlFor($order, $browserCheckoutId)
+                $paymentUrl = $browser
+                    ? $coursePayments->urlFor($order, $checkoutId)
                     : $this->kashier->getHppUrl(
                         (string) $order->order_ref,
                         Money::ofEgp($order->final_amount)->toDecimalString(),
@@ -597,7 +595,7 @@ final readonly class KashierCheckoutFlowService
             }
         }
 
-        $unavailableForCurrentCourse = $browserCheckoutId !== null && $paymentUrl === null;
+        $unavailableForCurrentCourse = $browser && $paymentUrl === null;
 
         return $this->responses->make(
             false,

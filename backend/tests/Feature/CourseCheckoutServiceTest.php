@@ -881,6 +881,21 @@ final class CourseCheckoutServiceTest extends TestCase
         return [$user->fresh(), $course, app(CourseCheckoutService::class)];
     }
 
+    public function test_direct_http_quote_only_charges_the_shortfall_even_with_an_old_package_selection(): void
+    {
+        [$user, $course] = $this->fixture(20, 200);
+        $this->withoutMiddleware(WebsiteVisitorCount::class);
+        $rate = $this->storePackage(900);
+        $rate->forceFill(['direct_enabled' => true, 'price' => '11.11'])->save();
+        $input = array_replace($this->input($course), ['channel' => 'direct']);
+        foreach ([$input, $input + ['funding_mode' => 'package', 'package_id' => $rate->id]] as $request) {
+            $quote = $this->actingAs($user, 'api')->postJson('/api/v1/course-checkouts', $request)->assertOk();
+            $quote->assertJsonPath('data.allocation.reward_coins', 80)
+                ->assertJsonPath('data.selected_package.coins', 300)
+                ->assertJsonPath('data.selected_package.direct_price', 3.33);
+        }
+    }
+
     public function test_exact_direct_funding_freezes_the_shortfall_and_survives_rate_changes(): void
     {
         [$user, $course, $service] = $this->fixture(20, 200);
@@ -1323,6 +1338,13 @@ final class CourseCheckoutServiceTest extends TestCase
         $payload = ['package_id' => $package->id, 'checkout_surface' => 'browser',
             'idempotency_key' => 'course-browser-owner-test-0001'];
         $this->actingAs($user, 'api')->postJson('/api/v1/payment/initiate', $payload)->assertStatus(422);
+        $this->postJson('/api/v1/payment/initiate', ['package_id' => $package->id])
+            ->assertStatus(422)->assertJsonPath('code', 'validation_error');
+        foreach (['/recharge', '/recharge/auth/google', '/recharge/orders/old'] as $path) {
+            $this->get($path)->assertNotFound();
+        }
+        $this->post('/recharge/checkout')->assertNotFound();
+        self::assertSame(0, Order::count());
         $input = $this->input($course);
         $input['channel'] = 'direct';
         $input['package_id'] = $package->id;

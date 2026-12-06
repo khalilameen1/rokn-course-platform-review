@@ -354,11 +354,6 @@
       "classification": "first_party"
     },
     {
-      "path": "public/css/web-wallet.css",
-      "sha256": "5aa8204772f5e3235b11d7a7356bc2a9ca78d548981847fc6199ed56855145b9",
-      "classification": "first_party"
-    },
-    {
       "path": "public/favicon.ico",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "classification": "first_party"
@@ -512,11 +507,6 @@
     {
       "path": "public/js/landing.js",
       "sha256": "6468c98f450ce61d411c01f058b80ef9f9fd7e939e8223ad993cac378a115846",
-      "classification": "first_party"
-    },
-    {
-      "path": "public/js/web-wallet.js",
-      "sha256": "2ad142ce68b9089a7cc900bf109ba579bd836a822b2263c1e7ed10cc52f14b19",
       "classification": "first_party"
     },
     {

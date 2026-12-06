@@ -3,7 +3,6 @@
 @php
     $pageTitle = $setting?->{'seo_meta_title_'.$locale} ?: ($setting?->{'site_name_'.$locale} ?: 'Rokn');
     $hasDownloads = filled($downloadChannels['play'] ?? null) || filled($downloadChannels['appstore'] ?? null);
-    $showAccountLink = false;
     $headline = $designSetting->exists && filled($designSetting->{'slogan_1_'.$locale})
         ? $designSetting->{'slogan_1_'.$locale}
         : __('landing.hero_title');

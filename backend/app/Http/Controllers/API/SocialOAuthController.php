@@ -232,10 +232,8 @@ final class SocialOAuthController extends Controller
             return $this->loginExpired();
         }
 
-        // Browser checkout issues a restricted cookie session, not an app
-        // device token. Its completion must stay on the browser endpoint.
-        if ($attempt->return_to === $this->socialProviders->webWalletReturnUrl()) {
-            abort(422, 'أكمل تسجيل الدخول من صفحة الشحن');
+        if (! in_array($attempt->return_to, $this->allowedReturnUrls(), true)) {
+            return $this->loginExpired();
         }
 
         if (! $this->browserProviders()->contains((string) $attempt->provider)) {
@@ -489,12 +487,10 @@ final class SocialOAuthController extends Controller
             return [];
         }
 
-        $safe = array_values(array_unique(array_filter(array_map(
+        return array_values(array_unique(array_filter(array_map(
             static fn ($value): string => trim((string) $value),
             $urls
         ), static fn (string $value): bool => $value === 'rokn://auth')));
-
-        return [...$safe, $this->socialProviders->webWalletReturnUrl()];
     }
 
     private function facebookGraphVersion(): string

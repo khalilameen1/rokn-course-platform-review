@@ -16,11 +16,8 @@ use App\Http\Controllers\PublicCertificateController;
 use App\Http\Controllers\PublicPortfolioController;
 use App\Http\Controllers\PublicPortfolioMediaController;
 use App\Http\Controllers\StaticPageController;
-use App\Http\Controllers\WebWalletAuthController;
-use App\Http\Controllers\WebWalletController;
 use App\Http\Middleware\ApplyLocale;
 use App\Http\Middleware\EncryptCookies;
-use App\Http\Middleware\StudentWalletSession;
 use App\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Session\Middleware\StartSession;
@@ -56,32 +53,9 @@ Route::get('/course-attachments/{course}/{pdf}', CourseAttachmentDownloadControl
     ->name('course-attachment.download');
 Route::get('/downloads/rokn-preview.apk', PreviewAppDownloadController::class)
     ->name('app-download.preview');
-// Separate from /wallet, which is an installed-app link. The website uses
-// the same learner and ledger without changing app checkout or staff login.
-Route::prefix('recharge')->name('web-wallet.')
-    ->middleware(StudentWalletSession::class)->group(function () {
-        Route::get('/', [WebWalletController::class, 'index'])->name('index');
-        Route::get('auth/complete', [WebWalletAuthController::class, 'complete'])
-            ->middleware('throttle:web-wallet-auth-complete')->name('auth.complete');
-        Route::get('auth/{provider}', [WebWalletAuthController::class, 'start'])
-            ->whereIn('provider', ['google', 'facebook', 'tiktok'])->middleware('throttle:web-wallet-auth-start')->name('auth.start');
-        Route::post('logout', [WebWalletAuthController::class, 'logout'])->name('logout');
-        Route::get('callback', [WebWalletController::class, 'callback'])
-            ->middleware(['recovery.write', 'throttle:kashier-callback'])->name('callback');
-        Route::middleware(StudentWalletSession::class.':required')->group(function () {
-            Route::post('checkout', [WebWalletController::class, 'pay'])
-                ->middleware('throttle:web-wallet-write')->name('pay');
-            Route::get('orders/{orderRef}', [WebWalletController::class, 'receipt'])->name('receipt');
-            Route::get('orders/{orderRef}/status', [WebWalletController::class, 'status'])
-                ->middleware('throttle:web-wallet-read')->name('status');
-            Route::post('orders/{orderRef}/reconcile', [WebWalletController::class, 'reconcile'])
-                ->middleware(['recovery.write', 'throttle:web-wallet-reconcile'])->name('reconcile');
-            Route::post('orders/{orderRef}/resume', [WebWalletController::class, 'resume'])
-                ->middleware('throttle:web-wallet-write')->name('resume');
-            Route::post('orders/{orderRef}/abandon', [WebWalletController::class, 'abandon'])
-                ->middleware(['recovery.write', 'throttle:web-wallet-reconcile'])->name('abandon');
-        });
-    });
+// Kashier can still return a payment issued before standalone top-ups closed.
+Route::get('/recharge/callback', [PaymentController::class, 'callback'])
+    ->middleware(['recovery.write', 'throttle:kashier-callback']);
 Route::get('/saved', AppLinkFallbackController::class);
 Route::get('/profile/{tab}', AppLinkFallbackController::class)
     ->whereIn('tab', ['saved', 'certificates', 'portfolio']);
