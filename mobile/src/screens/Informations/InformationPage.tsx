@@ -14,27 +14,40 @@ import {
 import {
   bundledPublicContent,
   getPublicContent,
+  type PublicContentDocument,
   type PublicContentPage,
 } from '../../services/publicContent';
 import type {RootNavigation} from '../../navigation/types';
 
 export default function InformationPage({page}: {page: PublicContentPage}) {
+  return <InformationDocument key={page} page={page} />;
+}
+
+function InformationDocument({page}: {page: PublicContentPage}) {
   const [indexOpen, setIndexOpen] = useState(false);
   const scroller = React.useRef<ScrollView | null>(null);
   const anchors = React.useRef<Record<number, View | null>>({});
   const navigation = useNavigation<RootNavigation>();
-  const [document, setDocument] = useState(() => bundledPublicContent(page));
+  const [document, setDocument] = useState<PublicContentDocument | null>(null);
 
   useEffect(() => {
     let active = true;
-    setDocument(bundledPublicContent(page));
-    void getPublicContent(page).then(content => {
+    const display = (content: PublicContentDocument) => {
       if (active) setDocument(content);
-    });
+    };
+    void getPublicContent(page, display).then(display);
     return () => {
       active = false;
     };
   }, [page]);
+
+  if (!document) {
+    return (
+      <Container noPadding>
+        <HeaderWithBack title={bundledPublicContent(page).title} />
+      </Container>
+    );
+  }
 
   const inline =
     page === 'returns' &&

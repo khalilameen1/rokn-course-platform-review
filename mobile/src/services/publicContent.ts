@@ -92,39 +92,44 @@ const responseDocument = (
   return parsePublicContent(data.content);
 };
 
-export const getPublicContent = async (
+const fetchPublicContent = async (
   page: PublicContentPage,
 ): Promise<PublicContentDocument> => {
-  const key = cacheKey(page);
-  const cached = await getItem<CachedPublicContent>(key).catch(() => null);
-  const cachedDocument = parsePublicContent(cached?.document);
-  if (
-    cachedDocument &&
-    Number.isFinite(cached?.savedAt) &&
-    isServerTimestampFresh(cached!.savedAt, CACHE_TTL_MS)
-  ) {
-    return cachedDocument;
-  }
-  try {
-    const response = await publicRequest.get(`content/pages/${page}`, {
-      skipAuthorization: true,
-      headers: {'Accept-Language': 'ar'},
-    } as RoknRequestConfig);
-    const envelope = response?.data ?? {};
-    const document = responseDocument(envelope.data ?? envelope, page);
-    if (!document) throw new Error('Invalid public content document');
-    await saveItem(key, {document, savedAt: serverNowMs()}).catch(
-      () => undefined,
-    );
+  const response = await publicRequest.get(`content/pages/${page}`, {
+    skipAuthorization: true,
+    headers: {'Accept-Language': 'ar'},
+  } as RoknRequestConfig);
+  const envelope = response?.data ?? {};
+  const document = responseDocument(envelope.data ?? envelope, page);
+  if (!document) throw new Error('Invalid public content document');
+  await saveItem(cacheKey(page), {document, savedAt: serverNowMs()}).catch(
+    () => undefined,
+  );
+  return document;
+};
+
+export const getPublicContent = async (
+  page: PublicContentPage,
+  onSnapshot?: (document: PublicContentDocument) => void,
+): Promise<PublicContentDocument> => {
+  const cached = await getItem<CachedPublicContent>(cacheKey(page)).catch(
+    () => null,
+  );
+  const document =
+    cached &&
+    Number.isFinite(cached.savedAt) &&
+    isServerTimestampFresh(cached.savedAt, MAX_STALE_MS)
+      ? parsePublicContent(cached.document)
+      : null;
+  if (document && cached && isServerTimestampFresh(cached.savedAt, CACHE_TTL_MS)) {
     return document;
+  }
+
+  const snapshot = document ?? bundledPublicContent(page);
+  onSnapshot?.(snapshot);
+  try {
+    return await fetchPublicContent(page);
   } catch {
-    if (
-      cachedDocument &&
-      Number.isFinite(cached?.savedAt) &&
-      isServerTimestampFresh(cached!.savedAt, MAX_STALE_MS)
-    ) {
-      return cachedDocument;
-    }
-    return bundledPublicContent(page);
+    return snapshot;
   }
 };

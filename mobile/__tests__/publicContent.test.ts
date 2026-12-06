@@ -84,6 +84,19 @@ describe('shared public documents', () => {
     expect(mockSave).toHaveBeenCalledTimes(1);
   });
 
+  it('displays the saved policy before a delayed refresh completes', async () => {
+    const saved = {...bundledPublicContent('privacy'), intro_text: 'النص المحفوظ'};
+    mockRead.mockResolvedValue({document: saved, savedAt: 900_000});
+    let finish!: (response: unknown) => void;
+    mockGet.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    let show!: (value: unknown) => void;
+    const firstVisible = new Promise(resolve => { show = resolve; });
+    const refresh = getPublicContent('privacy', show);
+    expect(await firstVisible).toEqual(saved);
+    finish({data: {source: 'dashboard', managed_body: 'النص الأحدث'}});
+    expect((await refresh).sections[0].body).toEqual(['النص الأحدث']);
+  });
+
   it('keeps a fresh cached document without fetching again', async () => {
     const document = {...bundledPublicContent('about'), intro_text: '2 < 5 and 7 > 3 &copy;'};
     mockRead.mockResolvedValue({document, savedAt: 990_000});
