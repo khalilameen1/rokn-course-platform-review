@@ -1,7 +1,9 @@
+import {errorCode} from '../../utils/errorPayload';
 import {publicRequest} from '../../constants/api';
 import {
   captureAccountSessionBoundary,
   assertAccountSessionBoundary,
+  type AccountSessionBoundary,
 } from '../accountStorage';
 import {
   courseCheckoutTransport,
@@ -178,9 +180,11 @@ const observeCourseCheckout = (
   return checkout;
 };
 
-const scoped = async (request: () => Promise<unknown>) => {
+const scoped = async (
+  request: (boundary: AccountSessionBoundary) => Promise<unknown>,
+) => {
   const boundary = await captureAccountSessionBoundary();
-  const response = await request();
+  const response = await request(boundary);
   assertAccountSessionBoundary(boundary);
   return observeCourseCheckout(payload(response), boundary.scope);
 };
@@ -222,10 +226,26 @@ export const quoteCourseCheckout = (input: {
 
 export const getCourseCheckout = (id: string) =>
   scoped(() => publicRequest.get(`course-checkouts/${encodeURIComponent(id)}`));
-export const resumeCourseCheckout = (id: string) =>
-  scoped(() =>
-    publicRequest.post(`course-checkouts/${encodeURIComponent(id)}/resume`),
-  );
+export const resumeCourseCheckout = async (id: string) => {
+  const path = `course-checkouts/${encodeURIComponent(id)}`;
+  let readOnly = false;
+  const checkout = await scoped(async boundary => {
+    try {
+      return await publicRequest.post(`${path}/resume`);
+    } catch (error) {
+      const code = errorCode(error);
+      if (
+        code !== 'recovery_in_progress' &&
+        code !== 'feature_temporarily_unavailable'
+      )
+        throw error;
+      assertAccountSessionBoundary(boundary);
+      readOnly = true;
+      return publicRequest.get(path);
+    }
+  });
+  return readOnly ? {...checkout, canResumePayment: false} : checkout;
+};
 export const getLatestCourseCheckout = async (
   courseId: string,
 ): Promise<CourseCheckout | null> => {

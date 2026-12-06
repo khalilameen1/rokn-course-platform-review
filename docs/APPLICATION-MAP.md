@@ -350,7 +350,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`GET /api/v1/course-checkouts/{checkout}`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `show`
 - [`POST /api/v1/course-checkouts/{checkout}/authorize`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `authorizeCheckout` · `product.feature:checkout`
 - [`POST /api/v1/course-checkouts/{checkout}/cancel`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `cancel` · `recovery.write`
-- [`POST /api/v1/course-checkouts/{checkout}/resume`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `resume` · `product.feature:checkout`
+- [`POST /api/v1/course-checkouts/{checkout}/resume`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `resume` · `recovery.write`
 - [`POST /api/v1/courses/authorize`](../backend/app/Http/Controllers/API/CoursePurchaseController.php) → `authorizeCourse` · `product.feature:checkout`
 - [`POST /api/v1/courses/purchase-quote`](../backend/app/Http/Controllers/API/CoursePurchaseController.php) → `quote`
 - [`GET /api/v1/courses/{course}/full-track-upgrade`](../backend/app/Http/Controllers/API/CourseChatUpgradeController.php) → `quote`

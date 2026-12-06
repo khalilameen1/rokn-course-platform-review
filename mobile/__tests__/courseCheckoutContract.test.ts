@@ -32,6 +32,7 @@ import {
   getLatestCourseCheckout,
   mapCourseCheckout,
   selectCheckoutPackage,
+  resumeCourseCheckout,
   quoteCourseCheckout,
 } from '../src/services/api/courseCheckout';
 import {redeemCourseCode} from '../src/services/api/courseRedemption';
@@ -79,6 +80,27 @@ describe('authoritative course checkout contract', () => {
     mockGet.mockReset();
     mockPost.mockReset();
   });
+  it.each(['completed', 'pending_payment'])(
+    'reads the %s checkout while recovery freezes writes',
+    async status => {
+      mockPost.mockRejectedValueOnce({
+        response: {data: {code: 'recovery_in_progress'}},
+      });
+      mockGet.mockResolvedValueOnce({
+        data: {
+          success: true,
+          data: {...data, status, payment: {can_resume: true}},
+        },
+      });
+      await expect(resumeCourseCheckout(data.id)).resolves.toMatchObject({
+        status,
+        canResumePayment: false,
+      });
+      expect(mockGet).toHaveBeenCalledWith('course-checkouts/checkout-1');
+      expect(mockPost).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it.each([true, false, 'true', undefined] as const)(
     'preserves only an explicit boolean current-access verdict %s',
     access => {

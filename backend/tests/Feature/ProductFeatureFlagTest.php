@@ -213,6 +213,7 @@ final class ProductFeatureFlagTest extends TestCase
         $checkout = '/api/v1/course-checkouts/12345678-1234-4234-8234-123456789abc';
 
         $this->postJson('/api/v1/store-purchases/verify')->assertStatus(503)->assertJsonPath('code', 'recovery_in_progress');
+        $this->postJson($checkout.'/resume')->assertStatus(503)->assertJsonPath('code', 'recovery_in_progress');
         $this->postJson($checkout.'/cancel')->assertStatus(503)->assertJsonPath('code', 'recovery_in_progress');
         $this->getJson($checkout)->assertNotFound();
     }
@@ -224,6 +225,7 @@ final class ProductFeatureFlagTest extends TestCase
             ['GET', 'course-checkouts'],
             ['GET', "course-checkouts/{$checkout}"],
             ['POST', "course-checkouts/{$checkout}/cancel"],
+            ['POST', "course-checkouts/{$checkout}/resume"],
             ['POST', 'store-purchases/verify'],
             ['GET', 'course-chat/messages'],
             ['GET', "course-chat/turns/{$checkout}"],
