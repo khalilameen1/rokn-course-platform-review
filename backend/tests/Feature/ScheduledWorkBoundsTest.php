@@ -36,6 +36,29 @@ final class ScheduledWorkBoundsTest extends TestCase
         self::assertSame(0, DB::table('product_events')->where('received_at', '<=', now()->subDays(180))->count());
     }
 
+    public function test_retention_keeps_a_campaign_requeued_after_selection(): void
+    {
+        $id = DB::table('notification_campaigns')->insertGetId([
+            'delivery_key' => (string) Str::uuid(), 'notification_type' => 'announcement',
+            'title_ar' => 'تحديث', 'message_ar' => 'محتوى جديد', 'status' => 'failed',
+            'created_at' => now()->subYears(2), 'updated_at' => now()->subYears(2),
+        ]);
+        $requeued = false;
+        DB::listen(function (\Illuminate\Database\Events\QueryExecuted $query) use ($id, &$requeued): void {
+            if ($requeued || ! str_starts_with(strtolower($query->sql), 'select')
+                || ! str_contains($query->sql, 'notification_campaigns') || ! str_contains($query->sql, 'status')) {
+                return;
+            }
+            $requeued = true;
+            DB::table('notification_campaigns')->where('id', $id)->update(['status' => 'queued']);
+        });
+
+        $this->artisan('data:prune-operational', ['--max-seconds' => 0])->assertSuccessful();
+
+        self::assertTrue($requeued);
+        self::assertSame('queued', DB::table('notification_campaigns')->where('id', $id)->value('status'));
+    }
+
     public function test_exhausted_time_budget_still_runs_one_chunk_per_table(): void
     {
         $this->productEvents(250, now()->subDays(181));

@@ -192,7 +192,7 @@ final class PruneOperationalData extends Command
             if ($ids->isEmpty()) {
                 break;
             }
-            $deleted += DB::table($table)->whereIn('id', $ids)->delete();
+            $deleted += $scope(DB::table($table))->whereIn('id', $ids)->delete();
         } while ($ids->count() === $limit && $this->withinBudget());
 
         return $deleted;
