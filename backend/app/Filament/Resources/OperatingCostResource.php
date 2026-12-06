@@ -58,12 +58,18 @@ final class OperatingCostResource extends DomainResource
         return app(AdminOperatingCostReadService::class)->invoices();
     }
 
-    public static function courseField(): Select
+    private const SHARED_SCOPE = 'shared';
+
+    public static function courseField(bool $filter = false): Select
     {
-        return Select::make('course_id')->label('نطاق الفاتورة')->placeholder('مشتركة — كل المنصة')->searchable()
-            ->getSearchResultsUsing(fn (string $search): array => app(AdminOperatingCostReadService::class)->courseOptions($search))
-            ->getOptionLabelUsing(fn ($value): ?string => app(AdminOperatingCostReadService::class)->courseLabel($value))
-            ->rules(['integer', Rule::exists('courses', 'id')]);
+        $shared = 'مشتركة — كل المنصة';
+        $options = $filter ? [self::SHARED_SCOPE => $shared] : [];
+
+        return Select::make('course_id')->label('نطاق الفاتورة')->placeholder($filter ? 'كل الفواتير' : $shared)->searchable()
+            ->options($options)
+            ->getSearchResultsUsing(fn (string $search): array => $options + app(AdminOperatingCostReadService::class)->courseOptions($search))
+            ->getOptionLabelUsing(fn ($value): ?string => $options[$value] ?? app(AdminOperatingCostReadService::class)->courseLabel($value))
+            ->rules(fn ($state): array => $filter && $state === self::SHARED_SCOPE ? [] : ['integer', Rule::exists('courses', 'id')]);
     }
 
     public static function form(Schema $schema): Schema
@@ -107,11 +113,11 @@ final class OperatingCostResource extends DomainResource
                 SelectFilter::make('service_key')->label('الخدمة')->options(OperatingCostPool::SERVICES),
                 TernaryFilter::make('is_final')->label('نهائية'),
                 Filter::make('criteria')->schema([
-                    self::courseField(),
+                    self::courseField(filter: true),
                     DatePicker::make('from')->label('من')->native(),
                     DatePicker::make('to')->label('إلى')->native()->afterOrEqual(fn (Get $get): string => filled($get('from')) ? 'from' : ''),
                 ])->query(fn (Builder $query, array $data): Builder => $query
-                    ->when($data['course_id'] ?? null, fn ($query, $id) => $query->where('course_id', $id))
+                    ->when($data['course_id'] ?? null, fn ($query, $id) => $id === self::SHARED_SCOPE ? $query->whereNull('course_id') : $query->where('course_id', $id))
                     ->when($data['from'] ?? null, fn ($query, $date) => $query->where('period_end', '>=', $date))
                     ->when($data['to'] ?? null, fn ($query, $date) => $query->where('period_start', '<=', $date))),
             ])->emptyStateHeading('لا توجد فواتير')->emptyStateDescription('')->recordActions([ActionGroup::make([

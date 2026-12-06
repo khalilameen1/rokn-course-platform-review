@@ -74,6 +74,17 @@ final class FilamentOperatingCostWorkflowTest extends TestCase
             ->call('applyTableFilters')->assertHasErrors(['tableDeferredFilters.criteria.to' => 'after_or_equal']);
     }
 
+    public function test_shared_scope_excludes_course_invoices_and_clearing_it_restores_both(): void
+    {
+        $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'تصميم', 'price' => 100]);
+        $shared = OperatingCostPool::query()->create($this->fields());
+        $specific = OperatingCostPool::query()->create([...$this->fields(), 'course_id' => $course->id]);
+        Livewire::test(ListOperatingCosts::class)
+            ->filterTable('criteria', ['course_id' => 'shared'])->assertCanSeeTableRecords([$shared])->assertCanNotSeeTableRecords([$specific])
+            ->filterTable('criteria', ['course_id' => $course->id])->assertCanSeeTableRecords([$specific])->assertCanNotSeeTableRecords([$shared])
+            ->removeTableFilter('criteria')->assertCanSeeTableRecords([$specific, $shared]);
+    }
+
     public function test_exchange_rate_action_uses_a_separate_locked_version_without_repricing_invoices(): void
     {
         $setting = Setting::query()->firstOrCreate([]);
