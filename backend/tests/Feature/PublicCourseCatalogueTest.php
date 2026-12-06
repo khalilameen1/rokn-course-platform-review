@@ -11,8 +11,9 @@ final class PublicCourseCatalogueTest extends LearningPlatformTestCase
 {
     public function test_zero_is_a_search_term(): void
     {
-        $course = $this->course(['name_ar' => 'تصميم 0', 'is_coming_soon' => true, 'is_catalog_visible' => true]);
-        $this->course(['name_ar' => 'تصوير', 'is_coming_soon' => true, 'is_catalog_visible' => true]);
+        $course = $this->course(['is_coming_soon' => true]);
+        $course->update(['name_ar' => 'تصميم 0']);
+        $this->course(['is_coming_soon' => true])->update(['name_ar' => 'تصوير']);
 
         $response = $this->getJson('/api/v1/courses/list?search=0')->assertOk();
 
