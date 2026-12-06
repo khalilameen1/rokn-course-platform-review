@@ -18,7 +18,6 @@ use App\Support\UnicodeText;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class PortfolioController extends Controller
@@ -96,13 +95,7 @@ final class PortfolioController extends Controller
     public function store(Request $request): JsonResponse
     {
         $this->normalizePortfolioInput($request);
-        if (! $request->filled('client_request_id')) {
-            $candidate = trim((string) $request->header('Idempotency-Key'));
-            $request->merge([
-                'client_request_id' => $candidate !== '' ? $candidate : (string) Str::uuid(),
-            ]);
-        }
-        PortfolioRequestIdentity::assertMatches($request, 'client_request_id', 'تغيّر معرّف الطلب أثناء التنفيذ');
+        PortfolioRequestIdentity::prepareCreate($request, 'تغيّر معرّف الطلب أثناء التنفيذ');
         $request->validate([
             'client_request_id' => 'required|uuid',
             'title' => 'nullable|required_without:source_project_id|string|max:255',

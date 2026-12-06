@@ -19,7 +19,6 @@ use App\Support\UnicodeText;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -42,13 +41,7 @@ final class PortfolioMediaController extends Controller
                 'caption' => UnicodeText::clean($request->input('caption'), false),
             ]);
         }
-        if (! $request->filled('client_request_id')) {
-            $candidate = trim((string) $request->header('Idempotency-Key'));
-            $request->merge([
-                'client_request_id' => $candidate !== '' ? $candidate : (string) Str::uuid(),
-            ]);
-        }
-        PortfolioRequestIdentity::assertMatches($request, 'client_request_id', 'تغيّر معرّف الرفع أثناء التنفيذ');
+        PortfolioRequestIdentity::prepareCreate($request, 'تغيّر معرّف الرفع أثناء التنفيذ');
         $request->validate([
             'client_request_id' => 'required|uuid',
             'file' => [
