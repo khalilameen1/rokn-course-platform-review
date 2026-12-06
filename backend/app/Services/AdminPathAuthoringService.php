@@ -16,12 +16,15 @@ final readonly class AdminPathAuthoringService
     public function __construct(private AdminPathReadService $read) {}
 
     /** @param array<string,mixed> $data @param Closure(Path):void $complete */
-    public function create(array $data, Closure $complete): Path
+    public function create(array $data, Closure $complete, array $expectedOwners = []): Path
     {
-        return DB::transaction(function () use ($data, $complete): Path {
+        return DB::transaction(function () use ($data, $complete, $expectedOwners): Path {
             $selected = $this->courseIds($data);
             $courses = $this->read->courses()->whereKey($selected)->orderBy('id')->lockForUpdate()->get();
             $this->assertSelectable($selected, $courses);
+            if ($this->courseOwnerChanged($courses, $expectedOwners)) {
+                throw ValidationException::withMessages(['course_ids' => 'تغير مسار أحد الكورسات المحددة أعد اختياره قبل الحفظ']);
+            }
             $path = Path::query()->create($this->titles($data));
             $path->interests()->sync($data['interest_ids'] ?? []);
             foreach ($courses as $course) {
@@ -45,10 +48,7 @@ final readonly class AdminPathAuthoringService
                 ->orderBy('id')->lockForUpdate()->get();
             $path = Path::query()->whereKey($id)->lockForUpdate()->firstOrFail();
             $this->assertSelectable($selected, $courses);
-            $ownerChanged = $courses->contains(fn (Course $course): bool => array_key_exists($course->id, $expectedOwners) &&
-                (int) $course->path_id !== (int) $expectedOwners[$course->id]
-            );
-            if ($ownerChanged || ! hash_equals($this->read->editorVersion($path), $expected)) {
+            if ($this->courseOwnerChanged($courses, $expectedOwners) || ! hash_equals($this->read->editorVersion($path), $expected)) {
                 throw ValidationException::withMessages([
                     'editor_version' => "عدّل شخص آخر هذا المسار\nأعد تحميل الصفحة قبل الحفظ",
                 ]);
@@ -90,6 +90,13 @@ final readonly class AdminPathAuthoringService
     {
         return collect($data['course_ids'] ?? [])->map(fn ($id): int => (int) $id)
             ->unique()->sort()->values()->all();
+    }
+
+    /** @param Collection<int,Course> $courses @param array<int,int|null> $expected */
+    private function courseOwnerChanged(Collection $courses, array $expected): bool
+    {
+        return $courses->contains(fn (Course $course): bool => array_key_exists($course->id, $expected)
+            && (int) $course->path_id !== (int) $expected[$course->id]);
     }
 
     /** @param list<int> $selected @param Collection<int,Course> $courses */

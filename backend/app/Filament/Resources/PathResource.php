@@ -61,12 +61,9 @@ final class PathResource extends DomainResource
             Select::make('course_ids')->label('الكورسات')->multiple()->searchable()->options(fn (): array => app(AdminContentInventoryReadService::class)->searchCourseOptions(''))
                 ->getSearchResultsUsing(fn (string $search): array => app(AdminContentInventoryReadService::class)->searchCourseOptions($search))
                 ->getOptionLabelsUsing(fn (array $values): array => app(AdminContentInventoryReadService::class)->selectedCourseLabels($values))
-                ->live(condition: fn (string $operation): bool => $operation === 'edit')
-                ->afterStateUpdated(function ($livewire, ?array $state): void {
-                    if ($livewire instanceof PathResource\Pages\EditPath) {
-                        $livewire->rememberCourseOwners($state ?? []);
-                    }
-                })
+                ->live()
+                ->afterStateHydrated(fn ($livewire, ?array $state) => $livewire->rememberCourseOwners($state ?? []))
+                ->afterStateUpdated(fn ($livewire, ?array $state) => $livewire->rememberCourseOwners($state ?? []))
                 ->maxItems(Path::MAX_COURSES)->nestedRecursiveRules(['integer', 'distinct', Rule::exists('courses', 'id')])->default([]),
         ]);
     }

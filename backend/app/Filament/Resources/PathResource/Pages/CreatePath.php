@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 /** @extends CreateRecord<Path> */
 final class CreatePath extends CreateRecord
 {
+    use TracksSelectedCourseOwners;
     use UsesAuthoringCreateReceipt;
 
     protected static string $resource = PathResource::class;
@@ -22,7 +23,7 @@ final class CreatePath extends CreateRecord
     {
         return $this->createWithReceipt(
             'filament.paths.store', Path::class, $data,
-            fn ($complete): Path => app(AdminPathAuthoringService::class)->create($data, $complete)
+            fn ($complete): Path => app(AdminPathAuthoringService::class)->create($data, $complete, $this->selectedCourseOwners)
         );
     }
 }

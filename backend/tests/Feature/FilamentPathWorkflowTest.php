@@ -52,6 +52,21 @@ final class FilamentPathWorkflowTest extends TestCase
         self::assertSame([$interest->id], $path->interests()->pluck('classifications.id')->all());
     }
 
+    public function test_creating_a_path_does_not_take_a_course_moved_since_selection(): void
+    {
+        $course = $this->course();
+        $form = Livewire::test(CreatePath::class)->fillForm([
+            'title_ar' => 'مسار', 'title_en' => 'Path', 'course_ids' => [$course->id],
+        ]);
+        $other = Path::query()->create(['title_ar' => 'آخر', 'title_en' => 'Other']);
+        $course->update(['path_id' => $other->id]);
+
+        $form->call('create')->assertHasFormErrors(['course_ids']);
+
+        self::assertSame(1, Path::count());
+        self::assertSame($other->id, $course->fresh()->path_id);
+    }
+
     public function test_forged_selection_is_rejected_before_domain_writes(): void
     {
         Livewire::test(CreatePath::class)->fillForm([

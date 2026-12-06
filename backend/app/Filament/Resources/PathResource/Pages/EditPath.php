@@ -19,25 +19,12 @@ use Livewire\Attributes\Locked;
 final class EditPath extends EditRecord
 {
     use RestoresAuthoringDraft;
+    use TracksSelectedCourseOwners;
 
     protected static string $resource = PathResource::class;
 
     #[Locked]
     public string $editorVersion;
-
-    /** @var array<int, int|null> */
-    #[Locked]
-    public array $selectedCourseOwners = [];
-
-    public function rememberCourseOwners(array $selected): void
-    {
-        $retained = array_intersect_key($this->selectedCourseOwners, array_flip($selected));
-        $newIds = array_diff($selected, array_keys($retained));
-        if ($newIds !== []) {
-            $retained += app(AdminPathReadService::class)->courses()->whereKey($newIds)->pluck('path_id', 'id')->all();
-        }
-        $this->selectedCourseOwners = $retained;
-    }
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
