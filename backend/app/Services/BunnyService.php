@@ -273,6 +273,18 @@ class BunnyService
         return null;
     }
 
+    public static function inspectionErrorCode(string $state): string
+    {
+        return match ($state) {
+            'not_found' => 'provider_media_missing',
+            'provider_guid_mismatch', 'provider_library_mismatch' => $state,
+            'unauthorized' => 'provider_auth_failed',
+            'rate_limited' => 'provider_rate_limited',
+            'unconfigured' => 'provider_unconfigured',
+            default => 'provider_unreachable',
+        };
+    }
+
     /**
      * Caption tracks from Bunny's Get Video response ("captions": [{srclang,
      * label}]), uploaded or auto-transcribed. Only two-letter languages are

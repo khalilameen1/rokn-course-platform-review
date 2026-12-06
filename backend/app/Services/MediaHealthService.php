@@ -46,14 +46,14 @@ final class MediaHealthService
         if ($inspectionState === 'not_found') {
             return $this->persistObservation($lessonId, $observedGuid, true, $probeStartedAt, $probeGeneration, [
                 'status' => 'failed',
-                'last_error_code' => 'provider_media_missing',
+                'last_error_code' => BunnyService::inspectionErrorCode($inspectionState),
                 'last_error_message' => 'The configured provider confirmed that this media object does not exist.',
             ], true);
         }
         if (in_array($inspectionState, ['provider_guid_mismatch', 'provider_library_mismatch'], true)) {
             return $this->persistObservation($lessonId, $observedGuid, true, $probeStartedAt, $probeGeneration, [
                 'status' => 'failed',
-                'last_error_code' => $inspectionState,
+                'last_error_code' => BunnyService::inspectionErrorCode($inspectionState),
                 'last_error_message' => 'The remote media identity does not match the configured lesson and library.',
             ], true);
         }
@@ -62,12 +62,7 @@ final class MediaHealthService
                 // A transient control-plane outage must not demote a
                 // previously playable data-plane source.
                 'status' => null,
-                'last_error_code' => match ($inspectionState) {
-                    'unauthorized' => 'provider_auth_failed',
-                    'rate_limited' => 'provider_rate_limited',
-                    'unconfigured' => 'provider_unconfigured',
-                    default => 'provider_unreachable',
-                },
+                'last_error_code' => BunnyService::inspectionErrorCode($inspectionState),
                 'last_error_message' => 'Bunny control plane did not return media details.',
             ], true);
         }

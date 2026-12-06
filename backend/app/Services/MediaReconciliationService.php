@@ -234,9 +234,7 @@ final class MediaReconciliationService
         ], true)) {
             $state->forceFill([
                 'status' => 'failed',
-                'last_error_code' => $inspectionState === 'not_found'
-                    ? 'provider_media_missing'
-                    : $inspectionState,
+                'last_error_code' => BunnyService::inspectionErrorCode($inspectionState),
             ]);
 
             return $state;
@@ -244,12 +242,7 @@ final class MediaReconciliationService
         if (! $details) {
             $state->forceFill([
                 'status' => $state->status ?: 'unknown',
-                'last_error_code' => match ($inspectionState) {
-                    'unauthorized' => 'provider_auth_failed',
-                    'rate_limited' => 'provider_rate_limited',
-                    'unconfigured' => 'provider_unconfigured',
-                    default => 'provider_unreachable',
-                },
+                'last_error_code' => BunnyService::inspectionErrorCode($inspectionState),
             ]);
 
             return $state;
