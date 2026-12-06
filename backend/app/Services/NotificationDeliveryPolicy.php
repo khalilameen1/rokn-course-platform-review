@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\StudentNotification;
-
-use Illuminate\Database\Eloquent\Builder;
-
 use App\Models\AdminNotification;
+use App\Models\StudentNotification;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
 final class NotificationDeliveryPolicy
@@ -134,8 +132,12 @@ final class NotificationDeliveryPolicy
     /** @return Builder<StudentNotification> */
     public static function eligiblePushNotifications(): Builder
     {
-        return StudentNotification::query()
-            ->whereHas('user', fn ($users) => $users->scopes('students')->where(self::recipientFlags(true, false)))
+        return self::withPushEligibility(StudentNotification::query());
+    }
+
+    public static function withPushEligibility(Builder $query): Builder
+    {
+        return $query->whereHas('user', fn ($users) => $users->scopes('students')->where(self::recipientFlags(true, false)))
             ->where(fn ($query) => $query->whereNotIn('notification_type', self::marketingTypes())
                 ->orWhereHas('user', fn ($users) => $users->where(self::recipientFlags(true, true))));
     }

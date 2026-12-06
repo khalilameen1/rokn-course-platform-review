@@ -126,6 +126,48 @@ final class StudentNotificationDeliveryTest extends TestCase
         Queue::assertNotPushed(SendUserPushNotification::class);
     }
 
+    public function test_retirement_rechecks_both_preference_and_delivery_status_after_selection(): void
+    {
+        Queue::fake([SendUserPushNotification::class]);
+        $ids = [];
+        foreach (['preference', 'status'] as $case) {
+            $user = $this->user($case.'@example.com');
+            $user->update(['notifications_status' => false]);
+            $notification = $this->notification($user, 'push:'.$case);
+            $ids[$case] = [
+                'user' => $user->id,
+                'delivery' => DB::table('notification_push_deliveries')->insertGetId([
+                    'student_notification_id' => $notification->id,
+                    'user_device_token_id' => $this->token($user, $case),
+                    'token_fingerprint' => hash('sha256', $case),
+                    'status' => 'pending',
+                ]),
+            ];
+        }
+
+        $changed = false;
+        DB::listen(function ($query) use (&$changed, $ids): void {
+            if ($changed || ! str_starts_with(strtolower($query->sql), 'select')
+                || ! preg_match('/^select .*? from ["`]notification_push_deliveries["`] where/i', $query->sql)
+                || ! str_contains(strtolower($query->sql), 'not in')
+                || ! str_contains($query->sql, 'notifications_status')
+                || ! str_contains($query->sql, '5000')) {
+                return;
+            }
+
+            $changed = true;
+            DB::table('users')->where('id', $ids['preference']['user'])->update(['notifications_status' => true]);
+            DB::table('notification_push_deliveries')->where('id', $ids['status']['delivery'])
+                ->update(['status' => 'accepted', 'accepted_at' => now()]);
+        });
+
+        $this->artisan('notifications:retry-stalled')->assertExitCode(0);
+
+        self::assertTrue($changed);
+        $this->assertDatabaseHas('notification_push_deliveries', ['id' => $ids['preference']['delivery'], 'status' => 'pending']);
+        $this->assertDatabaseHas('notification_push_deliveries', ['id' => $ids['status']['delivery'], 'status' => 'accepted']);
+    }
+
     public function test_unregistered_response_does_not_delete_a_token_rotated_in_flight(): void
     {
         $user = $this->user('rotated-push@example.com');

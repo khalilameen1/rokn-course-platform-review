@@ -32,15 +32,14 @@ final class RetryStalledNotificationPushes extends Command
         // Rows claimed before the per-device ledger existed have no token-level
         // evidence to reconcile. A worker may have reached FCM, so retrying
         // could notify twice; quarantine the parent and keep the inbox copy.
-        $legacyClaimIds = StudentNotification::query()
+        $legacyClaims = StudentNotification::query()
             ->whereDoesntHave('pushDeliveries')
             ->whereNotNull('push_attempted_at')
             ->whereNull('push_sent_at')
             ->whereNull('push_failed_at')
-            ->where('push_attempted_at', '<=', now()->subMinutes(15))
-            ->limit(5000)
-            ->pluck('id');
-        $legacyClaimed = StudentNotification::query()
+            ->where('push_attempted_at', '<=', now()->subMinutes(15));
+        $legacyClaimIds = (clone $legacyClaims)->orderBy('id')->limit(5000)->pluck('id');
+        $legacyClaimed = $legacyClaims
             ->whereIn('id', $legacyClaimIds)
             ->update([
                 'push_failed_at' => now(),
@@ -48,57 +47,21 @@ final class RetryStalledNotificationPushes extends Command
                 'updated_at' => now(),
             ]);
         $retiredUntouched = $this->retireUntouchedParents();
-        $unboundDeliveryIds = NotificationPushDelivery::query()
-            ->from('notification_push_deliveries as delivery')
-            ->join('student_notifications as notification', 'notification.id', '=', 'delivery.student_notification_id')
-            ->leftJoin('user_device_tokens as token', 'token.id', '=', 'delivery.user_device_token_id')
-            ->whereIn('delivery.status', [
-                NotificationPushDelivery::STATUS_PENDING,
-                NotificationPushDelivery::STATUS_RETRYABLE,
-            ])
-            ->where(function ($query): void {
-                $query->whereNull('token.id')
-                    ->orWhereColumn('token.user_id', '<>', 'notification.user_id');
-            })
-            ->limit(5000)
-            ->pluck('delivery.id');
-        $unboundNotificationIds = NotificationPushDelivery::query()
-            ->whereIn('id', $unboundDeliveryIds)
-            ->pluck('student_notification_id')
-            ->unique()
-            ->values();
-        NotificationPushDelivery::query()
-            ->whereIn('id', $unboundDeliveryIds)
-            ->update([
-                'status' => NotificationPushDelivery::STATUS_SUPERSEDED,
-                'failed_at' => now(),
-                'failure_code' => 'token_unbound',
-                'updated_at' => now(),
-            ]);
-        $ineligibleDeliveryIds = NotificationPushDelivery::query()
-            ->from('notification_push_deliveries as delivery')
-            ->join('student_notifications as notification', 'notification.id', '=', 'delivery.student_notification_id')
-            ->join('users as owner', 'owner.id', '=', 'notification.user_id')
-            ->whereIn('delivery.status', [
-                NotificationPushDelivery::STATUS_PENDING,
-                NotificationPushDelivery::STATUS_RETRYABLE,
-            ])
-            ->whereNotIn('notification.id', NotificationDeliveryPolicy::eligiblePushNotifications()->select('id'))
-            ->limit(5000)
-            ->pluck('delivery.id');
-        $ineligibleNotificationIds = NotificationPushDelivery::query()
-            ->whereIn('id', $ineligibleDeliveryIds)
-            ->pluck('student_notification_id')
-            ->unique()
-            ->values();
-        NotificationPushDelivery::query()
-            ->whereIn('id', $ineligibleDeliveryIds)
-            ->update([
-                'status' => NotificationPushDelivery::STATUS_SUPERSEDED,
-                'failed_at' => now(),
-                'failure_code' => 'push_preference_changed',
-                'updated_at' => now(),
-            ]);
+        $pending = NotificationPushDelivery::query()->whereIn('status', [
+            NotificationPushDelivery::STATUS_PENDING,
+            NotificationPushDelivery::STATUS_RETRYABLE,
+        ]);
+        $unbound = (clone $pending)->whereNotExists(fn ($tokens) => $tokens
+            ->selectRaw('1')->from('user_device_tokens as token')
+            ->join('student_notifications as parent', 'parent.user_id', '=', 'token.user_id')
+            ->whereColumn('parent.id', 'notification_push_deliveries.student_notification_id')
+            ->whereColumn('token.id', 'notification_push_deliveries.user_device_token_id'));
+        $ineligible = (clone $pending)->whereNotIn(
+            'student_notification_id',
+            NotificationDeliveryPolicy::eligiblePushNotifications()->select('id')
+        );
+        [$unboundCount, $unboundNotificationIds] = $this->retireDeviceClaims($unbound, 'token_unbound');
+        [$ineligibleCount, $ineligibleNotificationIds] = $this->retireDeviceClaims($ineligible, 'push_preference_changed');
 
         $staleClaimed = NotificationPushDelivery::query()
             ->where('status', NotificationPushDelivery::STATUS_DISPATCHING)
@@ -184,7 +147,7 @@ SQL);
                 ->unique()
         );
 
-        $this->info("Queued {$queued} push job(s); {$dispatchFailures} queue write(s) failed; retired {$retiredUntouched} untouched parent(s), {$unboundDeliveryIds->count()} unbound and {$ineligibleDeliveryIds->count()} ineligible device claim(s); quarantined {$staleClaimed} uncertain device claim(s) and {$legacyClaimed} legacy claim(s).");
+        $this->info("Queued {$queued} push job(s); {$dispatchFailures} queue write(s) failed; retired {$retiredUntouched} untouched parent(s), {$unboundCount} unbound and {$ineligibleCount} ineligible device claim(s); quarantined {$staleClaimed} uncertain device claim(s) and {$legacyClaimed} legacy claim(s).");
 
         return self::SUCCESS;
     }
@@ -200,11 +163,11 @@ SQL);
     {
         $retired = 0;
         $settle = function ($query, string $code) use (&$retired): void {
-            $ids = $query->limit(5000)->pluck('id');
+            $ids = (clone $query)->orderBy('id')->limit(5000)->pluck('id');
             if ($ids->isEmpty()) {
                 return;
             }
-            $retired += StudentNotification::query()->whereIn('id', $ids)->update([
+            $retired += $query->whereIn('id', $ids)->update([
                 'push_failed_at' => now(),
                 'push_failure_code' => $code,
                 'updated_at' => now(),
@@ -217,12 +180,11 @@ SQL);
             'account_inactive'
         );
         $settle(
-            $this->untouchedParents()->whereNotIn('id', NotificationDeliveryPolicy::eligiblePushNotifications()->select('id')),
+            $this->untouchedParents()->whereNot(fn ($query) => NotificationDeliveryPolicy::withPushEligibility($query)),
             'preference_disabled'
         );
         $settle(
-            $this->untouchedParents()
-                ->whereIn('id', NotificationDeliveryPolicy::eligiblePushNotifications()->select('id'))
+            NotificationDeliveryPolicy::withPushEligibility($this->untouchedParents())
                 ->whereDoesntHave('user.deviceTokens'),
             'no_registered_device'
         );
@@ -232,6 +194,19 @@ SQL);
         );
 
         return $retired;
+    }
+
+    /** @return array{int, Collection} */
+    private function retireDeviceClaims(Builder $eligible, string $code): array
+    {
+        $parents = (clone $eligible)->orderBy('id')->limit(5000)->pluck('student_notification_id', 'id');
+        $count = $eligible->whereKey($parents->keys())->update([
+            'status' => NotificationPushDelivery::STATUS_SUPERSEDED,
+            'failed_at' => now(),
+            'failure_code' => $code,
+        ]);
+
+        return [$count, $parents->values()];
     }
 
     private function untouchedParents(): Builder
