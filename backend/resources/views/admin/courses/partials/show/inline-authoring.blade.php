@@ -42,7 +42,7 @@
             <div class="studio-inline-editor__body">
                 <div class="studio-inline-field studio-inline-field--wide">
                     <label for="title_ar">العنوان</label>
-                    <input type="text" id="title_ar" name="title_ar" maxlength="255" required autocomplete="off" placeholder="عنوان واضح للمقطع">
+                    <input type="text" id="title_ar" name="title_ar" maxlength="{{ \App\Models\CourseSection::TITLE_MAX_LENGTH }}" required autocomplete="off" placeholder="عنوان واضح للمقطع">
                     <span class="studio-inline-error" data-field-error="title_ar"></span>
                 </div>
 

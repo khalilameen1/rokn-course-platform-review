@@ -59,11 +59,11 @@ final class CourseSectionRequest extends FormRequest
         $contentRequired = $creating || $section->getSectionType() !== $this->sectionType();
         $rules = [
             'title_ar' => $creating
-                ? ['required', 'string', 'max:255']
-                : ['sometimes', 'required', 'string', 'max:255'],
+                ? ['required', 'string', 'max:'.CourseSection::TITLE_MAX_LENGTH]
+                : ['sometimes', 'required', 'string', 'max:'.CourseSection::TITLE_MAX_LENGTH],
             'title_en' => $creating
-                ? ['nullable', 'string', 'max:255']
-                : ['sometimes', 'nullable', 'string', 'max:255'],
+                ? ['nullable', 'string', 'max:'.CourseSection::TITLE_MAX_LENGTH]
+                : ['sometimes', 'nullable', 'string', 'max:'.CourseSection::TITLE_MAX_LENGTH],
             'section_type' => $creating
                 ? ['required', Rule::in(['lesson', 'project'])]
                 : ['sometimes', 'required', Rule::in(['lesson', 'project'])],

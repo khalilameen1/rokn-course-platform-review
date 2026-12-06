@@ -27,11 +27,12 @@
             ownerId, courseId, sectionId: () => 'queue', currentAuthoringVersion: () => core.authoringVersion,
         });
         const forgetRecord = file => records.clear(file);
+        const titleLimit = form.elements.title_ar?.maxLength;
         const titleFromFile = file => String(file.name || '')
             .replace(/\.[^.]+$/, '')
             .replace(/\s+/g, ' ')
             .trim()
-            .slice(0, 255) || 'مقطع جديد';
+            .slice(0, titleLimit > 0 ? titleLimit : undefined) || 'مقطع جديد';
         const moduleTitle = moduleId => outline.getModule(moduleId)?.title || 'الوحدة';
 
         const run = async (item, control) => {
@@ -104,10 +105,12 @@
             const row = document.createElement('li');
             row.className = 'studio-reel-queue__item';
             row.dataset.reelQueueItem = String(snapshot.id);
-            row.innerHTML = '<div class="studio-reel-queue__copy"><label class="studio-reel-queue__title"><span class="sr-only">عنوان المقطع</span><input type="text" maxlength="255" autocomplete="off"></label><strong class="studio-reel-queue__name"></strong><small class="studio-reel-queue__meta"></small></div><div class="studio-inline-upload__track"><div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div></div><div class="studio-reel-queue__status"><small class="studio-reel-queue__message"></small><div class="studio-reel-queue__buttons"></div></div><p class="studio-reel-queue__error" hidden></p>';
+            row.innerHTML = '<div class="studio-reel-queue__copy"><label class="studio-reel-queue__title"><span class="sr-only">عنوان المقطع</span><input type="text" autocomplete="off"></label><strong class="studio-reel-queue__name"></strong><small class="studio-reel-queue__meta"></small></div><div class="studio-inline-upload__track"><div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div></div><div class="studio-reel-queue__status"><small class="studio-reel-queue__message"></small><div class="studio-reel-queue__buttons"></div></div><p class="studio-reel-queue__error" hidden></p>';
             const buttons = row.querySelector('.studio-reel-queue__buttons');
             buttons.append(button('cancel', 'إيقاف'), button('retry', 'إعادة المحاولة'), button('remove', 'إزالة'));
-            row.querySelector('input').addEventListener('change', event => queue.rename(snapshot.id, event.target.value));
+            const titleInput = row.querySelector('input');
+            if (titleLimit > 0) titleInput.maxLength = titleLimit;
+            titleInput.addEventListener('change', event => queue.rename(snapshot.id, event.target.value));
             rows.set(snapshot.id, row);
             list.append(row);
             return row;

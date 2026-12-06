@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class CourseSection extends Model
 {
+    public const TITLE_MAX_LENGTH = 255;
+
     use HasFactory, InvalidatesCourseCatalogue, ResolvesLocalizedAttributes, SoftDeletes;
 
     protected $fillable = [
