@@ -50,10 +50,11 @@ final class FilamentStudentProfileWorkflowTest extends TestCase
         self::assertSame('client', $student->role);
         self::assertNull($student->email_verified_at);
         self::assertNotNull($student->portfolio_slug);
-        self::assertSame(1, $student->allPhotos()->count());
+        $initialAvatar = $student->profile_image_url;
+        self::assertNotNull($initialAvatar);
         $page->call('create')->assertHasNoFormErrors();
         self::assertSame(1, User::withTrashed()->where('authoring_request_id', $page->instance()->creationIntent)->count());
-        self::assertSame(1, $student->allPhotos()->count());
+        self::assertSame($initialAvatar, $student->fresh()->profile_image_url);
     }
 
     public function test_native_profile_update_invalidates_verification_and_refuses_stale_editor(): void

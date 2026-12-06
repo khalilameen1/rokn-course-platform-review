@@ -46,10 +46,12 @@ final class AdminStudentManagementTest extends TestCase
         $image = UploadedFile::fake()->image('student.png', 24, 24);
         $complete = static function (User $student): void {
             self::assertSame(1, DB::transactionLevel());
-            self::assertSame(1, $student->allPhotos()->where('type', 'featured')->count());
+            self::assertNotNull($student->fresh()->profile_image_url);
             self::assertNull($student->fresh()->email_verified_at);
         };
         $student = $writer->create($this->payload(), $requestId, $image, $complete);
+        Storage::disk('public')->assertExists($student->profile_image);
+        $student->update(['profile_image' => 'profiles/latest.jpg']);
         $password = $student->password;
         $again = $writer->create([...$this->payload(), 'name' => 'Do not overwrite'], $requestId, $image, $complete);
         self::assertSame($student->id, $again->id);
@@ -59,7 +61,8 @@ final class AdminStudentManagementTest extends TestCase
         self::assertSame('student@rokn.test', $student->fresh()->email);
         self::assertSame('01000000001', $student->fresh()->phone);
         self::assertSame($password, $student->fresh()->password);
-        self::assertSame(1, $student->allPhotos()->count());
+        self::assertSame('profiles/latest.jpg', $again->profile_image);
+        self::assertSame(0, $student->allPhotos()->count());
         Http::assertNothingSent();
     }
 
@@ -70,7 +73,7 @@ final class AdminStudentManagementTest extends TestCase
         $writer = app(AdminStudentAuthoringService::class);
         try {
             $writer->create($this->payload(), $requestId, $image, static function (User $student): never {
-                self::assertSame(1, $student->allPhotos()->count());
+                self::assertNotNull($student->fresh()->profile_image_url);
                 DB::table('admin_singleton_locks')->insert(['lock_key' => 'student-receipt']);
                 throw new \RuntimeException('Receipt failed');
             });
@@ -82,7 +85,24 @@ final class AdminStudentManagementTest extends TestCase
         self::assertSame(0, DB::table('photos')->where('photoable_type', User::class)->count());
         self::assertFalse(DB::table('admin_singleton_locks')->where('lock_key', 'student-receipt')->exists());
         $student = $writer->create($this->payload(), $requestId, $image, static function (): void {});
-        self::assertSame(1, $student->allPhotos()->count());
+        self::assertNotNull($student->fresh()->profile_image_url);
+    }
+
+    public function test_existing_dashboard_avatar_is_recovered_once_without_overwriting_a_newer_image(): void
+    {
+        $writer = app(AdminStudentAuthoringService::class);
+        $student = $writer->create($this->payload(), (string) Str::uuid(), null, static function (): void {});
+        $path = 'users/'.Str::uuid().'/'.hash('sha256', 'avatar').'.png';
+        $student->allPhotos()->create(['type' => 'featured', 'path' => $path]);
+        $migration = require database_path('migrations/2026_12_06_000001_restore_dashboard_student_avatars.php');
+        $migration->up();
+        self::assertSame($path, $student->fresh()->profile_image);
+        self::assertSame(0, $student->allPhotos()->count());
+
+        $student->update(['profile_image' => 'profiles/new.jpg']);
+        $student->allPhotos()->create(['type' => 'featured', 'path' => $path]);
+        $migration->up();
+        self::assertSame('profiles/new.jpg', $student->fresh()->profile_image);
     }
 
     public function test_retry_can_finish_a_legacy_checkpoint_without_overwriting_existing_profile(): void

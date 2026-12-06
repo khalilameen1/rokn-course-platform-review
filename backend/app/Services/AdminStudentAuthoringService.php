@@ -44,6 +44,7 @@ final class AdminStudentAuthoringService
                 if (! $user) {
                     $user = new User;
                     $user->forceFill([
+                        'profile_image' => $imagePath,
                         'name' => $data['name'], 'email' => strtolower(trim($data['email'])),
                         'phone' => trim($data['phone']), 'authoring_request_id' => $requestId,
                         // The legacy column is non-null, but learners have no password login.
@@ -55,9 +56,6 @@ final class AdminStudentAuthoringService
                     // Registration owns the unlisted portfolio slug; the
                     // profile GET only reads it.
                     $this->shareIdentity->ensure($user);
-                }
-                if ($imagePath !== null) {
-                    $user->allPhotos()->firstOrCreate(['type' => 'featured'], ['path' => $imagePath]);
                 }
                 $complete($user);
 
