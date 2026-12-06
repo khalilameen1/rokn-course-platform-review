@@ -172,13 +172,7 @@ final class CoursePdfSharedStorageTest extends TestCase
         $user = User::query()->findOrFail(42);
         $url = app(CourseModuleAccessService::class)
             ->temporaryPdfDownloadContract($user, $course, $pdf)['download_url'];
-        $this->get($url)->assertOk()->assertSee('سجّل بحسابك في ركن')
-            ->assertHeaderMissing('Content-Disposition');
-        $otherStudent = new User;
-        $otherStudent->forceFill(['id' => 43, 'active' => true, 'role' => 'client'])->save();
-        $this->actingAs($otherStudent, 'student')->get($url)->assertOk()
-            ->assertSee('بدّل للحساب اللي نسخت منه الرابط')->assertHeaderMissing('Content-Disposition');
-        $this->actingAs($user, 'student');
+        $this->app['auth']->forgetGuards();
         $response = $this->get($url)
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf')
@@ -187,6 +181,8 @@ final class CoursePdfSharedStorageTest extends TestCase
             '0123456789',
             file_get_contents($response->baseResponse->getFile()->getPathname())
         );
+        DB::table('course_enrollments')->where('user_id', 42)->update(['is_active' => false]);
+        $this->get($url)->assertForbidden();
     }
 
     public function test_expired_enrollment_cannot_read_pdf(): void
@@ -614,7 +610,7 @@ final class CoursePdfSharedStorageTest extends TestCase
         self::assertSame('text/plain', $metadata['mime_type']);
         self::assertSame('setup-notes.txt', $metadata['file_name']);
         self::assertSame('computer', $metadata['platform']);
-        $this->actingAs(User::findOrFail(42), 'student');
+        $this->app['auth']->forgetGuards();
         $download = $this->get($metadata['download_url'])->assertOk()->assertHeader('Content-Type', 'text/plain; charset=utf-8');
         self::assertSame($bytes, file_get_contents($download->baseResponse->getFile()->getPathname()));
     }

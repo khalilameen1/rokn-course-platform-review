@@ -79,7 +79,6 @@ final class CourseModuleAccessService
 
     public function browserPdfUrl(User $user, Course $course, CoursePdf $pdf, DateTimeInterface $expiresAt): string
     {
-        // The learner cookie is hosted on the web origin, which can differ from the API origin.
         return url(URL::temporarySignedRoute('course-attachment.download', $expiresAt, [
             'course' => $course->getKey(),
             'pdf' => $pdf->getKey(),

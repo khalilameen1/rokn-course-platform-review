@@ -52,7 +52,7 @@ Route::get('/course-payment/{checkoutId}', CourseBrowserPaymentController::class
     ->name('course-payment.show');
 Route::get('/course-attachments/{course}/{pdf}', CourseAttachmentDownloadController::class)
     ->whereNumber(['course', 'pdf'])
-    ->middleware([StudentWalletSession::class, 'signed:relative', 'throttle:30,1'])
+    ->middleware(['signed:relative', 'throttle:30,1'])
     ->name('course-attachment.download');
 Route::get('/downloads/rokn-preview.apk', PreviewAppDownloadController::class)
     ->name('app-download.preview');
