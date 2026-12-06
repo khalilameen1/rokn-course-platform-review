@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire;
 
 use App\Auth\AdminPermissionMatrix;
+use App\Filament\Support\CourseReportTables;
 use App\Models\Course;
 use App\Services\AdminCoursePageService;
 use App\Support\ReportPeriod;
@@ -54,6 +55,9 @@ final class CourseStudioTabs extends Component implements HasSchemas
             $permissions->allowsCapability($actor, AdminPermissionMatrix::CONTENT_CURATION),
             $this->page, $this->reportLoaded, ReportPeriod::fromKey($this->period)
         );
+        if ($data['commercialReport'] !== null) {
+            $data['reportTables'] = CourseReportTables::forCourse($this, $data['commercialReport']);
+        }
         $panel = fn (string $name): View => View::make('admin.courses.partials.show.'.$name)->viewData($data);
 
         return $schema->components([

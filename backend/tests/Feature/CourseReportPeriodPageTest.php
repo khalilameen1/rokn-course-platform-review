@@ -245,7 +245,10 @@ final class CourseReportPeriodPageTest extends TestCase
             'estimated_gross_egp' => 0, 'net_complete' => $complete, 'net_known_egp' => $known,
             'pending_settlement_egp' => $complete ? 0 : 10, 'foreign_currency_amounts' => [],
         ]]);
+        $owner = new \App\Livewire\CourseStudioTabs;
+        $owner->setId('settlement-report');
         $html = view('admin.courses.partials.show.commercial-report', [
+            'reportTables' => \App\Filament\Support\CourseReportTables::forCourse($owner, $report),
             'reportCourse' => $course, 'reportPeriod' => $period, 'commercialReport' => $report,
         ])->render();
         self::assertSame($expected, $this->tableRowCells($html, 'Test settlement channel')[4]);
@@ -253,15 +256,20 @@ final class CourseReportPeriodPageTest extends TestCase
 
     private function tableRowCells(string $html, string $needle): array
     {
-        preg_match_all('/<tr\b[^>]*>(.*?)<\/tr>/su', $html, $rows);
-        foreach ($rows[1] as $row) {
-            if (! str_contains($row, $needle)) {
+        $dom = new \DOMDocument;
+        $dom->loadHTML('<?xml encoding="UTF-8">'.$html, LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($dom);
+        foreach ($xpath->query('//tr[td]') as $row) {
+            if (! str_contains($row->textContent, $needle)) {
                 continue;
             }
-            preg_match_all('/<td\b[^>]*>(.*?)<\/td>/su', $row, $cells);
+            $cells = [];
+            foreach ($xpath->query('./td', $row) as $cell) {
+                $content = $xpath->query('.//*[contains(concat(" ", normalize-space(@class), " "), " fi-in-entry-content ")]', $cell)->item(0);
+                $cells[] = trim(preg_replace('/\s+/u', ' ', ($content ?? $cell)->textContent));
+            }
 
-            return array_map(fn (string $cell): string => trim(preg_replace('/\s+/u', ' ',
-                html_entity_decode(strip_tags($cell), ENT_QUOTES | ENT_HTML5, 'UTF-8'))), $cells[1]);
+            return $cells;
         }
         self::fail('Expected report row was not rendered.');
     }

@@ -1,3 +1,4 @@
+@use('App\Filament\Support\CommercialReportSchema')
 <div class="course-report-content">
     <form method="GET" action="{{ route('admin.courses.show', $reportCourse) }}#commercial-report" class="form-row align-items-end mb-3">
         <input type="hidden" name="tab" value="commercial-report">
@@ -105,38 +106,16 @@
 
     <div class="info-section mt-4">
         <h3 class="section-title"><i class="fa fa-credit-card ml-2"></i> النقد المنسوب حسب قناة الشحن</h3>
-        <div class="table-responsive"><table class="table table-striped"><thead><tr><th>القناة</th><th>عملات صُرفت</th><th>الإجمالي المؤكد</th><th>تقدير الكتالوج</th><th>الصافي المؤكد</th><th>بانتظار التسوية</th></tr></thead><tbody>
-        @forelse($commercialReport['cash_channel_breakdown'] as $channel)
-            <tr>
-                <td>{{ $channel['label'] }}</td>
-                <td>{{ number_format($channel['paid_coins']) }}</td>
-                <td>{{ number_format($channel['gross_egp'], 2) }} ج.م</td>
-                <td>{{ number_format($channel['estimated_gross_egp'], 2) }} ج.م</td>
-                <td>
-                    @if($channel['net_complete'])
-                        {{ number_format($channel['net_known_egp'], 2) }} ج.م
-                    @elseif($channel['net_known_egp'] > 0)
-                        {{ number_format($channel['net_known_egp'], 2) }} ج.م مؤكد جزئيًا
-                    @else
-                        <span class="text-warning">بانتظار التسوية</span>
-                    @endif
-                </td>
-                <td>
-                    {{ number_format($channel['pending_settlement_egp'], 2) }} ج.م
-                    @foreach($channel['foreign_currency_amounts'] as $currency => $amount)<br><small>{{ $currency }} {{ number_format($amount, 2) }}</small>@endforeach
-                </td>
-            </tr>
-        @empty
-            <tr><td colspan="6" class="text-center text-muted">لا يوجد تحصيل نقدي منسوب لهذا الكورس بعد.</td></tr>
-        @endforelse
-        </tbody></table></div>
+        @if(collect($commercialReport['cash_channel_breakdown'])->isEmpty())
+            <p class="text-muted">لا يوجد تحصيل نقدي منسوب لهذا الكورس بعد.</p>
+        @else
+            {{ $reportTables['channels'] }}
+        @endif
     </div>
 
     <div class="info-section mt-4">
         <h3 class="section-title"><i class="fa fa-server ml-2"></i> تكلفة كل خدمة</h3>
-        <div class="table-responsive"><table class="table table-striped"><thead><tr><th>الخدمة</th><th>القيمة المؤكدة بالجنيه</th></tr></thead><tbody>
-        @foreach($commercialReport['service_breakdown'] as $service)<tr><td>{{ $service['label'] }}</td><td>{{ $service['actual_egp'] === null ? 'غير مكتملة' : number_format($service['actual_egp'], 2).' ج.م' }}</td></tr>@endforeach
-        </tbody></table></div>
+        {{ $reportTables['services'] }}
     </div>
 
     @if(!$commercialReport['service_cost_complete'])
@@ -150,39 +129,11 @@
     <div class="info-section mt-4">
         <h3 class="section-title"><i class="fa fa-tags ml-2"></i> الفئات خلال الفترة</h3>
         <p class="text-muted">المبيعات واستهلاك الاستفسارات حسب الفئة وقت العملية وليس الفئة التي انتقل إليها الطالب لاحقًا</p>
-        <div class="table-responsive"><table class="table table-striped">
-            <thead><tr><th>الفئة</th><th>نشطون حاليًا</th><th>اشتروا في الفترة</th><th>نقد منسوب</th><th>صافي مؤكد</th><th>ردود مكتملة</th><th>تكلفة OpenRouter</th></tr></thead>
-            <tbody>
-            @forelse($commercialReport['plan_breakdown'] as $plan)
-                @php($metrics = $plan['period_metrics'])
-                <tr>
-                    <td>{{ $plan['plan_name'] }}
-                        @if(!$plan['historical_attribution_complete'])<small class="d-block text-muted">بعض البيانات التاريخية غير مكتملة</small>@endif
-                    </td>
-                    <td>{{ number_format($plan['active_students']) }}</td>
-                    <td>{{ $metrics['students'] === null ? 'غير متاح' : number_format($metrics['students']) }}
-                        @include('admin.reports.growth', ['change' => $plan['comparisons']['students']])
-                    </td>
-                    <td>{{ $metrics['cash_gross_egp'] === null ? 'غير متاح' : number_format($metrics['cash_gross_egp'], 2).' ج.م' }}
-                        @include('admin.reports.growth', ['change' => $plan['comparisons']['cash_gross_egp']])
-                        <small class="d-block text-muted">{{ $metrics['paid_coins'] === null ? '—' : number_format($metrics['paid_coins']) }} عملة مشتراة</small>
-                        <small class="d-block text-muted">{{ $metrics['reward_coins'] === null ? '—' : number_format($metrics['reward_coins']) }} عملة مكافآت</small>
-                    </td>
-                    <td>{{ $metrics['cash_net_egp'] === null ? 'بانتظار الاكتمال' : number_format($metrics['cash_net_egp'], 2).' ج.م' }}
-                        @include('admin.reports.growth', ['change' => $plan['comparisons']['cash_net_egp']])
-                    </td>
-                    <td>{{ $metrics['ai_requests'] === null ? 'غير متاح' : number_format($metrics['ai_requests']) }}
-                        @include('admin.reports.growth', ['change' => $plan['comparisons']['ai_requests']])
-                    </td>
-                    <td>{{ $metrics['ai_cost_usd'] === null ? 'بانتظار الاكتمال' : '$'.number_format($metrics['ai_cost_usd'], 6) }}
-                        @include('admin.reports.growth', ['change' => $plan['comparisons']['ai_cost_usd'], 'lowerIsBetter' => true])
-                    </td>
-                </tr>
-            @empty
-                <tr><td colspan="7" class="text-center text-muted">لا توجد عمليات في هذه الفترة</td></tr>
-            @endforelse
-            </tbody>
-        </table></div>
+        @if(collect($commercialReport['plan_breakdown'])->isEmpty())
+            <p class="text-muted">لا توجد عمليات في هذه الفترة</p>
+        @else
+            {{ $reportTables['plans'] }}
+        @endif
     </div>
 
     <div class="info-section mt-4">
@@ -226,7 +177,7 @@
                             @endif
                         </td>
                         <td>
-                            {{ number_format($row['cash_gross_egp'], 2) }} ج.م
+                            {{ CommercialReportSchema::money($row['cash_gross_egp']) }}
                             @if($row['cash_estimated_gross_egp'] > 0)<br><small class="text-warning">{{ number_format($row['cash_estimated_gross_egp'], 2) }} ج.م تقديري</small>@endif
                             @foreach($row['cash_channels'] as $channel)
                                 <br><small>{{ $channel['label'] }} · {{ number_format($channel['paid_coins']) }} عملة</small>
@@ -256,8 +207,8 @@
                             @if($row['ai_failed_requests'])<br><small class="text-warning">{{ number_format($row['ai_failed_requests']) }} طلب AI فاشل</small>@endif
                             <details><summary><small>تفصيل الخدمات</small></summary>@foreach(\App\Services\CourseCostReportService::serviceLabels() as $key => $label)<div><small>{{ $label }}: {{ ($row['actual_cost_by_service_egp'][$key] ?? null) === null ? 'ناقص' : number_format($row['actual_cost_by_service_egp'][$key], 2).' ج.م' }}</small></div>@endforeach</details>
                         </td>
-                        <td>{{ $row['cost_to_net_revenue_percentage'] === null ? '—' : number_format($row['cost_to_net_revenue_percentage'], 2).'%' }}</td>
-                        <td>{{ $row['contribution_margin_egp'] === null ? '—' : number_format($row['contribution_margin_egp'], 2).' ج.م' }}</td>
+                        <td>{{ $row['cost_to_net_revenue_percentage'] === null ? '—' : CommercialReportSchema::percent($row['cost_to_net_revenue_percentage']) }}</td>
+                        <td>{{ $row['contribution_margin_egp'] === null ? '—' : CommercialReportSchema::money($row['contribution_margin_egp']) }}</td>
                     </tr>
                 @empty
                     <tr><td colspan="13" class="text-center text-muted">لا يوجد طلاب في الكورس بعد</td></tr>
