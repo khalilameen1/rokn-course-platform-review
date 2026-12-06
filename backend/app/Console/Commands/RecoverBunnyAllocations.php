@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Database\Eloquent\Builder;
 use App\Models\BunnyDirectUpload;
 use App\Models\BunnyVideoAllocationIntent;
@@ -40,11 +41,23 @@ final class RecoverBunnyAllocations extends Command
                 $unassigned->whereNotExists(fn ($query) => $query->from('bunny_video_allocation_intents')
                     ->whereColumn('bunny_video_allocation_intents.marker', 'portfolio_video_uploads.allocation_token'));
             }
-            foreach ($unassigned->orderBy('id')->limit($limit)->get() as $upload) {
+            // A provider lookup may stay empty across sweeps. Advance the scan independently
+            // of updated_at, which also determines when the owner can reclaim their upload.
+            $cursorKey = 'bunny:allocation-scan:'.$unassigned->getModel()->getTable();
+            $after = (int) Cache::get($cursorKey, 0);
+            $batch = (clone $unassigned)->where('id', '>', $after)->orderBy('id')->limit($limit)->get();
+            if ($batch->isEmpty() && $after > 0) {
+                $batch = (clone $unassigned)->orderBy('id')->limit($limit)->get();
+            }
+            foreach ($batch as $upload) {
                 $prefix = $portfolio ? 'rokn-portfolio' : 'rokn';
                 $marker = '['.$prefix.':'.strtolower((string) $upload->idempotency_key).']';
                 $guids = $bunny->findVideoGuidsByTitleMarker($marker);
                 $this->retireUpload($unassigned, $upload, $guids, 'interrupted_allocation', $mediaRegistry);
+            }
+
+            if ($batch->isNotEmpty()) {
+                Cache::put($cursorKey, $batch->last()->getKey(), now()->addDay());
             }
 
             $assigned = (clone $stale)->whereNotNull('video_guid');

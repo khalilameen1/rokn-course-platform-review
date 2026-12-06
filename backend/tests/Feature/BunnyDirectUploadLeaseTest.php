@@ -56,6 +56,27 @@ final class BunnyDirectUploadLeaseTest extends TestCase
         self::assertFalse(BunnyVideoCleanupCandidate::query()->where('video_guid', $guid)->exists());
     }
 
+    public function test_empty_lookup_yields_to_the_next_upload_and_is_revisited(): void
+    {
+        [$owner, $course] = $this->authoringContext();
+        $old = now()->subMinutes(10);
+        $first = $this->allocation($owner, $course, '3cb7e8b3-9563-4219-857e-d08134cc02e1', $old);
+        $second = $this->allocation($owner, $course, '5917e8b6-ca83-4043-b855-193fe3588dc4', $old);
+        $bunny = $this->mock(BunnyService::class);
+        $firstMarker = '[rokn:'.$first->idempotency_key.']';
+        $secondMarker = '[rokn:'.$second->idempotency_key.']';
+        $bunny->shouldReceive('findVideoGuidsByTitleMarker')->with($firstMarker)->once()->ordered()->andReturn([]);
+        $bunny->shouldReceive('findVideoGuidsByTitleMarker')->with($secondMarker)->once()->ordered()
+            ->andReturn(['9ae023d8-ab1e-48eb-b816-cd24eb932a94']);
+        $bunny->shouldReceive('findVideoGuidsByTitleMarker')->with($firstMarker)->once()->ordered()->andReturn([]);
+        for ($sweep = 0; $sweep < 3; $sweep++) {
+            $this->artisan('bunny:recover-allocations', ['--limit' => 1])->assertSuccessful();
+        }
+        self::assertSame('failed', $second->fresh()->status);
+        self::assertSame('allocating', $first->fresh()->status);
+        self::assertEquals($first->updated_at, $first->fresh()->updated_at);
+    }
+
     public function test_a_fresh_allocation_cannot_be_taken_over(): void
     {
         [$admin, $course] = $this->authoringContext();
