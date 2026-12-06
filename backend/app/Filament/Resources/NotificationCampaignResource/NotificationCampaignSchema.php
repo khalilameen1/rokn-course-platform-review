@@ -43,7 +43,7 @@ final class NotificationCampaignSchema
                 TextInput::make('title_ar')->label('العنوان بالعربية')->required()->maxLength(NotificationCampaign::TITLE_MAX_LENGTH),
                 TextInput::make('action_label')->label('نص الزر')->maxLength(NotificationCampaign::ACTION_LABEL_MAX_LENGTH)->placeholder('ابدأ الكورس'),
                 Textarea::make('message_ar')->label('النص بالعربية')->required()->maxLength(NotificationCampaign::MESSAGE_MAX_LENGTH)->rows(3)->columnSpanFull(),
-                TextInput::make('action_link')->label('الوجهة داخل التطبيق')->maxLength(2000)->rules([new RoknNotificationDestination])
+                TextInput::make('action_link')->label('الوجهة داخل التطبيق')->maxLength(RoknNotificationDestination::MAX_LENGTH)->rules([new RoknNotificationDestination])
                     ->visible(fn (Get $get): bool => blank($get('course_id')))
                     ->extraInputAttributes(['dir' => 'ltr'])->helperText('فارغة تفتح الرئيسية')->columnSpanFull(),
                 TextEntry::make('course_destination')->label('الوجهة')->state('صفحة الكورس المختار')

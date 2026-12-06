@@ -35,7 +35,7 @@ final class NotificationCampaignRequest extends FormRequest
             'action_link' => [
                 'nullable',
                 'string',
-                'max:2000',
+                'max:'.RoknNotificationDestination::MAX_LENGTH,
                 new RoknNotificationDestination,
             ],
             'send_at' => ['nullable', 'date_format:Y-m-d\\TH:i'],
