@@ -175,6 +175,11 @@ final class ProjectController extends Controller
         try {
             $row = $slots->store($user, $project, $key, (int) $input['slot'], $file);
         } catch (AttachmentUploadRejected $exception) {
+            if ($exception->reason === 'allocation_pending') {
+                return $this->responses->error('جارٍ حفظ الملف', 503, null, [
+                    'code' => 'project_upload_temporarily_unavailable',
+                ], ['Retry-After' => '3']);
+            }
             if ($exception->reason === 'limit_reached') {
                 return $this->responses->error('بلغت الحد المتاح للملفات قيد الرفع', 429);
             }

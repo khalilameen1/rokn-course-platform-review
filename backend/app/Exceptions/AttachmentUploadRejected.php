@@ -23,6 +23,11 @@ final class AttachmentUploadRejected extends UnexpectedValueException
         return new self('limit_reached', 'AI attachment staging limit reached.');
     }
 
+    public static function allocationPending(): self
+    {
+        return new self('allocation_pending', 'The project file is still being stored.');
+    }
+
     public static function identityConflict(): self
     {
         return new self('identity_conflict', 'AI upload id was reused for different content.');

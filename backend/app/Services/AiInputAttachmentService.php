@@ -386,10 +386,15 @@ final class AiInputAttachmentService
         if (
             (int) $attachment->course_id !== (int) $course->id
             || $attachment->purpose !== $purpose
-            || $attachment->status !== AiInputAttachment::READY
             || ! hash_equals((string) $attachment->sha256, $sha)
             || (int) $attachment->size_bytes !== $size
         ) {
+            throw AttachmentUploadRejected::identityConflict();
+        }
+        if ($purpose === AiInputAttachment::PURPOSE_PROJECT_SUBMISSION && $attachment->status === AiInputAttachment::ALLOCATING) {
+            throw AttachmentUploadRejected::allocationPending();
+        }
+        if ($attachment->status !== AiInputAttachment::READY) {
             throw AttachmentUploadRejected::identityConflict();
         }
     }

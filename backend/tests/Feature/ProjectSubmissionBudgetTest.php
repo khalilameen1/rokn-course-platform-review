@@ -75,6 +75,14 @@ final class ProjectSubmissionBudgetTest extends TestCase
         $this->getJson($url.'/uploads?client_submission_id=two-images')->assertOk()->assertJsonPath('data.slots.0', $one);
         $this->getJson($url.'/uploads?client_submission_id=other')->assertOk()->assertJsonMissing([$one]);
         self::assertSame($one, $postFile(0, $first));
+        $allocation = DB::table('ai_input_attachments')->where('public_id', $one);
+        $allocation->update(['status' => 'allocating']);
+        $this->postJson($url.'/uploads', [...$key, 'slot' => 0, 'file' => $first])
+            ->assertStatus(503)->assertHeader('Retry-After', '3');
+        $this->postJson($url.'/uploads', [...$key, 'slot' => 0, 'file' => $second])
+            ->assertConflict();
+        $allocation->update(['status' => 'ready']);
+        self::assertSame($one, $postFile(0, $first));
         $two = $postFile(1, $second);
         $this->postJson($url, [...$key, 'submission_attachment_ids' => [$one, $two]], ['Idempotency-Key' => 'another-attempt'])
             ->assertUnprocessable()->assertJsonValidationErrors('client_submission_id');
