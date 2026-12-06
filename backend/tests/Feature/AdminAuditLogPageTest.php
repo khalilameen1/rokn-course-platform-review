@@ -15,6 +15,9 @@ use App\Models\AdminAuditLog;
 use App\Models\Course;
 use App\Models\CourseCode;
 use App\Models\Package;
+use App\Models\ProductFeatureFlag;
+use App\Models\StaffRole;
+use App\Services\StaffRoleService;
 use App\Models\User;
 use App\Services\StudentAccountStateService;
 use App\Support\AdminAuditChangeRecorder;
@@ -127,6 +130,26 @@ final class AdminAuditLogPageTest extends TestCase
         $this->actingAs($admin);
         Filament::setCurrentPanel(Filament::getPanel('operations'));
         Livewire::test(ViewAuditLog::class, ['record' => $entry->id])->assertSee('active')->assertSee('نعم')->assertSee('لا');
+    }
+
+    public function test_feature_decisions_and_role_changes_record_committed_values_only(): void
+    {
+        $admin = $this->staff('admin', 'Owner');
+        $staff = $this->staff('moderator', 'Editor');
+        $role = StaffRole::findOrCreate('finance', 'web');
+        $recorder = AdminAuditChangeRecorder::begin();
+        try {
+            ProductFeatureFlag::query()->create(['key' => 'checkout', 'enabled' => false, 'rollout_percentage' => 0, 'owner' => 'operator', 'reason' => 'maintenance']);
+            app(StaffRoleService::class)->assign($admin, $staff->id, [$role->id]);
+            app(StaffRoleService::class)->assign($admin, $staff->id, [$role->id]);
+        } finally {
+            $entries = $recorder->finish();
+        }
+        self::assertCount(2, $entries);
+        self::assertSame(false, $entries[0]['attributes']['enabled']);
+        self::assertSame('checkout', $entries[0]['attributes']['key']);
+        self::assertSame(['role_ids' => []], $entries[1]['old']);
+        self::assertSame(['role_ids' => [$role->id]], $entries[1]['attributes']);
     }
 
     public function test_recorder_ignores_unlisted_fields_and_rolled_back_writes(): void

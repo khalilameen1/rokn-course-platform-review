@@ -13,7 +13,9 @@ use App\Models\OperatingCostPool;
 use App\Models\Order;
 use App\Models\OrderFinancialEvent;
 use App\Models\Package;
+use App\Models\ProductFeatureFlag;
 use App\Models\RewardRule;
+use App\Models\StaffMember;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\WalletTransaction;
@@ -50,10 +52,11 @@ final class AdminAuditChangeRecorder
         OrderFinancialEvent::class => ['order_id', 'event_type', 'recovered_coins', 'unrecovered_coins'],
         WalletTransaction::class => ['direction', 'category', 'amount', 'source_type', 'source_id'],
         Coupon::class => ['code', 'course_id', 'balance', 'max_redemptions', 'starts_at', 'expiry_date', 'active'],
-        CourseCode::class => ['type', 'course_id', 'max_uses', 'expiry_date', 'is_active', 'is_grant'],
-        CoinEarningMethod::class => ['coins_amount', 'total_claim_limit', 'is_active', 'is_repeatable'],
+        CourseCode::class => ['type', 'course_id', 'lesson_id', 'lesson_ids', 'allowed_email_domains', 'start_date', 'max_uses', 'expiry_date', 'is_active', 'is_grant'],
+        ProductFeatureFlag::class => ['key', 'enabled', 'rollout_percentage', 'expires_at'],
+        CoinEarningMethod::class => ['campaign_key', 'starts_at', 'ends_at', 'coins_amount', 'total_claim_limit', 'is_active', 'is_repeatable'],
         RewardRule::class => ['coins_amount', 'interval_count', 'daily_cap', 'rolling_30_day_cap', 'is_active'],
-        OperatingCostPool::class => ['amount', 'currency', 'fx_rate_to_egp', 'is_final'],
+        OperatingCostPool::class => ['service_key', 'course_id', 'period_start', 'period_end', 'allocation_driver', 'amount', 'currency', 'fx_rate_to_egp', 'is_final'],
         Setting::class => [
             'direct_checkout_discount_percent', 'max_course_promotion_percent', 'welcome_bonus_coins',
             'recommended_provider_bonus_coins', 'reward_balance_cap', 'max_reward_contribution_per_course',
@@ -127,15 +130,28 @@ final class AdminAuditChangeRecorder
         };
         $keys = collect($fields)->filter(fn (string $field): bool => array_key_exists($field, $present));
         $old = $event === 'created' ? [] : $keys->mapWithKeys(fn (string $field): array => [
-            $field => $this->scalar($original === null ? $model->getOriginal($field) : ($original[$field] ?? null)),
+            $field => $this->auditValue($original === null ? $model->getOriginal($field) : ($original[$field] ?? null)),
         ])->all();
         $new = $event === 'deleted' ? [] : $keys->mapWithKeys(fn (string $field): array => [
-            $field => $this->scalar($model->getAttribute($field)),
+            $field => $this->auditValue($model->getAttribute($field)),
         ])->all();
         if ($old === [] && $new === []) {
             return;
         }
 
+        $this->append($model, $event, $old, $new);
+    }
+
+    /** Spatie role assignments update a pivot without an Eloquent event on the member. */
+    public static function recordStaffRoles(StaffMember $member, array $before, array $after): void
+    {
+        if ($before !== $after) {
+            self::$current?->append($member, 'updated', ['role_ids' => $before], ['role_ids' => $after]);
+        }
+    }
+
+    private function append(Model $model, string $event, array $old, array $new): void
+    {
         $entry = [
             'subject' => class_basename($model),
             'id' => (string) $model->getKey(),
@@ -150,8 +166,11 @@ final class AdminAuditChangeRecorder
         });
     }
 
-    private function scalar(mixed $value): string|int|float|bool|null
+    private function auditValue(mixed $value): string|int|float|bool|array|null
     {
+        if (is_array($value)) {
+            return array_map($this->auditValue(...), $value);
+        }
         if ($value === null || is_scalar($value)) {
             return is_string($value) ? mb_substr($value, 0, 191) : $value;
         }

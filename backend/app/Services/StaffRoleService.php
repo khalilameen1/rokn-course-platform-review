@@ -9,6 +9,7 @@ use App\Auth\StaffAccess;
 use App\Models\StaffMember;
 use App\Models\StaffRole;
 use App\Models\User;
+use App\Support\AdminAuditChangeRecorder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Permission;
@@ -51,14 +52,15 @@ final class StaffRoleService
                 throw ValidationException::withMessages(['role_ids' => 'لا يمكنك تقليل صلاحيات حسابك من جلسته الحالية']);
             }
             $member = StaffMember::query()->firstOrCreate(['user_id' => $user->id]);
+            $current = $member->roles()->allRelatedIds()->map(fn ($id): int => (int) $id)->sort()->values();
             if ($originalRoles !== null) {
                 $original = collect($originalRoles)->map(fn ($id): int => (int) $id)->sort()->values();
-                $current = $member->roles()->allRelatedIds()->map(fn ($id): int => (int) $id)->sort()->values();
                 if ($original->all() !== $current->all()) {
                     throw ValidationException::withMessages(['role_ids' => 'تغيّرت الصلاحيات منذ فتح النموذج أعد فتحه ثم احفظ تعديلك']);
                 }
             }
             $member->syncRoles($roles);
+            AdminAuditChangeRecorder::recordStaffRoles($member, $current->all(), $roles->pluck('id')->sort()->values()->all());
             request()->attributes->remove('staff-permissions:'.$userId);
 
             return $member;
