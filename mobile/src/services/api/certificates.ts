@@ -381,9 +381,9 @@ export const getCertificates = async (
     const refresh = remainingCourseIds.filter(id => previous.has(id));
     const size = certificateShelf.course_ids_per_request;
     for (let start = 0; start < refresh.length; start += size) {
-      const page = await getCertificates(boundary, undefined, refresh.slice(start, start + size));
-      certificates.push(...page.certificates);
-      unavailableCourseIds.push(...page.unavailableCourseIds);
+      const refreshed = await getCertificates(boundary, undefined, refresh.slice(start, start + size));
+      certificates.push(...refreshed.certificates);
+      unavailableCourseIds.push(...refreshed.unavailableCourseIds);
     }
     remainingCourseIds = remainingCourseIds.filter(id => !previous.has(id));
   }
