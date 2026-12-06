@@ -108,6 +108,22 @@ final class ProjectSubmissionEvaluationTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_inactive_owner_does_not_take_an_active_learners_recovery_slot(): void
+    {
+        [$first, $owner] = $this->submit();
+        [$second] = $this->submit();
+        $owner->forceFill(['active' => false])->save();
+        // Both the original queue uniqueness lock and the evaluation deadline have elapsed.
+        $this->travel(2)->minutes();
+        Bus::fake();
+        $scheduler = app(ProjectSubmissionEvaluationScheduler::class);
+        self::assertSame(1, $scheduler->recoverDue(1));
+        self::assertSame(0, $scheduler->recoverDue(1));
+        self::assertTrue($second->fresh()->auto_pass_at->isFuture());
+        self::assertTrue($first->fresh()->auto_pass_at->isPast());
+        Bus::assertDispatched(EvaluateProjectSubmission::class, 1);
+    }
+
     public function test_recovery_deadline_never_auto_accepts_an_unreviewed_submission(): void
     {
         [$submission] = $this->submit();

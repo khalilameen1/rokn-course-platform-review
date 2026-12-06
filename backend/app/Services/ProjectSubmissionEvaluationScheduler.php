@@ -19,8 +19,14 @@ final class ProjectSubmissionEvaluationScheduler
         if ($submission->review_status !== ProjectSubmission::STATUS_PENDING) {
             return $submission;
         }
-        $dispatch = false;
-        $result = DB::transaction(function () use ($submission, &$dispatch): ProjectSubmission {
+        $this->queueIfDue($submission);
+
+        return $submission->fresh();
+    }
+
+    private function queueIfDue(ProjectSubmission $submission): bool
+    {
+        $dispatch = DB::transaction(function () use ($submission): bool {
             // Account deletion owns the learner row before scrubbing this
             // aggregate. Taking the same owner lock first prevents a delayed
             // fallback job from recreating review/progress data afterwards.
@@ -29,20 +35,20 @@ final class ProjectSubmissionEvaluationScheduler
                 ->lockForUpdate()
                 ->first();
             if (! $learner || ! $learner->active) {
-                return $submission->fresh();
+                return false;
             }
             $locked = ProjectSubmission::query()->lockForUpdate()->findOrFail($submission->id);
             if ($locked->review_status !== ProjectSubmission::STATUS_PENDING) {
-                return $locked;
+                return false;
             }
 
             $metadata = (array) $locked->submission_metadata;
             $evaluation = (array) ($metadata['evaluation'] ?? []);
             if (in_array($evaluation['status'] ?? '', ['ready', 'unavailable'], true)) {
-                return $locked;
+                return false;
             }
             if ($evaluation !== [] && $locked->auto_pass_at?->isFuture()) {
-                return $locked;
+                return false;
             }
             if ($evaluation === []) {
                 $evaluation = ProjectEvaluationAttempt::queued();
@@ -52,20 +58,18 @@ final class ProjectSubmissionEvaluationScheduler
                 'submission_metadata' => $metadata,
                 'auto_pass_at' => now()->addSeconds(ProjectEvaluationAttempt::RECOVERY_DELAY_SECONDS),
             ])->save();
-            $dispatch = true;
-
-            return $locked;
+            return true;
         });
         if ($dispatch) {
             try {
-                DurableJobDispatch::afterCommit(new EvaluateProjectSubmission((int) $result->id));
+                DurableJobDispatch::afterCommit(new EvaluateProjectSubmission((int) $submission->id));
             } catch (\Throwable $exception) {
                 // The pending marker remains durable for the minute recovery worker.
                 report($exception);
             }
         }
 
-        return $result->fresh();
+        return $dispatch;
     }
 
     public function recoverDue(int $limit = 100): int
@@ -73,6 +77,7 @@ final class ProjectSubmissionEvaluationScheduler
         $count = 0;
         ProjectSubmission::query()
             ->where('review_status', ProjectSubmission::STATUS_PENDING)
+            ->whereHas('user', fn ($owners) => $owners->where('active', true))
             ->where(function ($query): void {
                 $query->whereNull('auto_pass_at')->orWhere('auto_pass_at', '<=', now());
             })
@@ -84,8 +89,9 @@ final class ProjectSubmissionEvaluationScheduler
             ->limit($limit)
             ->get()
             ->each(function (ProjectSubmission $submission) use (&$count): void {
-                $this->dispatchIfDue($submission);
-                $count++;
+                if ($this->queueIfDue($submission)) {
+                    $count++;
+                }
             });
 
         return $count;
