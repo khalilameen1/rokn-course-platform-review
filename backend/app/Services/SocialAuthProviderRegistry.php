@@ -14,7 +14,7 @@ use RuntimeException;
 final class SocialAuthProviderRegistry
 {
     /** @var array<string, string> */
-    private const LABELS = [
+    public const LABELS = [
         'google' => 'Google',
         'tiktok' => 'TikTok',
         'apple' => 'Apple',

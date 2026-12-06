@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
+use App\Services\SocialAuthProviderRegistry;
 use App\Http\Controllers\Controller;
 use App\Services\AppReleasePolicyService;
 use App\Services\ProductionCapabilityService;
@@ -229,7 +230,7 @@ final class OperationalHealthController extends Controller
         foreach ((array) data_get($report, 'capabilities.social.declared_providers', []) as $provider) {
             $checks['social_'.$provider] = (bool) data_get($report, "capabilities.social.{$provider}.ready");
         }
-        $optionalChecks = collect(['google', 'tiktok', 'apple', 'facebook'])
+        $optionalChecks = collect(array_keys(SocialAuthProviderRegistry::LABELS))
             ->reject(fn (string $provider): bool => array_key_exists('social_'.$provider, $checks))
             ->mapWithKeys(fn (string $provider): array => [
                 'social_'.$provider => (bool) data_get($report, "capabilities.social.{$provider}.ready"),

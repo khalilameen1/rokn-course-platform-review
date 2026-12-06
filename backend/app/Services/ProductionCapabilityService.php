@@ -390,7 +390,7 @@ final class ProductionCapabilityService
                     : 'مسار OAuth أو تشفير الجلسة غير مكتمل'
             ),
         ];
-        foreach (['google', 'tiktok', 'apple', 'facebook'] as $provider) {
+        foreach (array_keys(SocialAuthProviderRegistry::LABELS) as $provider) {
             $social[$provider] = $this->item(
                 $this->socialProviders->isReady($provider),
                 $this->socialProviders->reason($provider)

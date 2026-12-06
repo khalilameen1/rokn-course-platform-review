@@ -21,15 +21,10 @@ final class ProviderOperationalEvidenceService
             $this->item('app_store', 'App Store', 'store_purchases', 'verified_at', static fn (Builder $query): Builder => $query->where('provider', 'apple')),
             $this->item('openrouter', 'Rokn AI', 'ai_usage_events', 'completed_at', static fn (Builder $query): Builder => $query->where('status', 'completed')),
             $this->item('firebase', 'Firebase Push', 'student_notifications', 'push_sent_at'),
-            ...collect(['google', 'facebook', 'tiktok', 'apple'])
+            ...collect(array_keys(SocialAuthProviderRegistry::LABELS))
                 ->map(fn (string $provider): array => $this->item(
                     'social_'.$provider,
-                    'تسجيل '.match ($provider) {
-                        'google' => 'Google',
-                        'facebook' => 'Facebook',
-                        'tiktok' => 'TikTok',
-                        default => 'Apple',
-                    },
+                    'تسجيل '.SocialAuthProviderRegistry::LABELS[$provider],
                     'social_accounts',
                     'last_verified_at',
                     static fn (Builder $query): Builder => $query->where('provider', $provider)
