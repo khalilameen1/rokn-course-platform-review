@@ -96,7 +96,7 @@
 @endif
 @include('admin.courses.partials.show.scripts')
 @if($course->is_coming_soon)
-@include('admin.courses.partials.editor-scripts', ['formId' => 'studioCourseForm', 'changesId' => null, 'progressId' => null, 'imageStatus' => 'تم اختيار الغلاف'])
+@include('admin.courses.partials.editor-scripts')
 @include('admin.course-pdfs.partials.form-scripts')
 @include('admin.course-sections.partials.bunny-direct-upload')
 @endif

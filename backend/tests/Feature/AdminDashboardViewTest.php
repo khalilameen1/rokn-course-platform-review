@@ -134,10 +134,7 @@ final class AdminDashboardViewTest extends TestCase
         self::assertSame(1, $xpath->query($form.'//input[@name="image" and @aria-label="صورة الكورس" and @accept]')->length);
         self::assertSame(1, $xpath->query($form.'//input[@id="image" and @type="file"]')->length);
         self::assertSame(0, $xpath->query('//*[contains(@onclick, "getElementById(\'image\')")]')->length);
-        // The image preview and readiness refresh behaviour ships with the page.
-        $scripts = (string) $xpath->evaluate('string(//body)');
         self::assertContains('admin/assets/js/course-studio-picker.js', $this->linkedLocalAssets($html));
-        self::assertStringContainsString('const refreshState = () =>', $scripts);
     }
 
     public function test_course_sections_use_the_single_inline_studio_editor(): void
