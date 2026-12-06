@@ -48,7 +48,7 @@ Route::get('/apple-app-site-association', [AppAssociationController::class, 'app
 Route::get('/', [LandingPageController::class, 'index'])->name('landing');
 Route::get('/course-payment/{checkoutId}', CourseBrowserPaymentController::class)
     ->whereUuid('checkoutId')
-    ->middleware(['signed', 'throttle:60,1'])
+    ->middleware(['signed', 'recovery.write', 'throttle:60,1'])
     ->name('course-payment.show');
 Route::get('/course-attachments/{course}/{pdf}', CourseAttachmentDownloadController::class)
     ->whereNumber(['course', 'pdf'])

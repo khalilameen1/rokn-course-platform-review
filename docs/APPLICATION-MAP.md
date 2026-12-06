@@ -425,7 +425,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`POST /api/v1/payment/initiate`](../backend/app/Http/Controllers/API/PaymentController.php) → `initiate` · `product.feature:checkout`
 - [`POST /api/v1/payment/reconcile/{orderRef}`](../backend/app/Http/Controllers/API/PaymentController.php) → `reconcile` · `recovery.write`
 - [`GET /api/v1/payment/status/{orderRef}`](../backend/app/Http/Controllers/API/PaymentController.php) → `status`
-- [`GET /course-payment/{checkoutId}`](../backend/app/Http/Controllers/CourseBrowserPaymentController.php) → `__invoke`
+- [`GET /course-payment/{checkoutId}`](../backend/app/Http/Controllers/CourseBrowserPaymentController.php) → `__invoke` · `recovery.write`
 - [`GET /payment/callback`](../backend/app/Http/Controllers/API/PaymentController.php) → `callback` · `recovery.write`
 - [`POST /payment/webhook`](../backend/app/Http/Controllers/API/PaymentController.php) → `webhook` · `recovery.write`
 - [`GET /recharge/orders/{orderRef}/status`](../backend/app/Http/Controllers/WebWalletController.php) → `status`

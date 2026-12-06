@@ -216,6 +216,10 @@ final class ProductFeatureFlagTest extends TestCase
         $this->postJson($checkout.'/resume')->assertStatus(503)->assertJsonPath('code', 'recovery_in_progress');
         $this->postJson($checkout.'/cancel')->assertStatus(503)->assertJsonPath('code', 'recovery_in_progress');
         $this->getJson($checkout)->assertNotFound();
+        $signed = \Illuminate\Support\Facades\URL::temporarySignedRoute('course-payment.show', now()->addMinutes(5), [
+            'checkoutId' => basename($checkout), 'order' => 1,
+        ]);
+        $this->get($signed)->assertServiceUnavailable()->assertJsonPath('code', 'recovery_in_progress');
     }
 
     public function test_purchase_and_chat_recovery_routes_remain_available_during_a_pause(): void
