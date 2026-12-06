@@ -88,21 +88,20 @@ final class AdminStudentManagementTest extends TestCase
         self::assertNotNull($student->fresh()->profile_image_url);
     }
 
-    public function test_existing_dashboard_avatar_is_recovered_once_without_overwriting_a_newer_image(): void
+    public function test_creation_replay_preserves_a_students_choice_to_remove_their_avatar(): void
     {
         $writer = app(AdminStudentAuthoringService::class);
-        $student = $writer->create($this->payload(), (string) Str::uuid(), null, static function (): void {});
-        $path = 'users/'.Str::uuid().'/'.hash('sha256', 'avatar').'.png';
-        $student->allPhotos()->create(['type' => 'featured', 'path' => $path]);
-        $migration = require database_path('migrations/2026_12_06_000001_restore_dashboard_student_avatars.php');
-        $migration->up();
-        self::assertSame($path, $student->fresh()->profile_image);
-        self::assertSame(0, $student->allPhotos()->count());
+        $id = (string) Str::uuid();
+        $image = UploadedFile::fake()->image('student.png', 24, 24);
+        $student = $writer->create($this->payload(), $id, $image, static function (): void {});
+        $original = $student->profile_image;
+        $student->allPhotos()->create(['type' => 'featured', 'path' => $original]);
+        $student->forceFill(['profile_image' => null, 'profile_revision' => 2])->save();
 
-        $student->update(['profile_image' => 'profiles/new.jpg']);
-        $student->allPhotos()->create(['type' => 'featured', 'path' => $path]);
-        $migration->up();
-        self::assertSame('profiles/new.jpg', $student->fresh()->profile_image);
+        $again = $writer->create($this->payload(), $id, $image, static function (): void {});
+
+        self::assertNull($again->fresh()->profile_image_url);
+        self::assertSame($original, $again->allPhotos()->value('path'));
     }
 
     public function test_retry_can_finish_a_legacy_checkpoint_without_overwriting_existing_profile(): void
