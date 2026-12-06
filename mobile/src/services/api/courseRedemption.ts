@@ -1,3 +1,4 @@
+import courseAccessCode from '../../config/contracts/course_access_code.json';
 import {publicRequest} from '../../constants/api';
 import {
   assertAccountSessionBoundary,
@@ -25,7 +26,10 @@ export const redeemCourseCode = async (
   expectedCourseId?: string,
 ) => {
   const normalizedCode = normalizeHumanIdentifier(code);
-  if (!normalizedCode || normalizedCode.length > 100) {
+  if (
+    !normalizedCode ||
+    Array.from(normalizedCode).length > courseAccessCode.maximum_length
+  ) {
     throw new Error('INVALID_COURSE_CODE');
   }
   const expectedCourseIdValue = expectedCourseId

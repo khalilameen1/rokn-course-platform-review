@@ -62,6 +62,17 @@ const data = {
   selected_package: null,
 };
 describe('authoritative course checkout contract', () => {
+  it('counts characters in a grant code before contacting the API', async () => {
+    const atLimit = '𐐀'.repeat(50);
+    await expect(redeemCourseCode(atLimit + 'A')).rejects.toThrow(
+      'INVALID_COURSE_CODE',
+    );
+    expect(mockPost).not.toHaveBeenCalled();
+    mockPost.mockResolvedValueOnce({data: {success: true, data: {}}});
+    await expect(redeemCourseCode(atLimit)).resolves.toBeDefined();
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
   beforeEach(() => {
     require('../src/services/checkoutRouting').courseCheckoutTransport.apiChannel =
       'google';
