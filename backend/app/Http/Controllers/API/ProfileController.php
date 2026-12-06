@@ -8,6 +8,7 @@ use App\Support\PlaybackQuality;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\StudentProfileResource;
 use App\Models\User;
+use App\Support\LearnerDisplayName;
 use App\Services\ApiResponseService;
 use App\Services\StudentProfileService;
 use App\Services\WatchHistoryRecorder;
@@ -70,7 +71,7 @@ final class ProfileController extends Controller
             // desynchronise the account from its linked social credentials.
             'phone' => 'prohibited',
             'email' => 'prohibited',
-            'name' => 'sometimes|required|string|min:2|max:'.config('learner_contracts.learner_name.max_length'),
+            'name' => 'sometimes|required|string|min:2|max:'.LearnerDisplayName::maxLength($request->input('name'), $user->name),
             'job_title' => 'nullable|string|max:255',
             'portfolio_headline' => 'nullable|string|max:'.config('learner_contracts.portfolio_text.headline_max_length'),
             // This controls delivery to the device. The in-app notification
@@ -131,7 +132,7 @@ final class ProfileController extends Controller
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         $updateData = [];
 
-        if ($request->has('name')) {
+        if ($request->has('name') && $request->name !== $user->name) {
             $updateData['name'] = $request->name;
             // Learner identity has one editable display name. Old localized
             // columns otherwise win in User::getNameAttribute and make a

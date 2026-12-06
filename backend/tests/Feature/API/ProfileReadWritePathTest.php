@@ -16,6 +16,18 @@ use Illuminate\Support\Str;
  */
 final class ProfileReadWritePathTest extends ApiTestCase
 {
+    public function test_existing_long_name_can_be_echoed_when_the_learner_edits_another_field(): void
+    {
+        $name = str_repeat('م', 130);
+        $this->user->forceFill(['name' => $name, 'name_ar' => null, 'name_en' => null])->save();
+        $this->actingAs($this->user, 'api')->postJson('/api/v1/user/profile', [
+            'name' => $name, 'portfolio_headline' => 'تصميم',
+        ])->assertOk();
+        self::assertSame('تصميم', $this->user->fresh()->portfolio_headline);
+        $this->postJson('/api/v1/user/profile', ['name' => $name.'م'])->assertUnprocessable();
+        self::assertSame($name, $this->user->fresh()->name);
+    }
+
     public function test_profile_reads_write_nothing_and_never_expose_a_missing_or_legacy_slug(): void
     {
         foreach ([null, 'my-custom-alias'] as $stored) {

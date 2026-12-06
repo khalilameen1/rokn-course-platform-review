@@ -71,6 +71,14 @@ final class FilamentStudentProfileWorkflowTest extends TestCase
         self::assertSame('اسم معدل', $student->fresh()->getRawOriginal('name'));
     }
 
+    public function test_new_dashboard_name_uses_the_learner_limit(): void
+    {
+        Livewire::test(CreateStudent::class)->fillForm([
+            'name' => str_repeat('م', 121), 'email' => 'length@example.test', 'phone' => '01000000019',
+        ])->call('create')->assertHasFormErrors(['name' => 'max']);
+        self::assertFalse(User::query()->where('email', 'length@example.test')->exists());
+    }
+
     public function test_duplicate_contact_validation_and_staff_boundary_are_kept(): void
     {
         $student = $this->user();

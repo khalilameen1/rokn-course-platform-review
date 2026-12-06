@@ -4,6 +4,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Auth\AdminPermissionMatrix;
 use App\Models\User;
+use App\Support\LearnerDisplayName;
 use App\Support\UnicodeText;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -38,7 +39,7 @@ class UserRequest extends FormRequest
         }
 
         return [
-            'name' => ['required', 'string', 'min:2', 'max:255'],
+            'name' => ['required', 'string', 'min:2', 'max:'.LearnerDisplayName::maxLength($this->input('name'), $routeUser instanceof User ? $routeUser->name : null)],
             'phone' => ['required', 'string', 'max:30', Rule::unique('users', 'phone')->ignore($userId)],
             'email' => ['required', 'email:rfc', 'max:255', Rule::unique('users', 'email')->ignore($userId)],
             // Students authenticate through linked social providers only.

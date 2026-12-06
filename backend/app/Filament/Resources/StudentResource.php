@@ -11,6 +11,7 @@ use App\Filament\Resources\StudentResource\RelationManagers;
 use App\Filament\Resources\StudentResource\StudentProfileSchema;
 use App\Filament\Support\StudentNoteAction;
 use App\Models\User;
+use App\Support\LearnerDisplayName;
 use App\Services\AdminStudentReadService;
 use App\Support\AdminStudentSearch;
 use App\Support\UnicodeText;
@@ -108,7 +109,8 @@ final class StudentResource extends ReadResource
     public static function form(Schema $schema): Schema
     {
         return $schema->columns(2)->components([
-            TextInput::make('name')->label('الاسم')->required()->minLength(2)->maxLength(255)
+            TextInput::make('name')->label('الاسم')->required()->minLength(2)
+                ->maxLength(fn ($state, ?User $record): int => LearnerDisplayName::maxLength($state, $record?->name))
                 ->mutateStateForValidationUsing(fn ($state): string => UnicodeText::clean($state, false))
                 ->dehydrateStateUsing(fn ($state): string => UnicodeText::clean($state, false))->columnSpanFull(),
             TextInput::make('email')->label('البريد')->required()->email()->maxLength(255)->extraInputAttributes(['dir' => 'ltr'])
