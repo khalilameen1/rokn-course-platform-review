@@ -36,7 +36,7 @@ class CourseCodeRequest extends FormRequest
         $isUpdating = $this->isMethod('put') || $this->isMethod('patch');
 
         $rules = [
-            'name' => 'nullable|string|max:255',
+            'name' => 'nullable|string|max:'.AdminCourseCodeAuthoringService::BATCH_NAME_LENGTH,
             // Partial lesson codes previously created a whole-course
             // enrollment. Until entitlement scopes exist, only honest
             // course-level codes are accepted.
@@ -44,7 +44,7 @@ class CourseCodeRequest extends FormRequest
             'start_date' => ['nullable', new BusinessDateTime],
             'expiry_date' => ['nullable', new BusinessDateTime, 'after:start_date'],
             'max_uses' => 'required|integer|min:1|max:'.AdminCourseCodeAuthoringService::MAX_USES,
-            'description' => 'nullable|string|max:1000',
+            'description' => 'nullable|string|max:'.AdminCourseCodeAuthoringService::NOTE_LENGTH,
             'allowed_email_domains' => 'nullable|string|max:'.AdminCourseCodeAuthoringService::MAX_EMAIL_DOMAINS_LENGTH,
             'is_grant' => 'nullable|boolean',
         ];

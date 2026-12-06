@@ -77,7 +77,7 @@ final class CourseCodeResource extends DomainResource
             self::draftRecovery(),
             Hidden::make('type')->default('course')->required()->in(['course']),
             Section::make('إتاحة الكورس')->columns(2)->schema([
-                TextInput::make('name')->label('اسم الدفعة')->maxLength(255)
+                TextInput::make('name')->label('اسم الدفعة')->maxLength(AdminCourseCodeAuthoringService::BATCH_NAME_LENGTH)
                     ->mutateStateForValidationUsing(fn ($state) => UnicodeText::clean($state, false))
                     ->dehydrateStateUsing(fn ($state) => UnicodeText::clean($state, false)),
                 Select::make('course_id')->label('الكورس')->required()->searchable()
@@ -107,7 +107,7 @@ final class CourseCodeResource extends DomainResource
                     ->rules(fn (string $operation): array => ['nullable', new BusinessDateTime, ...($operation === 'create' ? ['after_or_equal:'.BusinessClock::now()->startOfMinute()->format('Y-m-d\TH:i')] : [])]),
                 TextInput::make('expiry_date')->label('ينتهي بتوقيت القاهرة')->type('datetime-local')
                     ->rules(fn (Get $get): array => ['nullable', new BusinessDateTime, ...(filled($get('start_date')) ? ['after:data.start_date'] : [])]),
-                Textarea::make('description')->label('ملاحظات داخلية')->maxLength(1000)->rows(3)->columnSpanFull()
+                Textarea::make('description')->label('ملاحظات داخلية')->maxLength(AdminCourseCodeAuthoringService::NOTE_LENGTH)->rows(3)->columnSpanFull()
                     ->mutateStateForValidationUsing(fn ($state) => UnicodeText::clean($state))
                     ->dehydrateStateUsing(fn ($state) => UnicodeText::clean($state)),
             ])->columnSpanFull(),

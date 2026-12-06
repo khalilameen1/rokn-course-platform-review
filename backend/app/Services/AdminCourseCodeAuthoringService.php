@@ -13,6 +13,10 @@ use Illuminate\Validation\ValidationException;
 /** Owns code authoring; redemption remains in CourseCodeRedemptionService. */
 final class AdminCourseCodeAuthoringService
 {
+    public const NOTE_LENGTH = 1000;
+
+    public const BATCH_NAME_LENGTH = 255;
+
     public const MAX_BATCH_SIZE = 100;
 
     public const MAX_USES = 10000;
