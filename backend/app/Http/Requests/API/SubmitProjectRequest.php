@@ -34,9 +34,9 @@ final class SubmitProjectRequest extends FormRequest
         return [
             'submission_text' => 'nullable|string|max:'.ProjectSubmissionText::maximumCodePoints(),
             'submission_file' => ['nullable', ...$file],
-            'submission_files' => 'nullable|array|max:5',
+            'submission_files' => 'nullable|array|max:'.ProjectSubmissionFilePolicy::MAX_FILES,
             'submission_files.*' => $file,
-            'submission_attachment_ids' => 'sometimes|required|array|list|min:1|max:5|prohibits:submission_file,submission_files',
+            'submission_attachment_ids' => 'sometimes|required|array|list|min:1|max:'.ProjectSubmissionFilePolicy::MAX_FILES.'|prohibits:submission_file,submission_files',
             'submission_attachment_ids.*' => 'required|uuid|distinct',
             'client_submission_id' => 'nullable|string|max:100',
             'metadata' => 'nullable|array',

@@ -10,6 +10,8 @@ use Illuminate\Http\UploadedFile;
 /** One file contract for project payloads, HTTP admission and submission storage. */
 final readonly class ProjectSubmissionFilePolicy
 {
+    public const MAX_FILES = 5;
+
     public function __construct(private AiInputAttachmentService $attachments) {}
 
     /** @return list<string> */
@@ -53,7 +55,7 @@ final readonly class ProjectSubmissionFilePolicy
 
     public static function maximumFiles(Project $project): int
     {
-        return max(1, min(5, (int) ($project->submission_max_files ?: 3)));
+        return max(1, min(self::MAX_FILES, (int) ($project->submission_max_files ?: 3)));
     }
 
     public static function maximumFileBytes(): int
