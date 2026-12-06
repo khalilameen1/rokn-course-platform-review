@@ -62,10 +62,16 @@ final class FilamentAppVersionWorkflowTest extends TestCase
         $release = AppVersion::query()->sole();
         Livewire::test(ListAppVersions::class)->callTableAction('toggleActive', $release);
         self::assertFalse($release->fresh()->is_active);
+        $landing = route('landing');
+        $this->get('/course/42/lesson/8')->assertRedirect($landing);
+        $this->get($landing)->assertOk()->assertDontSee('data-channel="play"', false);
         Livewire::test(EditAppVersion::class, ['record' => $release->id])->fillForm([
             'download_url' => $this->payload('play', 71)['download_url'], 'is_active' => true,
         ])->call('save')->assertHasNoFormErrors();
         self::assertTrue($release->fresh()->is_active);
+        $store = $this->payload('play', 71)['download_url'];
+        $this->get($landing)->assertOk()->assertSee('href="'.$store.'" class="store-btn" data-channel="play"', false)
+            ->assertDontSee(route('app-download.preview'), false);
         Livewire::test(ListAppVersions::class)->callTableAction('remove', $release);
         self::assertTrue(AppVersion::query()->whereKey($release->id)->exists());
         Livewire::test(ListAppVersions::class)->callTableAction('toggleActive', $release);

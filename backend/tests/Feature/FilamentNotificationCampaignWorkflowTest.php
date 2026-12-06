@@ -90,6 +90,9 @@ final class FilamentNotificationCampaignWorkflowTest extends TestCase
         self::assertSame($failed->delivery_key, $failed->fresh()->delivery_key);
         self::assertSame(NotificationCampaign::STATUS_QUEUED, $failed->fresh()->status);
         Livewire::test(ListNotificationCampaigns::class)->assertTableActionHidden('retry', $failed->fresh());
+        $this->post(route('admin.notifications.retry', $failed))->assertRedirect()
+            ->assertSessionHas('warning');
+        self::assertSame(NotificationCampaign::STATUS_QUEUED, $failed->fresh()->status);
         Queue::assertPushed(SendStudentNotification::class, 1);
     }
 

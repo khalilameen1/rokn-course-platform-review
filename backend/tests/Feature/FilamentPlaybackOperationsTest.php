@@ -39,6 +39,11 @@ final class FilamentPlaybackOperationsTest extends TestCase
         $page->callAction(TestAction::make('terminate')->table($stale->id))->assertNotified('تم إنهاء الجلسة العالقة وتسجيل العملية');
         self::assertSame('admin_stale_termination', $stale->fresh()->end_reason);
         self::assertNull($active->fresh()->ended_at);
+        $this->actingAs(auth('web')->user(), 'api');
+        $this->getJson('/api/v1/internal/playback/metrics?lesson_id='.$stale->lesson_id)
+            ->assertOk()->assertJsonPath('data.active_sessions', 0);
+        $this->getJson('/api/v1/internal/playback/metrics?lesson_id='.$active->lesson_id)
+            ->assertOk()->assertJsonPath('data.active_sessions', 1);
     }
 
     public function test_fresh_heartbeat_after_confirmation_prevents_termination(): void
