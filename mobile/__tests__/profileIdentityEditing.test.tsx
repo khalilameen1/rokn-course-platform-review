@@ -1,3 +1,4 @@
+import portfolioText from '../src/config/contracts/portfolio_text.json';
 import React from 'react';
 import {Alert, TextInput} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -286,6 +287,22 @@ describe('profile identity editing', () => {
       }),
     );
     await act(async () => renderer.unmount());
+  });
+
+  it('keeps the final emoji in a headline at the server character limit', async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<EditAccount />);
+    });
+    try {
+      const field = () => renderer.root.findByProps({accessibilityLabel: 'المسمّى المهني في ملف أعمالك'});
+      const accepted = 'س'.repeat(portfolioText.headline_max_length - 1) + '🎬';
+      expect(field().props.maxLength ?? Infinity).toBeGreaterThanOrEqual(accepted.length);
+      await act(async () => field().props.onChangeText(accepted + 'س'));
+      expect(field().props.value).toBe(accepted);
+    } finally {
+      await act(async () => renderer.unmount());
+    }
   });
 
   it('leaves the existing image unchanged when the picker is cancelled', async () => {

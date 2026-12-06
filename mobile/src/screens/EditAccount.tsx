@@ -1,3 +1,4 @@
+import {truncateToCodePointLimit} from '../utils/unicodeText';
 import {useIsFocused, useNavigation} from '@react-navigation/native';
 import type {RootNavigation} from '../navigation/types';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
@@ -558,9 +559,11 @@ export default function EditAccount() {
                   }
                   autoCapitalize="words"
                   editable={!saving}
-                  maxLength={learnerName.max_length}
                   onChangeText={value =>
-                    setFields(draft => ({...draft, name: value}))
+                    setFields(draft => ({
+                      ...draft,
+                      name: truncateToCodePointLimit(value, learnerName.max_length),
+                    }))
                   }
                   style={[
                     styles.input,
@@ -594,9 +597,11 @@ export default function EditAccount() {
                 <TextInput
                   accessibilityLabel="المسمّى المهني في ملف أعمالك"
                   editable={!saving}
-                  maxLength={portfolioText.headline_max_length}
                   onChangeText={value =>
-                    setFields(draft => ({...draft, portfolioHeadline: value}))
+                    setFields(draft => ({
+                      ...draft,
+                      portfolioHeadline: truncateToCodePointLimit(value, portfolioText.headline_max_length),
+                    }))
                   }
                   placeholder="مصمم منتجات رقمية"
                   placeholderTextColor={Palette.textFaint}

@@ -1,3 +1,4 @@
+import {truncateToCodePointLimit} from '../../../utils/unicodeText';
 import {ScrollView, Modal, useWindowDimensions} from 'react-native';
 import Svg, {Path, Circle} from 'react-native-svg';
 import React from 'react';
@@ -122,8 +123,9 @@ export const CertificateNameForm = ({
       accessibilityLabel="اكتب اسمك الثلاثي بالعربي"
       autoCapitalize="words"
       editable={!controller.issuing}
-      maxLength={CERTIFICATE_NAME_MAX_LENGTH}
-      onChangeText={controller.setIssueName}
+      onChangeText={value =>
+        controller.setIssueName(truncateToCodePointLimit(value, CERTIFICATE_NAME_MAX_LENGTH))
+      }
       placeholder="اسمك الكامل"
       placeholderTextColor={Palette.textFaint}
       style={styles.issueInput}

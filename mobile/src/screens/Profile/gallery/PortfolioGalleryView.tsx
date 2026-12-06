@@ -1,3 +1,4 @@
+import {truncateToCodePointLimit} from '../../../utils/unicodeText';
 import React from 'react';
 import portfolioText from '../../../config/contracts/portfolio_text.json';
 import {useNavigation} from '@react-navigation/native';
@@ -815,8 +816,9 @@ export const PortfolioGalleryView = ({
                             <TextInput
                               accessibilityLabel="دورك في المشروع"
                               editable={!saving}
-                              maxLength={portfolioText.project_role_max_length}
-                              onChangeText={setEditRole}
+                              onChangeText={value =>
+                                setEditRole(truncateToCodePointLimit(value, portfolioText.project_role_max_length))
+                              }
                               placeholder="صممت الهوية كاملة"
                               placeholderTextColor={Palette.textFaint}
                               style={styles.input}
