@@ -114,7 +114,7 @@ final class CoursePlanHistoryBoundaryTest extends TestCase
         $this->usage($this->period->start, 0.02, 'failed');
         $this->usage($this->period->start->addHour(), 0.03, 'completed', ['entitlement_delivered' => false]);
         $history = $this->history();
-        self::assertSame(0, $history['mentor']['period_metrics']['ai_requests']);
+        self::assertSame(0, $history['guided']['period_metrics']['ai_requests']);
         self::assertSame(100, $history['guided']['period_metrics']['ai_tokens']);
         self::assertSame(0.05, $history['guided']['period_metrics']['ai_cost_usd']);
     }
