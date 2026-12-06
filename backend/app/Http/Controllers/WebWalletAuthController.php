@@ -70,16 +70,21 @@ final class WebWalletAuthController extends Controller
 
     private function login(Request $request, User $user): RedirectResponse
     {
-        Auth::guard('student')->login($user);
-        $request->session()->forget('wallet.intent');
-        $request->session()->regenerateToken();
+        if (! $user->is($request->user('student'))) {
+            Auth::guard('student')->login($user);
+            $request->session()->forget('wallet.intent');
+            $request->session()->regenerateToken();
+        }
 
-        return $this->destination($request);
+        $destination = $this->destination($request);
+        $request->session()->forget('wallet.oauth_attachment');
+
+        return $destination;
     }
 
     private function destination(Request $request): RedirectResponse
     {
-        $attachment = $request->session()->pull('wallet.oauth_attachment');
+        $attachment = $request->session()->get('wallet.oauth_attachment');
 
         return is_string($attachment) ? redirect()->to($attachment) : redirect()->route('web-wallet.index');
     }

@@ -274,7 +274,14 @@ final class WebWalletTest extends TestCase
         $this->assertAuthenticatedAs($admin, 'web');
         self::assertSame($before, DB::table('api_tokens')->where('user_id', $this->student->id)->get()->toJson());
         self::assertSame($device, $this->student->fresh()->locked_device_id);
+        $this->get('/recharge')->assertOk();
+        $checkoutKey = session('wallet.intent.key');
+        $formToken = session()->token();
         $this->get('/recharge/auth/complete?code='.$code)->assertRedirect('/recharge')->assertSessionMissing('error');
+        $this->get('/recharge')->assertOk()
+            ->assertSee('name="idempotency_key" value="'.$checkoutKey.'"', false);
+        self::assertSame($formToken, session()->token());
+
         $this->post('/recharge/logout')->assertRedirect('/recharge');
         $this->assertGuest('student');
         $this->assertAuthenticatedAs($admin, 'web');
@@ -290,6 +297,8 @@ final class WebWalletTest extends TestCase
         $download = app(CourseModuleAccessService::class)->browserPdfUrl(
             $this->student, $course, $attachment, now()->addMinutes(10)
         );
+        $this->get('/recharge/auth/google')->assertRedirect();
+        [$earlierCode] = $this->oauthCompletion(session('wallet.oauth_verifier'));
         $this->get($download)->assertOk()->assertSee('تنزيل مرفق الكورس');
         $this->get('/recharge/auth/google?attachment=1')->assertRedirect();
         [$code] = $this->oauthCompletion(session('wallet.oauth_verifier'));
@@ -297,6 +306,8 @@ final class WebWalletTest extends TestCase
             'id' => 'google-wallet-student', 'email_verified' => true,
         ]);
 
+        $this->get('/recharge/auth/complete?code='.$earlierCode)->assertSessionHas('error');
+        $this->assertGuest('student');
         $this->get('/recharge/auth/complete?code='.$code)->assertRedirect($download);
         $this->assertAuthenticatedAs($this->student, 'student');
     }
@@ -355,8 +366,8 @@ final class WebWalletTest extends TestCase
 
     private function oauthCompletion(?string $verifier = null): array
     {
-        SocialAccount::create(['user_id' => $this->student->id, 'provider' => 'google',
-            'provider_user_id' => 'google-wallet-student']);
+        SocialAccount::firstOrCreate(['provider' => 'google', 'provider_user_id' => 'google-wallet-student'],
+            ['user_id' => $this->student->id]);
         $verifier ??= Str::random(64);
         $service = app(SocialOAuthAttemptService::class);
         $attempt = $service->begin(Str::random(64), 'google',
