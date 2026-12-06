@@ -17,6 +17,8 @@ import type {RootStackParamList} from './types';
 let lastDeliveredDestination = '';
 let lastDeliveredAt = 0;
 let lateInitialDestination: RoknDestination | null = null;
+// The native launch URL is read once per process and can resolve after a later tap.
+let receivedWarmLink = false;
 let navigationReady = false;
 const WARM_LINK_DEDUPE_MS = 1_500;
 let initialAppUrlFlight: Promise<string | null> | null = null;
@@ -36,7 +38,7 @@ const rememberDeliveredDestination = (destination: RoknDestination) => {
 
 const deliverLateInitialUrl = (url: string | null) => {
   const destination = parseRoknDestination(url);
-  if (!destination) return;
+  if (!destination || receivedWarmLink) return;
   rememberDeliveredDestination(destination);
   if (!navigationReady || !openRoknDestination(destination)) {
     lateInitialDestination = destination;
@@ -69,6 +71,7 @@ export const roknLinking: LinkingOptions<RootStackParamList> = {
       getInitialAppUrl(),
       deliverLateInitialUrl,
     );
+    if (receivedWarmLink) return null;
     const destination = parseRoknDestination(url);
     if (destination) rememberDeliveredDestination(destination);
     return url;
@@ -77,6 +80,8 @@ export const roknLinking: LinkingOptions<RootStackParamList> = {
     const subscription = Linking.addEventListener('url', ({url}) => {
       const destination = parseRoknDestination(url);
       if (!destination) return;
+      receivedWarmLink = true;
+      lateInitialDestination = null;
       const destinationKey = roknDestinationKey(destination);
       const now = Date.now();
 
@@ -85,6 +90,7 @@ export const roknLinking: LinkingOptions<RootStackParamList> = {
         lastDeliveredAt = now;
         return;
       }
+      if (!navigationReady) lateInitialDestination = destination;
       if (
         destinationKey === lastDeliveredDestination &&
         now - lastDeliveredAt >= 0 &&
