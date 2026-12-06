@@ -15,6 +15,17 @@ use Illuminate\Support\Facades\DB;
  */
 class CourseEndpointTest extends ApiTestCase
 {
+    public function test_zero_is_a_search_term(): void
+    {
+        $course = Course::findOrFail($this->courseId)->replicate();
+        $course->fill(['name_ar' => 'تصميم 0', 'is_coming_soon' => true])->save();
+
+        $this->getJson('/api/v1/courses/list?search=0')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.courses')
+            ->assertJsonPath('data.courses.0.id', $course->id);
+    }
+
     public function test_can_list_courses(): void
     {
         $this->getJson('/api/v1/courses/list')
