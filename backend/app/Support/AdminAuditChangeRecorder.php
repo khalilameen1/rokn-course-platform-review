@@ -36,13 +36,16 @@ final class AdminAuditChangeRecorder
 {
     /** @var array<class-string<Model>, list<string>> */
     public const FIELDS = [
-        Course::class => ['price', 'price_before_discount', 'is_coming_soon', 'is_catalog_visible'],
+        Course::class => ['path_id', 'price', 'price_before_discount', 'is_coming_soon', 'is_catalog_visible'],
         CourseAccessPlan::class => [
             'price_coins', 'minimum_paid_coins', 'is_active', 'chat_enabled', 'chat_message_limit',
             'projects_enabled', 'certificate_enabled', 'project_feedback_level', 'delivery_cost_usd',
             'ai_budget_usd', 'project_feedback_budget_usd', 'project_followup_budget_usd',
         ],
-        Package::class => ['price', 'coins', 'is_active', 'direct_enabled'],
+        Package::class => [
+            'price', 'coins', 'is_active', 'direct_enabled',
+            'apple_enabled', 'apple_product_id', 'google_enabled', 'google_product_id',
+        ],
         Order::class => [
             'status', 'financial_status', 'amount', 'final_amount',
             'gateway_gross_amount', 'gateway_fee_amount', 'gateway_net_amount',
@@ -53,7 +56,7 @@ final class AdminAuditChangeRecorder
         WalletTransaction::class => ['direction', 'category', 'amount', 'source_type', 'source_id'],
         Coupon::class => ['code', 'course_id', 'balance', 'max_redemptions', 'starts_at', 'expiry_date', 'active'],
         CourseCode::class => ['type', 'course_id', 'lesson_id', 'lesson_ids', 'allowed_email_domains', 'start_date', 'max_uses', 'expiry_date', 'is_active', 'is_grant'],
-        ProductFeatureFlag::class => ['key', 'enabled', 'rollout_percentage', 'expires_at'],
+        ProductFeatureFlag::class => ['key', 'enabled', 'rollout_percentage', 'expires_at', 'reason'],
         CoinEarningMethod::class => ['campaign_key', 'starts_at', 'ends_at', 'coins_amount', 'total_claim_limit', 'is_active', 'is_repeatable'],
         RewardRule::class => ['coins_amount', 'interval_count', 'daily_cap', 'rolling_30_day_cap', 'is_active'],
         OperatingCostPool::class => ['service_key', 'course_id', 'period_start', 'period_end', 'allocation_driver', 'amount', 'currency', 'fx_rate_to_egp', 'is_final'],
@@ -172,7 +175,7 @@ final class AdminAuditChangeRecorder
             return array_map($this->auditValue(...), $value);
         }
         if ($value === null || is_scalar($value)) {
-            return is_string($value) ? mb_substr($value, 0, 191) : $value;
+            return is_string($value) ? mb_substr($value, 0, 255) : $value;
         }
         if ($value instanceof \DateTimeInterface) {
             return $value->format(DATE_ATOM);

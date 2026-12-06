@@ -15,6 +15,7 @@ use App\Models\AdminAuditLog;
 use App\Models\Course;
 use App\Models\CourseCode;
 use App\Models\Package;
+use App\Models\Path;
 use App\Models\ProductFeatureFlag;
 use App\Models\StaffRole;
 use App\Services\StaffRoleService;
@@ -150,6 +151,25 @@ final class AdminAuditLogPageTest extends TestCase
         self::assertSame('checkout', $entries[0]['attributes']['key']);
         self::assertSame(['role_ids' => []], $entries[1]['old']);
         self::assertSame(['role_ids' => [$role->id]], $entries[1]['attributes']);
+    }
+
+    public function test_channel_decision_reason_and_course_path_edits_have_independent_audit_entries(): void
+    {
+        $package = Package::query()->create(['name_ar' => 'باقة', 'name_en' => 'Pack', 'price' => 100, 'coins' => 100, 'apple_product_id' => 'paid.coins', 'apple_enabled' => true, 'direct_enabled' => true]);
+        $flag = ProductFeatureFlag::query()->create(['key' => 'checkout', 'enabled' => false, 'rollout_percentage' => 0, 'owner' => 'operator', 'reason' => 'maintenance']);
+        $path = Path::query()->create(['title_ar' => 'مسار', 'title_en' => 'Path']);
+        $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'تصميم', 'price' => 100]);
+        $reason = str_repeat('س', 255);
+        $recorder = AdminAuditChangeRecorder::begin();
+        try {
+            $package->update(['apple_enabled' => false]);
+            $flag->update(['reason' => $reason]);
+            $course->forceFill(['path_id' => $path->id])->save();
+        } finally {
+            $entries = $recorder->finish();
+        }
+        self::assertSame([['apple_enabled' => true], ['reason' => 'maintenance'], ['path_id' => null]], array_column($entries, 'old'));
+        self::assertSame([['apple_enabled' => false], ['reason' => $reason], ['path_id' => $path->id]], array_column($entries, 'attributes'));
     }
 
     public function test_recorder_ignores_unlisted_fields_and_rolled_back_writes(): void

@@ -318,6 +318,8 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 ## اختيار الاشتراك والترقية
 
+وقف الشراء الجديد يسمح باستكمال دفعة سبق تفويضها أما أثناء استعادة قاعدة البيانات فيقرأ زر التحقق حالة الطلب المحفوظة فقط
+
 **حالة للفحص**<br>
 قارن أول شراء بالترقية من Basic وراجع فرق السعر وحساب المكافآت قبل تأكيد الصلاحية
 
@@ -892,6 +894,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`POST /api/v1/portfolio/{id}`](../backend/app/Http/Controllers/API/PortfolioController.php) → `update`
 - [`DELETE /api/v1/portfolio/{id}`](../backend/app/Http/Controllers/API/PortfolioController.php) → `destroy`
 - [`POST /api/v1/portfolio/{id}/finalize`](../backend/app/Http/Controllers/API/PortfolioController.php) → `finalize`
+- [`POST /api/v1/portfolio/{id}/move`](../backend/app/Http/Controllers/API/PortfolioController.php) → `move`
 - [`POST /api/v1/portfolio/{id}/media`](../backend/app/Http/Controllers/API/PortfolioMediaController.php) → `append`
 - [`POST /api/v1/portfolio/{id}/media/video-uploads`](../backend/app/Http/Controllers/API/PortfolioMediaController.php) → `issueVideoUpload`
 - [`POST /api/v1/portfolio/{id}/media/video-uploads/claim`](../backend/app/Http/Controllers/API/PortfolioMediaController.php) → `claimVideoUpload`
@@ -962,6 +965,8 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 ## الإشعارات ورسائل الرئيسية
 
+[آخر ضغطة من رابط أو إشعار](../mobile/src/navigation/externalNavigationTap.ts) تحدد الوجهة حتى لو تأخر تحميل تفاصيل الإشعار السابق
+
 **حالة للفحص**<br>
 افصل رسالة الهدية على الرئيسية عن صندوق الإشعارات وعن Push واختبر تحديد الكل كمقروء مع أكتر من صفحة
 
@@ -1020,6 +1025,8 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 <a id="support"></a>
 
 ## المساعدة والبلاغات
+
+فتح إشعار لنفس البلاغ يعرض المحادثة حتى لو كان الطالب بيكتب رسالة جديدة وتفضل المسودة متاحة لما يرجع لها
 
 **حالة للفحص**<br>
 ابعث بلاغ بمرفق ثم افتح الرد من الحساب صاحب البلاغ وراجع ظهوره في الداش
@@ -1231,6 +1238,8 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 <a id="staff"></a>
 
 ## إدارة الفريق والصلاحيات
+
+يسجل [سجل تغييرات الداش](../backend/app/Support/AdminAuditChangeRecorder.php) تغيير قناة المتجر وسبب قرار التشغيل ونقل الكورس بين المسارات حتى لو اتعدل حقل واحد
 
 **حالة للفحص**<br>
 افتح نفس الإجراء بحسابين مختلفين وراجع قرار الخادم بجانب ظهور الزر
