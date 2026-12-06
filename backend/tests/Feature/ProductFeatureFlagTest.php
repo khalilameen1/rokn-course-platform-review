@@ -205,6 +205,24 @@ final class ProductFeatureFlagTest extends TestCase
         self::assertSame('Provider incident INC-301', $flag->reason);
     }
 
+    public function test_purchase_and_chat_recovery_routes_remain_available_during_a_pause(): void
+    {
+        $checkout = '12345678-1234-4234-8234-123456789abc';
+        foreach ([
+            ['GET', 'course-checkouts'],
+            ['GET', "course-checkouts/{$checkout}"],
+            ['POST', "course-checkouts/{$checkout}/cancel"],
+            ['POST', 'store-purchases/verify'],
+            ['GET', 'course-chat/messages'],
+            ['GET', "course-chat/turns/{$checkout}"],
+            ['DELETE', "course-chat/turns/{$checkout}"],
+        ] as [$method, $path]) {
+            $route = Route::getRoutes()->match(Request::create('/api/v1/'.$path, $method));
+            self::assertNotContains('product.feature:checkout', $route->gatherMiddleware(), $path);
+            self::assertNotContains('product.feature:ai_chat', $route->gatherMiddleware(), $path);
+        }
+    }
+
     public function test_mutating_product_routes_are_bound_to_their_server_kill_switches(): void
     {
         foreach ([

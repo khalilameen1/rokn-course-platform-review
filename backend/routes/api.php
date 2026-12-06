@@ -246,29 +246,29 @@ $registerCourseApiRoutes = function () {
 
             // Course Authorization routes
             Route::get('course-checkouts', [CourseCheckoutController::class, 'latest'])
-                ->middleware(['product.feature:checkout', 'throttle:60,1']);
+                ->middleware('throttle:60,1');
             Route::post('course-checkouts', [CourseCheckoutController::class, 'create'])
                 ->middleware(['product.feature:checkout', 'throttle:30,1']);
             Route::get('course-checkouts/{checkout}', [CourseCheckoutController::class, 'show'])
-                ->whereUuid('checkout')->middleware(['product.feature:checkout', 'throttle:60,1']);
+                ->whereUuid('checkout')->middleware('throttle:60,1');
             Route::post('course-checkouts/{checkout}/authorize', [CourseCheckoutController::class, 'authorizeCheckout'])
                 ->whereUuid('checkout')->middleware(['product.feature:checkout', 'throttle:12,1']);
             Route::post('course-checkouts/{checkout}/resume', [CourseCheckoutController::class, 'resume'])
                 ->whereUuid('checkout')->middleware(['product.feature:checkout', 'throttle:30,1']);
             Route::post('course-checkouts/{checkout}/cancel', [CourseCheckoutController::class, 'cancel'])
-                ->whereUuid('checkout')->middleware(['product.feature:checkout', 'throttle:20,1']);
+                ->whereUuid('checkout')->middleware('throttle:20,1');
             Route::post('courses/purchase-quote', [CoursePurchaseController::class, 'quote'])
                 ->middleware('throttle:20,1');
             Route::post('courses/authorize', [CoursePurchaseController::class, 'authorizeCourse'])
                 ->middleware(['product.feature:checkout', 'throttle:6,1']);
             Route::get('course-chat/messages', [CourseChatController::class, 'history'])
-                ->middleware(['product.feature:ai_chat', 'throttle:30,1']);
+                ->middleware('throttle:30,1');
             Route::get('course-chat/turns/{clientRequestId}', [CourseChatController::class, 'status'])
                 ->whereUuid('clientRequestId')
-                ->middleware(['product.feature:ai_chat', 'throttle:60,1']);
+                ->middleware('throttle:60,1');
             Route::delete('course-chat/turns/{clientRequestId}', [CourseChatController::class, 'cancel'])
                 ->whereUuid('clientRequestId')
-                ->middleware(['product.feature:ai_chat', 'throttle:20,1']);
+                ->middleware('throttle:20,1');
             Route::post('courses/{course}/chat', [CourseChatController::class, 'sendForCourse'])
                 ->middleware(['product.feature:ai_chat', 'ai.consent', 'throttle:12,1']);
             Route::post('courses/{course}/chat/attachments', [CourseChatController::class, 'uploadAttachment'])
@@ -319,7 +319,7 @@ $registerCourseApiRoutes = function () {
             Route::get('store-billing/context', [StorePurchaseController::class, 'context'])
                 ->middleware(['product.feature:checkout', 'throttle:payment-read']);
             Route::post('store-purchases/verify', [StorePurchaseController::class, 'verify'])
-                ->middleware(['product.feature:checkout', 'throttle:payment-write']);
+                ->middleware('throttle:payment-write');
 
         });
 
