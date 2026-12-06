@@ -8,6 +8,8 @@ use Illuminate\Foundation\Http\FormRequest;
 
 final class PortfolioDecisionRequest extends FormRequest
 {
+    public const REJECTION_REASON_MAX_LENGTH = 2000;
+
     public function authorize(): bool
     {
         return true;
@@ -19,7 +21,7 @@ final class PortfolioDecisionRequest extends FormRequest
             'revision' => ['required', 'integer', 'min:1'],
             'snapshot_hash' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/'],
             'decision' => ['required', 'in:approved,rejected'],
-            'reason' => ['nullable', 'required_if:decision,rejected', 'string', 'max:2000'],
+            'reason' => ['nullable', 'required_if:decision,rejected', 'string', 'max:'.self::REJECTION_REASON_MAX_LENGTH],
         ];
     }
 }

@@ -42,7 +42,7 @@
             <input type="hidden" name="revision" value="{{ $portfolio['review']['revision'] }}">
             <input type="hidden" name="snapshot_hash" value="{{ $portfolio['review']['snapshot_hash'] }}">
             <label for="review-reason">سبب الرفض لصاحب المعرض (مطلوب عند الرفض)</label>
-            <textarea id="review-reason" name="reason" rows="3" maxlength="2000">{{ old('reason') }}</textarea>
+            <textarea id="review-reason" name="reason" rows="3" maxlength="{{ \App\Http\Requests\Admin\PortfolioDecisionRequest::REJECTION_REASON_MAX_LENGTH }}">{{ old('reason') }}</textarea>
             <button type="submit" name="decision" value="approved">اعتماد هذه النسخة للمشاركة</button>
             <button type="submit" name="decision" value="rejected">رفض المشاركة</button>
         </form>
