@@ -1,10 +1,14 @@
 import React from 'react';
-import {BackHandler} from 'react-native';
+import {BackHandler, Linking} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import {configureStore} from '@reduxjs/toolkit';
 import {Provider} from 'react-redux';
 import {hide} from 'expo-splash-screen';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as loginReturns from '../src/navigation/authReturn';
+import * as checkoutReturns from '../src/navigation/checkoutReturn';
+import {serverNowMs} from '../src/utils/serverClock';
+
 import authReducer, {saveLoginData} from '../src/store/reducers/auth';
 import type {RootNavigation} from '../src/navigation/types';
 import {reportClientError} from '../src/services/operationalTelemetry';
@@ -38,7 +42,8 @@ jest.mock('../src/services/accountStorage', () => ({
   getCurrentGuestJourneyScope: async () => 'guest-test',
 }));
 jest.mock('../src/navigation/checkoutReturn', () => ({
-  claimPendingCheckoutReturn: async () => undefined,
+  claimPendingCheckoutReturn: jest.fn(async () => undefined),
+  acknowledgePendingCheckoutReturn: jest.fn(async () => true),
 }));
 // Real deep-link parsing and React Navigation path config; only the native
 // URL source is replaced by the URL each test opens the app with.
@@ -419,6 +424,69 @@ describe('root bottom tabs', () => {
     }
   });
 
+  it.each(
+    (['login', 'checkout'] as const).flatMap(kind =>
+      (['no tap', 'tap after receipt', 'tap before receipt'] as const).map(
+        order => ({kind, order}),
+      ),
+    ),
+  )(
+    'restores $kind only while it owns the destination ($order)',
+    async ({kind, order}) => {
+      const time = serverNowMs();
+      const claim = {
+        returnTo: {name: 'CourseDetails' as const, params: {courseId: '11'}},
+        receipt: 'stored-return',
+        createdAt:
+          order === 'tap before receipt' ? time + 10_000 : time - 10_000,
+        storageKey: 'checkout-return',
+        accountBoundary: {scope: 'user-7', epoch: 1},
+      };
+      let finish!: (value: typeof claim) => void;
+      const read = new Promise<typeof claim>(resolve => {
+        finish = resolve;
+      });
+      const pending =
+        kind === 'checkout'
+          ? jest.spyOn(checkoutReturns, 'claimPendingCheckoutReturn')
+          : jest.spyOn(loginReturns, 'claimPendingLoginReturnTo');
+      pending.mockClear().mockReturnValueOnce(read);
+      const acknowledge =
+        kind === 'checkout'
+          ? jest.spyOn(checkoutReturns, 'acknowledgePendingCheckoutReturn')
+          : jest.spyOn(loginReturns, 'acknowledgePendingLoginReturnTo');
+      acknowledge.mockClear();
+
+      await open();
+      expect(pending).toHaveBeenCalledTimes(1);
+      if (order !== 'no tap') {
+        const native = jest.spyOn(Linking, 'addEventListener');
+        const {roknLinking} = jest.requireActual<
+          typeof import('../src/navigation/roknLinking')
+        >('../src/navigation/roknLinking');
+        const unsubscribe = roknLinking.subscribe!(jest.fn());
+        try {
+          const deliver = native.mock.calls[0][1];
+          await act(async () => deliver({url: 'https://rokn.app/course/72'}));
+          expect(currentRoute()?.params).toMatchObject({courseId: '72'});
+        } finally {
+          unsubscribe?.();
+        }
+      }
+      await act(async () => finish(claim));
+      expect(currentRoute()?.params).toMatchObject({
+        courseId: order === 'no tap' ? '11' : '72',
+      });
+      if (order === 'tap before receipt')
+        expect(acknowledge).not.toHaveBeenCalled();
+      else
+        expect(acknowledge).toHaveBeenCalledWith(
+          kind === 'checkout' ? claim : claim.receipt,
+        );
+    },
+  );
+
+
   it('opens a warm notification or app link in its tab', async () => {
     await open();
     await act(async () => {
@@ -433,7 +501,6 @@ describe('root bottom tabs', () => {
     expect(rootRoutes()).toEqual(['Tabs', 'CourseDetails']);
   });
 });
-
 
 it.each(['https://rokn.app/wallet', 'https://rokn.app/profile/certificates'])(
   'releases the native splash when the cold account destination renders: %s',

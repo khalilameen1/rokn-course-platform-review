@@ -8,7 +8,6 @@ import type {RootState} from '../store/store';
 import {
   acknowledgePendingLoginReturnTo,
   claimPendingLoginReturnTo,
-  clearPendingLoginReturnTo,
   loginReturnResetState,
   safeLoginReturnToFromRoute,
   shouldPreserveVisibleJourneyAcrossSessionChange,
@@ -18,6 +17,10 @@ import {
   claimPendingCheckoutReturn,
 } from './checkoutReturn';
 import {parseRoknDestination} from './deepLinks';
+import {serverNowMs} from '../utils/serverClock';
+
+import {externalNavigationVersion} from './externalNavigationTap';
+
 import {navigationRef} from './rootNavigation';
 import {rootResetState} from './rootRoutes';
 import {
@@ -91,11 +94,25 @@ export const useInterruptedJourneyRestore = () => {
 
   const restoreInterruptedJourney = React.useCallback(
     async (operationSessionKey: string) => {
+      const startedAt = serverNowMs();
+
+      const startingTap = externalNavigationVersion();
+      const newerTap = () => externalNavigationVersion() !== startingTap;
+
       const initialUrl = await navigationDeadline(getInitialAppUrl(), null);
       if (currentSessionKeyRef.current !== operationSessionKey) return false;
 
       if (!isRoknNavigationReady() && parseRoknDestination(initialUrl)) {
-        await clearPendingLoginReturnTo().catch(() => undefined);
+        const staleLogin = await navigationDeadline(
+          claimPendingLoginReturnTo(),
+          undefined,
+        );
+        if (currentSessionKeyRef.current !== operationSessionKey) return false;
+        if (staleLogin && staleLogin.createdAt < startedAt) {
+          await acknowledgePendingLoginReturnTo(staleLogin.receipt).catch(
+            () => undefined,
+          );
+        }
         if (isLogin) {
           const staleCheckoutClaim = await navigationDeadline(
             claimPendingCheckoutReturn(),
@@ -103,7 +120,8 @@ export const useInterruptedJourneyRestore = () => {
           );
           if (
             currentSessionKeyRef.current === operationSessionKey &&
-            staleCheckoutClaim
+            staleCheckoutClaim &&
+            staleCheckoutClaim.createdAt < startedAt
           ) {
             await acknowledgePendingCheckoutReturn(staleCheckoutClaim).catch(
               () => undefined,
@@ -120,6 +138,15 @@ export const useInterruptedJourneyRestore = () => {
       if (currentSessionKeyRef.current !== operationSessionKey) return false;
 
       if (loginClaim && navigationRef.isReady()) {
+        if (newerTap()) {
+          if (loginClaim.createdAt < startedAt) {
+            await acknowledgePendingLoginReturnTo(loginClaim.receipt).catch(
+              () => undefined,
+            );
+          }
+          return false;
+        }
+
         const returnTo = loginClaim.returnTo;
         navigationRef.dispatch(
           CommonActions.reset(
@@ -152,10 +179,17 @@ export const useInterruptedJourneyRestore = () => {
         return false;
       }
 
-      // During a slow secure-session restore the learner may already be
-      // looking at the cold-start destination as a guest. That current
-      // journey wins over an older checkout return, which is acknowledged so
-      // it cannot reopen on the next process start.
+      if (newerTap()) {
+        // A slow read can return a receipt written from the newly opened screen.
+        if (checkoutClaim.createdAt < startedAt) {
+          await acknowledgePendingCheckoutReturn(checkoutClaim).catch(
+            () => undefined,
+          );
+        }
+        return false;
+      }
+
+      // Session adoption keeps the course the learner already opened as a guest.
       if (passiveSessionReturnRef.current) {
         await acknowledgePendingCheckoutReturn(checkoutClaim).catch(
           () => undefined,
@@ -196,8 +230,15 @@ export const useInterruptedJourneyRestore = () => {
     if (!isLogin || !navigationRef.isReady()) return;
     const operationSessionKey = sessionKey;
     const passiveReturn = passiveSessionReturnRef.current;
+    const startingTap = externalNavigationVersion();
+
     void run().then(restored => {
       if (currentSessionKeyRef.current !== operationSessionKey) return;
+      if (externalNavigationVersion() !== startingTap) {
+        if (passiveSessionReturnRef.current === passiveReturn)
+          passiveSessionReturnRef.current = undefined;
+        return;
+      }
       if (
         !restored &&
         passiveReturn &&

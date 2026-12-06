@@ -22,9 +22,8 @@ type CheckoutReturnEnvelope = {
   createdAt: number;
 };
 
-export type PendingCheckoutReturnClaim = {
+export type PendingCheckoutReturnClaim = CheckoutReturnEnvelope & {
   accountBoundary: AccountSessionBoundary;
-  returnTo: LoginReturnTo;
   receipt: string;
   storageKey: string;
 };
@@ -71,7 +70,7 @@ export const savePendingCheckoutReturn = async (
   });
   return {
     accountBoundary: owner,
-    returnTo,
+    ...envelope,
     receipt,
     storageKey,
   } satisfies PendingCheckoutReturnClaim;
@@ -89,11 +88,7 @@ export const claimPendingCheckoutReturn = async (): Promise<
   try {
     envelope = asRecord(JSON.parse(receipt));
   } catch {
-    await removeCheckoutReturnIfUnchanged(
-      storageKey,
-      receipt,
-      accountBoundary,
-    );
+    await removeCheckoutReturnIfUnchanged(storageKey, receipt, accountBoundary);
     return undefined;
   }
   const createdAt = Number(envelope?.createdAt);
@@ -105,14 +100,10 @@ export const claimPendingCheckoutReturn = async (): Promise<
     age < -60_000 ||
     age > CHECKOUT_RETURN_TTL_MS
   ) {
-    await removeCheckoutReturnIfUnchanged(
-      storageKey,
-      receipt,
-      accountBoundary,
-    );
+    await removeCheckoutReturnIfUnchanged(storageKey, receipt, accountBoundary);
     return undefined;
   }
-  return {accountBoundary, returnTo, receipt, storageKey};
+  return {accountBoundary, returnTo, createdAt, receipt, storageKey};
 };
 
 export const acknowledgePendingCheckoutReturn = async (

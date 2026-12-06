@@ -2,9 +2,14 @@
 let source: 'link' | 'notification' | 'restoredNotification' | undefined;
 let cancelNotification: (() => void) | undefined;
 
+let externalTapSequence = 0;
+export const externalNavigationVersion = () => externalTapSequence;
+
 export const latestExternalTap = () => source;
 
 export const recordLinkTap = () => {
+  externalTapSequence += 1;
+
   source = 'link';
   cancelNotification?.();
   cancelNotification = undefined;
@@ -17,6 +22,8 @@ export const recordLaunchLink = () => {
 };
 
 export const recordNotificationTap = (onLink: () => void, restored = false) => {
+  if (!restored) externalTapSequence += 1;
+
   source = restored ? 'restoredNotification' : 'notification';
   cancelNotification = onLink;
 };
