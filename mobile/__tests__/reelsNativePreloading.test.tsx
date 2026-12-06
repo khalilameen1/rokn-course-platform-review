@@ -187,6 +187,15 @@ describe('native signed adjacent samples owner', () => {
     expect(mockWindow.mock.calls.at(-1)?.[4]).toBe(false);
   });
 
+  it('mounts the current reel when a newer native window declines this owner', async () => {
+    mockWindow.mockResolvedValueOnce(false);
+    await mount();
+    expect(state.nativePreloadMode).toBe(true);
+    expect(state.nativePreloadPending).toBe(false);
+    expect(state.nativePreloadOwner).toBeUndefined();
+    expect(mockClear).not.toHaveBeenCalled();
+  });
+
   it('keeps current playback available after a bridge failure without restoring a second decoder', async () => {
     mockWindow.mockRejectedValue(new Error('NATIVE_WINDOW_FAILED'));
     await mount();

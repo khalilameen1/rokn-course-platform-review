@@ -141,7 +141,11 @@ export const useReelsNativePreloading = ({
         preloadEnabled,
       );
       assertAccountSessionBoundary(boundary);
-      if (!live || !accepted) return;
+      if (!live) return;
+      if (!accepted) {
+        setFailedOwner(owner);
+        return;
+      }
       setAcknowledged({
         owner,
         uris: (JSON.parse(signature) as NativeEntry[]).map(item => item.uri),
