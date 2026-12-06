@@ -78,6 +78,51 @@ final class CourseCodeRedemptionOwnershipTest extends ApiTestCase
         Bus::assertDispatchedTimes(SendUserPushNotification::class, 1);
     }
 
+    public static function lastSeatClaims(): iterable
+    {
+        yield 'first viewer returns first' => [[0, 1, 0, 1]];
+        yield 'second viewer returns first' => [[1, 0, 1, 0]];
+    }
+
+    #[DataProvider('lastSeatClaims')]
+    public function test_two_previews_do_not_reserve_the_last_grant_across_a_write_freeze(array $claimOrder): void
+    {
+        $this->code()->update(['max_uses' => 1]);
+        $other = $this->user->replicate();
+        $other->forceFill(['email' => 'second-learner@example.test', 'phone' => '01099999002'])->save();
+        $learners = [$this->user, $other];
+        $walletEntries = DB::table('wallet_transactions')->count();
+        config(['operations.disaster_recovery_mode' => true]);
+        foreach ($learners as $learner) {
+            $this->actingAs($learner, 'api')->postJson('/api/v1/course-codes/check', ['code' => 'TESTCODE'])
+                ->assertOk()->assertJsonPath('data.can_use', true);
+            $this->redeem()->assertServiceUnavailable();
+        }
+        self::assertSame(0, (int) $this->code()->used_count);
+        self::assertSame(0, CourseGrantClaim::query()->count());
+
+        config(['operations.disaster_recovery_mode' => false]);
+        $winner = $learners[$claimOrder[0]];
+        foreach ($claimOrder as $position => $index) {
+            $learner = $learners[$index];
+            $this->actingAs($learner, 'api');
+            $response = $this->redeem();
+            if ($learner->is($winner)) {
+                $response->assertOk()->assertJsonPath('data.learning_access', true);
+                if ($position > 0) {
+                    $response->assertJsonPath('data.already_enrolled', true);
+                }
+            } else {
+                $response->assertStatus(400)->assertJsonPath('message', CourseCodeRejection::EXHAUSTED->message());
+            }
+            self::assertSame((int) $winner->id, (int) CourseEnrollment::query()->sole()->user_id);
+            self::assertSame((int) $winner->id, (int) Order::query()->sole()->user_id);
+            self::assertSame((int) $winner->id, (int) CourseGrantClaim::query()->sole()->user_id);
+            self::assertSame(1, (int) $this->code()->used_count);
+            self::assertSame($walletEntries, DB::table('wallet_transactions')->count());
+        }
+    }
+
     public function test_successful_replay_preserves_the_receipt_and_does_not_consume_another_use(): void
     {
         $this->redeem()->assertOk();

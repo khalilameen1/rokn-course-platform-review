@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
+
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
@@ -1277,6 +1279,42 @@ class KashierPaymentTest extends TestCase
     // =========================================================================
     // 2. CALLBACK (Kashier redirects WebView here)
     // =========================================================================
+
+    public static function captureDeliveries(): iterable
+    {
+        foreach (['browser', 'webhook'] as $first) {
+            foreach (['browser', 'webhook'] as $retry) {
+                yield "$first then $retry" => [$first, $retry];
+            }
+        }
+    }
+
+    #[DataProvider('captureDeliveries')]
+    public function test_capture_delivery_order_preserves_one_credit_across_recovery(string $first, string $retry): void
+    {
+        $this->createPendingOrder();
+        $transaction = 'TX-CAPTURE';
+        $this->fakeKashierCapture($this->orderRef, $transaction);
+        $capture = $this->buildKashierParams($this->orderRef, 'SUCCESS', $transaction);
+        $this->actingAs($this->user, 'api');
+
+        // Capture exists at the gateway before either notification reaches the shop.
+        $credited = false;
+        foreach ([[$first, true], [$retry, false], [$first, true], [$first, false]] as [$source, $frozen]) {
+            config(['operations.disaster_recovery_mode' => $frozen]);
+            $response = $source === 'browser'
+                ? $this->get('/payment/callback?'.http_build_query($capture))
+                : $this->postJson('/payment/webhook', $capture);
+            $response->assertStatus($frozen ? 503 : 200);
+            $credited = $credited || ! $frozen;
+
+            $this->getJson('/api/v1/payment/status/'.$this->orderRef)->assertOk()
+                ->assertJsonPath('data.status', $credited ? 'approved' : 'pending');
+            self::assertSame($credited ? self::PACKAGE_COINS : 0, (int) $this->user->fresh()->wallet_purchased_coins);
+            self::assertSame((int) $credited, \DB::table('wallet_transactions')->where('user_id', $this->user->id)->count());
+            self::assertSame((int) $credited, \DB::table('package_user')->where('user_id', $this->user->id)->count());
+        }
+    }
 
     public function test_successful_callback_approves_order_and_credits_coins(): void
     {

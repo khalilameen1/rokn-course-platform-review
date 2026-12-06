@@ -86,6 +86,50 @@ final class CourseCheckoutServiceTest extends TestCase
         parent::tearDown();
     }
 
+    public static function walletPurchaseDecisions(): iterable
+    {
+        foreach (['authorize', 'cancel'] as $first) {
+            foreach (['authorize', 'cancel'] as $next) {
+                yield "$first then $next" => [$first, $next];
+            }
+        }
+    }
+
+    #[DataProvider('walletPurchaseDecisions')]
+    public function test_wallet_checkout_keeps_the_first_committed_decision_when_requests_resume(string $first, string $next): void
+    {
+        [$user, $course] = $this->fixture(500, 200);
+        $quote = $this->actingAs($user, 'api')->postJson('/api/v1/course-checkouts', $this->input($course))
+            ->assertOk()->json('data.id');
+        $uri = '/api/v1/course-checkouts/'.$quote;
+        $state = 'quoted';
+        foreach ([[$next, true], [$first, false], ['resume', false], [$next, false]] as [$action, $frozen]) {
+            config(['operations.disaster_recovery_mode' => $frozen]);
+            $response = $this->postJson($uri.'/'.$action);
+            if ($frozen) {
+                $response->assertServiceUnavailable();
+            } else {
+                if ($state === 'quoted') {
+                    $state = $action === 'authorize' ? 'completed' : 'cancelled';
+                }
+                $response->assertOk()->assertJsonPath('data.status', $state);
+            }
+            $receipt = $this->getJson($uri)->assertOk()->assertJsonPath('data.status', $state);
+            $purchased = $state === 'completed';
+            if ($purchased) {
+                $orderId = (int) Order::query()->where('course_id', $course->id)->sole()->id;
+                $receipt->assertJsonPath('data.purchase.order_id', $orderId);
+                $this->getJson('/api/v1/course-checkouts?course_id='.$course->id)->assertOk()
+                    ->assertJsonPath('data.id', $quote)->assertJsonPath('data.purchase.access_active', true);
+            }
+            self::assertSame((int) $purchased, CourseEnrollment::query()->where('course_id', $course->id)->count());
+            self::assertSame((int) $purchased, Order::query()->where('course_id', $course->id)->count());
+            $wallet = $user->fresh();
+            self::assertSame($purchased ? 180 : 500, (int) $wallet->wallet_purchased_coins);
+            self::assertSame($purchased ? 120 : 200, (int) $wallet->wallet_reward_coins);
+        }
+    }
+
     public function test_read_only_status_does_not_authorize_or_spend(): void
     {
         [$user, $course, $service] = $this->fixture(500, 200);
