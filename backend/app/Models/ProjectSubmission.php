@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  */
 class ProjectSubmission extends Model
 {
+    public const CLIENT_SUBMISSION_ID_MAX_LENGTH = 100;
+
     public const STATUS_PENDING = 'pending';
 
     public const STATUS_PASSED = 'passed';

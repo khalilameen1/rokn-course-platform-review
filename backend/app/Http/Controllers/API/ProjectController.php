@@ -155,7 +155,7 @@ final class ProjectController extends Controller
             || ! $this->sectionAccess->canAccessSection($user, $project->section)) {
             return $this->responses->error('لا يمكنك تسليم هذا المشروع من حسابك', 403);
         }
-        $rules = ['client_submission_id' => 'required|string|max:100'];
+        $rules = ['client_submission_id' => 'required|string|max:'.ProjectSubmission::CLIENT_SUBMISSION_ID_MAX_LENGTH];
         if ($request->isMethod('post')) {
             $rules['slot'] = 'required|integer|min:0|max:'.(ProjectSubmissionFilePolicy::maximumFiles($project) - 1);
             $rules['file'] = 'required|file|min:1|max:'.ProjectSubmissionFilePolicy::maximumFileKilobytes();
@@ -292,7 +292,7 @@ final class ProjectController extends Controller
             return $this->responses->error('سجّل الدخول أولًا', 401);
         }
         $validated = $request->validate([
-            'client_submission_id' => ['required', 'string', 'max:100'],
+            'client_submission_id' => ['required', 'string', 'max:'.ProjectSubmission::CLIENT_SUBMISSION_ID_MAX_LENGTH],
         ]);
         $key = $validated['client_submission_id'];
         $submission = ProjectSubmission::query()

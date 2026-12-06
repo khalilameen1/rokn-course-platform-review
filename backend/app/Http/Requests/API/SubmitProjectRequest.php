@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\API;
 
+use App\Models\ProjectSubmission;
 use App\Support\ProjectSubmissionText;
 use App\Services\ProjectSubmissionFilePolicy;
 use Illuminate\Foundation\Http\FormRequest;
@@ -38,7 +39,7 @@ final class SubmitProjectRequest extends FormRequest
             'submission_files.*' => $file,
             'submission_attachment_ids' => 'sometimes|required|array|list|min:1|max:'.ProjectSubmissionFilePolicy::MAX_FILES.'|prohibits:submission_file,submission_files',
             'submission_attachment_ids.*' => 'required|uuid|distinct',
-            'client_submission_id' => 'nullable|string|max:100',
+            'client_submission_id' => 'nullable|string|max:'.ProjectSubmission::CLIENT_SUBMISSION_ID_MAX_LENGTH,
             'metadata' => 'nullable|array',
         ];
     }
