@@ -1282,8 +1282,8 @@ class KashierPaymentTest extends TestCase
 
     public static function captureDeliveries(): iterable
     {
-        foreach (['browser', 'webhook'] as $first) {
-            foreach (['browser', 'webhook'] as $retry) {
+        foreach (['browser', 'webhook', 'reconcile'] as $first) {
+            foreach (['browser', 'webhook', 'reconcile'] as $retry) {
                 yield "$first then $retry" => [$first, $retry];
             }
         }
@@ -1302,9 +1302,11 @@ class KashierPaymentTest extends TestCase
         $credited = false;
         foreach ([[$first, true], [$retry, false], [$first, true], [$first, false]] as [$source, $frozen]) {
             config(['operations.disaster_recovery_mode' => $frozen]);
-            $response = $source === 'browser'
-                ? $this->get('/payment/callback?'.http_build_query($capture))
-                : $this->postJson('/payment/webhook', $capture);
+            $response = match ($source) {
+                'browser' => $this->get('/payment/callback?'.http_build_query($capture)),
+                'webhook' => $this->postJson('/payment/webhook', $capture),
+                'reconcile' => $this->postJson('/api/v1/payment/reconcile/'.$this->orderRef),
+            };
             $response->assertStatus($frozen ? 503 : 200);
             $credited = $credited || ! $frozen;
 
