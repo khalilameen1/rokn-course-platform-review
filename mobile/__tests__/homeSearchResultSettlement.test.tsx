@@ -265,23 +265,50 @@ describe('Home renders and records only settled search results', () => {
     expect(zeroEvents()).toHaveLength(0);
   });
 
-  it('does not announce or count an abandoned empty reply as the next query result', async () => {
-    await mount();
-    const oldReply = deferred();
-    mockPage.mockReturnValueOnce(oldReply.promise);
-    await type('تصميم');
-    await request();
-    const nextReply = deferred();
-    mockPage.mockReturnValueOnce(nextReply.promise);
-    await type('برمجة');
-    await request();
-    await act(async () => oldReply.resolve(page()));
-    expect(zeroEvents()).toHaveLength(0);
-    expect(mockStatusTitles).not.toContain('مفيش نتائج للبحث ده');
-    await act(async () => nextReply.resolve(page('programming-result')));
-    expect(text()).toContain('programming-result');
-    expect(zeroEvents()).toHaveLength(0);
-  });
+  it.each(
+    (['old first', 'current first'] as const).flatMap(order =>
+      (['empty', 'offline', 'matches'] as const).map(outcome => ({
+        order,
+        outcome,
+      })),
+    ),
+  )(
+    'keeps the current search when the old reply is $outcome and returns $order',
+    async ({order, outcome}) => {
+      await mount();
+      const old = deferred();
+      const current = deferred();
+      mockPage.mockReturnValueOnce(old.promise);
+      await type('تصميم');
+      await request();
+      mockPage.mockReturnValueOnce(current.promise);
+      await type('برمجة');
+      await request();
+
+      let currentVisible = false;
+      for (const source of order === 'old first'
+        ? ['old', 'current']
+        : ['current', 'old']) {
+        await act(async () => {
+          if (source === 'current') {
+            current.resolve(page('programming-result'));
+            currentVisible = true;
+          } else if (outcome === 'offline') {
+            old.reject(new Error('offline'));
+          } else {
+            old.resolve(
+              page(outcome === 'matches' ? 'design-result' : undefined),
+            );
+          }
+        });
+        expect(text().includes('programming-result')).toBe(currentVisible);
+        expect(text()).not.toContain('design-result');
+        expect(text()).not.toContain('تعذّر البحث الآن');
+        expect(mockStatusTitles).not.toContain('مفيش نتائج للبحث ده');
+        expect(zeroEvents()).toHaveLength(0);
+      }
+    },
+  );
 
   it('does not recount an accepted empty result for an equivalent Arabic spelling', async () => {
     await mount();
