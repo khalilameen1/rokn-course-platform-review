@@ -539,6 +539,10 @@ final class PortfolioPublicationTest extends TestCase
             ->assertJsonPath('data.tools', ['Figma', 'Photoshop'])
             ->assertJsonPath('data.skills', ['Figma', 'Photoshop'])
             ->assertJsonPath('data.public_id', $second->public_id);
+        $this->getJson('/api/v1/portfolio?summary=1&pagination_mode=cursor&per_page=1')
+            ->assertOk()->assertJsonPath('data.0.id', $second->id)
+            ->assertJsonCount(1, 'data.0.media')
+            ->assertJsonPath('data.0.media.0.id', $coverMedia->id);
         $this->approve($owner);
 
         $projects = app(PublicPortfolioService::class)->find($owner->portfolio_slug)['projects'];

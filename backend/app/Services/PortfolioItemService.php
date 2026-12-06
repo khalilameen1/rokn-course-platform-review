@@ -69,6 +69,9 @@ final readonly class PortfolioItemService
             ->orderByDesc('is_featured')
             ->orderBy('sort_order')
             ->latest('id');
+        if ($summary) {
+            $query->with('coverMedia');
+        }
         $pagination = null;
         if ($cursorMode) {
             $paginator = $query->cursorPaginate($perPage ?? 30);
@@ -91,6 +94,14 @@ final readonly class PortfolioItemService
             $items = $query->get();
         }
 
+        if ($summary) {
+            foreach ($items as $item) {
+                $cover = $item->coverMedia;
+                if ($cover && (int) $cover->portfolio_item_id === (int) $item->id) {
+                    $item->setRelation('mediaFiles', $cover->newCollection([$cover]));
+                }
+            }
+        }
         $liveItemIds = $this->liveItemIds($user);
         if ($cursorMode) {
             $pagination['live_project_count'] = count($liveItemIds);

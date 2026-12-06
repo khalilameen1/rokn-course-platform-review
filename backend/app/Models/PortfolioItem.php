@@ -93,6 +93,12 @@ class PortfolioItem extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** @return BelongsTo<PortfolioMedia, $this> */
+    public function coverMedia(): BelongsTo
+    {
+        return $this->belongsTo(PortfolioMedia::class, 'cover_media_id')->where('file_type', 'image');
+    }
+
     /** @return HasMany<PortfolioMedia, $this> */
     public function mediaFiles(): HasMany
     {
