@@ -146,6 +146,8 @@ final class WhatsAppTaskRetirementTest extends TestCase
         $this->withToken($token)->getJson('/api/v1/coin-earning-methods')
             ->assertOk()->assertJsonFragment(['id' => $method->id, 'task_state' => 'claimed']);
         $this->deleteFromDashboard($method);
+        $this->withToken($token)->getJson('/api/v1/coin-earning-methods')
+            ->assertOk()->assertJsonFragment(['id' => $method->id, 'task_state' => 'claimed']);
 
         $this->postInbound($message)->assertOk()
             ->assertJsonPath('coins_added', 0)

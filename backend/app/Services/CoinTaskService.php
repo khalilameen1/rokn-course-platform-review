@@ -14,6 +14,7 @@ use App\Support\BusinessClock;
 use App\Support\StudentNotificationIntent;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -48,8 +49,14 @@ final readonly class CoinTaskService
     public function catalogue(?User $user): array
     {
         $methods = CoinEarningMethod::query()
+            ->withoutGlobalScope(SoftDeletingScope::class)
             ->where(function ($query) use ($user): void {
-                $query->where(fn ($available) => $available->learnerTask());
+                $query->where(function ($available): void {
+                    $available->learnerTask();
+                    if (CoinEarningMethod::hasGlobalScope(SoftDeletingScope::class)) {
+                        $available->whereNull('deleted_at');
+                    }
+                });
                 if ($user) {
                     $query->orWhere(function ($completed) use ($user): void {
                         $completed->whereNotIn('action_key', CoinEarningMethod::AUTOMATIC_ACTION_KEYS)
