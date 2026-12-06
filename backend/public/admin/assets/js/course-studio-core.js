@@ -248,6 +248,11 @@
             notify,
             showFeedback,
             mutationHeaders,
+            deleteAtVersion: (url, form, expectedVersion) => window.RoknAdminRequest.request(url, {
+                method: 'DELETE',
+                headers: mutationHeaders(form, {'Content-Type': 'application/json'}),
+                body: JSON.stringify({authoring_version: expectedVersion}),
+            }),
             setFormMethod(form, method) {
                 const override = form.elements._method;
                 override.value = method;

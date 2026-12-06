@@ -331,11 +331,7 @@
             if (!pdf || !window.confirm('حذف هذا المرفق من الكورس؟')) return;
             void core.mutate(async () => {
                 const expectedVersion = core.authoringVersion;
-                const response = await core.request(pdf.delete_url, {
-                    method: 'DELETE',
-                    headers: core.mutationHeaders(form, {'Content-Type': 'application/json'}),
-                    body: JSON.stringify({authoring_version: expectedVersion}),
-                });
+                const response = await core.deleteAtVersion(pdf.delete_url, form, expectedVersion);
                 const nextVersion = core.requireMutation(response, expectedVersion);
                 if (!response?.pdf?.deleted || Number(response.pdf.id) !== Number(id)) throw core.invalid();
                 core.syncVersion(nextVersion);

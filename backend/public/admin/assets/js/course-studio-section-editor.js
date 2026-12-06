@@ -310,11 +310,7 @@
             if (!target || !window.confirm('حذف هذا العنصر من الكورس؟')) return;
             void core.mutate(async () => {
                 const expectedVersion = core.authoringVersion;
-                const response = await core.request(target.delete_url, {
-                    method: 'DELETE',
-                    headers: core.mutationHeaders(form, {'Content-Type': 'application/json'}),
-                    body: JSON.stringify({authoring_version: expectedVersion}),
-                });
+                const response = await core.deleteAtVersion(target.delete_url, form, expectedVersion);
                 const nextVersion = core.requireMutation(response, expectedVersion);
                 if (Number(response.deleted_section_id) !== Number(target.id)) throw core.invalid();
                 core.syncVersion(nextVersion);
