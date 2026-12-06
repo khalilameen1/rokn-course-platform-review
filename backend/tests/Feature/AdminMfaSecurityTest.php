@@ -63,9 +63,9 @@ final class AdminMfaSecurityTest extends TestCase
             ->get(route('admin.dashboard'))
             ->assertRedirect(route('admin.mfa.setup'));
 
-        $this->get(route('admin.mfa.setup'))
-            ->assertOk()
-            ->assertHeader('Cache-Control', 'no-store, private');
+        $page = $this->get(route('admin.mfa.setup'))->assertOk();
+        self::assertTrue($page->headers->hasCacheControlDirective('no-store'));
+        self::assertTrue($page->headers->hasCacheControlDirective('private'));
 
         $secret = Crypt::decryptString((string) session('admin_mfa_setup_secret_ciphertext'));
         self::assertNotSame('', $secret);
@@ -94,10 +94,9 @@ final class AdminMfaSecurityTest extends TestCase
         // actingAs keeps the same in-memory model across test requests; a real
         // browser request reloads it from the session provider.
         $this->actingAs($admin->fresh());
-        $this->get(route('admin.mfa.backup-codes'))
-            ->assertOk()
-            ->assertHeader('Cache-Control', 'no-store, private')
-            ->assertSee($plainCodes[0]);
+        $page = $this->get(route('admin.mfa.backup-codes'))->assertOk()->assertSee($plainCodes[0]);
+        self::assertTrue($page->headers->hasCacheControlDirective('no-store'));
+        self::assertTrue($page->headers->hasCacheControlDirective('private'));
 
         $this->get(route('admin.mfa.backup-codes'))
             ->assertRedirect(route('admin.dashboard'));

@@ -5,15 +5,15 @@
 @section('auth.description', 'لن تظهر هذه الرموز مرة أخرى، وكل رمز صالح للاستخدام مرة واحدة فقط.')
 
 @section('content')
-<div class="alert alert-warning">
+<div role="note">
     خزّن نسخة آمنة خارج هذا الجهاز قبل متابعة العمل.
 </div>
-<ol class="admin-recovery-list">
+<ol dir="ltr">
     @foreach($codes as $code)
         <li>{{ $code }}</li>
     @endforeach
 </ol>
-<a href="{{ route('admin.dashboard') }}" class="btn btn-primary btn-block mt-4">
-    <i class="fa fa-dashboard"></i> الانتقال إلى لوحة التحكم
-</a>
+<x-filament::button tag="a" :href="route('admin.dashboard')">
+    الانتقال إلى لوحة التحكم
+</x-filament::button>
 @endsection

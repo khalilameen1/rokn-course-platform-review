@@ -316,7 +316,7 @@ final class AdminLoginSecurityTest extends TestCase
         foreach (['admin', 'moderator'] as $role) {
             $this->actingAs($this->createUser($role.'-header@rokn.test', 'password', $role));
             $this->withSession(['_token' => 'logout-csrf-fixture']);
-            $html = view('admin.includes.header')->render();
+            $html = view('filament.staff-notifications')->render();
             $document = new \DOMDocument;
             @$document->loadHTML('<?xml encoding="UTF-8">'.$html);
             $xpath = new \DOMXPath($document);

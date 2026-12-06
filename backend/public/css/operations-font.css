@@ -20,3 +20,5 @@ html { font-synthesis: none; }
 
 /* FilePond dims secondary metadata to .5 over image previews by default. */
 .fi-fo-file-upload .filepond--file-info-sub { opacity: 1; }
+
+#togglePassword { min-inline-size: 44px; min-block-size: 44px; }

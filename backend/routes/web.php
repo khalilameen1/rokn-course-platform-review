@@ -137,7 +137,7 @@ Route::group([
     'prefix' => 'dashboard/mfa',
     'namespace' => 'Admin',
     'as' => 'admin.mfa.',
-    'middleware' => ['admin'],
+    'middleware' => ['admin', \Filament\Http\Middleware\SetUpPanel::class.':operations'],
 ], function () {
     Route::get('setup', 'MfaController@setup')->name('setup');
     Route::post('setup', 'MfaController@confirmSetup')

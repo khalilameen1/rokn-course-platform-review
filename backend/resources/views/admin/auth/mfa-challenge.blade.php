@@ -7,14 +7,14 @@
 @section('content')
 <form method="POST" action="{{ route('admin.mfa.challenge.verify') }}" autocomplete="off">
     @csrf
-    <div class="form-group">
+    <div class="fi-sc-form">
         <label for="code">رمز التحقق</label>
-        <input id="code" name="code" class="form-control admin-value--ltr" maxlength="32"
-               autocomplete="one-time-code" required autofocus>
-        @error('code')<div class="text-danger mt-2" role="alert">{{ $message }}</div>@enderror
+        <x-filament::input.wrapper :valid="!$errors->has('code')"><x-filament::input id="code" name="code" dir="ltr" maxlength="32"
+               autocomplete="one-time-code" required autofocus /></x-filament::input.wrapper>
+        @error('code')<div  role="alert">{{ $message }}</div>@enderror
     </div>
-    <button type="submit" class="btn btn-primary btn-block">
-        <i class="fa fa-shield"></i> متابعة
-    </button>
+    <x-filament::button type="submit">
+        متابعة
+    </x-filament::button>
 </form>
 @endsection

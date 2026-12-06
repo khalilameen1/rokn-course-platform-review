@@ -1,152 +1,47 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>دخول لوحة ركن</title>
+@extends('admin.layouts.auth')
 
-    <link rel="stylesheet" href="{{ versioned_asset('admin/assets/css/font-awesome.min.css') }}">
-    <link
-        rel="stylesheet"
-        href="{{ versioned_asset('admin/assets/css/custom-global.css') }}"
-    >
-    <link
-        rel="stylesheet"
-        href="{{ versioned_asset('admin/assets/css/login.css') }}"
-    >
-</head>
-<body class="rokn-login">
-    <main class="login-container">
-        <div class="login-card">
-            <div class="login-header">
-                <div class="logo-icon">
-                    <i class="fa fa-graduation-cap" aria-hidden="true"></i>
-                </div>
-                <h1 class="login-title">لوحة إدارة ركن</h1>
-                <p class="login-subtitle">دخول الأدمن أو فريق المحتوى</p>
-            </div>
+@section('auth.title', 'لوحة إدارة ركن')
+@section('auth.description', 'دخول الأدمن أو فريق المحتوى')
 
-            <div class="login-body">
-                @if (session('status'))
-                    <div class="alert alert-success" role="status">
-                        {{ session('status') }}
-                    </div>
-                @endif
+@section('content')
+    @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+    @foreach($errors->getMessages() as $field => $messages)
+        <p id="{{ $field }}-error" role="alert">{{ implode(' ', $messages) }}</p>
+    @endforeach
 
-                @if ($errors->any() && !$errors->has('email') && !$errors->has('password'))
-                    <div class="alert alert-danger" role="alert">
-                        @foreach ($errors->all() as $error)
-                            {{ $error }}
-                        @endforeach
-                    </div>
-                @endif
-
-                <form method="POST" action="{{ route('login') }}" id="loginForm">
-                    @csrf
-
-                    <div class="form-group">
-                        <label for="email" class="form-label">البريد الإلكتروني</label>
-                        <div class="input-wrapper">
-                            <input
-                                id="email"
-                                type="email"
-                                class="form-control @error('email') is-invalid @enderror"
-                                name="email"
-                                value="{{ old('email') }}"
-                                required
-                                autocomplete="email"
-                                autofocus
-                                placeholder="أدخل بريدك الإلكتروني"
-                                @error('email') aria-invalid="true" aria-describedby="email-error" @enderror
-                            >
-                            <i class="fa fa-envelope input-icon" aria-hidden="true"></i>
-                            @error('email')
-                                <span class="invalid-feedback" id="email-error">
-                                    <strong>{{ $message }}</strong>
-                                </span>
-                            @enderror
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="password" class="form-label">كلمة المرور</label>
-                        <div class="input-wrapper">
-                            <input
-                                id="password"
-                                type="password"
-                                class="form-control has-toggle @error('password') is-invalid @enderror"
-                                name="password"
-                                required
-                                autocomplete="current-password"
-                                placeholder="أدخل كلمة المرور"
-                                @error('password') aria-invalid="true" aria-describedby="password-error" @enderror
-                            >
-                            <i class="fa fa-lock input-icon" aria-hidden="true"></i>
-                            <button
-                                type="button"
-                                class="password-toggle"
-                                id="togglePassword"
-                                aria-label="إظهار كلمة المرور"
-                                aria-controls="password"
-                                aria-pressed="false"
-                            >
-                                <i class="fa fa-eye" aria-hidden="true"></i>
-                            </button>
-                        </div>
-                        @error('password')
-                            <span class="invalid-feedback" id="password-error">
-                                <strong>{{ $message }}</strong>
-                            </span>
-                        @enderror
-                    </div>
-
-                    <div class="remember-section">
-                        <div class="custom-checkbox">
-                            <input
-                                type="checkbox"
-                                name="remember"
-                                id="remember"
-                                {{ old('remember') ? 'checked' : '' }}
-                            >
-                            <label for="remember">تذكرني</label>
-                        </div>
-                        <a href="{{ route('password.request') }}">نسيت كلمة المرور؟</a>
-                    </div>
-
-                    <button type="submit" class="btn-login" aria-live="polite">
-                        <i class="fa fa-sign-in" aria-hidden="true"></i>
-                        تسجيل الدخول
-                    </button>
-                </form>
-            </div>
+    <form method="POST" action="{{ route('login') }}" id="loginForm" class="fi-sc-form">
+        @csrf
+        <label for="email">البريد الإلكتروني</label>
+        <x-filament::input.wrapper :valid="!$errors->has('email')">
+            <x-filament::input type="email" name="email" id="email" :value="old('email')" required autocomplete="email" autofocus
+                :aria-invalid="$errors->has('email') ? 'true' : null" :aria-describedby="$errors->has('email') ? 'email-error' : null" />
+        </x-filament::input.wrapper>
+        <label for="password">كلمة المرور</label>
+        <div>
+            <x-filament::input.wrapper :valid="!$errors->has('password')">
+                <x-filament::input id="password" type="password"
+                    name="password" required autocomplete="current-password" :aria-invalid="$errors->has('password') ? 'true' : null"
+                    :aria-describedby="$errors->has('password') ? 'password-error' : null" />
+                <x-slot name="suffix">
+                    <x-filament::icon-button type="button" id="togglePassword" icon="heroicon-o-eye" color="gray"
+                        label="إظهار كلمة المرور" aria-controls="password" aria-pressed="false" />
+                </x-slot>
+            </x-filament::input.wrapper>
         </div>
-    </main>
+        <label><x-filament::input.checkbox name="remember" id="remember" :checked="(bool) old('remember')" /> تذكرني</label>
+        <x-filament::link :href="route('password.request')">نسيت كلمة المرور؟</x-filament::link>
+        <x-filament::button type="submit">تسجيل الدخول</x-filament::button>
+    </form>
+@endsection
 
-    <script>
-        // Toggle password visibility
-        const togglePassword = document.getElementById('togglePassword');
-        togglePassword.addEventListener('click', function() {
-            const passwordInput = document.getElementById('password');
-            const icon = this.querySelector('i');
-            const shouldShowPassword = passwordInput.type === 'password';
-
-            passwordInput.type = shouldShowPassword ? 'text' : 'password';
-            icon.classList.toggle('fa-eye', !shouldShowPassword);
-            icon.classList.toggle('fa-eye-slash', shouldShowPassword);
-            this.setAttribute('aria-pressed', shouldShowPassword ? 'true' : 'false');
-            this.setAttribute(
-                'aria-label',
-                shouldShowPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'
-            );
-        });
-
-        // Add loading animation on form submit
-        document.getElementById('loginForm').addEventListener('submit', function() {
-            const button = this.querySelector('.btn-login');
-            button.classList.add('loading');
-            button.innerHTML = '<i class="fa fa-circle-o-notch fa-spin" aria-hidden="true"></i> جاري التحميل...';
-        });
-    </script>
-</body>
-</html>
+@section('scripts')
+<script>
+    document.getElementById('togglePassword').addEventListener('click', event => {
+        const field = document.getElementById('password');
+        const reveal = field.type === 'password';
+        field.type = reveal ? 'text' : 'password';
+        event.currentTarget.setAttribute('aria-pressed', String(reveal));
+        event.currentTarget.setAttribute('aria-label', reveal ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور');
+    });
+</script>
+@endsection
