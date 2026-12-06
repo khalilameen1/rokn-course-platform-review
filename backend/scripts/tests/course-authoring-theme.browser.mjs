@@ -4,7 +4,8 @@ import {createServer} from 'node:http';
 import {dirname, extname, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const {chromium} = await import(process.env.ROKN_PLAYWRIGHT_MODULE || 'playwright');
+import {test} from '@playwright/test';
+import {serveStudio} from './studio-server.mjs';
 const publicRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../public');
 const styles = [
     'custom-global.css',
@@ -56,14 +57,11 @@ const contrast = (foreground, background) => {
     return (values[0] + .05) / (values[1] + .05);
 };
 
-await new Promise(done => server.listen(0, '127.0.0.1', done));
-let browser;
-try {
-    browser = await chromium.launch({channel: 'chrome', headless: true});
-    const page = await browser.newPage();
+serveStudio(server);
+test('course authoring theme', async ({page}) => {
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     for (const dark of [false, true]) {
-        await page.locator('body').evaluate((body, enabled) => body.classList.toggle('dark-mode', enabled), dark);
+        await page.locator('body').evaluate((body, enabled) => {body.classList.toggle('dark-mode', enabled); document.documentElement.classList.toggle('dark', enabled);}, dark);
         const expected = dark ? {
             text: 'rgb(247, 249, 252)', surface: 'rgb(17, 22, 32)', border: 'rgb(37, 44, 56)',
         } : {
@@ -91,7 +89,4 @@ try {
         }
     }
     console.log('PASS course authoring semantic theme, light/dark contrast, four viewport widths');
-} finally {
-    await browser?.close();
-    await new Promise(done => server.close(done));
-}
+});

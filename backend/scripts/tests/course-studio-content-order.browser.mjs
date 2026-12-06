@@ -4,7 +4,8 @@ import {createServer} from 'node:http';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const {chromium} = await import(process.env.ROKN_PLAYWRIGHT_MODULE || 'playwright');
+import {test} from '@playwright/test';
+import {serveStudio} from './studio-server.mjs';
 const publicRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../public/admin/assets/js');
 const scripts = ['request.js', 'course-studio-core.js', 'course-studio-outline.js',
     'course-studio-editor-coordinator.js', 'course-studio-section-editor.js', 'course-studio-module-editor.js'];
@@ -27,6 +28,18 @@ const reset = () => {
     requests = [];
     rejectNextEdit = false;
 };
+const sectionRow = item => `<div class="outline-item" data-section-id="${item.id}" data-section-type="${item.type}">
+<span class="outline-item__copy"><strong>${item.title}</strong><small>${item.row_label}</small></span>
+<button data-inline-section-edit="${item.id}">تعديل المحتوى</button></div>`;
+const moduleRow = module => `<details open class="outline-module" data-module-id="${module.id}">
+<summary class="outline-module__header"><span class="outline-module__number"></span>
+<span class="outline-module__name"><small></small><strong>${module.title}</strong></span>
+<span class="outline-module__count"></span><button data-inline-module-edit data-module-id="${module.id}">تعديل الوحدة</button></summary>
+<div class="studio-sortable-sections outline-module__content" data-module-id="${module.id}">
+${module.sections.map(sectionRow).join('')}
+<div class="outline-item-actions" data-module-actions="${module.id}">${module.sections.some(item => item.type === 'project')
+    ? '<span data-project-present>المشروع مضاف</span>'
+    : `<button data-inline-editor-open="project" data-module-id="${module.id}">إضافة مشروع</button>`}</div></div></details>`;
 const fixture = () => `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="csrf-token" content="local-test"></head><body>
 <div id="courseStudio" data-course-id="3" data-actor-id="42" data-can-author="1" data-authoring-version="${version}">
@@ -34,17 +47,7 @@ const fixture = () => `<!doctype html><html lang="ar" dir="rtl"><head><meta char
 <template id="studio-project-present"><span data-project-present></span></template>
 <script type="application/json" id="courseAuthoringGraph">${JSON.stringify({modules, authoring_version: version,
     section_reorder_url: '/sections/reorder', module_reorder_url: '/modules/reorder'})}</script>
-<div id="studioModulesList">${modules.map(module => `<article class="outline-module" data-module-id="${module.id}">
-<header class="outline-module__header"><span class="outline-module__number"></span>
-<span class="outline-module__name"><small></small><strong>${module.title}</strong></span>
-<span class="outline-module__count"></span><button data-inline-module-edit data-module-id="${module.id}">تعديل الوحدة</button></header>
-<div class="studio-sortable-sections outline-module__content" data-module-id="${module.id}">
-${module.sections.map(item => `<div class="outline-item" data-section-id="${item.id}" data-section-type="${item.type}">
-<span class="outline-item__copy"><strong>${item.title}</strong><small>${item.row_label}</small></span>
-<button data-inline-section-edit="${item.id}">تعديل المحتوى</button></div>`).join('')}
-<div class="outline-item-actions" data-module-actions="${module.id}">${module.sections.some(item => item.type === 'project')
-    ? '<span data-project-present>المشروع مضاف</span>'
-    : `<button data-inline-editor-open="project" data-module-id="${module.id}">إضافة مشروع</button>`}</div></div></article>`).join('')}</div>
+<div id="studioModulesList">${modules.map(moduleRow).join('')}</div>
 <div id="studioInlineAuthoring"><section id="studioInlineEditor" hidden>
 <form id="sectionForm" action="/sections" aria-busy="false">
 <input name="_token" value="local-test"><input name="authoring_request_id"><input name="authoring_version">
@@ -133,15 +136,12 @@ const server = createServer(async (request, response) => {
     items = place(items, target, body.order === undefined ? target.order : Number(body.order));
     if (isSection) modules[0].sections = items;
     else modules = items;
-    return json(response, {success: true, authoring_version: ++version, [isSection ? 'section' : 'module']: target});
+    return json(response, {success: true, authoring_version: ++version, [isSection ? 'section' : 'module']: {...target, row_html: isSection ? sectionRow(target) : moduleRow(target)}});
 });
 
-await new Promise(done => server.listen(0, '127.0.0.1', done));
-let browser;
+serveStudio(server);
 const failures = [];
-try {
-    browser = await chromium.launch({channel: 'chrome', headless: true});
-    const page = await browser.newPage();
+test('course studio content order', async ({page}) => {
     page.on('dialog', dialog => dialog.accept());
     const visit = async () => { reset(); await page.goto(`http://127.0.0.1:${server.address().port}`); };
     const settled = () => page.waitForFunction(() => !document.getElementById('courseStudio').inert);
@@ -220,7 +220,4 @@ try {
     assert.deepEqual(ids('section'), [101, 102, 103, 104]);
     assert.deepEqual(failures, [], failures.join('\n'));
     console.log('PASS section/module insert/delete then content edit, explicit drag reorder, reload and failed-save retry');
-} finally {
-    await browser?.close();
-    await new Promise(done => server.close(done));
-}
+});

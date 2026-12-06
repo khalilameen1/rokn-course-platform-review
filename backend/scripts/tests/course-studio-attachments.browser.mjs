@@ -1,19 +1,22 @@
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {phpArguments} from '../../tests/Browser/support/authentication.mjs';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const {chromium} = await import(process.env.ROKN_PLAYWRIGHT_MODULE || 'playwright');
+import {test} from '@playwright/test';
+import {serveStudio} from './studio-server.mjs';
 const backendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const scripts = ['request.js', 'course-studio-core.js', 'course-studio-attachments.js', 'course-studio.js', 'course-studio-picker.js'];
-// Exercise the actual shared form and its browser behaviour, not a second
-// handwritten source/target editor that could drift from the Blade partial.
-const formMarkup = (await readFile(resolve(backendRoot, 'resources/views/admin/course-pdfs/partials/form.blade.php'), 'utf8'))
-    .replace(/@error\([^)]*\)[\s\S]*?@enderror/g, '')
-    .replace(/\{\{[\s\S]*?\}\}/g, expression => expression.includes('allowed_upload_extensions')
-        ? '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.jpg,.jpeg,.png,.webp,.zip'
-        : expression.includes('max_upload_kilobytes') ? '52428800' : '1');
+let formMarkup;
+test.beforeAll(() => {
+    formMarkup = execFileSync('php', [...phpArguments(), 'scripts/dashboard-browser.php', '--attachment-form'], {
+        cwd: backendRoot, encoding: 'utf8',
+    });
+});
+
 let version = 7;
 let nextId = 3;
 let validationFailure = false;
@@ -168,11 +171,8 @@ const server = createServer(async (request, response) => {
         json(response, {message: error.message}, 500);
     }
 });
-await new Promise(resolveListen => server.listen(0, '127.0.0.1', resolveListen));
-let browser;
-try {
-    browser = await chromium.launch({channel: 'chrome', headless: true});
-    const page = await browser.newPage();
+serveStudio(server);
+test('course studio attachments', async ({page}) => {
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
     let acceptDialog = true;
@@ -467,7 +467,4 @@ try {
     assert.equal(version, committedReplacementVersion);
     assert.deepEqual(pageErrors, []);
     console.log('PASS attachment authoring: source/target and lifecycle counters plus immutable admission retry, receipt-only ACK recovery, processing/unavailable checks, duplicate-content version equality and retained replacement conflict');
-} finally {
-    await browser?.close();
-    await new Promise(resolveClose => server.close(resolveClose));
-}
+});

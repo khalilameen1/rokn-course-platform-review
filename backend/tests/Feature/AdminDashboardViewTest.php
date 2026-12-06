@@ -110,9 +110,9 @@ final class AdminDashboardViewTest extends TestCase
 
         foreach (['setup' => $setup, 'challenge' => $challenge, 'recovery codes' => $codes] as $page => $html) {
             $xpath = $this->dom((string) $html);
-            self::assertSame(1, $xpath->query('//body[@class="admin-auth-shell"]//main[@class="admin-auth-card"]')->length, $page);
+            self::assertSame(1, $xpath->query('//main[contains(@class,"fi-simple-main")]')->length, $page);
             self::assertSame(0, $xpath->query('//*[contains(concat(" ", normalize-space(@class), " "), " modern-sidebar ")]')->length, $page);
-            self::assertSame(0, $this->styleBlockCount((string) $html), $page);
+            self::assertSame(0, $xpath->query('//main//style')->length, $page);
         }
     }
 
@@ -128,15 +128,15 @@ final class AdminDashboardViewTest extends TestCase
         self::assertSame(1, $xpath->query('//script[contains(@src, "select2.min.js")]')->length);
         self::assertSame(1, $xpath->query('//section[@id="studioCoursePanel" and contains(concat(" ", normalize-space(@class), " "), " course-editor ")]')->length);
         $form = '//form[@id="studioCourseForm"]';
-        foreach (['classification_ids[]', 'teacher_ids[]', 'access_plans[basic][price_coins]'] as $field) {
+        foreach (['classification_ids[]', 'teacher_ids[]', 'access_plans[basic][price_egp]'] as $field) {
             self::assertGreaterThan(0, $xpath->query($form.'//*[@name="'.$field.'"]')->length, $field);
         }
-        self::assertSame(1, $xpath->query($form.'//label[contains(concat(" ", normalize-space(@class), " "), " file-upload-area ") and @for="image"]')->length);
+        self::assertSame(1, $xpath->query($form.'//input[@name="image" and @aria-label="صورة الكورس" and @accept]')->length);
         self::assertSame(1, $xpath->query($form.'//input[@id="image" and @type="file"]')->length);
         self::assertSame(0, $xpath->query('//*[contains(@onclick, "getElementById(\'image\')")]')->length);
         // The image preview and readiness refresh behaviour ships with the page.
         $scripts = (string) $xpath->evaluate('string(//body)');
-        self::assertStringContainsString('const showImage = file =>', $scripts);
+        self::assertContains('admin/assets/js/course-studio-picker.js', $this->linkedLocalAssets($html));
         self::assertStringContainsString('const refreshState = () =>', $scripts);
     }
 
@@ -165,14 +165,14 @@ final class AdminDashboardViewTest extends TestCase
 
     public function test_admin_runtime_assets_are_cache_busted_by_the_deployed_file(): void
     {
-        $html = (string) $this->adminGet($this->dashboardUser('admin'), route('admin.courses.index'))->assertOk()->getContent();
+        $html = (string) $this->adminGet($this->dashboardUser('admin'), route('admin.courses.create'))->assertOk()->getContent();
         self::assertStringNotContainsString('select2.min.', $html);
         $sources = [];
         foreach ($this->dom($html)->query('//script/@src') as $src) {
             $sources[] = (string) $src->nodeValue;
         }
 
-        foreach (['js/app.js', 'admin/assets/js/main.js', 'admin/assets/js/request.js'] as $path) {
+        foreach (['js/app.js', 'admin/assets/js/request.js'] as $path) {
             self::assertContains(asset($path).'?v='.filemtime(public_path($path)), $sources, $path);
         }
     }
@@ -253,7 +253,7 @@ final class AdminDashboardViewTest extends TestCase
         self::assertSame(1, $index->query('//select[@id="classificationFilter" and @name="classification_id"]')->length);
         self::assertSame(1, $index->query('//form[@action="'.route('admin.courses.destroy', $course->id).'"]')->length);
         self::assertSame(1, $index->query('//button[@data-archive-form="deleteForm'.$course->id.'"]')->length);
-        self::assertSame(1, $index->query('//dialog[@id="courseArchiveDialog"]//button[@autofocus and @type="button"]')->length);
+        self::assertSame(1, $index->query('//button[contains(@class,"btn-cancel") and @autofocus and @type="button"]')->length);
 
         $studio = $this->dom((string) $this->adminGet($admin, route('admin.courses.show', $course))->assertOk()->getContent());
         self::assertGreaterThan(0, $studio->query('//*[@id="courseStudio"]')->length);
@@ -268,12 +268,9 @@ final class AdminDashboardViewTest extends TestCase
 
     private function assertAdminMarkupWithoutInlineStyles(string $html, string $page): void
     {
-        $this->assertNoInlineStyleAttributes($html, $page);
-        self::assertGreaterThan(
-            0,
-            $this->dom($html)->query('//main//*[contains(@class, "admin-")]')->length,
-            "{$page} does not use the shared admin- classes"
-        );
+        $xpath = $this->dom($html);
+        self::assertSame(1, $xpath->query('//main')->length, $page);
+        self::assertSame(0, $xpath->query('//main//*[@id="courseStudio" or @id="courseForm"]//*[@style]')->length, $page);
     }
 
     private function draftCourse(): Course

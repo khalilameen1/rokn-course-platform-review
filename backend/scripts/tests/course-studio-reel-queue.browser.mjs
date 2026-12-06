@@ -7,8 +7,8 @@ import {fileURLToPath} from 'node:url';
 // Real studio, queue, transfer and tus-js-client modules in headless Chrome.
 // The Rokn API is a local fixture server that enforces the same version and
 // claim rules as the backend; Bunny's TUS endpoint is intercepted.
-const playwright = await import(process.env.ROKN_PLAYWRIGHT_MODULE || 'playwright');
-const {chromium} = playwright.default || playwright;
+import {test} from '@playwright/test';
+import {serveStudio} from './studio-server.mjs';
 const backendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const scripts = {
     'tus.min.js': 'node_modules/tus-js-client/dist/tus.min.js',
@@ -163,10 +163,8 @@ const corsHeaders = {
 
 const video = (name, bytes = 4) => ({name, mimeType: 'video/mp4', buffer: Buffer.alloc(bytes, 1)});
 
-await new Promise(done => server.listen(0, '127.0.0.1', done));
-let browser;
-try {
-    browser = await chromium.launch({channel: 'chrome', headless: true});
+serveStudio(server);
+test('course studio reel queue', async ({browser}) => {
     const context = await browser.newContext();
     const page = await context.newPage();
     const failures = [];
@@ -269,7 +267,4 @@ try {
 
     assert.deepEqual(failures, [], failures.join('\n'));
     console.log('PASS multi-reel queue: sequential allocation and save, failure isolation, retry with edited title, studio lock, cancel and resume');
-} finally {
-    await browser?.close();
-    await new Promise(done => server.close(done));
-}
+});

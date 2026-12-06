@@ -107,8 +107,8 @@ if (($argv[1] ?? '') === '--otp') {
     echo (new Google2FA)->getCurrentOtp('JBSWY3DPEHPK3PXP');
     exit;
 }
-if (($argv[1] ?? '') !== '--prepare') {
-    fwrite(STDERR, "Use --prepare or --otp, or serve this router on localhost\n");
+if (! in_array($argv[1] ?? '', ['--prepare', '--attachment-form'], true)) {
+    fwrite(STDERR, "Use --prepare, --attachment-form or --otp, or serve this router on localhost\n");
     exit(1);
 }
 if (! is_file($storage.'/database.sqlite')) {
@@ -117,6 +117,14 @@ if (! is_file($storage.'/database.sqlite')) {
 try {
     $app = require $root.'/bootstrap/app.php';
     $app->make(Kernel::class)->bootstrap();
+    if ($argv[1] === '--attachment-form') {
+        echo view('admin.course-pdfs.partials.form', [
+            'maxOrder' => 0,
+            'errors' => new \Illuminate\Support\ViewErrorBag,
+        ])->render();
+        exit;
+    }
+
     // Every run owns a fresh disposable database. Never reset a financial receipt
     // through a model update: live settlement facts deliberately remain write-once.
     $connection = DB::connection();

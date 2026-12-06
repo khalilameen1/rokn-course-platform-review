@@ -4,7 +4,8 @@ import {createServer} from 'node:http';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const {chromium} = await import(process.env.ROKN_PLAYWRIGHT_MODULE || 'playwright');
+import {test} from '@playwright/test';
+import {serveStudio} from './studio-server.mjs';
 const publicRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../public');
 const scripts = [
     'request.js',
@@ -210,11 +211,8 @@ const server = createServer(async (request, response) => {
     json(response, {success: false, message: 'not found'});
 });
 
-await new Promise(done => server.listen(0, '127.0.0.1', done));
-let browser;
-try {
-    browser = await chromium.launch({channel: 'chrome', headless: true});
-    const page = await browser.newPage();
+serveStudio(server);
+test('course studio authoring', async ({page}) => {
     const navigationDialogs = [];
     page.on('dialog', async dialog => {
         navigationDialogs.push(dialog.type());
@@ -345,7 +343,4 @@ try {
 
     assert.deepEqual(failures, [], failures.join('\n'));
     console.log('PASS create receipt recovery for module, truncated lesson JSON, concurrent canonical refresh, project, and immediate edit');
-} finally {
-    await browser?.close();
-    await new Promise(done => server.close(done));
-}
+});

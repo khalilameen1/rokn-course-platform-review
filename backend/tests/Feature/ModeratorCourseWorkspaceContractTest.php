@@ -141,21 +141,20 @@ final class ModeratorCourseWorkspaceContractTest extends TestCase
         $xpath = $this->dom($this->actingAs($this->user('moderator'), 'web')
             ->get(route('admin.courses.index'))->assertOk());
 
-        $cards = $xpath->query('//*[@id="coursesGrid"]/*[contains(@class, "course-card")]');
+        $cards = $xpath->query('//tbody/tr[.//a[normalize-space()="فتح الاستوديو"]]');
         self::assertSame(2, $cards->length, 'The working draft is resumed from its live card, not listed twice.');
         foreach ([[$canonical, $draft], [$plain, $plain]] as [$listed, $workspace]) {
             $card = $xpath->query(sprintf(
-                '//*[contains(@class, "course-card")][.//h3[normalize-space()="%s"]]',
+                '//tbody/tr[.//*[normalize-space()="%s"]]',
                 $listed->name_ar
             ))->item(0);
             self::assertInstanceOf(\DOMElement::class, $card);
             $studio = route('admin.courses.show', $workspace);
-            self::assertSame($studio, $card->getAttribute('data-url'));
             self::assertSame([$studio], $this->hrefs($xpath, './/a', $card));
         }
         self::assertStringContainsString(
             'نسخة منشورة · تعديلات محفوظة كمسودة',
-            $xpath->evaluate('string(//*[contains(@class, "course-card")][.//h3[normalize-space()="الكورس المنشور"]])')
+            $xpath->evaluate('string(//tbody/tr[.//*[normalize-space()="الكورس المنشور"]])')
         );
     }
 
@@ -416,7 +415,7 @@ final class ModeratorCourseWorkspaceContractTest extends TestCase
 
         $areaIssues = fn (string $id): array => array_map(
             static fn (\DOMElement $item): string => trim($item->textContent),
-            iterator_to_array($xpath->query("//*[@id='{$id}']/*[@role='alert']//li"))
+            iterator_to_array($xpath->query("//*[@id='{$id}']//*[@role='alert']//li"))
         );
         self::assertContains('أضف غلافًا للكورس.', $areaIssues('course-editor-image'));
         self::assertNotContains('أضف وصفًا مختصرًا يوضح نتيجة الكورس.', $areaIssues('course-editor-image'));

@@ -4,7 +4,8 @@ import {createServer} from 'node:http';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const {chromium} = await import(process.env.ROKN_PLAYWRIGHT_MODULE || 'playwright');
+import {test} from '@playwright/test';
+import {serveStudio} from './studio-server.mjs';
 const publicRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../public');
 const scripts = ['request.js', 'course-studio-core.js', 'course-studio-summary.js'];
 const fragments = version => ['course', 'instructor', 'readiness']
@@ -50,11 +51,10 @@ const server = createServer(async (request, response) => {
     response.statusCode = 404;
     response.end('{}');
 });
-await new Promise(done => server.listen(0, '127.0.0.1', done));
-let browser;
-try {
-    browser = await chromium.launch({channel: 'chrome', headless: true});
-    const page = await browser.newPage();
+serveStudio(server);
+test.afterEach(() => releaseRead?.());
+
+test('course studio summary', async ({page}) => {
     await page.goto(`http://127.0.0.1:${server.address().port}`);
     await page.locator('#unsaved').fill('مقطع آخر أكتبه الآن');
     await page.locator('#save').click();
@@ -83,8 +83,4 @@ try {
     assert.equal(await page.locator('[data-studio-summary="course"]').textContent(), 'course 7');
     assert.equal(await page.locator('#unsaved').inputValue(), 'مقطع آخر أكتبه الآن');
     console.log('PASS saved course/readiness refresh, failed read/retry, stale response, unsaved editor preservation');
-} finally {
-    releaseRead?.();
-    await browser?.close();
-    await new Promise(done => server.close(done));
-}
+});

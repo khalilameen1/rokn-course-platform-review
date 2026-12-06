@@ -25,6 +25,7 @@ export default defineConfig({
         timeout: 120000,
     },
     projects: [
+        { name: 'studio', testDir: './scripts/tests', testMatch: /\.browser\.mjs$/ },
         { name: 'setup', testMatch: /auth\.setup\.mjs/ },
         { name: 'dashboard', testIgnore: /auth\.setup\.mjs/, dependencies: ['setup'], use: { storageState: 'playwright/.auth/dashboard.json' } },
     ],

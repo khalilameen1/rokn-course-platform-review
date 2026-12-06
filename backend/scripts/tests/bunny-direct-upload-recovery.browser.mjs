@@ -4,8 +4,8 @@ import {createServer} from 'node:http';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const playwright = await import(process.env.ROKN_PLAYWRIGHT_MODULE || 'playwright');
-const {chromium} = playwright.default || playwright;
+import {test} from '@playwright/test';
+import {serveStudio} from './studio-server.mjs';
 const backendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const blade = await readFile(resolve(
     backendRoot,
@@ -112,8 +112,7 @@ const server = createServer((request, response) => {
     response.end('not found');
 });
 
-await new Promise(done => server.listen(0, '127.0.0.1', done));
-let browser;
+serveStudio(server);
 
 const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -137,7 +136,7 @@ const selectScenarioFile = async (page, mode) => {
     }, mode === 'transport-retry' ? 'retry.mp4' : 'cancel.mp4');
 };
 
-const openScenario = async (mode, initFailureMode = 'none') => {
+const openScenario = async (browser, mode, initFailureMode = 'none') => {
     const context = await browser.newContext();
     const page = await context.newPage();
     const calls = {post: 0, head: 0, patch: 0, metadata: []};
@@ -211,10 +210,9 @@ const waitForCalls = async (scenario, kind, count, message) => {
 const waitForInitialPatch = scenario => waitForCalls(scenario, 'patch', 1,
     'the pending PATCH must start before retiring its owner');
 
-try {
-    browser = await chromium.launch({channel: 'chrome', headless: true});
+test('bunny direct upload recovery', async ({browser}) => {
 
-    const locked = await openScenario('cancel-pending');
+    const locked = await openScenario(browser, 'cancel-pending');
     await locked.page.locator('#save').click();
     await locked.page.waitForFunction(() => window.RoknCourseVideoUpload.isBusy()
         && document.getElementById('bunny_video_claim').value !== '');
@@ -239,7 +237,7 @@ try {
     assert.equal(locked.calls.patch, 2);
     await locked.context.close();
 
-    const replaced = await openScenario('cancel-pending');
+    const replaced = await openScenario(browser, 'cancel-pending');
     await replaced.page.locator('#save').click();
     await replaced.page.waitForFunction(() => window.RoknCourseVideoUpload.isBusy()
         && document.getElementById('bunny_video_claim').value !== '');
@@ -257,7 +255,7 @@ try {
     await replaced.context.close();
 
     for (const reload of [false, true]) {
-        const paused = await openScenario('cancel-pending');
+        const paused = await openScenario(browser, 'cancel-pending');
         await paused.page.locator('#save').click();
         await paused.page.waitForFunction(() => document.getElementById('bunny_video_claim').value !== '');
         await waitForInitialPatch(paused);
@@ -286,7 +284,7 @@ try {
     }
 
     for (const mode of ['existing-claim', 'existing-lesson']) {
-        const existing = await openScenario(mode);
+        const existing = await openScenario(browser, mode);
         await existing.page.locator('#save').click();
         await existing.page.waitForFunction(() => window.__submissionCount === 1);
         assert.equal(await existing.page.evaluate(() => window.__submittedClaim),
@@ -297,7 +295,7 @@ try {
         await existing.context.close();
     }
 
-    const committed = await openScenario('normal');
+    const committed = await openScenario(browser, 'normal');
     await committed.page.locator('#save').click();
     await committed.page.waitForFunction(() => window.__submittedClaim === 'same-signed-claim');
     await committed.page.waitForFunction(() => !window.RoknCourseVideoUpload.isBusy());
@@ -314,7 +312,7 @@ try {
     assert.notEqual(await committed.page.locator('#bunny_video').getAttribute('required'), null);
     await committed.context.close();
 
-    const originalTab = await openScenario('cancel-pending');
+    const originalTab = await openScenario(browser, 'cancel-pending');
     await originalTab.page.locator('#save').click();
     await originalTab.page.waitForFunction(() => document.getElementById('bunny_video_claim').value !== '');
     await originalTab.page.locator('#bunny_upload_cancel').click();
@@ -330,7 +328,7 @@ try {
     assert.equal(await duplicateTab.locator('#bunny_upload_status').textContent(), '');
     await originalTab.context.close();
 
-    const lostAllocationResponse = await openScenario('normal', 'mutation-once');
+    const lostAllocationResponse = await openScenario(browser, 'normal', 'mutation-once');
     await lostAllocationResponse.page.locator('#save').click();
     await lostAllocationResponse.page.waitForFunction(() => window.__submittedClaim === 'same-signed-claim');
     const lostResponseAttempts = await lostAllocationResponse.page.evaluate(() => window.__initAttempts);
@@ -342,7 +340,7 @@ try {
     assert.equal(await lostAllocationResponse.page.evaluate(() => window.__blockedMutations), 0);
     await lostAllocationResponse.context.close();
 
-    const allocationInProgress = await openScenario('normal', 'allocation-progress-once');
+    const allocationInProgress = await openScenario(browser, 'normal', 'allocation-progress-once');
     await allocationInProgress.page.locator('#save').click();
     await allocationInProgress.page.waitForFunction(() => window.__submittedClaim === 'same-signed-claim');
     const inProgressAttempts = await allocationInProgress.page.evaluate(() => window.__initAttempts);
@@ -352,7 +350,7 @@ try {
         'allocation-in-progress is not a draft conflict');
     await allocationInProgress.context.close();
 
-    const boundedAllocation = await openScenario('normal', 'allocation-progress-always');
+    const boundedAllocation = await openScenario(browser, 'normal', 'allocation-progress-always');
     await boundedAllocation.page.locator('#save').click();
     await boundedAllocation.page.waitForFunction(() =>
         document.getElementById('bunny_upload_status').textContent.includes('اضغط متابعة الرفع'));
@@ -378,7 +376,7 @@ try {
     assert.equal(boundedAllocation.calls.post, 1);
     await boundedAllocation.context.close();
 
-    const retry = await openScenario('transport-retry');
+    const retry = await openScenario(browser, 'transport-retry');
     await retry.page.locator('#save').click();
     await retry.page.waitForFunction(() => window.__submittedClaim === 'same-signed-claim');
     assert.equal(retry.calls.post, 2);
@@ -389,7 +387,7 @@ try {
     assert.equal((await retry.page.locator('#bunny_upload_status').textContent()).includes('Failed to fetch'), false);
     await retry.context.close();
 
-    const cancel = await openScenario('cancel-backoff');
+    const cancel = await openScenario(browser, 'cancel-backoff');
     await cancel.page.locator('#save').click();
     await waitForCalls(cancel, 'head', 1, 'the failed PATCH is followed by a resume HEAD');
     await cancel.page.waitForFunction(() => document.getElementById('bunny_upload_status').textContent.includes('نحاول استئناف'));
@@ -408,7 +406,7 @@ try {
     assert.equal(await cancel.page.evaluate(() => window.__initCalls.length), 1, 'manual resume must keep the original claim and idempotency key');
     await cancel.context.close();
 
-    const pending = await openScenario('cancel-pending');
+    const pending = await openScenario(browser, 'cancel-pending');
     await pending.page.locator('#save').click();
     await waitForInitialPatch(pending);
     await pending.page.evaluate(() => {
@@ -429,7 +427,7 @@ try {
     assert.equal(await pending.page.evaluate(() => window.__initCalls.length), 1);
     await pending.context.close();
 
-    const chunkBackoff = await openScenario('cancel-patch-backoff');
+    const chunkBackoff = await openScenario(browser, 'cancel-patch-backoff');
     await chunkBackoff.page.locator('#save').click();
     await waitForCalls(chunkBackoff, 'patch', 2, 'the first retry of a 503 chunk is immediate');
     await chunkBackoff.page.waitForTimeout(300);
@@ -446,7 +444,4 @@ try {
     await chunkBackoff.context.close();
 
     console.log('PASS Bunny allocation continuation, transport recovery, claim reuse, cancellation, form reset, and duplicated-tab isolation');
-} finally {
-    await browser?.close();
-    await new Promise(done => server.close(done));
-}
+});

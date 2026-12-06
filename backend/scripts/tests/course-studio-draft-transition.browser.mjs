@@ -4,7 +4,8 @@ import {createServer} from 'node:http';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const {chromium} = await import(process.env.ROKN_PLAYWRIGHT_MODULE || 'playwright');
+import {test} from '@playwright/test';
+import {serveStudio} from './studio-server.mjs';
 const publicRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../public/admin/assets/js');
 const scripts = ['request.js', 'course-studio-core.js', 'course-studio-outline.js',
     'course-studio-editor-coordinator.js', 'course-studio-section-editor.js',
@@ -124,12 +125,9 @@ const server = createServer(async (request, response) => {
     return json(response, {success: true, authoring_version: ++version, [isSection ? 'section' : 'module']: isSection ? {...target, row_html: sectionRow(target)} : target});
 });
 
-await new Promise(done => server.listen(0, '127.0.0.1', done));
-let browser;
+serveStudio(server);
 const failures = [];
-try {
-    browser = await chromium.launch({channel: 'chrome', headless: true});
-    const page = await browser.newPage();
+test('course studio draft transition', async ({page}) => {
     let acceptDiscard = false;
     let dialogs = [];
     page.on('dialog', async dialog => {
@@ -407,7 +405,4 @@ try {
         assert.equal(modules[0].sections[0].title, 'محتوى 101');
     });
     assert.deepEqual(failures, [], failures.join('\n'));
-} finally {
-    await browser?.close();
-    await new Promise(done => server.close(done));
-}
+});
