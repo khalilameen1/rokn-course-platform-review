@@ -306,5 +306,15 @@
 
     const terminalCodes = new Set(['bunny_upload_claim_unavailable', 'bunny_upload_operation_unavailable']);
     const isTerminalFailure = error => terminalCodes.has(error?.code);
-    window.RoknBunnyUploadTransfer = Object.freeze({create, isTerminalFailure});
+    const createForForm = (form, options) => create({
+        ...options,
+        mimeByExtension: JSON.parse(form.dataset.videoMimes),
+        maxBytes: Number(form.dataset.videoMaxBytes),
+        initUrl: form.dataset.bunnyUploadInit,
+        renewUrl: form.dataset.bunnyUploadRenew,
+        csrf: form.querySelector('input[name="_token"]')?.value || '',
+        apiRequest: (url, requestOptions) => window.RoknAdminRequest.request(url, requestOptions),
+    });
+
+    window.RoknBunnyUploadTransfer = Object.freeze({create, createForForm, isTerminalFailure});
 })(window);

@@ -105,14 +105,8 @@
             syncVideoRequired(fileInput.dataset.videoRequired === 'true');
         };
         const clearRecord = () => { resetClaim(); return records.clear().catch(() => show('تعذر مسح حالة الرفع', 0, true)); };
-        const transfer = window.RoknBunnyUploadTransfer.create({
+        const transfer = window.RoknBunnyUploadTransfer.createForForm(form, {
             records, currentAuthoringVersion, sectionId,
-            mimeByExtension: JSON.parse(form.dataset.videoMimes),
-            maxBytes: Number(form.dataset.videoMaxBytes),
-            initUrl: form.dataset.bunnyUploadInit,
-            renewUrl: form.dataset.bunnyUploadRenew,
-            csrf: form.querySelector('input[name="_token"]')?.value || '',
-            apiRequest: (url, options) => window.RoknAdminRequest.request(url, options),
             onProgress: (message, percent) => show(message, percent, false),
             onClaim: claim => { if (claim) claimInput.value = claim; else resetClaim(); },
         });

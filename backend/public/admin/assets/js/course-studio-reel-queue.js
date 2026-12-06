@@ -38,16 +38,10 @@
             if (item.claim && item.claimVersion !== core.authoringVersion) item.claim = '';
             if (!item.title) throw new Error('أضف عنوان المقطع أولًا');
             if (!item.claim) {
-                const transfer = window.RoknBunnyUploadTransfer.create({
+                const transfer = window.RoknBunnyUploadTransfer.createForForm(form, {
                     records,
                     currentAuthoringVersion: () => core.authoringVersion,
                     sectionId: () => 'new',
-                    mimeByExtension: JSON.parse(form.dataset.videoMimes),
-                    maxBytes: Number(form.dataset.videoMaxBytes),
-                    initUrl: form.dataset.bunnyUploadInit,
-                    renewUrl: form.dataset.bunnyUploadRenew,
-                    csrf: form.querySelector('input[name="_token"]')?.value || '',
-                    apiRequest: (url, options) => window.RoknAdminRequest.request(url, options),
                     onProgress: (message, percent) => control.progress(message, percent),
                     onClaim: () => {},
                 });
