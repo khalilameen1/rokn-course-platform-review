@@ -430,6 +430,7 @@ describe('course progression boundaries', () => {
       data: {
         course: {
           id: 'course-attachments',
+          chat_attachment_max_bytes: 4 * 1024 * 1024,
           title: 'Course',
           attachment_prompt: {
             enabled: true,
@@ -485,6 +486,7 @@ describe('course progression boundaries', () => {
       },
     });
 
+    expect(course?.chatAttachmentMaxBytes).toBe(4 * 1024 * 1024);
     expect(course?.attachmentPrompt).toEqual({
       enabled: true,
       atSeconds: 17,

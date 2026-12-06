@@ -172,13 +172,15 @@ final class ProjectUploadFailureResponseTest extends ApiTestCase
     {
         $this->withoutMiddleware(RequireProductFeature::class);
         config()->set('projects.maximum_file_kilobytes', 25600);
-        config()->set('openrouter.attachment_provider_max_bytes', 8 * 1024 * 1024);
+        config()->set('openrouter.attachment_provider_max_bytes', 4 * 1024 * 1024);
         $projectId = $this->createAccessibleProject();
 
         $this->actingAs($this->user, 'api')
             ->getJson("/api/v1/projects/{$projectId}")
             ->assertOk()
-            ->assertJsonPath('data.submission_max_file_bytes', 8 * 1024 * 1024);
+            ->assertJsonPath('data.submission_max_file_bytes', 4 * 1024 * 1024);
+        $this->getJson("/api/v1/courses/{$this->courseId}/details")->assertOk()
+            ->assertJsonPath('data.chat_attachment_max_bytes', 4 * 1024 * 1024);
     }
 
     private function createAccessibleProject(): int

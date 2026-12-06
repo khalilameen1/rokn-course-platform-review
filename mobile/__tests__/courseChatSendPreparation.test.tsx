@@ -59,7 +59,7 @@ const deferred = <T,>() => {
 };
 const course = {
   id: '3', title: 'الكورس', accessType: 'paid', chatAvailable: true,
-  chatAttachmentsEnabled: true, chatAttachmentMaxFiles: 3,
+  chatAttachmentsEnabled: true, chatAttachmentMaxFiles: 3, chatAttachmentMaxBytes: 4 * 1024 * 1024,
 } as CourseLearningData;
 const answer = {
   text: 'الإجابة محفوظة', offline: false, turnStatus: 'completed' as const, clientRequestId: 'request-1',
@@ -266,6 +266,7 @@ describe('course chat sends belong to the current conversation visit', () => {
       native.resolve({canceled: false, assets: [{uri: 'file:///picker/work.pdf', name: 'work.pdf', mimeType: 'application/pdf', lastModified: 1}]});
     });
     expect(cacheLearnerDraftFile).toHaveBeenCalledTimes(1);
+    expect(cacheLearnerDraftFile).toHaveBeenCalledWith('course_chat', expect.any(Object), 4 * 1024 * 1024, expect.any(Object));
     await act(async () => {chat.send(); chat.retry('previous-request');});
     expect(askCourseAssistant).not.toHaveBeenCalled();
     await act(async () => {
