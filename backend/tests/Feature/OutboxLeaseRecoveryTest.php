@@ -81,6 +81,25 @@ final class OutboxLeaseRecoveryTest extends TestCase
         self::assertSame(OutboxEvent::STATUS_PENDING, $event->fresh()?->status);
     }
 
+    public function test_retention_does_not_silently_skip_a_failed_ordering_barrier(): void
+    {
+        Bus::fake();
+        $event = $this->staleEvent();
+        $event->update(['aggregate_type' => 'course', 'aggregate_id' => '4']);
+        OutboxEvent::query()->whereKey($event->id)->update([
+            'status' => OutboxEvent::STATUS_FAILED, 'updated_at' => now()->subYears(2),
+        ]);
+        $successor = $this->staleEvent();
+        $successor->update(['aggregate_type' => 'course', 'aggregate_id' => '4', 'status' => OutboxEvent::STATUS_BLOCKED]);
+
+        $this->artisan('outbox:maintain', ['--prune' => 5])->assertSuccessful();
+        $this->artisan('outbox:maintain')->assertSuccessful();
+
+        self::assertSame(OutboxEvent::STATUS_FAILED, $event->fresh()?->status);
+        self::assertSame(OutboxEvent::STATUS_BLOCKED, $successor->refresh()->status);
+        Bus::assertNotDispatched(DeliverOutboxEvent::class);
+    }
+
     private function staleEvent(): OutboxEvent
     {
         return OutboxEvent::create([

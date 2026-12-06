@@ -134,7 +134,17 @@ final class MaintainOutbox extends Command
                         OutboxEvent::STATUS_FAILED,
                         OutboxEvent::STATUS_SKIPPED,
                     ])
-                        ->where('updated_at', '<=', $failedBefore);
+                        ->where('updated_at', '<=', $failedBefore)
+                        ->where(function ($retired): void {
+                            $retired->where('status', OutboxEvent::STATUS_SKIPPED)
+                                ->orWhereNotExists(function ($later): void {
+                                    $later->selectRaw('1')->from('outbox_events as successor')
+                                        ->whereColumn('successor.aggregate_type', 'outbox_events.aggregate_type')
+                                        ->whereColumn('successor.aggregate_id', 'outbox_events.aggregate_id')
+                                        ->whereColumn('successor.id', '>', 'outbox_events.id')
+                                        ->whereNotIn('successor.status', OutboxEvent::ORDER_RELEASED_STATUSES);
+                                });
+                        });
                 });
             });
         $ids = (clone $eligible)->orderBy('id')
