@@ -1,3 +1,4 @@
+import {useController, useForm} from 'react-hook-form';
 import {truncateToCodePointLimit} from '../utils/unicodeText';
 import {useIsFocused, useNavigation} from '@react-navigation/native';
 import type {RootNavigation} from '../navigation/types';
@@ -75,11 +76,15 @@ export default function EditAccount() {
   const accountToken = extractApiToken(storedUser);
   const hasStoredToken = Boolean(accountToken);
   const identityKey = sessionIdentityKey(storedUser);
-  const [fields, setFields] = useState(() => {
-    const initial = sessionFields(user);
-    return hasStoredToken ? initial : {...initial, portfolioHeadline: ''};
+  const initial = sessionFields(user);
+  const {control, getValues, reset} = useForm({
+    defaultValues: hasStoredToken ? initial : {...initial, portfolioHeadline: ''},
   });
-  const {name, portfolioHeadline} = fields;
+  const nameInput = useController({control, name: 'name'});
+  const headlineInput = useController({control, name: 'portfolioHeadline'});
+  const name = nameInput.field.value;
+  const portfolioHeadline = headlineInput.field.value;
+  const nameBlurred = nameInput.fieldState.isTouched;
   const [email, setEmail] = useState(user.email ?? '');
   const storedAvatar = user.avatar || user.profile_image;
   const [avatar, setAvatar] = useState(storedAvatar || '');
@@ -90,7 +95,6 @@ export default function EditAccount() {
     'loading' | 'ready' | 'error'
   >('loading');
   const [reloadProfile, setReloadProfile] = useState(0);
-  const [nameBlurred, setNameBlurred] = useState(false);
   const [saving, setSaving] = useState(false);
   const normalizedName = name.trim().replace(/\s+/g, ' ');
   const normalizedPortfolioHeadline = portfolioHeadline
@@ -166,13 +170,13 @@ export default function EditAccount() {
       avatar: nextUser.avatar || nextUser.profile_image || '',
       profileRevision: Math.max(0, Number(nextUser.profile_revision) || 0),
     };
-    setFields(editableFields(nextBaseline));
+    reset(editableFields(nextBaseline));
     setEmail(nextUser.email ?? '');
     setAvatar(nextBaseline.avatar);
     setProfileRevision(0);
     setServerSession(null);
     profileBaselineRef.current = nextBaseline;
-  }, [identityKey, accountToken, storedUser, currentDraft, releaseDraft]);
+  }, [identityKey, accountToken, storedUser, currentDraft, releaseDraft, reset]);
 
   useEffect(() => {
     let active = true;
@@ -214,7 +218,7 @@ export default function EditAccount() {
           avatar: profile.avatar || '',
           profileRevision: profile.profileRevision,
         };
-        setFields(editableFields(profile));
+        reset(editableFields(profile));
         setEmail(profile.email);
         setAvatar(profile.avatar || '');
         setProfileRevision(profile.profileRevision);
@@ -231,7 +235,7 @@ export default function EditAccount() {
     return () => {
       active = false;
     };
-  }, [hasStoredToken, identityKey, accountToken, reloadProfile]);
+  }, [hasStoredToken, identityKey, accountToken, reloadProfile, reset]);
 
   useEffect(() => {
     const baseline = profileBaselineRef.current;
@@ -261,20 +265,21 @@ export default function EditAccount() {
     };
     // Follow the existing committed account snapshot, not a second profile
     // cache. Merge only untouched fields; a reopened editor may hold new work.
-    setFields(draft => ({
+    const draft = getValues();
+    reset({
       name: draft.name === baseline.name ? next.name : draft.name,
       portfolioHeadline:
         draft.portfolioHeadline === baseline.portfolioHeadline
           ? next.portfolioHeadline
           : draft.portfolioHeadline,
-    }));
+    }, {keepTouched: true});
     if (!currentDraft()) setAvatar(next.avatar);
     setEmail(committedUser.email ?? '');
     setProfileRevision(next.profileRevision);
     profileBaselineRef.current = next;
     setServerSession(true);
     setHydrationState('ready');
-  }, [storedUser, identityKey, accountToken, currentDraft]);
+  }, [storedUser, identityKey, accountToken, currentDraft, getValues, reset]);
 
   const baseline = profileBaselineRef.current;
   const save = async () => {
@@ -325,7 +330,7 @@ export default function EditAccount() {
         avatar: remoteAvatar || '',
         profileRevision: remoteProfileRevision,
       };
-      setFields(savedFields);
+      reset(savedFields);
       setAvatar(remoteAvatar || '');
       setProfileRevision(remoteProfileRevision);
     };
@@ -548,7 +553,7 @@ export default function EditAccount() {
               <View style={styles.form}>
                 <Text style={styles.label}>الاسم</Text>
                 <TextInput
-                  onBlur={() => setNameBlurred(true)}
+                  onBlur={nameInput.field.onBlur}
                   accessibilityLabel="الاسم"
                   accessibilityHint={
                     !validName &&
@@ -560,10 +565,7 @@ export default function EditAccount() {
                   autoCapitalize="words"
                   editable={!saving}
                   onChangeText={value =>
-                    setFields(draft => ({
-                      ...draft,
-                      name: truncateToCodePointLimit(value, learnerName.max_length),
-                    }))
+                    nameInput.field.onChange(truncateToCodePointLimit(value, learnerName.max_length))
                   }
                   style={[
                     styles.input,
@@ -598,10 +600,7 @@ export default function EditAccount() {
                   accessibilityLabel="المسمّى المهني في ملف أعمالك"
                   editable={!saving}
                   onChangeText={value =>
-                    setFields(draft => ({
-                      ...draft,
-                      portfolioHeadline: truncateToCodePointLimit(value, portfolioText.headline_max_length),
-                    }))
+                    headlineInput.field.onChange(truncateToCodePointLimit(value, portfolioText.headline_max_length))
                   }
                   placeholder="مصمم منتجات رقمية"
                   placeholderTextColor={Palette.textFaint}
