@@ -11,6 +11,7 @@ import {
 import {LogOut, saveLoginData} from '../../store/reducers/auth';
 import {
   signInWithSocialProvider,
+  onDeviceSocialAuthMethodsChanged,
   getSocialAuthMethods,
 } from '../../services/socialAuth';
 import type {
@@ -126,6 +127,7 @@ export default function SocialAuthShell() {
   const authMethods = authFlow.methods;
   const loading = authFlow.phase === 'authorizing' ? authFlow.provider : null;
   const authMethodsGenerationRef = useRef(0);
+  const deferredDiscoveryRef = useRef<AuthFlowEvent | null>(null);
   const authMethodsRequestRef = useRef<Promise<SocialAuthMethods> | null>(null);
   const authIntentGenerationRef = useRef(0);
   const authAttemptInFlightRef = useRef<LoginAttempt | null>(null);
@@ -182,8 +184,22 @@ export default function SocialAuthShell() {
 
   useEffect(() => {
     mountedRef.current = true;
+    const unsubscribe = onDeviceSocialAuthMethodsChanged(live => {
+      const generation = ++authMethodsGenerationRef.current;
+      const apply = (event: AuthFlowEvent) => {
+        if (generation !== authMethodsGenerationRef.current) return;
+        if (authAttemptInFlightRef.current) deferredDiscoveryRef.current = event;
+        else sendAuthFlow(event);
+      };
+      void live.then(
+        methods => apply({type: 'discovered', methods}),
+        error => apply({type: 'discovery_failed', failureCode: socialAuthFailureCode(error)}),
+      );
+    });
     void loadAuthMethods().catch(() => undefined);
     return () => {
+      unsubscribe();
+      deferredDiscoveryRef.current = null;
       mountedRef.current = false;
       authMethodsGenerationRef.current += 1;
       retirePreparation();
@@ -378,7 +394,8 @@ export default function SocialAuthShell() {
       if (authAttemptInFlightRef.current === attempt) {
         authAttemptInFlightRef.current = null;
         if (mountedRef.current) {
-          sendAuthFlow({type: 'authorization_finished'});
+          sendAuthFlow(deferredDiscoveryRef.current ?? {type: 'authorization_finished'});
+          deferredDiscoveryRef.current = null;
         }
       }
     }

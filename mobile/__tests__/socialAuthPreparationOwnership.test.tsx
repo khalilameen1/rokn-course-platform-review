@@ -46,6 +46,7 @@ jest.mock('../src/store/reducers/auth', () => ({
   saveLoginData: (session: unknown) => ({type: 'login', payload: session}),
 }));
 jest.mock('../src/services/socialAuth', () => ({
+  onDeviceSocialAuthMethodsChanged: () => () => undefined,
   getSocialAuthMethods: async () => ({providers: ['google']}),
   signInWithSocialProvider: (...args: unknown[]) => mockSignIn(...args),
 }));

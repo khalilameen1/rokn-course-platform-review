@@ -21,6 +21,7 @@ jest.mock('expo-apple-authentication', () => ({
   AppleAuthenticationButtonType: {CONTINUE: 0},
 }));
 jest.mock('../src/services/socialAuth', () => ({
+  onDeviceSocialAuthMethodsChanged: () => () => undefined,
   getSocialAuthMethods: () => mockMethods(),
   signInWithSocialProvider: jest.fn(),
 }));

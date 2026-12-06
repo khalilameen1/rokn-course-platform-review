@@ -21,6 +21,7 @@ export type {
   SocialProvider,
 } from './socialAuthTypes';
 export {resumePendingSocialAuth};
+export {onDeviceSocialAuthMethodsChanged} from './socialAuthDiscovery';
 
 WebBrowser.maybeCompleteAuthSession();
 

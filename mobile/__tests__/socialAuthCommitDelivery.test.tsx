@@ -42,6 +42,7 @@ jest.mock('../src/services/installationIdentity', () => ({
   getRequiredInstallationId: async () => '11111111-1111-4111-8111-111111111111',
 }));
 jest.mock('../src/services/socialAuth', () => ({
+  onDeviceSocialAuthMethodsChanged: () => () => undefined,
   getSocialAuthMethods: async () => ({providers: ['google']}),
   signInWithSocialProvider: (
     _provider: unknown,

@@ -2,6 +2,8 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockDispatch = jest.fn();
+const mockWatchMethods = jest.fn((_listener: (methods: Promise<unknown>) => void) => () => undefined);
+const mockReadMethods = jest.fn(async () => ({providers: ['google']}));
 const mockDeleteAttempt = jest.fn(async () => undefined);
 const mockClearReturn = jest.fn(async () => undefined);
 const mockPeek = jest.fn((): {session: {token: string} | null} => ({session: null}));
@@ -31,7 +33,8 @@ jest.mock('../src/store/reducers/auth', () => ({
   saveLoginData: (session: unknown) => ({type: 'login', payload: session}),
 }));
 jest.mock('../src/services/socialAuth', () => ({
-  getSocialAuthMethods: async () => ({providers: ['google']}),
+  onDeviceSocialAuthMethodsChanged: (listener: (methods: Promise<unknown>) => void) => mockWatchMethods(listener),
+  getSocialAuthMethods: () => mockReadMethods(),
   signInWithSocialProvider: jest.fn(),
 }));
 jest.mock('../src/services/secureSession', () => ({
@@ -68,6 +71,20 @@ describe('login sheet dismissal', () => {
 
   const dismiss = () =>
     act(async () => renderer.root.findByType(SocialAuthView).props.onExplore());
+
+  it('uses the live methods even when the original cache read finishes later', async () => {
+    act(() => renderer.unmount());
+    let finishCache!: (value: {providers: string[]}) => void;
+    mockReadMethods.mockReturnValueOnce(new Promise(resolve => {finishCache = resolve;}));
+    await act(async () => { renderer = TestRenderer.create(<SocialAuthShell />); });
+    const onLive = mockWatchMethods.mock.calls[mockWatchMethods.mock.calls.length - 1][0];
+    await act(async () => onLive(Promise.resolve({providers: ['tiktok']})));
+    await act(async () => finishCache({providers: ['google']}));
+
+    expect(renderer.root.findByType(SocialAuthView).props.orderedProviderIds).toEqual(['tiktok']);
+    await act(async () => onLive(Promise.reject(new Error('SOCIAL_AUTH_METHODS_CONTRACT_INVALID'))));
+    expect(renderer.root.findByType(SocialAuthView).props.orderedProviderIds).toEqual([]);
+  });
 
   it('reveals the mounted page without resetting its scroll or course state', async () => {
     await dismiss();
