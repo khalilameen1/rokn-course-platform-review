@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const {spawnSync} = require('child_process');
+const {androidBuildTool} = require('./android-sdk-tools');
 
 if (process.env.EAS_BUILD_PLATFORM !== 'android') {
   console.log('No Android release evidence is required for this EAS build.');
@@ -74,24 +75,10 @@ const normalizeSha256 = value =>
   String(value || '')
     .replace(/[^0-9a-f]/gi, '')
     .toLowerCase();
-const newestBuildTool = toolName => {
-  const sdkRoot = process.env.ANDROID_SDK_ROOT || process.env.ANDROID_HOME;
-  const buildTools = sdkRoot ? path.join(sdkRoot, 'build-tools') : '';
-  if (!buildTools || !fs.existsSync(buildTools)) return toolName;
-  const version = fs
-    .readdirSync(buildTools, {withFileTypes: true})
-    .filter(entry => entry.isDirectory())
-    .map(entry => entry.name)
-    .sort((left, right) =>
-      right.localeCompare(left, undefined, {numeric: true}),
-    )
-    .find(entry => fs.existsSync(path.join(buildTools, entry, toolName)));
-  return version ? path.join(buildTools, version, toolName) : toolName;
-};
 const certificate =
   releaseProfile.format === 'apk'
     ? spawnSync(
-        newestBuildTool('apksigner'),
+        androidBuildTool('apksigner'),
         ['verify', '--print-certs', artifact],
         {encoding: 'utf8'},
       )

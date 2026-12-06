@@ -440,14 +440,9 @@ if ((Get-Item -LiteralPath $builtArtifact).LastWriteTimeUtc -lt $buildStartedAtU
 $signerSha256 = $null
 $signerRole = $null
 if ($Artifact -eq 'apk') {
-    $buildToolsRoot = Join-Path $androidSdk 'build-tools'
-    $apkSigner = Get-ChildItem -LiteralPath $buildToolsRoot -Directory -ErrorAction SilentlyContinue |
-        Sort-Object { [version]$_.Name } -Descending |
-        ForEach-Object { Join-Path $_.FullName 'apksigner.bat' } |
-        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
-        Select-Object -First 1
-    if (-not $apkSigner) {
-        throw 'apksigner was not found in the Android SDK build-tools directory.'
+    $apkSigner = & node (Join-Path $PSScriptRoot 'android-sdk-tools.js') apksigner $androidSdk
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $apkSigner -PathType Leaf)) {
+        throw 'Android SDK apksigner was not found.'
     }
     $signatureReport = (& $apkSigner verify --print-certs $builtArtifact 2>&1 | Out-String)
     if ($LASTEXITCODE -ne 0) {

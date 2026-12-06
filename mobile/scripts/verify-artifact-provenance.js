@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const {spawnSync} = require('child_process');
+const {androidBuildTool} = require('./android-sdk-tools');
 const {stagingApiBase} = require('./verify-staging-api-contract');
 
 const PRODUCTION_API_BASE =
@@ -44,30 +45,6 @@ const parseApkBadging = output => {
   return match ? {applicationId: match[1], versionCode: match[2]} : null;
 };
 
-const newestBuildTool = toolName => {
-  const sdkRoot = process.env.ANDROID_SDK_ROOT || process.env.ANDROID_HOME;
-  if (!sdkRoot) return toolName;
-  const buildTools = path.join(sdkRoot, 'build-tools');
-  if (!fs.existsSync(buildTools)) return toolName;
-  const executable =
-    process.platform === 'win32' ? `${toolName}.bat` : toolName;
-  const fallbackExecutable =
-    process.platform === 'win32' ? `${toolName}.exe` : toolName;
-  const versions = fs
-    .readdirSync(buildTools, {withFileTypes: true})
-    .filter(entry => entry.isDirectory())
-    .map(entry => entry.name)
-    .sort((left, right) =>
-      right.localeCompare(left, undefined, {numeric: true}),
-    );
-  for (const version of versions) {
-    for (const candidate of [executable, fallbackExecutable]) {
-      const resolved = path.join(buildTools, version, candidate);
-      if (fs.existsSync(resolved)) return resolved;
-    }
-  }
-  return toolName;
-};
 
 const run = (command, args) => {
   const result = spawnSync(command, args, {encoding: 'utf8'});
@@ -94,7 +71,7 @@ const runApkSigner = (command, args) => {
 };
 
 const inspectApk = (artifact, staging) => {
-  const apkSigner = process.env.ROKN_APKSIGNER || newestBuildTool('apksigner');
+  const apkSigner = androidBuildTool('apksigner');
   const signature = runApkSigner(apkSigner, [
     'verify',
     '--verbose',
@@ -123,7 +100,7 @@ const inspectApk = (artifact, staging) => {
     throw new Error('APK must have exactly one current signer.');
   }
 
-  const aapt = process.env.ROKN_AAPT || newestBuildTool('aapt');
+  const aapt = androidBuildTool('aapt');
   const badging = run(aapt, ['dump', 'badging', artifact]);
   if (badging.error || badging.status !== 0) {
     throw new Error(

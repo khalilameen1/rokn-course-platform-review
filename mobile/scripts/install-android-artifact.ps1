@@ -23,17 +23,11 @@ if (-not $androidSdk) {
     throw 'Android SDK was not found. Set ANDROID_HOME or install it with Android Studio.'
 }
 
-$buildToolsRoot = Join-Path $androidSdk 'build-tools'
-$buildTools = Get-ChildItem -LiteralPath $buildToolsRoot -Directory -ErrorAction SilentlyContinue |
-    Sort-Object { [version]$_.Name } -Descending
-$apkSigner = $buildTools |
-    ForEach-Object { Join-Path $_.FullName 'apksigner.bat' } |
-    Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
-    Select-Object -First 1
-$aapt = $buildTools |
-    ForEach-Object { Join-Path $_.FullName 'aapt.exe' } |
-    Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
-    Select-Object -First 1
+$sdkToolLocator = Join-Path $PSScriptRoot 'android-sdk-tools.js'
+$apkSigner = & node $sdkToolLocator apksigner $androidSdk
+if ($LASTEXITCODE -ne 0) { throw 'Android SDK apksigner was not found.' }
+$aapt = & node $sdkToolLocator aapt $androidSdk
+if ($LASTEXITCODE -ne 0) { throw 'Android SDK aapt was not found.' }
 $adb = Join-Path $androidSdk 'platform-tools\adb.exe'
 foreach ($tool in @($apkSigner, $aapt, $adb)) {
     if (-not $tool -or -not (Test-Path -LiteralPath $tool -PathType Leaf)) {
