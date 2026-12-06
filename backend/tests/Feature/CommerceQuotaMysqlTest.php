@@ -172,6 +172,7 @@ final class CommerceQuotaMysqlTest extends TestCase
             DB::table('wallet_debit_allocations')->whereIn('wallet_transaction_id', $transactions)->delete();
             DB::table('wallet_credit_lots')->where('user_id', $learner->id)->delete();
             $coupon->redemptions()->delete();
+            DB::table('course_enrollments')->where('user_id', $learner->id)->where('course_id', $course->id)->delete();
             DB::table('orders')->whereIn('user_id', [$winner->id, $learner->id])->delete();
             $package->delete();
             $coupon->forceDelete();
