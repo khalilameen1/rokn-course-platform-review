@@ -143,21 +143,17 @@ final readonly class PortfolioVideoUploadService
                     }
 
                     $reserved = PortfolioVideoUpload::query()
-                        ->where('portfolio_item_id', $lockedItem->id)
+                        ->reservingSpaceFor($lockedItem->id)
                         ->when($session, fn ($query) => $query->where('id', '!=', $session->id))
-                        ->where('expires_at', '>', now())
-                        ->whereIn('status', ['allocating', 'pending'])
                         ->count();
                     if ($mediaCount + $reserved >= $capacity) {
                         throw ValidationException::withMessages(['file' => 'اكتمل عدد ملفات هذا المشروع']);
                     }
 
                     $duplicateReservation = PortfolioVideoUpload::query()
-                        ->where('portfolio_item_id', $lockedItem->id)
+                        ->reservingSpaceFor($lockedItem->id)
                         ->when($session, fn ($query) => $query->where('id', '!=', $session->id))
                         ->where('content_sha256', $sha256)
-                        ->where('expires_at', '>', now())
-                        ->whereIn('status', ['allocating', 'pending'])
                         ->exists();
                     if ($duplicateReservation) {
                         throw ValidationException::withMessages(['file' => 'هذا الملف قيد الرفع بالفعل']);

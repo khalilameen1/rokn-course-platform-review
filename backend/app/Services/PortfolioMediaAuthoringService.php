@@ -345,19 +345,15 @@ final class PortfolioMediaAuthoringService
     private function assertCapacityAvailable(PortfolioItem $item, string $sha256): void
     {
         $reservedVideos = PortfolioVideoUpload::query()
-            ->where('portfolio_item_id', $item->id)
+            ->reservingSpaceFor($item->id)
             ->where('content_sha256', $sha256)
-            ->where('expires_at', '>', now())
-            ->whereIn('status', ['allocating', 'pending'])
             ->exists();
         if ($reservedVideos) {
             throw ValidationException::withMessages(['file' => ['هذا الملف قيد الرفع بالفعل']]);
         }
 
         $reservedCount = PortfolioVideoUpload::query()
-            ->where('portfolio_item_id', $item->id)
-            ->where('expires_at', '>', now())
-            ->whereIn('status', ['allocating', 'pending'])
+            ->reservingSpaceFor($item->id)
             ->count();
         if ($item->mediaFiles()->count() + $reservedCount >= $this->videoUploads->mediaCapacity()) {
             throw ValidationException::withMessages(['file' => ['اكتمل عدد ملفات هذا المشروع']]);
