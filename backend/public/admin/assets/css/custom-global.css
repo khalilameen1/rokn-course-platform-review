@@ -43,7 +43,7 @@ body.admin-shell :is(input, select, textarea, button) {
     font-family: "Rokn Cairo", Tahoma, Arial, sans-serif;
 }
 
-body.dark-mode {
+html.dark, body.dark-mode {
     --rokn-admin-text: #f7f9fc;
     --rokn-admin-canvas: #0b1018;
     --rokn-admin-surface: #111620;

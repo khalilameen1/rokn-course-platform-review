@@ -27,82 +27,11 @@
     }
 }
 
-.course-editor .edit-course-header {
-    padding: 1.75rem 2rem;
-    color: var(--rokn-admin-nav-text);
-    background: linear-gradient(135deg, var(--course-editor-accent-dark), var(--course-editor-accent));
-    border-radius: var(--rokn-admin-radius, 15px) var(--rokn-admin-radius, 15px) 0 0;
-}
-
-.course-editor .header-content {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 2rem;
-}
-
-.course-editor .header-info h1 {
-    display: flex;
-    align-items: center;
-    gap: .9rem;
-    margin: 0;
-    font-size: 1.75rem;
-    font-weight: 700;
-}
-
-.course-editor .header-icon,
 .course-editor .section-icon {
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-}
-
-.course-editor .header-icon {
-    width: 52px;
-    height: 52px;
-    font-size: 1.25rem;
-    background: rgba(255, 255, 255, .14);
-    border: 1px solid rgba(255, 255, 255, .22);
-    border-radius: 14px;
-}
-
-.course-editor .course-info-card {
-    min-width: 300px;
-    padding: 1.25rem;
-    background: rgba(255, 255, 255, .12);
-    border: 1px solid rgba(255, 255, 255, .2);
-    border-radius: 12px;
-}
-
-.course-editor .course-meta-item {
-    display: flex;
-    align-items: center;
-    gap: .75rem;
-    margin-bottom: .75rem;
-    font-size: .9rem;
-}
-
-.course-editor .course-meta-item:last-child {
-    margin-bottom: 0;
-}
-
-.course-editor .meta-icon {
-    width: 20px;
-    text-align: center;
-}
-
-.course-editor .form-container {
-    overflow: hidden;
-    background: var(--course-editor-surface);
-    border: 1px solid var(--course-editor-border);
-    border-radius: var(--rokn-admin-radius, 15px);
-    box-shadow: var(--rokn-admin-shadow);
-}
-
-.course-editor .form-sections {
-    display: flex;
-    flex-direction: column;
 }
 
 .course-editor .form-section {
@@ -146,10 +75,6 @@
     gap: .5rem;
 }
 
-.course-editor .form-group-full {
-    grid-column: 1 / -1;
-}
-
 .course-editor .form-label-modern {
     display: flex;
     align-items: center;
@@ -163,11 +88,6 @@
 .course-editor .label-icon {
     width: 16px;
     color: var(--course-editor-accent);
-}
-
-.course-editor .required-asterisk {
-    margin-right: .2rem;
-    color: var(--rokn-admin-danger);
 }
 
 .course-editor .form-control-modern {
@@ -225,25 +145,11 @@
     border-color: var(--course-editor-accent);
 }
 
-.course-editor .upload-icon {
-    margin-bottom: .75rem;
-    color: var(--course-editor-muted);
-    font-size: 2.5rem;
-}
-
-.course-editor .upload-text {
-    margin-bottom: .35rem;
-    color: var(--course-editor-text);
-    font-size: 1rem;
-    font-weight: 600;
-}
-
 .course-editor .upload-subtext {
     color: var(--course-editor-muted);
     font-size: .85rem;
 }
 
-.course-editor .file-input-hidden,
 .course-editor .course-editor__native-checkbox {
     position: absolute;
     width: 1px;
@@ -276,12 +182,6 @@
 
 .course-editor .image-preview {
     margin-top: 1rem;
-}
-
-.course-editor .checkbox-group {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: .85rem;
 }
 
 .course-editor .checkbox-item {
@@ -332,13 +232,11 @@
     display: block;
 }
 
-.course-editor .course-editor__option-title,
-.course-editor .course-editor__lesson-title {
+.course-editor .course-editor__option-title {
     font-weight: 600;
 }
 
-.course-editor .course-editor__option-description,
-.course-editor .course-editor__lesson-description {
+.course-editor .course-editor__option-description {
     color: var(--course-editor-muted);
     font-size: .85rem;
 }
@@ -418,10 +316,6 @@
     grid-column: 1 / -1;
 }
 
-.course-editor .course-editor__form-row--top {
-    margin-top: .75rem;
-}
-
 .course-editor .course-editor__current-image {
     margin-bottom: 1rem;
 }
@@ -447,46 +341,6 @@
     margin-bottom: .65rem;
 }
 
-.course-editor .course-editor__preview-status {
-    margin-top: 1rem;
-    padding-inline-start: .5rem;
-    color: var(--course-editor-text);
-    border-inline-start: 3px solid var(--course-editor-accent);
-    font-weight: 600;
-}
-
-.course-editor .changes-indicator {
-    display: none;
-    padding: .85rem 1rem;
-    margin: 1rem 0;
-    background: var(--course-editor-surface-soft);
-    border: 1px solid var(--rokn-admin-warning);
-    border-radius: 10px;
-}
-
-.course-editor .changes-indicator.show {
-    display: block;
-}
-
-.course-editor .changes-text {
-    display: flex;
-    align-items: center;
-    gap: .5rem;
-    color: var(--course-editor-text);
-    font-weight: 600;
-}
-
-.course-editor .actions-section {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: .75rem;
-    padding: 1.5rem 2rem;
-    background: var(--course-editor-surface-soft);
-    border-top: 1px solid var(--course-editor-border);
-}
-
 .course-editor .btn-modern {
     display: inline-flex;
     align-items: center;
@@ -503,53 +357,15 @@
     transition: background-color .15s ease, border-color .15s ease, color .15s ease;
 }
 
-.course-editor .btn-primary-modern {
-    color: var(--rokn-admin-nav-text);
-    background: var(--course-editor-accent);
-    border-color: var(--course-editor-accent);
-}
-
-.course-editor .btn-primary-modern:hover {
-    color: var(--rokn-admin-nav-text);
-    background: var(--course-editor-accent-dark);
-    border-color: var(--course-editor-accent-dark);
-}
-
-.course-editor .btn-secondary-modern {
-    color: var(--course-editor-text);
-    background: var(--course-editor-surface);
-    border-color: var(--course-editor-border);
-}
-
-.course-editor .btn-secondary-modern:hover {
-    color: var(--course-editor-text);
-    text-decoration: none;
-    background: var(--course-editor-surface-soft);
-}
-
 @media (max-width: 767.98px) {
-    .course-editor .header-content {
-        flex-direction: column;
-    }
 
-    .course-editor .course-info-card {
-        width: 100%;
-        min-width: 0;
-    }
-
-    .course-editor .form-section,
-    .course-editor .actions-section {
+    .course-editor .form-section {
         padding: 1.25rem;
     }
 
     .course-editor .form-row,
-    .course-editor .checkbox-group,
     .course-editor .course-editor__plan-grid {
         grid-template-columns: 1fr;
-    }
-
-    .course-editor .actions-section {
-        flex-direction: column;
     }
 
     .course-editor .btn-modern {
