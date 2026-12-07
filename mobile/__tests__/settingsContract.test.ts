@@ -1,3 +1,9 @@
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+import {Text} from 'react-native';
+import Svg from 'react-native-svg';
+import {SettingsDevicesIcon} from '../src/assets/SVG';
+import {SettingsSections} from '../src/screens/settings/SettingsSections';
 import {
   accountDeletionUrl,
   buildSettingsSections,
@@ -81,6 +87,35 @@ describe('settings screen contract', () => {
     expect(accountDeletion.pathname).toBe('/account-deletion');
     expect(accountDeletion.search).toBe('');
     expect(accountDeletion.hash).toBe('');
+  });
+
+  it('shows the devices icon on the registered devices button and opens it for the student', async () => {
+    const props = createProps();
+    const title = 'الأجهزة المسجّلة';
+    let screen!: TestRenderer.ReactTestRenderer;
+    await act(() => {
+      screen = TestRenderer.create(React.createElement(SettingsSections, props));
+    });
+    try {
+      const buttons = () =>
+        screen.root.findAll(
+          row =>
+            row.props.accessibilityRole === 'button' &&
+            row.props.accessibilityLabel === title &&
+            typeof row.props.onPress === 'function',
+        );
+      expect(buttons()).toHaveLength(1);
+      const [row] = buttons();
+      expect(row.findAllByType(Text).map(text => text.props.children)).toContain(title);
+      expect(row.findByType(SettingsDevicesIcon).findByType(Svg)).toBeDefined();
+      await act(() => row.props.onPress());
+      expect(props.onDevices).toHaveBeenCalledTimes(1);
+
+      await act(() => screen.update(React.createElement(SettingsSections, {...props, authenticated: false})));
+      expect(buttons()).toHaveLength(0);
+    } finally {
+      await act(() => screen.unmount());
+    }
   });
 
   it('keeps every authenticated setting in its established order', () => {

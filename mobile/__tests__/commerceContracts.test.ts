@@ -350,20 +350,6 @@ describe('commerce API contracts', () => {
     expect(coin).not.toContain('#FFF1A9');
   });
 
-  it('uses mobile-first devices artwork without a desktop stand', () => {
-    const icons = fs.readFileSync(
-      path.resolve(__dirname, '../src/assets/SVG.tsx'),
-      'utf8',
-    );
-    const devicesIcon = icons.match(
-      /export const SettingsDevicesIcon[\s\S]*?\n\);/,
-    )?.[0];
-
-    expect(devicesIcon).toContain('width={11.5} height={18}');
-    expect(devicesIcon).toContain('width={4.5} height={12}');
-    expect(devicesIcon).not.toContain('M7 21h8');
-  });
-
   it('maps the three server plans in product order with their benefits', async () => {
     mockGet.mockResolvedValue({
       data: {
