@@ -28,10 +28,9 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use Tests\Support\ProductionCourseCodeSchema;
 use Tests\TestCase;
 
-/** Production migrations and real commits, with the retired-column SQLite bridge below. */
+/** Redemption against the migrated schema with real transaction commits. */
 final class CourseCodeRedemptionSchemaTest extends TestCase
 {
     private Course $course;
@@ -44,7 +43,6 @@ final class CourseCodeRedemptionSchemaTest extends TestCase
     {
         parent::setUp();
         $this->artisan('migrate:fresh')->assertExitCode(0);
-        ProductionCourseCodeSchema::applySqliteBridge();
         Bus::fake();
         Http::preventStrayRequests();
         $this->student = $this->student('original');
