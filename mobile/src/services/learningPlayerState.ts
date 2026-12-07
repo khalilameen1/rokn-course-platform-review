@@ -114,6 +114,9 @@ const compactResumeState = (
   return {positions, lastWatchedAt};
 };
 
+const storedActivityDays = (value: unknown): string[] =>
+  asArray(value).filter((day): day is string => typeof day === 'string');
+
 const compactPlayerState = (
   state: PersistedPlayerState,
 ): PersistedPlayerState => ({
@@ -146,7 +149,7 @@ const readStoredPlayerState = async (
       ]),
     ),
     savedFolderLessons: folderMemberships,
-    activityDays: asArray(parsed?.activityDays),
+    activityDays: storedActivityDays(parsed?.activityDays),
   });
   return state;
 };
@@ -253,7 +256,10 @@ export const migrateGuestLearningState = async (
         ]),
       ),
       savedFolderLessons,
-      activityDays: [...asArray(source.activityDays), ...asArray(target.activityDays)],
+      activityDays: [
+        ...storedActivityDays(source.activityDays),
+        ...storedActivityDays(target.activityDays),
+      ],
     });
     if (accountBoundary) assertAccountSessionBoundary(accountBoundary);
     await AsyncStorage.setItem(targetKey, JSON.stringify(next));
