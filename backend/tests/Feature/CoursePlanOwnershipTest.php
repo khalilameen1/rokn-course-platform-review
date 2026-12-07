@@ -29,14 +29,15 @@ final class CoursePlanOwnershipTest extends TestCase
         $receipt = $enrollment->access_plan_snapshot;
         $orderBefore = $order->fresh()->getAttributes();
         $input = $this->offerInput($course);
-        $input['basic']['price_coins'] += 100;
-        $input['mentor']['minimum_paid_coins'] = $input['mentor']['price_coins'] + 1;
+        $input['basic']['price_egp'] = 50;
+        $input['guided']['price_egp'] = 100;
+        $input['mentor']['price_egp'] = 100;
 
         try {
             app(CoursePlanAuthoringService::class)->syncAdminPlans($course, $input);
             self::fail('An invalid final tier must reject the whole edit.');
         } catch (ValidationException $exception) {
-            self::assertArrayHasKey('access_plans.mentor.minimum_paid_coins', $exception->errors());
+            self::assertArrayHasKey('access_plans.mentor.price_egp', $exception->errors());
         }
 
         self::assertSame(900, (int) $course->fresh()->price);
