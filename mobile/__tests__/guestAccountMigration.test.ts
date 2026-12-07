@@ -46,7 +46,6 @@ it('keeps account preferences and moves guest-only preferences and attachment re
   await markAttachmentPromptSeen('course/1', 'module:2', guest);
   await AsyncStorage.multiSet([
     ['@rokn/home-scroll/v1:guest', '235'],
-    ['@rokn/home-scroll/v1:learner', '40'],
     ['PREF_WATCH_HISTORY:guest', 'true'],
     ['PREF_WATCH_HISTORY:learner', 'false'],
     ['PREF_NOTIFICATIONS:guest', 'false'],
@@ -56,7 +55,7 @@ it('keeps account preferences and moves guest-only preferences and attachment re
   expect(await resumeCompleteGuestAccountMigration()).toBe(true);
   expect(await hasSeenAttachmentPrompt('course/1', 'module:2', account)).toBe(true);
   expect(await hasSeenAttachmentPrompt('course/1', 'module:2', guest)).toBe(false);
-  expect(await AsyncStorage.getItem('@rokn/home-scroll/v1:learner')).toBe('40');
+  expect(await AsyncStorage.getItem('@rokn/home-scroll/v1:learner')).toBeNull();
   expect(await AsyncStorage.getItem('PREF_WATCH_HISTORY:learner')).toBe('false');
   expect(await AsyncStorage.getItem('PREF_NOTIFICATIONS:learner')).toBe('false');
   expect(await AsyncStorage.getItem('@rokn/course-player/v3:guest')).toBeNull();

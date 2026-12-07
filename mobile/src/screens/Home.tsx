@@ -50,7 +50,6 @@ import {
 } from '../hooks/useAppActiveState';
 import {useSelector} from 'react-redux';
 import type {RootState} from '../store/store';
-import {useHomeScrollMemory} from './home/useHomeScrollMemory';
 import {useHomeEngagement} from './home/useHomeEngagement';
 import {useHomeSearch} from './home/useHomeSearch';
 import {useHomeStartupHandoff} from './appInitializer/StartupExperience';
@@ -108,13 +107,6 @@ const Home = () => {
     searchQuery: search.query,
     classificationId: search.classificationId,
   });
-  const homeScroll = useHomeScrollMemory({
-    active: screenFocused && appIsActive,
-    identityKey,
-    loading: catalogueLoading,
-    searchQuery: search.query,
-    setSearchQuery: search.setQuery,
-  });
   const openCampaignCourse = useCallback(
     (course: Pick<Course, 'id'>) => {
       const target = campaignPlaybackTarget(course.id);
@@ -167,14 +159,6 @@ const Home = () => {
   const normalizedSearchQuery = normalizeText(search.query);
   const hasSearchQuery = Boolean(normalizedSearchQuery);
 
-  const handleHomeScroll = useCallback(
-    (event: Parameters<typeof handleCatalogueScroll>[0]) => {
-      handleCatalogueScroll(event);
-      homeScroll.record(event.nativeEvent.contentOffset.y);
-    },
-    [handleCatalogueScroll, homeScroll],
-  );
-
   useEffect(() => {
     if (searchResultsReady && searchMatches.length === 0) {
       void trackProductEvent({
@@ -204,10 +188,8 @@ const Home = () => {
   return (
     <Container edges={TAB_SCREEN_EDGES} noPadding>
       <Content
-        controls={homeScroll.bind}
         noPadding
-        onScroll={handleHomeScroll}
-        onScrollBeginDrag={homeScroll.markUserMoved}
+        onScroll={handleCatalogueScroll}
         scrollEventThrottle={250}>
         <ResponsiveFrame style={styles.headerFrame}>
           {!(searchOpen || search.query) && (

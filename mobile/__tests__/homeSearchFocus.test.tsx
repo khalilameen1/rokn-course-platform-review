@@ -42,13 +42,6 @@ jest.mock('../src/screens/home/useHomeCatalogue', () => ({
     serverSession: false,
   }),
 }));
-jest.mock('../src/screens/home/useHomeScrollMemory', () => ({
-  useHomeScrollMemory: () => ({
-    bind: jest.fn(),
-    record: jest.fn(),
-    markUserMoved: jest.fn(),
-  }),
-}));
 jest.mock('../src/screens/home/useHomeEngagement', () => ({
   useHomeEngagement: ({openCourse}: {openCourse: typeof mockOpenCampaign}) => {
     mockOpenCampaign = openCourse;

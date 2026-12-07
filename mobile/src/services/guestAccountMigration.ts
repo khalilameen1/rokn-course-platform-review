@@ -1,6 +1,5 @@
 import pLimit from 'p-limit';
 import {
-  homeScrollKey,
   MARKETING_NOTIFICATIONS_KEY,
   playerStateKey,
   REMINDER_ENABLED_KEY,
@@ -141,46 +140,6 @@ const mergeOutbox = async (guestScope: string, accountScope: string) => {
   await AsyncStorage.removeItem(sourceKey);
 };
 
-const moveHomeScroll = async (guestScope: string, accountScope: string) => {
-  const sourceKey = homeScrollKey(guestScope);
-  const targetKey = homeScrollKey(accountScope);
-  const [[, sourceRaw], [, targetRaw]] = await AsyncStorage.multiGet([
-    sourceKey,
-    targetKey,
-  ]);
-  if (sourceRaw === null) return;
-  let sourceOffset: unknown;
-  try {
-    sourceOffset = JSON.parse(sourceRaw);
-  } catch {
-    await retireCorruptGuestValue(sourceKey, sourceRaw);
-    return;
-  }
-  const normalizedOffset = Number(sourceOffset);
-  if (!Number.isFinite(normalizedOffset) || normalizedOffset < 0) {
-    await retireCorruptGuestValue(sourceKey, sourceRaw);
-    return;
-  }
-  let targetIsValid = false;
-  if (targetRaw !== null) {
-    try {
-      const targetOffset = Number(JSON.parse(targetRaw));
-      targetIsValid = Number.isFinite(targetOffset) && targetOffset >= 0;
-      if (!targetIsValid) {
-        await retireCorruptGuestValue(targetKey, targetRaw);
-      }
-    } catch {
-      await retireCorruptGuestValue(targetKey, targetRaw);
-    }
-  }
-  // A returning account keeps its own last position. A first login adopts the
-  // anonymous exploration point without carrying any search text with it.
-  if (!targetIsValid) {
-    await AsyncStorage.setItem(targetKey, JSON.stringify(normalizedOffset));
-  }
-  await AsyncStorage.removeItem(sourceKey);
-};
-
 const copyPreferences = async (guestScope: string, accountScope: string) => {
   for (const baseKey of ACCOUNT_PREFERENCES) {
     const sourceKey = scopedKey(baseKey, guestScope);
@@ -241,7 +200,6 @@ const resumeGuestAccountMigration = async (
     return false;
   await Promise.all([
     mergeGuestSearchHistory(guestScope, accountBoundary),
-    moveHomeScroll(guestScope, accountScope),
     mergeOutbox(guestScope, accountScope),
     copyPreferences(guestScope, accountScope),
     moveAttachmentPromptReceipts(guestScope, accountScope),

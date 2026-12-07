@@ -44,13 +44,6 @@ jest.mock('../src/screens/home/useCourseAccessOverlay', () => ({
     refresh: jest.fn(async () => undefined),
   }),
 }));
-jest.mock('../src/screens/home/useHomeScrollMemory', () => ({
-  useHomeScrollMemory: () => ({
-    bind: jest.fn(),
-    record: jest.fn(),
-    markUserMoved: jest.fn(),
-  }),
-}));
 jest.mock('../src/screens/home/useHomeEngagement', () => ({
   useHomeEngagement: () => ({}),
 }));
