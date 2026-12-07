@@ -50,9 +50,7 @@ final class AdminPermissionMatrix
         // ownership. Physical deletion remains administrator-only.
         'admin.classifications.index' => ['GET'],
         'admin.classifications.create' => ['GET'],
-        'admin.classifications.store' => ['POST'],
         'admin.classifications.edit' => ['GET'],
-        'admin.classifications.update' => ['PUT', 'PATCH'],
 
         // Educational content authoring and review workflows.
         'admin.courses.sections.create' => ['GET'],

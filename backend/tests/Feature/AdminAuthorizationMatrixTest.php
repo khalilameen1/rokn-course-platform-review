@@ -25,7 +25,9 @@ final class AdminAuthorizationMatrixTest extends TestCase
         self::assertTrue($matrix->allows('moderator', 'admin.courses.update', 'PATCH'));
         self::assertTrue($matrix->allows('moderator', 'admin.courses.sections.update', 'PATCH'));
         self::assertTrue($matrix->allows('moderator', 'admin.classifications.index', 'GET'));
-        self::assertTrue($matrix->allows('moderator', 'admin.classifications.update', 'PATCH'));
+        self::assertTrue($matrix->allows('moderator', 'admin.classifications.edit', 'GET'));
+        self::assertFalse($matrix->allows('moderator', 'admin.classifications.update', 'PATCH'));
+        self::assertFalse($matrix->allows('moderator', 'admin.classifications.store', 'POST'));
         self::assertFalse($matrix->allows('moderator', 'admin.classifications.destroy', 'DELETE'));
         self::assertTrue($matrix->allows('moderator', 'admin.admin_data', 'GET'));
         self::assertTrue($matrix->allows('moderator', 'admin.update_admin_data', 'POST'));
