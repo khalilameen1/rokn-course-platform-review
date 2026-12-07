@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\CourseRevisionLearnerReadService;
+use App\Support\RoknLocale;
 use App\Traits\ResolvesLocalizedAttributes;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -35,6 +36,11 @@ class CourseModule extends Model
         }
 
         return $this->localizedValue('title_ar', 'title_en', 'title');
+    }
+
+    public function outlineTitle(): string
+    {
+        return $this->title ?: (RoknLocale::isArabic() ? 'الوحدة ' : 'Module ').$this->order;
     }
 
     /**

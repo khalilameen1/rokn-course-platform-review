@@ -13,7 +13,6 @@ final readonly class AdminCoursePreviewService
     public function __construct(
         private CourseReadService $courseReads,
         private CourseAccessPlanService $plans,
-        private CertificateTextTemplateService $certificateTemplates,
         private CourseRevisionResolver $revisionResolver,
         private CoursePlanUpgradeEligibilityService $upgrades
     ) {}
@@ -48,11 +47,6 @@ final readonly class AdminCoursePreviewService
             return ['error' => 'هذه الفئة لم تعد متاحة للمعاينة.'];
         }
 
-        $certificateTextTemplate = $this->certificateTemplates->forIssuance($previewCourse);
-        if ($certificateTextTemplate === null) {
-            return ['error' => 'اختر صياغة شهادة صالحة قبل معاينة تجربة الطالب.'];
-        }
-
         $publishedDeviceCourseId = $publishedCourse->isPublishedForLearning()
             ? (int) $publishedCourse->id
             : null;
@@ -63,7 +57,6 @@ final readonly class AdminCoursePreviewService
             'planOptions' => $planOptions,
             'selectedPlan' => $selectedPlan,
             'chatUpgradePlanCodes' => $this->upgrades->previewPlanCodes($previewCourse, (string) $selectedPlan['code'], 'chat'),
-            'certificateTextTemplate' => $certificateTextTemplate,
             // The selected course deliberately represents the working draft. The
             // device deep link must keep pointing at the immutable learner
             // revision, not at the hidden draft row produced by middleware.

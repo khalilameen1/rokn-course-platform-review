@@ -132,6 +132,23 @@ final class AdminCoursePreviewOwnershipTest extends TestCase
         $this->assertNoLearningWrites();
     }
 
+    public function test_watch_only_preview_shows_the_course_attachment_project_brief_actual_count_and_cash_price(): void
+    {
+        $course = $this->course(true);
+        $course->accessPlans()->update(['price_egp' => 79.50]);
+        \App\Models\CoursePdf::query()->create(['course_id' => $course->id, 'title' => 'ملف التدريب',
+            'file_path' => 'courses/guide.pdf', 'storage_disk' => 'public', 'file_size' => 12, 'is_active' => true]);
+        $project = \App\Models\Project::query()->create(['requirements_text_ar' => 'صمم غلاف الكتاب', 'submission_text_enabled' => true]);
+        CourseSection::query()->create(['course_id' => $course->id, 'module_id' => $course->modules()->firstOrFail()->id,
+            'section_type' => 'project', 'sectionable_type' => $project::class, 'sectionable_id' => $project->id,
+            'title_ar' => 'تطبيق التصميم', 'order' => 2]);
+        $this->asModerator();
+        $this->get(route('admin.courses.student-preview', [$course, 'plan' => 'basic']))
+            ->assertOk()->assertSee('ملف التدريب')->assertSee('صمم غلاف الكتاب')
+            ->assertSee('2 عنصر')->assertSee('79.50')->assertDontSee('400 عملة');
+        $this->assertNoLearningWrites();
+    }
+
     public function test_preview_count_and_loaded_lesson_agree_when_the_video_source_changes(): void
     {
         $course = $this->course();

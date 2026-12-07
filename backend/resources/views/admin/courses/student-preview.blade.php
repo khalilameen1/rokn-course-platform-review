@@ -9,17 +9,6 @@
 @section('content')
 @php
     $modules = collect($previewPayload['modules'] ?? []);
-    $allSections = collect($previewPayload['sections'] ?? []);
-    $metadata = is_array($previewPayload['metadata'] ?? null) ? $previewPayload['metadata'] : [];
-    $attachmentCount = $modules->flatMap(function ($module) {
-        $moduleAttachments = collect($module['attachments'] ?? [])
-            ->map(fn ($attachment) => 'file:'.(string) ($attachment['id'] ?? ''));
-        $sectionAttachments = collect($module['sections'] ?? [])->flatMap(
-            fn ($section) => collect($section['attachments'] ?? [])
-                ->map(fn ($attachment) => 'file:'.(string) ($attachment['id'] ?? ''))
-        );
-        return $moduleAttachments->concat($sectionAttachments);
-    })->filter(fn ($key) => $key !== 'file:')->unique()->count();
     $hasPublishedDeviceVersion = $publishedDeviceCourseId !== null;
     $typeLabels = ['lesson' => 'مقطع', 'project' => 'مشروع عبور'];
     $typeIcons = ['lesson' => 'fa-play', 'project' => 'fa-briefcase'];
@@ -58,7 +47,7 @@
         @foreach($planOptions as $plan)
             <a class="learner-preview__plan {{ $plan['code'] === $selectedPlan['code'] ? 'is-active' : '' }}" href="{{ route('admin.courses.student-preview', [$previewCourse, 'plan' => $plan['code']]) }}">
                 <strong>{{ $plan['name'] }}</strong>
-                <span>{{ ($plan['code'] ?? '') === 'grant' ? 'إتاحة المنحة' : number_format((int) $plan['price_coins']).' عملة' }}</span>
+                <span><x-course-plan-price :plan="$plan" /></span>
             </a>
         @endforeach
     </nav>
@@ -73,10 +62,10 @@
                 <h2>{{ $previewPayload['title'] }}</h2>
                 @if(!empty($previewPayload['description']))<p>{{ $previewPayload['description'] }}</p>@endif
                 <div class="learner-preview__facts">
-                    @if(isset($metadata['duration_minutes']))<span class="learner-preview__chip"><i class="fa fa-clock-o"></i> {{ number_format((int) $metadata['duration_minutes']) }} دقيقة</span>@endif
-                    @if(isset($metadata['students_count']))<span class="learner-preview__chip"><i class="fa fa-users"></i> {{ number_format((int) $metadata['students_count']) }} طالب</span>@endif
+                    @if(isset($previewPayload['metadata']['duration_minutes']))<span class="learner-preview__chip"><i class="fa fa-clock-o"></i> {{ number_format((int) $previewPayload['metadata']['duration_minutes']) }} دقيقة</span>@endif
+                    @if(isset($previewPayload['metadata']['students_count']))<span class="learner-preview__chip"><i class="fa fa-users"></i> {{ number_format((int) $previewPayload['metadata']['students_count']) }} طالب</span>@endif
                     @if(!empty($previewPayload['average_rating']))<span class="learner-preview__chip"><i class="fa fa-star"></i> {{ number_format((float) $previewPayload['average_rating'], 1) }}</span>@endif
-                    <span class="learner-preview__chip"><i class="fa fa-list"></i> {{ number_format($allSections->count()) }} عنصر</span>
+                    <span class="learner-preview__chip"><i class="fa fa-list"></i> {{ number_format($previewPayload['metadata']['sections_count'] ?? 0) }} عنصر</span>
                 </div>
 
                 <div class="learner-preview__outline">
@@ -85,7 +74,7 @@
                         <article class="learner-preview__module">
                             <header class="learner-preview__module-head">
                                 <h3>{{ $module['title'] }}</h3>
-                                <span>{{ number_format(count($module['sections'] ?? [])) }} عناصر · {{ number_format((int) ($module['attachments_count'] ?? 0)) }} مرفقات</span>
+                                <span>{{ number_format(count($module['sections'] ?? [])) }} عناصر</span>
                             </header>
                             @foreach(($module['sections'] ?? []) as $section)
                                 @php(extract($renderSection($section)))
@@ -101,7 +90,6 @@
                                                 <p>{{ !empty($feedback['report_enabled']) ? 'يتلقى الطالب تقريرًا' : 'تقييم عبور' }}{{ !empty($feedback['reply_enabled']) ? ' · ويمكنه متابعة التقرير داخل الشات' : '' }}</p>
                                             </div>
                                         @endif
-                                        @if(!$locked && !empty($section['attachments']))<p><i class="fa fa-paperclip"></i> {{ number_format(count($section['attachments'])) }} مرفقات قابلة للتحميل</p>@endif
                                     </div>
                                     <span class="learner-preview__step-state">{{ $locked ? 'مغلق' : 'متاح' }}</span>
                                 </div>
@@ -110,6 +98,13 @@
                     @empty
                         <div class="learner-preview__empty">لا يوجد محتوى بعد</div>
                     @endforelse
+                    @foreach(($previewPayload['project_briefs'] ?? []) as $brief)
+                        <div class="learner-preview__step">
+                            <i class="fa fa-briefcase"></i>
+                            <div><h4>{{ $brief['title'] }}</h4><p>{{ $brief['requirements'] }}</p></div>
+                            <span class="learner-preview__step-state">للاطلاع</span>
+                        </div>
+                    @endforeach
                 </div>
             </div>
         </section>
@@ -138,7 +133,10 @@
             </section>
             <section class="learner-preview__side-section">
                 <h3>مرفقات الكورس</h3>
-                <p>{{ $attachmentCount ? number_format($attachmentCount).' ملفات تظهر عند فتح وحدتها' : 'لا توجد مرفقات في هذه النسخة' }}</p>
+                <p>{{ !empty($previewPayload['attachments_count']) ? number_format($previewPayload['attachments_count']).' مرفقات' : 'لا توجد مرفقات في هذه النسخة' }}</p>
+                @foreach(($previewPayload['attachments'] ?? []) as $attachment)
+                    <p>{{ $attachment['title'] }}</p>
+                @endforeach
                 @if(!empty($previewPayload['attachment_prompt']['enabled']))
                     <div class="learner-preview__prompt">
                         <strong>{{ $previewPayload['attachment_prompt']['title'] }}</strong>

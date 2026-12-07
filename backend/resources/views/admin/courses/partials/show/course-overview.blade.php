@@ -27,7 +27,7 @@
             <div class="student-course-card__plans" aria-label="فئات الكورس كما تظهر للطالب">
                 @foreach($previewPlans as $plan)
                     <article class="student-course-plan">
-                        <div><strong>{{ $plan['name'] }}</strong><span>{{ number_format($plan['price_coins']) }} عملة</span></div>
+                        <div><strong>{{ $plan['name'] }}</strong><span><x-course-plan-price :plan="$plan" /></span></div>
                         <ul>
                             <li>محتوى الكورس</li>
                             @if($plan['chat_enabled'])<li>شات ركن</li>@endif
