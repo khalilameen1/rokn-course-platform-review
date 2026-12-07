@@ -74,6 +74,9 @@ class AppServiceProvider extends ServiceProvider
     /** @return void */
     public function boot()
     {
+        \Lunar\Facades\ModelManifest::replace(\Lunar\Models\Contracts\Order::class, \App\Commerce\CourseOrder::class);
+        \Illuminate\Support\Facades\Route::model('order', \App\Models\Order::class);
+
         $this->hydratePrivateObjectStorageDisks();
 
         // Historical migrations may load a current Eloquent model before a

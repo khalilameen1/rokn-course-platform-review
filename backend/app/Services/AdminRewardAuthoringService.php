@@ -49,19 +49,22 @@ final class AdminRewardAuthoringService
                 ->lockForUpdate()
                 ->get();
             $this->ensureRewardsFitProposedBalanceCap($proposed, $activeRules, $activeMethods);
-            if (array_key_exists('max_course_promotion_percent', $validated)
-                && (int) $validated['max_course_promotion_percent'] !== (int) $setting->max_course_promotion_percent) {
+            foreach (['reward_discount_percent', 'max_course_promotion_percent'] as $field) {
+                if (!array_key_exists($field, $validated) || (int) $validated[$field] === (int) $setting->{$field}) {
+                    continue;
+                }
                 $economics = $this->economics;
-                CourseAccessPlan::query()->where('is_active', true)->orderBy('id')
-                    ->chunkById(200, function ($plans) use ($economics, $validated): void {
+                CourseAccessPlan::query()->where('is_active', true)->when($field === 'reward_discount_percent',
+                        fn ($q) => $q->whereNotNull('price_egp'), fn ($q) => $q->whereNull('price_egp'))->orderBy('id')
+                    ->chunkById(200, function ($plans) use ($economics, $validated, $field): void {
                         foreach ($plans as $plan) {
                             try {
                                 $economics->assertCommercialFloor(
-                                    $plan->getAttributes(), $plan->code, (int) $validated['max_course_promotion_percent']
+                                    $plan->getAttributes(), $plan->code, (int) $validated[$field]
                                 );
                             } catch (ValidationException $exception) {
                                 throw ValidationException::withMessages([
-                                    'max_course_promotion_percent' => [
+                                    $field => [
                                         "راجع تسعير الكورس {$plan->course_id} قبل زيادة الخصم أو تغيير حدّه",
                                     ],
                                 ]);

@@ -19,7 +19,7 @@ final class CourseCheckout extends Model
     /** Quote expiry prevents starting a new payment, not settling an issued one. */
     public function hasCommittedFunding(): bool
     {
-        return $this->authorized_at !== null && $this->funding_order_id !== null;
+        return $this->authorized_at !== null && $this->course_order_id !== null;
     }
 
     public function quoteHasExpired(): bool
@@ -31,7 +31,7 @@ final class CourseCheckout extends Model
     {
         return $this->status === 'pending_payment' && $this->channel === 'direct'
             && $this->hasCommittedFunding()
-            && (int) $this->funding_order_id === (int) $order->id
+            && (int) $this->course_order_id === (int) $order->id
             && (int) $this->user_id === (int) $order->user_id
             && $order->payment_method === Order::PAYMENT_METHOD_KASHIER
             && $order->status === Order::STATUS_PENDING
@@ -39,12 +39,17 @@ final class CourseCheckout extends Model
             && ! $order->isCheckoutExpired();
     }
 
+    public function scopeCoursePayments(Builder $query): Builder
+    {
+        return $query->where('terms->funding_mode', 'course_payment');
+    }
+
     public function scopeAwaitingSettlement(Builder $query): Builder
     {
-        return $query->where('status', 'pending_payment')->where(function (Builder $pending): void {
+        return $query->coursePayments()->where('status', 'pending_payment')->where(function (Builder $pending): void {
             $pending->where('expires_at', '>', now())
                 ->orWhere(function (Builder $bound): void {
-                    $bound->whereNotNull('authorized_at')->whereNotNull('funding_order_id');
+                    $bound->whereNotNull('authorized_at')->whereNotNull('course_order_id');
                 });
         });
     }

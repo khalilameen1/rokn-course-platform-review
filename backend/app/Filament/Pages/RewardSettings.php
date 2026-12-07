@@ -58,6 +58,7 @@ final class RewardSettings extends Page
         $setting = app(AdminEconomyReadService::class)->rewardSettings();
         $this->editorVersion = RewardConfigurationVersion::settings($setting);
         $defaults = [
+            'reward_coin_piastres' => 0, 'reward_discount_percent' => 0,
             'rewards_help_ar' => Setting::defaultRewardsHelp('ar'), 'rewards_help_en' => Setting::defaultRewardsHelp('en'),
             'how_to_use_coins_ar' => null, 'how_to_use_coins_en' => null, 'reward_balance_cap' => LearningRewardConfigurationService::DEFAULT_REWARD_BALANCE_CAP,
             'max_reward_contribution_per_course' => LearningRewardConfigurationService::DEFAULT_REWARD_CONTRIBUTION_PER_COURSE, 'max_course_promotion_percent' => config('course_plans.max_promotion_percent', CoursePromotionPolicy::MAX_PERCENT),
@@ -82,6 +83,8 @@ final class RewardSettings extends Page
             ]),
             Section::make('حدود المكافآت والخصم')->columns(2)->schema([
                 $amount('reward_balance_cap')->label('أقصى رصيد مكافآت بالعملات'),
+                TextInput::make('reward_coin_piastres')->label('قيمة العملة عند شراء كورس')->suffix('قرش')->integer()->required()->minValue(0)->maxValue(100000),
+                TextInput::make('reward_discount_percent')->label('أقصى خصم من سعر الفئة بالجنيه')->suffix('٪')->integer()->required()->minValue(0)->maxValue(99),
                 TextInput::make('max_course_promotion_percent')->label('أقصى خصم للمكافآت والكوبونات معًا')->suffix('٪')
                     ->required()->integer()->minValue(0)->maxValue(CoursePromotionPolicy::MAX_PERCENT)->helperText('من سعر الاشتراك ولا يقيّد العملات المشتراة'),
             ]),

@@ -29,6 +29,8 @@ final class RewardSettingsRequest extends FormRequest
             'rewards_help_en' => 'nullable|string|max:'.LearningRewardConfigurationService::HELP_MAX_LENGTH,
             'reward_balance_cap' => 'required|integer|min:0|max:'.LearningRewardConfigurationService::MAX_CONFIGURED_COINS,
             'max_reward_contribution_per_course' => 'required|integer|min:0|max:'.LearningRewardConfigurationService::MAX_CONFIGURED_COINS,
+            'reward_coin_piastres' => 'sometimes|required|integer|min:0|max:100000',
+            'reward_discount_percent' => 'sometimes|required|integer|min:0|max:99',
             'max_course_promotion_percent' => 'sometimes|required|integer|min:0|max:'.CoursePromotionPolicy::MAX_PERCENT,
             'recommended_social_provider' => [
                 'required',

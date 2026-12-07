@@ -125,6 +125,10 @@ class Order extends Model
     /** Write-once order intent; null is an ordinary course or package order. */
     public const PURPOSE_COURSE_PLAN_UPGRADE = 'course_plan_upgrade';
 
+    public const COURSE_SALE_METHODS = [
+        self::PAYMENT_METHOD_WALLET, self::PAYMENT_METHOD_WALLET_COINS, self::PAYMENT_METHOD_KASHIER,
+    ];
+
     public function isCoursePlanUpgrade(): bool
     {
         return $this->purpose === self::PURPOSE_COURSE_PLAN_UPGRADE;
@@ -247,12 +251,6 @@ class Order extends Model
     public function package(): BelongsTo
     {
         return $this->belongsTo(Package::class);
-    }
-
-    /** @return HasOne<CourseCheckout, $this> */
-    public function courseFundingCheckout(): HasOne
-    {
-        return $this->hasOne(CourseCheckout::class, 'funding_order_id');
     }
 
     /** @return HasOne<StorePurchase, $this> */
@@ -427,6 +425,19 @@ class Order extends Model
     public function isApproved()
     {
         return $this->status === self::STATUS_APPROVED;
+    }
+
+    public function isDirectCoursePayment(): bool
+    {
+        return $this->payment_method === self::PAYMENT_METHOD_KASHIER
+            && $this->course_id !== null && $this->channel_id !== null;
+    }
+
+    public function canResolveFinancialReview(): bool
+    {
+        return $this->financial_status === self::FINANCIAL_REVIEW_REQUIRED
+            && ($this->package_id !== null || ($this->isDirectCoursePayment()
+                && $this->status === self::STATUS_APPROVED && $this->reversed_at !== null));
     }
 
     public function isFinanciallyEffective(): bool

@@ -70,6 +70,7 @@ class Setting extends Model
         'recommended_provider_badge_en',
         'reward_balance_cap',
         'max_reward_contribution_per_course',
+        'reward_coin_piastres', 'reward_discount_percent',
         'max_course_promotion_percent',
         'daily_reward_coins',
         'daily_reward_rolling_30_day_cap',

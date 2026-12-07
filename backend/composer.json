@@ -36,6 +36,7 @@
         "laravel/ui": "^4.6.3",
         "league/csv": "^9.28.1",
         "league/flysystem-aws-s3-v3": "^3.25",
+        "lunarphp/core": "~1.5.0",
         "masterminds/html5": "^2.10",
         "mpdf/mpdf": "^8.2.6",
         "nesbot/carbon": "^3.8.4",

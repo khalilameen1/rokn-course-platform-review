@@ -60,7 +60,7 @@ final class CourseAccessPlan extends Model
     }
 
     protected $fillable = [
-        'course_id', 'code', 'name_ar', 'name_en', 'price_coins', 'minimum_paid_coins',
+        'course_id', 'code', 'name_ar', 'name_en', 'price_egp', 'price_coins', 'minimum_paid_coins',
         'chat_enabled', 'chat_message_limit', 'chat_token_budget',
         'chat_attachments_enabled', 'chat_attachment_max_files',
         'project_followup_attachments_enabled', 'project_followup_attachment_max_files',
@@ -75,6 +75,7 @@ final class CourseAccessPlan extends Model
     ];
 
     protected $casts = [
+        'price_egp' => 'decimal:2',
         'price_coins' => 'integer',
         'minimum_paid_coins' => 'integer',
         'chat_enabled' => 'boolean',
