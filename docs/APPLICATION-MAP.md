@@ -264,6 +264,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`POST /api/v1/logout`](../backend/app/Http/Controllers/API/SignController.php) → `logout`
 - [`POST /api/v1/session/refresh`](../backend/app/Http/Controllers/API/NativeSessionController.php) → `refresh`
 - [`POST /api/v1/session/revoke`](../backend/app/Http/Controllers/API/NativeSessionController.php) → `revoke`
+- [`POST /api/v1/social-auth/broker/logout`](../backend/app/Http/Controllers/API/StudentBrokerLogoutController.php) → `__invoke`
 - [`POST /api/v1/social-auth/complete`](../backend/app/Http/Controllers/API/SocialOAuthController.php) → `complete`
 - [`POST /api/v1/social-auth/reauthenticate`](../backend/app/Http/Controllers/API/SocialOAuthController.php) → `complete`
 - [`GET /api/v1/social-auth/{socialProvider}/callback`](../backend/app/Http/Controllers/API/SocialOAuthController.php) → `callback`
@@ -1078,6 +1079,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`GET /api/feedback/{publicId}/attachments/{attachment}`](../backend/app/Http/Controllers/API/FeedbackController.php) → `attachment`
 - [`POST /api/v1/contact`](../backend/app/Http/Controllers/API/TasksController.php) → `contact`
 - [`POST /api/v1/support/widget-session`](../backend/app/Http/Controllers/API/SupportWidgetSessionController.php) → `__invoke` · `recovery.write`
+- [`POST /api/integrations/chatwoot/reports`](../backend/app/Http/Controllers/API/ChatwootReportWebhookController.php) → `__invoke` · `recovery.write`
 - [`GET /api/v1/feedback`](../backend/app/Http/Controllers/API/FeedbackController.php) → `index`
 - [`POST /api/v1/feedback`](../backend/app/Http/Controllers/API/FeedbackController.php) → `store` · `recovery.write`
 - [`GET /api/v1/feedback/{publicId}`](../backend/app/Http/Controllers/API/FeedbackController.php) → `show`
