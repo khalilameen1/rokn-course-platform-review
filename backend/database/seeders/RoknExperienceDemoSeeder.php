@@ -107,9 +107,6 @@ class RoknExperienceDemoSeeder extends Seeder
                 'path_id' => $path->id,
                 'awards_badge' => true,
                 'badge_track' => 'freelance',
-                'chat_ai_prompt' => 'كورس عملي للمبتدئ في الفريلانس يركز على اختيار خدمة محددة، بناء عرض واضح، والتواصل المهني مع العملاء دون وعود مبالغ فيها.',
-                'temperature' => 0.5,
-                'tokens_number' => 450,
             ];
             if (Schema::hasColumn('courses', 'tenant_id')) {
                 $attributes['tenant_id'] = 1;
