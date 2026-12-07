@@ -19,6 +19,9 @@ return [
      * Net USD retained by Rokn for one purchased coin after payment fees and
      * taxes. Finance should update this whenever coin packages or FX change.
      */
+    // Net pounds retained per pound collected, after processing fees and tax.
+    'net_egp_per_charged_egp' => env('ROKN_NET_EGP_PER_CHARGED_EGP'),
+
     'net_usd_per_paid_coin' => (float) env('ROKN_NET_USD_PER_PAID_COIN', 0.001),
 
     /* Covers provider price movement, retries and normal usage variance. */

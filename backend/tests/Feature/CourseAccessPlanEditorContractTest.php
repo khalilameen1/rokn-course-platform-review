@@ -127,7 +127,7 @@ final class CourseAccessPlanEditorContractTest extends TestCase
                 ],
             ]
         )->all();
-        $input[CourseAccessPlan::BASIC]['price_coins'] = 1250;
+        $input[CourseAccessPlan::BASIC]['price_egp'] = '125.50';
         $input[CourseAccessPlan::GUIDED]['name_ar'] = 'اسم قديم';
         unset($input[CourseAccessPlan::MENTOR]['name_ar'], $input[CourseAccessPlan::MENTOR]['name_en']);
 
@@ -142,7 +142,8 @@ final class CourseAccessPlanEditorContractTest extends TestCase
         self::assertSame('0.000000', (string) $guided->project_feedback_reserve_usd);
         self::assertSame('0.000000', (string) $guided->project_followup_budget_usd);
         self::assertSame('0.000000', (string) $guided->project_followup_reserve_usd);
-        self::assertSame(1250, (int) $course->fresh()->price);
+        self::assertSame('125.50', (string) $course->accessPlans()->where('code', 'basic')->firstOrFail()->price_egp);
+        self::assertSame(900, (int) $course->fresh()->price);
     }
 
     public function test_opening_course_editor_does_not_persist_missing_plans_or_advance_revision(): void

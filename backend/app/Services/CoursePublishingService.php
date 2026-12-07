@@ -375,7 +375,7 @@ class CoursePublishingService
             return;
         }
 
-        $previousPrice = null;
+        $previousCashPrice = null;
         foreach (CourseAccessPlan::codes() as $code) {
             $plan = $plans->get($code);
             if (! $plan?->is_active) {
@@ -387,52 +387,27 @@ class CoursePublishingService
                 $issues['أضف اسمًا واضحًا لكل فئة سعرية.'] = 'plans';
             }
 
-            $price = max(0, (int) $plan->price_coins);
-            if ($previousPrice !== null && $price < $previousPrice) {
-                $issues['رتّب أسعار الفئات من الأقل إلى الأعلى.'] = 'plans';
-            }
-            $previousPrice = $price;
+            if ($plan->price_egp === null) {
+                $issues["أضف سعر الفئة «{$plan->name_ar}» بالجنيه قبل النشر"] = 'plans';
 
-            $feedback = (string) $plan->project_feedback_level;
-            $hasProjectCost = in_array($feedback, [
-                CourseAccessPlan::FEEDBACK_REPORT,
-                CourseAccessPlan::FEEDBACK_ENHANCED,
-            ], true);
-            $hasVariableCost = (bool) $plan->chat_enabled || $hasProjectCost;
-            if (
-                (int) $plan->minimum_paid_coins > $price
-                || ($hasVariableCost && (int) $plan->minimum_paid_coins <= 0)
-            ) {
-                $issues["الفئة «{$plan->name_ar}» تحتاج حدًا مدفوعًا صالحًا لتغطية خدماتها"] = 'plans';
+                continue;
             }
-
-            $economics = app(CoursePlanEconomicsService::class)->evaluate($plan->getAttributes());
-            if ($price > 0 && ! $economics['configured']) {
-                $message = "الفئة «{$plan->name_ar}» لم يكتمل اعتماد تكلفتها وصافي قيمة العملات";
+            $cash = \App\Support\Money::ofEgp($plan->price_egp)->toCents();
+            if ($cash < 1 || ($previousCashPrice !== null && $cash <= $previousCashPrice)) {
+                $issues['رتّب أسعار الفئات بالجنيه من الأقل إلى الأعلى'] = 'plans';
+            }
+            $previousCashPrice = $cash;
+            $quote = app(CoursePlanEconomicsService::class)->evaluate($plan->getAttributes());
+            if (! $quote['configured']) {
+                $message = "الفئة «{$plan->name_ar}» لم يكتمل اعتماد تكلفتها وصافي التحصيل بالجنيه";
                 if (config('course_plans.enforce_commercial_floor')) {
                     $issues[$message] = 'plans';
                 } else {
                     $warnings[] = $message;
                 }
-            } elseif ($price > 0 && ! $economics['meets_floor']) {
-                // The economics panel is administrator-only, so the blocker
-                // itself carries the minimum the same evaluation requires.
-                $fixes = [];
-                if ($price < (int) $economics['required_price_coins']) {
-                    $fixes[] = "السعر {$economics['required_price_coins']} عملة على الأقل";
-                }
-                if ((int) $plan->minimum_paid_coins < (int) $economics['required_paid_coins']) {
-                    $fixes[] = "الحد المدفوع {$economics['required_paid_coins']} عملة على الأقل";
-                }
-                $fix = 'اجعل '.implode(' و', $fixes);
-                $issues["الفئة «{$plan->name_ar}» لا تغطي التكلفة والهامش بعد المكافآت والكوبونات: {$fix}"] = 'plans';
+            } elseif (! $quote['meets_floor']) {
+                $issues["الفئة «{$plan->name_ar}» تحتاج سعرًا لا يقل عن {$quote['required_price_egp']} جنيه"] = 'plans';
             }
-
-            // AI limits, token budgets and attachment ceilings are enforced by
-            // the administrator-owned global plan policy when these rows are
-            // saved. They are not course-authoring requirements and must not
-            // leave a moderator blocked by controls that are intentionally
-            // absent from the course editor.
         }
 
     }

@@ -224,8 +224,8 @@ final readonly class CourseCatalogueQueryService
     {
         return $query
             ->withMin([
-                'accessPlans as catalog_min_price_coins' => fn (Builder $plans) => $plans->where('is_active', true),
-            ], 'price_coins')
+                'accessPlans as catalog_min_price_egp' => fn (Builder $plans) => $plans->where('is_active', true),
+            ], 'price_egp')
             ->withExists([
                 'accessPlans as catalog_has_active_plans' => fn (Builder $plans) => $plans->where('is_active', true),
                 'accessPlans as catalog_chat_available' => fn (Builder $plans) => $plans->where('is_active', true)->where('chat_enabled', true),

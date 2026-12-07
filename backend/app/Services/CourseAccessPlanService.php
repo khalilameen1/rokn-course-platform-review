@@ -72,7 +72,10 @@ final readonly class CourseAccessPlanService
     /** Guard new sales only; never re-price or revoke an existing receipt. */
     public function assertPurchasableEconomics(CourseAccessPlan $plan): void
     {
-        if (! config('course_plans.enforce_commercial_floor') || (int) $plan->price_coins <= 0) {
+        if ($plan->price_egp === null || (float) $plan->price_egp <= 0) {
+            throw ValidationException::withMessages(['access_plan_code' => ['لم يتحدد سعر هذه الفئة بالجنيه بعد']]);
+        }
+        if (! config('course_plans.enforce_commercial_floor')) {
             return;
         }
         $economics = app(CoursePlanEconomicsService::class)->evaluate($plan->getAttributes());
@@ -103,6 +106,7 @@ final readonly class CourseAccessPlanService
             'plan_id' => (int) $plan->id,
             'code' => (string) $plan->code,
             'name_ar' => (string) $plan->name_ar,
+            'price_egp' => $plan->price_egp,
             'price_coins' => (int) $plan->price_coins,
             'minimum_paid_coins' => (int) $plan->minimum_paid_coins,
             'sort_order' => (int) $plan->sort_order,
@@ -175,6 +179,7 @@ final readonly class CourseAccessPlanService
         return $this->publicPayloadFromTerms([
             'code' => $plan->code,
             'name_ar' => $plan->name_ar,
+            'price_egp' => $plan->price_egp,
             'price_coins' => $plan->price_coins,
             'minimum_paid_coins' => $plan->minimum_paid_coins,
             'chat_enabled' => $plan->chat_enabled,
@@ -250,6 +255,7 @@ final readonly class CourseAccessPlanService
         return [
             'code' => (string) ($terms['code'] ?? ''),
             'name' => (string) ($terms['name_ar'] ?? ''),
+            'price_egp' => $terms['price_egp'] ?? null,
             'price_coins' => max(0, (int) ($terms['price_coins'] ?? 0)),
             'minimum_paid_coins' => max(0, (int) ($terms['minimum_paid_coins'] ?? 0)),
             'chat_enabled' => $chatEnabled,

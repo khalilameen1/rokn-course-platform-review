@@ -4,7 +4,7 @@
     $planLabels = \App\Models\CourseAccessPlan::LABELS;
     $economicsService = app(\App\Services\CoursePlanEconomicsService::class);
     $planService = app(\App\Services\CourseAccessPlanService::class);
-    $promotionPercent = $economicsService->promotionPercent();
+    $promotionPercent = (int) \App\Models\Setting::query()->value('reward_discount_percent');
 @endphp
 <div class="form-section" id="course-editor-plans">
     @include('admin.courses.partials.publishing-area-issues', ['area' => 'plans'])
@@ -32,13 +32,12 @@
                 $description = implode(' · ', $features);
                 $financialTerms = $plan?->getAttributes() ?? [];
                 $financialTerms['delivery_cost_usd'] = old("access_plans.$code.delivery_cost_usd", $plan?->delivery_cost_usd);
-                $financialTerms['price_coins'] = old("access_plans.$code.price_coins", $plan?->price_coins ?? 0);
-                $financialTerms['minimum_paid_coins'] = old("access_plans.$code.minimum_paid_coins", $plan?->minimum_paid_coins ?? 0);
+                $financialTerms['price_egp'] = old("access_plans.$code.price_egp", $plan?->price_egp);
                 if ($code === 'basic') {
                     $financialTerms['chat_enabled'] = false;
                     $financialTerms['project_feedback_level'] = 'pass_only';
                 }
-                $economics = $economicsService->evaluate($financialTerms, $promotionPercent);
+                $economics = filled($financialTerms['price_egp']) ? $economicsService->evaluate($financialTerms) : null;
             @endphp
             <div class="course-editor__plan-card">
                 <div class="course-editor__plan-title">{{ $label }}</div>
@@ -69,14 +68,10 @@
                     </div>
                     </details>
                 @endif
-                {{-- Rokn publishes exactly three purchasable tiers. Offering a
-                     disable switch here was a false operation: the same save
-                     then failed readiness because all three must be active. --}}
                 <input type="hidden" name="access_plans[{{ $code }}][is_active]" value="1">
-                <label class="form-label-modern">السعر بعملات رُكن</label>
-                <input class="form-control-modern" type="number" min="0" name="access_plans[{{ $code }}][price_coins]" value="{{ old("access_plans.$code.price_coins", $plan?->price_coins ?? 0) }}" required>
-                <label class="form-label-modern">الحد الأدنى من العملات المدفوعة</label>
-                <input class="form-control-modern" type="number" min="0" name="access_plans[{{ $code }}][minimum_paid_coins]" value="{{ old("access_plans.$code.minimum_paid_coins", $plan?->minimum_paid_coins ?? 0) }}" required>
+                <x-filament-forms::field-wrapper id="price-egp-{{ $code }}" label="سعر الفئة بالجنيه">
+                    <x-filament::input.wrapper><x-filament::input id="price-egp-{{ $code }}" type="number" min="0.01" step="0.01" name="access_plans[{{ $code }}][price_egp]" value="{{ old("access_plans.$code.price_egp", $plan?->price_egp) }}" /></x-filament::input.wrapper>
+                </x-filament-forms::field-wrapper>
                 <input type="hidden" name="access_plans[{{ $code }}][certificate_enabled]" value="0">
                 @if($code !== 'basic')
                 <label class="course-editor__inline-check course-editor__inline-check--top">
@@ -84,23 +79,25 @@
                 </label>
                 @endif
                 @if($isAdministrator)
-                    <details class="course-editor__plan-economics" @if(!$economics['configured'] || !$economics['meets_floor']) open @endif>
+                    <details class="course-editor__plan-economics" @if(!$economics || !$economics['configured'] || !$economics['meets_floor']) open @endif>
                         <summary>التكلفة وحد السعر</summary>
-                        <label class="form-label-modern" for="delivery-cost-{{ $code }}">تكلفة تقديم الاشتراك بالدولار</label>
-                        <input class="form-control-modern" id="delivery-cost-{{ $code }}" type="number" min="0" max="999999.999999" step="0.000001"
-                            name="access_plans[{{ $code }}][delivery_cost_usd]" value="{{ $financialTerms['delivery_cost_usd'] }}">
+                        <x-filament-forms::field-wrapper id="delivery-cost-{{ $code }}" label="تكلفة تقديم الاشتراك بالدولار">
+                    <x-filament::input.wrapper><x-filament::input id="delivery-cost-{{ $code }}" type="number" min="0" max="999999.999999" step="0.000001"
+                            name="access_plans[{{ $code }}][delivery_cost_usd]" value="{{ $financialTerms['delivery_cost_usd'] }}" /></x-filament::input.wrapper>
+                </x-filament-forms::field-wrapper>
                         <div class="form-help">نصيب البيعة من الإنتاج والتشغيل والدعم وفحص المشاريع ولا يشمل ميزانيات التدريب المضافة تلقائيًا</div>
-                        @if($economics['configured'])
+                        @if(!$economics)
+                            <div class="course-editor__plan-note">أدخل السعر بالجنيه لحساب الحد الأدنى</div>
+                        @elseif($economics['configured'])
                             <div class="course-editor__plan-note">
-                                الحد المحسوب {{ number_format($economics['required_price_coins']) }} عملة
-                                والحد المدفوع {{ number_format($economics['required_paid_coins']) }}
+                                الحد الأدنى بعد احتساب خصم العملات وتكلفة الفئة {{ number_format($economics['required_price_egp'], 2) }} جنيه
                                 بهامش مستهدف {{ $economics['target_margin_percent'] }}٪ قبل ضريبة الدخل
-                                @if(!$economics['meets_floor'])<strong>السعر أو الحد المدفوع أقل من المطلوب</strong>@endif
+                                @if(!$economics['meets_floor'])<strong>السعر أقل من المطلوب</strong>@endif
                             </div>
                         @else
                             <div class="course-editor__plan-note">التسعير غير معتمد<br>{{ implode(' · ', $economics['problems']) }}</div>
                         @endif
-                        <div class="form-help">الحساب حسب القيم المحفوظة ويُراجع عند الحفظ ولا يُخصم من صافي العملة أي عمولات أو ضرائب مرة أخرى</div>
+                        <div class="form-help">الحساب حسب إعدادات التكلفة والخصم المحفوظة</div>
                     </details>
                 @endif
             </div>

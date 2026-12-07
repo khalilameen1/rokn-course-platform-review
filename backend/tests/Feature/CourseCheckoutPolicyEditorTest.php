@@ -67,28 +67,21 @@ final class CourseCheckoutPolicyEditorTest extends TestCase
         self::assertTrue($plans->publicPayloadFromTerms($legacy)['projects_enabled']);
     }
 
-    public function test_editor_refuses_a_paid_floor_above_the_price_difference_after_promotions(): void
+    public function test_course_sale_uses_ascending_cash_prices_even_when_historical_coin_prices_disagree(): void
     {
         $course = $this->course();
         $authoring = app(CoursePlanAuthoringService::class);
         $authoring->createDefaults($course);
         $offers = $this->input($course);
-        $offers['basic']['price_coins'] = 400;
-        $offers['basic']['minimum_paid_coins'] = 0;
-        $offers['guided']['price_coins'] = 650;
-        $offers['guided']['minimum_paid_coins'] = 600;
-        $offers['mentor']['price_coins'] = 900;
-        $offers['mentor']['minimum_paid_coins'] = 700;
-
-        try {
-            $authoring->syncAdminPlans($course, $offers);
-            self::fail('A valid first purchase must not silently lose its paid upgrade path.');
-        } catch (ValidationException $exception) {
-            self::assertArrayHasKey('access_plans.guided.minimum_paid_coins', $exception->errors());
+        foreach (['basic' => 100, 'guided' => 150, 'mentor' => 200] as $code => $price) {
+            $offers[$code]['price_egp'] = $price;
         }
-        $offers['guided']['minimum_paid_coins'] = 570;
+        $offers['basic']['price_coins'] = 5000;
         $authoring->syncAdminPlans($course, $offers);
-        self::assertSame(570, (int) $course->accessPlans()->where('code', 'guided')->value('minimum_paid_coins'));
+        self::assertSame('150.00', $course->accessPlans()->where('code', 'guided')->firstOrFail()->price_egp);
+        $offers['guided']['price_egp'] = 100;
+        $this->expectException(ValidationException::class);
+        $authoring->syncAdminPlans($course, $offers);
     }
 
     public function test_missing_cost_or_unverified_net_value_is_not_treated_as_zero(): void
@@ -102,6 +95,19 @@ final class CourseCheckoutPolicyEditorTest extends TestCase
         $unknownNet = $service->evaluate(['delivery_cost_usd' => 0], 20);
         self::assertFalse($unknownNet['configured']);
         self::assertNull($unknownNet['fully_loaded_cost_usd']);
+    }
+
+    public function test_cash_floor_uses_gateway_retention_exchange_rate_and_redemption_ceiling(): void
+    {
+        Setting::firstOrCreate([])->update(['openrouter_usd_to_egp_rate' => 50, 'reward_discount_percent' => 20]);
+        config(['course_plans.net_egp_per_charged_egp' => 0.90, 'course_plans.target_contribution_margin_percent' => 0]);
+        $economics = app(CoursePlanEconomicsService::class);
+        $terms = ['delivery_cost_usd' => 1, 'price_egp' => '69.44'];
+        $quote = $economics->evaluate($terms);
+        self::assertEquals(69.45, $quote['required_price_egp']);
+        self::assertFalse($quote['meets_floor']);
+        $terms['price_egp'] = '69.45';
+        self::assertTrue($economics->evaluate($terms)['meets_floor']);
     }
 
     public function test_full_cost_floor_accounts_for_promotion_and_margin_once(): void
@@ -157,6 +163,7 @@ final class CourseCheckoutPolicyEditorTest extends TestCase
         $course = $this->course();
         $service = app(CourseAccessPlanService::class);
         app(CoursePlanAuthoringService::class)->createDefaults($course);
+        $course->accessPlans()->where('code', 'basic')->update(['price_egp' => 129]);
         config(['course_plans.enforce_commercial_floor' => true]);
         try {
             $service->selectedPlan($course, 'basic');
@@ -202,6 +209,7 @@ final class CourseCheckoutPolicyEditorTest extends TestCase
         $course->accessPlans()->where('code', 'basic')->update([
             'projects_enabled' => true, 'certificate_enabled' => true,
         ]);
+        $course->accessPlans()->where('code', 'guided')->update(['price_egp' => 199]);
         $html = view('admin.courses.partials.edit.access-plans', [
             'course' => $course->load('accessPlans'),
             'canViewCommercialReport' => true,

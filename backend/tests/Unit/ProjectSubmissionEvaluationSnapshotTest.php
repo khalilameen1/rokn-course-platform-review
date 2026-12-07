@@ -156,7 +156,7 @@ final class ProjectSubmissionEvaluationSnapshotTest extends TestCase
         // The historical v3 evaluator captured v5 access receipts. Do not let
         // the current receipt writer fabricate a never-issued v3/v6 layout.
         $snapshot['access']['terms']['version'] = 5;
-        unset($snapshot['access']['terms']['projects_enabled']);
+        unset($snapshot['access']['terms']['projects_enabled'], $snapshot['access']['terms']['price_egp']);
         $snapshot['fingerprint'] = $this->legacyDigest($snapshot);
 
         return $snapshot;

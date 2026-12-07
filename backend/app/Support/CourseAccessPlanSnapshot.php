@@ -258,7 +258,8 @@ final class CourseAccessPlanSnapshot
             throw new LogicException('Enhanced project output requires the enhanced project contract.');
         }
 
-        if ($version >= 2) {
+        $cashSale = $version >= 6 && (float) ($snapshot['price_egp'] ?? 0) > 0;
+        if ($version >= 2 && ! $cashSale) {
             $price = max(0, (int) $snapshot['price_coins']);
             $minimumPaid = (int) $snapshot['minimum_paid_coins'];
             if ($minimumPaid > $price) {

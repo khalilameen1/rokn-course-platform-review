@@ -55,7 +55,9 @@ final readonly class CoursePlanAuthoringService
                 $values = $this->definitions->applyAiPolicy($plan->getAttributes(), $tier, $template);
                 // A global capacity change is also a commercial change for
                 // future purchasers; it cannot bypass a costed offer's floor.
-                $this->economics->assertCommercialFloor($values, $plan->code);
+                if (isset($values['price_egp'])) {
+                    $this->economics->assertCommercialFloor($values, $plan->code);
+                }
                 $plan->forceFill(array_intersect_key(
                     $values,
                     array_flip(CoursePlanDefinitionService::AI_RUNTIME_FIELDS)
@@ -118,27 +120,15 @@ final readonly class CoursePlanAuthoringService
             ]);
         }
 
-        $prices = collect($allowedCodes)->mapWithKeys(fn (string $code) => [
-            $code => max(0, (int) data_get($input, "{$code}.price_coins", 0)),
-        ]);
-        if ($prices['guided'] < $prices['basic'] || $prices['mentor'] < $prices['guided']) {
-            throw ValidationException::withMessages([
-                'access_plans' => ['سعر كل مستوى يجب أن يساوي أو يزيد عن المستوى الذي قبله.'],
-            ]);
-        }
-
         DB::transaction(function () use (
             $course,
             $input,
             $allowedCodes,
-            $prices,
             $policyDefaults,
             $globalPolicy
         ): void {
             // Plan updates and purchases serialize on the course row.
             $lockedCourse = Course::query()->lockForUpdate()->findOrFail($course->id);
-            $lockedCourse->forceFill(['price' => (int) $prices[CourseAccessPlan::BASIC]])->save();
-
             $offers = [];
             foreach ($allowedCodes as $position => $code) {
                 $row = is_array($input[$code] ?? null) ? $input[$code] : [];
@@ -149,6 +139,10 @@ final readonly class CoursePlanAuthoringService
                 $runtime = $existingPlan
                     ? $existingPlan->getAttributes()
                     : (array) $policyDefaults->get($code, []);
+                $row += array_intersect_key($runtime, array_flip(['price_egp', 'price_coins', 'minimum_paid_coins']));
+                if (array_key_exists('price_egp', $row)) {
+                    $runtime['price_egp'] = $row['price_egp'];
+                }
                 $tier = (array) ($globalPolicy[$code] ?? []);
                 $template = (array) $policyDefaults->get($code, []);
                 if ($tier !== [] && $template !== []) {
@@ -165,7 +159,17 @@ final readonly class CoursePlanAuthoringService
                 $offers[$code] = $this->normalizeOffer($row, $existingPlan, $code, $position);
             }
 
-            $this->economics->assertUpgradePaths($offers);
+            $previousPrice = null;
+            foreach ($offers as $code => $offer) {
+                if (!$offer['is_active'] || $offer['price_egp'] === null) {
+                    continue;
+                }
+                $cash = \App\Support\Money::ofEgp($offer['price_egp']);
+                if ($previousPrice !== null && $cash->compareTo($previousPrice) <= 0) {
+                    throw ValidationException::withMessages(["access_plans.{$code}.price_egp" => ['سعر الفئة الأعلى لازم يزيد عن الفئة السابقة']]);
+                }
+                $previousPrice = $cash;
+            }
             foreach ($offers as $code => $offer) {
                 $lockedCourse->accessPlans()->updateOrCreate(['code' => $code], $offer);
             }
@@ -225,18 +229,6 @@ final readonly class CoursePlanAuthoringService
                 "access_plans.{$code}" => ['ميزانية المحادثة أو حجز الطلب غير صالحين لهذه الخطة.'],
             ]);
         }
-        $hasVariableCost = $chatEnabled || $feedback !== 'pass_only';
-        $priceCoins = max(0, (int) ($row['price_coins'] ?? 0));
-        if (
-            $minimumPaidCoins > $priceCoins
-            || ($hasVariableCost && $minimumPaidCoins <= 0)
-        ) {
-            throw ValidationException::withMessages([
-                "access_plans.{$code}.minimum_paid_coins" => [
-                    'الفئة ذات التكلفة المتغيرة تحتاج حدًا مدفوعًا موجبًا لا يزيد عن سعرها.',
-                ],
-            ]);
-        }
         if ($feedback !== 'pass_only' && (
             (int) ($row['project_feedback_token_budget'] ?? 0) < $maxOutputTokens
             || ! CoursePlanDefinitionService::fundsRequest($projectBudget, $projectReserve)
@@ -257,13 +249,16 @@ final readonly class CoursePlanAuthoringService
         $deliveryCost = array_key_exists('delivery_cost_usd', $row)
             ? ($row['delivery_cost_usd'] === '' ? null : $row['delivery_cost_usd'])
             : $existingPlan?->delivery_cost_usd;
-        $this->economics->assertCommercialFloor(array_merge($row, [
-            'delivery_cost_usd' => $deliveryCost,
-        ]), $code);
+        if (isset($row['price_egp'])) {
+            $this->economics->assertCommercialFloor(array_merge($row, [
+                'delivery_cost_usd' => $deliveryCost,
+            ]), $code);
+        }
 
         return [
             'name_ar' => CourseAccessPlan::LABELS[$code],
             'name_en' => CourseAccessPlan::LABELS[$code],
+            'price_egp' => array_key_exists('price_egp', $row) ? $row['price_egp'] : $existingPlan?->price_egp,
             'price_coins' => max(0, (int) ($row['price_coins'] ?? 0)),
             'minimum_paid_coins' => $minimumPaidCoins,
             'chat_enabled' => $chatEnabled,

@@ -30,8 +30,7 @@ class CourseRequest extends FormRequest
     public const SEARCH_KEYWORDS_MAX_LENGTH = 2000;
 
     private const EDITABLE_PLAN_FIELDS = [
-        'price_coins',
-        'minimum_paid_coins',
+        'price_egp',
         'is_active',
         'certificate_enabled',
         'delivery_cost_usd',
@@ -154,8 +153,7 @@ class CourseRequest extends FormRequest
             'access_plans.guided' => 'required_with:access_plans|array',
             'access_plans.mentor' => 'required_with:access_plans|array',
             'access_plans.*' => 'array:'.implode(',', self::EDITABLE_PLAN_FIELDS),
-            'access_plans.*.price_coins' => 'required_with:access_plans|integer|min:0|max:100000000',
-            'access_plans.*.minimum_paid_coins' => 'required_with:access_plans|integer|min:0|max:100000000',
+            'access_plans.*.price_egp' => 'sometimes|nullable|numeric|decimal:0,2|min:0.01|max:99999999.99',
             'access_plans.*.is_active' => 'nullable|boolean',
             'access_plans.*.certificate_enabled' => 'nullable|boolean',
             'access_plans.*.delivery_cost_usd' => 'nullable|numeric|min:0|max:999999.999999',

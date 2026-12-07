@@ -26,42 +26,23 @@ final class CoursePublishingPriceFloorMessageTest extends TestCase
         ]);
     }
 
-    public function test_blocker_names_the_minimum_price_from_the_same_evaluation(): void
+    public function test_cash_floor_uses_the_discounted_egp_quote_and_coins_cannot_substitute_for_a_price(): void
     {
-        $terms = ['delivery_cost_usd' => 3.6, 'price_coins' => 590, 'minimum_paid_coins' => 590];
+        \App\Models\Setting::query()->firstOrCreate([])->forceFill([
+            'openrouter_usd_to_egp_rate' => 50, 'reward_discount_percent' => 20,
+        ])->save();
+        config(['course_plans.net_egp_per_charged_egp' => 0.9]);
+        $terms = ['price_egp' => 5, 'delivery_cost_usd' => 3.6];
         $quote = app(CoursePlanEconomicsService::class)->evaluate($terms);
         self::assertFalse($quote['meets_floor']);
         $issues = $this->planIssues([
             CourseAccessPlan::BASIC => $terms,
-            CourseAccessPlan::GUIDED => ['delivery_cost_usd' => 0, 'price_coins' => 900, 'minimum_paid_coins' => 900],
-            CourseAccessPlan::MENTOR => ['delivery_cost_usd' => 0, 'price_coins' => 1000, 'minimum_paid_coins' => 1000],
+            CourseAccessPlan::GUIDED => ['price_coins' => 90000, 'delivery_cost_usd' => 0],
+            CourseAccessPlan::MENTOR => ['price_egp' => 900, 'delivery_cost_usd' => 0],
         ]);
 
-        $blocker = collect($issues)->first(fn (string $issue): bool => str_contains($issue, 'لا تغطي التكلفة'));
-        self::assertNotNull($blocker);
-        self::assertStringContainsString('«basic»', $blocker);
-        self::assertStringContainsString("السعر {$quote['required_price_coins']} عملة على الأقل", $blocker);
-        self::assertStringContainsString("الحد المدفوع {$quote['required_paid_coins']} عملة على الأقل", $blocker);
-    }
-
-    public function test_blocker_only_names_the_term_that_is_below_the_floor(): void
-    {
-        $quote = app(CoursePlanEconomicsService::class)->evaluate(['delivery_cost_usd' => 3.6, 'price_coins' => 0]);
-        $terms = [
-            'delivery_cost_usd' => 3.6,
-            'price_coins' => $quote['required_price_coins'],
-            'minimum_paid_coins' => $quote['required_paid_coins'] - 1,
-        ];
-        $issues = $this->planIssues([
-            CourseAccessPlan::BASIC => $terms,
-            CourseAccessPlan::GUIDED => ['delivery_cost_usd' => 0, 'price_coins' => 5000, 'minimum_paid_coins' => 5000],
-            CourseAccessPlan::MENTOR => ['delivery_cost_usd' => 0, 'price_coins' => 6000, 'minimum_paid_coins' => 6000],
-        ]);
-
-        $blocker = collect($issues)->first(fn (string $issue): bool => str_contains($issue, 'لا تغطي التكلفة'));
-        self::assertNotNull($blocker);
-        self::assertStringNotContainsString('اجعل السعر', $blocker);
-        self::assertStringContainsString("اجعل الحد المدفوع {$quote['required_paid_coins']} عملة على الأقل", $blocker);
+        self::assertContains("الفئة «basic» تحتاج سعرًا لا يقل عن {$quote['required_price_egp']} جنيه", $issues);
+        self::assertContains('أضف سعر الفئة «guided» بالجنيه قبل النشر', $issues);
     }
 
     /** @param array<string, array<string, mixed>> $terms @return list<string> */

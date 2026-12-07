@@ -64,8 +64,8 @@ final readonly class CoursePlanDefinitionService
      */
     public function applyAiPolicy(array $row, array $tier, array $template): array
     {
-        $paid = (int) ($row['price_coins'] ?? 0) > 0
-            && (int) ($row['minimum_paid_coins'] ?? 0) > 0;
+        $paid = (float) ($row['price_egp'] ?? 0) > 0 || ((int) ($row['price_coins'] ?? 0) > 0
+            && (int) ($row['minimum_paid_coins'] ?? 0) > 0);
         $chatLimit = max(0, (int) ($tier['chat_message_limit'] ?? 0));
         $chat = $paid
             && ! empty($tier['chat_enabled'])
