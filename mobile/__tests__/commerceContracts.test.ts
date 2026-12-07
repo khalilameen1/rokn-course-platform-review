@@ -380,6 +380,7 @@ describe('commerce API contracts', () => {
               code: 'mentor',
               name: 'متابعة',
               price_coins: 900,
+              price_egp: 90,
               minimum_paid_coins: 0,
               chat_enabled: true,
               chat_message_limit: 40,
@@ -393,6 +394,7 @@ describe('commerce API contracts', () => {
               code: 'basic',
               name: 'تعلم',
               price_coins: 300,
+              price_egp: 30,
               minimum_paid_coins: 0,
               chat_enabled: false,
               project_feedback_level: 'pass_only',
@@ -404,7 +406,7 @@ describe('commerce API contracts', () => {
             {
               code: 'guided',
               name: 'إرشاد',
-              price_coins: 600,
+              price_egp: 60,
               minimum_paid_coins: 0,
               chat_enabled: true,
               chat_message_limit: 10,
@@ -447,7 +449,7 @@ describe('commerce API contracts', () => {
       expect.arrayContaining([
         expect.objectContaining({
           code: 'guided',
-          priceCoins: 600,
+          priceEgp: 60,
           chatEnabled: true,
           chatMessageLimit: 10,
           projectFeedbackLevel: 'report',
@@ -455,7 +457,7 @@ describe('commerce API contracts', () => {
         }),
         expect.objectContaining({
           code: 'mentor',
-          priceCoins: 900,
+          priceEgp: 90,
           projectFeedbackLevel: 'enhanced',
           projectOutputEnabled: true,
         }),

@@ -1,7 +1,6 @@
 import {CHECKOUT_ATTEMPT_KEY} from './financialRecoveryKeys';
 import {z} from 'zod';
 import {numeric} from './api/responseDecoding';
-import * as Crypto from 'expo-crypto';
 import {
   accountScopedStorageKey,
   assertAccountSessionBoundary,
@@ -94,108 +93,11 @@ export const readCoinCheckoutAttempts = async (
   return attempts;
 };
 
-export const readCoinCheckoutAttempt = async (
-  packageId: number,
-  boundary: AccountSessionBoundary,
-) => {
-  const attempts = await readCoinCheckoutAttempts(boundary);
-  return attempts.find(attempt => attempt.packageId === packageId) ?? null;
-};
-
-export const getOrCreateCoinCheckoutAttempt = async (
-  packageId: number,
-  expectedPrice: number,
-  expectedCoins: number,
-  boundary: AccountSessionBoundary,
-): Promise<CoinCheckoutAttempt> =>
-  withStorageLock(boundary, async storageKey => {
-    const attempts = normalizeLedger(await getItem(storageKey));
-    assertAccountSessionBoundary(boundary);
-    const stored = attempts.find(attempt => attempt.packageId === packageId);
-    if (stored) return stored;
-
-    const attempt = {
-      idempotencyKey: Crypto.randomUUID().toLowerCase(),
-      packageId,
-      expectedPrice,
-      expectedCoins,
-      createdAt: new Date().toISOString(),
-    } satisfies CoinCheckoutAttempt;
-    const persisted = await saveAttempts(storageKey, [...attempts, attempt]);
-    if (!persisted) throw new Error('CHECKOUT_IDEMPOTENCY_UNAVAILABLE');
-    return attempt;
-  });
-
-export const rememberCoinCheckoutOrder = async (
-  attempt: CoinCheckoutAttempt,
-  orderRef: string,
-  boundary: AccountSessionBoundary,
-) =>
-  withStorageLock(boundary, async storageKey => {
-    const attempts = normalizeLedger(await getItem(storageKey));
-    assertAccountSessionBoundary(boundary);
-    const current = attempts.find(
-      candidate => candidate.idempotencyKey === attempt.idempotencyKey,
-    );
-    if (!current) {
-      return saveAttempts(storageKey, [
-        ...attempts.filter(
-          candidate => candidate.packageId !== attempt.packageId,
-        ),
-        {...attempt, orderRef},
-      ]);
-    }
-    return saveAttempts(
-      storageKey,
-      attempts.map(candidate =>
-        candidate.idempotencyKey === attempt.idempotencyKey
-          ? {...candidate, orderRef}
-          : candidate,
-      ),
-    );
-  });
-
-export const reassociateCoinCheckoutAttempt = async (
-  attempt: CoinCheckoutAttempt,
-  serverAttempt: {
-    packageId: number;
-    orderRef: string;
-    expectedPrice: number;
-    expectedCoins: number;
-  },
-  boundary: AccountSessionBoundary,
-) =>
-  withStorageLock(boundary, async storageKey => {
-    const attempts = normalizeLedger(await getItem(storageKey));
-    assertAccountSessionBoundary(boundary);
-    const replacement = attemptSchema.safeParse({
-      idempotencyKey: attempt.idempotencyKey,
-      packageId: serverAttempt.packageId,
-      expectedPrice: serverAttempt.expectedPrice,
-      expectedCoins: serverAttempt.expectedCoins,
-      createdAt: attempt.createdAt,
-      orderRef: serverAttempt.orderRef,
-    });
-    if (!replacement.success)
-      throw new Error('CHECKOUT_RECOVERY_RECORD_INVALID');
-
-    return saveAttempts(storageKey, [
-      ...attempts.filter(
-        candidate =>
-          candidate.idempotencyKey !== attempt.idempotencyKey &&
-          candidate.packageId !== serverAttempt.packageId,
-      ),
-      replacement.data,
-    ]);
-  });
-
 export const clearCoinCheckoutAttempt = async (
   expectedIdempotencyKey: string,
   boundary: AccountSessionBoundary,
 ) => {
-  // Terminal server truth can be delivered while this optional cleanup waits
-  // for native storage. Keep the raw operation in the existing queue so a
-  // later required intent write cannot overtake its removal.
+  // A slow cleanup must not delay delivery of a verified settlement.
   const cleanup = withStorageLock(boundary, async storageKey => {
     const attempts = normalizeLedger(await getItem(storageKey));
     assertAccountSessionBoundary(boundary);

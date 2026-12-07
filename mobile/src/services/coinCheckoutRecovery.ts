@@ -7,7 +7,6 @@ import {
   readCoinCheckoutAttempts,
 } from './coinCheckoutAttemptStore';
 import {
-  abandonCoinCheckoutOrder,
   reconcileCoinCheckoutOrder,
 } from './coinCheckoutHttp';
 import {
@@ -27,12 +26,7 @@ export const reconcileCoinCheckoutAttempt = async (
 ): Promise<CoinCheckoutResult> => {
   assertAccountSessionBoundary(boundary);
   if (!attempt.orderRef) {
-    // Recovery may reconcile an order which the learner actually opened, but
-    // it must never create one from a client-only intent. Doing so on launch,
-    // foreground or package switch manufactures a `pending` payment which the
-    // learner never saw. If initiation previously reached the server but its
-    // response was lost, the next explicit tap is still recovered by the
-    // server's `pending_checkout_exists` contract.
+    // A local intent without an order never reached a payable state.
     await clearCoinCheckoutAttempt(attempt.idempotencyKey, boundary);
     return {
       success: false,
@@ -94,52 +88,4 @@ export const reconcilePendingCoinCheckoutAttempts = async (
   }
 
   return {credits, pending};
-};
-
-export const retireCoinCheckoutAttempt = async (
-  attempt: CoinCheckoutAttempt,
-  boundary: AccountSessionBoundary,
-): Promise<CoinCheckoutResult> => {
-  let orderRef = attempt.orderRef;
-  if (!orderRef) {
-    const recovered = await reconcileCoinCheckoutAttempt(attempt, boundary);
-    if (recovered.success || !recovered.pending || !recovered.orderRef) {
-      return recovered;
-    }
-    orderRef = recovered.orderRef;
-  }
-
-  return retireCoinCheckoutOrder(orderRef, boundary, attempt.idempotencyKey);
-};
-
-export const retireCoinCheckoutOrder = async (
-  orderRef: string,
-  boundary: AccountSessionBoundary,
-  savedAttemptKey?: string,
-): Promise<CoinCheckoutResult> => {
-  const abandoned = await abandonCoinCheckoutOrder(orderRef, boundary);
-  if (!abandoned.pending && savedAttemptKey) {
-    await clearCoinCheckoutAttempt(savedAttemptKey, boundary);
-  }
-  return {
-    success: abandoned.approved,
-    pending: abandoned.pending,
-    cancelled: !abandoned.approved && !abandoned.pending,
-    coinsAdded: abandoned.approved ? abandoned.coinsAdded : 0,
-    orderRef,
-  };
-};
-
-export const reconcileCoinCheckoutPackageSwitch = async (
-  selectedPackageId: number,
-  boundary: AccountSessionBoundary,
-): Promise<CoinCheckoutResult | null> => {
-  const attempts = await readCoinCheckoutAttempts(boundary);
-  for (const attempt of attempts) {
-    if (attempt.packageId === selectedPackageId) continue;
-    assertAccountSessionBoundary(boundary);
-    const retired = await retireCoinCheckoutAttempt(attempt, boundary);
-    if (retired.success || retired.pending) return retired;
-  }
-  return null;
 };

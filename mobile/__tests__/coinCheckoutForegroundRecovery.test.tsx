@@ -79,8 +79,6 @@ jest.mock('../src/services/guestAccountMigration', () => ({}));
 
 import {useAppRuntime} from '../src/screens/appInitializer/useAppRuntime';
 import {subscribeWalletSettlements} from '../src/services/walletSettlement';
-import {runCoinCheckoutSingleFlight} from '../src/services/coinCheckoutCoordinator';
-import type {CoinCheckoutResult} from '../src/services/coinCheckoutTypes';
 
 const runtimeInput = {
   sessionReady: true,
@@ -91,15 +89,8 @@ const runtimeInput = {
 };
 
 describe('foreground checkout handoff to runtime recovery', () => {
-  it.each([
-    ['pending', false],
-    ['pending', true],
-    ['paid', false],
-    ['cancelled', true],
-  ] as const)(
-    'recovers a sibling after a %s browser return (still pending %s)',
-    async (checkoutOutcome, pendingSibling) => {
-      const orderRef = `PKG-FOREGROUND-${checkoutOutcome}-${pendingSibling}`;
+  it.each([true, false])('recovers issued receipts on foreground (pending sibling %s)', async pendingSibling => {
+      const orderRef = 'PKG-FOREGROUND-' + pendingSibling;
       jest.useFakeTimers();
       mockRecoverAttempts.mockReset().mockResolvedValue(null);
       mockNavigation.setParams.mockClear();
@@ -135,25 +126,6 @@ describe('foreground checkout handoff to runtime recovery', () => {
         expect(mockRecoverAttempts).toHaveBeenCalledTimes(1);
         mockRecoverAttempts.mockClear();
 
-        let finishCheckout!: (result: CoinCheckoutResult) => void;
-        const providerCheckout = jest.fn(
-          () =>
-            new Promise<CoinCheckoutResult>(resolve => {
-              finishCheckout = resolve;
-            }),
-        );
-        const checkout = runCoinCheckoutSingleFlight(
-          'foreground-owner:1',
-          'course-52',
-          providerCheckout,
-        );
-        await act(async () => {
-          AppState.currentState = 'background';
-          appStateChanged('background');
-          AppState.currentState = 'active';
-          appStateChanged('active');
-        });
-        expect(mockRecoverAttempts).not.toHaveBeenCalled();
         mockRecoverAttempts.mockResolvedValueOnce({
           pending: pendingSibling,
           credits: [
@@ -167,21 +139,11 @@ describe('foreground checkout handoff to runtime recovery', () => {
           ],
         });
         await act(async () => {
-          finishCheckout({
-            success: checkoutOutcome === 'paid',
-            pending: checkoutOutcome === 'pending',
-            cancelled: checkoutOutcome === 'cancelled',
-            coinsAdded: checkoutOutcome === 'paid' ? 400 : 0,
-            orderRef: `PKG-OPEN-CHECKOUT-${checkoutOutcome}`,
-          });
-          await checkout;
+          AppState.currentState = 'background';
+          appStateChanged('background');
+          AppState.currentState = 'active';
+          appStateChanged('active');
         });
-        if (checkoutOutcome === 'pending') {
-          expect(refreshAfterCurrent).not.toHaveBeenCalled();
-          await act(async () => {
-            jest.advanceTimersByTime(4_000);
-          });
-        }
         expect(mockRecoverAttempts).toHaveBeenCalledTimes(1);
         expect(refreshAfterCurrent).toHaveBeenCalledTimes(1);
         await act(async () => {
@@ -190,7 +152,6 @@ describe('foreground checkout handoff to runtime recovery', () => {
         expect(mockRecoverAttempts).toHaveBeenCalledTimes(
           pendingSibling ? 2 : 1,
         );
-        expect(providerCheckout).toHaveBeenCalledTimes(1);
         expect(refreshAfterCurrent).toHaveBeenCalledTimes(1);
         expect(mockNavigation.dispatch).not.toHaveBeenCalled();
         expect(mockNavigation.setParams).not.toHaveBeenCalled();

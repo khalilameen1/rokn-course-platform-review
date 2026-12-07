@@ -1,5 +1,7 @@
+import {minimumCoursePrice} from './coursePlanPrice';
 import coursePlanCodes from '../../config/contracts/course_plan_codes.json';
 import {isLearningAccessType} from './courseContractShared';
+import {z} from 'zod';
 import {courseDurationMinutes} from '../../utils/courseDetailsPresentation';
 import {
   firstBoolean,
@@ -34,89 +36,85 @@ const courseUserRating = (value: unknown): number | null => {
   return rating !== undefined && Number.isInteger(rating) ? rating : null;
 };
 
-const hasValidCourseModuleContract = (rawModules: unknown): boolean => {
-  if (!Array.isArray(rawModules) || !rawModules.length) return false;
-  const moduleIds = new Set<string>();
-  const sectionIds = new Set<string>();
-  const contentIds = new Set<string>();
-  return rawModules.every(rawModule => {
-    if (!isApiRecord(rawModule)) return false;
-    const moduleId = stableCourseContentId(rawModule.id);
-    if (
-      !moduleId ||
-      moduleIds.has(moduleId) ||
-      !String(rawModule.title || '').trim()
-    ) {
-      return false;
-    }
-    moduleIds.add(moduleId);
-    if (!Array.isArray(rawModule.sections) || !rawModule.sections.length) {
-      return false;
-    }
-    return rawModule.sections.every(rawSection => {
-      if (!isApiRecord(rawSection)) return false;
-      const type = String(rawSection.type || '').toLowerCase();
-      if (!['lesson', 'project'].includes(type)) return false;
-      const sectionId = stableCourseContentId(rawSection.id);
-      if (
-        !sectionId ||
-        sectionIds.has(sectionId) ||
-        !String(rawSection.title || '').trim()
-      ) {
-        return false;
-      }
-      sectionIds.add(sectionId);
-      const content = isApiRecord(rawSection.content) ? rawSection.content : {};
-      const contentId = stableCourseContentId(
-        content.id || rawSection.content_id,
-      );
-      const contentKey = `${type}:${contentId}`;
-      if (!contentId || contentIds.has(contentKey)) return false;
-      contentIds.add(contentKey);
-      return true;
-    });
-  });
-};
+const contentIdentifier = z
+  .unknown()
+  .transform(stableCourseContentId)
+  .pipe(z.string().min(1));
+const label = z.unknown().refine(value => Boolean(String(value || '').trim()));
+const sectionType = z
+  .unknown()
+  .transform(value => String(value || '').toLowerCase())
+  .pipe(z.enum(['lesson', 'project']));
 
-const hasValidAccessPlans = (plans: unknown): boolean => {
-  const planCodes = new Set<string>();
-  return (
-    Array.isArray(plans) &&
-    plans.length === 3 &&
-    plans.every(plan => {
-      if (!isApiRecord(plan)) return false;
-      const code = String(plan.code || '')
-        .trim()
-        .toLowerCase();
-      const price = nonNegativeNumber(plan.price_coins);
-      const minimumPaid = nonNegativeNumber(plan.minimum_paid_coins);
-      const feedback = String(plan.project_feedback_level || '');
-      const booleans = [
-        plan.chat_enabled,
-        plan.project_report_enabled,
-        plan.project_thread_reply_enabled,
-        plan.project_output_enabled,
-        plan.certificate_enabled,
-      ];
-      if (
-        !coursePlanCodes.includes(code) ||
-        planCodes.has(code) ||
-        !String(plan.name || '').trim() ||
-        !Number.isSafeInteger(price) ||
-        price === null ||
-        !Number.isSafeInteger(minimumPaid) ||
-        minimumPaid === null ||
-        minimumPaid > price ||
-        !['pass_only', 'report', 'enhanced'].includes(feedback) ||
-        booleans.some(value => firstBoolean(value) === undefined)
-      ) {
-        return false;
+const modulesSchema = z
+  .array(
+    z.object({
+      id: contentIdentifier,
+      title: label,
+      sections: z
+        .array(
+          z.object({
+            id: contentIdentifier,
+            title: label,
+            type: sectionType,
+            content: z.unknown().optional(),
+            content_id: z.unknown().optional(),
+          }),
+        )
+        .min(1),
+    }),
+  )
+  .min(1)
+  .refine(modules => {
+    const moduleIds = new Set<string>();
+    const sectionIds = new Set<string>();
+    const contentIds = new Set<string>();
+    for (const module of modules) {
+      if (moduleIds.has(module.id)) return false;
+      moduleIds.add(module.id);
+      for (const section of module.sections) {
+        if (sectionIds.has(section.id)) return false;
+        sectionIds.add(section.id);
+        const content = isApiRecord(section.content) ? section.content : {};
+        const contentId = stableCourseContentId(
+          content.id || section.content_id,
+        );
+        const key = `${section.type}:${contentId}`;
+        if (!contentId || contentIds.has(key)) return false;
+        contentIds.add(key);
       }
-      planCodes.add(code);
-      return true;
-    })
-  );
-};
+    }
+    return true;
+  });
+
+const feature = z.unknown().refine(value => firstBoolean(value) !== undefined);
+const accessPlansSchema = z
+  .array(
+    z
+      .object({
+        code: z
+          .unknown()
+          .transform(value =>
+            String(value || '')
+              .trim()
+              .toLowerCase(),
+          )
+          .pipe(z.enum(coursePlanCodes)),
+        name: label,
+        price_egp: z.coerce.number().positive().nullish(),
+        project_feedback_level: z
+          .unknown()
+          .transform(value => String(value || ''))
+          .pipe(z.enum(['pass_only', 'report', 'enhanced'])),
+        chat_enabled: feature,
+        project_report_enabled: feature,
+        project_thread_reply_enabled: feature,
+        project_output_enabled: feature,
+        certificate_enabled: feature,
+      }),
+  )
+  .length(3)
+  .refine(plans => new Set(plans.map(plan => plan.code)).size === plans.length);
 
 const assertCourseDetailsContract = (course: unknown): CourseDto => {
   if (!isApiRecord(course)) {
@@ -150,12 +148,13 @@ const assertCourseDetailsContract = (course: unknown): CourseDto => {
     throw new Error('API_CONTRACT_INVALID_COURSE_DETAILS');
   }
 
+  const duration = courseDurationMinutes(course);
   if (
     !comingSoon &&
-    (!hasValidAccessPlans(course.access_plans) ||
-      courseDurationMinutes(course) === null ||
-      Number(courseDurationMinutes(course)) <= 0 ||
-      !hasValidCourseModuleContract(course.modules))
+    (!accessPlansSchema.safeParse(course.access_plans).success ||
+      duration === null ||
+      duration <= 0 ||
+      !modulesSchema.safeParse(course.modules).success)
   ) {
     throw new Error('API_CONTRACT_INVALID_COURSE_DETAILS');
   }
@@ -163,9 +162,6 @@ const assertCourseDetailsContract = (course: unknown): CourseDto => {
 };
 
 const courseModules = (course: CourseDto): CourseModulePreview[] => {
-  if (!hasValidCourseModuleContract(course.modules)) {
-    throw new Error('API_CONTRACT_INVALID_COURSE_CONTENT');
-  }
   let reelNumber = 0;
   return (Array.isArray(course.modules) ? course.modules : []).flatMap(
     module => {
@@ -230,25 +226,13 @@ const planOrder = new Map(coursePlanCodes.map((code, index) => [code, index]));
 const mapAccessPlans = (course: CourseDto): CourseAccessPlan[] => {
   const seenPlanCodes = new Set<string>();
   return resourceList<CourseAccessPlanDto>(course.access_plans)
-    .filter(plan => {
-      const price = nonNegativeNumber(plan.price_coins);
-      return (
-        String(plan.code || '').trim().length > 0 &&
-        price !== null &&
-        Number.isSafeInteger(price) &&
-        price >= 0
-      );
-    })
+    .filter(plan => (nonNegativeNumber(plan.price_egp) ?? 0) > 0)
     .map(plan => {
       const code = String(plan.code).trim().toLowerCase();
       return {
         code,
         name: String(plan.name).trim(),
-        priceCoins: requireNonNegativeNumber(plan.price_coins, 'PLAN_PRICE'),
-        minimumPaidCoins: requireNonNegativeNumber(
-          plan.minimum_paid_coins,
-          'PLAN_MINIMUM_PAID',
-        ),
+        priceEgp: requireNonNegativeNumber(plan.price_egp, 'PLAN_PRICE_EGP'),
         chatEnabled: valueAsBoolean(plan.chat_enabled),
         projectsEnabled:
           plan.projects_enabled === undefined
@@ -285,8 +269,7 @@ const mapAccessPlans = (course: CourseDto): CourseAccessPlan[] => {
     })
     .sort(
       (left, right) =>
-        (planOrder.get(left.code) ?? 100) - (planOrder.get(right.code) ?? 100) ||
-        left.priceCoins - right.priceCoins,
+        (planOrder.get(left.code) ?? 100) - (planOrder.get(right.code) ?? 100),
     );
 };
 
@@ -308,10 +291,7 @@ export const mapCourseDetailsPayload = (value: unknown): CourseDetails => {
     title: displayText(course.title) || 'كورس ركن',
     description: displayText(course.description),
     imageUrl: displayImageUrl(course.image),
-    price:
-      accessPlans.length > 0
-        ? Math.min(...accessPlans.map(plan => plan.priceCoins))
-        : null,
+    price: minimumCoursePrice(accessPlans),
     instructor: displayText(teacher?.name) || 'فريق ركن',
     instructorBio: displayText(teacher?.bio) || displayText(teacher?.job_title),
     instructorImage: displayImageUrl(teacher?.image),

@@ -2,7 +2,6 @@ import {accountSessionQuery} from '../../../services/query/accountSessionQuery';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import type {Dispatch, SetStateAction} from 'react';
-import type {CoinPackage} from '../../../services/api/coinPackageMapper';
 import {isCourseRevisionChangedError} from '../../../services/api/courseReadFailures';
 import {
   getCourseDetailsSnapshot,
@@ -113,7 +112,6 @@ export const useCourseDetailsData = ({
     [courseId, keys],
   );
   const walletKey = useMemo(() => keys.wallet(), [keys]);
-  const [remotePackages, setRemotePackages] = useState<CoinPackage[]>([]);
   const [walletOverride, setWalletOverride] = useState<{
     wallet: CourseWalletState;
     at: number;
@@ -257,7 +255,6 @@ export const useCourseDetailsData = ({
   // A new owner or course starts without the previous one's local overlays.
   useEffect(() => {
     setWalletOverride(null);
-    setRemotePackages([]);
     setOwnershipReloading(false);
   }, [courseId, scope]);
 
@@ -379,11 +376,9 @@ export const useCourseDetailsData = ({
     commerce: {
       balance: remoteWallet?.balance ?? null,
       loading: needsCommerce && wallet.isFetching,
-      packages: remotePackages,
       paidBalance: remoteWallet?.paidBalance ?? null,
       rewardBalance: remoteWallet?.rewardBalance ?? null,
       rewardContributionCap: remoteWallet?.rewardContributionCap ?? null,
-      setPackages: setRemotePackages,
       spendableBalance: remoteWallet?.spendableBalance ?? null,
       updateWallet: updateRemoteWallet,
     },

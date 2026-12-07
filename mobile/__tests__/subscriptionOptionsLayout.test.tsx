@@ -42,8 +42,8 @@ jest.mock('../src/hooks/useCourseSubscriptionCheckout', () => ({
 const plans: CourseAccessPlan[] = ['basic', 'guided', 'mentor'].map(
   (code, index) => ({
     code,
-    name: code,
-    priceCoins: [400, 650, 900][index],
+    name: ['Basic', 'Plus', 'Pro'][index],
+    priceEgp: [400, 650, 900][index],
     chatEnabled: index > 0,
     chatMessageLimit: 40,
     projectsEnabled: index > 0,
@@ -100,20 +100,21 @@ describe('horizontal subscription comparison on phones', () => {
     mockCheckoutOverrides = {
       quote: {
         status: 'quoted',
-        deficit: 250,
+        originalPrice: 40000,
+        finalPrice: 3750,
+        deficit: 0,
         rewardCoins: 0,
         planCode: 'basic',
         channel: 'direct',
         remainingPaidCoins: 0,
       },
-      coinPackage: {id: '5', coins: 250, price: 37.5, label: 'رصيد'},
     };
     mount();
     const cardText = choices().map(card =>
       card.findAllByType(Text).map(node => node.props.children),
     );
     expect(cardText[0]).not.toContain('٣٧٫٥ جنيه');
-    expect(cardText[1].join(' ')).not.toContain('جنيه');
+    expect(cardText[1].join(' ')).toContain('٦٥٠ جنيه');
     expect(choices()[0].props.accessibilityLabel).not.toContain(
       'تدفع ٣٧٫٥ جنيه',
     );

@@ -59,7 +59,7 @@ type Params = Parameters<typeof usePurchaseEntry>[0];
 const plan: Params['accessPlans'][number] = {
   code: 'basic',
   name: 'Basic',
-  priceCoins: 400,
+  priceEgp: 400,
   chatEnabled: false,
   chatMessageLimit: 0,
   projectFeedbackLevel: 'pass_only',
@@ -95,10 +95,7 @@ it.each(['pending_cancel', 'early_resume'])(
         routeParams: {courseId: 'recovery-course'},
         primaryAction: {kind: 'choose_plan', label: 'اختر الاشتراك'},
         selectedPlanCode: 'basic',
-        purchasePrice: 400,
-        spendableBalance: 0,
         closePurchase: () => setStep(null),
-        openForTerms: jest.fn(),
         showPlans: jest.fn(),
         setNotice: jest.fn(),
       });

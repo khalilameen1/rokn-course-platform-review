@@ -26,9 +26,10 @@ describe('course checkout transport', () => {
       expect(
         transport.resolveCheckoutTransport('course', 'ios', 'appstore'),
       ).toMatchObject({
-        kind: 'native',
-        channel: 'appstore',
-        apiChannel: 'apple',
+        kind: 'external',
+        channel: 'direct',
+        apiChannel: 'direct',
+        surface: 'browser',
       });
       expect(
         transport.resolveCheckoutTransport('wallet', 'android', 'direct'),
@@ -67,9 +68,7 @@ describe('course checkout transport', () => {
       } = require('../src/services/checkoutRouting');
       for (const channel of ['direct', 'play', 'appstore'] as const) {
         expect(resolveCheckoutTransport('course', platform, channel)).toEqual(
-          platform === 'ios' && channel === 'appstore'
-            ? {kind: 'native', channel: 'appstore', apiChannel: 'apple'}
-            : {
+          {
                 kind: 'external',
                 channel: 'direct',
                 apiChannel: 'direct',
@@ -85,7 +84,7 @@ describe('course checkout transport', () => {
     },
   );
 
-  it('binds the App Store configuration to native Apple purchase and recovery', () => {
+  it('opens course payment in the browser and preserves native wallet recovery on iOS', () => {
     jest.resetModules();
     jest.isolateModules(() => {
       jest.doMock('react-native', () => ({Platform: {OS: 'ios'}}));
@@ -98,14 +97,13 @@ describe('course checkout transport', () => {
       ).toBe('appstore');
       const transport = require('../src/services/checkoutRouting');
       expect(transport.courseCheckoutTransport).toEqual({
-        kind: 'native',
-        channel: 'appstore',
-        apiChannel: 'apple',
+        kind: 'external',
+        channel: 'direct',
+        apiChannel: 'direct',
+        surface: 'browser',
       });
-      expect(transport.walletCheckoutTransport).toEqual(
-        transport.courseCheckoutTransport,
-      );
-      expect(transport.canRecoverExternalCheckout).toBe(false);
+      expect(transport.walletCheckoutTransport).toMatchObject({kind: 'native', apiChannel: 'apple'});
+      expect(transport.canRecoverExternalCheckout).toBe(true);
     });
   });
 

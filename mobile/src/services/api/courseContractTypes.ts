@@ -73,8 +73,7 @@ export type CourseModulePreview = {
 export type CourseAccessPlan = {
   code: string;
   name: string;
-  priceCoins: number;
-  minimumPaidCoins?: number;
+  priceEgp?: number | null;
   chatEnabled: boolean;
   chatMessageLimit: number;
   projectFeedbackLevel: 'pass_only' | 'report' | 'enhanced' | string;

@@ -1,3 +1,4 @@
+import {LRUCache} from 'lru-cache';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {Dispatch, SetStateAction} from 'react';
 import {CAN_START_COIN_CHECKOUT} from '../../../constants/distribution';
@@ -10,7 +11,7 @@ import type {
 import type {CourseAccessPlan} from '../../../services/roknApi';
 import {trackProductEvent} from '../../../services/productAnalytics';
 import {getCoursePurchaseExitOffer} from '../../../services/api/engagement';
-import type {DialogStep, PurchaseFlowTerms} from './useCoursePurchaseFlow';
+import type {DialogStep} from './useCoursePurchaseFlow';
 import {type CoursePrimaryAction} from './selectors';
 
 type Params = {
@@ -23,15 +24,12 @@ type Params = {
   pageReady: boolean;
   presentationActive?: boolean;
   primaryAction: CoursePrimaryAction;
-  purchasePrice: number;
   remoteSession: boolean | null;
   routeParams: CourseDetailsRouteParams;
   selectedPlanCode?: string;
   closePurchase: () => void;
-  openForTerms: (terms: PurchaseFlowTerms) => void;
   showPlans: () => void;
   setNotice: Dispatch<SetStateAction<string>>;
-  spendableBalance: number;
 };
 
 type PrimaryActionHandlers = {
@@ -41,16 +39,10 @@ type PrimaryActionHandlers = {
 
 // Once an offer was shown OR buying was attempted, do not pursue this learner
 // with the same course's exit offer again during this app process.
-const retentionShownCourses = new Set<string>();
+const retentionShownCourses = new LRUCache<string, true>({max: 64});
 
 const rememberRetentionOffer = (key: string) => {
-  retentionShownCourses.delete(key);
-  retentionShownCourses.add(key);
-  while (retentionShownCourses.size > 64) {
-    const oldest = retentionShownCourses.values().next().value;
-    if (typeof oldest !== 'string') break;
-    retentionShownCourses.delete(oldest);
-  }
+  retentionShownCourses.set(key, true);
 };
 
 export function usePurchaseEntry({
@@ -63,15 +55,12 @@ export function usePurchaseEntry({
   pageReady,
   presentationActive = true,
   primaryAction,
-  purchasePrice,
   remoteSession,
   routeParams,
   selectedPlanCode,
   closePurchase,
-  openForTerms,
   showPlans,
   setNotice,
-  spendableBalance,
 }: Params) {
   const autoHandledRef = useRef(false);
   const [retentionQueued, setRetentionQueued] = useState<{
@@ -155,20 +144,9 @@ export function usePurchaseEntry({
         case 'purchase':
           break;
       }
-      openForTerms({
-        forcePlanSelection: primaryAction.kind === 'choose_plan',
-        purchasePrice,
-        spendableBalance,
-      });
+      showPlans();
     },
-    [
-      openLogin,
-      primaryAction.kind,
-      purchasePrice,
-      openForTerms,
-      setNotice,
-      spendableBalance,
-    ],
+    [openLogin, showPlans, primaryAction.kind, setNotice],
   );
 
   useEffect(() => {
@@ -222,17 +200,11 @@ export function usePurchaseEntry({
       consumeRouteIntent();
       return;
     }
-    openForTerms({
-      forcePlanSelection: !resumedPlanCode && accessPlans.length > 1,
-      purchasePrice,
-      spendableBalance,
-    });
+    showPlans();
     consumeRouteIntent();
   }, [
     accessPlans,
     consumeRouteIntent,
-    purchasePrice,
-    spendableBalance,
     openLogin,
     owned,
     pageReady,
@@ -242,7 +214,6 @@ export function usePurchaseEntry({
     routeParams.purchasePlanCode,
     selectedPlanCode,
     showPlans,
-    openForTerms,
     setNotice,
   ]);
 

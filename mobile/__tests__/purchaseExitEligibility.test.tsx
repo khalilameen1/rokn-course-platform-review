@@ -29,15 +29,12 @@ function harness() {
     pageReady: true,
     presentationActive: true,
     primaryAction: {kind: 'choose_plan', label: 'اختر الاشتراك'},
-    purchasePrice: 400,
     remoteSession: true,
     routeParams: {courseId: '1'},
     selectedPlanCode: 'basic',
     closePurchase: jest.fn(),
-    openForTerms: jest.fn(),
     showPlans: jest.fn(),
     setNotice: jest.fn(),
-    spendableBalance: 0,
   };
   function Harness({input}: {input: Params}) {
     entry = usePurchaseEntry(input);

@@ -31,16 +31,15 @@ export const useCoursePurchase = ({
   routeParams,
   setNotice,
 }: Params) => {
-  const {course, commerce} = data;
+  const {course} = data;
   const remoteCourse: CourseDetailsDto | null = course.value;
   const {
     close: closePurchase,
     ensurePlan,
-    openForTerms,
     reset: resetPurchase,
     restorePlan,
     restoredPlanKey,
-    selectPlanForTerms,
+    selectPlan: selectCoursePlan,
     selectedPlanCode,
     showPlans,
     showSuccess,
@@ -48,17 +47,10 @@ export const useCoursePurchase = ({
   } = useCoursePurchaseFlow();
 
   const presentation = selectCourseDetailsPresentation({
-    remoteBalance: commerce.balance,
-    remoteCommerceLoading: commerce.loading,
     remoteCourse,
     remoteError: course.error,
     remoteLoading: course.loading,
-    remotePaidBalance: commerce.paidBalance,
-    remotePackages: commerce.packages,
-    remoteRewardBalance: commerce.rewardBalance,
-    remoteRewardContributionCap: commerce.rewardContributionCap,
     remoteSession: course.session,
-    remoteSpendableBalance: commerce.spendableBalance,
     selectedPlanCode,
   });
 
@@ -67,11 +59,8 @@ export const useCoursePurchase = ({
     canChooseAccess,
     owned,
     pageReady,
-    planSpendableBalances,
     primaryAction,
-    purchasePrice,
     selectedPlan,
-    spendableBalance,
   } = presentation;
 
   useEffect(() => {
@@ -134,15 +123,12 @@ export const useCoursePurchase = ({
     pageReady,
     presentationActive,
     primaryAction,
-    purchasePrice,
     remoteSession: course.session,
     routeParams,
     selectedPlanCode: selectedPlan?.code,
     closePurchase,
-    openForTerms,
     showPlans,
     setNotice,
-    spendableBalance,
   });
 
   const accessCode = useCourseAccessCode({
@@ -161,12 +147,9 @@ export const useCoursePurchase = ({
   const selectPlan = useCallback(
     (plan: (typeof accessPlans)[number]) => {
       setNotice('');
-      selectPlanForTerms(plan.code, {
-        purchasePrice: plan.priceCoins,
-        spendableBalance: planSpendableBalances[plan.code] ?? 0,
-      });
+      selectCoursePlan(plan.code);
     },
-    [planSpendableBalances, selectPlanForTerms, setNotice],
+    [selectCoursePlan, setNotice],
   );
 
   return {

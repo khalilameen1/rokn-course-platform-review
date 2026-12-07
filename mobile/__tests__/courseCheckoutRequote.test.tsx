@@ -28,8 +28,7 @@ jest.mock('../src/screens/CourseDetails/details/useCourseAccessCode', () => ({
 const plans: CourseAccessPlan[] = ['basic', 'guided', 'mentor'].map(code => ({
   code,
   name: code,
-  priceCoins: 500,
-  minimumPaidCoins: 0,
+  priceEgp: 500,
   chatEnabled: code !== 'basic',
   chatMessageLimit: 20,
   projectsEnabled: code !== 'basic',

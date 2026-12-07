@@ -1,15 +1,18 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {
+  openCourseBrowserCheckoutSurface,
+  parseCoinCheckoutCallback,
+} from '../services/coinCheckoutProvider';
+import {
+  acknowledgePendingCheckoutReturn,
+  savePendingCheckoutReturn,
+} from '../navigation/checkoutReturn';
 import {AppState} from 'react-native';
 import {
   captureAccountSessionBoundary,
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
 } from '../services/accountStorage';
-import {getCoinPackages} from '../services/roknApi';
-import {
-  openCoinCheckout,
-  releaseCoinCheckoutPackage,
-} from '../services/coinCheckout';
 import {
   notifyWalletSettlement,
   subscribeWalletSettlements,
@@ -27,12 +30,10 @@ import {
   getLatestCourseCheckout,
   quoteCourseCheckout,
   resumeCourseCheckout,
-  selectCheckoutPackage,
   type CourseCheckout,
   type CourseCheckoutMode,
   type CourseCheckoutFeature,
 } from '../services/api/courseCheckout';
-import type {CoinPackage} from '../services/api/coinPackageMapper';
 import {courseCheckoutTransport} from '../services/checkoutRouting';
 import {isTransientAvailabilityFailure} from '../services/networkExperience';
 import {trackProductEvent} from '../services/productAnalytics';
@@ -43,7 +44,6 @@ const CONFIRMING_NOTICE = 'لا تدفع مرة أخرى';
 // The learner left the hosted page without a provider callback and the server
 // still reports the order as not captured: "not paid yet", not "under review".
 const UNPAID_NOTICE = 'تقدر تكمّل من صفحة الدفع';
-const DEFERRED_ACTIVATION_NOTICE = 'الدفع وصل وهنكمّل تفعيله أول ما النت يرجع';
 const VERIFICATION_FAILED_NOTICE =
   'تعذّر تأكيد النتيجة\nلا تشحن مرة أخرى قبل التحقق';
 
@@ -66,20 +66,6 @@ const blockingCheckoutFrom = (error: unknown) => {
     : null;
 };
 
-/** Leaving an unpaid hosted order uses the server abandon path first, which
- * asks the provider and credits a racing capture once. Returns the checkout
- * after release; an order that can still settle keeps its authorization. */
-const releaseUnpaidCheckout = async (
-  checkout: CourseCheckout,
-): Promise<CourseCheckout> => {
-  const funding = checkout.selectedPackage;
-  const released = funding ? await releaseCoinCheckoutPackage(funding) : null;
-  if (released?.success || released?.pending) {
-    return resumeCourseCheckout(checkout.id);
-  }
-  return cancelCourseCheckout(checkout.id);
-};
-
 type Params = {
   courseId: string;
   mode?: CourseCheckoutMode;
@@ -91,8 +77,7 @@ type Params = {
   onPaymentRecovery?: () => void;
 };
 
-/** One explicit authorization owns both the top-up and enrollment on the server.
- * Foreground/restart recovery only reads that intent; it never opens payment. */
+/** A learner tap authorizes the course order. Recovery only checks its status. */
 export function useCourseSubscriptionCheckout({
   courseId,
   mode = 'purchase',
@@ -104,7 +89,6 @@ export function useCourseSubscriptionCheckout({
   onPaymentRecovery,
 }: Params) {
   const [quote, setQuote] = useState<CourseCheckout | null>(null);
-  const [coinPackage, setCoinPackage] = useState<CoinPackage>();
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -125,8 +109,6 @@ export function useCourseSubscriptionCheckout({
     id: string;
     boundary: AccountSessionBoundary;
   } | null>(null);
-  // A payment return can arrive before the server settles the same checkout.
-  const reportedPaymentCheckout = useRef<string | null>(null);
   const completedRef = useRef(new Set<string>());
   const viewedRef = useRef<string | null>(null);
   const callback = useRef(onCompleted);
@@ -143,33 +125,20 @@ export function useCourseSubscriptionCheckout({
       current.current.planCode === planCode,
     [courseId, planCode],
   );
-  const canContinueHostedPayment = useCallback(
-    (checkout: CourseCheckout) =>
-      reportedPaymentCheckout.current !== checkout.id &&
-      unpaidOpenPayment(checkout),
+  const reportedOrder = useRef<string | undefined>(undefined);
+  const canReopen = useCallback(
+    (order: CourseCheckout) =>
+      unpaidOpenPayment(order) &&
+      !!order.orderRef &&
+      reportedOrder.current !== order.orderRef,
     [],
   );
   const showPendingCheckout = useCallback(
     (next: CourseCheckout) => {
       setQuote(next);
-      if (
-        courseCheckoutTransport.kind === 'external' &&
-        next.channel === 'direct'
-      ) {
-        setCoinPackage(
-          next.selectedPackage ||
-            next.packages.find(item => item.id === next.selectedPackageId),
-        );
-      }
-      setNotice(
-        canContinueHostedPayment(next)
-          ? UNPAID_NOTICE
-          : reportedPaymentCheckout.current === next.id
-          ? 'سيُفعّل الاشتراك بعد التأكيد'
-          : CONFIRMING_NOTICE,
-      );
+      setNotice(canReopen(next) ? UNPAID_NOTICE : CONFIRMING_NOTICE);
     },
-    [canContinueHostedPayment],
+    [canReopen],
   );
   const acceptCompleted = useCallback(async (next: CourseCheckout) => {
     const isCompleted = next.status === 'completed';
@@ -186,8 +155,7 @@ export function useCourseSubscriptionCheckout({
     }
     if (isCompleted && !completedRef.current.has(next.id)) {
       completedRef.current.add(next.id);
-      // The enrollment debited (and possibly topped up) the wallet. Announce
-      // it on the one channel every balance reader listens to.
+      // Refresh the reward balance after the order redeems coins.
       void captureAccountSessionBoundary()
         .then(notifyWalletSettlement)
         .catch(() => undefined);
@@ -201,7 +169,6 @@ export function useCourseSubscriptionCheckout({
     const token = ++generation.current;
     setQuote(null);
     openingRecoveryRef.current = null;
-    setCoinPackage(undefined);
     setNotice('');
     setBlockingCheckout(null);
     setRefreshRequest(null);
@@ -272,7 +239,7 @@ export function useCourseSubscriptionCheckout({
         // A completed old purchase may precede a new upgrade. A fresh quote
         // remains authoritative for whether this requested target is available.
         const input = {courseId, planCode, mode, requiredFeature};
-        let next = await quoteCourseCheckout(input);
+        const next = await quoteCourseCheckout(input);
         assertAccountSessionBoundary(boundary);
         if (!owns(token)) return;
         if (
@@ -280,66 +247,6 @@ export function useCourseSubscriptionCheckout({
           next.courseRevision !== courseRevision
         )
           throw new Error('COURSE_CHECKOUT_TERMS_CHANGED');
-        if (next.deficit > 0) {
-          const available =
-            courseCheckoutTransport.kind === 'native'
-              ? await getCoinPackages()
-              : next.packages;
-          assertAccountSessionBoundary(boundary);
-          if (!owns(token)) return;
-          const eligibleIds = new Set(next.packages.map(item => item.id));
-          const eligiblePackages = available.filter(
-            item =>
-              eligibleIds.has(item.id) &&
-              (courseCheckoutTransport.kind === 'external' ||
-                Boolean(item.displayPrice)),
-          );
-          const chosen =
-            courseCheckoutTransport.kind === 'external' && next.selectedPackage
-              ? next.selectedPackage
-              : selectCheckoutPackage(eligiblePackages, next.deficit);
-          if (chosen) {
-            if (!eligibleIds.has(chosen.id))
-              throw new Error('COURSE_CHECKOUT_PACKAGE_CHANGED');
-            // New exact-funding servers already bind the cash rate. Keep the
-            // second quote only for native/older unbound contracts; never drop
-            // their explicit server-side package authorization.
-            if (
-              courseCheckoutTransport.kind !== 'external' ||
-              !next.selectedPackage
-            ) {
-              next = await quoteCourseCheckout({
-                ...input,
-                packageId: chosen.id,
-              });
-              assertAccountSessionBoundary(boundary);
-              if (!owns(token)) return;
-            }
-            if (
-              courseRevision !== undefined &&
-              next.courseRevision !== courseRevision
-            )
-              throw new Error('COURSE_CHECKOUT_TERMS_CHANGED');
-            if (
-              next.selectedPackageId !== chosen.id ||
-              chosen.coins < next.deficit ||
-              (courseCheckoutTransport.kind === 'external' &&
-                (!next.selectedPackage ||
-                  next.selectedPackage.coins !== chosen.coins ||
-                  next.selectedPackage.price !== chosen.price))
-            )
-              throw new Error('COURSE_CHECKOUT_PACKAGE_CHANGED');
-            // Direct amounts belong to the bound server contract; native
-            // display prices belong to the localized store product.
-            setCoinPackage(
-              courseCheckoutTransport.kind === 'external'
-                ? next.selectedPackage
-                : chosen,
-            );
-          } else {
-            setNotice('الدفع غير متاح لهذا الاشتراك الآن');
-          }
-        }
         setQuote(next);
       } catch (error) {
         if (!owns(token)) return;
@@ -383,9 +290,10 @@ export function useCourseSubscriptionCheckout({
         const boundary = owner ?? (await captureAccountSessionBoundary());
         assertAccountSessionBoundary(boundary);
         if (!owns(token)) return;
-        const next = await (action === 'cancel'
-          ? cancelCourseCheckout(blockingCheckout.id)
-          : resumeCourseCheckout(blockingCheckout.id));
+        const next =
+          action === 'cancel'
+            ? await cancelCourseCheckout(blockingCheckout.id)
+            : await resumeCourseCheckout(blockingCheckout.id);
         assertAccountSessionBoundary(boundary);
         if (!owns(token)) return;
         if (
@@ -523,7 +431,7 @@ export function useCourseSubscriptionCheckout({
     }
     if (
       quote.status === 'pending_payment' &&
-      !(canContinueHostedPayment(quote) && coinPackage)
+      !(canReopen(quote) && quote.paymentUrl)
     ) {
       await refreshPending();
       return;
@@ -532,7 +440,6 @@ export function useCourseSubscriptionCheckout({
       setReloadKey(value => value + 1);
       return;
     }
-    if (quote.deficit > 0 && !coinPackage) return;
     if (
       quote.status === 'quoted' &&
       Date.parse(quote.expiresAt) <= serverNowMs()
@@ -565,10 +472,10 @@ export function useCourseSubscriptionCheckout({
         if (
           previous.id !== blocker.id ||
           previous.courseId !== blocker.courseId ||
-          !unpaidOpenPayment(previous)
+          !canReopen(previous)
         )
           throw error;
-        const released = await releaseUnpaidCheckout(previous);
+        const released = await cancelCourseCheckout(previous.id);
         assertAccountSessionBoundary(boundary);
         if (!owns(token)) return;
         if (released.status === 'pending_payment') throw error;
@@ -586,53 +493,55 @@ export function useCourseSubscriptionCheckout({
         return;
       }
       setQuote(next);
-      if (next.status !== 'pending_payment' || !coinPackage) {
-        setNotice('تغيّرت تفاصيل الاشتراك\nراجعها قبل المتابعة');
-        return;
-      }
-      const payment = await openCoinCheckout(coinPackage, {
-        transport: courseCheckoutTransport,
-        courseCheckoutId: next.id,
-        returnTo: {
-          name: 'CourseDetails',
-          params: {
-            courseId,
-            ...(mode === 'upgrade'
-              ? {openFullTrackUpgrade: next.requiredFeature ?? true}
-              : {openPurchase: true, purchasePlanCode: planCode}),
+      if (
+        next.status === 'pending_payment' &&
+        next.fundingMode === 'course_payment' &&
+        next.paymentUrl &&
+        next.orderRef
+      ) {
+        const returnClaim = await savePendingCheckoutReturn(
+          {
+            name: 'CourseDetails',
+            params: {
+              courseId,
+              ...(mode === 'upgrade'
+                ? {openFullTrackUpgrade: next.requiredFeature ?? true}
+                : {openPurchase: true, purchasePlanCode: planCode}),
+            },
           },
-        },
-      });
-      assertAccountSessionBoundary(boundary);
-      if (!owns(token)) return;
-      if (payment.cancelled) {
-        await cancelCourseCheckout(next.id);
+          boundary,
+        );
         assertAccountSessionBoundary(boundary);
         if (!owns(token)) return;
-        setReloadKey(value => value + 1);
+        const returned = await openCourseBrowserCheckoutSurface(
+          next.paymentUrl,
+          next.orderRef,
+        );
+        assertAccountSessionBoundary(boundary);
+        const result = parseCoinCheckoutCallback(returned);
+        if (
+          result.valid &&
+          result.orderRef === next.orderRef &&
+          (result.status === 'success' || result.status === 'pending')
+        ) {
+          reportedOrder.current = next.orderRef;
+        }
+        next = await resumeCourseCheckout(next.id);
+        assertAccountSessionBoundary(boundary);
+        if (!owns(token)) return;
+        if (next.status === 'pending_payment') {
+          showPendingCheckout(next);
+        } else {
+          await acceptCompleted(next);
+          if (returnClaim)
+            await acknowledgePendingCheckoutReturn(returnClaim).catch(
+              () => undefined,
+            );
+        }
         return;
       }
-      if (payment.success || payment.paymentReported === true) {
-        reportedPaymentCheckout.current = next.id;
-      }
-      if (payment.activationDeferred) {
-        // The store charged the learner but our server is unreachable. The
-        // unfinished transaction is verified by launch/foreground recovery,
-        // whose wallet settlement then resumes this checkout.
-        setNotice(DEFERRED_ACTIVATION_NOTICE);
-        return;
-      }
-      next = await resumeCourseCheckout(next.id);
-      assertAccountSessionBoundary(boundary);
-      if (!owns(token)) return;
-      if (next.status === 'pending_payment') {
-        showPendingCheckout(next);
-        return;
-      }
-      await acceptCompleted(next);
-      if (next.status !== 'completed') {
-        setNotice('تم تحديث الرصيد\nراجع تفاصيل الاشتراك قبل المتابعة');
-      }
+      if (next.status === 'pending_payment') showPendingCheckout(next);
+      else setNotice('تغيّرت تفاصيل الاشتراك\nراجعها قبل المتابعة');
     } catch (error) {
       if (!owns(token)) return;
       const blocker = blockingCheckoutFrom(error);
@@ -672,8 +581,7 @@ export function useCourseSubscriptionCheckout({
   }, [
     acceptCompleted,
     blockingCheckout,
-    canContinueHostedPayment,
-    coinPackage,
+    canReopen,
     courseId,
     loading,
     mode,
@@ -707,9 +615,7 @@ export function useCourseSubscriptionCheckout({
     try {
       // "Choose another way" leaves an unpaid hosted order through the same
       // provider-checked abandon path, so a racing capture is never lost.
-      const next = canContinueHostedPayment(previous)
-        ? await releaseUnpaidCheckout(previous)
-        : await cancelCourseCheckout(previous.id);
+      const next = await cancelCourseCheckout(previous.id);
       if (!owns(token)) return;
       if (next.status === 'pending_payment') {
         showPendingCheckout(next);
@@ -733,15 +639,13 @@ export function useCourseSubscriptionCheckout({
   }, [
     acceptCompleted,
     blockingCheckout,
-    canContinueHostedPayment,
     owns,
     resolveBlockingCheckout,
     showPendingCheckout,
   ]);
-  const awaitingPayment = quote !== null && canContinueHostedPayment(quote);
+  const awaitingPayment = quote !== null && canReopen(quote);
   return {
     quote,
-    coinPackage,
     loading,
     busy,
     notice,
@@ -752,6 +656,6 @@ export function useCourseSubscriptionCheckout({
     verificationFailed: notice === VERIFICATION_FAILED_NOTICE,
     pending: quote?.status === 'pending_payment',
     awaitingPayment,
-    canResumePayment: awaitingPayment && Boolean(coinPackage),
+    canResumePayment: awaitingPayment && Boolean(quote?.paymentUrl),
   };
 }

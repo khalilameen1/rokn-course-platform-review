@@ -84,7 +84,7 @@
 | ٤٢ [بيانات البرتفوليو](#portfolio) | مكان تعديل المسمى المهني وإزالة مدخل تعديل المهارات من العرض | [PortfolioGalleryView](../mobile/src/screens/Profile/gallery/PortfolioGalleryView.tsx) · [EditAccount](../mobile/src/screens/EditAccount.tsx) |
 | ٤٣ [تسليم المشروع](#submission) | طرق التسليم وإرشاد طول النص عند الحاجة | [ProjectSubmissionEditor](../mobile/src/components/VideoPlayer/projectTransition/ProjectSubmissionEditor.tsx) |
 | ٤٤ [تقرير المشروع](#report) | اسم المشروع والنتيجة والتقرير ثم السؤال الاختياري | [ProjectFeedbackPanel](../mobile/src/components/VideoPlayer/projectTransition/ProjectFeedbackPanel.tsx) |
-| ٤٥ [رسالة دعم جديدة](#support) | نص الرسالة وإرفاق صورة أو معلومات تشغيل | [FeedbackForm](../mobile/src/screens/feedback/FeedbackForm.tsx) |
+| ٤٥ [رسالة دعم جديدة](#support) | نص الرسالة وإرفاق صورة أو معلومات تشغيل | [SupportInbox](../mobile/src/screens/feedback/SupportInbox.tsx) |
 | ٤٦ [إيصال طلب الدعم](#support) | رقم الطلب وفتحه من التأكيد ومتابعته من حساب الطالب | [Feedback](../mobile/src/screens/Feedback.tsx) |
 
 </details>
@@ -331,7 +331,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **استدعاءات مباشرة**
 
 - [CourseCheckoutService::create](../backend/app/Services/CourseCheckoutService.php) ← `POST /api/v1/course-checkouts`
-- [CoursePurchaseService::authorize](../backend/app/Services/CoursePurchaseService.php) ← `POST /api/v1/courses/authorize`
+- [CourseCheckoutService::authorize](../backend/app/Services/CourseCheckoutService.php) ← `POST /api/v1/course-checkouts/{checkout}/authorize`
 - [CoursePlanUpgradeQuoteService::quote](../backend/app/Services/CoursePlanUpgradeQuoteService.php) ← `GET /api/v1/courses/{course}/full-track-upgrade`
 
 **خدمات مرتبطة بالرحلة**<br>
@@ -355,8 +355,6 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`POST /api/v1/course-checkouts/{checkout}/authorize`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `authorizeCheckout` · `product.feature:checkout`
 - [`POST /api/v1/course-checkouts/{checkout}/cancel`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `cancel` · `recovery.write`
 - [`POST /api/v1/course-checkouts/{checkout}/resume`](../backend/app/Http/Controllers/API/CourseCheckoutController.php) → `resume` · `recovery.write`
-- [`POST /api/v1/courses/authorize`](../backend/app/Http/Controllers/API/CoursePurchaseController.php) → `authorizeCourse` · `product.feature:checkout`
-- [`POST /api/v1/courses/purchase-quote`](../backend/app/Http/Controllers/API/CoursePurchaseController.php) → `quote`
 - [`GET /api/v1/courses/{course}/full-track-upgrade`](../backend/app/Http/Controllers/API/CourseChatUpgradeController.php) → `quote`
 
 </details>
@@ -426,7 +424,6 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 <summary>مسارات الطلب والمعالج</summary>
 
 - [`POST /api/v1/payment/abandon/{orderRef}`](../backend/app/Http/Controllers/API/PaymentController.php) → `abandon` · `recovery.write`
-- [`POST /api/v1/payment/initiate`](../backend/app/Http/Controllers/API/PaymentController.php) → `initiate` · `product.feature:checkout`
 - [`POST /api/v1/payment/reconcile/{orderRef}`](../backend/app/Http/Controllers/API/PaymentController.php) → `reconcile` · `recovery.write`
 - [`GET /api/v1/payment/status/{orderRef}`](../backend/app/Http/Controllers/API/PaymentController.php) → `status`
 - [`GET /course-payment/{checkoutId}`](../backend/app/Http/Controllers/CourseBrowserPaymentController.php) → `__invoke` · `recovery.write`

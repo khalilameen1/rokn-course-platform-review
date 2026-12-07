@@ -4,27 +4,16 @@ import {
 } from '../src/screens/CourseDetails/details/useCoursePurchaseFlow';
 
 describe('course purchase flow', () => {
-  it('selects one plan and advances from its current terms', () => {
-    const needsTopup = coursePurchaseFlowReducer(
-      initialCoursePurchaseFlowState,
-      {
-        type: 'select_plan',
-        planCode: 'guided',
-        nextStep: 'topup',
-      },
-    );
-    expect(needsTopup).toEqual({
+  it('keeps the selected tier in the purchase sheet', () => {
+    const next = coursePurchaseFlowReducer(initialCoursePurchaseFlowState, {
+      type: 'select_plan',
+      planCode: 'guided',
+    });
+    expect(next).toEqual({
       restoredPlanKey: '',
       selectedPlanCode: 'guided',
-      step: 'topup',
+      step: 'plans',
     });
-
-    expect(
-      coursePurchaseFlowReducer(needsTopup, {
-        type: 'show',
-        step: 'confirm',
-      }),
-    ).toEqual({...needsTopup, step: 'confirm'});
   });
 
   it('restores a plan without pretending that checkout started', () => {

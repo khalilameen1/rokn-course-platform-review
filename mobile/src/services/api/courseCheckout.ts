@@ -5,10 +5,7 @@ import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
 } from '../accountStorage';
-import {
-  courseCheckoutTransport,
-  checkoutPackageChannel,
-} from '../checkoutRouting';
+import {courseCheckoutTransport} from '../checkoutRouting';
 import {invalidateLearningProgress} from '../query/learningInvalidation';
 import {
   canonicalAccessPlanCode,
@@ -18,7 +15,6 @@ import {
 } from './courseAccessValidation';
 import {isApiRecord, payload} from './responseDecoding';
 import type {CoinPackage} from './coinPackageMapper';
-import {mapCoinPackages} from './coinPackageMapper';
 
 export type CourseCheckoutMode = 'purchase' | 'upgrade';
 export type {CourseCheckoutFeature} from './courseAccessValidation';
@@ -32,7 +28,9 @@ export type CourseCheckoutStatus =
 export type CourseCheckout = {
   id: string;
   channel: 'direct' | 'google' | 'apple';
-  fundingMode?: 'package' | 'exact_shortfall';
+  fundingMode?: 'package' | 'exact_shortfall' | 'course_payment';
+  orderRef?: string;
+  paymentUrl?: string;
   status: CourseCheckoutStatus;
   courseId: string;
   planCode: string;
@@ -44,10 +42,10 @@ export type CourseCheckout = {
   finalPrice: number;
   paidCoins: number;
   rewardCoins: number;
-  paidBalance: number;
+  paidBalance?: number;
   rewardBalance: number;
   deficit: number;
-  remainingPaidCoins: number;
+  remainingPaidCoins?: number;
   remainingRewardCoins: number;
   expiresAt: string;
   packages: CoinPackage[];
@@ -79,12 +77,11 @@ export function mapCourseCheckout(value: unknown): CourseCheckout {
   const originalPrice = integer(value.original_price);
   const discountAmount = integer(value.discount_amount);
   const finalPrice = integer(value.final_price);
-  const paidCoins = integer(value.allocation.paid_coins);
+  const paidCoins = integer(value.allocation.paid_coins ?? 0);
   const rewardCoins = integer(value.allocation.reward_coins);
-  const paidBalance = integer(value.purchased_balance);
   const rewardBalance = integer(value.reward_balance);
-  const deficit = integer(value.deficit);
-  const fundingMode = value.funding_mode ?? 'package';
+  const deficit = integer(value.deficit ?? 0);
+  const fundingMode = value.funding_mode;
   const purchase = isApiRecord(value.purchase) ? value.purchase : undefined;
   if (
     !/^[a-zA-Z0-9-]{1,100}$/.test(id) ||
@@ -98,37 +95,17 @@ export function mapCourseCheckout(value: unknown): CourseCheckout {
     ].includes(status) ||
     !Number.isFinite(Date.parse(expiresAt)) ||
     originalPrice !== finalPrice + discountAmount ||
-    paidCoins + rewardCoins !== finalPrice ||
+    finalPrice < 1 ||
+    paidCoins !== 0 ||
+    deficit !== 0 ||
+    value.currency !== 'EGP' ||
+    value.channel !== 'direct' ||
+    fundingMode !== 'course_payment' ||
+    rewardCoins * integer(value.reward_coin_piastres) !== discountAmount ||
     rewardCoins > rewardBalance ||
-    integer(value.course_revision) < 1 ||
-    deficit !== Math.max(0, paidCoins - paidBalance) ||
-    !['package', 'exact_shortfall'].includes(String(fundingMode)) ||
-    (fundingMode === 'exact_shortfall' && value.channel !== 'direct')
+    integer(value.course_revision) < 1
   ) {
     throw new Error('API_CONTRACT_INVALID_COURSE_CHECKOUT');
-  }
-  const packages = mapCoinPackages(
-    value.recommended_packages,
-    'API_CONTRACT_INVALID_RECOMMENDED_PACKAGES',
-    checkoutPackageChannel(value.channel),
-  );
-  const selectedPackageId = isApiRecord(value.selected_package)
-    ? String(value.selected_package.id)
-    : undefined;
-  const selectedPackage = selectedPackageId
-    ? mapCoinPackages(
-        [value.selected_package],
-        'API_CONTRACT_INVALID_SELECTED_PACKAGE',
-        checkoutPackageChannel(value.channel),
-      )[0]
-    : undefined;
-  // Exact funding may round up to the provider's minimum charge, so the issued
-  // top-up can carry more coins than the shortfall. It may never carry fewer.
-  if (
-    selectedPackageId &&
-    (!selectedPackage || selectedPackage.coins < deficit)
-  ) {
-    throw new Error('API_CONTRACT_INVALID_SELECTED_PACKAGE');
   }
   return {
     id,
@@ -141,7 +118,7 @@ export function mapCourseCheckout(value: unknown): CourseCheckout {
     finalPrice,
     paidCoins,
     rewardCoins,
-    paidBalance,
+    ...(value.purchased_balance != null ? {paidBalance: integer(value.purchased_balance)} : {}),
     rewardBalance,
     deficit,
     courseId: String(numericCourseId(String(value.course_id))),
@@ -153,11 +130,20 @@ export function mapCourseCheckout(value: unknown): CourseCheckout {
       ? {purchaseAccessActive: purchase.access_active}
       : {}),
     courseRevision: integer(value.course_revision),
-    remainingPaidCoins: integer(value.remaining_purchased_balance),
+    ...(value.remaining_purchased_balance != null
+      ? {remainingPaidCoins: integer(value.remaining_purchased_balance)}
+      : {}),
     remainingRewardCoins: integer(value.remaining_reward_balance),
-    packages,
-    selectedPackageId,
-    selectedPackage,
+    packages: [],
+    orderRef:
+      isApiRecord(value.payment) && typeof value.payment.order_ref === 'string'
+        ? value.payment.order_ref
+        : undefined,
+    paymentUrl:
+      isApiRecord(value.payment) &&
+      typeof value.payment.checkout_url === 'string'
+        ? value.payment.checkout_url
+        : undefined,
     canResumePayment:
       isApiRecord(value.payment) && value.payment.can_resume === true,
     paymentExpiresAt:
@@ -194,8 +180,6 @@ export const quoteCourseCheckout = (input: {
   planCode: string;
   mode: CourseCheckoutMode;
   requiredFeature?: CourseCheckoutFeature;
-  couponCode?: string;
-  packageId?: string;
 }) =>
   scoped(() =>
     publicRequest.post('course-checkouts', {
@@ -206,23 +190,9 @@ export const quoteCourseCheckout = (input: {
         ? {required_feature: input.requiredFeature}
         : {}),
       channel: courseCheckoutTransport.apiChannel,
-      ...(courseCheckoutTransport.apiChannel === 'direct'
-        ? {funding_mode: 'exact_shortfall'}
-        : {}),
-      ...(input.couponCode ? {coupon_code: input.couponCode.trim()} : {}),
-      ...(input.packageId ? {package_id: Number(input.packageId)} : {}),
+      funding_mode: 'course_payment',
     }),
-  ).then(quote => {
-    // A server that does not support this contract must not silently charge a
-    // full package while the latest app promises the exact missing amount.
-    if (
-      courseCheckoutTransport.apiChannel === 'direct' &&
-      quote.fundingMode !== 'exact_shortfall'
-    ) {
-      throw new Error('API_UNSUPPORTED_EXACT_COURSE_FUNDING');
-    }
-    return quote;
-  });
+  );
 
 export const getCourseCheckout = (id: string) =>
   scoped(() => publicRequest.get(`course-checkouts/${encodeURIComponent(id)}`));
@@ -265,20 +235,3 @@ export const cancelCourseCheckout = (id: string) =>
   scoped(() =>
     publicRequest.post(`course-checkouts/${encodeURIComponent(id)}/cancel`),
   );
-
-/** Localized store prices are the only cash prices a store build can compare. */
-export function selectCheckoutPackage(
-  packages: CoinPackage[],
-  deficit: number,
-): CoinPackage | undefined {
-  if (deficit <= 0) return undefined;
-  return packages
-    .filter(
-      item =>
-        item.coins >= deficit && Number.isFinite(item.price) && item.price > 0,
-    )
-    .sort(
-      (a, b) =>
-        a.price - b.price || a.coins - b.coins || Number(a.id) - Number(b.id),
-    )[0];
-}

@@ -5,7 +5,11 @@ import {
 } from '../accountStorage';
 import type {CoinPackage} from './coinPackageMapper';
 import {mapFinancialPackages, numericCourseId} from './courseAccessValidation';
-import {firstBoolean, payload, requireNonNegativeNumber} from './responseDecoding';
+import {
+  firstBoolean,
+  payload,
+  requireNonNegativeNumber,
+} from './responseDecoding';
 import type {CourseCheckoutFeature} from './courseCheckout';
 
 type CourseUpgradeQuoteDto = {
@@ -17,6 +21,7 @@ type CourseUpgradeQuoteDto = {
   course_id?: unknown;
   course_title?: unknown;
   upgrade_price?: unknown;
+  currency?: unknown;
   total_balance?: unknown;
   spendable_balance?: unknown;
   deficit?: unknown;
@@ -128,7 +133,9 @@ const mapCourseChatUpgradeQuote = (
   );
   if (
     spendableBalance > totalBalance ||
-    deficit !== Math.max(0, price - spendableBalance)
+    (data.currency === 'EGP'
+      ? deficit !== 0 || spendableBalance !== 0 || price <= 0
+      : deficit !== Math.max(0, price - spendableBalance))
   ) {
     throw new Error('API_CONTRACT_INVALID_COURSE_UPGRADE_QUOTE');
   }

@@ -1,9 +1,6 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {
-  createTestQueryClient,
-  withQueryClient,
-} from './helpers/queryClient';
+import {createTestQueryClient, withQueryClient} from './helpers/queryClient';
 
 let queryTestClient = createTestQueryClient();
 beforeEach(() => {
@@ -29,8 +26,7 @@ jest.mock('../src/constants/distribution', () => ({
   CAN_START_NATIVE_CHECKOUT: false,
   CAN_START_COIN_CHECKOUT: true,
 }));
-jest.mock('../src/services/coinCheckout', () => ({
-}));
+jest.mock('../src/services/coinCheckout', () => ({}));
 jest.mock('../src/services/walletSettlement', () => ({
   subscribeWalletSettlements: () => () => undefined,
 }));
@@ -64,7 +60,7 @@ const course: CourseDetails = {
   accessPlans: ['basic', 'guided', 'mentor'].map((code, index) => ({
     code,
     name: code,
-    priceCoins: 400 + index * 200,
+    priceEgp: 100 + index * 50,
     chatEnabled: index > 0,
     chatMessageLimit: index * 20,
     projectFeedbackLevel: 'pass_only',
@@ -109,7 +105,9 @@ describe('course plan entry has no unrelated provider dependency', () => {
       let renderer!: TestRenderer.ReactTestRenderer;
       try {
         await act(async () => {
-          renderer = TestRenderer.create(withQueryClient(<Probe />, queryTestClient));
+          renderer = TestRenderer.create(
+            withQueryClient(<Probe />, queryTestClient),
+          );
         });
         expect(current.course.loading).toBe(false);
         expect(current.course.session).toBe(true);
@@ -120,13 +118,6 @@ describe('course plan entry has no unrelated provider dependency', () => {
           remoteSession: current.course.session,
           remoteLoading: current.course.loading,
           remoteError: current.course.error,
-          remoteBalance: current.commerce.balance,
-          remotePaidBalance: current.commerce.paidBalance,
-          remoteRewardBalance: current.commerce.rewardBalance,
-          remoteSpendableBalance: current.commerce.spendableBalance,
-          remoteRewardContributionCap: current.commerce.rewardContributionCap,
-          remoteCommerceLoading: current.commerce.loading,
-          remotePackages: current.commerce.packages,
           selectedPlanCode: 'guided',
         });
         expect(presentation.primaryAction).toEqual({

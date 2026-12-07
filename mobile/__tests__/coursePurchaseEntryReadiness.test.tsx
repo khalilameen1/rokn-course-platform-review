@@ -18,7 +18,7 @@ type EntryParams = Parameters<typeof usePurchaseEntry>[0];
 const plans: EntryParams['accessPlans'] = ['basic', 'mentor'].map(code => ({
   code,
   name: code,
-  priceCoins: 700,
+  priceEgp: 700,
   chatEnabled: false,
   chatMessageLimit: 0,
   projectFeedbackLevel: 'pass_only',
@@ -29,7 +29,7 @@ const plans: EntryParams['accessPlans'] = ['basic', 'mentor'].map(code => ({
 
 function setup(overrides: Partial<EntryParams> = {}) {
   const consume = jest.fn();
-  const openForTerms = jest.fn();
+  const showPlans = jest.fn();
   const setNotice = jest.fn();
   const params: EntryParams = {
     accessPlans: plans,
@@ -40,15 +40,12 @@ function setup(overrides: Partial<EntryParams> = {}) {
     owned: false,
     pageReady: true,
     primaryAction: {kind: 'disabled', label: 'جارٍ تجهيز الكورس'},
-    purchasePrice: 700,
     remoteSession: true,
     routeParams: {courseId: '52', openPurchase: true},
     selectedPlanCode: 'mentor',
     closePurchase: jest.fn(),
-    openForTerms,
-    showPlans: jest.fn(),
+    showPlans,
     setNotice,
-    spendableBalance: 0,
     ...overrides,
   };
   let entry!: ReturnType<typeof usePurchaseEntry>;
@@ -58,13 +55,12 @@ function setup(overrides: Partial<EntryParams> = {}) {
         ? {
             ...params,
             primaryAction: {kind: 'choose_plan', label: 'اشترِ الآن'},
-            spendableBalance: 900,
           }
         : params,
     );
     return null;
   };
-  return {consume, openForTerms, setNotice, Harness, entry: () => entry};
+  return {consume, showPlans, setNotice, Harness, entry: () => entry};
 }
 
 describe('purchase return readiness', () => {
@@ -93,13 +89,9 @@ describe('purchase return readiness', () => {
         expect(onStart).not.toHaveBeenCalled();
         if (remoteSession) {
           expect(openGuestLogin).not.toHaveBeenCalled();
-          expect(fixture.openForTerms).toHaveBeenCalledWith({
-            forcePlanSelection: true,
-            purchasePrice: 700,
-            spendableBalance: 0,
-          });
+          expect(fixture.showPlans).toHaveBeenCalledTimes(1);
         } else {
-          expect(fixture.openForTerms).not.toHaveBeenCalled();
+          expect(fixture.showPlans).not.toHaveBeenCalled();
           expect(openGuestLogin).toHaveBeenCalledWith(expect.anything(), {
             name: 'CourseDetails',
             params: {courseId: '52', openPurchase: true},
@@ -113,7 +105,7 @@ describe('purchase return readiness', () => {
   it.each([undefined, 'mentor'])(
     'keeps the login return intent until course and session are ready (plan=%s)',
     async purchasePlanCode => {
-      const {consume, openForTerms, setNotice, Harness} = setup({
+      const {consume, showPlans, setNotice, Harness} = setup({
         routeParams: {courseId: '52', openPurchase: true, purchasePlanCode},
       });
       let renderer!: TestRenderer.ReactTestRenderer;
@@ -122,16 +114,11 @@ describe('purchase return readiness', () => {
           renderer = TestRenderer.create(<Harness ready={false} />);
         });
         expect(consume).not.toHaveBeenCalled();
-        expect(openForTerms).not.toHaveBeenCalled();
+        expect(showPlans).not.toHaveBeenCalled();
         expect(setNotice).not.toHaveBeenCalled();
 
         await act(async () => renderer.update(<Harness ready />));
-        expect(openForTerms).toHaveBeenCalledTimes(1);
-        expect(openForTerms).toHaveBeenCalledWith({
-          forcePlanSelection: !purchasePlanCode,
-          purchasePrice: 700,
-          spendableBalance: 900,
-        });
+        expect(showPlans).toHaveBeenCalledTimes(1);
         expect(consume).toHaveBeenCalledTimes(1);
       } finally {
         if (renderer) await act(async () => renderer.unmount());
@@ -140,7 +127,7 @@ describe('purchase return readiness', () => {
   );
 
   it('opens the sheet with no wallet hints so its server quote can determine payment', async () => {
-    const {consume, openForTerms, setNotice, Harness} = setup({
+    const {consume, showPlans, setNotice, Harness} = setup({
       primaryAction: {kind: 'choose_plan', label: 'اشترِ الآن'},
     });
     let renderer!: TestRenderer.ReactTestRenderer;
@@ -148,11 +135,7 @@ describe('purchase return readiness', () => {
       renderer = TestRenderer.create(<Harness ready={false} />);
     });
     expect(consume).toHaveBeenCalledTimes(1);
-    expect(openForTerms).toHaveBeenCalledWith({
-      forcePlanSelection: true,
-      purchasePrice: 700,
-      spendableBalance: 0,
-    });
+    expect(showPlans).toHaveBeenCalledTimes(1);
     expect(setNotice).toHaveBeenLastCalledWith('');
     await act(async () => renderer.unmount());
   });

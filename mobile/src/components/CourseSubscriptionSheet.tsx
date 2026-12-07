@@ -31,14 +31,6 @@ import {
   formatArabicCurrency,
   formatArabicNumber,
 } from '../constants/arabicFormatting';
-import type {CoinPackage} from '../services/api/coinPackageMapper';
-
-/** Store builds must show the localized store price; direct builds show the
- * server-bound EGP amount with the one currency label used across the app. */
-export const coinPackageCashPrice = (coinPackage: CoinPackage) =>
-  coinPackage.displayPrice ||
-  formatArabicCurrency(coinPackage.price, coinPackage.currency || 'EGP');
-
 export const subscriptionPlanName = (plan: CourseAccessPlan) =>
   plan.name;
 export const subscriptionPlanSummary = (
@@ -191,7 +183,6 @@ export default function CourseSubscriptionSheet({
   });
   const {
     quote,
-    coinPackage,
     loading,
     busy,
     pending,
@@ -215,11 +206,7 @@ export default function CourseSubscriptionSheet({
   const inlineCodeNotice =
     grantEntryVisible && codeExpanded ? externalNotice : '';
   const notice = checkout.notice || (inlineCodeNotice ? '' : externalNotice);
-  const canPay = Boolean(
-    blockedByPreviousCheckout ||
-      (quote &&
-        (quote.status !== 'quoted' || quote.deficit === 0 || coinPackage)),
-  );
+  const canPay = Boolean(blockedByPreviousCheckout || quote);
   useEffect(() => {
     setCodeExpanded(false);
   }, [selectedPlan?.code]);
@@ -359,9 +346,9 @@ export default function CourseSubscriptionSheet({
                   const selected = plan.code === displayedPlan?.code;
                   const price =
                     mode === 'purchase'
-                      ? plan.priceCoins
+                      ? plan.priceEgp
                       : selected && quote
-                      ? quote.originalPrice
+                      ? quote.originalPrice / 100
                       : undefined;
                   return (
                     <Pressable
@@ -370,8 +357,8 @@ export default function CourseSubscriptionSheet({
                       accessibilityLabel={`${subscriptionPlanName(
                         plan,
                       )} ${subscriptionPlanSummary(plan, hasProjects)}${
-                        price !== undefined
-                          ? ` ${formatArabicNumber(price)} من رصيد ركن`
+                        price != null
+                          ? ` ${formatArabicCurrency(price, 'EGP')}`
                           : ''
                       }`}
                       accessibilityState={{checked: selected, disabled: locked}}
@@ -393,13 +380,8 @@ export default function CourseSubscriptionSheet({
                         </Text>
                       </View>
                       {mode !== 'upgrade' &&
-                        (price !== undefined ? (
-                          <CoinAmount
-                            value={price}
-                            size={20}
-                            textStyle={styles.coinText}
-                            style={styles.coinAmount}
-                          />
+                        (price != null ? (
+                          <Text style={styles.coinText}>{formatArabicCurrency(price, 'EGP')}</Text>
                         ) : (
                           <Text style={styles.description}>عرض السعر</Text>
                         ))}
@@ -459,12 +441,6 @@ export default function CourseSubscriptionSheet({
             )}
             {quote && !blockedByPreviousCheckout && (
               <View style={styles.summary}>
-                {mode === 'upgrade' && !paymentStatusVisible && (
-                  <SummaryLine
-                    label="فرق الترقية"
-                    value={quote.originalPrice}
-                  />
-                )}
                 {!paymentStatusVisible &&
                   mode === 'purchase' &&
                   quote.rewardCoins > 0 && (
@@ -477,25 +453,10 @@ export default function CourseSubscriptionSheet({
                       value={quote.rewardCoins}
                     />
                   )}
-                {coinPackage && (
                   <View style={styles.cashRow}>
-                    <Text style={styles.cashLabel}>
-                      {paymentStatusVisible ? 'قيمة الطلب' : 'المطلوب دفعه'}
-                    </Text>
-                    <Text style={styles.cashValue}>
-                      {coinPackageCashPrice(coinPackage)}
-                    </Text>
+                    <Text style={styles.cashLabel}>المطلوب دفعه</Text>
+                    <Text style={styles.cashValue}>{formatArabicCurrency(quote.finalPrice / 100, 'EGP')}</Text>
                   </View>
-                )}
-                {coinPackage &&
-                  !paymentStatusVisible &&
-                  quote.channel !== 'direct' &&
-                  quote.remainingPaidCoins > 0 && (
-                    <SummaryLine
-                      label="رصيد متبقٍ بعد الاشتراك"
-                      value={quote.remainingPaidCoins}
-                    />
-                  )}
               </View>
             )}
           </>
@@ -571,11 +532,7 @@ export default function CourseSubscriptionSheet({
                 ? 'إعادة المحاولة'
                 : quote.status !== 'quoted'
                 ? 'مراجعة الاشتراك'
-                : quote.deficit > 0 && coinPackage
-                ? 'ادفع'
-                : mode === 'upgrade'
-                ? 'ترقية الاشتراك'
-                : 'اشترك'}
+                : 'ادفع'}
             </Text>
           )}
         </Pressable>

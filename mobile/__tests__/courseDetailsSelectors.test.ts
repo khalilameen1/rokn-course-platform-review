@@ -1,14 +1,10 @@
-import {
-  selectCourseDetailsPresentation,
-  selectCourseHeroHeight,
-  selectCoursePurchaseEntryStep,
-} from '../src/screens/CourseDetails/details/selectors';
+import {selectCourseDetailsPresentation} from '../src/screens/CourseDetails/details/selectors';
 import type {CourseAccessPlan, CourseDetails} from '../src/services/roknApi';
 
-const plan = (code: string, priceCoins: number): CourseAccessPlan => ({
+const plan = (code: string, priceEgp: number): CourseAccessPlan => ({
   code,
   name: code,
-  priceCoins,
+  priceEgp,
   chatEnabled: code !== 'basic',
   chatMessageLimit: code === 'mentor' ? 80 : 0,
   projectFeedbackLevel: code === 'mentor' ? 'enhanced' : 'pass_only',
@@ -45,22 +41,22 @@ const presentation = (
   > = {},
 ) =>
   selectCourseDetailsPresentation({
-    remoteBalance: 650,
-    remoteCommerceLoading: false,
     remoteCourse: course,
     remoteError: '',
     remoteLoading: false,
-    remotePackages: [
-      {id: 'large', coins: 1000, price: 500, label: 'كبيرة'},
-      {id: 'small', coins: 250, price: 150, label: 'صغيرة'},
-    ],
     remoteSession: true,
-    remoteSpendableBalance: 500,
     selectedPlanCode: 'mentor',
     ...overrides,
   });
 
 describe('course details presentation contract', () => {
+  it('keeps a coin-only cached offer unavailable for sale', () => {
+    const result = presentation({
+      remoteCourse: {...course, accessPlans: [{...plan('basic', 79), priceEgp: undefined}]},
+    });
+    expect(result.primaryAction.kind).toBe('price_unavailable');
+  });
+
   it('preserves production metadata and the selected pricing tier', () => {
     const result = presentation();
 
@@ -75,8 +71,6 @@ describe('course details presentation contract', () => {
       studentsCount: 640,
       durationMinutes: 125,
       coursePrice: 300,
-      purchasePrice: 700,
-      shortfall: 200,
       pageReady: true,
     });
     expect(result.selectedPlan?.code).toBe('mentor');
@@ -144,30 +138,6 @@ describe('course details presentation contract', () => {
     );
   });
 
-  it('uses one entry decision for plan selection, top-up and confirmation', () => {
-    expect(
-      selectCoursePurchaseEntryStep({
-        forcePlanSelection: true,
-        purchasePrice: 300,
-        spendableBalance: 500,
-      }),
-    ).toBe('plans');
-    expect(
-      selectCoursePurchaseEntryStep({
-        forcePlanSelection: false,
-        purchasePrice: 300,
-        spendableBalance: 299,
-      }),
-    ).toBe('topup');
-    expect(
-      selectCoursePurchaseEntryStep({
-        forcePlanSelection: false,
-        purchasePrice: 300,
-        spendableBalance: 300,
-      }),
-    ).toBe('confirm');
-  });
-
   it('never exposes pricing tiers or educational access codes to a guest', () => {
     expect(presentation({remoteSession: false}).canChooseAccess).toBe(false);
     expect(presentation({remoteSession: null}).canChooseAccess).toBe(false);
@@ -194,9 +164,7 @@ describe('course details presentation contract', () => {
   });
 
   it('opens plan selection before optional wallet hints are available', () => {
-    expect(presentation({remoteBalance: null}).primaryAction.kind).toBe(
-      'choose_plan',
-    );
+    expect(presentation().primaryAction.kind).toBe('choose_plan');
   });
 
   it.each(['basic', 'mentor'])(
@@ -208,13 +176,9 @@ describe('course details presentation contract', () => {
           price: 0,
           accessPlans: [plan('basic', 0), plan('mentor', 700)],
         },
-        remoteBalance: null,
         selectedPlanCode,
       };
-      expect(
-        presentation({...input, remoteCommerceLoading: true}).primaryAction
-          .kind,
-      ).toBe('choose_plan');
+      expect(presentation(input).primaryAction.kind).toBe('choose_plan');
       expect(presentation(input).primaryAction.kind).toBe('choose_plan');
     },
   );
@@ -223,14 +187,13 @@ describe('course details presentation contract', () => {
     expect(
       presentation({
         remoteCourse: {...course, price: 0, accessPlans: [plan('basic', 0)]},
-        remoteBalance: null,
         selectedPlanCode: 'basic',
       }).primaryAction.kind,
     ).toBe('free');
   });
 
   it('keeps both the definition and plan entry available while optional commerce hints load', () => {
-    const result = presentation({remoteCommerceLoading: true});
+    const result = presentation();
 
     expect(result.pageReady).toBe(true);
     expect(result.primaryAction).toEqual({
@@ -238,72 +201,5 @@ describe('course details presentation contract', () => {
       label: 'اشترِ الآن',
     });
     expect(result.primaryActionDisabled).toBe(false);
-  });
-
-  it('sorts package choices without mutating API data', () => {
-    const packages = [
-      {id: 'large', coins: 1000, price: 500, label: 'كبيرة'},
-      {id: 'small', coins: 250, price: 150, label: 'صغيرة'},
-    ];
-
-    const result = presentation({remotePackages: packages});
-
-    expect(result.packages.map(item => item.id)).toEqual(['small', 'large']);
-    expect(result.checkoutPackages.map(item => item.id)).toEqual([
-      'small',
-      'large',
-    ]);
-    expect(packages.map(item => item.id)).toEqual(['large', 'small']);
-  });
-
-  it('marks the smallest sufficient top-up and never offers a partial package', () => {
-    expect(presentation().sufficientPackage?.id).toBe('small');
-    const insufficient = presentation({
-      remoteSpendableBalance: 0,
-      remotePackages: [
-        {id: 'too-small', coins: 250, price: 150, label: 'صغيرة'},
-      ],
-    });
-    expect(insufficient.sufficientPackage).toBeUndefined();
-    expect(insufficient.checkoutPackages).toEqual([]);
-  });
-
-  it('keeps reward coins visible but excludes the part above the selected plan discount', () => {
-    const result = presentation({
-      remoteBalance: 650,
-      remotePaidBalance: 100,
-      remoteRewardBalance: 550,
-      remoteSpendableBalance: 500,
-      remoteCourse: {
-        ...course,
-        accessPlans: course.accessPlans.map(item =>
-          item.code === 'mentor' ? {...item, minimumPaidCoins: 400} : item,
-        ),
-      },
-    });
-
-    expect(result.balance).toBe(650);
-    expect(result.spendableBalance).toBe(400);
-    expect(result.shortfall).toBe(300);
-    expect(result.planSpendableBalances.mentor).toBe(400);
-  });
-
-  it('keeps the responsive hero height bounded by the viewport', () => {
-    expect(
-      selectCourseHeroHeight({
-        width: 400,
-        height: 800,
-        isTablet: false,
-        fontScale: 1,
-      }),
-    ).toBe(352);
-    expect(
-      selectCourseHeroHeight({
-        width: 1200,
-        height: 900,
-        isTablet: true,
-        fontScale: 2,
-      }),
-    ).toBeLessThanOrEqual(648);
   });
 });

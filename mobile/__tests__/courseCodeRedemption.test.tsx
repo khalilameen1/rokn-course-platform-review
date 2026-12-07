@@ -7,50 +7,38 @@ import {
 import {CoursePurchaseDialog} from '../src/screens/CourseDetails/details/PurchaseDialogs';
 import type {CourseAccessPlan} from '../src/services/roknApi';
 import type {CourseCheckout} from '../src/services/api/courseCheckout';
-import type {CoinPackage} from '../src/services/api/coinPackageMapper';
 
 const mockConfirm = jest.fn();
 let mockBusy = false;
 let mockPending = false;
 let mockQuoteChannel: CourseCheckout['channel'] = 'direct';
-const mockCoinPackage: CoinPackage = {
-  id: '1',
-  coins: 400,
-  price: 20,
-  label: 'اشتراك الكورس',
-  displayPrice: '٢٠ ج م',
-  currency: 'EGP',
-};
 const mockQuote: CourseCheckout = {
   id: 'checkout-3',
   channel: 'direct',
-  fundingMode: 'exact_shortfall',
+  fundingMode: 'course_payment',
   status: 'quoted',
   courseId: '3',
   courseRevision: 1,
   planCode: 'basic',
-  originalPrice: 500,
-  discountAmount: 0,
-  finalPrice: 500,
-  paidCoins: 400,
+  originalPrice: 2500,
+  discountAmount: 500,
+  finalPrice: 2000,
+  paidCoins: 0,
   rewardCoins: 100,
   paidBalance: 0,
   rewardBalance: 100,
-  deficit: 400,
+  deficit: 0,
   remainingPaidCoins: 0,
   remainingRewardCoins: 0,
   expiresAt: '2026-10-06T12:00:00.000Z',
-  packages: [mockCoinPackage],
+  packages: [],
 };
 jest.mock('../src/hooks/useCourseSubscriptionCheckout', () => ({
   useCourseSubscriptionCheckout: () => ({
     quote: {
       ...mockQuote,
       channel: mockQuoteChannel,
-      fundingMode:
-        mockQuoteChannel === 'direct' ? 'exact_shortfall' : 'package',
     },
-    coinPackage: mockCoinPackage,
     loading: false,
     busy: mockBusy,
     pending: mockPending,
@@ -73,7 +61,7 @@ const plans: CourseAccessPlan[] = [
   {
     code: 'basic',
     name: 'Basic',
-    priceCoins: 300,
+    priceEgp: 300,
     chatEnabled: false,
     chatMessageLimit: 0,
     projectsEnabled: false,
@@ -85,7 +73,7 @@ const plans: CourseAccessPlan[] = [
   {
     code: 'guided',
     name: 'Plus',
-    priceCoins: 500,
+    priceEgp: 500,
     chatEnabled: true,
     chatMessageLimit: 50,
     projectsEnabled: true,
@@ -97,7 +85,7 @@ const plans: CourseAccessPlan[] = [
   {
     code: 'mentor',
     name: 'Pro',
-    priceCoins: 750,
+    priceEgp: 750,
     chatEnabled: true,
     chatMessageLimit: 150,
     projectsEnabled: true,
@@ -194,7 +182,7 @@ describe('compact course subscription sheet', () => {
     expect(tree).toContain(
       'تنفيذ مشاريع عملية والحصول على تقييم لتحسين مستواك',
     );
-    expect(tree).toContain('٢٠ ج م');
+    expect(tree).toContain('٢٠ جنيه');
     expect(tree).toContain('حصلت على خصم');
     expect(tree).toContain('المطلوب دفعه');
     expect(tree).not.toContain('من رصيدك المشترى');
@@ -242,7 +230,7 @@ describe('compact course subscription sheet', () => {
           channel === 'direct' ? 'من مكافآتك' : 'حصلت على خصم',
         );
         expect(tree).toContain('المطلوب دفعه');
-        expect(tree).toContain('٢٠ ج م');
+        expect(tree).toContain('٢٠ جنيه');
       } finally {
         await act(() => view.renderer.unmount());
       }

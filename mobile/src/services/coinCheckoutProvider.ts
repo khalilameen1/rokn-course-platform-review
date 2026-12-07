@@ -1,9 +1,8 @@
+import {strictCallbackParams} from './callbackQuery';
 import {AppState, Linking, NativeModules, Platform} from 'react-native';
-import * as WebBrowser from 'expo-web-browser';
 import {isCoursePaymentUrl} from './coursePaymentUrl';
 
 type CheckoutNativeModule = {
-  open: (url: string) => Promise<string>;
   openBrowser?: (url: string) => Promise<void>;
 };
 
@@ -71,23 +70,17 @@ export const parseCoinCheckoutCallback = (
     const match = callback.match(/^rokn:\/\/payment-result(?:\?([^#]*))?$/i);
     if (!match) return {valid: false, coins: 0};
 
-    const params = (match[1] || '')
-      .split('&')
-      .filter(Boolean)
-      .reduce<Record<string, string>>((result, pair) => {
-        const [rawKey, ...rawValue] = pair.split('=');
-        if (!rawKey) return result;
-        const key = decodeURIComponent(rawKey);
-        if (Object.prototype.hasOwnProperty.call(result, key)) {
-          throw new Error('PAYMENT_CALLBACK_DUPLICATE_FIELD');
-        }
-        result[key] = decodeURIComponent(rawValue.join('=') || '');
-        return result;
-      }, {});
+    const params = strictCallbackParams(match[1] || '');
+    const keys = new Set<string>();
+    for (const [key] of params) {
+      if (!key) continue;
+      if (keys.has(key)) return {valid: false, coins: 0};
+      keys.add(key);
+    }
 
-    const status = params.status?.toLowerCase();
-    const orderRef = params.order_ref || '';
-    const coins = Number(params.coins || 0);
+    const status = params.get('status')?.toLowerCase();
+    const orderRef = params.get('order_ref') || '';
+    const coins = Number(params.get('coins') || 0);
     if (
       !['success', 'pending', 'failed'].includes(status || '') ||
       !/^[a-zA-Z0-9_-]{8,100}$/.test(orderRef) ||
@@ -100,25 +93,4 @@ export const parseCoinCheckoutCallback = (
   } catch {
     return {valid: false, coins: 0};
   }
-};
-
-export const openCoinCheckoutSurface = async (url: string): Promise<string> => {
-  if (nativeCheckout?.open) return nativeCheckout.open(url);
-  if (/^https:\/\/checkout\.kashier\.io(?:\/|\?|$)/i.test(url)) {
-    const result = await WebBrowser.openAuthSessionAsync(
-      url,
-      'rokn://payment-result',
-      {showInRecents: true},
-    );
-    if (result.type === 'success') return result.url;
-    if (result.type === 'cancel' || result.type === 'dismiss') {
-      const cancelled = new Error('Checkout cancelled') as Error & {
-        code?: string;
-      };
-      cancelled.code = 'CHECKOUT_CANCELLED';
-      throw cancelled;
-    }
-    return '';
-  }
-  throw new Error(`In-app checkout is unavailable on ${Platform.OS}`);
 };

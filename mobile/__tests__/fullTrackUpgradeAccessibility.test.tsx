@@ -40,7 +40,7 @@ jest.mock('react-native/Libraries/Modal/Modal', () => ({
 const plan: CourseAccessPlan = {
   code: 'guided',
   name: 'Plus',
-  priceCoins: 500,
+  priceEgp: 500,
   chatEnabled: true,
   chatMessageLimit: 50,
   projectsEnabled: true,

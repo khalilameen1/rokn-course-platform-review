@@ -91,14 +91,12 @@ jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
 }));
 
 import {
-  openCoinCheckout,
   reconcilePendingCoinCheckout,
 } from '../src/services/coinCheckout';
 import {subscribeWalletSettlements} from '../src/services/walletSettlement';
 import {useWalletData} from '../src/screens/wallet/useWalletData';
 import {useCourseDetailsData} from '../src/screens/CourseDetails/details/useCourseDetailsData';
 
-const coinPackage = {id: '7', coins: 600, price: 49, label: 'باقة'};
 const snapshot = (): WalletSnapshot => ({
   balance: mockBalance,
   paidBalance: mockBalance,
@@ -158,15 +156,6 @@ describe('checkout credit survives its initiating screen', () => {
     const reconcile = deferred<ReturnType<typeof response>>();
     mockPost.mockImplementation(
       (endpoint: string, body?: {idempotency_key: string}) => {
-        if (endpoint === 'payment/initiate') {
-          return Promise.resolve(
-            response({
-              payment_url: 'https://checkout.kashier.io/session',
-              order_ref: mockOrderRef,
-              idempotency_key: body!.idempotency_key,
-            }),
-          );
-        }
         if (endpoint === `payment/reconcile/${mockOrderRef}`)
           return reconcile.promise;
         throw new Error(`Unexpected mocked endpoint ${endpoint}`);
@@ -180,6 +169,10 @@ describe('checkout credit survives its initiating screen', () => {
     mockStorage.clear();
     mockBoundary = {scope: `learner-${++mockCase}`, epoch: mockCase};
     mockOrderRef = `PKG-OWNER-${mockCase}`;
+    mockStorage.set(`@rokn/coin-checkout-attempt/v2:${mockBoundary.scope}`, {
+      attempts: [{idempotencyKey: '11111111-1111-4111-8111-111111111111', packageId: 7,
+        expectedPrice: 49, expectedCoins: 600, createdAt: new Date().toISOString(), orderRef: mockOrderRef}],
+    });
     mockBalance = 0;
     mockGetWallet.mockImplementation(async () => snapshot());
     mockOpenBrowser.mockImplementation(async () => ({
@@ -204,7 +197,7 @@ describe('checkout credit survives its initiating screen', () => {
       await mount();
       let operation!: Promise<void>;
       await act(async () => {
-        operation = openCoinCheckout(coinPackage).then(() => undefined);
+        operation = reconcilePendingCoinCheckout().then(() => undefined);
       });
       expect(mockPost).toHaveBeenCalledWith(
         `payment/reconcile/${mockOrderRef}`,
@@ -236,7 +229,7 @@ describe('checkout credit survives its initiating screen', () => {
         expect(wallet.wallet?.transactions).toHaveLength(1);
       expect(credit).toHaveBeenCalledTimes(1);
       expect(credit.mock.calls[0][0].scope).toBe(mockBoundary.scope);
-      expect(mockOpenBrowser).toHaveBeenCalledTimes(1);
+      expect(mockOpenBrowser).not.toHaveBeenCalled();
       expect(Alert.alert).not.toHaveBeenCalled();
       await act(async () => {
         await reconcilePendingCoinCheckout();
@@ -249,44 +242,27 @@ describe('checkout credit survives its initiating screen', () => {
   it('notifies a course top-up intent once despite a joined caller and foreground recovery', async () => {
     const reconcile = prepareCheckout();
     await mount();
-    const options = {
-      returnTo: {
-        name: 'CourseDetails' as const,
-        params: {courseId: '3', openPurchase: true},
-      },
-    };
-    const first = openCoinCheckout(coinPackage, options);
-    const duplicate = openCoinCheckout(coinPackage, options);
-    await act(async () => undefined);
     const recovery = reconcilePendingCoinCheckout();
     await act(async () => {
       mockBalance = 600;
       reconcile.resolve(paidResponse());
-      await Promise.all([first, duplicate, recovery]);
+      await Promise.all([recovery, reconcilePendingCoinCheckout()]);
     });
     expect(credit).toHaveBeenCalledTimes(1);
     expect(wallet.wallet?.balance).toBe(600);
     expect(mockGetWallet).toHaveBeenCalledTimes(2);
-    expect(mockOpenBrowser).toHaveBeenCalledTimes(1);
+    expect(mockOpenBrowser).not.toHaveBeenCalled();
   });
 
   it('does not repeat the credit event when a later explicit call receives the same paid order', async () => {
-    mockPost.mockResolvedValue(
-      response({
-        checkout_state: 'paid',
-        order_status: 'approved',
-        financial_status: 'settled',
-        order_ref: mockOrderRef,
-        coins_added: 600,
-      }),
-    );
+    mockPost.mockResolvedValue(paidResponse());
     await mount();
     await act(async () => {
       mockBalance = 600;
-      await openCoinCheckout(coinPackage);
+      await reconcilePendingCoinCheckout();
     });
     await act(async () => {
-      await openCoinCheckout(coinPackage);
+      await reconcilePendingCoinCheckout();
     });
     expect(credit).toHaveBeenCalledTimes(1);
     expect(mockGetWallet).toHaveBeenCalledTimes(2);

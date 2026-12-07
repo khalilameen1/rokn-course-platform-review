@@ -32,6 +32,9 @@ jest.mock('../src/services/checkoutRouting', () => ({
       : {kind: 'native', channel: 'appstore', apiChannel: 'apple'};
   },
 }));
+jest.mock('../src/services/coinCheckoutProvider', () => ({
+  openCourseBrowserCheckoutSurface: jest.fn(),
+}));
 jest.mock('../src/services/coinCheckout', () => ({
   openCoinCheckout: (...args: unknown[]) => mockOpenPayment(...args),
 }));
@@ -46,7 +49,6 @@ jest.mock('../src/services/api/courseCheckout', () => ({
   quoteCourseCheckout: jest.fn(),
   getCourseCheckout: jest.fn(),
   cancelCourseCheckout: jest.fn(),
-  selectCheckoutPackage: jest.fn(),
 }));
 
 const pending: CourseCheckout = {
