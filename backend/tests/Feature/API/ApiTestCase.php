@@ -630,6 +630,7 @@ abstract class ApiTestCase extends TestCase
             $table->timestamp('issued_at');
             $table->timestamp('expired_at');
             $table->uuid('session_id')->nullable()->unique();
+            $table->char('broker_session', 64)->nullable()->index();
             $table->uuid('device_id')->nullable();
             $table->string('platform', 16)->nullable()->index();
             $table->string('device_class', 12)->nullable();
