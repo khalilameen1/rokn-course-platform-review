@@ -115,9 +115,10 @@ export const useFeedbackCases = (
       if (!ownsRead()) return;
       assertAccountSessionBoundary(boundary);
       const target = preferredCaseId || selectedCaseId;
-      const page = received ? undefined : await history.read(boundary, more);
-      const loaded = received
-        ? [await loadProductFeedbackCase(received.publicId, boundary)]
+      const directId = received?.publicId || requestedCaseId;
+      const page = directId ? undefined : await history.read(boundary, more);
+      const loaded = directId
+        ? [await loadProductFeedbackCase(directId, boundary)]
         : [...(page?.cases ?? [])];
       if (!ownsRead()) return;
       const summary = loaded.find(item => item.publicId === target);

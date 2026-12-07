@@ -1031,12 +1031,16 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 فتح بلاغ ومتابعة الردود يتطلبان تسجيل الدخول وتظل صفحة التواصل العامة متاحة لمشاكل الدخول
 
-جلسة Chatwoot تُقرأ من `GET /api/v1/support/widget-session` وتوقيع الحساب يخرج من الباك فقط
+جلسة Chatwoot تُقرأ من `POST /api/v1/support/widget-session` وتوقيع الحساب يخرج من الباك فقط
+يفتح Chatwoot SDK المحادثة بعد استبدال التذكرة بجلسة المتصفح ويتيح تحديث الصفحة في الجلسة نفسها
 بيئة التطوير الخاصة بالدعم في [compose.chatwoot.yaml](../backend/compose.chatwoot.yaml)
 اضبط `CHATWOOT_SECRET_KEY_BASE` و`CHATWOOT_POSTGRES_PASSWORD` محليًا ثم شغّل `docker compose -f backend/compose.chatwoot.yaml up -d` من جذر المشروع
 الخدمة متاحة محليًا على المنفذ 3100 ويصل محاكي Android إليه عبر `adb reverse tcp:3100 tcp:3100`
 في قناة Website فعّل فرض التحقق من هوية المستخدم وانقل عنوان الخدمة ورمز القناة وسر التحقق إلى إعدادات الباك
-قبل تحويل شاشة المراسلة تحقق من فتح محادثة بعينها من الإشعار وتبديل الحساب على نفس الهاتف وصلاحية التعويض
+المحادثات ومرفقاتها في Chatwoot CE ويظل رابط بلاغ المحتوى يفتح البلاغ نفسه في ركن
+يفتح الموظف صندوق المحادثات من صفحة بلاغات المحتوى ويسجل الدخول بحساب موظف Chatwoot
+أضف خاصية اتصال من نوع رابط بالمفتاح `rokn_student` لفتح ملف الطالب وطلباته في ركن حيث تتحقق صلاحيات المالية عند التعويض
+اضبط `CHATWOOT_ACCOUNT_ID` و`CHATWOOT_API_TOKEN` لحساب الخدمة المحلي ليضع المجدول حذف كل جهة اتصال في مهمة مستقلة على طابور operations بعد حذف حساب ركن
 
 بعد فتح طلب من إشعار يفتح زر رسالة جديدة نموذج الكتابة
 
@@ -1050,7 +1054,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 **استدعاءات مباشرة**
 
-- [SupportCaseSubmissionService::submit](../backend/app/Services/SupportCaseSubmissionService.php) ← `POST /api/v1/feedback`
+- [ChatwootSupport::openUrl](../backend/app/Services/ChatwootSupport.php) ← `POST /api/v1/support/widget-session`
 - [SupportCaseReadService::customerHistory](../backend/app/Services/SupportCaseReadService.php) ← `GET /api/v1/feedback`
 - [ContactSubmissionService::submit](../backend/app/Services/ContactSubmissionService.php) ← `POST /api/v1/contact`
 - [SupportCaseCompensationService::compensate](../backend/app/Services/SupportCaseCompensationService.php) ← `POST /dashboard/feedback/{feedback}/compensate`
@@ -1076,6 +1080,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 - [`GET /api/feedback/{publicId}/attachments/{attachment}`](../backend/app/Http/Controllers/API/FeedbackController.php) → `attachment`
 - [`POST /api/v1/contact`](../backend/app/Http/Controllers/API/TasksController.php) → `contact`
+- [`POST /api/v1/support/widget-session`](../backend/app/Http/Controllers/API/SupportWidgetSessionController.php) → `__invoke` · `recovery.write`
 - [`GET /api/v1/feedback`](../backend/app/Http/Controllers/API/FeedbackController.php) → `index`
 - [`POST /api/v1/feedback`](../backend/app/Http/Controllers/API/FeedbackController.php) → `store` · `recovery.write`
 - [`GET /api/v1/feedback/{publicId}`](../backend/app/Http/Controllers/API/FeedbackController.php) → `show`

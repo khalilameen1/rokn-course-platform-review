@@ -34,6 +34,8 @@ class Kernel extends ConsoleKernel
         if ((bool) config('operations.disaster_recovery_mode', false)) {
             return;
         }
+        $schedule->call(fn () => app(\App\Services\ChatwootSupport::class)->queueDeletedContacts())
+            ->name('support:erase-chatwoot-contacts')->everyFiveMinutes()->onOneServer()->withoutOverlapping(10);
         if (filled(config('services.posthog.host')) && filled(config('services.posthog.project_token'))) {
             $schedule->job(new SendPostHogJourneys, 'operations')->everyMinute()->onOneServer();
         }

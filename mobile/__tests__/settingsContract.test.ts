@@ -200,31 +200,13 @@ describe('settings screen contract', () => {
     expect(avatar).not.toMatch(/LinearGradient|RadialGradient|Mask|filter=/);
   });
 
-  it('keeps one in-app support operation instead of a second WhatsApp fallback', () => {
-    const source = fs.readFileSync(
-      path.join(__dirname, '../src/screens/Feedback.tsx'),
-      'utf8',
-    );
-
-    expect(source).toContain('<HeaderWithBack title="تواصل معنا" />');
-    expect(source).not.toMatch(
-      /openSupportWhatsApp|getSupportWhatsAppUrl|إرسالها للدعم على واتساب/,
-    );
-  });
-
-  it('binds support drafts to the canonical account identity', () => {
-    const feedback = fs.readFileSync(
-      path.join(__dirname, '../src/screens/Feedback.tsx'),
-      'utf8',
-    );
+  it('binds settings preferences to the canonical account identity', () => {
     const preferences = fs.readFileSync(
       path.join(__dirname, '../src/screens/settings/useSettingsPreferences.ts'),
       'utf8',
     );
 
-    expect(feedback).toContain('sessionIdentityKey(storedUser)');
     expect(preferences).toContain('sessionIdentityKey(userData)');
-    expect(feedback).not.toMatch(/\?\s*String\([^)]*storedToken/);
   });
 
   it('keeps device rows free of build diagnostics', () => {

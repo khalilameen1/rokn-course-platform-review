@@ -418,6 +418,8 @@
         "2026_12_04_000001_add_coach_pause_to_users.php": "a4bfc25b461c3c2e5d1680fc536b6fc91abe26fb6a7590bc4ea8a0d9aacfcac1",
         "2026_12_05_000001_expand_about_translations.php": "c2f8b9a7276a6e42d71c64395d5402d8aa6cc520566f393f731613d6c755b690",
         "2026_12_05_000002_expand_social_profile_urls.php": "3fd7e3abc164d1c656eb44273a9e9502279a6a6ad0c364982e7901c8c804890d",
-        "2026_12_07_000001_track_product_journey_delivery.php": "44f64c64bbe2e53e199b4394cb7fd78ef3c56437145948f2f9a476d24b4dbcb7"
+        "2026_12_07_000001_track_product_journey_delivery.php": "44f64c64bbe2e53e199b4394cb7fd78ef3c56437145948f2f9a476d24b4dbcb7",
+        "2026_12_07_000004_create_chatwoot_contacts.php": "e307def80b41bea4d4f35770a80c234706f65ecedfd7e80f1cb32df0d412e2cb",
+        "2026_12_08_000003_allow_pending_chatwoot_contacts.php": "a6f2b395d097059fa629a360b8d1933b14783ed4e10d153c043411f00773cf5e"
     }
 }

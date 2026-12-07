@@ -63,6 +63,8 @@ Route::get('/profile', AppLinkFallbackController::class)
     ->name('app-link.profile-fallback');
 Route::get('/wallet', AppLinkFallbackController::class)
     ->name('app-link.wallet-fallback');
+Route::get('/support/open/{ticket}', \App\Http\Controllers\SupportConversationController::class)
+    ->where('ticket', '[A-Za-z0-9]{64}')->middleware('throttle:120,1')->name('support.conversation');
 Route::get('/support/{case}', AppLinkFallbackController::class)
     ->where('case', '[0-9A-HJKMNP-TV-Z]{26}')
     ->name('app-link.support-fallback');

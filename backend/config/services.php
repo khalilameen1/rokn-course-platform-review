@@ -23,6 +23,8 @@ return [
         'url' => env('CHATWOOT_URL'),
         'website_token' => env('CHATWOOT_WEBSITE_TOKEN'),
         'identity_secret' => env('CHATWOOT_IDENTITY_SECRET'),
+        'account_id' => env('CHATWOOT_ACCOUNT_ID'),
+        'api_token' => env('CHATWOOT_API_TOKEN'),
     ],
 
     'mailgun' => [

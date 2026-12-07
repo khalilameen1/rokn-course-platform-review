@@ -134,12 +134,12 @@ export const FeedbackConversation = ({
         ) : !cases.length && !casesError ? (
           <View style={{paddingVertical: 24, alignItems: 'center', gap: 8}}>
             <Text style={styles.caseMuted}>لسه مبعتّش أي طلب</Text>
-            <Pressable
+            {onCompose && <Pressable
               accessibilityRole="button"
               onPress={onCompose}
               style={[styles.replyButton, {paddingHorizontal: 32}]}>
               <Text style={styles.submitText}>رسالة جديدة</Text>
-            </Pressable>
+            </Pressable>}
           </View>
         ) : (
           cases.map(item => {

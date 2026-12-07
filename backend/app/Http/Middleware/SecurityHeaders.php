@@ -78,6 +78,15 @@ final class SecurityHeaders
             if ($request->isSecure() && app()->environment('production')) {
                 $policy .= '; upgrade-insecure-requests';
             }
+            if ($request->routeIs('support.conversation')) {
+                $frame = (string) config('services.chatwoot.url');
+                $parts = parse_url($frame);
+                if (is_array($parts) && in_array($parts['scheme'] ?? '', ['https', 'http'], true)
+                    && preg_match('/\A[a-zA-Z0-9.-]+\z/', $parts['host'] ?? '')) {
+                    $origin = $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');
+                    $policy = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; frame-src ".$origin."; style-src 'unsafe-inline'; script-src 'unsafe-inline' ".$origin."; img-src ".$origin." data:; form-action 'none'";
+                }
+            }
             $response->headers->set('Content-Security-Policy', $policy);
         }
 

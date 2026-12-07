@@ -129,8 +129,8 @@ $registerCourseApiRoutes = function () {
             ->whereIn('systemKey', ['guest_registration_prompt', 'welcome_bonus_received']);
 
         Route::middleware('auth:api')->group(function () {
-            Route::get('support/widget-session', \App\Http\Controllers\API\SupportWidgetSessionController::class)
-                ->middleware('throttle:feedback-read');
+            Route::post('support/widget-session', \App\Http\Controllers\API\SupportWidgetSessionController::class)
+                ->middleware(['recovery.write', 'throttle:feedback-read']);
             Route::get('feedback', [FeedbackController::class, 'index'])
                 ->middleware('throttle:feedback-read');
             Route::post('feedback', [FeedbackController::class, 'store'])

@@ -5,30 +5,22 @@ declare(strict_types=1);
 namespace App\Http\Controllers\API;
 
 use App\Services\ApiResponseService;
+use App\Services\ChatwootSupport;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 final class SupportWidgetSessionController
 {
-    public function __invoke(Request $request, ApiResponseService $responses): JsonResponse
+    public function __invoke(Request $request, ApiResponseService $responses, ChatwootSupport $support): JsonResponse
     {
-        $baseUrl = rtrim((string) config('services.chatwoot.url'), '/');
-        $websiteToken = (string) config('services.chatwoot.website_token');
-        $secret = (string) config('services.chatwoot.identity_secret');
-        if ($baseUrl === '' || $websiteToken === '' || $secret === '') {
-            return $responses->error('خدمة المحادثة غير متاحة', 503)
-                ->header('Cache-Control', 'private, no-store');
+        try {
+            $response = $responses->success(['open_url' => $support->openUrl($request->user('api'))], 'محادثة الدعم');
+        } catch (ConnectionException|RequestException) {
+            $response = $responses->error('خدمة المحادثة غير متاحة', 503);
         }
 
-        $identifier = 'rokn-user-'.$request->user('api')->getAuthIdentifier();
-
-        return $responses->success([
-            'base_url' => $baseUrl,
-            'website_token' => $websiteToken,
-            'user' => [
-                'identifier' => $identifier,
-                'identifier_hash' => hash_hmac('sha256', $identifier, $secret),
-            ],
-        ], 'محادثة الدعم')->header('Cache-Control', 'private, no-store');
+        return $response->header('Cache-Control', 'private, no-store');
     }
 }
