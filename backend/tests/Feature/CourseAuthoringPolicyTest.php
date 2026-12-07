@@ -430,6 +430,9 @@ final class CourseAuthoringPolicyTest extends TestCase
         Storage::disk('public')->put('courses/ready-cover.jpg', 'cover bytes');
         $course->allPhotos()->create(['path' => 'courses/ready-cover.jpg', 'type' => 'featured']);
         app(CoursePlanAuthoringService::class)->createDefaults($course);
+        foreach (CourseAccessPlan::codes() as $index => $code) {
+            $course->accessPlans()->where('code', $code)->update(['price_egp' => 50 * ($index + 1)]);
+        }
         $module = $course->modules()->create(['title_ar' => 'الوحدة الأولى', 'order' => 1]);
         $this->reel($course, $module, 1, '33333333-3333-4333-8333-333333333333');
         $audit = $this->audit($course);
