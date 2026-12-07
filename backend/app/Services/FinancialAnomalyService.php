@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\CourseEnrollment;
 use App\Models\FinancialAnomaly;
+use Illuminate\Database\Eloquent\Collection as ModelCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -33,8 +34,15 @@ final readonly class FinancialAnomalyService
             return $enrollments->mapWithKeys(fn (CourseEnrollment $row) => [(int) $row->id => true])->all();
         }
 
-        $userIds = $enrollments->pluck('user_id')->map(fn ($id) => (int) $id)->unique()->values();
-        $courseIds = $enrollments->pluck('course_id')->map(fn ($id) => (int) $id)->unique()->values();
+        (new ModelCollection($enrollments->all()))->loadMissing('accessPlanOrder');
+        [$cash, $enrollments] = $enrollments->partition(fn (CourseEnrollment $row) => $row->accessPlanOrder?->isDirectCoursePayment());
+        $decisions = $cash->mapWithKeys(fn (CourseEnrollment $row) => [(int) $row->id => $this->hasSettledCoursePayment($row)])->all();
+        if ($enrollments->isEmpty()) {
+            return $decisions;
+        }
+
+        $userIds = $enrollments->pluck('user_id')->unique()->values();
+        $courseIds = $enrollments->pluck('course_id')->unique()->values();
         $paid = $this->wallet->coursePaidContributionTotals(
             $userIds->all(),
             $courseIds->all()
@@ -46,7 +54,7 @@ final readonly class FinancialAnomalyService
             ->selectRaw('user_id, course_id, MAX(expected_paid_coins) as expected_total')
             ->get()->keyBy(fn ($row) => ((int) $row->user_id).':'.((int) $row->course_id));
 
-        return $enrollments->mapWithKeys(function (CourseEnrollment $enrollment) use ($paid, $openExpected): array {
+        return $decisions + $enrollments->mapWithKeys(function (CourseEnrollment $enrollment) use ($paid, $openExpected): array {
             $key = ((int) $enrollment->user_id).':'.((int) $enrollment->course_id);
             $expected = max(0, (int) (($this->plans->termsForEnrollment($enrollment)['minimum_paid_coins'] ?? 0)));
             $actual = max(0, (int) ($paid->get($key)?->paid_total ?? 0));
@@ -54,6 +62,16 @@ final readonly class FinancialAnomalyService
 
             return [(int) $enrollment->id => $actual >= $expected && $actual >= $unresolvedExpected];
         })->all();
+    }
+
+    private function hasSettledCoursePayment(CourseEnrollment $enrollment): bool
+    {
+        $order = $enrollment->accessPlanOrder;
+
+        return $order->isFinanciallyEffective() && filled($order->transaction_id)
+            && (int) $order->user_id === (int) $enrollment->user_id
+            && (int) $order->course_id === (int) $enrollment->course_id
+            && (int) $order->access_plan_id === (int) $enrollment->access_plan_id;
     }
 
     public function allowsVariableCostFeaturesReadOnly(CourseEnrollment $enrollment): bool
@@ -74,6 +92,10 @@ final readonly class FinancialAnomalyService
             ]);
 
             return true;
+        }
+
+        if ($enrollment->accessPlanOrder?->isDirectCoursePayment()) {
+            return $this->hasSettledCoursePayment($enrollment);
         }
 
         $terms = $this->plans->termsForEnrollment($enrollment);

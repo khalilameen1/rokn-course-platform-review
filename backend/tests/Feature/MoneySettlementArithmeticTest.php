@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Exceptions\KashierCheckoutConflict;
 use App\Models\Order;
 use App\Models\Package;
 use App\Models\User;
 use App\Services\AdminOrderSettlementService;
-use App\Services\KashierCheckoutOrderService;
 use App\Services\KashierGatewayEvidenceService;
 use App\Services\PackageChannelPricingService;
 use App\Support\BusinessClock;
@@ -115,7 +113,7 @@ final class MoneySettlementArithmeticTest extends TestCase
         self::assertSame('captured', $noNet['gateway_settlement_status']);
     }
 
-    public function test_checkout_quotes_compare_whole_piastres_and_store_decimal_columns(): void
+    public function test_catalogue_package_prices_round_to_whole_piastres(): void
     {
         [$user, $package] = $this->buyerAndPackage();
         $package->forceFill(['price' => '149.99'])->save();
@@ -123,23 +121,7 @@ final class MoneySettlementArithmeticTest extends TestCase
         self::assertSame(134.99, $pricing->directPrice($package, 10.0));
         self::assertSame(149.99, $pricing->directPrice($package, 0.0));
 
-        $checkout = app(KashierCheckoutOrderService::class);
-        $begun = $checkout->beginCheckout($user, $package, 'money-checkout-1', '134.99', 500);
-        $order = $begun['order'];
-        self::assertSame('149.99', $order->fresh()->amount);
-        self::assertSame('15.00', $order->fresh()->discount_amount);
-        self::assertSame('134.99', $order->fresh()->final_amount);
 
-        $replay = $checkout->beginCheckout($user, $package, 'money-checkout-1', 134.99, 500);
-        self::assertTrue($replay['reused']);
-        self::assertSame($order->id, $replay['order']->id);
-
-        try {
-            $checkout->beginCheckout($user, $package, 'money-checkout-1', '135.00', 500);
-            self::fail('A replay with a different amount must be refused.');
-        } catch (KashierCheckoutConflict $exception) {
-            self::assertSame(KashierCheckoutConflict::PACKAGE_TERMS_CHANGED, $exception->reason);
-        }
     }
 
     /** @return array<string, string> */

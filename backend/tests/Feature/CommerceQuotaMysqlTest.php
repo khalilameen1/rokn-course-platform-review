@@ -5,24 +5,12 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Exceptions\CoinTaskRejected;
-use App\Exceptions\CourseCheckoutRejected;
 use App\Models\CoinEarningMethod;
 use App\Models\Coupon;
-use App\Models\CouponRedemption;
 use App\Models\Course;
-use App\Models\CourseModule;
-use App\Models\CourseSection;
-use App\Models\Lesson;
-use App\Models\Order;
-use App\Models\Package;
 use App\Models\User;
 use App\Models\UserCoinTaskAttempt;
-use App\Models\WalletTransaction;
 use App\Services\CoinTaskService;
-use App\Services\CourseCouponService;
-use App\Services\CoursePurchaseAction;
-use App\Services\FinancialProvenanceService;
-use App\Services\WalletService;
 use App\Services\WhatsAppLinkService;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
@@ -116,69 +104,6 @@ final class CommerceQuotaMysqlTest extends TestCase
         } finally {
             $this->deleteLearners($winner, $learner);
             $method->forceDelete();
-        }
-    }
-
-    public function test_locked_purchase_quote_reads_the_last_committed_redemption(): void
-    {
-        $winner = $this->learner();
-        $learner = $this->learner();
-        $course = Course::forceCreate(['is_catalog_visible' => true, 'is_coming_soon' => false, 'name_ar' => 'كورس', 'name_en' => 'Quota course',
-            'description_ar' => 'كورس', 'description_en' => 'Course', 'price' => 100, 'course_type' => 'online']);
-        $lesson = Lesson::forceCreate(['list_id' => $course->id, 'title_ar' => 'ريل', 'duration_minutes' => 1]);
-        $module = CourseModule::create(['course_id' => $course->id, 'title_ar' => 'وحدة', 'order' => 1]);
-        CourseSection::create(['course_id' => $course->id, 'module_id' => $module->id, 'title_ar' => 'ريل', 'section_type' => 'lesson',
-            'sectionable_type' => Lesson::class, 'sectionable_id' => $lesson->id, 'order' => 1]);
-        $course->accessPlans()->create(['code' => 'basic', 'name_ar' => 'مشاهدة', 'price_coins' => 100,
-            'is_active' => true, 'sort_order' => 1]);
-        $coupon = Coupon::forceCreate(['name_ar' => 'خصم', 'name_en' => 'Discount', 'balance' => 10,
-            'code' => strtoupper(Str::random(12)), 'active' => true, 'max_redemptions' => 1]);
-        $order = Order::create(['user_id' => $winner->id, 'course_id' => $course->id,
-            'amount' => 100, 'discount_amount' => 10, 'final_amount' => 90,
-            'payment_method' => Order::PAYMENT_METHOD_WALLET_COINS, 'status' => Order::STATUS_APPROVED]);
-        $package = Package::create(['name_ar' => 'رصيد', 'name_en' => 'Credit', 'price' => 100, 'coins' => 100]);
-        $funding = Order::create(['user_id' => $learner->id, 'package_id' => $package->id, 'package_coins' => 100,
-            'payment_method' => Order::PAYMENT_METHOD_KASHIER, 'amount' => 100, 'discount_amount' => 0,
-            'final_amount' => 100, 'status' => Order::STATUS_APPROVED, 'financial_status' => Order::FINANCIAL_SETTLED,
-            'approved_at' => now()]);
-        $credit = app(WalletService::class)->credit($learner->id, 100, 'package_purchase', (string) Str::uuid(),
-            $funding, ['package_id' => $package->id], WalletTransaction::BUCKET_PAID);
-        app(FinancialProvenanceService::class)->recordPaidPackageCredit($funding, $credit);
-        $coupons = app(CourseCouponService::class);
-        try {
-            $this->afterConsistentRead('course_access_plans',
-                fn () => DB::transaction(function () use ($coupons, $winner, $course, $coupon, $order): void {
-                    $quote = $coupons->quote($winner->id, $course->id, 100, 0, $coupon->code, true);
-                    CouponRedemption::create(['coupon_id' => $coupon->id, 'user_id' => $winner->id,
-                        'course_id' => $course->id, 'order_id' => $order->id, 'coupon_code' => $coupon->code,
-                        'discount_percentage' => $quote['percentage'], 'discount_coins' => $quote['discount'],
-                        'redeemed_at' => now()]);
-                }),
-                function () use ($learner, $course, $coupon): void {
-                    try {
-                        $purchase = app(CoursePurchaseAction::class)->execute($learner, $course, 'basic', null, 90, null, $coupon->code);
-                        self::fail(sprintf('The second order %d was charged %d coins with %d coupon redemptions.',
-                            $purchase['order']->id, $purchase['order']->final_amount,
-                            CouponRedemption::where('coupon_id', $coupon->id)->count()));
-                    } catch (CourseCheckoutRejected $exception) {
-                        self::assertSame(CourseCheckoutRejected::COUPON_QUOTA_REACHED, $exception->getMessage());
-                    }
-                }
-            );
-            self::assertSame(1, $coupon->redemptions()->count());
-            self::assertSame(100, (int) $learner->fresh()->wallet_purchased_coins);
-        } finally {
-            $transactions = DB::table('wallet_transactions')->where('user_id', $learner->id)->pluck('id');
-            DB::table('wallet_debit_allocations')->whereIn('wallet_transaction_id', $transactions)->delete();
-            DB::table('wallet_credit_lots')->where('user_id', $learner->id)->delete();
-            $coupon->redemptions()->delete();
-            DB::table('course_enrollments')->where('user_id', $learner->id)->where('course_id', $course->id)->delete();
-            DB::table('orders')->whereIn('user_id', [$winner->id, $learner->id])->delete();
-            $package->delete();
-            $coupon->forceDelete();
-            $lesson->delete();
-            $course->forceDelete();
-            $this->deleteLearners($winner, $learner);
         }
     }
 

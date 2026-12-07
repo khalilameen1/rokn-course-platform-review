@@ -7,7 +7,7 @@ namespace Tests\Feature;
 use App\Models\Order;
 use App\Models\Package;
 use App\Models\User;
-use App\Services\KashierCheckoutOrderService;
+use App\Services\CourseCashOrder;
 use App\Services\KashierConfigurationService;
 use App\Services\KashierGatewayEvidenceService;
 use App\Services\KashierOrderSettlementService;
@@ -36,7 +36,7 @@ final class KashierResponsibilityBoundaryTest extends TestCase
         $this->forbidDependencies([
             KashierProviderOrderService::class,
             KashierOrderSettlementService::class,
-            KashierCheckoutOrderService::class,
+            CourseCashOrder::class,
             OrderLifecycleService::class,
             KashierConfigurationService::class,
         ]);
@@ -66,33 +66,6 @@ final class KashierResponsibilityBoundaryTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_checkout_reserves_terms_without_resolving_provider_or_settlement(): void
-    {
-        [$user, $package] = $this->buyerAndPackage();
-        $this->forbidDependencies([
-            KashierProviderOrderService::class,
-            KashierOrderSettlementService::class,
-            KashierGatewayEvidenceService::class,
-            KashierConfigurationService::class,
-        ]);
-        $checkout = app(KashierCheckoutOrderService::class);
-        $first = $checkout->beginCheckout($user, $package, 'boundary-checkout-1');
-        $order = $first['order'];
-        $amount = (float) $order->final_amount;
-        $package->update(['coins' => 900, 'price' => 300]);
-        $replay = $checkout->beginCheckout($user, $package, 'boundary-checkout-1', $amount, 500);
-
-        self::assertFalse($first['reused']);
-        self::assertTrue($replay['reused']);
-        self::assertSame($order->id, $replay['order']->id);
-        self::assertSame(500, $replay['order']->packageCoinAmount());
-        self::assertSame($amount, (float) $replay['order']->final_amount);
-        self::assertSame(Order::STATUS_PENDING, $order->status);
-        self::assertSame(0, (int) $user->fresh()->wallet_purchased_coins);
-        self::assertSame(1, Order::query()->count());
-        Http::assertNothingSent();
-    }
-
     public function test_local_settlement_uses_purchased_snapshot_and_replays_without_remote_or_pricing_dependencies(): void
     {
         [$user, $package] = $this->buyerAndPackage();
@@ -112,7 +85,7 @@ final class KashierResponsibilityBoundaryTest extends TestCase
         $package->update(['coins' => 900]);
         $this->forbidDependencies([
             KashierProviderOrderService::class,
-            KashierCheckoutOrderService::class,
+            CourseCashOrder::class,
             KashierConfigurationService::class,
             PackageChannelPricingService::class,
         ]);

@@ -24,7 +24,7 @@ final class CourseFinancialLedgerReportService
     {
         $walletOrders = $orders->filter(fn (Order $order): bool => in_array(
             $order->payment_method,
-            [Order::PAYMENT_METHOD_WALLET, Order::PAYMENT_METHOD_WALLET_COINS],
+            Order::COURSE_SALE_METHODS,
             true
         ));
         $transactionIds = $walletOrders
@@ -51,10 +51,7 @@ final class CourseFinancialLedgerReportService
             $transactions,
             $duplicateTransactionIds
         ): array {
-            if (! in_array($order->payment_method, [
-                Order::PAYMENT_METHOD_WALLET,
-                Order::PAYMENT_METHOD_WALLET_COINS,
-            ], true)) {
+            if (! in_array($order->payment_method, Order::COURSE_SALE_METHODS, true)) {
                 return [(int) $order->id => [
                     'total_coins' => 0,
                     'paid_coins' => 0,
@@ -206,10 +203,7 @@ final class CourseFinancialLedgerReportService
                     );
             })
             ->whereNotNull('orders.course_id')
-            ->whereIn('orders.payment_method', [
-                Order::PAYMENT_METHOD_WALLET,
-                Order::PAYMENT_METHOD_WALLET_COINS,
-            ])
+            ->whereIn('orders.payment_method', Order::COURSE_SALE_METHODS)
             // The scope's unqualified columns exist only on orders, never on
             // wallet_transactions, so they stay unambiguous after the join.
             ->financiallyEffective()

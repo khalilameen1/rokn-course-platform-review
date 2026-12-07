@@ -17,7 +17,6 @@ final readonly class CoursePlanUpgradeEligibilityService
 {
     public function __construct(
         private CourseAccessPlanService $plans,
-        private WalletService $wallet,
         private FinancialEntitlementHoldReadService $holds,
         private AiEntitlementBudgetService $budgets,
     ) {}
@@ -60,48 +59,18 @@ final readonly class CoursePlanUpgradeEligibilityService
         }
 
         return $this->higherPlans($course, $this->plans->termsForEnrollment($enrollment) ?? [])
-            ->filter(function (CourseAccessPlan $plan) use ($course, $enrollment, $feature): bool {
+            ->filter(function (CourseAccessPlan $plan) use ($enrollment, $feature): bool {
                 if ($feature !== null && ! $this->supportsFeature($plan, $feature, $enrollment)) {
                     return false;
                 }
                 try {
                     $this->plans->assertPurchasableEconomics($plan);
 
-                    return $this->upgradePrice($course, $enrollment, $plan) !== null;
+                    return CourseCashQuote::priceInPiastres($plan, $enrollment) !== null;
                 } catch (ValidationException $exception) {
-                    return false;
-                } catch (CourseCheckoutRejected $exception) {
-                    if ($exception->reason !== CourseCheckoutRejected::FULL_TRACK_UPGRADE_PAID_FLOOR_UNFUNDED) {
-                        throw $exception;
-                    }
-
                     return false;
                 }
             })->values();
-    }
-
-    public function upgradePrice(Course $course, CourseEnrollment $enrollment, ?CourseAccessPlan $targetPlan): ?int
-    {
-        if (! $course->isPublishedForLearning() || ! $targetPlan) {
-            return null;
-        }
-        $current = $this->plans->termsForEnrollment($enrollment);
-        // A grant captures Basic capabilities, not a purchase credit. Follow
-        // the CURRENT plan receipt so a subsequent paid Plus -> Pro upgrade
-        // still deducts Plus, even when learning originally began with a code.
-        $sourceMethod = Order::query()
-            ->whereKey($enrollment->access_plan_order_id ?: $enrollment->order_id)
-            ->value('payment_method');
-        $currentCredit = $sourceMethod === Order::PAYMENT_METHOD_COURSE_CODE
-            ? 0 : (int) ($current['price_coins'] ?? 0);
-        $difference = max(0, (int) $targetPlan->price_coins - $currentCredit);
-        $remainingPaidFloor = max(0, (int) $targetPlan->minimum_paid_coins
-            - $this->wallet->coursePaidContribution((int) $enrollment->user_id, (int) $course->id));
-        if ($remainingPaidFloor > $difference) {
-            throw new CourseCheckoutRejected(CourseCheckoutRejected::FULL_TRACK_UPGRADE_PAID_FLOOR_UNFUNDED);
-        }
-
-        return $difference;
     }
 
     /** Working-draft preview for a new learner, never the staff actor's usage. */

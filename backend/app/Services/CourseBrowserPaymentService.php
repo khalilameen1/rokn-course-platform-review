@@ -16,7 +16,7 @@ final class CourseBrowserPaymentService
         $checkout = CourseCheckout::query()
             ->where('public_id', $checkoutId)
             ->where('user_id', $order->user_id)
-            ->where('funding_order_id', $order->id)
+            ->where('course_order_id', $order->id)
             ->where('channel', 'direct')
             ->where('status', 'pending_payment')
             ->first();

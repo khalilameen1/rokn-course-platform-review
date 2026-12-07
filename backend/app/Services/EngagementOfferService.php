@@ -57,7 +57,7 @@ final readonly class EngagementOfferService
                         'course_id' => (int) $purchaseContext['course_id'],
                         'access_plan_code' => $purchaseContext['access_plan_code'],
                         'mode' => 'purchase', 'channel' => 'direct',
-                    ], false, false);
+                    ]);
                 } catch (\DomainException|ModelNotFoundException|ValidationException) {
                     return null;
                 }
@@ -65,8 +65,8 @@ final readonly class EngagementOfferService
                     return null;
                 }
             }
-            $balances = $terms['wallet'] ?? $this->wallet->balances($user);
-            $method = $this->tasks->next($user, $this->wallet->rewardCreditRoom((int) $balances['reward']));
+            $rewardBalance = $terms['reward_balance'] ?? $this->wallet->balances($user)['reward'];
+            $method = $this->tasks->next($user, $this->wallet->rewardCreditRoom((int) $rewardBalance));
 
             return $method ? ['method' => $method, 'terms' => $terms] : null;
         });

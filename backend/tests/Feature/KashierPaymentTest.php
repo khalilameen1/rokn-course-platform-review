@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Exceptions\KashierCheckoutConflict;
 use App\Http\Middleware\AppFrontNameSpace;
 use App\Http\Middleware\WebsiteVisitorCount;
-use App\Models\CourseCheckout;
 use App\Models\Order;
 use App\Models\Package;
 use App\Models\User;
@@ -507,80 +505,8 @@ class KashierPaymentTest extends TestCase
     }
 
     // =========================================================================
-    // 1. INITIATE PAYMENT
+    // Recovery of already issued Kashier payments
     // =========================================================================
-
-    private function authorizedCheckout(Package $package): string
-    {
-        $funding = ['id' => $package->id, 'coins' => $package->coins, 'price' => $package->price, 'direct_price' => $package->price];
-
-        return CourseCheckout::firstOrCreate(['user_id' => $this->user->id, 'package_id' => $package->id], [
-            'public_id' => (string) \Illuminate\Support\Str::uuid(), 'course_id' => 1,
-            'channel' => 'direct', 'status' => 'pending_payment',
-            'terms' => ['selected_package' => $funding], 'terms_hash' => hash('sha256', json_encode($funding)),
-            'authorized_at' => now()->subSecond(), 'expires_at' => now()->addMinutes(20),
-        ])->public_id;
-    }
-
-    public function test_authenticated_user_can_fund_an_authorized_course_checkout(): void
-    {
-        $response = $this->actingAs($this->user, 'api')
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-            ]);
-
-        $response->assertStatus(200)
-            ->assertJsonPath('success', true)
-            ->assertJsonPath('status', 200)
-            ->assertJsonPath('data.order_ref', $response->json('order_ref'))
-            ->assertJsonStructure([
-                'status',
-                'success',
-                'data',
-                'message',
-                'payment_url',
-                'order_ref',
-                'amount',
-                'package' => ['id', 'name_ar', 'name_en', 'coins'],
-            ]);
-
-        // order_ref must start with 'PKG-'
-        $this->assertStringStartsWith('PKG-', $response->json('order_ref'));
-
-        // payment_url must be a valid Kashier checkout URL
-        $this->assertStringContainsString('checkout.kashier.io', $response->json('payment_url'));
-        $this->assertStringContainsString('MID-', $response->json('payment_url'));
-
-        // A pending order must exist in the DB
-        $this->assertDatabaseHas('orders', [
-            'user_id' => $this->user->id,
-            'package_id' => $this->package->id,
-            'payment_method' => 'kashier',
-            'status' => 'pending',
-            'financial_status' => Order::FINANCIAL_PENDING,
-        ]);
-    }
-
-    public function test_missing_recovery_evidence_does_not_block_normal_production_checkout(): void
-    {
-        config([
-            'app.env' => 'production',
-            'operations.disaster_recovery_mode' => false,
-            'operations.recovery_evidence_path' => storage_path('framework/testing/missing-recovery.json'),
-            'operations.backup_evidence_path' => storage_path('framework/testing/missing-backup.json'),
-        ]);
-
-        $response = $this->actingAs($this->user, 'api')
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-            ]);
-
-        $response->assertOk()->assertJsonPath('success', true);
-        self::assertSame(1, Order::query()->where('user_id', $this->user->id)->count());
-        self::assertSame(0, (int) $this->user->fresh()->wallet_coins);
-    }
 
     public function test_disaster_recovery_mode_blocks_checkout_before_any_order_or_balance_change(): void
     {
@@ -591,10 +517,7 @@ class KashierPaymentTest extends TestCase
         Http::fake();
 
         $response = $this->actingAs($this->user, 'api')
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-            ]);
+            ->postJson('/api/v1/course-checkouts', []);
 
         $response->assertServiceUnavailable()
             ->assertHeader('Retry-After', '300')
@@ -607,66 +530,11 @@ class KashierPaymentTest extends TestCase
 
     public function test_unauthenticated_user_cannot_initiate_payment(): void
     {
-        $response = $this->postJson('/api/v1/payment/initiate', [
-            'course_checkout_id' => $this->authorizedCheckout($this->package),
-            'package_id' => $this->package->id,
-        ]);
-
-        $response->assertStatus(401);
-
-        $this->assertDatabaseMissing('orders', [
-            'package_id' => $this->package->id,
-        ]);
+        $this->postJson('/api/v1/course-checkouts', ['course_id' => 1])->assertUnauthorized();
+        self::assertSame(0, Order::count());
     }
 
-    public function test_initiate_fails_with_invalid_package_id(): void
-    {
-        $response = $this->actingAs($this->user, 'api')
-            ->postJson('/api/v1/payment/initiate', [
-                'package_id' => 99999, // does not exist
-            ]);
-
-        $response->assertStatus(422); // validation error
-    }
-
-    public function test_initiate_fails_when_package_id_is_missing(): void
-    {
-        $response = $this->actingAs($this->user, 'api')
-            ->postJson('/api/v1/payment/initiate', []);
-
-        $response->assertStatus(422)
-            ->assertJsonPath('status', 422)
-            ->assertJsonPath('success', false)
-            ->assertJsonPath('code', 'validation_error')
-            ->assertJsonPath('data', null)
-            ->assertJsonValidationErrors(['package_id']);
-    }
-
-    public function test_repeated_initiate_resumes_the_same_recent_pending_checkout(): void
-    {
-        // First initiation
-        $first = $this->actingAs($this->user, 'api')
-            ->postJson('/api/v1/payment/initiate', ['package_id' => $this->package->id, 'course_checkout_id' => $this->authorizedCheckout($this->package)]);
-        $first->assertStatus(200);
-        $firstRef = $first->json('order_ref');
-
-        // Second initiation — same user, same package
-        $second = $this->actingAs($this->user, 'api')
-            ->postJson('/api/v1/payment/initiate', ['package_id' => $this->package->id, 'course_checkout_id' => $this->authorizedCheckout($this->package)]);
-        $second->assertStatus(200);
-        $secondRef = $second->json('order_ref');
-
-        // A double-tap must resume the retryable checkout instead of creating two
-        // payable orders for the same intent.
-        $this->assertSame($firstRef, $secondRef);
-        $this->assertDatabaseHas('orders', [
-            'order_ref' => $secondRef,
-            'status' => Order::STATUS_PENDING,
-        ]);
-        $this->assertSame(1, Order::query()->where('user_id', $this->user->id)->count());
-    }
-
-    public function test_closing_an_uncreated_provider_checkout_releases_it_for_a_fresh_retry(): void
+    public function test_closing_an_uncreated_provider_checkout_releases_the_prior_payment(): void
     {
         $abandoned = $this->createPendingOrder('PKG-ABANDON-NOT-FOUND');
         Http::fake([
@@ -679,44 +547,7 @@ class KashierPaymentTest extends TestCase
             ->assertJsonPath('status', Order::STATUS_CANCELLED)
             ->assertJsonPath('financial_status', Order::FINANCIAL_CANCELLED);
 
-        $key = '96e07193-d6a9-4b62-9976-b652b4e4f8a7';
-        $fresh = $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', $key)
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-                'idempotency_key' => $key,
-            ]);
-
-        $fresh->assertOk();
-        self::assertNotSame($abandoned->order_ref, $fresh->json('order_ref'));
-        self::assertSame(2, Order::query()->where('user_id', $this->user->id)->count());
-    }
-
-    public function test_a_new_same_package_intent_replaces_an_active_reference_absent_at_provider(): void
-    {
-        $pending = $this->createPendingOrder('PKG-ACTIVE-NOT-FOUND');
-        $pending->forceFill([
-            'checkout_request_key' => 'server-original-checkout-key',
-            'checkout_expires_at' => now()->addMinutes(20),
-        ])->save();
-        Http::fake([
-            'https://test-api.kashier.io/*' => Http::response([], 404),
-        ]);
-
-        $key = '96e07193-d6a9-4b62-9976-b652b4e4f8a7';
-        $response = $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', $key)
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-                'idempotency_key' => $key,
-            ]);
-
-        $response->assertOk();
-        self::assertSame(Order::STATUS_CANCELLED, $pending->fresh()->status);
-        self::assertNotSame($pending->order_ref, $response->json('order_ref'));
-        self::assertSame(2, Order::query()->where('user_id', $this->user->id)->count());
+        self::assertSame(1, Order::where('user_id', $this->user->id)->count());
     }
 
     public function test_closing_an_unpaid_provider_checkout_never_treats_the_success_envelope_as_payment(): void
@@ -810,143 +641,6 @@ class KashierPaymentTest extends TestCase
         self::assertNull($order->fresh()->payment_screenshot_url);
     }
 
-    public function test_a_new_package_does_not_rewrite_an_unrelated_older_checkout(): void
-    {
-        $pending = $this->createPendingOrder('PKG-RESUME-AFTER-REINSTALL');
-        $pending->forceFill([
-            'checkout_request_key' => 'server-original-checkout-key',
-            'checkout_expires_at' => now()->addMinutes(20),
-        ])->save();
-        $otherPackage = Package::create([
-            'name_ar' => 'باقة أخرى',
-            'name_en' => 'Another package',
-            'price' => 250,
-            'coins' => 900,
-        ]);
-        Http::fake([
-            'https://test-api.kashier.io/*' => Http::response([], 404),
-        ]);
-        $response = $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', '96e07193-d6a9-4b62-9976-b652b4e4f8a7')
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($otherPackage),
-                'package_id' => $otherPackage->id,
-                'idempotency_key' => '96e07193-d6a9-4b62-9976-b652b4e4f8a7',
-            ]);
-
-        $response->assertOk()
-            ->assertJsonPath('package.id', $otherPackage->id);
-        self::assertNotSame($pending->order_ref, $response->json('order_ref'));
-        self::assertStringContainsString(
-            'checkout.kashier.io',
-            (string) $response->json('payment_url')
-        );
-        self::assertStringContainsString(
-            rawurlencode((string) $response->json('order_ref')),
-            (string) $response->json('payment_url')
-        );
-        self::assertSame(2, Order::query()->where('user_id', $this->user->id)->count());
-        self::assertSame(
-            1,
-            Order::query()
-                ->where('user_id', $this->user->id)
-                ->where('package_id', $otherPackage->id)
-                ->where('status', Order::STATUS_PENDING)
-                ->count()
-        );
-        self::assertSame(Order::STATUS_CANCELLED, $pending->fresh()->status);
-    }
-
-    public function test_an_expired_provider_pending_checkout_does_not_monopolize_the_same_package(): void
-    {
-        $pending = $this->createPendingOrder('PKG-PROVIDER-STILL-PENDING');
-        $pending->forceFill([
-            'checkout_request_key' => 'server-original-checkout-key',
-            'checkout_expires_at' => now()->subMinute(),
-        ])->save();
-        Http::fake([
-            'https://test-api.kashier.io/*' => Http::response([
-                'response' => [
-                    'status' => 'PENDING',
-                    'merchantOrderId' => $pending->order_ref,
-                ],
-            ], 200),
-        ]);
-
-        $response = $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', '96e07193-d6a9-4b62-9976-b652b4e4f8a7')
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-                'idempotency_key' => '96e07193-d6a9-4b62-9976-b652b4e4f8a7',
-            ]);
-
-        $response->assertOk()
-            ->assertJsonPath('package.id', $this->package->id);
-        self::assertSame(Order::STATUS_CANCELLED, $pending->fresh()->status);
-        self::assertNotSame($pending->order_ref, $response->json('order_ref'));
-        self::assertSame(2, Order::query()->where('user_id', $this->user->id)->count());
-    }
-
-    public function test_an_expired_checkout_does_not_become_a_permanent_lock_during_provider_outage(): void
-    {
-        $pending = $this->createPendingOrder('PKG-EXPIRED-PROVIDER-DOWN');
-        $pending->forceFill([
-            'checkout_request_key' => 'server-original-checkout-key',
-            'checkout_expires_at' => now()->subMinute(),
-        ])->save();
-        Http::fake([
-            'https://test-api.kashier.io/*' => Http::response([], 503),
-        ]);
-
-        $key = '96e07193-d6a9-4b62-9976-b652b4e4f8a7';
-        $response = $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', $key)
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-                'idempotency_key' => $key,
-            ]);
-
-        $response->assertOk()
-            ->assertJsonPath('package.id', $this->package->id);
-        self::assertSame(Order::STATUS_CANCELLED, $pending->fresh()->status);
-        self::assertNotSame($pending->order_ref, $response->json('order_ref'));
-        self::assertSame(2, Order::query()->where('user_id', $this->user->id)->count());
-    }
-
-    public function test_an_expired_authorized_checkout_blocks_a_second_chargeable_attempt(): void
-    {
-        $pending = $this->createPendingOrder('PKG-PROVIDER-AUTHORIZED');
-        $pending->forceFill([
-            'checkout_request_key' => 'server-original-checkout-key',
-            'checkout_expires_at' => now()->subMinute(),
-        ])->save();
-        Http::fake([
-            'https://test-api.kashier.io/*' => Http::response([
-                'response' => [
-                    'status' => 'AUTHORIZED',
-                    'merchantOrderId' => $pending->order_ref,
-                ],
-            ], 200),
-        ]);
-
-        $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', '96e07193-d6a9-4b62-9976-b652b4e4f8a7')
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-                'idempotency_key' => '96e07193-d6a9-4b62-9976-b652b4e4f8a7',
-            ])
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'pending_checkout_exists')
-            ->assertJsonPath('payment_url', null)
-            ->assertJsonPath('order_ref', $pending->order_ref);
-
-        self::assertSame(Order::STATUS_PENDING, $pending->fresh()->status);
-        self::assertSame(1, Order::query()->where('user_id', $this->user->id)->count());
-    }
-
     public function test_a_payment_under_review_returns_its_original_terms_without_a_payable_url(): void
     {
         $pending = $this->createPendingOrder('PKG-CAPTURE-AFTER-ACCOUNT-CLOSE');
@@ -971,26 +665,7 @@ class KashierPaymentTest extends TestCase
             ], 200);
         });
 
-        $key = '96e07193-d6a9-4b62-9976-b652b4e4f8a7';
-        $response = $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', $key)
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-                'expected_amount' => self::PACKAGE_PRICE,
-                'expected_coins' => self::PACKAGE_COINS,
-                'idempotency_key' => $key,
-            ]);
-
-        $response->assertStatus(409)
-            ->assertJsonPath('code', 'payment_under_review')
-            ->assertJsonPath('order_ref', $pending->order_ref)
-            ->assertJsonPath('checkout_state', 'payment_under_review')
-            ->assertJsonPath('financial_status', Order::FINANCIAL_REVIEW_REQUIRED)
-            ->assertJsonPath('amount', (int) self::PACKAGE_PRICE)
-            ->assertJsonPath('package.id', $this->package->id)
-            ->assertJsonPath('package.coins', self::PACKAGE_COINS);
-        self::assertArrayNotHasKey('payment_url', (array) $response->json());
+        $this->actingAs($this->user, 'api')->postJson('/api/v1/payment/reconcile/'.$pending->order_ref)->assertOk();
         $this->assertDatabaseHas('orders', [
             'id' => $pending->id,
             'status' => Order::STATUS_APPROVED,
@@ -1025,20 +700,7 @@ class KashierPaymentTest extends TestCase
             ], 200),
         ]);
 
-        $key = '96e07193-d6a9-4b62-9976-b652b4e4f8a7';
-        $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', $key)
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-                'expected_amount' => self::PACKAGE_PRICE,
-                'expected_coins' => self::PACKAGE_COINS,
-                'idempotency_key' => $key,
-            ])
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'pending_checkout_exists')
-            ->assertJsonPath('order_ref', $pending->order_ref);
-
+        $this->actingAs($this->user, 'api')->postJson('/api/v1/payment/reconcile/'.$pending->order_ref)->assertOk();
         $this->assertDatabaseHas('orders', [
             'id' => $pending->id,
             'status' => Order::STATUS_PENDING,
@@ -1048,273 +710,6 @@ class KashierPaymentTest extends TestCase
         ]);
         self::assertSame(1, Order::query()->where('user_id', $this->user->id)->count());
         self::assertSame(0, (int) $this->user->fresh()->wallet_coins);
-    }
-
-    public function test_expired_authorized_checkout_replay_keeps_the_original_attempt_open(): void
-    {
-        $key = 'server-original-checkout-key';
-        $pending = $this->createPendingOrder('PKG-AUTHORIZED-REPLAY');
-        $pending->forceFill([
-            'checkout_request_key' => $key,
-            'checkout_expires_at' => now()->subMinute(),
-        ])->save();
-        Http::fake([
-            'https://test-api.kashier.io/*' => Http::response([
-                'response' => [
-                    'status' => 'AUTHORIZED',
-                    'merchantOrderId' => $pending->order_ref,
-                ],
-            ], 200),
-        ]);
-
-        CourseCheckout::where('public_id', $this->authorizedCheckout($this->package))
-            ->update(['funding_order_id' => $pending->id]);
-        $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', $key)
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-                'idempotency_key' => $key,
-            ])
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'pending_checkout_exists')
-            ->assertJsonPath('order_ref', $pending->order_ref);
-
-        self::assertSame(Order::STATUS_PENDING, $pending->fresh()->status);
-        self::assertSame(1, Order::query()->where('user_id', $this->user->id)->count());
-    }
-
-    public function test_an_expired_same_package_checkout_absent_at_provider_is_closed_before_retry(): void
-    {
-        $pending = $this->createPendingOrder('PKG-SAME-PACKAGE-ABANDONED');
-        $pending->forceFill([
-            'checkout_request_key' => 'server-original-checkout-key',
-            'checkout_expires_at' => now()->subMinute(),
-        ])->save();
-        Http::fake([
-            'https://test-api.kashier.io/*' => Http::response([], 404),
-        ]);
-
-        $response = $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', '96e07193-d6a9-4b62-9976-b652b4e4f8a7')
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-                'idempotency_key' => '96e07193-d6a9-4b62-9976-b652b4e4f8a7',
-            ]);
-
-        $response->assertOk()
-            ->assertJsonPath('package.id', $this->package->id);
-        self::assertSame(Order::STATUS_CANCELLED, $pending->fresh()->status);
-        self::assertNotSame($pending->order_ref, $response->json('order_ref'));
-        self::assertSame(2, Order::query()->where('user_id', $this->user->id)->count());
-    }
-
-    public function test_a_legacy_checkout_without_a_stored_expiry_cannot_block_retries_forever(): void
-    {
-        $pending = $this->createPendingOrder('PKG-LEGACY-NO-EXPIRY');
-        $pending->forceFill([
-            'checkout_request_key' => 'server-legacy-checkout-key',
-            'checkout_expires_at' => null,
-            'created_at' => now()->subMinutes(Order::KASHIER_CHECKOUT_TTL_MINUTES + 1),
-        ])->save();
-        Http::fake([
-            'https://test-api.kashier.io/*' => Http::response([], 404),
-        ]);
-
-        $key = '96e07193-d6a9-4b62-9976-b652b4e4f8a7';
-        $response = $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', $key)
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-                'idempotency_key' => $key,
-            ]);
-
-        $response->assertOk();
-        self::assertSame(Order::STATUS_CANCELLED, $pending->fresh()->status);
-        self::assertNotSame($pending->order_ref, $response->json('order_ref'));
-    }
-
-    public function test_an_expired_unpaid_provider_attempt_does_not_block_a_different_package(): void
-    {
-        $pending = $this->createPendingOrder('PKG-OTHER-PROVIDER-PENDING');
-        $pending->forceFill([
-            'checkout_request_key' => 'server-original-checkout-key',
-            'checkout_expires_at' => now()->subMinute(),
-        ])->save();
-        $otherPackage = Package::create([
-            'name_ar' => 'باقة أخرى',
-            'name_en' => 'Another package',
-            'price' => 250,
-            'coins' => 900,
-        ]);
-        Http::fake([
-            'https://test-api.kashier.io/*' => Http::response([
-                'response' => [
-                    'status' => 'PENDING',
-                    'merchantOrderId' => $pending->order_ref,
-                ],
-            ], 200),
-        ]);
-
-        $response = $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', '96e07193-d6a9-4b62-9976-b652b4e4f8a7')
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($otherPackage),
-                'package_id' => $otherPackage->id,
-                'idempotency_key' => '96e07193-d6a9-4b62-9976-b652b4e4f8a7',
-            ]);
-
-        $response->assertOk()
-            ->assertJsonPath('package.id', $otherPackage->id);
-        self::assertSame(Order::STATUS_CANCELLED, $pending->fresh()->status);
-        self::assertSame(2, Order::query()->where('user_id', $this->user->id)->count());
-    }
-
-    public function test_explicit_idempotency_key_replay_returns_the_same_checkout(): void
-    {
-        $key = '96e07193-d6a9-4b62-9976-b652b4e4f8a7';
-        $payload = [
-            'course_checkout_id' => $this->authorizedCheckout($this->package),
-            'package_id' => $this->package->id,
-            'idempotency_key' => $key,
-        ];
-
-        $first = $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', $key)
-            ->postJson('/api/v1/payment/initiate', $payload);
-        $second = $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', $key)
-            ->postJson('/api/v1/payment/initiate', $payload);
-
-        $first->assertOk()->assertJsonPath('idempotency_key', $key);
-        $second->assertOk()->assertJsonPath('idempotency_key', $key);
-        self::assertSame($first->json('order_ref'), $second->json('order_ref'));
-        self::assertSame(1, Order::query()->where('user_id', $this->user->id)->count());
-        $this->assertDatabaseHas('orders', [
-            'user_id' => $this->user->id,
-            'package_id' => $this->package->id,
-            'checkout_request_key' => $key,
-            'status' => Order::STATUS_PENDING,
-        ]);
-        self::assertNotNull(Order::query()->firstOrFail()->checkout_expires_at);
-    }
-
-    public function test_explicit_idempotency_replay_reports_a_completed_checkout_as_paid(): void
-    {
-        $key = '96e07193-d6a9-4b62-9976-b652b4e4f8a7';
-        $payload = [
-            'course_checkout_id' => $this->authorizedCheckout($this->package),
-            'package_id' => $this->package->id,
-            'idempotency_key' => $key,
-        ];
-
-        $first = $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', $key)
-            ->postJson('/api/v1/payment/initiate', $payload)
-            ->assertOk();
-        $order = Order::query()->where('order_ref', $first->json('order_ref'))->firstOrFail();
-        app(KashierOrderSettlementService::class)->fulfillOrder($order, 'TXN-IDEMPOTENT-PAID', [
-            'merchantOrderId' => $order->order_ref,
-            'paymentStatus' => 'SUCCESS',
-            'transactionId' => 'TXN-IDEMPOTENT-PAID',
-            'amount' => number_format((float) $order->final_amount, 2, '.', ''),
-            'currency' => 'EGP',
-        ]);
-
-        $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', $key)
-            ->postJson('/api/v1/payment/initiate', $payload)
-            ->assertOk()
-            ->assertJsonPath('success', true)
-            ->assertJsonPath('checkout_state', 'paid')
-            ->assertJsonPath('order_ref', $order->order_ref)
-            ->assertJsonPath('transaction_id', 'TXN-IDEMPOTENT-PAID');
-
-        self::assertSame(1, Order::query()->where('user_id', $this->user->id)->count());
-        self::assertSame(self::PACKAGE_COINS, (int) $this->user->fresh()->wallet_coins);
-    }
-
-    public function test_idempotency_header_and_body_must_match_exactly(): void
-    {
-        $response = $this->actingAs($this->user, 'api')
-            ->withHeader('Idempotency-Key', '96e07193-d6a9-4b62-9976-b652b4e4f8a7')
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-                'idempotency_key' => '1bc7f205-2870-456f-90f2-eed50143f46a',
-            ]);
-
-        $response->assertStatus(422)
-            ->assertJsonPath('code', 'checkout_idempotency_mismatch');
-        self::assertSame(0, Order::query()->count());
-    }
-
-    public function test_idempotency_key_cannot_be_reused_for_another_package(): void
-    {
-        $otherPackage = Package::create([
-            'name_ar' => 'Other',
-            'name_en' => 'Other',
-            'price' => 250,
-            'coins' => 900,
-        ]);
-        $key = '96e07193-d6a9-4b62-9976-b652b4e4f8a7';
-
-        $this->actingAs($this->user, 'api')
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-                'idempotency_key' => $key,
-            ])
-            ->assertOk();
-
-        $this->actingAs($this->user, 'api')
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($otherPackage),
-                'package_id' => $otherPackage->id,
-                'idempotency_key' => $key,
-            ])
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'checkout_idempotency_conflict');
-
-        self::assertSame(1, Order::query()->where('user_id', $this->user->id)->count());
-    }
-
-    public function test_checkout_conflicts_map_typed_reasons_to_the_mobile_error_codes(): void
-    {
-        $this->actingAs($this->user, 'api')
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-                'expected_amount' => self::PACKAGE_PRICE + 1,
-                'idempotency_key' => 'typed-reason-terms-changed-0001',
-            ])
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'package_terms_changed');
-
-        $this->package->forceFill(['is_active' => false])->save();
-        $this->actingAs($this->user, 'api')
-            ->postJson('/api/v1/payment/initiate', [
-                'course_checkout_id' => $this->authorizedCheckout($this->package),
-                'package_id' => $this->package->id,
-                'idempotency_key' => 'typed-reason-unavailable-0001',
-            ])
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'package_not_available');
-
-        self::assertSame(0, Order::query()->where('user_id', $this->user->id)->count());
-    }
-
-    public function test_checkout_conflict_reason_is_independent_of_its_diagnostic_message(): void
-    {
-        $conflict = new KashierCheckoutConflict(
-            KashierCheckoutConflict::PENDING_CHECKOUT_EXISTS,
-            'Any reworded diagnostic text'
-        );
-
-        self::assertInstanceOf(\UnexpectedValueException::class, $conflict);
-        self::assertSame('pending_checkout_exists', $conflict->reason);
     }
 
     // =========================================================================

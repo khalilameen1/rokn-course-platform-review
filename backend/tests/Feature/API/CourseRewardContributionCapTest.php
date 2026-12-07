@@ -20,13 +20,15 @@ use App\Models\User;
 use App\Models\WalletDebitAllocation;
 use App\Models\WalletTransaction;
 use App\Services\CourseAccessPlanService;
-use App\Services\CoursePlanUpgradeAction;
+use App\Services\CourseCheckoutService;
+use App\Services\KashierOrderSettlementService;
 use App\Services\FinancialAnomalyService;
 use App\Services\FinancialProvenanceService;
 use App\Services\WalletService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 final class CourseRewardContributionCapTest extends TestCase
@@ -57,6 +59,7 @@ final class CourseRewardContributionCapTest extends TestCase
             'site_name_ar' => 'Rokn',
             'max_reward_contribution_per_course' => 100,
             'max_course_promotion_percent' => 20,
+            'reward_discount_percent' => 20, 'reward_coin_piastres' => 10,
         ]);
     }
 
@@ -129,137 +132,25 @@ final class CourseRewardContributionCapTest extends TestCase
         self::assertSame(20, (int) $fresh->wallet_reward_coins);
     }
 
-    public function test_basic_purchase_can_use_rewards_but_every_upgrade_uses_purchased_coins_only(): void
+    public function test_basic_redeems_rewards_and_a_later_upgrade_charges_the_cash_difference(): void
     {
         $user = $this->user();
         $course = $this->course(true);
         $this->plans($course);
         $this->creditPaid($user, 100);
         $this->creditReward($user, 40);
-
-        $baseKey = 'test-course-base-purchase-0001';
-        $this->actingAs($user, 'api')
-            ->postJson('/api/v1/courses/authorize', [
-                'course_id' => $course->id,
-                'access_plan_code' => CourseAccessPlan::BASIC,
-                'expected_price' => 40,
-                'idempotency_key' => $baseKey,
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.allocation.paid_coins', 32)
-            ->assertJsonPath('data.allocation.reward_coins', 8)
-            ->assertJsonPath('data.reward_contribution_used_for_course', 8)
-            ->assertJsonPath('data.reward_contribution_remaining_for_course', 0);
-
-        $this->actingAs($user, 'api')
-            ->postJson('/api/v1/courses/authorize', [
-                'course_id' => $course->id,
-                'access_plan_code' => CourseAccessPlan::BASIC,
-                'expected_price' => 40,
-                'idempotency_key' => $baseKey,
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.idempotent_replay', true)
-            ->assertJsonPath('data.amount_deducted', 0)
-            ->assertJsonPath('data.reward_contribution_used_for_course', 8)
-            ->assertJsonPath('data.reward_contribution_remaining_for_course', 0);
-
+        $base = $this->capture($user, $course, 'basic');
+        self::assertSame(40, (int) $base->reward_coins);
+        self::assertSame('36.00', $base->final_amount);
         $this->creditReward($user, 40);
-        $guidedKey = 'test-course-guided-upgrade-0001';
-        $guided = $this->upgrade($user, $course, CourseAccessPlan::GUIDED, 40, $guidedKey);
-        self::assertSame(40, $guided['amount']);
-        self::assertSame(40, (int) $guided['order']->paid_coins);
-        self::assertSame(0, (int) $guided['order']->reward_coins);
-
-        $this->creditReward($user, 40);
-        Package::query()->firstOrFail()->update([
-            'coins' => 200,
-            'google_enabled' => true,
-            'apple_enabled' => true,
-            'google_product_id' => 'rokn.coins.100.google',
-            'apple_product_id' => 'rokn.coins.100.apple',
-        ]);
-        Package::query()->create([
-            'name_ar' => 'باقة بلا قناة',
-            'name_en' => 'Package without channel',
-            'price' => 1,
-            'coins' => 31,
-            'is_active' => true,
-            'direct_enabled' => false,
-            'google_enabled' => false,
-            'apple_enabled' => false,
-        ]);
-        $this->actingAs($user, 'api')
-            ->getJson("/api/v1/courses/{$course->id}/full-track-upgrade")
-            ->assertOk()
-            ->assertJsonPath('data.target_plan_code', CourseAccessPlan::MENTOR)
-            ->assertJsonPath('data.upgrade_price', 150);
-
-        $this->actingAs($user, 'api')
-            ->getJson(
-                "/api/v1/courses/{$course->id}/full-track-upgrade?target_plan_code=mentor"
-            )
-            ->assertOk()
-            ->assertJsonPath('data.upgrade_price', 150)
-            ->assertJsonPath('data.reward_contribution_cap_per_course', 0)
-            ->assertJsonPath('data.reward_contribution_used_for_course', 0)
-            ->assertJsonPath('data.reward_contribution_remaining_for_course', 0)
-            ->assertJsonPath('data.estimated_allocation.reward_coins', 0)
-            ->assertJsonPath('data.estimated_allocation.paid_coins', 28)
-            ->assertJsonPath('data.spendable_balance', 28)
-            ->assertJsonPath('data.deficit', 122)
-            ->assertJsonPath('data.recommended_packages.0.price', 100)
-            ->assertJsonPath('data.recommended_packages.0.direct_price', 90)
-            ->assertJsonPath('data.recommended_packages.0.channels.google', true)
-            ->assertJsonPath(
-                'data.recommended_packages.0.store_products.apple',
-                'rokn.coins.100.apple'
-            );
-
-        $this->creditPaid($user, 122);
-        $mentorKey = 'test-course-mentor-upgrade-0001';
-        $mentor = $this->upgrade($user, $course, CourseAccessPlan::MENTOR, 150, $mentorKey);
-        self::assertSame(150, $mentor['amount']);
-        self::assertSame(150, (int) $mentor['order']->paid_coins);
-        self::assertSame(0, (int) $mentor['order']->reward_coins);
-
-        $replay = $this->upgrade($user, $course, CourseAccessPlan::MENTOR, 150, $mentorKey);
-        self::assertTrue($replay['idempotent_replay']);
-        self::assertSame(0, $replay['amount']);
-
-        $orders = Order::query()
-            ->where('user_id', $user->id)
-            ->where('course_id', $course->id)
-            ->orderBy('id')
-            ->get();
-        self::assertCount(3, $orders);
-        self::assertSame(['basic', 'guided', 'mentor'], $orders
-            ->map(fn (Order $order): string => (string) data_get($order->access_plan_snapshot, 'code'))
-            ->all());
-        self::assertSame([8, 0, 0], $orders->pluck('reward_coins')->map(fn ($value): int => (int) $value)->all());
-        self::assertSame([32, 40, 150], $orders->pluck('paid_coins')->map(fn ($value): int => (int) $value)->all());
-        self::assertSame((int) $orders[0]->id, (int) $orders[1]->parent_order_id);
-        self::assertSame((int) $orders[1]->id, (int) $orders[2]->parent_order_id);
-
-        $courseDebits = WalletTransaction::query()
-            ->where('user_id', $user->id)
-            ->where('source_type', Course::class)
-            ->where('source_id', $course->id)
-            ->where('direction', WalletTransaction::DIRECTION_DEBIT);
-        self::assertSame(3, (clone $courseDebits)->count());
-        self::assertSame(8, (int) (clone $courseDebits)->sum('reward_amount'));
-        self::assertSame(222, (int) (clone $courseDebits)->sum('paid_amount'));
-        self::assertSame(222, (int) WalletDebitAllocation::query()
-            ->whereIn('course_order_id', $orders->pluck('id'))
-            ->sum('amount'));
-
-        $fresh = $user->fresh();
-        self::assertSame(112, (int) $fresh->wallet_coins);
-        self::assertSame(0, (int) $fresh->wallet_purchased_coins);
-        self::assertSame(112, (int) $fresh->wallet_reward_coins);
+        $guided = $this->capture($user, $course, 'guided', 'upgrade');
+        self::assertSame('40.00', $guided->final_amount);
+        self::assertSame(0, (int) $guided->reward_coins);
+        self::assertSame(100, (int) $user->fresh()->wallet_purchased_coins);
+        self::assertSame(40, (int) $user->fresh()->wallet_reward_coins);
     }
 
-    public function test_ai_plan_floor_uses_paid_coins_even_when_reward_balance_is_large_and_isolates_a_forged_enrollment(): void
+    public function test_settled_course_payment_unlocks_ai_while_an_unfunded_wallet_enrollment_stays_isolated(): void
     {
         Queue::fake();
         $user = $this->user();
@@ -272,34 +163,11 @@ final class CourseRewardContributionCapTest extends TestCase
         $this->creditPaid($user, 190);
         $this->creditReward($user, 500);
 
-        $this->actingAs($user, 'api')->postJson('/api/v1/courses/authorize', [
-            'course_id' => $course->id,
-            'access_plan_code' => 'basic',
-            'expected_price' => 40,
-            'idempotency_key' => 'paid-floor-base-purchase-0001',
-        ])->assertOk()->assertJsonPath('data.allocation.reward_coins', 8);
-
-        $guided = $this->upgrade($user, $course, 'guided', 40, 'paid-floor-guided-upgrade-0001');
-        self::assertSame(40, (int) $guided['order']->paid_coins);
-        self::assertSame(0, (int) $guided['order']->reward_coins);
+        $base = $this->capture($user, $course, 'basic');
+        self::assertSame(80, (int) $base->reward_coins);
+        $mentor = $this->capture($user, $course, 'mentor', 'upgrade');
+        self::assertSame(0, (int) $mentor->paid_coins);
         self::assertTrue($this->allowsVariableCostFeatures($user, $course));
-
-        $this->creditPaid($user, 32);
-        $mentor = $this->upgrade($user, $course, 'mentor', 150, 'paid-floor-mentor-upgrade-0001');
-        self::assertSame(150, (int) $mentor['order']->paid_coins);
-        self::assertSame(0, (int) $mentor['order']->reward_coins);
-        self::assertTrue($this->allowsVariableCostFeatures($user, $course));
-
-        self::assertSame(222, app(WalletService::class)->coursePaidContribution(
-            (int) $user->id,
-            (int) $course->id
-        ));
-        self::assertSame(8, (int) WalletTransaction::query()
-            ->where('user_id', $user->id)
-            ->where('source_type', Course::class)
-            ->where('source_id', $course->id)
-            ->sum('reward_amount'));
-
         $forgedUser = $this->user();
         $forgedOrder = Order::query()->create([
             'user_id' => $forgedUser->id,
@@ -338,52 +206,18 @@ final class CourseRewardContributionCapTest extends TestCase
         self::assertSame((int) $forgedUser->id, (int) FinancialAnomaly::query()->value('user_id'));
     }
 
-    public function test_an_unfunded_purchase_debits_nothing_and_offers_only_purchasable_packages(): void
+    public function test_a_student_without_coins_can_open_a_full_price_checkout_without_a_wallet_debit(): void
     {
         $user = $this->user();
         $course = $this->course(true);
         $this->plans($course);
-        $this->creditPaid($user, 10);
-        $channelless = Package::query()->create([
-            'name_ar' => 'باقة بلا قناة', 'name_en' => 'No channel', 'price' => 5, 'coins' => 35,
-            'is_active' => true, 'direct_enabled' => false, 'google_enabled' => false, 'apple_enabled' => false,
-        ]);
-        $direct = Package::query()->create([
-            'name_ar' => 'باقة مباشرة', 'name_en' => 'Direct', 'price' => 60, 'coins' => 60,
-            'is_active' => true, 'direct_enabled' => true,
-        ]);
-        $ledger = WalletTransaction::query()->count();
-
-        $response = $this->actingAs($user, 'api')
-            ->postJson('/api/v1/courses/authorize', [
-                'course_id' => $course->id,
-                'access_plan_code' => CourseAccessPlan::BASIC,
-                'expected_price' => 40,
-                'idempotency_key' => 'unfunded-course-purchase-0001',
-            ])
-            ->assertStatus(400)
-            ->assertJsonPath('success', false)
-            ->assertJsonPath('code', 'insufficient_coins')
-            ->assertJsonPath('retryable', false)
-            ->assertJsonPath('data.required_coins', 40)
-            ->assertJsonPath('data.purchased_balance', 10)
-            ->assertJsonPath('data.spendable_balance', 10)
-            ->assertJsonPath('data.deficit', 30)
-            ->assertJsonPath('data.minimum_paid_coins_required', 0)
-            ->assertJsonPath('data.resume_action', [
-                'type' => 'purchase_course',
-                'course_id' => $course->id,
-                'access_plan_code' => CourseAccessPlan::BASIC,
-            ]);
-        $offered = array_column($response->json('data.recommended_packages'), 'id');
-        self::assertContains($direct->id, $offered);
-        self::assertNotContains($channelless->id, $offered);
-        self::assertNotNull($response->json('server_time'));
-
-        self::assertSame(0, Order::query()->where('course_id', $course->id)->count());
-        self::assertSame(0, CourseEnrollment::query()->where('user_id', $user->id)->count());
-        self::assertSame($ledger, WalletTransaction::query()->count());
-        self::assertSame(10, (int) $user->fresh()->wallet_coins);
+        $checkout = app(CourseCheckoutService::class);
+        $quote = $checkout->create($user, ['course_id' => $course->id, 'access_plan_code' => 'basic', 'channel' => 'direct']);
+        $pending = $checkout->authorize($user, $quote['id']);
+        self::assertSame('pending_payment', $pending['status']);
+        self::assertSame(4000, $quote['final_price']);
+        self::assertSame(0, CourseEnrollment::query()->count());
+        self::assertSame(0, WalletTransaction::query()->count());
     }
 
     public function test_purchase_returns_actionable_validation_when_dashboard_disables_every_plan(): void
@@ -394,16 +228,12 @@ final class CourseRewardContributionCapTest extends TestCase
         $course->accessPlans()->update(['is_active' => false]);
         $this->creditPaid($user, 100);
 
-        $this->actingAs($user, 'api')
-            ->postJson('/api/v1/courses/authorize', [
-                'course_id' => $course->id,
-                'access_plan_code' => CourseAccessPlan::BASIC,
-                'expected_price' => 40,
-                'idempotency_key' => 'disabled-course-plan-purchase-0001',
-            ])
-            ->assertStatus(422)
-            ->assertJsonPath('code', 'course_plan_unavailable')
-            ->assertJsonPath('errors.access_plan_code.0', 'فتح هذا الكورس متوقف مؤقتًا حتى تُنشر خطة متاحة.');
+        try {
+            $this->capture($user, $course, 'basic');
+            self::fail('An inactive course plan must not be sold.');
+        } catch (ValidationException $error) {
+            self::assertArrayHasKey('access_plan_code', $error->errors());
+        }
 
         self::assertSame(0, Order::query()->where('course_id', $course->id)->count());
         self::assertSame(100, (int) $user->fresh()->wallet_coins);
@@ -411,106 +241,28 @@ final class CourseRewardContributionCapTest extends TestCase
 
     public function test_stale_purchase_plan_never_reports_an_unperformed_upgrade_or_downgrade(): void
     {
+        $user = $this->user();
         $course = $this->course(true);
         $this->plans($course);
-
-        $basicOwner = $this->user();
-        $this->creditPaid($basicOwner, 300);
-        $basicKey = 'stale-plan-basic-purchase-0001';
-        $this->actingAs($basicOwner, 'api')
-            ->postJson('/api/v1/courses/authorize', [
-                'course_id' => $course->id,
-                'access_plan_code' => CourseAccessPlan::BASIC,
-                'expected_price' => 40,
-                'idempotency_key' => $basicKey,
-            ])
-            ->assertOk();
-
-        $basicBalance = (int) $basicOwner->fresh()->wallet_coins;
-        $basicOrders = Order::query()
-            ->where('user_id', $basicOwner->id)
-            ->where('course_id', $course->id)
-            ->count();
-
-        $this->actingAs($basicOwner, 'api')
-            ->postJson('/api/v1/courses/authorize', [
-                'course_id' => $course->id,
-                'access_plan_code' => CourseAccessPlan::MENTOR,
-                'expected_price' => 230,
-                'idempotency_key' => 'stale-plan-false-upgrade-0001',
-            ])
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'course_access_changed')
-            ->assertJsonPath('data.requested_access_plan_code', CourseAccessPlan::MENTOR)
-            ->assertJsonPath('data.current_access_plan.code', CourseAccessPlan::BASIC)
-            ->assertJsonPath('data.already_enrolled', true);
-
-        self::assertSame($basicBalance, (int) $basicOwner->fresh()->wallet_coins);
-        self::assertSame($basicOrders, Order::query()
-            ->where('user_id', $basicOwner->id)
-            ->where('course_id', $course->id)
-            ->count());
-
-        // A real completed receipt wins over later catalogue edits. Retrying
-        // that exact operation remains a replay, not a stale-plan failure.
-        $course->accessPlans()->where('code', CourseAccessPlan::BASIC)
-            ->update(['price_coins' => 60]);
-        $course->forceFill([
-            'authoring_version' => 2,
-            'last_published_authoring_version' => 2,
-        ])->save();
-        $this->actingAs($basicOwner, 'api')
-            ->postJson('/api/v1/courses/authorize', [
-                'course_id' => $course->id,
-                'access_plan_code' => CourseAccessPlan::BASIC,
-                'expected_price' => 40,
-                'expected_course_revision' => 1,
-                'idempotency_key' => $basicKey,
-            ])
-            ->assertOk()
-            ->assertJsonPath('data.idempotent_replay', true)
-            ->assertJsonPath('data.amount_deducted', 0);
-
-        $mentorOwner = $this->user();
-        $this->creditPaid($mentorOwner, 300);
-        $this->actingAs($mentorOwner, 'api')
-            ->postJson('/api/v1/courses/authorize', [
-                'course_id' => $course->id,
-                'access_plan_code' => CourseAccessPlan::MENTOR,
-                'expected_price' => 230,
-                'idempotency_key' => 'stale-plan-mentor-purchase-0001',
-            ])
-            ->assertOk();
-
-        $mentorBalance = (int) $mentorOwner->fresh()->wallet_coins;
-        $mentorOrders = Order::query()
-            ->where('user_id', $mentorOwner->id)
-            ->where('course_id', $course->id)
-            ->count();
-
-        $this->actingAs($mentorOwner, 'api')
-            ->postJson('/api/v1/courses/authorize', [
-                'course_id' => $course->id,
-                'access_plan_code' => CourseAccessPlan::BASIC,
-                'expected_price' => 60,
-                'idempotency_key' => 'stale-plan-false-downgrade-0001',
-            ])
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'course_access_changed')
-            ->assertJsonPath('data.requested_access_plan_code', CourseAccessPlan::BASIC)
-            ->assertJsonPath('data.current_access_plan.code', CourseAccessPlan::MENTOR);
-
-        self::assertSame($mentorBalance, (int) $mentorOwner->fresh()->wallet_coins);
-        self::assertSame($mentorOrders, Order::query()
-            ->where('user_id', $mentorOwner->id)
-            ->where('course_id', $course->id)
-            ->count());
+        $service = app(CourseCheckoutService::class);
+        $input = ['course_id' => $course->id, 'access_plan_code' => 'basic', 'channel' => 'direct'];
+        $oldQuote = $service->create($user, $input);
+        $paid = $this->capture($user, $course, 'mentor');
+        self::assertSame('reconfirm_required', $service->authorize($user, $oldQuote['id'])['status']);
+        self::assertSame('mentor', CourseEnrollment::where('user_id', $user->id)->sole()->access_plan_snapshot['code']);
+        self::assertEquals($paid->id, Order::where('course_id', $course->id)->sole()->id);
     }
 
-    /** @return array<string, mixed> */
-    private function upgrade(User $user, Course $course, string $planCode, int $price, string $key): array
+    private function capture(User $user, Course $course, string $plan, string $mode = 'purchase'): Order
     {
-        return app(CoursePlanUpgradeAction::class)->execute($user, $course, $planCode, $key, $price, null);
+        $service = app(CourseCheckoutService::class);
+        $quote = $service->create($user, ['course_id' => $course->id, 'access_plan_code' => $plan, 'mode' => $mode, 'channel' => 'direct']);
+        $pending = $service->authorize($user, $quote['id']);
+        $order = Order::byOrderRef($pending['payment']['order_ref'])->sole();
+
+        return app(KashierOrderSettlementService::class)->fulfillOrder($order, 'capture-'.$order->id, [
+            'merchantOrderId' => $order->order_ref, 'currency' => 'EGP', 'amount' => $order->final_amount,
+        ]);
     }
 
     private function allowsVariableCostFeatures(User $user, Course $course): bool
@@ -620,7 +372,7 @@ final class CourseRewardContributionCapTest extends TestCase
                 'is_active' => true, 'sort_order' => 30,
             ],
         ] as $definition) {
-            $course->accessPlans()->create($definition);
+            $course->accessPlans()->create($definition + ['price_egp' => $definition['price_coins']]);
         }
     }
 

@@ -276,7 +276,7 @@ class CourseResource extends BaseCourseResource
                     'order' => $section->order,
                     'requirements' => $section->sectionable?->requirements_text,
                     'module_id' => $module->id,
-                    'module_title' => $module->title,
+                    'module_title' => $module->outlineTitle(),
                     'module_order' => $module->order,
                 ])->values())->values();
         }
@@ -300,7 +300,7 @@ class CourseResource extends BaseCourseResource
 
                 $moduleData = [
                     'id' => $module->id,
-                    'title' => $module->title,
+                    'title' => $module->outlineTitle(),
                     'order' => $module->order,
                     'is_locked' => ! $sections->contains(
                         fn (array $section): bool => ! $section['is_locked'] || $section['is_preview']

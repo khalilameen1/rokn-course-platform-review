@@ -31,16 +31,12 @@ final class CourseCheckoutController extends Controller
             'access_plan_code' => ['required', Rule::in(CourseAccessPlan::codes())],
             'mode' => ['sometimes', Rule::in(['purchase', 'upgrade'])],
             'required_feature' => ['sometimes', Rule::in(CourseCheckout::REQUIRED_FEATURES)],
-            'channel' => ['required', Rule::in(['google', 'apple', 'direct'])],
-            'funding_mode' => ['sometimes', Rule::in(['package', 'exact_shortfall'])],
+            'channel' => ['required', Rule::in(['direct'])],
+            'funding_mode' => ['sometimes', Rule::in(['course_payment'])],
             'coupon_code' => ['nullable', 'string', ...Coupon::codeLengthRules()],
-            'package_id' => ['nullable', 'integer', 'min:1'],
         ]);
 
-        if ($input['channel'] === 'direct') {
-            $input['funding_mode'] = 'exact_shortfall';
-            unset($input['package_id']);
-        }
+        $input['funding_mode'] = 'course_payment';
 
         return $this->respond(fn (User $user) => $this->checkouts->create($user, $input));
     }
@@ -59,7 +55,11 @@ final class CourseCheckoutController extends Controller
 
     public function resume(string $checkout): JsonResponse
     {
-        return $this->respond(fn (User $user) => $this->checkouts->resume($user, $checkout));
+        return $this->respond(function (User $user) use ($checkout) {
+            $this->refreshCoursePayment($user, $checkout, false);
+
+            return $this->checkouts->resume($user, $checkout);
+        });
     }
 
     public function authorizeCheckout(string $checkout): JsonResponse
@@ -69,7 +69,27 @@ final class CourseCheckoutController extends Controller
 
     public function cancel(string $checkout): JsonResponse
     {
-        return $this->respond(fn (User $user) => $this->checkouts->cancel($user, $checkout));
+        return $this->respond(function (User $user) use ($checkout) {
+            $this->refreshCoursePayment($user, $checkout, true);
+
+            return $this->checkouts->cancel($user, $checkout);
+        });
+    }
+
+    private function refreshCoursePayment(User $user, string $id, bool $abandon): void
+    {
+        $attempt = CourseCheckout::where('user_id', $user->id)->where('public_id', $id)->firstOrFail();
+        if ($attempt->status !== 'pending_payment' || !$attempt->course_order_id) {
+            return;
+        }
+        $order = \App\Models\Order::where('user_id', $user->id)->where('course_id', $attempt->course_id)
+            ->where('payment_method', \App\Models\Order::PAYMENT_METHOD_KASHIER)->findOrFail($attempt->course_order_id);
+        $payments = app(\App\Services\KashierCheckoutFlowService::class);
+        if ($abandon) {
+            $payments->abandon($order->order_ref, $user);
+        } else {
+            $payments->status($order->order_ref, true, $user);
+        }
     }
 
     /** @param callable(User): ?array<string, mixed> $operation */

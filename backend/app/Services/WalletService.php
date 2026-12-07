@@ -399,9 +399,13 @@ final readonly class WalletService
 
             [$paidBalance, $rewardBalance] = $this->ledgerBalances($user);
             if ($direction === WalletTransaction::DIRECTION_DEBIT) {
+                $reserved = (int) \App\Models\Order::where('user_id', $userId)->whereNotNull('course_id')
+                    ->where('payment_method', \App\Models\Order::PAYMENT_METHOD_KASHIER)
+                    ->where('status', \App\Models\Order::STATUS_PENDING)->sum('reward_coins');
+                $availableRewards = max(0, $rewardBalance - $reserved);
                 $rewardSpendable = $maxRewardDebitAmount === null
-                    ? $rewardBalance
-                    : min($rewardBalance, max(0, $maxRewardDebitAmount));
+                    ? $availableRewards
+                    : min($availableRewards, max(0, $maxRewardDebitAmount));
                 $effectiveSpendable = $paidBalance + $rewardSpendable;
                 if ($effectiveSpendable < $amount) {
                     throw new InsufficientWalletBalanceException($amount, $effectiveSpendable);
@@ -443,7 +447,7 @@ final readonly class WalletService
                 $rewardLimit = $maxRewardDebitAmount === null
                     ? $amount
                     : max(0, min($amount, $maxRewardDebitAmount));
-                $rewardAmount = min($rewardBalance, $amount, $rewardLimit);
+                $rewardAmount = min($rewardSpendable, $amount, $rewardLimit);
                 $paidAmount = $amount - $rewardAmount;
                 $rewardBalance -= $rewardAmount;
                 $paidBalance -= $paidAmount;

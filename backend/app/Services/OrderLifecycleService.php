@@ -117,22 +117,6 @@ final readonly class OrderLifecycleService
             }
             $this->recordEvent($locked, 'approved', 'approval', $actorId, $notes);
 
-            if ($locked->package_id && $locked->payment_method === Order::PAYMENT_METHOD_KASHIER) {
-                $fundingOrderId = (int) $locked->id;
-                DB::afterCommit(static function () use ($fundingOrderId): void {
-                    try {
-                        $fundingOrder = Order::query()->find($fundingOrderId);
-                        if ($fundingOrder) {
-                            app(CourseCheckoutService::class)->resumeFundingOrder($fundingOrder);
-                        }
-                    } catch (\Throwable $exception) {
-                        // Package credit is final. A durable authorized checkout
-                        // remains retryable by the client and scheduled reconciler.
-                        report($exception);
-                    }
-                });
-            }
-
             return $locked->fresh($locked->package_id
                 ? ['package', 'user']
                 : ['bill', 'course', 'user']);
@@ -268,7 +252,8 @@ final readonly class OrderLifecycleService
                 ? ['recovered' => 0, 'unrecovered' => 0, 'holds' => 0]
                 : ($locked->package_id
                     ? $this->provenance->applyPackageReversal($locked, $reason, $eventKey)
-                    : ['recovered' => 0, 'unrecovered' => $atRisk, 'holds' => 0]);
+                    : ['recovered' => 0, 'unrecovered' => $atRisk,
+                        'holds' => $locked->isDirectCoursePayment() ? $this->provenance->holdDirectPayment($locked, $reason) : 0]);
             $locked->forceFill([
                 // A provider reversal may win the race against capture. Close
                 // an unfulfilled order under this same lock so a delayed
@@ -410,14 +395,11 @@ final readonly class OrderLifecycleService
 
                 return $this->freshWithReceipt($locked);
             }
-            if (
-                ! $locked->package_id
-                || $locked->financial_status !== Order::FINANCIAL_REVIEW_REQUIRED
-            ) {
-                throw new \DomainException('Only a package under financial review can be resolved.');
+            if (! $locked->canResolveFinancialReview()) {
+                throw new \DomainException('Only an issued payment under financial review can be resolved.');
             }
 
-            $result = $this->provenance->resolvePackageReversal(
+            $result = $this->provenance->resolvePaymentReversal(
                 $locked,
                 $resolution,
                 $actorId,
@@ -623,6 +605,10 @@ final readonly class OrderLifecycleService
             throw new \DomainException('Course order is incomplete and cannot be approved.');
         }
 
+        if ($order->payment_method === Order::PAYMENT_METHOD_KASHIER) {
+            app(CourseCashOrder::class)->grant($order);
+            return;
+        }
         $this->enrollments->grantApprovedOrder($order);
     }
 

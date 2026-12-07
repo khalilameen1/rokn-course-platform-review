@@ -255,11 +255,14 @@ final readonly class KashierOrderSettlementService
                     $order->update(['transaction_id' => $transactionId]);
                 }
                 $this->evidence->assertMatches($order, $gatewayResponse);
+                if ($order->channel_id && $order->course_id && $order->transaction_id) {
+                    $this->recordCourseCapture($order, $order->transaction_id);
+                }
                 $settlementFacts = $this->evidence->settlementFacts($order, $gatewayResponse);
                 if ($settlementFacts !== []) {
                     $order->update($settlementFacts);
                 }
-                if ($order->isFinanciallyEffective()) {
+                if ($order->isFinanciallyEffective() && !$order->course_id) {
                     // Approval owns package crediting and the purchase
                     // receipt. Replaying a provider capture also repairs an
                     // interrupted local fulfilment without minting twice.
@@ -277,9 +280,7 @@ final readonly class KashierOrderSettlementService
 
         if (
             $order->payment_method !== Order::PAYMENT_METHOD_KASHIER
-            || ! $order->package_id
-            || ! $order->package
-            || $order->packageCoinAmount() <= 0
+            || (!$order->course_id && (!$order->package || $order->packageCoinAmount() <= 0))
             || Money::ofEgp($order->final_amount)->isNegativeOrZero()
         ) {
             throw new \RuntimeException('Invalid Kashier package order.');
@@ -367,6 +368,15 @@ final readonly class KashierOrderSettlementService
             return $this->captureResult($order, $lockedUser);
         }
 
+        if ($order->course_id) {
+            $identity = $this->evidence->paymentIdentity($gatewayResponse);
+            if ($identity['merchant_order_id'] !== $order->order_ref || !Money::ofEgp($order->final_amount)->equals($identity['amount'])) {
+                return $this->captureResult($this->flagCaptureForReview($order, 'course_payment_mismatch', $transactionId, $gatewayResponse), $lockedUser);
+            }
+        }
+        if ($order->channel_id && $order->course_id) {
+            $this->recordCourseCapture($order, $transactionId);
+        }
         $lateCapture = $order->status !== Order::STATUS_PENDING
             || $order->isCheckoutExpired();
 
@@ -397,12 +407,19 @@ final readonly class KashierOrderSettlementService
         // OrderLifecycleService owns the state transition and every local
         // side effect. Provider identity and settlement evidence are
         // attached first, while the order is still pending.
-        $order = $this->orderLifecycle->approve(
-            $order,
-            null,
-            $order->notes,
-            true
-        );
+        try {
+            $order = $this->orderLifecycle->approve(
+                $order,
+                null,
+                $order->notes,
+                true
+            );
+        } catch (\DomainException $exception) {
+            if (!$order->course_id) {
+                throw $exception;
+            }
+            return $this->captureResult($this->flagCaptureForReview($order, 'course_access_conflict', $transactionId, $gatewayResponse), $lockedUser);
+        }
 
         if ($lateCapture) {
             // Redirects, webhooks and reconciliation can arrive out of
@@ -417,10 +434,25 @@ final readonly class KashierOrderSettlementService
             ]);
         }
 
-        /** @var User $user */
+            /** @var User $user */
         $user = User::withTrashed()->findOrFail($order->user_id);
 
         return $this->captureResult($order, $user, lateCapture: $lateCapture, notify: true);
+    }
+
+    private function recordCourseCapture(Order $order, string $reference): void
+    {
+        $native = \App\Commerce\CourseOrder::findOrFail($order->id);
+        $native->transactions()->firstOrCreate([
+            'type' => 'capture',
+            'driver' => 'kashier',
+            'reference' => $reference,
+        ], [
+            'success' => true,
+            'amount' => $native->getRawOriginal('total'),
+            'status' => 'captured',
+            'captured_at' => now(),
+        ]);
     }
 
     /** @return array{order: Order, user: User, late_capture: bool, notify: bool} */
@@ -438,6 +470,9 @@ final readonly class KashierOrderSettlementService
     private function finishCapture(array $result, ?string $transactionId): Order
     {
         $order = $result['order'];
+        if ($order->course_id) {
+            return $order;
+        }
         $user = $result['user'];
         $lateCapture = $result['late_capture'];
 

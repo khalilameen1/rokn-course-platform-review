@@ -88,9 +88,9 @@ class BaseCourseResource extends JsonResource
             ? (bool) $attributes['catalog_has_active_plans']
             : $activePlans->isNotEmpty();
         $price = $hasActivePlans
-            ? (array_key_exists('catalog_min_price_coins', $attributes)
-                ? (float) $attributes['catalog_min_price_coins']
-                : (float) $activePlans->min('price_coins'))
+            ? (array_key_exists('catalog_min_price_egp', $attributes)
+                ? $attributes['catalog_min_price_egp']
+                : $activePlans->min('price_egp'))
             : null;
         $catalogueChatAvailable = array_key_exists('catalog_chat_available', $attributes)
             ? (bool) $attributes['catalog_chat_available']
@@ -165,11 +165,10 @@ class BaseCourseResource extends JsonResource
             'title' => (string) $this->title,
             'description' => $this->description,
             'image' => $this->catalogue_image,
-            'price' => $price,
-            // Course prices are virtual Rokn credits, never a cash or crypto amount.
-            'currency' => 'rokn_coins',
-            'currency_type' => 'rokn_coins',
-            'currency_label' => 'عملة ركن',
+            'price' => $price !== null ? (float) $price : null,
+            'currency' => 'EGP',
+            'currency_type' => 'EGP',
+            'currency_label' => 'جنيه',
             'is_free' => $hasActivePlans && $price !== null && $price <= 0,
             // Plan prices belong only on course details. Keeping them out of
             // catalogue rows avoids N+1 queries and preserves the clean home.
@@ -226,7 +225,7 @@ class BaseCourseResource extends JsonResource
                 ])->values()->map(function ($module) use ($coursePublished) {
                     return [
                         'id' => $module->id,
-                        'title' => $module->title,
+                        'title' => $module->outlineTitle(),
                         'order' => $module->order,
                         'sections' => $module->sections->sortBy([
                             ['order', 'asc'],

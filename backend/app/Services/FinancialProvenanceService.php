@@ -396,6 +396,22 @@ final readonly class FinancialProvenanceService
             ->select(['course_order_id', 'entitlement_scope'])
             ->distinct()
             ->get();
+        return [
+            'recovered' => $recoverable,
+            'unrecovered' => max(0, (int) $lot->original_amount - $recoverable),
+            'holds' => $this->holdCourseOrders($packageOrder, $courseOrders, $reason),
+        ];
+    }
+
+    public function holdDirectPayment(Order $sourceOrder, string $reason): int
+    {
+        $scope = $sourceOrder->isCoursePlanUpgrade() ? 'plan' : 'course';
+
+        return $this->holdCourseOrders($sourceOrder, [(object) ['course_order_id' => $sourceOrder->id, 'entitlement_scope' => $scope]], $reason);
+    }
+
+    private function holdCourseOrders(Order $sourceOrder, iterable $courseOrders, string $reason): int
+    {
         $holds = 0;
 
         foreach ($courseOrders as $allocatedOrder) {
@@ -404,7 +420,7 @@ final readonly class FinancialProvenanceService
             /** @var Order|null $courseOrder */
             $courseOrder = Order::query()
                 ->whereKey($courseOrderId)
-                ->where('user_id', $packageOrder->user_id)
+                ->where('user_id', $sourceOrder->user_id)
                 ->whereNotNull('course_id')
                 ->lockForUpdate()
                 ->first();
@@ -464,7 +480,7 @@ final readonly class FinancialProvenanceService
 
             $hold = FinancialEntitlementHold::query()->firstOrNew(
                 [
-                    'source_order_id' => $packageOrder->id,
+                    'source_order_id' => $sourceOrder->id,
                     'course_order_id' => $courseOrder->id,
                 ]
             );
@@ -512,11 +528,7 @@ final readonly class FinancialProvenanceService
             }
         }
 
-        return [
-            'recovered' => $recoverable,
-            'unrecovered' => max(0, (int) $lot->original_amount - $recoverable),
-            'holds' => $holds,
-        ];
+        return $holds;
     }
 
     /** A plan-only change must not lose an existing financial suspension's ownership stamp. */
@@ -586,7 +598,7 @@ final readonly class FinancialProvenanceService
     }
 
     /** @return array{restored_coins:int,released_holds:int} */
-    public function resolvePackageReversal(
+    public function resolvePaymentReversal(
         Order $packageOrder,
         string $resolution,
         ?int $actorId,
@@ -611,11 +623,6 @@ final readonly class FinancialProvenanceService
             User::withTrashed()->lockForUpdate()->findOrFail($packageOrder->user_id);
             /** @var Order $lockedOrder */
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($packageOrder->id);
-            /** @var WalletCreditLot $lot */
-            $lot = WalletCreditLot::query()
-                ->where('source_order_id', $lockedOrder->id)
-                ->lockForUpdate()
-                ->firstOrFail();
             $holds = FinancialEntitlementHold::query()
                 ->where('source_order_id', $lockedOrder->id)
                 ->where('status', FinancialEntitlementHold::STATUS_ACTIVE)
@@ -625,48 +632,7 @@ final readonly class FinancialProvenanceService
                 ->lockForUpdate()
                 ->get();
 
-            if ($lot->resolved_at) {
-                return ['restored_coins' => 0, 'released_holds' => 0];
-            }
-
-            // Restore once per refund cycle, even if the provider uses multiple
-            // resolution event IDs. Pre-upgrade frozen lots have no cycle tag;
-            // retain their original restore key without rewriting ledger rows.
-            $reversalCycle = data_get($lot->metadata, 'reversal_cycle');
-            if ($reversalCycle !== null && (
-                ! is_string($reversalCycle)
-                || ! preg_match('/\A[a-f0-9]{64}\z/', $reversalCycle)
-            )) {
-                throw new FinancialProvenanceException('Invalid package reversal cycle provenance.');
-            }
-            $restoreKey = 'financial-resolution:restore-paid-lot:'.$lot->id
-                .($reversalCycle !== null ? ':'.$reversalCycle : '');
-            $restoredCoins = 0;
-            if ($resolution === FinancialEntitlementHold::RESOLUTION_REPAID) {
-                $restoredCoins = max(0, (int) $lot->recovered_amount);
-                if ($restoredCoins > 0) {
-                    $this->wallet->credit(
-                        (int) $lockedOrder->user_id,
-                        $restoredCoins,
-                        'package_reversal_resolution',
-                        $restoreKey,
-                        $lockedOrder,
-                        ['resolution' => $resolution],
-                        WalletTransaction::BUCKET_PAID
-                    );
-                }
-                $lot->forceFill([
-                    'remaining_amount' => (int) $lot->remaining_amount + $restoredCoins,
-                    'recovered_amount' => 0,
-                    'status' => WalletCreditLot::STATUS_ACTIVE,
-                    'resolved_at' => now(),
-                ])->save();
-            } else {
-                $lot->forceFill([
-                    'status' => WalletCreditLot::STATUS_WAIVED,
-                    'resolved_at' => now(),
-                ])->save();
-            }
+            $restoredCoins = $lockedOrder->package_id ? $this->restorePaidLot($lockedOrder, $resolution) : 0;
 
             foreach ($holds as $hold) {
                 $hold->forceFill([
@@ -730,4 +696,58 @@ final readonly class FinancialProvenanceService
             ];
         }, 3);
     }
+
+    private function restorePaidLot(Order $lockedOrder, string $resolution): int
+    {
+        /** @var WalletCreditLot $lot */
+        $lot = WalletCreditLot::query()
+            ->where('source_order_id', $lockedOrder->id)
+            ->lockForUpdate()
+            ->firstOrFail();
+        if ($lot->resolved_at) {
+            return 0;
+        }
+
+        // Restore once per refund cycle, even if the provider uses multiple
+        // resolution event IDs. Pre-upgrade frozen lots have no cycle tag;
+        // retain their original restore key without rewriting ledger rows.
+        $reversalCycle = data_get($lot->metadata, 'reversal_cycle');
+        if ($reversalCycle !== null && (
+            ! is_string($reversalCycle)
+            || ! preg_match('/\A[a-f0-9]{64}\z/', $reversalCycle)
+        )) {
+            throw new FinancialProvenanceException('Invalid package reversal cycle provenance.');
+        }
+        $restoreKey = 'financial-resolution:restore-paid-lot:'.$lot->id
+            .($reversalCycle !== null ? ':'.$reversalCycle : '');
+        $restoredCoins = 0;
+        if ($resolution === FinancialEntitlementHold::RESOLUTION_REPAID) {
+            $restoredCoins = max(0, (int) $lot->recovered_amount);
+            if ($restoredCoins > 0) {
+                $this->wallet->credit(
+                    (int) $lockedOrder->user_id,
+                    $restoredCoins,
+                    'package_reversal_resolution',
+                    $restoreKey,
+                    $lockedOrder,
+                    ['resolution' => $resolution],
+                    WalletTransaction::BUCKET_PAID
+                );
+            }
+            $lot->forceFill([
+                'remaining_amount' => (int) $lot->remaining_amount + $restoredCoins,
+                'recovered_amount' => 0,
+                'status' => WalletCreditLot::STATUS_ACTIVE,
+                'resolved_at' => now(),
+            ])->save();
+        } else {
+            $lot->forceFill([
+                'status' => WalletCreditLot::STATUS_WAIVED,
+                'resolved_at' => now(),
+            ])->save();
+        }
+
+        return $restoredCoins;
+    }
+
 }

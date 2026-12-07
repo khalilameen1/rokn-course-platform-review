@@ -2,10 +2,7 @@
 
 ## Boundaries
 
-- `KashierCheckoutOrderService` creates/reuses a pending order under the user
-  lock. It snapshots price/coins, preserves request-key replay semantics and
-  rejects a second outstanding checkout. It depends on channel pricing, not the
-  provider HTTP client or financial settlement.
+- `CourseCashOrder` issues one Lunar order for the selected course tier while the learner and checkout are locked. The signed browser URL uses that order's amount and reference.
 - `KashierGatewayEvidenceService` interprets provider status, transaction
   identity, reversals and settlement facts. Its capture/conflict predicates are
   read-only. It sanitizes evidence and validates amounts/currency but cannot

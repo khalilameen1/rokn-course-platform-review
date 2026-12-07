@@ -18,7 +18,7 @@ use Illuminate\Validation\Rule;
 /**
  * Quotes the upgrade of an existing enrolment to its next paid service plan
  * for the shipped upgrade offer sheet. Purchasing an upgrade goes through
- * course-checkouts (mode=upgrade) and CoursePlanUpgradeAction.
+ * course-checkouts (mode=upgrade) and CourseCashOrder.
  */
 final class CourseChatUpgradeController extends Controller
 {

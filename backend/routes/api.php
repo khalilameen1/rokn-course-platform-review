@@ -15,7 +15,6 @@ use App\Http\Controllers\API\CourseCheckoutController;
 use App\Http\Controllers\API\CourseCodeController;
 use App\Http\Controllers\API\CourseController;
 use App\Http\Controllers\API\CoursePdfController;
-use App\Http\Controllers\API\CoursePurchaseController;
 use App\Http\Controllers\API\CourseRatingController;
 use App\Http\Controllers\API\CourseSearchController;
 use App\Http\Controllers\API\EngagementController;
@@ -271,10 +270,6 @@ $registerCourseApiRoutes = function () {
                 ->whereUuid('checkout')->middleware(['recovery.write', 'throttle:30,1']);
             Route::post('course-checkouts/{checkout}/cancel', [CourseCheckoutController::class, 'cancel'])
                 ->whereUuid('checkout')->middleware(['recovery.write', 'throttle:20,1']);
-            Route::post('courses/purchase-quote', [CoursePurchaseController::class, 'quote'])
-                ->middleware('throttle:20,1');
-            Route::post('courses/authorize', [CoursePurchaseController::class, 'authorizeCourse'])
-                ->middleware(['product.feature:checkout', 'throttle:6,1']);
             Route::get('course-chat/messages', [CourseChatController::class, 'history'])
                 ->middleware('throttle:30,1');
             Route::get('course-chat/turns/{clientRequestId}', [CourseChatController::class, 'status'])
@@ -319,8 +314,6 @@ $registerCourseApiRoutes = function () {
             Route::delete('saved-lessons/{lessonId}', [SavedSectionController::class, 'removeLessonEverywhere']);
 
             // Kashier Package Payment (authenticated — mobile app uses these)
-            Route::post('payment/initiate', [PaymentController::class, 'initiate'])
-                ->middleware(['product.feature:checkout', 'throttle:payment-write']);
             Route::get('payment/status/{orderRef}', [PaymentController::class, 'status'])
                 ->middleware('throttle:payment-read')
                 ->name('api.payment.status');

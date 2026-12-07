@@ -45,7 +45,7 @@ final readonly class KashierProviderOrderService
     public function isValidReference(mixed $orderRef): bool
     {
         return is_string($orderRef)
-            && preg_match('/^PKG-[A-Z0-9-]{8,64}$/i', $orderRef) === 1;
+            && preg_match('/^(?:PKG|CRS)-[A-Z0-9-]{8,64}$/i', $orderRef) === 1;
     }
 
     /** @return array<string,mixed>|null */

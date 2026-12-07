@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Models\CourseCheckout;
-use App\Models\StorePurchase;
 use App\Models\User;
 use App\Services\CourseCheckoutService;
 use Illuminate\Console\Command;
@@ -29,7 +28,7 @@ final class ResumeCourseCheckouts extends Command
         // makes no progress is released with exponential backoff. Rows never
         // attempted (NULL) sort first on MySQL and SQLite, so a set of stuck
         // rows can no longer occupy every batch and starve newer checkouts.
-        $rows = CourseCheckout::query()
+        $rows = CourseCheckout::query()->coursePayments()
             ->where('status', 'pending_payment')
             ->when($backoff, fn ($query) => $query
                 ->where(fn ($due) => $due->whereNull('next_resume_at')->orWhere('next_resume_at', '<=', now()))
@@ -42,14 +41,6 @@ final class ResumeCourseCheckouts extends Command
                 $user = User::query()->find($row->user_id);
                 if (! $user) {
                     continue;
-                }
-                if (! $row->funding_order_id && $row->channel === 'google') {
-                    // Exact, Google-verified intent binding; no package/SKU inference.
-                    $receipt = StorePurchase::query()->where('user_id', $user->id)->where('provider', 'google')
-                        ->where('provider_payload->checkout_profile_id', $row->public_id)->oldest('id')->first();
-                    if ($receipt) {
-                        $checkouts->bindStorePurchase($user, $row->public_id, $receipt);
-                    }
                 }
                 $checkouts->resume($user, $row->public_id);
             } catch (\Throwable $exception) {

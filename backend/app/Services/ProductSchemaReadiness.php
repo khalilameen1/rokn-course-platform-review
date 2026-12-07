@@ -115,7 +115,7 @@ final class ProductSchemaReadiness
                 'artifact_checked_at',
             ],
             'course_access_plans' => [
-                'projects_enabled', 'delivery_cost_usd',
+                'price_egp', 'projects_enabled', 'delivery_cost_usd',
                 ...self::PROJECT_FOLLOWUP_COLUMNS,
             ],
             'course_enrollments' => [
@@ -136,7 +136,7 @@ final class ProductSchemaReadiness
                 'wallet_coins', 'wallet_purchased_coins', 'wallet_reward_coins',
                 'profile_revision',
             ],
-            'settings' => ['ai_plan_policy', 'direct_checkout_discount_percent', 'max_course_promotion_percent'],
+            'settings' => ['reward_coin_piastres', 'reward_discount_percent', 'ai_plan_policy', 'direct_checkout_discount_percent', 'max_course_promotion_percent'],
             'course_checkouts' => [
                 'public_id', 'user_id', 'course_id', 'channel', 'status',
                 'terms', 'terms_hash', 'package_id', 'funding_order_id',

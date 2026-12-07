@@ -13,11 +13,6 @@ use Illuminate\Http\Request;
 
 final class PaymentController extends Controller
 {
-    public function initiate(Request $request, KashierCheckoutFlowService $checkout): JsonResponse
-    {
-        return $checkout->initiate($request);
-    }
-
     public function callback(Request $request, KashierNotificationFlowService $notifications): View
     {
         return $notifications->callback($request);

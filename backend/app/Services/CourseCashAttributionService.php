@@ -55,6 +55,11 @@ final class CourseCashAttributionService
                 $reconciliationMissing = true;
             }
             $orderAllocatedCoins = 0;
+            $sources = [];
+            if ($order->payment_method === Order::PAYMENT_METHOD_KASHIER && $order->course_id !== null) {
+                // Direct captures belong entirely to the course and originate no paid coin lot.
+                $sources[] = [$order, 0, 1, 1];
+            }
             foreach ($allocationsByOrder->get($order->id, collect()) as $allocation) {
                 $lot = $allocation->creditLot;
                 $source = $lot?->sourceOrder;
@@ -83,6 +88,10 @@ final class CourseCashAttributionService
                     continue;
                 }
 
+                $sources[] = [$source, $coins, min($coins, $lotCoins), $lotCoins];
+            }
+
+            foreach ($sources as [$source, $coins, $shareNumerator, $shareDenominator]) {
                 $orderAllocatedCoins += $coins;
                 $allocatedCoins += $coins;
                 if ($source->financial_status !== Order::FINANCIAL_SETTLED) {
@@ -112,7 +121,7 @@ final class CourseCashAttributionService
                 }
 
                 // This debit's share of the lot: at most the whole lot.
-                $share = static fn (Money $amount): Money => $amount->prorate(min($coins, $lotCoins), $lotCoins);
+                $share = static fn (Money $amount): Money => $amount->prorate($shareNumerator, $shareDenominator);
                 $sourceGross = Money::ofEgp($source->gateway_gross_amount ?? $source->final_amount ?? 0);
                 $sourceGrossKnown = $source->gateway_gross_amount !== null
                     && $source->gateway_settlement_status !== 'catalog_estimate';
