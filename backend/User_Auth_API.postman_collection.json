@@ -9,6 +9,7 @@
     { "key": "base_url", "value": "http://localhost/Rokn/public/api", "type": "string" },
     { "key": "api_token", "value": "", "type": "string" },
     { "key": "phone", "value": "01234567890", "type": "string" },
+    { "key": "rating_version", "value": "0", "type": "string" },
     { "key": "course_id", "value": "1", "type": "string" },
     { "key": "section_id", "value": "1", "type": "string" },
     { "key": "grade_id", "value": "1", "type": "string" }
@@ -208,6 +209,7 @@
         },
         {
           "name": "Get Course Details",
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["const version = pm.response.json().data?.rating_eligibility?.version;", "if (Number.isInteger(version)) pm.collectionVariables.set('rating_version', version); else pm.collectionVariables.unset('rating_version');"]}}],
           "request": {
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
             "method": "GET",
@@ -261,13 +263,14 @@
         },
         {
           "name": "Rate a Course",
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["pm.test('Rating was saved', () => { pm.response.to.have.status(200); const data = pm.response.json().data; pm.expect(data.version).to.be.a('number'); pm.collectionVariables.set('rating_version', data.version); });"]}}],
           "request": {
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
             "method": "POST",
             "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n    \"rating\": 5,\n    \"comment\": \"Excellent course!\"\n}" },
+            "body": { "mode": "raw", "raw": "{\n    \"rating\": 5,\n    \"version\": {{rating_version}},\n    \"comment\": \"Excellent course!\"\n}" },
             "url": { "raw": "{{base_url}}/courses/{{course_id}}/rate", "host": ["{{base_url}}"], "path": ["courses", "{{course_id}}", "rate"] },
-            "description": "Submit or update a course rating (1-5 stars). Requires enrollment."
+            "description": "After enrolling and finishing a lesson, run Get Course Details for the same learner and course to set rating_version."
           },
           "response": []
         },
