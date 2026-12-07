@@ -40,7 +40,7 @@ final readonly class AdminHomeReadService
         );
 
         $chartStart = $period->start ?? CarbonImmutable::parse(
-            Order::query()->whereNotNull('package_id')->financiallyEffective()->min('approved_at')
+            $this->paymentChannels->cashOrders()->financiallyEffective()->min('approved_at')
                 ?: BusinessClock::utcNow(),
             'UTC'
         );

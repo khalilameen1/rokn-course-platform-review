@@ -32,16 +32,24 @@ final class PaymentChannelReportService
         return array_keys($this->labels());
     }
 
+    /** @param Builder<Order>|null $scope @return Builder<Order> */
+    public function cashOrders(?Builder $scope = null): Builder
+    {
+        $orders = $scope ? clone $scope : Order::query();
+
+        return $orders->whereIn('payment_method', $this->methods())
+            ->where(fn (Builder $source) => $source->whereNotNull('package_id')
+                ->orWhere(fn (Builder $course) => $course->where('payment_method', Order::PAYMENT_METHOD_KASHIER)
+                    ->whereNotNull('course_id')));
+    }
+
     /**
      * @param  Builder<Order>|null  $scope
      * @return array{count:int,egp_amount:float}
      */
     public function pendingCheckoutSummary(?Builder $scope = null): array
     {
-        $query = $scope ? clone $scope : Order::query();
-        $query->withoutEagerLoads()->reorder()
-            ->whereIn('payment_method', $this->methods())
-            ->whereNotNull('package_id')
+        $query = $this->cashOrders($scope)->withoutEagerLoads()->reorder()
             ->where('status', Order::STATUS_PENDING);
 
         $count = (clone $query)->count();
@@ -65,10 +73,7 @@ final class PaymentChannelReportService
         ?CarbonInterface $to = null,
         ?Builder $scope = null
     ): array {
-        $query = $scope ? clone $scope : Order::query();
-        $query->withoutEagerLoads()->reorder()
-            ->whereIn('payment_method', $this->methods())
-            ->whereNotNull('package_id')
+        $query = $this->cashOrders($scope)->withoutEagerLoads()->reorder()
             ->financiallyEffective();
 
         if ($from !== null) {
@@ -155,9 +160,7 @@ final class PaymentChannelReportService
         CarbonInterface $from,
         CarbonInterface $to
     ): Collection {
-        $query = Order::query()
-            ->whereIn('payment_method', $this->methods())
-            ->whereNotNull('package_id')
+        $query = $this->cashOrders()
             ->financiallyEffective()
             ->where('approved_at', '>=', $from)
             ->where('approved_at', '<', $to)

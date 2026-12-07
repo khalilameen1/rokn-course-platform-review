@@ -140,6 +140,24 @@ final class PaymentChannelReportTest extends TestCase
         self::assertSame(425.0, array_sum(array_column($dashboard['monthlyRevenue'], 'course_revenue')));
     }
 
+    public function test_course_payment_without_a_package_moves_from_pending_to_confirmed_revenue(): void
+    {
+        $user = User::query()->forceCreate(['role' => 'client']);
+        $course = \App\Models\Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'تصميم']);
+        $order = Order::query()->forceCreate([
+            'user_id' => $user->id, 'course_id' => $course->id, 'payment_method' => Order::PAYMENT_METHOD_KASHIER,
+            'order_ref' => 'CASH-COURSE', 'amount' => 120, 'final_amount' => 96, 'discount_amount' => 24,
+            'status' => Order::STATUS_PENDING, 'financial_status' => Order::FINANCIAL_PENDING,
+        ]);
+        $report = app(PaymentChannelReportService::class);
+        self::assertSame(['count' => 1, 'egp_amount' => 96.0], $report->pendingCheckoutSummary());
+        $order->forceFill(['status' => Order::STATUS_APPROVED, 'financial_status' => Order::FINANCIAL_SETTLED,
+            'gateway_gross_amount' => 96, 'approved_at' => now()])->save();
+        self::assertSame(0, $report->pendingCheckoutSummary()['count']);
+        self::assertSame(96.0, $report->summary()['egp']['confirmed_gross_amount']);
+        self::assertEquals(96, $report->monthlyEgpGross(now()->subDay(), now()->addDay())->sum());
+    }
+
     /** @param array<string, mixed> $overrides */
     private function approvedPackageOrder(
         User $user,

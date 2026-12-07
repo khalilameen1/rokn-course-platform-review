@@ -151,6 +151,7 @@ final readonly class OrderLifecycleService
                 'notes' => $reason ?? $locked->notes,
             ])->save();
             if ($locked->course_id) {
+                $this->closeCourseCheckout($locked);
                 $this->syncBill($locked, Bill::PAYMENT_STATUS_CANCELLED);
             }
             $this->recordEvent($locked, 'rejected', 'rejection', $actorId, $reason);
@@ -183,12 +184,22 @@ final readonly class OrderLifecycleService
                 'notes' => $reason ?? $locked->notes,
             ])->save();
             if ($locked->course_id) {
+                $this->closeCourseCheckout($locked);
                 $this->syncBill($locked, Bill::PAYMENT_STATUS_CANCELLED);
             }
             $this->recordEvent($locked, 'cancelled', 'cancellation', $actorId, $reason);
 
             return $this->freshWithReceipt($locked);
         }, 3);
+    }
+
+    private function closeCourseCheckout(Order $order): void
+    {
+        if ($order->payment_method === Order::PAYMENT_METHOD_KASHIER) {
+            \App\Models\CourseCheckout::query()->coursePayments()->where('course_order_id', $order->id)
+                ->where('user_id', $order->user_id)->where('status', 'pending_payment')
+                ->update(['status' => 'cancelled', 'error_code' => 'checkout_cancelled']);
+        }
     }
 
     /** Record an external reversal exactly once with paid-source attribution. */
