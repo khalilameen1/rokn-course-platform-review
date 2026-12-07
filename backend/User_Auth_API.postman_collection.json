@@ -148,12 +148,13 @@
         },
         {
           "name": "Check App Version",
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["pm.test('Version policy is available', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().success).to.equal(true); });"]}}],
           "request": {
             "method": "POST",
             "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n    \"platform\": \"android\",\n    \"version\": \"1.0.0\"\n}" },
+            "body": { "mode": "raw", "raw": "{\n    \"platform\": \"android\",\n    \"version\": 68\n}" },
             "url": { "raw": "{{base_url}}/app/check-version", "host": ["{{base_url}}"], "path": ["app", "check-version"] },
-            "description": "Check if the app version is still supported. platform: android or ios."
+            "description": "Check an Android versionCode. For iOS send the marketing version and build_number."
           },
           "response": []
         }
