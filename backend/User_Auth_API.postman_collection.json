@@ -14,6 +14,7 @@
     { "key": "section_id", "value": "1", "type": "string" },
     { "key": "grade_id", "value": "1", "type": "string" }
   ],
+  "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["pm.test('Request succeeds with the example prerequisites', () => pm.expect(pm.response.code).to.be.within(200, 299));"]}}],
   "item": [
     {
       "name": "Authentication",
