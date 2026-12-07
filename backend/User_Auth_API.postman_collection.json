@@ -607,13 +607,14 @@
         },
         {
           "name": "Update Profile",
+          "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": ["pm.test('Profile was updated', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().success).to.equal(true); });"]}}],
           "request": {
             "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{api_token}}", "type": "string" }] },
             "method": "PUT",
             "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n    \"name\": \"Updated Name\",\n    \"email\": \"user@example.com\"\n}" },
+            "body": { "mode": "raw", "raw": "{\n    \"name\": \"Updated Name\"\n}" },
             "url": { "raw": "{{base_url}}/user/profile", "host": ["{{base_url}}"], "path": ["user", "profile"] },
-            "description": "Update profile fields. Changing phone requires re-verification."
+            "description": "Update the signed-in learner’s name."
           },
           "response": []
         }
