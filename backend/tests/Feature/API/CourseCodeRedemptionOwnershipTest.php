@@ -181,6 +181,9 @@ final class CourseCodeRedemptionOwnershipTest extends ApiTestCase
         self::assertNotSame((int) $order->id, (int) $enrollment->order_id);
         self::assertSame((int) $enrollment->order_id, (int) $enrollment->access_plan_order_id);
         self::assertSame('basic', $enrollment->access_plan_snapshot['code']);
+        $receipt = Order::query()->findOrFail($enrollment->access_plan_order_id);
+        self::assertSame((int) $enrollment->access_plan_id, (int) $receipt->access_plan_id);
+        self::assertEquals($enrollment->access_plan_snapshot, $receipt->access_plan_snapshot);
         self::assertSame(2, (int) $enrollment->completed_curriculum_revision);
         self::assertSame(Order::FINANCIAL_CHARGEBACK, $order->fresh()->financial_status);
         self::assertSame(1, CourseEnrollment::query()->count());

@@ -24,10 +24,7 @@ use DateTimeInterface;
  */
 final readonly class CourseEnrollmentWriter
 {
-    public function __construct(
-        private AiEntitlementBudgetService $aiBudget,
-        private CourseAccessPlanService $plans
-    ) {}
+    public function __construct(private AiEntitlementBudgetService $aiBudget) {}
 
     public function lockedFor(int $userId, int $courseId): ?CourseEnrollment
     {
@@ -110,11 +107,10 @@ final readonly class CourseEnrollmentWriter
      */
     public function grantCourseCode(int $userId, int $courseId, Order $order): array
     {
-        $plan = $this->plans->grantOffer($this->plans->publicPlans($courseId));
         $planFields = [
-            'access_plan_order_id' => $plan ? $order->id : null,
-            'access_plan_id' => $plan?->id,
-            'access_plan_snapshot' => $plan ? $this->plans->snapshot($plan, now()) : null,
+            'access_plan_order_id' => $order->access_plan_id !== null ? $order->id : null,
+            'access_plan_id' => $order->access_plan_id,
+            'access_plan_snapshot' => $order->access_plan_snapshot,
         ];
         $enrollment = $this->lockedFor($userId, $courseId);
         if ($enrollment) {

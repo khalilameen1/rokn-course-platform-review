@@ -33,6 +33,7 @@ use App\Models\StorePurchase;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Services\AdminCourseLifecycleService;
+use App\Services\CourseAccessPlanService;
 use App\Services\CourseCheckoutService;
 use App\Services\CourseEnrollmentWriter;
 use App\Services\CourseEntitlementService;
@@ -528,10 +529,7 @@ final class CourseCheckoutServiceTest extends TestCase
         [$user, $course, $service] = $this->fixture(1500, 500);
         $course->accessPlans()->where('code', 'guided')->update(['minimum_paid_coins' => 520]);
         $course->accessPlans()->where('code', 'mentor')->update(['minimum_paid_coins' => 720]);
-        $grantOrder = Order::query()->create(['user_id' => $user->id, 'course_id' => $course->id,
-            'payment_method' => Order::PAYMENT_METHOD_COURSE_CODE, 'amount' => 0, 'discount_amount' => 0,
-            'final_amount' => 0, 'status' => Order::STATUS_APPROVED, 'financial_status' => Order::FINANCIAL_SETTLED,
-            'approved_at' => now()]);
+        $grantOrder = $this->basicGrantReceipt($user, $course);
         $grant = DB::transaction(fn (): array => app(CourseEnrollmentWriter::class)
             ->grantCourseCode((int) $user->id, (int) $course->id, $grantOrder));
         $enrollment = $grant['enrollment'];
@@ -661,6 +659,16 @@ final class CourseCheckoutServiceTest extends TestCase
         }
 
         return $service->resume($user, $checkoutId);
+    }
+
+    private function basicGrantReceipt(User $user, Course $course): Order
+    {
+        $plan = $course->accessPlans()->where('code', 'basic')->sole();
+        return Order::query()->create(['user_id' => $user->id, 'course_id' => $course->id,
+            'access_plan_id' => $plan->id, 'access_plan_snapshot' => app(CourseAccessPlanService::class)->snapshot($plan),
+            'payment_method' => Order::PAYMENT_METHOD_COURSE_CODE, 'amount' => 0, 'discount_amount' => 0,
+            'final_amount' => 0, 'status' => Order::STATUS_APPROVED, 'financial_status' => Order::FINANCIAL_SETTLED,
+            'approved_at' => now()]);
     }
 
     private function fixture(int $paid, int $reward): array
@@ -1296,10 +1304,7 @@ final class CourseCheckoutServiceTest extends TestCase
         self::assertSame($grantedAt, $enrollment->access_granted_at->toIso8601String());
 
         // Course code: free access on the lowest (basic) plan, paid plan never carried over, AI rows kept.
-        $codeOrder = Order::query()->create(['user_id' => $user->id, 'course_id' => $course->id,
-            'payment_method' => Order::PAYMENT_METHOD_COURSE_CODE, 'amount' => 0, 'discount_amount' => 0,
-            'final_amount' => 0, 'status' => Order::STATUS_APPROVED, 'financial_status' => Order::FINANCIAL_SETTLED,
-            'approved_at' => now()]);
+        $codeOrder = $this->basicGrantReceipt($user, $course);
         $grant = DB::transaction(fn (): array => $writer->grantCourseCode((int) $user->id, (int) $course->id, $codeOrder));
         self::assertFalse($grant['created']);
         $enrollment->refresh();
@@ -1323,10 +1328,7 @@ final class CourseCheckoutServiceTest extends TestCase
 
         // A first course-code grant creates the row on the basic plan.
         $other = $this->user();
-        $otherOrder = Order::query()->create(['user_id' => $other->id, 'course_id' => $course->id,
-            'payment_method' => Order::PAYMENT_METHOD_COURSE_CODE, 'amount' => 0, 'discount_amount' => 0,
-            'final_amount' => 0, 'status' => Order::STATUS_APPROVED, 'financial_status' => Order::FINANCIAL_SETTLED,
-            'approved_at' => now()]);
+        $otherOrder = $this->basicGrantReceipt($other, $course);
         $created = DB::transaction(fn (): array => $writer->grantCourseCode((int) $other->id, (int) $course->id, $otherOrder));
         self::assertTrue($created['created']);
         self::assertSame('basic', $created['enrollment']->access_plan_snapshot['code']);

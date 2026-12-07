@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Services\CourseCodeRedemptionService;
 use App\Services\CourseEntitlementService;
+use App\Services\CoursePlanAuthoringService;
 use App\Support\CourseCodeRejection;
 use App\Support\FinancialProvenanceSchema;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -71,6 +72,7 @@ final class CourseCodeRedemptionSchemaTest extends TestCase
 
     public function test_real_schema_creates_one_zero_receipt_and_replays_without_another_claim(): void
     {
+        app(CoursePlanAuthoringService::class)->createDefaults($this->course);
         $service = app(CourseCodeRedemptionService::class);
         self::assertFalse($service->redeem($this->student, $this->code->code)->alreadyEnrolled);
         self::assertTrue($service->redeem($this->student, $this->code->code)->alreadyEnrolled);
@@ -78,7 +80,12 @@ final class CourseCodeRedemptionSchemaTest extends TestCase
         $bill = Bill::query()->sole();
         $claim = CourseGrantClaim::query()->sole();
         self::assertSame((int) $order->id, (int) $bill->order_id);
-        self::assertSame((int) $order->id, (int) CourseEnrollment::query()->sole()->order_id);
+        $enrollment = CourseEnrollment::query()->sole();
+        self::assertSame((int) $order->id, (int) $enrollment->order_id);
+        self::assertSame((int) $order->id, (int) $enrollment->access_plan_order_id);
+        self::assertSame('basic', $order->access_plan_snapshot['code']);
+        self::assertSame((int) $order->access_plan_id, (int) $enrollment->access_plan_id);
+        self::assertEquals($order->access_plan_snapshot, $enrollment->access_plan_snapshot);
         self::assertSame((int) $claim->course_code_usage_id, (int) DB::table('course_code_usages')->sole()->id);
         self::assertSame(0.0, (float) $bill->total_amount);
         self::assertSame(0, WalletTransaction::query()->count());
