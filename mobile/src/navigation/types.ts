@@ -46,6 +46,7 @@ export type LoginReturnToParamlessRoute =
   (typeof LOGIN_RETURN_TO_PARAMLESS_ROUTES)[number];
 
 export type LoginReturnTo =
+  | {name: 'Feedback'; params?: {caseId: string}}
   | {name: 'CourseCertificate'; params: {courseId: string}}
   | {
       name: 'CourseDetails';

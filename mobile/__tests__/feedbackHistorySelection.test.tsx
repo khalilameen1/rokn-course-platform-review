@@ -46,7 +46,6 @@ jest.mock('react-native-svg', () => ({
 
 import {publicRequest} from '../src/constants/api';
 import {captureAccountSessionBoundary} from '../src/services/accountStorage';
-import {persistProductFeedbackReceipt} from '../src/services/productFeedback';
 import {useFeedbackCases} from '../src/screens/feedback/useFeedbackCases';
 import {FeedbackConversation} from '../src/screens/feedback/FeedbackConversation';
 
@@ -296,12 +295,9 @@ it.each(['list', 'case'])(
   },
 );
 
-it('explicit follow-up targets a guest receipt and retains that intent through read failure', async () => {
-  mockBoundary = {scope: 'guest-device', epoch: mockBoundary.epoch + 1};
+it('explicit follow-up opens a submitted account case and retains that intent through read failure', async () => {
   const view = await mount('');
-  const token = 'guest-support-access-token-'.padEnd(40, 'x');
   const receipt = {
-    accessToken: token,
     publicId: c.public_id,
     caseNumber: c.case_number,
     createdAt: c.created_at,
@@ -310,21 +306,14 @@ it('explicit follow-up targets a guest receipt and retains that intent through r
     status: 'received',
     replayed: false,
   };
-  await persistProductFeedbackReceipt(receipt, mockBoundary);
   jest.mocked(publicRequest.get).mockRejectedValueOnce(new Error('offline'));
   await act(async () => view.current.reloadCases(c.public_id, receipt));
   expect(view.current.selectedCaseId).toBe(c.public_id);
   expect(view.current.selectedCase).toBeUndefined();
   expect(view.current.casesError).toBe('تعذّر تحديث الطلبات الآن');
+  jest.mocked(publicRequest.get).mockResolvedValueOnce(indexResponse([c, a, b]) as never);
   await act(async () => view.current.reloadCases());
   expect(view.current.selectedCase?.publicId).toBe(c.public_id);
-  expect(view.current.selectedCase?.accessToken).toBe(token);
-  expect(publicRequest.get).toHaveBeenLastCalledWith(
-    `feedback/${c.public_id}`,
-    expect.objectContaining({
-      headers: {'X-Support-Access': token},
-    }),
-  );
   await act(async () => view.current.selectCase(''));
   await act(async () => view.current.reloadCases('', receipt));
   expect(view.current.selectedCaseId).toBe('');

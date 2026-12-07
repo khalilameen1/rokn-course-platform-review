@@ -129,6 +129,17 @@ $registerCourseApiRoutes = function () {
             ->whereIn('systemKey', ['guest_registration_prompt', 'welcome_bonus_received']);
 
         Route::middleware('auth:api')->group(function () {
+            Route::get('support/widget-session', \App\Http\Controllers\API\SupportWidgetSessionController::class)
+                ->middleware('throttle:feedback-read');
+            Route::get('feedback', [FeedbackController::class, 'index'])
+                ->middleware('throttle:feedback-read');
+            Route::post('feedback', [FeedbackController::class, 'store'])
+                ->middleware(['recovery.write', 'throttle:feedback']);
+            Route::get('feedback/{publicId}', [FeedbackController::class, 'show'])
+                ->where('publicId', '[0-9A-HJKMNP-TV-Z]{26}')->middleware('throttle:feedback-read');
+            Route::post('feedback/{publicId}/messages', [FeedbackController::class, 'reply'])
+                ->where('publicId', '[0-9A-HJKMNP-TV-Z]{26}')->middleware(['recovery.write', 'throttle:feedback']);
+
             Route::get('ai-consent', [AiConsentController::class, 'show']);
             Route::put('ai-consent', [AiConsentController::class, 'update'])
                 ->middleware('throttle:10,1');
@@ -342,19 +353,6 @@ $registerCourseApiRoutes = function () {
         Route::apiResource('grades', GradeController::class)
             ->only(['index', 'show']);
         Route::get('grades/{grade}/courses', [GradeController::class, 'courses']);
-
-        Route::get('support/widget-session', \App\Http\Controllers\API\SupportWidgetSessionController::class)
-            ->middleware(['auth.optional', 'throttle:feedback-read']);
-        Route::get('feedback', [FeedbackController::class, 'index'])
-            ->middleware(['auth.optional', 'throttle:feedback-read']);
-        Route::post('feedback', [FeedbackController::class, 'store'])
-            ->middleware(['auth.optional', 'recovery.write', 'throttle:feedback']);
-        Route::get('feedback/{publicId}', [FeedbackController::class, 'show'])
-            ->where('publicId', '[0-9A-HJKMNP-TV-Z]{26}')->middleware(['auth.optional', 'throttle:feedback-read']);
-        Route::post('feedback/{publicId}/messages', [FeedbackController::class, 'reply'])
-            ->where('publicId', '[0-9A-HJKMNP-TV-Z]{26}')->middleware(['auth.optional', 'recovery.write', 'throttle:feedback']);
-        Route::post('feedback/{publicId}/claim', [FeedbackController::class, 'claim'])
-            ->where('publicId', '[0-9A-HJKMNP-TV-Z]{26}')->middleware(['auth:api', 'recovery.write', 'throttle:feedback']);
 
         // Compact, ranked catalogue search for the app search overlay.
         Route::get('search/courses', CourseSearchController::class)

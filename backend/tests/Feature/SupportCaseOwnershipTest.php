@@ -10,7 +10,6 @@ use App\Models\FeedbackReport;
 use App\Models\SupportCaseMessage;
 use App\Models\User;
 use App\Services\StoredFileReferenceService;
-use App\Services\SupportCaseAccessService;
 use App\Services\SupportCaseReadService;
 use App\Services\SupportCaseScreenshotService;
 use App\Services\SupportCaseService;
@@ -108,35 +107,23 @@ final class SupportCaseOwnershipTest extends TestCase
         self::assertSame(5, $report->messages()->count());
     }
 
-    public function test_guest_credential_header_and_claim_keep_the_existing_access_contract(): void
+    public function test_support_requires_login_and_cases_can_only_be_opened_and_updated_by_the_owner(): void
     {
-        $access = app(SupportCaseAccessService::class);
-        $requestId = (string) Str::uuid();
-        $credential = $access->createGuestCredential($requestId);
-        self::assertSame($credential, $access->createGuestCredential($requestId));
-        self::assertSame(hash('sha256', $credential['token']), $credential['hash']);
-        $report = $this->report(['guest_access_hash' => $credential['hash']]);
-        $url = '/api/v1/feedback/'.$report->public_id;
-
-        $this->getJson($url)->assertNotFound();
-        $this->withHeader('X-Support-Access', str_repeat('x', 129))->getJson($url)->assertNotFound();
-        $this->withHeader('X-Support-Access', 'wrong-token')->getJson($url)->assertNotFound();
-        $this->withHeader('X-Support-Access', ' '.$credential['token'].' ')->getJson($url)
-            ->assertOk()->assertJsonPath('data.public_id', $report->public_id);
-
         $owner = $this->owner();
+        $report = $this->report(['user_id' => $owner->id]);
+        $url = '/api/v1/feedback/'.$report->public_id;
+        $input = ['client_request_id' => (string) Str::uuid(), 'message' => 'متابعة الطلب'];
+
+        $this->getJson($url)->assertUnauthorized();
+        $this->postJson('/api/v1/feedback', $input + ['category' => 'bug'])->assertUnauthorized();
+        $this->postJson($url.'/messages', $input)->assertUnauthorized();
         $this->app['auth']->forgetGuards();
-        $this->withToken($owner->generateApiToken())->postJson($url.'/claim')->assertOk();
-        $report->refresh();
-        self::assertSame($owner->id, (int) $report->user_id);
-        self::assertNull($report->guest_access_hash);
-        $access->authorizeViewer($report, $owner, null);
-        try {
-            $access->authorizeViewer($report, null, $credential['token']);
-            self::fail('Claiming must revoke guest-token access.');
-        } catch (HttpException $exception) {
-            self::assertSame(404, $exception->getStatusCode());
-        }
+        $this->withToken($this->owner()->generateApiToken());
+        $this->getJson($url)->assertNotFound();
+        $this->postJson($url.'/messages', $input)->assertNotFound();
+
+        self::assertSame(1, FeedbackReport::query()->count());
+        self::assertSame(0, $report->messages()->count());
     }
 
     public function test_http_screenshot_receipt_replays_without_duplicate_bytes_and_signed_links_expire(): void
@@ -146,8 +133,10 @@ final class SupportCaseOwnershipTest extends TestCase
             'client_request_id' => (string) Str::uuid(), 'category' => 'bug',
             'message' => 'الصورة توضح المشكلة عند فتح الكورس',
         ];
+        $token = $this->owner()->generateApiToken();
         $send = fn (array $input) => $this->call(
-            'POST', '/api/v1/feedback', $input, [], ['screenshot' => $image], ['HTTP_ACCEPT' => 'application/json']
+            'POST', '/api/v1/feedback', $input, [], ['screenshot' => $image],
+            ['HTTP_ACCEPT' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.$token]
         );
         $first = $send($data)->assertCreated()->assertJsonPath('data.replayed', false);
         $url = $first->json('data.messages.0.attachments.0.url');
@@ -198,11 +187,12 @@ final class SupportCaseOwnershipTest extends TestCase
 
     public function test_unreadable_screenshot_does_not_admit_a_message_or_write_storage(): void
     {
-        $report = $this->report();
+        $owner = $this->owner();
+        $report = $this->report(['user_id' => $owner->id]);
         $invalid = UploadedFile::fake()->createWithContent('screen.jpg', 'not an image');
         try {
             app(SupportCaseService::class)->appendLearnerMessage(
-                $report, null, 'تفاصيل المشكلة', (string) Str::uuid(), $invalid
+                $report, $owner, 'تفاصيل المشكلة', (string) Str::uuid(), $invalid
             );
             self::fail('Image admission must fail before message persistence.');
         } catch (HttpException $exception) {

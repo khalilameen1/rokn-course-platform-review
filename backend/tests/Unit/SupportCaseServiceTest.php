@@ -7,14 +7,12 @@ namespace Tests\Unit;
 use App\Models\FeedbackReport;
 use App\Models\SupportCaseMessage;
 use App\Models\User;
-use App\Services\SupportCaseAccessService;
 use App\Services\SupportCaseReadService;
 use App\Services\SupportCaseService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 final class SupportCaseServiceTest extends TestCase
@@ -22,11 +20,11 @@ final class SupportCaseServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['app.key' => 'base64:'.base64_encode(str_repeat('a', 32))]);
         Schema::create('users', function (Blueprint $table): void {
             $table->id();
             $table->string('name')->nullable();
             $table->string('role')->default('client');
+            $table->softDeletes();
             $table->timestamps();
         });
         Schema::create('feedback_reports', function (Blueprint $table): void {
@@ -34,7 +32,6 @@ final class SupportCaseServiceTest extends TestCase
             $table->char('public_id', 26)->unique();
             $table->foreignId('user_id')->nullable();
             $table->foreignId('course_id')->nullable();
-            $table->char('guest_access_hash', 64)->nullable();
             $table->string('category');
             $table->string('status')->default('new');
             $table->string('priority')->default('normal');
@@ -91,29 +88,14 @@ final class SupportCaseServiceTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_guest_token_is_digest_only_and_wrong_token_is_non_enumerable(): void
-    {
-        $service = app(SupportCaseAccessService::class);
-        $credential = $service->createGuestCredential((string) Str::uuid());
-        $report = $this->report($credential['hash']);
-        $this->assertNotSame($credential['token'], $report->guest_access_hash);
-        $service->authorizeViewer($report, null, $credential['token']);
-
-        try {
-            $service->authorizeViewer($report, null, 'wrong-token-value-that-is-long-enough');
-            self::fail('Wrong token was accepted.');
-        } catch (HttpException $exception) {
-            self::assertSame(404, $exception->getStatusCode());
-        }
-    }
-
     public function test_customer_timeline_hides_internal_notes_and_retries_are_idempotent(): void
     {
         $service = app(SupportCaseService::class);
-        $report = $this->report(null);
+        $user = User::query()->forceCreate(['name' => 'Student']);
+        $report = $this->report($user->id);
         $requestId = (string) Str::uuid();
-        $first = $service->appendLearnerMessage($report, null, 'تفاصيل المشكلة كاملة', $requestId);
-        $replayed = $service->appendLearnerMessage($report->fresh(), null, 'تفاصيل المشكلة كاملة', $requestId);
+        $first = $service->appendLearnerMessage($report, $user, 'تفاصيل المشكلة كاملة', $requestId);
+        $replayed = $service->appendLearnerMessage($report->fresh(), $user, 'تفاصيل المشكلة كاملة', $requestId);
         self::assertSame($first->id, $replayed->id);
 
         SupportCaseMessage::query()->create([
@@ -133,8 +115,7 @@ final class SupportCaseServiceTest extends TestCase
         $user = new User;
         $user->id = 17;
         $addCase = function () use ($user): void {
-            $report = $this->report(null);
-            $report->forceFill(['user_id' => $user->id])->save();
+            $report = $this->report($user->id);
             foreach ([SupportCaseMessage::VISIBILITY_INTERNAL, SupportCaseMessage::VISIBILITY_CUSTOMER] as $visibility) {
                 SupportCaseMessage::query()->create([
                     'public_id' => (string) Str::ulid(), 'feedback_report_id' => $report->id,
@@ -164,11 +145,11 @@ final class SupportCaseServiceTest extends TestCase
         }
     }
 
-    private function report(?string $guestHash): FeedbackReport
+    private function report(int $userId): FeedbackReport
     {
         return FeedbackReport::query()->create([
             'public_id' => (string) Str::ulid(),
-            'guest_access_hash' => $guestHash,
+            'user_id' => $userId,
             'category' => 'bug',
             'status' => 'new',
             'priority' => 'normal',

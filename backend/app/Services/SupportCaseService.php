@@ -23,7 +23,6 @@ final class SupportCaseService
     public function __construct(
         private readonly StudentNotificationService $notifications,
         private readonly SupportCaseScreenshotService $screenshots,
-        private readonly SupportCaseAccessService $access,
         private readonly StoredFileDeletionService $files
     ) {}
 
@@ -56,11 +55,12 @@ final class SupportCaseService
 
     public function appendLearnerMessage(
         FeedbackReport $report,
-        ?User $user,
+        User $user,
         string $body,
         string $clientRequestId,
         ?UploadedFile $screenshot = null
     ): SupportCaseMessage {
+        abort_unless((int) $report->user_id === (int) $user->id, 404);
         $body = trim($body);
         $fingerprint = hash('sha256', json_encode([
             'body' => $body,
@@ -89,10 +89,8 @@ final class SupportCaseService
             $fingerprint,
             $stagedAttachment
         ): SupportCaseMessage {
-            if ($user) {
-                User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-            }
-            $locked = FeedbackReport::query()->lockForUpdate()->findOrFail($report->id);
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $locked = FeedbackReport::query()->where('user_id', $user->id)->lockForUpdate()->findOrFail($report->id);
             $existing = SupportCaseMessage::query()
                 ->where('feedback_report_id', $locked->id)
                 ->where('client_request_id', $clientRequestId)
@@ -108,7 +106,7 @@ final class SupportCaseService
             $message = SupportCaseMessage::query()->create([
                 'public_id' => (string) Str::ulid(),
                 'feedback_report_id' => $locked->id,
-                'author_id' => $user?->id,
+                'author_id' => $user->id,
                 'author_type' => SupportCaseMessage::AUTHOR_LEARNER,
                 'visibility' => SupportCaseMessage::VISIBILITY_CUSTOMER,
                 'body' => $body,
@@ -134,7 +132,7 @@ final class SupportCaseService
                 ];
             }
             $locked->update($updates);
-            $this->event($locked, $user?->id, $reopened ? 'reopened' : 'learner_replied', $fromStatus, $updates['status'] ?? $fromStatus);
+            $this->event($locked, $user->id, $reopened ? 'reopened' : 'learner_replied', $fromStatus, $updates['status'] ?? $fromStatus);
 
             return $message;
         }, 3);
@@ -265,26 +263,6 @@ final class SupportCaseService
                     'support-case:'.$locked->id.':status:'.$validated['status'].':v'.$updates['version']
                 );
             }
-        }, 3);
-    }
-
-    public function claim(FeedbackReport $report, User $user, ?string $accessToken): FeedbackReport
-    {
-        return DB::transaction(function () use ($report, $user, $accessToken): FeedbackReport {
-            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-            $locked = FeedbackReport::query()->lockForUpdate()->findOrFail($report->id);
-            $this->access->authorizeViewer($locked, $user, $accessToken);
-            abort_if($locked->user_id && (int) $locked->user_id !== (int) $user->id, 404);
-            if (! $locked->user_id) {
-                $locked->update([
-                    'user_id' => $user->id,
-                    'guest_access_hash' => null,
-                    'version' => (int) $locked->version + 1,
-                ]);
-                $this->event($locked, $user->id, 'claimed');
-            }
-
-            return $locked;
         }, 3);
     }
 

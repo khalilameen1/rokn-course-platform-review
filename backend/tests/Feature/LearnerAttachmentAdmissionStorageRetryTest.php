@@ -120,7 +120,9 @@ final class LearnerAttachmentAdmissionStorageRetryTest extends TestCase
 
     public function test_support_retry_keeps_screenshot_when_old_orphan_cleanup_has_started(): void
     {
+        $user = User::query()->forceCreate(['name' => 'Student', 'email' => 'support@example.test', 'active' => true, 'role' => 'client']);
         $report = FeedbackReport::create([
+            'user_id' => $user->id,
             'public_id' => (string) Str::ulid(), 'category' => 'other',
             'status' => 'new', 'priority' => 'normal', 'message' => 'مشكلة في الصفحة',
         ]);
@@ -130,7 +132,7 @@ final class LearnerAttachmentAdmissionStorageRetryTest extends TestCase
         DB::statement("CREATE TRIGGER reject_support_message BEFORE INSERT ON support_case_messages
             BEGIN SELECT RAISE(ABORT, 'message unavailable'); END");
         try {
-            $service->appendLearnerMessage($report, null, 'صورة المشكلة', $requestId, $image);
+            $service->appendLearnerMessage($report, $user, 'صورة المشكلة', $requestId, $image);
             self::fail('Failed message admission must not be acknowledged.');
         } catch (QueryException $exception) {
             self::assertStringContainsString('message unavailable', $exception->getMessage());
@@ -147,8 +149,8 @@ final class LearnerAttachmentAdmissionStorageRetryTest extends TestCase
         $message = null;
         $interleaved = \Mockery::mock($disk);
         $interleaved->shouldReceive('delete')->once()->with($oldPath)
-            ->andReturnUsing(function () use ($service, $report, $requestId, $image, $disk, $oldPath, &$message): bool {
-                $message = $service->appendLearnerMessage($report, null, 'صورة المشكلة', $requestId, $image);
+            ->andReturnUsing(function () use ($service, $report, $user, $requestId, $image, $disk, $oldPath, &$message): bool {
+                $message = $service->appendLearnerMessage($report, $user, 'صورة المشكلة', $requestId, $image);
 
                 return $disk->delete($oldPath);
             });
@@ -167,9 +169,9 @@ final class LearnerAttachmentAdmissionStorageRetryTest extends TestCase
         $readOnlyDisk->shouldNotReceive('put');
         Storage::set('feedback', $readOnlyDisk);
         try {
-            $replay = $service->appendLearnerMessage($report, null, 'صورة المشكلة', $requestId, $image);
+            $replay = $service->appendLearnerMessage($report, $user, 'صورة المشكلة', $requestId, $image);
             try {
-                $service->appendLearnerMessage($report, null, 'رسالة مختلفة', $requestId, $image);
+                $service->appendLearnerMessage($report, $user, 'رسالة مختلفة', $requestId, $image);
                 self::fail('Changed content must not rebind an accepted support message.');
             } catch (HttpException $exception) {
                 self::assertSame(409, $exception->getStatusCode());

@@ -27,6 +27,7 @@ import type {
   SocialAuthMethods,
   SocialProvider,
 } from '../../services/socialAuth';
+import {openPublicContact} from '../../services/openPublicContact';
 import {learnerCopy} from '../../constants/learnerCopy';
 
 type Props = {
@@ -314,6 +315,9 @@ export default function SocialAuthView({
                   <Text style={styles.retryMethodsText}>
                     {learnerCopy.retry}
                   </Text>
+                </Pressable>
+                <Pressable accessibilityRole="link" onPress={openPublicContact} style={styles.legalLinkButton}>
+                  <Text style={styles.legalLink}>مشكلة في تسجيل الدخول؟</Text>
                 </Pressable>
               </View>
             )}

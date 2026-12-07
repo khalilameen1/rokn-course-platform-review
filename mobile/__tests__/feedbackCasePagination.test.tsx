@@ -242,11 +242,7 @@ describe('support history across account index pages', () => {
     expect(publicRequest.get).toHaveBeenCalledTimes(1);
   });
 
-  it('does not request an individually remembered case already present on page two', async () => {
-    await AsyncStorage.setItem(
-      '@rokn/product-feedback-receipts/v1:user-7',
-      JSON.stringify([{publicId: older.public_id, updatedAt: Date.now()}]),
-    );
+  it('reads the account index without fetching every transcript', async () => {
     jest
       .mocked(publicRequest.get)
       .mockImplementation(async (_url, config) =>

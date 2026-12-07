@@ -208,16 +208,19 @@ export const buildSettingsSections = (
     {
       id: 'privacy.terms',
       icon: SettingsTermsIcon,
+      isLast: !props.authenticated,
       onPress: props.onTermsOfUse,
       title: t('Terms of use'),
     },
-    {
-      id: 'privacy.support',
-      icon: SettingsFeedbackIcon,
-      isLast: true,
-      onPress: props.onFeedback,
-      title: t('Contact us'),
-    },
+    ...(props.authenticated
+      ? [{
+          id: 'privacy.support',
+          icon: SettingsFeedbackIcon,
+          isLast: true,
+          onPress: props.onFeedback,
+          title: t('Contact us'),
+        }]
+      : []),
   ];
 
   const aboutRows: SettingRowModel[] = [

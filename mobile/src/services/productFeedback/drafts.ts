@@ -8,10 +8,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   accountScopedStorageKey,
   assertAccountSessionBoundary,
-  captureAccountSessionBoundary,
   type AccountSessionBoundary,
 } from '../accountStorage';
-import {secureRandomUuid} from '../../utils/secureRandom';
+import {assertFeedbackAccount, feedbackAccountBoundary} from './account';
 import {learnerDraftStorage} from '../learnerDraftStorage';
 import {
   learnerDraftFileIsReadable,
@@ -24,16 +23,12 @@ import {
   type FeedbackAttachment,
   type ProductFeedbackDraft,
   type ProductFeedbackReplyDraft,
-  type ProductFeedbackDraftConflict,
 } from './contracts';
 import {createKeyedAsyncQueue} from '../../utils/keyedAsyncQueue';
 
 const DRAFT_KEY = learnerDraftStorage.feedbackDraft.namespace;
 
 const REPLY_DRAFT_PREFIX = `${learnerDraftStorage.feedbackReply.namespace}:`;
-
-const MIGRATED_DRAFT_CONFLICTS_KEY =
-  learnerDraftStorage.feedbackConflicts.namespace;
 
 const DRAFT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -43,84 +38,10 @@ const draftOperations = createKeyedAsyncQueue();
 const withDraftLock = <T>(operation: () => Promise<T>) =>
   draftOperations('product-feedback-drafts', operation);
 
-export const loadProductFeedbackDraftConflicts = async (
-  ownerBoundary?: AccountSessionBoundary,
-) => {
-  const boundary = ownerBoundary || (await captureAccountSessionBoundary());
-  const key = await accountScopedStorageKey(
-    MIGRATED_DRAFT_CONFLICTS_KEY,
-    boundary,
-  );
-  return withDraftLock(async (): Promise<ProductFeedbackDraftConflict[]> => {
-    try {
-      assertAccountSessionBoundary(boundary);
-      const entries = JSON.parse(
-        (await AsyncStorage.getItem(key)) || '[]',
-      ) as Array<{
-        id?: unknown;
-        baseKey?: unknown;
-        raw?: unknown;
-      }>;
-      assertAccountSessionBoundary(boundary);
-      return entries
-        .filter(
-          entry =>
-            typeof entry.id === 'string' && typeof entry.raw === 'string',
-        )
-        .map(entry => {
-          const baseKey = String(entry.baseKey || '');
-          const publicId = baseKey.startsWith(REPLY_DRAFT_PREFIX)
-            ? baseKey.slice(REPLY_DRAFT_PREFIX.length)
-            : undefined;
-          return {
-            id: String(entry.id),
-            publicId,
-            type: publicId ? 'reply' : 'new',
-          };
-        });
-    } catch {
-      return [];
-    }
-  });
+const replyDraftKey = (publicId: string, boundary: AccountSessionBoundary) => {
+  assertFeedbackAccount(boundary);
+  return accountScopedStorageKey(`${REPLY_DRAFT_PREFIX}${publicId}`, boundary);
 };
-
-/** Swap a migrated conflict into the active slot without discarding either copy. */
-export const restoreProductFeedbackDraftConflict = async (
-  id: string,
-  ownerBoundary?: AccountSessionBoundary,
-) => {
-  const boundary = ownerBoundary || (await captureAccountSessionBoundary());
-  const conflictsKey = await accountScopedStorageKey(
-    MIGRATED_DRAFT_CONFLICTS_KEY,
-    boundary,
-  );
-  return withDraftLock(async () => {
-    assertAccountSessionBoundary(boundary);
-    const entries = JSON.parse(
-      (await AsyncStorage.getItem(conflictsKey)) || '[]',
-    ) as Array<{
-      id: string;
-      baseKey: string;
-      raw: string;
-    }>;
-    assertAccountSessionBoundary(boundary);
-    const index = entries.findIndex(entry => entry.id === id);
-    if (index < 0) return false;
-    const conflict = entries[index];
-    const targetKey = await accountScopedStorageKey(conflict.baseKey, boundary);
-    const active = await AsyncStorage.getItem(targetKey);
-    assertAccountSessionBoundary(boundary);
-    await AsyncStorage.setItem(targetKey, conflict.raw);
-    if (active === null) entries.splice(index, 1);
-    else entries[index] = {...conflict, raw: active};
-    await AsyncStorage.setItem(conflictsKey, JSON.stringify(entries));
-    assertAccountSessionBoundary(boundary);
-    return true;
-  });
-};
-
-const replyDraftKey = (publicId: string, boundary: AccountSessionBoundary) =>
-  accountScopedStorageKey(`${REPLY_DRAFT_PREFIX}${publicId}`, boundary);
 
 /** The old screenshot remains recoverable until its replacement is durable. */
 const replaceFeedbackDraft = async (
@@ -160,7 +81,7 @@ export const loadProductFeedbackReplyDraft = async (
   ownerBoundary?: AccountSessionBoundary,
   referenceOwner?: string,
 ) => {
-  const boundary = ownerBoundary || (await captureAccountSessionBoundary());
+  const boundary = await feedbackAccountBoundary(ownerBoundary);
   const key = await replyDraftKey(publicId, boundary);
   return withDraftLock(async () => {
     assertAccountSessionBoundary(boundary);
@@ -212,7 +133,7 @@ export const saveProductFeedbackReplyDraft = async (
   ownerBoundary?: AccountSessionBoundary | Promise<AccountSessionBoundary>,
   discardedAttachments: FeedbackAttachment[] = [],
 ) => {
-  const boundarySource = ownerBoundary || captureAccountSessionBoundary();
+  const boundarySource = ownerBoundary || feedbackAccountBoundary();
   // Queue ownership starts before asynchronous capture. A departure save is
   // ordered before the next controller's same-case restoration, even if capture
   // has not settled yet. Attach a rejection handler now while other writes run.
@@ -279,7 +200,7 @@ export const clearAcceptedProductFeedbackReplyDraft = async (
 export const loadProductFeedbackDraft = async (
   ownerBoundary?: AccountSessionBoundary,
 ): Promise<ProductFeedbackDraft | null> => {
-  const boundary = ownerBoundary || (await captureAccountSessionBoundary());
+  const boundary = await feedbackAccountBoundary(ownerBoundary);
   const key = await accountScopedStorageKey(DRAFT_KEY, boundary);
   return withDraftLock(async () => {
     assertAccountSessionBoundary(boundary);
@@ -330,7 +251,7 @@ export const saveProductFeedbackDraft = async (
   ownerBoundary?: AccountSessionBoundary,
   discardedAttachments: FeedbackAttachment[] = [],
 ): Promise<void> => {
-  const boundary = ownerBoundary || (await captureAccountSessionBoundary());
+  const boundary = await feedbackAccountBoundary(ownerBoundary);
   const key = await accountScopedStorageKey(DRAFT_KEY, boundary);
   await withDraftLock(async () => {
     assertAccountSessionBoundary(boundary);
@@ -360,73 +281,10 @@ export const saveProductFeedbackDraft = async (
 export const clearProductFeedbackDraft = async (
   ownerBoundary?: AccountSessionBoundary,
 ): Promise<void> => {
-  const boundary = ownerBoundary || (await captureAccountSessionBoundary());
+  const boundary = await feedbackAccountBoundary(ownerBoundary);
   const key = await accountScopedStorageKey(DRAFT_KEY, boundary);
   await withDraftLock(async () => {
     assertAccountSessionBoundary(boundary);
     await replaceFeedbackDraft(key, null, boundary);
   });
 };
-
-const scopedFeedbackKey = (base: string, scope: string) => `${base}:${scope}`;
-
-export const migrateGuestFeedbackDrafts = async (
-  guestScope: string,
-  accountScope: string,
-  publicIds: string[],
-  accountBoundary?: AccountSessionBoundary,
-): Promise<void> =>
-  withDraftLock(async () => {
-    const assertOwner = () => {
-      if (accountBoundary) assertAccountSessionBoundary(accountBoundary);
-    };
-    assertOwner();
-    const conflictsKey = scopedFeedbackKey(
-      MIGRATED_DRAFT_CONFLICTS_KEY,
-      accountScope,
-    );
-    const moveIfMissing = async (baseKey: string) => {
-      assertOwner();
-      const sourceKey = scopedFeedbackKey(baseKey, guestScope);
-      const targetKey = scopedFeedbackKey(baseKey, accountScope);
-      const [[, source], [, target]] = await AsyncStorage.multiGet([
-        sourceKey,
-        targetKey,
-      ]);
-      assertOwner();
-      if (source !== null && target === null) {
-        await AsyncStorage.setItem(targetKey, source);
-        assertOwner();
-        await AsyncStorage.removeItem(sourceKey);
-      } else if (source !== null && target !== null && source !== target) {
-        let conflicts: Array<{id: string; baseKey: string; raw: string}> = [];
-        try {
-          const parsed = JSON.parse(
-            (await AsyncStorage.getItem(conflictsKey)) || '[]',
-          );
-          if (Array.isArray(parsed)) conflicts = parsed;
-        } catch {}
-        assertOwner();
-        if (
-          !conflicts.some(
-            entry => entry.baseKey === baseKey && entry.raw === source,
-          )
-        ) {
-          conflicts.push({id: secureRandomUuid(), baseKey, raw: source});
-          await AsyncStorage.setItem(
-            conflictsKey,
-            JSON.stringify(conflicts.slice(-30)),
-          );
-          assertOwner();
-        }
-        await AsyncStorage.removeItem(sourceKey);
-      }
-      assertOwner();
-    };
-
-    await moveIfMissing(DRAFT_KEY);
-    for (const publicId of publicIds) {
-      await moveIfMissing(`${REPLY_DRAFT_PREFIX}${publicId}`);
-    }
-    assertOwner();
-  });

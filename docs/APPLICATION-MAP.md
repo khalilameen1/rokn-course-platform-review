@@ -85,7 +85,7 @@
 | ٤٣ [تسليم المشروع](#submission) | طرق التسليم وإرشاد طول النص عند الحاجة | [ProjectSubmissionEditor](../mobile/src/components/VideoPlayer/projectTransition/ProjectSubmissionEditor.tsx) |
 | ٤٤ [تقرير المشروع](#report) | اسم المشروع والنتيجة والتقرير ثم السؤال الاختياري | [ProjectFeedbackPanel](../mobile/src/components/VideoPlayer/projectTransition/ProjectFeedbackPanel.tsx) |
 | ٤٥ [رسالة دعم جديدة](#support) | نص الرسالة وإرفاق صورة أو معلومات تشغيل | [FeedbackForm](../mobile/src/screens/feedback/FeedbackForm.tsx) |
-| ٤٦ [إيصال طلب الدعم](#support) | رقم الطلب وفتحه من التأكيد ومتابعة طلب الزائر | [Feedback](../mobile/src/screens/Feedback.tsx) |
+| ٤٦ [إيصال طلب الدعم](#support) | رقم الطلب وفتحه من التأكيد ومتابعته من حساب الطالب | [Feedback](../mobile/src/screens/Feedback.tsx) |
 
 </details>
 
@@ -1029,14 +1029,16 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 ## المساعدة والبلاغات
 
+فتح بلاغ ومتابعة الردود يتطلبان تسجيل الدخول وتظل صفحة التواصل العامة متاحة لمشاكل الدخول
+
 جلسة Chatwoot تُقرأ من `GET /api/v1/support/widget-session` وتوقيع الحساب يخرج من الباك فقط
 بيئة التطوير الخاصة بالدعم في [compose.chatwoot.yaml](../backend/compose.chatwoot.yaml)
 اضبط `CHATWOOT_SECRET_KEY_BASE` و`CHATWOOT_POSTGRES_PASSWORD` محليًا ثم شغّل `docker compose -f backend/compose.chatwoot.yaml up -d` من جذر المشروع
 الخدمة متاحة محليًا على المنفذ 3100 ويصل محاكي Android إليه عبر `adb reverse tcp:3100 tcp:3100`
 في قناة Website فعّل فرض التحقق من هوية المستخدم وانقل عنوان الخدمة ورمز القناة وسر التحقق إلى إعدادات الباك
-قبل تحويل شاشة المراسلة تحقق من استعادة إيصال الزائر وفتح محادثة بعينها من الإشعار وتبديل الحساب على نفس الهاتف وصلاحية التعويض
+قبل تحويل شاشة المراسلة تحقق من فتح محادثة بعينها من الإشعار وتبديل الحساب على نفس الهاتف وصلاحية التعويض
 
-بعد فتح طلب من إشعار يفتح زر رسالة جديدة نموذج الكتابة ويظل إيصال الزائر قابلًا للاستعادة لو تعذّر حفظ بيانات متابعته
+بعد فتح طلب من إشعار يفتح زر رسالة جديدة نموذج الكتابة
 
 فتح إشعار لنفس البلاغ يعرض المحادثة حتى لو كان الطالب بيكتب رسالة جديدة وتفضل المسودة متاحة لما يرجع لها
 
@@ -1077,7 +1079,6 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`GET /api/v1/feedback`](../backend/app/Http/Controllers/API/FeedbackController.php) → `index`
 - [`POST /api/v1/feedback`](../backend/app/Http/Controllers/API/FeedbackController.php) → `store` · `recovery.write`
 - [`GET /api/v1/feedback/{publicId}`](../backend/app/Http/Controllers/API/FeedbackController.php) → `show`
-- [`POST /api/v1/feedback/{publicId}/claim`](../backend/app/Http/Controllers/API/FeedbackController.php) → `claim` · `recovery.write`
 - [`POST /api/v1/feedback/{publicId}/messages`](../backend/app/Http/Controllers/API/FeedbackController.php) → `reply` · `recovery.write`
 
 - [`GET /operations/feedback/{record}`](../backend/app/Filament/Resources/FeedbackResource/Pages/ViewFeedback.php) → `__invoke`

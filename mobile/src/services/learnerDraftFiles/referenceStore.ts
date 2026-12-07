@@ -1,9 +1,6 @@
 import RNFS from 'react-native-fs';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  isLearnerDraftStorageKey,
-  learnerDraftStorage,
-} from '../learnerDraftStorage';
+import {isLearnerDraftStorageKey} from '../learnerDraftStorage';
 import {
   CACHE_ROOT,
   filePath,
@@ -120,16 +117,6 @@ export const durableDraftPaths = async (
     if (raw === null) continue;
     const parsed: unknown = JSON.parse(raw!);
     managedPathsInValue(parsed, paths);
-    if (
-      key.startsWith(`${learnerDraftStorage.feedbackConflicts.namespace}:`) &&
-      Array.isArray(parsed)
-    ) {
-      // These are selectable drafts, unlike the retired :corrupt snapshots.
-      for (const entry of parsed) {
-        if (typeof entry?.raw === 'string')
-          managedPathsInValue(JSON.parse(entry.raw), paths);
-      }
-    }
   }
   return new Set(
     [...paths].filter(path => accountScopeFromPath(path) === accountScope),

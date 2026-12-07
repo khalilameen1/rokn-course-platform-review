@@ -14,10 +14,6 @@ export const learnerDraftStorage = {
     namespace: '@rokn/product-feedback-reply/v1',
     account: 'last',
   },
-  feedbackConflicts: {
-    namespace: '@rokn/product-feedback-draft-conflicts/v1',
-    account: 'last',
-  },
   portfolioEditor: {
     namespace: '@rokn/portfolio-editor-draft/v1',
     account: 'last',

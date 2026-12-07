@@ -18,18 +18,12 @@ const filePath = `${directory}/feedback/unsent.png`;
 const file = {uri: `file://${filePath}`, size: 20, type: 'image/png'};
 const registryPath = `${directory}/.references.json`;
 const key = '@rokn/product-feedback-draft/v1:account-1';
-const conflictsKey = '@rokn/product-feedback-draft-conflicts/v1:account-1';
 const durableSources = [
   ['support draft', key, {attachment: file}],
   [
     'support reply',
     '@rokn/product-feedback-reply/v1:case-1:account-1',
     {attachment: file},
-  ],
-  [
-    'support conflict',
-    conflictsKey,
-    [{raw: JSON.stringify({attachment: file})}],
   ],
   [
     'portfolio editor',
@@ -160,28 +154,12 @@ it.each([
   },
 );
 
-it.each(['support draft', 'restorable conflict'])(
-  'protects an old %s even without a reference registry',
-  async kind => {
-    await AsyncStorage.setItem(
-      kind === 'support draft' ? key : conflictsKey,
-      JSON.stringify(
-        kind === 'support draft'
-          ? {attachment: file}
-          : [
-              {
-                id: 'conflict-1',
-                baseKey: '@rokn/product-feedback-draft/v1',
-                raw: JSON.stringify({attachment: file}),
-              },
-            ],
-      ),
-    );
-    await pick();
-    expect(nativeFiles.has(filePath)).toBe(true);
-    expect(nativeFiles.has(registryPath)).toBe(false);
-  },
-);
+it('keeps a support draft attachment even without a reference registry', async () => {
+  await AsyncStorage.setItem(key, JSON.stringify({attachment: file}));
+  await pick();
+  expect(nativeFiles.has(filePath)).toBe(true);
+  expect(nativeFiles.has(registryPath)).toBe(false);
+});
 
 it('reclaims a real orphan despite unrelated, scalar, and quarantined storage entries', async () => {
   nativeFiles.set(registryPath, oldRegistry);

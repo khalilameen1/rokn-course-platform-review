@@ -5,11 +5,11 @@ jest.mock('../src/constants/api', () => ({
 }));
 
 jest.mock('../src/services/accountStorage', () => ({
-  accountScopedStorageKey: async (key: string) => `${key}:test-account`,
+  accountScopedStorageKey: async (key: string) => `${key}:user-test-account`,
   assertAccountSessionBoundary: jest.fn(),
   captureAccountSessionBoundary: jest.fn(async () => ({
     epoch: 0,
-    scope: 'test-account',
+    scope: 'user-test-account',
   })),
 }));
 
@@ -124,8 +124,22 @@ describe('support case ownership and response contract', () => {
   it('does not call the account-only case index for a guest', async () => {
     await expect(
       loadProductFeedbackCases({epoch: 0, scope: 'guest-device'}),
-    ).resolves.toEqual([]);
+    ).rejects.toThrow('SUPPORT_REQUIRES_ACCOUNT');
     expect(publicRequest.get).not.toHaveBeenCalled();
+  });
+
+  it('rejects a guest report before starting a write', async () => {
+    await expect(
+      submitProductFeedback(
+        {
+          category: 'problem',
+          clientRequestId: '63efe954-8f6d-4d9e-8859-1bb02108b166',
+          message: 'يتوقف الفيديو عند الانتقال إلى المقطع التالي',
+        },
+        {epoch: 0, scope: 'guest-device'},
+      ),
+    ).rejects.toThrow('SUPPORT_REQUIRES_ACCOUNT');
+    expect(publicRequest.post).not.toHaveBeenCalled();
   });
 
   it('counts the emoji once at the report minimum', async () => {
@@ -304,52 +318,11 @@ describe('support case ownership and response contract', () => {
     });
   });
 
-  it('rejects a partial receipt fallback when the account index fails', async () => {
-    const publicId = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
-    const boundary = {epoch: 0, scope: 'user-a'} as const;
-    jest.mocked(publicRequest.post).mockResolvedValue({
-      data: {
-        data: {
-          attachments: [],
-          case_number: 'RKN12345',
-          created_at: '2026-09-04T12:00:00.000Z',
-          messages: [],
-          public_id: publicId,
-          status: 'new',
-        },
-      },
-    } as never);
-    await submitProductFeedback(
-      {
-        category: 'problem',
-        clientRequestId: '63efe954-8f6d-4d9e-8859-1bb02108b166',
-        message: 'يتوقف الفيديو عند الانتقال إلى المقطع التالي',
-      },
-      boundary,
-    );
-
-    jest
-      .mocked(publicRequest.get)
-      .mockRejectedValueOnce(new Error('ACCOUNT_INDEX_UNAVAILABLE'))
-      .mockResolvedValueOnce({
-        data: {
-          data: {
-            attachments: [],
-            case_number: 'RKN12345',
-            category: 'bug',
-            created_at: '2026-09-04T12:00:00.000Z',
-            message: 'يتوقف الفيديو عند الانتقال إلى المقطع التالي',
-            messages: [],
-            public_id: publicId,
-            status: 'received',
-            updated_at: '2026-09-04T12:00:00.000Z',
-          },
-        },
-      } as never);
-
-    await expect(loadProductFeedbackCases(boundary)).rejects.toThrow(
+  it('reports a failed account history request without issuing a second read', async () => {
+    jest.mocked(publicRequest.get).mockRejectedValueOnce(new Error('ACCOUNT_INDEX_UNAVAILABLE'));
+    await expect(loadProductFeedbackCases({scope: 'user-a', epoch: 0})).rejects.toThrow(
       'ACCOUNT_INDEX_UNAVAILABLE',
     );
-    expect(publicRequest.get).toHaveBeenCalledTimes(2);
+    expect(publicRequest.get).toHaveBeenCalledTimes(1);
   });
 });

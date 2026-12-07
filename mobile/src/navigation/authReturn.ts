@@ -12,7 +12,7 @@ import {
 } from '../services/navigationReturnStorage';
 import {serverNowMs} from '../utils/serverClock';
 import {isCourseCheckoutFeature} from '../services/api/courseAccessValidation';
-import {safeRoknRouteId} from './deepLinks';
+import {safeRoknRouteId, safeSupportCaseId} from './deepLinks';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 import {rootResetState} from './rootRoutes';
 import {
@@ -90,6 +90,10 @@ export const safeLoginReturnTo = (
 ): LoginReturnTo | undefined => {
   const candidate = asRecord(value);
   const name = typeof candidate?.name === 'string' ? candidate.name : '';
+  if (name === 'Feedback') {
+    const caseId = safeSupportCaseId(asRecord(candidate?.params)?.caseId);
+    return caseId ? {name, params: {caseId}} : {name};
+  }
   if (name === 'CourseCertificate') {
     const courseId = cleanId(asRecord(candidate?.params)?.courseId);
     return courseId ? {name, params: {courseId}} : undefined;
@@ -206,6 +210,7 @@ export const resolveLoginReturnDestination = (
   if (mode === 'authenticated') return returnTo;
 
   if (
+    returnTo.name === 'Feedback' ||
     returnTo.name === 'Wallet' ||
     returnTo.name === 'MyCorner' ||
     returnTo.name === 'Profile' ||

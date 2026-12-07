@@ -31,7 +31,6 @@ export type ProductFeedbackDraft = {
 };
 
 export type ProductFeedbackReceipt = {
-  accessToken?: string;
   attachments: ProductFeedbackArtifact[];
   caseNumber: string;
   createdAt: string;
@@ -74,12 +73,6 @@ export type ProductFeedbackCase = Omit<ProductFeedbackReceipt, 'replayed'> & {
   updatedAt: string;
 };
 
-export type ProductFeedbackDraftConflict = {
-  id: string;
-  publicId?: string;
-  type: 'new' | 'reply';
-};
-
 export const backendCategory: Record<ProductFeedbackCategory, string> = {
   problem: 'bug',
   idea: 'suggestion',
@@ -99,11 +92,6 @@ export const isProductFeedbackCategory = (
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
-
-export const safeAccessToken = (value: unknown) => {
-  const token = String(value || '').trim();
-  return /^[A-Za-z0-9_-]{32,128}$/.test(token) ? token : undefined;
-};
 
 export const FEEDBACK_MESSAGE_LIMIT = feedbackMessage.maximum_length;
 export const MIN_REPORT_LENGTH = feedbackMessage.minimum_report_length;

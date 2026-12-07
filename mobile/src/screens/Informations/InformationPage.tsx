@@ -17,6 +17,10 @@ import {
   type PublicContentDocument,
   type PublicContentPage,
 } from '../../services/publicContent';
+import {useSelector} from 'react-redux';
+import {extractApiToken} from '../../services/accountStorage';
+import {openPublicContact} from '../../services/openPublicContact';
+import type {RootState} from '../../store/store';
 import type {RootNavigation} from '../../navigation/types';
 
 export default function InformationPage({page}: {page: PublicContentPage}) {
@@ -28,6 +32,7 @@ function InformationDocument({page}: {page: PublicContentPage}) {
   const scroller = React.useRef<ScrollView | null>(null);
   const anchors = React.useRef<Record<number, View | null>>({});
   const navigation = useNavigation<RootNavigation>();
+  const authenticated = useSelector((state: RootState) => Boolean(extractApiToken(state.auth.userData)));
   const [document, setDocument] = useState<PublicContentDocument | null>(null);
 
   useEffect(() => {
@@ -56,7 +61,10 @@ function InformationDocument({page}: {page: PublicContentPage}) {
     <Pressable
       accessibilityRole="button"
       style={[styles.link, {alignSelf: 'stretch'}]}
-      onPress={() => navigation.navigate('Feedback', {sourceScreen: page})}>
+      onPress={() => {
+        if (authenticated) navigation.navigate('Feedback', {sourceScreen: page});
+        else void openPublicContact();
+      }}>
       <Text style={styles.linkText}>{document.contact_label}</Text>
     </Pressable>
   );

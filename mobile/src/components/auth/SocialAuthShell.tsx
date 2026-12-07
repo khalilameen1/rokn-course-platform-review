@@ -46,6 +46,7 @@ import {cleanUnicodeText} from '../../utils/unicodeText';
 import {formatAuthoredDisplayText} from '../../constants/arabicFormatting';
 import {serverNowMs} from '../../utils/serverClock';
 import {settleWithin} from '../../utils/settleWithin';
+import {openPublicContact} from '../../services/openPublicContact';
 import SocialAuthView from './SocialAuthView';
 
 type LoginRoute = RouteProp<{Login: LoginRouteParams}, 'Login'>;
@@ -389,7 +390,10 @@ export default function SocialAuthShell() {
         });
       }
       const message = socialAuthMessage(code);
-      if (message) Alert.alert('تعذّر تسجيل الدخول', message);
+      if (message) Alert.alert('تعذّر تسجيل الدخول', message, [
+        {text: 'إغلاق', style: 'cancel'},
+        {text: 'تواصل معنا', onPress: openPublicContact},
+      ]);
     } finally {
       if (authAttemptInFlightRef.current === attempt) {
         authAttemptInFlightRef.current = null;

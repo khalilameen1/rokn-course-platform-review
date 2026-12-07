@@ -22,6 +22,8 @@ try {
   // Release configuration validation reports a malformed API URL separately.
 }
 
+export const publicContactUrl = `${publicWebBaseUrl}contact`;
+
 export const accountDeletionUrl =
   process.env.EXPO_PUBLIC_ACCOUNT_DELETION_URL?.trim() ||
   `${publicWebBaseUrl}account-deletion`;

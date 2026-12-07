@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
-use App\Support\ClientDiagnostics;
-
 use App\Http\Controllers\Controller;
 use App\Models\FeedbackAttachment;
 use App\Models\FeedbackReport;
 use App\Services\ApiResponseService;
-use App\Services\SupportCaseAccessService;
 use App\Services\SupportCaseAttachmentDeliveryService;
 use App\Services\SupportCaseReadService;
 use App\Services\SupportCaseService;
 use App\Services\SupportCaseSubmissionService;
+use App\Support\ClientDiagnostics;
 use App\Support\PrivacyFingerprint;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,14 +24,12 @@ use Illuminate\Validation\Rule;
 final class FeedbackController extends Controller
 {
     public function __construct(
-        private readonly SupportCaseAccessService $access,
         private readonly SupportCaseReadService $reads
     ) {}
 
     public function index(Request $request, ApiResponseService $responses): JsonResponse
     {
-        $user = auth('api')->user();
-        abort_unless($user, 401);
+        $user = $request->user('api');
         $validated = $request->validate([
             'page' => 'nullable|integer|min:1|max:100000',
             'pagination_mode' => 'nullable|in:cursor',
@@ -58,7 +54,7 @@ final class FeedbackController extends Controller
         $validated = $request->validate($this->writeRules());
         $result = $submissions->submit(
             $validated,
-            auth('api')->user(),
+            $request->user('api'),
             $request->file('screenshot'),
             $this->trustedClientRelease($request) + [
                 'request_id' => PrivacyFingerprint::make($request->header('X-Request-Id')),
@@ -67,7 +63,10 @@ final class FeedbackController extends Controller
             ]
         );
 
-        return $this->receipt($result->report, $responses, $result->replayed, $result->accessToken);
+        return $responses->success(
+            $this->reads->customerPayload($result->report) + ['replayed' => $result->replayed],
+            'وصلتنا رسالتك', $result->replayed ? 200 : 201
+        );
     }
 
     public function show(
@@ -75,8 +74,7 @@ final class FeedbackController extends Controller
         string $publicId,
         ApiResponseService $responses
     ): JsonResponse {
-        $report = FeedbackReport::query()->where('public_id', $publicId)->firstOrFail();
-        $this->access->authorizeViewer($report, auth('api')->user(), $this->accessTokenFromRequest($request));
+        $report = $this->reads->learnerCase($request->user('api'), $publicId);
 
         return $responses->success($request->query('view') === 'summary'
             ? $this->reads->customerSummary($report) : $this->reads->customerPayload($report), 'تم تحميل الحالة');
@@ -94,9 +92,8 @@ final class FeedbackController extends Controller
             'message' => ['required', 'string', 'max:'.config('learner_contracts.feedback_message.maximum_length')],
             'screenshot' => $this->screenshotRules(),
         ]);
-        $report = FeedbackReport::query()->where('public_id', $publicId)->firstOrFail();
-        $user = auth('api')->user();
-        $this->access->authorizeViewer($report, $user, $this->accessTokenFromRequest($request));
+        $user = $request->user('api');
+        $report = $this->reads->learnerCase($user, $publicId);
         $cases->appendLearnerMessage(
             $report, $user, trim($validated['message']), $validated['client_request_id'], $request->file('screenshot')
         );
@@ -126,34 +123,6 @@ final class FeedbackController extends Controller
             'X-Content-Type-Options' => 'nosniff',
             'Referrer-Policy' => 'no-referrer',
         ]);
-    }
-
-    public function claim(
-        Request $request,
-        string $publicId,
-        SupportCaseService $cases,
-        ApiResponseService $responses
-    ): JsonResponse {
-        $user = auth('api')->user();
-        abort_unless($user, 401);
-        $report = FeedbackReport::query()->where('public_id', $publicId)->firstOrFail();
-        $report = $cases->claim($report, $user, $this->accessTokenFromRequest($request));
-
-        return $responses->success($this->reads->customerPayload($report->fresh()), 'أضيف البلاغ إلى حسابك');
-    }
-
-    private function receipt(
-        FeedbackReport $report,
-        ApiResponseService $responses,
-        bool $replayed,
-        ?string $accessToken
-    ): JsonResponse {
-        $payload = $this->reads->customerPayload($report) + ['replayed' => $replayed];
-        if ($accessToken) {
-            $payload['access_token'] = $accessToken;
-        }
-
-        return $responses->success($payload, 'وصلتنا رسالتك', $replayed ? 200 : 201);
     }
 
     private function writeRules(): array
@@ -240,12 +209,5 @@ final class FeedbackController extends Controller
             'app_version' => $version,
             'build_number' => (int) $build,
         ] : $empty;
-    }
-
-    private function accessTokenFromRequest(Request $request): ?string
-    {
-        $token = trim((string) $request->header('X-Support-Access'));
-
-        return $token !== '' && strlen($token) <= 128 ? $token : null;
     }
 }

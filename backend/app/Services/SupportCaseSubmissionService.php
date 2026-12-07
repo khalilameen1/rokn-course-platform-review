@@ -24,7 +24,6 @@ final class SupportCaseSubmissionService
 {
     public function __construct(
         private readonly SupportCaseService $cases,
-        private readonly SupportCaseAccessService $access,
         private readonly SupportCaseScreenshotService $screenshots
     ) {}
 
@@ -32,10 +31,9 @@ final class SupportCaseSubmissionService
      * @param  array<string, mixed>  $validated  Validated case fields; transport metadata is separate.
      * @param  array{platform:?string,app_version:?string,build_number:?int,request_id:?string,ip_hash:string,user_agent:?string}  $telemetry
      */
-    public function submit(array $validated, ?User $user, ?UploadedFile $screenshot, array $telemetry): SupportCaseSubmissionResult
+    public function submit(array $validated, User $user, ?UploadedFile $screenshot, array $telemetry): SupportCaseSubmissionResult
     {
-        $this->validateContextOwnership($validated, $user?->id);
-        $credential = $this->access->createGuestCredential($validated['client_request_id']);
+        $this->validateContextOwnership($validated, $user->id);
         $fingerprint = $this->requestFingerprint($validated, $this->screenshots->fingerprint($screenshot));
         $report = FeedbackReport::query()->where('client_request_id', $validated['client_request_id'])->first();
         $replayed = (bool) $report;
@@ -43,18 +41,15 @@ final class SupportCaseSubmissionService
             $this->assertReplay($report, $fingerprint, $user);
         } else {
             try {
-                $report = DB::transaction(function () use ($validated, $fingerprint, $credential, $user, $telemetry): FeedbackReport {
-                    if ($user) {
-                        User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
-                    }
+                $report = DB::transaction(function () use ($validated, $fingerprint, $user, $telemetry): FeedbackReport {
+                    User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
                     $report = FeedbackReport::query()->create([
                         'public_id' => (string) Str::ulid(),
                         'client_request_id' => $validated['client_request_id'],
                         'request_fingerprint' => $fingerprint,
-                        'guest_access_hash' => $user ? null : $credential['hash'],
                         'requester_email' => isset($validated['requester_email'])
                             ? strtolower(trim($validated['requester_email'])) : null,
-                        'user_id' => $user?->id,
+                        'user_id' => $user->id,
                         'course_id' => $validated['course_id'] ?? null,
                         'lesson_id' => $validated['lesson_id'] ?? null,
                         'order_id' => $validated['order_id'] ?? null,
@@ -78,7 +73,7 @@ final class SupportCaseSubmissionService
                         'first_response_due_at' => $this->cases->firstResponseDueAt(),
                         'retention_until' => now()->addDays(max(30, (int) config('retention.support_cases_days', 365))),
                     ]);
-                    $this->cases->event($report, $user?->id, 'created', null, 'new');
+                    $this->cases->event($report, $user->id, 'created', null, 'new');
 
                     return $report;
                 }, 3);
@@ -97,11 +92,7 @@ final class SupportCaseSubmissionService
         $this->cases->appendLearnerMessage(
             $report, $user, trim($validated['message']), $validated['client_request_id'], $screenshot
         );
-        if ($user && ! $report->user_id) {
-            $this->cases->claim($report, $user, $credential['token']);
-        }
-
-        return new SupportCaseSubmissionResult($report->fresh(), $replayed, $user ? null : $credential['token']);
+        return new SupportCaseSubmissionResult($report->fresh(), $replayed);
     }
 
     /**
@@ -203,13 +194,13 @@ final class SupportCaseSubmissionService
         }, 3);
     }
 
-    private function assertReplay(FeedbackReport $report, string $fingerprint, ?User $user): void
+    private function assertReplay(FeedbackReport $report, string $fingerprint, User $user): void
     {
         abort_unless(hash_equals((string) $report->request_fingerprint, $fingerprint), 409);
-        abort_if($report->user_id && (int) $report->user_id !== (int) $user?->id, 409);
+        abort_unless((int) $report->user_id === (int) $user->id, 409);
     }
 
-    private function validateContextOwnership(array $validated, ?int $userId): void
+    private function validateContextOwnership(array $validated, int $userId): void
     {
         if (! empty($validated['lesson_id']) && ! empty($validated['course_id'])) {
             abort_unless(
@@ -220,7 +211,7 @@ final class SupportCaseSubmissionService
         }
         if (! empty($validated['order_id'])) {
             abort_unless(
-                $userId && Order::query()->whereKey($validated['order_id'])
+                Order::query()->whereKey($validated['order_id'])
                     ->where('user_id', $userId)->exists(),
                 422
             );

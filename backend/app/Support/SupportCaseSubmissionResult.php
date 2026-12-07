@@ -10,7 +10,6 @@ final readonly class SupportCaseSubmissionResult
 {
     public function __construct(
         public FeedbackReport $report,
-        public bool $replayed,
-        public ?string $accessToken
+        public bool $replayed
     ) {}
 }

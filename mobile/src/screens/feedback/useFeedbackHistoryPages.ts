@@ -3,7 +3,7 @@ import {
   useInfiniteQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import {useRef, useState} from 'react';
+import {useState} from 'react';
 
 import {
   assertAccountSessionBoundary,
@@ -26,7 +26,6 @@ export const useFeedbackHistoryPages = (
     boundary: AccountSessionBoundary;
   }>();
   const active = owner?.identity === identityKey ? owner.boundary : undefined;
-  const detailId = useRef('');
   const options = (boundary?: AccountSessionBoundary) =>
     infiniteQueryOptions({
       queryKey: accountQueryKeys(boundary?.scope ?? null).feedbackHistory(
@@ -42,7 +41,6 @@ export const useFeedbackHistoryPages = (
         const cases = await loadProductFeedbackCases(boundary, {
           cursor: pageParam,
           signal,
-          detailId: detailId.current,
           onPage: cursor => {
             next = cursor;
             summarized = true;
@@ -57,13 +55,11 @@ export const useFeedbackHistoryPages = (
     hasMore: Boolean(active && history.hasNextPage),
     read: async (
       boundary: AccountSessionBoundary,
-      target: string,
       more: boolean,
     ) => {
       const sameOwner =
         active?.scope === boundary.scope && active.epoch === boundary.epoch;
       if (!sameOwner) setOwner({identity: identityKey, boundary});
-      detailId.current = target;
       // A refresh starts at the newest page even after browsing older cases.
       const append = more && sameOwner;
       const data = append

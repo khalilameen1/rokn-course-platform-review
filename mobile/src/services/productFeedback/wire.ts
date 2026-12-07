@@ -9,7 +9,6 @@ import {firstBoolean} from '../api/responseDecoding';
 import {
   backendCategory,
   isFeedbackPublicId,
-  safeAccessToken,
   type FeedbackAttachment,
   type ProductFeedbackCategory,
   type ProductFeedbackContext,
@@ -206,7 +205,6 @@ export const parseReceipt = (
   if (!data) throw new Error('INVALID_FEEDBACK_RECEIPT');
   const {public_id: publicId, created_at: createdAt} = data;
   return {
-    accessToken: safeAccessToken(payload.access_token),
     attachments: parseArtifacts(payload.attachments),
     caseNumber: safeCaseNumber(payload.case_number, publicId),
     publicId,

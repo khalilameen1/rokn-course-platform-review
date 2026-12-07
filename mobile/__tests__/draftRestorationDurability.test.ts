@@ -3,16 +3,16 @@ import RNFS from 'react-native-fs';
 
 let mockEpoch = 1;
 jest.mock('../src/services/accountStorage', () => ({
-  accountScopedStorageKey: async (base: string) => `${base}:learner-a`,
+  accountScopedStorageKey: async (base: string) => `${base}:user-a`,
   captureAccountSessionBoundary: async () => ({
-    scope: 'learner-a',
+    scope: 'user-a',
     epoch: mockEpoch,
   }),
   assertAccountSessionBoundary: (boundary: {epoch: number}) => {
     if (boundary.epoch !== mockEpoch)
       throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
   },
-  getCurrentAccountStorageScope: async () => 'learner-a',
+  getCurrentAccountStorageScope: async () => 'user-a',
 }));
 
 import {
@@ -46,8 +46,8 @@ import {
   saveProductFeedbackReplyDraft,
 } from '../src/services/productFeedback';
 
-const boundary = {scope: 'learner-a', epoch: 1};
-const directory = '/tmp/rokn-cache/rokn_learner_drafts/learner-a';
+const boundary = {scope: 'user-a', epoch: 1};
+const directory = '/tmp/rokn-cache/rokn_learner_drafts/user-a';
 const readablePath = `${directory}/project/work.pdf`;
 const missingPath = `${directory}/project/missing.pdf`;
 const file = (path: string) => ({
@@ -58,7 +58,7 @@ const file = (path: string) => ({
 });
 const readableFile = file(readablePath);
 const missingFile = file(missingPath);
-const key = '@rokn/project-editor-draft/v1:learner-a:42';
+const key = '@rokn/project-editor-draft/v1:user-a:42';
 const storageSetItem = jest
   .mocked(AsyncStorage.setItem)
   .getMockImplementation()!;
@@ -84,7 +84,7 @@ const restorations = [
   },
   {
     name: 'project feedback',
-    key: '@rokn/project-feedback-draft/v1:learner-a:thread-1',
+    key: '@rokn/project-feedback-draft/v1:user-a:thread-1',
     save: () =>
       saveProjectFeedbackDraft(
         'thread-1',
@@ -101,7 +101,7 @@ const restorations = [
   },
   {
     name: 'portfolio editor',
-    key: '@rokn/portfolio-editor-draft/v1:learner-a',
+    key: '@rokn/portfolio-editor-draft/v1:user-a',
     save: () =>
       writePortfolioEditorDraft(
         {
@@ -117,7 +117,7 @@ const restorations = [
   },
   {
     name: 'course chat',
-    key: '@rokn/course-chat-history/v2:learner-a:7:course',
+    key: '@rokn/course-chat-history/v2:user-a:7:course',
     save: () =>
       saveCourseChatHistory(
         '7',
@@ -139,7 +139,7 @@ const restorations = [
   },
   {
     name: 'portfolio upload receipt',
-    key: '@rokn/portfolio-media-outbox/v2:learner-a',
+    key: '@rokn/portfolio-media-outbox/v2:user-a',
     save: () =>
       stagePortfolioMediaUpload(
         {
@@ -154,7 +154,7 @@ const restorations = [
   },
   {
     name: 'support message',
-    key: '@rokn/product-feedback-draft/v1:learner-a',
+    key: '@rokn/product-feedback-draft/v1:user-a',
     save: () =>
       saveProductFeedbackDraft(
         {
@@ -171,7 +171,7 @@ const restorations = [
   },
   {
     name: 'support reply',
-    key: '@rokn/product-feedback-reply/v1:case-1:learner-a',
+    key: '@rokn/product-feedback-reply/v1:case-1:user-a',
     save: () =>
       saveProductFeedbackReplyDraft(
         'case-1',

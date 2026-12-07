@@ -17,7 +17,6 @@ import {
 } from './accountStorage';
 import {migrateGuestLearningState} from '../components/VideoPlayer/courseLearningApi';
 import {mergeGuestSearchHistory} from './searchHistory';
-import {migrateGuestProductFeedback} from './productFeedback';
 
 const PENDING_GUEST_MIGRATION_KEY = '@rokn/pending-guest-migration/v1';
 const ACCOUNT_PREFERENCES = [
@@ -161,14 +160,7 @@ const copyPreferences = async (guestScope: string, accountScope: string) => {
   }
 };
 
-/**
- * Moves every portable public-preview action to the newly authenticated
- * account. Local state is completed before navigation; remote feedback writes
- * can continue in the background and remain retryable across process death.
- */
-const resumeGuestAccountMigration = async (
-  syncRemoteFeedback = true,
-): Promise<boolean> => {
+const resumeGuestAccountMigration = async (): Promise<boolean> => {
   if (!extractApiToken(await getItem(AsyncKeys.USER_DATA))) return false;
   const accountBoundary = await captureAccountSessionBoundary();
   const accountScope = accountBoundary.scope;
@@ -203,45 +195,14 @@ const resumeGuestAccountMigration = async (
     mergeOutbox(guestScope, accountScope),
     copyPreferences(guestScope, accountScope),
     moveAttachmentPromptReceipts(guestScope, accountScope),
-    migrateGuestProductFeedback(
-      guestScope,
-      accountScope,
-      false,
-      accountBoundary,
-    ),
   ]);
   assertAccountSessionBoundary(accountBoundary);
 
-  if (!syncRemoteFeedback) return true;
-  const feedbackMigrated = await migrateGuestProductFeedback(
-    guestScope,
-    accountScope,
-    true,
-    accountBoundary,
-  );
-  assertAccountSessionBoundary(accountBoundary);
-  if (!feedbackMigrated) return false;
-  await AsyncStorage.multiRemove([
-    record.key,
-    playerStateKey(guestScope),
-  ]);
+  await AsyncStorage.multiRemove([record.key, playerStateKey(guestScope)]);
   return true;
 };
 
 const migrationQueue = pLimit(1);
 
-export const resumePendingGuestAccountMigration = (
-  syncRemoteFeedback = true,
-): Promise<boolean> => migrationQueue(resumeGuestAccountMigration, syncRemoteFeedback);
-
-/**
- * Finish the one guest-to-account handoff in order. Local learning data moves
- * first so login never waits on feedback sync; the remote pass then drains the
- * remaining outbox. Every login surface calls this owner instead of carrying
- * its own two-step migration recipe.
- */
-export const resumeCompleteGuestAccountMigration =
-  async (): Promise<boolean> => {
-    await resumePendingGuestAccountMigration(false);
-    return resumePendingGuestAccountMigration(true);
-  };
+export const resumeCompleteGuestAccountMigration = (): Promise<boolean> =>
+  migrationQueue(resumeGuestAccountMigration);

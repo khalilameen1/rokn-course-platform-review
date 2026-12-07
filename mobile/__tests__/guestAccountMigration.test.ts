@@ -17,10 +17,6 @@ jest.mock('../src/services/accountStorage', () => ({
 jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
   migrateGuestLearningState: async () => true,
 }));
-jest.mock('../src/services/productFeedback', () => ({
-  migrateGuestProductFeedback: async () => true,
-}));
-
 it('keeps classified searches and the last 50 distinct events after sign-in', async () => {
   const events = Array.from({length: 52}, (_, i) => ({id: String(i)}));
   const guestSearch = {label: 'تصوير', classificationId: '1'};

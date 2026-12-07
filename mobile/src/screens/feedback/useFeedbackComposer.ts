@@ -1,7 +1,6 @@
 import {reportLongEnough} from '../../services/productFeedback/contracts';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useForm} from 'react-hook-form';
-import {Alert} from 'react-native';
 
 import {
   assertAccountSessionBoundary,
@@ -12,13 +11,10 @@ import {useAppForegroundState} from '../../hooks/useAppActiveState';
 import {
   clearProductFeedbackDraft,
   loadProductFeedbackDraft,
-  loadProductFeedbackDraftConflicts,
   type FeedbackAttachment,
   type ProductFeedbackCategory,
   type ProductFeedbackDraft,
   type ProductFeedbackReceipt,
-  persistProductFeedbackReceipt,
-  restoreProductFeedbackDraftConflict,
   saveProductFeedbackDraft,
   submitProductFeedback,
 } from '../../services/productFeedback';
@@ -64,7 +60,6 @@ export const useFeedbackComposer = ({
   const [draftSourceScreen, setDraftSourceScreen] = useState(sourceScreen);
   const [clientRequestId, setClientRequestId] = useState(secureRandomUuid);
   const [receipt, setReceipt] = useState<ProductFeedbackReceipt>();
-  const [trackingRecoveryNeeded, setTrackingRecoveryNeeded] = useState(false);
   const mountedRef = useRef(true);
   const submitFlightRef = useRef(false);
   const submitGenerationRef = useRef(0);
@@ -74,7 +69,7 @@ export const useFeedbackComposer = ({
   const draftDirtyRef = useRef(false);
   const draftWritableRef = useRef(false);
   draftWritableRef.current =
-    draftReady && !sent && !busy && !trackingRecoveryNeeded;
+    draftReady && !sent && !busy;
   const discardedAttachmentsRef = useRef<FeedbackAttachment[]>([]);
   const persistDraft = useCallback(
     async (
@@ -158,8 +153,7 @@ export const useFeedbackComposer = ({
       draftReady &&
       !busy &&
       !submitFlightRef.current &&
-      !sent &&
-      !trackingRecoveryNeeded,
+      !sent,
     onPrepared: selected => {
       const previous = draftSnapshotRef.current.attachment;
       if (previous) discardedAttachmentsRef.current.push(previous);
@@ -173,9 +167,8 @@ export const useFeedbackComposer = ({
       draftReady &&
       reportLongEnough(message) &&
       !busy &&
-      !screenshot.preparing &&
-      !trackingRecoveryNeeded,
-    [busy, draftReady, message, screenshot.preparing, trackingRecoveryNeeded],
+      !screenshot.preparing,
+    [busy, draftReady, message, screenshot.preparing],
   );
 
   const saveCurrentDraft = useCallback(async () => {
@@ -238,7 +231,6 @@ export const useFeedbackComposer = ({
     setDraftSaveError(false);
     setClientRequestId(secureRandomUuid());
     setReceipt(undefined);
-    setTrackingRecoveryNeeded(false);
     setDraftSourceScreen(sourceScreen);
   }, [identityKey, sourceScreen, resetFields]);
 
@@ -250,19 +242,12 @@ export const useFeedbackComposer = ({
     setDraftReady(false);
     setDraftRestoreError(false);
     const generation = submitGenerationRef.current;
-    let ownerBoundary: AccountSessionBoundary | null = null;
     void captureAccountSessionBoundary()
-      .then(async boundary => {
-        ownerBoundary = boundary;
-        return {
-          boundary,
-          values: await Promise.all([
-            loadProductFeedbackDraft(boundary),
-            loadProductFeedbackDraftConflicts(boundary),
-          ]),
-        };
-      })
-      .then(({boundary, values: [draft, conflicts]}) => {
+      .then(async boundary => ({
+        boundary,
+        draft: await loadProductFeedbackDraft(boundary),
+      }))
+      .then(({boundary, draft}) => {
         assertAccountSessionBoundary(boundary);
         if (
           !active ||
@@ -284,83 +269,6 @@ export const useFeedbackComposer = ({
           setDraftSourceScreen(draft.sourceScreen || sourceScreen);
         }
         setDraftReady(true);
-        const alternative = conflicts.find(conflict => conflict.type === 'new');
-        if (!alternative) return;
-        Alert.alert(
-          'توجد مسودة أخرى',
-          'يمكنك استعادة المسودة التي كتبتها قبل تسجيل الدخول',
-          [
-            {text: 'الاحتفاظ بالحالية', style: 'cancel'},
-            {
-              text: 'استعادة الأخرى',
-              onPress: () => {
-                const restoreOwnerScope = ownerBoundary?.scope;
-                if (
-                  !restoreOwnerScope ||
-                  !active ||
-                  generation !== submitGenerationRef.current
-                )
-                  return;
-                draftRestoreGenerationRef.current += 1;
-                draftWritableRef.current = false;
-                invalidateScreenshot();
-                setDraftReady(false);
-                void (async () => {
-                  try {
-                    const restoreBoundary =
-                      await captureAccountSessionBoundary();
-                    if (restoreBoundary.scope !== restoreOwnerScope) {
-                      throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
-                    }
-                    if (!active || generation !== submitGenerationRef.current)
-                      return;
-                    const restored = await restoreProductFeedbackDraftConflict(
-                      alternative.id,
-                      restoreBoundary,
-                    );
-                    if (
-                      !mountedRef.current ||
-                      generation !== submitGenerationRef.current ||
-                      dataOwnerRef.current !== identityKey
-                    ) {
-                      return;
-                    }
-                    if (!restored) throw new Error('DRAFT_RESTORE_UNAVAILABLE');
-                    const value = await loadProductFeedbackDraft(
-                      restoreBoundary,
-                    );
-                    if (
-                      !mountedRef.current ||
-                      generation !== submitGenerationRef.current ||
-                      dataOwnerRef.current !== identityKey
-                    ) {
-                      return;
-                    }
-                    if (!value) throw new Error('DRAFT_RESTORE_UNAVAILABLE');
-                    draftDirtyRef.current = false;
-                    resetFields({
-                      attachment: value.attachment,
-                      category: value.category,
-                      message: value.message,
-                      includeDiagnostics: value.includeDiagnostics,
-                    });
-                    setClientRequestId(value.clientRequestId);
-                    setDraftSourceScreen(value.sourceScreen || sourceScreen);
-                    setDraftReady(true);
-                  } catch {
-                    if (
-                      mountedRef.current &&
-                      generation === submitGenerationRef.current &&
-                      dataOwnerRef.current === identityKey
-                    ) {
-                      setDraftRestoreError(true);
-                    }
-                  }
-                })();
-              },
-            },
-          ],
-        );
       })
       .catch(() => {
         if (active && generation === submitGenerationRef.current) {
@@ -384,7 +292,6 @@ export const useFeedbackComposer = ({
       !draftReady ||
       sent ||
       busy ||
-      trackingRecoveryNeeded ||
       !draftDirtyRef.current
     )
       return;
@@ -402,7 +309,6 @@ export const useFeedbackComposer = ({
     message,
     saveCurrentDraft,
     sent,
-    trackingRecoveryNeeded,
   ]);
 
   useEffect(() => {
@@ -415,7 +321,6 @@ export const useFeedbackComposer = ({
     draftReady,
     busy,
     sent,
-    trackingRecoveryNeeded,
   ]);
 
   useEffect(() => {
@@ -498,16 +403,9 @@ export const useFeedbackComposer = ({
         return;
       }
       setReceipt(received);
-      const needsTracking =
-        !received.trackingSaved && !boundary.scope.startsWith('user-');
-      setTrackingRecoveryNeeded(needsTracking);
-      if (!needsTracking) {
-        draftRestoreGenerationRef.current += 1;
-        // The account index or durable guest receipt retains access. Cleanup is
-        // ancillary and stays on the existing draft queue, even if it is slow.
-        void clearProductFeedbackDraft(boundary).catch(() => undefined);
-        resetDraft();
-      }
+      draftRestoreGenerationRef.current += 1;
+      void clearProductFeedbackDraft(boundary).catch(() => undefined);
+      resetDraft();
       setSent(true);
     } catch (submitError: unknown) {
       if (
@@ -547,38 +445,6 @@ export const useFeedbackComposer = ({
     };
   };
 
-  const retryTracking = async () => {
-    if (!receipt || !trackingRecoveryNeeded || submitFlightRef.current) return;
-    const generation = submitGenerationRef.current;
-    submitFlightRef.current = true;
-    setBusy(true);
-    try {
-      const boundary = await captureAccountSessionBoundary();
-      if (boundary.scope !== draftOwnerScopeRef.current) return;
-      const saved = await persistProductFeedbackReceipt(receipt, boundary);
-      if (
-        !saved ||
-        !mountedRef.current ||
-        generation !== submitGenerationRef.current ||
-        dataOwnerRef.current !== identityKey
-      )
-        return;
-      setTrackingRecoveryNeeded(false);
-      draftWritableRef.current = false;
-      draftRestoreGenerationRef.current += 1;
-      void clearProductFeedbackDraft(boundary).catch(() => undefined);
-      resetDraft();
-    } catch {
-      // The receipt remains received and its original guest recovery draft is
-      // untouched. This action retries tracking only, never the server send.
-    } finally {
-      if (generation === submitGenerationRef.current) {
-        submitFlightRef.current = false;
-        if (mountedRef.current) setBusy(false);
-      }
-    }
-  };
-
   const restoreOwner = draftRestoreGenerationRef.current;
   return {
     attachment,
@@ -607,8 +473,6 @@ export const useFeedbackComposer = ({
     receipt: dataOwnerRef.current === identityKey ? receipt : undefined,
     receiptId: receipt?.caseNumber || '',
     receiptPublicId: receipt?.publicId || '',
-    retryTracking,
-    trackingRecoveryNeeded,
     ready: draftReady,
     removeScreenshot,
     selectCategory: (value: ProductFeedbackCategory) =>

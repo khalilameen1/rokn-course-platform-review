@@ -1,5 +1,4 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {Alert} from 'react-native';
 
 import {
   assertAccountSessionBoundary,
@@ -13,9 +12,7 @@ import {
 } from '../../services/learnerDraftFiles';
 import {
   clearAcceptedProductFeedbackReplyDraft,
-  loadProductFeedbackDraftConflicts,
   loadProductFeedbackReplyDraft,
-  restoreProductFeedbackDraftConflict,
   saveProductFeedbackReplyDraft,
   type FeedbackAttachment,
   type ProductFeedbackReplyDraft,
@@ -217,14 +214,11 @@ export const useFeedbackReplyDraft = (
         assertAccountSessionBoundary(boundary);
         if (!current()) return;
         candidate.scope = boundary.scope;
-        const [saved, conflicts] = await Promise.all([
-          loadProductFeedbackReplyDraft(
-            caseId,
-            boundary,
-            candidate.referenceOwner,
-          ),
-          loadProductFeedbackDraftConflicts(boundary),
-        ]);
+        const saved = await loadProductFeedbackReplyDraft(
+          caseId,
+          boundary,
+          candidate.referenceOwner,
+        );
         assertAccountSessionBoundary(boundary);
         if (!current()) return;
         candidate.snapshot = saved
@@ -237,80 +231,6 @@ export const useFeedbackReplyDraft = (
           candidate.borrowedFiles.set(saved.attachment.uri, saved.attachment);
         candidate.ready = true;
         publish(candidate);
-        const alternative = conflicts.find(
-          conflict => conflict.type === 'reply' && conflict.publicId === caseId,
-        );
-        if (!alternative) return;
-        Alert.alert(
-          'توجد مسودة رد أخرى',
-          'يمكنك استعادة الرد الذي كتبته قبل تسجيل الدخول',
-          [
-            {text: 'الاحتفاظ بالحالي', style: 'cancel'},
-            {
-              text: 'استعادة الآخر',
-              onPress: () => {
-                if (!current() || !candidate.ready || candidate.sending) return;
-                const departure = flush(candidate);
-                candidate.ready = false;
-                publish(candidate);
-                void (async () => {
-                  try {
-                    const savedCurrent = await departure;
-                    if (!current()) return;
-                    if (!savedCurrent) {
-                      candidate.ready = true;
-                      publish(candidate, {saveError: true});
-                      return;
-                    }
-                    candidate.epoch += 1;
-                    const restoreBoundary =
-                      await captureAccountSessionBoundary();
-                    assertAccountSessionBoundary(restoreBoundary);
-                    if (restoreBoundary.scope !== candidate.scope)
-                      throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
-                    if (!current()) return;
-                    if (
-                      !(await restoreProductFeedbackDraftConflict(
-                        alternative.id,
-                        restoreBoundary,
-                      ))
-                    )
-                      throw new Error('DRAFT_RESTORE_UNAVAILABLE');
-                    const value = await loadProductFeedbackReplyDraft(
-                      caseId,
-                      restoreBoundary,
-                      candidate.referenceOwner,
-                    );
-                    assertAccountSessionBoundary(restoreBoundary);
-                    if (!current()) return;
-                    if (!value) throw new Error('DRAFT_RESTORE_UNAVAILABLE');
-                    candidate.snapshot = {
-                      ...value,
-                      clientRequestId:
-                        value.clientRequestId || secureRandomUuid(),
-                    };
-                    if (value.attachment)
-                      candidate.borrowedFiles.set(
-                        value.attachment.uri,
-                        value.attachment,
-                      );
-                    else if (candidate.borrowedFiles.size > 0)
-                      await retainLearnerDraftFiles(
-                        candidate.referenceOwner,
-                        [],
-                        candidate.scope,
-                      );
-                    candidate.dirty = false;
-                    candidate.ready = true;
-                    publish(candidate, {restoreError: false, saveError: false});
-                  } catch {
-                    if (current()) publish(candidate, {restoreError: true});
-                  }
-                })();
-              },
-            },
-          ],
-        );
       } catch {
         if (current()) publish(candidate, {restoreError: true});
       }

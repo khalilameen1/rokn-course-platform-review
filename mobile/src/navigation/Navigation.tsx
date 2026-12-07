@@ -164,10 +164,6 @@ const Stacks = ({sessionReady}: {sessionReady: boolean}) => {
         }}
       />
       <Stack.Screen
-        name="Feedback"
-        getComponent={() => require('../screens/Feedback').default}
-      />
-      <Stack.Screen
         name="Reels"
         getComponent={getReelsScreen}
       />
@@ -209,6 +205,10 @@ const Stacks = ({sessionReady}: {sessionReady: boolean}) => {
             </AuthenticatedScreenBoundary>
           </ScreenRenderBoundary>
         )}>
+        <Stack.Screen
+          name="Feedback"
+          getComponent={() => require('../screens/Feedback').default}
+        />
         <Stack.Screen
           name="EditAccount"
           getComponent={() => require('../screens/EditAccount').default}

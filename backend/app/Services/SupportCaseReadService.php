@@ -15,6 +15,11 @@ final class SupportCaseReadService
 {
     private const PAGE_SIZE = 20;
 
+    public function learnerCase(User $learner, string $publicId): FeedbackReport
+    {
+        return FeedbackReport::query()->where('user_id', $learner->id)->where('public_id', $publicId)->firstOrFail();
+    }
+
     public function customerHistory(User $learner, int $page, bool $useCursor, ?int $beforeId, bool $summary = false): array
     {
         $query = FeedbackReport::query()->where('user_id', $learner->id);

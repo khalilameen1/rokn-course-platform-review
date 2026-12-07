@@ -209,9 +209,22 @@ describe('root bottom tabs', () => {
     jest.restoreAllMocks();
   });
 
+  it('does not evaluate offscreen screen modules during startup', async () => {
+    expect(mockScreensEvaluatedAtImport).toEqual(['Home']);
+    await open();
+    expect(mockEvaluatedScreens).toEqual(['Home']);
+    await pressTab('Wallet');
+    expect(mockEvaluatedScreens).toEqual(['Home', 'Wallet']);
+    await act(async () => {
+      navigationRef.navigate('CourseDetails', {courseId: 'startup-course'});
+    });
+    expect(mockEvaluatedScreens).toEqual(['Home', 'Wallet', 'CourseDetails']);
+    expect(currentRoute()?.name).toBe('CourseDetails');
+  });
+
   it('keeps the last valid course tap across repeated and unrelated links', async () => {
     await open();
-    const native = jest.spyOn(Linking, 'addEventListener');
+    const native = jest.spyOn(Linking, 'addEventListener').mockReturnValue({remove: jest.fn()} as unknown as ReturnType<typeof Linking.addEventListener>);
     const {roknLinking} = jest.requireActual<
       typeof import('../src/navigation/roknLinking')
     >('../src/navigation/roknLinking');
@@ -245,18 +258,6 @@ describe('root bottom tabs', () => {
     }
   });
 
-  it('does not evaluate offscreen screen modules during startup', async () => {
-    expect(mockScreensEvaluatedAtImport).toEqual(['Home']);
-    await open();
-    expect(mockEvaluatedScreens).toEqual(['Home']);
-    await pressTab('Wallet');
-    expect(mockEvaluatedScreens).toEqual(['Home', 'Wallet']);
-    await act(async () => {
-      navigationRef.navigate('CourseDetails', {courseId: 'startup-course'});
-    });
-    expect(mockEvaluatedScreens).toEqual(['Home', 'Wallet', 'CourseDetails']);
-    expect(currentRoute()?.name).toBe('CourseDetails');
-  });
 
   it('renders one RTL tab bar with the approved order and selected state', async () => {
     await open();
@@ -337,6 +338,21 @@ describe('root bottom tabs', () => {
       if (screen === 'Wallet') expect(mockMounts.Home).toBe(1);
     },
   );
+
+  it('opens a support notification for the account after sign-in', async () => {
+    const store = await open(configureStore({reducer: {auth: authReducer}}));
+    const caseId = '01JD2GMG7DH05TZN3FWA1DXC4N';
+    await act(async () => { navigationRef.navigate('Feedback', {caseId}); });
+    expect(currentRoute()?.name).toBe('Login');
+    expect(currentRoute()?.params).toEqual({returnTo: {name: 'Feedback', params: {caseId}}});
+    expect(mockMounts.Feedback).toBeUndefined();
+
+    await act(async () => {
+      store.dispatch(saveLoginData({api_token: 'signed-in', user: {id: 9}}));
+    });
+    expect(currentRoute()?.name).toBe('Feedback');
+    expect(currentRoute()?.params).toMatchObject({caseId});
+  });
 
   it('opens guest login from a private tab and returns to it after login', async () => {
     const store = await open(configureStore({reducer: {auth: authReducer}}));
@@ -497,7 +513,7 @@ describe('root bottom tabs', () => {
       await open();
       expect(pending).toHaveBeenCalledTimes(1);
       if (order !== 'no tap') {
-        const native = jest.spyOn(Linking, 'addEventListener');
+        const native = jest.spyOn(Linking, 'addEventListener').mockReturnValue({remove: jest.fn()} as unknown as ReturnType<typeof Linking.addEventListener>);
         const {roknLinking} = jest.requireActual<
           typeof import('../src/navigation/roknLinking')
         >('../src/navigation/roknLinking');

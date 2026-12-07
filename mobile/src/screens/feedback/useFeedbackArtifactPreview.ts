@@ -136,7 +136,6 @@ export const useFeedbackArtifactPreview = (
       assertAccountSessionBoundary(boundary);
       const refreshed = await loadProductFeedbackCase(
         owner.caseId,
-        supportCase.accessToken,
         boundary,
         next.controller?.signal,
       );

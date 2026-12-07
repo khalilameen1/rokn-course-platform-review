@@ -61,11 +61,8 @@ import {pickFeedbackScreenshot} from '../src/screens/feedback/pickFeedbackScreen
 import {
   loadProductFeedbackDraft,
   loadProductFeedbackReplyDraft,
-  migrateGuestProductFeedback,
-  persistProductFeedbackReceipt,
   saveProductFeedbackDraft,
   saveProductFeedbackReplyDraft,
-  submitProductFeedback,
 } from '../src/services/productFeedback';
 
 const originalSet = jest.mocked(AsyncStorage.setItem).getMockImplementation()!;
@@ -186,7 +183,7 @@ const openReplyCase = async (
   });
 };
 
-describe('feedback server delivery and local receipt completion', () => {
+describe('support report and reply delivery', () => {
   it.each([
     {width: 5000, height: 800, type: 'image/png'},
     {width: 800, height: 5000, type: 'image/png'},
@@ -1007,14 +1004,9 @@ describe('feedback server delivery and local receipt completion', () => {
     }
   });
 
-  it.each([
-    'receipt-write-failure',
-    'receipt-read-failure',
-    'receipt-write-hang',
-    'draft-clear-hang',
-  ])(
-    'does not present an accepted report as undelivered after %s',
-    async failure => {
+  it(
+    'does not present an accepted report as undelivered when draft cleanup hangs',
+    async () => {
       const view = await mountComposer();
       const releaseStorage = deferred<void>();
       let submission: Promise<void> | undefined;
@@ -1026,29 +1018,8 @@ describe('feedback server delivery and local receipt completion', () => {
           await drain();
         });
         expect(view.current.canSubmit).toBe(true);
-        jest
-          .mocked(AsyncStorage.setItem)
-          .mockImplementation(async (key, value) => {
-            if (key.includes('product-feedback-receipts')) {
-              if (failure === 'receipt-write-failure')
-                throw new Error('disk-full');
-              if (failure === 'receipt-write-hang')
-                await releaseStorage.promise;
-            }
-            return originalSet(key, value);
-          });
-        jest.mocked(AsyncStorage.getItem).mockImplementation(async key => {
-          if (
-            failure === 'receipt-read-failure' &&
-            key.includes('product-feedback-receipts')
-          ) {
-            throw new Error('disk-unavailable');
-          }
-          return originalGet(key);
-        });
         jest.mocked(AsyncStorage.removeItem).mockImplementation(async key => {
           if (
-            failure === 'draft-clear-hang' &&
             key.includes('product-feedback-draft/v1')
           ) {
             await releaseStorage.promise;
@@ -1081,176 +1052,8 @@ describe('feedback server delivery and local receipt completion', () => {
     },
   );
 
-  it('does not block the next account draft behind a timed-out old receipt write', async () => {
-    const view = await mountComposer();
-    const releaseStorage = deferred<void>();
-    try {
-      await act(async () => {
-        view.current.setMessage('رسالة الحساب الأول وصلت إلى فريق الدعم');
-        await drain();
-      });
-      jest
-        .mocked(AsyncStorage.setItem)
-        .mockImplementation(async (key, value) => {
-          if (
-            key.includes('product-feedback-receipts') &&
-            key.endsWith(':user-1')
-          ) {
-            await releaseStorage.promise;
-          }
-          return originalSet(key, value);
-        });
-      await act(async () => {
-        void view.current.submit();
-        await drain();
-        jest.advanceTimersByTime(1000);
-        await drain();
-      });
-      expect(view.current.sent).toBe(true);
-      await act(async () => {
-        mockBoundary = {scope: 'user-2', epoch: mockBoundary.epoch + 1};
-        view.renderer.update(withQueryClient(<view.Harness />, feedbackClient));
-        await drain();
-      });
-      expect(view.current.ready).toBe(true);
-      expect(view.current.sent).toBe(false);
-      expect(view.current.receipt).toBeUndefined();
-      expect(view.current.message).toBe('');
-    } finally {
-      await act(async () => {
-        releaseStorage.resolve();
-        await drain();
-        view.renderer.unmount();
-      });
-      jest.mocked(AsyncStorage.setItem).mockImplementation(originalSet);
-    }
-  });
-
-  it('opens the accepted guest case and sends a reply before tracking can be saved, then retries locally only', async () => {
-    mockBoundary = {scope: 'guest-device', epoch: mockBoundary.epoch + 1};
-    const token = 'A'.repeat(43);
-    jest.mocked(publicRequest.post).mockImplementation(
-      async path =>
-        ({
-          status: 201,
-          data: {
-            data:
-              path === 'feedback'
-                ? {...receipt, access_token: token}
-                : {
-                    ...casePayload,
-                    messages: [
-                      {
-                        public_id: 'reply-1',
-                        author: 'learner',
-                        text: 'هذه تفاصيل إضافية للمشكلة',
-                        created_at: receipt.created_at,
-                      },
-                    ],
-                  },
-          },
-        } as never),
-    );
-    const view = await mountComposer();
-    try {
-      await act(async () => {
-        view.current.setMessage(casePayload.message);
-        await drain();
-      });
-      jest
-        .mocked(AsyncStorage.setItem)
-        .mockImplementation(async (key, value) => {
-          if (key.includes('product-feedback-receipts'))
-            throw new Error('disk-full');
-          return originalSet(key, value);
-        });
-      await act(async () => {
-        await view.current.submit();
-        await drain();
-      });
-      expect(view.current.sent).toBe(true);
-      expect(view.current.trackingRecoveryNeeded).toBe(true);
-      const draftKey = '@rokn/product-feedback-draft/v1:guest-device';
-      const recoveryDraft = await originalGet(draftKey);
-      await act(async () => {
-        view.current.setMessage(
-          'لا ينبغي أن يستبدل هذا النص محاولة الزائر المقبولة',
-        );
-        view.current.dismissReceipt();
-        await view.cases.reloadCases(
-          view.current.receiptPublicId,
-          view.current.receipt,
-        );
-        await drain();
-      });
-      expect(view.current.message).toBe(casePayload.message);
-      expect(view.current.canSubmit).toBe(false);
-      expect(view.cases.selectedCase?.accessToken).toBe(token);
-      expect(publicRequest.get).toHaveBeenCalledWith(`feedback/${caseId}`, {
-        headers: {'X-Support-Access': token},
-      });
-      await act(async () => {
-        view.cases.setReply('هذه تفاصيل إضافية للمشكلة');
-        await drain();
-      });
-      await act(async () => {
-        await view.cases.sendReply();
-        await drain();
-      });
-      expect(view.cases.replyMessage).toBe('');
-      expect(view.cases.replyBusy).toBe(false);
-      expect(view.cases.selectedCase?.messages).toEqual([
-        expect.objectContaining({publicId: 'reply-1'}),
-      ]);
-      expect(publicRequest.post).toHaveBeenLastCalledWith(
-        `feedback/${caseId}/messages`,
-        expect.anything(),
-        expect.objectContaining({
-          headers: expect.objectContaining({'X-Support-Access': token}),
-        }),
-      );
-      await act(async () => {
-        await view.current.retryTracking();
-        await drain();
-      });
-      expect(view.current.trackingRecoveryNeeded).toBe(true);
-      expect(await originalGet(draftKey)).toBe(recoveryDraft);
-      jest.mocked(AsyncStorage.setItem).mockImplementation(originalSet);
-      await act(async () => {
-        const retry = view.current.retryTracking();
-        void view.current.retryTracking();
-        await retry;
-        await drain();
-      });
-      expect(view.current.trackingRecoveryNeeded).toBe(false);
-      expect(await originalGet(draftKey)).toBeNull();
-      expect(publicRequest.post).toHaveBeenCalledTimes(2);
-      expect(
-        JSON.parse(
-          (await originalGet(
-            '@rokn/product-feedback-receipts/v1:guest-device',
-          ))!,
-        ),
-      ).toEqual([
-        expect.objectContaining({publicId: caseId, hasAccessToken: true}),
-      ]);
-      await act(async () => {
-        await view.cases.reloadCases(caseId);
-        await drain();
-      });
-      expect(view.cases.selectedCase?.accessToken).toBe(token);
-    } finally {
-      jest.mocked(AsyncStorage.setItem).mockImplementation(originalSet);
-      await act(async () => {
-        view.renderer.unmount();
-        await drain();
-      });
-    }
-  });
-
-  it('keeps the same guest request and multipart identity for retry and reopening from another screen', async () => {
+  it('keeps the same account request and multipart identity for retry and reopening from another screen', async () => {
     const append = jest.spyOn(FormData.prototype, 'append');
-    mockBoundary = {scope: 'guest-device', epoch: mockBoundary.epoch + 1};
     const screenshot = {
       uri: 'file:///private/support.jpg',
       type: 'image/jpeg',
@@ -1263,7 +1066,7 @@ describe('feedback server delivery and local receipt completion', () => {
       .mockResolvedValue({
         status: 200,
         data: {
-          data: {...receipt, replayed: true, access_token: 'A'.repeat(43)},
+          data: {...receipt, replayed: true},
         },
       } as never);
     const view = await mountComposer('settings');
@@ -1281,19 +1084,6 @@ describe('feedback server delivery and local receipt completion', () => {
       });
       expect(view.current.sent).toBe(false);
       expect(view.current.error).toContain('تعذّر تأكيد وصول الرسالة');
-      jest
-        .mocked(AsyncStorage.setItem)
-        .mockImplementation(async (key, value) => {
-          if (key.includes('product-feedback-receipts'))
-            throw new Error('disk-full');
-          return originalSet(key, value);
-        });
-      await act(async () => {
-        await view.current.submit();
-        await drain();
-      });
-      expect(view.current.sent).toBe(true);
-      expect(view.current.trackingRecoveryNeeded).toBe(true);
       await act(async () => {
         view.renderer.unmount();
         await drain();
@@ -1308,7 +1098,6 @@ describe('feedback server delivery and local receipt completion', () => {
       });
       expect(reopened.current.sent).toBe(true);
       expect(reopened.current.receipt?.replayed).toBe(true);
-      expect(reopened.current.trackingRecoveryNeeded).toBe(false);
       const bodies = jest
         .mocked(publicRequest.post)
         .mock.calls.map(call =>
@@ -1318,7 +1107,7 @@ describe('feedback server delivery and local receipt completion', () => {
             ),
           ),
         );
-      expect(bodies).toHaveLength(3);
+      expect(bodies).toHaveLength(2);
       bodies.forEach(body =>
         expect(body).toEqual(
           expect.objectContaining({
@@ -1433,77 +1222,13 @@ describe('feedback server delivery and local receipt completion', () => {
     },
   );
 
-  it.each(['completion', 'failure'])(
-    'keeps late receipt write %s ordered with retries and newer accepted cases',
-    async result => {
-      const releaseStorage = deferred<void>();
-      let firstWrite = true;
-      jest
-        .mocked(AsyncStorage.setItem)
-        .mockImplementation(async (key, value) => {
-          if (key.includes('product-feedback-receipts') && firstWrite) {
-            firstWrite = false;
-            await releaseStorage.promise;
-            if (result === 'failure') throw new Error('late-disk-error');
-          }
-          return originalSet(key, value);
-        });
-      const first = {
-        publicId: caseId,
-        accessToken: 'A'.repeat(43),
-        attachments: [],
-        messages: [],
-        caseNumber: 'RKN12345',
-        createdAt: receipt.created_at,
-        replayed: false,
-        status: 'new',
-      };
-      const second = {
-        ...first,
-        publicId: '01ARZ3NDEKTSV4RRFFQ69G5FAW',
-        caseNumber: 'RKN12346',
-      };
-      try {
-        const initial = persistProductFeedbackReceipt(first, mockBoundary);
-        await drain();
-        jest.advanceTimersByTime(1000);
-        await drain();
-        expect(await initial).toBe(false);
-        const retry = persistProductFeedbackReceipt(first, mockBoundary);
-        const newer = persistProductFeedbackReceipt(second, mockBoundary);
-        await drain();
-        jest.advanceTimersByTime(1000);
-        await drain();
-        expect(await retry).toBe(false);
-        expect(await newer).toBe(false);
-        releaseStorage.resolve();
-        await drain();
-        const stored = JSON.parse(
-          (await originalGet('@rokn/product-feedback-receipts/v1:user-1'))!,
-        );
-        expect(stored.map((item: {publicId: string}) => item.publicId)).toEqual(
-          [second.publicId, first.publicId],
-        );
-      } finally {
-        releaseStorage.resolve();
-        await drain();
-        jest.mocked(AsyncStorage.setItem).mockImplementation(originalSet);
-      }
-    },
-  );
-
   it.each(
-    [
-      ['same-account', 'new'],
-      ['migrated-guest', 'new'],
-      ['same-account', 'reply'],
-      ['migrated-guest', 'reply'],
-    ].flatMap(([origin, kind]) =>
-      ['failure', 'successful-retry'].map(outcome => [origin, kind, outcome]),
+    ['new', 'reply'].flatMap(kind =>
+      ['failure', 'successful-retry'].map(outcome => [kind, outcome]),
     ),
   )(
-    'keeps the last saved screenshot until %s %s draft removal commits (%s)',
-    async (origin, kind, outcome) => {
+    'keeps the last saved screenshot until %s draft removal commits (%s)',
+    async (kind, outcome) => {
       const actualFiles = jest.requireActual<
         typeof import('../src/services/learnerDraftFiles')
       >('../src/services/learnerDraftFiles');
@@ -1516,8 +1241,7 @@ describe('feedback server delivery and local receipt completion', () => {
       const previousRemove = jest
         .mocked(removeLearnerDraftFile)
         .getMockImplementation()!;
-      const originalScope =
-        origin === 'migrated-guest' ? 'guest-device' : 'user-1';
+      const originalScope = mockBoundary.scope;
       const path = `${RNFS.CachesDirectoryPath}/rokn_learner_drafts/${originalScope}/feedback/saved.png`;
       const nativeFiles = new Set([path]);
       jest
@@ -1564,28 +1288,7 @@ describe('feedback server delivery and local receipt completion', () => {
             : draft;
         if (kind === 'reply') {
           await saveProductFeedbackReplyDraft(caseId, draft, mockBoundary);
-          await persistProductFeedbackReceipt(
-            {
-              ...receipt,
-              caseNumber: receipt.case_number,
-              publicId: caseId,
-              createdAt: receipt.created_at,
-              replayed: false,
-            },
-            mockBoundary,
-          );
         } else await saveProductFeedbackDraft(draft, mockBoundary);
-        if (origin === 'migrated-guest') {
-          mockBoundary = {scope: 'user-1', epoch: mockBoundary.epoch + 1};
-          expect(
-            await migrateGuestProductFeedback(
-              originalScope,
-              mockBoundary.scope,
-              false,
-              mockBoundary,
-            ),
-          ).toBe(true);
-        }
         const key =
           kind === 'reply'
             ? `@rokn/product-feedback-reply/v1:${caseId}:user-1`
@@ -2219,137 +1922,4 @@ describe('feedback server delivery and local receipt completion', () => {
     },
   );
 
-  it('keeps migration pending until the guest receipt write can be copied with its recovery draft', async () => {
-    mockBoundary = {scope: 'guest-device', epoch: mockBoundary.epoch + 1};
-    const guestBoundary = {...mockBoundary};
-    const draft = {
-      category: 'problem' as const,
-      message: 'رسالة الزائر التي وصلت إلى الدعم',
-      includeDiagnostics: true,
-      sourceScreen: 'settings',
-      clientRequestId: '11111111-1111-4111-8111-000000000099',
-      updatedAt: Date.now(),
-    };
-    await saveProductFeedbackDraft(draft, guestBoundary);
-    const releaseStorage = deferred<void>();
-    const token = 'A'.repeat(43);
-    jest.mocked(publicRequest.post).mockResolvedValue({
-      status: 201,
-      data: {data: {...receipt, access_token: token}},
-    } as never);
-    jest.mocked(AsyncStorage.setItem).mockImplementation(async (key, value) => {
-      if (
-        key.includes('product-feedback-receipts') &&
-        key.endsWith(':guest-device')
-      )
-        await releaseStorage.promise;
-      return originalSet(key, value);
-    });
-    try {
-      const submitted = submitProductFeedback(draft, guestBoundary);
-      await drain();
-      jest.advanceTimersByTime(1000);
-      await drain();
-      expect((await submitted).trackingSaved).toBe(false);
-      mockBoundary = {scope: 'user-2', epoch: mockBoundary.epoch + 1};
-      const migrating = migrateGuestProductFeedback(
-        'guest-device',
-        'user-2',
-        true,
-        mockBoundary,
-      );
-      await drain();
-      jest.advanceTimersByTime(1000);
-      await drain();
-      expect(await migrating).toBe(false);
-      expect(
-        await originalGet('@rokn/product-feedback-draft/v1:guest-device'),
-      ).not.toBeNull();
-      releaseStorage.resolve();
-      await drain();
-      expect(
-        await migrateGuestProductFeedback(
-          'guest-device',
-          'user-2',
-          true,
-          mockBoundary,
-        ),
-      ).toBe(true);
-      expect(
-        JSON.parse(
-          (await originalGet('@rokn/product-feedback-draft/v1:user-2'))!,
-        ),
-      ).toEqual(draft);
-      const migrated = JSON.parse(
-        (await originalGet('@rokn/product-feedback-receipts/v1:user-2'))!,
-      );
-      expect(migrated).toEqual([expect.objectContaining({publicId: caseId})]);
-      expect(
-        jest.mocked(publicRequest.post).mock.calls.map(call => call[0]),
-      ).toEqual(['feedback', `feedback/${caseId}/claim`]);
-    } finally {
-      releaseStorage.resolve();
-      await drain();
-      jest.mocked(AsyncStorage.setItem).mockImplementation(originalSet);
-    }
-  });
-
-  it('merges claimed guest tracking with a newer account receipt instead of replacing it', async () => {
-    const guestKey = '@rokn/product-feedback-receipts/v1:guest-device';
-    const accountKey = '@rokn/product-feedback-receipts/v1:user-1';
-    await originalSet(
-      guestKey,
-      JSON.stringify([
-        {publicId: caseId, accessToken: 'A'.repeat(43), updatedAt: Date.now()},
-      ]),
-    );
-    const claimed = deferred<{data: {data: typeof receipt}}>();
-    jest
-      .mocked(publicRequest.post)
-      .mockImplementation(() => claimed.promise as never);
-    const migrating = migrateGuestProductFeedback(
-      'guest-device',
-      'user-1',
-      true,
-      mockBoundary,
-    );
-    try {
-      await drain();
-      expect(publicRequest.post).toHaveBeenCalledWith(
-        `feedback/${caseId}/claim`,
-        {},
-        expect.anything(),
-      );
-      const newer = {
-        publicId: '01ARZ3NDEKTSV4RRFFQ69G5FAW',
-        attachments: [],
-        messages: [],
-        caseNumber: 'RKN12346',
-        createdAt: receipt.created_at,
-        replayed: false,
-        status: 'new',
-      };
-      expect(await persistProductFeedbackReceipt(newer, mockBoundary)).toBe(
-        true,
-      );
-      claimed.resolve({data: {data: receipt}});
-      expect(await migrating).toBe(true);
-      const stored = JSON.parse((await originalGet(accountKey))!);
-      expect(stored).toHaveLength(2);
-      expect(stored).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({publicId: newer.publicId}),
-          expect.objectContaining({publicId: caseId}),
-        ]),
-      );
-      expect(
-        stored.find((item: {publicId: string}) => item.publicId === caseId)
-          .accessToken,
-      ).toBeUndefined();
-    } finally {
-      claimed.resolve({data: {data: receipt}});
-      await migrating;
-      await drain();
-    }
-  });
 });

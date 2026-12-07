@@ -184,12 +184,10 @@ it('opens the current canonical fresh descriptor without another GET or POST', a
   expect(view.current.previewArtifact).toBeUndefined();
 });
 
-it('renews only the descriptor using the same guest access and cancellable read', async () => {
+it('renews only the descriptor using the current account and cancellable read', async () => {
   const view = await mount();
-  const token = 'guest-support-access-token-'.padEnd(40, 'x');
   await act(async () => {
     await view.current.reloadCases(firstId, {
-      accessToken: token,
       publicId: firstId,
       caseNumber: 'RKN12345',
       createdAt: time,
@@ -210,7 +208,6 @@ it('renews only the descriptor using the same guest access and cancellable read'
     await drain();
   });
   expect(publicRequest.get).toHaveBeenLastCalledWith(`feedback/${firstId}`, {
-    headers: {'X-Support-Access': token},
     signal: expect.any(AbortSignal),
   });
   expect(view.current.previewBusy).toBe(true);

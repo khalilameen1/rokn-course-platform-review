@@ -4,7 +4,6 @@ beforeEach(() => { feedbackClient = createTestQueryClient(); });
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {Alert} from 'react-native';
 
 let mockBoundary = {scope: 'user-1', epoch: 1};
 jest.mock('../src/services/accountStorage', () => ({
@@ -104,117 +103,6 @@ describe('local conversation hydration failure is not an empty draft', () => {
     jest.useRealTimers();
     jest.restoreAllMocks();
   });
-
-  it.each(['new', 'reply'] as const)(
-    'keeps restored %s draft when an older autosave capture finishes later',
-    async kind => {
-      const baseKey =
-        kind === 'new'
-          ? '@rokn/product-feedback-draft/v1'
-          : `@rokn/product-feedback-reply/v1:${caseId}`;
-      const value = {
-        category: 'problem' as const,
-        message: 'المسودة الحالية',
-        clientRequestId: requestId,
-        includeDiagnostics: false,
-        updatedAt: Date.now(),
-      };
-      if (kind === 'new') await saveProductFeedbackDraft(value);
-      else await saveProductFeedbackReplyDraft(caseId, value);
-      await AsyncStorage.setItem(
-        `@rokn/product-feedback-draft-conflicts/v1:${mockBoundary.scope}`,
-        JSON.stringify([
-          {
-            id: 'conflict-1',
-            baseKey,
-            raw: JSON.stringify({
-              ...value,
-              message: 'المسودة الأخرى المستعادة',
-            }),
-          },
-        ]),
-      );
-      const alert = jest
-        .spyOn(Alert, 'alert')
-        .mockImplementation(() => undefined);
-      let composer!: ReturnType<typeof useFeedbackComposer>;
-      let cases!: ReturnType<typeof useFeedbackCases>;
-      const Composer = () => {
-        composer = useFeedbackComposer({
-          identityKey: mockBoundary.scope,
-          locale: 'ar',
-          sourceScreen: 'settings',
-        });
-        return null;
-      };
-      const Cases = () => {
-        cases = useFeedbackCases(mockBoundary.scope, caseId);
-        return null;
-      };
-      await act(async () => {
-        renderer = TestRenderer.create(
-          kind === 'new' ? <Composer /> : withQueryClient(<Cases />, feedbackClient),
-        );
-        await flush();
-      });
-      // A restored clean draft no longer starts a redundant autosave. Make a
-      // real edit so this test owns an actual old save, not an unused mock.
-      await act(async () => {
-        if (kind === 'new') composer.setMessage('تعديل قبل استعادة البديل');
-        else cases.setReply('تعديل قبل استعادة البديل');
-        await flush();
-      });
-      let release!: (boundary: typeof mockBoundary) => void;
-      const delayed = new Promise<typeof mockBoundary>(resolve => {
-        release = resolve;
-      });
-      jest
-        .mocked(captureAccountSessionBoundary)
-        .mockImplementationOnce(() => delayed);
-      await act(async () =>
-        jest.advanceTimersByTimeAsync(kind === 'new' ? 250 : 300),
-      );
-      const restore = alert.mock.calls[0][2]!.find(button =>
-        button.text?.startsWith('استعادة'),
-      )!;
-      await act(async () => {
-        restore.onPress!();
-        await flush();
-      });
-      if (kind === 'reply') {
-        // Reply departure reserves the shared durable queue. Preserve its
-        // edited current slot before swapping the migrated alternative in.
-        expect(cases.replyReady).toBe(false);
-        await act(async () => {
-          release({...mockBoundary});
-          await flush();
-        });
-      }
-      expect(kind === 'new' ? composer.message : cases.replyMessage).toBe(
-        'المسودة الأخرى المستعادة',
-      );
-      await act(async () => {
-        release({...mockBoundary});
-        await flush();
-      });
-      const persisted =
-        kind === 'new'
-          ? await loadProductFeedbackDraft()
-          : await loadProductFeedbackReplyDraft(caseId);
-      expect(persisted?.message).toBe('المسودة الأخرى المستعادة');
-      if (kind === 'reply') {
-        const conflicts = JSON.parse(
-          (await AsyncStorage.getItem(
-            `@rokn/product-feedback-draft-conflicts/v1:${mockBoundary.scope}`,
-          ))!,
-        );
-        expect(JSON.parse(conflicts[0].raw).message).toBe(
-          'تعديل قبل استعادة البديل',
-        );
-      }
-      expect(publicRequest.post).not.toHaveBeenCalled();
-    },
-  );
 
   it.each(['account', 'destination'] as const)(
     'ignores retained restore callbacks after changing %s',

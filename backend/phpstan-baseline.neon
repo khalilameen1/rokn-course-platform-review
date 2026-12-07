@@ -124,11 +124,6 @@ parameters:
 			count: 1
 			path: app/Http/Controllers/API/CoursePdfController.php
 
-		-
-			message: '#^Parameter \#1 \$boolean of function abort_unless expects bool, App\\Models\\User\|null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: app/Http/Controllers/API/FeedbackController.php
 
 		-
 			message: '#^Parameter \#1 \$courses of method App\\Services\\CourseDurationService\:\:attachMany\(\) expects Illuminate\\Support\\Collection\<int, App\\Models\\Course\>, Illuminate\\Database\\Eloquent\\Collection\<int, Illuminate\\Database\\Eloquent\\Model\> given\.$#'
@@ -4631,11 +4626,6 @@ parameters:
 			count: 1
 			path: app/Services/StudentProgressSummaryService.php
 
-		-
-			message: '#^Access to an undefined property App\\Models\\FeedbackReport\:\:\$guest_access_hash\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/SupportCaseAccessService.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\FeedbackAttachment\:\:\$scan_status\.$#'
@@ -4682,7 +4672,7 @@ parameters:
 		-
 			message: '#^Access to an undefined property App\\Models\\FeedbackReport\:\:\$version\.$#'
 			identifier: property.notFound
-			count: 6
+			count: 5
 			path: app/Services/SupportCaseService.php
 
 		-

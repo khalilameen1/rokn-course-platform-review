@@ -1,8 +1,6 @@
 # Support case boundaries
 
-- SupportCaseAccessService owns deterministic guest credentials and viewer authorization.
-  The HTTP controller extracts and bounds X-Support-Access; services do not read a request.
-- SupportCaseReadService owns the customer timeline, status mapping and signed attachment links.
+- SupportCaseReadService scopes each conversation to its signed-in owner and owns the customer timeline, status mapping and signed attachment links.
   Reads exclude internal notes and unsanitized attachments, and do not resolve the case writer
   or screenshot processor. Existing response fields and link lifetimes are preserved.
 - SupportCaseScreenshotService owns the original-file fingerprint shared by the initial report
@@ -26,18 +24,10 @@
   a user, an optional screenshot and already-derived telemetry, not a request. The HTTP
   adapter still validates fields, derives private request fingerprints, resolves known release
   headers and renders the receipt. SupportCaseSubmissionResult carries the report, replay
-  marker and optional guest credential without serializing an HTTP response.
-- SupportCaseService also owns claiming a guest case. Both the explicit claim endpoint and
-  signed-in submission replay use the same user/case locking, in-lock viewer authorization,
-  guest-token revocation and single claim event. A case already owned by the same user is a
-  no-op; another account cannot claim it. Replay recovery after a unique insert race also
-  checks ownership, not only the request fingerprint.
-
-No compatibility forwarding methods remain in the writer. Existing fingerprints and token
-derivation are unchanged, so accepted receipts and guest credentials continue to work.
+  marker. A retry has to match the original request and its owner.
 
 SupportCaseOwnershipTest exercises read-only queries, HTTP list/show without writer resolution,
-internal-note filtering, guest headers and claiming, multipart screenshot creation/replay,
+internal-note filtering, sign-in and case ownership, multipart screenshot creation/replay,
 sanitized dimensions and digest, signed-link tampering/expiry, staff replay and image failure.
 LearnerAttachmentAdmissionStorageRetryTest retains the cleanup/retry interleaving with real
 database admission. External storage is a test disk; these tests do not prove live provider behavior.
@@ -46,8 +36,8 @@ SupportCaseAdministrationOwnershipTest adds direct state/replay, compensation tr
 attachment-integrity coverage alongside the existing staff route replay and customer
 signed-link tests.
 
-SupportCaseSubmissionOwnershipTest adds guest receipt replay, fingerprint compatibility,
-resuming an admitted case after first-message failure, claiming/revocation and context
+SupportCaseSubmissionOwnershipTest covers signed-in receipt replay, fingerprint compatibility,
+resuming an admitted case after first-message failure, and context
 ownership. Case admission intentionally commits before screenshot/message admission so the
 tracked-file ledger can precede physical writes; retries finish the same case rather than
 creating another.

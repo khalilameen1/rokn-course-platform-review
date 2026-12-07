@@ -9,13 +9,13 @@ use Tests\TestCase;
 
 final class SupportWidgetSessionTest extends TestCase
 {
-    public function test_the_widget_signs_only_the_current_account_and_keeps_guests_anonymous(): void
+    public function test_the_widget_signs_only_the_current_account_and_requires_login(): void
     {
         config(['services.chatwoot' => [
             'url' => 'http://localhost:3100', 'website_token' => 'test-website', 'identity_secret' => 'test-secret',
         ]]);
         $path = '/api/v1/support/widget-session';
-        $this->getJson($path.'?identifier=rokn-user-9')->assertOk()->assertJsonPath('data.user', null);
+        $this->getJson($path.'?identifier=rokn-user-9')->assertUnauthorized()->assertJsonMissingPath('data.website_token');
 
         $student = new User;
         $student->forceFill(['id' => 42]);

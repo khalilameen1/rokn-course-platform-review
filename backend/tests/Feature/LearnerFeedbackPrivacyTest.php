@@ -11,9 +11,11 @@ use Tests\Support\LearnerCourseApiTestCase;
 
 final class LearnerFeedbackPrivacyTest extends LearnerCourseApiTestCase
 {
-    public function test_feedback_is_private_server_owned_and_accepts_anonymous_reports(): void
+    public function test_feedback_is_private_server_owned_and_belongs_to_the_signed_in_learner(): void
     {
         Storage::fake('feedback');
+        $learner = $this->user();
+        $this->withToken($learner->generateApiToken());
         $clientRequestId = (string) Str::uuid();
         DB::table('app_versions')->insert([
             'platform' => 'android',
@@ -45,18 +47,17 @@ final class LearnerFeedbackPrivacyTest extends LearnerCourseApiTestCase
 
         $publicId = $response->json('data.public_id');
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
-        $conversation = $this->withHeader('X-Support-Access', $response->json('data.access_token'))
-            ->getJson('/api/v1/feedback/'.$publicId)->assertOk();
+        $conversation = $this->getJson('/api/v1/feedback/'.$publicId)->assertOk();
         self::assertTrue($conversation->headers->hasCacheControlDirective('no-store'));
         $this->assertMatchesRegularExpression('/^[0-9A-HJKMNP-TV-Z]{26}$/', $publicId);
         $this->assertDatabaseHas('feedback_reports', [
             'public_id' => $publicId,
-            'user_id' => null,
+            'user_id' => $learner->id,
             'category' => 'suggestion',
             'app_version' => '1.0.22',
             'build_number' => 22,
         ]);
-        $response->assertJsonMissingPath('data.user_id')
+        $response->assertJsonMissingPath('data.access_token')->assertJsonMissingPath('data.user_id')
             ->assertJsonMissingPath('data.ip_hash');
 
         $this->withHeaders($headers)->postJson('/api/v1/feedback', [

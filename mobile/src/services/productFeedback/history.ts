@@ -1,19 +1,6 @@
 import {firstBoolean} from '../api/responseDecoding';
 import type {ProductFeedbackCase} from './contracts';
 
-/** An incomplete read is usable data, but never an authoritative replacement. */
-export class ProductFeedbackHistoryIncompleteError extends Error {
-  readonly cases: ProductFeedbackCase[];
-  readonly reason: unknown;
-
-  constructor(cases: ProductFeedbackCase[], reason: unknown) {
-    super('SUPPORT_HISTORY_INCOMPLETE');
-    this.name = 'ProductFeedbackHistoryIncompleteError';
-    this.cases = cases;
-    this.reason = reason;
-  }
-}
-
 export type FeedbackHistoryPage =
   | {pagination_mode: 'cursor'; before_id?: number}
   | {page: number};

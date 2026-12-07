@@ -6,7 +6,7 @@ import {useTranslation} from 'react-i18next';
 import {useSelector} from 'react-redux';
 
 import {Container, Content} from '../components/containers/Containers';
-import {ResponsiveFrame, StatusView} from '../components/ui/PremiumUI';
+import {ResponsiveFrame} from '../components/ui/PremiumUI';
 import HeaderWithBack from '../components/view/HeaderWithBack';
 import {sessionIdentityKey} from '../services/accountStorage';
 import type {RootRoute} from '../navigation/types';
@@ -42,7 +42,7 @@ export default function Feedback() {
   );
 
   const openComposer = () => {
-    if (composer.sent && !composer.trackingRecoveryNeeded) composer.dismissReceipt();
+    if (composer.sent) composer.dismissReceipt();
     setShowComposer(true);
   };
 
@@ -97,28 +97,6 @@ export default function Feedback() {
                   ]}>
                   رقم الطلب {composer.receiptId}
                 </Text>
-              )}
-              {composer.trackingRecoveryNeeded && (
-                <>
-                  <Text
-                    accessibilityRole="alert"
-                    style={[styles.caseMuted, {textAlign: 'center'}]}>
-                    تعذّر حفظ بيانات متابعة الطلب على الموبايل
-                  </Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={composer.busy}
-                    accessibilityState={{
-                      busy: composer.busy,
-                      disabled: composer.busy,
-                    }}
-                    onPress={() => void composer.retryTracking()}
-                    style={{minHeight: 48, justifyContent: 'center'}}>
-                    <Text style={styles.attachmentButtonText}>
-                      {composer.busy ? 'جارٍ الحفظ' : 'إعادة محاولة الحفظ'}
-                    </Text>
-                  </Pressable>
-                </>
               )}
               <Pressable
                 accessibilityRole="button"
@@ -191,14 +169,7 @@ export default function Feedback() {
               onOpenArtifact={(artifact, forceRefresh) =>
                 void cases.openArtifact(artifact, forceRefresh)
               }
-              onRefresh={() =>
-                void cases.reloadCases(
-                  '',
-                  composer.trackingRecoveryNeeded
-                    ? composer.receipt
-                    : undefined,
-                )
-              }
+              onRefresh={() => void cases.reloadCases()}
               onRemoveReplyAttachment={cases.removeReplyScreenshot}
               onReplyChange={cases.setReply}
               onLoadMore={cases.loadMoreCases}
@@ -220,36 +191,28 @@ export default function Feedback() {
               selectedCaseId={cases.selectedCaseId}
             />
           )}
-          {showComposer &&
-            (composer.trackingRecoveryNeeded ? (
-              <StatusView
-                title="رسالتك وصلت"
-                description="تعذّر حفظ رقم المتابعة على الجهاز\nاحفظ المتابعة قبل إرسال رسالة جديدة"
-                actionLabel={composer.busy ? 'جارٍ الحفظ' : 'إعادة المحاولة'}
-                onAction={() => void composer.retryTracking()}
-              />
-            ) : (
-              <FeedbackForm
-                attachment={composer.attachment}
-                preparingAttachment={composer.preparingAttachment}
-                busy={composer.busy}
-                canSubmit={composer.canSubmit}
-                category={composer.category}
-                draftSaveError={composer.draftSaveError}
-                draftRestoreError={composer.draftRestoreError}
-                onRetryRestore={composer.retryDraftRestore}
-                error={composer.error}
-                includeDiagnostics={composer.includeDiagnostics}
-                message={composer.message}
-                onChooseAttachment={() => void composer.chooseScreenshot()}
-                onMessageChange={composer.setMessage}
-                onRemoveAttachment={composer.removeScreenshot}
-                onSelectCategory={composer.selectCategory}
-                onToggleDiagnostics={composer.setIncludeDiagnostics}
-                onSubmit={() => void composer.submit()}
-                ready={composer.ready}
-              />
-            ))}
+          {showComposer && (
+            <FeedbackForm
+              attachment={composer.attachment}
+              preparingAttachment={composer.preparingAttachment}
+              busy={composer.busy}
+              canSubmit={composer.canSubmit}
+              category={composer.category}
+              draftSaveError={composer.draftSaveError}
+              draftRestoreError={composer.draftRestoreError}
+              onRetryRestore={composer.retryDraftRestore}
+              error={composer.error}
+              includeDiagnostics={composer.includeDiagnostics}
+              message={composer.message}
+              onChooseAttachment={() => void composer.chooseScreenshot()}
+              onMessageChange={composer.setMessage}
+              onRemoveAttachment={composer.removeScreenshot}
+              onSelectCategory={composer.selectCategory}
+              onToggleDiagnostics={composer.setIncludeDiagnostics}
+              onSubmit={() => void composer.submit()}
+              ready={composer.ready}
+            />
+          )}
         </ResponsiveFrame>
       </Content>
     </Container>

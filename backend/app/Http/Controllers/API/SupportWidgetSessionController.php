@@ -20,21 +20,15 @@ final class SupportWidgetSessionController
                 ->header('Cache-Control', 'private, no-store');
         }
 
-        $user = $request->user('api');
-        $identity = null;
-        if ($user !== null) {
-            // Chatwoot verifies this signature against the website inbox's identity secret.
-            $identifier = 'rokn-user-'.$user->getAuthIdentifier();
-            $identity = [
-                'identifier' => $identifier,
-                'identifier_hash' => hash_hmac('sha256', $identifier, $secret),
-            ];
-        }
+        $identifier = 'rokn-user-'.$request->user('api')->getAuthIdentifier();
 
         return $responses->success([
             'base_url' => $baseUrl,
             'website_token' => $websiteToken,
-            'user' => $identity,
+            'user' => [
+                'identifier' => $identifier,
+                'identifier_hash' => hash_hmac('sha256', $identifier, $secret),
+            ],
         ], 'محادثة الدعم')->header('Cache-Control', 'private, no-store');
     }
 }

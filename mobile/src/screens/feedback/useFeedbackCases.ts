@@ -7,7 +7,6 @@ import {
 import {
   loadProductFeedbackCase,
   mergeProductFeedbackHistory,
-  ProductFeedbackHistoryIncompleteError,
   type ProductFeedbackCase,
   type ProductFeedbackReceipt,
   replyToProductFeedback,
@@ -116,30 +115,18 @@ export const useFeedbackCases = (
       if (!ownsRead()) return;
       assertAccountSessionBoundary(boundary);
       const target = preferredCaseId || selectedCaseId;
-      const page = received ? undefined : await history.read(boundary, target, more);
+      const page = received ? undefined : await history.read(boundary, more);
       const loaded = received
-        ? [
-            {
-              ...(await loadProductFeedbackCase(
-                received.publicId,
-                received.accessToken,
-                boundary,
-              )),
-              accessToken: received.accessToken,
-            },
-          ]
+        ? [await loadProductFeedbackCase(received.publicId, boundary)]
         : [...(page?.cases ?? [])];
       if (!ownsRead()) return;
       const summary = loaded.find(item => item.publicId === target);
       const needsTranscript = summary?.summaryOnly || (page?.summarized && !summary);
       if (!received && !more && target && needsTranscript) {
-        const token =
-          summary?.accessToken ||
-          supportCases.find(item => item.publicId === target)?.accessToken;
-        const detail = await loadProductFeedbackCase(target, token, boundary);
+        const detail = await loadProductFeedbackCase(target, boundary);
         const index = loaded.findIndex(item => item.publicId === target);
         if (index >= 0) loaded.splice(index, 1);
-        loaded.push({...detail, accessToken: token});
+        loaded.push(detail);
       }
       assertAccountSessionBoundary(boundary);
       if (!ownsRead()) return;
@@ -152,20 +139,8 @@ export const useFeedbackCases = (
           ];
         return loaded;
       });
-    } catch (error: unknown) {
-      if (ownsRead()) {
-        if (
-          error instanceof ProductFeedbackHistoryIncompleteError &&
-          error.cases.length > 0
-        ) {
-          setSupportCases(current =>
-            mergeProductFeedbackHistory(current, error.cases),
-          );
-          setCasesError('تعذّر تحديث بعض الطلبات');
-        } else {
-          setCasesError('تعذّر تحديث الطلبات الآن');
-        }
-      }
+    } catch {
+      if (ownsRead()) setCasesError('تعذّر تحديث الطلبات الآن');
     } finally {
       if (ownsRead()) {
         setCasesBusy(false);
@@ -273,7 +248,6 @@ export const useFeedbackCases = (
       }
       const updated = await replyToProductFeedback(
         {
-          accessToken: selectedCase.accessToken,
           attachment: attachmentToSend,
           clientRequestId: requestId,
           message: messageToSend,
@@ -291,7 +265,7 @@ export const useFeedbackCases = (
       setSupportCases(current =>
         current.map(item =>
           item.publicId === updated.publicId
-            ? {...updated, accessToken: item.accessToken}
+            ? updated
             : item,
         ),
       );

@@ -66,7 +66,6 @@ const guestRows = [
   'learning.clear-history',
   'privacy.policy',
   'privacy.terms',
-  'privacy.support',
   'about.rate',
   'about.info',
 ];
@@ -90,7 +89,7 @@ describe('settings screen contract', () => {
     expect(new Set(rows.map(row => row.id)).size).toBe(rows.length);
   });
 
-  it('keeps the guest settings and only hides the disabled reminder row', () => {
+  it('shows guest settings without account support or a disabled reminder', () => {
     const rows = flattenRows(
       createProps({authenticated: false, notifications: false}),
     );
@@ -164,18 +163,6 @@ describe('settings screen contract', () => {
     expect(avatar).toContain('<Circle');
     expect(avatar).toContain('<Path');
     expect(avatar).not.toMatch(/LinearGradient|RadialGradient|Mask|filter=/);
-  });
-
-  it('routes privacy questions through the same in-app support journey', () => {
-    const source = fs.readFileSync(
-      path.join(__dirname, '../src/screens/Informations/InformationPage.tsx'),
-      'utf8',
-    );
-
-    expect(source).toContain(
-      "navigation.navigate('Feedback', {sourceScreen: page})",
-    );
-    expect(source).not.toContain('openSupportWhatsApp');
   });
 
   it('keeps one in-app support operation instead of a second WhatsApp fallback', () => {
