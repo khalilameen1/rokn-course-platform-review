@@ -4,6 +4,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
 } from '../../services/accountStorage';
+import {remainingServerMilliseconds} from '../../utils/serverClock';
 import {useAppForegroundState} from '../../hooks/useAppActiveState';
 import {
   loadProductFeedbackCase,
@@ -29,7 +30,7 @@ const findArtifact = (supportCase: ProductFeedbackCase, id: string) =>
   ].find(artifact => artifact.id === id);
 
 const usableLink = (artifact: ProductFeedbackArtifact) =>
-  Date.parse(artifact.expiresAt) > Date.now() + 30_000;
+  (remainingServerMilliseconds(artifact.expiresAt) ?? 0) > 30_000;
 
 /**
  * Like Rocket.Chat's attachment screen, the viewer owns its loading lifecycle,

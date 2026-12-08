@@ -46,6 +46,7 @@ jest.mock('react-native-svg', () => ({
   Path: 'Path',
 }));
 
+import {observeServerTime} from '../src/utils/serverClock';
 import {publicRequest} from '../src/constants/api';
 import {captureAccountSessionBoundary} from '../src/services/accountStorage';
 import {useFeedbackCases} from '../src/screens/feedback/useFeedbackCases';
@@ -546,4 +547,18 @@ it('binds native viewer remounts, busy presentation and retry accessibility', as
   });
   await act(async () => ui.update(<FeedbackConversation {...props()} />));
   expect(ui.root.findByType(Modal).props.visible).toBe(false);
+});
+
+it.each([-60, 60])('opens a renewed image on server time with %i minutes of device skew', async offset => {
+  const serverTime = Date.now();
+  const view = await mount();
+  const renewed = casePayload(firstId, true);
+  const reads = jest.mocked(publicRequest.get).mock.calls.length;
+  jest.mocked(publicRequest.get).mockResolvedValueOnce(response(renewed) as never);
+  jest.setSystemTime(serverTime + offset * 60_000);
+  observeServerTime(new Date(serverTime).toISOString());
+  await act(async () => view.current.openArtifact(view.image));
+  expect(publicRequest.get).toHaveBeenCalledTimes(reads + 1);
+  expect(view.current.previewArtifact?.url).toBe(renewed.messages[0].attachments[0].url);
+  expect(view.current.previewLoadFailed).toBe(false);
 });
