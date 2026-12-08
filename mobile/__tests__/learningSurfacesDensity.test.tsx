@@ -166,6 +166,27 @@ describe('Compact learning surfaces preserve their actions', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
+  it('lets the learner select their second learning path', () => {
+    const photography = {...path, id: 'photography', title: 'تصوير المنتجات'};
+    const onSelectPath = jest.fn();
+    act(() => {
+      renderer = TestRenderer.create(
+        <ProfessionalProgress
+          badges={[]}
+          largeText={false}
+          learningPaths={[path, photography]}
+          nextLevel={mid}
+          onSelectPath={onSelectPath}
+          pathProgress={30}
+          selectedPath={path}
+        />,
+      );
+    });
+
+    act(() => pressLabel(photography.title).props.onPress());
+    expect(onSelectPath).toHaveBeenCalledWith(photography.id);
+  });
+
   it('shows current and next ranks first with the rest available on demand', () => {
     const props = {
       badges: [{id: 'badge', title: 'شارة مكتسبة', order: 1}],
