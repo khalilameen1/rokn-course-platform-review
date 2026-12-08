@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Http\Responses\PortfolioMediaRedirect;
 use App\Services\BunnyDeliveryService;
 use App\Services\PortfolioMediaReadinessService;
 use App\Services\PublicPortfolioService;
@@ -12,8 +13,6 @@ use Illuminate\Http\Request;
 
 final class PublicPortfolioMediaController extends Controller
 {
-    private const RETRY_HEADERS = ['Retry-After' => '45', 'Cache-Control' => 'no-store'];
-
     /** Signed URLs are identical within one bucket so browsers and the CDN can reuse them. */
     private const SIGNING_BUCKET_SECONDS = 3600;
 
@@ -44,17 +43,13 @@ final class PublicPortfolioMediaController extends Controller
         } elseif ($media->file_type === 'video' && $variant === 'poster') {
             $url = $delivery->videoThumbnail((string) $media->file_path, 'thumbnail.jpg', $bucket)['url'] ?? null;
         } elseif ($media->file_type === 'video') {
-            $status = $readiness->presentation($media)['status'];
-            abort_if($status === 'failed', 404);
-            abort_unless($status === 'ready', 503, '', self::RETRY_HEADERS);
+            PortfolioMediaRedirect::requireReady($readiness->presentation($media)['status']);
             $url = $delivery->videoEmbed((string) $media->file_path, $grace, $bucket)['url'] ?? null;
         }
-        abort_unless(is_string($url) && str_starts_with($url, 'https://'), 503, '', self::RETRY_HEADERS);
 
         // Match the share page: every new request must check whether the
         // owner hid the project or the publication was suspended.
-        return redirect()
-            ->away($url, 302)
+        return PortfolioMediaRedirect::to($url)
             ->header('X-Robots-Tag', 'noindex, nofollow, noarchive')
             ->header('Cache-Control', 'no-store, max-age=0')
             ->header('Referrer-Policy', 'no-referrer');

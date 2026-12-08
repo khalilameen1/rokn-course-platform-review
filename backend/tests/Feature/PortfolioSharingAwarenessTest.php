@@ -82,6 +82,33 @@ final class PortfolioSharingAwarenessTest extends TestCase
         self::assertNotNull($owner->fresh()->portfolio_sharing_suspended_at);
     }
 
+    public function test_admin_can_retry_a_temporarily_unavailable_video(): void
+    {
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        $owner = $this->owner();
+        $item = $this->item($owner);
+        $guid = (string) Str::uuid();
+        $item->mediaFiles()->firstOrFail()->update(['file_type' => 'video', 'file_path' => $guid]);
+        $this->approveFixture($owner);
+        $url = app(PublicPortfolioService::class)->adminPreview($owner)['projects'][0]['media'][0]['video_url'];
+        $lookup = $this->mock(\App\Services\BunnyService::class);
+        $lookup->shouldReceive('inspectRemoteVideo')->with($guid)->times(3)->andReturn(
+            ['state' => 'provider_unavailable'],
+            ['state' => 'ok', 'details' => ['status' => 4]],
+            ['state' => 'not_found'],
+        );
+        $delivery = $this->mock(BunnyDeliveryService::class);
+        $delivery->shouldReceive('videoEmbed')->once()->andReturn(['url' => 'https://cdn.rokn.test/embed']);
+        $delivery->shouldReceive('videoPlayback')->once()->andReturn(null);
+
+        $this->actingAs($this->owner('admin'), 'web');
+        $this->get($url)->assertStatus(503)->assertHeader('Retry-After', '45');
+        $this->travel(46)->seconds();
+        $this->get($url)->assertRedirect('https://cdn.rokn.test/embed');
+        $this->travel(46)->seconds();
+        $this->get($url)->assertNotFound();
+    }
+
     private function owner(string $role = 'client'): User
     {
         return User::query()->forceCreate([
