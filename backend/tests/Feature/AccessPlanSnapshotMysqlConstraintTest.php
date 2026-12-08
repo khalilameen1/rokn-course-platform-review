@@ -193,6 +193,13 @@ final class AccessPlanSnapshotMysqlConstraintTest extends TestCase
                 'merchantOrderId' => $order->order_ref, 'currency' => 'EGP', 'amount' => '85.50',
             ]);
         }
+        $this->get('/payment/callback?'.http_build_query([
+            'paymentStatus' => 'serverError',
+            'merchantOrderId' => $order->order_ref,
+        ]))->assertOk()
+            ->assertSeeText('تم تفعيل اشتراك الكورس')
+            ->assertSeeText('mysql-capture-'.$order->id)
+            ->assertDontSeeText('محفظتك');
         self::assertSame('completed', $service->resume($user, $checkout['id'])['status']);
         self::assertSame(1, Order::where('course_id', $course->id)->count());
         self::assertSame(1, DB::table('bills')->where('order_id', $order->id)->count());

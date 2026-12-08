@@ -185,9 +185,13 @@
             {{-- ======================== SUCCESS STATE ======================== --}}
             <div class="icon-circle success">✓</div>
             <h1>تمت عملية الدفع بنجاح!</h1>
-            <p class="subtitle">
-                تم شراء الباقة بنجاح وإضافة العملات إلى محفظتك
-            </p>
+            @if($course_payment ?? false)
+                <p class="subtitle">تم تفعيل اشتراك الكورس</p>
+            @elseif(($coins_credited ?? 0) > 0)
+                <p class="subtitle">أُضيفت العملات إلى محفظتك</p>
+            @elseif(!empty($message))
+                <p class="subtitle">{{ $message }}</p>
+            @endif
 
             @if(isset($coins_credited) && $coins_credited > 0)
             <div class="coins-badge">
@@ -225,7 +229,7 @@
         @elseif($isPending)
             <div class="icon-circle pending">…</div>
             <h1>جار تأكيد الدفع</h1>
-            <p class="subtitle">{{ $message ?? 'سنحدّث الرصيد فور تأكيد العملية' }}</p>
+            <p class="subtitle">{{ $message ?? 'عد إلى التطبيق لمتابعة حالة الدفع' }}</p>
 
             <button class="btn btn-primary" onclick="returnToApp()">
                 العودة إلى التطبيق

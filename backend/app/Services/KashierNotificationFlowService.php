@@ -199,13 +199,7 @@ final readonly class KashierNotificationFlowService
         $order = Order::byOrderRef($orderRef)->with(['user', 'package'])->first();
 
         if ($order && $order->isFinanciallyEffective()) {
-            return view('payment.result', [
-                'success' => true,
-                'order_ref' => $orderRef,
-                'transaction_id' => $order->transaction_id,
-                'package' => $order->package,
-                'message' => 'تمت معالجة الدفع من قبل',
-            ]);
+            return $this->callbackResponse($this->notificationResult('settled', $order, $orderRef, $transactionId));
         }
 
         if ($paymentStatus === 'SERVERERROR' && $order && $order->status === Order::STATUS_PENDING) {
@@ -240,14 +234,7 @@ final readonly class KashierNotificationFlowService
                         'transaction_id' => $transactionId,
                     ]);
 
-                    return view('payment.result', [
-                        'success' => true,
-                        'order_ref' => $orderRef,
-                        'transaction_id' => $transactionId,
-                        'package' => $order->package,
-                        'coins_credited' => $order->packageCoinAmount(),
-                        'message' => 'تم الدفع بنجاح',
-                    ]);
+                    return $this->callbackResponse($this->notificationResult('paid', $order, $orderRef, $transactionId));
                 } catch (\Exception $exception) {
                     Log::error('Kashier callback: API-confirmed payment fulfillment failed', [
                         'order_ref' => $orderRef,
@@ -431,7 +418,7 @@ final readonly class KashierNotificationFlowService
     private function callbackResponse(array $result): View
     {
         $order = $result['order'];
-        $base = ['order_ref' => $result['order_ref']];
+        $base = ['order_ref' => $result['order_ref'], 'course_payment' => $order->course_id !== null];
 
         return match ($result['state']) {
             'paid' => view('payment.result', $base + [
@@ -462,11 +449,11 @@ final readonly class KashierNotificationFlowService
             ]),
             'capture_review' => view('payment.result', $base + [
                 'success' => false,
-                'message' => "وصل الدفع\nنراجع إضافة العملات الآن",
+                'message' => "وصل الدفع\nنراجع الطلب الآن",
             ]),
             'fulfillment_error' => view('payment.result', $base + [
                 'success' => false,
-                'message' => "وصل الدفع ولم تُضف العملات\nتواصل مع الدعم",
+                'message' => "وصل الدفع وتعذّر إكمال الطلب\nتواصل مع الدعم",
             ]),
             default => view('payment.result', $base + [
                 'success' => false,
