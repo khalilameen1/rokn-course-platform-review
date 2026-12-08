@@ -331,6 +331,7 @@ export default function SavedVideos({
               navigation.navigate('Reels', {
                 courseId: item.courseId,
                 lessonId: item.id,
+                fromSavedLibrary: true,
               })
             }
             trailing={

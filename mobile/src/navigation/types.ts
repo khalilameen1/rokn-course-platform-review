@@ -27,6 +27,7 @@ export type ReelsRouteParams = {
   initialPositionObservedAtMs?: number;
   preview?: boolean;
   previewCount?: number;
+  fromSavedLibrary?: boolean;
   openCourseChatUpgrade?: boolean;
 };
 
@@ -61,6 +62,7 @@ export type LoginReturnTo =
         projectId?: string;
         preview?: boolean;
         previewCount?: number;
+  fromSavedLibrary?: boolean;
         openCourseChatUpgrade?: boolean;
       };
     }

@@ -238,7 +238,23 @@ export const useReelsCourseLoader = ({
           !previewMode &&
           (!accessType || accessType === 'none' || accessType === 'preview')
         ) {
-          navigation.replace('CourseDetails', {courseId: requestedCourseId});
+          const savedSample = params.fromSavedLibrary && result.course.modules.some(module =>
+            module.reels.some(reel =>
+              reel.lessonId === String(params.lessonId) && reel.isPreview && reel.videoUrl.trim(),
+            ),
+          );
+          if (savedSample) {
+            navigation.replace('Reels', {
+              courseId: requestedCourseId,
+              lessonId: params.lessonId,
+              preview: true,
+              learningHandoffKey: learningNavigationHandoff.prepare({
+                course: result.course, boundary, receivedAt: Date.now(),
+              }),
+            });
+          } else {
+            navigation.replace('CourseDetails', {courseId: requestedCourseId});
+          }
           finish(false);
           return;
         }
@@ -485,6 +501,7 @@ export const useReelsCourseLoader = ({
       params.courseId,
       params.continueAfterReelId,
       params.initialReelIndex,
+      params.fromSavedLibrary,
       params.learningHandoffKey,
       params.initialPositionObservedAtMs,
       params.initialPositionSeconds,
