@@ -132,6 +132,15 @@ it('starts the player repair while a folder list repair is still pending', async
   }
 });
 
+it('keeps a remote bookmark when an unrelated folder is deleted', async () => {
+  const remoteLesson = new Set(['44']);
+  await reconcileSavedMembershipCache(boundary, remoteLesson, remoteLesson, () => {});
+  await repairSavedMembershipCache(boundary, {kind: 'delete-folder', folderId: '7'});
+
+  expect(state.savedLessons).toEqual(['11', '33', '44']);
+  expect(state.savedFolderLessons).toEqual({'8': ['11', '33']});
+});
+
 it('rejects an obsolete account before either cache queue starts', async () => {
   jest.mocked(assertAccountSessionBoundary).mockImplementationOnce(() => {
     throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');

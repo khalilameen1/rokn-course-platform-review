@@ -66,12 +66,16 @@ export const repairSavedMembershipCache = async (
       }
       const nextFolders = {...state.savedFolderLessons};
       if (change.kind === 'delete-folder') {
+        const removed = new Set(nextFolders[change.folderId]);
         delete nextFolders[change.folderId];
-        const stillSaved = new Set(Object.values(nextFolders).flat());
+        for (const lessons of Object.values(nextFolders)) {
+          for (const id of lessons) removed.delete(id);
+        }
         return {
           ...state,
           savedFolderLessons: nextFolders,
-          savedLessons: state.savedLessons.filter(id => stillSaved.has(id)),
+          // A server-confirmed bookmark may have no folder recorded on this device.
+          savedLessons: state.savedLessons.filter(id => !removed.has(id)),
         };
       }
       const remainingInFolder = (nextFolders[change.folderId] || []).filter(
