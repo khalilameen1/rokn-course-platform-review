@@ -203,11 +203,7 @@ describe('one-tap save from the player', () => {
     expect(button('للمشاهدة لاحقًا').props.accessibilityState.selected).toBe(
       true,
     );
-    expect(
-      renderer.root
-        .findAllByProps({accessibilityRole: 'button'})
-        .some(node => node.props.accessibilityState?.selected === false),
-    ).toBe(true);
+    expect(button('أفكار تصميم').props.accessibilityState.selected).toBeUndefined();
   });
 
   it('opens the lists when the lesson is already saved', async () => {
