@@ -499,6 +499,30 @@ class PortfolioEndpointTest extends ApiTestCase
         ]);
     }
 
+    public function test_large_image_upload_stores_a_small_cover_and_removes_both_when_deleted(): void
+    {
+        $sizes = [];
+        $paths = ['portfolio/work.webp', 'portfolio/cover.webp'];
+        $this->mock(BunnyService::class)->shouldReceive('uploadFileToStorage')->twice()
+            ->andReturnUsing(function ($file) use (&$sizes, &$paths) {
+                $sizes[] = array_slice(getimagesize($file->getRealPath()), 0, 2);
+                return array_shift($paths);
+            });
+        $delivery = $this->mock(BunnyDeliveryService::class);
+        $delivery->shouldReceive('storageUrl')->andReturnUsing(fn ($path) => 'https://cdn.example/'.$path);
+        $response = $this->actingAs($this->user, 'api')->post('/api/v1/portfolio/1/media', [
+            'file' => \Illuminate\Http\UploadedFile::fake()->image('project.jpg', 1080, 1920),
+            'file_type' => 'image',
+        ], ['Accept' => 'application/json'])->assertOk();
+        self::assertSame([[1080, 1920], [432, 768]], $sizes);
+        $response->assertJsonPath('data.image_url', 'https://cdn.example/portfolio/work.webp')
+            ->assertJsonPath('data.thumbnail_url', 'https://cdn.example/portfolio/cover.webp');
+        $this->deleteJson('/api/v1/portfolio/1/media/'.$response->json('data.id'))->assertOk();
+        foreach (['portfolio/work.webp', 'portfolio/cover.webp'] as $path) {
+            $this->assertDatabaseHas('bunny_storage_cleanup_candidates', ['file_path' => $path]);
+        }
+    }
+
     public function test_portfolio_contract_never_exposes_private_storage_identifiers(): void
     {
         DB::table('portfolio_media')->insert([
@@ -519,11 +543,14 @@ class PortfolioEndpointTest extends ApiTestCase
             ->once()
             ->with('portfolio/private-object.jpg', 300)
             ->andReturn('https://cdn.example/signed-image');
+        $delivery->shouldReceive('storageUrl')->once()->with('portfolio/private-thumbnail.jpg', 300)
+            ->andReturn('https://cdn.example/signed-cover');
         $this->app->instance(BunnyService::class, $bunny);
 
         $this->actingAs($this->user, 'api')
             ->getJson('/api/v1/portfolio')
             ->assertOk()
+            ->assertJsonPath('data.0.media.0.thumbnail_url', 'https://cdn.example/signed-cover')
             ->assertJsonPath('data.0.media.0.image_url', 'https://cdn.example/signed-image')
             ->assertJsonMissingPath('data.0.media.0.file_path')
             ->assertJsonMissingPath('data.0.media.0.thumbnail_path');

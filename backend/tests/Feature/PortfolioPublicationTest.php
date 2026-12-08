@@ -70,6 +70,43 @@ final class PortfolioPublicationTest extends TestCase
             ->assertJsonPath('data.0.is_live', true);
     }
 
+    public function test_a_public_page_loads_only_visible_work_on_that_page(): void
+    {
+        $owner = $this->owner();
+        $last = $this->work($owner, 'Oldest');
+        $first = $this->work($owner, 'Second');
+        $replaced = $this->work($owner, 'Replaced file');
+        $hidden = $this->work($owner, 'Hidden');
+        $this->approve($owner);
+        DB::table('portfolio_media')->where('portfolio_item_id', $replaced->id)->update(['file_path' => 'PORTFOLIO/original.jpg']);
+        DB::table('portfolio_items')->where('id', $hidden->id)->update(['hidden_at' => now()]);
+        $loaded = [];
+        PortfolioMedia::retrieved(function (PortfolioMedia $media) use (&$loaded): void {
+            $loaded[] = $media->portfolio_item_id;
+        });
+        $service = app(PublicPortfolioService::class);
+        $page = $service->find($owner->portfolio_slug, 2, 1);
+        self::assertSame(['current_page' => 2, 'last_page' => 2, 'per_page' => 1, 'total' => 2], $page['projects_pagination']);
+        self::assertSame([$last->public_id], array_column($page['projects'], 'public_id'));
+        self::assertEquals([$last->id], $loaded);
+        self::assertSame($first->public_id, $service->find($owner->portfolio_slug, 1, 1)['projects'][0]['public_id']);
+        self::assertSame([], $service->find($owner->portfolio_slug, 3, 1)['projects']);
+    }
+
+    public function test_a_temporary_video_lookup_failure_can_be_retried_but_hidden_work_stays_private(): void
+    {
+        $owner = $this->owner();
+        $item = $this->work($owner, 'Video', ['file_path' => (string) Str::uuid(), 'file_type' => 'video']);
+        $this->approveWithReadyVideo($owner);
+        $url = app(PublicPortfolioService::class)->find($owner->portfolio_slug)['projects'][0]['media'][0]['video_url'];
+        Cache::flush();
+        $this->mock(BunnyService::class)->shouldReceive('inspectRemoteVideo')->once()
+            ->andReturn(['state' => 'provider_unavailable', 'details' => null]);
+        $this->get($url)->assertStatus(503)->assertHeader('Retry-After', '45');
+        $item->update(['hidden_at' => now()]);
+        $this->get($url)->assertNotFound();
+    }
+
     public function test_approved_version_stays_public_while_an_edit_and_a_new_image_wait_for_review(): void
     {
         $owner = $this->owner();
