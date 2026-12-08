@@ -7,6 +7,7 @@ const mockGetPortfolioItem = jest.fn();
 const mockHasSession = jest.fn();
 
 jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
   useFocusEffect: (effect: () => void | (() => void)) => {
     const ReactModule = require('react') as typeof React;
     ReactModule.useEffect(effect, [effect]);

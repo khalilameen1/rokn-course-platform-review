@@ -54,6 +54,13 @@ const itemDto = (fields: Record<string, unknown> = {}) => ({
 describe('published portfolio contract (backend 510b9e76)', () => {
   beforeEach(() => jest.clearAllMocks());
 
+  it('uses the thumbnail on the grid and keeps the artwork in the project', () => {
+    const item = mapPortfolioItem(itemDto({media: [{id: 1, file_type: 'image', status: 'ready',
+      image_url: 'https://cdn/full.webp', thumbnail_url: 'https://cdn/cover.webp'}]}));
+    expect(toPortfolioProject(item).cover).toEqual({uri: 'https://cdn/cover.webp'});
+    expect(item.media[0].uri).toBe('https://cdn/full.webp');
+  });
+
   it('requests only one portfolio page and rejects a missing continuation', async () => {
     const boundary = {scope: 'a', epoch: 1};
     const signal = new AbortController().signal;

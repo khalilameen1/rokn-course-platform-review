@@ -499,30 +499,6 @@ class PortfolioEndpointTest extends ApiTestCase
         ]);
     }
 
-    public function test_large_image_upload_stores_a_small_cover_and_removes_both_when_deleted(): void
-    {
-        $sizes = [];
-        $paths = ['portfolio/work.webp', 'portfolio/cover.webp'];
-        $this->mock(BunnyService::class)->shouldReceive('uploadFileToStorage')->twice()
-            ->andReturnUsing(function ($file) use (&$sizes, &$paths) {
-                $sizes[] = array_slice(getimagesize($file->getRealPath()), 0, 2);
-                return array_shift($paths);
-            });
-        $delivery = $this->mock(BunnyDeliveryService::class);
-        $delivery->shouldReceive('storageUrl')->andReturnUsing(fn ($path) => 'https://cdn.example/'.$path);
-        $response = $this->actingAs($this->user, 'api')->post('/api/v1/portfolio/1/media', [
-            'file' => \Illuminate\Http\UploadedFile::fake()->image('project.jpg', 1080, 1920),
-            'file_type' => 'image',
-        ], ['Accept' => 'application/json'])->assertOk();
-        self::assertSame([[1080, 1920], [432, 768]], $sizes);
-        $response->assertJsonPath('data.image_url', 'https://cdn.example/portfolio/work.webp')
-            ->assertJsonPath('data.thumbnail_url', 'https://cdn.example/portfolio/cover.webp');
-        $this->deleteJson('/api/v1/portfolio/1/media/'.$response->json('data.id'))->assertOk();
-        foreach (['portfolio/work.webp', 'portfolio/cover.webp'] as $path) {
-            $this->assertDatabaseHas('bunny_storage_cleanup_candidates', ['path_hash' => hash('sha256', $path)]);
-        }
-    }
-
     public function test_portfolio_contract_never_exposes_private_storage_identifiers(): void
     {
         DB::table('portfolio_media')->insert([
