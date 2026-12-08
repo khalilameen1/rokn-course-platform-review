@@ -11,17 +11,11 @@ use App\Models\User;
 use App\Support\RoknPublicUrl;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\DB;
 
 /**
- * Reads the reviewed content and effective approval state; never invalidates
- * or grants approval.
- *
- * Draft/published model (CMS publish workflow; App Store Connect keeps the
- * live version available while the next version is in review): the draft is
- * the owner's current selection, the publication is the last admin-approved
- * content. Owner removals (delete, hide, delete media) apply to the
- * publication immediately; additions and edits wait for the next approval.
+ * The owner publishes each project separately once its files are ready.
+ * Other drafts stay private. Hiding a project or removing a file takes
+ * effect on the public link immediately.
  */
 final readonly class PortfolioReviewReadService
 {
@@ -43,7 +37,7 @@ final readonly class PortfolioReviewReadService
 
     public function __construct(private PortfolioShareIdentityService $shareIdentity) {}
 
-    /** Review decisions hold the owner lock; reads fail closed against this content hash. */
+    /** Publication writes hold the owner lock while capturing this content hash. */
     public function snapshot(User $user): array
     {
         $items = $user->portfolioItems()->shareable()
@@ -147,7 +141,7 @@ final readonly class PortfolioReviewReadService
 
     /**
      * The publication as the public may see it now, or null when the link is
-     * not live (suspended, inactive, invalid slug or never approved).
+     * not live (suspended, inactive, invalid slug or no publication).
      *
      * @return array{publication:array,projects:list<array{content:array,item:PortfolioItem}>}|null
      */
@@ -238,10 +232,8 @@ final readonly class PortfolioReviewReadService
     }
 
     /**
-     * Approved projects minus anything the owner removed, hid or replaced
-     * since approval (privacy wins). Ordering and featuring are owner
-     * presentation choices and follow the live rows.
-     * Media delivery scopes both the approved selection and the live query.
+     * Only files still matching the published selection are visible.
+     * Ordering and featuring follow the live project rows.
      *
      * @return list<array{content:array,item:PortfolioItem}>
      */
@@ -310,8 +302,7 @@ final readonly class PortfolioReviewReadService
             'sharing_rejection_reason' => $status === 'rejected'
                 ? $current->portfolio_sharing_rejection_reason : null,
             'sharing_suspended' => $current->portfolio_sharing_suspended_at !== null,
-            // The link stays live on the last approved version while a newer
-            // draft is pending or rejected.
+            // Unpublished edits do not replace the shared version.
             'published' => $live !== null,
             'published_at' => $publishedAt instanceof \DateTimeInterface ? $publishedAt->format(DATE_ATOM) : null,
             'has_unpublished_changes' => $live !== null && $status !== 'approved',

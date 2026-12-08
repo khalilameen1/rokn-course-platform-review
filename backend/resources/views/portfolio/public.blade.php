@@ -53,7 +53,7 @@
         @foreach($portfolio['projects'] as $project)
         <article class="project {{ $project['is_featured'] ? 'featured' : '' }}">
             @if($isAdminPreview)
-                {{-- Reviewers see every file of the draft, uncropped. --}}
+                {{-- The staff preview shows each file at its natural aspect ratio. --}}
                 @if(!empty($project['media']))
                     <div class="media-stack compact">
                         @foreach($project['media'] as $asset)

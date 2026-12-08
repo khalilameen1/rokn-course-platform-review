@@ -54,7 +54,7 @@ final class PublicPortfolioService
         );
     }
 
-    /** One approved project with its own share URL (Behance-style project page). */
+    /** The published work at its own share URL. */
     public function project(string $slug, string $projectPublicId): ?array
     {
         if (! Str::isUuid($projectPublicId)) {
@@ -187,7 +187,7 @@ final class PublicPortfolioService
             $entry, $slug, $adminPreview, $mediaQuery
         ), $entries);
 
-        // A replaced or removed avatar is never shown from an older approval.
+        // A replaced or removed avatar is never shown from an older publication.
         $sameAvatar = (string) ($profileContent['profile_image'] ?? '') === (string) ($owner->getAttributes()['profile_image'] ?? '');
 
         return [
@@ -282,7 +282,7 @@ final class PublicPortfolioService
         return $payload;
     }
 
-    /** Prefer an approved still image, then reuse the public video poster. */
+    /** Prefer a published still image, then reuse the public video poster. */
     private function shareImage(array $projects): ?array
     {
         $poster = null;

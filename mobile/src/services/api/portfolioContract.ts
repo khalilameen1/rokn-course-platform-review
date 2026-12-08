@@ -35,11 +35,11 @@ export type PortfolioProfile = {
   slug: string;
   headline: string;
   skills: string[];
-  /** Live public link; present whenever an approved version is published. */
+  /** Share link for the owner's published work. */
   publicUrl: string;
   published: boolean;
   publishedAt: string;
-  /** Newer edits wait for review while the published version stays live. */
+  /** The current draft differs from the published work. */
   hasUnpublishedChanges: boolean;
   shareMode: 'unlisted';
   sharingSuspended?: boolean;
@@ -135,8 +135,7 @@ export const mapPortfolioProfile = (
     : 'unavailable';
   const publicUrl =
     typeof value.public_url === 'string' ? value.public_url.trim() : '';
-  // Publication, not the latest review decision, controls the live link:
-  // an approved version stays public while newer edits wait for review.
+  // Older API responses only carry the sharing status.
   const published =
     sharingStatus !== 'suspended' &&
     (firstBoolean(value.published) === true ||
