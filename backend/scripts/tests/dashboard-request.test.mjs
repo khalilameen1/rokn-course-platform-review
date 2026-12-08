@@ -10,6 +10,10 @@ test('dashboard fetch preserves form data, login redirects and cancelled reads',
             response.writeHead(302, {Location: '/login'}).end();
             return;
         }
+        if (request.url === '/forbidden') {
+            response.writeHead(403, {'Content-Type': 'application/json'}).end('{}');
+            return;
+        }
         const chunks = [];
         for await (const chunk of request) chunks.push(chunk);
         response.setHeader('Content-Type', 'application/json');
@@ -32,6 +36,10 @@ test('dashboard fetch preserves form data, login redirects and cancelled reads',
     assert.match(saved.type, /^multipart\/form-data; boundary=/);
     assert.match(saved.body, /name="course"\r\n\r\n42/);
     await assert.rejects(api.request(origin + '/private'), {status: 401});
+    await assert.rejects(api.request(origin + '/forbidden'), {
+        status: 403,
+        message: 'هذا الإجراء غير متاح لحسابك',
+    });
     const controller = new AbortController();
     controller.abort();
     await assert.rejects(api.request(origin, {signal: controller.signal}), {code: 'cancelled'});
