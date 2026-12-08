@@ -54,8 +54,8 @@
         <div class="grid">
             @foreach($more_projects as $other)
                 <article class="project">
-                    @if($other['cover'] && $other['cover']['file_type'] === 'image')
-                        <a class="cover" href="{{ $other['url'] }}" aria-label="{{ $other['title'] }}"><img src="{{ $other['cover']['image_url'] }}" alt="{{ $other['title'] }}" @if($other['cover']['width'] && $other['cover']['height']) width="{{ $other['cover']['width'] }}" height="{{ $other['cover']['height'] }}" @endif loading="lazy" decoding="async" onerror="this.remove()"></a>
+                    @if($other['cover'])
+                        @include('portfolio.partials.cover', ['project' => $other])
                     @endif
                     <div class="project-body"><h3><a href="{{ $other['url'] }}">{{ $other['title'] }}</a></h3></div>
                 </article>

@@ -36,7 +36,7 @@
             dialog.showModal();
             return;
         }
-        var play = event.target.closest && event.target.closest('.video-play');
+        var play = event.target.closest && event.target.closest('[data-video-src] > a.video-play');
         if (play) {
             event.preventDefault();
             var box = play.parentElement, poster = play.querySelector('img');
