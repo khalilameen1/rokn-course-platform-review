@@ -29,7 +29,10 @@ import {
   updatePortfolioProfile,
 } from '../src/services/api/portfolio';
 import {
+  appendPortfolioMediaToProject,
+  fallbackPortfolioCover,
   portfolioProjectShareUrl,
+  removePortfolioMediaFromProject,
   toPortfolioProject,
 } from '../src/screens/Profile/gallery/portfolioModel';
 import {portfolioSharingNotice} from '../src/screens/Profile/portfolioState';
@@ -53,6 +56,24 @@ const itemDto = (fields: Record<string, unknown> = {}) => ({
 
 describe('published portfolio contract (backend 510b9e76)', () => {
   beforeEach(() => jest.clearAllMocks());
+
+  it('preserves the selected cover on append and picks the next image on removal', () => {
+    const item = mapPortfolioItem(itemDto({
+      cover_media_id: 2,
+      media: [
+        {id: 1, file_type: 'image', status: 'ready', image_url: 'https://cdn/first.webp'},
+        {id: 2, file_type: 'image', status: 'ready', image_url: 'https://cdn/second.webp',
+          thumbnail_url: 'https://cdn/small.webp'},
+      ],
+    }));
+    const project = toPortfolioProject(item);
+    const added = appendPortfolioMediaToProject(project, {id: '3', type: 'video', status: 'ready'});
+    expect(added.cover).toEqual({uri: 'https://cdn/small.webp'});
+    const removed = removePortfolioMediaFromProject(added, '2');
+    expect(removed.coverMediaId).toBeUndefined();
+    expect(removed.cover).toEqual({uri: 'https://cdn/first.webp'});
+    expect(removePortfolioMediaFromProject(removed, '1').cover).toEqual(fallbackPortfolioCover);
+  });
 
   it('uses the thumbnail on the grid and keeps the artwork in the project', () => {
     const item = mapPortfolioItem(itemDto({media: [{id: 1, file_type: 'image', status: 'ready',

@@ -231,6 +231,14 @@ export const portfolioCoverMedia = (
       )
     : undefined) ?? media.find(entry => entry.type === 'image' && entry.uri);
 
+export const portfolioCoverUri = (
+  media: PortfolioMedia[],
+  coverMediaId?: string,
+): string | undefined => {
+  const cover = portfolioCoverMedia(media, coverMediaId);
+  return cover?.thumbnailUri ?? cover?.uri;
+};
+
 export const mapPortfolioItem = (
   item: PortfolioItemDto,
   fallback?: Partial<PortfolioItem>,
@@ -240,7 +248,6 @@ export const mapPortfolioItem = (
     item.cover_media_id !== null && item.cover_media_id !== undefined
       ? String(item.cover_media_id)
       : undefined;
-  const cover = portfolioCoverMedia(media, coverMediaId);
   const course = item.course as PortfolioCourseDto | undefined;
   const uploadState = String(item.upload_state);
   const publicId =
@@ -252,7 +259,7 @@ export const mapPortfolioItem = (
     publicId,
     title: String(item.title || fallback?.title || 'مشروع بدون عنوان'),
     summary: String(item.description ?? fallback?.summary ?? ''),
-    coverUri: cover?.thumbnailUri ?? cover?.uri ?? fallback?.coverUri,
+    coverUri: portfolioCoverUri(media, coverMediaId) ?? fallback?.coverUri,
     coverMediaId,
     role: typeof item.role === 'string' ? item.role : fallback?.role ?? '',
     // `tools` is the stored field; `skills` is the server's alias of it.

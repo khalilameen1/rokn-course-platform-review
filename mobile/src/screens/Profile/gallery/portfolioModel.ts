@@ -1,7 +1,7 @@
 import type {ImageSourcePropType} from 'react-native';
 import {DEFAULT_MEDIA_COVER} from '../../../assets/mediaArtwork';
 import type {PortfolioItem, PortfolioMedia} from '../../../services/roknApi';
-import {portfolioCoverMedia} from '../../../services/api/portfolioContract';
+import {portfolioCoverUri} from '../../../services/api/portfolioContract';
 import {trustedPortfolioShareUrl} from '../../../services/publicLinks';
 import {portfolioLifecycleAfterMediaRemoval} from '../portfolioState';
 
@@ -94,8 +94,8 @@ export const appendPortfolioMediaToProject = (
     shareReady: false,
     uploadedMediaCount: Math.max(media.length, project.uploadedMediaCount || 0),
   };
-  const cover = portfolioCoverMedia(next.media, project.coverMediaId);
-  if (cover?.uri) next.cover = {uri: cover.thumbnailUri ?? cover.uri};
+  const coverUri = portfolioCoverUri(next.media, project.coverMediaId);
+  if (coverUri) next.cover = {uri: coverUri};
   return next;
 };
 
@@ -107,13 +107,13 @@ export const removePortfolioMediaFromProject = (
   // Deleting the chosen cover clears it on the server too.
   const coverMediaId =
     project.coverMediaId === mediaId ? undefined : project.coverMediaId;
-  const cover = portfolioCoverMedia(media, coverMediaId);
+  const coverUri = portfolioCoverUri(media, coverMediaId);
   return {
     ...project,
     media,
     coverMediaId,
     ...portfolioLifecycleAfterMediaRemoval(project, media.length),
-    cover: cover?.uri ? {uri: cover.thumbnailUri ?? cover.uri} : fallbackPortfolioCover,
+    cover: coverUri ? {uri: coverUri} : fallbackPortfolioCover,
   };
 };
 
