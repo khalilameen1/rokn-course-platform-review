@@ -1072,6 +1072,22 @@ describe('saved library focus lifecycle', () => {
     }
   });
 
+  it('opens an empty watch later list without a lesson request and follows it once created', async () => {
+    mockGetSavedFolderOptions.mockResolvedValue([]);
+    const view = await mountLibrary('empty-watch-later');
+    try {
+      expect(view.current.visibleSaved).toEqual([]);
+      expect(mockGetSavedFolderLessonsPage).not.toHaveBeenCalled();
+      mockGetSavedFolderOptions.mockResolvedValue([{id: '7', name: 'المشاهدة لاحقًا'}]);
+      await act(async () => { blur(); refocus(); });
+      await settle();
+      expect(view.current.activeFolderId).toBe('7');
+      expect(mockGetSavedFolderLessonsPage.mock.calls.map(call => call[0])).toEqual(['7']);
+    } finally {
+      await view.unmount();
+    }
+  });
+
   it('recovers a deleted folder when the server committed but the response was lost', async () => {
     let folderExists = true;
     mockGetSavedFolderLessonsPage.mockImplementation(

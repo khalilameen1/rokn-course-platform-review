@@ -19,7 +19,7 @@ import {
   type SavedFolderOption,
 } from '../../components/VideoPlayer/courseLearningApi';
 import {sessionIdentityKey} from '../../services/accountStorage';
-import {EMPTY_WATCH_LATER_ID, WATCH_LATER_FOLDER_NAME, isWatchLaterFolderName, normalizedFolderName} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
+import {EMPTY_WATCH_LATER_ID, WATCH_LATER_FOLDER_NAME, isWatchLaterFolderName, findSavedFolder} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
 import {savedActionError} from '../../components/VideoPlayer/courseLearning/savedActionError';
 import {learnerCopy} from '../../constants/learnerCopy';
 import {friendlyNetworkMessage} from '../../services/networkExperience';
@@ -425,10 +425,7 @@ export function useSavedLibrary(initialFolderId?: string) {
     ) {
       return;
     }
-    const existing = folderIndex.find(
-      folder =>
-        normalizedFolderName(folder.name) === normalizedFolderName(name),
-    );
+    const existing = findSavedFolder(folderIndex, name);
     if (existing) {
       selectFolder(existing.id);
       setNewFolderName('');

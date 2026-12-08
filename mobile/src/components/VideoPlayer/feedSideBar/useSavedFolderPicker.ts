@@ -6,7 +6,7 @@ import {
   getSavedLessonFolderMembership,
   type SavedFolderOption,
 } from '../courseLearningApi';
-import {isWatchLaterFolderName, normalizedFolderName} from '../courseLearning/savedFolderNames';
+import {isWatchLaterFolderName, findSavedFolder} from '../courseLearning/savedFolderNames';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
@@ -273,10 +273,7 @@ export function useSavedFolderPicker({
       !stillOwned(visitGeneration)
     )
       return;
-    const existing = folders.find(
-      folder =>
-        normalizedFolderName(folder.name) === normalizedFolderName(normalizedName),
-    );
+    const existing = findSavedFolder(folders, normalizedName);
     if (existing) {
       setName('');
       saveInFolder(existing);

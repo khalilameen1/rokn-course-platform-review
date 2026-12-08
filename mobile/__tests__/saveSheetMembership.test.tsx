@@ -247,7 +247,7 @@ describe('save sheet rows reflect and toggle list membership', () => {
     mockGetSavedLessonFolderMembership.mockRejectedValueOnce(new Error('404'));
     await openSheet();
     expect(hasText('تعذّر التحقق من القوائم المحفوظ فيها الدرس')).toBe(true);
-    expect(row('للمراجعة').props.accessibilityState.selected).toBe(false);
+    expect(row('للمراجعة').props.accessibilityState.selected).toBeUndefined();
     await act(async () => row('للمراجعة').props.onPress());
     expect(onToggleSave).toHaveBeenCalledWith({id: '8', name: 'للمراجعة'});
     expect(onRemoveFromList).not.toHaveBeenCalled();

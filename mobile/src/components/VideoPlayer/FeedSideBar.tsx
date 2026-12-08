@@ -435,7 +435,7 @@ const FeedSideBar = ({
                         !!watchLaterFolder &&
                         removingFolderId === watchLaterFolder.id,
                       disabled: rowsBusy || (!membershipKnown && inWatchLater),
-                      selected: inWatchLater,
+                      selected: membershipKnown || inWatchLater ? inWatchLater : undefined,
                     }}
                     disabled={rowsBusy || (!membershipKnown && inWatchLater)}
                     accessibilityLabel={WATCH_LATER_LABEL}
@@ -469,7 +469,7 @@ const FeedSideBar = ({
                         accessibilityState={{
                           busy: removingFolderId === folder.id,
                           disabled: rowsBusy,
-                          selected: inFolder,
+                          selected: membershipKnown ? inFolder : undefined,
                         }}
                         disabled={rowsBusy}
                         accessibilityLabel={displayFolderName(folder.name)}

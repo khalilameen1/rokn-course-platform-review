@@ -377,6 +377,18 @@ describe('saved folder default destination', () => {
     await act(async () => view.renderer.unmount());
   });
 
+  it('shows the folder limit reported by the server', async () => {
+    const message = 'وصلت إلى الحد المتاح من المجلدات';
+    mockCreateSavedFolderOption.mockRejectedValueOnce({response: {status: 422, data: {message}}});
+    const view = await mountPicker();
+    await act(async () => view.picker.open());
+    act(() => view.picker.setName('قائمة إضافية'));
+    await act(async () => view.picker.createAndSave());
+    expect(view.picker.error).toBe(message);
+    expect(view.onToggleSave).not.toHaveBeenCalled();
+    await act(async () => view.renderer.unmount());
+  });
+
   it('keeps failed creation editable and permits one explicit retry', async () => {
     mockCreateSavedFolderOption
       .mockRejectedValueOnce(new Error('offline'))

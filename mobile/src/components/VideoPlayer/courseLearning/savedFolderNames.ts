@@ -22,6 +22,11 @@ export function canonicalFolderName(value: string) {
   return clean === WATCH_LATER_LABEL ? WATCH_LATER_FOLDER_NAME : clean;
 }
 
+export function findSavedFolder<T extends {name: string}>(folders: T[], name: string) {
+  const target = normalizedFolderName(name);
+  return folders.find(folder => cleanUnicodeText(folder.name, false).toLocaleLowerCase('ar') === target);
+}
+
 export function displayFolderName(name: string) {
   if (isWatchLaterFolderName(name)) return WATCH_LATER_LABEL;
   return name === WATCH_LATER_LABEL ? name + ' · قائمة شخصية' : name;
