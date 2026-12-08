@@ -128,7 +128,14 @@ export function useSavedFolderPicker({
           const membershipRevision = membershipRevisionRef.current;
           const snapshot =
             membershipEnabled && lessonId
-              ? await getSavedLessonFolderMembership(lessonId).catch(() => null)
+              ? await getSavedLessonFolderMembership(lessonId).catch(error => {
+                  if (error instanceof Error &&
+                      error.message === 'SAVED_LESSON_STATE_CHANGED_DURING_READ' &&
+                      stillOwned(generation)) {
+                    return getSavedLessonFolderMembership(lessonId).catch(() => null);
+                  }
+                  return null;
+                })
               : null;
           assertAccountSessionBoundary(boundary);
           if (!stillOwned(generation)) return;

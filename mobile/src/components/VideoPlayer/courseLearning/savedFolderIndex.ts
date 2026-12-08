@@ -157,20 +157,25 @@ export const cachePickerFolders = (
   boundary: AccountSessionBoundary,
   revision: number,
   folders: SavedFolderOption[],
-) =>
-  acceptRemoteCacheRepair(boundary, () =>
-    writeLocalSavedFolders(
-      boundary.scope,
-      cached => {
-        const covers = new Map(cached.map(folder => [folder.id, folder.imageUrl]));
-        return folders.map(folder => ({...folder, imageUrl: covers.get(folder.id)}));
-      },
-      () => {
-        assertAccountSessionBoundary(boundary);
-        return revision === savedFolderRevision(boundary);
-      },
-    ),
+) => {
+  const isCurrent = () => {
+    assertAccountSessionBoundary(boundary);
+    return revision === savedFolderRevision(boundary);
+  };
+  const mergeCovers = (cached: SavedFolderOption[]) => {
+    const covers = new Map(cached.map(folder => [folder.id, folder.imageUrl]));
+    return folders.map(folder => ({...folder, imageUrl: covers.get(folder.id)}));
+  };
+  if (isCurrent()) {
+    queryClient.setQueryData<SavedFolderOption[]>(
+      accountQueryKeys(boundary.scope).savedFolders(),
+      cached => cached && mergeCovers(cached),
+    );
+  }
+  return acceptRemoteCacheRepair(boundary, () =>
+    writeLocalSavedFolders(boundary.scope, mergeCovers, isCurrent),
   );
+};
 
 export const invalidateMembershipCounts = async (
   boundary: AccountSessionBoundary,

@@ -169,7 +169,7 @@ const FeedSideBar = ({
     lessonId: currentReel.lessonId,
     onBeforeOpen: onBeforeOpenSave,
     onBookmarkRead,
-  onRemoveFromList,
+    onRemoveFromList,
     onToggleSave,
     present: presentSaveSheet,
   });
