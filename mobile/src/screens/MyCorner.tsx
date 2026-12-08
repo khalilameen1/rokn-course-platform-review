@@ -1,4 +1,5 @@
 import {useNavigation} from '@react-navigation/native';
+import {EMPTY_WATCH_LATER_ID} from '../components/VideoPlayer/courseLearning/savedFolderNames';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {RefreshControl} from 'react-native';
 import {useSelector} from 'react-redux';
@@ -159,10 +160,7 @@ export default function MyCorner() {
             <SavedPreview
               collections={saved.collections}
               onCreate={saved.create}
-              onOpenDefault={async () => {
-                const id = await saved.defaultId();
-                openSavedCollection(id);
-              }}
+              onOpenDefault={() => openSavedCollection(EMPTY_WATCH_LATER_ID)}
               onOpenAll={openSavedLibrary}
               onOpenCollection={openSavedCollection}
               status={saved.status}

@@ -1,9 +1,4 @@
 import {createSavedFolderOption} from '../../components/VideoPlayer/courseLearning/savedCollections';
-import {ensureWatchLaterFolder} from '../../components/VideoPlayer/courseLearning/watchLaterFolder';
-import {
-  captureAccountSessionBoundary,
-  assertAccountSessionBoundary,
-} from '../../services/accountStorage';
 import {useFocusEffect} from '@react-navigation/native';
 import {useQuery} from '@tanstack/react-query';
 import {useCallback} from 'react';
@@ -96,16 +91,8 @@ export const useSavedPreview = (identityKey: string, enabled: boolean) => {
     await createSavedFolderOption(name);
     reload();
   };
-  const defaultId = async () => {
-    const owner = await captureAccountSessionBoundary();
-    const id = await ensureWatchLaterFolder(owner);
-    assertAccountSessionBoundary(owner);
-    if (!id) throw Error('WATCH_LATER_UNAVAILABLE');
-    return id;
-  };
   return {
     create,
-    defaultId,
     collections: folders.data ?? NO_COLLECTIONS,
     reload,
     status,

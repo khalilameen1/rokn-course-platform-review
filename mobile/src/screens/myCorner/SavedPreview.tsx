@@ -16,7 +16,7 @@ type Props = {
   collections: SavedCollection[];
   onOpenAll: () => void;
   onOpenCollection: (id: string) => void;
-  onOpenDefault: () => Promise<void>;
+  onOpenDefault: () => void;
   onCreate: (name: string) => Promise<void>;
   status: SavedPreviewStatus;
 };
@@ -158,7 +158,7 @@ export function SavedPreview({
             () =>
               defaultList
                 ? onOpenCollection(defaultList.id)
-                : onOpenDefault().catch(() => setError('تعذّر فتح القائمة')),
+                : onOpenDefault(),
           )}
         {custom.slice(0, 2).map(c => (
           <View

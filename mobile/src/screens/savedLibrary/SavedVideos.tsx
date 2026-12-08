@@ -1,5 +1,6 @@
 import {
   displayFolderName,
+  EMPTY_WATCH_LATER_ID,
   limitSavedFolderName,
 } from '../../components/VideoPlayer/courseLearning/savedFolderNames';
 import {BookmarkIcon} from '../../components/ui/BookmarkIcon';
@@ -48,6 +49,7 @@ export default function SavedVideos({
     creatingFolder,
     deleteActiveFolder,
     deletingFolder,
+    deletingActiveFolder,
     error,
     folderCounts,
     folderError,
@@ -62,7 +64,6 @@ export default function SavedVideos({
     newFolderName,
     nextPage,
     removeSaved,
-    removingSaved,
     retry,
     saved,
     selectFolder,
@@ -223,7 +224,7 @@ export default function SavedVideos({
             );
           })}
         </ScrollView>
-        {activeFolderId !== 'all' && (
+        {activeFolderId !== 'all' && activeFolderId !== EMPTY_WATCH_LATER_ID && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="خيارات القائمة"
@@ -248,7 +249,7 @@ export default function SavedVideos({
         )}
       </View>
 
-      {activeFolderId !== 'all' && menu ? (
+      {activeFolderId !== 'all' && activeFolderId !== EMPTY_WATCH_LATER_ID && menu ? (
         <Pressable
           accessibilityLabel="حذف القائمة المحددة"
           accessibilityRole="button"
@@ -276,7 +277,9 @@ export default function SavedVideos({
         </Text>
       )}
 
-      {loading && !saved.length ? (
+      {deletingActiveFolder ? (
+        <Text accessibilityRole="text" style={styles.folderChipText}>جارٍ حذف القائمة</Text>
+      ) : loading && !saved.length ? (
         <SavedLibrarySkeleton />
       ) : error && !saved.length ? (
         <StatusView
@@ -303,11 +306,9 @@ export default function SavedVideos({
   );
 
   const renderSavedRow = ({item}: {item: SavedLesson}) => {
-    const removalPending = removingSaved.has(savedRowKey(item));
     return (
       <View style={styles.rowClip}>
         <Swipeable
-          enabled={!removalPending}
           friction={2}
           overshootLeft={false}
           overshootRight={false}
@@ -315,8 +316,6 @@ export default function SavedVideos({
             <Pressable
               accessibilityLabel="إزالة من هذه القائمة"
               accessibilityRole="button"
-              accessibilityState={{disabled: removalPending}}
-              disabled={removalPending}
               onPress={() => void removeSaved(item)}
               style={styles.swipeDelete}>
               <Text style={styles.swipeDeleteText}>إزالة</Text>
@@ -333,26 +332,14 @@ export default function SavedVideos({
             }
             trailing={
               <Pressable
-                accessibilityLabel={
-                  removalPending ? 'جارٍ الإزالة' : 'إزالة من هذه القائمة'
-                }
-                accessibilityRole="button"
-                accessibilityState={{
-                  busy: removalPending,
-                  disabled: removalPending,
-                }}
-                disabled={removalPending}
+                accessibilityLabel="إزالة من هذه القائمة"
                 hitSlop={8}
                 onPress={event => {
                   event.stopPropagation();
                   void removeSaved(item);
                 }}
                 style={styles.removeButton}>
-                {removalPending ? (
-                  <Text style={styles.removeText}>…</Text>
-                ) : (
-                  <BookmarkIcon filled size={20} color={Palette.primary} />
-                )}
+                <BookmarkIcon filled size={20} color={Palette.primary} />
               </Pressable>
             }
           />

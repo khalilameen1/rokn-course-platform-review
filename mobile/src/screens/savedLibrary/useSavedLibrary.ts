@@ -19,7 +19,7 @@ import {
   type SavedFolderOption,
 } from '../../components/VideoPlayer/courseLearningApi';
 import {sessionIdentityKey} from '../../services/accountStorage';
-import {normalizedFolderName} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
+import {EMPTY_WATCH_LATER_ID, WATCH_LATER_FOLDER_NAME, isWatchLaterFolderName, normalizedFolderName} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
 import {learnerCopy} from '../../constants/learnerCopy';
 import {friendlyNetworkMessage} from '../../services/networkExperience';
 import {useAccountQueryScope} from '../../services/query/accountQueryScope';
@@ -158,10 +158,6 @@ export function useSavedLibrary(initialFolderId?: string) {
   const signedIn = session.data === true;
   const enabled = scope !== null && signedIn;
 
-  const lessons = useInfiniteQuery({
-    ...savedLessonsQueryOptions(scope, activeFolderId),
-    enabled,
-  });
   const folders = useQuery({
     ...savedFoldersQueryOptions(scope, () => {
       const requireFresh = requireFreshFoldersRef.current;
@@ -171,6 +167,26 @@ export function useSavedLibrary(initialFolderId?: string) {
     enabled,
   });
 
+  const folderDeleteKey = useMemo(
+    () => [...keys.all, 'saved-folder-delete'] as const,
+    [keys],
+  );
+
+  const deletingActiveFolder = useIsMutating({
+    mutationKey: folderDeleteKey,
+    predicate: mutation =>
+      (mutation.state.variables as {folder: SavedFolderOption}).folder.id === activeFolderId,
+  }) > 0;
+  const virtualFolder = activeFolderId === EMPTY_WATCH_LATER_ID;
+  const defaultFolder = folders.data?.find(folder => isWatchLaterFolderName(folder.name));
+  useEffect(() => {
+    if (virtualFolder && defaultFolder) setActiveFolderId(defaultFolder.id);
+  }, [defaultFolder, virtualFolder]);
+
+  const lessons = useInfiniteQuery({
+    ...savedLessonsQueryOptions(scope, activeFolderId),
+    enabled: enabled && !virtualFolder && !deletingActiveFolder,
+  });
   // TanStack React Native guide, "Refresh on Screen focus": the first focus
   // is the mount read; every later focus reads page one and the index again
   // (an interrupted "عرض المزيد" is dropped, as before).
@@ -182,6 +198,7 @@ export function useSavedLibrary(initialFolderId?: string) {
     void session.refetch({cancelRefetch: false}).then(async result => {
       if (result.data !== true || scopeRef.current !== owner) return;
       void folders.refetch();
+      if (virtualFolder || deletingActiveFolder) return;
       await client.cancelQueries({queryKey, exact: true});
       if (scopeRef.current !== owner) return;
       client.setQueryData<SavedLessonsData>(queryKey, data =>
@@ -254,11 +271,6 @@ export function useSavedLibrary(initialFolderId?: string) {
     () => [...keys.all, 'saved-folder-create'] as const,
     [keys],
   );
-  const folderDeleteKey = useMemo(
-    () => [...keys.all, 'saved-folder-delete'] as const,
-    [keys],
-  );
-
   const removal = useMutation({
     mutationKey: removalKey,
     mutationFn: async ({item}: {item: SavedLesson; owner: string}) => {
@@ -487,7 +499,7 @@ export function useSavedLibrary(initialFolderId?: string) {
         folderCounts.set(folder.id, folder.lessonsCount);
       }
     });
-    if (activeFolderId !== ALL_SAVED_LESSONS && firstPage && !deletingFolder) {
+    if (activeFolderId !== ALL_SAVED_LESSONS && firstPage && !deletingActiveFolder) {
       // A successful folder-page read outranks a possibly offline index: the
       // list stays selectable and its total is the server's.
       if (!folderMap.has(activeFolderId)) {
@@ -498,6 +510,10 @@ export function useSavedLibrary(initialFolderId?: string) {
         });
       }
       folderCounts.set(activeFolderId, firstPage.total);
+    }
+    if (virtualFolder && !defaultFolder) {
+      folderMap.set(EMPTY_WATCH_LATER_ID, {id: EMPTY_WATCH_LATER_ID, name: WATCH_LATER_FOLDER_NAME});
+      folderCounts.set(EMPTY_WATCH_LATER_ID, 0);
     }
     const displayedMemberships = new Set(cachedRows.map(savedRowKey));
     for (const item of pendingRemovals) {
@@ -536,7 +552,7 @@ export function useSavedLibrary(initialFolderId?: string) {
       groupedSaved: grouped,
       visibleSaved: visible,
     };
-  }, [activeFolderId, deletingFolder, firstPage, folderIndex, rows, cachedRows, pendingRemovals]);
+  }, [activeFolderId, virtualFolder, defaultFolder, deletingActiveFolder, firstPage, folderIndex, rows, cachedRows, pendingRemovals]);
 
   const readingFirstPage = lessons.isFetching && !lessons.isFetchingNextPage;
   const loading =
@@ -544,7 +560,7 @@ export function useSavedLibrary(initialFolderId?: string) {
       ? !scopeFailed
       : !signedIn
       ? session.data === undefined && !session.isError
-      : readingFirstPage || (lessons.data === undefined && !lessons.isError);
+      : virtualFolder ? folders.isLoading : readingFirstPage || (lessons.data === undefined && !lessons.isError);
   const listFailed =
     signedIn &&
     !readingFirstPage &&
@@ -592,6 +608,7 @@ export function useSavedLibrary(initialFolderId?: string) {
     creatingFolder,
     deleteActiveFolder,
     deletingFolder,
+    deletingActiveFolder,
     error,
     folderError,
     folderLoadError,
