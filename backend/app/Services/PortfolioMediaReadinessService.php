@@ -102,7 +102,7 @@ final class PortfolioMediaReadinessService
                 ?? null;
             $result['status'] = $result['video_url'] || $result['playback_url']
                 ? 'ready'
-                : 'failed';
+                : 'processing';
         } catch (Throwable $exception) {
             report($exception);
             // A provider transport failure remains retryable. Only an

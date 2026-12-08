@@ -12,6 +12,8 @@ use Illuminate\Http\Request;
 
 final class PublicPortfolioMediaController extends Controller
 {
+    private const RETRY_HEADERS = ['Retry-After' => '45', 'Cache-Control' => 'no-store'];
+
     /** Signed URLs are identical within one bucket so browsers and the CDN can reuse them. */
     private const SIGNING_BUCKET_SECONDS = 3600;
 
@@ -42,10 +44,12 @@ final class PublicPortfolioMediaController extends Controller
         } elseif ($media->file_type === 'video' && $variant === 'poster') {
             $url = $delivery->videoThumbnail((string) $media->file_path, 'thumbnail.jpg', $bucket)['url'] ?? null;
         } elseif ($media->file_type === 'video') {
-            abort_unless(($readiness->presentation($media)['status'] ?? null) === 'ready', 404);
+            $status = $readiness->presentation($media)['status'];
+            abort_if($status === 'failed', 404);
+            abort_unless($status === 'ready', 503, '', self::RETRY_HEADERS);
             $url = $delivery->videoEmbed((string) $media->file_path, $grace, $bucket)['url'] ?? null;
         }
-        abort_unless(is_string($url) && str_starts_with($url, 'https://'), 404);
+        abort_unless(is_string($url) && str_starts_with($url, 'https://'), 503, '', self::RETRY_HEADERS);
 
         // Match the share page: every new request must check whether the
         // owner hid the project or the publication was suspended.
