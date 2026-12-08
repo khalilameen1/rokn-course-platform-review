@@ -519,7 +519,7 @@ class PortfolioEndpointTest extends ApiTestCase
             ->assertJsonPath('data.thumbnail_url', 'https://cdn.example/portfolio/cover.webp');
         $this->deleteJson('/api/v1/portfolio/1/media/'.$response->json('data.id'))->assertOk();
         foreach (['portfolio/work.webp', 'portfolio/cover.webp'] as $path) {
-            $this->assertDatabaseHas('bunny_storage_cleanup_candidates', ['file_path' => $path]);
+            $this->assertDatabaseHas('bunny_storage_cleanup_candidates', ['path_hash' => hash('sha256', $path)]);
         }
     }
 

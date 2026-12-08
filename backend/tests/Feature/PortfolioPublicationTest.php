@@ -70,6 +70,20 @@ final class PortfolioPublicationTest extends TestCase
             ->assertJsonPath('data.0.is_live', true);
     }
 
+    public function test_finalize_keeps_the_stream_dimensions_for_publication(): void
+    {
+        $owner = $this->owner();
+        $item = $this->work($owner, 'Portrait', ['file_type' => 'video', 'file_path' => (string) Str::uuid()]);
+        $this->mock(BunnyService::class)->shouldReceive('inspectRemoteVideo')->once()->andReturn([
+            'state' => 'ok', 'details' => ['status' => 4, 'width' => 720, 'height' => 1280, 'length' => 13],
+        ]);
+        $delivery = $this->mock(BunnyDeliveryService::class);
+        $delivery->shouldReceive('videoEmbed')->andReturn(['url' => 'https://video.example/embed']);
+        $delivery->shouldReceive('videoPlayback')->andReturn(['url' => 'https://video.example/play']);
+        app(\App\Services\PortfolioMediaMutationService::class)->finalize($owner, $item->id);
+        $this->assertDatabaseHas('portfolio_media', ['id' => $item->mediaFiles->first()->id, 'width' => 720, 'height' => 1280, 'duration_seconds' => 13]);
+    }
+
     public function test_a_public_page_loads_only_visible_work_on_that_page(): void
     {
         $owner = $this->owner();
