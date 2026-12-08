@@ -80,7 +80,9 @@ final class PortfolioPublicationTest extends TestCase
         $this->mock(BunnyService::class)->shouldReceive('uploadFileToStorage')->twice()
             ->andReturnUsing(function ($file) use (&$sizes, &$paths) {
                 $sizes[] = array_slice(getimagesize($file->getRealPath()), 0, 2);
-                return array_shift($paths);
+                $path = array_shift($paths);
+                app(BunnyMediaRegistry::class)->queueStorageCleanup($path, 'portfolio_upload_unpublished');
+                return $path;
             });
         $delivery = $this->mock(BunnyDeliveryService::class);
         $delivery->shouldReceive('storageUrl')->andReturnUsing(fn ($path) => 'https://cdn.example/'.$path);
