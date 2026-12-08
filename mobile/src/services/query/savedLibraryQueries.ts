@@ -156,17 +156,3 @@ export const insertSavedRow = (
   });
   return {...data, pages};
 };
-
-/** A known folder count moves with an optimistic row removal or its rollback. */
-export const adjustFolderCount = (
-  folders: SavedFolderOption[],
-  folderId: string,
-  delta: number,
-) =>
-  folders.map(folder =>
-    folder.id === folderId &&
-    folder.lessonsCount !== undefined &&
-    folder.lessonsCount + delta >= 0
-      ? {...folder, lessonsCount: folder.lessonsCount + delta}
-      : folder,
-  );

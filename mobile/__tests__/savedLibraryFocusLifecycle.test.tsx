@@ -1,3 +1,5 @@
+import {applySavedMembershipChange} from '../src/services/query/savedLibraryInvalidation';
+import {accountQueryKeys} from '../src/services/query/queryKeys';
 import React from 'react';
 import {Alert} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -70,8 +72,8 @@ jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
     mockCreateSavedFolderOption(...args),
   deleteSavedFolderOption: (...args: unknown[]) =>
     mockDeleteSavedFolderOption(...args),
-  removeLessonFromSavedFolder: (...args: unknown[]) =>
-    mockRemoveLessonFromSavedFolder(...args),
+  removeLessonFromSavedFolder: (lessonId: string, folderId: string) =>
+    mockConfirmRemoval(lessonId, folderId),
 }));
 
 jest.mock('../src/services/networkExperience', () => ({
@@ -132,6 +134,13 @@ const refocus = () => {
 };
 
 let client: QueryClient;
+
+async function mockConfirmRemoval(lessonId: string, folderId: string) {
+  const owner = scopeOf();
+  await mockRemoveLessonFromSavedFolder(lessonId, folderId);
+  await client.invalidateQueries({queryKey: accountQueryKeys(owner).savedFolders()});
+  await applySavedMembershipChange(client, owner, {kind: 'remove', lessonId, folderId});
+}
 
 const mountLibrary = async (initialFolderId?: string) => {
   let library!: ReturnType<typeof useSavedLibrary>;
@@ -452,7 +461,11 @@ describe('saved library focus lifecycle', () => {
         expect(view.current.folderCounts.get('7')).toBe(0);
         const readsBefore = mockGetSavedFolderLessonsPage.mock.calls.length;
         await act(async () => {
-          if (outcome === 'success') removal.resolve();
+          if (outcome === 'success') {
+            mockGetSavedFolderOptions.mockResolvedValue([{...folders[0], lessonsCount: 0}]);
+            mockGetSavedFolderLessonsPage.mockResolvedValue({...folderPage('7'), lessons: [], total: 0});
+            removal.resolve();
+          }
           else removal.reject(new Error('offline'));
         });
         await settle();
@@ -463,7 +476,7 @@ describe('saved library focus lifecycle', () => {
           expect(view.current.folderCounts.get('7')).toBe(0);
           expect(view.current.actionError).toBe('');
           expect(mockGetSavedFolderLessonsPage.mock.calls.length).toBe(
-            readsBefore,
+            readsBefore + 1,
           );
         } else {
           // The row and count return, and the interrupted reads resume.
@@ -557,7 +570,11 @@ describe('saved library focus lifecycle', () => {
         expect(view.current.folderCounts.get('7')).toBe(0);
         expect(view.current.folderCounts.get('8')).toBe(20);
         await act(async () => {
-          if (outcome === 'success') removal.resolve();
+          if (outcome === 'success') {
+            mockGetSavedFolderOptions.mockResolvedValue([{...folders[0], lessonsCount: 0}, folders[1]]);
+            mockGetSavedLessonsPage.mockResolvedValue({...firstPage, hasMore: false, total: 20});
+            removal.resolve();
+          }
           else removal.reject(new Error('offline'));
         });
         await settle();
@@ -573,7 +590,7 @@ describe('saved library focus lifecycle', () => {
           outcome === 'success' ? 0 : 1,
         );
         expect(view.current.folderCounts.get('8')).toBe(20);
-        expect(mockGetSavedLessonsPage).toHaveBeenCalledTimes(2);
+        expect(mockGetSavedLessonsPage).toHaveBeenCalledTimes(outcome === 'success' ? 3 : 2);
       } finally {
         await view.unmount();
       }
@@ -834,7 +851,7 @@ describe('saved library focus lifecycle', () => {
   });
 
   it.each(['success', 'failure'])(
-    'owns an unchanged optimistic folder total without an extra metadata read (%s)',
+    'shows the pending folder total and then the confirmed server total (%s)',
     async outcome => {
       mockGetSavedFolderOptions.mockResolvedValue([
         {id: '7', name: 'قائمتي', lessonsCount: 21},
@@ -855,7 +872,13 @@ describe('saved library focus lifecycle', () => {
         await settle();
         expect(view.current.folderCounts.get('7')).toBe(20);
         await act(async () => {
-          if (outcome === 'success') removal.resolve();
+          if (outcome === 'success') {
+            mockGetSavedFolderOptions.mockResolvedValue([
+              {id: '7', name: 'قائمتي', lessonsCount: 20},
+            ]);
+            mockGetSavedFolderLessonsPage.mockResolvedValue({...folderPage('7'), lessons: [], total: 20});
+            removal.resolve();
+          }
           else removal.reject(new Error('offline'));
         });
         await settle();
@@ -863,9 +886,9 @@ describe('saved library focus lifecycle', () => {
           outcome === 'success' ? 20 : 21,
         );
         expect(view.current.saved).toHaveLength(outcome === 'success' ? 0 : 1);
-        expect(mockGetSavedFolderOptions).toHaveBeenCalledTimes(1);
+        expect(mockGetSavedFolderOptions).toHaveBeenCalledTimes(outcome === 'success' ? 2 : 1);
         expect(mockGetSavedLessonsPage).toHaveBeenCalledTimes(1);
-        expect(mockGetSavedFolderLessonsPage).toHaveBeenCalledTimes(1);
+        expect(mockGetSavedFolderLessonsPage).toHaveBeenCalledTimes(outcome === 'success' ? 2 : 1);
         expect(mockRemoveLessonFromSavedFolder).toHaveBeenCalledTimes(1);
       } finally {
         await view.unmount();

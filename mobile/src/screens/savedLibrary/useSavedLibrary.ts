@@ -25,7 +25,6 @@ import {useAccountQueryScope} from '../../services/query/accountQueryScope';
 import {accountQueryKeys} from '../../services/query/queryKeys';
 import {
   ALL_SAVED_LESSONS,
-  adjustFolderCount,
   insertSavedRow,
   removeSavedRows,
   savedFoldersQueryOptions,
@@ -265,27 +264,6 @@ export function useSavedLibrary(initialFolderId?: string) {
       await removeLessonFromSavedFolder(item.id, item.folderId);
     },
     onMutate: ({owner}) => pauseReads(client, owner),
-    onSuccess: (_result, {item, owner}) => {
-      if (owner !== scopeRef.current) return;
-      const ownedKeys = accountQueryKeys(owner);
-      const rowKey = savedRowKey(item);
-      let removed = false;
-      client.setQueriesData<SavedLessonsData>(
-        {queryKey: ownedKeys.savedLessonLists()},
-        data => {
-          if (!data) return data;
-          const next = removeSavedRows(data, row => savedRowKey(row) !== rowKey);
-          if (next !== data) removed = true;
-          return next;
-        },
-      );
-      // The write service may already have refreshed these caches from the server.
-      if (removed) {
-        client.setQueryData<SavedFolderOption[]>(ownedKeys.savedFolders(), cachedFolders =>
-          cachedFolders && adjustFolderCount(cachedFolders, item.folderId, -1),
-        );
-      }
-    },
     onError: (_error, {owner}, interrupted) => {
       if (owner !== scopeRef.current || !interrupted) return;
       resumeReads(client, owner, interrupted);
