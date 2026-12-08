@@ -338,6 +338,15 @@ describe('ركني saved collections', () => {
     expect(cardLabels(renderer)).toEqual(['للمشاهدة لاحقًا، فارغة']);
   });
 
+  it('opens the empty default list without creating a server folder', async () => {
+    mockFolders.mockResolvedValue([]);
+    await act(async () => {
+      renderer = TestRenderer.create(withQueryClient(<MyCorner />, queryTestClient));
+    });
+    await act(async () => cards(renderer)[0].props.onPress());
+    expect(mockNavigate).toHaveBeenCalledWith('SavedLibrary', {folderId: 'empty-watch-later'});
+  });
+
   it('keeps the full-library entry when the first read fails', async () => {
     mockFolders.mockRejectedValue(new Error('offline'));
     await act(async () => {

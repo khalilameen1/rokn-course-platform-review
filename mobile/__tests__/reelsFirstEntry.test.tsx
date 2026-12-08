@@ -382,6 +382,20 @@ describe('first reel metadata critical path', () => {
     expect(params.requestInitialPosition).toHaveBeenCalledTimes(1);
   });
 
+  it.each([true, false])('opens a saved lesson according to its current sample access (%s)', async free => {
+    const course = {...makeCourse(), accessType: 'none'};
+    const reel = course.modules[0].reels[0];
+    reel.isPreview = free;
+    reel.videoUrl = 'https://example.test/sample.mp4';
+    mockLoad.mockResolvedValue({course});
+    params.params = {courseId: course.id, lessonId: reel.lessonId, fromSavedLibrary: true};
+    await mount();
+    expect(params.navigation.replace).toHaveBeenCalledWith(
+      free ? 'Reels' : 'CourseDetails',
+      free ? expect.objectContaining({courseId: course.id, lessonId: reel.lessonId, preview: true}) : {courseId: course.id},
+    );
+  });
+
   it('does not turn a fresh public outline into owned learning access', async () => {
     const course = {...makeCourse(), accessType: 'none'};
     params.params.learningHandoffKey = learningNavigationHandoff.prepare({

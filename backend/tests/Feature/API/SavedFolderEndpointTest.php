@@ -195,6 +195,18 @@ class SavedFolderEndpointTest extends ApiTestCase
         $this->assertNotEquals(404, $response->status());
     }
 
+    public function test_folder_names_are_validated_after_cleaning_and_the_default_label_reuses_its_folder(): void
+    {
+        $this->actingAs($this->user, 'api');
+        $this->postJson('/api/v1/saved-folders', ['name' => "\u{200F}\u{200E}"])->assertUnprocessable();
+        $first = $this->postJson('/api/v1/saved-folders', ['name' => 'المشاهدة لاحقًا']);
+        $id = $first->json('data.id');
+        self::assertNotNull($id);
+        $this->postJson('/api/v1/saved-folders', ['name' => 'للمشاهدة لاحقًا'])
+            ->assertOk()->assertJsonPath('data.id', $id);
+        $this->deleteJson('/api/v1/saved-folders/abc')->assertNotFound();
+    }
+
     public function test_existing_folder_returns_its_visible_count_on_retry_or_name_match(): void
     {
         $this->actingAs($this->user, 'api');

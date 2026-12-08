@@ -105,6 +105,7 @@ describe('save sheet rows reflect and toggle list membership', () => {
   let onToggleSave: jest.Mock<Promise<boolean>, unknown[]>;
   let onRemoveFromList: jest.Mock<Promise<boolean>, unknown[]>;
 
+  const onBookmarkRead = jest.fn();
   const element = (isSaved: boolean, savePending = false) => (
     <FeedSideBar
       course={course}
@@ -113,6 +114,7 @@ describe('save sheet rows reflect and toggle list membership', () => {
       isSaved={isSaved}
       savePending={savePending}
       onToggleSave={onToggleSave}
+      onBookmarkRead={onBookmarkRead}
       onRemoveFromList={onRemoveFromList}
       onBeforeOpenSave={() => true}
       onOpenChat={jest.fn()}
@@ -234,10 +236,17 @@ describe('save sheet rows reflect and toggle list membership', () => {
     expect(onRemoveFromList).not.toHaveBeenCalled();
   });
 
+  it('reports a bookmark removed on another device when the sheet opens', async () => {
+    mockGetSavedLessonFolderMembership.mockResolvedValueOnce({folders: [], folderIds: [], isSaved: false});
+    await openSheet();
+    expect(onBookmarkRead).toHaveBeenCalledWith(false);
+    expect(onToggleSave).not.toHaveBeenCalled();
+  });
+
   it('keeps add-only rows when the membership read fails', async () => {
     mockGetSavedLessonFolderMembership.mockRejectedValueOnce(new Error('404'));
     await openSheet();
-    expect(rowAction('للمراجعة')).toBe(false);
+    expect(hasText('تعذّر التحقق من القوائم المحفوظ فيها الدرس')).toBe(true);
     expect(row('للمراجعة').props.accessibilityState.selected).toBe(false);
     await act(async () => row('للمراجعة').props.onPress());
     expect(onToggleSave).toHaveBeenCalledWith({id: '8', name: 'للمراجعة'});
