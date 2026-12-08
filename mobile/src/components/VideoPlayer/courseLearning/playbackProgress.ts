@@ -143,7 +143,7 @@ const scheduleWatchHistoryFlush = (
 };
 
 const rememberSync = (key: string) => {
-  watchHistoryLastSyncedAt.set(key, Date.now());
+  watchHistoryLastSyncedAt.set(key, serverNowMs());
   while (watchHistoryLastSyncedAt.size > MAX_RECENT_WATCH_SYNC_KEYS) {
     const oldest = watchHistoryLastSyncedAt.keys().next().value;
     if (typeof oldest !== 'string') break;
@@ -173,10 +173,11 @@ const scheduleRemaining = async (
   ) {
     return;
   }
+  const now = serverNowMs();
   const due = Math.max(
-    Date.parse(pending.nextAttemptAt) - Date.now(),
+    Date.parse(pending.nextAttemptAt) - now,
     WATCH_HISTORY_SYNC_INTERVAL_MS -
-      (Date.now() - (watchHistoryLastSyncedAt.get(key) || 0)),
+      (now - (watchHistoryLastSyncedAt.get(key) || 0)),
     0,
   );
   scheduleWatchHistoryFlush(key, boundary, generation, due);
@@ -366,7 +367,7 @@ const flushQueuedSample = async (
   const {key, item, owner, generation} = queued;
   const drain =
     immediate || item.payload.completed || isTerminalWatchHistory(item.payload);
-  const elapsed = Date.now() - (watchHistoryLastSyncedAt.get(key) || 0);
+  const elapsed = serverNowMs() - (watchHistoryLastSyncedAt.get(key) || 0);
   if (!drain && elapsed < WATCH_HISTORY_SYNC_INTERVAL_MS) {
     if (!watchHistoryTimers.has(key) && !watchHistoryFlights.has(key)) {
       scheduleWatchHistoryFlush(

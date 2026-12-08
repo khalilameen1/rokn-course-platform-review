@@ -25,6 +25,8 @@ jest.mock('../src/services/learningPlayerState', () => ({
   updatePlayerStateForScope: jest.fn(async () => undefined),
 }));
 
+import {AppState} from 'react-native';
+import {observeServerTime, serverNowMs} from '../src/utils/serverClock';
 import {requireProductFeature} from '../src/services/productFeatures';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {publicRequest} from '../src/constants/api';
@@ -584,6 +586,32 @@ describe('durable playback evidence acknowledgement ordering', () => {
       cleanup.resolve();
       await Promise.all([retrying, saving]);
       await ticks();
+    }
+  });
+
+  it.each([-60, 0, 60])('delivers a retry after 30 server seconds with %i minutes of device skew', async offset => {
+    const serverTime = Math.ceil(serverNowMs());
+    const priorState = AppState.currentState;
+    const random = jest.spyOn(Math, 'random').mockReturnValue(1);
+    try {
+      AppState.currentState = 'active';
+      jest.setSystemTime(serverTime + offset * 60_000);
+      observeServerTime(new Date(serverTime).toISOString());
+      await seed({lessonId: 72, positionSeconds: 12, completed: false});
+      apiPost.mockRejectedValueOnce(new Error('offline'));
+      await retryPendingPlaybackPositions();
+      await ticks();
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(29_999);
+      await ticks();
+      expect(apiPost).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(1);
+      await ticks();
+      expect(apiPost).toHaveBeenCalledTimes(2);
+      expect(await storedSample()).toBeNull();
+    } finally {
+      random.mockRestore();
+      AppState.currentState = priorState;
     }
   });
 
