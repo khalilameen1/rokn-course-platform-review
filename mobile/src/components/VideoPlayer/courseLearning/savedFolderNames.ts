@@ -1,11 +1,11 @@
-import {truncateToCodePointLimit} from '../../../utils/unicodeText';
+import {cleanUnicodeText, truncateToCodePointLimit} from '../../../utils/unicodeText';
 
 export const limitSavedFolderName = (value: string) =>
   truncateToCodePointLimit(value, 60);
 
 /** Folder names compare as the server's normalized_name does. */
 export const normalizedFolderName = (value: string) =>
-  value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('ar');
+  canonicalFolderName(value).toLocaleLowerCase('ar');
 
 /** The default list one-tap save fills, like Instagram's "All posts". */
 export const WATCH_LATER_FOLDER_NAME = 'المشاهدة لاحقًا';
@@ -13,4 +13,14 @@ export const WATCH_LATER_FOLDER_NAME = 'المشاهدة لاحقًا';
 export const WATCH_LATER_LABEL = 'للمشاهدة لاحقًا';
 
 export const isWatchLaterFolderName = (name: string) =>
-  normalizedFolderName(name) === normalizedFolderName(WATCH_LATER_FOLDER_NAME);
+  cleanUnicodeText(name, false) === WATCH_LATER_FOLDER_NAME;
+
+export function canonicalFolderName(value: string) {
+  const clean = cleanUnicodeText(value, false);
+  return clean === WATCH_LATER_LABEL ? WATCH_LATER_FOLDER_NAME : clean;
+}
+
+export function displayFolderName(name: string) {
+  if (isWatchLaterFolderName(name)) return WATCH_LATER_LABEL;
+  return name === WATCH_LATER_LABEL ? name + ' · قائمة شخصية' : name;
+}

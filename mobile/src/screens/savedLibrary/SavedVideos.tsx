@@ -1,7 +1,6 @@
 import {
-  isWatchLaterFolderName,
+  displayFolderName,
   limitSavedFolderName,
-  WATCH_LATER_LABEL,
 } from '../../components/VideoPlayer/courseLearning/savedFolderNames';
 import {BookmarkIcon} from '../../components/ui/BookmarkIcon';
 import Svg, {Path} from 'react-native-svg';
@@ -217,9 +216,7 @@ export default function SavedVideos({
                     styles.folderChipText,
                     activeFolderId === folder.id && styles.folderChipTextActive,
                   ]}>
-                  {isWatchLaterFolderName(folder.name)
-                    ? WATCH_LATER_LABEL
-                    : formatAuthoredDisplayText(folder.name)}
+                  {formatAuthoredDisplayText(displayFolderName(folder.name))}
                   {count !== undefined ? ` · ${formatArabicNumber(count)}` : ''}
                 </Text>
               </Pressable>
@@ -448,7 +445,7 @@ export default function SavedVideos({
         <View style={styles.folder}>
           {activeFolderId === 'all' ? (
             <Text style={styles.folderTitle}>
-              {formatAuthoredDisplayText(section.name)}
+              {formatAuthoredDisplayText(displayFolderName(section.name))}
             </Text>
           ) : null}
         </View>

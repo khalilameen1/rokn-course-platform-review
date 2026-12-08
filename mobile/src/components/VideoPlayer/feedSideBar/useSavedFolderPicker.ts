@@ -6,7 +6,7 @@ import {
   getSavedLessonFolderMembership,
   type SavedFolderOption,
 } from '../courseLearningApi';
-import {isWatchLaterFolderName} from '../courseLearning/savedFolderNames';
+import {isWatchLaterFolderName, normalizedFolderName} from '../courseLearning/savedFolderNames';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
@@ -266,8 +266,7 @@ export function useSavedFolderPicker({
       return;
     const existing = folders.find(
       folder =>
-        folder.name.trim().toLocaleLowerCase('ar') ===
-        normalizedName.toLocaleLowerCase('ar'),
+        normalizedFolderName(folder.name) === normalizedFolderName(normalizedName),
     );
     if (existing) {
       setName('');

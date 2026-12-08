@@ -19,6 +19,13 @@ class SavedFolder extends Model
         'client_request_id',
     ];
 
+    public const WATCH_LATER_NAME = 'المشاهدة لاحقًا';
+
+    public function getNameAttribute(?string $value): string
+    {
+        return $value === null || $value === '' ? 'قائمة محفوظة' : $value;
+    }
+
     public static function normalizeName(mixed $name): string
     {
         $clean = self::cleanName($name);
@@ -28,7 +35,9 @@ class SavedFolder extends Model
 
     public static function cleanName(mixed $name): string
     {
-        return UnicodeText::clean($name, false);
+        $clean = UnicodeText::clean($name, false);
+
+        return $clean === 'للمشاهدة لاحقًا' ? self::WATCH_LATER_NAME : $clean;
     }
 
     /**

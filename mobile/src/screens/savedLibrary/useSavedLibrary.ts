@@ -19,6 +19,7 @@ import {
   type SavedFolderOption,
 } from '../../components/VideoPlayer/courseLearningApi';
 import {sessionIdentityKey} from '../../services/accountStorage';
+import {normalizedFolderName} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
 import {learnerCopy} from '../../constants/learnerCopy';
 import {friendlyNetworkMessage} from '../../services/networkExperience';
 import {useAccountQueryScope} from '../../services/query/accountQueryScope';
@@ -412,8 +413,7 @@ export function useSavedLibrary(initialFolderId?: string) {
     }
     const existing = folderIndex.find(
       folder =>
-        folder.name.trim().toLocaleLowerCase('ar') ===
-        name.toLocaleLowerCase('ar'),
+        normalizedFolderName(folder.name) === normalizedFolderName(name),
     );
     if (existing) {
       selectFolder(existing.id);

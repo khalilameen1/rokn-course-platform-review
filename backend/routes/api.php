@@ -305,13 +305,13 @@ $registerCourseApiRoutes = function () {
             Route::get('saved-lessons', [SavedSectionController::class, 'getSavedLessons']);
             Route::get('saved-lessons/state', [SavedSectionController::class, 'getSavedLessonState']);
             Route::post('saved-folders', [SavedSectionController::class, 'createFolder']);
-            Route::get('saved-lessons/{lessonId}/folders', [SavedSectionController::class, 'getLessonFolders']);
-            Route::get('saved-folders/{id}/lessons', [SavedSectionController::class, 'getFolderLessons']);
-            Route::get('saved-folders/{id}', [SavedSectionController::class, 'getFolder']);
-            Route::delete('saved-folders/{id}', [SavedSectionController::class, 'deleteFolder']);
-            Route::post('saved-folders/{id}/lessons', [SavedSectionController::class, 'saveLesson']);
-            Route::delete('saved-folders/{id}/lessons/{lessonId}', [SavedSectionController::class, 'removeLesson']);
-            Route::delete('saved-lessons/{lessonId}', [SavedSectionController::class, 'removeLessonEverywhere']);
+            Route::get('saved-lessons/{lessonId}/folders', [SavedSectionController::class, 'getLessonFolders'])->whereNumber('lessonId');
+            Route::get('saved-folders/{id}/lessons', [SavedSectionController::class, 'getFolderLessons'])->whereNumber('id');
+            Route::get('saved-folders/{id}', [SavedSectionController::class, 'getFolder'])->whereNumber('id');
+            Route::delete('saved-folders/{id}', [SavedSectionController::class, 'deleteFolder'])->whereNumber('id');
+            Route::post('saved-folders/{id}/lessons', [SavedSectionController::class, 'saveLesson'])->whereNumber('id');
+            Route::delete('saved-folders/{id}/lessons/{lessonId}', [SavedSectionController::class, 'removeLesson'])->whereNumber('id')->whereNumber('lessonId');
+            Route::delete('saved-lessons/{lessonId}', [SavedSectionController::class, 'removeLessonEverywhere'])->whereNumber('lessonId');
 
             // Kashier Package Payment (authenticated — mobile app uses these)
             Route::get('payment/status/{orderRef}', [PaymentController::class, 'status'])

@@ -6,6 +6,7 @@ import {
   BottomSheetModal,
   BottomSheetScrollView,
 } from '@gorhom/bottom-sheet';
+import {displayFolderName} from './courseLearning/savedFolderNames';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
@@ -462,7 +463,7 @@ const FeedSideBar = ({
                           selected: inFolder,
                         }}
                         disabled={rowsBusy}
-                        accessibilityLabel={folder.name}
+                        accessibilityLabel={displayFolderName(folder.name)}
                         onPress={() => toggleFolder(folder)}
                         style={({pressed}) => [
                           styles.folderRow,
@@ -475,7 +476,7 @@ const FeedSideBar = ({
                           },
                           pressed && styles.pressed,
                         ]}>
-                        <Text style={styles.folderRowText}>{folder.name}</Text>
+                        <Text style={styles.folderRowText}>{displayFolderName(folder.name)}</Text>
                         <Mark
                           kind={
                             inFolder ? 'on' : membershipKnown ? 'off' : 'add'

@@ -7,6 +7,7 @@ namespace App\Http\Controllers\API;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\SavedFolderResource;
 use App\Http\Resources\SavedLessonResource;
+use App\Models\SavedFolder;
 use App\Services\ApiResponseService;
 use App\Services\SavedLibraryService;
 use Illuminate\Http\JsonResponse;
@@ -67,6 +68,9 @@ final class SavedSectionController extends Controller
             ?: $request->header('Idempotency-Key')
             ?: (string) Str::uuid();
         $input = $request->all();
+        if (is_string($input['name'] ?? null)) {
+            $input['name'] = SavedFolder::cleanName($input['name']);
+        }
         $input['client_request_id'] = $requestId;
         $validator = Validator::make($input, [
             'name' => 'required|string|max:60',
@@ -81,7 +85,7 @@ final class SavedSectionController extends Controller
 
         $result = $this->savedLibrary->createFolder(
             auth('api')->user(),
-            (string) $request->input('name'),
+            $input['name'],
             $requestId
         );
 

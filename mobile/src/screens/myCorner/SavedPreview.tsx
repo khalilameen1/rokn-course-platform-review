@@ -1,4 +1,4 @@
-import {limitSavedFolderName, WATCH_LATER_LABEL} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
+import {displayFolderName, limitSavedFolderName, WATCH_LATER_LABEL} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
 import React, {useState} from 'react';
 import {Pressable, Text, TextInput, View} from 'react-native';
 import {AddNewGroupIcon} from '../../assets/SVG';
@@ -164,7 +164,7 @@ export function SavedPreview({
           <View
             key={c.id}
             style={{borderTopColor: Palette.surfacePressed, borderTopWidth: 1}}>
-            {item(c.id, formatAuthoredDisplayText(c.name), c.lessonsCount, () =>
+            {item(c.id, formatAuthoredDisplayText(displayFolderName(c.name)), c.lessonsCount, () =>
               onOpenCollection(c.id),
             )}
           </View>
