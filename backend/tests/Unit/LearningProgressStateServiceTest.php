@@ -22,6 +22,7 @@ final class LearningProgressStateServiceTest extends TestCase
             collect([10])
         );
 
+        self::assertFalse($state['is_completed']);
         self::assertSame(50.0, $state['progress_percentage']);
         self::assertSame('project', $state['next_section']['type']);
         self::assertSame(200, $state['next_section']['project_id']);
