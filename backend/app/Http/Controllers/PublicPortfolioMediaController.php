@@ -34,13 +34,13 @@ final class PublicPortfolioMediaController extends Controller
         );
         abort_if(! $media || ! $media->file_path, 404);
         $variant = $request->query('variant');
-        abort_unless($variant === null || $variant === 'poster', 404);
+        abort_unless($variant === null || $variant === ($media->file_type === 'image' ? 'cover' : 'poster'), 404);
 
         $bucket = self::SIGNING_BUCKET_SECONDS;
         $grace = self::SIGNATURE_GRACE_SECONDS;
         $url = null;
         if ($media->file_type === 'image') {
-            $url = $delivery->storageUrl((string) $media->file_path, $grace, $bucket);
+            $url = $delivery->storageUrl((string) ($variant === 'cover' ? ($media->thumbnail_path ?: $media->file_path) : $media->file_path), $grace, $bucket);
         } elseif ($media->file_type === 'video' && $variant === 'poster') {
             $url = $delivery->videoThumbnail((string) $media->file_path, 'thumbnail.jpg', $bucket)['url'] ?? null;
         } elseif ($media->file_type === 'video') {

@@ -95,7 +95,7 @@ export const appendPortfolioMediaToProject = (
     uploadedMediaCount: Math.max(media.length, project.uploadedMediaCount || 0),
   };
   const cover = portfolioCoverMedia(next.media, project.coverMediaId);
-  if (cover?.uri) next.cover = {uri: cover.uri};
+  if (cover?.uri) next.cover = {uri: cover.thumbnailUri ?? cover.uri};
   return next;
 };
 
@@ -113,7 +113,7 @@ export const removePortfolioMediaFromProject = (
     media,
     coverMediaId,
     ...portfolioLifecycleAfterMediaRemoval(project, media.length),
-    cover: cover?.uri ? {uri: cover.uri} : fallbackPortfolioCover,
+    cover: cover?.uri ? {uri: cover.thumbnailUri ?? cover.uri} : fallbackPortfolioCover,
   };
 };
 

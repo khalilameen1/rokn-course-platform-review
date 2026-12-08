@@ -273,6 +273,7 @@ final class PublicPortfolioService
         ];
         if ($type === 'image') {
             $payload['image_url'] = $url;
+            $payload['cover_url'] = $adminPreview ? $url : $url.'&variant=cover';
         } else {
             $payload['video_url'] = $url;
             $payload['poster_url'] = $adminPreview ? null : $base.'?'.http_build_query($mediaQuery + ['variant' => 'poster']);

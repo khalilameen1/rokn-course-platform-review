@@ -168,9 +168,12 @@ final class PortfolioMediaMutationService
 
             return;
         }
-        if ($media->file_type === 'image' && $media->file_path
-            && ! $this->mediaRegistry->queueStorageCleanup($media->file_path, $reason)) {
-            throw new \RuntimeException('Unable to persist portfolio image cleanup.');
+        if ($media->file_type === 'image') {
+            foreach (array_unique(array_filter([$media->file_path, $media->thumbnail_path])) as $path) {
+                if (! $this->mediaRegistry->queueStorageCleanup($path, $reason)) {
+                    throw new \RuntimeException('Unable to persist portfolio image cleanup.');
+                }
+            }
         }
     }
 }

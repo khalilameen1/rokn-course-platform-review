@@ -13,6 +13,7 @@ import {
 export type PortfolioMediaDto = ApiRecord & {
   file_type?: unknown;
   image_url?: unknown;
+  thumbnail_url?: unknown;
   playback_url?: unknown;
   url_expires_at?: unknown;
 };
@@ -87,6 +88,7 @@ export type PortfolioMedia = {
   id: string;
   type: 'image' | 'video';
   uri?: string;
+  thumbnailUri?: string;
   status: 'ready' | 'processing' | 'failed';
   caption?: string;
   width?: number;
@@ -203,6 +205,7 @@ export const mapPortfolioMedia = (value: unknown): PortfolioMedia[] => {
         type === 'video'
           ? usablePortfolioMediaUrl(item.playback_url, expiresAt)
           : usablePortfolioMediaUrl(item.image_url, expiresAt),
+      thumbnailUri: usablePortfolioMediaUrl(item.thumbnail_url, expiresAt),
       status,
       caption: item.caption ? String(item.caption) : undefined,
       width: Number.isFinite(width) && width > 0 ? width : undefined,
@@ -249,7 +252,7 @@ export const mapPortfolioItem = (
     publicId,
     title: String(item.title || fallback?.title || 'مشروع بدون عنوان'),
     summary: String(item.description ?? fallback?.summary ?? ''),
-    coverUri: cover?.uri ?? fallback?.coverUri,
+    coverUri: cover?.thumbnailUri ?? cover?.uri ?? fallback?.coverUri,
     coverMediaId,
     role: typeof item.role === 'string' ? item.role : fallback?.role ?? '',
     // `tools` is the stored field; `skills` is the server's alias of it.

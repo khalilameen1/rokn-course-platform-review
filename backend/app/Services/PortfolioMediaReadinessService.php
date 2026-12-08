@@ -19,7 +19,7 @@ final class PortfolioMediaReadinessService
      *     status:string,
      *     video_url:?string,
      *     playback_url:?string,
-     *     image_url:?string,
+     *     image_url:?string, thumbnail_url?:?string,
      *     width?:int, height?:int, duration_seconds?:int,
      *     url_expires_at:?string
      * }
@@ -44,6 +44,9 @@ final class PortfolioMediaReadinessService
                     300
                 );
                 $result['image_url'] = $signedUrl ?: null;
+                if ($signedUrl && ! empty($media->thumbnail_path)) {
+                    $result['thumbnail_url'] = $this->delivery->storageUrl((string) $media->thumbnail_path, 300);
+                }
                 $result['url_expires_at'] = $signedUrl
                     ? now()->addSeconds(300)->toIso8601String()
                     : null;
