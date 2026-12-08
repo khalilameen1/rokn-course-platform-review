@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Services\PublicPortfolioService;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 class PublicPortfolioController extends Controller
 {
-    public function show(string $slug, PublicPortfolioService $service): Response
+    public function show(string $slug, PublicPortfolioService $service, Request $request): Response
     {
-        $portfolio = $service->find($slug);
+        $portfolio = $service->find($slug, max(1, $request->integer('page', 1)), 24);
         abort_if(! $portfolio, 404);
 
         return $this->page(view('portfolio.public', compact('portfolio')));

@@ -81,6 +81,13 @@
         @endforeach
     </div></section>
     @endif
+    @php($pages = $portfolio['projects_pagination'] ?? null)
+    @if($pages && $pages['last_page'] > 1)
+    <nav class="actions" aria-label="صفحات المشروعات">
+        @if($pages['current_page'] > 1)<a class="button secondary" rel="prev" href="?page={{ min($pages['last_page'], $pages['current_page'] - 1) }}">السابق</a>@endif
+        @if($pages['current_page'] < $pages['last_page'])<a class="button secondary" rel="next" href="?page={{ $pages['current_page'] + 1 }}">التالي</a>@endif
+    </nav>
+    @endif
 </main>
 <footer><div class="wrap">بورتفوليو على ركن
     @unless($isAdminPreview)

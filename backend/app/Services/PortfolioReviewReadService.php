@@ -9,6 +9,8 @@ use App\Models\PortfolioMedia;
 use App\Models\PortfolioPublication;
 use App\Models\User;
 use App\Support\RoknPublicUrl;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -162,6 +164,50 @@ final readonly class PortfolioReviewReadService
         return ['publication' => $publication, 'projects' => $this->effectiveProjects($user, $publication['content'])];
     }
 
+    private function visibleItems(User $user): Builder
+    {
+        return PortfolioItem::query()->where('user_id', $user->id)->available()->whereNull('hidden_at')
+            ->orderByDesc('is_featured')->orderBy('sort_order')->orderByDesc('id');
+    }
+
+    /** Count and page only projects with a surviving file from the published revision. */
+    public function projectPage(User $user, array $content, int $page, int $perPage): array
+    {
+        $projects = collect($content['projects'] ?? [])->keyBy('item.id');
+        $files = [];
+        foreach ($projects as $itemId => $project) {
+            foreach ($project['media'] ?? [] as $file) {
+                $files[] = [(int) $itemId, (int) $file['id'], $file['public_id'], $file['file_type'], $file['file_path']];
+            }
+        }
+        $snapshot = json_encode($files, JSON_THROW_ON_ERROR);
+        // Compare identity byte for byte, including paths that differ only in case.
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            $matchedFiles = DB::query()->fromRaw('json_each(?) as f', [$snapshot])
+                ->selectRaw("json_extract(f.value,'$[0]') as item_id, json_extract(f.value,'$[1]') as media_id,
+                    json_extract(f.value,'$[2]') as uuid, json_extract(f.value,'$[3]') as kind, json_extract(f.value,'$[4]') as path");
+        } else {
+            $matchedFiles = DB::query()->fromRaw("JSON_TABLE(?, '$[*]' COLUMNS (
+                item_id BIGINT PATH '$[0]', media_id BIGINT PATH '$[1]', uuid VARCHAR(36) PATH '$[2]',
+                kind VARCHAR(16) PATH '$[3]', path TEXT PATH '$[4]')) as f", [$snapshot])
+                ->selectRaw('item_id, media_id, CAST(uuid AS BINARY) as uuid, CAST(kind AS BINARY) as kind, CAST(path AS BINARY) as path');
+        }
+        $eligible = PortfolioMedia::query()->available()->joinSub($matchedFiles, 'published', function ($join) {
+            $join->on('portfolio_media.id', 'published.media_id')
+                ->on('portfolio_media.portfolio_item_id', 'published.item_id')
+                ->on('portfolio_media.public_id', 'published.uuid')->on('portfolio_media.file_type', 'published.kind')
+                ->on('portfolio_media.file_path', 'published.path');
+        })->select('portfolio_media.portfolio_item_id');
+
+        $items = $this->visibleItems($user)->whereIn('id', $eligible)->toBase()->paginate($perPage, ['id'], 'page', $page);
+        $selection = $projects->only($items->pluck('id'))->values()->all();
+
+        return [
+            'projects' => $this->effectiveProjects($user, ['projects' => $selection]),
+            'pagination' => ['current_page' => $page, 'last_page' => $items->lastPage(), 'per_page' => $perPage, 'total' => $items->total()],
+        ];
+    }
+
     private function canShare(User $user): bool
     {
         return $user->portfolio_sharing_suspended_at === null && $user->active
@@ -211,13 +257,11 @@ final readonly class PortfolioReviewReadService
         if ($byId->isEmpty()) {
             return [];
         }
-        $live = PortfolioItem::query()->where('user_id', $user->id)->whereIntegerInRaw('id', $byId->keys())
+        $live = $this->visibleItems($user)->whereIntegerInRaw('id', $byId->keys())
             ->when($projectId !== null, fn ($query) => $query->where('public_id', $projectId))
             ->when($exclude !== null, fn ($query) => $query->where(fn ($items) => $items->whereNull('public_id')->orWhere('public_id', '<>', $exclude)))
-            ->available()->whereNull('hidden_at')
             ->with(['mediaFiles' => fn ($media) => $media->available()
-                ->when($mediaPublicId !== null, fn ($query) => $query->where('public_id', $mediaPublicId))])
-            ->orderByDesc('is_featured')->orderBy('sort_order')->orderByDesc('id');
+                ->when($mediaPublicId !== null, fn ($query) => $query->where('public_id', $mediaPublicId))]);
 
         $effective = [];
         foreach ($limit === null ? $live->get() : $live->lazy(max(1, $limit)) as $item) {

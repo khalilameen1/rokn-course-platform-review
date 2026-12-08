@@ -34,22 +34,23 @@ final class PublicPortfolioService
 
         // Publication fallback and privacy filtering are read-only. Draft state
         // is reconciled by the existing write-path signal, never by a visitor.
-        $live = $this->reviews->livePublication($user);
-        if (! $live) {
+        $publication = $this->reviews->publication($user);
+        if (! $publication) {
             return null;
         }
-        $publication = $live['publication'];
+        $page = $projectPage !== null || $projectsPerPage !== null
+            ? $this->reviews->projectPage($user, $publication['content'], max(1, $projectPage ?? 1), max(1, min(100, $projectsPerPage ?? 24)))
+            : null;
 
         return $this->portfolioPayload(
             $user,
             (array) ($publication['content']['profile'] ?? []),
             $publication['content']['profile_image_url'] ?? null,
-            $live['projects'],
+            $page['projects'] ?? $this->reviews->effectiveProjects($user, $publication['content']),
             $slug,
             ['revision' => $publication['revision'], 'snapshot' => $publication['hash']],
             false,
-            $projectPage,
-            $projectsPerPage
+            $page['pagination'] ?? null
         );
     }
 
@@ -74,7 +75,7 @@ final class PublicPortfolioService
         $portfolio = $this->portfolioPayload(
             $user, (array) ($content['profile'] ?? []), $content['profile_image_url'] ?? null,
             [...$entries, ...$more], $slug, ['revision' => $publication['revision'], 'snapshot' => $publication['hash']],
-            false, null, null
+            false, null
         );
         $project = $portfolio['projects'][0];
 
@@ -120,7 +121,6 @@ final class PublicPortfolioService
             (string) $user->portfolio_slug,
             ['revision' => $snapshot['revision'], 'snapshot' => $snapshot['hash']],
             true,
-            null,
             null
         ) + [
             'review' => [
@@ -180,23 +180,9 @@ final class PublicPortfolioService
         string $slug,
         array $mediaQuery,
         bool $adminPreview,
-        ?int $projectPage,
-        ?int $projectsPerPage
+        ?array $projectPagination
     ): array {
         $profile = (new User)->setRawAttributes($profileContent);
-        $projectPagination = null;
-        if ($projectPage !== null || $projectsPerPage !== null) {
-            $perPage = max(1, min(100, $projectsPerPage ?? 24));
-            $page = max(1, $projectPage ?? 1);
-            $total = count($entries);
-            $projectPagination = [
-                'current_page' => $page,
-                'last_page' => max(1, (int) ceil($total / $perPage)),
-                'per_page' => $perPage,
-                'total' => $total,
-            ];
-            $entries = array_slice($entries, ($page - 1) * $perPage, $perPage);
-        }
         $projects = array_map(fn (array $entry): array => $this->projectPayload(
             $entry, $slug, $adminPreview, $mediaQuery
         ), $entries);
