@@ -144,11 +144,11 @@ final class CoachReplyText
     private static function withoutHelpOffer(array $lines): array
     {
         $last = self::lastContentIndex($lines);
-        if ($last === null || self::contentLines($lines) < 2 || mb_strlen($lines[$last]) > 70) {
+        if ($last === null || self::contentLines($lines) < 2) {
             return $lines;
         }
         if (preg_match(
-            '/(?:أساعدك|اساعدك|تحتاج مساعدة|محتاج مساعدة|عايز مساعدة|حاجة تانية|حاجه تانيه|سؤال تاني|سؤال تانى|استفسار تاني).{0,20}[؟?!]?\s*$/u',
+            '/\A(?:تحب (?:أساعدك|اساعدك)(?: في حاجة تانية)?|لو (?:محتاج|عايز) (?:مساعدة(?: تانية)?|حاجة تانية) (?:قولي|قول لي))[؟?!]?\z/u',
             $lines[$last]
         )) {
             unset($lines[$last]);
