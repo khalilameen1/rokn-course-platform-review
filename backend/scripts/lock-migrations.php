@@ -20,12 +20,12 @@ $root = dirname(__DIR__);
 $lockPath = $root.'/database/migration-lock.json';
 $directory = $root.'/database/migrations';
 
-$files = glob($directory.'/*.php') ?: [];
+$files = [...(glob($directory.'/*.php') ?: []), ...(glob($directory.'/recovery/*.php') ?: [])];
 sort($files, SORT_STRING);
 $current = [];
 foreach ($files as $file) {
     $normalized = str_replace(["\r\n", "\r"], "\n", (string) file_get_contents($file));
-    $current[basename($file)] = hash('sha256', $normalized);
+    $current[str_replace('\\', '/', substr($file, strlen($directory) + 1))] = hash('sha256', $normalized);
 }
 
 $locked = is_file($lockPath)

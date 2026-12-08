@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Console\ReleaseMigrateCommand;
 use App\Contracts\StoreNotificationAuthenticityVerifier;
 use App\Contracts\StorePurchaseProviderGateway;
 use App\Http\Middleware\TrustHosts;
@@ -9,6 +10,7 @@ use App\Services\AppArtworkService;
 use App\Services\LiveStoreNotificationAuthenticityVerifier;
 use App\Services\LiveStorePurchaseProviderGateway;
 use App\Services\StudentNotificationPresentationService;
+use Illuminate\Database\Console\Migrations\MigrateCommand;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\MigrationsEnded;
 use Illuminate\Http\Request;
@@ -29,6 +31,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register()
     {
+        $this->app->extend(MigrateCommand::class, static fn ($command, $app) => new ReleaseMigrateCommand($app['migrator'], $app['events']));
+
         $this->app->bind(
             StorePurchaseProviderGateway::class,
             LiveStorePurchaseProviderGateway::class

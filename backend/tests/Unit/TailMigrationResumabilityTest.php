@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Console\ReleaseMigrateCommand;
 use PHPUnit\Framework\TestCase;
 
 final class TailMigrationResumabilityTest extends TestCase
@@ -19,7 +20,7 @@ final class TailMigrationResumabilityTest extends TestCase
         $tailStartsAt = (string) $manifest['tailStartsAt'];
         $violations = [];
 
-        foreach (glob($backend.'/database/migrations/*.php') ?: [] as $file) {
+        foreach ($this->migrationFiles($backend) as $file) {
             $name = pathinfo($file, PATHINFO_FILENAME);
             $timestamp = substr($name, 0, 17);
             if (strcmp($timestamp, $tailStartsAt) < 0) {
@@ -64,7 +65,7 @@ final class TailMigrationResumabilityTest extends TestCase
         $tailStartsAt = (string) $manifest['tailStartsAt'];
         $violations = [];
 
-        foreach (glob($backend.'/database/migrations/*.php') ?: [] as $file) {
+        foreach ($this->migrationFiles($backend) as $file) {
             $name = pathinfo($file, PATHINFO_FILENAME);
             if (strcmp(substr($name, 0, 17), $tailStartsAt) < 0) {
                 continue;
@@ -96,7 +97,7 @@ final class TailMigrationResumabilityTest extends TestCase
         $tailStartsAt = (string) $manifest['tailStartsAt'];
         $groups = [];
 
-        foreach (glob($backend.'/database/migrations/*.php') ?: [] as $file) {
+        foreach ($this->migrationFiles($backend) as $file) {
             $name = pathinfo($file, PATHINFO_FILENAME);
             $timestamp = substr($name, 0, 17);
             if (strcmp($timestamp, $tailStartsAt) < 0) {
@@ -131,6 +132,13 @@ final class TailMigrationResumabilityTest extends TestCase
         }
 
         self::assertSame([], $violations, implode(PHP_EOL, $violations));
+    }
+
+    private function migrationFiles(string $backend): array
+    {
+        $directory = $backend.'/database/migrations';
+
+        return ReleaseMigrateCommand::withRecoveryCopies(glob($directory.'/*.php') ?: [], $directory);
     }
 
     private function withoutComments(string $code): string

@@ -143,6 +143,13 @@ final class AccessPlanSnapshotMysqlConstraintTest extends TestCase
         }
     }
 
+    public function test_course_price_keeps_piastres_on_the_migrated_schema(): void
+    {
+        $fixture = $this->commercialFixture('basic', '19.75');
+
+        self::assertSame('19.75', DB::table('course_access_plans')->where('id', $fixture['plan_id'])->value('price_egp'));
+    }
+
     public function test_repeated_cash_capture_writes_one_complete_course_receipt(): void
     {
         $fixture = $this->commercialFixture('mentor');
@@ -211,7 +218,7 @@ final class AccessPlanSnapshotMysqlConstraintTest extends TestCase
         self::assertSame(0, (int) $user->fresh()->wallet_reward_coins);
     }
 
-    private function commercialFixture(string $code): array
+    private function commercialFixture(string $code, ?string $priceEgp = null): array
     {
         $suffix = bin2hex(random_bytes(8));
         $now = now();
@@ -237,6 +244,7 @@ final class AccessPlanSnapshotMysqlConstraintTest extends TestCase
             'name_ar' => $terms['name_ar'],
             'name_en' => ucfirst($code),
             'price_coins' => $terms['price_coins'],
+            'price_egp' => $priceEgp,
             'minimum_paid_coins' => $terms['minimum_paid_coins'],
             'chat_enabled' => $terms['chat_enabled'],
             'chat_message_limit' => $terms['chat_message_limit'],

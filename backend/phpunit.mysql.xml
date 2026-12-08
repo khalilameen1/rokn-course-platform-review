@@ -7,6 +7,7 @@
     <testsuite name="MySQL contract">
       <file>./tests/Feature/AppArtworkMysqlStorageTest.php</file>
       <file>./tests/Feature/AccessPlanSnapshotMysqlConstraintTest.php</file>
+      <file>./tests/Feature/CourseCashPriceMigrationTest.php</file>
       <file>./tests/Feature/WalletCurrentLedgerMysqlTest.php</file>
       <file>./tests/Feature/CommerceQuotaMysqlTest.php</file>
       <file>./tests/Feature/CourseHeroSelectionMysqlTest.php</file>
@@ -25,6 +26,10 @@
     <server name="MAIL_MAILER" value="array"/>
     <server name="QUEUE_CONNECTION" value="sync"/>
     <server name="SESSION_DRIVER" value="array"/>
+    <server name="KASHIER_MODE" value="test" force="true"/>
+    <server name="KASHIER_TEST_API_KEY" value="test-api-key-not-a-secret" force="true"/>
+    <server name="KASHIER_TEST_SECRET_KEY" value="test-dashboard-key-not-a-secret" force="true"/>
+    <server name="KASHIER_TEST_MID" value="MID-TEST-000" force="true"/>
     <server name="LOG_CHANNEL" value="null"/>
     <server name="NIGHTWATCH_ENABLED" value="false"/>
   </php>

@@ -423,6 +423,7 @@
         "2026_12_07_000001_track_product_journey_delivery.php": "44f64c64bbe2e53e199b4394cb7fd78ef3c56437145948f2f9a476d24b4dbcb7",
         "2026_12_07_000004_create_chatwoot_contacts.php": "e307def80b41bea4d4f35770a80c234706f65ecedfd7e80f1cb32df0d412e2cb",
         "2026_12_08_000003_allow_pending_chatwoot_contacts.php": "a6f2b395d097059fa629a360b8d1933b14783ed4e10d153c043411f00773cf5e",
-        "2026_12_08_000007_allow_grants_without_legacy_sqlite_tenant.php": "e2c352258b6661c67cdd50c7de4b02c35fcb5e5c02403bec8662b01ca2630802"
+        "2026_12_08_000007_allow_grants_without_legacy_sqlite_tenant.php": "e2c352258b6661c67cdd50c7de4b02c35fcb5e5c02403bec8662b01ca2630802",
+        "recovery/2026_12_06_000002_add_course_cash_prices.php": "b5159acc130e40539da28a25ddec9fb331e0808d15fcb4b96d2e878cfdc52a01"
     }
 }
