@@ -14,7 +14,7 @@ import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
 } from '../../services/accountStorage';
-import {learnerCopy} from '../../constants/learnerCopy';
+import {savedActionError} from '../../components/VideoPlayer/courseLearning/savedActionError';
 
 type Params = {
   loadedCourse: MutableRefObject<CourseLearningData | null>;
@@ -118,7 +118,7 @@ export const useReelsSavedLessons = ({
           if (optimisticApplied) {
             reflectSaved(currentlySaved);
           }
-          setConnectionNote(`معرفناش نحدّث المحفوظات\n${learnerCopy.networkRetry}`);
+          setConnectionNote(savedActionError(error));
         }
         throw error;
       } finally {
@@ -179,7 +179,19 @@ export const useReelsSavedLessons = ({
     [runSavedCommand],
   );
 
+  const reflectServerBookmark = useCallback((lessonId: string, isSaved: boolean) => {
+    const key = [ownerGeneration.current, loadedCourse.current?.id, lessonId].join(':');
+    if (pendingRef.current.has(key) || savedLessonsRef.current.has(lessonId) === isSaved) return;
+    setSavedLessons(current => {
+      const next = new Set(current);
+      if (isSaved) next.add(lessonId);
+      else next.delete(lessonId);
+      return next;
+    });
+  }, [loadedCourse, ownerGeneration, setSavedLessons]);
+
   return {
+    reflectServerBookmark,
     savedLessons,
     savedLessonsVersion,
     savingLessons,

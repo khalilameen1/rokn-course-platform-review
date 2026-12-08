@@ -79,6 +79,7 @@ interface FeedSideBarProps {
    * Removes the lesson from one list only; resolves true when the server
    * confirmed. Without it the list rows stay add-only.
    */
+  onBookmarkRead?: (isSaved: boolean) => void;
   onRemoveFromList?: (
     folder: SavedFolderOption,
     stillSavedElsewhere: boolean,
@@ -101,6 +102,7 @@ const FeedSideBar = ({
   savePending,
   bottomInset = 0,
   onToggleSave,
+  onBookmarkRead,
   onRemoveFromList,
   onBeforeOpenSave,
   onOpenChat,
@@ -147,6 +149,7 @@ const FeedSideBar = ({
     createAndSave,
     creating: folderBusy,
     error: folderError,
+    clearError: clearFolderError,
     folders,
     loading: foldersLoading,
     loadError: folderLoadError,
@@ -165,7 +168,8 @@ const FeedSideBar = ({
     dismiss: dismissSaveSheet,
     lessonId: currentReel.lessonId,
     onBeforeOpen: onBeforeOpenSave,
-    onRemoveFromList,
+    onBookmarkRead,
+  onRemoveFromList,
     onToggleSave,
     present: presentSaveSheet,
   });
@@ -402,7 +406,12 @@ const FeedSideBar = ({
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
-              onPress={() => setCreating(!creating)}>
+              disabled={folderBusy}
+              accessibilityState={{disabled: folderBusy}}
+              onPress={() => {
+                clearFolderError();
+                setCreating(!creating);
+              }}>
               {creating ? (
                 <Text style={{fontSize: 25, color: '#ccd4df'}}>×</Text>
               ) : (

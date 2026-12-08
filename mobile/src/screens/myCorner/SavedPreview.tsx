@@ -1,4 +1,5 @@
 import {displayFolderName, limitSavedFolderName, WATCH_LATER_LABEL} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
+import {savedActionError} from '../../components/VideoPlayer/courseLearning/savedActionError';
 import React, {useState} from 'react';
 import {Pressable, Text, TextInput, View} from 'react-native';
 import {AddNewGroupIcon} from '../../assets/SVG';
@@ -60,8 +61,8 @@ export function SavedPreview({
       setName('');
       setEditing(false);
       setError('');
-    } catch {
-      setError('تعذر إنشاء القائمة');
+    } catch (cause) {
+      setError(savedActionError(cause, 'تعذّر إنشاء القائمة'));
     } finally {
       setBusy(false);
     }

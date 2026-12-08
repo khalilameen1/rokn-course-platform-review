@@ -75,6 +75,7 @@ type ReelsFeedActions = {
     files: SelectedProjectFile[],
     note?: string,
   ) => Promise<ProjectSubmissionOutcome>;
+  reflectServerBookmark: (lessonId: string, isSaved: boolean) => void;
   removeFromList: (
     reel: CourseReel,
     folder: SavedFolderOption,
@@ -142,6 +143,9 @@ const ReelsFeedRow = memo(
         ) ?? Promise.resolve(false),
       [call, reel],
     );
+    const onBookmarkRead = useCallback((isSaved: boolean) => {
+      if (reel) call(latest => latest.reflectServerBookmark(reel.lessonId, isSaved));
+    }, [call, reel]);
     const onRemoveFromList = useCallback(
       (folder: SavedFolderOption, stillSavedElsewhere: boolean) =>
         call(latest =>
@@ -308,6 +312,7 @@ const ReelsFeedRow = memo(
         onPlaybackSpeedChange={onPlaybackSpeedChange}
         onQualityChange={onQualityChange}
         onToggleSave={onToggleSave}
+        onBookmarkRead={onBookmarkRead}
         onRemoveFromList={onRemoveFromList}
         onBeforeOpenSave={onBeforeOpenSave}
         onOpenChat={onOpenChat}
@@ -376,6 +381,7 @@ export const useReelsFeedRenderer = ({
   submitProject,
   applyReviewResolution,
   refreshCourseEntitlements,
+  reflectServerBookmark,
   removeFromList,
   toggleSaved,
   topInset,
@@ -438,6 +444,7 @@ export const useReelsFeedRenderer = ({
     projectId: string,
     resolution: ProjectResolution,
   ) => void;
+  reflectServerBookmark: (lessonId: string, isSaved: boolean) => void;
   removeFromList: (
     reel: CourseReel,
     folder: SavedFolderOption,
@@ -464,6 +471,7 @@ export const useReelsFeedRenderer = ({
     preview,
     previewCount,
     refreshCourseEntitlements,
+    reflectServerBookmark,
     removeFromList,
     requestPlaybackManifest,
     scheduleDelayedAction,

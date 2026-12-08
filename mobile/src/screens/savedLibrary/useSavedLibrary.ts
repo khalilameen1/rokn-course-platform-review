@@ -20,6 +20,7 @@ import {
 } from '../../components/VideoPlayer/courseLearningApi';
 import {sessionIdentityKey} from '../../services/accountStorage';
 import {EMPTY_WATCH_LATER_ID, WATCH_LATER_FOLDER_NAME, isWatchLaterFolderName, normalizedFolderName} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
+import {savedActionError} from '../../components/VideoPlayer/courseLearning/savedActionError';
 import {learnerCopy} from '../../constants/learnerCopy';
 import {friendlyNetworkMessage} from '../../services/networkExperience';
 import {useAccountQueryScope} from '../../services/query/accountQueryScope';
@@ -302,9 +303,9 @@ export function useSavedLibrary(initialFolderId?: string) {
       setNewFolderName('');
       setShowCreateFolder(false);
     },
-    onError: (_error, {owner, intent}) => {
+    onError: (error, {owner, intent}) => {
       if (owner !== scopeRef.current || intent !== folderIntent.current) return;
-      setFolderError(`تعذّر إنشاء القائمة\n${learnerCopy.networkRetry}`);
+      setFolderError(savedActionError(error, 'تعذّر إنشاء القائمة'));
     },
   });
 
@@ -346,7 +347,7 @@ export function useSavedLibrary(initialFolderId?: string) {
       if (owner !== scopeRef.current) return;
       setActiveFolderId(current => current === folder.id ? ALL_SAVED_LESSONS : current);
     },
-    onError: (_error, {folder, owner}, context) => {
+    onError: (error, {folder, owner}, context) => {
       if (owner !== scopeRef.current || !context) return;
       const ownedKeys = accountQueryKeys(owner);
       client.setQueryData<SavedFolderOption[]>(
@@ -372,7 +373,7 @@ export function useSavedLibrary(initialFolderId?: string) {
         });
       });
       resumeReads(client, owner, context.interrupted);
-      setFolderError(`تعذّر حذف القائمة\n${learnerCopy.networkRetry}`);
+      setFolderError(savedActionError(error, 'تعذّر حذف القائمة'));
     },
   });
 

@@ -13,6 +13,7 @@ import {
   sessionIdentityKey,
 } from '../../../services/accountStorage';
 import type {RootState} from '../../../store/store';
+import {savedActionError} from '../courseLearning/savedActionError';
 import {learnerCopy} from '../../../constants/learnerCopy';
 
 const REMOVE_FAILED = `معرفناش نحدّث المحفوظات\n${learnerCopy.networkRetry}`;
@@ -26,6 +27,7 @@ export function useSavedFolderPicker({
   dismiss,
   lessonId,
   onBeforeOpen,
+  onBookmarkRead,
   onRemoveFromList,
   onToggleSave,
   present,
@@ -35,6 +37,7 @@ export function useSavedFolderPicker({
   /** With onRemoveFromList, the sheet reads which lists hold this lesson. */
   lessonId?: string;
   onBeforeOpen: () => boolean;
+  onBookmarkRead?: (saved: boolean) => void;
   onRemoveFromList?: (
     folder: SavedFolderOption,
     stillSavedElsewhere: boolean,
@@ -137,8 +140,9 @@ export function useSavedFolderPicker({
           assertAccountSessionBoundary(boundary);
           if (stillOwned(generation)) {
             setFolders(nextFolders);
-            setLoadError('');
+            setLoadError(membershipEnabled && !snapshot ? 'تعذّر التحقق من القوائم المحفوظ فيها الدرس' : '');
             if (membershipRevision === membershipRevisionRef.current) {
+              if (snapshot) onBookmarkRead?.(snapshot.isSaved);
               setMembership(
                 snapshot ? new Set(snapshot.folderIds) : null,
               );
@@ -154,7 +158,7 @@ export function useSavedFolderPicker({
         }
       })();
     },
-    [lessonId, membershipEnabled, stillOwned],
+    [lessonId, membershipEnabled, onBookmarkRead, stillOwned],
   );
 
   const open = useCallback(() => {
@@ -291,9 +295,9 @@ export function useSavedFolderPicker({
       ]);
       setName(current => (current.trim() === normalizedName ? '' : current));
       saveInFolder(created);
-    } catch {
+    } catch (cause) {
       if (stillOwned(generation)) {
-        setError(`معرفناش نعمل القائمة\n${learnerCopy.networkRetry}`);
+        setError(savedActionError(cause, 'تعذّر إنشاء القائمة'));
       }
     } finally {
       if (generation === generationRef.current) creatingRef.current = false;
@@ -306,6 +310,7 @@ export function useSavedFolderPicker({
     close: onDismiss,
     creating,
     error,
+    clearError: () => setError(''),
     folders: visibleFolders,
     loading,
     loadError,

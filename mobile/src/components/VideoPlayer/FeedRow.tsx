@@ -54,6 +54,7 @@ interface FeedRowProps {
    * Removes the lesson from one list only; resolves true when the server
    * confirmed. Without it the save sheet keeps its add-only rows.
    */
+  onBookmarkRead?: (isSaved: boolean) => void;
   onRemoveFromList?: (
     folder: SavedFolderOption,
     stillSavedElsewhere: boolean,
@@ -97,6 +98,7 @@ const FeedRow = ({
   onPlaybackSpeedChange,
   onQualityChange,
   onToggleSave,
+  onBookmarkRead,
   onRemoveFromList,
   onBeforeOpenSave,
   onOpenChat,
@@ -342,6 +344,7 @@ const FeedRow = ({
               savePending={savePending}
               bottomInset={bottomInset}
               onToggleSave={onToggleSave}
+              onBookmarkRead={onBookmarkRead}
               onRemoveFromList={onRemoveFromList}
               onBeforeOpenSave={onBeforeOpenSave}
               onOpenChat={onOpenChat}
