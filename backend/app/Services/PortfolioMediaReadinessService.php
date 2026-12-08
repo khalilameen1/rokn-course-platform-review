@@ -20,6 +20,7 @@ final class PortfolioMediaReadinessService
      *     video_url:?string,
      *     playback_url:?string,
      *     image_url:?string,
+     *     width?:int, height?:int, duration_seconds?:int,
      *     url_expires_at:?string
      * }
      */
@@ -91,6 +92,16 @@ final class PortfolioMediaReadinessService
             // processing, JIT-only or unknown GET status to custom-player ready.
             if (! BunnyService::providerVideoStatusIsPlayable($providerStatus)) {
                 return $result;
+            }
+
+            $width = (int) ($details['width'] ?? 0);
+            $height = (int) ($details['height'] ?? 0);
+            if ($width > 0 && $height > 0) {
+                $result['width'] = $width;
+                $result['height'] = $height;
+            }
+            if ((int) ($details['length'] ?? 0) > 0) {
+                $result['duration_seconds'] = (int) $details['length'];
             }
 
             $embed = $this->delivery->videoEmbed((string) $media->file_path, 300);

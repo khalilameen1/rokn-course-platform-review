@@ -16,6 +16,18 @@
     var items = [], index = 0, opener = null;
     var rtl = (document.documentElement.getAttribute('dir') || '').toLowerCase() === 'rtl';
 
+    // Older publications predate stored video dimensions.
+    function usePosterSize(box, poster) {
+        if (!box.style.aspectRatio && poster.naturalWidth && poster.naturalHeight) {
+            box.style.aspectRatio = poster.naturalWidth + ' / ' + poster.naturalHeight;
+        }
+    }
+    document.querySelectorAll('.video img').forEach(function (poster) {
+        var box = poster.closest('.video');
+        if (poster.complete) usePosterSize(box, poster);
+        else poster.addEventListener('load', function () { usePosterSize(box, poster); }, {once: true});
+    });
+
     function show(i) {
         index = (i + items.length) % items.length;
         var link = items[index], thumb = link.querySelector('img');
@@ -39,10 +51,7 @@
         var play = event.target.closest && event.target.closest('[data-video-src] > a.video-play');
         if (play) {
             event.preventDefault();
-            var box = play.parentElement, poster = play.querySelector('img');
-            if (!box.style.aspectRatio && poster && poster.naturalWidth && poster.naturalHeight) {
-                box.style.aspectRatio = poster.naturalWidth + ' / ' + poster.naturalHeight;
-            }
+            var box = play.parentElement;
             var frame = document.createElement('iframe');
             frame.src = box.getAttribute('data-video-src');
             frame.title = box.getAttribute('data-video-title') || '';

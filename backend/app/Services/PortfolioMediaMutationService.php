@@ -99,14 +99,19 @@ final class PortfolioMediaMutationService
         if ($item->mediaFiles->isEmpty()) {
             throw new PortfolioOperationException(PortfolioOperationException::INCOMPLETE_ITEM);
         }
+        $videoMetadata = [];
         foreach ($item->mediaFiles as $media) {
-            if ($this->readiness->presentation($media, true)['status'] !== 'ready') {
+            $presentation = $this->readiness->presentation($media, true);
+            if ($media->file_type === 'video') {
+                $videoMetadata[$media->id] = array_intersect_key($presentation, array_flip(['width', 'height', 'duration_seconds']));
+            }
+            if ($presentation['status'] !== 'ready') {
                 throw new PortfolioOperationException(PortfolioOperationException::MEDIA_NOT_READY);
             }
         }
         $mediaFingerprint = $this->mediaFingerprint($item->mediaFiles);
 
-        return DB::transaction(function () use ($user, $itemId, $mediaFingerprint): PortfolioItem {
+        return DB::transaction(function () use ($user, $itemId, $videoMetadata, $mediaFingerprint): PortfolioItem {
             $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->first();
             if (! $lockedUser) {
                 throw (new ModelNotFoundException)->setModel(User::class, [$user->id]);
@@ -122,6 +127,12 @@ final class PortfolioMediaMutationService
             }
             if (! hash_equals($mediaFingerprint, $this->mediaFingerprint($media))) {
                 throw new PortfolioOperationException(PortfolioOperationException::MEDIA_NOT_READY);
+            }
+            foreach ($media as $file) {
+                $file->fill($videoMetadata[$file->id] ?? []);
+                if ($file->isDirty()) {
+                    $file->save();
+                }
             }
             $item->forceFill([
                 'expected_media_count' => $uploadedCount,
