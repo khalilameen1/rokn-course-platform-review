@@ -150,9 +150,7 @@ const ReelsFeedRow = memo(
       (folder: SavedFolderOption, stillSavedElsewhere: boolean) =>
         call(latest =>
           reel
-            ? latest
-                .removeFromList(reel, folder, stillSavedElsewhere)
-                .catch(() => false)
+            ? latest.removeFromList(reel, folder, stillSavedElsewhere)
             : undefined,
         ) ?? Promise.resolve(false),
       [call, reel],

@@ -14,9 +14,6 @@ import {
 } from '../../../services/accountStorage';
 import type {RootState} from '../../../store/store';
 import {savedActionError} from '../courseLearning/savedActionError';
-import {learnerCopy} from '../../../constants/learnerCopy';
-
-const REMOVE_FAILED = `معرفناش نحدّث المحفوظات\n${learnerCopy.networkRetry}`;
 
 /**
  * Facebook-style "Save to collection" sheet: each list row shows whether it
@@ -232,10 +229,11 @@ export function useSavedFolderPicker({
       setRemovingFolderId(folder.id);
       setError('');
       let confirmed = false;
+      let failure: unknown;
       try {
         confirmed = await onRemoveFromList(folder, remaining.size > 0);
-      } catch {
-        confirmed = false;
+      } catch (cause) {
+        failure = cause;
       } finally {
         if (generation === generationRef.current) removingRef.current = false;
         if (stillOwned(generation)) {
@@ -243,7 +241,7 @@ export function useSavedFolderPicker({
           if (!confirmed) {
             membershipRevisionRef.current += 1;
             setMembership(current => new Set(current ?? []).add(folder.id));
-            setError(REMOVE_FAILED);
+            setError(savedActionError(failure));
           }
         }
       }

@@ -391,7 +391,7 @@ describe('saved folder default destination', () => {
     });
     expect(view.picker.name).toBe('للمراجعة');
     expect(view.picker.creating).toBe(false);
-    expect(view.picker.error).toContain('معرفناش نعمل القائمة');
+    expect(view.picker.error).toContain('تعذّر إنشاء القائمة');
     expect(view.onToggleSave).not.toHaveBeenCalled();
     await act(async () => {
       await view.picker.createAndSave();
@@ -499,7 +499,7 @@ describe('saved folder default destination', () => {
     await act(async () => view.picker.createAndSave());
     act(() => view.picker.retryFolders());
     expect(view.picker.loadError).toBe('');
-    expect(view.picker.error).toContain('معرفناش نعمل القائمة');
+    expect(view.picker.error).toContain('تعذّر إنشاء القائمة');
     expect(mockGetSavedFolderOptions).toHaveBeenCalledTimes(1);
     expect(mockCreateSavedFolderOption).toHaveBeenCalledTimes(1);
     await act(async () => view.renderer.unmount());
