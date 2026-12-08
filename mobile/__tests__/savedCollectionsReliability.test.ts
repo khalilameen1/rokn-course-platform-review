@@ -268,6 +268,10 @@ describe('saved collection daily reliability', () => {
     });
 
     await expect(getSavedLessonFolderMembership('44')).resolves.toEqual({
+      folders: [
+        {id: '8', name: 'للمراجعة', lessonsCount: 2},
+        {id: '7', name: 'المشاهدة لاحقًا', lessonsCount: 1},
+      ],
       folderIds: ['8'],
       isSaved: true,
     });

@@ -123,23 +123,24 @@ export function useSavedFolderPicker({
           if (!stillOwned(generation)) return;
           assertAccountSessionBoundary(boundary);
           const membershipRevision = membershipRevisionRef.current;
-          const [nextFolders, nextMembership] = await Promise.all([
-            requireFresh
-              ? getSavedFolderOptions({requireFresh: true})
-              : getSavedFolderOptions(),
-            // Membership is an enhancement: when it cannot be read the rows
-            // keep their add-only behaviour instead of blocking the sheet.
+          const snapshot =
             membershipEnabled && lessonId
-              ? getSavedLessonFolderMembership(lessonId).catch(() => null)
-              : null,
-          ]);
+              ? await getSavedLessonFolderMembership(lessonId).catch(() => null)
+              : null;
+          assertAccountSessionBoundary(boundary);
+          if (!stillOwned(generation)) return;
+          const nextFolders =
+            snapshot?.folders ??
+            (requireFresh
+              ? await getSavedFolderOptions({requireFresh: true})
+              : await getSavedFolderOptions());
           assertAccountSessionBoundary(boundary);
           if (stillOwned(generation)) {
             setFolders(nextFolders);
             setLoadError('');
             if (membershipRevision === membershipRevisionRef.current) {
               setMembership(
-                nextMembership ? new Set(nextMembership.folderIds) : null,
+                snapshot ? new Set(snapshot.folderIds) : null,
               );
             }
           }

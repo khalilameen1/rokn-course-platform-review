@@ -28,12 +28,12 @@ final class SavedLibraryService
         return $this->reads->savedLessons($user, $perPage);
     }
 
-    public function folders(User $user): Collection
+    public function folders(User $user, bool $withCover = true): Collection
     {
         $folders = SavedFolder::query()->where('user_id', $user->id)
             ->orderByDesc('created_at')->orderByDesc('id')
             ->limit(self::MAX_FOLDERS_PER_USER)->get();
-        $this->reads->loadSummaries($user, $folders, withCover: true);
+        $this->reads->loadSummaries($user, $folders, withCover: $withCover);
 
         return $folders;
     }
@@ -136,13 +136,7 @@ final class SavedLibraryService
             ->map(fn ($folderId) => (int) $folderId)
             ->flip();
 
-        $folders = SavedFolder::query()
-            ->where('user_id', $user->id)
-            ->latest('updated_at')
-            ->latest('id')
-            ->limit(self::MAX_FOLDERS_PER_USER)
-            ->get();
-        $this->reads->loadSummaries($user, $folders, withCover: false);
+        $folders = $this->folders($user, withCover: false);
         $folders = $folders->map(fn (SavedFolder $folder): array => [
             'id' => (int) $folder->id,
             'name' => (string) $folder->name,

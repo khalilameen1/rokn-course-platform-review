@@ -25,6 +25,7 @@ import {acceptRemoteCacheRepair} from './savedCollectionCacheRepair';
 import {
   cacheCreatedSavedFolder,
   cacheDeletedSavedFolder,
+  cachePickerFolders,
   invalidateFolderList,
   invalidateMembershipCounts,
   mapSavedFolder,
@@ -323,6 +324,7 @@ export const reconcileServerSavedLessons = async (
 };
 
 export type SavedLessonFolderMembership = {
+  folders: SavedFolderOption[];
   /** Lists of this account that hold the lesson (or one of its revisions). */
   folderIds: string[];
   isSaved: boolean;
@@ -345,6 +347,7 @@ export const getSavedLessonFolderMembership = async (
   if (!sessionAvailable) {
     throw new Error('SAVED_COLLECTIONS_AUTH_REQUIRED');
   }
+  const revision = savedFolderRevision(accountBoundary);
   const response = await getSavedLessonFolders(normalizedLessonId);
   assertAccountSessionBoundary(accountBoundary);
   const payload = response?.data?.data;
@@ -361,7 +364,17 @@ export const getSavedLessonFolderMembership = async (
   ) {
     throw new Error('SAVED_LESSON_FOLDERS_CONTRACT_INVALID');
   }
+  const options = folders.map(mapSavedFolder);
+  if (revision !== savedFolderRevision(accountBoundary)) {
+    throw new Error('SAVED_LESSON_STATE_CHANGED_DURING_READ');
+  }
+  await cachePickerFolders(accountBoundary, revision, options);
+  assertAccountSessionBoundary(accountBoundary);
+  if (revision !== savedFolderRevision(accountBoundary)) {
+    throw new Error('SAVED_LESSON_STATE_CHANGED_DURING_READ');
+  }
   return {
+    folders: options,
     folderIds: (folders as {id: unknown; contains_lesson: boolean}[])
       .filter(folder => folder.contains_lesson)
       .map(folder => valueAsString(folder.id)),

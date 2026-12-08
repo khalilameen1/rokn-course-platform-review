@@ -36,6 +36,7 @@ import {
   createSavedFolderOption,
   deleteSavedFolderOption,
   getSavedFolderOptions,
+  getSavedLessonFolderMembership,
   removeLessonFromSavedFolder,
   saveLessonToFolder,
   toggleWatchLater,
@@ -56,6 +57,20 @@ const normalizedFolder = {
   imageUrl: folder.image,
   lessonsCount: folder.lessons_count,
 };
+
+it('keeps the library cover when the picker refreshes the offline folder list', async () => {
+  api.get.mockResolvedValueOnce(response([folder]));
+  await getSavedFolderOptions();
+  api.get.mockResolvedValueOnce(response({
+    is_saved: true,
+    folders: [{id: 7, name: folder.name, lessons_count: 8, contains_lesson: true}],
+  }));
+  await getSavedLessonFolderMembership('44');
+  api.get.mockRejectedValueOnce(new Error('offline'));
+  await expect(getSavedFolderOptions()).resolves.toEqual([
+    {...normalizedFolder, lessonsCount: 8},
+  ]);
+});
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>(done => {

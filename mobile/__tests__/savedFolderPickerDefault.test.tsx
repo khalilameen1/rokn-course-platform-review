@@ -742,20 +742,23 @@ describe('save sheet list membership', () => {
     mockCaptureBoundary
       .mockReset()
       .mockImplementation(async () => ({epoch: mockEpoch, scope: mockScope}));
-    mockGetSavedFolderOptions.mockResolvedValue([
+    const folders = [
       {id: '7', name: 'المشاهدة لاحقًا'},
       {id: '8', name: 'للمراجعة'},
       {id: '9', name: 'أفكار'},
-    ]);
+    ];
+    mockGetSavedFolderOptions.mockResolvedValue(folders);
     mockGetSavedLessonFolderMembership.mockResolvedValue({
+      folders,
       folderIds: ['7', '8'],
       isSaved: true,
     });
   });
 
-  it('loads the lists that hold the lesson alongside the folder list', async () => {
+  it('opens from one response with the folders and their membership', async () => {
     const view = await mountWithMembership(jest.fn(async () => true));
     expect(mockGetSavedLessonFolderMembership).toHaveBeenCalledWith('44');
+    expect(mockGetSavedFolderOptions).not.toHaveBeenCalled();
     expect(Array.from(view.picker.membership ?? [])).toEqual(['7', '8']);
     expect(view.picker.watchLaterFolder).toEqual({
       id: '7',
@@ -837,6 +840,7 @@ describe('save sheet list membership', () => {
     );
     act(() => view.picker.close());
     mockGetSavedLessonFolderMembership.mockResolvedValueOnce({
+      folders: [{id: '7', name: 'المشاهدة لاحقًا'}],
       folderIds: ['7'],
       isSaved: true,
     });

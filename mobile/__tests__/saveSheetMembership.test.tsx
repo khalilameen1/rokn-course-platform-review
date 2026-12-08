@@ -150,12 +150,14 @@ describe('save sheet rows reflect and toggle list membership', () => {
     jest.clearAllMocks();
     onToggleSave = jest.fn(async () => true);
     onRemoveFromList = jest.fn(async () => true);
-    mockGetSavedFolderOptions.mockResolvedValue([
+    const folders = [
       {id: '7', name: 'المشاهدة لاحقًا'},
       {id: '8', name: 'للمراجعة'},
       {id: '9', name: 'أفكار تصميم'},
-    ]);
+    ];
+    mockGetSavedFolderOptions.mockResolvedValue(folders);
     mockGetSavedLessonFolderMembership.mockResolvedValue({
+      folders,
       folderIds: ['7', '8'],
       isSaved: true,
     });
@@ -167,6 +169,7 @@ describe('save sheet rows reflect and toggle list membership', () => {
   it('labels each list by whether it holds the lesson', async () => {
     await openSheet();
     expect(mockGetSavedLessonFolderMembership).toHaveBeenCalledWith('44');
+    expect(mockGetSavedFolderOptions).not.toHaveBeenCalled();
     expect(rowAction('للمشاهدة لاحقًا')).toBe(true);
     expect(rowAction('للمراجعة')).toBe(true);
     expect(rowAction('أفكار تصميم')).toBe(false);

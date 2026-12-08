@@ -151,6 +151,27 @@ const writeLocalSavedFolders = async (
   }
 };
 
+// The picker receives names and counts without covers. Keep the library's
+// artwork in the shared offline index when recording that snapshot.
+export const cachePickerFolders = (
+  boundary: AccountSessionBoundary,
+  revision: number,
+  folders: SavedFolderOption[],
+) =>
+  acceptRemoteCacheRepair(boundary, () =>
+    writeLocalSavedFolders(
+      boundary.scope,
+      cached => {
+        const covers = new Map(cached.map(folder => [folder.id, folder.imageUrl]));
+        return folders.map(folder => ({...folder, imageUrl: covers.get(folder.id)}));
+      },
+      () => {
+        assertAccountSessionBoundary(boundary);
+        return revision === savedFolderRevision(boundary);
+      },
+    ),
+  );
+
 export const invalidateMembershipCounts = async (
   boundary: AccountSessionBoundary,
   folderId: string | null,

@@ -15,6 +15,22 @@ use Illuminate\Support\Facades\DB;
  */
 class SavedFolderEndpointTest extends ApiTestCase
 {
+    public function test_picker_and_library_return_the_same_folders_in_creation_order(): void
+    {
+        $second = DB::table('saved_folders')->insertGetId([
+            'user_id' => $this->user->id, 'name' => 'قائمة ثانية',
+            'created_at' => now()->addMinute(), 'updated_at' => now()->addMinute(),
+        ]);
+        DB::table('saved_folders')->where('id', 1)->update(['updated_at' => now()->addHour()]);
+
+        $this->actingAs($this->user, 'api');
+        $folders = $this->getJson('/api/v1/saved-folders')->assertOk()->json('data');
+        $picker = $this->getJson('/api/v1/saved-lessons/10/folders')->assertOk()->json('data.folders');
+        self::assertSame([$second, 1], array_column($picker, 'id'));
+        self::assertSame(array_column($folders, 'id'), array_column($picker, 'id'));
+        self::assertSame([false, true], array_column($picker, 'contains_lesson'));
+    }
+
     public function test_unknown_saved_lesson_duration_is_numeric_zero_in_both_lists(): void
     {
         DB::table('lessons')->where('id', 10)->update(['duration_minutes' => 0]);
