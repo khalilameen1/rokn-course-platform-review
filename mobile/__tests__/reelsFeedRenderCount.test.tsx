@@ -92,6 +92,7 @@ jest.mock('../src/services/accountStorage', () => ({
   }),
 }));
 jest.mock('../src/navigation/rootNavigation', () => ({
+  registerVisibleReel: jest.fn(() => () => {}),
   goBackOrHome: jest.fn(),
   openGuestLogin: jest.fn(),
 }));

@@ -1101,13 +1101,7 @@ describe('saved library focus lifecycle', () => {
       await confirmDelete(view);
       expect(mockDeleteSavedFolderOption).toHaveBeenCalledTimes(1);
       expect(view.current.deletingFolder).toBe(false);
-      // Rolled back locally, then the next focus learns the list is gone.
-      expect(view.current.activeFolderId).toBe('folder-1');
-      await act(async () => {
-        blur();
-        refocus();
-      });
-      await settle();
+      // Resuming the paused read confirms the server deletion without another visit.
       expect(view.current.activeFolderId).toBe('all');
       expect(view.current.folderOptions).toEqual([]);
       expect(view.current.saved).toEqual([]);

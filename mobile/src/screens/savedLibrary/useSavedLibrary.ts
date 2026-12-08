@@ -253,6 +253,7 @@ export function useSavedLibrary(initialFolderId?: string) {
       queryKey: keys.savedLessons(activeFolderId),
       exact: true,
     });
+    setFolderError('');
     setActiveFolderId(ALL_SAVED_LESSONS);
   }, [activeFolderId, client, keys, lessons.isError, lessonsError, scope]);
 

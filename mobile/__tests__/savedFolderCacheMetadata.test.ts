@@ -1,3 +1,5 @@
+import {queryClient} from '../src/services/query/queryClient';
+import {accountQueryKeys} from '../src/services/query/queryKeys';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 let mockBoundary = {scope: 'user-a', epoch: 0};
@@ -60,12 +62,15 @@ const normalizedFolder = {
 
 it('keeps the library cover when the picker refreshes the offline folder list', async () => {
   api.get.mockResolvedValueOnce(response([folder]));
-  await getSavedFolderOptions();
+  const queryKey = accountQueryKeys(mockBoundary.scope).savedFolders();
+  queryClient.setQueryData(queryKey, await getSavedFolderOptions());
   api.get.mockResolvedValueOnce(response({
     is_saved: true,
     folders: [{id: 7, name: folder.name, lessons_count: 8, contains_lesson: true}],
   }));
   await getSavedLessonFolderMembership('44');
+  expect(queryClient.getQueryData(queryKey)).toEqual([{...normalizedFolder, lessonsCount: 8}]);
+  queryClient.removeQueries({queryKey, exact: true});
   api.get.mockRejectedValueOnce(new Error('offline'));
   await expect(getSavedFolderOptions()).resolves.toEqual([
     {...normalizedFolder, lessonsCount: 8},

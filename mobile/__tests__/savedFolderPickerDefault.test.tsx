@@ -771,7 +771,7 @@ describe('save sheet list membership', () => {
     mockGetSavedLessonFolderMembership.mockRejectedValueOnce(new Error('404'));
     const view = await mountWithMembership(jest.fn(async () => true));
     expect(view.picker.membership).toBeNull();
-    expect(view.picker.loadError).toBe('');
+    expect(view.picker.loadError).toBe('تعذّر التحقق من القوائم المحفوظ فيها الدرس');
     expect(view.picker.folders).toHaveLength(2);
     act(() => view.picker.toggleFolder(view.picker.folders[0]));
     expect(view.onToggleSave).toHaveBeenCalledWith({id: '8', name: 'للمراجعة'});
