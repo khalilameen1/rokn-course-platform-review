@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\ProductAnalyticsController;
 use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
 use App\Services\AdminProductAnalyticsReadService;
+use App\Services\ProductEventService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
@@ -54,5 +55,28 @@ final class AdminProductAnalyticsReadServiceTest extends TestCase
         self::assertNull($report['paymentChannelReport']);
         self::assertNull($report['invoiceReport']);
         self::assertSame('unavailable', $report['paymentChanges']['gross']['status']);
+    }
+
+    public function test_an_archived_bookmark_reads_the_original_course_events_and_label_after_deletion(): void
+    {
+        $canonical = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'Original', 'is_coming_soon' => true]);
+        $archive = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'Archive', 'is_coming_soon' => true]);
+        CourseAuthoringRevision::query()->create([
+            'canonical_course_id' => $canonical->id, 'revision_course_id' => $archive->id,
+            'base_authoring_version' => 1, 'published_authoring_version' => 2,
+            'status' => CourseAuthoringRevision::ARCHIVED, 'clone_key' => (string) Str::uuid(),
+        ]);
+        app(ProductEventService::class)->record([
+            'event_id' => (string) Str::uuid(), 'session_key' => (string) Str::uuid(),
+            'event_name' => 'course_opened', 'source' => 'app', 'course_id' => $canonical->id,
+            'occurred_at' => now()->toIso8601String(),
+        ]);
+        $canonical->delete();
+        $reports = app(AdminProductAnalyticsReadService::class);
+        $report = $reports->report((int) $archive->id, 'all');
+        self::assertSame($canonical->id, $report['filters']['course_id']);
+        self::assertSame('Original', $reports->courseLabel($report['filters']['course_id']));
+        self::assertSame(1, collect($report['analytics']['activity'])->firstWhere('event', 'course_opened')['total']);
+        self::assertNull($reports->canonicalCourseId(null));
     }
 }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Course;
-use App\Models\CourseAuthoringRevision;
 use App\Models\Order;
 use App\Support\AdminStudentSearch;
 use App\Support\ReportPeriod;
@@ -19,6 +18,7 @@ final readonly class AdminProductAnalyticsReadService
         private PaymentChannelReportService $payments,
         private ProviderInvoiceReportService $invoices,
         private AdminContentInventoryReadService $inventory,
+        private CourseRevisionResolver $revisions,
     ) {}
 
     /** @return array<string, mixed> */
@@ -94,9 +94,7 @@ final readonly class AdminProductAnalyticsReadService
         if ($id === null) {
             return null;
         }
-        // Reporting retains archived identities without granting authoring access.
-        $canonical = (int) (CourseAuthoringRevision::query()->where('revision_course_id', $id)->value('canonical_course_id') ?: $id);
 
-        return (int) Course::withTrashed()->findOrFail($canonical, ['id'])->id;
+        return $this->revisions->reportingIdFor($id);
     }
 }

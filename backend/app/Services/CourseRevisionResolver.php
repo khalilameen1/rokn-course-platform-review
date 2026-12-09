@@ -19,24 +19,32 @@ final class CourseRevisionResolver
 {
     public function canonicalFor(Course $course): Course
     {
-        $revision = CourseAuthoringRevision::query()
-            ->where('revision_course_id', $course->id)->latest('id')->first();
+        $canonicalId = $this->originIdFor((int) $course->id);
 
-        return $revision
-            ? Course::query()->findOrFail($revision->canonical_course_id)
-            : $course;
+        return $canonicalId !== null ? Course::query()->findOrFail($canonicalId) : $course;
+    }
+
+    /** Reporting retains deleted course identities without opening authoring access. */
+    public function reportingIdFor(int $courseId): int
+    {
+        return (int) Course::withTrashed()->findOrFail($this->originIdFor($courseId) ?? $courseId, ['id'])->id;
     }
 
     /** Earned rewards retain their course identity after archival or soft deletion. */
     public function archivedOriginFor(Course $course): Course
     {
-        $canonicalId = CourseAuthoringRevision::query()
-            ->where('revision_course_id', $course->id)
-            ->where('status', CourseAuthoringRevision::ARCHIVED)
-            ->latest('id')
+        $canonicalId = $this->originIdFor((int) $course->id, CourseAuthoringRevision::ARCHIVED);
+
+        return $canonicalId !== null ? (Course::withTrashed()->find($canonicalId) ?? $course) : $course;
+    }
+
+    private function originIdFor(int $courseId, ?string $status = null): ?int
+    {
+        $id = CourseAuthoringRevision::query()->where('revision_course_id', $courseId)
+            ->when($status !== null, fn ($query) => $query->where('status', $status))
             ->value('canonical_course_id');
 
-        return $canonicalId ? (Course::withTrashed()->find($canonicalId) ?? $course) : $course;
+        return $id === null ? null : (int) $id;
     }
 
     /** Return an existing working revision without creating one on a read. */

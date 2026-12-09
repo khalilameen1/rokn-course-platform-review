@@ -18,6 +18,7 @@ use App\Services\CourseRevisionResolver;
 use App\Services\CourseSectionAccessService;
 use App\Services\CourseStagedAuthoringService;
 use App\Services\SavedLibraryService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -131,6 +132,33 @@ final class CourseRevisionResolverTest extends TestCase
         $resolved = $resolver->archivedOriginFor($archive);
         self::assertSame($canonical->id, $resolved->id);
         self::assertTrue($resolved->trashed());
+    }
+
+    public function test_reports_keep_deleted_origins_without_making_them_authorable(): void
+    {
+        $canonical = $this->course('Published course');
+        $draft = $this->course('Working copy');
+        $archive = $this->course('Previous publication');
+        $this->revision($canonical, $draft, CourseAuthoringRevision::DRAFT, 2);
+        $this->revision($canonical, $archive, CourseAuthoringRevision::ARCHIVED, 1);
+        $resolver = app(CourseRevisionResolver::class);
+        foreach ([$canonical, $draft, $archive] as $course) {
+            self::assertSame($canonical->id, $resolver->reportingIdFor((int) $course->id));
+        }
+        $canonical->delete();
+        foreach ([$canonical, $draft, $archive] as $course) {
+            self::assertSame($canonical->id, $resolver->reportingIdFor((int) $course->id));
+        }
+        self::assertSame($canonical->id, $resolver->archivedOriginFor($archive)->id);
+        self::assertSame($draft->id, $resolver->archivedOriginFor($draft)->id);
+        $this->expectException(ModelNotFoundException::class);
+        $resolver->canonicalFor($draft);
+    }
+
+    public function test_reporting_rejects_a_course_that_does_not_exist(): void
+    {
+        $this->expectException(ModelNotFoundException::class);
+        app(CourseRevisionResolver::class)->reportingIdFor(99999);
     }
 
     private function course(string $name): Course
