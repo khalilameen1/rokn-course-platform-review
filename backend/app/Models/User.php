@@ -321,9 +321,7 @@ class User extends Authenticatable implements FilamentUser, HasName
         return $this->sectionProgress()->completed()->count();
     }
 
-    /**
-     * Get the course enrollments for the user.
-     */
+    /** @return HasMany<CourseEnrollment, $this> */
     public function enrollments(): HasMany
     {
         return $this->hasMany(CourseEnrollment::class);

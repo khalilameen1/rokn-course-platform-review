@@ -52,11 +52,13 @@ class CourseModule extends Model
         return $this->belongsTo(Course::class);
     }
 
+    /** @return HasMany<CourseSection, $this> */
     public function sections(): HasMany
     {
         return $this->hasMany(CourseSection::class, 'module_id')->orderBy('order');
     }
 
+    /** @return HasOne<CourseSection, $this> */
     public function projectSection(): HasOne
     {
         return $this->hasOne(CourseSection::class, 'module_id')

@@ -66,9 +66,7 @@ class CourseSection extends Model
         return $this->belongsTo(CourseModule::class, 'module_id');
     }
 
-    /**
-     * Get the project for this section (if section_type is project).
-     */
+    /** @return BelongsTo<Project, $this> */
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class, 'sectionable_id');

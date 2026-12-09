@@ -4,8 +4,8 @@ namespace App\Models;
 
 use App\Support\CourseAccessPlanSnapshot;
 use App\Traits\InvalidatesCourseCatalogue;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -66,17 +66,13 @@ class CourseEnrollment extends Model
         'updated_at' => 'datetime',
     ];
 
-    /**
-     * Get the user for this enrollment.
-     */
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class)->withTrashed();
     }
 
-    /**
-     * Get the course for this enrollment.
-     */
+    /** @return BelongsTo<Course, $this> */
     public function course(): BelongsTo
     {
         return $this->belongsTo(Course::class);
