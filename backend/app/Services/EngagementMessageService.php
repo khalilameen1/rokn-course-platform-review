@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\AdminNotification;
 use App\Models\Setting;
 use App\Support\RoknAppLink;
+use App\Support\NotificationTemplateVariables;
 
 final class EngagementMessageService
 {
@@ -78,8 +79,19 @@ final class EngagementMessageService
     /** @return array<string,mixed> */
     private function serialize(AdminNotification $message, array $variables): array
     {
-        $coins = $variables['coins'] ?? $this->welcomeOffer->amountForProvider();
-        $variables['coins'] = max(0, (int) $coins);
+        if (! array_key_exists('coins', $variables)
+            && in_array($message->system_key, ['guest_registration_prompt', 'welcome_bonus_received'], true)) {
+            $variables['coins'] = $this->welcomeOffer->amountForProvider();
+        }
+        if (array_key_exists('coins', $variables)) {
+            $variables['coins'] = max(0, (int) $variables['coins']);
+        }
+        $copy = [];
+        foreach (NotificationTemplateVariables::COPY_FIELDS as $field) {
+            $copy[$field] = NotificationTemplateVariables::render(
+                (string) $message->{$field}, $message->system_key, $variables, str_ends_with($field, '_ar')
+            );
+        }
         // Effective welcome policy also covers old stored templates without
         // rewriting authored copy, schedules, images or reward ledger entries.
         $presentation = array_replace($message->getAttributes(), AdminNotification::presentationOverrides($message->system_key));
@@ -88,38 +100,14 @@ final class EngagementMessageService
             'id' => (string) $message->id,
             'key' => (string) $message->system_key,
             'surface' => (string) $presentation['surface'],
-            'title_ar' => $this->render((string) $message->title_ar, $variables, true),
-            'title_en' => $this->render((string) $message->title_en, $variables, false),
-            'description_ar' => $this->render((string) $message->description_ar, $variables, true),
-            'description_en' => $this->render((string) $message->description_en, $variables, false),
-            'action_label_ar' => $this->render((string) $message->action_label_ar, $variables, true),
-            'action_label_en' => $this->render((string) $message->action_label_en, $variables, false),
-            'secondary_action_label_ar' => $this->render((string) $message->secondary_action_label_ar, $variables, true),
-            'secondary_action_label_en' => $this->render((string) $message->secondary_action_label_en, $variables, false),
+            ...$copy,
             'link' => $this->safeTemplateLink($presentation['link'] ?? null),
             'image_url' => $message->public_image_url,
-            'coins' => (int) $variables['coins'],
+            'coins' => (int) ($variables['coins'] ?? 0),
             'dismissible' => (bool) $presentation['is_dismissible'],
             'cooldown_hours' => (int) $presentation['cooldown_hours'],
             'version' => optional($message->updated_at)->toIso8601String(),
         ];
-    }
-
-    private function render(string $value, array $variables, bool $arabic): string
-    {
-        $replacements = [];
-        foreach ($variables as $key => $replacement) {
-            $text = (string) $replacement;
-            if ($arabic && is_numeric($replacement)) {
-                $text = strtr($text, [
-                    '0' => '٠', '1' => '١', '2' => '٢', '3' => '٣', '4' => '٤',
-                    '5' => '٥', '6' => '٦', '7' => '٧', '8' => '٨', '9' => '٩',
-                ]);
-            }
-            $replacements['{'.$key.'}'] = $text;
-        }
-
-        return trim(strtr($value, $replacements));
     }
 
     private function safeTemplateLink(mixed $value): ?string

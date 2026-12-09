@@ -189,10 +189,30 @@ final class FilamentNotificationTemplateEditorWorkflowTest extends TestCase
         Livewire::test(EditNotificationTemplate::class, ['record' => $record->id])->assertForbidden();
     }
 
+    public function test_editor_only_offers_and_accepts_variables_available_to_its_event(): void
+    {
+        $welcome = AdminNotification::query()->where('system_key', 'guest_registration_prompt')->sole();
+        $page = Livewire::test(EditNotificationTemplate::class, ['record' => $welcome->id])
+            ->assertSee('المتغيرات المتاحة {coins}')->assertDontSee('{course}');
+        foreach (['title_ar', 'title_en', 'description_ar', 'description_en',
+            'action_label_ar', 'action_label_en', 'secondary_action_label_ar', 'secondary_action_label_en'] as $field) {
+            $original = $welcome->getAttribute($field);
+            $page->fillForm([$field => 'افتح {course}'])->call('save')->assertHasFormErrors([$field]);
+            $page->fillForm([$field => $original]);
+        }
+        $page->fillForm(['action_label_ar' => 'استلم {coins} عملة'])->call('save')->assertHasNoFormErrors();
+        self::assertSame('استلم {coins} عملة', $welcome->fresh()->action_label_ar);
+
+        $manual = AdminNotification::query()->create($this->fields());
+        Livewire::test(EditNotificationTemplate::class, ['record' => $manual->id])
+            ->assertDontSee('المتغيرات المتاحة')->fillForm(['title_ar' => 'عنوان {coins}'])
+            ->call('save')->assertHasFormErrors(['title_ar']);
+    }
+
     private function fields(): array
     {
         return ['system_key' => null, 'surface' => 'announcement', 'title_ar' => 'إعلان القالب الجديد',
-            'description_ar' => 'نص الإعلان عن {course}', 'link' => '/wallet', 'action_label_ar' => 'افتح الرصيد',
+            'description_ar' => 'نص الإعلان الجديد', 'link' => '/wallet', 'action_label_ar' => 'افتح الرصيد',
             'priority' => 100, 'cooldown_hours' => 72, 'is_active' => true, 'is_dismissible' => true];
     }
 }

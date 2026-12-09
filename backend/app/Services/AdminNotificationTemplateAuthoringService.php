@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\AdminNotification;
+use App\Rules\KnownNotificationPlaceholders;
+use App\Support\NotificationTemplateVariables;
 use App\Support\BusinessClock;
 use App\Support\NotificationTemplateCopy;
 use App\Support\NotificationTemplateEditorVersion;
@@ -12,6 +14,7 @@ use App\Support\RoknAppLink;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 /** Saved templates and their images; campaign delivery has a separate owner. */
@@ -30,6 +33,10 @@ final class AdminNotificationTemplateAuthoringService
             DB::transaction(function () use ($id, $validated, $editorVersion, $path, $removeImage): void {
                 $notification = AdminNotification::query()->whereKey($id)->lockForUpdate()->firstOrFail();
                 $this->assertCurrentVersion($notification, $editorVersion, 'الحفظ');
+                Validator::make($validated, array_fill_keys(
+                    NotificationTemplateVariables::COPY_FIELDS,
+                    ['sometimes', 'nullable', 'string', new KnownNotificationPlaceholders($notification->system_key)]
+                ))->validate();
                 $payload = $this->payload($validated + $notification->only([
                     'surface', 'title_ar', 'title_en', 'description_ar', 'description_en', 'link',
                     'action_label_ar', 'secondary_action_label_ar', 'is_active', 'is_dismissible',

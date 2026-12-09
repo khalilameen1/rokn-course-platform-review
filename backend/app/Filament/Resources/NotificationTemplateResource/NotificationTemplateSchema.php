@@ -10,6 +10,7 @@ use App\Rules\KnownNotificationPlaceholders;
 use App\Rules\RoknNotificationDestination;
 use App\Services\StudentNotificationPresentationService;
 use App\Support\NotificationTemplateCopy;
+use App\Support\NotificationTemplateVariables;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
@@ -47,11 +48,12 @@ final class NotificationTemplateSchema
 
     public static function components(): array
     {
-        $copyRules = [new KnownNotificationPlaceholders];
+        $copyRules = fn (?AdminNotification $record): array => [new KnownNotificationPlaceholders($record?->system_key)];
 
         return [
             Hidden::make('system_key')->dehydrateStateUsing(fn (?AdminNotification $record): ?string => $record?->system_key),
-            Section::make('النص والوجهة')->description('المتغيرات المتاحة {'.implode('} {', KnownNotificationPlaceholders::NAMES).'}')->columns(2)->schema([
+            Section::make('النص والوجهة')->description(fn (?AdminNotification $record): ?string => ($names = NotificationTemplateVariables::namesFor($record?->system_key))
+                ? 'المتغيرات المتاحة {'.implode('} {', $names).'}' : null)->columns(2)->schema([
                 TextEntry::make('event_identity')->label('الحدث')->state(fn (?AdminNotification $record): string => $record?->system_key ?: 'إعلان يدوي'),
                 Select::make('surface')->label('مكان الاستخدام')->options(AdminNotification::SURFACES)->default('announcement')->required()
                     ->disabled(fn (?AdminNotification $record): bool => ! $record?->isSystemTemplate() || self::welcome($record))->dehydrated()
@@ -62,12 +64,12 @@ final class NotificationTemplateSchema
                     ->minLength(NotificationTemplateCopy::MIN_LENGTH)->maxLength(NotificationTemplateCopy::BODY_MAX)->rows(3)->rules($copyRules)
                     ->helperText(fn (?AdminNotification $record): ?string => self::welcome($record) ? 'اختياري ولا يظهر في بطاقة الهدية' : null),
                 Textarea::make('description_en')->label('النص بالإنجليزية')->minLength(NotificationTemplateCopy::MIN_LENGTH)->maxLength(NotificationTemplateCopy::BODY_MAX)->rows(3)->rules($copyRules)->extraInputAttributes(['dir' => 'ltr']),
-                TextInput::make('action_label_ar')->label('نص الزر بالعربية')->maxLength(NotificationTemplateCopy::ACTION_MAX)
+                TextInput::make('action_label_ar')->label('نص الزر بالعربية')->maxLength(NotificationTemplateCopy::ACTION_MAX)->rules($copyRules)
                     ->required(fn (Get $get, ?AdminNotification $record): bool => self::actionRequired('action_label_ar', $get, $record)),
-                TextInput::make('action_label_en')->label('نص الزر بالإنجليزية')->maxLength(NotificationTemplateCopy::ACTION_MAX)->extraInputAttributes(['dir' => 'ltr']),
-                TextInput::make('secondary_action_label_ar')->label('نص الإغلاق بالعربية')->maxLength(NotificationTemplateCopy::ACTION_MAX)
+                TextInput::make('action_label_en')->label('نص الزر بالإنجليزية')->maxLength(NotificationTemplateCopy::ACTION_MAX)->rules($copyRules)->extraInputAttributes(['dir' => 'ltr']),
+                TextInput::make('secondary_action_label_ar')->label('نص الإغلاق بالعربية')->maxLength(NotificationTemplateCopy::ACTION_MAX)->rules($copyRules)
                     ->required(fn (Get $get, ?AdminNotification $record): bool => self::actionRequired('secondary_action_label_ar', $get, $record)),
-                TextInput::make('secondary_action_label_en')->label('نص الإغلاق بالإنجليزية')->maxLength(NotificationTemplateCopy::ACTION_MAX)->extraInputAttributes(['dir' => 'ltr']),
+                TextInput::make('secondary_action_label_en')->label('نص الإغلاق بالإنجليزية')->maxLength(NotificationTemplateCopy::ACTION_MAX)->rules($copyRules)->extraInputAttributes(['dir' => 'ltr']),
                 TextInput::make('link')->label('الوجهة داخل التطبيق')->maxLength(NotificationTemplateCopy::LINK_MAX)->placeholder('/wallet أو /course/52')->rules([new RoknNotificationDestination])
                     ->visible(fn (?AdminNotification $record): bool => ! self::welcome($record) && ! self::hasCourseDestination($record))
                     ->required(fn (Get $get, ?AdminNotification $record): bool => self::actionRequired('link', $get, $record))

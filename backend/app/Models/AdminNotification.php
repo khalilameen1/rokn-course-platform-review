@@ -15,6 +15,12 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $surface
  * @property string|null $system_key
  * @property int $cooldown_hours
+ * @property string|null $action_label_ar
+ * @property string|null $action_label_en
+ * @property string|null $secondary_action_label_ar
+ * @property string|null $secondary_action_label_en
+ * @property \Illuminate\Support\Carbon|null $starts_at
+ * @property \Illuminate\Support\Carbon|null $ends_at
  */
 class AdminNotification extends Model
 {

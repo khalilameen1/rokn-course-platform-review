@@ -1013,6 +1013,11 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 ## الإشعارات ورسائل الرئيسية
 
+[NotificationTemplateVariables](../backend/app/Support/NotificationTemplateVariables.php) يملك متغيرات كل حدث وقواعد استبدالها في العنوان والنص والأزرار
+محرر القالب والحفظ تحت القفل يرجعان لنفس العقد حسب هوية القالب المحفوظة
+لو سياق الإرسال ناقص يستخدم الحدث نصه البديل ولا يرسل متغيرًا غير مستبدل أو يضع مكافأة الترحيب مكان مكافأة حدث آخر
+[اختبار القوالب والتسليم](../backend/tests/Feature/NotificationTemplateVariablesTest.php)
+
 صياغة الإشعار المعروض تمر عبر `StudentNotificationResource` و`StudentNotificationPresentationService` فقط ولا توجد دوال ترجمة موازية في الموديل
 
 `StudentNotification` يملك إيصال القراءة في التحديث الفردي والجماعي ويحدّث غير المقروء فقط حتى يحتفظ بوقت أول قراءة وحساب صاحب الإشعار
