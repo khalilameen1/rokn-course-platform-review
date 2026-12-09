@@ -10,7 +10,7 @@ use App\Filament\Resources\StudentResource;
 use App\Filament\Widgets\OverviewCourseCoinsChart;
 use App\Filament\Widgets\OverviewRevenueChart;
 use App\Http\Requests\Admin\CourseRequest;
-use App\Http\Requests\Admin\SupportCaseStateRequest;
+use App\Rules\SupportAssignee;
 use App\Models\StaffMember;
 use App\Models\User;
 use App\Services\AdminSupportCaseReadService;
@@ -80,9 +80,8 @@ final class GranularStaffWorkflowParityTest extends TestCase
         foreach ([$reader, $finance, $inactive] as $denied) {
             self::assertNotContains($denied->id, $assignees);
         }
-        $rules = (new SupportCaseStateRequest)->rules();
         foreach ([$agent, $legacy, $reader, $finance, $inactive] as $candidate) {
-            $validation = Validator::make(['assigned_to' => $candidate->id], ['assigned_to' => $rules['assigned_to']]);
+            $validation = Validator::make(['assigned_to' => $candidate->id], ['assigned_to' => ['nullable', 'integer', new SupportAssignee]]);
             self::assertSame(in_array($candidate->id, $assignees, true), $validation->passes());
         }
     }

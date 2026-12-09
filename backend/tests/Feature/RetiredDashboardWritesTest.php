@@ -44,4 +44,16 @@ final class RetiredDashboardWritesTest extends TestCase
         self::assertDatabaseCount('settings', 0);
     }
 
+    public function test_support_cases_have_no_parallel_http_mutations(): void
+    {
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        $this->actingAs(User::query()->forceCreate(['role' => 'admin', 'active' => true]), 'web');
+        foreach (['update', 'message', 'compensate'] as $action) {
+            self::assertFalse(Route::has('admin.feedback.'.$action));
+        }
+        $this->patch('/dashboard/feedback/1')->assertStatus(405);
+        $this->post('/dashboard/feedback/1/messages')->assertNotFound();
+        $this->post('/dashboard/feedback/1/compensate')->assertNotFound();
+    }
+
 }

@@ -59,14 +59,15 @@ final class AdminSupportCaseCompensationFormTest extends TestCase
         $service = app(SupportCaseCompensationService::class);
         self::assertSame(500, $service->remainingCompensableCoins($order));
 
-        $this->actingAs($admin)->post(route('admin.feedback.compensate', $report), [
-            'version' => 1, 'amount' => 200, 'note' => 'Verified playback outage',
-        ])->assertSessionHas('success');
+        $this->actingAs($admin, 'web');
+        Livewire::test(ViewFeedback::class, ['record' => $report->id])->callAction('compensate', [
+            'amount' => 200, 'note' => 'Verified playback outage', 'confirm_credit' => true,
+        ])->assertHasNoActionErrors()->assertNotified('تم حفظ الإجراء');
         self::assertSame(300, $service->remainingCompensableCoins($order->fresh()));
 
-        $this->actingAs($admin)->post(route('admin.feedback.compensate', $report), [
-            'version' => 2, 'amount' => 301, 'note' => 'Second verified outage',
-        ])->assertSessionHas('error');
+        Livewire::test(ViewFeedback::class, ['record' => $report->id])->callAction('compensate', [
+            'amount' => 301, 'note' => 'Second verified outage', 'confirm_credit' => true,
+        ])->assertHasActionErrors(['amount']);
         self::assertSame(200, (int) WalletTransaction::query()->where('category', 'course_service_compensation')->sum('amount'));
 
         Livewire::test(ViewFeedback::class, ['record' => $report->id])->mountAction('compensate')
@@ -88,9 +89,8 @@ final class AdminSupportCaseCompensationFormTest extends TestCase
     public function test_moderator_cannot_reach_case_compensation(): void
     {
         [$report] = $this->settledCase();
-        $this->actingAs($this->user('moderator'))->post(route('admin.feedback.compensate', $report), [
-            'version' => 1, 'amount' => 10, 'note' => 'Moderator attempt',
-        ])->assertForbidden();
+        $this->actingAs($this->user('moderator'), 'web');
+        Livewire::test(ViewFeedback::class, ['record' => $report->id])->assertForbidden();
         self::assertSame(0, WalletTransaction::query()->where('category', 'course_service_compensation')->count());
     }
 

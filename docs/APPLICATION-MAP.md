@@ -1079,7 +1079,6 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [ChatwootSupport::openUrl](../backend/app/Services/ChatwootSupport.php) ← `POST /api/v1/support/widget-session`
 - [SupportCaseReadService::customerHistory](../backend/app/Services/SupportCaseReadService.php) ← `GET /api/v1/feedback`
 - [ContactSubmissionService::submit](../backend/app/Services/ContactSubmissionService.php) ← `POST /api/v1/contact`
-- [SupportCaseCompensationService::compensate](../backend/app/Services/SupportCaseCompensationService.php) ← `POST /dashboard/feedback/{feedback}/compensate`
 - [SupportCaseCompensationService::compensate](../backend/app/Services/SupportCaseCompensationService.php) ← [ViewFeedback::getHeaderActions](../backend/app/Filament/Resources/FeedbackResource/Pages/ViewFeedback.php)
 - [OrderLifecycleService::compensateCourseOrder](../backend/app/Services/OrderLifecycleService.php) ← [SupportCaseCompensationService::compensate](../backend/app/Services/SupportCaseCompensationService.php)
 
@@ -1109,8 +1108,6 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [`POST /api/v1/feedback/{publicId}/messages`](../backend/app/Http/Controllers/API/FeedbackController.php) → `reply` · `recovery.write`
 
 - [`GET /operations/feedback/{record}`](../backend/app/Filament/Resources/FeedbackResource/Pages/ViewFeedback.php) → `__invoke`
-- [`POST /dashboard/feedback/{feedback}/compensate`](../backend/app/Http/Controllers/Admin/FeedbackController.php) → `compensate`
-- [`POST /dashboard/feedback/{feedback}/messages`](../backend/app/Http/Controllers/Admin/FeedbackController.php) → `message`
 
 </details>
 

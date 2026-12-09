@@ -67,10 +67,9 @@ final class FilamentSupportCaseWorkflowTest extends TestCase
         $page->assertSee('ملاحظة داخلية للفريق')->assertSee('رد واضح للطالب')->assertSee('مشكلة تحتاج مراجعة')->assertSee('ملاحظة داخلية — حساب admin');
         self::assertCount(3, $page->instance()->conversation());
         $sent = $report->messages()->where('visibility', 'customer')->sole();
-        $this->post(route('admin.feedback.message', $report), [
-            'message' => $sent->body, 'visibility' => 'customer',
-            'client_request_id' => $sent->client_request_id, 'version' => 2,
-        ])->assertRedirect()->assertSessionHasNoErrors()->assertSessionHas('success', 'تم حفظ الرد في البلاغ');
+        app(\App\Services\SupportCaseService::class)->appendStaffMessage(
+            $report, auth('web')->user(), $sent->body, 'customer', $sent->client_request_id, 2
+        );
         Mail::assertNothingOutgoing();
         self::assertSame(2, $report->messages()->count());
         self::assertSame(3, $report->fresh()->version);

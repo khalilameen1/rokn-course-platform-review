@@ -162,9 +162,6 @@ final class AdminAuthorizationMatrixTest extends TestCase
             }
 
             self::assertNotContains('admin.only', $middleware, "{$name} already uses the dashboard matrix");
-            if (in_array($name, ['admin.feedback.message', 'admin.feedback.compensate'], true)) {
-                self::assertSame(1, count(array_keys($middleware, 'admin.audit', true)));
-            }
         }
     }
 

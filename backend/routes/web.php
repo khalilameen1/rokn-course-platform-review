@@ -190,9 +190,6 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
         ->whereNumber('user')->whereUuid('mediaId')->middleware('throttle:240,1')->name('portfolio-preview.media');
     Route::get('feedback', 'FeedbackController@index')->name('feedback.index');
     Route::get('feedback/{feedback}', 'FeedbackController@show')->name('feedback.show');
-    Route::patch('feedback/{feedback}', 'FeedbackController@update')->name('feedback.update');
-    Route::post('feedback/{feedback}/messages', 'FeedbackController@message')->name('feedback.message');
-    Route::post('feedback/{feedback}/compensate', 'FeedbackController@compensate')->name('feedback.compensate');
     Route::get('feedback/{feedback}/attachments/{attachment}', 'FeedbackController@attachment')->name('feedback.attachment');
     // Support cases are closed, never deleted; retention prunes them.
     // The former urgent-tasks pages duplicated the orders pending filter and
