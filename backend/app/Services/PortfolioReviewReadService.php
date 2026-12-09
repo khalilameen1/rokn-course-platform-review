@@ -38,9 +38,10 @@ final readonly class PortfolioReviewReadService
     public function __construct(private PortfolioShareIdentityService $shareIdentity) {}
 
     /** Publication writes hold the owner lock while capturing this content hash. */
-    public function snapshot(User $user): array
+    public function snapshot(User $user, ?int $itemId = null): array
     {
         $items = $user->portfolioItems()->shareable()
+            ->when($itemId !== null, fn ($query) => $query->whereKey($itemId))
             ->with(['mediaFiles' => fn ($media) => $media->available(), 'course'])
             ->orderByDesc('is_featured')->orderBy('sort_order')->latest('id')->get();
         $content = [
@@ -215,20 +216,12 @@ final readonly class PortfolioReviewReadService
             return null;
         }
 
-        $query = PortfolioPublication::query()->where('user_id', $user->id);
-        if (! in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb', 'sqlite'], true)) {
-            return $this->publication($user, $snapshot);
+        $publication = $this->publication($user, $snapshot);
+        if (! $publication || $this->effectiveProjects($user, $publication['content'], limit: 1) === []) {
+            return null;
         }
 
-        $record = $query->select('published_at')->selectRaw(
-            "CASE WHEN JSON_VALID(content) THEN LOWER(JSON_TYPE(content)) ELSE 'invalid' END AS content_type"
-        )->first();
-        if ($record === null) {
-            return $this->legacyPublication($user, $snapshot);
-        }
-
-        return in_array($record->getAttribute('content_type'), ['array', 'object'], true)
-            ? ['published_at' => $record->published_at] : null;
+        return ['published_at' => $publication['published_at']];
     }
 
     /**

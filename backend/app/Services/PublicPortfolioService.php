@@ -11,9 +11,8 @@ use App\Support\RoknPublicUrl;
 use Illuminate\Support\Str;
 
 /**
- * Public pages render the last approved publication (draft/published model),
- * minus anything the owner has since removed or hidden. The admin preview
- * renders the current draft that is waiting for review.
+ * Display only the owner-published work, minus anything later removed or hidden.
+ * Staff investigating a report can inspect the same selection during suspension.
  */
 final class PublicPortfolioService
 {
@@ -109,52 +108,27 @@ final class PublicPortfolioService
     public function adminPreview(User $user): array
     {
         $user = $user->fresh();
-        $snapshot = $this->reviews->snapshot($user);
-        $status = $this->reviews->status($user, $snapshot);
-        $live = $this->reviews->livePublication($user, $snapshot);
+        $publication = $this->reviews->publication($user);
+        $content = $publication['content'] ?? ['profile' => $user->only(['name', 'name_ar', 'name_en']), 'projects' => []];
 
         return $this->portfolioPayload(
-            $user,
-            $snapshot['content']['profile'],
-            $snapshot['profile_image_url'],
-            $this->draftEntries($snapshot),
-            (string) $user->portfolio_slug,
-            ['revision' => $snapshot['revision'], 'snapshot' => $snapshot['hash']],
-            true,
-            null
-        ) + [
-            'review' => [
-                'decision' => AdminPortfolioReviewReadService::status($user),
-                'account_active' => (bool) $user->active,
-                'status' => $status,
-                'revision' => $snapshot['revision'],
-                'snapshot_hash' => $snapshot['hash'],
-                'rejection_reason' => $user->portfolio_sharing_rejection_reason,
-                'published' => $live !== null,
-            ],
-        ];
+            $user, $content['profile'], $content['profile_image_url'] ?? null,
+            $this->reviews->effectiveProjects($user, $content), (string) $user->portfolio_slug,
+            ['revision' => $publication['revision'] ?? 0, 'snapshot' => $publication['hash'] ?? ''],
+            true, null
+        );
     }
 
-    /** Returns only selected work, never the learner's private drafts. */
     public function adminPreviewMedia(User $user, string $mediaPublicId, string $revision = '', string $hash = ''): ?PortfolioMedia
     {
-        $snapshot = $this->reviews->snapshot($user->fresh());
-        if ((string) $snapshot['revision'] !== $revision || ! hash_equals($snapshot['hash'], $hash)
-            || ! Str::isUuid($mediaPublicId)) {
+        $publication = $this->reviews->publication($user);
+        if (! $publication || (string) $publication['revision'] !== $revision
+            || ! hash_equals($publication['hash'], $hash) || ! Str::isUuid($mediaPublicId)) {
             return null;
         }
+        $projects = $this->reviews->effectiveProjects($user, $publication['content'], $mediaPublicId);
 
-        return $snapshot['items']->flatMap(fn (PortfolioItem $item) => $item->mediaFiles)
-            ->first(fn (PortfolioMedia $media) => $media->public_id === $mediaPublicId);
-    }
-
-    /** @return list<array{content:array,item:PortfolioItem}> */
-    private function draftEntries(array $snapshot): array
-    {
-        return $snapshot['items']->values()->map(fn (PortfolioItem $item, int $index): array => [
-            'content' => $snapshot['content']['projects'][$index],
-            'item' => $item,
-        ])->all();
+        return ($projects[0]['item'] ?? null)?->mediaFiles->first();
     }
 
     private function userForSlug(string $slug): ?User

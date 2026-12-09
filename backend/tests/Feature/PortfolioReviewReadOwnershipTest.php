@@ -51,6 +51,17 @@ final class PortfolioReviewReadOwnershipTest extends TestCase
         self::assertSame($before, $owner->fresh()->getAttributes());
     }
 
+    public function test_hiding_the_last_published_work_removes_the_share_action_and_new_certificate_portfolio_link(): void
+    {
+        [$owner, $item] = $this->approvedWork();
+        $item->update(['hidden_at' => now()]);
+        $reader = app(PortfolioReviewReadService::class);
+        self::assertFalse($reader->ownerState($owner)['published']);
+        self::assertNull($reader->publicUrlFor($owner));
+        self::assertNotSame('portfolio', app(CertificateQrDestinationService::class)
+            ->forIssuance($owner, (string) Str::uuid(), true)['type']);
+    }
+
     public function test_explicit_reconciliation_revokes_drift_once_and_preserves_the_work(): void
     {
         [$owner, $item] = $this->approvedWork();
@@ -132,10 +143,8 @@ final class PortfolioReviewReadOwnershipTest extends TestCase
         $published = $public->find($owner->portfolio_slug);
         self::assertNull($published['projects'][0]['description']);
         $preview = $public->adminPreview($owner);
-        self::assertSame('approved', $preview['review']['decision']);
-        self::assertSame('pending', $preview['review']['status']);
-        self::assertSame('Needs another review', $preview['projects'][0]['description']);
-        self::assertSame($revision, $preview['review']['revision']);
+        self::assertArrayNotHasKey('review', $preview);
+        self::assertNull($preview['projects'][0]['description']);
         $this->assertOnlyReadQueries();
         self::assertSame($before, $owner->fresh()->getAttributes());
     }
@@ -156,7 +165,7 @@ final class PortfolioReviewReadOwnershipTest extends TestCase
         DB::flushQueryLog();
         $public = app(PublicPortfolioService::class);
         self::assertSame('Legacy approved work', $public->find($owner->portfolio_slug)['projects'][0]['title']);
-        self::assertSame('approved', $public->adminPreview($owner)['review']['status']);
+        self::assertSame('Legacy approved work', $public->adminPreview($owner)['projects'][0]['title']);
         $this->assertOnlyReadQueries();
         self::assertSame($before, $owner->fresh()->getAttributes());
         self::assertSame(0, PortfolioPublication::query()->count());
@@ -167,24 +176,18 @@ final class PortfolioReviewReadOwnershipTest extends TestCase
         [$owner] = $this->approvedWork();
         // Existing rows can retain approval when a bulk update bypasses the model observer.
         DB::table('users')->where('id', $owner->id)->update(['active' => false]);
-        $review = app(PublicPortfolioService::class)->adminPreview($owner)['review'];
-
-        self::assertSame('approved', $review['decision']);
-        self::assertSame('pending', $review['status']);
-        self::assertFalse($review['account_active']);
-        self::assertFalse($review['published']);
+        self::assertSame('approved', $owner->fresh()->portfolio_sharing_status);
+        self::assertNull(app(PublicPortfolioService::class)->find($owner->portfolio_slug));
+        self::assertNull(app(PortfolioReviewReadService::class)->publicUrlFor($owner));
     }
 
     public function test_disabling_an_approved_owner_normally_invalidates_the_decision_and_hides_the_link(): void
     {
         [$owner] = $this->approvedWork();
         $owner->forceFill(['active' => false])->save();
-        $review = app(PublicPortfolioService::class)->adminPreview($owner)['review'];
-
-        self::assertSame('pending', $review['decision']);
-        self::assertSame('pending', $review['status']);
-        self::assertFalse($review['account_active']);
-        self::assertFalse($review['published']);
+        self::assertSame('pending', $owner->fresh()->portfolio_sharing_status);
+        self::assertNull(app(PublicPortfolioService::class)->find($owner->portfolio_slug));
+        self::assertNull(app(PortfolioReviewReadService::class)->publicUrlFor($owner));
     }
 
     private function approvedWork(): array
@@ -204,10 +207,7 @@ final class PortfolioReviewReadOwnershipTest extends TestCase
 
     private function approve(User $owner): void
     {
-        $snapshot = app(PortfolioReviewReadService::class)->snapshot($owner);
-        app(PortfolioModerationService::class)->decide(
-            $owner, $this->owner('admin'), $snapshot['revision'], $snapshot['hash'], 'approved', null
-        );
+        app(\App\Services\PortfolioMediaMutationService::class)->finalize($owner, $owner->portfolioItems()->sole()->id, true);
     }
 
     private function owner(string $role = 'client'): User

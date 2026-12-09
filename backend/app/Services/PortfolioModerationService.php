@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Auth\AdminPermissionMatrix;
 use App\Models\FeedbackReport;
 use App\Models\PortfolioPublication;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -24,7 +22,6 @@ final class PortfolioModerationService
     public function __construct(
         private readonly PortfolioReviewReadService $reviews,
         private readonly PortfolioShareIdentityService $shareIdentity,
-        private readonly PortfolioMediaReadinessService $mediaReadiness,
         private readonly SupportCaseService $cases
     ) {}
 
@@ -137,54 +134,86 @@ final class PortfolioModerationService
         return $status;
     }
 
-    public function decide(User $owner, User $reviewer, int $revision, string $hash, string $decision, ?string $reason): void
+    /** The caller holds the owner lock. Only the selected work replaces its published version. */
+    public function publishItem(User $owner, int $itemId): void
     {
-        abort_unless(app(AdminPermissionMatrix::class)->allows($reviewer, 'admin.portfolio-reviews.decide', 'POST'), 403);
-        abort_unless(in_array($decision, ['approved', 'rejected'], true), 422);
+        abort_if(! $owner->active || $owner->portfolio_sharing_suspended_at !== null, 403);
+        $this->shareIdentity->ensure($owner);
+        $owner->refresh();
+        $snapshot = $this->reviews->snapshot($owner, $itemId);
+        $entry = collect($snapshot['content']['projects'])->firstWhere('item.id', $itemId);
+        abort_unless($entry, 409);
+        $current = $this->reviews->publication($owner);
+        $projects = collect($current['content']['projects'] ?? [])->keyBy('item.id');
+        $projects->put($itemId, $entry);
+        $snapshot['content']['projects'] = $projects->values()->all();
+        $snapshot['hash'] = PortfolioReviewReadService::hashContent($snapshot['content']);
+        if ($current && hash_equals($current['hash'], $snapshot['hash'])) {
+            return;
+        }
+        $this->saveOwnerPublication($owner, $snapshot);
+    }
 
-        DB::transaction(function () use ($owner, $reviewer, $revision, $hash, $decision, $reason): void {
-            $locked = User::query()->whereKey($owner->id)->lockForUpdate()->firstOrFail();
-            $snapshot = $this->reviews->snapshot($locked);
-            abort_unless($snapshot['revision'] === $revision && hash_equals($snapshot['hash'], $hash), 409,
-                'تغير المعرض منذ فتح المعاينة أعد تحميله قبل المراجعة');
-            if ($decision === 'approved') {
-                if (! $locked->active || ! $this->shareIdentity->isValidUnlistedSlug((string) $locked->portfolio_slug)) {
-                    throw ValidationException::withMessages(['decision' => 'يلزم حساب نشط ورابط معرض صالح قبل الاعتماد']);
-                }
-                foreach ($snapshot['items'] as $item) {
-                    foreach ($item->mediaFiles as $media) {
-                        $presentation = $this->mediaReadiness->presentation($media, true);
-                        if (($presentation['status'] ?? null) !== 'ready') {
-                            throw ValidationException::withMessages([
-                                'decision' => 'انتظر جاهزية جميع الملفات ثم راجع المعرض قبل الاعتماد',
-                            ]);
-                        }
-                    }
-                }
-                $this->publish((int) $locked->id, $snapshot, (int) $reviewer->id);
-            } elseif (trim((string) $reason) === '') {
-                throw ValidationException::withMessages(['reason' => 'اكتب سبب الرفض ليظهر لصاحب المعرض']);
-            } else {
-                $this->ensurePublication($locked, $snapshot);
-                $live = $this->reviews->publication($locked, $snapshot);
-                // Rejecting a draft keeps the previous approval live (the
-                // store-review model); rejecting the live content itself
-                // takes it down.
-                if ($live && ($live['stored'] ?? false) && $this->reviews->effectiveHash($locked, $live['content']) === $hash) {
-                    PortfolioPublication::query()->where('user_id', $locked->id)->delete();
-                }
+    /** Account edits update the existing publication without publishing other pending portfolio changes. */
+    public function updatePublishedIdentity(User $owner): void
+    {
+        $fields = ['name', 'name_ar', 'name_en', 'portfolio_headline', 'profile_image'];
+        if (! $owner->portfolio_slug || ! $owner->wasChanged($fields)) {
+            return;
+        }
+        $publication = $this->reviews->publication($owner);
+        if (! is_array($publication['content']['profile'] ?? null)) {
+            return;
+        }
+
+        $changed = array_intersect_key($owner->getChanges(), array_flip($fields));
+        if ($owner->wasChanged('name')) {
+            $changed += $owner->only(['name_ar', 'name_en']);
+        }
+        $content = $publication['content'];
+        $content['profile'] = array_replace($content['profile'], $changed);
+        if ($owner->wasChanged('profile_image')) {
+            $content['profile_image_url'] = $owner->profile_image_url;
+        }
+        $hash = PortfolioReviewReadService::hashContent($content);
+        if (! hash_equals($publication['hash'], $hash)) {
+            $this->saveOwnerPublication($owner, ['content' => $content, 'hash' => $hash, 'revision' => (int) $owner->portfolio_sharing_revision]);
+        }
+    }
+
+    /** Saving public details must never pick up media from another unfinished upload. */
+    public function updateDetails(User $owner, ?int $itemId = null): void
+    {
+        $publication = $this->reviews->publication($owner);
+        if (! $publication) {
+            return;
+        }
+        $snapshot = $this->reviews->snapshot($owner, $itemId ?? 0);
+        $projects = collect($publication['content']['projects'])->keyBy('item.id');
+        if ($itemId !== null) {
+            $existing = $projects->get($itemId);
+            $entry = $snapshot['content']['projects'][0] ?? null;
+            if (! $existing || ! $entry) {
+                return;
             }
+            $projects->put($itemId, [...$existing, 'item' => $entry['item']]);
+        }
+        $snapshot['content']['projects'] = $projects->values()->all();
+        $snapshot['hash'] = PortfolioReviewReadService::hashContent($snapshot['content']);
+        if (! hash_equals($publication['hash'], $snapshot['hash'])) {
+            $this->saveOwnerPublication($owner, $snapshot);
+        }
+    }
 
-            $locked->forceFill([
-                'portfolio_sharing_status' => $decision,
-                // Consumes the review form as well as guarding content edits.
-                'portfolio_sharing_revision' => $revision + 1,
-                'portfolio_approved_hash' => $decision === 'approved' ? $hash : null,
-                'portfolio_reviewed_at' => now(),
-                'portfolio_reviewed_by' => $reviewer->id,
-                'portfolio_sharing_rejection_reason' => $decision === 'rejected' ? trim((string) $reason) : null,
-            ])->save();
-        });
+    private function saveOwnerPublication(User $owner, array $snapshot): void
+    {
+        $this->publish((int) $owner->id, $snapshot, null);
+        $owner->forceFill([
+            'portfolio_sharing_status' => 'approved',
+            'portfolio_approved_hash' => $snapshot['hash'],
+            'portfolio_sharing_rejection_reason' => null,
+            'portfolio_reviewed_by' => null,
+        ])->save();
     }
 
     /**

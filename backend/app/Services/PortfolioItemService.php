@@ -327,7 +327,7 @@ final readonly class PortfolioItemService
             if ($itemTitle === '') {
                 $itemTitle = trim((string) ($sourceSection?->title ?: 'مشروع تطبيقي'));
             }
-            $itemDescription = $input['description'] ?? (string) ($sourceProject->requirements_text ?? '');
+            $itemDescription = $input['description'] ?? '';
 
             $item = DB::transaction(function () use (
                 $user,
@@ -532,9 +532,23 @@ final readonly class PortfolioItemService
                 }
                 $attributes['cover_media_id'] = $coverId;
             }
-            $item->update($attributes + $changes + (filled($changes['title'] ?? null)
+            $item->fill($attributes + $changes + (filled($changes['title'] ?? null)
                 ? ['slug' => $this->portfolioItemSlug($changes['title'], (string) $item->slug)]
                 : []));
+            if ($item->isDirty()) {
+                $moderation = app(PortfolioModerationService::class);
+                if ($item->is_public && ! $item->isDirty('hidden_at')) {
+                    // The owner edits the published card in this transaction.
+                    // Media replacements and visibility changes still use the normal model hooks.
+                    PortfolioModerationService::preserveLegacyPublication((int) $lockedUser->id);
+                    $item->saveQuietly();
+                    $lockedUser->increment('portfolio_sharing_revision');
+                    $moderation->updateDetails($lockedUser->fresh(), (int) $item->id);
+                } else {
+                    $item->save();
+                    $moderation->updateDetails($lockedUser->fresh(), (int) $item->id);
+                }
+            }
 
             return $item->fresh(['mediaFiles', 'course']);
         }, 3);
@@ -547,9 +561,9 @@ final readonly class PortfolioItemService
      *
      * @throws PortfolioOperationException when the item has no file yet or its media is still processing
      */
-    public function finalize(User $user, int $id): PortfolioItemResource
+    public function finalize(User $user, int $id, bool $publish = false): PortfolioItemResource
     {
-        return $this->resource($this->mediaMutations->finalize($user, $id));
+        return $this->resource($this->mediaMutations->finalize($user, $id, $publish));
     }
 
     private function resource(PortfolioItem $item): PortfolioItemResource

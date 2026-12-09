@@ -685,26 +685,6 @@ final class PortfolioPublicationTest extends TestCase
         self::assertSame($snapshot['hash'], PortfolioReviewReadService::hashContent(json_decode($stored->content, true)));
     }
 
-    public function test_rejecting_a_draft_keeps_the_published_version_but_rejecting_live_content_takes_it_down(): void
-    {
-        $owner = $this->owner();
-        $item = $this->work($owner, 'Live work');
-        $this->approve($owner);
-        $item->update(['title' => 'Rejected edit']);
-        $this->decide($owner, 'rejected', 'لا يناسب');
-        $this->get(route('portfolio.public', $owner->portfolio_slug))->assertOk()->assertSee('Live work');
-        $this->actingAs($owner->fresh(), 'api')->getJson('/api/v1/portfolio-profile')
-            ->assertJsonPath('data.sharing_status', 'rejected')->assertJsonPath('data.published', true);
-
-        $item->update(['title' => 'Live work']);
-        // Restoring the live content leaves nothing to review: the change's
-        // reconcile signal stores that, no owner read is needed.
-        self::assertSame('approved', $owner->fresh()->portfolio_sharing_status);
-        self::assertSame('approved', app(PortfolioReviewReadService::class)->ownerState($owner)['sharing_status']);
-        $this->decide($owner, 'rejected', 'مخالفة');
-        $this->get(route('portfolio.public', $owner->portfolio_slug))->assertNotFound();
-    }
-
     public function test_migration_backfills_project_public_ids_and_resumes(): void
     {
         $owner = $this->owner();
@@ -739,7 +719,9 @@ final class PortfolioPublicationTest extends TestCase
 
     private function approve(User $owner): void
     {
-        $this->decide($owner, 'approved');
+        $this->mock(BunnyDeliveryService::class)->shouldReceive('storageUrl')->andReturn('https://cdn.rokn.test/ready.jpg');
+        $this->publishSelected($owner);
+        $this->app->forgetInstance(BunnyDeliveryService::class);
     }
 
     /** Video readiness comes from Bunny's API; fake a playable provider status. */
@@ -752,23 +734,16 @@ final class PortfolioPublicationTest extends TestCase
         $delivery->shouldReceive('storageUrl')->andReturn('https://cdn.rokn.test/ready.jpg');
         $delivery->shouldReceive('videoEmbed')->andReturn(['url' => 'https://iframe.rokn.test/embed', 'expires_at' => null]);
         $delivery->shouldReceive('videoPlayback')->andReturn(['url' => 'https://stream.rokn.test/play.m3u8', 'expires_at' => null]);
-        $snapshot = app(PortfolioReviewReadService::class)->snapshot($owner->fresh());
-        app(PortfolioModerationService::class)->decide(
-            $owner->fresh(), $this->owner(['role' => 'admin']), $snapshot['revision'], $snapshot['hash'], 'approved', null
-        );
+        $this->publishSelected($owner);
         $this->app->forgetInstance(BunnyDeliveryService::class);
         $this->app->forgetInstance(BunnyService::class);
     }
 
-    private function decide(User $owner, string $decision, ?string $reason = null): void
+    private function publishSelected(User $owner): void
     {
-        $snapshot = app(PortfolioReviewReadService::class)->snapshot($owner->fresh());
-        $this->mock(BunnyDeliveryService::class)->shouldReceive('storageUrl')
-            ->andReturn('https://cdn.rokn.test/ready.jpg');
-        app(PortfolioModerationService::class)->decide(
-            $owner->fresh(), $this->owner(['role' => 'admin']), $snapshot['revision'], $snapshot['hash'], $decision, $reason
-        );
-        $this->app->forgetInstance(BunnyDeliveryService::class);
+        foreach ($owner->portfolioItems()->shareable()->pluck('id') as $id) {
+            app(\App\Services\PortfolioMediaMutationService::class)->finalize($owner, $id, true);
+        }
     }
 
     private function enrollPortfolioOwner(User $owner): void

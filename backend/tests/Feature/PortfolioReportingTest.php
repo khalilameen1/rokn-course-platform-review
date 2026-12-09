@@ -77,16 +77,17 @@ final class PortfolioReportingTest extends TestCase
         $this->approveFixture($owner);
         $this->post(route('portfolio.report', $owner->portfolio_slug), ['message' => 'محتوى غير مناسب للنشر'])->assertRedirect();
         $report = FeedbackReport::query()->firstOrFail();
-        $url = route('admin.feedback.portfolio-sharing', $report);
-        $this->actingAs($this->owner('moderator'), 'web')->post($url, ['suspend' => true])->assertForbidden();
-        $this->flushSession();
-        $this->actingAs($this->owner('admin'), 'web')->post($url, ['suspend' => true])
-            ->assertRedirect()->assertSessionHas('success');
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('operations'));
+        $this->actingAs($this->owner('moderator'), 'web');
+        self::assertFalse(\App\Filament\Resources\FeedbackResource::allows('portfolio-sharing'));
+        $this->actingAs($this->owner('admin'), 'web');
+        $page = \Livewire\Livewire::test(\App\Filament\Resources\FeedbackResource\Pages\ViewFeedback::class, ['record' => $report->id]);
+        $page->callAction('portfolioSharing')->assertHasNoActionErrors();
         self::assertNotNull($owner->fresh()->portfolio_sharing_suspended_at);
         self::assertNull(app(PublicPortfolioService::class)->find($owner->portfolio_slug));
         self::assertNull(app(PublicPortfolioService::class)->mediaForPortfolio($owner->portfolio_slug, (string) Str::uuid()));
         self::assertNotNull(User::find($owner->id));
-        $this->post($url, ['suspend' => false])->assertRedirect();
+        $page->callAction('portfolioSharing')->assertHasNoActionErrors();
         self::assertNotNull(app(PublicPortfolioService::class)->find($owner->portfolio_slug));
     }
 
@@ -106,13 +107,13 @@ final class PortfolioReportingTest extends TestCase
         $this->approveFixture($owner);
         $this->post(route('portfolio.report', $owner->portfolio_slug), ['message' => 'محتوى غير مناسب للنشر'])->assertRedirect();
         $report = FeedbackReport::query()->firstOrFail();
-        $url = route('admin.feedback.portfolio-sharing', $report);
+        $moderation = app(\App\Services\PortfolioModerationService::class);
         $admin = $this->owner('admin');
 
-        $this->actingAs($admin, 'web')->post($url, ['suspend' => true])->assertRedirect();
+        $moderation->setSharingSuspended($report, $admin->id, true);
         $suspendedAt = $owner->fresh()->portfolio_sharing_suspended_at;
         $this->travel(5)->minutes();
-        $this->post($url, ['suspend' => true])->assertRedirect()->assertSessionHas('success');
+        $moderation->setSharingSuspended($report, $admin->id, true);
 
         self::assertEquals($suspendedAt, $owner->fresh()->portfolio_sharing_suspended_at);
         $events = SupportCaseEvent::query()->where('feedback_report_id', $report->id);

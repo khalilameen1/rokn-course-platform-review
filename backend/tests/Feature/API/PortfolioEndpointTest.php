@@ -532,9 +532,21 @@ class PortfolioEndpointTest extends ApiTestCase
             ->assertJsonMissingPath('data.0.media.0.thumbnail_path');
     }
 
-    public function test_public_share_contains_only_public_portfolio_identity_and_works(): void
+    #[\PHPUnit\Framework\Attributes\TestWith([false])]
+    #[\PHPUnit\Framework\Attributes\TestWith([true])]
+    public function test_public_share_contains_only_public_portfolio_identity_and_works(bool $existingLink): void
     {
-        $slug = 'rokn-aaaaaaaaaaaaaaaaaaaaaaaa';
+        $identity = app(\App\Services\PortfolioShareIdentityService::class);
+        if ($existingLink) {
+            $this->user->forceFill(['portfolio_slug' => 'rokn-aaaaaaaaaaaaaaaaaaaaaaaa'])->save();
+        }
+        $slug = $identity->ensure($this->user);
+        if ($existingLink) {
+            self::assertSame('rokn-aaaaaaaaaaaaaaaaaaaaaaaa', $slug);
+        } else {
+            self::assertMatchesRegularExpression('/^rokn-[a-f0-9]{32}$/', $slug);
+        }
+        self::assertSame($slug, $identity->ensure($this->user->fresh()));
         $mediaPublicId = (string) Str::uuid();
         $certificatePublicId = (string) Str::uuid();
         $this->user->forceFill([

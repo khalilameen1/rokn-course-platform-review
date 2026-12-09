@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Middleware\RequireAdminMfa;
-use App\Http\Resources\UsersResource;
 use App\Models\PortfolioItem;
 use App\Models\PortfolioMedia;
 use App\Models\User;
@@ -36,7 +35,6 @@ final class PortfolioSharingAwarenessTest extends TestCase
         $this->getJson('/api/v1/user/profile')->assertOk()
             ->assertJsonPath('data.portfolio_url', null)
             ->assertJsonPath('data.portfolio_slug', $owner->portfolio_slug);
-        self::assertNull((new UsersResource($owner))->resolve()['profile_deeplink']);
         $this->getJson('/api/v1/portfolio')->assertOk()
             ->assertJsonPath('data.0.id', $item->id);
         $this->get(route('portfolio.public', $owner->portfolio_slug))->assertNotFound();
@@ -49,8 +47,6 @@ final class PortfolioSharingAwarenessTest extends TestCase
             ->assertJsonPath('data.public_url', RoknPublicUrl::portfolio($owner->portfolio_slug));
         $this->getJson('/api/v1/user/profile')->assertOk()
             ->assertJsonPath('data.portfolio_url', RoknPublicUrl::portfolio($owner->portfolio_slug));
-        self::assertSame(RoknPublicUrl::portfolio($owner->portfolio_slug),
-            (new UsersResource($owner->fresh()))->resolve()['profile_deeplink']);
     }
 
     public function test_only_admin_can_preview_suspended_public_work_and_its_media(): void
@@ -58,6 +54,7 @@ final class PortfolioSharingAwarenessTest extends TestCase
         $this->withoutMiddleware(RequireAdminMfa::class);
         $owner = $this->owner();
         $published = $this->item($owner);
+        $this->approveFixture($owner);
         $private = $this->item($owner, false);
         $owner->forceFill(['portfolio_sharing_suspended_at' => now()])->save();
         $preview = route('admin.portfolio-preview.show', $owner);
