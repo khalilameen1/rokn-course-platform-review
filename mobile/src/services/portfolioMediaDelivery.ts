@@ -1,3 +1,4 @@
+import {createSingleFlight} from '../utils/singleFlight';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
@@ -198,7 +199,7 @@ export type PortfolioMediaReplayResult = {
   completionRevision: number;
 };
 
-const replays = new Map<string, Promise<PortfolioMediaReplayResult>>();
+const replays = createSingleFlight<PortfolioMediaReplayResult>();
 const completionRevisions = new Map<string, number>();
 
 /**
@@ -209,10 +210,7 @@ const completionRevisions = new Map<string, number>();
 export const replayPendingPortfolioMediaUploads = async () => {
   const boundary = await captureAccountSessionBoundary();
   const flightKey = `${boundary.scope}:${boundary.epoch}`;
-  const existing = replays.get(flightKey);
-  if (existing) return existing;
-
-  const flight = (async (): Promise<PortfolioMediaReplayResult> => {
+  return replays(flightKey, async (): Promise<PortfolioMediaReplayResult> => {
     assertAccountSessionBoundary(boundary);
     const report = await portfolioMediaOutbox.flush({
       boundary,
@@ -237,15 +235,11 @@ export const replayPendingPortfolioMediaUploads = async () => {
       completedProjectIds: [...completedProjects],
       completionRevision,
     };
-  })().finally(() => {
-    if (replays.get(flightKey) === flight) replays.delete(flightKey);
   });
-  replays.set(flightKey, flight);
-  return flight;
 };
 
 export const resetPortfolioMediaDeliveryForTests = () => {
   uploads.clear();
-  replays.clear();
+  replays.cache.clear?.();
   completionRevisions.clear();
 };
