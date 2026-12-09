@@ -69,4 +69,16 @@ final class RetiredDashboardWritesTest extends TestCase
         }
     }
 
+    public function test_operation_decisions_use_only_native_actions(): void
+    {
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        $this->actingAs(User::query()->forceCreate(['role' => 'admin', 'active' => true]), 'web');
+        foreach (['features.update', 'outbox.retry', 'outbox.skip', 'failed-jobs.acknowledge'] as $name) {
+            self::assertFalse(Route::has('admin.product-operations.'.$name));
+        }
+        foreach (['features/checkout', 'outbox/1/retry', 'outbox/1/skip', 'failed-jobs/1/acknowledge'] as $path) {
+            $this->post('/dashboard/product-operations/'.$path)->assertNotFound();
+        }
+    }
+
 }

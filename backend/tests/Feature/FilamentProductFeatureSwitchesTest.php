@@ -112,7 +112,7 @@ final class FilamentProductFeatureSwitchesTest extends TestCase
         $member->givePermissionTo(Permission::findOrCreate('operations.read', 'web'));
         $this->actingAs($reader, 'web');
         Livewire::test(ProductFeatureSwitches::class)->assertOk()->assertTableActionHidden('decide', 'checkout');
-        $this->post(route('admin.product-operations.features.update', 'checkout'), [])->assertForbidden();
+        self::assertFalse(Livewire::test(ProductFeatureSwitches::class)->instance()->canSave());
         self::assertSame(0, ProductFeatureFlag::query()->count());
     }
 

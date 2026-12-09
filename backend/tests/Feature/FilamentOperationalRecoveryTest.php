@@ -120,20 +120,6 @@ final class FilamentOperationalRecoveryTest extends TestCase
             ->assertOk()->assertSee('إغلاق المهمة دون إعادة')->assertSee('Resolved without replaying the job');
     }
 
-    public function test_classic_recovery_uses_the_same_audit_record_without_a_duplicate(): void
-    {
-        $event = $this->event();
-        $route = 'admin.product-operations.outbox.skip';
-        $reason = 'Confirmed obsolete by the owner';
-        $this->post(route($route, $event), ['reason' => $reason])->assertRedirect();
-
-        $entry = AdminAuditLog::query()->sole();
-        self::assertSame($route, $entry->event);
-        self::assertSame((int) auth('web')->id(), (int) $entry->causer_id);
-        self::assertSame($reason, $entry->getExtraProperty('changes.0.attributes.reason'));
-        self::assertSame(OutboxEvent::STATUS_SKIPPED, $event->fresh()->status);
-    }
-
     private function livewireUpdate(string $snapshot, string $method, array $params = [], array $updates = []): string
     {
         return $this->postJson(app('livewire')->getUpdateUri(), ['components' => [[

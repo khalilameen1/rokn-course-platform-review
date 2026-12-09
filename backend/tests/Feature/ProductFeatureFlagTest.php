@@ -14,6 +14,9 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
+use App\Filament\Pages\ProductFeatureSwitches;
+use Filament\Facades\Filament;
+use Livewire\Livewire;
 
 final class ProductFeatureFlagTest extends TestCase
 {
@@ -153,17 +156,14 @@ final class ProductFeatureFlagTest extends TestCase
             'active' => true,
         ]);
         $this->withoutMiddleware(RequireAdminMfa::class);
-        $editorVersion = app(ProductFeatureFlagService::class)
-            ->operationalSnapshot()['ai_chat']['editor_version'];
-
-        $this->actingAs($admin)
-            ->post(route('admin.product-operations.features.update', 'ai_chat'), [
-                'enabled' => '0',
-                'rollout_percentage' => 100,
-                'reason' => 'OpenRouter provider incident INC-204',
-                'editor_version' => $editorVersion,
-            ])
-            ->assertRedirect();
+        $this->actingAs($admin, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $page = Livewire::test(ProductFeatureSwitches::class);
+        $page->callTableAction('decide', 'ai_chat', ['enabled' => false, 'rollout_percentage' => 100, 'reason' => ''])
+            ->assertHasTableActionErrors(['reason']);
+        $page->unmountAction()->callTableAction('decide', 'ai_chat', [
+            'enabled' => false, 'rollout_percentage' => 100, 'reason' => 'OpenRouter provider incident INC-204',
+        ])->assertHasNoTableActionErrors();
 
         $flag = ProductFeatureFlag::query()->where('key', 'ai_chat')->firstOrFail();
         self::assertFalse($flag->enabled);
@@ -181,24 +181,15 @@ final class ProductFeatureFlagTest extends TestCase
             'active' => true,
         ]);
         $this->withoutMiddleware(RequireAdminMfa::class);
-        $service = app(ProductFeatureFlagService::class);
-        $staleVersion = $service->operationalSnapshot()['checkout']['editor_version'];
-
-        $this->actingAs($admin)
-            ->post(route('admin.product-operations.features.update', 'checkout'), [
-                'enabled' => '0',
-                'rollout_percentage' => 0,
-                'reason' => 'Provider incident INC-301',
-                'editor_version' => $staleVersion,
-            ])
-            ->assertRedirect();
-
-        $this->post(route('admin.product-operations.features.update', 'checkout'), [
-            'enabled' => '1',
-            'rollout_percentage' => 100,
-            'reason' => 'Stale browser tab reversal',
-            'editor_version' => $staleVersion,
-        ])->assertSessionHasErrors('editor_version');
+        $this->actingAs($admin, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $stale = Livewire::test(ProductFeatureSwitches::class)->mountTableAction('decide', 'checkout');
+        Livewire::test(ProductFeatureSwitches::class)->callTableAction('decide', 'checkout', [
+            'enabled' => false, 'rollout_percentage' => 0, 'reason' => 'Provider incident INC-301',
+        ])->assertHasNoTableActionErrors();
+        $stale->setTableActionData([
+            'enabled' => true, 'rollout_percentage' => 100, 'reason' => 'Stale browser tab reversal',
+        ])->callMountedTableAction()->assertNotified('تغيّر قرار التشغيل');
 
         $flag = ProductFeatureFlag::query()->where('key', 'checkout')->firstOrFail();
         self::assertFalse((bool) $flag->enabled);

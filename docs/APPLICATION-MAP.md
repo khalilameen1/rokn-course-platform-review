@@ -1125,7 +1125,6 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 - [PublicAppSettingsService::snapshot](../backend/app/Services/PublicAppSettingsService.php) ← `GET /api/v1/content/pages/{page}`
 - [ManagedPublicContentService::body](../backend/app/Services/ManagedPublicContentService.php) ← `GET /api/v1/content/pages/{page}`
-- [AdminProductFeatureAuthoringService::update](../backend/app/Services/AdminProductFeatureAuthoringService.php) ← `POST /dashboard/product-operations/features/{feature}`
 - [AdminProductFeatureAuthoringService::update](../backend/app/Services/AdminProductFeatureAuthoringService.php) ← [ProductFeatureSwitches::table](../backend/app/Filament/Pages/ProductFeatureSwitches.php)
 
 **تتبّع القرار**
@@ -1151,7 +1150,6 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [`GET /api/v1/settings`](../backend/app/Http/Controllers/API/HomeController.php) → `settings`
 
 - [`GET /operations/product-feature-switches`](../backend/app/Filament/Pages/ProductFeatureSwitches.php) → `__invoke`
-- [`POST /dashboard/product-operations/features/{feature}`](../backend/app/Http/Controllers/Admin/ProductOperationsController.php) → `updateFeature`
 
 </details>
 

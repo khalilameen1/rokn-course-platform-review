@@ -167,14 +167,6 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
     Route::get('/', 'HomeController@index')->name('dashboard');
     Route::get('product-operations', 'ProductOperationsController@index')->name('product-operations.index');
     Route::get('product-analytics', 'ProductAnalyticsController@index')->name('product-analytics.index');
-    Route::post('product-operations/features/{feature}', 'ProductOperationsController@updateFeature')
-        ->whereIn('feature', array_keys(config('product_features.definitions')))->name('product-operations.features.update');
-    Route::post('product-operations/outbox/{outboxEvent}/retry', 'ProductOperationsController@retryOutbox')
-        ->whereNumber('outboxEvent')->name('product-operations.outbox.retry');
-    Route::post('product-operations/outbox/{outboxEvent}/skip', 'ProductOperationsController@skipOutbox')
-        ->whereNumber('outboxEvent')->name('product-operations.outbox.skip');
-    Route::post('product-operations/failed-jobs/{failedJob}/acknowledge', 'ProductOperationsController@acknowledgeFailedJob')
-        ->whereNumber('failedJob')->name('product-operations.failed-jobs.acknowledge');
     Route::get('product-operations/playback', 'PlaybackOperationsController@index')->name('playback-operations.index');
     Route::post('product-operations/playback/{playbackSession}/terminate-stale', 'PlaybackOperationsController@terminateStale')
         ->whereUuid('playbackSession')->name('playback-operations.terminate-stale');
