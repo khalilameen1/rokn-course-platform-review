@@ -29,7 +29,7 @@ jest.mock('@react-navigation/native', () => ({useNavigation: () => ({})}));
 jest.mock('../src/navigation/rootNavigation', () => ({
   goBackOrHome: jest.fn(),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   openProjectInputAttachment: jest.fn(),
 }));
 jest.mock('../src/services/roknApi', () => ({
@@ -147,10 +147,11 @@ describe('interrupted project report presentation', () => {
         expect(expandedText).toContain(project.title);
         expect(expandedText).toContain(project.requirements);
         expect(
-          renderer.root.findAll(node =>
-            node.props.accessibilityRole === 'button' &&
-            node.props.accessibilityLabel === 'إخفاء تفاصيل المشروع' &&
-            node.props.accessibilityState?.expanded === true,
+          renderer.root.findAll(
+            node =>
+              node.props.accessibilityRole === 'button' &&
+              node.props.accessibilityLabel === 'إخفاء تفاصيل المشروع' &&
+              node.props.accessibilityState?.expanded === true,
           ).length,
         ).toBeGreaterThan(0);
       } finally {
@@ -351,7 +352,9 @@ describe('project lifecycle presentation', () => {
         }).props.value,
       ).toBe('سؤالي محفوظ');
       expect(
-        renderer.root.findByProps({accessibilityLabel: 'الرجوع لتقرير المشروع'}),
+        renderer.root.findByProps({
+          accessibilityLabel: 'الرجوع لتقرير المشروع',
+        }),
       ).toBeDefined();
       expect(
         renderer.root

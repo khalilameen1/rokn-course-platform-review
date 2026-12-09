@@ -85,14 +85,12 @@ jest.mock('../src/services/roknApi', () => ({
 jest.mock('../src/services/productAnalytics', () => ({
   trackProductEvent: jest.fn(),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   applyLocalLearningState: jest.fn(),
   mapCoursePayload: jest.fn(),
 }));
 
-import {
-  reconcilePendingCoinCheckout,
-} from '../src/services/coinCheckout';
+import {reconcilePendingCoinCheckout} from '../src/services/coinCheckout';
 import {subscribeWalletSettlements} from '../src/services/walletSettlement';
 import {useWalletData} from '../src/screens/wallet/useWalletData';
 import {useCourseDetailsData} from '../src/screens/CourseDetails/details/useCourseDetailsData';
@@ -170,8 +168,16 @@ describe('checkout credit survives its initiating screen', () => {
     mockBoundary = {scope: `learner-${++mockCase}`, epoch: mockCase};
     mockOrderRef = `PKG-OWNER-${mockCase}`;
     mockStorage.set(`@rokn/coin-checkout-attempt/v2:${mockBoundary.scope}`, {
-      attempts: [{idempotencyKey: '11111111-1111-4111-8111-111111111111', packageId: 7,
-        expectedPrice: 49, expectedCoins: 600, createdAt: new Date().toISOString(), orderRef: mockOrderRef}],
+      attempts: [
+        {
+          idempotencyKey: '11111111-1111-4111-8111-111111111111',
+          packageId: 7,
+          expectedPrice: 49,
+          expectedCoins: 600,
+          createdAt: new Date().toISOString(),
+          orderRef: mockOrderRef,
+        },
+      ],
     });
     mockBalance = 0;
     mockGetWallet.mockImplementation(async () => snapshot());

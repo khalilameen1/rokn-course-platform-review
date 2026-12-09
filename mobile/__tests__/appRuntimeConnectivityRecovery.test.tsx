@@ -52,7 +52,7 @@ jest.mock('../src/services/pushNotificationNavigation', () => ({
   flushPendingNotificationNavigation: async () => undefined,
   subscribeToPushResponses: () => () => undefined,
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   retryPendingPlaybackPositions: () => mockRetryPositions(),
   retryPendingProjectSubmissions: async () => undefined,
   retryPendingSectionCompletions: async () => undefined,

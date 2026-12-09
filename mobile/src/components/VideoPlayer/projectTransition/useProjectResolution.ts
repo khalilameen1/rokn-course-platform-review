@@ -7,7 +7,7 @@ import {
   retryProjectReport,
   retryProjectReview,
   type ProjectSubmissionOutcome,
-} from '../courseLearningApi';
+} from '../../../services/courseLearningApi';
 import {observeProjectRead} from './observeProjectRead';
 import type {
   CourseProject,
@@ -203,8 +203,7 @@ export const useProjectResolution = ({
     }
     const continuationChanged =
       previous.state.contract.canContinue !== canContinue;
-    const threadChanged =
-      !isEqual(previous.state.feedbackThread, thread);
+    const threadChanged = !isEqual(previous.state.feedbackThread, thread);
     if (!continuationChanged && !threadChanged) return;
     setResolution(current => {
       const useSeedThread =

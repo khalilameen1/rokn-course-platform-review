@@ -15,7 +15,7 @@ import {
   getItem,
   AsyncKeys,
 } from './accountStorage';
-import {migrateGuestLearningState} from '../components/VideoPlayer/courseLearningApi';
+import {migrateGuestLearningState} from './courseLearningApi';
 import {mergeGuestSearchHistory} from './searchHistory';
 
 const PENDING_GUEST_MIGRATION_KEY = '@rokn/pending-guest-migration/v1';
@@ -134,7 +134,9 @@ const mergeOutbox = async (guestScope: string, accountScope: string) => {
   });
   await AsyncStorage.setItem(
     targetKey,
-    JSON.stringify(Array.from(byId.values()).slice(-productEventQueue.maxItems)),
+    JSON.stringify(
+      Array.from(byId.values()).slice(-productEventQueue.maxItems),
+    ),
   );
   await AsyncStorage.removeItem(sourceKey);
 };

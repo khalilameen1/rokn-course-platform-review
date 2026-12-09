@@ -21,7 +21,7 @@ import {
   View,
 } from 'react-native';
 import {Palette, rtlRowStyle} from '../../constants/designSystem';
-import {SavedFolderOption} from './courseLearningApi';
+import {SavedFolderOption} from '../../services/courseLearningApi';
 import {CourseLearningData, CourseReel} from './types';
 import {CourseFiles} from './feedSideBar/CourseFiles';
 

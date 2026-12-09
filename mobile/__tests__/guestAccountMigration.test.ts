@@ -3,7 +3,10 @@ import {
   resumeCompleteGuestAccountMigration,
   stageGuestAccountMigration,
 } from '../src/services/guestAccountMigration';
-import {hasSeenAttachmentPrompt, markAttachmentPromptSeen} from '../src/services/attachmentPrompt';
+import {
+  hasSeenAttachmentPrompt,
+  markAttachmentPromptSeen,
+} from '../src/services/attachmentPrompt';
 import {getSearchHistory} from '../src/services/searchHistory';
 
 jest.mock('../src/services/accountStorage', () => ({
@@ -14,7 +17,7 @@ jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
   accountScopedStorageKey: async (key: string) => `${key}:learner`,
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   migrateGuestLearningState: async () => true,
 }));
 it('keeps classified searches and the last 50 distinct events after sign-in', async () => {
@@ -30,9 +33,14 @@ it('keeps classified searches and the last 50 distinct events after sign-in', as
   await stageGuestAccountMigration('guest');
   expect(await resumeCompleteGuestAccountMigration()).toBe(true);
   expect(await getSearchHistory()).toEqual([accountSearch, guestSearch]);
-  expect(JSON.parse((await AsyncStorage.getItem('@rokn/product-events/v1:learner'))!))
-    .toEqual(events.slice(2));
-  expect(await AsyncStorage.getItem('@rokn/product-events/v1:guest')).toBeNull();
+  expect(
+    JSON.parse(
+      (await AsyncStorage.getItem('@rokn/product-events/v1:learner'))!,
+    ),
+  ).toEqual(events.slice(2));
+  expect(
+    await AsyncStorage.getItem('@rokn/product-events/v1:guest'),
+  ).toBeNull();
 });
 
 it('keeps account preferences and moves guest-only preferences and attachment receipts', async () => {
@@ -49,10 +57,18 @@ it('keeps account preferences and moves guest-only preferences and attachment re
   ]);
   await stageGuestAccountMigration(guest.scope);
   expect(await resumeCompleteGuestAccountMigration()).toBe(true);
-  expect(await hasSeenAttachmentPrompt('course/1', 'module:2', account)).toBe(true);
-  expect(await hasSeenAttachmentPrompt('course/1', 'module:2', guest)).toBe(false);
+  expect(await hasSeenAttachmentPrompt('course/1', 'module:2', account)).toBe(
+    true,
+  );
+  expect(await hasSeenAttachmentPrompt('course/1', 'module:2', guest)).toBe(
+    false,
+  );
   expect(await AsyncStorage.getItem('@rokn/home-scroll/v1:learner')).toBeNull();
-  expect(await AsyncStorage.getItem('PREF_WATCH_HISTORY:learner')).toBe('false');
-  expect(await AsyncStorage.getItem('PREF_NOTIFICATIONS:learner')).toBe('false');
+  expect(await AsyncStorage.getItem('PREF_WATCH_HISTORY:learner')).toBe(
+    'false',
+  );
+  expect(await AsyncStorage.getItem('PREF_NOTIFICATIONS:learner')).toBe(
+    'false',
+  );
   expect(await AsyncStorage.getItem('@rokn/course-player/v3:guest')).toBeNull();
 });

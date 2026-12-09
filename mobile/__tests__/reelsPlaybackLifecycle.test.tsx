@@ -31,7 +31,7 @@ jest.mock('react-native-video', () => {
   };
 });
 jest.mock('react-native-linear-gradient', () => 'LinearGradient');
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   flushPendingPlaybackPositions: jest.fn(async () => undefined),
   openPlaybackSession: jest.fn(),
   persistLocalPlaybackPosition: jest.fn(async () => undefined),
@@ -43,7 +43,7 @@ import {
   openPlaybackSession,
   persistLocalPlaybackPosition,
   reportPlaybackSessionEvent,
-} from '../src/components/VideoPlayer/courseLearningApi';
+} from '../src/services/courseLearningApi';
 import type {
   CourseLearningData,
   CourseReel,
@@ -320,7 +320,9 @@ describe('reels native playback lifecycle', () => {
       });
       try {
         await reportIosVideoCapture(renderer);
-        const player = renderer.root.findAllByProps({testID: 'native-video'})[0];
+        const player = renderer.root.findAllByProps({
+          testID: 'native-video',
+        })[0];
         const observedAtMs = Date.now();
         await ReactTestRenderer.act(() => {
           player.props.onLoad({duration: 60});
@@ -385,7 +387,13 @@ describe('reels native playback lifecycle', () => {
         accessType: 'paid',
         attachments: [],
         modules: [
-          {id: 'module-1', title: 'وحدة', order: 1, isLocked: false, reels: [activeReel]},
+          {
+            id: 'module-1',
+            title: 'وحدة',
+            order: 1,
+            isLocked: false,
+            reels: [activeReel],
+          },
         ],
       };
       const mounted = {current: true};
@@ -444,14 +452,20 @@ describe('reels native playback lifecycle', () => {
         );
 
         const updatedCourse = setCourse.mock.calls[0][0](course);
-        expect(updatedCourse.modules[0].reels[0].playbackSessionId).toBe('new-session');
+        expect(updatedCourse.modules[0].reels[0].playbackSessionId).toBe(
+          'new-session',
+        );
         expect(onSessionClosed).not.toHaveBeenCalled();
         if (measured === null) {
           expect(reportPlaybackSessionEvent).not.toHaveBeenCalled();
           expect(persistLocalPlaybackPosition).not.toHaveBeenCalled();
         } else {
           expect(persistLocalPlaybackPosition).toHaveBeenCalledWith(
-            course.id, activeReel.id, measured, undefined, observedAtMs,
+            course.id,
+            activeReel.id,
+            measured,
+            undefined,
+            observedAtMs,
           );
           expect(reportPlaybackSessionEvent).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -492,7 +506,9 @@ describe('reels native playback lifecycle', () => {
     expect(
       renderer.root.findAllByProps({children: 'جارٍ استعادة المقطع'}),
     ).toHaveLength(0);
-    expect(renderer.root.findAllByProps({testID: 'native-video'})).toHaveLength(0);
+    expect(renderer.root.findAllByProps({testID: 'native-video'})).toHaveLength(
+      0,
+    );
     await reportIosVideoCapture(renderer);
     const player = renderer.root.findAllByProps({testID: 'native-video'})[0];
     await ReactTestRenderer.act(() => jest.advanceTimersByTime(11_999));
@@ -819,22 +835,33 @@ describe('reels native playback lifecycle', () => {
 
   it('activates only a settled page and moves the pager to a same-course resume target', async () => {
     const feedItems = ['one', 'two'].map(key => ({
-      type: 'reel' as const, key, moduleId: reel.moduleId, reel: {...reel, id: key},
+      type: 'reel' as const,
+      key,
+      moduleId: reel.moduleId,
+      reel: {...reel, id: key},
     }));
     const ownerGeneration = {current: 0};
     let position!: ReturnType<typeof useReelsPosition>;
     const Harness = () => {
-      position = useReelsPosition({feedItems, ownerGeneration, scopeKey: 'owner'});
+      position = useReelsPosition({
+        feedItems,
+        ownerGeneration,
+        scopeKey: 'owner',
+      });
       return null;
     };
     let tree!: ReactTestRenderer.ReactTestRenderer;
-    await ReactTestRenderer.act(() => { tree = ReactTestRenderer.create(<Harness />); });
+    await ReactTestRenderer.act(() => {
+      tree = ReactTestRenderer.create(<Harness />);
+    });
     const scrollTo = jest.fn();
     position.pagerRef.current = {
       scrollTo,
     };
     await ReactTestRenderer.act(() => {
-      position.onLayout({nativeEvent: {layout: {x: 0, y: 0, width: 360, height: 640}}} as Parameters<typeof position.onLayout>[0]);
+      position.onLayout({
+        nativeEvent: {layout: {x: 0, y: 0, width: 360, height: 640}},
+      } as Parameters<typeof position.onLayout>[0]);
       position.onPagingStarted();
     });
     expect(position.paging).toBe(true);
@@ -842,7 +869,9 @@ describe('reels native playback lifecycle', () => {
     await ReactTestRenderer.act(() => position.onPagingSettled(1));
     expect(position.currentIndex).toBe(1);
     expect(position.paging).toBe(false);
-    await ReactTestRenderer.act(() => position.requestInitialPosition({key: 'one'}));
+    await ReactTestRenderer.act(() =>
+      position.requestInitialPosition({key: 'one'}),
+    );
     expect(scrollTo).toHaveBeenCalledWith({index: 0, animated: false});
     expect(position.currentIndex).toBe(0);
     const stale = position.onPagingSettled;

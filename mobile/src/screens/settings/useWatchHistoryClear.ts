@@ -5,7 +5,7 @@ import {
   captureAccountSessionBoundary,
   extractApiToken,
 } from '../../services/accountStorage';
-import {clearLocalWatchHistory} from '../../components/VideoPlayer/courseLearningApi';
+import {clearLocalWatchHistory} from '../../services/courseLearningApi';
 import {requestWatchHistoryClear} from '../../services/pendingAccountWrites';
 import {serverNowMs} from '../../utils/serverClock';
 import {learnerCopy} from '../../constants/learnerCopy';
@@ -57,7 +57,10 @@ export function useWatchHistoryClear(
               if (extractApiToken(userData)) {
                 try {
                   // Sent now, or kept in the account-write outbox for replay.
-                  serverSynced = await requestWatchHistoryClear(boundary, throughMs);
+                  serverSynced = await requestWatchHistoryClear(
+                    boundary,
+                    throughMs,
+                  );
                 } catch {
                   // Neither the server nor the device kept the deletion.
                   assertAccountSessionBoundary(boundary);

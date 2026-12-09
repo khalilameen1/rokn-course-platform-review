@@ -3,7 +3,7 @@ import {Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockPoll = jest.fn();
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   askCourseAssistant: jest.fn(),
   cancelCourseAssistantTurn: jest.fn(),
   pollCourseAssistantTurn: (...args: unknown[]) => mockPoll(...args),
@@ -29,7 +29,7 @@ import {useCourseChatTurn} from '../src/components/VideoPlayer/courseChat/useCou
 import {
   askCourseAssistant,
   uploadCourseAssistantAttachment,
-} from '../src/components/VideoPlayer/courseLearningApi';
+} from '../src/services/courseLearningApi';
 import type {
   ChatMessage,
   CourseLearningData,
@@ -107,7 +107,7 @@ describe('recovered course chat checkpoint arrival', () => {
         input: '',
         messagesRef,
         recordServerBlock: jest.fn(),
-        
+
         setInput: jest.fn(),
       };
       const Harness = ({interactive}: {interactive: boolean}) => {

@@ -30,7 +30,7 @@ jest.mock('../src/constants/distribution', () => ({
   CAN_RECOVER_STORE_RECEIPTS: false,
 }));
 jest.mock('../src/services/coinCheckout', () => ({}));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   mapCoursePayload: () => ({}),
   applyLocalLearningState: async (value: unknown) => value,
 }));
@@ -109,15 +109,20 @@ describe('rating acknowledgements and course refresh share one current version',
     await act(async () => renderer?.unmount());
   });
 
-  it.each([true, false])('reconciles a lost rating reply with the server (committed=%s)', async committed => {
-    await mount();
-    mockRate.mockRejectedValueOnce(new Error('Network Error'));
-    mockSnapshot.mockResolvedValue(snapshot(course(committed ? {userRating: 4, ratingVersion: 2} : {})));
-    await act(async () => rating.submit(4));
-    expect(mockRate).toHaveBeenCalledTimes(1);
-    expect(rating.rating).toBe(committed ? 4 : 2);
-    expect(Boolean(notice.mock.calls.at(-1)?.[0])).toBe(!committed);
-  });
+  it.each([true, false])(
+    'reconciles a lost rating reply with the server (committed=%s)',
+    async committed => {
+      await mount();
+      mockRate.mockRejectedValueOnce(new Error('Network Error'));
+      mockSnapshot.mockResolvedValue(
+        snapshot(course(committed ? {userRating: 4, ratingVersion: 2} : {})),
+      );
+      await act(async () => rating.submit(4));
+      expect(mockRate).toHaveBeenCalledTimes(1);
+      expect(rating.rating).toBe(committed ? 4 : 2);
+      expect(Boolean(notice.mock.calls.at(-1)?.[0])).toBe(!committed);
+    },
+  );
 
   it.each(['create', 'edit', 'delete'] as const)(
     'keeps acknowledged %s over an older foreground refresh while accepting other current course fields',

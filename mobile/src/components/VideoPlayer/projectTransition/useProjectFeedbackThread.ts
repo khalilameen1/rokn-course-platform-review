@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {loadProjectFeedbackThread} from '../courseLearningApi';
+import {loadProjectFeedbackThread} from '../../../services/courseLearningApi';
 import {observeProjectRead} from './observeProjectRead';
 import {projectFeedbackThreadIsPending} from '../projectFeedback/policy';
 import type {ProjectFeedbackThread, ProjectReportStatus} from '../types';
@@ -69,7 +69,9 @@ export const useProjectFeedbackThread = ({
         hydratedThreadRef.current !== thread?.id) ||
         hydratedAccessRef.current !== accessKey) &&
       !readError);
-  const pending = thread?.replyCapacityPending === true || projectFeedbackThreadIsPending(thread?.messages || []);
+  const pending =
+    thread?.replyCapacityPending === true ||
+    projectFeedbackThreadIsPending(thread?.messages || []);
   useEffect(() => {
     setThreadState(current => {
       if (
@@ -204,7 +206,8 @@ export const useProjectFeedbackThread = ({
           loadingReport = false;
           if (
             reportStatus !== 'ready' ||
-            (!next.replyCapacityPending && !projectFeedbackThreadIsPending(next.messages))
+            (!next.replyCapacityPending &&
+              !projectFeedbackThreadIsPending(next.messages))
           )
             return false;
           if (explicitAttempt) attempts = 0;

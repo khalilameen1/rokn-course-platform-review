@@ -3,7 +3,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 const mockLoadCourse = jest.fn();
 
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   applyLocalLearningState: async (course: unknown) => course,
   getLocalLearningState: async () => ({positions: {}, savedLessons: []}),
   loadCourseLearningData: (...args: unknown[]) => mockLoadCourse(...args),
@@ -111,7 +111,9 @@ describe('reels course loader superseded refresh', () => {
       newerFlight = load()({index: 2, onResult: newerResult});
     });
     await act(async () => {
-      older.reject(Object.assign(new Error('canceled'), {code: 'ERR_CANCELED'}));
+      older.reject(
+        Object.assign(new Error('canceled'), {code: 'ERR_CANCELED'}),
+      );
       await Promise.resolve();
     });
     expect(olderResult).not.toHaveBeenCalled();

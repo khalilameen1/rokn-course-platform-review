@@ -1,6 +1,8 @@
 import {createTestQueryClient, withQueryClient} from './helpers/queryClient';
 let feedbackClient: ReturnType<typeof createTestQueryClient>;
-beforeEach(() => { feedbackClient = createTestQueryClient(); });
+beforeEach(() => {
+  feedbackClient = createTestQueryClient();
+});
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -33,7 +35,7 @@ jest.mock('../src/services/learnerDraftFiles', () => ({
 jest.mock('../src/screens/feedback/pickFeedbackScreenshot', () => ({
   pickFeedbackScreenshot: jest.fn(),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   loadCourseAssistantHistory: jest.fn(async () => []),
 }));
 import {publicRequest} from '../src/constants/api';
@@ -140,15 +142,14 @@ describe('local conversation hydration failure is not an empty draft', () => {
         return null;
       };
       await act(async () => {
-        renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
+        renderer = TestRenderer.create(
+          withQueryClient(<Harness />, feedbackClient),
+        );
         await flush();
       });
       expect(cases.replyRestoreError).toBe(true);
       expect(chat.hydrationError).not.toBe('');
-      const oldRetries = [
-        cases.retryReplyRestore,
-        chat.retryHydration,
-      ];
+      const oldRetries = [cases.retryReplyRestore, chat.retryHydration];
       jest.mocked(learnerDraftFileIsReadable).mockResolvedValue(true);
       if (change === 'account')
         mockBoundary = {scope: 'user-2', epoch: mockBoundary.epoch + 1};
@@ -156,8 +157,7 @@ describe('local conversation hydration failure is not an empty draft', () => {
         courseId = '4';
       }
       await act(async () => {
-        if (change === 'destination')
-          reportId = '01ARZ3NDEKTSV4RRFFQ69G5FAW';
+        if (change === 'destination') reportId = '01ARZ3NDEKTSV4RRFFQ69G5FAW';
         renderer!.update(withQueryClient(<Harness />, feedbackClient));
         await flush();
       });
@@ -209,7 +209,9 @@ describe('local conversation hydration failure is not an empty draft', () => {
       return null;
     };
     await act(async () => {
-      renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
+      renderer = TestRenderer.create(
+        withQueryClient(<Harness />, feedbackClient),
+      );
       await flush();
     });
     expect(learnerDraftFileIsReadable).toHaveBeenCalled();
@@ -263,7 +265,9 @@ describe('local conversation hydration failure is not an empty draft', () => {
         return null;
       };
       await act(async () => {
-        renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
+        renderer = TestRenderer.create(
+          withQueryClient(<Harness />, feedbackClient),
+        );
         await flush();
       });
       await act(async () => jest.advanceTimersByTimeAsync(1000));
@@ -323,7 +327,9 @@ describe('local conversation hydration failure is not an empty draft', () => {
         return null;
       };
       await act(async () => {
-        renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
+        renderer = TestRenderer.create(
+          withQueryClient(<Harness />, feedbackClient),
+        );
         await flush();
       });
       expect(hook.hydrated).toBe(false);

@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import type {SavedFolderOption} from '../courseLearningApi';
+import type {SavedFolderOption} from '../../../services/courseLearningApi';
 
 /**
  * Instagram-style save: one tap stores the lesson in the default list and

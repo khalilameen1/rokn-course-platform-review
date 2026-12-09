@@ -74,7 +74,7 @@ jest.mock('../src/navigation/journeyNavigation', () => ({
 jest.mock('../src/services/productAnalytics', () => ({
   trackProductEvent: jest.fn(),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   applyLocalLearningState: jest.fn(),
   mapCoursePayload: jest.fn(),
 }));

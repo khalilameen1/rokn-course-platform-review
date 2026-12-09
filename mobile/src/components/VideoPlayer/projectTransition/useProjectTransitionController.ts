@@ -1,5 +1,5 @@
 import {useAppForegroundState} from '../../../hooks/useAppActiveState';
-import type {ProjectSubmissionOutcome} from '../courseLearningApi';
+import type {ProjectSubmissionOutcome} from '../../../services/courseLearningApi';
 import type {CourseProject, SelectedProjectFile} from '../types';
 import {resolveProjectReportViewState} from '../courseLearning/projectJourney';
 import {useProjectFeedback} from './useProjectFeedback';
@@ -62,7 +62,8 @@ export const useProjectTransitionController = ({
     reportStatus: resolution.reportStatus,
     hydrating: feedback.hydrating,
     thread: feedback.thread,
-    retryAvailable: resolution.reportRecoveryRequired || resolution.reportRetryAvailable,
+    retryAvailable:
+      resolution.reportRecoveryRequired || resolution.reportRetryAvailable,
   });
 
   return {

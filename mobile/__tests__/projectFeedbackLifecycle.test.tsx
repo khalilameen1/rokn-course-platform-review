@@ -35,14 +35,14 @@ jest.mock('../src/services/projectFeedbackDraft', () => ({
   loadProjectFeedbackDraft: jest.fn(async () => null),
   saveProjectFeedbackDraft: jest.fn(async () => undefined),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   loadProjectFeedbackThread: (...args: string[]) => mockLoadThread(...args),
   sendProjectFeedbackMessage: jest.fn(),
   uploadProjectFeedbackAttachment: jest.fn(),
 }));
 
 import {useProjectFeedback} from '../src/components/VideoPlayer/projectTransition/useProjectFeedback';
-import {sendProjectFeedbackMessage} from '../src/components/VideoPlayer/courseLearningApi';
+import {sendProjectFeedbackMessage} from '../src/services/courseLearningApi';
 import {
   clearProjectFeedbackDraft,
   saveProjectFeedbackDraft,
@@ -609,9 +609,15 @@ describe('project inquiry lost acknowledgement', () => {
   it('keeps the current draft when an older failed question is sent again', async () => {
     await mount();
     jest.mocked(sendProjectFeedbackMessage).mockResolvedValueOnce(accepted());
-    await act(async () => current.retryMessage({
-      id: 'failed-previous', role: 'user', status: 'failed', text: 'السؤال السابق', canRetry: true,
-    }));
+    await act(async () =>
+      current.retryMessage({
+        id: 'failed-previous',
+        role: 'user',
+        status: 'failed',
+        text: 'السؤال السابق',
+        canRetry: true,
+      }),
+    );
     expect(sendProjectFeedbackMessage).toHaveBeenCalled();
     expect(current.draft).toBe('هل التنفيذ مناسب');
   });

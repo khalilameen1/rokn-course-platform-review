@@ -3,7 +3,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 const mockLoadResolution = jest.fn();
 
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   loadProjectResolution: (...args: unknown[]) => mockLoadResolution(...args),
   retryProjectReport: jest.fn(),
   retryProjectReview: jest.fn(),

@@ -14,7 +14,7 @@ import {
   cancelCourseAssistantTurn,
   pollCourseAssistantTurn,
   uploadCourseAssistantAttachment,
-} from '../courseLearningApi';
+} from '../../../services/courseLearningApi';
 import type {
   ChatAttachmentDraft,
   ChatMessage,

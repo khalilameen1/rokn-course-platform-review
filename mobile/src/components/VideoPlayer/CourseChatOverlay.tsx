@@ -23,7 +23,7 @@ import {useReducedMotion} from '../../hooks/useReducedMotion';
 import coachMessageLimits from '../../config/contracts/coach_message_limits.json';
 import {cleanUnicodeText, truncateGraphemes} from '../../utils/unicodeText';
 import {removeLearnerDraftFile} from '../../services/learnerDraftFiles';
-import {openCourseAssistantAttachment} from './courseLearningApi';
+import {openCourseAssistantAttachment} from '../../services/courseLearningApi';
 import {courseChatStyles as styles} from './courseChat/styles';
 import {CourseChatGate} from './courseChat/CourseChatGate';
 import FirstCourseFeatureCheckout from '../FirstCourseFeatureCheckout';
@@ -46,8 +46,12 @@ interface CourseChatOverlayProps {
   onEntitlementChanged: () => void | Promise<void>;
 }
 
-const openMessageAttachment = (file: Parameters<typeof openCourseAssistantAttachment>[0]) => {
-  void openCourseAssistantAttachment(file).catch(() => Alert.alert('تعذّر فتح الملف', learnerCopy.retry));
+const openMessageAttachment = (
+  file: Parameters<typeof openCourseAssistantAttachment>[0],
+) => {
+  void openCourseAssistantAttachment(file).catch(() =>
+    Alert.alert('تعذّر فتح الملف', learnerCopy.retry),
+  );
 };
 
 const presenceLabel = (presence: AssistantPresence): string => {
@@ -320,7 +324,12 @@ const CourseChatOverlay = ({
                     composerLocked={preparingSend}
                     messages={messages}
                     onInputChange={value =>
-                      setInput(truncateGraphemes(value, coachMessageLimits.course_question_graphemes))
+                      setInput(
+                        truncateGraphemes(
+                          value,
+                          coachMessageLimits.course_question_graphemes,
+                        ),
+                      )
                     }
                     onOpenAttachment={openMessageAttachment}
                     onPickAttachments={() => void pickAttachments()}

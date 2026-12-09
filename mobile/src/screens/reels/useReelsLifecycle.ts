@@ -1,6 +1,6 @@
 import {useEffect, useRef} from 'react';
 import type {MutableRefObject} from 'react';
-import {flushPendingPlaybackPositions} from '../../components/VideoPlayer/courseLearningApi';
+import {flushPendingPlaybackPositions} from '../../services/courseLearningApi';
 import {
   useAppActiveState,
   useAppForegroundState,

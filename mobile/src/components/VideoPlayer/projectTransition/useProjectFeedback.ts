@@ -24,7 +24,7 @@ import {
   loadProjectFeedbackThread,
   sendProjectFeedbackMessage,
   uploadProjectFeedbackAttachment,
-} from '../courseLearningApi';
+} from '../../../services/courseLearningApi';
 import type {
   ChatAttachmentDraft,
   ProjectFeedbackMessage,

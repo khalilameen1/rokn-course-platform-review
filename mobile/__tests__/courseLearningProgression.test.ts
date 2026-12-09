@@ -26,13 +26,20 @@ import {
   retryPendingPlaybackPositions,
   savePlaybackPosition,
   WATCH_HISTORY_ENABLED_KEY,
-} from '../src/components/VideoPlayer/courseLearningApi';
-import {nextPlaybackSequence, playbackConfirmsSection, postPlaybackSample} from '../src/components/VideoPlayer/courseLearning/playbackSession';
+} from '../src/services/courseLearningApi';
+import {
+  nextPlaybackSequence,
+  playbackConfirmsSection,
+  postPlaybackSample,
+} from '../src/components/VideoPlayer/courseLearning/playbackSession';
 import {markSectionComplete} from '../src/services/sectionCompletionOutbox';
 import {resetPlaybackRuntimeState} from '../src/components/VideoPlayer/courseLearning/playback';
 import {publicRequest} from '../src/constants/api';
 import {serverNowMs} from '../src/utils/serverClock';
-import {accountScopedStorageKey, captureAccountSessionBoundary} from '../src/services/accountStorage';
+import {
+  accountScopedStorageKey,
+  captureAccountSessionBoundary,
+} from '../src/services/accountStorage';
 import {hasSession} from '../src/services/roknApi';
 import {buildAccessibleFeed} from '../src/screens/reels/presentation';
 
@@ -79,15 +86,36 @@ describe('course progression boundaries', () => {
     const boundary = await captureAccountSessionBoundary();
     const session = 'playback-receipt';
     const section = {id: 72, is_completed: true};
-    apiPost.mockResolvedValueOnce({data: {data: {course_id: 31, section_completion: {
-      success: true, data: {section},
-    }}}});
+    apiPost.mockResolvedValueOnce({
+      data: {
+        data: {
+          course_id: 31,
+          section_completion: {
+            success: true,
+            data: {section},
+          },
+        },
+      },
+    });
     await postPlaybackSample(session, {lesson_id: 10}, boundary);
     expect(playbackConfirmsSection(session, boundary, '31', '73')).toBe(false);
     expect(playbackConfirmsSection(session, boundary, '32', '72')).toBe(false);
-    expect(playbackConfirmsSection('another-session', boundary, '31', '72')).toBe(false);
-    expect(playbackConfirmsSection(session, {...boundary, epoch: boundary.epoch + 1}, '31', '72')).toBe(false);
-    expect(await markSectionComplete('31', '72', owner => playbackConfirmsSection(session, owner, '31', '72'))).toBe(true);
+    expect(
+      playbackConfirmsSection('another-session', boundary, '31', '72'),
+    ).toBe(false);
+    expect(
+      playbackConfirmsSection(
+        session,
+        {...boundary, epoch: boundary.epoch + 1},
+        '31',
+        '72',
+      ),
+    ).toBe(false);
+    expect(
+      await markSectionComplete('31', '72', owner =>
+        playbackConfirmsSection(session, owner, '31', '72'),
+      ),
+    ).toBe(true);
     expect(apiPost).toHaveBeenCalledTimes(1);
   });
 
@@ -750,8 +778,7 @@ describe('course progression boundaries', () => {
                   type: 'lesson',
                   content: {
                     id: 'feedback-retry-lesson',
-                    bunny_video_url:
-                      'https://cdn.example/feedback-retry.m3u8',
+                    bunny_video_url: 'https://cdn.example/feedback-retry.m3u8',
                   },
                 },
                 {
@@ -872,13 +899,20 @@ describe('course progression boundaries', () => {
 
   it('keeps a delayed resume write from restoring cleared watch history', async () => {
     const boundary = await captureAccountSessionBoundary();
-    const preferenceKey = await accountScopedStorageKey(WATCH_HISTORY_ENABLED_KEY, boundary);
+    const preferenceKey = await accountScopedStorageKey(
+      WATCH_HISTORY_ENABLED_KEY,
+      boundary,
+    );
     const getItem = jest.mocked(AsyncStorage.getItem);
     const original = getItem.getMockImplementation()!;
     let release!: () => void;
     let entered!: () => void;
-    const blocked = new Promise<void>(resolve => { entered = resolve; });
-    const gate = new Promise<void>(resolve => { release = resolve; });
+    const blocked = new Promise<void>(resolve => {
+      entered = resolve;
+    });
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
     getItem.mockImplementation(async key => {
       if (key === preferenceKey) {
         entered();
@@ -888,14 +922,30 @@ describe('course progression boundaries', () => {
     });
     try {
       const observedAt = Math.floor(serverNowMs()) - 1000;
-      const pending = persistLocalPlaybackPosition('7', '9', 23, boundary, observedAt);
+      const pending = persistLocalPlaybackPosition(
+        '7',
+        '9',
+        23,
+        boundary,
+        observedAt,
+      );
       await blocked;
       await clearLocalWatchHistory(boundary);
       release();
       await pending;
-      expect((await getLocalLearningState(undefined, boundary)).positions).toEqual({});
-      await persistLocalPlaybackPosition('7', '9', 4, boundary, Math.ceil(serverNowMs()) + 1);
-      expect((await getLocalLearningState(undefined, boundary)).positions).toEqual({'7:9': 4});
+      expect(
+        (await getLocalLearningState(undefined, boundary)).positions,
+      ).toEqual({});
+      await persistLocalPlaybackPosition(
+        '7',
+        '9',
+        4,
+        boundary,
+        Math.ceil(serverNowMs()) + 1,
+      );
+      expect(
+        (await getLocalLearningState(undefined, boundary)).positions,
+      ).toEqual({'7:9': 4});
     } finally {
       release();
       getItem.mockImplementation(original);
@@ -988,7 +1038,8 @@ describe('course progression boundaries', () => {
 it('evicts playback sequences in creation order and keeps accounts separate', () => {
   resetPlaybackRuntimeState();
   expect(nextPlaybackSequence('oldest', 'student')).toBe(1);
-  for (let index = 0; index < 255; index++) nextPlaybackSequence(String(index), 'student');
+  for (let index = 0; index < 255; index++)
+    nextPlaybackSequence(String(index), 'student');
   expect(nextPlaybackSequence('oldest', 'student')).toBe(2);
   expect(nextPlaybackSequence('oldest', 'other')).toBe(1);
   expect(nextPlaybackSequence('oldest', 'student')).toBe(1);

@@ -34,7 +34,7 @@ jest.mock('../src/services/accountStorage', () => ({
   sessionIdentityKey: (user: typeof mockUser) => `user-${user.id}`,
   extractApiToken: (user: typeof mockUser) => user.api_token,
   AsyncKeys: {USER_DATA: 'user-data'},
-  getItem: async (key: string) => key === 'user-data' ? mockUser : null,
+  getItem: async (key: string) => (key === 'user-data' ? mockUser : null),
   saveItem: (...args: unknown[]) => mockSave(...args),
   removeItem: async () => undefined,
 }));
@@ -50,7 +50,7 @@ jest.mock('../src/services/roknApi', () => ({
     videoQualityPreference: 'auto',
   }),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   clearLocalWatchHistory: (...args: unknown[]) => mockClearLocal(...args),
   WATCH_HISTORY_ENABLED_KEY: 'watch-history',
 }));
@@ -186,9 +186,11 @@ describe('watch-history destructive confirmation ownership', () => {
         expect(Number.isSafeInteger(throughMs)).toBe(true);
         expect(mockClearRemote).toHaveBeenCalledWith(mockBoundary, throughMs);
         expect(alert).toHaveBeenCalledTimes(1);
-        expect(preferences.historyNotice).toBe(network === 'offline'
-          ? 'اتمسح من الجهاز وهتتم المزامنة لما الاتصال يرجع'
-          : 'تم مسح سجل المشاهدة');
+        expect(preferences.historyNotice).toBe(
+          network === 'offline'
+            ? 'اتمسح من الجهاز وهتتم المزامنة لما الاتصال يرجع'
+            : 'تم مسح سجل المشاهدة',
+        );
         if (network === 'offline') {
           // The deletion intent waits in the account-write outbox.
           const queued = JSON.parse(

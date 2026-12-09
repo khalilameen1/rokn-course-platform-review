@@ -1,4 +1,4 @@
-import type {PlaybackEvidenceContext} from '../../components/VideoPlayer/courseLearningApi';
+import type {PlaybackEvidenceContext} from '../../services/courseLearningApi';
 import type {PlaybackRuntimeMetrics} from '../../components/VideoPlayer/playbackTelemetry';
 import type {
   CourseLearningData,

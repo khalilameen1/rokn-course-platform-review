@@ -92,7 +92,7 @@ jest.mock('../src/navigation/rootNavigation', () => ({
   goBackOrHome: jest.fn(),
   openGuestLogin: jest.fn(),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   openPlaybackSession: () => mockOpenPlaybackSession(),
   reportPlaybackSessionEvent: jest.fn(),
   submitProjectAttempt: jest.fn(),
@@ -194,7 +194,10 @@ jest.mock('../src/screens/reels/ReelsPager', () => ({
   default: () => null,
 }));
 jest.mock('../src/components/VideoPlayer/CourseChatOverlay', () => () => null);
-jest.mock('../src/components/ui/NotificationPermissionPrimer', () => () => null);
+jest.mock(
+  '../src/components/ui/NotificationPermissionPrimer',
+  () => () => null,
+);
 
 import ReelsPager from '../src/screens/reels/ReelsPager';
 import ReelsSurface from '../src/screens/reels/ReelsSurface';
@@ -240,10 +243,13 @@ it('blocks paging while a reel overlay is open and enables it again after dismis
     return <ReelsSurface {...controller} />;
   }
   let tree!: TestRenderer.ReactTestRenderer;
-  await act(() => { tree = TestRenderer.create(<Harness />); });
+  await act(() => {
+    tree = TestRenderer.create(<Harness />);
+  });
   const pager = () => tree.root.findByType(ReelsPager);
   expect(pager().props.enabled).toBe(true);
-  const overlay = controller.feedState.actions.current.onContentOverlayVisibilityChange;
+  const overlay =
+    controller.feedState.actions.current.onContentOverlayVisibilityChange;
   await act(() => overlay('lesson', true));
   expect(pager().props.enabled).toBe(false);
   await act(() => overlay('lesson', false));

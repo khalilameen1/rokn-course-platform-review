@@ -1,6 +1,6 @@
 import {useCallback, useRef} from 'react';
 import type {AccountSessionBoundary} from '../../services/accountStorage';
-import {WATCH_HISTORY_ENABLED_KEY} from '../../components/VideoPlayer/courseLearningApi';
+import {WATCH_HISTORY_ENABLED_KEY} from '../../services/courseLearningApi';
 import {
   MARKETING_NOTIFICATIONS_KEY,
   queuePendingPrivacyPreferences,
@@ -8,7 +8,10 @@ import {
   type PendingPrivacyPreferences,
 } from '../../services/pendingAccountWrites';
 
-export {MARKETING_NOTIFICATIONS_KEY, readPendingPrivacyPreferences} from '../../services/pendingAccountWrites';
+export {
+  MARKETING_NOTIFICATIONS_KEY,
+  readPendingPrivacyPreferences,
+} from '../../services/pendingAccountWrites';
 
 export const usePrivacyPreferenceSync = () => {
   const dirtyKeysRef = useRef(new Set<string>());

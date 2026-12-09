@@ -45,7 +45,7 @@ jest.mock('../src/services/roknApi', () => ({
 jest.mock('../src/services/walletSettlement', () => ({
   subscribeWalletSettlements: () => () => undefined,
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   mapCoursePayload: () => null,
   applyLocalLearningState: async (value: unknown) => value,
 }));

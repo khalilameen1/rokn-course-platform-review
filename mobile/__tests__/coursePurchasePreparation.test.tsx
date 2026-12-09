@@ -30,7 +30,7 @@ jest.mock('../src/services/coinCheckout', () => ({}));
 jest.mock('../src/services/walletSettlement', () => ({
   subscribeWalletSettlements: () => () => undefined,
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   mapCoursePayload: jest.fn(),
   applyLocalLearningState: jest.fn(),
 }));

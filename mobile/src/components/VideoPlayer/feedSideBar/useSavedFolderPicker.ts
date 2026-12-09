@@ -5,8 +5,12 @@ import {
   getSavedFolderOptions,
   getSavedLessonFolderMembership,
   type SavedFolderOption,
-} from '../courseLearningApi';
-import {isWatchLaterFolderName, findSavedFolder, withCreatedFolder} from '../courseLearning/savedFolderNames';
+} from '../../../services/courseLearningApi';
+import {
+  isWatchLaterFolderName,
+  findSavedFolder,
+  withCreatedFolder,
+} from '../courseLearning/savedFolderNames';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
@@ -57,9 +61,7 @@ export function useSavedFolderPicker({
   const [membership, setMembership] = useState<ReadonlySet<string> | null>(
     null,
   );
-  const [removingFolderId, setRemovingFolderId] = useState<string | null>(
-    null,
-  );
+  const [removingFolderId, setRemovingFolderId] = useState<string | null>(null);
   const removingRef = useRef(false);
   // Bumped by every membership command so an older read cannot undo it.
   const membershipRevisionRef = useRef(0);
@@ -127,19 +129,24 @@ export function useSavedFolderPicker({
           let cacheOnly = false;
           const snapshot =
             membershipEnabled && lessonId
-              ? await getSavedLessonFolderMembership(lessonId).catch(error => {
-                  if (error instanceof Error &&
-                      error.message === 'SAVED_LESSON_STATE_CHANGED_DURING_READ' &&
-                      stillOwned(generation)) {
-                    return getSavedLessonFolderMembership(lessonId);
-                  }
-                  throw error;
-                }).catch(error => {
-                  // Older servers may only expose the folder index. A failed connection
-                  // needs the local index, not another request to the same server.
-                  cacheOnly = httpFailureOf(error).status !== 404;
-                  return null;
-                })
+              ? await getSavedLessonFolderMembership(lessonId)
+                  .catch(error => {
+                    if (
+                      error instanceof Error &&
+                      error.message ===
+                        'SAVED_LESSON_STATE_CHANGED_DURING_READ' &&
+                      stillOwned(generation)
+                    ) {
+                      return getSavedLessonFolderMembership(lessonId);
+                    }
+                    throw error;
+                  })
+                  .catch(error => {
+                    // Older servers may only expose the folder index. A failed connection
+                    // needs the local index, not another request to the same server.
+                    cacheOnly = httpFailureOf(error).status !== 404;
+                    return null;
+                  })
               : null;
           assertAccountSessionBoundary(boundary);
           if (!stillOwned(generation)) return;
@@ -153,12 +160,14 @@ export function useSavedFolderPicker({
           assertAccountSessionBoundary(boundary);
           if (stillOwned(generation)) {
             setFolders(nextFolders);
-            setLoadError(membershipEnabled && !snapshot ? 'تعذّر التحقق من القوائم المحفوظ فيها الدرس' : '');
+            setLoadError(
+              membershipEnabled && !snapshot
+                ? 'تعذّر التحقق من القوائم المحفوظ فيها الدرس'
+                : '',
+            );
             if (membershipRevision === membershipRevisionRef.current) {
               if (snapshot) onBookmarkRead?.(snapshot.isSaved);
-              setMembership(
-                snapshot ? new Set(snapshot.folderIds) : null,
-              );
+              setMembership(snapshot ? new Set(snapshot.folderIds) : null);
             }
           }
         } catch {

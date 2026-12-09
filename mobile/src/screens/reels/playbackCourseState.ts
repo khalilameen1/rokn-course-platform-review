@@ -3,7 +3,7 @@ import type {
   CourseLearningData,
   CourseReel,
 } from '../../components/VideoPlayer/types';
-import type {PlaybackManifest} from '../../components/VideoPlayer/courseLearningApi';
+import type {PlaybackManifest} from '../../services/courseLearningApi';
 
 type ManifestUpdate = {
   courseId?: string;

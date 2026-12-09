@@ -22,7 +22,7 @@ import {
   retryPendingPlaybackPositions,
   retryPendingProjectSubmissions,
   retryPendingSectionCompletions,
-} from '../../components/VideoPlayer/courseLearningApi';
+} from '../../services/courseLearningApi';
 import {CAN_RECOVER_STORE_RECEIPTS} from '../../constants/distribution';
 import {reconcilePendingCoinCheckout} from '../../services/coinCheckout';
 import {flushSessionRevocations} from '../../services/nativeSessionRefresh';

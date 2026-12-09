@@ -20,7 +20,7 @@ jest.mock('../src/services/accountStorage', () => ({
 jest.mock('../src/services/systemActions', () => ({
   openExternalUrlOnce: jest.fn(),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () =>
+jest.mock('../src/services/courseLearningApi', () =>
   jest.requireActual(
     '../src/components/VideoPlayer/courseLearning/projectRemote',
   ),

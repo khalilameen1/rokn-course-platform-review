@@ -4,7 +4,7 @@ import type {MutableRefObject} from 'react';
 import {
   persistLocalPlaybackPosition,
   reportPlaybackSessionEvent,
-} from '../../components/VideoPlayer/courseLearningApi';
+} from '../../services/courseLearningApi';
 import type {
   PlaybackPlayerEvent,
   PlaybackRuntimeMetrics,

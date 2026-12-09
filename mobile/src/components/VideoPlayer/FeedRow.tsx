@@ -17,7 +17,7 @@ import type {ProjectResolution} from './courseLearning/projectRemote';
 import type {
   ProjectSubmissionOutcome,
   SavedFolderOption,
-} from './courseLearningApi';
+} from '../../services/courseLearningApi';
 import type {
   PlaybackPlayerEvent,
   PlaybackRuntimeMetrics,

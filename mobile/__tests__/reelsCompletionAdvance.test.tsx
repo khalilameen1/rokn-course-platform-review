@@ -11,9 +11,9 @@ import {
   flushPendingPlaybackPositions,
   markSectionComplete,
   savePlaybackPosition,
-} from '../src/components/VideoPlayer/courseLearningApi';
+} from '../src/services/courseLearningApi';
 
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   flushPendingPlaybackPositions: jest.fn(async () => undefined),
   markSectionComplete: jest.fn(async () => true),
   savePlaybackPosition: jest.fn(async () => undefined),
@@ -171,7 +171,9 @@ describe('reel completion navigation', () => {
     const reel = firstReel();
     const harness = await renderProgress({
       course: courseWith([reel]),
-      feedItems: [{key: `reel-${reel.id}`, type: 'reel', moduleId: reel.moduleId, reel}],
+      feedItems: [
+        {key: `reel-${reel.id}`, type: 'reel', moduleId: reel.moduleId, reel},
+      ],
     });
     await act(async () => harness.api().persistProgress(reel, 95, 100));
     await act(async () => {
@@ -183,7 +185,13 @@ describe('reel completion navigation', () => {
     expect(markSectionComplete).toHaveBeenCalledTimes(1);
     await act(async () => harness.api().persistProgress(reel, 0, 100));
     expect(savePlaybackPosition).toHaveBeenLastCalledWith(
-      'course-1', reel.id, 0, reel.lessonId, 100, false, expect.anything(),
+      'course-1',
+      reel.id,
+      0,
+      reel.lessonId,
+      100,
+      false,
+      expect.anything(),
     );
     await act(async () => harness.renderer.unmount());
   });

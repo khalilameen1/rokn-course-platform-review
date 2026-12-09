@@ -20,7 +20,7 @@ jest.mock('../src/services/roknApi', () => ({
   hasSession: jest.fn(),
 }));
 
-import * as facade from '../src/components/VideoPlayer/courseLearningApi';
+import * as facade from '../src/services/courseLearningApi';
 import * as assistant from '../src/components/VideoPlayer/courseLearning/assistant';
 import * as mapping from '../src/components/VideoPlayer/courseLearning/mapping';
 import * as persistence from '../src/services/learningPlayerState';

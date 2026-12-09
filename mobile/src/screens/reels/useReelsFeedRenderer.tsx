@@ -13,7 +13,7 @@ import type {ProjectResolution} from '../../components/VideoPlayer/courseLearnin
 import type {
   ProjectSubmissionOutcome,
   SavedFolderOption,
-} from '../../components/VideoPlayer/courseLearningApi';
+} from '../../services/courseLearningApi';
 import type {
   CourseFeedItem,
   CourseLearningData,
@@ -143,9 +143,13 @@ const ReelsFeedRow = memo(
         ) ?? Promise.resolve(false),
       [call, reel],
     );
-    const onBookmarkRead = useCallback((isSaved: boolean) => {
-      if (reel) call(latest => latest.reflectServerBookmark(reel.lessonId, isSaved));
-    }, [call, reel]);
+    const onBookmarkRead = useCallback(
+      (isSaved: boolean) => {
+        if (reel)
+          call(latest => latest.reflectServerBookmark(reel.lessonId, isSaved));
+      },
+      [call, reel],
+    );
     const onRemoveFromList = useCallback(
       (folder: SavedFolderOption, stillSavedElsewhere: boolean) =>
         call(latest =>

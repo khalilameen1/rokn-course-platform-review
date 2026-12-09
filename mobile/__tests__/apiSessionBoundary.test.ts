@@ -48,7 +48,7 @@ jest.mock('../src/services/smartReminders', () => ({
 jest.mock('../src/services/pushDeviceState', () => ({
   invalidateLocalPushDeviceRegistration: jest.fn(async () => undefined),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   quiesceLearningRuntime: jest.fn(),
   clearCurrentAccountLearningFiles: jest.fn(async () => undefined),
 }));

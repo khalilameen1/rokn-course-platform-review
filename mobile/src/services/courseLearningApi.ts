@@ -5,11 +5,11 @@ export {
   isWatchHistoryEnabled,
   migrateGuestLearningState,
   WATCH_HISTORY_ENABLED_KEY,
-} from '../../services/learningPlayerState';
+} from './learningPlayerState';
 export {
   loadCourseLearningData,
   mapCoursePayload,
-} from './courseLearning/mapping';
+} from '../components/VideoPlayer/courseLearning/mapping';
 export {
   flushPendingPlaybackPositions,
   markSectionComplete,
@@ -20,14 +20,14 @@ export {
   retryPendingSectionCompletions,
   savePlaybackPosition,
   subscribeCourseRevisionChanges,
-} from './courseLearning/playback';
+} from '../components/VideoPlayer/courseLearning/playback';
 export type {
   CourseRevisionChange,
   PlaybackClientPreference,
   PlaybackEvidenceContext,
   PlaybackManifest,
   PlaybackSessionEvent,
-} from './courseLearning/playback';
+} from '../components/VideoPlayer/courseLearning/playback';
 export {
   createSavedFolderOption,
   deleteSavedFolderOption,
@@ -37,11 +37,11 @@ export {
   removeLessonFromSavedFolder,
   saveLessonToFolder,
   toggleWatchLater,
-} from './courseLearning/savedCollections';
+} from '../components/VideoPlayer/courseLearning/savedCollections';
 export type {
   SavedFolderOption,
   SavedLessonFolderMembership,
-} from './courseLearning/savedCollections';
+} from '../components/VideoPlayer/courseLearning/savedCollections';
 export {
   clearCurrentAccountLearningFiles,
   quiesceLearningRuntime,
@@ -56,11 +56,11 @@ export {
   sendProjectFeedbackMessage,
   uploadProjectFeedbackAttachment,
   submitProjectAttempt,
-} from './courseLearning/projects';
+} from '../components/VideoPlayer/courseLearning/projects';
 export type {
   ProjectSubmissionOutcome,
   ProjectSubmissionRetryOutcome,
-} from './courseLearning/projects';
+} from '../components/VideoPlayer/courseLearning/projects';
 export {
   askCourseAssistant,
   courseIncludesAssistant,
@@ -69,4 +69,4 @@ export {
   uploadCourseAssistantAttachment,
   cancelCourseAssistantTurn,
   openCourseAssistantAttachment,
-} from './courseLearning/assistant';
+} from '../components/VideoPlayer/courseLearning/assistant';

@@ -13,7 +13,7 @@ jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({epoch: 1, scope: 'account-a'}),
   sessionIdentityKey: () => 'account-a',
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   createSavedFolderOption: jest.fn(),
   getSavedFolderOptions: (...args: unknown[]) =>
     mockGetSavedFolderOptions(...args),
@@ -238,7 +238,11 @@ describe('save sheet rows reflect and toggle list membership', () => {
   });
 
   it('reports a bookmark removed on another device when the sheet opens', async () => {
-    mockGetSavedLessonFolderMembership.mockResolvedValueOnce({folders: [], folderIds: [], isSaved: false});
+    mockGetSavedLessonFolderMembership.mockResolvedValueOnce({
+      folders: [],
+      folderIds: [],
+      isSaved: false,
+    });
     await openSheet();
     expect(onBookmarkRead).toHaveBeenCalledWith(false);
     expect(onToggleSave).not.toHaveBeenCalled();

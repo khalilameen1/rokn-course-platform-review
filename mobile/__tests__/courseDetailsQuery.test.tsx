@@ -32,7 +32,7 @@ jest.mock('../src/services/accountStorage', () => ({
 jest.mock('../src/services/walletSettlement', () => ({
   subscribeWalletSettlements: () => () => undefined,
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   mapCoursePayload: () => ({id: '3', modules: []}),
   applyLocalLearningState: async (value: unknown) => value,
 }));

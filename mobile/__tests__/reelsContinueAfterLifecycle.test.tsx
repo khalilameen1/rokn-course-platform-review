@@ -6,7 +6,7 @@ const mockAssertAccountSessionBoundary = jest.fn();
 const mockCaptureAccountSessionBoundary = jest.fn();
 let mockActiveIdentity = 'user-1';
 
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   applyLocalLearningState: jest.fn(async course => course),
   getLocalLearningState: jest.fn(async () => ({
     positions: {},

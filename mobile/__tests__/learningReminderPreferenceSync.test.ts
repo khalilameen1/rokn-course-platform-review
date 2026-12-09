@@ -47,7 +47,7 @@ jest.mock('../src/services/pushDeviceRegistration', () => ({
   unregisterPushDevice: async () => undefined,
 }));
 jest.mock('../src/screens/settings/settingsData', () => ({}));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () =>
+jest.mock('../src/services/courseLearningApi', () =>
   jest.requireActual('../src/services/learningPlayerState'),
 );
 
@@ -185,16 +185,28 @@ describe('account reminder preference admission and exact acknowledgement', () =
   });
 
   it('keeps an explicit opt-out when the stored reminder pair is incomplete', async () => {
-    await queuePendingPrivacyPreferences({marketingNotificationsEnabled: false, ...reminder(10)}, mockBoundary);
+    await queuePendingPrivacyPreferences(
+      {marketingNotificationsEnabled: false, ...reminder(10)},
+      mockBoundary,
+    );
     const item = await outboxItem('privacy_preferences');
     if (!item) throw new Error('Expected the offline preference to be stored');
-    await AsyncStorage.setItem(outboxKey(), JSON.stringify([{
-      ...item,
-      payload: {
-        ...item.payload,
-        patch: {marketingNotificationsEnabled: false, learningReminderHour: 10, learningReminderTimezone: '   '},
-      },
-    }]));
+    await AsyncStorage.setItem(
+      outboxKey(),
+      JSON.stringify([
+        {
+          ...item,
+          payload: {
+            ...item.payload,
+            patch: {
+              marketingNotificationsEnabled: false,
+              learningReminderHour: 10,
+              learningReminderTimezone: '   ',
+            },
+          },
+        },
+      ]),
+    );
     resetDurableOutboxForTests();
     expect(await readPendingPrivacyPreferences(mockBoundary)).toEqual({
       marketingNotificationsEnabled: false,

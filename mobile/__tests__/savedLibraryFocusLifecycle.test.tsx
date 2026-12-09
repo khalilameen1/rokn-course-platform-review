@@ -67,7 +67,7 @@ jest.mock(
       mockGetSavedFolderOptions(...args),
   }),
 );
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   createSavedFolderOption: (...args: unknown[]) =>
     mockCreateSavedFolderOption(...args),
   deleteSavedFolderOption: (...args: unknown[]) =>

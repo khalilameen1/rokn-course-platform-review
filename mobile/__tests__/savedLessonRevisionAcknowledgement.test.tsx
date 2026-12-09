@@ -28,7 +28,7 @@ jest.mock('../src/services/learningPlayerState', () => ({
     return mockPlayerState;
   },
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () =>
+jest.mock('../src/services/courseLearningApi', () =>
   jest.requireActual(
     '../src/components/VideoPlayer/courseLearning/savedCollections',
   ),

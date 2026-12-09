@@ -5,7 +5,7 @@ import {
   saveLessonToFolder,
   toggleWatchLater,
   type SavedFolderOption,
-} from '../../components/VideoPlayer/courseLearningApi';
+} from '../../services/courseLearningApi';
 import type {
   CourseLearningData,
   CourseReel,
@@ -136,7 +136,13 @@ export const useReelsSavedLessons = ({
         pendingRef.current.delete(operationKey);
       }
     },
-    [loadedCourse, mounted, ownerGeneration, setConnectionNote, setSavedLessons],
+    [
+      loadedCourse,
+      mounted,
+      ownerGeneration,
+      setConnectionNote,
+      setSavedLessons,
+    ],
   );
 
   const toggleSaved = useCallback(
@@ -179,16 +185,27 @@ export const useReelsSavedLessons = ({
     [runSavedCommand],
   );
 
-  const reflectServerBookmark = useCallback((lessonId: string, isSaved: boolean) => {
-    const key = [ownerGeneration.current, loadedCourse.current?.id, lessonId].join(':');
-    if (pendingRef.current.has(key) || savedLessonsRef.current.has(lessonId) === isSaved) return;
-    setSavedLessons(current => {
-      const next = new Set(current);
-      if (isSaved) next.add(lessonId);
-      else next.delete(lessonId);
-      return next;
-    });
-  }, [loadedCourse, ownerGeneration, setSavedLessons]);
+  const reflectServerBookmark = useCallback(
+    (lessonId: string, isSaved: boolean) => {
+      const key = [
+        ownerGeneration.current,
+        loadedCourse.current?.id,
+        lessonId,
+      ].join(':');
+      if (
+        pendingRef.current.has(key) ||
+        savedLessonsRef.current.has(lessonId) === isSaved
+      )
+        return;
+      setSavedLessons(current => {
+        const next = new Set(current);
+        if (isSaved) next.add(lessonId);
+        else next.delete(lessonId);
+        return next;
+      });
+    },
+    [loadedCourse, ownerGeneration, setSavedLessons],
+  );
 
   return {
     reflectServerBookmark,

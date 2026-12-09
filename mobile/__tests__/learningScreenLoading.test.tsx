@@ -54,7 +54,7 @@ jest.mock('../src/components/VideoPlayer/attachmentDownloadNotice', () => ({
 jest.mock('../src/hooks/useAppActiveState', () => ({
   useAppForegroundState: () => true,
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   applyLocalLearningState: jest.requireActual(
     '../src/services/learningPlayerState',
   ).applyLocalLearningState,

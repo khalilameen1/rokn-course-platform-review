@@ -17,9 +17,15 @@ import {
   deleteSavedFolderOption,
   removeLessonFromSavedFolder,
   type SavedFolderOption,
-} from '../../components/VideoPlayer/courseLearningApi';
+} from '../../services/courseLearningApi';
 import {sessionIdentityKey} from '../../services/accountStorage';
-import {EMPTY_WATCH_LATER_ID, WATCH_LATER_FOLDER_NAME, isWatchLaterFolderName, findSavedFolder, withCreatedFolder} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
+import {
+  EMPTY_WATCH_LATER_ID,
+  WATCH_LATER_FOLDER_NAME,
+  isWatchLaterFolderName,
+  findSavedFolder,
+  withCreatedFolder,
+} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
 import {savedActionError} from '../../components/VideoPlayer/courseLearning/savedActionError';
 import {learnerCopy} from '../../constants/learnerCopy';
 import {friendlyNetworkMessage} from '../../services/networkExperience';
@@ -82,7 +88,10 @@ const pauseReads = async (
     lists: client.isFetching(lists) > 0,
     folders: client.isFetching(folders) > 0,
   };
-  await Promise.all([client.cancelQueries(lists), client.cancelQueries(folders)]);
+  await Promise.all([
+    client.cancelQueries(lists),
+    client.cancelQueries(folders),
+  ]);
   return interrupted;
 };
 
@@ -119,8 +128,11 @@ export function useSavedLibrary(initialFolderId?: string) {
   const client = useQueryClient();
   const storedUser = useSelector((state: RootState) => state.auth.userData);
   const identityKey = sessionIdentityKey(storedUser);
-  const {scope, failed: scopeFailed, retry: retryScope} =
-    useAccountQueryScope(identityKey);
+  const {
+    scope,
+    failed: scopeFailed,
+    retry: retryScope,
+  } = useAccountQueryScope(identityKey);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
   const keys = useMemo(() => accountQueryKeys(scope), [scope]);
@@ -173,13 +185,17 @@ export function useSavedLibrary(initialFolderId?: string) {
     [keys],
   );
 
-  const deletingActiveFolder = useIsMutating({
-    mutationKey: folderDeleteKey,
-    predicate: mutation =>
-      (mutation.state.variables as {folder: SavedFolderOption}).folder.id === activeFolderId,
-  }) > 0;
+  const deletingActiveFolder =
+    useIsMutating({
+      mutationKey: folderDeleteKey,
+      predicate: mutation =>
+        (mutation.state.variables as {folder: SavedFolderOption}).folder.id ===
+        activeFolderId,
+    }) > 0;
   const virtualFolder = activeFolderId === EMPTY_WATCH_LATER_ID;
-  const defaultFolder = folders.data?.find(folder => isWatchLaterFolderName(folder.name));
+  const defaultFolder = folders.data?.find(folder =>
+    isWatchLaterFolderName(folder.name),
+  );
   useEffect(() => {
     if (virtualFolder && defaultFolder) setActiveFolderId(defaultFolder.id);
   }, [defaultFolder, virtualFolder]);
@@ -204,7 +220,10 @@ export function useSavedLibrary(initialFolderId?: string) {
       if (scopeRef.current !== owner) return;
       client.setQueryData<SavedLessonsData>(queryKey, data =>
         data && data.pages.length > 1
-          ? {pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1)}
+          ? {
+              pages: data.pages.slice(0, 1),
+              pageParams: data.pageParams.slice(0, 1),
+            }
           : data,
       );
       await client.refetchQueries({queryKey, exact: true, type: 'active'});
@@ -309,7 +328,12 @@ export function useSavedLibrary(initialFolderId?: string) {
 
   const folderDeletion = useMutation({
     mutationKey: folderDeleteKey,
-    mutationFn: async ({folder}: {folder: SavedFolderOption; owner: string}) => {
+    mutationFn: async ({
+      folder,
+    }: {
+      folder: SavedFolderOption;
+      owner: string;
+    }) => {
       await deleteSavedFolderOption(folder.id);
     },
     onMutate: async ({folder, owner}): Promise<FolderDeletionContext> => {
@@ -322,7 +346,9 @@ export function useSavedLibrary(initialFolderId?: string) {
         .map(([queryKey, data]) => [
           queryKey,
           savedLessonRows(data).flatMap((row, index) =>
-            row.folderId === folder.id ? [[row, index] as [SavedLesson, number]] : [],
+            row.folderId === folder.id
+              ? [[row, index] as [SavedLesson, number]]
+              : [],
           ),
         ]);
       let folderIndex = -1;
@@ -343,7 +369,9 @@ export function useSavedLibrary(initialFolderId?: string) {
     },
     onSuccess: (_result, {owner, folder}) => {
       if (owner !== scopeRef.current) return;
-      setActiveFolderId(current => current === folder.id ? ALL_SAVED_LESSONS : current);
+      setActiveFolderId(current =>
+        current === folder.id ? ALL_SAVED_LESSONS : current,
+      );
     },
     onError: (error, {folder, owner}, context) => {
       if (owner !== scopeRef.current || !context) return;
@@ -379,8 +407,7 @@ export function useSavedLibrary(initialFolderId?: string) {
   // screen and never unlocks a second write for the same row or list.
   const pendingRemovals = useMutationState({
     filters: {mutationKey: removalKey, status: 'pending'},
-    select: mutation =>
-      (mutation.state.variables as {item: SavedLesson}).item,
+    select: mutation => (mutation.state.variables as {item: SavedLesson}).item,
   });
   const removingSaved = useMemo(
     () => new Set(pendingRemovals.map(savedRowKey)),
@@ -430,7 +457,9 @@ export function useSavedLibrary(initialFolderId?: string) {
       return;
     }
     setFolderError('');
-    await createMutate({name, owner, intent: folderIntent.current}).catch(() => undefined);
+    await createMutate({name, owner, intent: folderIntent.current}).catch(
+      () => undefined,
+    );
   }, [
     client,
     createMutate,
@@ -466,7 +495,11 @@ export function useSavedLibrary(initialFolderId?: string) {
         folderCounts.set(folder.id, folder.lessonsCount);
       }
     });
-    if (activeFolderId !== ALL_SAVED_LESSONS && firstPage && !deletingActiveFolder) {
+    if (
+      activeFolderId !== ALL_SAVED_LESSONS &&
+      firstPage &&
+      !deletingActiveFolder
+    ) {
       // A successful folder-page read outranks a possibly offline index: the
       // list stays selectable and its total is the server's.
       if (!folderMap.has(activeFolderId)) {
@@ -479,15 +512,22 @@ export function useSavedLibrary(initialFolderId?: string) {
       folderCounts.set(activeFolderId, firstPage.total);
     }
     if (virtualFolder && !defaultFolder) {
-      folderMap.set(EMPTY_WATCH_LATER_ID, {id: EMPTY_WATCH_LATER_ID, name: WATCH_LATER_FOLDER_NAME});
+      folderMap.set(EMPTY_WATCH_LATER_ID, {
+        id: EMPTY_WATCH_LATER_ID,
+        name: WATCH_LATER_FOLDER_NAME,
+      });
       folderCounts.set(EMPTY_WATCH_LATER_ID, 0);
     }
     const displayedMemberships = new Set(cachedRows.map(savedRowKey));
     for (const item of pendingRemovals) {
-      const lookingAtItem = activeFolderId === item.folderId || activeFolderId === ALL_SAVED_LESSONS;
-      if (lookingAtItem && !displayedMemberships.has(savedRowKey(item))) continue;
+      const lookingAtItem =
+        activeFolderId === item.folderId ||
+        activeFolderId === ALL_SAVED_LESSONS;
+      if (lookingAtItem && !displayedMemberships.has(savedRowKey(item)))
+        continue;
       const count = folderCounts.get(item.folderId);
-      if (count !== undefined) folderCounts.set(item.folderId, Math.max(0, count - 1));
+      if (count !== undefined)
+        folderCounts.set(item.folderId, Math.max(0, count - 1));
     }
     rows.forEach(item => {
       if (!folderMap.has(item.folderId)) {
@@ -502,16 +542,18 @@ export function useSavedLibrary(initialFolderId?: string) {
         ? rows
         : rows.filter(item => item.folderId === activeFolderId);
     const grouped = Array.from(
-      visible.reduce((groups, item) => {
-        const group = groups.get(item.folderId) ?? {
-          key: item.folderId,
-          name: item.folderName,
-          data: [],
-        };
-        group.data.push(item);
-        groups.set(item.folderId, group);
-        return groups;
-      }, new Map<string, SavedGroup>()).values(),
+      visible
+        .reduce((groups, item) => {
+          const group = groups.get(item.folderId) ?? {
+            key: item.folderId,
+            name: item.folderName,
+            data: [],
+          };
+          group.data.push(item);
+          groups.set(item.folderId, group);
+          return groups;
+        }, new Map<string, SavedGroup>())
+        .values(),
     );
     return {
       folderOptions: Array.from(folderMap.values()),
@@ -519,12 +561,28 @@ export function useSavedLibrary(initialFolderId?: string) {
       groupedSaved: grouped,
       visibleSaved: visible,
     };
-  }, [activeFolderId, virtualFolder, defaultFolder, deletingActiveFolder, firstPage, folderIndex, rows, cachedRows, pendingRemovals]);
+  }, [
+    activeFolderId,
+    virtualFolder,
+    defaultFolder,
+    deletingActiveFolder,
+    firstPage,
+    folderIndex,
+    rows,
+    cachedRows,
+    pendingRemovals,
+  ]);
 
   const deleteMutate = folderDeletion.mutateAsync;
   const deleteActiveFolder = useCallback(() => {
-    if (activeFolderId === EMPTY_WATCH_LATER_ID || activeFolderId === ALL_SAVED_LESSONS) return;
-    const folder = derived.folderOptions.find(item => item.id === activeFolderId);
+    if (
+      activeFolderId === EMPTY_WATCH_LATER_ID ||
+      activeFolderId === ALL_SAVED_LESSONS
+    )
+      return;
+    const folder = derived.folderOptions.find(
+      item => item.id === activeFolderId,
+    );
     const owner = scopeRef.current;
     if (
       !folder ||
@@ -549,7 +607,13 @@ export function useSavedLibrary(initialFolderId?: string) {
         },
       ],
     );
-  }, [activeFolderId, client, deleteMutate, folderDeleteKey, derived.folderOptions]);
+  }, [
+    activeFolderId,
+    client,
+    deleteMutate,
+    folderDeleteKey,
+    derived.folderOptions,
+  ]);
 
   const readingFirstPage = lessons.isFetching && !lessons.isFetchingNextPage;
   const loading =
@@ -557,7 +621,9 @@ export function useSavedLibrary(initialFolderId?: string) {
       ? !scopeFailed
       : !signedIn
       ? session.data === undefined && !session.isError
-      : virtualFolder ? folders.isLoading : readingFirstPage || (lessons.data === undefined && !lessons.isError);
+      : virtualFolder
+      ? folders.isLoading
+      : readingFirstPage || (lessons.data === undefined && !lessons.isError);
   const listFailed =
     signedIn &&
     !readingFirstPage &&

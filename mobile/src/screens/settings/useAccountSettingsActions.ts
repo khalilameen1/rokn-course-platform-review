@@ -19,7 +19,7 @@ import {
 } from '../../services/smartReminders';
 import {clearAccountPushState} from '../../services/pushAccountCleanup';
 import {getStoredPushDeviceToken} from '../../services/pushDeviceState';
-import {clearCurrentAccountLearningFiles} from '../../components/VideoPlayer/courseLearningApi';
+import {clearCurrentAccountLearningFiles} from '../../services/courseLearningApi';
 import {
   accountDeletionCredential,
   socialProviderForSession,

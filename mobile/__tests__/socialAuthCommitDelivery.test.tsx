@@ -80,7 +80,7 @@ jest.mock('../src/services/pushAccountCleanup', () => ({
 jest.mock('../src/services/deviceSessions', () => ({
   revokeCurrentDeviceSession: jest.fn(async () => undefined),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   clearCurrentAccountLearningFiles: jest.fn(async () => undefined),
 }));
 jest.mock('../src/utils/fileCache', () => ({

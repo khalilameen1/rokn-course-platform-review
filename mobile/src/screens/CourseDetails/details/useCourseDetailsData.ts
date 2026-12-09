@@ -13,7 +13,7 @@ import {assertAccountSessionBoundary} from '../../../services/accountStorage';
 import {
   applyLocalLearningState,
   mapCoursePayload,
-} from '../../../components/VideoPlayer/courseLearningApi';
+} from '../../../services/courseLearningApi';
 import type {CourseLearningData} from '../../../components/VideoPlayer/types';
 import {
   learningNavigationHandoff,

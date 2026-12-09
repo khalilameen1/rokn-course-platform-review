@@ -39,7 +39,7 @@ jest.mock('../src/services/walletSettlement', () => ({
 }));
 jest.mock('../src/services/api/courseDetailsRequest', () => ({}));
 jest.mock('../src/components/VideoPlayer/courseLearning/playback', () => ({}));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   mapCoursePayload: jest.requireActual(
     '../src/components/VideoPlayer/courseLearning/mapping',
   ).mapCoursePayload,

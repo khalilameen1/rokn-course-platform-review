@@ -96,7 +96,7 @@ jest.mock('../src/navigation/rootNavigation', () => ({
   goBackOrHome: jest.fn(),
   openGuestLogin: jest.fn(),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   submitProjectAttempt: jest.fn(),
 }));
 jest.mock('../src/screens/reels/useReelsCourseState', () => ({
@@ -154,7 +154,11 @@ jest.mock('../src/screens/reels/useReelsLifecycle', () => ({
   useReelsLifecycle: () => true,
 }));
 jest.mock('../src/screens/reels/useReelsManifestOwner', () => ({
-  useReelsManifestOwner: ({onCourseAccessLost}: {onCourseAccessLost?: () => void}) => {
+  useReelsManifestOwner: ({
+    onCourseAccessLost,
+  }: {
+    onCourseAccessLost?: () => void;
+  }) => {
     mockCourseAccessLost = onCourseAccessLost;
     return {
       refreshSources: mockNoop,
@@ -315,22 +319,28 @@ it('retires the owned details and their in-flight fetch before returning after a
   const keys = accountQueryKeys('learner-scope-1');
   const deniedKey = keys.courseDetails('course-1');
   const unrelatedKey = keys.courseDetails('course-2');
-  const otherAccountKey = accountQueryKeys('learner-scope-2').courseDetails('course-1');
+  const otherAccountKey =
+    accountQueryKeys('learner-scope-2').courseDetails('course-1');
   const owned = {course: {id: 'course-1', owned: true}, learning: mockCourse};
   await act(async () => requestAccountQueryScope(queryClient, 'user-1'));
   // The cancelled fetch can run TanStack's final GC scheduling even after
   // removal. This fixture owns the entry's cleanup below.
   queryClient.setQueryDefaults(deniedKey, {gcTime: Infinity});
   queryClient.setQueryData(deniedKey, owned);
-  queryClient.setQueryData(unrelatedKey, {course: {id: 'course-2', owned: true}});
+  queryClient.setQueryData(unrelatedKey, {
+    course: {id: 'course-2', owned: true},
+  });
   queryClient.setQueryData(otherAccountKey, owned);
   let finishRead!: (value: typeof owned) => void;
-  const pendingRead = queryClient.fetchQuery({
-    queryKey: deniedKey,
-    queryFn: () => new Promise<typeof owned>(resolve => {
-      finishRead = resolve;
-    }),
-  }).catch(() => undefined);
+  const pendingRead = queryClient
+    .fetchQuery({
+      queryKey: deniedKey,
+      queryFn: () =>
+        new Promise<typeof owned>(resolve => {
+          finishRead = resolve;
+        }),
+    })
+    .catch(() => undefined);
   const Harness = () => {
     useReelsController();
     return null;
@@ -345,12 +355,16 @@ it('retires the owned details and their in-flight fetch before returning after a
       cachedWhenNavigating = queryClient.getQueryData(deniedKey);
     });
     await act(async () => mockCourseAccessLost?.());
-    expect(mockReplace).toHaveBeenCalledWith('CourseDetails', {courseId: 'course-1'});
+    expect(mockReplace).toHaveBeenCalledWith('CourseDetails', {
+      courseId: 'course-1',
+    });
     expect(cachedWhenNavigating).toBeUndefined();
     finishRead(owned);
     await pendingRead;
     expect(queryClient.getQueryData(deniedKey)).toBeUndefined();
-    expect(queryClient.getQueryData(unrelatedKey)).toMatchObject({course: {owned: true}});
+    expect(queryClient.getQueryData(unrelatedKey)).toMatchObject({
+      course: {owned: true},
+    });
     expect(queryClient.getQueryData(otherAccountKey)).toBe(owned);
   } finally {
     finishRead(owned);

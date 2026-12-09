@@ -16,7 +16,7 @@ jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
   getCurrentAccountStorageScope: async () => 'user-7',
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   courseIncludesAssistant: () => true,
   loadCourseAssistantHistory: jest.fn(async () => []),
   askCourseAssistant: jest.fn(),
@@ -27,7 +27,7 @@ jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
 }));
 jest.mock('../src/components/VideoPlayer/courseLearning/assistant', () => ({
   pollCourseAssistantTurn: (...args: unknown[]) =>
-    require('../src/components/VideoPlayer/courseLearningApi').pollCourseAssistantTurn(
+    require('../src/services/courseLearningApi').pollCourseAssistantTurn(
       ...args,
     ),
 }));
@@ -54,7 +54,7 @@ import {
   askCourseAssistant,
   loadCourseAssistantHistory,
   pollCourseAssistantTurn,
-} from '../src/components/VideoPlayer/courseLearningApi';
+} from '../src/services/courseLearningApi';
 import {useCourseChat} from '../src/components/VideoPlayer/courseChat/useCourseChat';
 import {useAppActiveState} from '../src/hooks/useAppActiveState';
 import {useReelsLifecycle} from '../src/screens/reels/useReelsLifecycle';

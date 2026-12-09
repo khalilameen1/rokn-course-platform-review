@@ -3,7 +3,7 @@ import type {Dispatch, MutableRefObject, SetStateAction} from 'react';
 import {
   getLocalLearningState,
   loadCourseLearningData,
-} from '../../components/VideoPlayer/courseLearningApi';
+} from '../../services/courseLearningApi';
 import type {CourseLearningData} from '../../components/VideoPlayer/types';
 import {buildAccessibleFeed} from './presentation';
 import {useAppForegroundState} from '../../hooks/useAppActiveState';
@@ -226,17 +226,29 @@ export const useProjectReview = ({
   const applyReviewResolution = useCallback(
     (projectId: string, resolution: ProjectResolution) => {
       publishReviewResolution(projectId, resolution);
-      if (resolution.status === 'passed' || resolution.status === 'needs_changes') {
+      if (
+        resolution.status === 'passed' ||
+        resolution.status === 'needs_changes'
+      ) {
         const generation = refs.ownerGeneration.current;
         void refreshProjectState(projectId).then(result => {
-          if (!result && generation === refs.ownerGeneration.current && refs.mounted.current)
+          if (
+            !result &&
+            generation === refs.ownerGeneration.current &&
+            refs.mounted.current
+          )
             watchProjectUntilResolved(projectId);
         });
       } else if (resolution.status !== 'review_unavailable') {
         watchProjectUntilResolved(projectId);
       }
     },
-    [publishReviewResolution, refreshProjectState, refs, watchProjectUntilResolved],
+    [
+      publishReviewResolution,
+      refreshProjectState,
+      refs,
+      watchProjectUntilResolved,
+    ],
   );
 
   useEffect(() => {

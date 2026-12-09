@@ -2,7 +2,7 @@ import {courseChatUnavailable} from '../courseLearning/chatAccess';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useSelector} from 'react-redux';
 
-import {courseIncludesAssistant} from '../courseLearningApi';
+import {courseIncludesAssistant} from '../../../services/courseLearningApi';
 import {isGrantCourseAccess} from '../courseEntitlements';
 import type {CourseLearningData, CourseReel} from '../types';
 import {useAppForegroundState} from '../../../hooks/useAppActiveState';
@@ -200,11 +200,13 @@ export const useCourseChat = ({
   );
   const {messages} = conversation;
   const answerPending = useMemo(
-    () => messages.some(message =>
-      message.role === 'assistant' &&
-      Boolean(message.clientRequestId) &&
-      courseChatTurnIsUnresolved(message.deliveryStatus),
-    ),
+    () =>
+      messages.some(
+        message =>
+          message.role === 'assistant' &&
+          Boolean(message.clientRequestId) &&
+          courseChatTurnIsUnresolved(message.deliveryStatus),
+      ),
     [messages],
   );
   const assistantPresence = useMemo(

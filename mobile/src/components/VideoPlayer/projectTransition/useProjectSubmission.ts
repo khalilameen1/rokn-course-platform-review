@@ -14,9 +14,12 @@ import {cacheProjectDraftFile} from '../../../services/projectSubmissionDraft';
 import {errorStatus, learnerErrorMessage} from '../../../utils/errorPayload';
 import {countGraphemes} from 'unicode-segmenter/grapheme';
 import textLimits from '../../../config/contracts/project_submission_text.json';
-import {cleanUnicodeText, truncateToCodePointLimit} from '../../../utils/unicodeText';
+import {
+  cleanUnicodeText,
+  truncateToCodePointLimit,
+} from '../../../utils/unicodeText';
 import {resolveProjectJourneyState} from '../courseLearning/projectJourney';
-import type {ProjectSubmissionOutcome} from '../courseLearningApi';
+import type {ProjectSubmissionOutcome} from '../../../services/courseLearningApi';
 import type {CourseProject, ProjectStatus, SelectedProjectFile} from '../types';
 import {pickProjectFilesOwned} from './pickers';
 import {formatArabicNumber} from '../../../constants/arabicFormatting';
@@ -103,11 +106,13 @@ export const useProjectSubmission = ({
   const textSubmissionEnabled = project.submissionTextEnabled !== false;
   const minimumGraphemes =
     project.submissionMinimumTextGraphemes ?? textLimits.minimum_graphemes;
-  const reportMinimum = (project.submissionReportEnabled ?? project.reportEnabled)
-    ? textLimits.report_minimum_code_points
-    : 0;
+  const reportMinimum =
+    project.submissionReportEnabled ?? project.reportEnabled
+      ? textLimits.report_minimum_code_points
+      : 0;
   const hasEnoughText = useMemo(
-    () => Boolean(normalizedNote) &&
+    () =>
+      Boolean(normalizedNote) &&
       countGraphemes(normalizedNote) >= minimumGraphemes &&
       Array.from(normalizedNote).length >= reportMinimum,
     [minimumGraphemes, normalizedNote, reportMinimum],
@@ -226,7 +231,8 @@ export const useProjectSubmission = ({
           submissionVisitRef.current !== visit ||
           submissionFlightRef.current !== flight ||
           !ownsProject(id, generation)
-        ) return false;
+        )
+          return false;
         try {
           assertAccountSessionBoundary(boundary);
           return true;
@@ -278,7 +284,9 @@ export const useProjectSubmission = ({
         try {
           let allBlank = true;
           for (const file of files) {
-            const inspection = await NativeModules.RoknMediaInspector.inspect(file.uri);
+            const inspection = await NativeModules.RoknMediaInspector.inspect(
+              file.uri,
+            );
             if (!ownsPreparation()) return;
             if (inspection?.isBlank !== true) {
               allBlank = false;
@@ -397,7 +405,7 @@ export const useProjectSubmission = ({
       note,
       maximumFileBytes,
       maximumFileSizeLabel,
-    fileTypesLabel,
+      fileTypesLabel,
       onOutcome,
       onSubmit,
       ownsProject,
@@ -437,7 +445,10 @@ export const useProjectSubmission = ({
     try {
       await submitSelectedFiles(selectedFiles, flight);
     } finally {
-      if (ownsProject(id, generation) && submissionFlightRef.current === flight) {
+      if (
+        ownsProject(id, generation) &&
+        submissionFlightRef.current === flight
+      ) {
         submissionFlightRef.current = null;
         setSending(false);
       }
@@ -500,7 +511,10 @@ export const useProjectSubmission = ({
         assertAccountSessionBoundary(ownerBoundary);
         if (!ownsPicker()) break;
         cached.push(
-          await cacheProjectDraftFile({...file, size, maximumBytes: maximumFileBytes}, ownerBoundary),
+          await cacheProjectDraftFile(
+            {...file, size, maximumBytes: maximumFileBytes},
+            ownerBoundary,
+          ),
         );
         assertAccountSessionBoundary(ownerBoundary);
       }
@@ -517,16 +531,19 @@ export const useProjectSubmission = ({
       const code = error instanceof Error ? error.message : '';
       if (code === 'ACCOUNT_CHANGED_DURING_REQUEST') return;
       if (code === 'LEARNER_DRAFT_STORAGE_FULL') {
-        Alert.alert('اكتملت مساحة الملفات المعلّقة', 'اتصل بالإنترنت لإرسال الملفات المعلّقة ثم حاول مرة أخرى');
+        Alert.alert(
+          'اكتملت مساحة الملفات المعلّقة',
+          'اتصل بالإنترنت لإرسال الملفات المعلّقة ثم حاول مرة أخرى',
+        );
         return;
       }
       Alert.alert(
-        (code === 'PROJECT_FILE_TOO_LARGE' || code === 'LEARNER_FILE_TOO_LARGE')
+        code === 'PROJECT_FILE_TOO_LARGE' || code === 'LEARNER_FILE_TOO_LARGE'
           ? 'حجم الملف كبير'
           : code === 'PROJECT_FILE_TYPE_UNSUPPORTED'
           ? 'صيغة الملف غير مدعومة'
           : 'تعذّر قراءة الملف',
-        (code === 'PROJECT_FILE_TOO_LARGE' || code === 'LEARNER_FILE_TOO_LARGE')
+        code === 'PROJECT_FILE_TOO_LARGE' || code === 'LEARNER_FILE_TOO_LARGE'
           ? `الحد الأقصى ${maximumFileSizeLabel}\nاختر نسخة أصغر`
           : code === 'PROJECT_FILE_TYPE_UNSUPPORTED'
           ? `اختر ${fileTypesLabel || PROJECT_SUBMISSION_FORMATS_LABEL}`
@@ -565,7 +582,9 @@ export const useProjectSubmission = ({
   const changeNote = useCallback(
     (value: string) => {
       if (draftSession.ready && !submissionFlightRef.current) {
-        setNote(truncateToCodePointLimit(value, textLimits.maximum_code_points));
+        setNote(
+          truncateToCodePointLimit(value, textLimits.maximum_code_points),
+        );
       }
     },
     [draftSession, setNote],
@@ -636,7 +655,10 @@ export const useProjectSubmission = ({
           `تعذّر تجهيز المسودة\nاترك الصفحة مفتوحة و${learnerCopy.retry}`,
         );
       } finally {
-        if (ownsProject(id, generation) && submissionFlightRef.current === flight) {
+        if (
+          ownsProject(id, generation) &&
+          submissionFlightRef.current === flight
+        ) {
           submissionFlightRef.current = null;
           setRevisionUpdating(false);
         }
@@ -648,7 +670,10 @@ export const useProjectSubmission = ({
   return {
     maximumFileSizeLabel,
     shortNoteMinimum:
-      textSubmissionEnabled && note && !hasEnoughText && (!fileSubmissionEnabled || !selectedFiles.length)
+      textSubmissionEnabled &&
+      note &&
+      !hasEnoughText &&
+      (!fileSubmissionEnabled || !selectedFiles.length)
         ? Math.max(1, minimumGraphemes, reportMinimum)
         : undefined,
     revisionMessage: revision

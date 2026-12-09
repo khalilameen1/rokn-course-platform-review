@@ -46,7 +46,7 @@ jest.mock('../src/services/pushAccountCleanup', () => ({
 jest.mock('../src/services/deviceSessions', () => ({
   revokeCurrentDeviceSession: jest.fn(async () => undefined),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   clearCurrentAccountLearningFiles: jest.fn(async () => undefined),
 }));
 jest.mock('../src/utils/fileCache', () => ({
@@ -165,12 +165,17 @@ describe('secure mobile session persistence', () => {
       read: jest.fn(async () => ({[key]: 'existing-session'})),
       finish: jest.fn(async () => undefined),
     };
-    Object.defineProperty(Platform, 'OS', {value: 'android', configurable: true});
+    Object.defineProperty(Platform, 'OS', {
+      value: 'android',
+      configurable: true,
+    });
     NativeModules.RoknSessionImport = source;
     resetSecureSessionForTests();
     try {
       secureSet.mockRejectedValueOnce(new Error('interrupted import'));
-      await expect(assertSecureSessionStorageAvailable()).rejects.toThrow('SESSION_STORAGE_UNAVAILABLE');
+      await expect(assertSecureSessionStorageAvailable()).rejects.toThrow(
+        'SESSION_STORAGE_UNAVAILABLE',
+      );
       expect(source.finish).not.toHaveBeenCalled();
       await assertSecureSessionStorageAvailable();
       expect(secureValues.get(key)).toBe('existing-session');
@@ -179,7 +184,10 @@ describe('secure mobile session persistence', () => {
       expect(secureValues.has('rokn.auth.storage-probe.v1')).toBe(false);
     } finally {
       delete NativeModules.RoknSessionImport;
-      Object.defineProperty(Platform, 'OS', {value: originalPlatform, configurable: true});
+      Object.defineProperty(Platform, 'OS', {
+        value: originalPlatform,
+        configurable: true,
+      });
       resetSecureSessionForTests();
     }
   });

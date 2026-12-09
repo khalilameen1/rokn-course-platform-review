@@ -34,7 +34,7 @@ jest.mock('../src/services/roknApi', () => ({
   ...jest.requireActual('../src/services/api/savedLessons'),
   hasSession: async () => true,
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () =>
+jest.mock('../src/services/courseLearningApi', () =>
   jest.requireActual(
     '../src/components/VideoPlayer/courseLearning/savedCollections',
   ),

@@ -55,7 +55,7 @@ jest.unmock('react-native/Libraries/Components/ScrollView/ScrollView');
 jest.mock('../src/components/VideoPlayer/courseChat/useCourseChat', () => ({
   useCourseChat: () => mockUseCourseChat(),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   openCourseAssistantAttachment: jest.fn(),
 }));
 jest.mock('../src/constants/api', () => ({
@@ -145,7 +145,9 @@ describe('course conversation keyboard ownership', () => {
     mockChatState.messages = [];
     await render();
     const question = 'رُ'.repeat(1600);
-    act(() => renderer.root.findByType(TextInput).props.onChangeText(question + 'س'));
+    act(() =>
+      renderer.root.findByType(TextInput).props.onChangeText(question + 'س'),
+    );
     expect(mockChatState.setInput).toHaveBeenCalledWith(question);
   });
 
@@ -317,7 +319,10 @@ describe('course conversation keyboard ownership', () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     await render();
     const listener = renderer.root.findByType('SafeAreaListener' as any);
-    const composerPadding = () => StyleSheet.flatten(renderer.root.findByType(InputToolbar).props.containerStyle).paddingBottom;
+    const composerPadding = () =>
+      StyleSheet.flatten(
+        renderer.root.findByType(InputToolbar).props.containerStyle,
+      ).paddingBottom;
     await act(async () =>
       listener.props.onChange({
         frame: {x: 0, y: 0, width: 360, height: 800},
@@ -433,7 +438,12 @@ describe('course conversation keyboard ownership', () => {
     await render();
     expect(copyCoachReply(renderer, 'رد streaming')).toBe(false);
     for (const m of mockChatState.messages) {
-      if (m.deliveryStatus === 'completed' && m.text.trim() && !m.id.startsWith('welcome-') && m.text.includes('رد'))
+      if (
+        m.deliveryStatus === 'completed' &&
+        m.text.trim() &&
+        !m.id.startsWith('welcome-') &&
+        m.text.includes('رد')
+      )
         expect(copyCoachReply(renderer, m.text)).toBe(true);
     }
   });
@@ -512,7 +522,12 @@ describe('course conversation keyboard ownership', () => {
         const sheetStyle = StyleSheet.flatten(sheet.props.style);
         const input = renderer.root.findByType(TextInput);
         const views = renderer.root.findAllByType(View);
-        const composerStyle = {flexShrink:0, paddingBottom:StyleSheet.flatten(renderer.root.findByType(InputToolbar).props.containerStyle).paddingBottom};
+        const composerStyle = {
+          flexShrink: 0,
+          paddingBottom: StyleSheet.flatten(
+            renderer.root.findByType(InputToolbar).props.containerStyle,
+          ).paddingBottom,
+        };
         const headerStyle = StyleSheet.flatten(
           views.find(
             node =>
@@ -521,8 +536,14 @@ describe('course conversation keyboard ownership', () => {
           )!.props.style,
         );
         const actionStyle = (label: string) => {
-          const nodes = renderer.root.findAllByProps({accessibilityLabel: label});
-          return StyleSheet.flatten(nodes.find(node => node.props.style)?.props.style) ?? {};
+          const nodes = renderer.root.findAllByProps({
+            accessibilityLabel: label,
+          });
+          return (
+            StyleSheet.flatten(
+              nodes.find(node => node.props.style)?.props.style,
+            ) ?? {}
+          );
         };
         const sendStyle = actionStyle('إرسال');
         const tree = {
@@ -548,27 +569,42 @@ describe('course conversation keyboard ownership', () => {
                 },
                 {
                   name: 'history',
-                  style: {flex:1,minHeight:0},
+                  style: {flex: 1, minHeight: 0},
                   measure: {width: 200, height: 1000},
                 },
                 {
                   name: 'composer',
                   style: composerStyle,
-                  children: [{
-                    style: {flexDirection: 'row', gap: 6, alignItems: 'center'},
-                    children: [
-                      ...(renderer.root.findAllByProps({accessibilityLabel: 'إضافة صورة أو ملف'}).length ? [{style: actionStyle('إضافة صورة أو ملف')}] : []),
-                      {
-                        style: {flex: 1},
-                        children: [{
-                          name: 'input',
-                          style: StyleSheet.flatten(input.props.style),
-                          measure: {width: 180, height: 6 * 21 * dimensions.fontScale},
-                        }],
+                  children: [
+                    {
+                      style: {
+                        flexDirection: 'row',
+                        gap: 6,
+                        alignItems: 'center',
                       },
-                      {name: 'send', style: sendStyle},
-                    ],
-                  }],
+                      children: [
+                        ...(renderer.root.findAllByProps({
+                          accessibilityLabel: 'إضافة صورة أو ملف',
+                        }).length
+                          ? [{style: actionStyle('إضافة صورة أو ملف')}]
+                          : []),
+                        {
+                          style: {flex: 1},
+                          children: [
+                            {
+                              name: 'input',
+                              style: StyleSheet.flatten(input.props.style),
+                              measure: {
+                                width: 180,
+                                height: 6 * 21 * dimensions.fontScale,
+                              },
+                            },
+                          ],
+                        },
+                        {name: 'send', style: sendStyle},
+                      ],
+                    },
+                  ],
                 },
               ],
             },

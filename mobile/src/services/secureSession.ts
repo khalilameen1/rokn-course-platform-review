@@ -186,7 +186,7 @@ const clearPreviousAccountBeforeReplacement = async () => {
       import('./pushDeviceState'),
       import('./pushAccountCleanup'),
       import('./deviceSessions'),
-      import('../components/VideoPlayer/courseLearningApi'),
+      import('./courseLearningApi'),
       import('../utils/fileCache'),
     ]);
 

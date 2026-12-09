@@ -29,7 +29,7 @@ import {
 } from '../../constants/designSystem';
 import {goBackOrHome} from '../../navigation/rootNavigation';
 import {openRootTab} from '../../navigation/rootRoutes';
-import type {ProjectSubmissionOutcome} from './courseLearningApi';
+import type {ProjectSubmissionOutcome} from '../../services/courseLearningApi';
 import type {ProjectResolution} from './courseLearning/projectRemote';
 import type {CourseProject, SelectedProjectFile} from './types';
 import ProjectFeedbackPanel from './projectTransition/ProjectFeedbackPanel';
@@ -147,12 +147,21 @@ const ProjectBrief = ({
     <Disclosure
       title="تفاصيل المشروع"
       titleStyle={styles.briefToggleText}
-      accessibilityLabel={expanded ? 'إخفاء تفاصيل المشروع' : 'عرض تفاصيل المشروع'}
+      accessibilityLabel={
+        expanded ? 'إخفاء تفاصيل المشروع' : 'عرض تفاصيل المشروع'
+      }
       expanded={expanded}
       onPress={onToggle}
       right={({isExpanded}) => {
         const Icon = isExpanded ? Minus : Plus;
-        return <Icon accessible={false} size={22} color={Palette.textMuted} strokeWidth={1.8} />;
+        return (
+          <Icon
+            accessible={false}
+            size={22}
+            color={Palette.textMuted}
+            strokeWidth={1.8}
+          />
+        );
       }}>
       <View style={styles.briefBody}>
         <Text style={styles.briefTitle}>

@@ -23,7 +23,7 @@ jest.mock('../src/services/accountStorage', () => ({
 jest.mock('../src/services/systemActions', () => ({
   openExternalUrlOnce: jest.fn(),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () =>
+jest.mock('../src/services/courseLearningApi', () =>
   jest.requireActual(
     '../src/components/VideoPlayer/courseLearning/projectRemote',
   ),
@@ -136,8 +136,9 @@ const mount = (input = project) => {
       return current;
     },
     update: (value: CourseProject) => render({value}),
-    setVisit: (visibility: Partial<Pick<HarnessProps, 'active' | 'appIsActive'>>) =>
-      render(visibility),
+    setVisit: (
+      visibility: Partial<Pick<HarnessProps, 'active' | 'appIsActive'>>,
+    ) => render(visibility),
     close: () => act(() => renderer.unmount()),
   };
 };
@@ -195,7 +196,9 @@ describe('report retry acknowledgement ordering', () => {
       expect(mockPost).toHaveBeenCalledTimes(1);
 
       await act(async () => {
-        returningRead.resolve(response({latest_submission: submission('queued')}));
+        returningRead.resolve(
+          response({latest_submission: submission('queued')}),
+        );
       });
       expect(screen.current.reportStatus).toBe('failed');
       expect(screen.current.reportRetrying).toBe(true);

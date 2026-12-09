@@ -13,7 +13,7 @@ jest.mock('../src/services/accountStorage', () => ({
     }
   },
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   askCourseAssistant: jest.fn(),
   cancelCourseAssistantTurn: jest.fn(),
   pollCourseAssistantTurn: jest.fn(),
@@ -31,7 +31,7 @@ import {
   askCourseAssistant,
   pollCourseAssistantTurn,
   uploadCourseAssistantAttachment,
-} from '../src/components/VideoPlayer/courseLearningApi';
+} from '../src/services/courseLearningApi';
 import {pollCourseAssistantTurn as pollAcceptedStatus} from '../src/components/VideoPlayer/courseLearning/assistant';
 import {
   loadCourseChatHistory,

@@ -21,7 +21,7 @@ import {
   textDirection,
 } from '../../../constants/designSystem';
 import {Fonts} from '../../../constants/styleConstants';
-import {openProjectInputAttachment} from '../courseLearningApi';
+import {openProjectInputAttachment} from '../../../services/courseLearningApi';
 import {
   projectFeedbackFailureText,
   projectFeedbackMessageCanRetry,

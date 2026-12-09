@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {MutableRefObject} from 'react';
 
-import {loadCourseAssistantHistory} from '../courseLearningApi';
+import {loadCourseAssistantHistory} from '../../../services/courseLearningApi';
 import type {ChatAttachmentDraft, ChatMessage} from '../types';
 import {
   assertAccountSessionBoundary,
@@ -55,13 +55,17 @@ export const useCourseChatConversation = ({
     welcomeMessage(courseId),
   ]);
   const [input, renderInput] = useState('');
-  const draft = useRef<{key: string; text: string; dirty: boolean} | null>(null);
+  const draft = useRef<{key: string; text: string; dirty: boolean} | null>(
+    null,
+  );
   const setInput = useCallback((text: string) => {
     if (draft.current) {
       draft.current.text = text;
       draft.current.dirty = true;
       if (!text) {
-        void courseChatDraftStorage.save(draft.current.key, '').catch(() => undefined);
+        void courseChatDraftStorage
+          .save(draft.current.key, '')
+          .catch(() => undefined);
       }
     }
     renderInput(text);
@@ -89,7 +93,8 @@ export const useCourseChatConversation = ({
 
   const openedScope = useRef<string | null>(null);
   if (active) openedScope.current = conversationScope;
-  else if (openedScope.current !== conversationScope) openedScope.current = null;
+  else if (openedScope.current !== conversationScope)
+    openedScope.current = null;
   const shouldHydrate = openedScope.current === conversationScope;
 
   activeConversationRef.current = conversationScope;
@@ -174,7 +179,9 @@ export const useCourseChatConversation = ({
         generation === conversationGenerationRef.current &&
         activeConversationRef.current === conversationScope
       ) {
-        setHydrationError(`تعذّر استعادة المحادثة المحفوظة\n${learnerCopy.retry}`);
+        setHydrationError(
+          `تعذّر استعادة المحادثة المحفوظة\n${learnerCopy.retry}`,
+        );
       }
     });
 
@@ -224,13 +231,17 @@ export const useCourseChatConversation = ({
 
     void (async () => {
       const boundary = await captureAccountSessionBoundary();
-      if (
-        !isCurrentRead() ||
-        activeAccountScopeRef.current !== boundary.scope
-      ) return;
+      if (!isCurrentRead() || activeAccountScopeRef.current !== boundary.scope)
+        return;
       assertAccountSessionBoundary(boundary);
       let paused: boolean | undefined;
-      const remoteHistory = await loadCourseAssistantHistory(courseId, lessonId, value => {paused = value;});
+      const remoteHistory = await loadCourseAssistantHistory(
+        courseId,
+        lessonId,
+        value => {
+          paused = value;
+        },
+      );
       assertAccountSessionBoundary(boundary);
       if (!isCurrentRead()) return;
       if (paused !== undefined) onCoachStatus?.(paused);

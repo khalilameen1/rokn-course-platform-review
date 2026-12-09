@@ -5,7 +5,7 @@ import {
   goBackOrHome,
   registerVisibleReel,
 } from '../../navigation/rootNavigation';
-import {submitProjectAttempt} from '../../components/VideoPlayer/courseLearningApi';
+import {submitProjectAttempt} from '../../services/courseLearningApi';
 import {
   CourseReel,
   SelectedProjectFile,
@@ -342,7 +342,11 @@ export const useReelsController = () => {
     scopeKey: `${identityKey}:${requestedCourseViewKey}`,
     active: isScreenFocused && appIsActive,
     preloadEnabled:
-      playbackStarted && isScreenFocused && appIsActive && !interactionLocked && !dataSaver,
+      playbackStarted &&
+      isScreenFocused &&
+      appIsActive &&
+      !interactionLocked &&
+      !dataSaver,
     feedItems,
     currentIndex,
     quality: selectedQuality,
@@ -556,7 +560,10 @@ export const useReelsController = () => {
             : current,
         );
         watchProjectUntilResolved(projectId);
-      } else if (result.submissionStatus === 'review_unavailable' || result.submissionStatus === 'needs_changes') {
+      } else if (
+        result.submissionStatus === 'review_unavailable' ||
+        result.submissionStatus === 'needs_changes'
+      ) {
         const status = result.submissionStatus;
         setCourse(current =>
           current

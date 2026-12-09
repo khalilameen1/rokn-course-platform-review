@@ -34,7 +34,7 @@ jest.mock('../src/services/projectFeedbackDraft', () => ({
   saveProjectFeedbackDraft: () => mockSaveFeedback(),
   clearProjectFeedbackDraft: () => mockClearFeedback(),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   loadProjectFeedbackThread: jest.fn(),
   sendProjectFeedbackMessage: jest.fn(),
   uploadProjectFeedbackAttachment: jest.fn(),
@@ -48,7 +48,7 @@ import {useProjectFeedback} from '../src/components/VideoPlayer/projectTransitio
 import {
   sendProjectFeedbackMessage,
   uploadProjectFeedbackAttachment,
-} from '../src/components/VideoPlayer/courseLearningApi';
+} from '../src/services/courseLearningApi';
 import type {
   CourseProject,
   ProjectFeedbackThread,

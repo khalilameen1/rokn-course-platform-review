@@ -72,7 +72,7 @@ jest.mock('../src/services/systemActions', () => ({
   openExternalUrlOnce: jest.fn(),
 }));
 jest.mock('../src/services/coinCheckout', () => ({}));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   applyLocalLearningState: jest.fn(),
   mapCoursePayload: jest.fn(),
 }));
@@ -197,7 +197,9 @@ describe('explicit task claim settlement after leaving its initiating wallet', (
       }
       expect(mockPost).toHaveBeenCalledTimes(1);
       // The wallet subscriber refreshes the task list once per confirmed claim.
-      expect(mockGet).toHaveBeenCalledTimes(readsBeforeClaim + (showsWallet ? 1 : 0));
+      expect(mockGet).toHaveBeenCalledTimes(
+        readsBeforeClaim + (showsWallet ? 1 : 0),
+      );
     },
   );
 

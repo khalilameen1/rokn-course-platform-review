@@ -41,7 +41,7 @@ jest.mock('../src/services/roknApi', () => ({
     total: 0,
   })),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () =>
+jest.mock('../src/services/courseLearningApi', () =>
   jest.requireActual(
     '../src/components/VideoPlayer/courseLearning/savedCollections',
   ),

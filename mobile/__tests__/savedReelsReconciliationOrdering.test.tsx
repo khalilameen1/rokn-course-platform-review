@@ -61,9 +61,7 @@ jest.mock('../src/services/query/savedLibraryInvalidation', () => ({
   applySavedMembershipChange: jest.fn(async () => undefined),
 }));
 jest.mock('../src/services/learningPlayerState', () => ({
-  ...jest.requireActual(
-    '../src/services/learningPlayerState',
-  ),
+  ...jest.requireActual('../src/services/learningPlayerState'),
   updatePlayerStateForScope: jest.fn(
     async (
       _scope: string,
@@ -74,7 +72,7 @@ jest.mock('../src/services/learningPlayerState', () => ({
     },
   ),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   ...jest.requireActual(
     '../src/components/VideoPlayer/courseLearning/savedCollections',
   ),
@@ -419,10 +417,12 @@ it('does not apply or retry an old account state read after the same course open
 it('shows a committed save after the write response is lost', async () => {
   const view = await mountCourse();
   api.post.mockRejectedValueOnce(new Error('Network Error'));
-  api.get.mockResolvedValueOnce(response({
-    is_saved: true,
-    folders: [{id: 7, name: 'المشاهدة لاحقًا', contains_lesson: true}],
-  }));
+  api.get.mockResolvedValueOnce(
+    response({
+      is_saved: true,
+      folders: [{id: 7, name: 'المشاهدة لاحقًا', contains_lesson: true}],
+    }),
+  );
   try {
     await act(async () => {
       await view.current.toggleSaved(mockCourse.modules[0].reels[0]);

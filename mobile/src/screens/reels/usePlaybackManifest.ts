@@ -1,7 +1,7 @@
 import type {createSingleFlight} from '../../utils/singleFlight';
 import {useCallback} from 'react';
 import type {Dispatch, MutableRefObject, SetStateAction} from 'react';
-import {openPlaybackSession} from '../../components/VideoPlayer/courseLearningApi';
+import {openPlaybackSession} from '../../services/courseLearningApi';
 import type {
   CourseLearningData,
   CourseReel,
@@ -106,7 +106,9 @@ export const usePlaybackManifest = ({
         return openPlaybackSession(lessonId, {
           dataSaver,
           maxBitrateKbps: dataSaver ? 750 : undefined,
-          playbackSessionId: reuseExpectedSession ? expectedSessionId : undefined,
+          playbackSessionId: reuseExpectedSession
+            ? expectedSessionId
+            : undefined,
         })
           .then(manifest => {
             if (
@@ -166,7 +168,10 @@ export const usePlaybackManifest = ({
               onCourseRevisionChanged();
               return;
             }
-            if (code === 'feature_temporarily_unavailable' || code === 'feature_playback_disabled') {
+            if (
+              code === 'feature_temporarily_unavailable' ||
+              code === 'feature_playback_disabled'
+            ) {
               if (ownsVisibleLesson()) {
                 setConnectionNote('تشغيل الفيديو متوقف مؤقتًا للصيانة');
               }

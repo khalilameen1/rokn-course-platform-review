@@ -6,7 +6,7 @@ import {
   loadCourseLearningData,
   reconcileServerSavedLessons,
   retryPendingSectionCompletions,
-} from '../../components/VideoPlayer/courseLearningApi';
+} from '../../services/courseLearningApi';
 import {learningNavigationHandoff} from '../../components/VideoPlayer/courseLearning/navigationHandoff';
 import {
   emptyLocalLearningState,
@@ -238,18 +238,25 @@ export const useReelsCourseLoader = ({
           !previewMode &&
           (!accessType || accessType === 'none' || accessType === 'preview')
         ) {
-          const savedSample = params.fromSavedLibrary && result.course.modules.some(module =>
-            module.reels.some(reel =>
-              reel.lessonId === String(params.lessonId) && reel.isPreview && reel.videoUrl.trim(),
-            ),
-          );
+          const savedSample =
+            params.fromSavedLibrary &&
+            result.course.modules.some(module =>
+              module.reels.some(
+                reel =>
+                  reel.lessonId === String(params.lessonId) &&
+                  reel.isPreview &&
+                  reel.videoUrl.trim(),
+              ),
+            );
           if (savedSample) {
             navigation.replace('Reels', {
               courseId: requestedCourseId,
               lessonId: params.lessonId,
               preview: true,
               learningHandoffKey: learningNavigationHandoff.prepare({
-                course: result.course, boundary, receivedAt: Date.now(),
+                course: result.course,
+                boundary,
+                receivedAt: Date.now(),
               }),
             });
           } else {

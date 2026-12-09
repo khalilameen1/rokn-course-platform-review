@@ -23,7 +23,7 @@ jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: () => mockCaptureBoundary(),
   sessionIdentityKey: () => mockScope,
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   createSavedFolderOption: (...args: unknown[]) =>
     mockCreateSavedFolderOption(...args),
   getSavedFolderOptions: (...args: unknown[]) =>
@@ -379,7 +379,9 @@ describe('saved folder default destination', () => {
 
   it('shows the folder limit reported by the server', async () => {
     const message = 'وصلت إلى الحد المتاح من المجلدات';
-    mockCreateSavedFolderOption.mockRejectedValueOnce({response: {status: 422, data: {message}}});
+    mockCreateSavedFolderOption.mockRejectedValueOnce({
+      response: {status: 422, data: {message}},
+    });
     const view = await mountPicker();
     await act(async () => view.picker.open());
     act(() => view.picker.setName('قائمة إضافية'));
@@ -779,17 +781,27 @@ describe('save sheet list membership', () => {
     await act(async () => view.renderer.unmount());
   });
 
-  it.each([404, 503])('keeps the sheet usable with add-only rows when membership returns %i', async status => {
-    mockGetSavedLessonFolderMembership.mockRejectedValueOnce({status});
-    const view = await mountWithMembership(jest.fn(async () => true));
-    expect(mockGetSavedFolderOptions.mock.calls).toEqual(status === 404 ? [[]] : [[{cacheOnly: true}]]);
-    expect(view.picker.membership).toBeNull();
-    expect(view.picker.loadError).toBe('تعذّر التحقق من القوائم المحفوظ فيها الدرس');
-    expect(view.picker.folders).toHaveLength(2);
-    act(() => view.picker.toggleFolder(view.picker.folders[0]));
-    expect(view.onToggleSave).toHaveBeenCalledWith({id: '8', name: 'للمراجعة'});
-    await act(async () => view.renderer.unmount());
-  });
+  it.each([404, 503])(
+    'keeps the sheet usable with add-only rows when membership returns %i',
+    async status => {
+      mockGetSavedLessonFolderMembership.mockRejectedValueOnce({status});
+      const view = await mountWithMembership(jest.fn(async () => true));
+      expect(mockGetSavedFolderOptions.mock.calls).toEqual(
+        status === 404 ? [[]] : [[{cacheOnly: true}]],
+      );
+      expect(view.picker.membership).toBeNull();
+      expect(view.picker.loadError).toBe(
+        'تعذّر التحقق من القوائم المحفوظ فيها الدرس',
+      );
+      expect(view.picker.folders).toHaveLength(2);
+      act(() => view.picker.toggleFolder(view.picker.folders[0]));
+      expect(view.onToggleSave).toHaveBeenCalledWith({
+        id: '8',
+        name: 'للمراجعة',
+      });
+      await act(async () => view.renderer.unmount());
+    },
+  );
 
   it('removes from one list in place, telling the owner another list remains', async () => {
     const removal = deferred<boolean>();

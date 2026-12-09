@@ -14,8 +14,7 @@ jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
   accountScopedStorageKey: jest.fn(async (key: string) => `${key}:user-7`),
 }));
-jest.mock('../src/services/publicLinks', () => ({
-}));
+jest.mock('../src/services/publicLinks', () => ({}));
 jest.mock('expo-document-picker', () => ({getDocumentAsync: jest.fn()}));
 jest.mock('../src/utils/secureRandom', () => ({
   secureRandomUuid: () => 'audit-request-7',
@@ -29,7 +28,7 @@ jest.mock('../src/services/projectFeedbackDraft', () => ({
   loadProjectFeedbackDraft: jest.fn(async () => null),
   saveProjectFeedbackDraft: jest.fn(async () => undefined),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   loadProjectFeedbackThread: jest.fn(),
   sendProjectFeedbackMessage: jest.fn(),
   uploadProjectFeedbackAttachment: jest.fn(),
@@ -74,7 +73,7 @@ import {
   sendProjectFeedbackMessage,
   retryProjectReport,
   retryProjectReview,
-} from '../src/components/VideoPlayer/courseLearningApi';
+} from '../src/services/courseLearningApi';
 import type {
   CourseProject,
   ProjectFeedbackThread,
@@ -284,7 +283,9 @@ describe('Lesson completion and pending course upgrades', () => {
         });
         expect(current.canReply).toBe(true);
         await act(async () => {
-          jest.mocked(captureAccountSessionBoundary).mockReturnValueOnce(accountRead.promise);
+          jest
+            .mocked(captureAccountSessionBoundary)
+            .mockReturnValueOnce(accountRead.promise);
           sending = current.send({text: 'كيف أحسن الإضاءة في مشروعي'});
           await tick();
         });
@@ -415,13 +416,11 @@ describe('Lesson completion and pending course upgrades', () => {
       };
       const transport =
         kind === 'review' ? retryProjectReview : retryProjectReport;
-      jest
-        .mocked(transport)
-        .mockResolvedValue({
-          ...project,
-          status: 'evaluating',
-          reportStatus: 'queued',
-        } as never);
+      jest.mocked(transport).mockResolvedValue({
+        ...project,
+        status: 'evaluating',
+        reportStatus: 'queued',
+      } as never);
       let current!: ReturnType<typeof useProjectResolution>;
       const Probe = ({away = false}: {away?: boolean}) => {
         current = useProjectResolution({
@@ -438,7 +437,9 @@ describe('Lesson completion and pending course upgrades', () => {
           renderer = TestRenderer.create(<Probe />);
         });
         await act(async () => {
-          jest.mocked(captureAccountSessionBoundary).mockReturnValueOnce(accountRead.promise);
+          jest
+            .mocked(captureAccountSessionBoundary)
+            .mockReturnValueOnce(accountRead.promise);
           retrying =
             kind === 'review' ? current.retryReview() : current.retryReport();
           await tick();

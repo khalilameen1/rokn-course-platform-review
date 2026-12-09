@@ -24,7 +24,7 @@ import {
   setSmartRemindersEnabled,
 } from '../../services/smartReminders';
 import {getProfile} from '../../services/roknApi';
-import {WATCH_HISTORY_ENABLED_KEY} from '../../components/VideoPlayer/courseLearningApi';
+import {WATCH_HISTORY_ENABLED_KEY} from '../../services/courseLearningApi';
 import type {SettingsChoice} from '../../components/settings/SettingsChoiceModal';
 import {
   MARKETING_NOTIFICATIONS_KEY,

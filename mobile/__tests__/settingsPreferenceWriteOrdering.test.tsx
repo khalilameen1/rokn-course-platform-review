@@ -100,7 +100,7 @@ jest.mock('../src/services/roknApi', () => ({
   updatePlaybackPreferences: (...args: unknown[]) =>
     mockPlaybackUpdate(...args),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   WATCH_HISTORY_ENABLED_KEY: 'watch-history',
 }));
 jest.mock('../src/services/pushDeviceRegistration', () => ({

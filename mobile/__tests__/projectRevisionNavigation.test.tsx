@@ -2,7 +2,7 @@ import React, {useRef} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockLoadCourse = jest.fn();
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   applyLocalLearningState: jest.fn(async course => course),
   getLocalLearningState: jest.fn(async () => ({
     positions: {},

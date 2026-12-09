@@ -1,7 +1,7 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   askCourseAssistant: jest.fn(),
   cancelCourseAssistantTurn: jest.fn(),
   pollCourseAssistantTurn: jest.fn(),
@@ -38,7 +38,7 @@ import {
   cancelCourseAssistantTurn,
   pollCourseAssistantTurn,
   uploadCourseAssistantAttachment,
-} from '../src/components/VideoPlayer/courseLearningApi';
+} from '../src/services/courseLearningApi';
 import type {
   ChatAttachmentDraft,
   ChatMessage,
@@ -112,7 +112,7 @@ describe('course chat turn owner', () => {
         interactive: true,
         messagesRef,
         recordServerBlock: jest.fn(),
-        
+
         setInput: jest.fn(),
       });
       return null;
@@ -189,7 +189,7 @@ describe('course chat turn owner', () => {
         interactive: true,
         messagesRef,
         recordServerBlock: jest.fn(),
-        
+
         setInput: jest.fn(),
       };
       const Harness = () => {
@@ -257,18 +257,16 @@ describe('course chat turn owner', () => {
             response: initialResponse,
           }));
       }
-      jest
-        .mocked(pollCourseAssistantTurn)
-        .mockResolvedValue(
-          mode === 'manual-offline'
-            ? {
-                ...serverResponse,
-                offline: true,
-                turnStatus: 'queued',
-                code: 'chat_answer_in_progress',
-              }
-            : {...serverResponse, canRetry: mode !== 'manual-rejected'},
-        );
+      jest.mocked(pollCourseAssistantTurn).mockResolvedValue(
+        mode === 'manual-offline'
+          ? {
+              ...serverResponse,
+              offline: true,
+              turnStatus: 'queued',
+              code: 'chat_answer_in_progress',
+            }
+          : {...serverResponse, canRetry: mode !== 'manual-rejected'},
+      );
       jest.mocked(askCourseAssistant).mockResolvedValue({
         clientRequestId: 'fresh-request-id',
         text: 'إجابة المحاولة الجديدة',
@@ -332,7 +330,7 @@ describe('course chat turn owner', () => {
         input: '',
         messagesRef,
         recordServerBlock: jest.fn(),
-        
+
         setInput: jest.fn(),
       };
       let turn!: ReturnType<typeof useCourseChatTurn>;
@@ -445,7 +443,7 @@ describe('course chat turn owner', () => {
         interactive: true,
         messagesRef,
         recordServerBlock: jest.fn(),
-        
+
         setInput: jest.fn(),
       });
       return null;
@@ -526,7 +524,7 @@ describe('course chat turn owner', () => {
         interactive: true,
         messagesRef,
         recordServerBlock: jest.fn(),
-        
+
         setInput: jest.fn(),
       });
       return null;
@@ -541,7 +539,10 @@ describe('course chat turn owner', () => {
       for (let index = 0; index < 12; index += 1) await Promise.resolve();
     });
 
-    expect(cancelCourseAssistantTurn).toHaveBeenCalledWith(requestId, {epoch: 1, scope: 'user-a'});
+    expect(cancelCourseAssistantTurn).toHaveBeenCalledWith(requestId, {
+      epoch: 1,
+      scope: 'user-a',
+    });
     expect(pollCourseAssistantTurn).toHaveBeenCalledWith(requestId);
     expect(messagesRef.current).toEqual([
       expect.objectContaining({

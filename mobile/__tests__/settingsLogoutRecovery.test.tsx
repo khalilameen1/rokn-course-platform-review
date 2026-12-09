@@ -10,7 +10,7 @@ import {
   resetSecureSessionForTests,
   saveSecureSession,
 } from '../src/services/secureSession';
-import {clearCurrentAccountLearningFiles} from '../src/components/VideoPlayer/courseLearningApi';
+import {clearCurrentAccountLearningFiles} from '../src/services/courseLearningApi';
 import {revokeCurrentDeviceSession} from '../src/services/deviceSessions';
 import {signInWithSocialProvider} from '../src/services/socialAuth';
 import {clearPendingLoginReturnTo} from '../src/navigation/authReturn';
@@ -45,7 +45,7 @@ jest.mock('../src/services/pushAccountCleanup', () => ({
 jest.mock('../src/services/deviceSessions', () => ({
   revokeCurrentDeviceSession: jest.fn(async () => undefined),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   clearCurrentAccountLearningFiles: jest.fn(async () => undefined),
 }));
 jest.mock('../src/utils/fileCache', () => ({

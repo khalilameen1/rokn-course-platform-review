@@ -330,7 +330,7 @@ export const onRejectedResponse = async (error: unknown): Promise<never> => {
       await invalidateLocalPushDeviceRegistration().catch(
         reportBackgroundWriteFailure('auth_expiry_push_registration'),
       );
-      await import('../components/VideoPlayer/courseLearningApi')
+      await import('../services/courseLearningApi')
         .then(module => module.quiesceLearningRuntime())
         .catch(() => undefined);
       await Promise.all([
@@ -350,7 +350,7 @@ export const onRejectedResponse = async (error: unknown): Promise<never> => {
         if (deleted) {
           assertAccountSessionBoundary(deleted);
           const {clearCurrentAccountLearningFiles} = await import(
-            '../components/VideoPlayer/courseLearningApi'
+            '../services/courseLearningApi'
           );
           await clearCurrentAccountLearningFiles(deleted.scope);
           assertAccountSessionBoundary(deleted);

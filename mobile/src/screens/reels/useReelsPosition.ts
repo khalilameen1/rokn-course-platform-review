@@ -2,7 +2,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import type {MutableRefObject} from 'react';
 import type {LayoutChangeEvent} from 'react-native';
 import type {ReelsPagerHandle} from './ReelsPager';
-import {flushPendingPlaybackPositions} from '../../components/VideoPlayer/courseLearningApi';
+import {flushPendingPlaybackPositions} from '../../services/courseLearningApi';
 import type {CourseFeedItem} from '../../components/VideoPlayer/types';
 
 type Params = {

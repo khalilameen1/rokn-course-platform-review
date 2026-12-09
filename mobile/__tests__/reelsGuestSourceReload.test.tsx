@@ -12,7 +12,7 @@ jest.mock('../src/components/VideoPlayer/FeedRow', () => ({
 jest.mock('../src/navigation/journeyNavigation', () => ({
   openGuestLogin: jest.fn(),
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   applyLocalLearningState: jest.fn(async course => course),
   getLocalLearningState: jest.fn(async () => ({
     positions: {'course-1:reel-2': 30},
@@ -27,7 +27,7 @@ jest.mock('../src/services/accountStorage', () => ({
 }));
 jest.mock('../src/services/roknApi', () => ({hasSession: jest.fn()}));
 
-import {loadCourseLearningData} from '../src/components/VideoPlayer/courseLearningApi';
+import {loadCourseLearningData} from '../src/services/courseLearningApi';
 import type {CourseLearningData} from '../src/components/VideoPlayer/types';
 import type {RootNavigation} from '../src/navigation/types';
 import {hasSession} from '../src/services/roknApi';

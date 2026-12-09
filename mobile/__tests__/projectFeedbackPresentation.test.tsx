@@ -22,7 +22,7 @@ jest.mock('../src/services/roknApi', () => ({
 }));
 
 const mockOpenAttachment = jest.fn(async (..._args: unknown[]) => undefined);
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   openProjectInputAttachment: (...args: unknown[]) =>
     mockOpenAttachment(...args),
 }));
@@ -129,7 +129,9 @@ describe('project feedback report and conversation presentation', () => {
       writingDirection: 'rtl',
     });
     expect(body.props.numberOfLines).toBeUndefined();
-    expect(renderer.root.findByType(TextInput).props.accessibilityLabel).toBe('استفسارك عن تقرير المشروع');
+    expect(renderer.root.findByType(TextInput).props.accessibilityLabel).toBe(
+      'استفسارك عن تقرير المشروع',
+    );
     expect(actions(renderer).length).toBeGreaterThan(1);
     // The gesture-handler button sizes its native hit area from its content.
     for (const label of ['إضافة مرفق', 'إرسال الاستفسار']) {
@@ -137,7 +139,11 @@ describe('project feedback report and conversation presentation', () => {
       const sizes = [target, ...target.findAll(node => !!node.props.style)]
         .map(node => StyleSheet.flatten(node.props.style))
         .filter(Boolean);
-      expect(sizes.some(style => Math.max(style.minHeight ?? 0, style.height ?? 0) >= 48)).toBe(true);
+      expect(
+        sizes.some(
+          style => Math.max(style.minHeight ?? 0, style.height ?? 0) >= 48,
+        ),
+      ).toBe(true);
     }
   });
 
@@ -163,7 +169,7 @@ describe('project feedback report and conversation presentation', () => {
     const copyActions = renderer.root.findAllByType(CopyButton);
     expect(copyActions.map(action => action.props.value)).toEqual([reportText]);
     expect(texts(renderer)).toContain(inquiry);
-    act(() => button(renderer,'نسخ تقرير المشروع').props.onPress());
+    act(() => button(renderer, 'نسخ تقرير المشروع').props.onPress());
     expect(copyCoachReply(renderer, answer)).toBe(true);
     expect(copyCoachReply(renderer, inquiry)).toBe(false);
     expect(jest.mocked(Clipboard.setString).mock.calls).toEqual([
@@ -261,7 +267,9 @@ describe('project feedback report and conversation presentation', () => {
     expect(renderer.root.findByType(TextInput).props.value).toBe(
       'أحتاج توضيح التباين',
     );
-    expect(button(renderer, 'إرسال الاستفسار').props.accessibilityState.disabled).toBe(false);
+    expect(
+      button(renderer, 'إرسال الاستفسار').props.accessibilityState.disabled,
+    ).toBe(false);
     expect(base.onSend).not.toHaveBeenCalled();
   });
 
@@ -370,11 +378,15 @@ describe('project feedback report and conversation presentation', () => {
     expect(base.onRetryMessage).toHaveBeenCalledWith(failed);
     act(() => button(renderer, `حذف ${file.name}`).props.onPress());
     expect(base.onRemoveAttachment).toHaveBeenCalledWith(file);
-    expect(button(renderer, 'إرسال الاستفسار').props.accessibilityState.disabled).toBe(false);
+    expect(
+      button(renderer, 'إرسال الاستفسار').props.accessibilityState.disabled,
+    ).toBe(false);
     act(() => button(renderer, 'إرسال الاستفسار').props.onPress());
     expect(base.onSend).toHaveBeenCalledTimes(1);
     act(() => renderer.update(<ProjectFeedbackPanel {...base} sending />));
-    expect(button(renderer, 'إرسال الاستفسار').props.accessibilityState.disabled).toBe(true);
+    expect(
+      button(renderer, 'إرسال الاستفسار').props.accessibilityState.disabled,
+    ).toBe(true);
     expect(button(renderer, `حذف ${file.name}`).props.disabled).toBe(true);
     expect(button(renderer, 'إضافة مرفق').props.disabled).toBe(true);
   });

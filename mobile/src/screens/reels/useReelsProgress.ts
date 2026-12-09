@@ -14,7 +14,7 @@ import {
   flushPendingPlaybackPositions,
   markSectionComplete,
   savePlaybackPosition,
-} from '../../components/VideoPlayer/courseLearningApi';
+} from '../../services/courseLearningApi';
 import type {PlaybackRuntimeMetrics} from '../../components/VideoPlayer/playbackTelemetry';
 import type {
   CourseFeedItem,
@@ -90,15 +90,32 @@ export const useReelsProgress = ({
     [ownsCourse],
   );
 
-  const [awaitingNext, setAwaitingNext] = useState<{courseId: string; reel: CourseReel; owner: number} | null>(null);
+  const [awaitingNext, setAwaitingNext] = useState<{
+    courseId: string;
+    reel: CourseReel;
+    owner: number;
+  } | null>(null);
   useEffect(() => {
     if (!awaitingNext) return;
-    if (awaitingNext.owner === renderOwnerGeneration && autoplay && ownsActiveReel(awaitingNext.courseId, awaitingNext.reel)) {
+    if (
+      awaitingNext.owner === renderOwnerGeneration &&
+      autoplay &&
+      ownsActiveReel(awaitingNext.courseId, awaitingNext.reel)
+    ) {
       const next = feedItems[currentIndex + 1];
-      if (next?.type === 'reel' && !next.reel.isLocked) scrollToIndex(currentIndex + 1);
+      if (next?.type === 'reel' && !next.reel.isLocked)
+        scrollToIndex(currentIndex + 1);
     }
     setAwaitingNext(null);
-  }, [awaitingNext, autoplay, currentIndex, feedItems, ownsActiveReel, renderOwnerGeneration, scrollToIndex]);
+  }, [
+    awaitingNext,
+    autoplay,
+    currentIndex,
+    feedItems,
+    ownsActiveReel,
+    renderOwnerGeneration,
+    scrollToIndex,
+  ]);
 
   const updateReelCompletion = useCallback(
     (courseId: string, reel: CourseReel) => {
@@ -126,9 +143,17 @@ export const useReelsProgress = ({
           if (!ownsCourse(courseId)) return false;
           await flushPendingPlaybackPositions();
           if (!ownsCourse(courseId)) return false;
-          const completed = await markSectionComplete(courseId, reel.sectionId, boundary =>
-              playbackConfirmsSection(reel.playbackSessionId, boundary, courseId, reel.sectionId),
-            );
+          const completed = await markSectionComplete(
+            courseId,
+            reel.sectionId,
+            boundary =>
+              playbackConfirmsSection(
+                reel.playbackSessionId,
+                boundary,
+                courseId,
+                reel.sectionId,
+              ),
+          );
           if (!ownsCourse(courseId)) return false;
           if (!completed) {
             refs.completionSent.current.delete(reel.sectionId);
@@ -151,21 +176,28 @@ export const useReelsProgress = ({
     ],
   );
 
-  const updateReminder = useCallback((currentCourse: CourseLearningData, reel: CourseReel) => {
-    const index = feedItems.findIndex(item => item.type === 'reel' && item.reel.id === reel.id);
-    if (index < 0) return;
-    const next = feedItems[index + 1];
-    const preview = next?.type === 'reel' ? next.reel : undefined;
-    const title = previewMode ? preview?.title : nextLearningTitle(currentCourse, reel);
-    if (!title && !previewMode) return;
-    void scheduleNextLearningReminder({
-      courseId: currentCourse.id,
-      courseTitle: currentCourse.title,
-      nextReelTitle: title,
-      lessonId: previewMode ? preview?.lessonId : undefined,
-      finishedPreview: previewMode && !preview,
-    }).catch(() => undefined);
-  }, [feedItems, previewMode]);
+  const updateReminder = useCallback(
+    (currentCourse: CourseLearningData, reel: CourseReel) => {
+      const index = feedItems.findIndex(
+        item => item.type === 'reel' && item.reel.id === reel.id,
+      );
+      if (index < 0) return;
+      const next = feedItems[index + 1];
+      const preview = next?.type === 'reel' ? next.reel : undefined;
+      const title = previewMode
+        ? preview?.title
+        : nextLearningTitle(currentCourse, reel);
+      if (!title && !previewMode) return;
+      void scheduleNextLearningReminder({
+        courseId: currentCourse.id,
+        courseTitle: currentCourse.title,
+        nextReelTitle: title,
+        lessonId: previewMode ? preview?.lessonId : undefined,
+        finishedPreview: previewMode && !preview,
+      }).catch(() => undefined);
+    },
+    [feedItems, previewMode],
+  );
 
   const persistProgress = useCallback(
     (reel: CourseReel, currentTime: number, duration: number) => {
@@ -180,8 +212,7 @@ export const useReelsProgress = ({
       const lastSaved = refs.lastPersisted.current[reel.id] || 0;
       const reachedCompletion = duration > 0 && currentTime / duration >= 0.95;
       const needsCompletion =
-        reachedCompletion &&
-        !refs.completionSent.current.has(reel.sectionId);
+        reachedCompletion && !refs.completionSent.current.has(reel.sectionId);
       const evidence = buildPlaybackEvidence(reel, runtime, playbackSpeed);
       let progressSave: Promise<void> | null = null;
       if (
@@ -258,7 +289,11 @@ export const useReelsProgress = ({
           previewMode && currentIndex >= refs.feedLength.current - 1;
         updateReminder(course, reel);
         if (isLastPreviewReel) {
-          const previewKey = JSON.stringify([renderOwnerGeneration, course.id, reel.id]);
+          const previewKey = JSON.stringify([
+            renderOwnerGeneration,
+            course.id,
+            reel.id,
+          ]);
           if (completedPreview.current !== previewKey) {
             completedPreview.current = previewKey;
             void trackProductEvent({
@@ -290,10 +325,15 @@ export const useReelsProgress = ({
           maybeOfferReminders();
         }
         if (autoplay && ownsActiveReel(course.id, reel)) {
-          if (nextItem?.type === 'reel' && !nextItem.reel.isLocked) scrollToIndex(currentIndex + 1);
+          if (nextItem?.type === 'reel' && !nextItem.reel.isLocked)
+            scrollToIndex(currentIndex + 1);
           else if (!previewMode && nextLearningTitle(course, reel)) {
             // A gated successor enters the pager only after the completion state commits.
-            setAwaitingNext({courseId: course.id, reel, owner: renderOwnerGeneration});
+            setAwaitingNext({
+              courseId: course.id,
+              reel,
+              owner: renderOwnerGeneration,
+            });
           }
         }
       };
@@ -350,7 +390,7 @@ export const useReelsProgress = ({
       previewMode,
       refs,
       refreshAfterSectionCompletion,
-          scrollToIndex,
+      scrollToIndex,
       setChatVisible,
       setPreviewGateVisible,
       updateReelCompletion,

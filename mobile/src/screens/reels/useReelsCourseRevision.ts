@@ -1,7 +1,7 @@
 import {useCallback, useEffect} from 'react';
 import type {Dispatch, MutableRefObject, SetStateAction} from 'react';
 
-import {subscribeCourseRevisionChanges} from '../../components/VideoPlayer/courseLearningApi';
+import {subscribeCourseRevisionChanges} from '../../services/courseLearningApi';
 import type {
   CourseLearningData,
   CourseReel,

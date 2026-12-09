@@ -27,7 +27,7 @@ jest.mock('react-native-video', () => {
   };
 });
 jest.mock('react-native-linear-gradient', () => 'LinearGradient');
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   flushPendingPlaybackPositions: jest.fn(async () => undefined),
   markSectionComplete: jest.fn(async () => true),
   savePlaybackPosition: jest.fn(async () => undefined),
@@ -44,7 +44,7 @@ import type {
 import {
   markSectionComplete,
   savePlaybackPosition,
-} from '../src/components/VideoPlayer/courseLearningApi';
+} from '../src/services/courseLearningApi';
 import {useReelsProgress} from '../src/screens/reels/useReelsProgress';
 import {
   buildAccessibleFeed,

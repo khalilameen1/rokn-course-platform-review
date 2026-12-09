@@ -54,7 +54,7 @@ jest.mock('../src/services/pushNotificationNavigation', () => ({
   flushPendingNotificationNavigation: async () => undefined,
   subscribeToPushResponses: () => () => undefined,
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   retryPendingPlaybackPositions: async () => undefined,
   retryPendingProjectSubmissions: async () => undefined,
   retryPendingSectionCompletions: async () => undefined,
@@ -88,7 +88,9 @@ const runtimeInput = {
 };
 
 describe('foreground checkout handoff to runtime recovery', () => {
-  it.each([true, false])('recovers issued receipts on foreground (pending sibling %s)', async pendingSibling => {
+  it.each([true, false])(
+    'recovers issued receipts on foreground (pending sibling %s)',
+    async pendingSibling => {
       const orderRef = 'PKG-FOREGROUND-' + pendingSibling;
       jest.useFakeTimers();
       mockRecoverAttempts.mockReset().mockResolvedValue(null);

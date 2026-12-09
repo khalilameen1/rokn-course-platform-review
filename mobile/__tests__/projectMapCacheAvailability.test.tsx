@@ -21,7 +21,7 @@ jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: async (key: string, boundary: typeof mockBoundary) =>
     `${key}:${boundary.scope}`,
 }));
-jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
+jest.mock('../src/services/courseLearningApi', () => ({
   getLocalLearningState: jest.requireActual(
     '../src/services/learningPlayerState',
   ).getLocalLearningState,
