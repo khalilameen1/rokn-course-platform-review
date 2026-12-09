@@ -292,6 +292,36 @@ final class PortfolioVideoReplayAfterDeletionTest extends TestCase
         $this->bunny->shouldHaveReceived('verifyDirectUpload')->twice();
     }
 
+    public function test_a_reserved_video_keeps_its_slot_until_it_attaches_once(): void
+    {
+        config(['learner_contracts.portfolio_media_limits.per_item' => 1]);
+        $claim = $this->issue()->assertOk()->json('data.claim');
+        $this->issue((string) Str::uuid())->assertStatus(422)
+            ->assertJsonValidationErrors('file');
+
+        $mediaId = $this->claim($claim)->assertOk()->json('data.id');
+        $this->claim($claim)->assertOk()->assertJsonPath('data.id', $mediaId);
+
+        self::assertSame(1, $this->item->mediaFiles()->count());
+        self::assertSame('attached', PortfolioVideoUpload::query()->sole()->status);
+        $this->bunny->shouldHaveReceived('createVideo')->once();
+        $this->bunny->shouldHaveReceived('verifyDirectUpload')->once();
+    }
+
+    public function test_an_image_cannot_take_the_last_slot_reserved_by_a_video(): void
+    {
+        config(['learner_contracts.portfolio_media_limits.per_item' => 1]);
+        $this->issue()->assertOk();
+        $this->postJson('/api/v1/portfolio/'.$this->item->id.'/media', [
+            'file' => UploadedFile::fake()->image('work.jpg', 10, 10),
+            'client_request_id' => (string) Str::uuid(),
+        ])->assertStatus(422)->assertJsonValidationErrors('file');
+
+        self::assertSame(0, $this->item->mediaFiles()->count());
+        self::assertSame('pending', PortfolioVideoUpload::query()->sole()->status);
+        $this->bunny->shouldNotHaveReceived('uploadFileToStorage');
+    }
+
     private function issue(string $requestId = self::REQUEST_ID): TestResponse
     {
         return $this->postJson('/api/v1/portfolio/'.$this->item->id.'/media/video-uploads', [

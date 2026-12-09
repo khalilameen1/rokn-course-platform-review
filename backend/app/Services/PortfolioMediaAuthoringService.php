@@ -8,7 +8,6 @@ use App\Exceptions\PortfolioOperationException;
 use App\Models\PortfolioDeletedUpload;
 use App\Models\PortfolioItem;
 use App\Models\PortfolioMedia;
-use App\Models\PortfolioVideoUpload;
 use App\Models\User;
 use App\Support\DownloadFilename;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -40,7 +39,8 @@ final class PortfolioMediaAuthoringService
         private PortfolioVideoUploadService $videoUploads,
         private BunnyService $bunny,
         private BunnyMediaRegistry $mediaRegistry,
-        private PortfolioUploadAccessService $uploadAccess
+        private PortfolioUploadAccessService $uploadAccess,
+        private PortfolioUploadCapacity $capacity
     ) {}
 
     public function ownedItem(User $user, int $itemId): PortfolioItem
@@ -367,19 +367,7 @@ final class PortfolioMediaAuthoringService
 
     private function assertCapacityAvailable(PortfolioItem $item, string $sha256): void
     {
-        $reservedVideos = PortfolioVideoUpload::query()
-            ->reservingSpaceFor($item->id)
-            ->where('content_sha256', $sha256)
-            ->exists();
-        if ($reservedVideos) {
-            throw ValidationException::withMessages(['file' => ['هذا الملف قيد الرفع بالفعل']]);
-        }
-
-        $reservedCount = PortfolioVideoUpload::query()
-            ->reservingSpaceFor($item->id)
-            ->count();
-        if ($item->mediaFiles()->count() + $reservedCount >= $this->videoUploads->mediaCapacity()) {
-            throw ValidationException::withMessages(['file' => ['اكتمل عدد ملفات هذا المشروع']]);
-        }
+        $this->capacity->assertUnreservedContent($item, $sha256);
+        $this->capacity->assertCanReserve($item);
     }
 }

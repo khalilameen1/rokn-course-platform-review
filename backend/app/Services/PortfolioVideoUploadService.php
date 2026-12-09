@@ -29,6 +29,7 @@ final readonly class PortfolioVideoUploadService
         private BunnyService $bunny,
         private BunnyMediaRegistry $mediaRegistry,
         private PortfolioUploadAccessService $uploadAccess,
+        private PortfolioUploadCapacity $capacity,
     ) {}
 
     public static function maximumBytes(): int
@@ -133,31 +134,13 @@ final readonly class PortfolioVideoUploadService
                         throw new PortfolioOperationException(PortfolioOperationException::ITEM_UNAVAILABLE);
                     }
                     $this->assertNotDeleted((int) $lockedItem->id, $idempotencyKey);
-                    $mediaCount = $lockedItem->mediaFiles()->count();
-                    $capacity = $this->mediaCapacity();
-                    if ($mediaCount >= $capacity) {
-                        throw ValidationException::withMessages(['file' => 'اكتمل عدد ملفات هذا المشروع']);
-                    }
+                    $this->capacity->assertCanAttach($lockedItem);
                     if ($lockedItem->mediaFiles()->where('content_sha256', $sha256)->exists()) {
                         throw ValidationException::withMessages(['file' => 'هذا الملف مضاف بالفعل']);
                     }
 
-                    $reserved = PortfolioVideoUpload::query()
-                        ->reservingSpaceFor($lockedItem->id)
-                        ->when($session, fn ($query) => $query->where('id', '!=', $session->id))
-                        ->count();
-                    if ($mediaCount + $reserved >= $capacity) {
-                        throw ValidationException::withMessages(['file' => 'اكتمل عدد ملفات هذا المشروع']);
-                    }
-
-                    $duplicateReservation = PortfolioVideoUpload::query()
-                        ->reservingSpaceFor($lockedItem->id)
-                        ->when($session, fn ($query) => $query->where('id', '!=', $session->id))
-                        ->where('content_sha256', $sha256)
-                        ->exists();
-                    if ($duplicateReservation) {
-                        throw ValidationException::withMessages(['file' => 'هذا الملف قيد الرفع بالفعل']);
-                    }
+                    $this->capacity->assertCanReserve($lockedItem, $session);
+                    $this->capacity->assertUnreservedContent($lockedItem, $sha256, $session);
                     $values = [
                         'user_id' => $user->id,
                         'portfolio_item_id' => $item->id,
@@ -337,9 +320,7 @@ final readonly class PortfolioVideoUploadService
             if ($locked->status !== 'pending' || ! $locked->expires_at->isFuture()) {
                 throw new PortfolioOperationException(PortfolioOperationException::UPLOAD_EXPIRED);
             }
-            if ($item->mediaFiles()->count() >= $this->mediaCapacity()) {
-                throw ValidationException::withMessages(['file' => 'اكتمل عدد ملفات هذا المشروع']);
-            }
+            $this->capacity->assertCanAttach($item);
             if ($item->mediaFiles()->where('content_sha256', $locked->content_sha256)->exists()) {
                 throw ValidationException::withMessages(['file' => 'هذا الملف مضاف بالفعل']);
             }
@@ -490,14 +471,6 @@ final readonly class PortfolioVideoUploadService
     private function validGuid(string $value): bool
     {
         return preg_match('/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i', trim($value)) === 1;
-    }
-
-    public function mediaCapacity(): int
-    {
-        // expected_media_count reports the current upload batch to the app;
-        // it is not a permanent quota. A learner may add another batch to an
-        // existing item later, while the aggregate ceiling stays fixed.
-        return (int) config('learner_contracts.portfolio_media_limits.per_item');
     }
 
     private function notFound(string $model, int $id): ModelNotFoundException
