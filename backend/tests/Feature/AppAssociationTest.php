@@ -88,6 +88,34 @@ class AppAssociationTest extends TestCase
             ->assertExactJson($expected);
     }
 
+    public function test_identity_header_tracks_the_normalized_published_identity(): void
+    {
+        $fingerprint = implode(':', array_fill(0, 32, 'AB'));
+        config([
+            'app_links.android_package' => 'com.rokn',
+            'app_links.android_sha256_fingerprints' => [$fingerprint],
+            'app_links.apple_app_ids' => ['ABCDE12345.com.rokn', 'FGHIJ67890.com.rokn'],
+        ]);
+        $original = $this->get('/.well-known/assetlinks.json')->assertOk();
+        $hash = $original->headers->get('X-Rokn-App-Identity');
+        self::assertNotEmpty($hash);
+
+        config([
+            'app_links.android_package' => ' com.rokn ',
+            'app_links.android_sha256_fingerprints' => ['', ' '.strtolower($fingerprint).' ', $fingerprint],
+            'app_links.apple_app_ids' => ['FGHIJ67890.com.rokn', '', ' ABCDE12345.com.rokn ', 'ABCDE12345.com.rokn'],
+        ]);
+        $this->get('/.well-known/assetlinks.json')->assertOk()
+            ->assertExactJson($original->json())->assertHeader('X-Rokn-App-Identity', $hash);
+        $this->get('/.well-known/apple-app-site-association')->assertOk()
+            ->assertHeader('X-Rokn-App-Identity', $hash);
+
+        config(['app_links.android_package' => 'com.rokn.beta']);
+        $changed = $this->get('/.well-known/assetlinks.json')->assertOk()
+            ->assertJsonPath('0.target.package_name', 'com.rokn.beta');
+        self::assertNotSame($hash, $changed->headers->get('X-Rokn-App-Identity'));
+    }
+
     public function test_association_endpoints_fail_closed_for_missing_or_malformed_identity(): void
     {
         config([

@@ -48,28 +48,6 @@ final class AppReleasePolicyService
         ));
     }
 
-    public function publicContractIdentity(): string
-    {
-        $fingerprints = array_values(array_unique(array_map(
-            static fn ($value): string => strtoupper(trim((string) $value)),
-            (array) config('app_links.android_sha256_fingerprints', []),
-        )));
-        sort($fingerprints);
-        $appleIds = array_values(array_unique(array_map(
-            static fn ($value): string => trim((string) $value),
-            (array) config('app_links.apple_app_ids', []),
-        )));
-        sort($appleIds);
-
-        return hash('sha256', json_encode([
-            'android_package' => trim((string) config('app_links.android_package')),
-            'android_fingerprints' => $fingerprints,
-            'apple_app_ids' => $appleIds,
-            'api_contract' => max(1, (int) config('mobile_contract.current_version', 1)),
-            'api_minimum' => max(1, (int) config('mobile_contract.minimum_supported_version', 1)),
-        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
-    }
-
     public static function invalidDownloadUrlMessage(string $channel): string
     {
         return match ($channel) {

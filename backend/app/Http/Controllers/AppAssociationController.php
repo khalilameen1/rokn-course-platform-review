@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Services\AppReleasePolicyService;
 use App\Support\AppLinkIdentity;
 use Illuminate\Http\JsonResponse;
 
 final class AppAssociationController extends Controller
 {
-    public function __construct(private readonly AppReleasePolicyService $releasePolicy) {}
-
     public function android(): JsonResponse
     {
         $identity = AppLinkIdentity::configured();
@@ -24,7 +21,7 @@ final class AppAssociationController extends Controller
                 'package_name' => $identity->androidPackage,
                 'sha256_cert_fingerprints' => $identity->fingerprints,
             ],
-        ]], 200, $this->headers(), JSON_UNESCAPED_SLASHES);
+        ]], 200, $this->headers($identity), JSON_UNESCAPED_SLASHES);
     }
 
     public function apple(): JsonResponse
@@ -40,17 +37,17 @@ final class AppAssociationController extends Controller
                     'paths' => AppLinkIdentity::PUBLIC_PATHS,
                 ], $identity->appleIds),
             ],
-        ], 200, $this->headers(), JSON_UNESCAPED_SLASHES);
+        ], 200, $this->headers($identity), JSON_UNESCAPED_SLASHES);
     }
 
-    private function headers(): array
+    private function headers(AppLinkIdentity $identity): array
     {
         return [
             'Content-Type' => 'application/json',
             'Cache-Control' => 'public, max-age=3600, stale-while-revalidate=86400',
             'X-Content-Type-Options' => 'nosniff',
             'X-Rokn-Mobile-Contract' => (string) max(1, (int) config('mobile_contract.current_version', 1)),
-            'X-Rokn-App-Identity' => $this->releasePolicy->publicContractIdentity(),
+            'X-Rokn-App-Identity' => $identity->contractHash(),
         ];
     }
 }

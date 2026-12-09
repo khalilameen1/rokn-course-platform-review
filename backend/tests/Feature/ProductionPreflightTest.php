@@ -7,9 +7,9 @@ namespace Tests\Feature;
 use App\Console\Commands\ProductionPreflight;
 use App\Models\Lesson;
 use App\Models\Setting;
-use App\Services\AppReleasePolicyService;
 use App\Services\BunnyConfiguration;
 use App\Services\ProductSchemaReadiness;
+use App\Support\AppLinkIdentity;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -304,13 +304,13 @@ class ProductionPreflightTest extends TestCase
             'app_links.android_sha256_fingerprints' => [$fingerprint],
             'app_links.apple_app_ids' => [],
         ]);
-        $liveIdentity = app(AppReleasePolicyService::class)->publicContractIdentity();
+        $liveIdentity = AppLinkIdentity::configured()->contractHash();
         $statement = $this->get('/.well-known/assetlinks.json')->assertOk()->json();
 
         config(['app_links.apple_app_ids' => ['VMHVLW746S.com.rokn']]);
         self::assertNotSame(
             $liveIdentity,
-            app(AppReleasePolicyService::class)->publicContractIdentity()
+            AppLinkIdentity::configured()->contractHash()
         );
         Http::fakeSequence()->push($statement, 200, ['X-Rokn-App-Identity' => $liveIdentity]);
         $response = Http::get('https://rokn.test/.well-known/assetlinks.json');
@@ -328,7 +328,7 @@ class ProductionPreflightTest extends TestCase
         $statement = $this->get('/.well-known/assetlinks.json')->assertOk()->json();
         $method = new \ReflectionMethod(ProductionPreflight::class, 'validAndroidAssociation');
         $metadata = [
-            'X-Rokn-App-Identity' => app(AppReleasePolicyService::class)->publicContractIdentity(),
+            'X-Rokn-App-Identity' => AppLinkIdentity::configured()->contractHash(),
         ];
 
         $mismatches = ['package', 'certificate', 'missing_relation', 'wrong_relation', 'namespace'];

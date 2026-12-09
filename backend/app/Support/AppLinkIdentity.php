@@ -40,6 +40,22 @@ final readonly class AppLinkIdentity
         );
     }
 
+    public function contractHash(): string
+    {
+        $fingerprints = $this->fingerprints;
+        $appleIds = $this->appleIds;
+        sort($fingerprints);
+        sort($appleIds);
+
+        return hash('sha256', json_encode([
+            'android_package' => $this->androidPackage,
+            'android_fingerprints' => $fingerprints,
+            'apple_app_ids' => $appleIds,
+            'api_contract' => max(1, (int) config('mobile_contract.current_version', 1)),
+            'api_minimum' => max(1, (int) config('mobile_contract.minimum_supported_version', 1)),
+        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+    }
+
     public function fingerprintsReady(): bool
     {
         return $this->fingerprints !== [] && collect($this->fingerprints)->every(
