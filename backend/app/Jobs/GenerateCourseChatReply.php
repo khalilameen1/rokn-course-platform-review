@@ -304,11 +304,7 @@ final class GenerateCourseChatReply implements ShouldBeEncrypted, ShouldBeUnique
                 $callState === PaidAiCallExecutionService::STALE_STARTED
                 &&
                 $fresh?->status === 'reserved'
-                && in_array(
-                    data_get($fresh->metadata, 'provider_call_state'),
-                    ['started', 'outcome_unknown'],
-                    true
-                )
+                && $fresh->hasPendingProviderOutcome()
             ) {
                 $settlements->settleUnknown($fresh, $this->requestContext);
                 $turns->fail($turn, 'chat_provider_outcome_unknown');
@@ -512,11 +508,7 @@ final class GenerateCourseChatReply implements ShouldBeEncrypted, ShouldBeUnique
         }
         if (
             $event?->status === 'reserved'
-            && in_array(
-                data_get($event->metadata, 'provider_call_state'),
-                ['started', 'outcome_unknown'],
-                true
-            )
+            && $event->hasPendingProviderOutcome()
         ) {
             app(AiUsageSettlementService::class)->settleUnknown(
                 $event,

@@ -337,11 +337,7 @@ final class PaidAiCallExecutionService
 
     public function providerWasStarted(?AiUsageEvent $event): bool
     {
-        return $event?->status === 'reserved' && in_array(
-            data_get($event->metadata, 'provider_call_state'),
-            ['started', 'outcome_unknown'],
-            true
-        );
+        return $event?->status === 'reserved' && $event->hasPendingProviderOutcome();
     }
 
     public function startedState(?AiUsageEvent $event): string

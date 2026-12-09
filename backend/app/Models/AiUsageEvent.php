@@ -22,6 +22,11 @@ final class AiUsageEvent extends Model
         'completed_at' => 'datetime',
     ];
 
+    public function hasPendingProviderOutcome(): bool
+    {
+        return in_array(data_get($this->metadata, 'provider_call_state'), ['started', 'outcome_unknown'], true);
+    }
+
     public function hasDetachedReservation(): bool
     {
         return (bool) data_get($this->metadata, 'reservation_detached', false);

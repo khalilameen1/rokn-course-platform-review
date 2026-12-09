@@ -376,16 +376,8 @@ final readonly class AiEntitlementBudgetService
                 ->lockForUpdate()
                 ->get();
 
-            $safeToCancel = $reserved->filter(function (AiUsageEvent $event): bool {
-                $state = (string) data_get($event->metadata, 'provider_call_state', '');
-
-                return ! in_array($state, ['started', 'outcome_unknown'], true);
-            });
-            $providerStarted = $reserved->filter(function (AiUsageEvent $event): bool {
-                $state = (string) data_get($event->metadata, 'provider_call_state', '');
-
-                return in_array($state, ['started', 'outcome_unknown'], true);
-            });
+            $safeToCancel = $reserved->reject(fn (AiUsageEvent $event): bool => $event->hasPendingProviderOutcome());
+            $providerStarted = $reserved->filter(fn (AiUsageEvent $event): bool => $event->hasPendingProviderOutcome());
 
             // Every old reservation leaves the mutable entitlement aggregate.
             // Safe calls become cancelled; provider-started calls remain an
@@ -457,10 +449,7 @@ final readonly class AiEntitlementBudgetService
                         if (data_get($metadata, 'provider_call_state') === PaidAiCallExecutionService::LANDED) {
                             continue;
                         }
-                        $started = in_array(
-                            data_get($metadata, 'provider_call_state'),
-                            ['started', 'outcome_unknown'], true
-                        );
+                        $started = $event->hasPendingProviderOutcome();
                         $metadata['reason'] = ($metadata['funding_source'] ?? null) === 'platform'
                             ? 'platform_reservation_expired'
                             : 'missing_entitlement_aggregate';
@@ -517,11 +506,7 @@ final readonly class AiEntitlementBudgetService
                 AiEntitlementUsage::FEATURE_COURSE_CHAT,
                 AiEntitlementUsage::FEATURE_PROJECT_FEEDBACK,
                 AiEntitlementUsage::FEATURE_PROJECT_FOLLOWUP,
-            ], true) && in_array(
-                data_get($event->metadata, 'provider_call_state'),
-                ['started', 'outcome_unknown'],
-                true
-            )
+            ], true) && $event->hasPendingProviderOutcome()
         );
         $aggregateEvents = $expired->reject(
             static fn (AiUsageEvent $event): bool => $event->hasDetachedReservation()

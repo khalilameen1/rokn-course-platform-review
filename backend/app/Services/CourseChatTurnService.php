@@ -607,13 +607,13 @@ final class CourseChatTurnService
 
             $turn->forceFill([
                 'status' => CourseChatTurn::FAILED,
-                'error_code' => in_array($providerState, ['started', 'outcome_unknown'], true)
+                'error_code' => $usage?->hasPendingProviderOutcome()
                     ? 'chat_provider_outcome_unknown'
                     : 'chat_request_abandoned',
                 'completed_at' => now(),
             ])->save();
             if ($usage?->status === 'reserved'
-                && in_array($providerState, ['started', 'outcome_unknown'], true)) {
+                && $usage->hasPendingProviderOutcome()) {
                 $unknownUsageId = (int) $usage->id;
             } else {
                 $releaseUsageId = $usage?->status === 'reserved' ? (int) $usage->id : null;
@@ -704,11 +704,8 @@ final class CourseChatTurnService
                     ? 'not_cancellable'
                     : 'terminal';
             }
-            if ($event?->status === 'reserved' && in_array(
-                data_get($event->metadata, 'provider_call_state'),
-                ['started', 'outcome_unknown', PaidAiCallExecutionService::LANDED],
-                true
-            )) {
+            if ($event?->status === 'reserved' && ($event->hasPendingProviderOutcome()
+                || data_get($event->metadata, 'provider_call_state') === PaidAiCallExecutionService::LANDED)) {
                 return 'provider_started';
             }
             if ($event?->status === 'reserved') {
