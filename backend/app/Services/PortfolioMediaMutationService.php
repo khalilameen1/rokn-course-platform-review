@@ -87,7 +87,7 @@ final class PortfolioMediaMutationService
         }, 3);
     }
 
-    public function finalize(User $user, int $itemId): PortfolioItem
+    public function finalize(User $user, int $itemId, bool $publish = false): PortfolioItem
     {
         $item = $user->portfolioItems()
             ->available()
@@ -111,7 +111,7 @@ final class PortfolioMediaMutationService
         }
         $mediaFingerprint = $this->mediaFingerprint($item->mediaFiles);
 
-        return DB::transaction(function () use ($user, $itemId, $videoMetadata, $mediaFingerprint): PortfolioItem {
+        return DB::transaction(function () use ($user, $itemId, $videoMetadata, $mediaFingerprint, $publish): PortfolioItem {
             $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->first();
             if (! $lockedUser) {
                 throw (new ModelNotFoundException)->setModel(User::class, [$user->id]);
@@ -139,6 +139,10 @@ final class PortfolioMediaMutationService
                 'is_public' => true,
                 'is_temporary_draft' => false,
             ])->save();
+
+            if ($publish) {
+                app(PortfolioModerationService::class)->publishItem($lockedUser, $itemId);
+            }
 
             return $item->fresh(['mediaFiles', 'course'])->loadCount('mediaFiles');
         }, 3);
