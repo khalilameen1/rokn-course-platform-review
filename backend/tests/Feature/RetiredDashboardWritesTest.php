@@ -110,4 +110,14 @@ final class RetiredDashboardWritesTest extends TestCase
         $this->post('/dashboard/design-settings')->assertStatus(405);
     }
 
+    public function test_media_probes_have_no_parallel_http_entry(): void
+    {
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        $this->actingAs(User::query()->forceCreate(['role' => 'admin', 'active' => true]), 'web');
+        self::assertFalse(Route::has('admin.media-health.probe'));
+        self::assertFalse(Route::has('admin.courses.media-health.probe'));
+        $this->post('/dashboard/media-health/1/probe')->assertNotFound();
+        $this->post('/dashboard/courses/1/media-health/probe')->assertNotFound();
+    }
+
 }

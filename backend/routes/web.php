@@ -168,7 +168,6 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
     Route::get('product-operations', 'ProductOperationsController@index')->name('product-operations.index');
     Route::get('product-analytics', 'ProductAnalyticsController@index')->name('product-analytics.index');
     Route::get('product-operations/playback', 'PlaybackOperationsController@index')->name('playback-operations.index');
-    Route::post('media-health/{lesson}/probe', 'MediaHealthController@probe')->name('media-health.probe');
     Route::get('audit-log', 'AuditLogController@index')->name('audit-log.index');
     Route::get('user-sessions', 'UserSessionController@index')->name('user-sessions.index');
     Route::get('feedback/export', 'FeedbackController@export')->name('feedback.export');
@@ -204,8 +203,6 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
     Route::get('courses/{course}/certificate-preview', 'CourseCertificatePreviewController')
         ->middleware('throttle:30,1')
         ->name('courses.certificate-preview');
-    Route::post('courses/{course}/media-health/probe', 'MediaHealthController@probeCourse')
-        ->middleware('course.draft')->name('courses.media-health.probe');
 
     // Course Sections routes
     Route::post('courses/{course}/sections/reorder', 'CourseSectionController@reorder')->middleware('course.draft')->name('courses.sections.reorder');

@@ -44,7 +44,6 @@ final class AdminPermissionMatrix
         'admin.courses.update' => ['PUT', 'PATCH'],
         'admin.courses.student-preview' => ['GET'],
         'admin.courses.certificate-preview' => ['GET'],
-        'admin.courses.media-health.probe' => ['POST'],
 
         // Learner-home rows are editorial content, not platform taxonomy
         // ownership. Physical deletion remains administrator-only.

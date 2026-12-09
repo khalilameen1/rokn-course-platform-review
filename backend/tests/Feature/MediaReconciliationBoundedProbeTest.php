@@ -34,9 +34,6 @@ final class MediaReconciliationBoundedProbeTest extends TestCase
         $course = new Course;
         $course->forceFill(['tenant_id' => 1, 'name_ar' => 'كورس جديد', 'is_coming_soon' => false])->save();
 
-        $response = app(\App\Http\Controllers\Admin\MediaHealthController::class)
-            ->probeCourse($course, app(MediaReconciliationService::class));
-        self::assertSame('لا توجد مقاطع لفحصها', $response->getSession()->get('warning'));
         $this->artisan('media:reconcile', ['--course' => $course->id])->assertSuccessful();
         $status = \Illuminate\Support\Facades\Cache::get(config('operations.media_reconcile_status_key'));
         self::assertSame('attention', $status['state']);

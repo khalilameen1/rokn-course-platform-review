@@ -6,6 +6,9 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\RequireAdminMfa;
 use App\Jobs\ProbeLessonMedia;
+use App\Filament\Pages\ProductOperations;
+use Filament\Facades\Filament;
+use Livewire\Livewire;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\LessonMediaState;
@@ -88,11 +91,12 @@ final class MediaReadinessRecoveryTest extends TestCase
         $this->app->instance(MediaReconciliationService::class, $reconciliation);
         $this->withoutMiddleware(RequireAdminMfa::class);
 
-        $this->actingAs($administrator, 'web')
-            ->from('/dashboard/product-operations')
-            ->post(route('admin.media-health.probe', $lesson))
-            ->assertRedirect('/dashboard/product-operations')
-            ->assertSessionHas($playable ? 'success' : 'warning', $playable ? 'الفيديو جاهز للتشغيل' : 'الفيديو غير متاح للمشاهدة الآن');
+        $this->actingAs($administrator, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(ProductOperations::class)
+            ->callAction('probe', ['lesson_id' => $lesson->id])
+            ->assertHasNoActionErrors()
+            ->assertNotified($playable ? 'الفيديو يعمل لكن توجد تفاصيل تحتاج مراجعة' : 'الفيديو غير متاح للمشاهدة الآن');
 
         $state = $lesson->mediaState()->firstOrFail();
         self::assertSame('ready', $state->status);
