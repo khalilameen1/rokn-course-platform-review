@@ -663,6 +663,7 @@ final class CourseCommercialReportServiceTest extends TestCase
         Schema::create('courses', function (Blueprint $table): void {
             $table->id();
             $table->string('name_ar');
+            $table->string('name_en')->nullable();
             $table->timestamps();
             $table->softDeletes();
         });
