@@ -187,11 +187,8 @@ final class BackfillFinancialProvenance extends Command
             ->where('status', Order::STATUS_APPROVED)
             ->whereIn('financial_status', [
                 Order::FINANCIAL_SETTLED,
-                Order::FINANCIAL_REFUNDED,
-                Order::FINANCIAL_CHARGEBACK,
+                ...Order::REVERSED_FINANCIAL_STATUSES,
                 Order::FINANCIAL_REVIEW_REQUIRED,
-                Order::FINANCIAL_REVERSED,
-                Order::FINANCIAL_PARTIALLY_RECOVERED,
             ])
             ->where(function ($contract) use ($credit): void {
                 $contract->whereNull('package_coins')
@@ -360,10 +357,7 @@ final class BackfillFinancialProvenance extends Command
             ->where(function ($query): void {
                 $query->whereNotNull('orders.reversed_at')
                     ->orWhereIn('orders.financial_status', [
-                        Order::FINANCIAL_REFUNDED,
-                        Order::FINANCIAL_CHARGEBACK,
-                        Order::FINANCIAL_REVERSED,
-                        Order::FINANCIAL_PARTIALLY_RECOVERED,
+                        ...Order::REVERSED_FINANCIAL_STATUSES,
                         Order::FINANCIAL_REVIEW_REQUIRED,
                     ]);
             })

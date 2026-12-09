@@ -271,10 +271,7 @@ final class AdminProductOperationsReadService
             'course_reward_coins' => $courseTotals['reward_coins'],
             'course_ledger_incomplete_orders' => $courseTotals['incomplete_orders'],
             'refunds' => Order::query()->whereIn('financial_status', [
-                Order::FINANCIAL_REFUNDED,
-                Order::FINANCIAL_CHARGEBACK,
-                Order::FINANCIAL_REVERSED,
-                Order::FINANCIAL_PARTIALLY_RECOVERED,
+                ...Order::REVERSED_FINANCIAL_STATUSES,
                 Order::FINANCIAL_REVIEW_REQUIRED,
             ])->count(),
             'grant_upgrade_paid_coins' => $grantUpgrades['paid_coins'],

@@ -286,12 +286,7 @@ final readonly class KashierOrderSettlementService
             throw new \RuntimeException('Invalid Kashier package order.');
         }
 
-        if ($order->reversed_at || in_array($order->financial_status, [
-            Order::FINANCIAL_REFUNDED,
-            Order::FINANCIAL_CHARGEBACK,
-            Order::FINANCIAL_REVERSED,
-            Order::FINANCIAL_PARTIALLY_RECOVERED,
-        ], true)) {
+        if ($order->hasFinancialReversal()) {
             Log::warning('Kashier capture ignored because a reversal arrived first', [
                 'order_ref' => $order->order_ref,
                 'order_id' => $order->id,

@@ -184,6 +184,13 @@ class Order extends Model
 
     public const FINANCIAL_REVIEW_REQUIRED = 'review_required';
 
+    public const REVERSED_FINANCIAL_STATUSES = [
+        self::FINANCIAL_REFUNDED,
+        self::FINANCIAL_CHARGEBACK,
+        self::FINANCIAL_REVERSED,
+        self::FINANCIAL_PARTIALLY_RECOVERED,
+    ];
+
     /**
      * Get the user that owns the order.
      *
@@ -442,6 +449,12 @@ class Order extends Model
         return $this->financial_status === self::FINANCIAL_REVIEW_REQUIRED
             && ($this->package_id !== null || ($this->isDirectCoursePayment()
                 && $this->status === self::STATUS_APPROVED && $this->reversed_at !== null));
+    }
+
+    public function hasFinancialReversal(): bool
+    {
+        return $this->reversed_at !== null
+            || in_array($this->financial_status, self::REVERSED_FINANCIAL_STATUSES, true);
     }
 
     public function isFinanciallyEffective(): bool

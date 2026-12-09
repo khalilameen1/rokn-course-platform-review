@@ -55,12 +55,7 @@ final readonly class OrderLifecycleService
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
             $this->assertOrderShape($locked);
 
-            if ($locked->reversed_at || in_array($locked->financial_status, [
-                Order::FINANCIAL_REFUNDED,
-                Order::FINANCIAL_CHARGEBACK,
-                Order::FINANCIAL_REVERSED,
-                Order::FINANCIAL_PARTIALLY_RECOVERED,
-            ], true)) {
+            if ($locked->hasFinancialReversal()) {
                 throw new \DomainException('A financially reversed order cannot be approved again.');
             }
 
@@ -348,12 +343,7 @@ final readonly class OrderLifecycleService
                 return $this->freshWithReceipt($locked);
             }
 
-            if (! in_array($locked->financial_status, [
-                Order::FINANCIAL_REFUNDED,
-                Order::FINANCIAL_CHARGEBACK,
-                Order::FINANCIAL_REVERSED,
-                Order::FINANCIAL_PARTIALLY_RECOVERED,
-            ], true)) {
+            if (! in_array($locked->financial_status, Order::REVERSED_FINANCIAL_STATUSES, true)) {
                 $locked->forceFill([
                     'financial_status' => Order::FINANCIAL_REVIEW_REQUIRED,
                     'reversal_reason' => $reason,

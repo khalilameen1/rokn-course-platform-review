@@ -973,6 +973,34 @@ class KashierPaymentTest extends TestCase
         ]);
     }
 
+    #[TestWith(['refunded', false])]
+    #[TestWith(['chargeback', false])]
+    #[TestWith(['reversed', false])]
+    #[TestWith(['partially_recovered', false])]
+    #[TestWith(['pending', true])]
+    public function test_capture_and_approval_cannot_reopen_a_financial_reversal(string $financialStatus, bool $timestampOnly): void
+    {
+        $order = $this->createPendingOrder('PKG-REVERSED-BEFORE-CAPTURE');
+        $order->update([
+            'financial_status' => $financialStatus,
+            'reversed_at' => $timestampOnly ? now() : null,
+        ]);
+        $this->mockNotifications();
+
+        app(KashierOrderSettlementService::class)->fulfillOrder($order, 'TX-LATE-CAPTURE', []);
+        try {
+            app(\App\Services\OrderLifecycleService::class)->approve($order, null, null, true);
+            self::fail('Approval must not reopen a financially reversed order.');
+        } catch (\DomainException $error) {
+            self::assertSame('A financially reversed order cannot be approved again.', $error->getMessage());
+        }
+
+        self::assertSame(Order::STATUS_PENDING, $order->fresh()->status);
+        self::assertSame($financialStatus, $order->fresh()->financial_status);
+        self::assertSame(0, (int) $this->user->fresh()->wallet_purchased_coins);
+        $this->assertDatabaseCount('wallet_transactions', 0);
+    }
+
     #[TestWith([false])]
     #[TestWith([true])]
     #[TestWith([true, 25, 'EGP', false])]
