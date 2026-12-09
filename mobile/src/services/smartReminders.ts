@@ -1,3 +1,4 @@
+import pushChannels from '../config/contracts/notification_channels.json';
 import {defaultReminderHour, reminderHours} from '../config/learningReminder';
 import {REMINDER_ENABLED_KEY} from './guestStorageKeys';
 import {Platform} from 'react-native';
@@ -163,7 +164,7 @@ const scheduleExpoReminder = async ({
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
       date: triggerAt,
-      channelId: 'rokn-learning',
+      channelId: pushChannels.learning,
     },
   });
   return true;
@@ -190,7 +191,7 @@ const movePendingLearningReminder = async (date: number) => {
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
       date,
-      channelId: 'rokn-learning',
+      channelId: pushChannels.learning,
     },
   });
 };

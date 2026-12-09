@@ -2,6 +2,8 @@
 
 const {AndroidConfig, withAndroidManifest} = require('@expo/config-plugins');
 
+const channels = require('../src/config/contracts/notification_channels.json');
+
 const TOOLS_NAMESPACE = 'http://schemas.android.com/tools';
 const overrides = [
   {
@@ -12,7 +14,7 @@ const overrides = [
   {
     name: 'com.google.firebase.messaging.default_notification_channel_id',
     attribute: 'android:value',
-    value: 'rokn-updates',
+    value: channels.updates,
   },
 ];
 

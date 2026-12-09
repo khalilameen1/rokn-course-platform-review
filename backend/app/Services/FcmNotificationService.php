@@ -97,9 +97,10 @@ class FcmNotificationService
         if (! filter_var($image, FILTER_VALIDATE_URL) || ! str_starts_with(strtolower($image), 'https://')) {
             $image = '';
         }
-        $channel = trim((string) ($extraData['channel_id'] ?? 'rokn-updates'));
-        if (! in_array($channel, ['rokn-learning', 'rokn-offers', 'rokn-updates'], true)) {
-            $channel = 'rokn-updates';
+        $channels = NotificationDeliveryPolicy::pushChannels();
+        $channel = trim((string) ($extraData['channel_id'] ?? $channels['updates']));
+        if (! in_array($channel, $channels, true)) {
+            $channel = $channels['updates'];
         }
         $message = CloudMessage::withTarget('token', $deviceToken)
             ->withNotification(Notification::create($title, $body))

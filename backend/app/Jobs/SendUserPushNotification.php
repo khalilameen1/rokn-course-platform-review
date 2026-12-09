@@ -245,7 +245,7 @@ final class SendUserPushNotification implements ShouldBeUnique, ShouldQueue
                     'action_label_en' => $presentation['action_label_en'],
                     'notification_id' => (string) $notification->id,
                     ...($notification->campaign ? ['campaign_id' => $notification->campaign->delivery_key] : []),
-                    'channel_id' => $this->channelFor((string) $presentation['notification_type']),
+                    'channel_id' => NotificationDeliveryPolicy::pushChannelFor((string) $presentation['notification_type']),
                 ]
             );
             if ($result['accepted']) {
@@ -304,15 +304,4 @@ final class SendUserPushNotification implements ShouldBeUnique, ShouldQueue
         }
     }
 
-    private function channelFor(string $type): string
-    {
-        if (NotificationDeliveryPolicy::isMarketing($type)) {
-            return 'rokn-offers';
-        }
-        if (NotificationDeliveryPolicy::isLearningReminder($type)) {
-            return 'rokn-learning';
-        }
-
-        return 'rokn-updates';
-    }
 }

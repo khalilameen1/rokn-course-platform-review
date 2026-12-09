@@ -28,6 +28,20 @@ final class NotificationDeliveryPolicy
         'continue_course',
     ];
 
+    /** @return array{updates: string, learning: string, offers: string} */
+    public static function pushChannels(): array
+    {
+        return config('learner_contracts.notification_channels');
+    }
+
+    public static function pushChannelFor(string $type): string
+    {
+        $channels = self::pushChannels();
+
+        return $channels[self::isMarketing($type) ? 'offers'
+            : (self::isLearningReminder($type) ? 'learning' : 'updates')];
+    }
+
     public static function allowsHiddenCourse(string $audience, bool $individual): bool
     {
         return $individual || $audience === NotificationAudience::ENROLLED;

@@ -1013,6 +1013,10 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 ## الإشعارات ورسائل الرئيسية
 
+قنوات أندرويد مصدرها `backend/resources/learner-contracts/notification_channels.json` ويستخدمها مرسل Push والهاتف
+أمر `node mobile/scripts/sync-learner-contracts.js` يزامن نسخة الهاتف واسم القناة الافتراضية في إعداد Expo وAndroidManifest ويكشف اختلافها بوضع `--check`
+معرّف فئة إجراءات التذكير في iOS مستقل عن قناة أندرويد ولو اتفق النص الحالي
+
 `NotificationAudience::normalizeIds` يحدد هوية مجموعة المستلمين والاستبعادات في الحفظ وإعادة المحاولة وعامل الإرسال ومفتاح تفرد الدفعة بغض النظر عن ترتيب الأرقام أو تكرارها
 
 `NotificationCampaign::canDeliverCourse` يحدد إتاحة الكورس للحملة عند التنسيق وعند تسليم الدفعة مع بقاء قراءة الكورس تحت القفل

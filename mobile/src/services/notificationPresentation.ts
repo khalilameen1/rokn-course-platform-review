@@ -2,11 +2,7 @@ import {Platform} from 'react-native';
 import * as Notifications from 'expo-notifications';
 import {BrandColors} from '../constants/brandTokens';
 
-const PUSH_CHANNELS = {
-  updates: 'rokn-updates',
-  learning: 'rokn-learning',
-  offers: 'rokn-offers',
-} as const;
+import PUSH_CHANNELS from '../config/contracts/notification_channels.json';
 
 let channelPreparation: Promise<void> | undefined;
 

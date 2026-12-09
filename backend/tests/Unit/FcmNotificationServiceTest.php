@@ -7,6 +7,7 @@ namespace Tests\Unit;
 use App\Models\User;
 use App\Models\UserDeviceToken;
 use App\Services\FcmNotificationService;
+use App\Services\NotificationDeliveryPolicy;
 use Illuminate\Support\Facades\Cache;
 use Kreait\Firebase\Contract\Messaging;
 use Kreait\Firebase\Exception\Messaging\ApiConnectionFailed;
@@ -36,6 +37,34 @@ final class FcmNotificationServiceTest extends TestCase
     public static function credentialSources(): array
     {
         return [[true], [false]];
+    }
+
+    public function test_channel_routing_and_provider_payload_use_the_same_channel_contract(): void
+    {
+        Cache::clear();
+        config(['learner_contracts.notification_channels' => [
+            'updates' => 'account-updates', 'learning' => 'lesson-reminders', 'offers' => 'course-offers',
+        ]]);
+        $messaging = Mockery::mock(Messaging::class);
+        $sentChannels = [];
+        $messaging->shouldReceive('send')->times(4)->andReturnUsing(function ($message) use (&$sentChannels): array {
+            $sentChannels[] = $message->jsonSerialize()['android']['notification']['channel_id'];
+
+            return ['name' => 'local-message'];
+        });
+        $this->app->instance(Messaging::class, $messaging);
+        $user = new User;
+        $user->forceFill(['id' => 7, 'active' => true, 'role' => 'client', 'notifications_status' => true,
+            'marketing_notifications_enabled' => true, 'preferred_locale' => 'ar']);
+        $token = new UserDeviceToken;
+        $token->forceFill(['id' => 11, 'user_id' => 7, 'device_token' => 'local-token', 'device_type' => 'android']);
+        foreach (['service_notice', 'learning_reminder', 'course_promotion', 'unknown-channel'] as $type) {
+            $channel = $type === 'unknown-channel' ? $type : NotificationDeliveryPolicy::pushChannelFor($type);
+            $result = FcmNotificationService::sendToDeviceDetailed($user, $token, 'عنوان', 'Title', 'رسالة', 'Message', null,
+                ['notification_type' => $type, 'channel_id' => $channel]);
+            self::assertTrue($result['accepted']);
+        }
+        self::assertSame(['account-updates', 'lesson-reminders', 'course-offers', 'account-updates'], $sentChannels);
     }
 
     public function test_connection_loss_after_provider_start_is_not_retried_blindly(): void
