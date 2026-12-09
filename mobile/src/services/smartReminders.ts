@@ -1,6 +1,6 @@
-import {defaultReminderHour} from '../config/learningReminder';
+import {defaultReminderHour, reminderHours} from '../config/learningReminder';
 import {REMINDER_ENABLED_KEY} from './guestStorageKeys';
-import {NativeModules, Platform} from 'react-native';
+import {Platform} from 'react-native';
 import * as Notifications from 'expo-notifications';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 import {
@@ -16,12 +16,10 @@ import {
 import {
   formatArabicDisplayText,
   formatAuthoredDisplayText,
-  formatRoknCoins,
 } from '../constants/arabicFormatting';
 import {
   NotificationKind,
   notificationDefaultAction,
-  safeNotificationImageUrl,
 } from './notificationCampaigns';
 import {resolveNotificationPermission} from './notificationPresentation';
 
@@ -109,38 +107,9 @@ export const setSmartReminderHour = async (
   });
 };
 
-type ReminderModule = {
-  requestPermission: () => Promise<boolean>;
-  schedule: (
-    id: number,
-    title: string,
-    body: string,
-    triggerAt: number,
-    courseId?: string,
-    link?: string,
-    kind?: NotificationKind,
-    imageUrl?: string,
-    actionLabel?: string,
-  ) => Promise<boolean>;
-  reschedulePending: (id: number, triggerAt: number) => Promise<void>;
-  preview: (
-    title: string,
-    body: string,
-    link?: string,
-    kind?: NotificationKind,
-    imageUrl?: string,
-    actionLabel?: string,
-  ) => Promise<boolean>;
-  cancel: (id: number) => Promise<void> | void;
-};
-
-const nativeReminders = NativeModules?.RoknReminders as
-  | ReminderModule
-  | undefined;
-
 const expoReminderId = (id: number) => `rokn-local-${id}`;
 const learningReminderId = 8101;
-const localReminderIds = [learningReminderId, 8102, 8103];
+const localReminderIds = [learningReminderId];
 const reminderMutations = createKeyedAsyncQueue();
 const reminderMutationKey = 'device-local-reminders';
 let reminderGeneration = 0;
@@ -151,11 +120,10 @@ type ReminderContent = {
   body: string;
   courseId?: string;
   id: number;
-  imageUrl?: string;
   kind?: NotificationKind;
   link?: string;
   title: string;
-  triggerAt?: number;
+  triggerAt: number;
 };
 
 const scheduleExpoReminder = async ({
@@ -163,7 +131,6 @@ const scheduleExpoReminder = async ({
   body,
   courseId,
   id,
-  imageUrl,
   kind,
   link,
   title,
@@ -171,76 +138,80 @@ const scheduleExpoReminder = async ({
 }: ReminderContent) => {
   const identifier = expoReminderId(id);
   await cancelReminderIds([id], {dismissDelivered: false});
+  await Notifications.setNotificationCategoryAsync('rokn-learning', [
+    {
+      identifier: 'open-course',
+      buttonTitle: actionLabel || 'متابعة المشاهدة',
+      options: {opensAppToForeground: true},
+    },
+  ]);
   await Notifications.scheduleNotificationAsync({
+    identifier,
     content: {
       title,
       body,
+      categoryIdentifier: 'rokn-learning',
+      sound: false,
       data: {
         rokn_reminder_id: identifier,
         ...(actionLabel ? {action_label: actionLabel} : {}),
         ...(courseId ? {course_id: courseId} : {}),
-        ...(imageUrl ? {image_url: imageUrl} : {}),
         ...(link ? {link} : {}),
         ...(kind ? {notification_type: kind} : {}),
       },
     },
-    trigger: triggerAt
-      ? {
-          type: Notifications.SchedulableTriggerInputTypes.DATE,
-          date: triggerAt,
-        }
-      : null,
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date: triggerAt,
+      channelId: 'rokn-learning',
+    },
   });
   return true;
 };
 
 const movePendingLearningReminder = async (date: number) => {
-  if (nativeReminders) return nativeReminders.reschedulePending(learningReminderId, date);
   const requests = await Notifications.getAllScheduledNotificationsAsync();
   const pending = requests.find(
-    request => request.content.data?.rokn_reminder_id === expoReminderId(learningReminderId),
+    request =>
+      request.content.data?.rokn_reminder_id ===
+      expoReminderId(learningReminderId),
   );
   if (!pending) return;
-  const {title, body, data} = pending.content;
+  const {title, body, data, categoryIdentifier} = pending.content;
   await Notifications.scheduleNotificationAsync({
     identifier: pending.identifier,
-    content: {title, body, data},
-    trigger: {type: Notifications.SchedulableTriggerInputTypes.DATE, date},
+    content: {
+      title,
+      body,
+      data,
+      categoryIdentifier: categoryIdentifier ?? undefined,
+      sound: false,
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date,
+      channelId: 'rokn-learning',
+    },
   });
-};
-
-const deliverReminder = (content: ReminderContent) => {
-  if (!nativeReminders) return scheduleExpoReminder(content);
-  const {id, title, body, triggerAt, courseId, link, kind, imageUrl, actionLabel} = content;
-  if (triggerAt === undefined) {
-    return nativeReminders.preview(title, body, link, kind, imageUrl, actionLabel);
-  }
-  return nativeReminders.schedule(
-    id, title, body, triggerAt, courseId, link, kind, imageUrl, actionLabel,
-  );
 };
 
 const cancelReminderIds = async (
   ids: number[],
   {dismissDelivered = true} = {},
 ) => {
-  const scheduled = nativeReminders
-    ? []
-    : await Notifications.getAllScheduledNotificationsAsync();
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
   const identifiers = new Set(ids.map(expoReminderId));
-  const cancellations = nativeReminders
-    ? ids.map(async id => nativeReminders.cancel(id))
-    : scheduled
-        .filter(item =>
-          identifiers.has(String(item.content.data?.rokn_reminder_id)),
-        )
-        .map(item =>
-          Notifications.cancelScheduledNotificationAsync(item.identifier),
-        );
+  const cancellations = scheduled
+    .filter(item =>
+      identifiers.has(String(item.content.data?.rokn_reminder_id)),
+    )
+    .map(item =>
+      Notifications.cancelScheduledNotificationAsync(item.identifier),
+    );
   // A rejection must not release the device queue while another cancellation
   // from this batch can still erase the next account's replacement timer.
   const results = await Promise.allSettled(cancellations);
-  if (!nativeReminders && dismissDelivered) {
+  if (dismissDelivered) {
     // Check the tray after cancelling the timers so a reminder delivered while
     // cancellation was in progress is also removed.
     const delivered = await Notifications.getPresentedNotificationsAsync();
@@ -248,7 +219,9 @@ const cancelReminderIds = async (
       .filter(({request}) =>
         identifiers.has(String(request.content.data?.rokn_reminder_id)),
       )
-      .map(({request}) => Notifications.dismissNotificationAsync(request.identifier));
+      .map(({request}) =>
+        Notifications.dismissNotificationAsync(request.identifier),
+      );
     results.push(...(await Promise.allSettled(dismissals)));
   }
   for (const result of results) {
@@ -295,10 +268,10 @@ export const areSmartRemindersSupported = () =>
 
 const safeReminderHour = (value: unknown) => {
   const hour = Number(value);
-  return Number.isInteger(hour) && hour >= 9 && hour <= 21 ? hour : defaultReminderHour;
+  return reminderHours.includes(hour) ? hour : defaultReminderHour;
 };
 
-const nextPreferredTime = (hour = 20) => {
+const nextPreferredTime = (hour = defaultReminderHour) => {
   const now = new Date();
   const next = new Date(now);
   next.setHours(safeReminderHour(hour), 0, 0, 0);
@@ -325,36 +298,6 @@ export const enableSmartReminders = async (
       assertAccountSessionBoundary(boundary);
       return true;
     },
-  });
-};
-
-export const previewSmartReminder = async () => {
-  return deliverReminder({
-    id: 8191,
-    title: 'أكمل من مكانك',
-    body: 'افتح ركن\nمقطعك التالي جاهز',
-    link: 'rokn://home',
-    kind: 'learning_reminder',
-    actionLabel: notificationDefaultAction.learning_reminder,
-  });
-};
-
-export const previewCoinNotification = async ({
-  amount = 20,
-  offer = false,
-}: {amount?: number; offer?: boolean} = {}) => {
-  const kind: NotificationKind = offer ? 'coin_offer' : 'coin_reward';
-  const title = offer ? 'عملات إضافية لك' : 'وصلت مكافأتك';
-  const body = offer
-    ? `المكافأة ${formatRoknCoins(amount)}\nافتح المحفظة`
-    : `${formatRoknCoins(amount)} في محفظتك`;
-  return deliverReminder({
-    id: 8192,
-    title,
-    body,
-    link: 'rokn://wallet',
-    kind,
-    actionLabel: notificationDefaultAction[kind],
   });
 };
 
@@ -396,7 +339,11 @@ export const scheduleNextLearningReminder = async (
   if (finishedPreview) {
     return reminderMutations(reminderMutationKey, async () => {
       assertAccountSessionBoundary(boundary);
-      if (revision !== learningReminderRevision || generation !== reminderGeneration) return false;
+      if (
+        revision !== learningReminderRevision ||
+        generation !== reminderGeneration
+      )
+        return false;
       await cancelReminderIds([learningReminderId]);
       return true;
     });
@@ -417,110 +364,32 @@ export const scheduleNextLearningReminder = async (
   );
   if (revision !== learningReminderRevision) return false;
   const target = lessonId ? `?lessonId=${encodeURIComponent(lessonId)}` : '';
-  const link = `rokn://course/${encodeURIComponent(destinationCourseId)}/watch${target}`;
-  return scheduleForAccount(learningReminderId, boundary, generation, async () => {
-    const hour = preferredHour ?? (await getSmartReminderHourFor(boundary));
-    if (revision !== learningReminderRevision || generation !== reminderGeneration) return false;
-    return deliverReminder({
-      id: learningReminderId,
-      title,
-      body,
-      triggerAt: nextPreferredTime(hour),
-      courseId: destinationCourseId,
-      link,
-      kind,
-      actionLabel: notificationDefaultAction[kind],
-    });
-  });
-};
-
-export const scheduleProjectReviewResult = async (
-  projectTitle: string,
-  courseId?: string,
-) => {
-  const generation = reminderGeneration;
-  const boundary = await captureAccountSessionBoundary();
-  if (!(await getSmartRemindersEnabledFor(boundary))) return false;
-  const destinationCourseId = String(courseId || '').trim();
-  if (!destinationCourseId) return false;
-  const title = 'تم اعتماد مشروعك';
-  const body = `اعتمدنا ${projectTitle}\nالوحدة التالية مفتوحة`;
-  const triggerAt = Date.now() + 12_000;
-  const link = `rokn://course/${encodeURIComponent(destinationCourseId)}`;
-  return scheduleForAccount(8102, boundary, generation, () =>
-    deliverReminder({
-      id: 8102,
-      title,
-      body,
-      triggerAt,
-      courseId: destinationCourseId,
-      link,
-      kind: 'project_update',
-      actionLabel: notificationDefaultAction.project_update,
-    }),
+  const link = `rokn://course/${encodeURIComponent(
+    destinationCourseId,
+  )}/watch${target}`;
+  return scheduleForAccount(
+    learningReminderId,
+    boundary,
+    generation,
+    async () => {
+      const hour = preferredHour ?? (await getSmartReminderHourFor(boundary));
+      if (
+        revision !== learningReminderRevision ||
+        generation !== reminderGeneration
+      )
+        return false;
+      return scheduleExpoReminder({
+        id: learningReminderId,
+        title,
+        body,
+        triggerAt: nextPreferredTime(hour),
+        courseId: destinationCourseId,
+        link,
+        kind,
+        actionLabel: notificationDefaultAction[kind],
+      });
+    },
   );
-};
-
-export const scheduleCoinRewardNotification = async ({
-  amount,
-  reason,
-  delayMs = 2_000,
-}: {
-  amount: number;
-  reason?: string;
-  delayMs?: number;
-}) => {
-  const generation = reminderGeneration;
-  const boundary = await captureAccountSessionBoundary();
-  if (!(await getSmartRemindersEnabledFor(boundary))) return false;
-  const safeAmount = Math.max(0, Math.floor(Number(amount) || 0));
-  if (!safeAmount) return false;
-  const title = 'وصلت مكافأتك';
-  const body = `${
-    reason ? `${formatArabicDisplayText(reason)}\n` : ''
-  }${formatRoknCoins(safeAmount)} في محفظتك`;
-  const triggerAt = Date.now() + Math.max(1_000, delayMs);
-  return scheduleForAccount(8103, boundary, generation, () =>
-    deliverReminder({
-      id: 8103,
-      title,
-      body,
-      triggerAt,
-      link: 'rokn://wallet',
-      kind: 'coin_reward',
-      actionLabel: notificationDefaultAction.coin_reward,
-    }),
-  );
-};
-
-export const previewCourseNotification = async ({
-  title,
-  courseId,
-  imageUrl,
-  isNew = false,
-}: {
-  title: string;
-  courseId: string;
-  imageUrl?: string;
-  isNew?: boolean;
-}) => {
-  const kind: NotificationKind = isNew ? 'new_course' : 'continue_course';
-  const notificationTitle = isNew ? 'كورس جديد' : 'أكمل من مكانك';
-  const body = isNew ? title : `${title}\nأكمل من آخر مقطع`;
-  const link = `rokn://course/${encodeURIComponent(courseId)}${
-    isNew ? '' : '/watch'
-  }`;
-  const safeImage = safeNotificationImageUrl(imageUrl);
-  return deliverReminder({
-    id: 8193,
-    title: notificationTitle,
-    body,
-    courseId,
-    link,
-    kind,
-    imageUrl: safeImage,
-    actionLabel: notificationDefaultAction[kind],
-  });
 };
 
 export const cancelLearningReminders = () => {

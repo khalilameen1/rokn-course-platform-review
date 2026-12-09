@@ -15,6 +15,29 @@ use Tests\TestCase;
 
 final class FcmNotificationServiceTest extends TestCase
 {
+    #[\PHPUnit\Framework\Attributes\DataProvider('credentialSources')]
+    public function test_laravel_resolves_the_firebase_messaging_client(bool $useEncoded): void
+    {
+        $json = json_encode(['type' => 'service_account', 'project_id' => 'rokn-local',
+            'client_email' => 'test@rokn-local.iam.gserviceaccount.com', 'private_key' => 'local-fixture',
+            'token_uri' => 'https://oauth2.googleapis.com/token'], JSON_THROW_ON_ERROR);
+        $file = tempnam(sys_get_temp_dir(), 'rokn-fcm-');
+        try {
+            file_put_contents($file, $json);
+            config(['firebase.credentials.file' => $useEncoded ? $file.'.missing' : $file,
+                'firebase.credentials.base64' => $useEncoded ? base64_encode($json) : null]);
+            self::assertInstanceOf(Messaging::class, app(Messaging::class));
+            self::assertSame(app(Messaging::class), app('firebase.messaging'));
+        } finally {
+            unlink($file);
+        }
+    }
+
+    public static function credentialSources(): array
+    {
+        return [[true], [false]];
+    }
+
     public function test_connection_loss_after_provider_start_is_not_retried_blindly(): void
     {
         Cache::clear();
