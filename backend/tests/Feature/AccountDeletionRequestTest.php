@@ -6,6 +6,8 @@ namespace Tests\Feature;
 
 use App\Models\Contact;
 use App\Support\ContactEditorVersion;
+use App\Services\AdminContactWorkflowService;
+use Illuminate\Validation\ValidationException;
 use Tests\Support\LearningPlatformTestCase;
 
 final class AccountDeletionRequestTest extends LearningPlatformTestCase
@@ -56,13 +58,12 @@ final class AccountDeletionRequestTest extends LearningPlatformTestCase
             'request_type' => Contact::TYPE_ACCOUNT_DELETION,
         ])->save();
 
-        $this->actingAs($admin)
-            ->from(route('admin.contacts.show', $contact))
-            ->delete(route('admin.contacts.destroy', $contact), [
-                'editor_version' => ContactEditorVersion::for($contact),
-            ])
-            ->assertRedirect(route('admin.contacts.show', $contact))
-            ->assertSessionHasErrors(['editor_version' => 'لا يمكن حذف سجل طلب حذف حساب']);
+        try {
+            app(AdminContactWorkflowService::class)->deleteMessage($contact->id, ContactEditorVersion::for($contact));
+            self::fail('A deletion audit record cannot be removed as an ordinary message.');
+        } catch (ValidationException $exception) {
+            self::assertSame(['لا يمكن حذف سجل طلب حذف حساب'], $exception->errors()['editor_version']);
+        }
 
         $this->assertDatabaseHas('contacts', [
             'id' => $contact->id,
@@ -85,23 +86,13 @@ final class AccountDeletionRequestTest extends LearningPlatformTestCase
             'resolution_status' => Contact::RESOLUTION_PENDING,
         ])->save();
 
-        $this->actingAs($admin)
-            ->from(route('admin.contacts.show', $contact))
-            ->post(route('admin.contacts.processing', $contact), [
-                'editor_version' => ContactEditorVersion::for($contact),
-            ])
-            ->assertRedirect(route('admin.contacts.show', $contact))->assertSessionHasNoErrors();
+        $workflow = app(AdminContactWorkflowService::class);
+        $workflow->markProcessing($contact->id, ContactEditorVersion::for($contact), $admin->id);
         self::assertSame(Contact::RESOLUTION_PROCESSING, $contact->fresh()->resolution_status);
-
-        $this->actingAs($admin)
-            ->from(route('admin.contacts.show', $contact))
-            ->post(route('admin.contacts.close-deletion-request', $contact), [
-                'editor_version' => ContactEditorVersion::for($contact->fresh()),
-                'outcome' => 'duplicate',
-                'resolution_note' => 'تم ربطه بالطلب الأصلي.',
-                'confirm_close' => '1',
-            ])
-            ->assertRedirect(route('admin.contacts.show', $contact))->assertSessionHasNoErrors();
+        $workflow->closeDeletionRequest($contact->id, [
+            'editor_version' => ContactEditorVersion::for($contact->fresh()),
+            'outcome' => 'duplicate', 'resolution_note' => 'تم ربطه بالطلب الأصلي.',
+        ], $admin->id);
 
         $contact->refresh();
         self::assertSame(Contact::RESOLUTION_CLOSED, $contact->resolution_status);
@@ -127,15 +118,14 @@ final class AccountDeletionRequestTest extends LearningPlatformTestCase
             'resolution_status' => Contact::RESOLUTION_PROCESSING,
         ])->save();
 
-        $this->actingAs($admin)
-            ->from(route('admin.contacts.show', $contact))
-            ->post(route('admin.contacts.close-deletion-request', $contact), [
-                'editor_version' => ContactEditorVersion::for($contact),
-                'outcome' => 'self_service_completed',
-                'confirm_close' => '1',
-            ])
-            ->assertRedirect(route('admin.contacts.show', $contact))
-            ->assertSessionHasErrors(['outcome' => 'الحساب المطابق ما زال موجودًا']);
+        try {
+            app(AdminContactWorkflowService::class)->closeDeletionRequest($contact->id, [
+                'editor_version' => ContactEditorVersion::for($contact), 'outcome' => 'self_service_completed',
+            ], $admin->id);
+            self::fail('A live account cannot be recorded as already deleted.');
+        } catch (ValidationException $exception) {
+            self::assertSame(['الحساب المطابق ما زال موجودًا'], $exception->errors()['outcome']);
+        }
 
         self::assertSame(Contact::RESOLUTION_PROCESSING, $contact->fresh()->resolution_status);
         $this->assertDatabaseHas('users', ['id' => $account->id, 'email' => 'still-active@example.com']);

@@ -13,7 +13,6 @@ use App\Models\Contact;
 use App\Models\SocialAccount;
 use App\Models\StaffMember;
 use App\Models\User;
-use App\Support\ContactEditorVersion;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -131,12 +130,12 @@ final class FilamentContactWorkflowTest extends TestCase
         Livewire::test(ViewContact::class, ['record' => $contact->id])->callAction('startProcessing')
             ->assertHasNoActionErrors()->assertActionHidden('deleteAccount')->assertActionVisible('closeRequest');
 
-        $this->post(route('admin.contacts.execute-account-deletion', $contact))->assertForbidden();
+        self::assertFalse(ContactResource::allows('execute-account-deletion'));
         self::assertTrue($contact->fresh()->isProcessing());
         self::assertFalse($student->fresh()->trashed());
     }
 
-    public function test_provider_outage_keeps_a_verified_request_open_in_both_staff_flows(): void
+    public function test_provider_outage_keeps_a_verified_request_open_in_the_staff_form(): void
     {
         $this->withoutMiddleware(RequireAdminMfa::class);
         foreach (['apple', 'keycloak'] as $provider) {
@@ -156,15 +155,12 @@ final class FilamentContactWorkflowTest extends TestCase
             $page = Livewire::test(ViewContact::class, ['record' => $contact->id])->callAction('startProcessing');
             $fields = ['account_email' => $student->email, 'verification_note' => 'تحققت من ملكية الحساب', 'confirm_identity' => true, 'confirm_delete' => true];
             $page->callAction('deleteAccount', $fields)->assertHasActionErrors(['confirm_delete']);
-            $this->post(route('admin.contacts.execute-account-deletion', $contact), [
-                ...$fields, 'editor_version' => ContactEditorVersion::for($contact->refresh()),
-            ])->assertRedirect()->assertSessionHasErrors('confirm_delete');
             self::assertTrue($contact->fresh()->isProcessing());
             self::assertTrue((bool) $student->fresh()->active);
         }
     }
 
-    public function test_staff_deletion_limit_is_shared_by_the_classic_route_and_filament(): void
+    public function test_staff_deletion_limit_applies_across_reopened_forms(): void
     {
         $this->withoutMiddleware(RequireAdminMfa::class);
         $student = $this->user();
@@ -176,17 +172,15 @@ final class FilamentContactWorkflowTest extends TestCase
             'confirm_identity' => true,
             'confirm_delete' => true,
         ];
-        $url = route('admin.contacts.execute-account-deletion', $contact);
-        $editorVersion = ContactEditorVersion::for($contact->refresh());
-        for ($i = 0; $i < 3; $i++) {
-            $this->post($url, [...$fields, 'editor_version' => $editorVersion])
-                ->assertRedirect()->assertSessionHasErrors('account_email');
-            $page->unmountAction()->callAction('deleteAccount', $fields)->assertHasActionErrors(['account_email']);
+        for ($i = 0; $i < 6; $i++) {
+            Livewire::test(ViewContact::class, ['record' => $contact->id])
+                ->callAction('deleteAccount', $fields)->assertHasActionErrors(['account_email']);
         }
 
         $fields['account_email'] = $student->email;
-        $page->unmountAction()->callAction('deleteAccount', $fields)->assertStatus(429);
-        $this->post($url, [...$fields, 'editor_version' => $editorVersion])->assertStatus(429);
+        $page->callAction('deleteAccount', $fields)->assertStatus(429);
+        Livewire::test(ViewContact::class, ['record' => $contact->id])
+            ->callAction('deleteAccount', $fields)->assertStatus(429);
         self::assertTrue($contact->fresh()->isProcessing());
         self::assertFalse($student->fresh()->trashed());
 

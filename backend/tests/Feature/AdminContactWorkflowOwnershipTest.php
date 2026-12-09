@@ -207,16 +207,17 @@ final class AdminContactWorkflowOwnershipTest extends TestCase
         self::assertTrue($contact->fresh()->isResolved());
     }
 
-    public function test_http_adapter_requires_identity_and_delete_confirmations_before_workflow(): void
+    public function test_native_form_requires_identity_and_delete_confirmations_before_workflow(): void
     {
         $actor = $this->user('admin');
         $student = $this->user();
         $contact = $this->requestFor($student->email);
         app(AdminContactWorkflowService::class)->markProcessing((int) $contact->id, ContactEditorVersion::for($contact), (int) $actor->id);
-        $this->withoutMiddleware();
-        $this->actingAs($actor)->post(route('admin.contacts.execute-account-deletion', $contact),
-            $this->deletionInput($contact->fresh(), $student)
-        )->assertSessionHasErrors(['confirm_identity', 'confirm_delete']);
+        $this->actingAs($actor, 'web');
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('operations'));
+        \Livewire\Livewire::test(\App\Filament\Resources\ContactResource\Pages\ViewContact::class, ['record' => $contact->id])
+            ->callAction('deleteAccount', $this->deletionInput($contact->fresh(), $student))
+            ->assertHasActionErrors(['confirm_identity', 'confirm_delete']);
         self::assertNotNull($student->fresh());
         self::assertTrue($contact->fresh()->isProcessing());
     }

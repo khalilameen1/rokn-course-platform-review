@@ -118,7 +118,7 @@ final class DashboardProductParityTest extends TestCase
     public function test_dashboard_mutations_never_use_get_and_are_audited(): void
     {
         $expectations = [
-            'admin.contacts.read' => ['POST'],
+            'admin.courses.sections.video-uploads.store' => ['POST'],
         ];
 
         foreach ($expectations as $name => $methods) {
@@ -130,7 +130,7 @@ final class DashboardProductParityTest extends TestCase
             self::assertContains('admin.audit', $route->gatherMiddleware(), $name);
         }
 
-        foreach (['admin.contacts.read'] as $name) {
+        foreach (['admin.courses.sections.video-uploads.store'] as $name) {
             self::assertContains(
                 'admin',
                 app('router')->getRoutes()->getByName($name)->gatherMiddleware(),

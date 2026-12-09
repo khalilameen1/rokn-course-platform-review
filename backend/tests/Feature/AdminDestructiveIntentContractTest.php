@@ -21,12 +21,6 @@ final class AdminDestructiveIntentContractTest extends TestCase
             'Keep the irreversible delete operation out of the generic user controller.'
         );
 
-        $route = Route::getRoutes()->getByName('admin.contacts.execute-account-deletion');
-
-        self::assertNotNull($route);
-        self::assertSame(['POST'], $route->methods());
-        self::assertContains('admin', $route->gatherMiddleware());
-        self::assertContains('admin.audit', $route->gatherMiddleware());
-        self::assertContains('throttle:admin-account-deletion', $route->gatherMiddleware());
+        self::assertNull(Route::getRoutes()->getByName('admin.contacts.execute-account-deletion'));
     }
 }

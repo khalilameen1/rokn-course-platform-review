@@ -250,15 +250,7 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
     Route::resource('design-settings', 'DesignSettingController')
         ->only(['index', 'store']);
 
-    Route::post('contacts/{contact}/processing', 'ContactsController@markProcessing')->name('contacts.processing');
-    Route::post('contacts/{contact}/read', 'ContactsController@markRead')->name('contacts.read');
-    Route::post('contacts/{contact}/close-deletion-request', 'ContactsController@closeDeletionRequest')
-        ->name('contacts.close-deletion-request');
-    Route::post('contacts/{contact}/execute-account-deletion', 'ContactsController@executeAccountDeletion')
-        ->middleware('throttle:admin-account-deletion')
-        ->name('contacts.execute-account-deletion');
     Route::resource('contacts', 'ContactsController', ['only' => ['index', 'show']]);
-    Route::delete('contacts/{contact}', 'ContactsController@destroy')->name('contacts.destroy');
 
     Route::resource('admin_notifications', 'AdminNotificationsController')
         ->only(['index', 'create', 'edit']);
@@ -283,7 +275,7 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
     // User notes routes
 
     // Account deletion is irreversible and must only be executed from the
-    // verified deletion-request workflow in ContactsController. Exposing the
+    // verified deletion-request workflow in Filament. Exposing the
     // resource destroy action would bypass its identity checks and resolution
     // evidence even though the dashboard does not render a delete button.
     Route::get('users/export', 'UsersController@export')

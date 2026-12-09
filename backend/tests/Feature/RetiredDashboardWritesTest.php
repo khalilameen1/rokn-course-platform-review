@@ -56,4 +56,17 @@ final class RetiredDashboardWritesTest extends TestCase
         $this->post('/dashboard/feedback/1/compensate')->assertNotFound();
     }
 
+    public function test_contact_writes_are_unavailable_outside_native_actions(): void
+    {
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        $this->actingAs(User::query()->forceCreate(['role' => 'admin', 'active' => true]), 'web');
+        foreach (['processing', 'read', 'close-deletion-request', 'execute-account-deletion', 'destroy'] as $action) {
+            self::assertFalse(Route::has('admin.contacts.'.$action));
+        }
+        $this->delete('/dashboard/contacts/1')->assertStatus(405);
+        foreach (['processing', 'read', 'close-deletion-request', 'execute-account-deletion'] as $action) {
+            $this->post('/dashboard/contacts/1/'.$action)->assertNotFound();
+        }
+    }
+
 }
