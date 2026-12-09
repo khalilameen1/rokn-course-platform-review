@@ -6,6 +6,7 @@ namespace Tests\Feature\API;
 
 use App\Jobs\ProcessInternalSignal;
 use App\Models\Course;
+use App\Models\CourseAuthoringRevision;
 use App\Models\InternalSignal;
 use App\Models\Project;
 use App\Models\RewardRule;
@@ -18,6 +19,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 final class LearningRewardSignalDeferralTest extends ApiTestCase
 {
@@ -347,6 +349,49 @@ final class LearningRewardSignalDeferralTest extends ApiTestCase
         self::assertSame(InternalSignal::STATUS_HANDLED, $signal->refresh()->status);
         self::assertSame(0, app(WalletService::class)->balances($this->user)['reward']);
         self::assertSame(0, DB::table('wallet_transactions')->where('user_id', $this->user->id)->count());
+    }
+
+    public function test_archived_achievement_capture_and_payout_use_the_same_course_receipt(): void
+    {
+        $canonical = Course::query()->findOrFail($this->courseId);
+        $archive = $canonical->replicate();
+        $archive->name_ar = 'Archived course';
+        $archive->save();
+        CourseAuthoringRevision::query()->create([
+            'canonical_course_id' => $canonical->id,
+            'revision_course_id' => $archive->id,
+            'base_authoring_version' => 1,
+            'published_authoring_version' => 2,
+            'status' => CourseAuthoringRevision::ARCHIVED,
+            'clone_key' => (string) Str::uuid(),
+        ]);
+        $project = Project::query()->create(['requirements_text' => 'Project']);
+        DB::table('course_sections')->insert([
+            'course_id' => $archive->id, 'module_id' => $this->moduleId,
+            'title_ar' => 'Archived project', 'section_type' => 'project',
+            'sectionable_type' => Project::class, 'sectionable_id' => $project->id,
+            'order' => 2, 'sort_order' => 2, 'is_free' => false,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $signal = app(LearningAchievementSignalService::class)->record(
+            'project.passed.first_reward', 'archived-project',
+            ['user_id' => (int) $this->user->id, 'project_id' => (int) $project->id]
+        )->refresh();
+        self::assertSame($canonical->id, $signal->payload['course_id']);
+
+        $canonical->delete();
+        $rewards = app(LearningRewardService::class);
+        $contract = $this->contract(40, 100);
+        $first = $rewards->awardCourseCompletion($this->user, $archive, $contract);
+        $again = $rewards->awardCourseCompletion($this->user, $canonical, $contract);
+        self::assertSame(40, $first['awarded']);
+        self::assertSame(0, $again['awarded']);
+        self::assertSame(40, $again['reward_balance']);
+        $this->assertDatabaseHas('wallet_transactions', [
+            'idempotency_key' => "course-completion-reward:{$this->user->id}:{$canonical->id}",
+            'amount' => 40,
+        ]);
+        self::assertSame(1, DB::table('wallet_transactions')->where('user_id', $this->user->id)->count());
     }
 
     /** @return array<string,int> */

@@ -5,14 +5,12 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Course;
-use App\Models\CourseAuthoringRevision;
 use App\Models\Project;
 use App\Models\RewardRule;
 use App\Models\User;
 use App\Models\UserDailyLearningActivity;
 use App\Models\WalletTransaction;
 use App\Support\BusinessClock;
-use App\Support\DatabaseCapabilities;
 use Illuminate\Support\Facades\DB;
 
 /** Records earned activity contracts; delegates wallet settlement to the credit owner. */
@@ -21,7 +19,8 @@ final class LearningRewardService
     public function __construct(
         private readonly WalletService $wallet,
         private readonly CourseEntitlementService $courseAccess,
-        private readonly LearningRewardCreditService $credits
+        private readonly LearningRewardCreditService $credits,
+        private readonly CourseRevisionResolver $revisions
     ) {}
 
     public function claimDaily(User $user): array
@@ -243,7 +242,7 @@ final class LearningRewardService
         Course $course,
         ?array $rewardContract
     ): array {
-        $course = $this->canonicalRewardCourse($course);
+        $course = $this->revisions->archivedOriginFor($course);
         if ($this->usesInstitutionalGrant($user, $course)) {
             return $this->result($user, null, ['excluded_for_grant' => true]);
         }
@@ -318,29 +317,11 @@ final class LearningRewardService
 
     private function usesInstitutionalGrant(User $user, Course $course): bool
     {
-        $course = $this->canonicalRewardCourse($course);
+        $course = $this->revisions->archivedOriginFor($course);
 
         return $this->courseAccess->entitlementFor(
             (int) $user->id,
             (int) $course->id
         )['access_type'] === 'scholarship';
-    }
-
-    private function canonicalRewardCourse(Course $course): Course
-    {
-        if (! DatabaseCapabilities::hasTable('course_authoring_revisions')) {
-            return $course;
-        }
-
-        $archive = CourseAuthoringRevision::query()
-            ->where('revision_course_id', $course->id)
-            ->where('status', CourseAuthoringRevision::ARCHIVED)
-            ->latest('id')
-            ->first();
-        if ($archive) {
-            $course = Course::withTrashed()->find($archive->canonical_course_id) ?? $course;
-        }
-
-        return $course;
     }
 }

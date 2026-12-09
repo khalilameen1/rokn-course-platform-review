@@ -4,18 +4,17 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\CourseAuthoringRevision;
 use App\Models\InternalSignal;
 use App\Models\Project;
 use App\Models\RewardRule;
-use App\Support\DatabaseCapabilities;
 
 /** Capture the earned revision and reward contract before durable hand-off. */
 final readonly class LearningAchievementSignalService
 {
     public function __construct(
         private CurriculumCompletionService $curriculumCompletion,
-        private InternalSignalService $signals
+        private InternalSignalService $signals,
+        private CourseRevisionResolver $revisions
     ) {}
 
     public function record(
@@ -80,15 +79,8 @@ final readonly class LearningAchievementSignalService
         ) {
             $project = Project::query()->find((int) ($payload['project_id'] ?? 0));
             $course = $project?->course;
-            if ($course && DatabaseCapabilities::hasTable('course_authoring_revisions')) {
-                $canonicalId = CourseAuthoringRevision::query()
-                    ->where('revision_course_id', $course->id)
-                    ->where('status', CourseAuthoringRevision::ARCHIVED)
-                    ->latest('id')
-                    ->value('canonical_course_id');
-                $payload['course_id'] = (int) ($canonicalId ?: $course->id);
-            } elseif ($course) {
-                $payload['course_id'] = (int) $course->id;
+            if ($course) {
+                $payload['course_id'] = (int) $this->revisions->archivedOriginFor($course)->id;
             }
         }
 

@@ -27,6 +27,18 @@ final class CourseRevisionResolver
             : $course;
     }
 
+    /** Earned rewards retain their course identity after archival or soft deletion. */
+    public function archivedOriginFor(Course $course): Course
+    {
+        $canonicalId = CourseAuthoringRevision::query()
+            ->where('revision_course_id', $course->id)
+            ->where('status', CourseAuthoringRevision::ARCHIVED)
+            ->latest('id')
+            ->value('canonical_course_id');
+
+        return $canonicalId ? (Course::withTrashed()->find($canonicalId) ?? $course) : $course;
+    }
+
     /** Return an existing working revision without creating one on a read. */
     public function activeDraftFor(Course $course): ?Course
     {

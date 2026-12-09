@@ -115,6 +115,24 @@ final class CourseRevisionResolverTest extends TestCase
         self::assertSame([], $resolver->equivalentEntityMap(Lesson::class, []));
     }
 
+    public function test_reward_identity_keeps_the_archived_origin_including_deleted_courses_but_not_drafts(): void
+    {
+        $canonical = $this->course('Published course');
+        $archive = $this->course('Previous publication');
+        $draft = $this->course('Working copy');
+        $this->revision($canonical, $archive, CourseAuthoringRevision::ARCHIVED, 2);
+        $this->revision($canonical, $draft, CourseAuthoringRevision::DRAFT, 3);
+        $resolver = app(CourseRevisionResolver::class);
+
+        self::assertSame($canonical->id, $resolver->archivedOriginFor($canonical)->id);
+        self::assertSame($canonical->id, $resolver->archivedOriginFor($archive)->id);
+        self::assertSame($draft->id, $resolver->archivedOriginFor($draft)->id);
+        $canonical->delete();
+        $resolved = $resolver->archivedOriginFor($archive);
+        self::assertSame($canonical->id, $resolved->id);
+        self::assertTrue($resolved->trashed());
+    }
+
     private function course(string $name): Course
     {
         $course = new Course;
