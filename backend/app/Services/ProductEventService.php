@@ -131,7 +131,7 @@ final class ProductEventService
 
             $topic = 'product.'.$event->event_name;
             if ($event->wasRecentlyCreated
-                && ($serverEvent || ! in_array($event->event_name, ProductEvent::SERVER_TRANSITIONS, true))
+                && ProductEvent::isTrustedEvent($event->event_name, $event->source)
                 && WebhookEndpoint::subscribers($topic)->isNotEmpty()) {
                 $this->outbox->record(
                     $topic,

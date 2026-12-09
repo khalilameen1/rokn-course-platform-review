@@ -8,7 +8,6 @@ use App\Models\ProductEvent;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Support\Facades\Http;
@@ -31,14 +30,6 @@ final class SendPostHogJourneys implements ShouldBeUnique, ShouldQueue
         }
 
         $events = ProductEvent::query()->trustedTransitions()
-            ->where(function (Builder $query): void {
-                $query->where('source', ProductEvent::SOURCE_SERVER)
-                    ->orWhere(fn (Builder $client) => $client
-                        ->whereIn('source', config('product_events.sources'))
-                        ->whereIn('event_name', array_diff(config('product_events.allowed'), [
-                            'project_submitted', 'project_passed', 'certificate_issued', 'grant_claimed', 'module_completed',
-                        ])));
-            })
             ->whereNotNull('actor_key')
             ->whereNull('posthog_accepted_at')
             ->orderBy('id')->limit(500)->get();

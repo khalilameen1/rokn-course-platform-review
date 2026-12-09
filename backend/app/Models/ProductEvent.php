@@ -15,13 +15,33 @@ final class ProductEvent extends Model
 
     public const LESSON_TRANSITIONS = ['lesson_started', 'lesson_completed'];
 
-    public const SERVER_TRANSITIONS = [...self::CHECKOUT_TRANSITIONS, ...self::LESSON_TRANSITIONS];
+    public const SERVER_TRANSITIONS = [
+        ...self::CHECKOUT_TRANSITIONS, ...self::LESSON_TRANSITIONS,
+        'project_submitted', 'project_passed', 'certificate_issued', 'grant_claimed', 'module_completed',
+    ];
+
+    /** @return list<string> */
+    public static function clientEventNames(): array
+    {
+        return array_values(array_diff((array) config('product_events.allowed'), self::SERVER_TRANSITIONS));
+    }
+
+    public static function isTrustedEvent(string $name, ?string $source): bool
+    {
+        return $source === self::SOURCE_SERVER
+            ? in_array($name, self::SERVER_TRANSITIONS, true)
+            : in_array($source, (array) config('product_events.sources'), true)
+                && in_array($name, self::clientEventNames(), true);
+    }
 
     public function scopeTrustedTransitions(Builder $query): Builder
     {
         return $query->where(fn (Builder $event) => $event
-            ->whereNotIn('event_name', self::SERVER_TRANSITIONS)
-            ->orWhere('source', self::SOURCE_SERVER));
+            ->where(fn (Builder $server) => $server
+                ->where('source', self::SOURCE_SERVER)->whereIn('event_name', self::SERVER_TRANSITIONS))
+            ->orWhere(fn (Builder $client) => $client
+                ->whereIn('source', (array) config('product_events.sources'))
+                ->whereIn('event_name', self::clientEventNames())));
     }
 
     public $timestamps = false;

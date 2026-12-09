@@ -1194,6 +1194,9 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 مقياس الجلسات في الداش محلي ولا يُرسل معرّف الجلسة إلى PostHog
 سجلات `visitors` تاريخية وتخضع لمدة الاحتفاظ المعتادة، وزيارات التطبيق الجديدة تُقاس في `product_events` بدون كتابة من طلب الكتالوج
 حقل `posthog_accepted_at` يعني أن نقطة الاستقبال قبلت الدفعة وقد تتأخر معالجة الأحداث في التقارير
+قرار اعتماد الحدث يملكه `ProductEvent` ويستخدمه سجل التكاملات وعامل الإرسال وتقرير المستخدمين وPostHog
+أحداث الإنجاز القادمة من العميل تظل تشخيصًا للاستقبال ولا تثبت شراءً أو منحةً أو مشروعًا أو شهادةً أو إكمال درس أو وحدة
+مصادر أحداث العميل تأتي من عقد `product_events.json` المشترك بين التطبيق والباك
 عند مقارنة تقرير التحويل استخدم هوية الطالب نفسها ونافذة ١٤ يومًا وطابق الكورس بين الخطوات والدرس أيضًا في تقرير المشاهدة
 الفترة تخص بداية الرحلة ويمكن أن يقع التأكيد بعدها داخل النافذة ويظل الطالب الذي اشترى مرتين طالبًا واحدًا في الإجمالي
 
@@ -1213,7 +1216,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 [ProductAnalytics](../backend/app/Filament/Pages/ProductAnalytics.php) · [CommercialReport](../backend/app/Filament/Pages/CommercialReport.php)
 
 **اختبارات قريبة**<br>
-[ProductEventEndpointTest.php](../backend/tests/Feature/ProductEventEndpointTest.php) · [AdminProductAnalyticsReadServiceTest.php](../backend/tests/Feature/AdminProductAnalyticsReadServiceTest.php)
+[ProductEventEndpointTest.php](../backend/tests/Feature/ProductEventEndpointTest.php) · [ProductEventTrustTest.php](../backend/tests/Feature/ProductEventTrustTest.php) · [AdminProductAnalyticsReadServiceTest.php](../backend/tests/Feature/AdminProductAnalyticsReadServiceTest.php)
 
 <details>
 <summary>مسارات الطلب والمعالج</summary>

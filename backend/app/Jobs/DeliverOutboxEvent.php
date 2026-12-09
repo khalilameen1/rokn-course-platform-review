@@ -58,10 +58,11 @@ final class DeliverOutboxEvent implements ShouldQueue
             return;
         }
 
-        // Pending events recorded by older clients must not fan out as server receipts.
+        // Queued product events obey the same trust policy as new records and reports.
         $untrustedTransition = str_starts_with($event->topic, 'product.')
-            && in_array(substr($event->topic, strlen('product.')), ProductEvent::SERVER_TRANSITIONS, true)
-            && ($event->payload['source'] ?? null) !== ProductEvent::SOURCE_SERVER;
+            && ! ProductEvent::isTrustedEvent(
+                substr($event->topic, strlen('product.')), $event->payload['source'] ?? null
+            );
         if ($untrustedTransition) {
             $event->forceFill([
                 'status' => OutboxEvent::STATUS_SKIPPED,
