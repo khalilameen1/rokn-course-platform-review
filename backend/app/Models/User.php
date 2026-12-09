@@ -22,6 +22,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 
+/** @property string $role */
 class User extends Authenticatable implements FilamentUser, HasName
 {
     use HasApiTokens, HasPhoto, InvalidatesCourseCatalogue, Notifiable, ResolvesLocalizedAttributes, SoftDeletes, TwoFactorAuthenticatable;
@@ -122,7 +123,7 @@ class User extends Authenticatable implements FilamentUser, HasName
         return $this->hasOne(UserWhatsAppConnection::class);
     }
 
-    /** @var array */
+    /** @var list<string> */
     protected $fillable = [
         'name', 'email', 'password', 'phone', 'gender', 'birthday', 'social_provider', 'social_id',
         'device_os', 'first_name',
@@ -220,14 +221,14 @@ class User extends Authenticatable implements FilamentUser, HasName
     /**
      * The attributes that should be hidden for arrays.
      *
-     * @var array
+     * @var list<string>
      */
     protected $hidden = [
         'password', 'remember_token', 'api_token', 'access_token',
         'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_used_step', 'coach_paused',
     ];
 
-    /** @var array */
+    /** @var array<string, string> */
     protected $casts = [
         'active' => 'boolean',
         'coach_paused' => 'boolean',
@@ -254,7 +255,7 @@ class User extends Authenticatable implements FilamentUser, HasName
     /**
      * The accessors to append to the model's array form.
      *
-     * @var array
+     * @var list<string>
      */
     protected $appends = [
         'completed_lessons_count',
@@ -309,7 +310,7 @@ class User extends Authenticatable implements FilamentUser, HasName
     }
 
     /**
-     * Get student section progress for this user.
+     * @return HasMany<StudentSectionProgress, $this>
      */
     public function sectionProgress(): HasMany
     {
@@ -360,7 +361,7 @@ class User extends Authenticatable implements FilamentUser, HasName
     }
 
     /**
-     * Get the student notifications for the user.
+     * @return HasMany<StudentNotification, $this>
      */
     public function studentNotifications(): HasMany
     {
