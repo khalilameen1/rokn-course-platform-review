@@ -201,7 +201,9 @@ class DeviceLoginService
                         })
                         ->lockForUpdate()
                         ->get()
-                        ->each(static fn (ApiToken $token): mixed => $token->revoke());
+                        ->each(static function (ApiToken $token): void {
+                            $token->revoke();
+                        });
                     $user->deviceTokens()
                         ->whereNull('device_id')
                         ->delete();
@@ -239,7 +241,9 @@ class DeviceLoginService
                     ->map(static fn ($value): string => trim((string) $value))
                     ->filter()
             );
-            $overflow->each(static fn (ApiToken $token): mixed => $token->revoke());
+            $overflow->each(static function (ApiToken $token): void {
+                $token->revoke();
+            });
         } while ($overflow->isNotEmpty());
 
         $retiredDeviceIds = $retiredDeviceIds->unique()->values();
@@ -530,6 +534,32 @@ class DeviceLoginService
                 $this->removeOrphanedPushRegistrations((int) $owner, $owned->pluck('device_id')->all());
             }
         }, 3);
+    }
+
+    public function purgeExpiredSessions(): void
+    {
+        do {
+            $tokens = ApiToken::query()->whereHasExpired()
+                ->orderBy('expired_at')->limit(1000)->get(['token', 'user_id']);
+
+            foreach ($tokens->groupBy('user_id') as $userId => $owned) {
+                DB::transaction(function () use ($userId, $owned): void {
+                    // Login issuance takes this same owner lock. A renewed or
+                    // replacement session must retain its push registration.
+                    User::withTrashed()->whereKey($userId)->lockForUpdate()->first();
+                    $expired = ApiToken::query()->whereKey($owned->modelKeys())
+                        ->whereHasExpired()->lockForUpdate()->get(['token', 'device_id']);
+                    if ($expired->isEmpty()) {
+                        return;
+                    }
+                    ApiToken::query()->whereKey($expired->modelKeys())->whereHasExpired()->delete();
+                    $this->removeOrphanedPushRegistrations(
+                        (int) $userId,
+                        $expired->pluck('device_id')->filter()->all(),
+                    );
+                }, 3);
+            }
+        } while ($tokens->count() === 1000);
     }
 
     /** @param array<int, string> $deviceIds */

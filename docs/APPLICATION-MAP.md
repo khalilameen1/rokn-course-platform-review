@@ -269,6 +269,9 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه عبر [HasApiTokens](../backend/app/Traits/HasApiTokens.php)
 سياسة الجهاز وإبطال الجلسة ومدة صلاحيتها في [ApiTokenPolicy](../backend/app/Auth/ApiTokenPolicy.php)
 تدوير الجلسة يظل تحت قفل خدمة الجلسات
+`DeviceLoginService::purgeExpiredSessions` ينظف الجلسات على دفعات ويعيد فحص انتهاء الصلاحية تحت قفل الحساب
+عرض الأجهزة وتجديد الجلسة والتنظيف يستخدمون نطاق `ApiToken::whereHasNotExpired` ولا توجد صلاحية دائمة لتاريخ انتهاء مفقود
+إزالة Push بعد التنظيف تستخدم نفس قرار إزالة التسجيل بعد إنهاء جلسة الجهاز
 
 **البيانات**<br>
 [User](../backend/app/Models/User.php) → `users` · [SocialAccount](../backend/app/Models/SocialAccount.php) → `social_accounts` · [ApiToken](../backend/app/Models/ApiToken.php) → `api_tokens`

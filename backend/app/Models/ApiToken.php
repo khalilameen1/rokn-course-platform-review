@@ -90,7 +90,7 @@ final class ApiToken extends PersonalAccessToken
 
     public function hasExpired(): bool
     {
-        return $this->expired_at === null || $this->expired_at->isPast();
+        return $this->expired_at === null || $this->expired_at->lte(now());
     }
 
     public function accessHasExpired(): bool
@@ -127,7 +127,11 @@ final class ApiToken extends PersonalAccessToken
         return $this->belongsTo(User::class);
     }
 
-    /** All app tokens belong to a learner or staff user in the same session table. */
+    /**
+     * All app tokens belong to a learner or staff user in the same session table.
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function tokenable(): BelongsTo
     {
         return $this->user();
