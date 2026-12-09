@@ -27,36 +27,6 @@ parameters:
 
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 4
-			path: app/Console/Commands/SendLearningNudges.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name_ar\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Console/Commands/SendLearningNudges.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name_en\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Console/Commands/SendLearningNudges.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:isPublishedForLearning\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Console/Commands/SendLearningNudges.php
-
-		-
-			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:first\(\) expects \(callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: bool\)\|null, Closure\(App\\Models\\CourseEnrollment\)\: bool given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Console/Commands/SendLearningNudges.php
-
-		-
 			message: '#^Offset ''ready'' on array\{ready\: bool, generation\: string\|null, checkpoint_at\: mixed, reason\: string\|null\} on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
 			count: 1
@@ -2012,73 +1982,6 @@ parameters:
 			path: app/Models/Coupon.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Course\:\:\$car_licence\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Course.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Course\:\:\$car_photo\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Course.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Course\:\:\$car_photo2\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Course.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Course\:\:\$certification\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Models/Course.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Course\:\:\$family\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Models/Course.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Course\:\:\$galleyPhoto\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Course.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Course\:\:\$identity\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Models/Course.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Course\:\:\$licence\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Models/Course.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Course\:\:\$personal\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Course.php
-
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Course\:\:\$photos\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Course.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>\:\:students\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Models/Course.php
-
-		-
 			message: '#^Call to an undefined static method App\\Models\\CourseAccessPlan\:\:restored\(\)\.$#'
 			identifier: staticMethod.notFound
 			count: 1
@@ -2092,24 +1995,6 @@ parameters:
 			identifier: booleanAnd.rightAlwaysFalse
 			count: 1
 			path: app/Models/CourseCode.php
-
-		-
-			message: '#^Call to an undefined static method App\\Models\\CourseEnrollment\:\:restored\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: app/Models/CourseEnrollment.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$project\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/CourseModule.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:userPassed\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Models/CourseSection.php
 
 		-
 			message: '#^Unsafe usage of new static\(\)\.$#'
@@ -2225,12 +2110,6 @@ parameters:
 			identifier: property.notFound
 			count: 1
 			path: app/Models/Package.php
-
-		-
-			message: '#^Call to an undefined static method App\\Models\\Path\:\:restored\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: app/Models/Path.php
 
 		-
 			message: '#^PHPDoc type array of property App\\Models\\PaymentMethod\:\:\$casts is not covariant with PHPDoc type array\<string, string\> of overridden property Illuminate\\Database\\Eloquent\\Model\:\:\$casts\.$#'
