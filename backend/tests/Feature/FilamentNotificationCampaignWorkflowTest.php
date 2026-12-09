@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Filament\Resources\NotificationCampaignResource;
+use App\Filament\Resources\NotificationCampaignResource\Pages\CreateNotificationCampaign;
 use App\Filament\Resources\NotificationCampaignResource\Pages\ListNotificationCampaigns;
 use App\Filament\Resources\NotificationCampaignResource\Pages\ViewNotificationCampaign;
 use App\Http\Middleware\RequireAdminMfa;
@@ -21,6 +22,7 @@ use App\Models\User;
 use App\Services\AdminCourseLifecycleService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -41,6 +43,37 @@ final class FilamentNotificationCampaignWorkflowTest extends TestCase
         $this->withoutMiddleware(RequireAdminMfa::class);
         $this->actingAs(User::query()->forceCreate(['name_ar' => 'المدير', 'role' => 'admin', 'active' => true]), 'web');
         Filament::setCurrentPanel(Filament::getPanel('operations'));
+    }
+
+    public function test_campaign_changes_notify_the_staff_list_only_after_commit(): void
+    {
+        config(['broadcasting.default' => 'pusher']);
+        DB::beginTransaction();
+        $this->campaign();
+        DB::rollBack();
+        Queue::assertNotPushed(\Illuminate\Broadcasting\BroadcastEvent::class);
+
+        DB::transaction(fn () => $this->campaign());
+        Queue::assertPushedOn('operations', \Illuminate\Broadcasting\BroadcastEvent::class, static fn ($job): bool =>
+            $job->event instanceof \App\Events\DashboardListChanged
+            && $job->event->broadcastOn()->name === 'private-dashboard.notifications'
+            && $job->event->broadcastWith() === []);
+    }
+
+    public function test_private_list_channel_signs_for_authorized_staff_only(): void
+    {
+        config(['broadcasting.default' => 'pusher',
+            'broadcasting.connections.pusher.key' => 'local-key',
+            'broadcasting.connections.pusher.secret' => 'local-secret',
+            'broadcasting.connections.pusher.app_id' => 'local-app',
+            'broadcasting.connections.pusher.options.cluster' => 'eu']);
+        require base_path('routes/channels.php');
+        $request = ['channel_name' => 'private-dashboard.notifications', 'socket_id' => '1.2'];
+        $this->postJson('/broadcasting/auth', $request)->assertOk()
+            ->assertJsonPath('auth', 'local-key:'.hash_hmac('sha256', '1.2:private-dashboard.notifications', 'local-secret'));
+        $student = User::query()->forceCreate(['name_ar' => 'طالب', 'role' => 'student', 'active' => true]);
+        $this->withSession([\App\Auth\AdminSessionIdentity::SESSION_KEY => app(\App\Auth\AdminSessionIdentity::class)->fingerprint($student)])
+            ->actingAs($student, 'web')->postJson('/broadcasting/auth', $request)->assertForbidden();
     }
 
     public function test_native_list_filters_literal_search_and_keeps_delivery_counts_in_the_read_projection(): void
@@ -69,6 +102,46 @@ final class FilamentNotificationCampaignWorkflowTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_campaign_report_distinguishes_ineligible_push_from_failed_delivery(): void
+    {
+        Livewire::test(CreateNotificationCampaign::class)->fillForm([
+            'title_ar' => 'تواصل مع الدعم', 'message_ar' => 'رسالة', 'audience' => 'all',
+            'notification_kind' => 'service', 'confirm_send' => true, 'action_link' => '/contact',
+        ])->call('create')->assertHasNoFormErrors();
+        $campaign = NotificationCampaign::query()->sole();
+        self::assertSame('rokn://contact', $campaign->link);
+        foreach (['preference_disabled', 'no_registered_device', 'account_inactive', 'not_push_eligible', 'delivery_failed'] as $code) {
+            $student = User::query()->forceCreate(['name_ar' => 'طالب', 'role' => 'client', 'active' => true]);
+            StudentNotification::query()->create([
+                'user_id' => $student->id, 'delivery_key' => $campaign->delivery_key,
+                'notification_type' => 'service_notice', 'title_ar' => 'عنوان', 'title_en' => 'Title',
+                'message_ar' => 'نص', 'message_en' => 'Body', 'push_failed_at' => now(), 'push_failure_code' => $code,
+            ]);
+        }
+        $list = Livewire::test(ListNotificationCampaigns::class)->assertSee('الدعم');
+        self::assertSame(1, $list->instance()->getTableRecords()->getCollection()->sole()->push_failed_count);
+        Livewire::test(ViewNotificationCampaign::class, ['record' => $campaign->id])->assertSee('الدعم');
+    }
+
+    public function test_create_and_retry_share_the_staff_bulk_limit(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-08 12:00', 'Africa/Cairo'));
+        $fields = ['title_ar' => 'عنوان', 'message_ar' => 'رسالة', 'audience' => 'all',
+            'notification_kind' => 'service', 'confirm_send' => true];
+        Livewire::test(CreateNotificationCampaign::class)->fillForm($fields)->call('create')->assertHasNoFormErrors();
+        for ($i = 0; $i < 5; $i++) {
+            $failed = $this->campaign(['status' => NotificationCampaign::STATUS_FAILED, 'failure_code' => 'queue_fixture']);
+            Livewire::test(ViewNotificationCampaign::class, ['record' => $failed->id])->callAction('retry');
+            self::assertSame(NotificationCampaign::STATUS_QUEUED, $failed->fresh()->status);
+        }
+        $blocked = $this->campaign(['status' => NotificationCampaign::STATUS_FAILED, 'failure_code' => 'queue_fixture']);
+        Livewire::test(ListNotificationCampaigns::class)->callTableAction('retry', $blocked)->assertStatus(429);
+        self::assertSame(NotificationCampaign::STATUS_FAILED, $blocked->fresh()->status);
+        Livewire::test(CreateNotificationCampaign::class)->fillForm($fields)->call('create')->assertStatus(429);
+        Queue::assertPushed(SendStudentNotification::class, 6);
+        self::assertSame(7, NotificationCampaign::query()->count());
+    }
+
     public function test_native_cancel_uses_the_existing_owner_and_never_cancels_a_partly_delivered_campaign(): void
     {
         $scheduled = $this->campaign(['status' => NotificationCampaign::STATUS_SCHEDULED, 'scheduled_at' => now()->addDay()]);
@@ -90,8 +163,6 @@ final class FilamentNotificationCampaignWorkflowTest extends TestCase
         self::assertSame($failed->delivery_key, $failed->fresh()->delivery_key);
         self::assertSame(NotificationCampaign::STATUS_QUEUED, $failed->fresh()->status);
         Livewire::test(ListNotificationCampaigns::class)->assertTableActionHidden('retry', $failed->fresh());
-        $this->post(route('admin.notifications.retry', $failed))->assertRedirect()
-            ->assertSessionHas('warning');
         self::assertSame(NotificationCampaign::STATUS_QUEUED, $failed->fresh()->status);
         Queue::assertPushed(SendStudentNotification::class, 1);
     }

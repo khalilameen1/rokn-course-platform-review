@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\AccountFileDeletion;
-
 use App\Jobs\RecordQueueHeartbeat;
+use App\Models\AccountFileDeletion;
 use App\Models\Certificate;
+use App\Models\CourseChatTurn;
 use App\Models\InternalSignal;
 use App\Models\OutboxEvent;
 use App\Models\ProjectFeedbackMessage;
+use App\Models\StoreNotificationEvent;
 use App\Models\StudentNotification;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -37,6 +39,20 @@ final class OperationalRuntimeService
                 'kind' => 'event', 'id' => (int) $event->id, 'title' => (string) $event->topic,
                 'description' => 'حدث #'.$event->id.' · '.$event->attempts.' محاولات', 'occurred_at' => $event->updated_at,
             ];
+        }
+        if (Schema::hasTable('internal_signals')) {
+            $signals = $this->staleInternalSignals()
+                ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [InternalSignal::STATUS_FAILED])
+                ->oldest('updated_at')->orderBy('id')->limit(10)
+                ->get(['id', 'type', 'status', 'attempts', 'updated_at']);
+            foreach ($signals as $signal) {
+                $state = $signal->status === InternalSignal::STATUS_FAILED ? 'فشلت' : 'متأخرة';
+                $records['signal:'.$signal->id] = [
+                    'kind' => 'signal', 'id' => (int) $signal->id, 'title' => $signal->type,
+                    'description' => 'إشارة #'.$signal->id.' · '.$state.' · '.$signal->attempts.' محاولات',
+                    'occurred_at' => $signal->updated_at,
+                ];
+            }
         }
 
         return $records;
@@ -151,9 +167,26 @@ final class OperationalRuntimeService
             return ['stale_internal' => 0, 'pending' => 0, 'processing' => 0];
         }
 
-        $staleBefore = now()->subMinutes(5);
         $base = InternalSignal::query();
-        $stale = InternalSignal::query()
+        $stale = $this->staleInternalSignals();
+
+        return [
+            'pending' => (clone $base)->where('status', InternalSignal::STATUS_PENDING)->count(),
+            'processing' => (clone $base)->where('status', InternalSignal::STATUS_PROCESSING)->count(),
+            'stale_internal' => (clone $stale)->count(),
+            'stale_internal_oldest_at' => (clone $stale)->min('created_at'),
+            'stale_internal_affected' => (clone $stale)
+                ->distinct()
+                ->count('aggregate_id'),
+        ];
+    }
+
+    /** @return Builder<InternalSignal> */
+    private function staleInternalSignals(): Builder
+    {
+        $staleBefore = now()->subMinutes(5);
+
+        return InternalSignal::query()
             ->where(function ($query) use ($staleBefore): void {
                 $query->where(function ($pending) use ($staleBefore): void {
                     $pending->where('status', InternalSignal::STATUS_PENDING)
@@ -167,15 +200,6 @@ final class OperationalRuntimeService
                 });
             });
 
-        return [
-            'pending' => (clone $base)->where('status', InternalSignal::STATUS_PENDING)->count(),
-            'processing' => (clone $base)->where('status', InternalSignal::STATUS_PROCESSING)->count(),
-            'stale_internal' => (clone $stale)->count(),
-            'stale_internal_oldest_at' => (clone $stale)->min('created_at'),
-            'stale_internal_affected' => (clone $stale)
-                ->distinct()
-                ->count('aggregate_id'),
-        ];
     }
 
     /** @return array<string, mixed> */
@@ -315,6 +339,22 @@ final class OperationalRuntimeService
             $result['stale_messages_affected'] = (clone $stale)->distinct()->count('thread_id');
             $result['stale_messages_oldest_at'] = (clone $stale)->min('updated_at');
         }
+        if (Schema::hasTable('course_chat_turns')) {
+            $stale = CourseChatTurn::query()
+                ->where(function ($query): void {
+                    $query->where('status', CourseChatTurn::QUEUED)
+                        ->where('updated_at', '<=', now()->subSeconds(CourseChatTurn::queuedGraceSeconds()));
+                })->orWhere(function ($query): void {
+                    $query->where('status', CourseChatTurn::STREAMING)
+                        ->where('updated_at', '<=', now()->subSeconds(CourseChatTurn::streamingGraceSeconds()));
+                });
+            $result['stale_messages'] += (clone $stale)->count();
+            $result['stale_messages_affected'] += (clone $stale)->distinct()->count('user_id');
+            $oldest = (clone $stale)->min('updated_at');
+            if ($oldest && (! isset($result['stale_messages_oldest_at']) || $oldest < $result['stale_messages_oldest_at'])) {
+                $result['stale_messages_oldest_at'] = $oldest;
+            }
+        }
         if (Schema::hasTable('ai_usage_events') && Schema::hasColumn('ai_usage_events', 'reservation_expires_at')) {
             $expired = DB::table('ai_usage_events')
                 ->where('status', 'reserved')
@@ -388,16 +428,11 @@ final class OperationalRuntimeService
         $stalled = 0;
         $stalledOldest = null;
         if (Schema::hasTable('store_notification_events')) {
-            $query = DB::table('store_notification_events')->where('status', 'review_required');
+            $query = StoreNotificationEvent::query()->needsAttention()->where('status', 'review_required');
             $review += (clone $query)->count();
             $oldest = (clone $query)->min('received_at');
 
-            $stalledQuery = DB::table('store_notification_events')
-                ->where('status', 'received')
-                ->where('received_at', '<=', now()->subMinutes(max(
-                    5,
-                    (int) config('operations.store_notification_stale_minutes', 10)
-                )));
+            $stalledQuery = StoreNotificationEvent::query()->needsAttention()->where('status', 'received');
             $stalled = (clone $stalledQuery)->count();
             $stalledOldest = (clone $stalledQuery)->min('received_at');
         }

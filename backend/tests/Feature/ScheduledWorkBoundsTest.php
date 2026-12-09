@@ -23,6 +23,21 @@ final class ScheduledWorkBoundsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_profile_retry_receipts_expire_after_thirty_days(): void
+    {
+        $user = User::query()->forceCreate(['email' => 'profile-receipt@example.test', 'name_ar' => 'طالب', 'role' => 'student']);
+        $insert = fn ($date) => DB::table('profile_update_receipts')->insertGetId([
+            'user_id' => $user->id, 'client_request_id' => (string) Str::uuid(),
+            'request_fingerprint' => hash('sha256', 'profile-edit'), 'profile_revision' => 1,
+            'created_at' => $date, 'updated_at' => $date,
+        ]);
+        $old = $insert(now()->subDays(31));
+        $recent = $insert(now()->subDay());
+        $this->artisan('data:prune-operational', ['--limit' => 100])->assertSuccessful();
+        $this->assertDatabaseMissing('profile_update_receipts', ['id' => $old]);
+        $this->assertDatabaseHas('profile_update_receipts', ['id' => $recent]);
+    }
+
     public function test_prune_keeps_deleting_chunks_until_the_backlog_is_gone(): void
     {
         $this->productEvents(250, now()->subDays(181));
@@ -84,7 +99,7 @@ final class ScheduledWorkBoundsTest extends TestCase
         ]);
         $thread = ProjectFeedbackThread::query()->create([
             'public_id' => (string) Str::uuid(), 'user_id' => $learner->id, 'project_id' => $project->id,
-            'submission_id' => $submission->id, 'course_id' => $course->id, 'feedback_level' => 'enhanced',
+            'submission_id' => $submission->id, 'course_id' => $course->id,
         ]);
         $base = [
             'user_id' => $learner->id, 'course_id' => $course->id, 'purpose' => AiInputAttachment::PURPOSE_PROJECT_FOLLOWUP,
@@ -281,7 +296,7 @@ final class ScheduledWorkBoundsTest extends TestCase
             'course_id' => 1,
             'status' => $status,
             'channel' => 'direct',
-            'terms' => '{}',
+            'terms' => json_encode(['funding_mode' => 'course_payment'], JSON_THROW_ON_ERROR),
             'terms_hash' => str_repeat('a', 64),
             'expires_at' => now()->addHour(),
             'created_at' => now(),
