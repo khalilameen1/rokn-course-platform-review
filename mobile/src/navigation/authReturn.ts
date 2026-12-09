@@ -43,29 +43,6 @@ const cleanPurchasePlanCode = (value: unknown): string | undefined => {
   return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(normalized) ? normalized : undefined;
 };
 
-const cleanPurchaseCouponCode = (value: unknown): string | undefined => {
-  const normalized = typeof value === 'string' ? value.trim() : '';
-  return normalized &&
-    normalized.length <= 100 &&
-    !Array.from(normalized).some(character => {
-      const code = character.charCodeAt(0);
-      return code <= 31 || code === 127;
-    })
-    ? normalized
-    : undefined;
-};
-
-const purchaseReturnFields = (params: Record<string, unknown> | null) => {
-  const purchasePlanCode = cleanPurchasePlanCode(params?.purchasePlanCode);
-  const purchaseCouponCode = cleanPurchaseCouponCode(
-    params?.purchaseCouponCode,
-  );
-  return {
-    ...(purchasePlanCode ? {purchasePlanCode} : {}),
-    ...(purchaseCouponCode ? {purchaseCouponCode} : {}),
-  };
-};
-
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -121,6 +98,9 @@ export const safeLoginReturnTo = (
   if (!courseId) return undefined;
 
   if (name === 'CourseDetails') {
+    const purchasePlanCode = params?.openPurchase === true
+      ? cleanPurchasePlanCode(params.purchasePlanCode)
+      : undefined;
     return {
       name,
       params: {
@@ -128,7 +108,7 @@ export const safeLoginReturnTo = (
         openCodeRedemption: params?.openCodeRedemption === true,
         openFullTrackUpgrade: cleanUpgradeIntent(params?.openFullTrackUpgrade),
         openPurchase: params?.openPurchase === true,
-        ...(params?.openPurchase === true ? purchaseReturnFields(params) : {}),
+        ...(purchasePlanCode ? {purchasePlanCode} : {}),
         resumeAfterPreview: params?.resumeAfterPreview === true,
         resumeReelId: cleanId(params?.resumeReelId),
       },
