@@ -214,6 +214,8 @@ class AppVersionPolicyTest extends TestCase
             ->assertJsonPath('data.update_required', true)
             ->assertJsonPath('data.is_force_update', true)
             ->assertJsonPath('data.client_compatible', false)
+            ->assertJsonPath('data.api_contract.canonical_base', '/api/v1')
+            ->assertJsonMissingPath('data.api_contract.legacy_base')
             ->assertJsonPath('data.api_contract.client_version', 1)
             ->assertJsonPath('data.api_contract.missing_capabilities.0', 'app_update_policy_v2');
 

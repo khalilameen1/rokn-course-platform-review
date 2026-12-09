@@ -13,14 +13,6 @@ final class AppReleasePolicyService
 {
     public const VERSION_PATTERN = '/^\d+(?:\.\d+){1,3}$/';
 
-    public const VERSION_NAME_LENGTH = 40;
-
-    public const UPDATE_MESSAGE_LENGTH = 500;
-
-    public const DOWNLOAD_URL_LENGTH = 2048;
-
-    public const RELEASE_NOTES_LENGTH = 5000;
-
     public static function requiresDownloadUrl(bool $active, bool $forced): bool
     {
         return $active || $forced;
@@ -81,7 +73,10 @@ final class AppReleasePolicyService
 
     public function isAllowedDownloadUrl(string $channel, mixed $value): bool
     {
-        $parts = is_string($value) ? parse_url(trim($value)) : false;
+        if (! is_string($value) || mb_strlen(trim($value)) > config('learner_contracts.app_release.download_url_length')) {
+            return false;
+        }
+        $parts = parse_url(trim($value));
         if (! is_array($parts)
             || strtolower((string) ($parts['scheme'] ?? '')) !== 'https'
             || isset($parts['user'])
@@ -102,7 +97,8 @@ final class AppReleasePolicyService
                     trim((string) ($query['id'] ?? '')),
                 ),
             self::CHANNEL_APP_STORE => $host === 'apps.apple.com'
-                && preg_match('#^/(?:[a-z]{2}/)?app/(?:[^/]+/)?id6819903074/?$#i', $path) === 1,
+                && preg_match('#^/(?:[a-z]{2}/)?app/(?:[^/]+/)?id(\d+)/?$#i', $path, $match) === 1
+                && $match[1] === config('learner_contracts.app_release.apple_store_id'),
             self::CHANNEL_DIRECT => in_array($host, ['rokn.app', 'www.rokn.app'], true)
                 && str_ends_with(strtolower($path), '.apk'),
             default => false,
