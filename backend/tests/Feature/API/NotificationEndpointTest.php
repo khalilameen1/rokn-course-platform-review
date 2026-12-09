@@ -7,6 +7,7 @@ namespace Tests\Feature\API;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\StudentNotification;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -131,6 +132,31 @@ class NotificationEndpointTest extends ApiTestCase
             'user_id' => $this->user->id,
             'is_read' => false,
         ]);
+    }
+
+    public function test_bulk_read_preserves_the_first_receipt_for_a_stale_single_read_and_other_accounts(): void
+    {
+        $stale = StudentNotification::query()->findOrFail(1);
+        $other = User::query()->forceCreate(['name_ar' => 'طالب آخر', 'email' => 'other-inbox@rokn.test', 'role' => 'client', 'active' => true]);
+        $otherNotice = $stale->replicate()->fill(['user_id' => $other->id]);
+        $otherNotice->save();
+        $this->actingAs($this->user, 'api')->postJson('/api/v1/notifications/mark-all-read')
+            ->assertOk()->assertJsonPath('data.updated_count', 1);
+        $firstReadAt = $stale->fresh()->read_at;
+        self::assertNotNull($firstReadAt);
+        self::assertFalse($otherNotice->fresh()->is_read);
+
+        $this->travel(5)->minutes();
+        self::assertTrue($stale->markAsRead());
+        self::assertTrue($stale->read_at->equalTo($firstReadAt));
+        $newNotice = $stale->replicate()->fill(['is_read' => false, 'read_at' => null]);
+        $newNotice->save();
+        $this->postJson('/api/v1/notifications/mark-all-read')->assertOk()->assertJsonPath('data.updated_count', 1);
+        self::assertTrue($newNotice->fresh()->is_read);
+        self::assertTrue($newNotice->fresh()->read_at->greaterThan($firstReadAt));
+        self::assertTrue($stale->fresh()->read_at->equalTo($firstReadAt));
+        self::assertFalse($otherNotice->fresh()->is_read);
+        $this->postJson('/api/v1/notifications/mark-all-read')->assertOk()->assertJsonPath('data.updated_count', 0);
     }
 
     public function test_notification_endpoints_require_authentication(): void

@@ -136,6 +136,17 @@ class StudentNotification extends Model
         return $query->where('notification_type', $type);
     }
 
+    public static function markAllAsReadForUser(int $userId): int
+    {
+        return static::query()->where('user_id', $userId)->unread()->update(self::readReceipt());
+    }
+
+    /** @return array{is_read: true, read_at: \Illuminate\Support\Carbon} */
+    private static function readReceipt(): array
+    {
+        return ['is_read' => true, 'read_at' => now()];
+    }
+
     /**
      * Mark the notification as read.
      *
@@ -147,16 +158,13 @@ class StudentNotification extends Model
             return true;
         }
 
-        $readAt = now();
+        $receipt = self::readReceipt();
         $updated = static::query()
             ->whereKey($this->getKey())
-            ->where('is_read', false)
-            ->update([
-                'is_read' => true,
-                'read_at' => $readAt,
-            ]);
+            ->unread()
+            ->update($receipt);
         if ($updated === 1) {
-            $this->forceFill(['is_read' => true, 'read_at' => $readAt]);
+            $this->forceFill($receipt);
 
             return true;
         }

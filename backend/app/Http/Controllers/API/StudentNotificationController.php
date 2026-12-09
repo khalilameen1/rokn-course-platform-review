@@ -184,12 +184,7 @@ final class StudentNotificationController extends Controller
                 return $this->responses->error('سجّل الدخول أولًا', 401);
             }
 
-            $updatedCount = StudentNotification::where('user_id', $user->id)
-                ->unread()
-                ->update([
-                    'is_read' => true,
-                    'read_at' => now(),
-                ]);
+            $updatedCount = StudentNotification::markAllAsReadForUser((int) $user->id);
             $data = ['updated_count' => $updatedCount];
 
             return $this->responses->success(
