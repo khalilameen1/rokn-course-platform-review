@@ -29,15 +29,7 @@ class Project extends Model
      */
     public function getRequirementsTextAttribute()
     {
-        if (! array_key_exists('requirements_text_ar', $this->attributes) && ! array_key_exists('requirements_text_en', $this->attributes)) {
-            return $this->attributes['requirements_text'] ?? null;
-        }
-
-        return $this->localizedValue(
-            'requirements_text_ar',
-            'requirements_text_en',
-            'requirements_text'
-        );
+        return $this->localizedValueOrRaw('requirements_text_ar', 'requirements_text_en', 'requirements_text');
     }
 
     /**

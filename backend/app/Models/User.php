@@ -147,12 +147,7 @@ class User extends Authenticatable implements FilamentUser, HasName
      */
     public function getNameAttribute()
     {
-        // Check if we're accessing the raw attribute (to avoid infinite loop)
-        if (! array_key_exists('name_ar', $this->attributes) && ! array_key_exists('name_en', $this->attributes)) {
-            return $this->attributes['name'] ?? null;
-        }
-
-        return $this->localizedValue('name_ar', 'name_en', 'name');
+        return $this->localizedValueOrRaw('name_ar', 'name_en', 'name');
     }
 
     /**
@@ -162,12 +157,7 @@ class User extends Authenticatable implements FilamentUser, HasName
      */
     public function getBioAttribute()
     {
-        // Check if we're accessing the raw attribute (to avoid infinite loop)
-        if (! array_key_exists('bio_ar', $this->attributes) && ! array_key_exists('bio_en', $this->attributes)) {
-            return $this->attributes['bio'] ?? null;
-        }
-
-        return $this->localizedValue('bio_ar', 'bio_en', 'bio');
+        return $this->localizedValueOrRaw('bio_ar', 'bio_en', 'bio');
     }
 
     /**

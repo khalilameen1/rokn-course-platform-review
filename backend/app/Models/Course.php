@@ -26,7 +26,6 @@ class Course extends Model
 {
     //
     use HasFactory, HasPhoto, InvalidatesCourseCatalogue, ResolvesLocalizedAttributes, SoftDeletes;
-
     use RecordsStaffChanges;
 
     public const BADGE_TRACKS = ['professional' => 'مهني', 'freelance' => 'فريلانس'];
@@ -116,19 +115,11 @@ class Course extends Model
     // Computed attributes for backward compatibility
     public function getTitleAttribute()
     {
-        if (! array_key_exists('name_ar', $this->attributes) && ! array_key_exists('name_en', $this->attributes)) {
-            return null;
-        }
-
         return $this->localizedValue('name_ar', 'name_en');
     }
 
     public function getDescriptionAttribute()
     {
-        if (! array_key_exists('description_ar', $this->attributes) && ! array_key_exists('description_en', $this->attributes)) {
-            return null;
-        }
-
         return $this->localizedValue('description_ar', 'description_en');
     }
 

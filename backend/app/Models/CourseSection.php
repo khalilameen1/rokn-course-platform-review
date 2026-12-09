@@ -45,11 +45,7 @@ class CourseSection extends Model
      */
     public function getTitleAttribute()
     {
-        if (! array_key_exists('title_ar', $this->attributes) && ! array_key_exists('title_en', $this->attributes)) {
-            return $this->attributes['title'] ?? null;
-        }
-
-        return $this->localizedValue('title_ar', 'title_en', 'title');
+        return $this->localizedValueOrRaw('title_ar', 'title_en', 'title');
     }
 
     /** Get the learner content owned by this position in the course map. */

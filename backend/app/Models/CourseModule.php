@@ -31,11 +31,7 @@ class CourseModule extends Model
      */
     public function getTitleAttribute()
     {
-        if (! array_key_exists('title_ar', $this->attributes) && ! array_key_exists('title_en', $this->attributes)) {
-            return $this->attributes['title'] ?? null;
-        }
-
-        return $this->localizedValue('title_ar', 'title_en', 'title');
+        return $this->localizedValueOrRaw('title_ar', 'title_en', 'title');
     }
 
     public function outlineTitle(): string
@@ -48,11 +44,7 @@ class CourseModule extends Model
      */
     public function getDescriptionAttribute()
     {
-        if (! array_key_exists('description_ar', $this->attributes) && ! array_key_exists('description_en', $this->attributes)) {
-            return $this->attributes['description'] ?? null;
-        }
-
-        return $this->localizedValue('description_ar', 'description_en', 'description');
+        return $this->localizedValueOrRaw('description_ar', 'description_en', 'description');
     }
 
     public function course(): BelongsTo

@@ -22,10 +22,6 @@ class Path extends Model
 
     public function getTitleAttribute()
     {
-        if (! array_key_exists('title_ar', $this->attributes) && ! array_key_exists('title_en', $this->attributes)) {
-            return null;
-        }
-
         return $this->localizedValue('title_ar', 'title_en');
     }
 
