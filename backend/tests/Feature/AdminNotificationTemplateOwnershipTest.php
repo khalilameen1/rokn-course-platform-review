@@ -95,6 +95,46 @@ final class AdminNotificationTemplateOwnershipTest extends TestCase
         self::assertNull(AdminNotification::find($manual->id));
     }
 
+    public function test_campaign_policy_writer_rejects_retired_controls_and_ignores_obsolete_version_inputs(): void
+    {
+        $writer = app(AdminNotificationTemplateAuthoringService::class);
+        foreach (['course_promotion', 'continue_course'] as $key) {
+            $record = AdminNotification::query()->where('system_key', $key)->sole();
+            $version = NotificationTemplateEditorVersion::for($record);
+            $record->update(['description_ar' => 'نص قديم غير مستخدم', 'is_active' => false]);
+            self::assertSame($version, NotificationTemplateEditorVersion::for($record));
+            $writer->update($record->id, ['cooldown_hours' => 6], $version, null, false);
+            $record->refresh();
+            self::assertSame(6, $record->cooldown_hours);
+            $version = NotificationTemplateEditorVersion::for($record);
+            $writer->update($record->id, [], $version, null, false);
+            self::assertSame(6, $record->fresh()->cooldown_hours);
+            foreach (['title_ar' => 'نص غير مؤثر', 'is_active' => true, 'starts_at' => null, 'cooldown_hours' => -1] as $field => $value) {
+                try {
+                    $writer->update($record->id, [$field => $value], $version, null, false);
+                    self::fail('Policy must reject an unused setting or invalid cooldown.');
+                } catch (ValidationException $error) {
+                    self::assertArrayHasKey($field, $error->errors());
+                }
+            }
+            try {
+                $writer->deleteOrDisable($record->id, $version);
+                self::fail('A campaign policy has no template activation control.');
+            } catch (ValidationException $error) {
+                self::assertArrayHasKey('system_key', $error->errors());
+            }
+            $writer->update($record->id, ['cooldown_hours' => 0], $version, null, false);
+            self::assertSame(0, $record->fresh()->cooldown_hours);
+            try {
+                $writer->update($record->id, ['cooldown_hours' => 12], $version, null, false);
+                self::fail('A stale editor must not undo the current cooldown.');
+            } catch (ValidationException $error) {
+                self::assertArrayHasKey('editor_version', $error->errors());
+            }
+            self::assertSame(0, $record->fresh()->cooldown_hours);
+        }
+    }
+
     private function payload(): array
     {
         return ['system_key' => null, 'surface' => 'announcement', 'title_ar' => 'رصيدك جاهز',

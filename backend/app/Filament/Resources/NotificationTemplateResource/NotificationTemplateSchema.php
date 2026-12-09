@@ -49,10 +49,11 @@ final class NotificationTemplateSchema
     public static function components(): array
     {
         $copyRules = fn (?AdminNotification $record): array => [new KnownNotificationPlaceholders($record?->system_key)];
+        $campaignPolicy = fn (?AdminNotification $record): bool => $record?->isCampaignPolicy() ?? false;
 
         return [
             Hidden::make('system_key')->dehydrateStateUsing(fn (?AdminNotification $record): ?string => $record?->system_key),
-            Section::make('النص والوجهة')->description(fn (?AdminNotification $record): ?string => ($names = NotificationTemplateVariables::namesFor($record?->system_key))
+            Section::make('النص والوجهة')->hidden($campaignPolicy)->description(fn (?AdminNotification $record): ?string => ($names = NotificationTemplateVariables::namesFor($record?->system_key))
                 ? 'المتغيرات المتاحة {'.implode('} {', $names).'}' : null)->columns(2)->schema([
                 TextEntry::make('event_identity')->label('الحدث')->state(fn (?AdminNotification $record): string => $record?->system_key ?: 'إعلان يدوي'),
                 Select::make('surface')->label('مكان الاستخدام')->options(AdminNotification::SURFACES)->default('announcement')->required()
@@ -82,10 +83,12 @@ final class NotificationTemplateSchema
                 TextEntry::make('coin_offer_policy')->label('اقتراح المهام')->visible(fn (?AdminNotification $record): bool => $record?->system_key === 'coin_offer')
                     ->state('يظهر قبل محاولة الدفع فقط عند وجود مكافأة قابلة للاستخدام — النص والتصميم ثابتان في التطبيق وإيقاف القالب يوقف الاقتراح')->columnSpanFull(),
             ])->columnSpanFull(),
+            TextEntry::make('campaign_policy')->visible($campaignPolicy)->label('إعداد جمهور الحملات')
+                ->state('تُعدّل الرسالة والصورة والموعد ويُلغى الإرسال من سجل الحملات. هنا تُحدد المهلة بين الرسائل فقط.')->columnSpanFull(),
             Section::make('الظهور والتوقيت')->columns(2)->schema([
-                Toggle::make('is_active')->label('مفعّل')->default(true)->live(),
-                Toggle::make('is_dismissible')->label('يمكن للطالب إغلاقه')->default(true)->disabled(fn (?AdminNotification $record): bool => self::welcome($record))->dehydrated(),
-                TextInput::make('priority')->label('الأولوية')->helperText('الرقم الأقل يظهر أولًا')->required()->integer()->minValue(0)->maxValue(AdminNotification::MAX_PRIORITY)->default(100)
+                Toggle::make('is_active')->label('مفعّل')->default(true)->live()->hidden($campaignPolicy),
+                Toggle::make('is_dismissible')->hidden($campaignPolicy)->label('يمكن للطالب إغلاقه')->default(true)->disabled(fn (?AdminNotification $record): bool => self::welcome($record))->dehydrated(),
+                TextInput::make('priority')->hidden($campaignPolicy)->label('الأولوية')->helperText('الرقم الأقل يظهر أولًا')->required()->integer()->minValue(0)->maxValue(AdminNotification::MAX_PRIORITY)->default(100)
                     ->disabled(fn (?AdminNotification $record): bool => self::welcome($record))->dehydrated(),
                 TextInput::make('cooldown_hours')->label('مهلة إعادة الإرسال بالساعات')->required()->integer()->minValue(0)->maxValue(AdminNotification::MAX_COOLDOWN_HOURS)->default(72)
                     ->helperText(fn (?AdminNotification $record): ?string => match (true) {
@@ -95,11 +98,11 @@ final class NotificationTemplateSchema
                         default => 'تستبعد من الجمهور من وصله إشعار من نفس النوع أو نوع مرتبط خلال المهلة.',
                     })
                     ->disabled(fn (?AdminNotification $record): bool => self::welcome($record))->dehydrated(),
-                TextInput::make('starts_at')->label('يبدأ بتوقيت القاهرة')->type('datetime-local')->rules(['nullable', new BusinessDateTime]),
-                TextInput::make('ends_at')->label('ينتهي بتوقيت القاهرة')->type('datetime-local')
+                TextInput::make('starts_at')->hidden($campaignPolicy)->label('يبدأ بتوقيت القاهرة')->type('datetime-local')->rules(['nullable', new BusinessDateTime]),
+                TextInput::make('ends_at')->hidden($campaignPolicy)->label('ينتهي بتوقيت القاهرة')->type('datetime-local')
                     ->rules(fn (Get $get): array => ['nullable', new BusinessDateTime, ...(filled($get('starts_at')) ? ['after:data.starts_at'] : [])]),
             ])->columnSpanFull(),
-            Section::make('الصورة')->columns(2)->schema([
+            Section::make('الصورة')->hidden($campaignPolicy)->columns(2)->schema([
                 ImageEntry::make('current_image')->label('الصورة الحالية')->hiddenOn('create')->imageHeight(144)->state(fn (?AdminNotification $record): ?string => $record?->photo?->assetPath()),
                 FileUpload::make('image')->label('صورة بديلة')->image()->rules(['image'])->maxSize(4096)->disk('public')->visibility('public')->storeFiles(false),
                 Toggle::make('remove_image')->label('حذف الصورة الحالية')->visible(fn (?AdminNotification $record): bool => $record?->photo !== null)->default(false),

@@ -10,6 +10,10 @@ final class NotificationTemplateEditorVersion
 {
     public static function for(AdminNotification $notification): string
     {
+        if ($notification->isCampaignPolicy()) {
+            return hash('sha256', json_encode([(string) $notification->system_key, (int) $notification->cooldown_hours]));
+        }
+
         $notification->loadMissing('photo');
 
         return hash('sha256', json_encode([
@@ -30,7 +34,7 @@ final class NotificationTemplateEditorVersion
             (int) $notification->cooldown_hours,
             $notification->starts_at?->toIso8601String(),
             $notification->ends_at?->toIso8601String(),
-            (string) ($notification->photo?->path ?? ''),
+            (string) ($notification->photo->path ?? ''),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 }

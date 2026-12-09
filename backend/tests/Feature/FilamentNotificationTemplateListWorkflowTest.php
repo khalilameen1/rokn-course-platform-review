@@ -107,6 +107,23 @@ final class FilamentNotificationTemplateListWorkflowTest extends TestCase
         Livewire::test(ListNotificationTemplates::class)->assertForbidden();
     }
 
+    public function test_campaign_policies_are_not_listed_as_disabled_or_enabled_templates(): void
+    {
+        $promotion = AdminNotification::query()->where('system_key', 'course_promotion')->sole();
+        $continue = AdminNotification::query()->where('system_key', 'continue_course')->sole();
+        $promotion->update(['is_active' => true]);
+        $continue->update(['is_active' => false]);
+        $active = $this->template(['is_active' => true]);
+        $inactive = $this->template(['is_active' => false]);
+        Livewire::test(ListNotificationTemplates::class)
+            ->assertCanSeeTableRecords([$promotion, $continue])->assertSee('إعداد جمهور الحملات')
+            ->assertTableActionHidden('remove', $promotion)->assertTableActionHidden('remove', $continue);
+        Livewire::test(ListNotificationTemplates::class)->filterTable('is_active', true)
+            ->assertCanSeeTableRecords([$active])->assertCanNotSeeTableRecords([$promotion, $continue, $inactive]);
+        Livewire::test(ListNotificationTemplates::class)->filterTable('is_active', false)
+            ->assertCanSeeTableRecords([$inactive])->assertCanNotSeeTableRecords([$promotion, $continue, $active]);
+    }
+
     private function template(array $overrides = []): AdminNotification
     {
         return AdminNotification::query()->create(['surface' => 'announcement', 'title_ar' => 'إعلان يدوي', 'description_ar' => 'نص الإعلان',

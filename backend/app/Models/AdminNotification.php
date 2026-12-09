@@ -7,6 +7,7 @@ use App\Support\NotificationImage;
 use App\Traits\HasPhoto;
 use App\Traits\HasTranslate;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Columns added through the engagement migration's addColumn helper.
@@ -15,6 +16,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $surface
  * @property string|null $system_key
  * @property int $cooldown_hours
+ * @property int $priority
+ * @property bool $is_dismissible
  * @property string|null $action_label_ar
  * @property string|null $action_label_en
  * @property string|null $secondary_action_label_ar
@@ -25,6 +28,8 @@ use Illuminate\Database\Eloquent\Model;
 class AdminNotification extends Model
 {
     use HasPhoto, HasTranslate;
+
+    public const CAMPAIGN_POLICY_KEYS = ['course_promotion', 'continue_course'];
 
     public const MAX_PRIORITY = 1000;
     public const MAX_COOLDOWN_HOURS = 8760;
@@ -56,6 +61,19 @@ class AdminNotification extends Model
         'continue_course',
         'support_case_update',
     ];
+
+    /** Campaigns own their copy and schedule; these rows only configure recipient cooldown. */
+    public function isCampaignPolicy(): bool
+    {
+        return in_array($this->system_key, self::CAMPAIGN_POLICY_KEYS, true);
+    }
+
+    /** @param Builder<static> $query @return Builder<static> */
+    public function scopeWithActivationControl(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $query): Builder => $query
+            ->whereNull('system_key')->orWhereNotIn('system_key', self::CAMPAIGN_POLICY_KEYS));
+    }
 
     public function isSystemTemplate(): bool
     {

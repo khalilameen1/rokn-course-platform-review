@@ -33,6 +33,11 @@ final class AdminNotificationTemplateAuthoringService
             DB::transaction(function () use ($id, $validated, $editorVersion, $path, $removeImage): void {
                 $notification = AdminNotification::query()->whereKey($id)->lockForUpdate()->firstOrFail();
                 $this->assertCurrentVersion($notification, $editorVersion, 'الحفظ');
+                if ($notification->isCampaignPolicy()) {
+                    $this->updateCampaignPolicy($notification, $validated, $path !== null, $removeImage);
+
+                    return;
+                }
                 Validator::make($validated, array_fill_keys(
                     NotificationTemplateVariables::COPY_FIELDS,
                     ['sometimes', 'nullable', 'string', new KnownNotificationPlaceholders($notification->system_key)]
@@ -78,6 +83,9 @@ final class AdminNotificationTemplateAuthoringService
         return DB::transaction(function () use ($id, $editorVersion): bool {
             $notification = AdminNotification::query()->whereKey($id)->lockForUpdate()->firstOrFail();
             $this->assertCurrentVersion($notification, $editorVersion, 'الإيقاف أو الحذف');
+            if ($notification->isCampaignPolicy()) {
+                throw ValidationException::withMessages(['system_key' => 'الإرسال والإلغاء من سجل الحملات']);
+            }
             if ($notification->isSystemTemplate()) {
                 $notification->update(['is_active' => false]);
 
@@ -87,6 +95,22 @@ final class AdminNotificationTemplateAuthoringService
 
             return false;
         }, 3);
+    }
+
+    /** @param array<string, mixed> $input */
+    private function updateCampaignPolicy(AdminNotification $notification, array $input, bool $hasImage, bool $removeImage): void
+    {
+        $unused = array_diff(array_keys($input), ['cooldown_hours', 'system_key', 'editor_version']);
+        if ($unused !== [] || $hasImage || $removeImage) {
+            throw ValidationException::withMessages(array_fill_keys(
+                [...$unused, ...($hasImage || $removeImage ? ['image'] : [])],
+                'هذا الإعداد يخص الحملة ويُعدّل من سجل الحملات'
+            ));
+        }
+        $validated = Validator::make($input, ['cooldown_hours' => [
+            'sometimes', 'required', 'integer', 'min:0', 'max:'.AdminNotification::MAX_COOLDOWN_HOURS,
+        ]])->validate();
+        $notification->update($validated);
     }
 
     /** Journey invariants apply to native and compatibility entry points alike. */

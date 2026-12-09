@@ -102,7 +102,8 @@ final class FilamentNotificationTemplateEditorWorkflowTest extends TestCase
         Livewire::test(EditNotificationTemplate::class, ['record' => $record->id])
             ->assertSee('مهلة إعادة الإرسال بالساعات')
             ->assertSee('تستبعد من الجمهور من وصله إشعار من نفس النوع أو نوع مرتبط خلال المهلة')
-            ->assertFormFieldIsHidden('link')->assertSee('تتحدد تلقائيًا حسب الكورس المرتبط بالإشعار')
+            ->assertFormFieldIsHidden('title_ar')->assertFormFieldIsHidden('is_active')
+            ->assertFormFieldIsHidden('link')->assertSee('إعداد جمهور الحملات')
             ->fillForm(['cooldown_hours' => 6])->call('save')->assertHasNoFormErrors();
         self::assertNull($record->fresh()->link);
         self::assertFalse($eligible());
@@ -207,6 +208,25 @@ final class FilamentNotificationTemplateEditorWorkflowTest extends TestCase
         Livewire::test(EditNotificationTemplate::class, ['record' => $manual->id])
             ->assertDontSee('المتغيرات المتاحة')->fillForm(['title_ar' => 'عنوان {coins}'])
             ->call('save')->assertHasFormErrors(['title_ar']);
+    }
+
+    public function test_campaign_policy_editor_only_changes_the_live_cooldown_setting(): void
+    {
+        foreach (['course_promotion', 'continue_course'] as $key) {
+            $record = AdminNotification::query()->where('system_key', $key)->sole();
+            $before = $record->only(['title_ar', 'description_ar', 'link', 'is_active', 'starts_at', 'ends_at', 'priority']);
+            $page = Livewire::test(EditNotificationTemplate::class, ['record' => $record->id]);
+            foreach (['title_ar', 'description_ar', 'action_label_ar', 'surface', 'is_active',
+                'is_dismissible', 'priority', 'starts_at', 'ends_at', 'image'] as $field) {
+                $page->assertFormFieldIsHidden($field);
+            }
+            $page->assertSee('إعداد جمهور الحملات')->fillForm(['cooldown_hours' => 6])
+                ->call('save')->assertHasNoFormErrors();
+            self::assertSame(6, $record->fresh()->cooldown_hours);
+            self::assertEquals($before, $record->fresh()->only(array_keys($before)));
+            $page->fillForm(['cooldown_hours' => 0])->call('save')->assertHasNoFormErrors();
+            self::assertSame(0, $record->fresh()->cooldown_hours);
+        }
     }
 
     private function fields(): array
