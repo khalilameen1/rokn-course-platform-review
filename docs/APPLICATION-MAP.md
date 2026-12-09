@@ -1013,6 +1013,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 ## الإشعارات ورسائل الرئيسية
 
+صياغة الإشعار المعروض تمر عبر `StudentNotificationResource` و`StudentNotificationPresentationService` فقط ولا توجد دوال ترجمة موازية في الموديل
+
 `StudentNotification` يملك إيصال القراءة في التحديث الفردي والجماعي ويحدّث غير المقروء فقط حتى يحتفظ بوقت أول قراءة وحساب صاحب الإشعار
 
 `mobile/src/services/notificationContract.ts` يملك قواعد الإشعار الجاهز للعرض ونوعه في رد API والتخزين المحلي

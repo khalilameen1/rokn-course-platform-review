@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Support\RoknLocale;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -124,18 +123,6 @@ class StudentNotification extends Model
         return $query->where('is_read', true);
     }
 
-    /**
-     * Scope a query to filter by notification type.
-     *
-     * @param  Builder  $query
-     * @param  string  $type
-     * @return Builder
-     */
-    public function scopeByType($query, $type)
-    {
-        return $query->where('notification_type', $type);
-    }
-
     public static function markAllAsReadForUser(int $userId): int
     {
         return static::query()->where('user_id', $userId)->unread()->update(self::readReceipt());
@@ -180,27 +167,4 @@ class StudentNotification extends Model
         return (bool) $this->is_read;
     }
 
-    /**
-     * Get the localized title based on current locale.
-     *
-     * @return string
-     */
-    public function getLocalizedTitle()
-    {
-        return RoknLocale::isArabic()
-            ? ($this->title_ar ?: $this->title_en)
-            : ($this->title_en ?: $this->title_ar);
-    }
-
-    /**
-     * Get the localized message based on current locale.
-     *
-     * @return string
-     */
-    public function getLocalizedMessage()
-    {
-        return RoknLocale::isArabic()
-            ? ($this->message_ar ?: $this->message_en)
-            : ($this->message_en ?: $this->message_ar);
-    }
 }
