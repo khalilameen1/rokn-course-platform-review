@@ -38,8 +38,8 @@ final readonly class CoursePlanHistoryReportService
      * Usage contracts may predate the period, so those are queried separately.
      *
      * @param  Collection<int, Order>  $orders
-     * @param  Collection<string, array<string, mixed>>  $plans
-     * @return Collection<string, array<string, mixed>>
+     * @param  Collection<int|string, covariant non-empty-array<string, mixed>>  $plans
+     * @return Collection<int|string, covariant non-empty-array<string, mixed>>
      */
     public function forPeriod(
         Course $course,
@@ -49,6 +49,7 @@ final readonly class CoursePlanHistoryReportService
         Collection $coinAllocations,
         Collection $plans,
     ): Collection {
+        $plans = collect($plans->all());
         $groups = $orders->groupBy(fn (Order $order): string => trim((string) data_get($order->access_plan_snapshot, 'code')) ?: 'unattributed'
         );
         foreach ($groups as $code => $planOrders) {
