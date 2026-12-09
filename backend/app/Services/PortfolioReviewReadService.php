@@ -132,14 +132,15 @@ final readonly class PortfolioReviewReadService
         return ['publication' => $publication, 'projects' => $this->effectiveProjects($user, $publication['content'])];
     }
 
+    /** @return Builder<PortfolioItem> */
     private function visibleItems(User $user): Builder
     {
         return PortfolioItem::query()->where('user_id', $user->id)->available()->whereNull('hidden_at')
             ->orderByDesc('is_featured')->orderBy('sort_order')->orderByDesc('id');
     }
 
-    /** Count and page only projects with a surviving file from the published revision. */
-    public function projectPage(User $user, array $content, int $page, int $perPage): array
+    /** @return Builder<PortfolioItem> */
+    private function publishedItems(User $user, array $content): Builder
     {
         $projects = collect($content['projects'] ?? [])->keyBy('item.id');
         $files = [];
@@ -167,7 +168,14 @@ final readonly class PortfolioReviewReadService
                 ->on('portfolio_media.file_path', 'published.path');
         })->select('portfolio_media.portfolio_item_id');
 
-        $items = $this->visibleItems($user)->whereIn('id', $eligible)->toBase()->paginate($perPage, ['id'], 'page', $page);
+        return $this->visibleItems($user)->whereIn('id', $eligible);
+    }
+
+    /** Count and page only projects with a surviving file from the published revision. */
+    public function projectPage(User $user, array $content, int $page, int $perPage): array
+    {
+        $projects = collect($content['projects'] ?? [])->keyBy('item.id');
+        $items = $this->publishedItems($user, $content)->toBase()->paginate($perPage, ['id'], 'page', $page);
         $selection = $projects->only($items->pluck('id'))->values()->all();
 
         return [
@@ -190,7 +198,7 @@ final readonly class PortfolioReviewReadService
         }
 
         $publication = $this->publication($user);
-        if (! $publication || $this->effectiveProjects($user, $publication['content'], limit: 1) === []) {
+        if (! $publication || ! $this->publishedItems($user, $publication['content'])->exists()) {
             return null;
         }
 
