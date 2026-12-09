@@ -225,10 +225,7 @@ final class ProjectSubmissionEvaluationService
             return true;
         }
         if (data_get($submission->submission_metadata, 'evaluation.reason') === 'review_daily_limit') {
-            return AiUsageEvent::query()->where('user_id', $submission->user_id)
-                ->where('feature', AiUsageEvent::FEATURE_PROJECT_REVIEW)
-                ->where('created_at', '>=', now()->startOfDay())->count()
-                < max(1, (int) config('projects.evaluation_daily_attempt_limit', 60));
+            return $this->budget->projectReviewSlotAvailable((int) $submission->user_id);
         }
 
         return (bool) data_get($submission->submission_metadata, 'evaluation.retry_safe', false)

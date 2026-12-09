@@ -178,6 +178,16 @@ final readonly class AiEntitlementBudgetService
         }, 3);
     }
 
+    public function projectReviewSlotAvailable(int $userId): bool
+    {
+        [$start, $end] = BusinessClock::localDayRangeUtc(BusinessClock::now()->toDateString());
+        $used = AiUsageEvent::query()->where('user_id', $userId)
+            ->where('feature', AiUsageEvent::FEATURE_PROJECT_REVIEW)
+            ->where('created_at', '>=', $start)->where('created_at', '<', $end)->count();
+
+        return $used < max(1, (int) config('projects.evaluation_daily_attempt_limit', 20));
+    }
+
     private function enforceDailyChatLimit(int $userId): void
     {
         [$start, $end] = BusinessClock::localDayRangeUtc(BusinessClock::now()->toDateString());
@@ -213,10 +223,22 @@ final readonly class AiEntitlementBudgetService
             ->where('feature', AiEntitlementUsage::FEATURE_PROJECT_FOLLOWUP)->first() : null;
         $limit = (int) ($terms['project_followup_message_limit'] ?? 0);
 
-        return (! $enrollment || $this->projectFollowupCommittedRequests($enrollment, $usage) < $limit)
+        $committed = $enrollment ? $this->projectFollowupCommittedRequests($enrollment, $usage) : 0;
+        $awaitingReservation = max(0, $committed - (int) $usage?->used_requests - (int) $usage?->reserved_requests);
+        $reserve = max(1, AiUsageCost::micros($terms['project_followup_reserve_usd'] ?? 0));
+
+        return $committed < $limit
             && $this->hasCapacity($usage, $limit, null,
                 AiUsageCost::micros($terms['project_followup_budget_usd'] ?? 0),
-                max(1, AiUsageCost::micros($terms['project_followup_reserve_usd'] ?? 0)));
+                $reserve * (1 + $awaitingReservation));
+    }
+
+    public function hasSettledProjectFollowupCapacity(array $terms, ?AiEntitlementUsage $usage): bool
+    {
+        return (int) ($usage?->used_requests ?? 0) < (int) ($terms['project_followup_message_limit'] ?? 0)
+            && AiUsageCost::micros($usage?->used_cost_usd ?? 0)
+                + max(1, AiUsageCost::micros($terms['project_followup_reserve_usd'] ?? 0))
+                <= AiUsageCost::micros($terms['project_followup_budget_usd'] ?? 0);
     }
 
     /** SENT can precede its reservation; QUEUED has not reserved yet. Do not double count SENT. */
@@ -266,10 +288,7 @@ final readonly class AiEntitlementBudgetService
 
                 return $existing;
             }
-            $today = AiUsageEvent::query()->where('user_id', $locked->user_id)
-                ->where('feature', AiUsageEvent::FEATURE_PROJECT_REVIEW)
-                ->where('created_at', '>=', now()->startOfDay())->count();
-            if ($today >= max(1, (int) config('projects.evaluation_daily_attempt_limit', 60))) {
+            if (! $this->projectReviewSlotAvailable((int) $locked->user_id)) {
                 throw new AiPlanLimitReachedException('The platform review daily limit is reached.');
             }
 

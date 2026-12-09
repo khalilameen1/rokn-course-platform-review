@@ -66,7 +66,8 @@ final class CourseChatTurnService
             $attachmentIds,
             $trainerRequested
         ): ?CourseChatTurn {
-            if (! User::query()->whereKey($userId)->where('active', true)->lockForUpdate()->exists()) {
+            $learner = User::query()->whereKey($userId)->where('active', true)->lockForUpdate()->first(['id', 'coach_paused']);
+            if (! $learner) {
                 throw new AuthorizationException('The learner account is no longer active.');
             }
             $existing = CourseChatTurn::query()
@@ -91,6 +92,10 @@ final class CourseChatTurnService
             // cannot create a new conversation or rehydrate a retired reply.
             if ($this->hasUsageForRequest($userId, $clientRequestId)) {
                 return null;
+            }
+
+            if ($learner->coach_paused) {
+                throw new \App\Exceptions\StudentCoachPausedException;
             }
 
             $turn = CourseChatTurn::query()->createOrFirst(

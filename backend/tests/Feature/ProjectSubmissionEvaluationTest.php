@@ -388,6 +388,7 @@ final class ProjectSubmissionEvaluationTest extends TestCase
 
     public function test_daily_limit_does_not_spend_a_retry_or_offer_one_before_the_day_resets(): void
     {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-10 21:59:30 UTC'));
         config(['projects.evaluation_daily_attempt_limit' => 1]);
         [$submission, $user, $enrollment] = $this->submit();
         app(AiEntitlementBudgetService::class)->reserveProjectReview($enrollment, 1000, 'test/model', (string) Str::uuid());
@@ -395,7 +396,7 @@ final class ProjectSubmissionEvaluationTest extends TestCase
         $evaluations = app(ProjectSubmissionEvaluationService::class);
         self::assertSame('review_daily_limit', data_get($submission->fresh()->submission_metadata, 'evaluation.reason'));
         self::assertFalse($evaluations->canRetry($submission->fresh()));
-        $this->travel(1)->days();
+        $this->travel(1)->minute();
         self::assertTrue($evaluations->canRetry($submission->fresh()));
         $retry = $evaluations->retryEvaluation($submission->fresh(), $user);
         self::assertSame(0, data_get($retry->submission_metadata, 'evaluation.retry_count'));
