@@ -1,4 +1,7 @@
+import union from 'lodash/union';
+import uniq from 'lodash/uniq';
 import {PLAYER_STATE_KEY, playerStateKey, WATCH_HISTORY_ENABLED_KEY} from './guestStorageKeys';
+import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   accountScopedStorageKey,
@@ -8,12 +11,16 @@ import {
   type AccountSessionBoundary,
 } from './accountStorage';
 import {serverNowMs} from '../utils/serverClock';
-import type {CourseLearningData, CourseLearningModule} from '../components/VideoPlayer/types';
+import type {
+  CourseLearningData,
+  CourseLearningModule,
+} from '../components/VideoPlayer/types';
 import {asArray} from '../components/VideoPlayer/courseLearning/shared';
 
 export {WATCH_HISTORY_ENABLED_KEY} from './guestStorageKeys';
 const MAX_LOCAL_RESUME_ENTRIES = 300;
-const playerStateQueues = new Map<string, Promise<unknown>>();
+// A native write keeps its place in the queue even if the account signs out.
+const queuePlayerState = createKeyedAsyncQueue();
 
 type PersistedPlayerState = {
   historyClearedThroughMs?: number;
@@ -93,7 +100,10 @@ const compactResumeState = (
       key,
       watchedAt: Date.parse(String(watchedSource[key] || '')) || 0,
     }))
-    .filter(({watchedAt}) => clearedThroughMs === undefined || watchedAt > clearedThroughMs)
+    .filter(
+      ({watchedAt}) =>
+        clearedThroughMs === undefined || watchedAt > clearedThroughMs,
+    )
     .sort(
       (left, right) =>
         right.watchedAt - left.watchedAt || right.index - left.index,
@@ -121,8 +131,12 @@ const compactPlayerState = (
   state: PersistedPlayerState,
 ): PersistedPlayerState => ({
   ...state,
-  ...compactResumeState(state.positions, state.lastWatchedAt, state.historyClearedThroughMs),
-  activityDays: Array.from(new Set(state.activityDays)).sort().slice(-60),
+  ...compactResumeState(
+    state.positions,
+    state.lastWatchedAt,
+    state.historyClearedThroughMs,
+  ),
+  activityDays: uniq(state.activityDays).sort().slice(-60),
 });
 
 const readStoredPlayerState = async (
@@ -137,8 +151,11 @@ const readStoredPlayerState = async (
   const parsed = JSON.parse(value);
   const folderMemberships = savedFolderMemberships(parsed?.savedFolderLessons);
   const state = compactPlayerState({
-    historyClearedThroughMs: Number.isSafeInteger(parsed?.historyClearedThroughMs)
-      ? parsed.historyClearedThroughMs : undefined,
+    historyClearedThroughMs: Number.isSafeInteger(
+      parsed?.historyClearedThroughMs,
+    )
+      ? parsed.historyClearedThroughMs
+      : undefined,
     positions: parsed?.positions,
     lastWatchedAt: parsed?.lastWatchedAt,
     completedSections: asArray(parsed?.completedSections),
@@ -174,27 +191,6 @@ export const readPlayerState = async (
     return {...EMPTY_STATE};
   }
 };
-
-const queuePlayerState = <T>(
-  storageKey: string,
-  update: () => Promise<T>,
-): Promise<T> => {
-  // Session changes retire callers, not an in-flight native write. Keep this
-  // key's tail until it settles, including when the same account signs in again.
-  const previous = playerStateQueues.get(storageKey) ?? Promise.resolve();
-  const operation = previous.then(update);
-  const settled = operation.catch(() => undefined);
-  playerStateQueues.set(storageKey, settled);
-  void settled.finally(() => {
-    if (playerStateQueues.get(storageKey) === settled) {
-      playerStateQueues.delete(storageKey);
-    }
-  });
-  return operation;
-};
-
-const mergeStringArrays = (left: string[], right: string[]) =>
-  Array.from(new Set([...left, ...right]));
 
 /**
  * Keeps free-preview progress when a guest creates an account, while never
@@ -245,7 +241,7 @@ export const migrateGuestLearningState = async (
         ...(source.lastWatchedAt || {}),
         ...(target.lastWatchedAt || {}),
       },
-      completedSections: mergeStringArrays(
+      completedSections: union(
         asArray(source.completedSections),
         asArray(target.completedSections),
       ),
@@ -319,22 +315,6 @@ export const updatePlayerStateForScope = async (
   }
 };
 
-export const readPlayerStateForScope = async (
-  accountScope: string,
-  boundary?: AccountSessionBoundary,
-) => {
-  if (!/^[a-z0-9_-]+$/i.test(accountScope)) {
-    throw new Error('INVALID_ACCOUNT_STORAGE_SCOPE');
-  }
-  if (boundary) assertAccountSessionBoundary(boundary);
-  const state = await readPlayerState(
-    playerStateKey(accountScope),
-    boundary,
-  );
-  if (boundary) assertAccountSessionBoundary(boundary);
-  return state;
-};
-
 export const getLocalLearningState = readPlayerState;
 
 export const isWatchHistoryEnabled = async (): Promise<boolean> => {
@@ -367,7 +347,10 @@ export const clearLocalWatchHistory = async (
   updatePlayerState(
     state => ({
       ...state,
-      historyClearedThroughMs: Math.max(state.historyClearedThroughMs ?? 0, throughMs),
+      historyClearedThroughMs: Math.max(
+        state.historyClearedThroughMs ?? 0,
+        throughMs,
+      ),
     }),
     undefined,
     accountBoundary,

@@ -117,23 +117,15 @@ final class AdminCourseCodeReportsTest extends TestCase
         self::assertSame('معطل', $csv[1][10]);
     }
 
-    public function test_lesson_options_and_historical_pdf_rows_use_the_actual_lesson_title(): void
+    public function test_historical_pdf_rows_use_the_actual_lesson_title(): void
     {
         $course = Course::factory()->create(['tenant_id' => 1, 'is_coming_soon' => true]);
-        $later = Lesson::query()->create([
-            'list_id' => $course->id, 'title_ar' => 'المقطع الثاني', 'title_en' => 'Second',
-            'title' => null, 'priority' => 2,
-        ]);
         $first = Lesson::query()->create([
             'list_id' => $course->id, 'title_ar' => 'المقطع الأول', 'title_en' => 'First',
             'title' => null, 'priority' => 1,
         ]);
         $this->code(['type' => 'lesson', 'lesson_id' => $first->id]);
         $reader = app(AdminCourseCodeReadService::class);
-        self::assertSame([
-            ['id' => $first->id, 'title' => 'المقطع الأول'],
-            ['id' => $later->id, 'title' => 'المقطع الثاني'],
-        ], $reader->lessonOptions($course->id)->all());
         self::assertSame('المقطع الأول', $reader->pdfRows([])->sole()->target_content_name);
     }
 

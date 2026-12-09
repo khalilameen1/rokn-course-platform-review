@@ -117,7 +117,7 @@ final class StudentResource extends ReadResource
                 ->mutateStateForValidationUsing(fn (string $state): string => strtolower(trim($state)))
                 ->rules(fn (?User $record, Component $livewire): array => [Rule::unique('users', 'email')->ignore(self::profileIdentity($record, $livewire))])
                 ->dehydrateStateUsing(fn (string $state): string => strtolower(trim($state))),
-            TextInput::make('phone')->label('الهاتف')->required()->maxLength(30)->extraInputAttributes(['dir' => 'ltr'])
+            TextInput::make('phone')->label('الهاتف')->required(fn (string $operation): bool => $operation === 'create')->maxLength(30)->extraInputAttributes(['dir' => 'ltr'])
                 ->mutateStateForValidationUsing(fn ($state): string => UnicodeText::identifier($state))
                 ->dehydrateStateUsing(fn ($state): string => UnicodeText::identifier($state))
                 ->rules(fn (?User $record, Component $livewire): array => [Rule::unique('users', 'phone')->ignore(self::profileIdentity($record, $livewire))]),

@@ -1,3 +1,4 @@
+import orderBy from 'lodash/orderBy';
 import {
   roknCalendarDay,
   shiftRoknCalendarDay,
@@ -72,18 +73,6 @@ const checkinWeek = (
     };
   });
 
-const currentStreakFromDays = (activeDays: string[]) => {
-  const active = new Set(activeDays);
-  const today = roknCalendarDay(serverNow());
-  let cursor = active.has(today) ? today : shiftRoknCalendarDay(today, -1);
-  let count = 0;
-  while (active.has(cursor)) {
-    count += 1;
-    cursor = shiftRoknCalendarDay(cursor, -1);
-  }
-  return count;
-};
-
 const recentActivityTime = (course: LearningCourse): number => {
   const activity = Date.parse(course.lastActivityAt || '');
   if (Number.isFinite(activity)) return activity;
@@ -93,13 +82,7 @@ const recentActivityTime = (course: LearningCourse): number => {
 };
 
 const orderedByRecentActivity = (courses: LearningCourse[]) =>
-  [...courses].sort((first, second) => {
-    const firstSeen = recentActivityTime(first);
-    const secondSeen = recentActivityTime(second);
-    // No enrollment timestamp is supplied. Keep server order for equal or
-    // missing activity dates rather than treating progress as recency.
-    return secondSeen - firstSeen;
-  });
+  orderBy(courses, [recentActivityTime], ['desc']);
 
 export const buildMyCornerModel = ({
   dashboard,
@@ -111,7 +94,7 @@ export const buildMyCornerModel = ({
   signedIn: boolean;
 }) => {
   const courses = signedIn ? dashboard?.courses || [] : [];
-  const orderedCourses = orderedByRecentActivity(courses);
+  const orderedCourses = dashboard?.shelf ? courses : orderedByRecentActivity(courses);
   const hasActiveCourses =
     dashboard?.shelf?.hasActive ??
     orderedCourses.some(course => course.started && course.progress < 100);
@@ -133,7 +116,7 @@ export const buildMyCornerModel = ({
   const currentStreak =
     signedIn && Number.isFinite(dashboard?.currentStreakDays)
       ? Math.max(0, Number(dashboard?.currentStreakDays))
-      : currentStreakFromDays(activityDays);
+      : 0;
 
   return {
     courses,

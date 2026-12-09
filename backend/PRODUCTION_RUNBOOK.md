@@ -158,9 +158,17 @@ The August 5 migrations add the hot-path indexes, collapse duplicate section pro
   use the strict launch gate as the load-balancer health check:
   `/api/health/live` is process liveness and `/api/health/ready` is traffic
   readiness; a transient Bunny, OpenRouter, mail or payment-provider outage
-  must not restart an otherwise healthy API instance.
+  must not restart an otherwise healthy API instance. Laravel maintenance
+  mode leaves liveness available and keeps traffic readiness closed. Product
+  Operations shows the same launch decision as `/api/health/launch-ready`.
+  The CLI preflight shares its schema contract and separately checks pending
+  migrations, deployment configuration and release data.
 - Do not use a blanket `queue:retry all`. Product Operations can replay a
   failed outbox event with the same event identity after the cause is fixed.
+  Horizon is for inspection, not job or batch replay. Use the Recovery page
+  for supported actions and look up the decision in the staff audit log.
+  For a failed internal signal, use the signal ID shown on the Recovery page
+  to identify the affected work before any command-line recovery.
   Push claims with an unknown FCM outcome stay in the in-app inbox and are not
   blindly resent; payment and AI work must be replayed only by their own
   idempotent reconciliation path.

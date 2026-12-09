@@ -62,7 +62,7 @@ final class BusinessClock
 
         foreach (['Y-m-d\TH:i:s', 'Y-m-d\TH:i', 'Y-m-d H:i:s', 'Y-m-d H:i'] as $format) {
             try {
-                $date = CarbonImmutable::createFromFormat($format, $value, self::timezoneName());
+                $date = CarbonImmutable::createFromFormat('!'.$format, $value, self::timezoneName());
                 if ($date !== false && $date->format($format) === $value) {
                     return $date->utc();
                 }

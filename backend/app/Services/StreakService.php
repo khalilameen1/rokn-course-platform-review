@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\RewardRule;
 use App\Support\BusinessClock;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 class StreakService
@@ -48,6 +49,24 @@ class StreakService
             ->toArray();
     }
 
+    public static function consecutiveDays(int $userId, CarbonInterface $anchor): int
+    {
+        $days = 0;
+        $expected = $anchor->copy();
+        $checkins = DB::table('user_reward_checkins')->select('checkin_date')
+            ->where('user_id', $userId)->where('checkin_date', '<=', $anchor->toDateString())
+            ->lazyByIdDesc(64, 'checkin_date');
+        foreach ($checkins as $checkin) {
+            if ((string) $checkin->checkin_date !== $expected->toDateString()) {
+                break;
+            }
+            $days++;
+            $expected = $expected->subDay();
+        }
+
+        return $days;
+    }
+
     /**
      * Get streak data for the authenticated user: week view, current streak, status.
      */
@@ -64,7 +83,7 @@ class StreakService
         // arbitrary lookback limit for learners who kept a longer run.
         $activityDates = self::getActivityDatesForUser(
             $userId,
-            null,
+            $weekStart,
             $weekEnd->copy()->addDay()->startOfDay()->utc()
         );
         $activitySet = array_flip($activityDates);
@@ -87,34 +106,14 @@ class StreakService
         // A streak is not broken at midnight. Until today's check-in arrives,
         // yesterday remains the valid anchor; only a fully missed business
         // day breaks continuity.
-        $currentStreak = 0;
         $checkedInToday = isset($activitySet[$today]);
         $yesterday = $now->copy()->subDay();
-        $anchor = $checkedInToday
-            ? $now->copy()
-            : (isset($activitySet[$yesterday->format('Y-m-d')]) ? $yesterday : null);
-        if ($anchor) {
-            $check = $anchor->copy();
-            while (isset($activitySet[$check->format('Y-m-d')])) {
-                $currentStreak++;
-                $check->subDay();
-            }
-        }
-
-        $lastStreakBeforeGap = 0;
-        if (! $anchor && $activityDates !== []) {
-            $latest = collect($activityDates)
-                ->filter(fn (string $date): bool => $date < $today)
-                ->sortDesc()
-                ->first();
-            if ($latest) {
-                $check = Carbon::parse($latest, $timezone)->startOfDay();
-                while (isset($activitySet[$check->format('Y-m-d')])) {
-                    $lastStreakBeforeGap++;
-                    $check->subDay();
-                }
-            }
-        }
+        $latest = $checkedInToday ? $today : DB::table('user_reward_checkins')
+            ->where('user_id', $userId)->where('checkin_date', '<', $today)->max('checkin_date');
+        $isCurrent = $latest === $today || $latest === $yesterday->toDateString();
+        $length = $latest ? self::consecutiveDays($userId, Carbon::parse($latest, $timezone)) : 0;
+        $currentStreak = $isCurrent ? $length : 0;
+        $lastStreakBeforeGap = $isCurrent ? 0 : $length;
 
         // Status
         $status = 'no_streak';

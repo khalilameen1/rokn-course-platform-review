@@ -30,3 +30,8 @@ export const roknCalendarDay = (date = new Date()): string => {
   const moment: typeof import('moment-timezone') = require('moment-timezone');
   return moment.tz(date, ROKN_TIME_ZONE).locale('en').format('YYYY-MM-DD');
 };
+
+export const millisecondsToNextRoknDay = (now: number): number => {
+  const moment: typeof import('moment-timezone') = require('moment-timezone');
+  return moment.tz(now, ROKN_TIME_ZONE).add(1, 'day').startOf('day').valueOf() - now;
+};

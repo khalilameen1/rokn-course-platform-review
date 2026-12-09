@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\OperatingCostPool;
 use App\Services\ProviderInvoiceReportService;
 use App\Support\ReportPeriod;
 use Carbon\CarbonImmutable;
@@ -77,6 +78,30 @@ final class ProviderInvoiceReportServiceTest extends TestCase
         $service = app(ProviderInvoiceReportService::class);
         self::assertSame(70.0, $service->summary($period)['known_total_egp']);
         self::assertSame(30.0, $service->summary($period->previous())['known_total_egp']);
+    }
+
+    public function test_filtered_invoice_widget_and_period_report_convert_the_same_precise_amounts(): void
+    {
+        $this->invoice(1.2345, ['currency' => 'USD', 'fx_rate_to_egp' => 49.8765, 'course_id' => 3]);
+        $this->invoice(0.005, ['course_id' => 3]);
+        $this->invoice(90, ['course_id' => 3, 'currency' => 'USD']);
+        $this->invoice(80, ['course_id' => 3, 'is_final' => false]);
+        $this->invoice(700, ['course_id' => 4]);
+        $service = app(ProviderInvoiceReportService::class);
+        $summary = $service->summary(ReportPeriod::fromKey(), 3);
+        $widget = $service->byStatus(OperatingCostPool::query()->where('course_id', 3));
+
+        self::assertSame(61.57753925, $summary['known_total_egp']);
+        self::assertSame(61.58, $widget['actual_egp']);
+        self::assertSame(80.0, $widget['estimated_egp']);
+        self::assertSame(1, $summary['missing_fx']);
+        self::assertSame(1, $widget['missing_fx']);
+
+        $this->invoice(0.0062, ['currency' => 'USD', 'fx_rate_to_egp' => 0.8, 'course_id' => 5]);
+        $small = $service->summary(ReportPeriod::fromKey(), 5);
+        $smallWidget = $service->byStatus(OperatingCostPool::query()->where('course_id', 5));
+        self::assertSame(0.00496, $small['known_total_egp']);
+        self::assertSame(number_format($small['known_total_egp'], 2), number_format($smallWidget['actual_egp'], 2));
     }
 
     private function invoice(float $amount, array $overrides = []): void

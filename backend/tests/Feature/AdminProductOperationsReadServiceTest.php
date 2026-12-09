@@ -71,7 +71,7 @@ final class AdminProductOperationsReadServiceTest extends TestCase
             'settings', 'readiness', 'counts', 'finance', 'capabilityReport', 'mediaAttention',
             'playbackOperations', 'mediaReconcileStatus', 'backupReadiness', 'featureFlags',
             'financialAnomalies', 'paymentChannelReport', 'storeNotificationReviews', 'providerEvidence',
-            'runtime', 'operationalIncidents', 'runtimeHeartbeatFailures', 'launchReady',
+            'runtime', 'operationalIncidents', 'runtimeHeartbeatFailures', 'launchReady', 'launchChecks',
             'mobileReleaseCapability', 'recentClientFailures', 'clientFailuresLastDay',
         ], array_keys($report));
         Bus::assertNothingDispatched();
