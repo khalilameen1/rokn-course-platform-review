@@ -28,7 +28,7 @@ final class AdminProductAnalyticsReadServiceTest extends TestCase
         Bus::fake();
         DB::enableQueryLog();
         DB::flushQueryLog();
-        $report = app(AdminProductAnalyticsReadService::class)->report(periodKey: '7d');
+        $report = app(AdminProductAnalyticsReadService::class)->report(periodKey: '7d', includeFinance: true);
         $writes = array_filter(DB::getQueryLog(), static fn (array $query): bool => preg_match('/^\s*(insert|update|delete|replace|create|alter|drop)\b/i', $query['query']) === 1);
         DB::disableQueryLog();
         self::assertSame([], $writes);
@@ -47,7 +47,7 @@ final class AdminProductAnalyticsReadServiceTest extends TestCase
             'base_authoring_version' => 1, 'status' => CourseAuthoringRevision::DRAFT, 'active_slot' => 'course:'.$canonical->id, 'clone_key' => (string) Str::uuid()]);
         $canonical->delete();
         $reports = app(AdminProductAnalyticsReadService::class);
-        $report = $reports->report((int) $revision->id, 'all');
+        $report = $reports->report((int) $revision->id, 'all', includeFinance: true);
         self::assertSame((int) $canonical->id, $report['filters']['course_id']);
         self::assertSame([$canonical->id => 'كورس أصلي'], $reports->courseOptions());
         self::assertSame([], $reports->courseOptions('نسخة تحرير'));

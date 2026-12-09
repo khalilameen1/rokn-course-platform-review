@@ -22,13 +22,13 @@ final readonly class AdminProductAnalyticsReadService
     ) {}
 
     /** @return array<string, mixed> */
-    public function report(?int $courseId = null, string $periodKey = '30d'): array
+    public function report(?int $courseId = null, string $periodKey = '30d', bool $includeFinance = false): array
     {
         $courseId = $this->canonicalCourseId($courseId);
         $period = ReportPeriod::fromKey($periodKey);
         // Package top-ups belong to the platform, not to the course on which
         // a learner happened to open checkout. Never relabel them as course cash.
-        $paymentChannelReport = $courseId === null
+        $paymentChannelReport = $includeFinance && $courseId === null
             ? $this->payments->summary(scope: $period->apply(Order::query(), 'approved_at'))
             : null;
         $previousPeriod = $period->previous();
@@ -37,7 +37,8 @@ final readonly class AdminProductAnalyticsReadService
             : null;
 
         return [
-            'analytics' => $this->analytics->overview($courseId, $period),
+            'analytics' => $this->analytics->overview($courseId, $period, $includeFinance),
+            'includeFinance' => $includeFinance,
             'paymentChannelReport' => $paymentChannelReport,
             'paymentChanges' => [
                 'gross' => ReportPeriod::compare(
@@ -54,7 +55,7 @@ final readonly class AdminProductAnalyticsReadService
                 ),
             ],
             'period' => $period,
-            'invoiceReport' => $courseId === null ? $this->invoices->summary($period) : null,
+            'invoiceReport' => $includeFinance && $courseId === null ? $this->invoices->summary($period) : null,
             'filters' => ['course_id' => $courseId, 'period' => $period->key],
         ];
     }
