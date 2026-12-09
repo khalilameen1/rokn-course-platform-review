@@ -243,6 +243,11 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 <a id="sessions"></a>
 
+`SocialOAuthAttempt` يملك شروط صلاحية الحالة ورمز الاستكمال ويستخدمها `SocialOAuthAttemptService` في القراءة والتنفيذ تحت القفل
+إيصال الدخول المكتمل يظل قابلًا للاستلام خلال الصلاحية لكنه لا يسمح بإصدار جلسة ثانية
+`SocialOAuthAttemptLifecycleTest` يغطي حدود الصلاحية وتبديل مالك التنفيذ واستلام الإيصال
+
+
 ## الدخول والجلسات
 
 `mobile/src/services/socialAuthAttemptIdentity.ts` يحدد هوية محاولة الدخول للتخزين والاستكمال واستعادة الجلسة

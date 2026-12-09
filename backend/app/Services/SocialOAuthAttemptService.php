@@ -59,8 +59,7 @@ final class SocialOAuthAttemptService
     {
         return SocialOAuthAttempt::query()
             ->where('state_hash', $this->hash($state))
-            ->whereNull('state_consumed_at')
-            ->where('state_expires_at', '>', now())
+            ->pendingState()
             ->first();
     }
 
@@ -82,8 +81,7 @@ final class SocialOAuthAttemptService
         return DB::transaction(function () use ($state, $provider): ?SocialOAuthAttempt {
             $attempt = SocialOAuthAttempt::query()
                 ->where('state_hash', $this->hash($state))
-                ->whereNull('state_consumed_at')
-                ->where('state_expires_at', '>', now())
+                ->pendingState()
                 ->lockForUpdate()
                 ->first();
 
@@ -139,7 +137,7 @@ final class SocialOAuthAttemptService
             ->whereNotNull('state_consumed_at')
             ->whereNotNull('completion_hash')
             ->whereNotNull('encrypted_completion_code')
-            ->where('completion_expires_at', '>', now())
+            ->completionUnexpired()
             ->first();
     }
 
@@ -166,7 +164,7 @@ final class SocialOAuthAttemptService
                 ->where('provider', $provider)
                 ->whereNotNull('state_consumed_at')
                 ->whereNull('completion_hash')
-                ->where('state_expires_at', '>', now())
+                ->stateUnexpired()
                 ->exists();
             if (! $stillProcessing || microtime(true) >= $deadline) {
                 return null;
@@ -180,7 +178,7 @@ final class SocialOAuthAttemptService
     {
         return SocialOAuthAttempt::query()
             ->where('completion_hash', $this->hash($completionCode))
-            ->where('completion_expires_at', '>', now())
+            ->completionUnexpired()
             ->first();
     }
 
@@ -189,8 +187,7 @@ final class SocialOAuthAttemptService
         return DB::transaction(function () use ($completionCode): ?SocialOAuthAttempt {
             $attempt = SocialOAuthAttempt::query()
                 ->where('completion_hash', $this->hash($completionCode))
-                ->whereNull('completion_consumed_at')
-                ->where('completion_expires_at', '>', now())
+                ->pendingCompletion()
                 ->lockForUpdate()
                 ->first();
 
@@ -209,8 +206,7 @@ final class SocialOAuthAttemptService
         return DB::transaction(function () use ($completionCode): ?SocialOAuthAttempt {
             $attempt = SocialOAuthAttempt::query()
                 ->where('completion_hash', $this->hash($completionCode))
-                ->whereNull('completion_consumed_at')
-                ->where('completion_expires_at', '>', now())
+                ->pendingCompletion()
                 ->where(function ($query): void {
                     $query->whereNull('completion_processing_at')
                         ->orWhere('completion_processing_at', '<=', now()->subMinutes(2));
@@ -267,8 +263,7 @@ final class SocialOAuthAttemptService
             $attempt = SocialOAuthAttempt::query()
                 ->whereKey($attemptId)
                 ->where('completion_claim_id', $claimId)
-                ->whereNull('completion_consumed_at')
-                ->where('completion_expires_at', '>', now())
+                ->pendingCompletion()
                 ->lockForUpdate()
                 ->first();
 
