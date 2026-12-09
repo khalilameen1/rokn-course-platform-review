@@ -42,6 +42,23 @@ final class CourseRevisionResolver
             : null;
     }
 
+    public function authoringCourseFor(Course $course): Course
+    {
+        return $this->activeDraftFor($course) ?? $this->canonicalFor($course);
+    }
+
+    public function explicitCatalogVisibility(Course $draft): ?bool
+    {
+        $value = DB::table('course_authoring_revision_entities as choices')
+            ->join('course_authoring_revisions as revisions', 'revisions.id', '=', 'choices.course_authoring_revision_id')
+            ->where('revisions.revision_course_id', $draft->id)
+            ->where('revisions.status', CourseAuthoringRevision::DRAFT)
+            ->where('choices.entity_type', CourseAuthoringRevision::CATALOG_VISIBILITY)
+            ->value('choices.source_entity_id');
+
+        return $value === null ? null : (bool) $value;
+    }
+
     public function isManagedDraft(Course $course): bool
     {
         return CourseAuthoringRevision::query()
