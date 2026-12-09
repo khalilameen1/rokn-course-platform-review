@@ -28,13 +28,6 @@ export const accountDeletionUrl =
   process.env.EXPO_PUBLIC_ACCOUNT_DELETION_URL?.trim() ||
   `${publicWebBaseUrl}account-deletion`;
 
-// Kept as a contract export for older callers and tests. The policy remains
-// inside the unified legal pages and is intentionally not a settings row.
-export const privacyPolicyUrl = `${publicWebBaseUrl}privacy-policy`;
-
-export const portfolioUrlFor = (username: string) =>
-  `${portfolioBaseUrl}/@${encodeURIComponent(username)}`;
-
 /** Portfolio links are server-issued unlisted capabilities, never usernames. */
 export const trustedPortfolioShareUrl = (value: unknown) => {
   if (typeof value !== 'string' || !value.trim()) return null;
