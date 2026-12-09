@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Admin\OperatingCostPoolController;
-use App\Http\Requests\Admin\OperatingCostProfileRequest;
 use App\Models\OperatingCostPool;
 use App\Models\User;
-use App\Services\AdminAuthoringCreateIntentService;
+use App\Services\AdminOperatingCostAuthoringService;
 use App\Services\AdminOperatingCostReadService;
 use App\Support\AdminEditorVersion;
 use Illuminate\Database\Schema\Blueprint;
@@ -69,7 +67,6 @@ final class OperatingInvoiceEntryContractTest extends TestCase
             $t->decimal('amount', 14, 4);
             $t->string('currency');
             $t->decimal('fx_rate_to_egp', 12, 4)->nullable();
-            $t->string('allocation_driver');
             $t->boolean('is_final');
             $t->text('notes')->nullable();
             $t->unsignedBigInteger('created_by')->nullable();
@@ -97,29 +94,27 @@ final class OperatingInvoiceEntryContractTest extends TestCase
         self::assertSame($invoice->id, $reader->invoices()->first()->id);
     }
 
-    public function test_legacy_revision_invoice_can_be_edited_without_reassigning_or_changing_driver(): void
+    public function test_revision_invoice_can_be_edited_without_reassigning_its_course(): void
     {
         $invoice = OperatingCostPool::create($this->payload() + ['course_id' => 4]);
-        $version = AdminEditorVersion::for($invoice, ['name', 'service_key', 'course_id', 'period_start', 'period_end', 'amount', 'currency', 'fx_rate_to_egp', 'allocation_driver', 'is_final', 'notes']);
+        $version = AdminEditorVersion::for($invoice, ['name', 'service_key', 'course_id', 'period_start', 'period_end', 'amount', 'currency', 'fx_rate_to_egp', 'is_final', 'notes']);
         $request = Request::create('/invoices/'.$invoice->id, 'PUT', ['editor_version' => $version, 'name' => 'Updated', 'course_id' => 4] + $this->payload());
-        app(OperatingCostPoolController::class)->update($this->validatedFormRequest(OperatingCostProfileRequest::class, $request), $invoice);
+        app(AdminOperatingCostAuthoringService::class)->update((int) $invoice->id, $request->except('editor_version'), $version);
         self::assertSame(4, (int) $invoice->fresh()->course_id);
-        self::assertSame('playback_gb', $invoice->fresh()->allocation_driver);
         self::assertSame('Updated', $invoice->fresh()->name);
     }
 
     public function test_new_invoice_accepts_canonical_scope_but_rejects_authoring_copy(): void
     {
-        $controller = app(OperatingCostPoolController::class);
-        $service = app(AdminAuthoringCreateIntentService::class);
+        $authoring = app(AdminOperatingCostAuthoringService::class);
         $request = Request::create('/invoices', 'POST', ['course_id' => 3,
             'authoring_request_id' => (string) Str::uuid()] + $this->payload());
         $request->setUserResolver(fn () => new User(['id' => 1]));
-        $controller->store($this->validatedFormRequest(OperatingCostProfileRequest::class, $request), $service);
+        $authoring->create($request->except('authoring_request_id'), 1, static function (): void {});
         self::assertSame(3, (int) OperatingCostPool::query()->first()->course_id);
         $request->merge(['course_id' => 7, 'authoring_request_id' => (string) Str::uuid()]);
         try {
-            $controller->store($this->validatedFormRequest(OperatingCostProfileRequest::class, $request), $service);
+            $authoring->create($request->except('authoring_request_id'), 1, static function (): void {});
             self::fail('An authoring copy is not a financial course identity.');
         } catch (ValidationException $error) {
             self::assertArrayHasKey('course_id', $error->errors());
@@ -130,15 +125,14 @@ final class OperatingInvoiceEntryContractTest extends TestCase
     public function test_update_cannot_move_invoice_to_a_different_authoring_copy(): void
     {
         $invoice = OperatingCostPool::create($this->payload() + ['course_id' => 3]);
-        $version = AdminEditorVersion::for($invoice, ['name', 'service_key', 'course_id', 'period_start', 'period_end', 'amount', 'currency', 'fx_rate_to_egp', 'allocation_driver', 'is_final', 'notes']);
+        $version = AdminEditorVersion::for($invoice, ['name', 'service_key', 'course_id', 'period_start', 'period_end', 'amount', 'currency', 'fx_rate_to_egp', 'is_final', 'notes']);
         $this->expectException(ValidationException::class);
-        app(OperatingCostPoolController::class)->update($this->validatedFormRequest(OperatingCostProfileRequest::class, Request::create('/invoices/'.$invoice->id, 'PUT',
-            ['editor_version' => $version, 'course_id' => 7] + $this->payload())), $invoice);
+        app(AdminOperatingCostAuthoringService::class)->update((int) $invoice->id, ['course_id' => 7] + $this->payload(), $version);
     }
 
     private function payload(): array
     {
         return ['name' => 'Invoice', 'service_key' => 'infrastructure', 'period_start' => '2026-09-01',
-            'period_end' => '2026-09-08', 'amount' => 20, 'currency' => 'EGP', 'allocation_driver' => 'playback_gb', 'is_final' => true];
+            'period_end' => '2026-09-08', 'amount' => 20, 'currency' => 'EGP', 'is_final' => true];
     }
 }

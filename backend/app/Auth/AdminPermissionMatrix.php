@@ -93,7 +93,6 @@ final class AdminPermissionMatrix
         'admin.teachers.show' => ['GET'],
         'admin.teachers.edit' => ['GET'],
         'admin.teachers.update' => ['PUT', 'PATCH'],
-        'admin.teachers.deactive' => ['PATCH'],
     ];
 
     public function allows(User|string|null $role, ?string $routeName, string $method): bool

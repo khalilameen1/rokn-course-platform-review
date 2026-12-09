@@ -6,11 +6,11 @@ namespace Tests\Feature;
 
 use App\Auth\StaffAccess;
 use App\Filament\Pages\FinancialOverview;
+use App\Filament\Resources\StudentResource;
 use App\Filament\Widgets\OverviewCourseCoinsChart;
 use App\Filament\Widgets\OverviewRevenueChart;
 use App\Http\Requests\Admin\CourseRequest;
 use App\Http\Requests\Admin\SupportCaseStateRequest;
-use App\Http\Requests\Admin\UserRequest;
 use App\Models\StaffMember;
 use App\Models\User;
 use App\Services\AdminSupportCaseReadService;
@@ -37,15 +37,13 @@ final class GranularStaffWorkflowParityTest extends TestCase
         self::assertFalse(OverviewCourseCoinsChart::canView());
     }
 
-    public function test_student_manager_authorizes_the_retained_request_without_becoming_a_legacy_admin(): void
+    public function test_student_management_permissions_apply_to_the_current_resource(): void
     {
-        $request = UserRequest::create('/admin/users/1', 'PUT');
-        $manager = $this->operator(['students.manage']);
-        $request->setUserResolver(fn () => $manager);
-        self::assertTrue($request->authorize());
-        $reader = $this->operator(['students.read']);
-        $request->setUserResolver(fn () => $reader);
-        self::assertFalse($request->authorize());
+        $student = User::query()->forceCreate(['role' => 'client', 'active' => true]);
+        $this->actingAs($this->operator(['students.manage']), 'web');
+        self::assertTrue(StudentResource::canEdit($student));
+        $this->actingAs($this->operator(['students.read']), 'web');
+        self::assertFalse(StudentResource::canEdit($student));
     }
 
     public function test_course_cost_input_preserves_granular_owner_value_and_drops_editor_value(): void

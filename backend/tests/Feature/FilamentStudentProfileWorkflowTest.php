@@ -121,9 +121,10 @@ final class FilamentStudentProfileWorkflowTest extends TestCase
         self::assertSame('Selected work', $public['projects'][0]['title']);
         $this->getJson('/api/v1/portfolio-profile')->assertOk()->assertJsonPath('data.has_unpublished_changes', true);
 
-        $this->actingAs($this->user('admin'), 'web')->put(route('admin.users.update', $owner), [
+        $this->actingAs($this->user('admin'), 'web');
+        Livewire::test(EditStudent::class, ['record' => $owner->id])->fillForm([
             'name' => 'اسم مصحح', 'email' => $owner->email, 'editor_version' => StudentEditorVersion::for($owner->fresh()),
-        ])->assertRedirect(route('admin.users.show', $owner))->assertSessionHasNoErrors();
+        ])->call('save')->assertHasNoFormErrors();
         $this->get(route('portfolio.public', $owner->portfolio_slug))->assertOk()
             ->assertSee('اسم مصحح')->assertSee('مصمم')->assertDontSee('Unpublished title')->assertDontSee('Draft skill');
         self::assertNull($owner->fresh()->phone);

@@ -6,60 +6,12 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\StudentAccountStateService;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 final class UserDeactivationSecurityTest extends TestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        Schema::create('users', function (Blueprint $table): void {
-            $table->id();
-            $table->string('name')->nullable();
-            $table->string('email')->unique();
-            $table->string('password')->nullable();
-            $table->string('role')->default('client');
-            $table->boolean('active')->default(true);
-            $table->unsignedBigInteger('profile_revision')->default(0);
-            $table->string('api_token')->nullable();
-            $table->timestamps();
-            $table->softDeletes();
-        });
-        Schema::create('api_tokens', function (Blueprint $table): void {
-            $table->string('token')->primary();
-            $table->unsignedBigInteger('user_id');
-            $table->timestamp('issued_at')->nullable();
-            $table->timestamp('expired_at');
-            $table->uuid('session_id')->nullable()->unique();
-            $table->uuid('device_id')->nullable();
-            $table->string('platform', 16)->nullable();
-            $table->string('device_class', 12)->nullable();
-            $table->string('app_version', 32)->nullable();
-            $table->string('app_build', 16)->nullable();
-            $table->string('auth_provider', 24)->nullable();
-            $table->string('auth_provider_user_id', 191)->nullable();
-            $table->timestamp('last_used_at')->nullable();
-            $table->timestamp('revoked_at')->nullable();
-        });
-        Schema::create('user_device_tokens', function (Blueprint $table): void {
-            $table->id();
-            $table->unsignedBigInteger('user_id');
-            $table->string('device_token')->unique();
-            $table->string('device_type')->nullable();
-            $table->timestamps();
-        });
-    }
-
-    protected function tearDown(): void
-    {
-        Schema::dropIfExists('user_device_tokens');
-        Schema::dropIfExists('api_tokens');
-        Schema::dropIfExists('users');
-        parent::tearDown();
-    }
+    use RefreshDatabase;
 
     public function test_admin_deactivation_atomically_revokes_all_mobile_credentials(): void
     {
@@ -76,11 +28,9 @@ final class UserDeactivationSecurityTest extends TestCase
         $user->refresh();
 
         $admin = User::query()->forceCreate(['email' => 'admin-deactivation@rokn.test', 'role' => 'admin', 'active' => true]);
-        $this->actingAs($admin, 'web')->patch(route('admin.users.deactive', $user), [
-            'expected_active' => true,
-            'state_version' => app(StudentAccountStateService::class)
-                ->editorVersion($user),
-        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($admin, 'web');
+        $accounts = app(StudentAccountStateService::class);
+        $accounts->setActive($user, true, $accounts->editorVersion($user), false);
 
         $user->refresh();
         self::assertFalse((bool) $user->active);

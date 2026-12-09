@@ -5,7 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Auth\AdminPermissionMatrix;
+use App\Filament\Pages\AppSettings;
 use App\Filament\Pages\CourseCatalogue;
+use App\Filament\Resources\ClassificationResource;
+use App\Filament\Resources\OrderResource;
+use App\Filament\Resources\ProjectSubmissionResource;
+use App\Filament\Resources\StudentResource;
+use App\Filament\Resources\TeacherResource;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Tests\Support\RendersAdminPages;
@@ -67,7 +73,6 @@ final class AdminAuthorizationMatrixTest extends TestCase
             'admin.payment-reconciliation-findings.reopen',
             'admin.moderators.index',
             'admin.operating-costs.index',
-            'admin.operating-costs.store',
             'admin.operating-costs.report',
             'admin.operating-costs.report.export',
             'admin.courses.commercial-report.export',
@@ -97,11 +102,29 @@ final class AdminAuthorizationMatrixTest extends TestCase
         self::assertContains('admin.mfa', $contentReviewRoute->gatherMiddleware());
     }
 
-    public function test_every_moderator_matrix_entry_names_a_real_route_and_method(): void
+    public function test_moderator_permissions_authorize_the_current_http_or_filament_workflow(): void
     {
         $matrix = app(AdminPermissionMatrix::class);
 
+        $this->actingAs($this->dashboardUser('moderator'), 'web');
+        $resourceActions = [
+            'admin.classifications.store' => [ClassificationResource::class, 'create'],
+            'admin.classifications.update' => [ClassificationResource::class, 'update'],
+            'admin.teachers.store' => [TeacherResource::class, 'create'],
+            'admin.teachers.update' => [TeacherResource::class, 'update'],
+        ];
         foreach ($matrix->moderatorRules() as $name => $allowedMethods) {
+            if (in_array($name, ['admin.project-submissions.pass', 'admin.project-submissions.reject'], true)) {
+                self::assertTrue(ProjectSubmissionResource::allows(substr($name, strrpos($name, '.') + 1)), $name);
+
+                continue;
+            }
+            if (isset($resourceActions[$name])) {
+                [$resource, $action] = $resourceActions[$name];
+                self::assertTrue($resource::getAuthorizationResponse($action)->allowed(), $name);
+
+                continue;
+            }
             $route = Route::getRoutes()->getByName($name);
             self::assertNotNull($route, "Stale moderator permission: {$name}");
             $routeMethods = array_values(array_diff($route->methods(), ['HEAD']));
@@ -161,7 +184,7 @@ final class AdminAuthorizationMatrixTest extends TestCase
     {
         $page = $this->adminGet($this->dashboardUser('Admin'), route('admin.courses.create'))->assertOk();
         $xpath = $this->dom($page->getContent());
-        foreach ([CourseCatalogue::getUrl(), \App\Filament\Pages\AppSettings::getUrl(), \App\Filament\Resources\OrderResource::getUrl(), \App\Filament\Resources\StudentResource::getUrl()] as $url) {
+        foreach ([CourseCatalogue::getUrl(), AppSettings::getUrl(), OrderResource::getUrl(), StudentResource::getUrl()] as $url) {
             self::assertGreaterThan(0, $xpath->query('//*[@id="fi-main-sidebar"]//a[@href="'.$url.'"]')->length, $url);
         }
     }

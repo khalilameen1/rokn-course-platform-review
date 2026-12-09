@@ -22,10 +22,7 @@ final class ModeratorPlatformConfigurationBoundaryTest extends TestCase
 
         $mutations = [
             'admin.levels.create' => 'GET',
-            'admin.levels.store' => 'POST',
             'admin.levels.edit' => 'GET',
-            'admin.levels.update' => 'PATCH',
-            'admin.levels.destroy' => 'DELETE',
         ];
 
         foreach ($mutations as $name => $method) {
@@ -63,10 +60,7 @@ final class ModeratorPlatformConfigurationBoundaryTest extends TestCase
         foreach ([
             'index' => 'GET',
             'create' => 'GET',
-            'store' => 'POST',
             'edit' => 'GET',
-            'update' => 'PATCH',
-            'destroy' => 'DELETE',
         ] as $action => $method) {
             $name = "admin.paths.{$action}";
             $route = Route::getRoutes()->getByName($name);

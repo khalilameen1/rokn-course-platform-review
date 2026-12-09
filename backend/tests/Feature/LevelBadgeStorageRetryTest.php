@@ -9,14 +9,17 @@ use App\Jobs\DeleteAccountFile;
 use App\Models\AccountFileDeletion;
 use App\Models\Level;
 use App\Models\User;
+use App\Services\AdminAuthoringCreateIntentService;
+use App\Services\AdminLevelAuthoringService;
 use App\Services\StoredFileReferenceService;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 final class LevelBadgeStorageRetryTest extends TestCase
@@ -36,6 +39,7 @@ final class LevelBadgeStorageRetryTest extends TestCase
         ])->save();
         $this->withoutMiddleware(RequireAdminMfa::class);
         $this->actingAs($admin, 'web');
+        request()->setUserResolver(fn () => $admin);
     }
 
     public function test_failed_create_retry_cannot_be_deleted_by_the_previous_attempt_cleanup(): void
@@ -48,7 +52,11 @@ final class LevelBadgeStorageRetryTest extends TestCase
         DB::statement("CREATE TRIGGER reject_level_badge_create BEFORE INSERT ON levels
             WHEN NEW.authoring_request_id = '{$requestId}' BEGIN SELECT RAISE(ABORT, 'level create unavailable'); END");
         try {
-            $this->postBadge($data, $fixture)->assertStatus(500);
+            try {
+                $this->createBadge($data, $fixture);
+                self::fail('The database trigger must reject creation');
+            } catch (QueryException) {
+            }
         } finally {
             DB::statement('DROP TRIGGER reject_level_badge_create');
         }
@@ -62,8 +70,8 @@ final class LevelBadgeStorageRetryTest extends TestCase
         $interleavedDisk->shouldReceive('delete')->once()->with($failedPath)
             ->andReturnUsing(function () use ($data, $fixture, $disk, $failedPath): bool {
                 // Real DeleteAccountFile has already checked references. The
-                // retry commits through HTTP before that old native delete.
-                $this->postBadge($data, $fixture)->assertRedirect(route('admin.levels.index'));
+                // retry commits through the create receipt before that old native delete.
+                $this->createBadge($data, $fixture);
 
                 return $disk->delete($failedPath);
             });
@@ -88,13 +96,13 @@ final class LevelBadgeStorageRetryTest extends TestCase
     {
         $data = $this->payload((string) Str::uuid());
         $fixture = UploadedFile::fake()->image('badge.png', 16, 16);
-        $this->postBadge($data, $fixture)->assertRedirect(route('admin.levels.index'));
+        $this->createBadge($data, $fixture);
         $level = Level::where('authoring_request_id', $data['authoring_request_id'])->sole();
         $path = $level->allPhotos()->sole()->path;
         $this->assertReceiptReplay($data, $fixture, $level, $path);
-        $this->postBadge(array_replace($data, ['name_ar' => 'اسم مختلف']), $fixture)->assertStatus(409);
+        $this->assertCreateConflict(array_replace($data, ['name_ar' => 'اسم مختلف']), $fixture);
         $changedImage = UploadedFile::fake()->image('badge.png', 32, 32);
-        $this->postBadge($data, $changedImage)->assertStatus(409);
+        $this->assertCreateConflict($data, $changedImage);
         self::assertSame($data['name_ar'], $level->fresh()->name_ar);
         self::assertSame(1, AccountFileDeletion::count());
         self::assertCount(1, Storage::disk('public')->allFiles('levels'));
@@ -108,7 +116,7 @@ final class LevelBadgeStorageRetryTest extends TestCase
         $readOnlyDisk->shouldNotReceive('putFileAs');
         Storage::set('public', $readOnlyDisk);
         try {
-            $this->postBadge($data, $fixture)->assertRedirect(route('admin.levels.index'));
+            $this->createBadge($data, $fixture);
         } finally {
             Storage::set('public', $disk);
         }
@@ -118,12 +126,24 @@ final class LevelBadgeStorageRetryTest extends TestCase
         self::assertSame(1, DB::table('admin_authoring_create_intents')->where('status', 'completed')->count());
     }
 
-    private function postBadge(array $data, UploadedFile $fixture): TestResponse
+    private function createBadge(array $data, UploadedFile $fixture): Level
     {
-        return $this->post(route('admin.levels.store'), [
-            ...$data,
-            'badge_image' => new UploadedFile($fixture->getPathname(), 'badge.png', 'image/png', null, true),
-        ], ['Accept' => 'application/json']);
+        $image = new UploadedFile($fixture->getPathname(), 'badge.png', 'image/png', null, true);
+
+        return app(AdminAuthoringCreateIntentService::class)->createResource(
+            'filament.levels.store', $data['authoring_request_id'], Level::class, $data + ['badge_upload' => $image],
+            fn ($complete) => app(AdminLevelAuthoringService::class)->create($data, $data['authoring_request_id'], $image, $complete)
+        );
+    }
+
+    private function assertCreateConflict(array $data, UploadedFile $fixture): void
+    {
+        try {
+            $this->createBadge($data, $fixture);
+            self::fail('A creation receipt cannot be reused with different content');
+        } catch (ValidationException $exception) {
+            self::assertArrayHasKey('authoring_request_id', $exception->errors());
+        }
     }
 
     private function payload(string $requestId): array

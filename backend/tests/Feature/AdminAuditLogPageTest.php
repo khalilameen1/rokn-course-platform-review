@@ -14,6 +14,7 @@ use App\Filament\Resources\AuditLogResource\Pages\ViewAuditLog;
 use App\Filament\Resources\CourseCodeResource;
 use App\Filament\Resources\ModeratorResource;
 use App\Filament\Resources\PackageResource;
+use App\Filament\Resources\StudentResource;
 use App\Http\Middleware\AuditAdminMutation;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\AdminAuditLog;
@@ -26,7 +27,6 @@ use App\Models\Setting;
 use App\Models\StaffRole;
 use App\Models\User;
 use App\Services\StaffRoleService;
-use App\Services\StudentAccountStateService;
 use App\Support\AdminAuditChangeRecorder;
 use App\Support\BusinessClock;
 use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
@@ -155,13 +155,18 @@ final class AdminAuditLogPageTest extends TestCase
             'name' => 'Learner', 'email' => Str::uuid().'@rokn.test', 'role' => 'client', 'active' => true,
             'password' => bcrypt('a-secret-password'),
         ]);
-        $version = app(StudentAccountStateService::class)->editorVersion($student->refresh());
 
-        $this->actingAs($admin)->patch(route('admin.users.deactive', $student), [
-            'expected_active' => '1', 'state_version' => $version,
-        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $page = $this->get(StudentResource::getUrl('view', ['record' => $student->id]))->assertOk();
+        $mounted = $this->staffLivewire($this->snapshot($page, 'accountVersion'), [], [
+            ['method' => 'mountAction', 'params' => ['setActive']],
+        ])->assertOk();
+        $this->staffLivewire($mounted->json('components.0.snapshot'), [], [['method' => 'callMountedAction']])->assertOk();
+        self::assertFalse((bool) $student->fresh()->active);
 
-        $entry = AdminAuditLog::query()->where('event', 'admin.users.deactive')->sole();
+        $entry = AdminAuditLog::query()->get()->first(fn ($entry) => filled($entry->getExtraProperty('changes')));
+        self::assertNotNull($entry);
         self::assertSame([[
             'subject' => 'User', 'id' => (string) $student->id, 'event' => 'updated',
             'old' => ['active' => true], 'attributes' => ['active' => false],

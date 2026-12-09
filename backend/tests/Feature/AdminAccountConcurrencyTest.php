@@ -8,10 +8,13 @@ use App\Filament\Resources\ModeratorResource;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Services\AdminModeratorAuthoringService;
+use App\Services\AdminStudentAuthoringService;
 use App\Services\StudentAccountStateService;
 use App\Support\AdminEditorVersion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 final class AdminAccountConcurrencyTest extends TestCase
@@ -61,24 +64,24 @@ final class AdminAccountConcurrencyTest extends TestCase
             'profile_revision' => 5,
         ])->save();
 
-        $this->patch(route('admin.users.update', $student), [
+        $this->updateProfile('users', $student, [
             'name' => 'Stale Name',
             'email' => 'stale@rokn.test',
             'phone' => '201000000001',
             'editor_version' => $staleVersion,
-        ])->assertSessionHasErrors('editor_version');
+        ], true);
 
         $student->refresh();
         self::assertSame('Student Newest', $student->getRawOriginal('name'));
         self::assertSame('newest@rokn.test', $student->email);
         self::assertSame(5, (int) $student->profile_revision);
 
-        $this->patch(route('admin.users.update', $student), [
+        $this->updateProfile('users', $student, [
             'name' => 'Student Newest',
             'email' => 'admin-corrected@rokn.test',
             'phone' => '201000000001',
             'editor_version' => $this->studentEditorVersion($student),
-        ])->assertSessionHasNoErrors()->assertRedirect();
+        ], false);
 
         $student->refresh();
         self::assertSame('admin-corrected@rokn.test', $student->email);
@@ -113,7 +116,7 @@ final class AdminAccountConcurrencyTest extends TestCase
             'profile_revision' => 3,
         ])->save();
 
-        $this->put(route('admin.moderators.update', $moderator), [
+        $this->updateProfile('moderators', $moderator, [
             'name_ar' => 'مسؤول المحتوى',
             'name_en' => 'Moderator',
             'email' => 'moderator@rokn.test',
@@ -122,7 +125,7 @@ final class AdminAccountConcurrencyTest extends TestCase
             'password' => 'stale-password',
             'password_confirmation' => 'stale-password',
             'editor_version' => $staleVersion,
-        ])->assertSessionHasErrors('editor_version');
+        ], true);
 
         $moderator->refresh();
         self::assertFalse((bool) $moderator->active);
@@ -147,7 +150,7 @@ final class AdminAccountConcurrencyTest extends TestCase
 
         $this->get(route('admin.moderators.edit', $moderator))->assertRedirect(ModeratorResource::getUrl('edit', ['record' => $moderator->id]));
 
-        $this->put(route('admin.moderators.update', $moderator), [
+        $this->updateProfile('moderators', $moderator, [
             'name_ar' => 'مسؤول المحتوى الأول',
             'name_en' => 'Moderator',
             'phone' => '201000000005',
@@ -158,7 +161,7 @@ final class AdminAccountConcurrencyTest extends TestCase
             'email' => $this->admin->email,
             'password' => 'autofilled-password',
             'password_confirmation' => 'different-autofill',
-        ])->assertSessionHasNoErrors()->assertRedirect(route('admin.moderators.index'));
+        ], false);
 
         $moderator->refresh();
         self::assertSame('مسؤول المحتوى الأول', $moderator->name_ar);
@@ -167,7 +170,7 @@ final class AdminAccountConcurrencyTest extends TestCase
         self::assertSame($originalPassword, $moderator->getRawOriginal('password'));
         self::assertNotNull($moderator->email_verified_at);
 
-        $this->put(route('admin.moderators.update', $moderator), [
+        $this->updateProfile('moderators', $moderator, [
             'name_ar' => $moderator->name_ar,
             'name_en' => $moderator->name_en,
             'phone' => $moderator->phone,
@@ -177,7 +180,7 @@ final class AdminAccountConcurrencyTest extends TestCase
             'password' => 'intentional-password',
             'password_confirmation' => 'intentional-password',
             'editor_version' => $this->moderatorEditorVersion($moderator),
-        ])->assertSessionHasNoErrors()->assertRedirect(route('admin.moderators.index'));
+        ], false);
 
         $moderator->refresh();
         self::assertSame('moderator-new-login@rokn.test', $moderator->email);
@@ -207,14 +210,35 @@ final class AdminAccountConcurrencyTest extends TestCase
             false
         );
 
-        $this->patch(route('admin.users.deactive', $student), [
-            'expected_active' => '0',
-            'state_version' => $staleVersion,
-        ])->assertSessionHasErrors('expected_active');
+        try {
+            $accounts->setActive($student, false, $staleVersion, true);
+            self::fail('A stale account state must not be applied');
+        } catch (ValidationException $exception) {
+            self::assertArrayHasKey('expected_active', $exception->errors());
+        }
 
         $student->refresh();
         self::assertFalse((bool) $student->active);
         self::assertSame(9, (int) $student->profile_revision);
+    }
+
+    private function updateProfile(string $kind, User $user, array $data, bool $stale): void
+    {
+        $version = $data['editor_version'];
+        unset($data['editor_version']);
+        try {
+            if ($kind === 'users') {
+                app(AdminStudentAuthoringService::class)->update((int) $user->id, $data, $version);
+            } else {
+                app(AdminModeratorAuthoringService::class)->update($this->admin, (int) $user->id, $data, $version);
+            }
+            self::assertFalse($stale, 'A stale profile must not overwrite a newer edit');
+        } catch (ValidationException $exception) {
+            if (! $stale) {
+                throw $exception;
+            }
+            self::assertArrayHasKey('editor_version', $exception->errors());
+        }
     }
 
     private function studentEditorVersion(User $student): string

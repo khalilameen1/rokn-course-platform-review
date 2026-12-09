@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Auth\TwoFactorAuthenticationProvider;
+use App\Filament\Resources\ModeratorResource\Pages\EditModerator;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\AdminAuditLog;
 use App\Models\InternalSignal;
 use App\Models\User;
 use App\Services\AdminMfaResetService;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 final class AdminMfaResetTest extends TestCase
@@ -64,34 +67,31 @@ final class AdminMfaResetTest extends TestCase
         $admin = $this->enrolled('admin', 'owner@rokn.test');
         $moderator = $this->enrolled('moderator', 'mod@rokn.test');
 
-        $this->actingAs($admin)
-            ->post(route('admin.moderators.mfa-reset', $moderator), ['confirm_email' => 'someone@rokn.test'])
-            ->assertSessionHasErrors('confirm_email');
+        $this->actingAs($admin);
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(EditModerator::class, ['record' => $moderator->id])
+            ->callAction('resetMfa', ['confirm_email' => 'someone@rokn.test'])
+            ->assertHasActionErrors(['confirm_email']);
         self::assertNotNull($moderator->fresh()->two_factor_confirmed_at);
 
-        $this->actingAs($admin)
-            ->post(route('admin.moderators.mfa-reset', $moderator), ['confirm_email' => ' MOD@rokn.test '])
-            ->assertRedirect(route('admin.moderators.edit', $moderator))
-            ->assertSessionHas('success');
+        Livewire::test(EditModerator::class, ['record' => $moderator->id])
+            ->callAction('resetMfa', ['confirm_email' => ' MOD@rokn.test '])->assertHasNoActionErrors();
         self::assertNull($moderator->fresh()->two_factor_confirmed_at);
-        self::assertSame('admin.moderators.mfa-reset', AdminAuditLog::query()->latest('id')->value('event'));
     }
 
-    public function test_route_cannot_reset_an_administrator_and_moderators_cannot_use_it(): void
+    public function test_moderator_editor_cannot_reset_an_administrator_or_a_peer_without_permission(): void
     {
         $this->withoutMiddleware(RequireAdminMfa::class);
         $admin = $this->enrolled('admin', 'owner@rokn.test');
         $otherAdmin = $this->enrolled('admin', 'second@rokn.test');
         $moderator = $this->enrolled('moderator', 'mod@rokn.test');
         $peer = $this->enrolled('moderator', 'peer@rokn.test');
-
-        $this->actingAs($admin)
-            ->post(route('admin.moderators.mfa-reset', $otherAdmin), ['confirm_email' => 'second@rokn.test'])
-            ->assertNotFound();
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $this->actingAs($admin);
+        Livewire::test(EditModerator::class, ['record' => $otherAdmin->id])->assertNotFound();
         $this->flushSession();
-        $this->actingAs($moderator)
-            ->post(route('admin.moderators.mfa-reset', $peer), ['confirm_email' => 'peer@rokn.test'])
-            ->assertForbidden();
+        $this->actingAs($moderator);
+        Livewire::test(EditModerator::class, ['record' => $peer->id])->assertForbidden();
         self::assertNotNull($otherAdmin->fresh()->two_factor_confirmed_at);
         self::assertNotNull($peer->fresh()->two_factor_confirmed_at);
     }

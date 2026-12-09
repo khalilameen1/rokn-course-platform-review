@@ -7,14 +7,8 @@ namespace App\Http\Controllers\Admin;
 use App\Filament\Pages\CommercialReport;
 use App\Filament\Resources\OperatingCostResource;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Admin\EditorVersionRequest;
-use App\Http\Requests\Admin\OperatingCostExchangeRateRequest;
 use App\Http\Requests\Admin\OperatingCostIndexRequest;
-use App\Http\Requests\Admin\OperatingCostProfileRequest;
 use App\Http\Requests\Admin\OperatingCostReportRequest;
-use App\Models\OperatingCostPool;
-use App\Services\AdminAuthoringCreateIntentService;
-use App\Services\AdminOperatingCostAuthoringService;
 use App\Services\CourseCostReportService;
 use App\Services\PlatformCommercialReportService;
 use App\Support\CsvCell;
@@ -24,8 +18,6 @@ use Illuminate\Http\RedirectResponse;
 
 final class OperatingCostPoolController extends Controller
 {
-    public function __construct(private readonly AdminOperatingCostAuthoringService $authoring) {}
-
     public function index(OperatingCostIndexRequest $request): RedirectResponse
     {
         $filters = $request->validated();
@@ -37,49 +29,6 @@ final class OperatingCostPoolController extends Controller
             'service_key' => ['value' => $filters['service_key'] ?? null],
             'criteria' => array_intersect_key($filters, array_flip(['course_id', 'from', 'to'])),
         ]]));
-    }
-
-    public function store(OperatingCostProfileRequest $request, AdminAuthoringCreateIntentService $createIntents): RedirectResponse
-    {
-        $data = $request->authoringData();
-        $this->authoring->create($data, (int) $request->user()->id, function (OperatingCostPool $pool) use ($request, $createIntents): void {
-            $createIntents->completeRedirect($request, url()->previous(), 302, OperatingCostPool::class, $pool->id);
-        });
-
-        return back()->with('success', $data['is_final']
-            ? 'تم حفظ الفاتورة النهائية لتقارير التشغيل.'
-            : 'تم حفظ الفاتورة غير النهائية؛ لا تدخل في التكاليف المؤكدة.');
-    }
-
-    public function update(OperatingCostProfileRequest $request, OperatingCostPool $operatingCost): RedirectResponse
-    {
-        $version = $request->validated();
-        $this->authoring->update(
-            (int) $operatingCost->id,
-            $request->authoringData(),
-            (string) $version['editor_version']
-        );
-
-        return back()->with('success', 'تم تحديث تكلفة التشغيل.');
-    }
-
-    public function destroy(EditorVersionRequest $request, OperatingCostPool $operatingCost): RedirectResponse
-    {
-        $validated = $request->validated();
-        $this->authoring->delete((int) $operatingCost->id, (string) $validated['editor_version']);
-
-        return back()->with('success', 'تم حذف بند التكلفة.');
-    }
-
-    public function updateExchangeRate(OperatingCostExchangeRateRequest $request): RedirectResponse
-    {
-        $data = $request->validated();
-        $this->authoring->updateExchangeRate(
-            (float) $data['openrouter_usd_to_egp_rate'],
-            (string) $data['editor_version']
-        );
-
-        return back()->with('success', 'تم تحديث سعر تحويل تكلفة OpenRouter للتقارير الجديدة.');
     }
 
     public function report(OperatingCostReportRequest $request): RedirectResponse
@@ -113,7 +62,7 @@ final class OperatingCostPoolController extends Controller
                 )->all();
                 $csv->insertOne(CsvCell::row(array_merge([
                     $period->label(),
-                    $row['user']?->name ?? 'مستخدم محذوف',
+                    $row['user']->name ?? 'مستخدم محذوف',
                     $row['user']?->email,
                     $row['courses']->implode(' | '),
                     $row['plans']->implode(' | '),

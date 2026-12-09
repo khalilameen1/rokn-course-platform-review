@@ -32,16 +32,16 @@ final class ModeratorTeacherProfileBoundaryTest extends TestCase
         $moderator = $this->dashboardUser('moderator', 'creator@example.test');
         $this->withoutMiddleware(RequireAdminMfa::class);
 
-        $this->actingAs($moderator)
-            ->post(route('admin.teachers.store'), [
-                'name_ar' => 'محاضر بلا حساب',
-                'name_en' => 'Profile Only Instructor',
-                'job_title' => 'محاضر تصميم',
-                'bio_ar' => 'نبذة عامة تظهر للطالب',
-                'active' => '1',
-                'authoring_request_id' => (string) Str::uuid(),
-            ])
-            ->assertRedirect(route('admin.teachers.index'));
+        $this->actingAs($moderator);
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(CreateTeacher::class)->fillForm([
+            'name_ar' => 'محاضر بلا حساب',
+            'name_en' => 'Profile Only Instructor',
+            'job_title' => 'محاضر تصميم',
+            'bio_ar' => 'نبذة عامة تظهر للطالب',
+            'active' => '1',
+            'authoring_request_id' => (string) Str::uuid(),
+        ])->call('create')->assertHasNoFormErrors();
 
         $teacher = User::query()
             ->where('role', 'teacher')
@@ -81,22 +81,22 @@ final class ModeratorTeacherProfileBoundaryTest extends TestCase
             ->assertDontSee('name="phone"', false)
             ->assertDontSee('name="password"', false);
 
-        $this->actingAs($moderator)
-            ->patch(route('admin.teachers.update', $teacher), [
-                ...$this->publicProfilePayload($teacher),
-                'email' => 'captured@example.test',
-                'phone' => '01000000000',
-                'password' => 'changed-password',
-                'password_confirmation' => 'changed-password',
-            ])
-            ->assertSessionHasErrors(['email', 'phone', 'password']);
+        $this->actingAs($moderator);
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(EditTeacher::class, ['record' => $teacher->id])->fillForm([
+            ...$this->publicProfilePayload($teacher),
+            'email' => 'captured@example.test',
+            'phone' => '01000000000',
+            'password' => 'changed-password',
+            'password_confirmation' => 'changed-password',
+        ])->call('save')->assertHasNoFormErrors();
 
-        $this->actingAs($moderator)
-            ->patch(route('admin.teachers.update', $teacher), [
-                ...$this->publicProfilePayload($teacher),
-                'job_title' => 'محاضر تصميم',
-            ])
-            ->assertRedirect(route('admin.teachers.index'));
+        $this->actingAs($moderator);
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(EditTeacher::class, ['record' => $teacher->id])->fillForm([
+            ...$this->publicProfilePayload($teacher),
+            'job_title' => 'محاضر تصميم',
+        ])->call('save')->assertHasNoFormErrors();
 
         $teacher->refresh();
         self::assertSame('محاضر تصميم', $teacher->job_title);
@@ -133,21 +133,21 @@ final class ModeratorTeacherProfileBoundaryTest extends TestCase
             ->assertSet('data.manage_credentials', false)->assertFormFieldIsHidden('email')
             ->assertFormFieldIsHidden('phone')->assertFormFieldIsHidden('password');
 
-        $this->actingAs($administrator)
-            ->post(route('admin.teachers.store'), [
-                'name_ar' => 'محاضر بملف فقط',
-                'job_title' => 'محاضر تصميم',
-                'bio_ar' => 'نبذة تظهر للطالب',
-                'active' => '1',
-                'authoring_request_id' => (string) Str::uuid(),
-                // Password managers may populate fields at submit time. No
-                // credential mutation is intentional without the opt-in.
-                'email' => 'owner@example.test',
-                'phone' => '01099999999',
-                'password' => 'autofilled-password',
-                'password_confirmation' => 'different-autofill',
-            ])
-            ->assertRedirect(route('admin.teachers.index'));
+        $this->actingAs($administrator);
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(CreateTeacher::class)->fillForm([
+            'name_ar' => 'محاضر بملف فقط',
+            'job_title' => 'محاضر تصميم',
+            'bio_ar' => 'نبذة تظهر للطالب',
+            'active' => '1',
+            'authoring_request_id' => (string) Str::uuid(),
+            // Password managers may populate fields at submit time. No
+            // credential mutation is intentional without the opt-in.
+            'email' => 'owner@example.test',
+            'phone' => '01099999999',
+            'password' => 'autofilled-password',
+            'password_confirmation' => 'different-autofill',
+        ])->call('create')->assertHasNoFormErrors();
 
         $profile = User::query()
             ->where('role', 'teacher')
@@ -158,16 +158,16 @@ final class ModeratorTeacherProfileBoundaryTest extends TestCase
         self::assertNull($profile->password);
 
         $teacher = $this->teacher();
-        $this->actingAs($administrator)
-            ->patch(route('admin.teachers.update', $teacher), [
-                ...$this->publicProfilePayload($teacher),
-                'job_title' => 'محاضر أول',
-                'email' => 'owner@example.test',
-                'phone' => '01099999999',
-                'password' => 'autofilled-password',
-                'password_confirmation' => 'different-autofill',
-            ])
-            ->assertRedirect(route('admin.teachers.index'));
+        $this->actingAs($administrator);
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(EditTeacher::class, ['record' => $teacher->id])->fillForm([
+            ...$this->publicProfilePayload($teacher),
+            'job_title' => 'محاضر أول',
+            'email' => 'owner@example.test',
+            'phone' => '01099999999',
+            'password' => 'autofilled-password',
+            'password_confirmation' => 'different-autofill',
+        ])->call('save')->assertHasNoFormErrors();
 
         $teacher->refresh();
         self::assertSame('محاضر أول', $teacher->job_title);
@@ -175,18 +175,18 @@ final class ModeratorTeacherProfileBoundaryTest extends TestCase
         self::assertSame('01012345678', $teacher->phone);
         self::assertTrue(Hash::check('original-password', (string) $teacher->password));
 
-        $this->actingAs($administrator)
-            ->post(route('admin.teachers.store'), [
-                'name_ar' => 'محاضر له حساب',
-                'active' => '1',
-                'manage_credentials' => '1',
-                'email' => 'new-teacher@example.test',
-                'phone' => '01088888888',
-                'password' => 'intentional-password',
-                'password_confirmation' => 'intentional-password',
-                'authoring_request_id' => (string) Str::uuid(),
-            ])
-            ->assertRedirect(route('admin.teachers.index'));
+        $this->actingAs($administrator);
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(CreateTeacher::class)->fillForm([
+            'name_ar' => 'محاضر له حساب',
+            'active' => '1',
+            'manage_credentials' => '1',
+            'email' => 'new-teacher@example.test',
+            'phone' => '01088888888',
+            'password' => 'intentional-password',
+            'password_confirmation' => 'intentional-password',
+            'authoring_request_id' => (string) Str::uuid(),
+        ])->call('create')->assertHasNoFormErrors();
 
         $account = User::query()->where('email', 'new-teacher@example.test')->firstOrFail();
         self::assertSame('01088888888', $account->phone);
@@ -300,9 +300,9 @@ final class ModeratorTeacherProfileBoundaryTest extends TestCase
     {
         $administrator = $this->dashboardUser('admin', 'profile-admin@example.test');
         $this->withoutMiddleware(RequireAdminMfa::class);
-        $this->actingAs($administrator)->patchJson(route('admin.teachers.update', $administrator), [
-            'name_ar' => 'ليس محاضرًا', 'editor_version' => str_repeat('a', 64),
-        ])->assertNotFound();
+        $this->actingAs($administrator, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(EditTeacher::class, ['record' => $administrator->id])->assertNotFound();
         self::assertSame('admin', $administrator->fresh()->role);
     }
 

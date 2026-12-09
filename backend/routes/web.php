@@ -1,5 +1,6 @@
 <?php
 
+use App\Filament\Pages\CourseCatalogue;
 use App\Http\Controllers\AccountDeletionRequestController;
 use App\Http\Controllers\Admin\StaffEmailChangeController;
 use App\Http\Controllers\API\PaymentController;
@@ -16,9 +17,11 @@ use App\Http\Controllers\PublicCertificateController;
 use App\Http\Controllers\PublicPortfolioController;
 use App\Http\Controllers\PublicPortfolioMediaController;
 use App\Http\Controllers\StaticPageController;
+use App\Http\Controllers\SupportConversationController;
 use App\Http\Middleware\ApplyLocale;
 use App\Http\Middleware\EncryptCookies;
 use App\Http\Middleware\VerifyCsrfToken;
+use Filament\Http\Middleware\SetUpPanel;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
@@ -63,7 +66,7 @@ Route::get('/profile', AppLinkFallbackController::class)
     ->name('app-link.profile-fallback');
 Route::get('/wallet', AppLinkFallbackController::class)
     ->name('app-link.wallet-fallback');
-Route::get('/support/open/{ticket}', \App\Http\Controllers\SupportConversationController::class)
+Route::get('/support/open/{ticket}', SupportConversationController::class)
     ->where('ticket', '[A-Za-z0-9]{64}')->middleware('throttle:120,1')->name('support.conversation');
 Route::get('/support/{case}', AppLinkFallbackController::class)
     ->where('case', '[0-9A-HJKMNP-TV-Z]{26}')
@@ -148,7 +151,7 @@ Route::group([
     'prefix' => 'dashboard/mfa',
     'namespace' => 'Admin',
     'as' => 'admin.mfa.',
-    'middleware' => ['admin', \Filament\Http\Middleware\SetUpPanel::class.':operations'],
+    'middleware' => ['admin', SetUpPanel::class.':operations'],
 ], function () {
     Route::get('setup', 'MfaController@setup')->name('setup');
     Route::post('setup', 'MfaController@confirmSetup')
@@ -160,7 +163,7 @@ Route::group([
         ->middleware('admin.mfa')->name('backup-codes');
 });
 
-Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.', 'middleware' => ['admin', 'admin.mfa', 'admin.audit', \Filament\Http\Middleware\SetUpPanel::class.':operations']], function () {
+Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.', 'middleware' => ['admin', 'admin.mfa', 'admin.audit', SetUpPanel::class.':operations']], function () {
     Route::get('/', 'HomeController@index')->name('dashboard');
     Route::get('product-operations', 'ProductOperationsController@index')->name('product-operations.index');
     Route::get('product-analytics', 'ProductAnalyticsController@index')->name('product-analytics.index');
@@ -207,7 +210,7 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
         ->only(['edit', 'update'])->middleware('course.draft');
     Route::resource('courses', 'CourseController')
         ->only(['destroy']);
-    Route::get('courses', [\App\Filament\Pages\CourseCatalogue::class, '__invoke'])->name('courses.index');
+    Route::get('courses', [CourseCatalogue::class, '__invoke'])->name('courses.index');
     Route::resource('courses', 'CourseController')->only(['show']);
     // Preview is a read. A published course without an active working copy
     // must not acquire a cloned draft merely because a moderator opened it.
@@ -277,19 +280,11 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
     Route::name('update_admin_data')->post('update_admin_data', 'SettingsController@updateAdminData');
 
     // Teacher routes
-    Route::resource('teachers', 'TeacherController')->except(['destroy']);
-    Route::resource('teachers', 'TeacherController')->only(['destroy']);
-    Route::patch('teachers/{teacher}/status', 'TeacherController@deactive')->name('teachers.deactive');
+    Route::resource('teachers', 'TeacherController')->only(['index', 'create', 'show', 'edit']);
     Route::resource('moderators', 'ModeratorController')
-        ->only(['index', 'create', 'store', 'edit', 'update']);
-    Route::post('moderators/{moderator}/mfa-reset', 'ModeratorController@resetMfa')
-        ->whereNumber('moderator')
-        ->middleware('throttle:6,1')
-        ->name('moderators.mfa-reset');
+        ->only(['index', 'create', 'edit']);
 
     // User notes routes
-    Route::name('users.notes.store')->post('users/{user}/notes', 'UsersController@storeNote');
-    Route::name('users.notes.delete')->delete('notes/{note}', 'UsersController@deleteNote');
 
     // Account deletion is irreversible and must only be executed from the
     // verified deletion-request workflow in ContactsController. Exposing the
@@ -297,25 +292,23 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
     // evidence even though the dashboard does not render a delete button.
     Route::get('users/export', 'UsersController@export')
         ->middleware('throttle:admin-bulk')->name('users.export');
-    Route::resource('users', 'UsersController')->except(['destroy']);
+    Route::resource('users', 'UsersController')->only(['index', 'create', 'show', 'edit']);
     Route::resource('packages', 'PackageController')->only(['index', 'show', 'create', 'edit']);
     // Home rows are editorial content. Moderators can arrange and rename
     // them, while physical taxonomy deletion remains owner-only.
     Route::resource('classifications', 'ClassificationController')->only(['index', 'create', 'edit']);
     Route::resource('paths', 'PathController')
-        ->only(['create', 'store', 'edit', 'update', 'destroy']);
+        ->only(['create', 'edit']);
     Route::resource('paths', 'PathController')->only(['index']);
     // Moderators may use the shared level catalogue while authoring courses,
     // but changing the platform-wide learner progression ladder is an
     // administrator decision. Keep the reference list readable without
     // granting create, rename, reorder or delete access.
     Route::resource('levels', 'LevelController')
-        ->only(['create', 'store', 'edit', 'update', 'destroy']);
+        ->only(['create', 'edit']);
     Route::resource('levels', 'LevelController')->only(['index']);
     Route::resource('coin-earning-methods', 'CoinEarningMethodController')
         ->only(['index', 'create', 'edit']);
-    Route::name('users.deactive')->patch('users/{user}/status', 'UsersController@deactive');
-    Route::name('users.reset-device')->post('users/{user}/reset-device', 'UsersController@resetDevice');
 
     /* ====== Student Progress ======= */
     Route::name('student-progress.index')->get('student-progress', 'StudentProgressController@index');
@@ -346,9 +339,8 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
     Route::get('operating-costs-report', 'OperatingCostPoolController@report')->name('operating-costs.report');
     Route::get('operating-costs-report.csv', 'OperatingCostPoolController@exportReport')->name('operating-costs.report.export');
     Route::resource('operating-costs', 'OperatingCostPoolController')
-        ->only(['index', 'store', 'update', 'destroy'])
+        ->only(['index'])
         ->parameters(['operating-costs' => 'operatingCost']);
-    Route::post('operating-costs-exchange-rate', 'OperatingCostPoolController@updateExchangeRate')->name('operating-costs.exchange-rate');
 
     /* ====== Settings ======= */
     Route::get('/settings', 'SettingsController@index')->name('settings');

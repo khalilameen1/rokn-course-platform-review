@@ -13,7 +13,6 @@ use App\Models\StaffMember;
 use App\Models\StaffRole;
 use App\Models\User;
 use App\Services\StaffRoleService;
-use App\Support\ModeratorEditorVersion;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
@@ -137,11 +136,6 @@ final class FilamentModeratorWorkflowTest extends TestCase
         self::assertSame($password, $staff->fresh()->password);
         self::assertNotNull($staff->fresh()->two_factor_confirmed_at);
 
-        $this->put(route('admin.moderators.update', $staff), [
-            ...$this->fields(), 'manage_credentials' => true,
-            'editor_version' => ModeratorEditorVersion::for($staff->fresh()),
-        ])->assertForbidden();
-        $this->post(route('admin.moderators.mfa-reset', $staff), ['confirm_email' => $staff->email])->assertForbidden();
         self::assertNotNull($staff->fresh()->two_factor_confirmed_at);
     }
 
@@ -167,11 +161,6 @@ final class FilamentModeratorWorkflowTest extends TestCase
         $roles->assign($owner, $staff->id, [StaffRole::findByName('owner', 'web')->id]);
         $this->get(ModeratorResource::getUrl('edit', ['record' => $staff->id]))->assertForbidden();
         $this->get(route('admin.moderators.edit', $staff))->assertForbidden();
-        $this->put(route('admin.moderators.update', $staff), [
-            'name_ar' => $staff->name_ar, 'active' => false,
-            'editor_version' => ModeratorEditorVersion::for($staff->fresh()),
-        ])->assertForbidden();
-        $this->post(route('admin.moderators.mfa-reset', $staff), ['confirm_email' => $staff->email])->assertForbidden();
         self::assertTrue((bool) $staff->fresh()->active);
         self::assertNotNull($staff->fresh()->two_factor_confirmed_at);
 

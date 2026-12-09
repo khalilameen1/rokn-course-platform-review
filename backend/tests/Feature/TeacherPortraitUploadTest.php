@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Filament\Resources\TeacherResource;
+use App\Filament\Resources\TeacherResource\Pages\CreateTeacher;
 use App\Filament\Resources\TeacherResource\Pages\EditTeacher;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Http\Resources\BaseCourseResource;
@@ -37,17 +38,17 @@ final class TeacherPortraitUploadTest extends TestCase
         $moderator = $this->dashboardUser();
         $this->withoutMiddleware(RequireAdminMfa::class);
 
-        $this->actingAs($moderator)
-            ->post(route('admin.teachers.store'), [
-                'name_ar' => 'محاضر بصورة',
-                'name_en' => 'Portrait Instructor',
-                'job_title' => 'محاضر رسوم',
-                'bio_ar' => 'نبذة عامة',
-                'active' => '1',
-                'authoring_request_id' => (string) Str::uuid(),
-                'image' => $this->uploadedPortrait('portrait-one.png'),
-            ])
-            ->assertRedirect(route('admin.teachers.index'));
+        $this->actingAs($moderator);
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(CreateTeacher::class)->fillForm([
+            'name_ar' => 'محاضر بصورة',
+            'name_en' => 'Portrait Instructor',
+            'job_title' => 'محاضر رسوم',
+            'bio_ar' => 'نبذة عامة',
+            'active' => '1',
+            'authoring_request_id' => (string) Str::uuid(),
+            'image' => $this->uploadedPortrait('portrait-one.png'),
+        ])->call('create')->assertHasNoFormErrors();
 
         $teacher = User::query()
             ->where('role', 'teacher')
@@ -92,12 +93,12 @@ final class TeacherPortraitUploadTest extends TestCase
             data_get((new BaseCourseResource($course))->resolve(), 'teachers.0.image')
         );
 
-        $this->actingAs($moderator)
-            ->patch(route('admin.teachers.update', $teacher), [
-                ...$this->publicProfilePayload($teacher),
-                'image' => $this->uploadedPortrait('portrait-two.png'),
-            ])
-            ->assertRedirect(route('admin.teachers.index'));
+        $this->actingAs($moderator);
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(EditTeacher::class, ['record' => $teacher->id])->fillForm(['image' => []])->fillForm([
+            ...$this->publicProfilePayload($teacher),
+            'image' => $this->uploadedPortrait('portrait-two.png', 24),
+        ])->call('save')->assertHasNoFormErrors();
 
         $teacher->refresh()->load('photo');
         $secondPath = (string) $teacher->photo?->path;
@@ -159,17 +160,8 @@ final class TeacherPortraitUploadTest extends TestCase
         return $user;
     }
 
-    private function uploadedPortrait(string $name): UploadedFile
+    private function uploadedPortrait(string $name, int $size = 16): UploadedFile
     {
-        $bytes = base64_decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII=',
-            true
-        );
-        $path = tempnam(sys_get_temp_dir(), 'rokn-teacher-');
-        if (! is_string($bytes) || ! is_string($path) || file_put_contents($path, $bytes) === false) {
-            throw new \RuntimeException('Could not create the teacher portrait fixture.');
-        }
-
-        return new UploadedFile($path, $name, 'image/png', null, true);
+        return UploadedFile::fake()->image($name, $size, $size);
     }
 }

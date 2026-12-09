@@ -14,7 +14,6 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
@@ -22,35 +21,20 @@ final class StudentNotePermissionParityTest extends TestCase
 {
     use RefreshDatabase;
 
-    public static function interfaces(): array
-    {
-        return [['classic'], ['native']];
-    }
-
-    #[DataProvider('interfaces')]
-    public function test_student_manager_can_delete_another_staff_members_note_in_both_interfaces(string $interface): void
+    public function test_student_manager_can_delete_another_staff_members_note(): void
     {
         [$student, $note] = $this->fixture(true);
-        if ($interface === 'classic') {
-            $this->delete(route('admin.users.notes.delete', $note))->assertRedirect()->assertSessionHas('success');
-        } else {
-            Livewire::test(NotesRelationManager::class, ['ownerRecord' => $student, 'pageClass' => ViewStudent::class])
-                ->callAction(TestAction::make('removeNote')->table($note))->assertHasNoActionErrors();
-        }
+        Livewire::test(NotesRelationManager::class, ['ownerRecord' => $student, 'pageClass' => ViewStudent::class])
+            ->callAction(TestAction::make('removeNote')->table($note))->assertHasNoActionErrors();
         self::assertFalse(UserNote::query()->whereKey($note->id)->exists());
     }
 
-    #[DataProvider('interfaces')]
-    public function test_read_only_operator_cannot_delete_even_their_own_note(string $interface): void
+    public function test_read_only_operator_cannot_delete_even_their_own_note(): void
     {
         [$student, $note] = $this->fixture(false);
         $note->update(['created_by' => auth('web')->id()]);
-        if ($interface === 'classic') {
-            $this->delete(route('admin.users.notes.delete', $note))->assertForbidden();
-        } else {
-            Livewire::test(NotesRelationManager::class, ['ownerRecord' => $student, 'pageClass' => ViewStudent::class])
-                ->assertActionHidden(TestAction::make('removeNote')->table($note));
-        }
+        Livewire::test(NotesRelationManager::class, ['ownerRecord' => $student, 'pageClass' => ViewStudent::class])
+            ->assertActionHidden(TestAction::make('removeNote')->table($note));
         self::assertTrue(UserNote::query()->whereKey($note->id)->exists());
     }
 
