@@ -110,4 +110,25 @@ describe('product analytics', () => {
     expect(queued).toHaveLength(1);
     expect(queued[0].payload.event_name).toBe('home_viewed');
   });
+  it('drops expired events while delivering recent events from the same queue', async () => {
+    const start = Date.now();
+    const clock = jest.spyOn(serverClock, 'serverNowMs').mockReturnValue(start);
+    (publicRequest.post as jest.Mock).mockResolvedValue({
+      data: {accepted: true},
+    });
+    try {
+      await trackProductEvent({event_name: 'app_opened'});
+      clock.mockReturnValue(start + 6 * 24 * 60 * 60 * 1000);
+      await trackProductEvent({event_name: 'home_viewed'});
+      clock.mockReturnValue(start + 8 * 24 * 60 * 60 * 1000);
+      await flushProductEvents();
+      expect(publicRequest.post).toHaveBeenCalledTimes(1);
+      expect((publicRequest.post as jest.Mock).mock.calls[0][1].events).toEqual(
+        [expect.objectContaining({event_name: 'home_viewed'})],
+      );
+      expect(await readQueuedProductEvents()).toEqual([]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
 });

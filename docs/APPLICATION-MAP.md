@@ -1192,6 +1192,9 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 تفتح صفحة تحليلات المنتج لوحة الموظفين الخاصة من `POSTHOG_DASHBOARD_URL` ومنها تقرير مصدر فتح الكورس والشراء
 لإنشاء اللوحة في مشروع PostHog جديد يرسل مسؤول المشروع محتوى `backend/resources/analytics/course-journeys.json` إلى `POST /api/projects/{project_id}/dashboards/create_from_template_json/` مرة واحدة ثم يضبط رابط اللوحة الخاصة
 مقياس الجلسات في الداش محلي ولا يُرسل معرّف الجلسة إلى PostHog
+هوية الحدث تثبت عند أول استقبال ولا تتغير بإعادة الإرسال بعد تسجيل الدخول حتى يظل التقرير مطابقًا لما تسلّمه PostHog
+الأحداث الجديدة بعد الدخول تُنسب للحساب ولا تُدمج جلسة الزائر بأثر رجعي
+مهلة إرسال أحداث العميل وسماح فرق الساعة يحددهما عقد `client_event_timing.json` ويستخدمهما التطبيق والتحقق والتسجيل في الباك
 سجلات `visitors` تاريخية وتخضع لمدة الاحتفاظ المعتادة، وزيارات التطبيق الجديدة تُقاس في `product_events` بدون كتابة من طلب الكتالوج
 حقل `posthog_accepted_at` يعني أن نقطة الاستقبال قبلت الدفعة وقد تتأخر معالجة الأحداث في التقارير
 قرار اعتماد الحدث يملكه `ProductEvent` ويستخدمه سجل التكاملات وعامل الإرسال وتقرير المستخدمين وPostHog
@@ -1216,7 +1219,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 [ProductAnalytics](../backend/app/Filament/Pages/ProductAnalytics.php) · [CommercialReport](../backend/app/Filament/Pages/CommercialReport.php)
 
 **اختبارات قريبة**<br>
-[ProductEventEndpointTest.php](../backend/tests/Feature/ProductEventEndpointTest.php) · [ProductEventTrustTest.php](../backend/tests/Feature/ProductEventTrustTest.php) · [AdminProductAnalyticsReadServiceTest.php](../backend/tests/Feature/AdminProductAnalyticsReadServiceTest.php)
+[ProductEventEndpointTest.php](../backend/tests/Feature/ProductEventEndpointTest.php) · [ProductEventTrustTest.php](../backend/tests/Feature/ProductEventTrustTest.php) · [ProductEventIdentityTest.php](../backend/tests/Feature/ProductEventIdentityTest.php) · [ClientEventTimingTest.php](../backend/tests/Feature/ClientEventTimingTest.php) · [AdminProductAnalyticsReadServiceTest.php](../backend/tests/Feature/AdminProductAnalyticsReadServiceTest.php)
 
 <details>
 <summary>مسارات الطلب والمعالج</summary>

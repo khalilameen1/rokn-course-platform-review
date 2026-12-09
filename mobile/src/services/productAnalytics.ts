@@ -1,3 +1,4 @@
+import eventTiming from '../config/contracts/client_event_timing.json';
 import eventContract from '../config/contracts/product_events.json';
 import {productEventQueue} from './productEventQueue';
 import {serverNowMs} from '../utils/serverClock';
@@ -43,7 +44,7 @@ const productEventsOutbox = createDurableOutbox<QueuedEvent>({
   ...productEventQueue,
   classify: eventDeliveryFailure,
   accountScoped: true,
-  ttlMs: 7 * 24 * 60 * 60 * 1000,
+  ttlMs: eventTiming.max_age_days * 24 * 60 * 60 * 1000,
   backoff: {baseMs: 2_000, maxMs: 60 * 60 * 1000},
 });
 

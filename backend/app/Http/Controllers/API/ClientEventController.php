@@ -9,7 +9,7 @@ use App\Models\ClientEvent;
 use App\Services\ApiResponseService;
 use App\Support\BusinessClock;
 use App\Support\ClientDiagnostics;
-use Carbon\CarbonImmutable;
+use App\Support\ClientEventTiming;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -65,7 +65,7 @@ final class ClientEventController extends Controller
             'error_fingerprint' => ['nullable', 'string', 'size:64', 'regex:/^[a-f0-9]{64}$/'],
             'endpoint' => ['nullable', 'string', 'max:160', 'regex:/^\/[a-z0-9._:\/-]+$/'],
             'request_id' => ['nullable', 'string', 'max:128', 'regex:/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/'],
-            'occurred_at' => ['required', 'date', 'after_or_equal:-7 days'],
+            'occurred_at' => ClientEventTiming::validationRules(),
         ]);
 
         $userId = null;
@@ -78,10 +78,7 @@ final class ClientEventController extends Controller
         }
 
         $receivedAt = BusinessClock::utcNow();
-        $occurredAt = CarbonImmutable::parse($data['occurred_at'])->utc();
-        if ($occurredAt->gt($receivedAt->addMinutes(5))) {
-            $occurredAt = $receivedAt;
-        }
+        $occurredAt = ClientEventTiming::occurredAt($data['occurred_at'], $receivedAt);
 
         try {
             ClientEvent::query()->firstOrCreate(

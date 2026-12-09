@@ -12,6 +12,7 @@ use App\Models\ProductEvent;
 use App\Models\User;
 use App\Models\WebhookEndpoint;
 use App\Support\BusinessClock;
+use App\Support\ClientEventTiming;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
@@ -76,15 +77,11 @@ final class ProductEventService
     {
         return DB::transaction(function () use ($data, $user) {
             $receivedAt = BusinessClock::utcNow()->setMicrosecond(0);
-            $clientOccurredAt = CarbonImmutable::parse((string) $data['occurred_at'])
-                ->utc()
-                ->setMicrosecond(0);
             $serverEvent = ($data['source'] ?? null) === ProductEvent::SOURCE_SERVER;
-            $occurredAt = $serverEvent || $clientOccurredAt->between(
-                $receivedAt->subDays(7),
-                $receivedAt->addMinutes(5),
-                true
-            ) ? $clientOccurredAt : $receivedAt;
+            $occurredAt = ($serverEvent
+                ? CarbonImmutable::parse((string) $data['occurred_at'])->utc()
+                : ClientEventTiming::occurredAt((string) $data['occurred_at'], $receivedAt))
+                ->setMicrosecond(0);
             $sessionKey = $serverEvent ? null : $this->keyedIdentity('session:'.(string) $data['session_key']);
             $attributes = [
                 'user_id' => $user?->id,

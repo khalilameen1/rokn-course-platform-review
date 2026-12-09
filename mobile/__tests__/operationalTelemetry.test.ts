@@ -38,6 +38,38 @@ describe('operational telemetry contract', () => {
     axios.defaults.adapter = mockTransport;
   });
 
+  it('retires expired diagnostics without blocking a fresh error report', async () => {
+    (globalThis as any).__DEV__ = false;
+    await AsyncStorage.clear();
+    const telemetry = require('../src/services/operationalTelemetry');
+    const start = Date.now();
+    const clock = jest.spyOn(serverClock, 'serverNowMs').mockReturnValue(start);
+    mockTransport.mockRejectedValueOnce(new Error('offline'));
+    try {
+      await telemetry.reportClientError(new Error('old event'), {
+        source: 'expiry_old',
+      });
+      expect(
+        JSON.parse(
+          (await AsyncStorage.getItem(telemetry.operationalTelemetryQueueKey))!,
+        ),
+      ).toHaveLength(1);
+      mockTransport.mockClear();
+      clock.mockReturnValue(start + 8 * 24 * 60 * 60 * 1000);
+      await telemetry.flushOperationalTelemetry();
+      expect(mockTransport).not.toHaveBeenCalled();
+      await telemetry.reportClientError(new Error('fresh event'), {
+        source: 'expiry_fresh',
+      });
+      expect(mockTransport).toHaveBeenCalledTimes(1);
+      expect(
+        JSON.parse(String(mockTransport.mock.calls[0][0].data)).screen_key,
+      ).toBe('expiry_fresh');
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('sends only the allowlisted backend schema without free-form diagnostics', async () => {
     (globalThis as any).__DEV__ = false;
     const {reportClientError} = require('../src/services/operationalTelemetry');
@@ -125,12 +157,12 @@ describe('operational telemetry contract', () => {
         reportClientError,
       } = require('../src/services/operationalTelemetry');
       await reportClientError(new Error('failed'), {source, fatal});
-      expect(JSON.parse(String(mockTransport.mock.calls[0][0].data))).toMatchObject(
-        {
-          event_name,
-          severity: fatal ? 'fatal' : 'error',
-        },
-      );
+      expect(
+        JSON.parse(String(mockTransport.mock.calls[0][0].data)),
+      ).toMatchObject({
+        event_name,
+        severity: fatal ? 'fatal' : 'error',
+      });
     },
   );
 

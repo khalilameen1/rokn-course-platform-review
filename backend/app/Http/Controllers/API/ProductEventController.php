@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\ApiResponseService;
 use App\Services\ProductEventService;
+use App\Support\ClientEventTiming;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -92,7 +93,7 @@ final class ProductEventController extends Controller
                 'project_id' => ['nullable', 'integer', 'min:1'],
                 'milestone' => ['nullable', 'integer', Rule::in((array) config('product_events.lesson_milestones', []))],
                 'value' => ['nullable', 'integer', 'between:-1000000,1000000'],
-                'occurred_at' => ['required', 'date', 'after_or_equal:-7 days'],
+                'occurred_at' => ClientEventTiming::validationRules(),
             ]);
 
             $validator->after(static function ($validator) use ($rawEvent): void {

@@ -1,3 +1,4 @@
+import eventTiming from '../config/contracts/client_event_timing.json';
 import axios from 'axios';
 import type clientEvents from '../config/contracts/client_events.json';
 import {serverNowMs} from '../utils/serverClock';
@@ -52,7 +53,7 @@ const telemetryOutbox = createDurableOutbox<ClientEventPayload>({
   namespace: TELEMETRY_OUTBOX_KEY,
   accountScoped: false,
   maxItems: MAX_TELEMETRY_EVENTS,
-  ttlMs: 7 * 24 * 60 * 60 * 1000,
+  ttlMs: eventTiming.max_age_days * 24 * 60 * 60 * 1000,
   backoff: {baseMs: 2_000, maxMs: 60 * 60 * 1000},
 });
 
