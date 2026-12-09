@@ -7,6 +7,7 @@ use App\Models\Setting;
 use App\Models\SocialAccount;
 use App\Models\User;
 use App\Models\UserDeviceToken;
+use App\Support\AdminAuditChangeRecorder;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -365,8 +366,9 @@ class DeviceLoginService
         return DB::transaction(function () use ($user, $current): int {
             $sessions = $user->apiTokens()
                 ->whereHasNotExpired()
-                ->whereNotNull('session_id')
-                ->where('session_id', '<>', $current->session_id)
+                ->where(function ($query) use ($current): void {
+                    $query->whereNull('session_id')->orWhere('session_id', '<>', $current->session_id);
+                })
                 ->lockForUpdate()
                 ->get();
             $deviceIds = $sessions
@@ -415,7 +417,7 @@ class DeviceLoginService
             }
 
             $session?->revoke();
-            $this->auth->guard('api')->logout();
+            $this->auth->guard('api')->forgetUser();
         });
     }
 
@@ -477,21 +479,55 @@ class DeviceLoginService
             ->update(['revoked_at' => now()]);
     }
 
-    /** Dashboard revocation of one session and its installation's push binding. */
+    /** Dashboard staff select one session, even when its installation has a second live bearer. */
     public function revokeSessionFromDashboard(string $sessionId): void
     {
-        DB::transaction(function () use ($sessionId): void {
-            $session = ApiToken::query()
+        $ownerId = ApiToken::query()->where('session_id', $sessionId)->value('user_id');
+        if ($ownerId === null) {
+            return;
+        }
+        DB::transaction(function () use ($sessionId, $ownerId): void {
+            $owner = User::query()->whereKey($ownerId)->lockForUpdate()->first();
+            $session = $owner?->apiTokens()
                 ->where('session_id', $sessionId)
+                ->whereHasNotExpired()
                 ->lockForUpdate()
-                ->firstOrFail();
+                ->first();
+            if (! $session) {
+                return;
+            }
             $deviceId = trim((string) $session->device_id);
             $session->revoke();
+            AdminAuditChangeRecorder::recordSessionRevocation($session);
             if ($deviceId !== '' && Schema::hasColumn('user_device_tokens', 'device_id')) {
-                UserDeviceToken::query()
-                    ->where('user_id', $session->user_id)
-                    ->where('device_id', $deviceId)
-                    ->delete();
+                $this->removeOrphanedPushRegistrations((int) $session->user_id, [$deviceId]);
+            }
+        }, 3);
+    }
+
+    /** Serialize a returning authorization with a logout that may have arrived first. */
+    public function claimBrokerSession(string $key): bool
+    {
+        $sessions = DB::table('student_broker_sessions');
+        (clone $sessions)->where('expires_at', '<', now())->delete();
+        $sessions->insertOrIgnore(['session_key' => $key, 'expires_at' => now()->addMinutes(15)]);
+
+        return ! (bool) $sessions->where('session_key', $key)->lockForUpdate()->value('revoked');
+    }
+
+    public function revokeBrokerSession(string $key): void
+    {
+        DB::transaction(function () use ($key): void {
+            $sessions = DB::table('student_broker_sessions');
+            (clone $sessions)->where('expires_at', '<', now())->delete();
+            $sessions->upsert([['session_key' => $key, 'revoked' => true, 'expires_at' => now()->addMinutes(15)]],
+                ['session_key'], ['revoked', 'expires_at']);
+            $tokens = ApiToken::query()->where('broker_session', $key)->whereHasNotExpired()->lockForUpdate()->get();
+            foreach ($tokens as $token) {
+                $token->revoke();
+            }
+            foreach ($tokens->groupBy('user_id') as $owner => $owned) {
+                $this->removeOrphanedPushRegistrations((int) $owner, $owned->pluck('device_id')->all());
             }
         }, 3);
     }

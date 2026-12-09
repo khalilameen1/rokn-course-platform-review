@@ -6,8 +6,8 @@ namespace App\Models;
 
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * One hashed, revocable app bearer. The table name comes from configuration,
@@ -34,8 +34,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $reauthentication_attempt_hash
  * @property array{api_token:string,refresh_token?:string,access_expires_at?:string}|null $reauthentication_response
  */
-final class ApiToken extends Model
+final class ApiToken extends PersonalAccessToken
 {
+    protected $fillable = [];
+
     protected $guarded = [];
 
     public $timestamps = false;
@@ -52,6 +54,7 @@ final class ApiToken extends Model
     ];
 
     protected $casts = [
+        'abilities' => 'json',
         'issued_at' => 'immutable_datetime',
         'expired_at' => 'immutable_datetime',
         'last_used_at' => 'immutable_datetime',
@@ -65,6 +68,13 @@ final class ApiToken extends Model
     {
         parent::__construct($attributes);
         $this->setTable((string) config('multiple-tokens-auth.table', 'api_tokens'));
+    }
+
+    protected static function booted(): void
+    {
+        self::creating(function (self $token): void {
+            $token->issued_at ??= now();
+        });
     }
 
     public function shouldExtendLife(): bool
@@ -115,5 +125,21 @@ final class ApiToken extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** All app tokens belong to a learner or staff user in the same session table. */
+    public function tokenable(): BelongsTo
+    {
+        return $this->user();
+    }
+
+    public function getExpiresAtAttribute(): ?CarbonInterface
+    {
+        return $this->expired_at;
+    }
+
+    public function setExpiresAtAttribute(mixed $value): void
+    {
+        $this->setAttribute('expired_at', $value);
     }
 }
