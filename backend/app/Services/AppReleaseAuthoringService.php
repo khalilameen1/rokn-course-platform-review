@@ -64,7 +64,7 @@ final class AppReleaseAuthoringService
         return DB::transaction(function () use ($id, $editorVersion): bool {
             $version = AppVersion::query()->whereKey($id)->lockForUpdate()->firstOrFail();
             $this->assertCurrentVersion($version, $editorVersion);
-            if (! $version->is_active && ! $this->isActivatable($version)) {
+            if (! $version->is_active && ! $this->releasePolicy->isUsableRelease($version)) {
                 return false;
             }
             $version->is_active = ! $version->is_active;
@@ -178,16 +178,5 @@ final class AppReleaseAuthoringService
             }
         }
 
-    }
-
-    private function isActivatable(AppVersion $version): bool
-    {
-        $channel = (string) $version->distribution_channel;
-        $identifier = $this->releasePolicy->buildIdentifier((string) $version->platform);
-        $hasIdentifier = $this->releasePolicy->platformForChannel($channel) === $version->platform
-            && (int) $version->{$identifier} > 0;
-
-        return $hasIdentifier
-            && $this->releasePolicy->isAllowedDownloadUrl($channel, $version->download_url);
     }
 }

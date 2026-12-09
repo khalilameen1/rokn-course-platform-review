@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\AppVersion;
+use App\Services\AppReleaseAuthoringService;
+use App\Services\AppReleaseChannelService;
 use App\Services\AppReleasePolicyService;
+use App\Support\AppVersionEditorVersion;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -412,6 +416,45 @@ class AppVersionPolicyTest extends TestCase
             'version_code' => 20,
             'version_name' => '2.0.0',
         ]);
+    }
+
+    public function test_public_links_update_checks_and_activation_share_release_eligibility(): void
+    {
+        $this->insertVersion('android', '1.0.0', 10, null, false, 'direct');
+        $validUrl = 'https://rokn.app/downloads/Rokn.apk';
+        $writer = app(AppReleaseAuthoringService::class);
+        $links = app(AppReleaseChannelService::class);
+
+        foreach ([
+            ['platform' => 'ios', 'version_code' => 99, 'build_number' => 99],
+            ['platform' => 'android', 'version_code' => null, 'build_number' => null],
+            ['platform' => 'android', 'version_code' => 0, 'build_number' => null],
+            ['platform' => 'android', 'version_code' => 99, 'build_number' => null, 'download_url' => 'https://example.com/wrong.apk'],
+        ] as $facts) {
+            $id = DB::table('app_versions')->insertGetId($facts + [
+                'distribution_channel' => 'direct', 'version_name' => '9.0.0',
+                'is_active' => true, 'is_force_update' => true,
+                'download_url' => 'https://rokn.app/downloads/incomplete.apk',
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            AppReleaseChannelService::invalidate();
+            self::assertSame($validUrl, $links->urls()['direct']);
+            $this->postJson('/api/v1/app/check-version', [
+                'platform' => 'android', 'version' => 9, 'distribution_channel' => 'direct',
+            ])->assertOk()->assertJsonPath('data.latest_version_code', 10)
+                ->assertJsonPath('data.download_url', $validUrl)
+                ->assertJsonPath('data.is_force_update', false);
+
+            DB::table('app_versions')->where('id', $id)->update(['is_active' => false]);
+            $release = AppVersion::query()->findOrFail($id);
+            self::assertFalse($writer->toggleActive($id, AppVersionEditorVersion::for($release)));
+            self::assertFalse($release->fresh()->is_active);
+            DB::table('app_versions')->where('id', $id)->delete();
+        }
+
+        DB::table('app_versions')->delete();
+        AppReleaseChannelService::invalidate();
+        self::assertNull($links->urls()['direct']);
     }
 
     private function insertVersion(

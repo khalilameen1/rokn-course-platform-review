@@ -26,18 +26,12 @@ final class AppReleaseChannelService
 
             return AppVersion::query()
                 ->active()
-                ->whereIn('distribution_channel', ['play', 'direct', 'appstore'])
+                ->whereIn('distribution_channel', $this->policy->channels())
                 ->orderByDesc('version_code')
                 ->orderByDesc('build_number')
                 ->orderByDesc('id')
-                ->get(['distribution_channel', 'download_url'])
-                // Imported/legacy rows can predate dashboard validation. Skip
-                // a malformed newest row and retain the previous valid release
-                // instead of making a live store/APK link disappear.
-                ->filter(fn (AppVersion $version): bool => $this->policy->isAllowedDownloadUrl(
-                    (string) $version->distribution_channel,
-                    $version->download_url
-                ))
+                ->get(['platform', 'distribution_channel', 'version_code', 'build_number', 'download_url'])
+                ->filter(fn (AppVersion $version): bool => $this->policy->isUsableRelease($version))
                 ->unique('distribution_channel')
                 ->mapWithKeys(fn (AppVersion $version): array => [
                     (string) $version->distribution_channel => trim((string) $version->download_url),

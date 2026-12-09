@@ -29,6 +29,8 @@ Update checks require the installed build's distribution channel and numeric ide
 (`version_code` on Android, `build_number` on iOS). Both platforms compare that
 identity with the same forced-hop calculation. Marketing version names are display
 labels. Channel-less releases are not an alternate update policy.
+`AppReleasePolicyService::isUsableRelease()` owns the identity and download-link
+requirements for activation, public download links and update checks.
 
 `AppVersionPolicyTest` covers channel isolation, missing identity, forced hops,
 invalid stored links and newer builds whose marketing names sort differently.

@@ -176,11 +176,11 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 [appVersionPolicy.ts](../mobile/src/services/appVersionPolicy.ts) يفك رد التحديث مرة واحدة ويرجع صلاحية القرار والرسالة معًا
 [appVersionCheck.ts](../mobile/src/services/appVersionCheck.ts) يرسل الطلب ويحفظ تأجيل التحديث الاختياري
+قناة التوزيع ورقم البناء مطلوبان ولا يوجد تخمين للقناة أو مقارنة باسم الإصدار التسويقي
 
 **استدعاءات مباشرة**
 
 - [AppReleasePolicyService::activeVersions](../backend/app/Services/AppReleasePolicyService.php) ← `POST /api/v1/app/check-version`
-  - قناة التوزيع ورقم البناء مطلوبان ولا يوجد تخمين للقناة أو مقارنة باسم الإصدار التسويقي
 
 **البيانات**<br>
 [AppVersion](../backend/app/Models/AppVersion.php) → `app_versions`

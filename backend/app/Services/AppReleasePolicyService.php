@@ -130,8 +130,19 @@ final class AppReleasePolicyService
             ->where($this->buildIdentifier($platform), '>', 0)
             ->get()
             // A malformed stored link must not turn into a forced-update wall.
-            ->filter(fn (AppVersion $version): bool => $this->isAllowedDownloadUrl($channel, $version->download_url))
+            ->filter(fn (AppVersion $version): bool => $this->isUsableRelease($version))
             ->values();
+    }
+
+    public function isUsableRelease(AppVersion $version): bool
+    {
+        $platform = (string) $version->platform;
+        $channel = (string) $version->distribution_channel;
+        $identifier = $this->buildIdentifier($platform);
+
+        return $this->platformForChannel($channel) === $platform
+            && (int) $version->{$identifier} > 0
+            && $this->isAllowedDownloadUrl($channel, $version->download_url);
     }
 
     public function buildIdentifier(string $platform): string
@@ -161,7 +172,7 @@ final class AppReleasePolicyService
                         ->where('platform', $this->platformForChannel($channel))
                         ->where('distribution_channel', $channel)
                         ->where('is_active', true)
-                        ->whereNotNull($identifier)
+                        ->where($identifier, '>', 0)
                         ->orderByDesc($identifier)
                         ->orderByDesc('id')
                         ->first();
