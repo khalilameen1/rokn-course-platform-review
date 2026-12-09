@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Certificate;
+use App\Support\CertificateText;
 use App\Support\UnicodeText;
-use ArPHP\I18N\Arabic;
 use Carbon\CarbonImmutable;
 use Endroid\QrCode\Color\Color;
 use Endroid\QrCode\ErrorCorrectionLevel;
@@ -119,7 +119,7 @@ final class CertificateArtworkRenderer
         imageline($canvas, 1346, $ruleY, 1454, $ruleY, imagecolorallocate($canvas, 113, 135, 158));
 
         // GD paints visual order from the left including when the course title is in English.
-        $courseLine = $this->shape($certificate->course_name).' '.$this->shape($certificate->certificate_text);
+        $courseLine = CertificateText::shape($certificate->course_name).' '.CertificateText::shape($certificate->certificate_text);
         $claimY = 567;
         if ($this->fitsCourseLine($courseLine, 20)) {
             $this->text($canvas, $courseLine, 700, 513 + $offset, 41, 'Medium', [25, 54, 79], 1050, true);
@@ -141,7 +141,7 @@ final class CertificateArtworkRenderer
         $this->text($canvas, $this->visualDate($certificate->generated_at),
             1090, 781, 25, 'Medium', [23, 46, 72], 350, true);
         $title = $destination['title'];
-        $labelWidth = $this->measure($this->shape($title), 24, 'Medium')['width'] / self::SCALE;
+        $labelWidth = $this->measure(CertificateText::shape($title), 24, 'Medium')['width'] / self::SCALE;
         $qrWidth = 120;
         $left = 310 - ($labelWidth + 8 + $qrWidth) / 2;
         $this->text($canvas, $title, $left + $labelWidth / 2, 757, 24, 'Medium', [23, 46, 72], 230);
@@ -162,23 +162,23 @@ final class CertificateArtworkRenderer
         $words = preg_split('/\s+/u', UnicodeText::clean($title, false), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         foreach ($words as $word) {
             $next = $line === '' ? $word : $line.' '.$word;
-            if ($this->fitsCourseLine($this->shape($next), 24)) {
+            if ($this->fitsCourseLine(CertificateText::shape($next), 24)) {
                 $line = $next;
 
                 continue;
             }
             if ($line !== '') {
-                $lines[] = $this->shape($line);
+                $lines[] = CertificateText::shape($line);
             }
             $line = $word;
-            if (! $this->fitsCourseLine($this->shape($word), 24)) {
+            if (! $this->fitsCourseLine(CertificateText::shape($word), 24)) {
                 // A title can contain an unbroken token. Break at graphemes,
                 // never between an Arabic letter and its combining marks.
                 $line = '';
                 preg_match_all('/\X/u', $word, $clusters);
                 foreach ($clusters[0] as $cluster) {
-                    if ($line !== '' && ! $this->fitsCourseLine($this->shape($line.$cluster), 24)) {
-                        $lines[] = $this->shape($line);
+                    if ($line !== '' && ! $this->fitsCourseLine(CertificateText::shape($line.$cluster), 24)) {
+                        $lines[] = CertificateText::shape($line);
                         $line = '';
                     }
                     $line .= $cluster;
@@ -186,7 +186,7 @@ final class CertificateArtworkRenderer
             }
         }
         if ($line !== '') {
-            $lines[] = $this->shape($line);
+            $lines[] = CertificateText::shape($line);
         }
 
         return $lines;
@@ -231,7 +231,7 @@ final class CertificateArtworkRenderer
     {
         // One centred identifier group, with the label to its right in RTL.
         $label = 'رقم الشهادة';
-        $labelWidth = $this->measure($this->shape($label), $identifierSize, 'Regular')['width'] / self::SCALE;
+        $labelWidth = $this->measure(CertificateText::shape($label), $identifierSize, 'Regular')['width'] / self::SCALE;
         $idWidth = $this->measure($id, $identifierSize, 'Regular')['width'] / self::SCALE;
         $left = 700 - ($idWidth + 12 + $labelWidth) / 2;
         $this->text($canvas, $id, $left + $idWidth / 2, $y, $identifierSize, 'Regular', self::SECONDARY);
@@ -259,7 +259,7 @@ final class CertificateArtworkRenderer
     private function text(\GdImage $canvas, string $value, float $x, float $y, int $size,
         string $weight, array $color, int $maxWidth = 1176, bool $alreadyShaped = false): void
     {
-        $text = $alreadyShaped ? $value : $this->shape($value);
+        $text = $alreadyShaped ? $value : CertificateText::shape($value);
         // GD decodes numeric entities in both imagettfbbox and imagettftext.
         // Preserve the literal snapshot:
         // an authored "&#65;" must not silently become "A" on the credential.
@@ -314,24 +314,6 @@ final class CertificateArtworkRenderer
         return resource_path('certificates/editorial-v1/'.$file);
     }
 
-    private function shape(string $text): string
-    {
-        $text = UnicodeText::clean($text, false);
-        if (! preg_match('/\p{Arabic}/u', $text)) {
-            return $text;
-        }
-        $arabic = new Arabic;
-        $positions = $arabic->arIdentify($text);
-        for ($i = count($positions) - 1; $i >= 1; $i -= 2) {
-            $start = $positions[$i - 1];
-            $length = $positions[$i] - $start;
-            $part = substr($text, $start, $length);
-            $text = substr_replace($text, $arabic->utf8Glyphs($part, mb_strlen($part, 'UTF-8') + 1), $start, $length);
-        }
-
-        return $text;
-    }
-
     private function visualDate(\DateTimeInterface $issuedAt): string
     {
         $date = CarbonImmutable::instance($issuedAt)->locale('ar');
@@ -344,7 +326,7 @@ final class CertificateArtworkRenderer
         $digits->setAttribute(\NumberFormatter::MIN_INTEGER_DIGITS, 4);
 
         return $digits->format((int) $date->format('Y')).' '
-            .$this->shape($date->translatedFormat('F')).' '
+            .CertificateText::shape($date->translatedFormat('F')).' '
             .$day;
     }
 

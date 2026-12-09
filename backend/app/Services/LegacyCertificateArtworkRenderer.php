@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Certificate;
+use App\Support\CertificateText;
 use App\Support\RoknPublicUrl;
 use App\Support\UnicodeText;
-use ArPHP\I18N\Arabic;
 use Carbon\CarbonImmutable;
 use Endroid\QrCode\Color\Color;
 use Endroid\QrCode\Encoding\Encoding;
@@ -56,7 +56,7 @@ final class LegacyCertificateArtworkRenderer
             if ($studentName === '') {
                 return null;
             }
-            $studentName = $this->shapeIfArabic($studentName);
+            $studentName = CertificateText::shape($studentName);
 
             $pos = $positions['name'];
             $pos['size'] = $this->fittedFontSize($studentName, $fontPath, $pos, $width);
@@ -78,7 +78,7 @@ final class LegacyCertificateArtworkRenderer
             $achievementText = UnicodeText::clean($certificate->certificate_text, false);
             $achievementPosition = $positions['achievement'] ?? null;
             if ($achievementText !== '' && is_array($achievementPosition)) {
-                $achievementText = $this->shapeIfArabic($achievementText);
+                $achievementText = CertificateText::shape($achievementText);
                 $achievementPosition['size'] = $this->fittedFontSize(
                     $achievementText,
                     $fontPath,
@@ -108,7 +108,7 @@ final class LegacyCertificateArtworkRenderer
             if ($courseName === '') {
                 return null;
             }
-            $courseName = $this->shapeIfArabic($courseName);
+            $courseName = CertificateText::shape($courseName);
             $pos = $positions['course'];
             $pos['size'] = $this->fittedFontSize($courseName, $fontPath, $pos, $width);
             $placement = $this->horizontalTextPlacement($courseName, $fontPath, $pos, $width);
@@ -147,7 +147,7 @@ final class LegacyCertificateArtworkRenderer
                 '0' => '٠', '1' => '١', '2' => '٢', '3' => '٣', '4' => '٤',
                 '5' => '٥', '6' => '٦', '7' => '٧', '8' => '٨', '9' => '٩',
             ]);
-            $dateText = $this->shapeIfArabic($dateText);
+            $dateText = CertificateText::shape($dateText);
             $pos = $positions['date'];
             $placement = $this->horizontalTextPlacement($dateText, $fontPath, $pos, $width);
             $this->drawText(
@@ -395,7 +395,7 @@ final class LegacyCertificateArtworkRenderer
     ): void {
         foreach (['qr_title' => 'title', 'qr_hint' => 'hint'] as $positionKey => $textKey) {
             $position = $positions[$positionKey];
-            $text = $this->shapeIfArabic($destination[$textKey]);
+            $text = CertificateText::shape($destination[$textKey]);
             $this->drawText(
                 $canvas,
                 $text,
@@ -460,41 +460,5 @@ final class LegacyCertificateArtworkRenderer
 
             return null;
         }
-    }
-
-    /* ------------------------------------------------------------------
-     * Arabic text shaping
-     * ----------------------------------------------------------------*/
-
-    /**
-     * If the text contains Arabic characters, apply glyph shaping so
-     * that GD / imagettftext renders them correctly (joined, RTL).
-     */
-    private function shapeIfArabic(string $text): string
-    {
-        $text = UnicodeText::clean($text, false);
-        if (! preg_match('/\p{Arabic}/u', $text)) {
-            return $text;
-        }
-
-        $arabic = new Arabic;
-        $positions = $arabic->arIdentify($text);
-
-        for ($i = count($positions) - 1; $i >= 0; $i -= 2) {
-            $start = $positions[$i - 1];
-            $length = $positions[$i] - $start;
-            $substr = substr($text, $start, $length);
-            // ArPHP defaults to wrapping after 50 characters, which silently
-            // inserts a newline into long names or course titles. Certificate
-            // wrapping is controlled by our measured layout, so shaping must
-            // never mutate a one-line field into multiple lines.
-            $shaped = $arabic->utf8Glyphs(
-                $substr,
-                max(1, mb_strlen($substr, 'UTF-8') + 1)
-            );
-            $text = substr_replace($text, $shaped, $start, $length);
-        }
-
-        return $text;
     }
 }
