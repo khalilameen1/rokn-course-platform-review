@@ -90,7 +90,7 @@ final class RewardRule extends Model
 
     public static function daysUntilStreakMilestone(int $days, int $interval): int
     {
-        $interval = max(2, $interval);
+        $interval = max(self::MIN_STREAK_DAYS, $interval);
 
         return $interval - ($days % $interval);
     }
