@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Auth\StudentIdentityBroker;
 use App\Models\AccountFileDeletion;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -51,6 +52,7 @@ final class AccountDeletionService
             // Cover a provider linked in the narrow interval between the first
             // identity snapshot and this aggregate lock.
             $this->identityGuards->markDeletionStarted((int) $locked->id);
+            app(StudentIdentityBroker::class)->deleteFor($locked);
             $this->apple->revokeForAccountDeletion($locked);
             $userId = (int) $locked->id;
             $catalogueEnrollmentCountChanged = strtolower((string) $locked->role) === 'client'
@@ -97,6 +99,9 @@ final class AccountDeletionService
                     ])
                 );
             }
+            if (Schema::hasTable('client_events')) {
+                DB::table('client_events')->where('user_id', $userId)->update(['user_id' => null]);
+            }
             if (Schema::hasTable('attendances') && Schema::hasColumn('attendances', 'notes')) {
                 DB::table('attendances')->where('user_id', $userId)->update([
                     'notes' => null,
@@ -136,6 +141,7 @@ final class AccountDeletionService
             // These are user-controlled or communication records, not the
             // financial/learning evidence retained for legal disputes.
             $this->deleteByUserIdIfPresent('saved_folders', $userId);
+            $this->deleteByUserIdIfPresent('profile_update_receipts', $userId);
             $this->deleteByUserIdIfPresent('classification_user', $userId);
             $this->deleteByUserIdIfPresent('portfolio_video_uploads', $userId);
             $this->deleteByUserIdIfPresent('ai_conversation_contexts', $userId);

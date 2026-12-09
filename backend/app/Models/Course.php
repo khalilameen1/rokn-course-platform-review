@@ -6,6 +6,7 @@ use App\Services\ArabicSearchNormalizer;
 use App\Support\PublicDiskUrl;
 use App\Traits\HasPhoto;
 use App\Traits\InvalidatesCourseCatalogue;
+use App\Traits\RecordsStaffChanges;
 use App\Traits\ResolvesLocalizedAttributes;
 use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,6 +26,8 @@ class Course extends Model
 {
     //
     use HasFactory, HasPhoto, InvalidatesCourseCatalogue, ResolvesLocalizedAttributes, SoftDeletes;
+
+    use RecordsStaffChanges;
 
     public const BADGE_TRACKS = ['professional' => 'مهني', 'freelance' => 'فريلانس'];
 

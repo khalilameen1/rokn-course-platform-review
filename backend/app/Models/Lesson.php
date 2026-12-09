@@ -122,6 +122,7 @@ class Lesson extends Model
             ->whereRaw("TRIM(bunny_video_id) <> ''")
             ->whereHas('mediaState', static function (Builder $states): void {
                 $states->where('status', 'ready')
+                    ->where('duration_seconds', '>', 0)
                     ->whereNotNull('last_reconciled_at')
                     ->where('integrity_status', '<>', 'quarantined')
                     ->whereRaw('LOWER(TRIM(lesson_media_states.provider_media_id)) = LOWER(TRIM(lessons.bunny_video_id))');
@@ -144,6 +145,7 @@ class Lesson extends Model
             && $stateGuid !== ''
             && hash_equals($lessonGuid, $stateGuid)
             && $state->status === 'ready'
+            && (int) $state->duration_seconds > 0
             && $state->last_reconciled_at !== null
             && $state->integrity_status !== 'quarantined';
     }

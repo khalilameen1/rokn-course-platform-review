@@ -24,6 +24,8 @@ final class CertificateArtworkRenderer
 
     public const SUPPORTED_VERSIONS = ['editorial_v1', 'editorial_v2', self::VERSION];
 
+    public const PAPER_ASSET = 'certificates/paper/paper.png';
+
     public const WIDTH = 2800;
 
     public const HEIGHT = 1900;
@@ -80,7 +82,7 @@ final class CertificateArtworkRenderer
 
         $isPaper = $certificate->certificate_design_version === self::VERSION;
         $canvas = $isPaper
-            ? imagecreatefrompng(resource_path('certificates/paper/paper.png'))
+            ? imagecreatefrompng(resource_path(self::PAPER_ASSET))
             : imagecreatetruecolor(self::WIDTH, self::HEIGHT);
         if (! $canvas) {
             throw new \RuntimeException('Unable to create certificate canvas.');
@@ -118,9 +120,22 @@ final class CertificateArtworkRenderer
 
         // GD paints visual order from the left including when the course title is in English.
         $courseLine = $this->shape($certificate->course_name).' '.$this->shape($certificate->certificate_text);
-        $this->text($canvas, $courseLine, 700, 513 + $offset, 41, 'Medium', [25, 54, 79], 1050, true);
+        $claimY = 567;
+        if ($this->fitsCourseLine($courseLine, 20)) {
+            $this->text($canvas, $courseLine, 700, 513 + $offset, 41, 'Medium', [25, 54, 79], 1050, true);
+        } else {
+            // Leave the approved one-line layout intact for ordinary titles.
+            // Shape each wrapped line separately so Arabic keeps its reading order.
+            $y = 494;
+            $this->text($canvas, $certificate->certificate_text, 700, $y, 24, 'Medium', [25, 54, 79], 1050);
+            foreach ($this->courseTitleLines($certificate->course_name) as $line) {
+                $y += 32;
+                $this->text($canvas, $line, 700, $y, 24, 'Medium', [25, 54, 79], 1050, true);
+            }
+            $claimY = $y + 35;
+        }
         if ($claim !== '') {
-            $this->text($canvas, $claim, 700, 567, 25, 'Medium', [83, 98, 112], 1050);
+            $this->text($canvas, $claim, 700, $claimY, 25, 'Medium', [83, 98, 112], 1050);
         }
 
         $this->text($canvas, $this->visualDate($certificate->generated_at),
@@ -132,6 +147,49 @@ final class CertificateArtworkRenderer
         $this->text($canvas, $title, $left + $labelWidth / 2, 757, 24, 'Medium', [23, 46, 72], 230);
         $this->qr($canvas, $destination['url'], (int) round($left + $labelWidth + 8 + $qrWidth / 2), 757, 196, 22);
         $this->identifier($canvas, $certificate->public_id, 877, 14);
+    }
+
+    private function fitsCourseLine(string $visualText, int $size): bool
+    {
+        return $this->measure($this->literalText($visualText), $size, 'Medium')['width'] <= 1050 * self::SCALE;
+    }
+
+    /** @return list<string> */
+    private function courseTitleLines(string $title): array
+    {
+        $lines = [];
+        $line = '';
+        $words = preg_split('/\s+/u', UnicodeText::clean($title, false), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        foreach ($words as $word) {
+            $next = $line === '' ? $word : $line.' '.$word;
+            if ($this->fitsCourseLine($this->shape($next), 24)) {
+                $line = $next;
+
+                continue;
+            }
+            if ($line !== '') {
+                $lines[] = $this->shape($line);
+            }
+            $line = $word;
+            if (! $this->fitsCourseLine($this->shape($word), 24)) {
+                // A title can contain an unbroken token. Break at graphemes,
+                // never between an Arabic letter and its combining marks.
+                $line = '';
+                preg_match_all('/\X/u', $word, $clusters);
+                foreach ($clusters[0] as $cluster) {
+                    if ($line !== '' && ! $this->fitsCourseLine($this->shape($line.$cluster), 24)) {
+                        $lines[] = $this->shape($line);
+                        $line = '';
+                    }
+                    $line .= $cluster;
+                }
+            }
+        }
+        if ($line !== '') {
+            $lines[] = $this->shape($line);
+        }
+
+        return $lines;
     }
 
     private function drawEditorial(\GdImage $canvas, Certificate $certificate, array $destination): void
@@ -203,9 +261,9 @@ final class CertificateArtworkRenderer
     {
         $text = $alreadyShaped ? $value : $this->shape($value);
         // GD decodes numeric entities in both imagettfbbox and imagettftext.
-        // Preserve the literal snapshot, as the legacy renderer does:
+        // Preserve the literal snapshot:
         // an authored "&#65;" must not silently become "A" on the credential.
-        $text = preg_replace('/&(#(?:x[a-fA-F0-9]+|[0-9]+);)/', '&#38;\\1', $text) ?? $text;
+        $text = $this->literalText($text);
         $bounds = $this->measure($text, $size, $weight);
         while ($bounds['width'] > $maxWidth * self::SCALE && $size > 10) {
             $bounds = $this->measure($text, --$size, $weight);
@@ -219,6 +277,11 @@ final class CertificateArtworkRenderer
             imagecolorallocate($canvas, ...$color), $this->font($weight), $text) === false) {
             throw new \RuntimeException('Unable to draw certificate text.');
         }
+    }
+
+    private function literalText(string $text): string
+    {
+        return preg_replace('/&(#(?:x[a-fA-F0-9]+|[0-9]+);)/', '&#38;\\1', $text) ?? $text;
     }
 
     /** @return array{width:int,min_x:int,max_x:int,min_y:int,max_y:int} */

@@ -31,7 +31,7 @@ final class LegacyCertificateArtworkRenderer
     public function render(Certificate $certificate, \DateTimeInterface $generatedAt, array $qrDestination): ?string
     {
         try {
-            $cfg = config('certificate');
+            $cfg = config('certificate_legacy');
             $positions = $cfg['text_positions'];
             $fontPath = $cfg['font_regular'];
 

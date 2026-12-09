@@ -1,34 +1,30 @@
-@foreach(['' => ['المحتوى العربي', 'العنوان', 'الوصف'], '_en' => ['المحتوى الإنجليزي (اختياري)', 'Title (English)', 'Description (English)']] as $suffix => [$heading, $titleLabel, $descriptionLabel])
-    @php($titleField = 'title'.$suffix)
-    @php($descriptionField = 'description'.$suffix)
-    <x-filament::section :heading="$heading" compact>
-        <label for="pdf-{{ $titleField }}">{{ $titleLabel }}</label>
-        <x-filament::input.wrapper :valid="! $errors->has($titleField)">
-            <x-filament::input type="text" id="pdf-{{ $titleField }}" :name="$titleField" :required="$suffix === ''" />
-        </x-filament::input.wrapper>
-        @error($titleField)<p role="alert">{{ $message }}</p>@enderror
-        <label for="pdf-{{ $descriptionField }}">{{ $descriptionLabel }}</label>
-        <textarea id="pdf-{{ $descriptionField }}" name="{{ $descriptionField }}" class="form-control" rows="3"></textarea>
-        @error($descriptionField)<p role="alert">{{ $message }}</p>@enderror
-    </x-filament::section>
-@endforeach
+<div data-attachment-fields>
+{{ $this->fields }}
 
 <h4 class="section-title mt-4"><i class="fa fa-paperclip"></i> المرفق</h4>
+<div class="form-group" x-cloak x-show="$wire.data.id" role="group" aria-label="المرفق الحالي">
+    <strong>المرفق الحالي</strong>
+    <bdi x-text="$wire.data.display_name"></bdi>
+    <bdi dir="ltr" x-text="$wire.data.formatted_file_size"></bdi>
+    @if(app(\App\Auth\AdminPermissionMatrix::class)->allows(auth('web')->user(), 'admin.courses.pdfs.preview', 'GET'))
+        <a x-bind:href="$wire.data.preview_url" target="_blank" rel="noopener noreferrer">معاينة المرفق</a>
+    @endif
+</div>
 <div class="attachment-source-controls">
     <div class="form-group">
         <label class="form-label" for="attachmentSource">نوع المرفق</label>
-        <select name="source_type" id="attachmentSource" class="form-control" required>
+        <x-filament::input.wrapper><x-filament::input.select name="source_type" x-model="$wire.data.source_type" id="attachmentSource" required>
             <option value="upload">ملف</option>
             <option value="external">رابط</option>
-        </select>
+        </x-filament::input.select></x-filament::input.wrapper>
         @error('source_type')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
     </div>
     <div class="form-group">
         <label class="form-label" for="attachmentPlatform">يُستخدم على</label>
-        <select name="platform" id="attachmentPlatform" class="form-control" required>
+        <x-filament::input.wrapper><x-filament::input.select name="platform" x-model="$wire.data.platform" id="attachmentPlatform" required>
             <option value="mobile">الهاتف</option>
             <option value="computer">الكمبيوتر</option>
-        </select>
+        </x-filament::input.select></x-filament::input.wrapper>
         @error('platform')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
     </div>
 </div>
@@ -47,9 +43,9 @@
 
 <div class="form-group" data-attachment-external-fields hidden>
     <label class="form-label" for="attachmentExternalUrl">رابط التنزيل <span class="required">*</span></label>
-    <input type="url" name="external_url" id="attachmentExternalUrl" class="form-control"
+    <x-filament::input.wrapper><x-filament::input type="url" name="external_url" x-model="$wire.data.external_url" id="attachmentExternalUrl"
            dir="ltr" inputmode="url" placeholder="https://" pattern="[Hh][Tt][Tt][Pp][Ss]://.+" maxlength="2000" disabled
-           aria-describedby="attachmentExternalUrlHint">
+           aria-describedby="attachmentExternalUrlHint" /></x-filament::input.wrapper>
     <span class="form-text" id="attachmentExternalUrlHint">أدخل رابط تنزيل الملف المتاح للطالب</span>
     @error('external_url')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
 </div>
@@ -59,9 +55,9 @@
     <div class="row">
         <div class="col-6">
             <div class="form-group">
-                <label class="form-label">الترتيب</label>
-                <input type="number" name="order" class="form-control @error('order') is-invalid @enderror"
-                       value="{{ $maxOrder + 1 }}" min="0">
+                <label class="form-label" for="attachmentOrder">الترتيب</label>
+                <x-filament::input.wrapper :valid="! $errors->has('order')"><x-filament::input id="attachmentOrder" type="number" name="order" x-model="$wire.data.order"
+                        min="0" /></x-filament::input.wrapper>
                 <span class="form-text">ترتيب الملف في القائمة</span>
                 @error('order')<div class="invalid-feedback">{{ $message }}</div>@enderror
             </div>
@@ -72,7 +68,7 @@
                 <div class="toggle-switch-container mt-2">
                     <label class="toggle-switch">
                         <input type="hidden" name="is_active" value="0">
-                        <input type="checkbox" name="is_active" id="isActive" value="1"
+                        <input type="checkbox" name="is_active" id="isActive" x-model="$wire.data.is_active" value="1"
                                checked>
                         <span class="toggle-slider"></span>
                     </label>
@@ -87,10 +83,12 @@
             </div>
         </div>
     </div>
-    <p class="form-text mt-3 mb-0">يظهر داخل مرفقات الكورس أثناء المشاهدة</p>
+    <p class="form-text mt-3 mb-0">يظهر في ملفات الكورس ضمن تبويب المحتوى</p>
 </div>
 
 <div class="form-actions">
     <x-filament::button type="button" color="gray" data-studio-pdf-cancel>إلغاء</x-filament::button>
     <x-filament::button type="submit" icon="heroicon-o-document-check"><span data-studio-pdf-submit-label>حفظ المرفق</span></x-filament::button>
+</div>
+
 </div>

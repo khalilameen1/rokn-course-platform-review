@@ -128,10 +128,10 @@ switch is discarded (`assertAccountSessionBoundary`).
 ## Dashboard
 
 ### D1. Plain modules on one registry
-Course studio code is plain browser modules under `public/admin/assets/js`
-registered through `core.provide`; third-party code is published by
-`scripts/publish-admin-vendor-assets.mjs` and pinned in the public asset
-inventory. Uploads use tus-js-client.
+The course outline uses Filament actions and Livewire sorting in `CourseOutline`.
+Uppy handles video selection in the reel editor and module batches. Bunny
+authorization and resumable transfers use tus-js-client. The browser entry point
+is `backend/resources/js/admin/course-studio-reel-queue.js`.
 
 ### D2. Incremental Filament migration, shared application services
 Existing Blade screens use FormRequests. A migrated Filament screen uses its

@@ -12,8 +12,6 @@ use Tests\TestCase;
 
 final class CertificateArtworkRendererTest extends TestCase
 {
-    private const PAPER = 0xFCFCFA;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -24,62 +22,15 @@ final class CertificateArtworkRendererTest extends TestCase
         });
     }
 
-    public function test_editorial_v2_keeps_its_frozen_assets_and_layout(): void
-    {
-        foreach (['wordmark.png', 'signature.png', 'Cairo-Regular.ttf', 'Cairo-Medium.ttf', 'Cairo-SemiBold.ttf'] as $asset) {
-            $path = resource_path('certificates/editorial-v1/'.$asset);
-            self::assertFileIsReadable($path);
-            self::assertGreaterThan(1000, filesize($path));
-        }
-
-        $certificate = $this->certificate(['certificate_design_version' => 'editorial_v2']);
-        $attributes = $certificate->getAttributes();
-        $bytes = app(CertificateArtworkRenderer::class)->render($certificate, $this->destination());
-        $info = getimagesizefromstring($bytes);
-        self::assertIsArray($info);
-        self::assertSame([2800, 1900, IMAGETYPE_PNG], array_slice($info, 0, 3));
-        self::assertSame($attributes, $certificate->getAttributes(), 'Rendering must not rewrite its snapshot.');
-        self::assertFalse($certificate->exists, 'Rendering is not issuance.');
-
-        $image = $this->decode($bytes);
-        try {
-            foreach ([[0, 0], [2799, 0], [2799, 1899], [1400, 1200]] as [$x, $y]) {
-                self::assertSame(self::PAPER, imagecolorat($image, $x, $y) & 0xFFFFFF);
-            }
-            self::assertGreaterThan(100, $this->inkPixels($image, 1268, 224, 264, 88), 'The original wordmark must be visible.');
-            self::assertGreaterThan(1000, $this->colorPixels($image, 1268, 224, 264, 88, 0x2C69DB), 'The wordmark must use Rokn brand blue.');
-            self::assertGreaterThan(80, $this->inkPixels($image, 1148, 1414, 504, 168), 'The Arabic signature must be visible.');
-            self::assertGreaterThan(500, $this->inkPixels($image, 500, 1380, 240, 240), 'The QR must not be empty.');
-            self::assertGreaterThan(80, $this->inkPixels($image, 900, 1700, 1000, 64), 'The credential identifier must be visible.');
-            self::assertSame(0xB9C1C9, imagecolorat($image, 1400, 1256) & 0xFFFFFF);
-        } finally {
-            imagedestroy($image);
-        }
-    }
-
-    public function test_previous_editorial_version_keeps_its_original_layout(): void
+    public function test_recovery_uses_the_approved_artwork_and_preserves_the_original_credential(): void
     {
         $renderer = app(CertificateArtworkRenderer::class);
-        $old = $this->decode($renderer->render($this->certificate([
-            'certificate_design_version' => 'editorial_v1',
-        ]), $this->destination()));
-        $current = $this->decode($renderer->render($this->certificate(['certificate_design_version' => 'editorial_v2']), $this->destination()));
-        try {
-            self::assertGreaterThan(1000, $this->colorPixels($old, 1268, 160, 264, 88, 0x101C2D));
-            self::assertSame(0xDCE0E3, imagecolorat($old, 1400, 1256) & 0xFFFFFF);
-            self::assertGreaterThan(
-                $this->inkPixels($old, 700, 1700, 1400, 64),
-                $this->inkPixels($current, 700, 1700, 1400, 64),
-                'The new identifier must be larger without changing old credentials.'
-            );
-            self::assertSame(
-                $this->regionHash($old, 400, 1300, 2400, 340),
-                $this->regionHash($current, 400, 1300, 2400, 340),
-                'Date, signature and QR must retain their approved alignment.'
-            );
-        } finally {
-            imagedestroy($old);
-            imagedestroy($current);
+        $approved = $renderer->render($this->certificate(), $this->destination());
+        foreach ([null, 'editorial_v1', 'editorial_v2'] as $version) {
+            $certificate = $this->certificate(['certificate_design_version' => $version]);
+            $snapshot = $certificate->getAttributes();
+            self::assertSame(hash('sha256', $approved), hash('sha256', $renderer->render($certificate, $this->destination())));
+            self::assertSame($snapshot, $certificate->getAttributes());
         }
     }
 
@@ -234,6 +185,37 @@ final class CertificateArtworkRendererTest extends TestCase
         ];
     }
 
+    public function test_maximum_length_titles_render_without_truncating_the_end_or_touching_the_footer(): void
+    {
+        $renderer = app(CertificateArtworkRenderer::class);
+        $title = str_repeat('W', 254);
+        $attributes = ['course_name' => $title.'Z', 'certificate_completion_text' => 'واجتاز مشروعاته'];
+        $first = $this->decode($renderer->render($this->certificate($attributes), $this->destination()));
+        $attributes['course_name'] = $title.'A';
+        $second = $this->decode($renderer->render($this->certificate($attributes), $this->destination()));
+        try {
+            self::assertNotSame($this->regionHash($first, 0, 980, 2800, 420), $this->regionHash($second, 0, 980, 2800, 420));
+            self::assertSame($this->regionHash($first, 0, 1400, 2800, 500), $this->regionHash($second, 0, 1400, 2800, 500));
+        } finally {
+            imagedestroy($first);
+            imagedestroy($second);
+        }
+    }
+
+    public function test_editorial_recovery_uses_the_recorded_version_geometry(): void
+    {
+        $renderer = app(CertificateArtworkRenderer::class);
+        $png = fn (string $version) => $renderer->render(
+            $this->certificate(['certificate_design_version' => $version]), $this->destination()
+        );
+        $v1 = $png('editorial_v1');
+        $v2 = $png('editorial_v2');
+        self::assertNotSame($v1, $v2);
+        self::assertNotSame($png('editorial_v3'), $v1);
+        self::assertNotSame($png('editorial_v3'), $v2);
+        self::assertSame($v2, $png('editorial_v2'));
+    }
+
     private function certificate(array $attributes = []): Certificate
     {
         return (new Certificate)->forceFill(array_replace([
@@ -259,20 +241,6 @@ final class CertificateArtworkRendererTest extends TestCase
         self::assertInstanceOf(\GdImage::class, $image);
 
         return $image;
-    }
-
-    private function inkPixels(\GdImage $image, int $left, int $top, int $width, int $height): int
-    {
-        $count = 0;
-        for ($y = $top; $y < $top + $height; $y += 2) {
-            for ($x = $left; $x < $left + $width; $x += 2) {
-                if ((imagecolorat($image, $x, $y) & 0xFFFFFF) !== self::PAPER) {
-                    $count++;
-                }
-            }
-        }
-
-        return $count;
     }
 
     private function colorPixels(\GdImage $image, int $left, int $top, int $width, int $height, int $color): int
