@@ -442,14 +442,14 @@ final readonly class KashierOrderSettlementService
 
     private function recordCourseCapture(Order $order, string $reference): void
     {
-        $native = \App\Commerce\CourseOrder::findOrFail($order->id);
+        $native = \App\Commerce\CourseOrder::forPayment($order);
         $native->transactions()->firstOrCreate([
             'type' => 'capture',
             'driver' => 'kashier',
             'reference' => $reference,
         ], [
             'success' => true,
-            'amount' => $native->getRawOriginal('total'),
+            'amount' => $order->getRawOriginal('total'),
             'status' => 'captured',
             'captured_at' => now(),
         ]);

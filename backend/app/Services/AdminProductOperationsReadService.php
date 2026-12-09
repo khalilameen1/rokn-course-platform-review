@@ -32,8 +32,7 @@ final class AdminProductOperationsReadService
     public function __construct(
         private readonly AdminContentInventoryReadService $inventory,
         private readonly LessonMediaReadinessReport $lessonMedia,
-        private readonly ProductionCapabilityService $capabilities,
-        private readonly AppReleasePolicyService $releasePolicy,
+        private readonly OperationalHealthReadiness $healthReadiness,
         private readonly CourseCatalogueQueryService $catalogue,
         private readonly PlaybackOperationsService $playbackOperationsService,
         private readonly OperationsReadinessService $operationsReadiness,
@@ -54,7 +53,7 @@ final class AdminProductOperationsReadService
                 : "CONCAT(COALESCE(name_ar, ''), ' ', COALESCE(name_en, ''))";
             $query->whereRaw("({$names}) LIKE ? ESCAPE '!'", ['%'.AdminStudentSearch::escape($search).'%']);
         }
-        $courses = $query
+        $courses = $this->catalogue->withMinimumActivePlanPrice($query)
             ->withCount([
                 'sections',
                 'modules',
@@ -86,14 +85,17 @@ final class AdminProductOperationsReadService
     }
 
     /** @return array<string, mixed> */
-    public function report(): array
+    public function report(bool $includeFinance = false): array
     {
         [$todayStart, $todayEnd] = BusinessClock::localDayRangeUtc(
             BusinessClock::now()->format('Y-m-d')
         );
-        $settings = Setting::query()->first() ?? new Setting;
-        $capabilityReport = $this->capabilities->report();
-        $mobileRelease = $this->releasePolicy->launchReadiness();
+        $settings = Setting::query()->firstOrNew([]);
+        $launch = $this->healthReadiness->launchReport();
+        $launchReady = $launch['ready'];
+        $launchChecks = $launch['checks'];
+        $capabilityReport = $launch['capability_report'];
+        $mobileRelease = $launch['mobile_release'];
         $missingReleaseChannels = collect($mobileRelease['required_channels'] ?? [])
             ->reject(fn (string $channel): bool => (bool) data_get($mobileRelease, "channels.{$channel}.ready"))
             ->map(fn (string $channel): string => match ($channel) {
@@ -119,7 +121,7 @@ final class AdminProductOperationsReadService
             'auth_methods' => (bool) data_get($capabilityReport, 'capabilities.social.ready'),
             'packages' => Package::query()->where('price', '>', 0)->where('coins', '>', 0)->exists(),
             'reward_tasks' => CoinEarningMethod::query()->active()->exists(),
-            'support' => filled($settings->support_whatsapp_url),
+            'support' => filled((new \App\Settings\SiteSettings)->support_whatsapp_url),
             'external_monitoring' => filled(config('sentry.dsn'))
                 && (bool) config('nightwatch.enabled')
                 && filled(config('nightwatch.token')),
@@ -181,13 +183,12 @@ final class AdminProductOperationsReadService
                 ? FinancialAnomaly::query()->where('status', FinancialAnomaly::STATUS_OPEN)->count()
                 : 0,
             'store_notification_reviews' => Schema::hasTable('store_notification_events')
-                ? StoreNotificationEvent::query()
-                    ->where('status', StoreNotificationEvent::STATUS_REVIEW_REQUIRED)
+                ? StoreNotificationEvent::query()->needsAttention()
                     ->count()
                 : 0,
         ];
 
-        $financialAnomalies = Schema::hasTable('financial_anomalies')
+        $financialAnomalies = $includeFinance && Schema::hasTable('financial_anomalies')
             ? FinancialAnomaly::query()
                 ->with([
                     'user:id,name,email',
@@ -201,35 +202,14 @@ final class AdminProductOperationsReadService
             : collect();
 
         $storeNotificationReviews = Schema::hasTable('store_notification_events')
-            ? StoreNotificationEvent::query()
-                ->where('status', StoreNotificationEvent::STATUS_REVIEW_REQUIRED)
+            ? StoreNotificationEvent::query()->needsAttention()
                 ->latest('received_at')
                 ->limit(20)
-                ->get()
+                ->get(['id', 'provider', 'event_id', 'event_type', 'error_code', 'received_at'])
             : collect();
 
-        $paymentChannelReport = $this->paymentChannels->summary();
-        $courseTotals = $this->financialLedger->activeCourseTotals();
-        $finance = [
-            'cash_revenue' => (float) $paymentChannelReport['egp']['confirmed_gross_amount'],
-            'cash_revenue_catalog_estimate' => (float) $paymentChannelReport['egp']['catalog_estimated_gross_amount'],
-            'confirmed_net_revenue' => (float) $paymentChannelReport['egp']['confirmed_net_amount'],
-            'estimated_net_revenue' => (float) $paymentChannelReport['egp']['estimated_net_amount'],
-            'pending_settlements' => (int) $paymentChannelReport['egp']['pending_settlement_count'],
-            'course_coins' => $courseTotals['total_coins'],
-            'course_paid_coins' => $courseTotals['paid_coins'],
-            'course_reward_coins' => $courseTotals['reward_coins'],
-            'course_ledger_incomplete_orders' => $courseTotals['incomplete_orders'],
-            'refunds' => Order::query()->whereIn('financial_status', [
-                Order::FINANCIAL_REFUNDED,
-                Order::FINANCIAL_CHARGEBACK,
-                Order::FINANCIAL_REVERSED,
-                Order::FINANCIAL_PARTIALLY_RECOVERED,
-                Order::FINANCIAL_REVIEW_REQUIRED,
-            ])->count(),
-            'grant_upgrade_paid_coins' => $grantUpgrades['paid_coins'],
-            'grant_upgrade_reward_coins' => $grantUpgrades['reward_coins'],
-        ];
+        $paymentChannelReport = $includeFinance ? $this->paymentChannels->summary() : null;
+        $finance = $paymentChannelReport !== null ? $this->financeTotals($paymentChannelReport, $grantUpgrades) : null;
 
         $playbackOperations = $this->playbackOperationsService->snapshot(12);
         $mediaReconcileStatus = $this->operationsReadiness->mediaReconcileStatus();
@@ -244,9 +224,6 @@ final class AdminProductOperationsReadService
         if (! (bool) data_get($runtime, 'scheduler.healthy')) {
             $runtimeHeartbeatFailures->prepend('scheduler');
         }
-        $launchReady = (bool) data_get($capabilityReport, 'ready')
-            && (bool) ($mobileRelease['ready'] ?? false)
-            && $readiness['external_monitoring'];
         $operationalIncidents = Schema::hasTable('operational_incidents')
             ? OperationalIncident::query()
                 ->where('status', OperationalIncident::STATUS_OPEN)
@@ -274,8 +251,34 @@ final class AdminProductOperationsReadService
             'settings', 'readiness', 'counts', 'finance', 'capabilityReport', 'mediaAttention',
             'playbackOperations', 'mediaReconcileStatus', 'backupReadiness', 'featureFlags',
             'financialAnomalies', 'paymentChannelReport', 'storeNotificationReviews', 'providerEvidence',
-            'runtime', 'operationalIncidents', 'runtimeHeartbeatFailures', 'launchReady',
+            'runtime', 'operationalIncidents', 'runtimeHeartbeatFailures', 'launchReady', 'launchChecks',
             'mobileReleaseCapability', 'recentClientFailures', 'clientFailuresLastDay'
         );
+    }
+
+    private function financeTotals(array $paymentChannelReport, array $grantUpgrades): array
+    {
+        $courseTotals = $this->financialLedger->activeCourseTotals();
+
+        return [
+            'cash_revenue' => (float) $paymentChannelReport['egp']['confirmed_gross_amount'],
+            'cash_revenue_catalog_estimate' => (float) $paymentChannelReport['egp']['catalog_estimated_gross_amount'],
+            'confirmed_net_revenue' => (float) $paymentChannelReport['egp']['confirmed_net_amount'],
+            'estimated_net_revenue' => (float) $paymentChannelReport['egp']['estimated_net_amount'],
+            'pending_settlements' => (int) $paymentChannelReport['egp']['pending_settlement_count'],
+            'course_coins' => $courseTotals['total_coins'],
+            'course_paid_coins' => $courseTotals['paid_coins'],
+            'course_reward_coins' => $courseTotals['reward_coins'],
+            'course_ledger_incomplete_orders' => $courseTotals['incomplete_orders'],
+            'refunds' => Order::query()->whereIn('financial_status', [
+                Order::FINANCIAL_REFUNDED,
+                Order::FINANCIAL_CHARGEBACK,
+                Order::FINANCIAL_REVERSED,
+                Order::FINANCIAL_PARTIALLY_RECOVERED,
+                Order::FINANCIAL_REVIEW_REQUIRED,
+            ])->count(),
+            'grant_upgrade_paid_coins' => $grantUpgrades['paid_coins'],
+            'grant_upgrade_reward_coins' => $grantUpgrades['reward_coins'],
+        ];
     }
 }

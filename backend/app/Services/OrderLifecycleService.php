@@ -282,6 +282,9 @@ final readonly class OrderLifecycleService
                 'unrecovered_coins' => (int) $result['unrecovered'],
             ])->save();
             if ($locked->course_id) {
+                if (! $wasFulfilled) {
+                    $this->closeCourseCheckout($locked);
+                }
                 $this->syncBill($locked, Bill::PAYMENT_STATUS_CANCELLED);
             }
             $this->recordEvent(
@@ -424,6 +427,7 @@ final readonly class OrderLifecycleService
                     'recovered_coins' => 0,
                     'unrecovered_coins' => 0,
                 ])->save();
+                $locked->storePurchase()->where('status', 'refunded')->update(['status' => 'credited']);
                 $this->syncBill($locked, Bill::PAYMENT_STATUS_PAID);
             } else {
                 $locked->forceFill([
