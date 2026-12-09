@@ -13,7 +13,6 @@ use App\Models\UserDailyLearningActivity;
 use App\Models\WalletTransaction;
 use App\Support\BusinessClock;
 use App\Support\DatabaseCapabilities;
-use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 /** Records earned activity contracts; delegates wallet settlement to the credit owner. */
@@ -75,7 +74,7 @@ final class LearningRewardService
             metadata: ['activity_date' => $today, 'reward_rule_id' => $dailyContract['rule_id']]
         ) : null;
 
-        $streakDays = $this->currentCheckinStreak((int) $user->id, $checkinDay);
+        $streakDays = StreakService::consecutiveDays((int) $user->id, $checkinDay);
         $streakContract = $contracts['streak'];
         $milestoneDays = max(2, (int) ($streakContract['interval_count'] ?? 7));
         $streakTransaction = null;
@@ -96,6 +95,7 @@ final class LearningRewardService
         }
 
         return $this->result($user, $transaction, [
+            'activity_date' => $today,
             'current_streak_days' => $streakDays,
             'next_streak_reward_at' => app(LearningRewardConfigurationService::class)->daysUntilStreakReward($streakDays, $streakContract),
             'streak_awarded' => $streakTransaction ? (int) $streakTransaction->amount : 0,
@@ -199,19 +199,14 @@ final class LearningRewardService
             if ($credit !== null) {
                 $lastCredit = $credit;
                 $awarded += (int) $credit->amount;
+                $creditedSlots++;
             }
         }
-
-        $rewardedSlots = WalletTransaction::query()
-            ->where('user_id', $user->id)
-            ->where('category', 'study_reward')
-            ->where('idempotency_key', 'like', "study-reward:{$user->id}:{$today}:%")
-            ->count();
 
         return $this->result($user, $lastCredit, [
             'awarded' => $awarded,
             'qualified_seconds_today' => (int) $activity->qualified_seconds,
-            'rewarded_slots_today' => $rewardedSlots,
+            'rewarded_slots_today' => $creditedSlots,
         ]);
     }
 
@@ -291,28 +286,6 @@ final class LearningRewardService
             'reward_balance' => $balances['reward'],
             'transaction_id' => $transaction?->public_id,
         ];
-    }
-
-    private function currentCheckinStreak(int $userId, CarbonInterface $expected): int
-    {
-        $dates = DB::table('user_reward_checkins')
-            ->where('user_id', $userId)
-            ->where('checkin_date', '<=', $expected->toDateString())
-            ->orderByDesc('checkin_date')
-            ->pluck('checkin_date')
-            ->map(fn ($date): string => (string) $date)
-            ->all();
-
-        $streak = 0;
-        foreach ($dates as $date) {
-            if ($date !== $expected->toDateString()) {
-                break;
-            }
-            $streak++;
-            $expected = $expected->subDay();
-        }
-
-        return $streak;
     }
 
     private function encodeRuleSnapshot(?RewardRule $rule): ?string

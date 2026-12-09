@@ -1,6 +1,12 @@
 <?php
 
 return [
+    'keycloak' => [
+        'issuer' => env('STUDENT_KEYCLOAK_ISSUER'),
+        'client_id' => env('STUDENT_KEYCLOAK_CLIENT_ID'),
+        'client_secret' => env('STUDENT_KEYCLOAK_CLIENT_SECRET'),
+        'providers' => array_values(array_filter(array_map('trim', explode(',', (string) env('STUDENT_KEYCLOAK_PROVIDERS', ''))))),
+    ],
     // This is the single product declaration consumed by the API, dashboard
     // and launch gate. Credentials decide availability; this list decides
     // which providers Rokn intentionally promises to users.

@@ -6,12 +6,15 @@ namespace App\Models;
 
 use App\Support\AfterCommitCacheInvalidation;
 use App\Support\DatabaseCapabilities;
+use App\Traits\RecordsStaffChanges;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 final class RewardRule extends Model
 {
+    use RecordsStaffChanges;
+
     /** @return array<string,int|null> */
     public function rewardSnapshot(): array
     {
@@ -32,8 +35,11 @@ final class RewardRule extends Model
     public const CAPPED_EVENTS = ['daily_checkin', 'streak_milestone', 'study_session', 'course_completed'];
 
     public const MAX_COINS = 1000000;
+
     public const MAX_INTERVAL_COUNT = 1440;
+
     public const DEFAULT_SORT_ORDER = 100;
+
     public const MAX_SORT_ORDER = 10000;
 
     public const MIN_STREAK_DAYS = 2;

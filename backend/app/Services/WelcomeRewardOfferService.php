@@ -13,7 +13,20 @@ final class WelcomeRewardOfferService
     /** The discovery promise and the credited one-time amount share this rule. */
     public function amountForProvider(?string $provider = null): int
     {
-        $settings = Setting::query()->first();
+        return $this->amount(Setting::query()->first(), $provider);
+    }
+
+    /** @return array{int,int} Base promise and total for the recommended provider. */
+    public function discoveryAmounts(?string $recommendedProvider, ?Setting $settings): array
+    {
+        $base = $this->amount($settings, null);
+        $total = $recommendedProvider ? $this->amount($settings, $recommendedProvider) : 0;
+
+        return [$recommendedProvider && $total === 0 ? 0 : $base, $total];
+    }
+
+    private function amount(?Setting $settings, ?string $provider): int
+    {
         $amount = RewardRule::configuredAmount(
             'welcome_bonus',
             (int) ($settings?->welcome_bonus_coins
