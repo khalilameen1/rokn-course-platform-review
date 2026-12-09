@@ -8,8 +8,9 @@ use App\Contracts\StorePurchaseProviderGateway;
 use App\Data\VerifiedStorePurchase;
 use App\Events\CourseCompleted;
 use App\Exceptions\CourseCheckoutRejected;
+use App\Filament\Resources\OrderResource\Pages\ViewOrder;
 use App\Http\Middleware\AppFrontNameSpace;
-use App\Http\Middleware\WebsiteVisitorCount;
+use App\Jobs\DeliverOutboxEvent;
 use App\Listeners\AwardLevelBadge;
 use App\Models\AdminNotification;
 use App\Models\AiEntitlementUsage;
@@ -32,7 +33,9 @@ use App\Models\Setting;
 use App\Models\StorePurchase;
 use App\Models\User;
 use App\Models\WalletTransaction;
+use App\Models\WebhookEndpoint;
 use App\Services\AdminCourseLifecycleService;
+use App\Services\AdminCourseReportService;
 use App\Services\CourseAccessPlanService;
 use App\Services\CourseCheckoutService;
 use App\Services\CourseEnrollmentWriter;
@@ -46,6 +49,7 @@ use App\Services\ProductEventService;
 use App\Services\StoreBillingAccountIdentity;
 use App\Services\WalletService;
 use Carbon\CarbonImmutable;
+use Filament\Facades\Filament;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +58,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -74,7 +79,7 @@ final class CourseCheckoutServiceTest extends TestCase
         if (Schema::hasColumn('course_enrollments', 'tenant_id')) {
             CourseEnrollment::creating(static fn (CourseEnrollment $row) => $row->setAttribute('tenant_id', 1));
         }
-        Setting::query()->create(['site_name_ar' => 'Rokn', 'max_course_promotion_percent' => 20]);
+        Setting::query()->create(['max_course_promotion_percent' => 20]);
     }
 
     protected function tearDown(): void
@@ -247,7 +252,7 @@ final class CourseCheckoutServiceTest extends TestCase
 
     private function exitOffer(User $user, Course $course): TestResponse
     {
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
         // Feature requests share a container; the real bearer guard caches
         // its authenticated model/request. Start a fresh HTTP auth owner so
         // a prior learner or opt-out cannot mask this request's actual token.
@@ -261,7 +266,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_default_upgrade_skips_an_unfundable_middle_plan_without_spending(): void
     {
         [$user, $course, $service] = $this->fixture(2000, 500);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $base = $service->create($user, $this->input($course));
         $this->capture($user, $base['id']);
         $course->accessPlans()->where('code', 'guided')->update(['price_egp' => null]);
@@ -276,7 +280,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_chat_upgrade_depends_on_messages_and_spend_even_after_the_token_estimate_is_exceeded(): void
     {
         [$user, $course, $service] = $this->fixture(2000, 500);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $base = $service->create($user, $this->input($course));
         $this->capture($user, $base['id']);
         $enrollment = CourseEnrollment::query()->where('user_id', $user->id)->firstOrFail();
@@ -298,7 +301,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_exhausted_guided_chat_can_offer_mentor_but_never_renews_the_highest_plan(): void
     {
         [$user, $course, $service] = $this->fixture(2000, 500);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $guided = $service->create($user, array_replace($this->input($course), ['access_plan_code' => 'guided']));
         $this->capture($user, $guided['id']);
         $enrollment = CourseEnrollment::query()->where('user_id', $user->id)->firstOrFail();
@@ -325,7 +327,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_project_discussion_offer_preserves_usage_from_an_older_larger_allowance(): void
     {
         [$user, $course, $service] = $this->fixture(2000, 500);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $course->accessPlans()->where('code', 'guided')->update([
             'project_feedback_level' => 'enhanced', 'project_followup_message_limit' => 30,
             'project_followup_token_budget' => 12000, 'project_followup_budget_usd' => .30,
@@ -347,7 +348,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_captured_chat_revision_changes_on_purchase_not_catalogue_edits(): void
     {
         [$user, $course, $service] = $this->fixture(2000, 500);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $guided = $service->create($user, array_replace($this->input($course), ['access_plan_code' => 'guided']));
         $this->capture($user, $guided['id']);
         $this->actingAs($user, 'api');
@@ -382,7 +382,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_chat_intent_rejects_a_projects_only_upgrade_without_spending(): void
     {
         [$user, $course, $service] = $this->fixture(2000, 500);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $base = $service->create($user, $this->input($course));
         $this->capture($user, $base['id']);
         $before = (int) $user->fresh()->wallet_coins;
@@ -402,19 +401,27 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_certificate_upgrade_only_offers_eligible_plans_and_rechecks_before_charging(): void
     {
         [$user, $course, $service] = $this->fixture(2000, 500);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
+        $course->accessPlans()->where('code', 'basic')->update(['certificate_enabled' => false]);
         $base = $service->create($user, $this->input($course));
         $this->capture($user, $base['id']);
         $course->accessPlans()->where('code', 'guided')->update(['certificate_enabled' => false]);
         $course->accessPlans()->where('code', 'mentor')->update(['certificate_enabled' => true]);
         $this->actingAs($user, 'api')->getJson('/api/v1/courses/'.$course->id.'/full-track-upgrade?required_feature=certificate')
             ->assertOk()->assertJsonPath('data.available_plan_codes', ['mentor']);
+        $details = '/api/v1/courses/'.$course->id.'/details';
+        $this->getJson($details)->assertOk()
+            ->assertJsonPath('data.certificate_included', false)
+            ->assertJsonPath('data.certificate_upgrade_available', true);
+        $learning = '/api/v1/learning/courses?include_earned_certificates=1&course_id='.$course->id;
+        $this->getJson($learning)->assertOk()->assertJsonPath('data.items.0.certificate_upgrade_available', true);
         $input = ['course_id' => $course->id, 'mode' => 'upgrade', 'channel' => 'direct', 'required_feature' => 'certificate'];
         $this->postJson('/api/v1/course-checkouts', ['channel' => 'direct'] + $input + ['access_plan_code' => 'guided'])
             ->assertStatus(409)->assertJsonPath('code', 'checkout_feature_unavailable');
         $quote = $service->create($user, $input + ['access_plan_code' => 'mentor']);
         $balance = $user->fresh()->wallet_coins;
         $course->accessPlans()->where('code', 'mentor')->update(['certificate_enabled' => false]);
+        $this->getJson($details)->assertOk()->assertJsonPath('data.certificate_upgrade_available', false);
+        $this->getJson($learning)->assertOk()->assertJsonPath('data.items.0.certificate_upgrade_available', false);
         self::assertSame('reconfirm_required', $service->authorize($user, $quote['id'])['status']);
         self::assertSame($balance, $user->fresh()->wallet_coins);
     }
@@ -479,7 +486,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_cash_checkout_ignores_package_binding_and_only_redeems_earned_coins(): void
     {
         [$user, $course] = $this->fixture(20, 30);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $package = $this->storePackage(900);
         Setting::firstOrFail()->update(['reward_coin_piastres' => 10, 'reward_discount_percent' => 20]);
         foreach (['basic' => 40, 'guided' => 65] as $code => $price) {
@@ -559,6 +565,8 @@ final class CourseCheckoutServiceTest extends TestCase
         } catch (CourseCheckoutRejected $exception) {
             self::assertSame(CourseCheckoutRejected::COUPON_NOT_APPLICABLE, $exception->reason);
         }
+        $this->actingAs($user, 'api')->postJson('/api/v1/course-checkouts', ['coupon_code' => 'HALFPRICE'] + $this->input($course))
+            ->assertConflict()->assertJsonPath('code', CourseCheckoutRejected::COUPON_NOT_APPLICABLE);
         self::assertSame(0, Order::where('course_id', $course->id)->count());
     }
 
@@ -571,7 +579,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_archiving_a_course_preserves_owned_reads_and_an_authorized_upgrade(?int $publishedRevision): void
     {
         [$user, $course, $service] = $this->fixture(1000, 200);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $course->forceFill(['authoring_version' => 1, 'last_published_authoring_version' => $publishedRevision])->save();
         $base = $service->create($user, $this->input($course));
         self::assertSame('completed', $this->capture($user, $base['id'])['status']);
@@ -602,7 +609,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_hidden_course_allows_a_fresh_owned_upgrade_but_no_new_subscription(): void
     {
         [$owner, $course, $service] = $this->fixture(1000, 200);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $base = $service->create($owner, $this->input($course));
         $this->capture($owner, $base['id']);
         $course->forceFill(['is_catalog_visible' => false])->save();
@@ -628,7 +634,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_a_draft_is_not_made_upgradeable_by_an_existing_enrollment(): void
     {
         [$user, $course, $service] = $this->fixture(1000, 200);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $base = $service->create($user, $this->input($course));
         $this->capture($user, $base['id']);
         $course->forceFill(['is_coming_soon' => true])->save();
@@ -690,7 +695,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_direct_course_quote_uses_egp_and_earned_coins_and_never_selects_a_package(): void
     {
         [$user, $course] = $this->fixture(20, 200);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $course->accessPlans()->where('code', 'basic')->update(['price_egp' => '50.00']);
         Setting::firstOrFail()->update(['reward_coin_piastres' => 10, 'reward_discount_percent' => 20]);
         $input = array_replace($this->input($course), ['channel' => 'direct']);
@@ -736,6 +740,9 @@ final class CourseCheckoutServiceTest extends TestCase
         foreach (['return', 'webhook'] as $source) {
             app(KashierOrderSettlementService::class)->fulfillOrder($order, 'course-test-transaction', $provider);
         }
+        $native = \Lunar\Models\Order::query()->findOrFail($order->id);
+        self::assertSame(4000, $native->digitalLines()->sole()->total->value);
+        self::assertSame(4000, $native->captures()->sole()->amount->value);
         $this->assertDatabaseCount('bills', 1);
         self::assertSame(1, WalletTransaction::where('user_id', $user->id)->where('direction', 'debit')->count());
         self::assertSame(100, app(WalletService::class)->balances($user)['reward']);
@@ -764,8 +771,70 @@ final class CourseCheckoutServiceTest extends TestCase
         self::assertEquals($upgradeOrder->id, $enrollment->access_plan_order_id);
     }
 
+    public function test_dashboard_shows_historical_plan_price_reward_debit_and_effective_cash_per_tier(): void
+    {
+        [$user, $course, $checkouts] = $this->fixture(0, 200);
+        $course->accessPlans()->where('code', 'basic')->update(['price_egp' => '50.00']);
+        $course->accessPlans()->where('code', 'guided')->update(['price_egp' => '80.00']);
+        $staff = $this->user();
+        $staff->forceFill(['role' => 'admin'])->save();
+        $this->actingAs($staff, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $view = fn (Order $order) => Livewire::test(ViewOrder::class, ['record' => $order->id]);
+        $stats = fn () => app(AdminCourseReportService::class)->accessPlanStats($course->fresh());
+
+        $quote = $checkouts->create($user, ['channel' => 'direct'] + $this->input($course));
+        $payment = $checkouts->authorize($user, $quote['id']);
+        $purchase = Order::byOrderRef($payment['payment']['order_ref'])->sole();
+        $view($purchase)->assertSee('عملات المكافآت في عرض السعر')->assertSee('100 عملة رُكن')
+            ->assertDontSee('المكافآت المخصومة فعليًا')->assertDontSee('400 عملة رُكن');
+        self::assertSame(0, $stats()['basic']['sales_count']);
+        app(KashierOrderSettlementService::class)->fulfillOrder($purchase, 'basic-payment', [
+            'merchantOrderId' => $purchase->order_ref, 'currency' => 'EGP', 'amount' => '40.00', 'netAmount' => '38.00',
+        ]);
+        $course->accessPlans()->where('code', 'basic')->update(['price_egp' => '65.00']);
+        $view($purchase)->assertSee('50.00 EGP')->assertSee('40.00 EGP')->assertSee('38.00 EGP')
+            ->assertSee('قيمة خصم المكافآت')->assertSee('10.00 EGP')->assertSee('المكافآت المخصومة فعليًا')
+            ->assertSee('100 عملة رُكن')->assertDontSee('400 عملة رُكن')->assertDontSee('65.00 EGP');
+
+        $upgrade = $checkouts->create($user, ['course_id' => $course->id, 'access_plan_code' => 'guided', 'mode' => 'upgrade', 'channel' => 'direct']);
+        $this->capture($user, $upgrade['id']);
+        $upgraded = Order::query()->where('parent_order_id', $purchase->id)->sole();
+        $view($upgraded)->assertSee('80.00 EGP')->assertSee('مبلغ الترقية قبل الخصم')->assertSee('30.00 EGP')
+            ->assertDontSee('المكافآت المخصومة فعليًا');
+        $grant = $this->basicGrantReceipt($this->user(), $course);
+        $view($grant)->assertDontSee('سعر الباقة وقت الطلب');
+        $tiers = $stats();
+        self::assertSame(1, $tiers['basic']['sales_count']);
+        self::assertSame(40.0, $tiers['basic']['cash_gross_egp']);
+        self::assertSame(38.0, $tiers['basic']['cash_net_known_egp']);
+        self::assertSame(100, $tiers['basic']['reward_coins']);
+        self::assertSame(30.0, $tiers['guided']['cash_gross_egp']);
+        self::assertFalse($tiers['guided']['cash_net_complete']);
+        $studio = view('admin.courses.partials.edit.access-plans', [
+            'course' => $course->fresh(), 'canViewCommercialReport' => true, 'planStats' => $tiers, 'enableEnglish' => false,
+        ])->render();
+        foreach (['40.00 جنيه', '38.00 جنيه', '30.00 جنيه', 'بانتظار التسوية'] as $figure) {
+            self::assertStringContainsString($figure, $studio);
+        }
+        $upgraded->update(['financial_status' => Order::FINANCIAL_REFUNDED, 'reversed_at' => now()]);
+        self::assertSame(0.0, $stats()['guided']['cash_gross_egp']);
+
+        $legacy = Order::query()->create($purchase->only(['user_id', 'course_id', 'access_plan_id', 'access_plan_snapshot']) + [
+            'payment_method' => Order::PAYMENT_METHOD_WALLET_COINS, 'order_ref' => (string) Str::uuid(),
+            'amount' => 400, 'final_amount' => 400, 'status' => Order::STATUS_APPROVED, 'financial_status' => Order::FINANCIAL_SETTLED,
+        ]);
+        $view($legacy)->assertSee('400 عملة رُكن')->assertDontSee('50.00 EGP');
+    }
+
     public function test_checkout_events_use_receipt_identity_and_original_times_without_device_sessions(): void
     {
+        Queue::fake([DeliverOutboxEvent::class]);
+        WebhookEndpoint::query()->create([
+            'name' => 'Confirmed checkout', 'url' => 'https://webhook.test', 'secret' => str_repeat('s', 32),
+            'events' => array_map(fn (string $event): string => 'product.'.$event, ProductEvent::CHECKOUT_TRANSITIONS),
+            'is_active' => true,
+        ]);
         [$user, $course, $service] = $this->fixture(500, 200);
         $quote = $service->create($user, $this->input($course));
         $this->capture($user, $quote['id']);
@@ -808,7 +877,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_http_gets_are_read_only_and_another_account_cannot_resume(): void
     {
         [$user, $course] = $this->fixture(500, 200);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $quote = app(CourseCheckoutService::class)->create($user, $this->input($course));
         $this->actingAs($user, 'api');
         $this->getJson('/api/v1/course-checkouts/'.$quote['id'])->assertOk()->assertJsonPath('data.status', 'quoted');
@@ -834,7 +902,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_verified_store_receipt_only_credits_the_wallet_and_cannot_buy_the_course(): void
     {
         [$user, $course, $service] = $this->fixture(0, 200);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $package = $this->storePackage(350);
         $quote = $service->create($user, $this->input($course) + ['package_id' => $package->id]);
         $service->authorize($user, $quote['id']);
@@ -870,7 +937,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_a_store_profile_without_checkout_confirmation_only_recovers_wallet_credit(): void
     {
         [$user, $course, $service] = $this->fixture(0, 200);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $package = $this->storePackage(350);
         $quote = $service->create($user, $this->input($course) + ['package_id' => $package->id]);
         $service->authorize($user, $quote['id']);
@@ -940,7 +1006,7 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_browser_checkout_issues_a_scoped_domain_page_without_browser_login(): void
     {
         [$user, $course, $service] = $this->fixture(0, 200);
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
         Http::preventStrayRequests();
         $quote = $service->create($user, $this->input($course));
         $payment = $service->authorize($user, $quote['id'])['payment'];
@@ -970,6 +1036,9 @@ final class CourseCheckoutServiceTest extends TestCase
         ]);
         $this->get($url)->assertStatus(410);
         self::assertSame('completed', $service->show($user, $quote['id'])['status']);
+        $settled = $order->fresh();
+        self::assertTrue($settled->isDirectCoursePayment());
+        self::assertNull(\App\Services\AdminOrderSettlementService::refusalFor($settled));
         self::assertSame(1, CourseEnrollment::query()->count());
         self::assertSame('completed', $service->authorize($user, $quote['id'])['status']);
         self::assertSame(1, CourseEnrollment::query()->count());
@@ -978,7 +1047,7 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_browser_checkout_requires_a_course_and_rejects_wrong_owner(): void
     {
         [$user, $course, $service] = $this->fixture(0, 200);
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
         $this->actingAs($user, 'api')->postJson('/api/v1/course-checkouts', ['channel' => 'direct'])
             ->assertUnprocessable()->assertJsonValidationErrors('course_id');
         foreach (['/recharge', '/recharge/auth/google', '/recharge/orders/old'] as $path) {
@@ -992,10 +1061,26 @@ final class CourseCheckoutServiceTest extends TestCase
         self::assertSame(0, Order::count());
     }
 
+    public function test_unknown_provider_state_cannot_offer_to_reopen_payment_after_resume_or_cancel(): void
+    {
+        [$user, $course, $service] = $this->fixture(0, 200);
+        Http::fake(['*' => Http::response([], 503)]);
+        $quote = $service->create($user, $this->input($course));
+        $order = $service->authorize($user, $quote['id'])['payment'];
+        $this->actingAs($user, 'api');
+        foreach (['resume', 'cancel'] as $action) {
+            $this->postJson('/api/v1/course-checkouts/'.$quote['id'].'/'.$action)->assertOk()
+                ->assertJsonPath('data.status', 'pending_payment')
+                ->assertJsonPath('data.payment.order_ref', $order['order_ref'])
+                ->assertJsonPath('data.payment.can_resume', false)
+                ->assertJsonMissingPath('data.payment.checkout_url');
+        }
+    }
+
     public function test_issued_direct_payment_outlives_the_quote_and_late_settlement_fulfills_once(): void
     {
         [$user, $course, $service] = $this->fixture(0, 200);
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
         Http::preventStrayRequests();
         $input = $this->input($course);
         $quote = $service->create($user, $input);
@@ -1057,6 +1142,49 @@ final class CourseCheckoutServiceTest extends TestCase
         self::assertSame(120, (int) $user->fresh()->wallet_reward_coins);
     }
 
+    public function test_a_reversal_before_capture_closes_the_pending_checkout_in_the_order_transaction(): void
+    {
+        [$user, $course, $service] = $this->fixture(0, 200);
+        $quote = $service->create($user, $this->input($course));
+        $order = Order::byOrderRef($service->authorize($user, $quote['id'])['payment']['order_ref'])->sole();
+        $checkout = CourseCheckout::where('public_id', $quote['id'])->sole();
+        $reverse = fn () => app(OrderLifecycleService::class)->registerReversal(
+            $order, Order::FINANCIAL_REFUNDED, 'Provider refund', 'refund-before-capture'
+        );
+
+        DB::beginTransaction();
+        try {
+            $reverse();
+            self::assertSame('cancelled', $checkout->fresh()->status);
+        } finally {
+            DB::rollBack();
+        }
+        self::assertSame('pending_payment', $checkout->fresh()->status);
+        self::assertSame(Order::STATUS_PENDING, $order->fresh()->status);
+        $reverse();
+        $reverse();
+        self::assertSame('cancelled', $checkout->fresh()->status);
+        self::assertSame(Order::FINANCIAL_REFUNDED, $order->fresh()->financial_status);
+        self::assertSame(0, CourseEnrollment::query()->count());
+        self::assertSame(200, (int) $user->fresh()->wallet_reward_coins);
+
+        $another = $service->create($user, $this->input($course));
+        $service->authorize($user, $another['id']);
+        // Older workers could leave precisely this pair of committed states.
+        $checkout->fresh()->update(['status' => 'pending_payment', 'error_code' => null]);
+        $lock = \Illuminate\Support\Facades\Cache::lock('release:finalize-backfills:v1', 900);
+        self::assertTrue($lock->get());
+        try {
+            $this->artisan('rokn:release-finalize', ['--old-workers-drained' => true])->assertFailed();
+            self::assertSame('pending_payment', $checkout->fresh()->status);
+        } finally {
+            $lock->release();
+        }
+        $this->artisan('rokn:release-finalize', ['--old-workers-drained' => true])->assertSuccessful();
+        self::assertSame('cancelled', $checkout->fresh()->status);
+        self::assertSame('pending_payment', CourseCheckout::where('public_id', $another['id'])->value('status'));
+    }
+
     public function test_changed_capabilities_same_price_and_revision_invalidate_consent(): void
     {
         [$user, $course, $service] = $this->fixture(500, 200);
@@ -1070,7 +1198,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_projects_only_higher_plan_is_upgradeable_but_basic_is_never_an_upgrade(): void
     {
         [$user, $course, $service] = $this->fixture(2000, 500);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $course->accessPlans()->where('code', 'basic')->update(['projects_enabled' => false, 'certificate_enabled' => false]);
         $course->accessPlans()->where('code', 'guided')->update(['chat_enabled' => false, 'chat_message_limit' => 0,
             'chat_token_budget' => 0, 'ai_budget_usd' => 0, 'request_reserve_usd' => 0,
@@ -1089,7 +1216,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_http_refusal_of_a_second_payment_names_the_pending_checkout(): void
     {
         [$user, $course, $service] = $this->fixture(0, 200);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $package = $this->storePackage(350);
         $first = $service->create($user, $this->input($course) + ['package_id' => $package->id]);
         $second = $service->create($user, $this->input($course) + ['package_id' => $package->id]);
@@ -1110,7 +1236,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_upgrade_quote_refuses_a_learner_without_the_course_and_reports_the_top_plan_as_active(): void
     {
         [$user, $course, $service] = $this->fixture(2000, 0);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $this->actingAs($user, 'api')->getJson('/api/v1/courses/'.$course->id.'/full-track-upgrade')
             ->assertForbidden()
             ->assertJsonPath('success', false)
@@ -1157,7 +1282,6 @@ final class CourseCheckoutServiceTest extends TestCase
     public function test_pending_lookup_and_cross_course_conflict_keep_recovery_visible_to_its_owner(): void
     {
         [$user, $course, $service] = $this->fixture(0, 200);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
         $package = $this->storePackage(350);
         $first = $service->create($user, $this->input($course) + ['package_id' => $package->id]);
         $service->authorize($user, $first['id']);

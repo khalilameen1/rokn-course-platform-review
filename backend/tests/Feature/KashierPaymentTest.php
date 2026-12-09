@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Middleware\AppFrontNameSpace;
-use App\Http\Middleware\WebsiteVisitorCount;
 use App\Models\Order;
 use App\Models\Package;
 use App\Models\User;
@@ -20,7 +19,6 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
-
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
@@ -69,7 +67,7 @@ class KashierPaymentTest extends TestCase
 
         // Disable tenant & visitor-count middleware that block all API requests
         // when there is no subdomain / TenantDomain record.
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
     }
 
     protected function tearDown(): void
@@ -319,6 +317,8 @@ class KashierPaymentTest extends TestCase
         });
 
         Schema::create('api_tokens', function (Blueprint $table) {
+            $table->string('name')->default('app');
+            $table->text('abilities')->nullable();
             $table->unsignedBigInteger('user_id')->index();
             $table->string('token', 80)->unique();
             $table->dateTime('issued_at')->nullable();
@@ -1910,6 +1910,7 @@ class KashierPaymentTest extends TestCase
 
         $this->assertStringContainsString('checkout.kashier.io', $url);
         $this->assertStringContainsString('merchantId=', $url);
+        $this->assertStringContainsString('display=ar', $url);
         $this->assertStringContainsString('orderId=ORD-TEST-1', $url);
         $this->assertStringContainsString('amount=150.00', $url);
         $this->assertStringContainsString('currency=EGP', $url);
