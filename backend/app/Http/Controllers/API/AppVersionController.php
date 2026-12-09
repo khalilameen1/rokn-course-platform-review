@@ -28,7 +28,7 @@ final class AppVersionController extends Controller
             'platform' => ['required', 'in:android,ios'],
             'version' => $platform === 'android'
                 ? ['required', 'integer', 'min:1']
-                : ['required', 'string', 'max:40', 'regex:/^\d+(?:\.\d+){1,3}$/'],
+                : ['required', 'string', 'max:'.config('learner_contracts.app_release.version_name_length'), 'regex:'.AppReleasePolicyService::VERSION_PATTERN],
             // New iOS clients send the monotonic CFBundleVersion. Older clients
             // remain supported through the marketing-version fallback below.
             'build_number' => $platform === 'ios'
@@ -232,7 +232,7 @@ final class AppVersionController extends Controller
 
     /**
      * @param  array{compatible: bool, client_version: int, missing_capabilities: list<string>}  $clientCompatibility
-     * @return array{current_version: int, minimum_supported_version: int, client_version: int, compatible: bool, missing_capabilities: list<string>, canonical_base: string, legacy_base: string, capabilities: list<string>}
+     * @return array{current_version: int, minimum_supported_version: int, client_version: int, compatible: bool, missing_capabilities: list<string>, canonical_base: string, capabilities: list<string>}
      */
     private function apiContract(array $clientCompatibility): array
     {
@@ -243,9 +243,6 @@ final class AppVersionController extends Controller
             'compatible' => $clientCompatibility['compatible'],
             'missing_capabilities' => $clientCompatibility['missing_capabilities'],
             'canonical_base' => '/api/v1',
-            // Existing APKs keep /api until their declared minimum release is
-            // retired. New code and generated links always use /api/v1.
-            'legacy_base' => '/api',
             'capabilities' => array_values((array) config('mobile_contract.capabilities', [])),
         ];
     }

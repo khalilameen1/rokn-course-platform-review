@@ -20,12 +20,6 @@ class HomeEndpointTest extends ApiTestCase
         Schema::create('design_settings', function (Blueprint $table): void {
             $table->id();
             $table->string('name_ar')->nullable();
-            $table->string('facebook_url')->nullable();
-            $table->string('youtube_url')->nullable();
-            $table->string('instagram_url')->nullable();
-            $table->string('tiktok_url')->nullable();
-            $table->string('whatsapp_url')->nullable();
-            $table->string('telegram_url')->nullable();
             $table->string('technical_contact')->nullable();
             $table->text('policy_content_ar')->nullable();
             $table->timestamps();
