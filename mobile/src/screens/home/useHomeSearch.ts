@@ -1,3 +1,4 @@
+import eventContract from '../../config/contracts/product_events.json';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Alert} from 'react-native';
 import {
@@ -50,7 +51,7 @@ export const useHomeSearch = (identityKey: string) => {
     void trackProductEvent({
       event_name: 'search_submitted',
       screen_key: 'search',
-      value: Math.min(value.length, 200),
+      value: Math.min(value.length, eventContract.search_length_max),
     });
   }, []);
 

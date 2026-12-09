@@ -1,3 +1,4 @@
+import eventContract from '../src/config/contracts/product_events.json';
 import {cleanUnicodeText} from '../src/utils/unicodeText';
 import fc from 'fast-check';
 import React from 'react';
@@ -314,6 +315,36 @@ describe('Home renders and records only settled search results', () => {
       }
     },
   );
+
+  it('uses the shared metadata limit for submitting and empty results without sending search text', async () => {
+    const previousLimit = eventContract.search_length_max;
+    eventContract.search_length_max = 4;
+    try {
+      await mount();
+      mockPage.mockResolvedValue(page());
+      await type('تصميم');
+      await act(async () => input().props.onSubmitEditing());
+      await request();
+      const submitted = mockTrack.mock.calls.find(
+        ([event]) =>
+          (event as {event_name: string}).event_name === 'search_submitted',
+      )?.[0];
+      expect(submitted).toEqual({
+        event_name: 'search_submitted',
+        screen_key: 'search',
+        value: 4,
+      });
+      expect(zeroEvents()).toHaveLength(1);
+      expect(zeroEvents()[0][0]).toEqual({
+        event_name: 'search_zero_results',
+        screen_key: 'search',
+        value: 4,
+      });
+      expect(JSON.stringify(mockTrack.mock.calls)).not.toContain('تصميم');
+    } finally {
+      eventContract.search_length_max = previousLimit;
+    }
+  });
 
   it('shows a current failure rather than counting it as no matching courses', async () => {
     await mount();

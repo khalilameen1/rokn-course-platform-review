@@ -77,6 +77,31 @@ final class PostHogJourneyDeliveryTest extends TestCase
         self::assertNotNull($paid->fresh()->posthog_accepted_at);
     }
 
+    public function test_export_keeps_only_search_lengths_inside_the_shared_limit(): void
+    {
+        $this->artisan('migrate:fresh')->assertExitCode(0);
+        config(['services.posthog.host' => 'http://posthog.test', 'services.posthog.project_token' => 'test',
+            'learner_contracts.product_events.search_length_max' => 4]);
+        Http::preventStrayRequests();
+        Http::fake(['posthog.test/batch/' => Http::response(['status' => 'Ok'])]);
+        foreach ([0, 4, 5, -1, null] as $value) {
+            ProductEvent::create([
+                'event_id' => (string) Str::uuid(), 'actor_key' => hash('sha256', 'learner'),
+                'source' => 'app', 'event_name' => 'search_zero_results', 'value' => $value,
+                'occurred_at' => now(), 'received_at' => now(),
+            ]);
+        }
+        (new SendPostHogJourneys)->handle();
+        Http::assertSentCount(1);
+        $batch = Http::recorded()->first()[0]['batch'];
+        self::assertCount(5, $batch);
+        self::assertSame(0, $batch[0]['properties']['value']);
+        self::assertSame(4, $batch[1]['properties']['value']);
+        foreach (array_slice($batch, 2) as $event) {
+            self::assertArrayNotHasKey('value', $event['properties']);
+        }
+    }
+
     public function test_legacy_client_transition_does_not_leave_the_webhook_outbox(): void
     {
         $this->artisan('migrate:fresh')->assertExitCode(0);

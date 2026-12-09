@@ -9,10 +9,6 @@ return [
     'lesson_window_days' => 14,
     'allowed' => array_keys($contract['events']),
     'sources' => array_keys($contract['sources']),
-    'screens' => [
-        'app', 'home', 'search', 'course_details', 'player', 'project',
-        'wallet', 'tasks', 'checkout', 'corner', 'saved', 'profile',
-        'certificate', 'notification',
-    ],
+    'screens' => array_keys($contract['screens']),
     'lesson_milestones' => array_keys($contract['milestones']),
 ];

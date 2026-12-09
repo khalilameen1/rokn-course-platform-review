@@ -1,3 +1,4 @@
+import eventContract from '../config/contracts/product_events.json';
 import {useIsFocused, useNavigation} from '@react-navigation/native';
 import type {ReelsRouteParams, RootNavigation} from '../navigation/types';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -165,7 +166,10 @@ const Home = () => {
       void trackProductEvent({
         event_name: 'search_zero_results',
         screen_key: 'search',
-        value: Math.min(normalizedSearchQuery.length, 200),
+        value: Math.min(
+          normalizedSearchQuery.length,
+          eventContract.search_length_max,
+        ),
       });
     }
   }, [searchResultsReady, searchMatches.length, normalizedSearchQuery]);

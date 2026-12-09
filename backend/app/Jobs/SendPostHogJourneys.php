@@ -64,7 +64,7 @@ final class SendPostHogJourneys implements ShouldBeUnique, ShouldQueue
                 'lesson_id' => $event->lesson_id,
                 'project_id' => $event->project_id,
                 'milestone' => $event->milestone,
-                'value' => $event->event_name === 'search_zero_results' && $event->value >= 0 && $event->value <= 200
+                'value' => $event->event_name === 'search_zero_results' && $event->value >= 0 && $event->value <= (int) config('learner_contracts.product_events.search_length_max')
                     ? $event->value : null,
             ], static fn ($value): bool => $value !== null),
         ]);

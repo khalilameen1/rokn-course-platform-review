@@ -36,5 +36,22 @@
     "app": true,
     "web": true,
     "notification": true
+  },
+  "search_length_max": 200,
+  "screens": {
+    "app": true,
+    "home": true,
+    "search": true,
+    "course_details": true,
+    "player": true,
+    "project": true,
+    "wallet": true,
+    "tasks": true,
+    "checkout": true,
+    "corner": true,
+    "saved": true,
+    "profile": true,
+    "certificate": true,
+    "notification": true
   }
 }
