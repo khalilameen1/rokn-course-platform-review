@@ -1,3 +1,9 @@
+import {
+  errorCode as responseErrorCode,
+  errorStatus,
+  learnerErrorMessage,
+} from '../../../utils/errorPayload';
+import {LRUCache} from 'lru-cache';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {MutableRefObject} from 'react';
 import {Alert} from 'react-native';
@@ -69,7 +75,6 @@ type Params = {
   messagesRef: MutableRefObject<ChatMessage[]>;
   recordServerBlock: (code?: string) => void;
   reel?: CourseReel;
-  scheduleScrollToEnd: (animated: boolean, delay: number) => void;
   setInput: (value: string) => void;
 };
 
@@ -93,7 +98,6 @@ export const useCourseChatTurn = ({
   messagesRef,
   recordServerBlock,
   reel,
-  scheduleScrollToEnd,
   setInput,
 }: Params) => {
   const courseId = course.id;
@@ -118,10 +122,13 @@ export const useCourseChatTurn = ({
   if (
     noticeVisitRef.current.conversationScope !== conversationScope ||
     noticeVisitRef.current.interactive !== interactive
-  ) noticeVisitRef.current = {conversationScope, interactive};
+  )
+    noticeVisitRef.current = {conversationScope, interactive};
   const controlVisit = noticeVisitRef.current;
   const noticeMountedRef = useRef(false);
-  const reportedTerminalTurnsRef = useRef(new Set<string>());
+  const reportedTerminalTurnsRef = useRef(
+    new LRUCache<string, true>({max: 64}),
+  );
   const runTurnRef = useRef<
     (
       clientRequestId?: string,
@@ -133,7 +140,9 @@ export const useCourseChatTurn = ({
 
   useEffect(() => {
     noticeMountedRef.current = true;
-    return () => {noticeMountedRef.current = false;};
+    return () => {
+      noticeMountedRef.current = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -160,11 +169,7 @@ export const useCourseChatTurn = ({
     ) {
       return;
     }
-    reportedTerminalTurnsRef.current.add(normalizedRequestId);
-    if (reportedTerminalTurnsRef.current.size > 64) {
-      const oldest = reportedTerminalTurnsRef.current.values().next().value;
-      if (oldest) reportedTerminalTurnsRef.current.delete(oldest);
-    }
+    reportedTerminalTurnsRef.current.set(normalizedRequestId, true);
     const normalizedCode = String(code || '')
       .trim()
       .toUpperCase();
@@ -265,7 +270,6 @@ export const useCourseChatTurn = ({
         commitAttachments([]);
       }
       setSending(true);
-      scheduleScrollToEnd(true, 80);
 
       const ownsTurn = () =>
         ownedConversationGeneration === conversationGeneration.current &&
@@ -424,7 +428,16 @@ export const useCourseChatTurn = ({
         resumeInterruptedTurnRef.current = acceptedPending
           ? !foregroundWaitExpired
           : false;
-        if (response.turnStatus === 'failed' && !response.blocked) {
+        if (
+          response.turnStatus === 'failed' &&
+          !response.blocked &&
+          ![
+            'feature_temporarily_unavailable',
+            'student_coach_paused',
+            'chat_lesson_locked',
+            'chat_daily_limit_reached',
+          ].includes(response.code || '')
+        ) {
           reportTerminalTurn(
             response.clientRequestId || clientRequestId,
             response.code || 'chat_terminal_failure',
@@ -450,6 +463,19 @@ export const useCourseChatTurn = ({
           (error instanceof Error &&
             error.message === 'ACCOUNT_CHANGED_DURING_REQUEST')
         ) {
+          return;
+        }
+        if ([403, 409, 422].includes(errorStatus(error))) {
+          if (responseErrorCode(error) === 'student_coach_paused')
+            recordServerBlock('student_coach_paused');
+          const message = learnerErrorMessage(error, 'تعذّر إرسال المرفق');
+          commitMessages(rendered =>
+            failCourseChatTurn(rendered, userMessage?.id || '', pendingId, {
+              text: message,
+              errorCode: responseErrorCode(error) || 'attachment_rejected',
+              canRetry: false,
+            }),
+          );
           return;
         }
         reportTerminalTurn(
@@ -490,34 +516,35 @@ export const useCourseChatTurn = ({
       recordServerBlock,
       reel,
       reportTerminalTurn,
-      scheduleScrollToEnd,
       setInput,
     ],
   );
 
-  const send = useCallback(() => void runTurn(undefined, input), [runTurn, input]);
+  const send = useCallback(
+    () => void runTurn(undefined, input),
+    [runTurn, input],
+  );
   const isSendInFlight = useCallback(
     () => Boolean(sendFlightRef.current || stopFlightRef.current),
     [],
   );
-  const getInFlightRequestId = useCallback(
-    () => {
-      const stopping = stopFlightRef.current;
-      if (
-        stopping?.phase === 'dispatched' &&
-        stopping.conversation === activeConversation.current &&
-        stopping.generation === conversationGeneration.current
-      ) return stopping.requestId;
-      const flight = sendFlightRef.current;
-      if (
-        !flight ||
-        flight.conversationScope !== activeConversation.current ||
-        flight.conversationGeneration !== conversationGeneration.current
-      ) return undefined;
-      return flight.requestId;
-    },
-    [activeConversation, conversationGeneration],
-  );
+  const getInFlightRequestId = useCallback(() => {
+    const stopping = stopFlightRef.current;
+    if (
+      stopping?.phase === 'dispatched' &&
+      stopping.conversation === activeConversation.current &&
+      stopping.generation === conversationGeneration.current
+    )
+      return stopping.requestId;
+    const flight = sendFlightRef.current;
+    if (
+      !flight ||
+      flight.conversationScope !== activeConversation.current ||
+      flight.conversationGeneration !== conversationGeneration.current
+    )
+      return undefined;
+    return flight.requestId;
+  }, [activeConversation, conversationGeneration]);
   const retry = useCallback(
     (clientRequestId: string) => {
       const userMessage = messagesRef.current.find(
@@ -542,11 +569,13 @@ export const useCourseChatTurn = ({
       activeConversation.current !== conversationScope ||
       hydratedConversation.current !== conversationScope ||
       stopFlightRef.current
-    ) return;
+    )
+      return;
     const pending = [...messagesRef.current]
       .reverse()
       .find(isRecoverableChatMessage);
-    if (!pending?.clientRequestId) return;
+    if (!pending?.clientRequestId || pending.deliveryStatus === 'streaming')
+      return;
     const stopFlight = {
       conversation: conversationScope,
       generation: conversationGeneration.current,
@@ -570,12 +599,14 @@ export const useCourseChatTurn = ({
         !ownsStop() ||
         noticeVisitRef.current !== controlVisit ||
         activeAccountScope.current !== boundary.scope ||
-        !messagesRef.current.some(message =>
-          message.role === 'assistant' &&
-          message.clientRequestId === stoppedRequestId &&
-          courseChatTurnIsUnresolved(message.deliveryStatus),
+        !messagesRef.current.some(
+          message =>
+            message.role === 'assistant' &&
+            message.clientRequestId === stoppedRequestId &&
+            courseChatTurnIsUnresolved(message.deliveryStatus),
         )
-      ) return;
+      )
+        return;
       // From this point the same-account cancellation receipt belongs to the
       // durable turn, even if the learner closes the chat while DELETE runs.
       stopFlight.phase = 'dispatched';
@@ -605,7 +636,11 @@ export const useCourseChatTurn = ({
       recoverAfterStop = !cancelledAtServer;
     } catch {
       if (!ownsStop() || stopFlight.phase !== 'dispatched' || !boundary) return;
-      try {assertAccountSessionBoundary(boundary);} catch {return;}
+      try {
+        assertAccountSessionBoundary(boundary);
+      } catch {
+        return;
+      }
       resumeInterruptedTurnRef.current = true;
       commitMessages(current =>
         settleCourseChatCancellation(current, stoppedRequestId, false),

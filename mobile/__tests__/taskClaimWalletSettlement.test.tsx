@@ -17,7 +17,7 @@ const task = {
   id: 'production-3',
   serverId: '3',
   title: 'اعرف كيف تستخدم عملاتك',
-  description: '',
+
   reward: 7,
   status: 'ready_to_claim' as const,
   actionKey: 'coin_guide',
@@ -40,7 +40,7 @@ jest.mock('../src/constants/api', () => ({
 }));
 jest.mock('../src/constants/distribution', () => ({
   IS_STORE_DISTRIBUTION: false,
-  CAN_START_NATIVE_CHECKOUT: false,
+  CAN_RECOVER_STORE_RECEIPTS: false,
 }));
 jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({...mockBoundary}),
@@ -177,10 +177,10 @@ describe('explicit task claim settlement after leaving its initiating wallet', (
             ),
           );
         });
-      expect(
-        showsWallet ? wallet.wallet?.balance : course.commerce.balance,
-      ).toBe(20);
-      expect(mockGet).toHaveBeenCalledTimes(staysMounted ? 1 : 2);
+      if (showsWallet) expect(wallet.wallet?.balance).toBe(20);
+      else expect(course.course.value?.id).toBe('9');
+      const readsBeforeClaim = mockGet.mock.calls.length;
+      expect(readsBeforeClaim).toBe(destination === 'wallet' ? 2 : 1);
       await act(async () => {
         mockBalance = 27;
         claim.resolve(
@@ -188,19 +188,16 @@ describe('explicit task claim settlement after leaving its initiating wallet', (
         );
         await submitting;
       });
-      expect(
-        showsWallet ? wallet.wallet?.balance : course.commerce.balance,
-      ).toBe(27);
       if (showsWallet) {
+        expect(wallet.wallet?.balance).toBe(27);
         expect(wallet.tasks[0].status).toBe('claimed');
         expect(wallet.wallet?.transactions).toEqual([
           {id: 'task-3-credit', amount: 7, label: 'مكافأة مهمة'},
         ]);
       }
       expect(mockPost).toHaveBeenCalledTimes(1);
-      // A still-mounted task button deliberately also awaits its own queued
-      // task-list refresh. This adds one bounded read, not another claim.
-      expect(mockGet).toHaveBeenCalledTimes(3);
+      // The wallet subscriber refreshes the task list once per confirmed claim.
+      expect(mockGet).toHaveBeenCalledTimes(readsBeforeClaim + (showsWallet ? 1 : 0));
     },
   );
 

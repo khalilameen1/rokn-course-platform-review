@@ -1,6 +1,9 @@
 import {useEffect} from 'react';
 import {AppState, Linking, Platform} from 'react-native';
-import {extractUserProfile, sessionIdentityKey} from '../../services/accountStorage';
+import {
+  extractUserProfile,
+  sessionIdentityKey,
+} from '../../services/accountStorage';
 import {
   abandonPendingSecureSessionRestore,
   extractApiToken,
@@ -20,7 +23,7 @@ import {
   retryPendingProjectSubmissions,
   retryPendingSectionCompletions,
 } from '../../components/VideoPlayer/courseLearningApi';
-import {CAN_START_NATIVE_CHECKOUT} from '../../constants/distribution';
+import {CAN_RECOVER_STORE_RECEIPTS} from '../../constants/distribution';
 import {reconcilePendingCoinCheckout} from '../../services/coinCheckout';
 import {flushSessionRevocations} from '../../services/nativeSessionRefresh';
 import {flushProductEvents} from '../../services/productAnalytics';
@@ -36,7 +39,6 @@ import {resumeCompleteGuestAccountMigration} from '../../services/guestAccountMi
 type RuntimeInput = {
   sessionReady: boolean;
   storedUser: unknown;
-  refreshUpdateNotice: (force?: boolean) => Promise<void>;
   adoptAuthenticatedSession: (session: unknown) => Promise<boolean>;
   resumePendingAuthentication: (url?: string | null) => Promise<void>;
 };
@@ -44,7 +46,6 @@ type RuntimeInput = {
 export const useAppRuntime = ({
   sessionReady,
   storedUser,
-  refreshUpdateNotice,
   adoptAuthenticatedSession,
   resumePendingAuthentication,
 }: RuntimeInput) => {
@@ -64,11 +65,6 @@ export const useAppRuntime = ({
       unsubscribeTokenRefresh();
     };
   }, [sessionReady]);
-
-  useEffect(() => {
-    if (!sessionReady) return;
-    void refreshUpdateNotice(true);
-  }, [refreshUpdateNotice, sessionReady]);
 
   useEffect(() => {
     if (!sessionReady) return;
@@ -139,7 +135,7 @@ export const useAppRuntime = ({
       }
       storeReplayPending = false;
       const external = reconcilePendingCoinCheckout();
-      const native = CAN_START_NATIVE_CHECKOUT
+      const native = CAN_RECOVER_STORE_RECEIPTS
         ? import('../../services/nativeStoreBilling').then(store =>
             store.reconcileNativeStorePurchases(),
           )
@@ -208,7 +204,10 @@ export const useAppRuntime = ({
     const resumePendingWork = ({
       networkRestored = false,
       returnedFromBackground = false,
-    }: {networkRestored?: boolean; returnedFromBackground?: boolean}) => {
+    }: {
+      networkRestored?: boolean;
+      returnedFromBackground?: boolean;
+    }) => {
       if (!active) return;
       const forceReplay = networkRestored || returnedFromBackground;
       reconcileLearning(forceReplay);
@@ -236,9 +235,15 @@ export const useAppRuntime = ({
     // Offline intents also replay when the network returns while the app stays
     // open, not only on the next foreground (TanStack Query onlineManager
     // model; debounced inside the subscription). Each flush is single-flight.
-    const unsubscribeConnectivity = subscribeToConnectivityRecovery(() =>
-      resumePendingWork({networkRestored: true}),
-    );
+    const unsubscribeConnectivity = subscribeToConnectivityRecovery(() => {
+      if (!active) return;
+      resumePendingWork({networkRestored: true});
+      if (sessionReady && hasSession) {
+        void reconcilePushRegistration({retryOptOutOnly: true}).catch(
+          () => undefined,
+        );
+      }
+    });
     const appStateSubscription = AppState.addEventListener('change', state => {
       if (state === 'background') wasBackgrounded = true;
       if (state !== 'active') {
@@ -251,7 +256,6 @@ export const useAppRuntime = ({
       // pending learning work on a real background return even within a minute.
       resumePendingWork({returnedFromBackground});
       void reconcilePushRegistration();
-      void refreshUpdateNotice();
       void flushPendingNotificationNavigation().catch(() => undefined);
       restoreAfterUnlock();
     });
@@ -267,7 +271,6 @@ export const useAppRuntime = ({
     accountKey,
     adoptAuthenticatedSession,
     hasSession,
-    refreshUpdateNotice,
     resumePendingAuthentication,
     sessionReady,
   ]);

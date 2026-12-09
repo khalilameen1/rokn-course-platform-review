@@ -8,6 +8,7 @@ use App\Support\PublicDiskUrl;
 use App\Traits\HasApiTokens;
 use App\Traits\HasPhoto;
 use App\Traits\InvalidatesCourseCatalogue;
+use App\Traits\RecordsStaffChanges;
 use App\Traits\ResolvesLocalizedAttributes;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasName;
@@ -19,10 +20,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Fortify\TwoFactorAuthenticatable;
 
 class User extends Authenticatable implements FilamentUser, HasName
 {
-    use HasApiTokens, HasPhoto, InvalidatesCourseCatalogue, Notifiable, ResolvesLocalizedAttributes, SoftDeletes;
+    use HasApiTokens, HasPhoto, InvalidatesCourseCatalogue, Notifiable, ResolvesLocalizedAttributes, SoftDeletes, TwoFactorAuthenticatable;
+    use RecordsStaffChanges;
 
     /** @param Builder<User> $query */
     public function scopeVisibleCourseTeacher(Builder $query): void
@@ -37,8 +40,18 @@ class User extends Authenticatable implements FilamentUser, HasName
 
     public function canAccessPanel(Panel $panel): bool
     {
-        return $panel->getId() === 'operations' && $this->active
-            && in_array(strtolower((string) $this->role), ['admin', 'moderator'], true);
+        return $panel->getId() === 'operations' && $this->active && $this->isDashboardStaff();
+    }
+
+    public function isDashboardStaff(): bool
+    {
+        return in_array(strtolower((string) $this->role), ['admin', 'moderator'], true);
+    }
+
+    /** @return HasOne<StaffMember, $this> */
+    public function staffMember(): HasOne
+    {
+        return $this->hasOne(StaffMember::class);
     }
 
     protected static function booted(): void
@@ -211,7 +224,7 @@ class User extends Authenticatable implements FilamentUser, HasName
      */
     protected $hidden = [
         'password', 'remember_token', 'api_token', 'access_token',
-        'admin_totp_secret', 'admin_mfa_backup_codes', 'admin_totp_last_used_step', 'coach_paused',
+        'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_used_step', 'coach_paused',
     ];
 
     /** @var array */
@@ -233,10 +246,8 @@ class User extends Authenticatable implements FilamentUser, HasName
         'last_learning_nudge_at' => 'datetime',
         'terms_accepted_at' => 'datetime',
         'privacy_notice_acknowledged_at' => 'datetime',
-        'admin_totp_secret' => 'encrypted',
-        'admin_totp_confirmed_at' => 'datetime',
-        'admin_totp_last_used_step' => 'integer',
-        'admin_mfa_backup_codes' => 'array',
+        'two_factor_confirmed_at' => 'datetime',
+        'two_factor_last_used_step' => 'integer',
         'last_dashboard_login_at' => 'datetime',
     ];
 

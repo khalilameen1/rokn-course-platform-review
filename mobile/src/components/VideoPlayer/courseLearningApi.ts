@@ -4,7 +4,6 @@ export {
   getLocalLearningState,
   isWatchHistoryEnabled,
   migrateGuestLearningState,
-  readPlayerStateForScope,
   WATCH_HISTORY_ENABLED_KEY,
 } from '../../services/learningPlayerState';
 export {

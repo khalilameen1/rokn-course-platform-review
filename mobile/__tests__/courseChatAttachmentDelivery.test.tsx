@@ -197,7 +197,6 @@ describe('uploaded course chat attachment delivery', () => {
       interactive: true,
       messagesRef,
       recordServerBlock: jest.fn(),
-      scheduleScrollToEnd: jest.fn(),
       setInput: jest.fn(),
     };
     const Harness = () => {

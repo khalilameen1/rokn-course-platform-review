@@ -1,4 +1,4 @@
-import Svg, {Path} from 'react-native-svg';
+import {ChatBackButton} from './courseChat/ChatBackButton';
 import {Image} from 'react-native';
 import React, {useEffect, useRef, useState} from 'react';
 import {
@@ -54,14 +54,10 @@ const presenceLabel = (presence: AssistantPresence): string => {
   switch (presence) {
     case 'working':
       return 'يكتب الآن';
-    case 'connected':
-      return 'جاهز لسؤالك';
     case 'submitting':
       return 'نرسل سؤالك';
     case 'checking':
       return 'نتحقق من الرد';
-    case 'recoverable':
-      return 'بنتأكد من حالة الرد';
     default:
       return 'اسأل عن الكورس';
   }
@@ -96,6 +92,7 @@ const CourseChatOverlay = ({
     preparingSend,
     attachments,
     chatAccessUnavailable,
+    coachPaused,
     input,
     hydrated,
     hydrationError,
@@ -106,7 +103,6 @@ const CourseChatOverlay = ({
     upgradeStatus,
     retryUpgradeQuote,
     retry,
-    scrollRef,
     send,
     isSendInFlight,
     sending,
@@ -189,6 +185,7 @@ const CourseChatOverlay = ({
       <CourseNoticeModal visible={visible} onClose={onClose}>
         {afterDismiss => (
           <CourseChatGate
+            coachPaused={coachPaused}
             accessUnavailable={chatAccessUnavailable}
             courseAccessRequired={courseAccessRequired}
             courseChatUnavailable={courseChatUnavailable}
@@ -270,27 +267,7 @@ const CourseChatOverlay = ({
                     },
                     sheetLayout.compact && styles.compactHeader,
                   ]}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="إغلاق"
-                    onPress={onClose}
-                    style={{
-                      minWidth: 44,
-                      minHeight: 48,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}>
-                    <Svg width={24} height={24} viewBox="0 0 24 24">
-                      <Path
-                        d="m11 5 7 7-7 7m6-7H4"
-                        fill="none"
-                        stroke="#e9edef"
-                        strokeWidth={2}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </Svg>
-                  </Pressable>
+                  <ChatBackButton label="إغلاق" onPress={onClose} />
                   {course.image && (
                     <Image
                       accessibilityIgnoresInvertColors
@@ -331,8 +308,6 @@ const CourseChatOverlay = ({
                   />
                 ) : (
                   <CourseChatConversation
-                    onLeaveChat={onClose}
-                    courseId={String(course.id)}
                     answerPending={answerPending}
                     assistantPresence={assistantPresence}
                     attachmentLimit={attachmentLimit}
@@ -359,7 +334,6 @@ const CourseChatOverlay = ({
                     onRetry={retry}
                     onSend={sendCurrentMessage}
                     onStop={() => void stop()}
-                    scrollRef={scrollRef}
                     sending={turnBusy}
                   />
                 )}

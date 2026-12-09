@@ -1,10 +1,14 @@
-import {limitSavedFolderName, WATCH_LATER_LABEL} from './courseLearning/savedFolderNames';
+import {
+  limitSavedFolderName,
+  WATCH_LATER_LABEL,
+} from './courseLearning/savedFolderNames';
 import Svg, {Path} from 'react-native-svg';
 import {
   BottomSheetBackdrop,
   type BottomSheetBackdropProps,
   BottomSheetModal,
   BottomSheetScrollView,
+  BottomSheetFlatList,
 } from '@gorhom/bottom-sheet';
 import {displayFolderName} from './courseLearning/savedFolderNames';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -287,9 +291,9 @@ const FeedSideBar = ({
         <ActionSnackbar
           key={confirmationKey}
           actionHint="يفتح قوائمك"
-          actionLabel="غيّر"
+          actionLabel={learnerCopy.changeList}
           message={`تم الحفظ ${WATCH_LATER_LABEL}`}
-          onAction={openCollections}
+          onAction={openSaveSheet}
           onDismiss={dismissConfirmation}
           style={[
             styles.saveConfirmation,
@@ -379,101 +383,111 @@ const FeedSideBar = ({
         }}
         backgroundStyle={styles.sheetBackground}
         handleIndicatorStyle={styles.sheetIndicator}>
-        <BottomSheetScrollView
+        <BottomSheetFlatList
           accessibilityViewIsModal
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.saveSheetContent}>
-          <View
-            style={{
-              ...rtlRowStyle,
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              minHeight: 52,
-              marginBottom: 10,
-            }}>
-            <Text
-              accessibilityRole="header"
-              style={[styles.saveSheetTitle, {marginBottom: 0}]}>
-              {creating ? 'قائمة جديدة' : 'حفظ في قائمة'}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={creating ? 'رجوع للقوائم' : 'إنشاء قائمة'}
-              style={{
-                minWidth: 48,
-                minHeight: 48,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-              disabled={folderBusy}
-              accessibilityState={{disabled: folderBusy}}
-              onPress={() => {
-                clearFolderError();
-                setCreating(!creating);
-              }}>
-              {creating ? (
-                <Text style={{fontSize: 25, color: '#ccd4df'}}>×</Text>
-              ) : (
-                <Mark kind="add" />
-              )}
-            </Pressable>
-          </View>
-          {!creating && (
-            <>
-              {foldersLoading && !folderLoadError ? (
-                <ActivityIndicator
-                  color={Palette.primaryTint}
-                  style={styles.folderLoader}
+          contentContainerStyle={styles.saveSheetContent}
+          data={creating || (foldersLoading && !folderLoadError) ? [] : folders}
+          keyExtractor={(folder: SavedFolderOption) => folder.id}
+          renderItem={({item: folder}: {item: SavedFolderOption}) => {
+            const inFolder = folderMembership?.has(folder.id) ?? false;
+            return (
+              <Pressable
+                accessibilityRole="button"
+                key={folder.id}
+                accessibilityState={{
+                  busy: removingFolderId === folder.id,
+                  disabled: rowsBusy,
+                  selected: membershipKnown ? inFolder : undefined,
+                }}
+                disabled={rowsBusy}
+                accessibilityLabel={displayFolderName(folder.name)}
+                onPress={() => toggleFolder(folder)}
+                style={({pressed}) => [
+                  styles.folderRow,
+                  {
+                    backgroundColor: 'transparent',
+                    borderRadius: 0,
+                    borderBottomWidth: 1,
+                    borderBottomColor: Palette.lineSoft,
+                    paddingHorizontal: 2,
+                  },
+                  pressed && styles.pressed,
+                ]}>
+                <Text style={styles.folderRowText}>
+                  {displayFolderName(folder.name)}
+                </Text>
+                <Mark
+                  kind={inFolder ? 'on' : membershipKnown ? 'off' : 'add'}
                 />
-              ) : (
-                <View style={styles.folderList}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{
-                      busy:
-                        !!watchLaterFolder &&
-                        removingFolderId === watchLaterFolder.id,
-                      disabled: rowsBusy || (!membershipKnown && inWatchLater),
-                      selected: membershipKnown || inWatchLater ? inWatchLater : undefined,
-                    }}
-                    disabled={rowsBusy || (!membershipKnown && inWatchLater)}
-                    accessibilityLabel={WATCH_LATER_LABEL}
-                    onPress={toggleWatchLater}
-                    style={({pressed}) => [
-                      styles.folderRow,
-                      {
-                        backgroundColor: 'transparent',
-                        borderRadius: 0,
-                        borderBottomWidth: 1,
-                        borderBottomColor: Palette.lineSoft,
-                        paddingHorizontal: 2,
-                      },
-                      pressed && styles.pressed,
-                    ]}>
-                    <Text style={styles.folderRowText}>
-                      {WATCH_LATER_LABEL}
-                    </Text>
-                    <Mark
-                      kind={
-                        inWatchLater ? 'on' : membershipKnown ? 'off' : 'add'
-                      }
+              </Pressable>
+            );
+          }}
+          ListHeaderComponent={
+            <>
+              <View
+                style={{
+                  ...rtlRowStyle,
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  minHeight: 52,
+                  marginBottom: 10,
+                }}>
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.saveSheetTitle, {marginBottom: 0}]}>
+                  {creating ? 'قائمة جديدة' : 'حفظ في قائمة'}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={creating ? 'رجوع للقوائم' : 'إنشاء قائمة'}
+                  style={{
+                    minWidth: 48,
+                    minHeight: 48,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  disabled={folderBusy}
+                  accessibilityState={{disabled: folderBusy}}
+                  onPress={() => {
+                    clearFolderError();
+                    setCreating(!creating);
+                  }}>
+                  {creating ? (
+                    <Text style={{fontSize: 25, color: '#ccd4df'}}>×</Text>
+                  ) : (
+                    <Mark kind="add" />
+                  )}
+                </Pressable>
+              </View>
+              {!creating && (
+                <>
+                  {foldersLoading && !folderLoadError ? (
+                    <ActivityIndicator
+                      color={Palette.primaryTint}
+                      style={styles.folderLoader}
                     />
-                  </Pressable>
-                  {folders.map(folder => {
-                    const inFolder = folderMembership?.has(folder.id) ?? false;
-                    return (
+                  ) : (
+                    <View style={styles.folderList}>
                       <Pressable
                         accessibilityRole="button"
-                        key={folder.id}
                         accessibilityState={{
-                          busy: removingFolderId === folder.id,
-                          disabled: rowsBusy,
-                          selected: membershipKnown ? inFolder : undefined,
+                          busy:
+                            !!watchLaterFolder &&
+                            removingFolderId === watchLaterFolder.id,
+                          disabled:
+                            rowsBusy || (!membershipKnown && inWatchLater),
+                          selected:
+                            membershipKnown || inWatchLater
+                              ? inWatchLater
+                              : undefined,
                         }}
-                        disabled={rowsBusy}
-                        accessibilityLabel={displayFolderName(folder.name)}
-                        onPress={() => toggleFolder(folder)}
+                        disabled={
+                          rowsBusy || (!membershipKnown && inWatchLater)
+                        }
+                        accessibilityLabel={WATCH_LATER_LABEL}
+                        onPress={toggleWatchLater}
                         style={({pressed}) => [
                           styles.folderRow,
                           {
@@ -485,101 +499,124 @@ const FeedSideBar = ({
                           },
                           pressed && styles.pressed,
                         ]}>
-                        <Text style={styles.folderRowText}>{displayFolderName(folder.name)}</Text>
+                        <Text style={styles.folderRowText}>
+                          {WATCH_LATER_LABEL}
+                        </Text>
                         <Mark
                           kind={
-                            inFolder ? 'on' : membershipKnown ? 'off' : 'add'
+                            inWatchLater
+                              ? 'on'
+                              : membershipKnown
+                              ? 'off'
+                              : 'add'
                           }
                         />
                       </Pressable>
-                    );
-                  })}
-                </View>
+                    </View>
+                  )}
+                </>
               )}
-              {!!folderLoadError && (
-                <View style={styles.folderReadNotice}>
-                  <Text accessibilityRole="alert" style={styles.folderError}>
-                    {folderLoadError}
-                  </Text>
+            </>
+          }
+          ListFooterComponent={
+            <>
+              {!creating && (
+                <>
+                  {!!folderLoadError && (
+                    <View style={styles.folderReadNotice}>
+                      <Text
+                        accessibilityRole="alert"
+                        style={styles.folderError}>
+                        {folderLoadError}
+                      </Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="إعادة تحميل القوائم"
+                        accessibilityState={{
+                          busy: foldersLoading,
+                          disabled: foldersLoading || folderBusy,
+                        }}
+                        disabled={foldersLoading || folderBusy}
+                        onPress={retryFolders}
+                        style={({pressed}) => [
+                          styles.folderRetryButton,
+                          pressed && styles.pressed,
+                        ]}>
+                        <Text style={styles.folderRetryText}>
+                          {foldersLoading ? 'جارٍ التحميل' : learnerCopy.retry}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  )}
+                </>
+              )}
+              {!!folderError && (
+                <Text accessibilityRole="alert" style={styles.folderError}>
+                  {folderError}
+                </Text>
+              )}
+              {creating && (
+                <View style={{gap: 10}}>
+                  <TextInput
+                    accessibilityLabel="اسم قائمة جديدة"
+                    onChangeText={text =>
+                      setNewFolderName(limitSavedFolderName(text))
+                    }
+                    onSubmitEditing={() => void createAndSave()}
+                    autoFocus
+                    placeholder="اسم القائمة"
+                    placeholderTextColor="rgba(255,255,255,.38)"
+                    returnKeyType="done"
+                    style={[
+                      styles.folderInput,
+                      {flexBasis: 'auto', flexGrow: 0, minHeight: 52},
+                    ]}
+                    value={newFolderName}
+                  />
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="حمّل قوائمك تاني"
                     accessibilityState={{
-                      busy: foldersLoading,
-                      disabled: foldersLoading || folderBusy,
+                      busy: folderBusy,
+                      disabled:
+                        savePending || !newFolderName.trim() || folderBusy,
                     }}
-                    disabled={foldersLoading || folderBusy}
-                    onPress={retryFolders}
+                    disabled={
+                      savePending || !newFolderName.trim() || folderBusy
+                    }
+                    onPress={() => void createAndSave()}
                     style={({pressed}) => [
-                      styles.folderRetryButton,
+                      styles.createFolderButton,
+                      (!newFolderName.trim() || folderBusy) &&
+                        styles.createFolderButtonDisabled,
                       pressed && styles.pressed,
                     ]}>
-                    <Text style={styles.folderRetryText}>
-                      {foldersLoading ? 'بنحمّل' : learnerCopy.retry}
-                    </Text>
+                    {folderBusy ? (
+                      <ActivityIndicator color="#FFFFFF" size="small" />
+                    ) : (
+                      <Text style={styles.createFolderButtonText}>
+                        إنشاء وحفظ
+                      </Text>
+                    )}
                   </Pressable>
                 </View>
               )}
+              {!creating && isSaved && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{disabled: rowsBusy}}
+                  disabled={rowsBusy}
+                  onPress={() => saveInFolder(null)}
+                  style={({pressed}) => [
+                    styles.removeSaveButton,
+                    {alignSelf: 'center'},
+                    pressed && styles.pressed,
+                  ]}>
+                  <Text style={styles.removeSaveText}>إزالة من المحفوظات</Text>
+                </Pressable>
+              )}
             </>
-          )}
-          {!!folderError && (
-            <Text accessibilityRole="alert" style={styles.folderError}>
-              {folderError}
-            </Text>
-          )}
-          {creating && (
-            <View style={{gap: 10}}>
-              <TextInput
-                accessibilityLabel="اسم قائمة جديدة"
-                onChangeText={text => setNewFolderName(limitSavedFolderName(text))}
-                onSubmitEditing={() => void createAndSave()}
-                autoFocus
-                placeholder="اسم القائمة"
-                placeholderTextColor="rgba(255,255,255,.38)"
-                returnKeyType="done"
-                style={[
-                  styles.folderInput,
-                  {flexBasis: 'auto', flexGrow: 0, minHeight: 52},
-                ]}
-                value={newFolderName}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{
-                  busy: folderBusy,
-                  disabled: savePending || !newFolderName.trim() || folderBusy,
-                }}
-                disabled={savePending || !newFolderName.trim() || folderBusy}
-                onPress={() => void createAndSave()}
-                style={({pressed}) => [
-                  styles.createFolderButton,
-                  (!newFolderName.trim() || folderBusy) &&
-                    styles.createFolderButtonDisabled,
-                  pressed && styles.pressed,
-                ]}>
-                {folderBusy ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text style={styles.createFolderButtonText}>إنشاء وحفظ</Text>
-                )}
-              </Pressable>
-            </View>
-          )}
-          {!creating && isSaved && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{disabled: rowsBusy}}
-              disabled={rowsBusy}
-              onPress={() => saveInFolder(null)}
-              style={({pressed}) => [
-                styles.removeSaveButton,
-                {alignSelf: 'center'},
-                pressed && styles.pressed,
-              ]}>
-              <Text style={styles.removeSaveText}>إزالة من المحفوظات</Text>
-            </Pressable>
-          )}
-        </BottomSheetScrollView>
+          }
+        />
       </BottomSheetModal>
     </>
   );

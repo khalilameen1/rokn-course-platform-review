@@ -27,7 +27,7 @@ jest.mock('../src/services/accountStorage', () => ({
 jest.mock('../src/constants/distribution', () => ({
   DISTRIBUTION_CHANNEL: 'direct',
   CAN_START_EXTERNAL_CHECKOUT: true,
-  CAN_START_NATIVE_CHECKOUT: false,
+  CAN_RECOVER_STORE_RECEIPTS: false,
 }));
 jest.mock('../src/services/secureSession', () => ({
   extractApiToken: () => 'authenticated',
@@ -83,7 +83,6 @@ import {subscribeWalletSettlements} from '../src/services/walletSettlement';
 const runtimeInput = {
   sessionReady: true,
   storedUser: {user: {id: 52}, api_token: 'authenticated'},
-  refreshUpdateNotice: async () => undefined,
   adoptAuthenticatedSession: async () => true,
   resumePendingAuthentication: async () => undefined,
 };

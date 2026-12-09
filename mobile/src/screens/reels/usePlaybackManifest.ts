@@ -1,12 +1,10 @@
 import type {createSingleFlight} from '../../utils/singleFlight';
-import {playbackBitratesKbps} from '../../config/playbackQuality';
 import {useCallback} from 'react';
 import type {Dispatch, MutableRefObject, SetStateAction} from 'react';
 import {openPlaybackSession} from '../../components/VideoPlayer/courseLearningApi';
 import type {
   CourseLearningData,
   CourseReel,
-  VideoQuality,
 } from '../../components/VideoPlayer/types';
 import {
   applyPlaybackManifest,
@@ -39,7 +37,6 @@ export const usePlaybackManifest = ({
   playbackPreferencesReady,
   refs,
   scheduleDelayedAction,
-  selectedQuality,
   serverSession,
   setConnectionNote,
   setCourse,
@@ -53,7 +50,6 @@ export const usePlaybackManifest = ({
   playbackPreferencesReady: boolean;
   refs: PlaybackManifestRefs;
   scheduleDelayedAction: (action: () => void, delayMs: number) => void;
-  selectedQuality: VideoQuality;
   serverSession: boolean | null;
   setConnectionNote: Dispatch<SetStateAction<string>>;
   setCourse: Dispatch<SetStateAction<CourseLearningData | null>>;
@@ -78,9 +74,6 @@ export const usePlaybackManifest = ({
       const ownsVisibleLesson = () =>
         refs.playbackActive.current &&
         refs.activeReel.current?.lessonId === lessonId;
-      const maxBitrateKbps = dataSaver
-        ? 750
-        : playbackBitratesKbps[selectedQuality];
       // A lesson has one manifest owner. Preference changes or player recovery
       // may ask for the same lesson during the existing request; joining that
       // flight is cheaper and prevents the later request from invalidating a
@@ -112,7 +105,7 @@ export const usePlaybackManifest = ({
         };
         return openPlaybackSession(lessonId, {
           dataSaver,
-          maxBitrateKbps,
+          maxBitrateKbps: dataSaver ? 750 : undefined,
           playbackSessionId: reuseExpectedSession ? expectedSessionId : undefined,
         })
           .then(manifest => {
@@ -146,13 +139,7 @@ export const usePlaybackManifest = ({
             }
 
             if (ownsVisibleLesson()) {
-              setConnectionNote(current =>
-                current === 'تعذّر تجديد رابط الفيديو\nسنحاول مرة أخرى' ||
-                current === `تعذّر تجديد رابط الفيديو\n${learnerCopy.retry}` ||
-                current === `الفيديو قيد التجهيز\n${learnerCopy.retryLater}`
-                  ? ''
-                  : current,
-              );
+              setConnectionNote('');
             }
             setCourse(previous =>
               applyPlaybackManifest(previous, {
@@ -179,7 +166,7 @@ export const usePlaybackManifest = ({
               onCourseRevisionChanged();
               return;
             }
-            if (code === 'feature_playback_disabled') {
+            if (code === 'feature_temporarily_unavailable' || code === 'feature_playback_disabled') {
               if (ownsVisibleLesson()) {
                 setConnectionNote('تشغيل الفيديو متوقف مؤقتًا للصيانة');
               }
@@ -226,9 +213,7 @@ export const usePlaybackManifest = ({
                   previous,
                   sourceCourseId,
                   lessonId,
-                  code === 'lesson_locked'
-                    ? 'previous_section_incomplete'
-                    : 'lesson_unavailable',
+                  'lesson_unavailable',
                 ),
               );
               return;
@@ -263,7 +248,6 @@ export const usePlaybackManifest = ({
       playbackPreferencesReady,
       refs,
       scheduleDelayedAction,
-      selectedQuality,
       serverSession,
       setConnectionNote,
       setCourse,

@@ -69,7 +69,7 @@ export const useProjectFeedbackThread = ({
         hydratedThreadRef.current !== thread?.id) ||
         hydratedAccessRef.current !== accessKey) &&
       !readError);
-  const pending = projectFeedbackThreadIsPending(thread?.messages || []);
+  const pending = thread?.replyCapacityPending === true || projectFeedbackThreadIsPending(thread?.messages || []);
   useEffect(() => {
     setThreadState(current => {
       if (
@@ -204,7 +204,7 @@ export const useProjectFeedbackThread = ({
           loadingReport = false;
           if (
             reportStatus !== 'ready' ||
-            !projectFeedbackThreadIsPending(next.messages)
+            (!next.replyCapacityPending && !projectFeedbackThreadIsPending(next.messages))
           )
             return false;
           if (explicitAttempt) attempts = 0;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Auth\AdminPermissionMatrix;
 use App\Filament\Resources\ModeratorResource;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ModeratorMfaResetRequest;
@@ -44,6 +45,7 @@ final class ModeratorController extends Controller
     public function edit(User $moderator): RedirectResponse
     {
         $this->assertModerator($moderator);
+        abort_unless(app(AdminPermissionMatrix::class)->canManageContentStaff(auth('web')->user(), $moderator), 403);
 
         return redirect(ModeratorResource::getUrl('edit', ['record' => $moderator->id]));
     }
@@ -52,7 +54,7 @@ final class ModeratorController extends Controller
     {
         $this->assertModerator($moderator);
         $data = $request->validated();
-        $this->authoring->update((int) $moderator->id, $data, (string) $data['editor_version']);
+        $this->authoring->update($request->user(), (int) $moderator->id, $data, (string) $data['editor_version']);
 
         return redirect()->route('admin.moderators.index')->with('success', 'تم تحديث حساب مسؤول المحتوى.');
     }
@@ -75,7 +77,7 @@ final class ModeratorController extends Controller
             ]);
         }
 
-        $resets->reset($moderator);
+        $resets->reset($moderator, $request->user());
 
         return redirect()->route('admin.moderators.edit', $moderator)
             ->with('success', 'أُعيد ضبط التحقق بخطوتين. سيُطلب من مسؤول المحتوى إعداد تطبيق المصادقة عند دخوله التالي.');

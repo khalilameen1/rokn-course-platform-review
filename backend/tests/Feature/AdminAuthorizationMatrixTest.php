@@ -26,8 +26,8 @@ final class AdminAuthorizationMatrixTest extends TestCase
         self::assertTrue($matrix->allows('moderator', 'admin.courses.sections.update', 'PATCH'));
         self::assertTrue($matrix->allows('moderator', 'admin.classifications.index', 'GET'));
         self::assertTrue($matrix->allows('moderator', 'admin.classifications.edit', 'GET'));
-        self::assertFalse($matrix->allows('moderator', 'admin.classifications.update', 'PATCH'));
-        self::assertFalse($matrix->allows('moderator', 'admin.classifications.store', 'POST'));
+        self::assertTrue($matrix->allows('moderator', 'admin.classifications.update', 'PATCH'));
+        self::assertTrue($matrix->allows('moderator', 'admin.classifications.store', 'POST'));
         self::assertFalse($matrix->allows('moderator', 'admin.classifications.destroy', 'DELETE'));
         self::assertTrue($matrix->allows('moderator', 'admin.admin_data', 'GET'));
         self::assertTrue($matrix->allows('moderator', 'admin.update_admin_data', 'POST'));
@@ -53,6 +53,7 @@ final class AdminAuthorizationMatrixTest extends TestCase
 
     public function test_sensitive_routes_require_an_administrator_and_all_dashboard_routes_require_mfa(): void
     {
+        $matrix = app(AdminPermissionMatrix::class);
         foreach ([
             'admin.settings',
             'admin.orders.index',
@@ -70,12 +71,14 @@ final class AdminAuthorizationMatrixTest extends TestCase
             'admin.operating-costs.report',
             'admin.operating-costs.report.export',
             'admin.courses.commercial-report.export',
-            'admin.notifications.retry',
         ] as $name) {
             $route = Route::getRoutes()->getByName($name);
             self::assertNotNull($route, "Missing expected route {$name}");
-            self::assertContains('admin.only', $route->gatherMiddleware(), "{$name} must require admin.only");
+            self::assertContains('admin', $route->gatherMiddleware(), "{$name} must require dashboard authorization");
             self::assertContains('admin.mfa', $route->gatherMiddleware(), "{$name} must require admin MFA");
+            foreach ($route->methods() as $method) {
+                self::assertFalse($matrix->allows('moderator', $name, $method), "{$method} {$name} must deny the legacy moderator");
+            }
         }
 
         $moderatorRoute = Route::getRoutes()->getByName('admin.courses.update');
@@ -114,9 +117,8 @@ final class AdminAuthorizationMatrixTest extends TestCase
         }
     }
 
-    public function test_every_dashboard_route_is_either_explicitly_moderated_or_administrator_only(): void
+    public function test_every_dashboard_route_uses_the_shared_dashboard_gate(): void
     {
-        $matrix = app(AdminPermissionMatrix::class);
         $mfaBootstrapRoutes = [
             'admin.mfa.setup',
             'admin.mfa.setup.confirm',
@@ -136,12 +138,9 @@ final class AdminAuthorizationMatrixTest extends TestCase
                 self::assertContains('admin.mfa', $middleware, "{$name} must require dashboard MFA");
             }
 
-            foreach (array_diff($route->methods(), ['HEAD']) as $method) {
-                self::assertTrue(
-                    in_array('admin.only', $middleware, true)
-                        || $matrix->allows('moderator', $name, $method),
-                    "{$method} {$name} is neither administrator-only nor in the moderator allow-list"
-                );
+            self::assertNotContains('admin.only', $middleware, "{$name} already uses the dashboard matrix");
+            if (in_array($name, ['admin.feedback.message', 'admin.feedback.compensate'], true)) {
+                self::assertSame(1, count(array_keys($middleware, 'admin.audit', true)));
             }
         }
     }

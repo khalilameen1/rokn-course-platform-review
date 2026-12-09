@@ -86,6 +86,7 @@ import {
   responseConfig,
   type RoknRequestConfig,
 } from '../src/constants/api';
+import {getExceptionPayload} from '../src/constants/apiErrors';
 import {
   cancelLearningReminders,
   setSmartRemindersEnabled,
@@ -253,7 +254,9 @@ describe('public request session boundary', () => {
       );
       expect(pendingMarker).toBeDefined();
       expect(pendingMarker).not.toContain(bearer);
-      await expect(AsyncStorage.getItem(pendingMarker!)).resolves.toMatch(/^[0-9a-f-]{36}$/);
+      await expect(AsyncStorage.getItem(pendingMarker!)).resolves.toMatch(
+        /^[0-9a-f-]{36}$/,
+      );
 
       const response = {status: 401};
       const failure = {
@@ -694,6 +697,45 @@ describe('public request session boundary', () => {
     request.mockRestore();
   });
 
+  it('keeps a recovery refusal visible without reporting it as an app failure', async () => {
+    const message =
+      'الإجراء ده مش متاح مؤقتًا بسبب الصيانة\nتقدر تتابع تصفح المحتوى';
+    const request = jest.spyOn(publicRequest, 'request');
+    const config = {
+      method: 'post',
+      url: 'course-codes/redeem',
+      roknSessionEpoch: 1,
+      headers: new AxiosHeaders(),
+    };
+    const recovery = {
+      config,
+      response: {
+        status: 503,
+        headers: {'retry-after': '300'},
+        data: {status: 503, code: 'recovery_in_progress', message},
+      },
+    };
+    try {
+      const failure = await onRejectedResponse(recovery).catch(error => error);
+      expect(getExceptionPayload(failure)).toMatchObject({
+        message,
+        code: 503,
+        diagnostic_code: 'recovery_in_progress',
+      });
+      await new Promise(resolve => setImmediate(resolve));
+      expect(request).not.toHaveBeenCalled();
+      expect(mockReportClientError).not.toHaveBeenCalled();
+
+      await expect(
+        onRejectedResponse({config, response: {status: 503, data: {}}}),
+      ).rejects.toMatchObject({status: 503});
+      await new Promise(resolve => setImmediate(resolve));
+      expect(mockReportClientError).toHaveBeenCalledTimes(1);
+    } finally {
+      request.mockRestore();
+    }
+  });
+
   it.each(['already spent', 'spent while waiting'])(
     'reports a terminal read when its deadline is %s',
     async stage => {
@@ -747,7 +789,7 @@ describe('public request session boundary', () => {
       response,
       config: {
         headers: new AxiosHeaders({
-          Authorization: 'Bearer expired-reminder-token',
+          aUtHoRiZaTiOn: 'Bearer expired-reminder-token',
         }),
       },
     }).catch(() => undefined);
@@ -818,9 +860,9 @@ describe('public request session boundary', () => {
         await expect(
           onRejectedResponse(readFailure(503, {}, {'retry-after': '300'})),
         ).rejects.toMatchObject({status: 503, retryable: true});
-        await expect(onRejectedResponse(readFailure(503))).rejects.toMatchObject(
-          {status: 503},
-        );
+        await expect(
+          onRejectedResponse(readFailure(503)),
+        ).rejects.toMatchObject({status: 503});
         await expect(
           onRejectedResponse(readFailure(502, {}, {'retry-after': '120'})),
         ).rejects.toMatchObject({status: 502});

@@ -31,6 +31,7 @@ jest.mock('@gorhom/bottom-sheet', () => {
   const {View} = require('react-native');
   return {
     BottomSheetBackdrop: View,
+    BottomSheetFlatList: require('react-native').FlatList,
     BottomSheetScrollView: View,
     BottomSheetModal: ReactModule.forwardRef(
       ({children}: {children: React.ReactNode}, _ref: unknown) => (

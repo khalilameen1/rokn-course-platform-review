@@ -93,14 +93,12 @@ final class DashboardProductParityTest extends TestCase
         foreach ([
             'admin.product-operations.index',
             'admin.notifications.index',
-            'admin.notifications.store',
-            'admin.notifications.retry',
             'admin.settings.bunny-cleanup.approve',
             'admin.settings.bunny-cleanup.approve-batch',
         ] as $name) {
             $route = app('router')->getRoutes()->getByName($name);
             self::assertNotNull($route, $name);
-            self::assertContains('admin.only', $route->gatherMiddleware(), $name);
+            self::assertContains('admin', $route->gatherMiddleware(), $name);
         }
     }
 
@@ -138,7 +136,7 @@ final class DashboardProductParityTest extends TestCase
 
         foreach (['admin.users.deactive', 'admin.contacts.read'] as $name) {
             self::assertContains(
-                'admin.only',
+                'admin',
                 app('router')->getRoutes()->getByName($name)->gatherMiddleware(),
                 $name
             );

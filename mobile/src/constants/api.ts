@@ -1,3 +1,4 @@
+import {firstValueFrom, map, merge, Observable, timer} from 'rxjs';
 import axios, {
   AxiosHeaders,
   type AxiosInstance,
@@ -35,7 +36,7 @@ import {
   retryableReadTransportFailure,
 } from '../services/networkExperience';
 import {reportBackgroundWriteFailure} from '../services/backgroundFailure';
-import {toApiRejection} from './apiHttpError';
+import {httpFailureCode, toApiRejection} from './apiHttpError';
 import {
   assertResponseStillBelongsToSession,
   captureSessionAtApiCall,
@@ -129,30 +130,16 @@ const cancelledReadError = (config?: RoknRequestConfig) =>
 const waitForReadRetry = (
   delayMs: number,
   config?: RoknRequestConfig,
-): Promise<void> =>
-  new Promise((resolve, reject) => {
-    const signal = config?.signal;
-    if (signal?.aborted) {
-      reject(cancelledReadError(config));
-      return;
-    }
-    const onAbort = () => {
-      clearTimeout(timer);
-      if (typeof signal?.removeEventListener === 'function') {
-        signal.removeEventListener('abort', onAbort);
-      }
-      reject(cancelledReadError(config));
-    };
-    const timer = setTimeout(() => {
-      if (typeof signal?.removeEventListener === 'function') {
-        signal.removeEventListener('abort', onAbort);
-      }
-      resolve();
-    }, delayMs);
-    if (typeof signal?.addEventListener === 'function') {
-      signal.addEventListener('abort', onAbort, {once: true});
-    }
+): Promise<void> => {
+  const signal = config?.signal;
+  if (signal?.aborted) return Promise.reject(cancelledReadError(config));
+  const aborted = new Observable<never>(subscriber => {
+    const onAbort = () => subscriber.error(cancelledReadError(config));
+    signal?.addEventListener?.('abort', onAbort);
+    return () => signal?.removeEventListener?.('abort', onAbort);
   });
+  return firstValueFrom(merge(aborted, timer(delayMs).pipe(map(() => undefined))));
+};
 
 const bearerTokenUsedByRequest = (
   config?: Record<string, unknown>,
@@ -166,7 +153,7 @@ const bearerTokenUsedByRequest = (
       headerRecord.get as (this: unknown, name: string) => unknown
     ).call(rawHeaders, 'Authorization');
   } else {
-    authorization = headerRecord.Authorization ?? headerRecord.authorization;
+    authorization = AxiosHeaders.from(rawHeaders as Parameters<typeof AxiosHeaders.from>[0]).get('Authorization');
   }
   const matched = String(authorization || '').match(/^Bearer\s+(.+)$/i);
   return matched?.[1]?.trim() || null;
@@ -410,7 +397,13 @@ export const onRejectedResponse = async (error: unknown): Promise<never> => {
   // Record only terminal availability failures. Validation, permissions and
   // expected not-found responses are product outcomes, not operational
   // incidents. Import lazily so diagnostics never become an HTTP dependency.
-  if (safeTransientReadFailure || responseStatus >= 500) {
+  if (
+    (safeTransientReadFailure || responseStatus >= 500) &&
+    !(
+      responseStatus === 503 &&
+      httpFailureCode(rejection) === 'recovery_in_progress'
+    )
+  ) {
     const diagnosticError =
       error instanceof Error
         ? error

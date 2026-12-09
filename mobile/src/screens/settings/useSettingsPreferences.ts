@@ -1,4 +1,7 @@
-import {defaultReminderHour, reminderHours} from '../../config/learningReminder';
+import {
+  defaultReminderHour,
+  reminderHours,
+} from '../../config/learningReminder';
 import {isStoredQuality} from '../../config/playbackQuality';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useFocusEffect} from '@react-navigation/native';
@@ -20,10 +23,8 @@ import {
   setSmartReminderHour,
   setSmartRemindersEnabled,
 } from '../../services/smartReminders';
-import {getProfile, updateNotificationStatus} from '../../services/roknApi';
-import {
-  WATCH_HISTORY_ENABLED_KEY,
-} from '../../components/VideoPlayer/courseLearningApi';
+import {getProfile} from '../../services/roknApi';
+import {WATCH_HISTORY_ENABLED_KEY} from '../../components/VideoPlayer/courseLearningApi';
 import type {SettingsChoice} from '../../components/settings/SettingsChoiceModal';
 import {
   MARKETING_NOTIFICATIONS_KEY,
@@ -31,6 +32,7 @@ import {
   usePrivacyPreferenceSync,
 } from './usePrivacyPreferenceSync';
 import {
+  markPrivacyPreferenceMutation,
   playbackPreferenceReadIsCurrent,
   playbackPreferenceVersions,
   privacyPreferenceReadIsCurrent,
@@ -40,6 +42,7 @@ import {
 import {
   flushAccountWrites,
   flushPendingAccountWrites,
+  saveAccountNotificationStatus,
   readPendingPlaybackPreferences,
   savePlaybackPreferencePatch,
 } from '../../services/pendingAccountWrites';
@@ -54,18 +57,14 @@ const toggleUpdates = createKeyedAsyncQueue();
 
 const normalizeStoredQuality = (value: unknown) => {
   const candidate = typeof value === 'string' ? value : '';
-  return isStoredQuality(candidate)
-    ? candidate
-    : 'auto';
+  return isStoredQuality(candidate) ? candidate : 'auto';
 };
 
 type SettingsFocusOwner = {accountIdentity: string};
 type SettingsChoicePresentation = {
   choice: Exclude<SettingsChoice, null>;
   focusOwner: SettingsFocusOwner;
-  account: Promise<
-    {boundary: AccountSessionBoundary} | {error: unknown}
-  >;
+  account: Promise<{boundary: AccountSessionBoundary} | {error: unknown}>;
 };
 
 export const useSettingsPreferences = ({
@@ -124,14 +123,18 @@ export const useSettingsPreferences = ({
     return revision;
   };
 
-  const {notificationPrimer, setNotificationPrimer, updateNotifications, confirmNotifications} =
-    useNotificationPermission({
-      hasAuthenticatedAccount,
-      confirmationOwnerRef,
-      preferenceRevisionRef,
-      markPreferenceMutation,
-      updatePreference,
-    });
+  const {
+    notificationPrimer,
+    setNotificationPrimer,
+    updateNotifications,
+    confirmNotifications,
+  } = useNotificationPermission({
+    hasAuthenticatedAccount,
+    confirmationOwnerRef,
+    preferenceRevisionRef,
+    markPreferenceMutation,
+    updatePreference,
+  });
 
   const enqueuePreferenceWrite = <T>(
     write: (
@@ -173,7 +176,7 @@ export const useSettingsPreferences = ({
     setReminderHour(defaultReminderHour);
   }, [accountIdentity, privacyDirtyKeys, setNotificationPrimer]);
 
-  useEffect(() => {
+  const hydratePreferences = useCallback(() => {
     let active = true;
     void (async () => {
       const initialRevisions = {
@@ -191,8 +194,9 @@ export const useSettingsPreferences = ({
       const boundary = await captureAccountSessionBoundary();
       const playbackVersions = playbackPreferenceVersions(boundary);
       let privacyVersions = privacyPreferenceVersions(boundary);
-      const privacyIsUnchanged = (field: 'watchHistory' | 'marketing' | 'reminder') =>
-        privacyPreferenceReadIsCurrent(boundary, privacyVersions, field);
+      const privacyIsUnchanged = (
+        field: 'watchHistory' | 'marketing' | 'reminder',
+      ) => privacyPreferenceReadIsCurrent(boundary, privacyVersions, field);
       const scopedKey = (key: string) => accountScopedStorageKey(key, boundary);
       const [
         savedNotifications,
@@ -260,16 +264,19 @@ export const useSettingsPreferences = ({
           // Read inside the native writer so an older hydration cannot replay
           // its previously read patch over a newer choice from another visit.
           privacyVersions = privacyPreferenceVersions(boundary);
-          const [latest, cachedWatchHistory, cachedMarketing, cachedReminder] = await Promise.all([
-            readPendingPrivacyPreferences(boundary),
-            scopedKey(WATCH_HISTORY_ENABLED_KEY).then(getItem),
-            scopedKey(MARKETING_NOTIFICATIONS_KEY).then(getItem),
-            getSmartReminderHour(boundary),
-          ]);
+          const [latest, cachedWatchHistory, cachedMarketing, cachedReminder] =
+            await Promise.all([
+              readPendingPrivacyPreferences(boundary),
+              scopedKey(WATCH_HISTORY_ENABLED_KEY).then(getItem),
+              scopedKey(MARKETING_NOTIFICATIONS_KEY).then(getItem),
+              getSmartReminderHour(boundary),
+            ]);
           assertAccountSessionBoundary(boundary);
           if (!active) return latest;
-          const localWatchHistory = latest.watchHistoryEnabled ?? cachedWatchHistory;
-          const localMarketing = latest.marketingNotificationsEnabled ?? cachedMarketing;
+          const localWatchHistory =
+            latest.watchHistoryEnabled ?? cachedWatchHistory;
+          const localMarketing =
+            latest.marketingNotificationsEnabled ?? cachedMarketing;
           const localReminder = latest.learningReminderHour ?? cachedReminder;
           if (
             typeof localWatchHistory === 'boolean' &&
@@ -311,11 +318,40 @@ export const useSettingsPreferences = ({
           const pendingPlaybackAtRead = await readPendingPlaybackPreferences(
             boundary,
           );
-          const pendingPrivacyAtRead = await readPendingPrivacyPreferences(boundary);
+          const pendingPrivacyAtRead = await readPendingPrivacyPreferences(
+            boundary,
+          );
           void flushAccountWrites(boundary).catch(() => undefined);
           const remoteProfile = await getProfile(boundary);
           assertAccountSessionBoundary(boundary);
           if (!active) return;
+          if (remoteProfile.notificationsEnabled === false) {
+            await toggleUpdates(
+              `${boundary.scope}:${REMINDER_ENABLED_KEY}`,
+              () =>
+                withSettingsScopeWrite(boundary, async () => {
+                  if (
+                    !active ||
+                    !isUnchanged(REMINDER_ENABLED_KEY) ||
+                    !privacyPreferenceReadIsCurrent(
+                      boundary,
+                      privacyVersions,
+                      'notifications',
+                    ) ||
+                    !savedPreferencesRef.current.toggles[REMINDER_ENABLED_KEY]
+                  ) {
+                    return;
+                  }
+                  // Account opt-out can turn this device off. Account opt-in
+                  // never grants OS permission or opts a new device in.
+                  setNotifications(false);
+                  if (await setSmartRemindersEnabled(false, boundary)) {
+                    savedPreferencesRef.current.toggles[REMINDER_ENABLED_KEY] =
+                      false;
+                  }
+                }),
+            );
+          }
           const profileQuality = normalizeStoredQuality(
             savedPreferencesRef.current.quality === 'data_saver' &&
               remoteProfile.videoQualityPreference === '360p'
@@ -323,10 +359,13 @@ export const useSettingsPreferences = ({
               : remoteProfile.videoQualityPreference,
           );
           await withSettingsScopeWrite(boundary, async () => {
-            const pendingReminder = await readPendingPrivacyPreferences(boundary);
+            const pendingReminder = await readPendingPrivacyPreferences(
+              boundary,
+            );
             assertAccountSessionBoundary(boundary);
             if (
-              active && isUnchanged('REMINDER_HOUR') &&
+              active &&
+              isUnchanged('REMINDER_HOUR') &&
               privacyIsUnchanged('reminder') &&
               pendingPrivacyAtRead.learningReminderHour === undefined &&
               pendingReminder.learningReminderHour === undefined &&
@@ -362,7 +401,8 @@ export const useSettingsPreferences = ({
             if (
               !privacyDirtyKeys.has(MARKETING_NOTIFICATIONS_KEY) &&
               privacyIsUnchanged('marketing') &&
-              pendingPrivacyAtRead.marketingNotificationsEnabled === undefined &&
+              pendingPrivacyAtRead.marketingNotificationsEnabled ===
+                undefined &&
               pendingReminder.marketingNotificationsEnabled === undefined &&
               isUnchanged(MARKETING_NOTIFICATIONS_KEY)
             ) {
@@ -422,6 +462,7 @@ export const useSettingsPreferences = ({
     privacyDirtyKeys,
     queuePrivacyPreferenceSync,
   ]);
+  useFocusEffect(hydratePreferences);
 
   useEffect(() => {
     if (!hasAuthenticatedAccount) return;
@@ -466,6 +507,9 @@ export const useSettingsPreferences = ({
       .then(boundary =>
         toggleUpdates(`${boundary.scope}:${key}`, async () => {
           assertAccountSessionBoundary(boundary);
+          if (key === REMINDER_ENABLED_KEY) {
+            markPrivacyPreferenceMutation(boundary, 'notifications');
+          }
           const previousValue = await withSettingsScopeWrite(
             boundary,
             async () => {
@@ -495,26 +539,15 @@ export const useSettingsPreferences = ({
           );
           if (key === REMINDER_ENABLED_KEY && extractApiToken(userData)) {
             try {
-              const remoteValue = await updateNotificationStatus(
-                value,
-                boundary,
-              );
-              if (remoteValue !== value) {
-                throw new Error('SETTINGS_REMOTE_WRITE_FAILED');
-              }
+              await saveAccountNotificationStatus(value, boundary);
             } catch (error) {
-              // Enabling without the matching server preference leaves a switch
-              // that looks active but can never receive a remote notification.
-              // Keep disabling available offline: unregistering the device below
-              // is sufficient to stop delivery and the server can catch up later.
-              if (value) {
-                await withSettingsScopeWrite(boundary, () =>
-                  setSmartRemindersEnabled(previousValue, boundary),
-                ).catch(() => undefined);
-                throw error instanceof Error
-                  ? error
-                  : new Error('SETTINGS_REMOTE_WRITE_FAILED');
-              }
+              await withSettingsScopeWrite(boundary, () =>
+                setSmartRemindersEnabled(previousValue, boundary),
+              ).catch(() => undefined);
+              throw error;
+            } finally {
+              // A different Settings visit can start its read during this write.
+              markPrivacyPreferenceMutation(boundary, 'notifications');
             }
             assertAccountSessionBoundary(boundary);
           }
@@ -616,7 +649,7 @@ export const useSettingsPreferences = ({
       return;
     const reminder = presentation.choice === 'reminderTime';
     const validChoice = reminder
-      ? ['10', '15', '20'].includes(key)
+      ? reminderHours.some(hour => String(hour) === key)
       : normalizeStoredQuality(key) === key;
     if (!validChoice) return;
     // Consume the exact native presentation synchronously. A repeated row tap,
@@ -641,10 +674,15 @@ export const useSettingsPreferences = ({
           if (hasAuthenticatedAccount) {
             // Authenticated reminders belong to the server. Persist the time
             // with the existing account journal, including offline recovery.
-            await queuePrivacyPreferenceSync({
-              learningReminderHour: hour,
-              learningReminderTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo',
-            }, boundary);
+            await queuePrivacyPreferenceSync(
+              {
+                learningReminderHour: hour,
+                learningReminderTimezone:
+                  Intl.DateTimeFormat().resolvedOptions().timeZone ||
+                  'Africa/Cairo',
+              },
+              boundary,
+            );
             assertAccountSessionBoundary(boundary);
             if (preferenceRevisionRef.current[preferenceKey] === revision)
               savedPreferencesRef.current.reminderHour = hour;
@@ -682,26 +720,44 @@ export const useSettingsPreferences = ({
         // A failed newer command may follow an accepted command whose hook
         // completion is still reading storage. Roll back to durable truth,
         // never to a stale completion's optimistic baseline.
-        if (reminder && hasAuthenticatedAccount && mutationBoundary &&
-          preferenceRevisionRef.current[preferenceKey] === revision) {
+        if (
+          reminder &&
+          hasAuthenticatedAccount &&
+          mutationBoundary &&
+          preferenceRevisionRef.current[preferenceKey] === revision
+        ) {
           try {
-            const savedHour = await withSettingsScopeWrite(mutationBoundary, async () => {
-              const pending = await readPendingPrivacyPreferences(mutationBoundary!);
-              return pending.learningReminderHour ?? await getSmartReminderHour(mutationBoundary!);
-            });
+            const savedHour = await withSettingsScopeWrite(
+              mutationBoundary,
+              async () => {
+                const pending = await readPendingPrivacyPreferences(
+                  mutationBoundary!,
+                );
+                return (
+                  pending.learningReminderHour ??
+                  (await getSmartReminderHour(mutationBoundary!))
+                );
+              },
+            );
             if (preferenceRevisionRef.current[preferenceKey] === revision)
               savedPreferencesRef.current.reminderHour = savedHour;
           } catch {
             // Existing saved baseline remains available if native storage fails.
           }
-          try {assertAccountSessionBoundary(mutationBoundary);} catch {return;}
+          try {
+            assertAccountSessionBoundary(mutationBoundary);
+          } catch {
+            return;
+          }
         }
-        const latest = preferenceRevisionRef.current[preferenceKey] === revision;
+        const latest =
+          preferenceRevisionRef.current[preferenceKey] === revision;
         const storageFailure =
           error instanceof Error &&
           error.message === 'SETTINGS_STORAGE_WRITE_FAILED';
         if (mutationBoundary && latest && (reminder || storageFailure)) {
-          if (reminder) setReminderHour(savedPreferencesRef.current.reminderHour);
+          if (reminder)
+            setReminderHour(savedPreferencesRef.current.reminderHour);
           else setQuality(savedPreferencesRef.current.quality);
         }
         if (

@@ -9,7 +9,6 @@ import {
 } from '../../../services/roknApi';
 import type {CourseDetails as CourseDetailsDto} from '../../../services/roknApi';
 import {friendlyNetworkMessage} from '../../../services/networkExperience';
-import {subscribeWalletSettlements} from '../../../services/walletSettlement';
 import {assertAccountSessionBoundary} from '../../../services/accountStorage';
 import {
   applyLocalLearningState,
@@ -30,22 +29,12 @@ import {
   discardSnapshotWith,
   restoreBeforeFailing,
 } from '../../../services/query/queryPersistence';
-import {walletQueryOptions} from '../../../services/query/walletQueries';
 import {settleWithin} from '../../../utils/settleWithin';
-import {courseRequiresWallet} from './purchaseTerms';
 import {learnerCopy} from '../../../constants/learnerCopy';
 
 type UseCourseDetailsDataParams = {
   courseId: string;
   identityKey: string;
-};
-
-type CourseWalletState = {
-  balance: number;
-  paidBalance: number;
-  rewardBalance: number;
-  rewardContributionCap: number;
-  spendableBalance: number;
 };
 
 /** One course-details query entry: the details and their learning graph. */
@@ -56,19 +45,10 @@ export type CourseDetailsQueryData = {
   learningRead: FreshLearningRead | null;
 };
 
-export type CourseWalletUpdate = Omit<
-  CourseWalletState,
-  'rewardContributionCap'
-> & {
-  rewardContributionCap?: number;
-};
-
 const CACHED_DETAILS_NOTICE =
   'نعرض آخر تفاصيل محفوظة\nسنحدّثها عند عودة الاتصال';
 const UNAVAILABLE_ERROR =
   'هذا الكورس غير متاح الآن\nعد إلى الرئيسية واختر كورسًا آخر';
-const WALLET_NOTICE = 'تعذّر تحديث بعض بيانات المحفظة\nحدّث الصفحة لعرض أحدثها';
-
 const isAccountChange = (error: unknown) =>
   error instanceof Error && error.message === 'ACCOUNT_CHANGED_DURING_REQUEST';
 
@@ -111,11 +91,6 @@ export const useCourseDetailsData = ({
     () => keys.courseDetails(courseId),
     [courseId, keys],
   );
-  const walletKey = useMemo(() => keys.wallet(), [keys]);
-  const [walletOverride, setWalletOverride] = useState<{
-    wallet: CourseWalletState;
-    at: number;
-  } | null>(null);
   const [ownershipReloading, setOwnershipReloading] = useState(false);
 
   const details = useQuery({
@@ -194,30 +169,24 @@ export const useCourseDetailsData = ({
       : shownData.course
     : null;
   const detailsLoaded = remoteCourse !== null;
+  const publicGraph = shownData?.learningRead?.course;
+  const previewUrl =
+    remoteCourse &&
+    !remoteCourse.owned &&
+    !remoteCourse.fromCache &&
+    publicGraph?.id === courseId
+      ? publicGraph.modules
+          .filter(module => !module.isLocked)
+          .flatMap(module => module.reels)
+          .find(
+            reel =>
+              reel.isPreview &&
+              !reel.isLocked &&
+              reel.videoUrl.startsWith('https://'),
+          )?.videoUrl
+      : undefined;
 
   const session = useQuery(accountSessionQuery(scope, 'course'));
-
-  const needsCommerce = Boolean(
-    detailsLoaded &&
-      session.data === true &&
-      remoteCourse &&
-      !remoteCourse.owned &&
-      courseRequiresWallet(remoteCourse),
-  );
-  // An optional display hint. SubscriptionSheet owns the binding quote and
-  // loads only its actual payment provider when needed.
-  const wallet = useQuery({
-    ...walletQueryOptions(scope),
-    enabled: needsCommerce,
-    // Every details load reads the balance again, as before.
-    refetchOnMount: true,
-  });
-  // An acknowledged balance wins over any read that started before it.
-  const remoteWallet: CourseWalletState | null =
-    walletOverride &&
-    (!wallet.data || wallet.dataUpdatedAt <= walletOverride.at)
-      ? walletOverride.wallet
-      : wallet.data ?? null;
 
   const reloadRemote = useCallback(() => {
     if (!scope || !courseId) return;
@@ -226,10 +195,7 @@ export const useCourseDetailsData = ({
       data => data && {...data, learningRead: null},
     );
     void client.refetchQueries({queryKey: detailsKey, exact: true});
-    if (needsCommerce) {
-      void client.refetchQueries({queryKey: walletKey, exact: true});
-    }
-  }, [client, courseId, detailsKey, needsCommerce, scope, walletKey]);
+  }, [client, courseId, detailsKey, scope]);
 
   const prepareLearningNavigation = useCallback(() => {
     // Read the entry itself: an ownership change or reload in this same tick
@@ -241,20 +207,8 @@ export const useCourseDetailsData = ({
     return learningNavigationHandoff.prepare(read);
   }, [client, courseId, detailsKey, savedCopyShown]);
 
-  // Kashier credits, store credits, rewards and course debits all arrive on
-  // the one wallet settlement channel.
-  useEffect(
-    () =>
-      subscribeWalletSettlements(boundary => {
-        assertAccountSessionBoundary(boundary);
-        reloadRemote();
-      }),
-    [reloadRemote],
-  );
-
   // A new owner or course starts without the previous one's local overlays.
   useEffect(() => {
-    setWalletOverride(null);
     setOwnershipReloading(false);
   }, [courseId, scope]);
 
@@ -302,27 +256,6 @@ export const useCourseDetailsData = ({
     [client, detailsKey],
   );
 
-  const updateRemoteWallet = useCallback(
-    (next: CourseWalletUpdate) => {
-      void client.cancelQueries({queryKey: walletKey, exact: true});
-      setWalletOverride(current => ({
-        at: Date.now(),
-        wallet: {
-          balance: next.balance,
-          paidBalance: next.paidBalance,
-          rewardBalance: next.rewardBalance,
-          rewardContributionCap:
-            next.rewardContributionCap ??
-            current?.wallet.rewardContributionCap ??
-            wallet.data?.rewardContributionCap ??
-            0,
-          spendableBalance: next.spendableBalance,
-        },
-      }));
-    },
-    [client, wallet.data?.rewardContributionCap, walletKey],
-  );
-
   let remoteError = '';
   let remoteNotice = '';
   if (!courseId) {
@@ -343,16 +276,6 @@ export const useCourseDetailsData = ({
   if (!remoteNotice && savedCopyShown && remoteCourse?.fromCache) {
     remoteNotice = CACHED_DETAILS_NOTICE;
   }
-  if (
-    !remoteNotice &&
-    needsCommerce &&
-    wallet.isError &&
-    !wallet.isFetching &&
-    remoteWallet === null
-  ) {
-    remoteNotice = WALLET_NOTICE;
-  }
-
   const settled = Boolean(remoteError) || detailsLoaded;
   const ownerMatches = scope !== null || scopeFailed || !courseId;
   const remoteLoading =
@@ -372,15 +295,7 @@ export const useCourseDetailsData = ({
       setValue: setRemoteCourse,
       value: remoteCourse,
       learningValue: shownData?.learning ?? null,
-    },
-    commerce: {
-      balance: remoteWallet?.balance ?? null,
-      loading: needsCommerce && wallet.isFetching,
-      paidBalance: remoteWallet?.paidBalance ?? null,
-      rewardBalance: remoteWallet?.rewardBalance ?? null,
-      rewardContributionCap: remoteWallet?.rewardContributionCap ?? null,
-      spendableBalance: remoteWallet?.spendableBalance ?? null,
-      updateWallet: updateRemoteWallet,
+      previewUrl,
     },
   };
 };

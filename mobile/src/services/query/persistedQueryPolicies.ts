@@ -1,4 +1,7 @@
-import {AUTH_METHODS_MAX_AGE, decodeStoredMethods} from '../socialAuthMethodsContract';
+import {
+  AUTH_METHODS_MAX_AGE,
+  decodeStoredMethods,
+} from '../socialAuthMethodsContract';
 import {roknApiUrl} from '../../constants/apiBaseUrl';
 import {DEFAULT_MEDIA_COVER} from '../../assets/mediaArtwork';
 import type {CoinTask} from '../api/coinTasks';
@@ -6,11 +9,23 @@ import type {CourseDetails} from '../api/courseContractTypes';
 import type {PublishedCoursesPage} from '../api/courseContractTypes';
 import {isApiRecord, numeric} from '../api/responseDecoding';
 import {displayImageUrl} from '../api/courseFields';
-import {cachedLearningCourseLimit, normalizeCachedLearningDashboard} from '../api/learningDashboardSnapshot';
+import {
+  cachedLearningCourseLimit,
+  normalizeCachedLearningDashboard,
+} from '../api/learningDashboardSnapshot';
 import {PORTFOLIO_PAGE_SIZE} from '../api/portfolioContract';
 import {z} from 'zod';
 import type {Course} from '../../types/Course';
 import {isAccountScope, PUBLIC_QUERY_SCOPE} from './queryKeys';
+import {
+  PUBLIC_SETTINGS_MAX_AGE,
+  revivePublicSettings,
+} from '../publicAppSettings';
+import {PUBLIC_CONTENT_MAX_AGE, revivePublicContent} from '../publicContent';
+import {
+  MAX_FEATURE_SNAPSHOT_AGE,
+  reviveProductFeatures,
+} from '../productFeatures';
 
 /**
  * What each read persisted before TanStack Query, and for how long. The
@@ -210,9 +225,9 @@ const walletSnapshot = z
     balance,
     paidBalance: balance,
     rewardBalance: balance,
-    spendableBalance: balance,
-    rewardContributionCap: balance,
-    spendPolicy: z.literal('reward_first_then_paid'),
+    spendableBalance: balance.optional(),
+    rewardContributionCap: balance.optional(),
+    spendPolicy: z.literal('reward_first_then_paid').optional(),
     coinRules: z.array(z.string()),
     rewardRules: z.array(z.string()).optional(),
     transactions: z.array(transaction),
@@ -229,9 +244,14 @@ const walletSnapshot = z
   .refine(
     wallet =>
       wallet.paidBalance + wallet.rewardBalance === wallet.balance &&
-      wallet.spendableBalance ===
-        wallet.paidBalance +
-          Math.min(wallet.rewardBalance, wallet.rewardContributionCap),
+      ((wallet.spendableBalance === undefined &&
+        wallet.rewardContributionCap === undefined &&
+        wallet.spendPolicy === undefined) ||
+        (wallet.spendPolicy !== undefined &&
+          wallet.rewardContributionCap !== undefined &&
+          wallet.spendableBalance ===
+            wallet.paidBalance +
+              Math.min(wallet.rewardBalance, wallet.rewardContributionCap))),
   );
 
 const validTasks = (value: unknown): value is CoinTask[] =>
@@ -441,6 +461,30 @@ const portfolioPolicy: PersistedQueryPolicy = {
 };
 
 const policies: Record<string, PersistedQueryPolicy> = {
+  'app-settings': {
+    get maxAgeMs() {
+      return PUBLIC_SETTINGS_MAX_AGE;
+    },
+    accepts: key =>
+      key[0] === PUBLIC_QUERY_SCOPE && key[2] === roknApiUrl && key[3] === 'ar',
+    revive: data => revivePublicSettings(data),
+  },
+  'content-page': {
+    get maxAgeMs() {
+      return PUBLIC_CONTENT_MAX_AGE;
+    },
+    maxEntries: 5,
+    accepts: key =>
+      key[0] === PUBLIC_QUERY_SCOPE && key[2] === roknApiUrl && key[3] === 'ar',
+    revive: data => revivePublicContent(data),
+  },
+  'product-features': {
+    get maxAgeMs() {
+      return MAX_FEATURE_SNAPSHOT_AGE;
+    },
+    accepts: key => key[0] === PUBLIC_QUERY_SCOPE && key[2] === roknApiUrl,
+    revive: data => reviveProductFeatures(data),
+  },
   'social-auth-methods': {
     maxAgeMs: AUTH_METHODS_MAX_AGE,
     accepts: key => key[0] === PUBLIC_QUERY_SCOPE && key[2] === roknApiUrl,

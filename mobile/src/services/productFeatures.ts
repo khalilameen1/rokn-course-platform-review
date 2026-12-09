@@ -1,11 +1,15 @@
 import {z} from 'zod';
+import type {QueryFunctionContext} from '@tanstack/react-query';
 import SAFE_DEFAULTS from '../config/contracts/feature_safe_defaults.json';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
 import {roknApiUrl} from '../constants/apiBaseUrl';
 import {serverNowMs} from '../utils/serverClock';
-import {settleWithin} from '../utils/settleWithin';
-import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
+import {queryClient} from './query/queryClient';
+import {publicQueryKeys} from './query/queryKeys';
+import {
+  getQueryPersistence,
+  restoreBeforeFailing,
+} from './query/queryPersistence';
 
 export type ProductFeatureKey = keyof typeof SAFE_DEFAULTS;
 
@@ -28,10 +32,8 @@ export class ProductFeatureUnavailableError extends Error {
   }
 }
 
-const SNAPSHOT_KEY = `@rokn/product-feature-snapshot/v3:${encodeURIComponent(
-  roknApiUrl,
-)}`;
-const MAX_SNAPSHOT_TTL_MS = 15 * 60 * 1000;
+const queryKey = publicQueryKeys.productFeatures(roknApiUrl);
+export const MAX_FEATURE_SNAPSHOT_AGE = 15 * 60 * 1000;
 const REQUIRE_REMOTE_FLAGS =
   process.env.EXPO_PUBLIC_REQUIRE_FEATURE_FLAGS === '1' ||
   process.env.EXPO_PUBLIC_BUILD_PROFILE === 'production';
@@ -46,14 +48,13 @@ const DEVELOPMENT_DEFAULTS: Record<ProductFeatureKey, boolean> = {
   ai_chat: true,
 };
 
-let memorySnapshot: ProductFeatureSnapshot | null = null;
-let cacheReadFlight: Promise<ProductFeatureSnapshot | null> | null = null;
-let refreshFlight: Promise<ProductFeatureSnapshot | null> | null = null;
-let runtimeGeneration = 0;
-const persistSnapshot = createKeyedAsyncQueue();
-
-const isFreshSnapshot = (snapshot: ProductFeatureSnapshot | null): boolean =>
-  snapshot !== null && snapshot.expiresAt > serverNowMs();
+const freshSnapshot = () => {
+  const snapshot = queryClient.getQueryData<ProductFeatureSnapshot>(queryKey);
+  const now = serverNowMs();
+  return snapshot && snapshot.retrievedAt <= now && snapshot.expiresAt > now
+    ? snapshot
+    : null;
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -68,33 +69,17 @@ const snapshotContract = z.object({
 const storedContract = snapshotContract.extend({
   expiresAt: z.number().finite(),
   retrievedAt: z.number().finite(),
-  flags: z.object(flagShape).passthrough(),
 });
 const remoteContract = snapshotContract.extend({expires_at: z.unknown()});
 
-const parsePersistedSnapshot = (value: string | null) => {
-  if (!value) return null;
-  try {
-    return storedContract.safeParse(JSON.parse(value)).data ?? null;
-  } catch {
-    return null;
-  }
-};
-
-const loadSnapshot = async () => {
-  if (memorySnapshot) return memorySnapshot;
-  if (!cacheReadFlight) {
-    const generation = runtimeGeneration;
-    const read = (async () => {
-      const stored = await AsyncStorage.getItem(SNAPSHOT_KEY).catch(() => null);
-      if (generation !== runtimeGeneration) return null;
-      // A late disk read must never replace flags already received remotely.
-      if (!memorySnapshot) memorySnapshot = parsePersistedSnapshot(stored);
-      return memorySnapshot;
-    })();
-    cacheReadFlight = settleWithin(read, null);
-  }
-  return cacheReadFlight;
+export const reviveProductFeatures = (
+  value: unknown,
+): ProductFeatureSnapshot | null => {
+  const snapshot = storedContract.safeParse(value).data;
+  return snapshot &&
+    snapshot.expiresAt <= snapshot.retrievedAt + MAX_FEATURE_SNAPSHOT_AGE
+    ? snapshot
+    : null;
 };
 
 const normalizeRemoteSnapshot = (
@@ -107,7 +92,7 @@ const normalizeRemoteSnapshot = (
   const retrievedAt = serverNowMs();
   const expiresAt = Math.min(
     Math.max(retrievedAt, remoteExpiry),
-    retrievedAt + MAX_SNAPSHOT_TTL_MS,
+    retrievedAt + MAX_FEATURE_SNAPSHOT_AGE,
   );
   return {
     version: parsed.data.version,
@@ -118,61 +103,50 @@ const normalizeRemoteSnapshot = (
 };
 
 export const refreshProductFeatures =
-  async (): Promise<ProductFeatureSnapshot | null> => {
-    if (refreshFlight) return refreshFlight;
-    const generation = runtimeGeneration;
-    const flight = (async () => {
-      try {
-        const response = await publicRequest.get<unknown>('product-features', {
-          // Rollout uses the installation header, not an authenticated account.
-          skipAuthorization: true,
-          timeout: 6000,
-        } as RoknRequestConfig);
-        const envelope = isRecord(response.data) ? response.data : {};
-        const raw = envelope.data || envelope;
-        const snapshot = normalizeRemoteSnapshot(raw);
-        if (!snapshot || generation !== runtimeGeneration) return null;
-        memorySnapshot = snapshot;
-        // Delivery owns the validated in-memory snapshot, not its optional
-        // disk copy. Keep raw writes serialized after callers have continued.
-        void persistSnapshot(SNAPSHOT_KEY, async () => {
-          if (generation !== runtimeGeneration || !memorySnapshot) return;
-          await AsyncStorage.setItem(
-            SNAPSHOT_KEY,
-            JSON.stringify(memorySnapshot),
-          );
-        }).catch(() => undefined);
-        return snapshot;
-      } catch {
-        return null;
-      }
-    })();
-    refreshFlight = flight;
-    try {
-      return await flight;
-    } finally {
-      if (refreshFlight === flight) refreshFlight = null;
-    }
-  };
+  (): Promise<ProductFeatureSnapshot | null> =>
+    queryClient
+      .fetchQuery({
+        queryKey,
+        staleTime: 0,
+        gcTime: MAX_FEATURE_SNAPSHOT_AGE,
+        queryFn: restoreBeforeFailing(
+          async ({signal}: QueryFunctionContext) => {
+            const response = await publicRequest.get<unknown>(
+              'product-features',
+              {
+                // Rollout uses the installation header, not an authenticated account.
+                skipAuthorization: true,
+                timeout: 6000,
+                signal,
+              } as RoknRequestConfig,
+            );
+            const envelope = isRecord(response.data) ? response.data : {};
+            const snapshot = normalizeRemoteSnapshot(envelope.data || envelope);
+            if (!snapshot) throw new Error('Invalid product feature snapshot');
+            return snapshot;
+          },
+        ),
+      })
+      .catch(() => null);
 
 export const isProductFeatureEnabled = async (
   feature: ProductFeatureKey,
 ): Promise<boolean> => {
-  if (memorySnapshot && isFreshSnapshot(memorySnapshot)) {
-    return memorySnapshot.flags[feature];
-  }
+  const current = freshSnapshot();
+  const invalidated = queryClient.getQueryState(queryKey)?.isInvalidated;
+  if (current && !invalidated) return current.flags[feature];
 
   // Cold starts hydrate disk and network concurrently. Either fresh result
   // can answer; a cache miss must not end the pending remote permission read.
-  const cached = loadSnapshot();
+  const cached =
+    getQueryPersistence(queryClient)?.restorePublic() ?? Promise.resolve();
   const refreshed = refreshProductFeatures();
   await Promise.race([cached, refreshed]);
-  if (!isFreshSnapshot(memorySnapshot)) {
+  if (invalidated || !freshSnapshot()) {
     await Promise.all([cached, refreshed]);
   }
-  if (memorySnapshot && isFreshSnapshot(memorySnapshot)) {
-    return memorySnapshot.flags[feature];
-  }
+  const snapshot = freshSnapshot();
+  if (snapshot) return snapshot.flags[feature];
 
   return (REQUIRE_REMOTE_FLAGS ? SAFE_DEFAULTS : DEVELOPMENT_DEFAULTS)[feature];
 };
@@ -184,37 +158,10 @@ export const requireProductFeature = async (feature: ProductFeatureKey) => {
 };
 
 export const bootstrapProductFeatures = async () => {
-  void loadSnapshot();
+  void getQueryPersistence(queryClient)?.restorePublic();
   await refreshProductFeatures();
 };
 
-export const getProductFeatureDiagnosticsSnapshot = async () => {
-  const snapshot = await loadSnapshot();
-  return {
-    source:
-      snapshot && snapshot.expiresAt > serverNowMs()
-        ? ('remote' as const)
-        : REQUIRE_REMOTE_FLAGS
-        ? ('safe-default' as const)
-        : ('development-default' as const),
-    version: snapshot?.version || null,
-    expiresAt: snapshot?.expiresAt
-      ? new Date(snapshot.expiresAt).toISOString()
-      : null,
-    flags:
-      snapshot && snapshot.expiresAt > serverNowMs()
-        ? snapshot.flags
-        : REQUIRE_REMOTE_FLAGS
-        ? SAFE_DEFAULTS
-        : DEVELOPMENT_DEFAULTS,
-  };
-};
-
 export const resetProductFeaturesForTests = () => {
-  runtimeGeneration += 1;
-  memorySnapshot = null;
-  cacheReadFlight = null;
-  refreshFlight = null;
+  queryClient.removeQueries({queryKey, exact: true});
 };
-
-export const productFeatureSnapshotStorageKey = SNAPSHOT_KEY;

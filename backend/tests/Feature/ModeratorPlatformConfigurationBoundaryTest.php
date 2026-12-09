@@ -17,7 +17,7 @@ final class ModeratorPlatformConfigurationBoundaryTest extends TestCase
 
         self::assertNotNull($index);
         self::assertSame(['GET', 'HEAD'], $index->methods());
-        self::assertContains('admin.only', $index->gatherMiddleware());
+        self::assertContains('admin', $index->gatherMiddleware());
         self::assertFalse($matrix->allows('moderator', 'admin.levels.index', 'GET'));
 
         $mutations = [
@@ -32,7 +32,7 @@ final class ModeratorPlatformConfigurationBoundaryTest extends TestCase
             $route = Route::getRoutes()->getByName($name);
 
             self::assertNotNull($route, $name);
-            self::assertContains('admin.only', $route->gatherMiddleware(), $name);
+            self::assertContains('admin', $route->gatherMiddleware(), $name);
             self::assertContains('admin.mfa', $route->gatherMiddleware(), $name);
             self::assertFalse($matrix->allows('moderator', $name, $method), $name);
         }
@@ -47,9 +47,7 @@ final class ModeratorPlatformConfigurationBoundaryTest extends TestCase
         foreach ([
             'admin.classifications.index' => 'GET',
             'admin.classifications.create' => 'GET',
-            'admin.classifications.store' => 'POST',
             'admin.classifications.edit' => 'GET',
-            'admin.classifications.update' => 'PATCH',
         ] as $name => $method) {
             $route = Route::getRoutes()->getByName($name);
             self::assertNotNull($route, $name);
@@ -57,9 +55,9 @@ final class ModeratorPlatformConfigurationBoundaryTest extends TestCase
             self::assertTrue($matrix->allows('moderator', $name, $method), $name);
         }
 
-        $destroy = Route::getRoutes()->getByName('admin.classifications.destroy');
-        self::assertNotNull($destroy);
-        self::assertContains('admin.only', $destroy->gatherMiddleware());
+        self::assertTrue($matrix->allows('moderator', 'admin.classifications.store', 'POST'));
+        self::assertTrue($matrix->allows('moderator', 'admin.classifications.update', 'PATCH'));
+        self::assertFalse(Route::has('admin.classifications.destroy'));
         self::assertFalse($matrix->allows('moderator', 'admin.classifications.destroy', 'DELETE'));
 
         foreach ([
@@ -73,7 +71,7 @@ final class ModeratorPlatformConfigurationBoundaryTest extends TestCase
             $name = "admin.paths.{$action}";
             $route = Route::getRoutes()->getByName($name);
             self::assertNotNull($route, $name);
-            self::assertContains('admin.only', $route->gatherMiddleware(), $name);
+            self::assertContains('admin', $route->gatherMiddleware(), $name);
             self::assertFalse($matrix->allows('moderator', $name, $method), $name);
         }
     }

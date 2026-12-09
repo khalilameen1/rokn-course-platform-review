@@ -1,3 +1,4 @@
+import {playbackConfirmsSection} from '../../components/VideoPlayer/courseLearning/playbackSession';
 import {createSingleFlight} from '../../utils/singleFlight';
 import {trackProductEvent} from '../../services/productAnalytics';
 import {
@@ -125,7 +126,9 @@ export const useReelsProgress = ({
           if (!ownsCourse(courseId)) return false;
           await flushPendingPlaybackPositions();
           if (!ownsCourse(courseId)) return false;
-          const completed = await markSectionComplete(courseId, reel.sectionId);
+          const completed = await markSectionComplete(courseId, reel.sectionId, boundary =>
+              playbackConfirmsSection(reel.playbackSessionId, boundary, courseId, reel.sectionId),
+            );
           if (!ownsCourse(courseId)) return false;
           if (!completed) {
             refs.completionSent.current.delete(reel.sectionId);

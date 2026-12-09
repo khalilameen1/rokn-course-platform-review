@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Settings\SiteSettings;
 use App\Http\Controllers\Admin\OperatingCostPoolController;
 use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
@@ -135,15 +136,15 @@ final class AdminOperatingCostAuthoringOwnershipTest extends TestCase
     public function test_exchange_rate_changes_only_its_setting_not_historical_invoices(): void
     {
         $settings = Setting::query()->firstOrCreate([]);
-        $settings->fill(['openrouter_usd_to_egp_rate' => 50, 'site_name_ar' => 'رُكن'])->save();
+        $settings->fill(['openrouter_usd_to_egp_rate' => 50])->save();
         $version = OperatingCostEditorVersion::exchangeRate($settings);
         // Unrelated settings changes neither invalidate this editor nor get overwritten.
-        $settings->fill(['site_name_ar' => 'رُكن للتعلم'])->save();
+        (new SiteSettings)->fill(['site_name_ar' => 'رُكن للتعلم'])->save();
         $invoice = OperatingCostPool::query()->create([...$this->payload(), 'currency' => 'USD', 'fx_rate_to_egp' => 40]);
         $writer = app(AdminOperatingCostAuthoringService::class);
         $writer->updateExchangeRate(52, $version);
         self::assertSame(52.0, (float) $settings->fresh()->openrouter_usd_to_egp_rate);
-        self::assertSame('رُكن للتعلم', $settings->fresh()->site_name_ar);
+        self::assertSame('رُكن للتعلم', (new SiteSettings)->site_name_ar);
         self::assertSame(40.0, (float) $invoice->fresh()->fx_rate_to_egp);
         self::assertSame(800.0, $invoice->fresh()->amountEgp()?->toFloat());
         try {

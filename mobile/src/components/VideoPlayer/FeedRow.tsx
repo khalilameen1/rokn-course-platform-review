@@ -357,6 +357,7 @@ const FeedRow = ({
               }
             />
             <FeedFooter
+              key={item.reel.id}
               totalReels={course.totalReels}
               data={item.reel}
               bottomInset={bottomInset}

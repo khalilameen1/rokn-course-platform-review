@@ -12,6 +12,7 @@ use App\Models\CourseAuthoringRevision;
 use App\Models\Lesson;
 use App\Services\AppReleasePolicyService;
 use App\Services\ArabicSearchNormalizer;
+use App\Services\CertificateArtworkRenderer;
 use App\Services\CertificateTextTemplateService;
 use App\Services\CourseRevisionResolver;
 use App\Services\FinancialProvenanceReadiness;
@@ -302,8 +303,7 @@ class ProductionPreflight extends Command
         $paymentEvidenceDiskConfig = $paymentEvidenceDisk !== ''
             ? config("filesystems.disks.{$paymentEvidenceDisk}")
             : null;
-        $certificateTemplatePath = trim((string) config('certificate.template_path'));
-        $certificateFontPath = trim((string) config('certificate.font_regular'));
+        $certificateTemplatePath = resource_path(CertificateArtworkRenderer::PAPER_ASSET);
         $certificateTemplateSize = $certificateTemplatePath !== ''
             && is_readable($certificateTemplatePath)
             ? @getimagesize($certificateTemplatePath)
@@ -661,18 +661,19 @@ class ProductionPreflight extends Command
         );
         $require(
             is_array($certificateTemplateSize)
-                && (int) ($certificateTemplateSize[0] ?? 0) === 1200
-                && (int) ($certificateTemplateSize[1] ?? 0) === 900,
-            'CERTIFICATE_TEMPLATE_PATH must be a readable 1200x900 certificate identity image.'
+                && (int) ($certificateTemplateSize[0] ?? 0) === CertificateArtworkRenderer::WIDTH
+                && (int) ($certificateTemplateSize[1] ?? 0) === CertificateArtworkRenderer::HEIGHT,
+            'The approved certificate paper must be readable at its original size.'
         );
         $require(
-            $certificateFontPath !== '' && is_readable($certificateFontPath),
-            'CERTIFICATE_FONT_PATH must be a readable Arabic-capable font file.'
+            is_readable(resource_path('certificates/paper/Amiri-Bold.ttf'))
+                && is_readable(resource_path('certificates/editorial-v1/Cairo-Medium.ttf'))
+                && is_readable(resource_path('certificates/editorial-v1/Cairo-Regular.ttf')),
+            'The approved Arabic certificate fonts must be readable.'
         );
         $require(
-            $certificateTextTemplates->catalogue() !== []
-                && $certificateTextTemplates->resolve($certificateDefaultTextKey) !== null,
-            'Certificate text templates must contain a complete approved default template.'
+            $certificateTextTemplates->isApprovedKey($certificateDefaultTextKey),
+            'The default certificate key must be approved.'
         );
         $require(
             is_array($publicDiskConfig)

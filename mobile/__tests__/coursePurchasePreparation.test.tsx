@@ -23,7 +23,7 @@ jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
 }));
 jest.mock('../src/constants/distribution', () => ({
-  CAN_START_NATIVE_CHECKOUT: false,
+  CAN_RECOVER_STORE_RECEIPTS: false,
   CAN_START_COIN_CHECKOUT: true,
 }));
 jest.mock('../src/services/coinCheckout', () => ({}));
@@ -76,59 +76,40 @@ describe('course plan entry has no unrelated provider dependency', () => {
     mockDetails.mockResolvedValue({course});
   });
 
-  it.each(['pending', 'failed'] as const)(
-    'opens the paid plan choices while the optional wallet read is %s',
-    async state => {
-      let release!: () => void;
-      mockWallet.mockReset();
-      if (state === 'pending') {
-        mockWallet.mockReturnValueOnce(
-          new Promise(resolve => {
-            release = () =>
-              resolve({
-                balance: 60,
-                paidBalance: 0,
-                rewardBalance: 60,
-                rewardContributionCap: 80,
-                spendableBalance: 60,
-              });
-          }),
+  it('opens paid plans without requesting wallet data on entry or refresh', async () => {
+    mockWallet.mockRejectedValue(new Error('offline'));
+    let current!: ReturnType<typeof useCourseDetailsData>;
+    const Probe = () => {
+      current = useCourseDetailsData({courseId: '3', identityKey: 'learner'});
+      return null;
+    };
+    let renderer!: TestRenderer.ReactTestRenderer;
+    try {
+      await act(async () => {
+        renderer = TestRenderer.create(
+          withQueryClient(<Probe />, queryTestClient),
         );
-      } else {
-        mockWallet.mockRejectedValueOnce(new Error('offline'));
-      }
-      let current!: ReturnType<typeof useCourseDetailsData>;
-      const Probe = () => {
-        current = useCourseDetailsData({courseId: '3', identityKey: 'learner'});
-        return null;
-      };
-      let renderer!: TestRenderer.ReactTestRenderer;
-      try {
-        await act(async () => {
-          renderer = TestRenderer.create(
-            withQueryClient(<Probe />, queryTestClient),
-          );
-        });
-        expect(current.course.loading).toBe(false);
-        expect(current.course.session).toBe(true);
-        expect(current.commerce.balance).toBeNull();
-        expect(mockPackages).not.toHaveBeenCalled();
-        const presentation = selectCourseDetailsPresentation({
-          remoteCourse: current.course.value,
-          remoteSession: current.course.session,
-          remoteLoading: current.course.loading,
-          remoteError: current.course.error,
-          selectedPlanCode: 'guided',
-        });
-        expect(presentation.primaryAction).toEqual({
-          kind: 'choose_plan',
-          label: 'اشترِ الآن',
-        });
-        expect(presentation.primaryActionDisabled).toBe(false);
-        if (release) await act(async () => release());
-      } finally {
-        if (renderer) await act(async () => renderer.unmount());
-      }
-    },
-  );
+      });
+      expect(current.course.loading).toBe(false);
+      expect(current.course.session).toBe(true);
+      await act(async () => current.course.reload());
+      expect(current.course.notice).toBe('');
+      expect(mockWallet).not.toHaveBeenCalled();
+      expect(mockPackages).not.toHaveBeenCalled();
+      const presentation = selectCourseDetailsPresentation({
+        remoteCourse: current.course.value,
+        remoteSession: current.course.session,
+        remoteLoading: current.course.loading,
+        remoteError: current.course.error,
+        selectedPlanCode: 'guided',
+      });
+      expect(presentation.primaryAction).toEqual({
+        kind: 'choose_plan',
+        label: 'اشترِ الآن',
+      });
+      expect(presentation.primaryActionDisabled).toBe(false);
+    } finally {
+      if (renderer) await act(async () => renderer.unmount());
+    }
+  });
 });

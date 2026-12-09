@@ -1,3 +1,4 @@
+import {httpFailureOf} from '../../constants/apiHttpError';
 import type {
   CourseLearningData,
   CourseReel,
@@ -35,6 +36,7 @@ export const applyPlaybackManifest = (
         thumbnailUrl: update.manifest.posterUrl || existing.thumbnailUrl,
         qualitySources: update.manifest.qualitySources,
         availableQualities: update.manifest.availableQualities,
+        networkMaxBitrateKbps: update.manifest.networkMaxBitrateKbps,
         durationSeconds:
           update.manifest.durationSeconds || existing.durationSeconds,
         playbackSessionId: update.manifest.playbackSessionId,
@@ -71,9 +73,7 @@ export const disableLessonPlayback = (
               fallbackVideoUrl: undefined,
               playbackSessionId: undefined,
               mediaStatus: 'failed',
-              ...(lockReason
-                ? {isLocked: true, lockReason}
-                : {}),
+              ...(lockReason ? {isLocked: true, lockReason} : {}),
             }
           : existing,
       ),
@@ -83,12 +83,5 @@ export const disableLessonPlayback = (
 
 export {httpFailureCode as playbackFeatureErrorCode} from '../../constants/apiHttpError';
 
-export const playbackManifestHttpStatus = (error: unknown): number | null => {
-  if (!error || typeof error !== 'object') return null;
-  const candidate = error as {
-    status?: unknown;
-    response?: {status?: unknown};
-  };
-  const status = Number(candidate.status ?? candidate.response?.status);
-  return Number.isFinite(status) && status > 0 ? status : null;
-};
+export const playbackManifestHttpStatus = (error: unknown): number | null =>
+  httpFailureOf(error).status || null;

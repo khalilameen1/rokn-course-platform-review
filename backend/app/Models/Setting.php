@@ -6,12 +6,15 @@ use App\Services\PublicAppSettingsService;
 use App\Support\AfterCommitCacheInvalidation;
 use App\Support\DatabaseCapabilities;
 use App\Support\RoknLocale;
+use App\Traits\RecordsStaffChanges;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 class Setting extends Model
 {
+    use RecordsStaffChanges;
+
     public const SEO_DESCRIPTION_MAX_LENGTH = 500;
 
     private const DERIVED_CACHE_KEYS = [
@@ -35,19 +38,10 @@ class Setting extends Model
     private const DEFAULT_COIN_RULES_EN = "Use Rokn Coins for courses and services inside the app\nYou will see the available amount before confirming a purchase";
 
     protected $fillable = [
-        'site_name_ar',
-        'site_name_en',
-        'email',
-        'phone',
         'currency_code',
         'direct_checkout_discount_percent',
-        'seo_meta_title_ar',
-        'seo_meta_description_ar',
-        'seo_meta_title_en',
-        'seo_meta_description_en',
         'google_maps_key',
         'contact',
-        'english_translation',
         'device_login_policy',
         'bunny_enabled',
         'bunny_library_id',
@@ -58,7 +52,6 @@ class Setting extends Model
         'bunny_security_key_secret',
         'android_app_url',
         'ios_app_url',
-        'support_whatsapp_url',
         'how_to_use_coins_ar',
         'how_to_use_coins_en',
         'rewards_help_ar',
@@ -72,19 +65,7 @@ class Setting extends Model
         'max_reward_contribution_per_course',
         'reward_coin_piastres', 'reward_discount_percent',
         'max_course_promotion_percent',
-        'daily_reward_coins',
-        'daily_reward_rolling_30_day_cap',
-        'streak_reward_days',
-        'streak_reward_coins',
-        'streak_reward_rolling_30_day_cap',
         'openrouter_usd_to_egp_rate',
-        'study_reward_coins',
-        'study_reward_minutes',
-        'study_reward_daily_cap',
-        'study_reward_rolling_30_day_cap',
-        'first_project_reward_coins',
-        'course_completion_reward_coins',
-        'course_completion_rolling_30_day_cap',
         'ai_global_daily_request_limit',
         'ai_global_daily_token_budget',
         'ai_global_monthly_token_budget',
@@ -93,7 +74,6 @@ class Setting extends Model
 
     /** @var array */
     protected $casts = [
-        'english_translation' => 'boolean',
         'direct_checkout_discount_percent' => 'decimal:2',
         'bunny_enabled' => 'boolean',
         'bunny_api_key_secret' => 'encrypted',
@@ -104,19 +84,7 @@ class Setting extends Model
         'reward_balance_cap' => 'integer',
         'max_reward_contribution_per_course' => 'integer',
         'max_course_promotion_percent' => 'integer',
-        'daily_reward_coins' => 'integer',
-        'daily_reward_rolling_30_day_cap' => 'integer',
-        'streak_reward_days' => 'integer',
-        'streak_reward_coins' => 'integer',
-        'streak_reward_rolling_30_day_cap' => 'integer',
         'openrouter_usd_to_egp_rate' => 'decimal:4',
-        'study_reward_coins' => 'integer',
-        'study_reward_minutes' => 'integer',
-        'study_reward_daily_cap' => 'integer',
-        'study_reward_rolling_30_day_cap' => 'integer',
-        'first_project_reward_coins' => 'integer',
-        'course_completion_reward_coins' => 'integer',
-        'course_completion_rolling_30_day_cap' => 'integer',
         'ai_global_daily_request_limit' => 'integer',
         'ai_global_daily_token_budget' => 'integer',
         'ai_global_monthly_token_budget' => 'integer',

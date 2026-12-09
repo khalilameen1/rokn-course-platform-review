@@ -31,7 +31,7 @@ jest.mock('../src/services/accountStorage', () => ({
     `${key}:${boundary.scope}`,
 }));
 jest.mock('../src/constants/distribution', () => ({
-  CAN_START_NATIVE_CHECKOUT: false,
+  CAN_RECOVER_STORE_RECEIPTS: false,
 }));
 jest.mock('../src/services/coinCheckout', () => ({}));
 jest.mock('../src/services/walletSettlement', () => ({
@@ -324,6 +324,7 @@ describe('course details optional local learning read', () => {
     await mount();
     const key = data.course.prepareLearningNavigation();
     const transferred = learningNavigationHandoff.take(key, '3', mockOwner);
+    expect(data.course.previewUrl).toBe('https://cdn.example.com/lesson.m3u8');
     expect(transferred?.accessType).toBe('none');
     expect(transferred?.modules[0].reels[0].isPreview).toBe(true);
     expect(data.course.learningValue).toBeNull();
@@ -338,6 +339,7 @@ describe('course details optional local learning read', () => {
       responsePayload: null,
     });
     await mount();
+    expect(data.course.previewUrl).toBeUndefined();
     expect(data.course.value?.id).toBe('3');
     expect(data.course.prepareLearningNavigation()).toBeUndefined();
   });

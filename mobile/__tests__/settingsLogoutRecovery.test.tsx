@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Alert} from 'react-native';
+import {Alert, Platform} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import {useAccountSettingsActions} from '../src/screens/settings/useAccountSettingsActions';
@@ -17,6 +17,13 @@ import {clearPendingLoginReturnTo} from '../src/navigation/authReturn';
 import {accountScopedStorageKey} from '../src/services/accountStorage';
 import {learnerCopy} from '../src/constants/learnerCopy';
 import {getExceptionPayload} from '../src/constants/apiErrors';
+import {configuredAppStoreUrl} from '../src/services/publicLinks';
+import {
+  getPublicAppSettings,
+  safeDashboardUrl,
+  type PublicAppSettings,
+} from '../src/services/publicAppSettings';
+import {openExternalUrlOnce} from '../src/services/systemActions';
 
 jest.mock('../src/store/actions/auth', () => ({
   deleteAccount: () => ({type: 'test/deleteAccount'}),
@@ -47,15 +54,15 @@ jest.mock('../src/utils/fileCache', () => ({
 jest.mock('../src/services/socialAuth', () => ({
   signInWithSocialProvider: jest.fn(),
 }));
-jest.mock('../src/services/accountDeletion', () => ({
-  revokeReauthenticationSession: jest.fn(async () => undefined),
+jest.mock('../src/constants/api', () => ({
+  publicRequest: {post: jest.fn(async () => undefined)},
 }));
 jest.mock('../src/services/publicAppSettings', () => ({
   getPublicAppSettings: jest.fn(async () => ({})),
   safeDashboardUrl: jest.fn(() => null),
 }));
 jest.mock('../src/services/publicLinks', () => ({
-  configuredAppStoreUrl: () => null,
+  configuredAppStoreUrl: jest.fn(() => null),
 }));
 jest.mock('../src/screens/settings/settingsData', () => ({
   accountDeletionUrl: 'https://example.test/delete',
@@ -116,6 +123,51 @@ const pressAlertAction = async (text: string) => {
     await button!.onPress!();
   });
 };
+
+describe('Settings store rating', () => {
+  const originalOS = Platform.OS;
+  beforeEach(() => {
+    Platform.OS = 'android';
+    jest
+      .mocked(configuredAppStoreUrl)
+      .mockReturnValue('https://apps.apple.com/app/id123');
+    jest
+      .mocked(safeDashboardUrl)
+      .mockImplementation(value => (typeof value === 'string' ? value : ''));
+    jest.mocked(openExternalUrlOnce).mockClear().mockResolvedValue(undefined);
+  });
+  afterEach(async () => {
+    if (renderer) await act(async () => renderer?.unmount());
+    renderer = undefined;
+    Platform.OS = originalOS;
+    jest.mocked(configuredAppStoreUrl).mockReset().mockReturnValue('');
+    jest.mocked(getPublicAppSettings).mockReset().mockResolvedValue({});
+  });
+
+  it('hides Android rating until an Android listing is confirmed and opens that listing', async () => {
+    let publish!: (value: PublicAppSettings) => void;
+    jest.mocked(getPublicAppSettings).mockReturnValue(
+      new Promise(resolve => {
+        publish = resolve;
+      }),
+    );
+    const {actions} = await mountActions();
+    expect(actions().storeRatingAvailable).toBe(false);
+    const listing = 'https://play.google.com/store/apps/details?id=com.rokn';
+    await act(async () => publish({android_app_url: listing}));
+    expect(actions().storeRatingAvailable).toBe(true);
+    await act(async () => actions().openStoreRating());
+    expect(openExternalUrlOnce).toHaveBeenCalledWith(listing);
+    expect(getPublicAppSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps Android rating hidden when loading fails even if the iOS link exists', async () => {
+    jest.mocked(getPublicAppSettings).mockRejectedValue(new Error('offline'));
+    const {actions} = await mountActions();
+    expect(actions().storeRatingAvailable).toBe(false);
+    expect(openExternalUrlOnce).not.toHaveBeenCalled();
+  });
+});
 
 describe('settings durable local logout', () => {
   beforeEach(async () => {
@@ -294,6 +346,20 @@ describe('settings durable local logout', () => {
       }),
       title: 'تعذّر حذف الحساب',
       message: 'تعذّر إلغاء تفويض Apple الآن\nلم نحذف حسابك، حاول مرة أخرى',
+    },
+    {
+      name: 'an unavailable student identity broker',
+      error: getExceptionPayload({
+        response: {
+          data: {
+            status: 503,
+            code: 'account_deletion_unavailable',
+            message: 'تعذّر حذف الحساب حاليًا حاول مرة أخرى',
+          },
+        },
+      }),
+      title: 'تعذّر حذف الحساب',
+      message: 'تعذّر حذف الحساب حاليًا حاول مرة أخرى',
     },
   ])(
     'reports $name after successful identity verification',

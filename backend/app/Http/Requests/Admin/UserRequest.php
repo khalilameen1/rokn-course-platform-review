@@ -40,7 +40,7 @@ class UserRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'min:2', 'max:'.LearnerDisplayName::maxLength($this->input('name'), $routeUser instanceof User ? $routeUser->name : null)],
-            'phone' => ['required', 'string', 'max:30', Rule::unique('users', 'phone')->ignore($userId)],
+            'phone' => [$this->isMethod('post') ? 'required' : 'nullable', 'string', 'max:30', Rule::unique('users', 'phone')->ignore($userId)],
             'email' => ['required', 'email:rfc', 'max:255', Rule::unique('users', 'email')->ignore($userId)],
             // Students authenticate through linked social providers only.
             // An admin password field would claim to repair a login path the

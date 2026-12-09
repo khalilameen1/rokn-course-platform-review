@@ -779,9 +779,10 @@ describe('save sheet list membership', () => {
     await act(async () => view.renderer.unmount());
   });
 
-  it('keeps the sheet usable with add-only rows when membership cannot be read', async () => {
-    mockGetSavedLessonFolderMembership.mockRejectedValueOnce(new Error('404'));
+  it.each([404, 503])('keeps the sheet usable with add-only rows when membership returns %i', async status => {
+    mockGetSavedLessonFolderMembership.mockRejectedValueOnce({status});
     const view = await mountWithMembership(jest.fn(async () => true));
+    expect(mockGetSavedFolderOptions.mock.calls).toEqual(status === 404 ? [[]] : [[{cacheOnly: true}]]);
     expect(view.picker.membership).toBeNull();
     expect(view.picker.loadError).toBe('تعذّر التحقق من القوائم المحفوظ فيها الدرس');
     expect(view.picker.folders).toHaveLength(2);

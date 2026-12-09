@@ -1,8 +1,10 @@
+import {layoutCoachChat} from './helpers/coachChatLayout';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   StyleSheet,
   Text,
@@ -145,10 +147,12 @@ describe('interrupted project report presentation', () => {
         expect(expandedText).toContain(project.title);
         expect(expandedText).toContain(project.requirements);
         expect(
-          renderer.root.findByProps({
-            accessibilityLabel: 'إخفاء تفاصيل المشروع',
-          }).props.accessibilityState,
-        ).toEqual({expanded: true});
+          renderer.root.findAll(node =>
+            node.props.accessibilityRole === 'button' &&
+            node.props.accessibilityLabel === 'إخفاء تفاصيل المشروع' &&
+            node.props.accessibilityState?.expanded === true,
+          ).length,
+        ).toBeGreaterThan(0);
       } finally {
         if (renderer) act(() => renderer.unmount());
       }
@@ -326,6 +330,7 @@ describe('project lifecycle presentation', () => {
           .findByProps({accessibilityLabel: 'هل لديك سؤال؟'})
           .props.onPress(),
       );
+      layoutCoachChat(renderer);
       const readAction = () =>
         renderer.root.findByProps({
           accessibilityLabel: 'إعادة تحميل تقرير المشروع والمناقشة',
@@ -346,7 +351,7 @@ describe('project lifecycle presentation', () => {
         }).props.value,
       ).toBe('سؤالي محفوظ');
       expect(
-        renderer.root.findByProps({accessibilityLabel: 'إغلاق المناقشة'}),
+        renderer.root.findByProps({accessibilityLabel: 'الرجوع لتقرير المشروع'}),
       ).toBeDefined();
       expect(
         renderer.root
@@ -422,6 +427,7 @@ describe('project lifecycle presentation', () => {
           .findByProps({accessibilityLabel: 'هل لديك سؤال؟'})
           .props.onPress(),
       );
+      layoutCoachChat(renderer);
       const upgrade = renderer.root.findByType(FullTrackUpgradeSheet);
       expect(upgrade.props.requiredFeature).toBe('project_discussion');
       expect(upgrade.props.courseId).toBe('7');
@@ -524,6 +530,11 @@ describe('project lifecycle presentation', () => {
           .findByProps({accessibilityLabel: 'قم بترقية الاشتراك'})
           .props.onPress();
       });
+      if (Platform.OS === 'ios') {
+        const discussion = renderer.root.findByType(Modal);
+        expect(discussion.props.visible).toBe(false);
+        await act(async () => discussion.props.onDismiss());
+      }
       const sheet = renderer.root.findByType(FullTrackUpgradeSheet);
       expect(sheet.props.requiredFeature).toBe('project_discussion');
       expect(sheet.props.quotaExhausted).toBe(true);

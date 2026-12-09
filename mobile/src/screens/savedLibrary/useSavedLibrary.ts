@@ -19,7 +19,7 @@ import {
   type SavedFolderOption,
 } from '../../components/VideoPlayer/courseLearningApi';
 import {sessionIdentityKey} from '../../services/accountStorage';
-import {EMPTY_WATCH_LATER_ID, WATCH_LATER_FOLDER_NAME, isWatchLaterFolderName, findSavedFolder} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
+import {EMPTY_WATCH_LATER_ID, WATCH_LATER_FOLDER_NAME, isWatchLaterFolderName, findSavedFolder, withCreatedFolder} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
 import {savedActionError} from '../../components/VideoPlayer/courseLearning/savedActionError';
 import {learnerCopy} from '../../constants/learnerCopy';
 import {friendlyNetworkMessage} from '../../services/networkExperience';
@@ -294,10 +294,7 @@ export function useSavedLibrary(initialFolderId?: string) {
       if (owner !== scopeRef.current) return;
       client.setQueryData<SavedFolderOption[]>(
         accountQueryKeys(owner).savedFolders(),
-        current => [
-          ...(current ?? []).filter(folder => folder.id !== created.id),
-          created,
-        ],
+        current => withCreatedFolder(current ?? [], created),
       );
       if (intent !== folderIntent.current) return;
       setActiveFolderId(created.id);
@@ -443,35 +440,6 @@ export function useSavedLibrary(initialFolderId?: string) {
     selectFolder,
   ]);
 
-  const deleteMutate = folderDeletion.mutateAsync;
-  const deleteActiveFolder = useCallback(() => {
-    const folder = folderIndex.find(item => item.id === activeFolderId);
-    const owner = scopeRef.current;
-    if (
-      !folder ||
-      owner === null ||
-      client.isMutating({mutationKey: folderDeleteKey}) > 0
-    ) {
-      return;
-    }
-    Alert.alert(
-      'حذف القائمة',
-      `سنحذف ${folder.name}\nوتبقى المحفوظات في القوائم الأخرى`,
-      [
-        {text: 'إلغاء', style: 'cancel'},
-        {
-          text: 'حذف',
-          style: 'destructive',
-          onPress: () => {
-            if (client.isMutating({mutationKey: folderDeleteKey}) > 0) return;
-            setFolderError('');
-            void deleteMutate({folder, owner}).catch(() => undefined);
-          },
-        },
-      ],
-    );
-  }, [activeFolderId, client, deleteMutate, folderDeleteKey, folderIndex]);
-
   const toggleCreateFolder = useCallback(() => {
     folderIntent.current += 1;
     setShowCreateFolder(value => !value);
@@ -552,6 +520,36 @@ export function useSavedLibrary(initialFolderId?: string) {
       visibleSaved: visible,
     };
   }, [activeFolderId, virtualFolder, defaultFolder, deletingActiveFolder, firstPage, folderIndex, rows, cachedRows, pendingRemovals]);
+
+  const deleteMutate = folderDeletion.mutateAsync;
+  const deleteActiveFolder = useCallback(() => {
+    if (activeFolderId === EMPTY_WATCH_LATER_ID || activeFolderId === ALL_SAVED_LESSONS) return;
+    const folder = derived.folderOptions.find(item => item.id === activeFolderId);
+    const owner = scopeRef.current;
+    if (
+      !folder ||
+      owner === null ||
+      client.isMutating({mutationKey: folderDeleteKey}) > 0
+    ) {
+      return;
+    }
+    Alert.alert(
+      'حذف القائمة',
+      `سنحذف ${folder.name}\nوتبقى المحفوظات في القوائم الأخرى`,
+      [
+        {text: 'إلغاء', style: 'cancel'},
+        {
+          text: 'حذف',
+          style: 'destructive',
+          onPress: () => {
+            if (client.isMutating({mutationKey: folderDeleteKey}) > 0) return;
+            setFolderError('');
+            void deleteMutate({folder, owner}).catch(() => undefined);
+          },
+        },
+      ],
+    );
+  }, [activeFolderId, client, deleteMutate, folderDeleteKey, derived.folderOptions]);
 
   const readingFirstPage = lessons.isFetching && !lessons.isFetchingNextPage;
   const loading =

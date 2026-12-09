@@ -40,7 +40,7 @@ jest.mock('../src/constants/api', () => ({
 jest.mock('../src/constants/distribution', () => ({
   DISTRIBUTION_CHANNEL: 'direct',
   CAN_START_EXTERNAL_CHECKOUT: true,
-  CAN_START_NATIVE_CHECKOUT: false,
+  CAN_RECOVER_STORE_RECEIPTS: false,
   CAN_START_COIN_CHECKOUT: true,
 }));
 jest.mock('../src/services/accountStorage', () => ({
@@ -206,12 +206,10 @@ describe('checkout credit survives its initiating screen', () => {
       const recovery = reconcilePendingCoinCheckout();
       await removeScreen();
       await mount(destination === 'wallet' ? <Wallet /> : <Course />);
-      expect(mockGetWallet).toHaveBeenCalledTimes(2);
-      expect(
-        destination === 'wallet'
-          ? wallet.wallet?.balance
-          : course.commerce.balance,
-      ).toBe(0);
+      const showsWallet = destination === 'wallet';
+      expect(mockGetWallet).toHaveBeenCalledTimes(showsWallet ? 2 : 1);
+      if (showsWallet) expect(wallet.wallet?.balance).toBe(0);
+      else expect(course.course.value?.id).toBe('3');
 
       await act(async () => {
         mockBalance = 600;
@@ -219,14 +217,11 @@ describe('checkout credit survives its initiating screen', () => {
         await operation;
         await recovery;
       });
-      expect(
-        destination === 'wallet'
-          ? wallet.wallet?.balance
-          : course.commerce.balance,
-      ).toBe(600);
-      expect(mockGetWallet).toHaveBeenCalledTimes(3);
-      if (destination === 'wallet')
+      expect(mockGetWallet).toHaveBeenCalledTimes(showsWallet ? 3 : 1);
+      if (showsWallet) {
+        expect(wallet.wallet?.balance).toBe(600);
         expect(wallet.wallet?.transactions).toHaveLength(1);
+      }
       expect(credit).toHaveBeenCalledTimes(1);
       expect(credit.mock.calls[0][0].scope).toBe(mockBoundary.scope);
       expect(mockOpenBrowser).not.toHaveBeenCalled();
@@ -235,7 +230,7 @@ describe('checkout credit survives its initiating screen', () => {
         await reconcilePendingCoinCheckout();
       });
       expect(credit).toHaveBeenCalledTimes(1);
-      expect(mockGetWallet).toHaveBeenCalledTimes(3);
+      expect(mockGetWallet).toHaveBeenCalledTimes(showsWallet ? 3 : 1);
     },
   );
 

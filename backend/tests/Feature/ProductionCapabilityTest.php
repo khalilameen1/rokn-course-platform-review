@@ -4,22 +4,31 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\ProductOperations;
+use App\Http\Middleware\RequireAdminMfa;
 use App\Jobs\RecordQueueHeartbeat;
+use App\Models\User;
 use App\Services\ProductionCapabilityService;
+use App\Services\ProductSchemaReadiness;
 use App\Services\RecoveryCheckpointService;
 use App\Services\RecoveryEvidenceService;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
-use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Tests\Support\AppleClientSigningFixture;
 use Tests\TestCase;
 
 final class ProductionCapabilityTest extends TestCase
 {
+    use RefreshDatabase;
+
     private const REQUIRED_QUEUES = ['default', 'notifications', 'ai-chat', 'ai-feedback', 'webhooks'];
 
     private string $backupEvidencePath;
@@ -38,167 +47,18 @@ final class ProductionCapabilityTest extends TestCase
             'private_key' => '-----BEGIN'." PRIVATE KEY-----\nfixture\n-----END"." PRIVATE KEY-----\n",
         ], JSON_THROW_ON_ERROR));
 
-        Schema::create('settings', function (Blueprint $table): void {
-            $table->id();
-            $table->boolean('bunny_enabled')->default(false);
-            $table->json('ai_plan_policy')->nullable();
-            $table->decimal('direct_checkout_discount_percent', 5, 2)->default(0);
-            $table->timestamps();
-        });
-        Schema::create('packages', function (Blueprint $table): void {
-            $table->id();
-            $table->string('google_product_id')->nullable();
-            $table->string('apple_product_id')->nullable();
-            $table->boolean('google_enabled')->default(false);
-            $table->boolean('apple_enabled')->default(false);
-            $table->timestamps();
-        });
-        foreach ([
-            'users', 'courses', 'course_modules', 'course_sections', 'lessons',
-            'course_enrollments', 'course_access_plans', 'orders',
-            'wallet_transactions', 'project_submissions',
-            'student_notifications', 'lesson_media_states', 'playback_sessions',
-            'social_oauth_attempts', 'store_purchases',
-        ] as $criticalTable) {
-            Schema::create($criticalTable, function (Blueprint $table) use ($criticalTable): void {
-                $table->id();
-                if ($criticalTable === 'users') {
-                    $table->unsignedBigInteger('profile_revision')->default(1);
-                    $table->bigInteger('wallet_coins')->default(0);
-                    $table->bigInteger('wallet_purchased_coins')->default(0);
-                    $table->bigInteger('wallet_reward_coins')->default(0);
-                }
-                if ($criticalTable === 'course_enrollments') {
-                    $table->unsignedBigInteger('access_plan_id')->nullable();
-                    $table->unsignedBigInteger('access_plan_order_id')->nullable();
-                    $table->json('access_plan_snapshot')->nullable();
-                }
-                if ($criticalTable === 'orders') {
-                    $table->decimal('gateway_gross_amount', 12, 2)->nullable();
-                    $table->decimal('gateway_fee_amount', 12, 2)->nullable();
-                    $table->decimal('gateway_net_amount', 12, 2)->nullable();
-                }
-                if ($criticalTable === 'wallet_transactions') {
-                    $table->uuid('public_id')->nullable();
-                    $table->string('direction')->nullable();
-                    $table->string('category')->nullable();
-                    $table->string('bucket')->nullable();
-                    $table->bigInteger('amount')->default(0);
-                    $table->bigInteger('paid_amount')->default(0);
-                    $table->bigInteger('reward_amount')->default(0);
-                    $table->bigInteger('balance_after')->default(0);
-                    $table->bigInteger('paid_balance_after')->default(0);
-                    $table->bigInteger('reward_balance_after')->default(0);
-                    $table->string('idempotency_key')->nullable();
-                    $table->timestamp('occurred_at')->nullable();
-                }
-                if ($criticalTable === 'course_access_plans') {
-                    $table->unsignedInteger('project_followup_message_limit')->default(0);
-                    $table->unsignedInteger('project_followup_token_budget')->default(0);
-                    $table->decimal('project_followup_budget_usd', 10, 4)->default(0);
-                    $table->decimal('project_followup_reserve_usd', 10, 4)->default(0);
-                }
-                if ($criticalTable === 'social_oauth_attempts') {
-                    $table->string('state_hash')->nullable();
-                    $table->string('completion_hash')->nullable();
-                    $table->string('code_challenge')->nullable();
-                    $table->string('nonce_hash')->nullable();
-                    $table->text('encrypted_completion_code')->nullable();
-                    $table->text('encrypted_session_response')->nullable();
-                    $table->timestamp('completion_processing_at')->nullable();
-                    $table->uuid('completion_claim_id')->nullable();
-                }
-            });
-        }
-        Schema::create('api_tokens', function (Blueprint $table): void {
-            $table->id();
-            $table->string('token');
-            $table->unsignedBigInteger('user_id');
-            $table->timestamp('issued_at')->nullable();
-            $table->timestamp('expired_at')->nullable();
-            $table->string('session_id')->nullable();
-            $table->string('device_id')->nullable();
-            $table->string('platform')->nullable();
-            $table->string('device_class')->nullable();
-            $table->string('app_version')->nullable();
-            $table->string('app_build')->nullable();
-            $table->string('auth_provider')->nullable();
-            $table->string('auth_provider_user_id')->nullable();
-            $table->timestamp('last_used_at')->nullable();
-            $table->timestamp('revoked_at')->nullable();
-        });
-        Schema::create('social_accounts', function (Blueprint $table): void {
-            $table->id();
-            $table->unsignedBigInteger('user_id');
-            $table->string('provider');
-            $table->string('provider_user_id');
-        });
-        Schema::create('watching_logs', function (Blueprint $table): void {
-            $table->id();
-            $table->unsignedBigInteger('playback_session_id')->nullable();
-            $table->timestamp('playback_session_started_at')->nullable();
-            $table->unsignedBigInteger('last_playback_sequence')->nullable();
-        });
-        Schema::create('student_section_progress', function (Blueprint $table): void {
-            $table->id();
-            $table->timestamp('completed_at')->nullable();
-        });
-        foreach ([
-            'ai_entitlement_usages', 'ai_usage_events', 'project_feedback_threads',
-            'project_feedback_messages', 'course_chat_turns', 'notification_campaigns',
-            'wallet_credit_lots', 'wallet_debit_allocations', 'financial_entitlement_holds',
-            'payment_reconciliation_checkpoints', 'payment_reconciliation_findings',
-            'financial_anomalies', 'coupon_redemptions', 'store_notification_events',
-            'user_whatsapp_connections', 'whatsapp_link_tokens', 'product_feature_flags',
-            'admin_audit_logs', 'operational_incidents', 'course_authoring_revisions',
-            'course_authoring_revision_entities',
-        ] as $launchTable) {
-            Schema::create($launchTable, function (Blueprint $table) use ($launchTable): void {
-                $table->id();
-                if ($launchTable === 'ai_usage_events') {
-                    $table->timestamp('reservation_expires_at')->nullable();
-                }
-            });
-        }
-        Schema::create('user_device_tokens', function (Blueprint $table): void {
-            $table->id();
-            $table->string('device_os')->nullable();
-            $table->string('device_id')->nullable();
-        });
-        Schema::create('app_versions', function (Blueprint $table): void {
-            $table->id();
-            $table->string('platform');
-            $table->string('distribution_channel')->nullable();
-            $table->string('version_name');
-            $table->unsignedInteger('version_code')->nullable();
-            $table->unsignedInteger('build_number')->nullable();
-            $table->boolean('is_force_update')->default(false);
-            $table->boolean('is_active')->default(true);
-            $table->string('download_url')->nullable();
-            $table->timestamps();
-        });
-        Schema::create('recovery_markers', function (Blueprint $table): void {
-            $table->id();
-            $table->string('scope')->unique();
-            $table->uuid('generation');
-            $table->string('encryption_key_id');
-            $table->text('encrypted_probe');
-            $table->string('probe_hash', 64);
-            $table->timestamp('checkpoint_at')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::table('packages', function (Blueprint $table): void {
-            $table->boolean('is_active')->default(true);
-            $table->boolean('direct_enabled')->default(true);
-        });
-
         DB::table('settings')->insert([
             'bunny_enabled' => true,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
         DB::table('packages')->insert([
+            'name_ar' => 'باقة اختبار',
+            'name_en' => 'Test pack',
+            'price' => 600,
+            'coins' => 600,
+            'is_active' => true,
+            'direct_enabled' => true,
             'google_product_id' => 'rokn.coins.600',
             'apple_product_id' => 'rokn.coins.600',
             'google_enabled' => true,
@@ -217,6 +77,9 @@ final class ProductionCapabilityTest extends TestCase
 
         config([
             'app.env' => 'production',
+            'services.chatwoot' => ['url' => 'https://support.example.test', 'account_id' => 7, 'report_inbox_id' => 9,
+                'website_token' => 'fixture-site', 'identity_secret' => 'fixture-identity',
+                'api_token' => 'fixture-api', 'report_webhook_secret' => 'fixture-webhook'],
             'cache.default' => 'array',
             'queue.default' => 'redis',
             'bunny.stream_api_key' => 'stream-secret',
@@ -300,34 +163,6 @@ final class ProductionCapabilityTest extends TestCase
         $this->prepareRecoveryEvidence();
 
         $this->clearQueueHeartbeats();
-    }
-
-    protected function tearDown(): void
-    {
-        $this->clearQueueHeartbeats();
-        foreach ([
-            'recovery_markers', 'app_versions', 'operational_incidents', 'admin_audit_logs',
-            'course_authoring_revision_entities', 'course_authoring_revisions',
-            'product_feature_flags', 'whatsapp_link_tokens', 'user_whatsapp_connections',
-            'store_notification_events', 'coupon_redemptions', 'financial_anomalies',
-            'payment_reconciliation_findings', 'payment_reconciliation_checkpoints',
-            'financial_entitlement_holds', 'wallet_debit_allocations', 'wallet_credit_lots',
-            'notification_campaigns', 'course_chat_turns', 'project_feedback_messages',
-            'project_feedback_threads', 'ai_usage_events', 'ai_entitlement_usages',
-            'student_section_progress', 'watching_logs', 'user_device_tokens', 'social_accounts', 'api_tokens',
-            'store_purchases', 'social_oauth_attempts', 'playback_sessions',
-            'lesson_media_states', 'student_notifications',
-            'project_submissions', 'wallet_transactions', 'orders',
-            'course_access_plans', 'course_enrollments', 'lessons',
-            'course_sections', 'course_modules', 'courses', 'users',
-        ] as $criticalTable) {
-            Schema::dropIfExists($criticalTable);
-        }
-        Schema::dropIfExists('settings');
-        Schema::dropIfExists('packages');
-        @unlink($this->backupEvidencePath);
-        @unlink($this->restoreEvidencePath);
-        parent::tearDown();
     }
 
     private function prepareRecoveryEvidence(): void
@@ -437,6 +272,70 @@ final class ProductionCapabilityTest extends TestCase
         config(['operations.health_token' => '']);
         $this->getJson('/api/health/launch-ready', ['X-Health-Token' => ''])
             ->assertJsonMissingPath('checks');
+    }
+
+    public function test_dashboard_and_deployment_gate_use_the_same_release_schema_without_requiring_external_monitoring(): void
+    {
+        $this->recordAllQueueHeartbeats();
+        Queue::fake();
+        config(['nightwatch.enabled' => false, 'sentry.dsn' => null]);
+        $this->withoutMiddleware(RequireAdminMfa::class)->actingAs(
+            User::query()->forceCreate(['role' => 'admin', 'active' => true]),
+            'web'
+        );
+
+        $this->getJson('/api/health/launch-ready')->assertOk()->assertJsonPath('status', 'launch_ready');
+        $this->get(ProductOperations::getUrl(panel: 'operations'))->assertOk()->assertSee('جاهز للإطلاق');
+
+        Schema::rename('saved_folders', 'saved_folders_previous_release');
+        Cache::forget(app(ProductSchemaReadiness::class)->cacheKey(launch: true));
+
+        $this->getJson('/api/health/ready')->assertOk();
+        $this->getJson('/api/health/launch-ready', ['X-Health-Token' => 'test-health-token'])
+            ->assertServiceUnavailable()->assertJsonPath('checks.product_schema', false);
+        $this->get(ProductOperations::getUrl(panel: 'operations'))->assertOk()->assertSee('غير جاهز')->assertDontSee('جاهز للإطلاق');
+        $this->artisan('rokn:preflight', ['--schema-only' => true, '--allow-mixed-release' => true])
+            ->expectsOutputToContain('Missing: saved_folders')->assertFailed();
+    }
+
+    public function test_load_balancer_probes_do_not_consume_the_api_quota(): void
+    {
+        $this->recordAllQueueHeartbeats();
+        RateLimiter::for('api', fn () => Limit::perMinute(1)->by('shared-probe-ip'));
+
+        $this->getJson('/api/health/launch-ready')->assertOk();
+        $this->getJson('/api/health/launch-ready')->assertTooManyRequests();
+        foreach (range(1, 3) as $_) {
+            $this->getJson('/api/health/live')->assertOk()->assertJsonPath('status', 'ok');
+            $this->getJson('/api/health/ready')->assertOk()->assertJsonPath('status', 'ready');
+        }
+    }
+
+    public function test_liveness_does_not_depend_on_database_or_the_cache(): void
+    {
+        $database = DB::getFacadeRoot();
+        $cache = Cache::getFacadeRoot();
+        DB::shouldReceive('select')->never();
+        Cache::shouldReceive('remember')->never();
+        try {
+            $this->getJson('/api/health/live')->assertOk()->assertJsonPath('status', 'ok');
+        } finally {
+            DB::swap($database);
+            Cache::swap($cache);
+        }
+    }
+
+    public function test_liveness_stays_up_in_laravel_maintenance_but_traffic_readiness_does_not(): void
+    {
+        $maintenance = $this->app->maintenanceMode();
+        $maintenance->activate(['retry' => 45]);
+        try {
+            $this->getJson('/api/health/live')->assertOk()->assertJsonPath('status', 'ok');
+            $this->getJson('/api/health/ready')->assertServiceUnavailable();
+            $this->getJson('/api/health/launch-ready')->assertServiceUnavailable();
+        } finally {
+            $maintenance->deactivate();
+        }
     }
 
     public function test_complete_contract_requires_completed_heartbeat_on_every_queue(): void
@@ -560,6 +459,19 @@ final class ProductionCapabilityTest extends TestCase
         $this->getJson('/api/health/launch-ready', ['X-Health-Token' => 'test-health-token'])
             ->assertStatus(503)
             ->assertJsonPath('checks.mail', false);
+    }
+
+    public function test_chatwoot_configuration_blocks_launch_but_not_traffic_without_contacting_provider(): void
+    {
+        Http::preventStrayRequests();
+        Http::fake([]);
+        $this->recordAllQueueHeartbeats();
+        $headers = ['X-Health-Token' => 'test-health-token'];
+        $this->getJson('/api/health/launch-ready', $headers)->assertOk()->assertJsonPath('checks.chatwoot', true);
+        config(['services.chatwoot.report_webhook_secret' => null]);
+        $this->getJson('/api/health/launch-ready', $headers)->assertServiceUnavailable()->assertJsonPath('checks.chatwoot', false);
+        $this->getJson('/api/health/ready')->assertOk()->assertJsonMissingPath('checks.chatwoot');
+        Http::assertNothingSent();
     }
 
     public function test_missing_push_credentials_block_launch(): void
@@ -704,6 +616,7 @@ final class ProductionCapabilityTest extends TestCase
 
     public function test_app_store_channel_restores_apple_payment_and_link_gates(): void
     {
+        DB::table('packages')->update(['apple_enabled' => false, 'google_enabled' => false]);
         $this->recordAllQueueHeartbeats();
         config([
             'mobile_contract.launch_channels' => ['direct', 'appstore'],

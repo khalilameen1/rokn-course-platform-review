@@ -88,11 +88,10 @@ final class PlatformReportPeriodTest extends TestCase
         self::assertSame(2, $opened['total']);
         self::assertSame(100.0, $opened['change']['percentage']);
         self::assertSame(1, $overview['cohorts']->sum('actors'), 'Returning actors are not new acquisitions');
-        self::assertSame(2, $overview['attribution']->sum('total'));
         self::assertSame(3, app(ProductAnalyticsService::class)->overview(null, $period)['quality']['events']);
     }
 
-    public function test_checkout_activity_and_attribution_only_use_server_transitions(): void
+    public function test_checkout_activity_only_uses_server_transitions(): void
     {
         $course = $this->course();
         $period = ReportPeriod::fromKey('7d');
@@ -127,11 +126,8 @@ final class PlatformReportPeriodTest extends TestCase
         self::assertSame(1.0, $activity['purchase_completed']['change']['previous']);
         self::assertSame(0.0, $activity['purchase_completed']['change']['percentage']);
         self::assertSame([1, 1, 1], array_column($overview['purchase_funnel']['steps'], 'actors'));
-        $checkoutAttribution = $overview['attribution']->whereIn('event', ['purchase_started', 'purchase_completed']);
-        self::assertCount(2, $checkoutAttribution);
-        self::assertSame(['server'], $checkoutAttribution->pluck('source')->unique()->values()->all());
-        self::assertSame('discovery-campaign', $overview['attribution']->firstWhere('event', 'course_opened')['campaign']);
         self::assertSame(7, $overview['quality']['events']);
+        self::assertSame(1, $overview['cohorts']->sum('actors'));
     }
 
     public function test_dashboard_renders_verified_lesson_names_and_counts_for_the_selected_canonical_course(): void

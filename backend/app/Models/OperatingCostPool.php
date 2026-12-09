@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Support\Money;
+use App\Traits\RecordsStaffChanges;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 final class OperatingCostPool extends Model
 {
+    use RecordsStaffChanges;
     use SoftDeletes;
 
     public const BASE_CURRENCY = 'EGP';
+
     public const CURRENCIES = [
         self::BASE_CURRENCY => 'جنيه مصري — EGP',
         'USD' => 'دولار أمريكي — USD',

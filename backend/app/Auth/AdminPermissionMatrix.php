@@ -51,6 +51,8 @@ final class AdminPermissionMatrix
         'admin.classifications.index' => ['GET'],
         'admin.classifications.create' => ['GET'],
         'admin.classifications.edit' => ['GET'],
+        'admin.classifications.store' => ['POST'],
+        'admin.classifications.update' => ['PUT', 'PATCH'],
 
         // Educational content authoring and review workflows.
         'admin.courses.sections.create' => ['GET'],
@@ -97,6 +99,12 @@ final class AdminPermissionMatrix
     public function allows(User|string|null $role, ?string $routeName, string $method): bool
     {
         if ($role instanceof User) {
+            if (($routeName === 'admin.classifications.destroy' && strtoupper($method) === 'DELETE') || in_array($routeName, [
+                'admin.contacts.execute-account-deletion',
+                'admin.courses.commercial-report.export',
+            ], true)) {
+                return $role->active && $this->isAdministrator($role);
+            }
             $granular = app(StaffAccess::class)->allowsRoute($role, $routeName, $method);
             if ($granular !== null) {
                 return $granular;
@@ -171,6 +179,26 @@ final class AdminPermissionMatrix
         }
 
         return $this->normalizedRole($role) === 'admin';
+    }
+
+    public function canManageContentStaff(User $actor, User $target): bool
+    {
+        if (! $actor->active || $target->role !== 'moderator' || ! $this->allows($actor, 'admin.moderators.update', 'PUT')) {
+            return false;
+        }
+        if ($this->isAdministrator($actor)) {
+            return true;
+        }
+
+        $access = app(StaffAccess::class);
+        $targetGrants = array_intersect(array_keys(StaffAccess::permissionLabels()), $access->assignedPermissions($target) ?? []);
+        foreach ($targetGrants as $permission) {
+            if (! $access->allows($actor, $permission)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** @return array<string, list<string>> */

@@ -14,14 +14,6 @@ parameters:
 
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Order\:\:\$provider\.$#'
-			identifier: property.notFound
-			count: 6
-			path: app/Console/Commands/FinishedOrders.php
-
-
-
-		-
 			message: '#^Using nullsafe method call on non\-nullable type Carbon\\Carbon\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -415,18 +407,6 @@ parameters:
 
 
 		-
-			message: '#^Method App\\Http\\Controllers\\Auth\\RegisterController\:\:create\(\) has invalid return type App\\User\.$#'
-			identifier: class.notFound
-			count: 1
-			path: app/Http/Controllers/Auth/RegisterController.php
-
-		-
-			message: '#^Method App\\Http\\Controllers\\Auth\\RegisterController\:\:create\(\) should return App\\User but returns App\\Models\\User\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Http/Controllers/Auth/RegisterController.php
-
-		-
 			message: '#^Call to function is_string\(\) with string will always evaluate to true\.$#'
 			identifier: function.alreadyNarrowedType
 			count: 1
@@ -503,12 +483,6 @@ parameters:
 			identifier: property.phpDocType
 			count: 1
 			path: app/Http/Middleware/VerifyCsrfToken.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>system_key" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 3
-			path: app/Http/Requests/Admin/AdminNotificationRequest.php
 
 		-
 			message: '#^Access to an undefined property App\\Http\\Resources\\AdminNotificationsResource\:\:\$action_label_ar\.$#'
@@ -1765,60 +1739,6 @@ parameters:
 			path: app/Http/Resources/StudentProfileResource.php
 
 		-
-			message: '#^Access to an undefined property App\\Http\\Resources\\UsersResource\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/UsersResource.php
-
-		-
-			message: '#^Access to an undefined property App\\Http\\Resources\\UsersResource\:\:\$job_title\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/UsersResource.php
-
-		-
-			message: '#^Access to an undefined property App\\Http\\Resources\\UsersResource\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/UsersResource.php
-
-		-
-			message: '#^Access to an undefined property App\\Http\\Resources\\UsersResource\:\:\$phone\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/UsersResource.php
-
-		-
-			message: '#^Access to an undefined property App\\Http\\Resources\\UsersResource\:\:\$profile_deeplink\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/UsersResource.php
-
-		-
-			message: '#^Access to an undefined property App\\Http\\Resources\\UsersResource\:\:\$profile_image_url\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Http/Resources/UsersResource.php
-
-		-
-			message: '#^Access to an undefined property App\\Http\\Resources\\UsersResource\:\:\$wallet_coins\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/UsersResource.php
-
-		-
-			message: '#^Access to an undefined property App\\Http\\Resources\\UsersResource\:\:\$wallet_purchased_coins\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/UsersResource.php
-
-		-
-			message: '#^Access to an undefined property App\\Http\\Resources\\UsersResource\:\:\$wallet_reward_coins\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/UsersResource.php
-
-		-
 			message: '#^Strict comparison using \!\=\= between ''image'' and ''image'' will always evaluate to false\.$#'
 			identifier: notIdentical.alwaysFalse
 			count: 1
@@ -2017,163 +1937,6 @@ parameters:
 			count: 1
 			path: app/Models/AdminNotification.php
 
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Bank\:\:\$content_ar\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Bank.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Bank\:\:\$content_en\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Bank.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Bank\:\:\$description_ar\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Bank.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Bank\:\:\$description_en\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Bank.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Bank\:\:\$location_ar\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Bank.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Bank\:\:\$location_en\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Bank.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Bank\:\:\$name_ar\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Bank.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Bank\:\:\$name_en\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Bank.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Bank\:\:\$title_ar\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Bank.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Bank\:\:\$title_en\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Bank.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$car_licence\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Category.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$car_photo\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Category.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$car_photo2\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Category.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$certification\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Models/Category.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$content_ar\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Category.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$content_en\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Category.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$family\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Models/Category.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$galleyPhoto\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Category.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$identity\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Models/Category.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$licence\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Models/Category.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$location_ar\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Category.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$location_en\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Category.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$personal\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Category.php
-
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$photos\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Category.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$title_ar\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Category.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Category\:\:\$title_en\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Category.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\Certificate\:\:\$certificate_curriculum_revision\.$#'
@@ -3323,17 +3086,7 @@ parameters:
 			count: 1
 			path: app/Services/CourseCompletionService.php
 
-		-
-			message: '#^Access to an undefined property App\\Models\\Coupon\:\:\$course_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CourseCouponService.php
 
-		-
-			message: '#^Access to an undefined property App\\Models\\Coupon\:\:\$max_redemptions\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CourseCouponService.php
 
 
 
@@ -3427,17 +3180,7 @@ parameters:
 			count: 2
 			path: app/Services/CoursePlanHistoryReportService.php
 
-		-
-			message: '#^Access to an undefined property App\\Models\\Course\:\:\$authoring_version\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CoursePlanUpgradeAction.php
 
-		-
-			message: '#^Strict comparison using \!\=\= between string and null will always evaluate to true\.$#'
-			identifier: notIdentical.alwaysTrue
-			count: 1
-			path: app/Services/CoursePlanUpgradeAction.php
 
 
 		-
@@ -3551,11 +3294,6 @@ parameters:
 			count: 1
 			path: app/Services/CoursePublishingService.php
 
-		-
-			message: '#^Access to an undefined property App\\Models\\Course\:\:\$authoring_version\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CoursePurchaseAction.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\Course\:\:\$authoring_version\.$#'
@@ -3798,17 +3536,7 @@ parameters:
 			count: 3
 			path: app/Services/KashierCheckoutFlowService.php
 
-		-
-			message: '#^Access to an undefined property App\\Models\\Package\:\:\$direct_enabled\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/KashierCheckoutOrderService.php
 
-		-
-			message: '#^Access to an undefined property App\\Models\\Package\:\:\$is_active\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/KashierCheckoutOrderService.php
 
 
 		-

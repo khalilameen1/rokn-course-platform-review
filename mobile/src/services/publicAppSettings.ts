@@ -1,7 +1,13 @@
 import artworkCatalogue from '../config/contracts/app_artwork.json';
 import socialChannels from '../config/contracts/social_channels.json';
+import {queryClient} from './query/queryClient';
+import {publicQueryKeys} from './query/queryKeys';
+import {roknApiUrl} from '../constants/apiBaseUrl';
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
-import {getItem, saveItem} from './accountStorage';
+import {
+  getQueryPersistence,
+  restoreBeforeFailing,
+} from './query/queryPersistence';
 import {isServerTimestampFresh, serverNowMs} from '../utils/serverClock';
 import {trustedUpdateUrl} from './appVersionPolicy';
 import {payload as apiPayload} from './api/responseDecoding';
@@ -23,30 +29,12 @@ export type PublicAppSettings = {
   social_media?: Partial<Record<keyof typeof socialChannels, unknown>>;
 };
 
-let cachedSettings: PublicAppSettings | null = null;
-let cachedAt = 0;
-let pendingRequest: Promise<PublicAppSettings> | null = null;
-
 const CACHE_TTL_MS = 60 * 1000;
-const MAX_STALE_MS = 24 * 60 * 60 * 1000;
-const CACHE_STORAGE_KEY = '@rokn/public-app-settings/v3/ar';
+export const PUBLIC_SETTINGS_MAX_AGE = 24 * 60 * 60 * 1000;
 
 type StoredPublicAppSettings = {
   settings: PublicAppSettings;
   savedAt: number;
-};
-
-const readStoredSettings = async () => {
-  const stored = await getItem<StoredPublicAppSettings>(CACHE_STORAGE_KEY);
-  if (
-    !stored?.settings ||
-    typeof stored.settings !== 'object' ||
-    Array.isArray(stored.settings) ||
-    !Number.isFinite(stored.savedAt)
-  ) {
-    return null;
-  }
-  return stored;
 };
 
 const safeHttpsUrl = (value: unknown) => {
@@ -120,72 +108,71 @@ const normalizeSettings = (value: unknown): PublicAppSettings | null => {
     social_media: Object.fromEntries(
       Object.keys(socialChannels).map(channel => [
         channel,
-        (channel === 'whatsapp' ? safeWhatsAppUrl(social[channel]) : safeHttpsUrl(social[channel])) || undefined,
+        (channel === 'whatsapp'
+          ? safeWhatsAppUrl(social[channel])
+          : safeHttpsUrl(social[channel])) || undefined,
       ]),
     ),
   };
 };
 
-export const getPublicAppSettings = async (): Promise<PublicAppSettings> => {
-  if (cachedSettings && isServerTimestampFresh(cachedAt, CACHE_TTL_MS)) {
-    return cachedSettings;
-  }
-  if (pendingRequest) return pendingRequest;
+const settingsQueryKey = publicQueryKeys.appSettings(roknApiUrl);
 
-  const request: Promise<PublicAppSettings> = readStoredSettings()
-    .then(async stored => {
-      if (stored && isServerTimestampFresh(stored.savedAt, CACHE_TTL_MS)) {
-        const normalizedStored = normalizeSettings(stored.settings);
-        if (normalizedStored) {
-          cachedSettings = normalizedStored;
-          cachedAt = stored.savedAt;
-          return normalizedStored;
-        }
-      }
-      try {
+export const revivePublicSettings = (
+  value: unknown,
+): StoredPublicAppSettings | null => {
+  const snapshot = value as Partial<StoredPublicAppSettings> | null;
+  const settings = normalizeSettings(snapshot?.settings);
+  return settings &&
+    typeof snapshot?.savedAt === 'number' &&
+    isServerTimestampFresh(snapshot.savedAt, PUBLIC_SETTINGS_MAX_AGE)
+    ? {settings, savedAt: snapshot.savedAt}
+    : null;
+};
+
+export const getPublicAppSettings = async (): Promise<PublicAppSettings> => {
+  const snapshot = () =>
+    queryClient.getQueryData<StoredPublicAppSettings>(settingsQueryKey);
+  const cached = snapshot();
+  if (
+    cached &&
+    isServerTimestampFresh(cached.savedAt, CACHE_TTL_MS) &&
+    !queryClient.getQueryState(settingsQueryKey)?.isInvalidated
+  ) {
+    return cached.settings;
+  }
+
+  const restoring = getQueryPersistence(queryClient)?.restorePublic();
+  try {
+    const result = await queryClient.fetchQuery({
+      queryKey: settingsQueryKey,
+      staleTime: 0,
+      gcTime: PUBLIC_SETTINGS_MAX_AGE,
+      queryFn: restoreBeforeFailing(async () => {
         const response = await publicRequest.get('settings', {
           skipAuthorization: true,
         } as RoknRequestConfig);
-        const responsePayload = apiPayload<unknown>(response);
-        const settings = Array.isArray(responsePayload)
-          ? responsePayload[0]
-          : responsePayload;
-        if (
-          !settings ||
-          typeof settings !== 'object' ||
-          Array.isArray(settings)
-        ) {
-          throw new Error('PUBLIC_SETTINGS_CONTRACT_INVALID');
-        }
-        const normalized = normalizeSettings(settings);
-        if (!normalized) throw new Error('PUBLIC_SETTINGS_CONTRACT_INVALID');
-        cachedSettings = normalized;
-        cachedAt = serverNowMs();
-        await saveItem(CACHE_STORAGE_KEY, {
-          settings: normalized,
-          savedAt: cachedAt,
-        });
-        return normalized;
-      } catch (error) {
-        const storedSettings = normalizeSettings(stored?.settings);
-        if (
-          storedSettings &&
-          stored &&
-          isServerTimestampFresh(stored.savedAt, MAX_STALE_MS)
-        ) {
-          cachedSettings = storedSettings;
-          cachedAt = stored.savedAt;
-          return storedSettings;
-        }
-        throw error;
-      }
-    })
-    .finally(() => {
-      if (pendingRequest === request) pendingRequest = null;
-    });
+        const data = apiPayload<unknown>(response);
+        const settings = normalizeSettings(
+          Array.isArray(data) ? data[0] : data,
+        );
+        if (!settings) throw new Error('PUBLIC_SETTINGS_CONTRACT_INVALID');
 
-  pendingRequest = request;
-  return request;
+        return {settings, savedAt: serverNowMs()};
+      }),
+    });
+    return result.settings;
+  } catch (error) {
+    await restoring;
+    const fallback = snapshot();
+    if (
+      fallback &&
+      isServerTimestampFresh(fallback.savedAt, PUBLIC_SETTINGS_MAX_AGE)
+    ) {
+      return fallback.settings;
+    }
+    throw error;
+  }
 };
 
 export const safeDashboardUrl = (value: unknown) => {

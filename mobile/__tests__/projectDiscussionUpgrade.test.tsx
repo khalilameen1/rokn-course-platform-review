@@ -1,6 +1,8 @@
+jest.mock('@react-native-clipboard/clipboard', () => ({setString:jest.fn()}));
+import {layoutCoachChat} from './helpers/coachChatLayout';
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
-import {Text, TextInput} from 'react-native';
+import {Modal, Platform, Text, TextInput} from 'react-native';
 
 const mockQuote = jest.fn();
 const mockRead = jest.fn();
@@ -17,9 +19,9 @@ jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
 }));
 jest.mock('../src/components/ui/CopyButton', () => ({CopyButton: () => null}));
 jest.mock('../src/components/ui/AiResponseReportButton', () => ({
+  ...jest.requireActual('../src/components/ui/AiResponseReportButton'),
   AiResponseReportButton: () => null,
 }));
-jest.mock('react-native-svg', () => ({__esModule: true, default: 'Svg', Path: 'Path'}));
 
 import ProjectFeedbackPanel from '../src/components/VideoPlayer/projectTransition/ProjectFeedbackPanel';
 import {useCourseUpgradeOffer} from '../src/hooks/useCourseUpgradeOffer';
@@ -53,6 +55,7 @@ describe('optional exhausted project discussion', () => {
     node.props.accessibilityLabel === label && typeof node.props.onPress === 'function');
   const press = async (label: string) => {
     await act(async () => {buttons(label)[0].props.onPress();});
+    if(label === 'هل لديك سؤال؟') layoutCoachChat(renderer!);
   };
   const mount = async (props = panelProps()) => {
     await act(async () => {renderer = TestRenderer.create(<ProjectFeedbackPanel {...props} />);});
@@ -73,6 +76,12 @@ describe('optional exhausted project discussion', () => {
     expect(props.onRequestDiscussionUpgrade).not.toHaveBeenCalled();
     expect(renderer!.root.findAllByType(TextInput)).toHaveLength(0);
     await press('قم بترقية الاشتراك');
+    if (Platform.OS === 'ios') {
+      const modal = renderer!.root.findByType(Modal);
+      expect(modal.props.visible).toBe(false);
+      expect(props.onRequestDiscussionUpgrade).not.toHaveBeenCalled();
+      await act(async () => modal.props.onDismiss());
+    }
     expect(props.onRequestDiscussionUpgrade).toHaveBeenCalledWith(true);
     expect(props.onSend).not.toHaveBeenCalled();
   });
@@ -103,7 +112,10 @@ describe('optional exhausted project discussion', () => {
       if (reason === 'restore') props.draftRestoreError = true;
       if (reason === 'read') props.readError = 'تعذّر تحديث الرد';
       if (reason === 'hydrating') props.readHydrating = true;
-      if (reason === 'failed') props.thread.status = 'failed';
+      if (reason === 'failed') {
+        props.thread.status = 'failed';
+        props.thread.messages = [...props.thread.messages, {id:'inquiry',role:'user',status:'completed',text:'سؤال سابق'}];
+      }
       if (reason === 'summary') props.thread.transcriptIncluded = false;
       if (reason === 'revoked') props.thread.canReply = false;
       await mount(props);
@@ -146,6 +158,7 @@ describe('optional exhausted project discussion', () => {
     await act(async () => {renderer!.update(<Harness active={false} />);});
     mockQuote.mockClear();
     await act(async () => {renderer!.update(<Harness />);});
+    layoutCoachChat(renderer!);
     expect(mockRead).toHaveBeenCalledTimes(1);
     expect(mockQuote).not.toHaveBeenCalled();
     expect(texts()).toContain('جارٍ تحديث المناقشة');
@@ -171,7 +184,7 @@ describe('optional exhausted project discussion', () => {
     mockQuote.mockReturnValueOnce(old.promise).mockResolvedValueOnce(unavailable);
     await mount();
     await press('هل لديك سؤال؟');
-    await press('إغلاق المناقشة');
+    await press('الرجوع لتقرير المشروع');
     await press('هل لديك سؤال؟');
     await act(async () => {old.resolve(available);});
     expect(mockQuote).toHaveBeenCalledTimes(2);

@@ -138,6 +138,7 @@ import {resetDurableOutboxForTests} from '../src/services/durableOutbox';
 import {
   accountWritesOutbox,
   flushAccountWrites as flushPlaybackPreferenceWrites,
+  flushPendingAccountWrites,
   savePlaybackPreferencePatch,
 } from '../src/services/pendingAccountWrites';
 import {learnerCopy} from '../src/constants/learnerCopy';
@@ -359,6 +360,37 @@ describe('settings optimistic changes retain the last saved value', () => {
   afterEach(async () => {
     await act(async () => renderer.unmount());
     jest.restoreAllMocks();
+  });
+
+  it('shows an account opt-out from another device on the next Settings focus', async () => {
+    await act(async () => changeFocus(false));
+    mockAuthenticated = true;
+    mockValues.set('user-1:reminder', true);
+    mockProfile.mockResolvedValue({
+      notificationsEnabled: false,
+      watchHistoryEnabled: true,
+      marketingNotificationsEnabled: false,
+      videoQualityPreference: 'auto',
+      playbackSpeed: 1,
+    });
+    await act(async () => renderer.update(<Harness />));
+    await act(async () => changeFocus(true));
+    expect(preferences.notifications).toBe(false);
+    expect(mockValues.get('user-1:reminder')).toBe(false);
+    expect(mockNotificationUpdate).not.toHaveBeenCalled();
+
+    await act(async () => changeFocus(false));
+    mockProfile.mockResolvedValue({
+      notificationsEnabled: true,
+      watchHistoryEnabled: true,
+      marketingNotificationsEnabled: false,
+      videoQualityPreference: 'auto',
+      playbackSpeed: 1,
+    });
+    await act(async () => changeFocus(true));
+    expect(preferences.notifications).toBe(false);
+    expect(mockWrite).not.toHaveBeenCalledWith('user-1:reminder', true);
+    expect(mockPermission).not.toHaveBeenCalled();
   });
 
   it.each(cases)(
@@ -736,6 +768,49 @@ describe('settings optimistic changes retain the last saved value', () => {
     expect(mockWrite).toHaveBeenLastCalledWith('user-1:reminder', true);
     expect(preferences.notifications).toBe(true);
   });
+
+  it.each(['reconnect', 'new opt-in'] as const)(
+    'persists an offline notification opt-out and settles it on %s',
+    async recovery => {
+      await act(async () => renderer.unmount());
+      mockAuthenticated = true;
+      mockValues.set('user-1:reminder', true);
+      await act(async () => {
+        renderer = TestRenderer.create(<Harness />);
+      });
+      mockNotificationUpdate.mockRejectedValue(new Error('offline'));
+      await act(async () => preferences.toggleNotifications(false));
+      expect(preferences.notifications).toBe(false);
+      expect(mockNotificationUpdate).toHaveBeenCalledWith(false, mockBoundary);
+      const stored = () =>
+        accountWritesOutbox.get('notifications_opt_out', {
+          boundary: mockBoundary,
+        });
+      expect((await stored())?.payload.kind).toBe('notifications_opt_out');
+
+      mockNotificationUpdate
+        .mockClear()
+        .mockImplementation(async (value: boolean) => value);
+      if (recovery === 'new opt-in') {
+        await act(async () => {
+          await preferences.confirmNotifications();
+        });
+        expect(preferences.notifications).toBe(true);
+      } else {
+        await act(async () => renderer.unmount());
+        await act(async () => flushPendingAccountWrites());
+        await act(async () => {
+          renderer = TestRenderer.create(<Harness />);
+        });
+        expect(preferences.notifications).toBe(false);
+      }
+      await act(async () => flushPendingAccountWrites());
+      expect(mockNotificationUpdate.mock.calls).toEqual([
+        [recovery === 'new opt-in', mockBoundary],
+      ]);
+      expect(await stored()).toBeNull();
+    },
+  );
 
   it.each(['blur and return', 'unmount', 'account switch'] as const)(
     'does not launch an OS permission request after %s during capture',

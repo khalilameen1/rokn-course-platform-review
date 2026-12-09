@@ -107,7 +107,7 @@ describe('recovered course chat checkpoint arrival', () => {
         input: '',
         messagesRef,
         recordServerBlock: jest.fn(),
-        scheduleScrollToEnd: jest.fn(),
+        
         setInput: jest.fn(),
       };
       const Harness = ({interactive}: {interactive: boolean}) => {

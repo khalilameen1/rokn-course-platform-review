@@ -356,6 +356,20 @@ describe('saved library focus lifecycle', () => {
     await act(async () => renderer.unmount());
   });
 
+  it('deletes the open folder when its lessons loaded but the folder index failed', async () => {
+    mockGetSavedFolderOptions.mockRejectedValueOnce(new Error('offline'));
+    const view = await mountLibrary('7');
+    try {
+      expect(view.current.folderLoadError).not.toBe('');
+      expect(view.current.folderOptions.some(folder => folder.id === '7')).toBe(true);
+      await confirmDelete(view);
+      expect(mockDeleteSavedFolderOption).toHaveBeenCalledWith('7');
+      expect(view.current.activeFolderId).not.toBe('7');
+    } finally {
+      await view.unmount();
+    }
+  });
+
   it('retries folder reads remotely, keeps lessons on repeated failure, and restores offline fallback on refocus', async () => {
     mockGetSavedFolderOptions.mockRejectedValueOnce(new Error('offline'));
     const view = await mountLibrary();

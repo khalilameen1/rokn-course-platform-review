@@ -29,7 +29,7 @@ jest.mock('../src/constants/api', () => ({
 }));
 jest.mock('../src/constants/distribution', () => ({
   IS_STORE_DISTRIBUTION: false,
-  CAN_START_NATIVE_CHECKOUT: false,
+  CAN_RECOVER_STORE_RECEIPTS: false,
 }));
 jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: (...args: unknown[]) =>
@@ -55,7 +55,6 @@ jest.mock('../src/services/roknApi', () => ({
 }));
 jest.mock('../src/services/api/engagement', () => ({
   getEngagementMessage: jest.fn(async () => null),
-  getNextEngagementMessage: jest.fn(async () => null),
 }));
 jest.mock('../src/services/api/notifications', () => ({
   getNotificationsPage: jest.fn(async () => ({
@@ -208,7 +207,7 @@ describe('daily reward settlement reaches the visible wallet', () => {
     },
   );
 
-  it('updates course purchase balance when the daily credit settles after entry', async () => {
+  it('leaves course details alone when the daily credit settles after entry', async () => {
     const credit = deferred<ReturnType<typeof response>>();
     mockPost.mockReturnValue(credit.promise);
     await act(async () => {
@@ -219,17 +218,15 @@ describe('daily reward settlement reaches the visible wallet', () => {
     await act(async () =>
       renderer!.update(withQueryClient(<Course />, queryTestClient)),
     );
-    expect(course.commerce.balance).toBe(20);
-    expect(course.commerce.loading).toBe(false);
-    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(course.course.value?.id).toBe('3');
+    expect(mockGet).not.toHaveBeenCalled();
 
     await act(async () => {
       mockBalance = 27;
       credit.resolve(response({awarded: 7, balance: 27, reward_balance: 27}));
     });
-    expect(course.commerce.balance).toBe(27);
-    expect(course.commerce.rewardBalance).toBe(27);
-    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(course.course.notice).toBe('');
+    expect(mockGet).not.toHaveBeenCalled();
     expect(mockPost).toHaveBeenCalledTimes(1);
   });
 

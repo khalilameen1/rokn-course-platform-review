@@ -60,7 +60,6 @@ describe('course learning facade', () => {
       persistLocalPlaybackPosition: playback.persistLocalPlaybackPosition,
       pollCourseAssistantTurn: assistant.pollCourseAssistantTurn,
       quiesceLearningRuntime: projects.quiesceLearningRuntime,
-      readPlayerStateForScope: persistence.readPlayerStateForScope,
       reconcileServerSavedLessons: savedCollections.reconcileServerSavedLessons,
       removeLessonFromSavedFolder: savedCollections.removeLessonFromSavedFolder,
       reportPlaybackSessionEvent: playback.reportPlaybackSessionEvent,

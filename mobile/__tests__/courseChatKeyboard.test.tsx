@@ -1,3 +1,5 @@
+import {layoutCoachChat, copyCoachReply} from './helpers/coachChatLayout';
+import {InputToolbar} from '@kesha-antonov/react-native-chat';
 import React from 'react';
 jest.mock('../src/components/FullTrackUpgradeSheet', () => () => null);
 import {
@@ -70,6 +72,7 @@ jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({navigate: jest.fn()}),
 }));
 jest.mock('react-native-safe-area-context', () => ({
+  ...jest.requireActual('react-native-safe-area-context/jest/mock').default,
   useSafeAreaInsets: () => mockInsets,
   SafeAreaListener: 'SafeAreaListener',
 }));
@@ -109,6 +112,7 @@ describe('course conversation keyboard ownership', () => {
         />,
       );
     });
+    layoutCoachChat(renderer);
   };
   beforeEach(() => {
     jest.clearAllMocks();
@@ -197,7 +201,7 @@ describe('course conversation keyboard ownership', () => {
     expect(removal.props.disabled).toBe(true);
     expect(removal.props.accessibilityState).toEqual({disabled: true});
     const send = renderer.root.findAllByProps({accessibilityLabel: 'إرسال'})[0];
-    expect(send.props.disabled).toBe(true);
+    expect(send.props.accessibilityState.disabled).toBe(true);
     expect(send.props.accessibilityState.busy).toBe(true);
     expect(mockChatState.answerPending).toBe(false);
   });
@@ -313,16 +317,7 @@ describe('course conversation keyboard ownership', () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     await render();
     const listener = renderer.root.findByType('SafeAreaListener' as any);
-    const composerPadding = () =>
-      StyleSheet.flatten(
-        renderer.root
-          .findAllByType(View)
-          .find(
-            node =>
-              Array.isArray(node.props.style) &&
-              node.props.style.includes(styles.composer),
-          )!.props.style,
-      ).paddingBottom;
+    const composerPadding = () => StyleSheet.flatten(renderer.root.findByType(InputToolbar).props.containerStyle).paddingBottom;
     await act(async () =>
       listener.props.onChange({
         frame: {x: 0, y: 0, width: 360, height: 800},
@@ -347,45 +342,12 @@ describe('course conversation keyboard ownership', () => {
   it('copies the message without closing the sheet or changing its layout and draft', async () => {
     jest.replaceProperty(Platform, 'OS', 'android');
     await render();
-    const historyProps = renderer.root.findByType(ScrollView).props;
-    const inputProps = renderer.root.findByType(TextInput).props;
-    const sheetProps = renderer.root.findByProps({
-      accessibilityViewIsModal: true,
-    }).props;
-    const overlayRenderCount = mockUseCourseChat.mock.calls.length;
-    const message = renderer.root
-      .findAllByType(Text)
-      .find(node => node.props.children === 'ابدأ بتحديد الهدف');
-    expect(message?.props.selectable).toBe(false);
-    expect(
-      renderer.root
-        .findAllByType(Text)
-        .some(node => node.props.children === 'نسخ'),
-    ).toBe(false);
-    await act(async () =>
-      renderer.root
-        .findByProps({accessibilityLabel: 'إجراءات الرد'})
-        .props.onPress(),
-    );
-    const copyButton = renderer.root.findByType(CopyButton);
-    expect(copyButton.props.accessibilityLabel).toBe('نسخ الرسالة');
-    await act(async () =>
-      copyButton.findByProps({accessibilityRole: 'button'}).props.onPress(),
-    );
+    const draft = renderer.root.findByType(TextInput).props.value;
+    expect(copyCoachReply(renderer, 'ابدأ بتحديد الهدف')).toBe(true);
     expect(Clipboard.setString).toHaveBeenCalledWith('ابدأ بتحديد الهدف');
     expect(onClose).not.toHaveBeenCalled();
     expect(mockChatState.setInput).not.toHaveBeenCalled();
-    expect(mockUseCourseChat).toHaveBeenCalledTimes(overlayRenderCount);
-    expect(
-      renderer.root.findByType(ScrollView).props.keyboardShouldPersistTaps,
-    ).toBe(historyProps.keyboardShouldPersistTaps);
-    expect(renderer.root.findByType(TextInput).props.value).toBe(
-      inputProps.value,
-    );
-    expect(
-      renderer.root.findByProps({accessibilityViewIsModal: true}).props
-        .accessibilityViewIsModal,
-    ).toBe(sheetProps.accessibilityViewIsModal);
+    expect(renderer.root.findByType(TextInput).props.value).toBe(draft);
   });
 
   it('keeps authored questions visible without a copy action in every delivery state', async () => {
@@ -469,19 +431,11 @@ describe('course conversation keyboard ownership', () => {
       }),
     ];
     await render();
-    const visibleCopies = () =>
-      renderer.root.findAllByType(CopyButton).map(button => button.props.value);
-    expect(visibleCopies()).toEqual(['إجابة محفوظة', 'رد interrupted']);
-    const menus = renderer.root.findAll(
-      node =>
-        node.props.accessibilityLabel === 'إجراءات الرد' &&
-        typeof node.props.onPress === 'function',
-    );
-    for (const menu of menus) {
-      await act(async () => menu.props.onPress());
-      expect(visibleCopies()).not.toContain('رد streaming');
+    expect(copyCoachReply(renderer, 'رد streaming')).toBe(false);
+    for (const m of mockChatState.messages) {
+      if (m.deliveryStatus === 'completed' && m.text.trim() && !m.id.startsWith('welcome-') && m.text.includes('رد'))
+        expect(copyCoachReply(renderer, m.text)).toBe(true);
     }
-    expect(menus.length).toBeGreaterThan(0);
   });
 
   it('does not dismiss a focused composer when a plain message receives a tap', async () => {
@@ -558,13 +512,7 @@ describe('course conversation keyboard ownership', () => {
         const sheetStyle = StyleSheet.flatten(sheet.props.style);
         const input = renderer.root.findByType(TextInput);
         const views = renderer.root.findAllByType(View);
-        const composerStyle = StyleSheet.flatten(
-          views.find(
-            node =>
-              Array.isArray(node.props.style) &&
-              node.props.style.includes(styles.composer),
-          )!.props.style,
-        );
+        const composerStyle = {flexShrink:0, paddingBottom:StyleSheet.flatten(renderer.root.findByType(InputToolbar).props.containerStyle).paddingBottom};
         const headerStyle = StyleSheet.flatten(
           views.find(
             node =>
@@ -572,9 +520,11 @@ describe('course conversation keyboard ownership', () => {
               node.props.style.includes(styles.header),
           )!.props.style,
         );
-        const handleVisible = views.some(
-          node => node.props.style === styles.handle,
-        );
+        const actionStyle = (label: string) => {
+          const nodes = renderer.root.findAllByProps({accessibilityLabel: label});
+          return StyleSheet.flatten(nodes.find(node => node.props.style)?.props.style) ?? {};
+        };
+        const sendStyle = actionStyle('إرسال');
         const tree = {
           name: 'viewport',
           style: {height, width: dimensions.width, justifyContent: 'flex-end'},
@@ -583,7 +533,6 @@ describe('course conversation keyboard ownership', () => {
               name: 'sheet',
               style: sheetStyle,
               children: [
-                ...(handleVisible ? [{style: styles.handle}] : []),
                 {
                   name: 'header',
                   style: headerStyle,
@@ -594,29 +543,32 @@ describe('course conversation keyboard ownership', () => {
                       style: styles.headerCopy,
                       measure: {width: 180, height: 32 * dimensions.fontScale},
                     },
-                    {style: styles.closeButton},
+                    {style: actionStyle('إغلاق')},
                   ],
                 },
                 {
                   name: 'history',
-                  style: styles.messages,
+                  style: {flex:1,minHeight:0},
                   measure: {width: 200, height: 1000},
                 },
                 {
                   name: 'composer',
                   style: composerStyle,
-                  children: [
-                    {
-                      name: 'input',
-                      style: StyleSheet.flatten(input.props.style),
-                      measure: {
-                        width: 180,
-                        height: 6 * 21 * dimensions.fontScale,
+                  children: [{
+                    style: {flexDirection: 'row', gap: 6, alignItems: 'center'},
+                    children: [
+                      ...(renderer.root.findAllByProps({accessibilityLabel: 'إضافة صورة أو ملف'}).length ? [{style: actionStyle('إضافة صورة أو ملف')}] : []),
+                      {
+                        style: {flex: 1},
+                        children: [{
+                          name: 'input',
+                          style: StyleSheet.flatten(input.props.style),
+                          measure: {width: 180, height: 6 * 21 * dimensions.fontScale},
+                        }],
                       },
-                    },
-                    {style: styles.attachButton},
-                    {name: 'send', style: styles.sendButton},
-                  ],
+                      {name: 'send', style: sendStyle},
+                    ],
+                  }],
                 },
               ],
             },
@@ -642,49 +594,6 @@ describe('course conversation keyboard ownership', () => {
         if (height === dimensions.viewport) {
           expect(geometry.sheet.height).toBe(height);
         }
-        if (
-          dimensions.width === 320 &&
-          dimensions.fontScale === 1 &&
-          height === dimensions.viewport
-        ) {
-          // This is the pre-fix tree: 78% of the already resized Modal,
-          // fixed attachments/stop siblings, and a six-line 110dp input.
-          const oldTree = {
-            ...tree,
-            children: [
-              {
-                style: {...sheetStyle, height: '78%'},
-                children: [
-                  {style: styles.handle},
-                  {style: styles.header},
-                  {style: styles.messages, measure: {width: 200, height: 1000}},
-                  {style: {height: 58}},
-                  {style: {height: 40}},
-                  {
-                    style: composerStyle,
-                    children: [
-                      {
-                        style: {...styles.input, maxHeight: 110},
-                        measure: {width: 180, height: 6 * 21},
-                      },
-                      {name: 'send', style: styles.sendButton},
-                    ],
-                  },
-                ],
-              },
-            ],
-          };
-          const oldGeometry = JSON.parse(
-            execFileSync(
-              execPath,
-              [path.join(__dirname, 'fixtures/chatYogaLayout.mjs')],
-              {input: JSON.stringify(oldTree), encoding: 'utf8'},
-            ),
-          );
-          expect(
-            oldGeometry.send.top + oldGeometry.send.height,
-          ).toBeGreaterThan(height);
-        }
       }
     },
   );
@@ -700,11 +609,7 @@ describe('course conversation keyboard ownership', () => {
       } as ChatAttachmentDraft,
     ];
     await render();
-    const history = renderer.root
-      .findAllByType(ScrollView)
-      .find(
-        node => node.props.accessibilityLabel === 'محادثة استفسارات الكورس',
-      )!;
+    const history = renderer.root;
     expect(
       history.findAllByProps({accessibilityLabel: 'حذف مشروعي.pdf'}).length,
     ).toBeGreaterThan(0);

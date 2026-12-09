@@ -6,7 +6,7 @@ import {
   getSavedLessonFolderMembership,
   type SavedFolderOption,
 } from '../courseLearningApi';
-import {isWatchLaterFolderName, findSavedFolder} from '../courseLearning/savedFolderNames';
+import {isWatchLaterFolderName, findSavedFolder, withCreatedFolder} from '../courseLearning/savedFolderNames';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
@@ -14,6 +14,7 @@ import {
 } from '../../../services/accountStorage';
 import type {RootState} from '../../../store/store';
 import {savedActionError} from '../courseLearning/savedActionError';
+import {httpFailureOf} from '../../../constants/apiHttpError';
 
 /**
  * Facebook-style "Save to collection" sheet: each list row shows whether it
@@ -123,14 +124,20 @@ export function useSavedFolderPicker({
           if (!stillOwned(generation)) return;
           assertAccountSessionBoundary(boundary);
           const membershipRevision = membershipRevisionRef.current;
+          let cacheOnly = false;
           const snapshot =
             membershipEnabled && lessonId
               ? await getSavedLessonFolderMembership(lessonId).catch(error => {
                   if (error instanceof Error &&
                       error.message === 'SAVED_LESSON_STATE_CHANGED_DURING_READ' &&
                       stillOwned(generation)) {
-                    return getSavedLessonFolderMembership(lessonId).catch(() => null);
+                    return getSavedLessonFolderMembership(lessonId);
                   }
+                  throw error;
+                }).catch(error => {
+                  // Older servers may only expose the folder index. A failed connection
+                  // needs the local index, not another request to the same server.
+                  cacheOnly = httpFailureOf(error).status !== 404;
                   return null;
                 })
               : null;
@@ -138,7 +145,9 @@ export function useSavedFolderPicker({
           if (!stillOwned(generation)) return;
           const nextFolders =
             snapshot?.folders ??
-            (requireFresh
+            (cacheOnly
+              ? await getSavedFolderOptions({cacheOnly: true})
+              : requireFresh
               ? await getSavedFolderOptions({requireFresh: true})
               : await getSavedFolderOptions());
           assertAccountSessionBoundary(boundary);
@@ -291,10 +300,7 @@ export function useSavedFolderPicker({
       const created = await createSavedFolderOption(normalizedName);
       assertAccountSessionBoundary(boundary);
       if (!stillOwned(generation)) return;
-      setFolders(current => [
-        ...current.filter(folder => folder.id !== created.id),
-        created,
-      ]);
+      setFolders(current => withCreatedFolder(current, created));
       setName(current => (current.trim() === normalizedName ? '' : current));
       saveInFolder(created);
     } catch (cause) {

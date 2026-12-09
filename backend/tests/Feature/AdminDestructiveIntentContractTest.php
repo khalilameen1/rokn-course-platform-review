@@ -25,7 +25,7 @@ final class AdminDestructiveIntentContractTest extends TestCase
 
         self::assertNotNull($route);
         self::assertSame(['POST'], $route->methods());
-        self::assertContains('admin.only', $route->gatherMiddleware());
+        self::assertContains('admin', $route->gatherMiddleware());
         self::assertContains('admin.audit', $route->gatherMiddleware());
         self::assertContains('throttle:6,1', $route->gatherMiddleware());
     }

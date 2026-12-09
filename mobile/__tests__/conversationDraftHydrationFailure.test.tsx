@@ -39,13 +39,10 @@ jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({
 import {publicRequest} from '../src/constants/api';
 import {captureAccountSessionBoundary} from '../src/services/accountStorage';
 import {learnerDraftFileIsReadable} from '../src/services/learnerDraftFiles';
-import {useFeedbackComposer} from '../src/screens/feedback/useFeedbackComposer';
 import {useFeedbackCases} from '../src/screens/feedback/useFeedbackCases';
 import {useCourseChatConversation} from '../src/components/VideoPlayer/courseChat/useCourseChatConversation';
 import {
-  saveProductFeedbackDraft,
   saveProductFeedbackReplyDraft,
-  loadProductFeedbackDraft,
   loadProductFeedbackReplyDraft,
 } from '../src/services/productFeedback';
 import {
@@ -107,14 +104,6 @@ describe('local conversation hydration failure is not an empty draft', () => {
   it.each(['account', 'destination'] as const)(
     'ignores retained restore callbacks after changing %s',
     async change => {
-      await saveProductFeedbackDraft({
-        category: 'problem',
-        message: 'مسودة قديمة محفوظة',
-        attachment: file,
-        clientRequestId: requestId,
-        includeDiagnostics: false,
-        updatedAt: Date.now(),
-      });
       await saveProductFeedbackReplyDraft(caseId, {
         message: 'رد قديم',
         attachment: file,
@@ -132,20 +121,14 @@ describe('local conversation hydration failure is not an empty draft', () => {
       jest
         .mocked(learnerDraftFileIsReadable)
         .mockRejectedValue(new Error('EIO'));
-      let composer!: ReturnType<typeof useFeedbackComposer>;
       let cases!: ReturnType<typeof useFeedbackCases>;
       let chat!: ReturnType<typeof useCourseChatConversation>;
       let courseId = '3';
-      let sourceScreen = 'settings';
+      let reportId = caseId;
       const inFlightAttachmentIds = {current: new Set<string>()};
       const inFlightRequestId = {current: () => undefined};
       const Harness = () => {
-        composer = useFeedbackComposer({
-          identityKey: mockBoundary.scope,
-          locale: 'ar',
-          sourceScreen,
-        });
-        cases = useFeedbackCases(mockBoundary.scope, caseId);
+        cases = useFeedbackCases(mockBoundary.scope, reportId);
         chat = useCourseChatConversation({
           courseId,
           conversationScope: `${mockBoundary.scope}:${courseId}`,
@@ -160,11 +143,9 @@ describe('local conversation hydration failure is not an empty draft', () => {
         renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
         await flush();
       });
-      expect(composer.draftRestoreError).toBe(true);
       expect(cases.replyRestoreError).toBe(true);
       expect(chat.hydrationError).not.toBe('');
       const oldRetries = [
-        composer.retryDraftRestore,
         cases.retryReplyRestore,
         chat.retryHydration,
       ];
@@ -173,11 +154,10 @@ describe('local conversation hydration failure is not an empty draft', () => {
         mockBoundary = {scope: 'user-2', epoch: mockBoundary.epoch + 1};
       else {
         courseId = '4';
-        sourceScreen = 'help';
       }
       await act(async () => {
         if (change === 'destination')
-          cases.selectCase('01ARZ3NDEKTSV4RRFFQ69G5FAW');
+          reportId = '01ARZ3NDEKTSV4RRFFQ69G5FAW';
         renderer!.update(withQueryClient(<Harness />, feedbackClient));
         await flush();
       });
@@ -193,14 +173,6 @@ describe('local conversation hydration failure is not an empty draft', () => {
   );
 
   it('does not adopt or erase the previous account draft when a delayed local read settles after switching accounts', async () => {
-    await saveProductFeedbackDraft({
-      category: 'problem',
-      message: 'مسودة الحساب الأول',
-      attachment: file,
-      clientRequestId: requestId,
-      includeDiagnostics: false,
-      updatedAt: Date.now(),
-    });
     await saveProductFeedbackReplyDraft(caseId, {
       message: 'رد الحساب الأول',
       attachment: file,
@@ -220,17 +192,11 @@ describe('local conversation hydration failure is not an empty draft', () => {
       release = resolve;
     });
     jest.mocked(learnerDraftFileIsReadable).mockReturnValue(pending);
-    let composer!: ReturnType<typeof useFeedbackComposer>;
     let cases!: ReturnType<typeof useFeedbackCases>;
     let chat!: ReturnType<typeof useCourseChatConversation>;
     const inFlightAttachmentIds = {current: new Set<string>()};
     const inFlightRequestId = {current: () => undefined};
     const Harness = () => {
-      composer = useFeedbackComposer({
-        identityKey: mockBoundary.scope,
-        locale: 'ar',
-        sourceScreen: 'settings',
-      });
       cases = useFeedbackCases(mockBoundary.scope, caseId);
       chat = useCourseChatConversation({
         courseId: '3',
@@ -255,8 +221,6 @@ describe('local conversation hydration failure is not an empty draft', () => {
       await flush();
     });
     await act(async () => jest.advanceTimersByTimeAsync(1000));
-    expect(composer.message).toBe('');
-    expect(composer.ready).toBe(true);
     expect(cases.replyMessage).toBe('');
     expect(chat.hydrated).toBe(true);
     expect(
@@ -269,10 +233,6 @@ describe('local conversation hydration failure is not an empty draft', () => {
     });
     mockBoundary = {scope: 'user-1', epoch: mockBoundary.epoch + 1};
     jest.mocked(learnerDraftFileIsReadable).mockResolvedValue(true);
-    expect(await loadProductFeedbackDraft()).toMatchObject({
-      message: 'مسودة الحساب الأول',
-      attachment: file,
-    });
     expect(await loadProductFeedbackReplyDraft(caseId)).toMatchObject({
       message: 'رد الحساب الأول',
       attachment: file,
@@ -285,52 +245,6 @@ describe('local conversation hydration failure is not an empty draft', () => {
     );
     expect(publicRequest.post).not.toHaveBeenCalled();
   });
-
-  it.each([false, true])(
-    'preserves a support draft and restores its request (new same-account epoch: %s)',
-    async newEpoch => {
-      await saveProductFeedbackDraft({
-        category: 'problem',
-        message: 'مسودة الملاحظة الأصلية',
-        attachment: file,
-        clientRequestId: requestId,
-        includeDiagnostics: false,
-        updatedAt: Date.now(),
-      });
-      jest
-        .mocked(learnerDraftFileIsReadable)
-        .mockRejectedValue(new Error('EIO'));
-      let hook!: ReturnType<typeof useFeedbackComposer>;
-      const Harness = () => {
-        hook = useFeedbackComposer({
-          identityKey: mockBoundary.scope,
-          locale: 'ar',
-          sourceScreen: 'settings',
-        });
-        return null;
-      };
-      await act(async () => {
-        renderer = TestRenderer.create(withQueryClient(<Harness />, feedbackClient));
-        await flush();
-      });
-      await act(async () => jest.advanceTimersByTimeAsync(1000));
-      expect(hook.ready).toBe(false);
-      jest.mocked(learnerDraftFileIsReadable).mockResolvedValue(true);
-      expect(await loadProductFeedbackDraft()).toMatchObject({
-        clientRequestId: requestId,
-        attachment: file,
-      });
-      if (newEpoch)
-        mockBoundary = {...mockBoundary, epoch: mockBoundary.epoch + 1};
-      await act(async () => {
-        hook.retryDraftRestore();
-        await flush();
-      });
-      expect(hook.ready).toBe(true);
-      expect(hook.message).toBe('مسودة الملاحظة الأصلية');
-      expect(publicRequest.post).not.toHaveBeenCalled();
-    },
-  );
 
   it.each([false, true])(
     'preserves a support reply and retries only its read (new same-account epoch: %s)',

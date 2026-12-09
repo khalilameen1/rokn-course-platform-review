@@ -254,19 +254,15 @@ export const useProjectSubmission = ({
         if (!ownsPreparation()) return;
         const code = error instanceof Error ? error.message : '';
         Alert.alert(
-          code === 'LEARNER_DRAFT_STORAGE_FULL'
-            ? 'اكتملت مساحة الملفات المعلّقة'
-            : code === 'PROJECT_FILE_TOO_LARGE'
+          code === 'PROJECT_FILE_TOO_LARGE'
             ? 'حجم الملف كبير'
             : code === 'PROJECT_FILE_TYPE_UNSUPPORTED'
             ? 'صيغة الملف غير مدعومة'
             : 'تعذّر قراءة حجم الملف',
-          code === 'LEARNER_DRAFT_STORAGE_FULL'
-            ? `اتصل بالإنترنت لإرسال الملفات المعلّقة\nو${learnerCopy.retry}`
-            : code === 'PROJECT_FILE_TOO_LARGE'
+          code === 'PROJECT_FILE_TOO_LARGE'
             ? `الحد الأقصى ${maximumFileSizeLabel}\nاختر نسخة أصغر`
             : code === 'PROJECT_FILE_TYPE_UNSUPPORTED'
-            ? `اختر ${PROJECT_SUBMISSION_FORMATS_LABEL}`
+            ? `اختر ${fileTypesLabel || PROJECT_SUBMISSION_FORMATS_LABEL}`
             : 'اختر الملف مرة أخرى أو نسخة أصغر',
         );
         return;
@@ -401,6 +397,7 @@ export const useProjectSubmission = ({
       note,
       maximumFileBytes,
       maximumFileSizeLabel,
+    fileTypesLabel,
       onOutcome,
       onSubmit,
       ownsProject,
@@ -519,16 +516,20 @@ export const useProjectSubmission = ({
       if (!ownsPicker()) return;
       const code = error instanceof Error ? error.message : '';
       if (code === 'ACCOUNT_CHANGED_DURING_REQUEST') return;
+      if (code === 'LEARNER_DRAFT_STORAGE_FULL') {
+        Alert.alert('اكتملت مساحة الملفات المعلّقة', 'اتصل بالإنترنت لإرسال الملفات المعلّقة ثم حاول مرة أخرى');
+        return;
+      }
       Alert.alert(
-        code === 'PROJECT_FILE_TOO_LARGE'
+        (code === 'PROJECT_FILE_TOO_LARGE' || code === 'LEARNER_FILE_TOO_LARGE')
           ? 'حجم الملف كبير'
           : code === 'PROJECT_FILE_TYPE_UNSUPPORTED'
           ? 'صيغة الملف غير مدعومة'
           : 'تعذّر قراءة الملف',
-        code === 'PROJECT_FILE_TOO_LARGE'
+        (code === 'PROJECT_FILE_TOO_LARGE' || code === 'LEARNER_FILE_TOO_LARGE')
           ? `الحد الأقصى ${maximumFileSizeLabel}\nاختر نسخة أصغر`
           : code === 'PROJECT_FILE_TYPE_UNSUPPORTED'
-          ? `اختر ${PROJECT_SUBMISSION_FORMATS_LABEL}`
+          ? `اختر ${fileTypesLabel || PROJECT_SUBMISSION_FORMATS_LABEL}`
           : 'اختر الملف مرة أخرى أو نسخة أصغر',
       );
     } finally {
@@ -541,6 +542,7 @@ export const useProjectSubmission = ({
     maximumFiles,
     maximumFileBytes,
     maximumFileSizeLabel,
+    fileTypesLabel,
     draftReady,
     ownsProject,
     selectedFiles.length,

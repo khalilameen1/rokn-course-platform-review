@@ -15,7 +15,6 @@ jest.mock('../src/services/accountStorage', () => ({
   accountScopedStorageKey: jest.fn(async (key: string) => `${key}:user-7`),
 }));
 jest.mock('../src/services/publicLinks', () => ({
-  privacyPolicyUrl: 'https://rokn.app/privacy-policy',
 }));
 jest.mock('expo-document-picker', () => ({getDocumentAsync: jest.fn()}));
 jest.mock('../src/utils/secureRandom', () => ({
@@ -47,10 +46,14 @@ jest.mock('../src/services/productAnalytics', () => ({
 }));
 jest.mock('../src/services/checkoutRouting', () => ({
   courseCheckoutTransport: {
-    kind: 'native',
-    channel: 'appstore',
-    apiChannel: 'apple',
+    kind: 'external',
+    channel: 'direct',
+    apiChannel: 'direct',
+    surface: 'browser',
   },
+}));
+jest.mock('../src/services/coinCheckoutProvider', () => ({
+  openCourseBrowserCheckoutSurface: jest.fn(),
 }));
 jest.mock('../src/services/coinCheckout', () => ({
   openCoinCheckout: jest.fn(),
@@ -62,7 +65,6 @@ jest.mock('../src/services/api/courseCheckout', () => ({
   getCourseCheckout: jest.fn(),
   authorizeCourseCheckout: jest.fn(),
   cancelCourseCheckout: jest.fn(),
-  selectCheckoutPackage: jest.fn(),
 }));
 
 import {publicRequest} from '../src/constants/api';
@@ -310,7 +312,8 @@ describe('Lesson completion and pending course upgrades', () => {
   it('reconciles a pending upgrade on its actual late Apple credit event without another payment', async () => {
     const pending: CourseCheckout = {
       id: 'audit-native-upgrade',
-      channel: 'apple',
+      channel: 'direct',
+      fundingMode: 'course_payment',
       status: 'pending_payment',
       courseId: '3',
       planCode: 'mentor',
@@ -318,15 +321,14 @@ describe('Lesson completion and pending course upgrades', () => {
       originalPrice: 250,
       discountAmount: 0,
       finalPrice: 250,
-      paidCoins: 250,
+      paidCoins: 0,
       rewardCoins: 0,
       paidBalance: 0,
       rewardBalance: 0,
-      deficit: 250,
+      deficit: 0,
       remainingPaidCoins: 650,
       remainingRewardCoins: 0,
       expiresAt: '2099-01-01T00:00:00Z',
-      packages: [],
     };
     (getLatestCourseCheckout as jest.Mock).mockResolvedValue(pending);
     (resumeCourseCheckout as jest.Mock).mockResolvedValue(pending);

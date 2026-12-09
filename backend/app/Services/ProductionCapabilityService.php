@@ -9,7 +9,6 @@ use App\Support\SocialEndpoint;
 use App\Support\ProductionHost;
 
 use App\Jobs\RecordQueueHeartbeat;
-use App\Models\Package;
 use App\Models\Setting;
 use App\Support\AndroidPackageName;
 use App\Support\AppLinkIdentity;
@@ -17,7 +16,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 final class ProductionCapabilityService
@@ -42,6 +40,7 @@ final class ProductionCapabilityService
      *     payment: array{ready: bool, reason: string},
      *     ai: array{ready: bool, reason: string},
      *     mail: array{ready: bool, reason: string},
+     *     chatwoot: array{ready: bool, reason: string},
      *     push: array{ready: bool, reason: string},
      *     social: array{ready: bool, reason: string, google: array, facebook: array, tiktok: array, apple: array, callbacks: array, handoff: array},
      *     app_links: array{ready: bool, reason: string, android: array, apple: array},
@@ -125,6 +124,7 @@ final class ProductionCapabilityService
         $ai = $this->aiCapability();
         $mail = $this->mailCapability();
         $push = $this->pushCapability();
+        $chatwoot = $this->chatwootCapability();
         $social = $this->socialCapability();
         $appLinks = $this->appLinksCapability($launchChannels);
         $queue = $this->queueCapability();
@@ -149,6 +149,7 @@ final class ProductionCapabilityService
                 && $ai['ready']
                 && $mail['ready']
                 && $push['ready']
+                && $chatwoot['ready']
                 && $social['ready']
                 && $appLinks['ready']
                 && $queue['ready']
@@ -161,6 +162,7 @@ final class ProductionCapabilityService
                 'ai' => $ai,
                 'mail' => $mail,
                 'push' => $push,
+                'chatwoot' => $chatwoot,
                 'social' => $social,
                 'app_links' => $appLinks,
                 'queue' => $queue,
@@ -188,21 +190,11 @@ final class ProductionCapabilityService
                 : ($productionModeReady ? "Kashier مضبوط على {$mode}" : 'الإنتاج ما زال يستخدم وضع Kashier التجريبي')
         );
 
-        $packageColumnsReady = Schema::hasTable('packages')
-            && Schema::hasColumn('packages', 'google_product_id')
-            && Schema::hasColumn('packages', 'apple_product_id');
-        $googleProductsReady = $packageColumnsReady
-            && Package::query()
-                ->where('google_enabled', true)
-                ->whereNotNull('google_product_id')
-                ->where('google_product_id', '<>', '')
-                ->exists();
         $googleCredentials = $this->decodedJsonCredential(
             config('store_billing.google.credentials_base64'),
             config('store_billing.google.credentials_file')
         );
-        $googleReady = $googleProductsReady
-            && AndroidPackageName::isValid(trim((string) config('store_billing.google.package_name')))
+        $googleReady = AndroidPackageName::isValid(trim((string) config('store_billing.google.package_name')))
             && is_array($googleCredentials)
             && filter_var($googleCredentials['client_email'] ?? null, FILTER_VALIDATE_EMAIL) !== false
             && $this->filled($googleCredentials['private_key'] ?? null)
@@ -214,23 +206,16 @@ final class ProductionCapabilityService
         $google = $this->item(
             $googleReady,
             $googleReady
-                ? 'منتجات Play والتحقق الخادمي وإشعارات الاسترداد مضبوطة'
-                : 'منتجات Google Play أو service account أو package name أو RTDN ناقصة'
+                ? 'التحقق من إيصالات Google Play وإشعارات الاسترداد مضبوطين'
+                : 'بيانات التحقق من إيصالات Google Play أو إشعارات RTDN ناقصة'
         );
 
-        $appleProductsReady = $packageColumnsReady
-            && Package::query()
-                ->where('apple_enabled', true)
-                ->whereNotNull('apple_product_id')
-                ->where('apple_product_id', '<>', '')
-                ->exists();
         $applePrivateKey = $this->configuredFileOrBase64(
             config('store_billing.apple.private_key_base64'),
             config('store_billing.apple.private_key_file')
         );
         $appleRoots = (array) config('store_billing.apple.root_certificate_sha256', []);
-        $appleReady = $appleProductsReady
-            && $this->validAppleBundleId(trim((string) config('store_billing.apple.bundle_id')))
+        $appleReady = $this->validAppleBundleId(trim((string) config('store_billing.apple.bundle_id')))
             && $this->filled(config('store_billing.apple.issuer_id'))
             && $this->filled(config('store_billing.apple.key_id'))
             && is_string($applePrivateKey)
@@ -242,12 +227,12 @@ final class ProductionCapabilityService
         $apple = $this->item(
             $appleReady,
             $appleReady
-                ? 'منتجات App Store ومفتاح التحقق وجذور Apple مضبوطة'
-                : 'منتجات App Store أو issuer/key أو private key أو جذور Apple ناقصة'
+                ? 'مفتاح التحقق من إيصالات App Store وجذور Apple مضبوطة'
+                : 'بيانات التحقق من إيصالات App Store أو issuer/key أو private key أو جذور Apple ناقصة'
         );
 
         $required = [
-            'kashier' => in_array(AppReleasePolicyService::CHANNEL_DIRECT, $launchChannels, true),
+            'kashier' => $launchChannels !== [],
             'google_play' => in_array(AppReleasePolicyService::CHANNEL_PLAY, $launchChannels, true),
             'app_store' => in_array(AppReleasePolicyService::CHANNEL_APP_STORE, $launchChannels, true),
         ];
@@ -348,6 +333,21 @@ final class ProductionCapabilityService
                 ? 'SMTP transactional mail and sender are configured'
                 : 'Transactional mail host, credentials, port, or sender is incomplete'
         );
+    }
+
+    private function chatwootCapability(): array
+    {
+        $url = (string) config('services.chatwoot.url');
+        $ready = filter_var($url, FILTER_VALIDATE_URL) !== false
+            && parse_url($url, PHP_URL_SCHEME) === 'https'
+            && (int) config('services.chatwoot.account_id') > 0
+            && (int) config('services.chatwoot.report_inbox_id') > 0
+            && $this->configured('services.chatwoot.website_token')
+            && $this->configured('services.chatwoot.identity_secret')
+            && $this->configured('services.chatwoot.api_token')
+            && $this->configured('services.chatwoot.report_webhook_secret');
+
+        return $this->item($ready, $ready ? 'إعدادات Chatwoot موجودة من غير فحص اتصال' : 'إعدادات دعم Chatwoot ناقصة أو غير صالحة');
     }
 
     private function pushCapability(): array

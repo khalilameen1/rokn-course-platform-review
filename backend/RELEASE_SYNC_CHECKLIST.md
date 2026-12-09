@@ -9,7 +9,7 @@ deployed.
 | Capability | Dashboard owner | API contract | Mobile consumer |
 | --- | --- | --- | --- |
 | Courses, modules, short lessons, previews and projects | Courses | `/courses`, `/courses/{id}`, progress/project endpoints | Home, course details, course player |
-| Course price and unlock | Courses / Packages | wallet snapshot and `/courses/authorize` | Course purchase sheet |
+| Course price and unlock | Courses / Packages | course checkout quote and `/course-checkouts/{checkout}/authorize` | Course purchase sheet |
 | Paid versus reward coins | Packages / Settings | wallet ledger | Wallet details |
 | Reward limits | Settings → wallet/support | `/economy-config`, `/rewards/daily`, watch history and completion events | Home and course player |
 | College grants and promo access | Course codes | `/course-codes/redeem` | Course details |

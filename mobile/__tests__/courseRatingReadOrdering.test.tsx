@@ -27,7 +27,7 @@ jest.mock('../src/services/accountStorage', () => ({
   assertAccountSessionBoundary: jest.fn(),
 }));
 jest.mock('../src/constants/distribution', () => ({
-  CAN_START_NATIVE_CHECKOUT: false,
+  CAN_RECOVER_STORE_RECEIPTS: false,
 }));
 jest.mock('../src/services/coinCheckout', () => ({}));
 jest.mock('../src/components/VideoPlayer/courseLearningApi', () => ({

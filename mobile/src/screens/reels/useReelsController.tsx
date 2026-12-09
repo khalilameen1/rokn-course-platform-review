@@ -333,9 +333,7 @@ export const useReelsController = () => {
     revisionReloadPending: courseRevisionPendingRef,
     scheduleDelayedAction,
     scopeKey: `${identityKey}:${requestedCourseViewKey}`,
-    selectedQuality,
     serverSession,
-    setConnectionNote,
     setCourse,
     sessionsClosed: closedPlaybackSessionsRef,
   });
@@ -558,7 +556,8 @@ export const useReelsController = () => {
             : current,
         );
         watchProjectUntilResolved(projectId);
-      } else if (result.submissionStatus === 'review_unavailable') {
+      } else if (result.submissionStatus === 'review_unavailable' || result.submissionStatus === 'needs_changes') {
+        const status = result.submissionStatus;
         setCourse(current =>
           current
             ? {
@@ -569,9 +568,10 @@ export const useReelsController = () => {
                     project.id === projectId
                       ? {
                           ...project,
-                          status: 'review_unavailable',
+                          status,
+                          reviewFeedback: result.reviewFeedback,
                           canContinue: false,
-                          canSubmit: false,
+                          canSubmit: status === 'needs_changes',
                           canRetryReview: result.canRetryReview,
                           humanReviewRequested: result.humanReviewRequested,
                           humanReviewEndpoint: result.humanReviewEndpoint,
@@ -582,17 +582,6 @@ export const useReelsController = () => {
                   ),
                 })),
               }
-            : current,
-        );
-      } else if (result.submissionStatus === 'needs_changes') {
-        setCourse(current =>
-          current
-            ? updateProjectStatusOnly(
-                current,
-                projectId,
-                'needs_changes',
-                result.reviewFeedback,
-              )
             : current,
         );
       }
@@ -670,7 +659,7 @@ export const useReelsController = () => {
     chatVisible,
     closeChat: () => setChatVisible(false),
     closeReminderNudge,
-    connectionNote,
+    connectionNote: connectionNote || manifestOwner.manifestNotice,
     course,
     courseRevisionRefreshing,
     currentReel,

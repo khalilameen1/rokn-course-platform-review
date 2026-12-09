@@ -31,6 +31,7 @@ type Params = {
   inFlightRequestId: MutableRefObject<() => string | undefined>;
   active: boolean;
   remoteEnabled: boolean;
+  onCoachStatus?: (paused: boolean) => void;
 };
 
 const hasRecoverableTurn = (messages: ChatMessage[]) =>
@@ -48,6 +49,7 @@ export const useCourseChatConversation = ({
   inFlightRequestId,
   active,
   remoteEnabled,
+  onCoachStatus,
 }: Params) => {
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     welcomeMessage(courseId),
@@ -227,9 +229,11 @@ export const useCourseChatConversation = ({
         activeAccountScopeRef.current !== boundary.scope
       ) return;
       assertAccountSessionBoundary(boundary);
-      const remoteHistory = await loadCourseAssistantHistory(courseId, lessonId);
+      let paused: boolean | undefined;
+      const remoteHistory = await loadCourseAssistantHistory(courseId, lessonId, value => {paused = value;});
       assertAccountSessionBoundary(boundary);
       if (!isCurrentRead()) return;
+      if (paused !== undefined) onCoachStatus?.(paused);
       // Only the live turn owner may checkpoint its own bubbles. The GET can
       // still restore other turns without swapping the live owner's ids or
       // regressing its state with a snapshot from before Retry/Stop.
@@ -269,6 +273,7 @@ export const useCourseChatConversation = ({
     inFlightRequestId,
     lessonId,
     remoteEnabled,
+    onCoachStatus,
   ]);
 
   useEffect(() => {

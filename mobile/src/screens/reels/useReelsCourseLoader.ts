@@ -34,7 +34,7 @@ import {
 import {learnerCopy} from '../../constants/learnerCopy';
 
 type CourseLoaderRefs = {
-  closedPlaybackSessions: MutableRefObject<Set<string>>;
+  closedPlaybackSessions: MutableRefObject<Pick<Set<string>, 'clear'>>;
   loadRequest: MutableRefObject<number>;
   loadAbort: MutableRefObject<AbortController | null>;
   loadedCourse: MutableRefObject<CourseLearningData | null>;

@@ -17,7 +17,6 @@ export type {AssistantPresence} from './conversation';
 import {courseChatTurnIsUnresolved} from './policy';
 import {useCourseChatConversation} from './useCourseChatConversation';
 import {useCourseChatAttachments} from './useCourseChatAttachments';
-import {useCourseChatScroll} from './useCourseChatScroll';
 import {useCourseChatTurn} from './useCourseChatTurn';
 import {useCourseChatUpgrade} from './useCourseChatUpgrade';
 
@@ -41,7 +40,6 @@ export const useCourseChat = ({
   const inFlightRequestIdRef = useRef<() => string | undefined>(
     () => undefined,
   );
-  const {scheduleScrollToEnd, scrollRef} = useCourseChatScroll(visible);
   const upgrade = useCourseChatUpgrade({
     accountKey,
     accessType: course.accessType,
@@ -60,6 +58,7 @@ export const useCourseChat = ({
     inFlightRequestId: inFlightRequestIdRef,
     active: interactive,
     remoteEnabled: assistantEntitled,
+    onCoachStatus: upgrade.updateCoachStatus,
   });
   const {
     activeAccountScopeRef,
@@ -86,7 +85,6 @@ export const useCourseChat = ({
     messagesRef: conversation.messagesRef,
     recordServerBlock: upgrade.recordServerBlock,
     reel,
-    scheduleScrollToEnd,
     setInput: conversation.setInput,
   });
   const {
@@ -220,6 +218,7 @@ export const useCourseChat = ({
     assistantIncluded,
     preparingSend,
     attachments: conversation.attachments,
+    coachPaused: upgrade.serverBlockCode === 'student_coach_paused',
     chatAccessUnavailable: courseChatUnavailable(upgrade.serverBlockCode),
     hydrated: conversation.hydrated,
     hydrationError: conversation.hydrationError,
@@ -231,7 +230,6 @@ export const useCourseChat = ({
     planLimitReached: upgrade.serverBlockCode === 'chat_plan_limit_reached',
     retry,
     scholarshipAccess: isGrantCourseAccess(course.accessType),
-    scrollRef,
     send,
     sending: turn.sending,
     setAttachments,

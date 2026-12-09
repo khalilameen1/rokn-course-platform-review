@@ -56,7 +56,7 @@
 | ١٢ [الإعدادات](#settings) | الوصول لتعديل الحساب وترتيب تفضيلات المشاهدة | [Settings](../mobile/src/screens/Settings.tsx) · [SettingsSections](../mobile/src/screens/settings/SettingsSections.tsx) |
 | ١٣ [تعديل الحساب](#account) | بيانات الحساب والمسميات وسبب تعطّل زر الحفظ | [EditAccount](../mobile/src/screens/EditAccount.tsx) |
 | ١٤ [الأجهزة المسجلة](#sessions) | تمييز الجهاز الحالي وتحديد الجلسة عند تسجيل الخروج | [DeviceSessions](../mobile/src/screens/DeviceSessions.tsx) |
-| ١٥ [طلبات الدعم](#support) | قائمة الطلبات وفتح رسالة جديدة من الحالة الفارغة | [Feedback](../mobile/src/screens/Feedback.tsx) |
+| ١٥ [الدعم](#support) | فتح محادثات الدعم العامة في Chatwoot أو متابعة بلاغ محتوى محدد من رابطه | [Feedback](../mobile/src/screens/Feedback.tsx) |
 | ١٦ [عن رُكن](#settings) | النص المعروض عن الخدمة والاشتراك | [InformationPage](../mobile/src/screens/Informations/InformationPage.tsx) · [about](../backend/resources/lang/ar/about.php) |
 | ١٧ [سياسة الخصوصية](#settings) | الفهرس والانتقال إلى بند وقراءة الوثيقة كاملة | [InformationPage](../mobile/src/screens/Informations/InformationPage.tsx) · [publicPages.ar](../mobile/src/content/publicPages.ar.json) |
 | ١٨ [شروط الاستخدام](#settings) | فهرس البنود والوصول لسياسة الاسترجاع | [InformationPage](../mobile/src/screens/Informations/InformationPage.tsx) · [publicPages.ar](../mobile/src/content/publicPages.ar.json) |
@@ -86,8 +86,8 @@
 | ٤٢ [بيانات البرتفوليو](#portfolio) | مكان تعديل المسمى المهني وإزالة مدخل تعديل المهارات من العرض | [PortfolioGalleryView](../mobile/src/screens/Profile/gallery/PortfolioGalleryView.tsx) · [EditAccount](../mobile/src/screens/EditAccount.tsx) |
 | ٤٣ [تسليم المشروع](#submission) | طرق التسليم وإرشاد طول النص عند الحاجة | [ProjectSubmissionEditor](../mobile/src/components/VideoPlayer/projectTransition/ProjectSubmissionEditor.tsx) |
 | ٤٤ [تقرير المشروع](#report) | اسم المشروع والنتيجة والتقرير ثم السؤال الاختياري | [ProjectFeedbackPanel](../mobile/src/components/VideoPlayer/projectTransition/ProjectFeedbackPanel.tsx) |
-| ٤٥ [رسالة دعم جديدة](#support) | نص الرسالة وإرفاق صورة أو معلومات تشغيل | [SupportInbox](../mobile/src/screens/feedback/SupportInbox.tsx) |
-| ٤٦ [إيصال طلب الدعم](#support) | رقم الطلب وفتحه من التأكيد ومتابعته من حساب الطالب | [Feedback](../mobile/src/screens/Feedback.tsx) |
+| ٤٥ [تواصل معنا](#support) | فتح محادثات الدعم العامة بجلسة Chatwoot | [SupportInbox](../mobile/src/screens/feedback/SupportInbox.tsx) |
+| ٤٦ [متابعة بلاغ محتوى](#support) | فتح البلاغ المحدد من رابط التأكيد أو الإشعار أو من بلاغاتي المفتوحة | [Feedback](../mobile/src/screens/Feedback.tsx) |
 
 </details>
 
@@ -198,6 +198,8 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 ## الرئيسية والفهرس والبحث
 
+الموظف يرتب الوحدات والريلز ومشاريع العبور في [محرر الفهرس](../backend/app/Livewire/CourseOutline.php) ورفع الفيديو المفرد والدفعات يمر عبر [Uppy في استوديو الكورس](../backend/resources/js/admin/course-studio-reel-queue.js)
+
 **حالة للفحص**<br>
 انشر تعديل اسم كورس ثم قارنه في الرئيسية والبحث وتفاصيل الكورس بنفس حساب الطالب
 
@@ -249,6 +251,10 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 - [NativeLoginSessionService::recoverReauthentication](../backend/app/Services/NativeLoginSessionService.php) ← `POST /api/v1/social-login`
 - [NativeSessionRotationService::refresh](../backend/app/Services/NativeSessionRotationService.php) ← `POST /api/v1/session/refresh`
+
+Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه عبر [HasApiTokens](../backend/app/Traits/HasApiTokens.php)
+سياسة الجهاز وإبطال الجلسة ومدة صلاحيتها في [ApiTokenPolicy](../backend/app/Auth/ApiTokenPolicy.php)
+تدوير الجلسة يظل تحت قفل خدمة الجلسات
 
 **البيانات**<br>
 [User](../backend/app/Models/User.php) → `users` · [SocialAccount](../backend/app/Models/SocialAccount.php) → `social_accounts` · [ApiToken](../backend/app/Models/ApiToken.php) → `api_tokens`
@@ -707,6 +713,8 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 ## شات المدرب
 
+شات الدرس ومناقشة المشروع بيستخدموا [شريط كتابة المدرب](../mobile/src/components/ui/CoachChatToolbar.tsx)
+
 **حالة للفحص**<br>
 اقطع الاتصال بعد الإرسال وارجع بنفس الحساب وراجع رسالة واحدة واستهلاك واحد وهوية صاحب الرد
 
@@ -728,7 +736,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 بعد العبور راجع اشتراك الطالب والحد المتاح لرسائله داخل المعالج [قرار المشاركة](../backend/app/Services/AiConsentService.php)
 
 **البيانات**<br>
-[CourseChatTurn](../backend/app/Models/CourseChatTurn.php) → `course_chat_turns` · [AiEntitlementUsage](../backend/app/Models/AiEntitlementUsage.php) → `ai_entitlement_usages` · [AiConversationContext](../backend/app/Models/AiConversationContext.php) → `ai_conversation_contexts`
+[CourseChatTurn](../backend/app/Models/CourseChatTurn.php) → `course_chat_turns` · [AiEntitlementUsage](../backend/app/Models/AiEntitlementUsage.php) → `ai_entitlement_usages`
 
 **الداش**<br>
 [ProductFeatureSwitches](../backend/app/Filament/Pages/ProductFeatureSwitches.php) · [OperationsStatus](../backend/app/Filament/Pages/OperationsStatus.php)
@@ -862,7 +870,6 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **استدعاءات مباشرة**
 
 - [PortfolioUploadAccessService::decision](../backend/app/Services/PortfolioUploadAccessService.php) ← `GET /api/v1/portfolio/upload-access`
-- [PortfolioModerationService::decide](../backend/app/Services/PortfolioModerationService.php) ← `POST /dashboard/users/{user}/portfolio-review`
 - [PublicPortfolioService::find](../backend/app/Services/PublicPortfolioService.php) ← `GET /api/v1/public/portfolios/{slug}`
 - [PortfolioModerationService::setSharingSuspended](../backend/app/Services/PortfolioModerationService.php) ← [ViewFeedback::getHeaderActions](../backend/app/Filament/Resources/FeedbackResource/Pages/ViewFeedback.php)
 
@@ -871,15 +878,15 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 **تتبّع القرار**
 
-إجراء `preview` في قائمة المراجعة بيفتح المعاينة وطلب `portfolio-review` هو اللي بيسجل الموافقة أو الرفض على النسخة المعروضة
-رفض مسودة جديدة ممكن يسيب النسخة المعتمدة السابقة ظاهرة للزائر
-لو الشغل مقبول واللينك مقفول راجع كمان إجراء `portfolioSharing` في [بلاغ الدعم](../backend/app/Filament/Resources/FeedbackResource/Pages/ViewFeedback.php) لأنه يقدر يوقف المشاركة ويحتفظ بشغل صاحبه [اختبار النشر](../backend/tests/Feature/PortfolioPrepublicationReviewTest.php) و[اختبار البلاغ](../backend/tests/Feature/PortfolioReportingTest.php)
+الطالب يضغط «نشر العمل» ليتاح العمل المختار وحده على الرابط العام بعد جاهزية ملفاته
+فتح المعرض أو إكمال رفع ملف أو تسليم مشروع الكورس يترك المسودة خاصة
+عند وجود بلاغ يمكن لصاحب صلاحية إدارة الأعمال إيقاف المشاركة أو إعادتها من [البلاغ](../backend/app/Filament/Resources/FeedbackResource/Pages/ViewFeedback.php)
 
 **البيانات**<br>
 [PortfolioItem](../backend/app/Models/PortfolioItem.php) → `portfolio_items` · [PortfolioMedia](../backend/app/Models/PortfolioMedia.php) → `portfolio_media` · [PortfolioVideoUpload](../backend/app/Models/PortfolioVideoUpload.php) → `portfolio_video_uploads` · [PortfolioPublication](../backend/app/Models/PortfolioPublication.php) → `portfolio_publications`
 
 **الداش**<br>
-[PortfolioReviewResource](../backend/app/Filament/Resources/PortfolioReviewResource.php)
+[معاينة العمل المبلّغ عنه](../backend/app/Http/Controllers/Admin/PortfolioPreviewController.php)
 
 **اختبارات قريبة**<br>
 [PortfolioUploadAccessTest.php](../backend/tests/Feature/API/PortfolioUploadAccessTest.php) · [PortfolioPublicationTest.php](../backend/tests/Feature/PortfolioPublicationTest.php) · [portfolioPublicationMutationBoundary.test.tsx](../mobile/__tests__/portfolioPublicationMutationBoundary.test.tsx)
@@ -908,9 +915,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`GET /@{slug}/p/{projectId}`](../backend/app/Http/Controllers/PublicPortfolioController.php) → `project`
 - [`POST /@{slug}/report`](../backend/app/Http/Controllers/PortfolioReportController.php) → `store`
 
-- [`GET /operations/portfolio-reviews`](../backend/app/Filament/Resources/PortfolioReviewResource/Pages/ListPortfolioReviews.php) → `__invoke`
 - [`GET /dashboard/users/{user}/portfolio-preview`](../backend/app/Http/Controllers/Admin/PortfolioPreviewController.php) → `show`
-- [`POST /dashboard/users/{user}/portfolio-review`](../backend/app/Http/Controllers/Admin/PortfolioPreviewController.php) → `decide`
 - [`POST /dashboard/feedback/{feedback}/portfolio-sharing`](../backend/app/Http/Controllers/PortfolioReportController.php) → `moderate`
 
 </details>
@@ -937,7 +942,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 وقت الإصدار بيتحفظ الاسم وإصدار التصميم ووجهة الـQR في سجل الشهادة<br>
 لو الطالب اجتاز مشاريع الكورس وعنده أعمال منشورة فالرمز بيفتح أعماله وفي باقي الحالات بيفتح التحقق من الشهادة<br>
-[مولّد الصورة](../backend/app/Services/CertificateArtworkRenderer.php) بيختار التصميم المحفوظ وبيستخدم [خلفية التصميم الحالي](../backend/resources/certificates/paper/paper.png) للشهادات الجديدة و[مولّد الـPDF](../backend/app/Services/CertificatePdfService.php) بيضمّن نفس الصورة
+[مولّد الصورة](../backend/app/Services/CertificateArtworkRenderer.php) بيرسم بيانات الإصدار المحفوظة على [خلفية الشهادة المعتمدة](../backend/resources/certificates/paper/paper.png) و[مولّد الـPDF](../backend/app/Services/CertificatePdfService.php) بيضمّن نفس الصورة
 
 **البيانات**<br>
 [Certificate](../backend/app/Models/Certificate.php) → `certificates` · [CourseEnrollment](../backend/app/Models/CourseEnrollment.php) → `course_enrollments`
@@ -980,9 +985,8 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 - [StudentHomeNotificationReadService::constrainCandidates](../backend/app/Services/StudentHomeNotificationReadService.php) ← `GET /api/v1/notifications`
 - [EngagementOfferService::next](../backend/app/Services/EngagementOfferService.php) ← `GET /api/v1/engagement/next`
-- [NotificationCampaignService::cancel](../backend/app/Services/NotificationCampaignService.php) ← `POST /dashboard/notifications/{notificationCampaign}/cancel`
-- [AdminNotificationCampaignAuthoringService::author](../backend/app/Services/AdminNotificationCampaignAuthoringService.php) ← `POST /dashboard/notifications`
 - [AdminNotificationCampaignAuthoringService::author](../backend/app/Services/AdminNotificationCampaignAuthoringService.php) ← [CreateNotificationCampaign::handleRecordCreation](../backend/app/Filament/Resources/NotificationCampaignResource/Pages/CreateNotificationCampaign.php)
+- [NotificationCampaignService::cancel و retry](../backend/app/Services/NotificationCampaignService.php) ← [NotificationCampaignAction::make](../backend/app/Filament/Support/NotificationCampaignAction.php)
 - [NotificationCampaignService::queue](../backend/app/Services/NotificationCampaignService.php) ← [AdminNotificationCampaignAuthoringService::author](../backend/app/Services/AdminNotificationCampaignAuthoringService.php)
 
 **تتبّع القرار**
@@ -1018,10 +1022,6 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 - [`GET /operations/notifications/create`](../backend/app/Filament/Resources/NotificationCampaignResource/Pages/CreateNotificationCampaign.php) → `__invoke`
 - [`GET /operations/notifications/{record}`](../backend/app/Filament/Resources/NotificationCampaignResource/Pages/ViewNotificationCampaign.php) → `__invoke`
-- [`POST /dashboard/notifications`](../backend/app/Http/Controllers/Admin/NotificationsController.php) → `store`
-- [`POST /dashboard/notifications/test`](../backend/app/Http/Controllers/Admin/NotificationsController.php) → `test`
-- [`POST /dashboard/notifications/{notificationCampaign}/cancel`](../backend/app/Http/Controllers/Admin/NotificationsController.php) → `cancel`
-- [`POST /dashboard/notifications/{notificationCampaign}/retry`](../backend/app/Http/Controllers/Admin/NotificationsController.php) → `retry`
 
 </details>
 
@@ -1038,13 +1038,21 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 الخدمة متاحة محليًا على المنفذ 3100 ويصل محاكي Android إليه عبر `adb reverse tcp:3100 tcp:3100`
 في قناة Website فعّل فرض التحقق من هوية المستخدم وانقل عنوان الخدمة ورمز القناة وسر التحقق إلى إعدادات الباك
 المحادثات ومرفقاتها في Chatwoot CE ويظل رابط بلاغ المحتوى يفتح البلاغ نفسه في ركن
-يفتح الموظف صندوق المحادثات من صفحة بلاغات المحتوى ويسجل الدخول بحساب موظف Chatwoot
+يفتح الموظف محادثة البلاغ من الداش ويصل الطالب لنفس البلاغ من الإشعار
+اربط بلاغات الطلاب بقناة API مستقلة مع تفعيل Lock to single conversation وسجّل رقمها في `CHATWOOT_REPORT_INBOX_ID`
+لكل بلاغ source_id مستقل وتستخدم قناة الدعم العام Website حتى يظل سجل كل بلاغ منفصلا
+اضبط Webhook القناة على `/api/integrations/chatwoot/reports` من عنوان الباك الذي يصل إليه عامل Chatwoot واحفظ سر توقيع القناة في `CHATWOOT_REPORT_WEBHOOK_SECRET`
+عامل Laravel على طابور `operations` يرسل رسائل الطالب والصور بعد حفظ البلاغ ويحتاج التطوير المحلي عامل `database` إذا كان الطابور الافتراضي `sync`
+موظف خدمة العملاء يفتح محادثة البلاغ في Chatwoot ويحوّلها للفريق من نفس المكان وصرف التعويض يحتاج صلاحية المالية
+
+من شاشة تواصل معنا يقدر الطالب يرجع لبلاغاته المفتوحة من غير ما يستنى إشعار
+القائمة بتقرأ ملخص بلاغات الحساب بس من `GET /api/v1/feedback?view=summary&status_scope=open` من غير طلبات لـ Chatwoot
+يقرأ التطبيق ردود الموظف العامة من Chatwoot ويسجل الباك إشعارا واحدا لكل رد موقع بينما تبقى حالة البلاغ والتعويض في ركن
 أضف خاصية اتصال من نوع رابط بالمفتاح `rokn_student` لفتح ملف الطالب وطلباته في ركن حيث تتحقق صلاحيات المالية عند التعويض
 اضبط `CHATWOOT_ACCOUNT_ID` و`CHATWOOT_API_TOKEN` لحساب الخدمة المحلي ليضع المجدول حذف كل جهة اتصال في مهمة مستقلة على طابور operations بعد حذف حساب ركن
 
-بعد فتح طلب من إشعار يفتح زر رسالة جديدة نموذج الكتابة
-
-فتح إشعار لنفس البلاغ يعرض المحادثة حتى لو كان الطالب بيكتب رسالة جديدة وتفضل المسودة متاحة لما يرجع لها
+فتح إشعار لنفس البلاغ يحدّث المحادثة من غير ما يمسح مسودة الرد
+لو ردود Chatwoot ما اتحمّلتش يفضل البلاغ ورسائل ركن وصندوق الرد متاحين ويظهر تنبيه منفصل
 
 **حالة للفحص**<br>
 ابعث بلاغ بمرفق ثم افتح الرد من الحساب صاحب البلاغ وراجع ظهوره في الداش
@@ -1073,7 +1081,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 [FeedbackResource](../backend/app/Filament/Resources/FeedbackResource.php) · [ContactResource](../backend/app/Filament/Resources/ContactResource.php)
 
 **اختبارات قريبة**<br>
-[SupportCaseSubmissionOwnershipTest.php](../backend/tests/Feature/SupportCaseSubmissionOwnershipTest.php) · [feedbackReplyDraft.test.ts](../mobile/__tests__/feedbackReplyDraft.test.ts)
+[SupportWidgetSessionTest.php](../backend/tests/Feature/SupportWidgetSessionTest.php) · [feedbackReplyDraft.test.ts](../mobile/__tests__/feedbackReplyDraft.test.ts)
 
 <details>
 <summary>مسارات الطلب والمعالج</summary>
@@ -1083,7 +1091,6 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 - [`POST /api/v1/support/widget-session`](../backend/app/Http/Controllers/API/SupportWidgetSessionController.php) → `__invoke` · `recovery.write`
 - [`POST /api/integrations/chatwoot/reports`](../backend/app/Http/Controllers/API/ChatwootReportWebhookController.php) → `__invoke` · `recovery.write`
 - [`GET /api/v1/feedback`](../backend/app/Http/Controllers/API/FeedbackController.php) → `index`
-- [`POST /api/v1/feedback`](../backend/app/Http/Controllers/API/FeedbackController.php) → `store` · `recovery.write`
 - [`GET /api/v1/feedback/{publicId}`](../backend/app/Http/Controllers/API/FeedbackController.php) → `show`
 - [`POST /api/v1/feedback/{publicId}/messages`](../backend/app/Http/Controllers/API/FeedbackController.php) → `reply` · `recovery.write`
 
@@ -1141,7 +1148,11 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 ## قياس الاستخدام والتحليلات
 
-عند ضبط `POSTHOG_INGEST_HOST` و`POSTHOG_PROJECT_TOKEN` يرسل طابور `operations` دفعات أحداث الشراء والمشاهدة المؤكدة من السيرفر عبر [واجهة PostHog](https://posthog.com/docs/api/capture)
+عند ضبط `POSTHOG_INGEST_HOST` و`POSTHOG_PROJECT_TOKEN` يرسل طابور `operations` أحداث التصفح المعتمدة ومراحل الشراء والمشاهدة التي أكدها السيرفر عبر [واجهة PostHog](https://posthog.com/docs/api/capture)
+تفتح صفحة تحليلات المنتج لوحة الموظفين الخاصة من `POSTHOG_DASHBOARD_URL` ومنها تقرير مصدر فتح الكورس والشراء
+لإنشاء اللوحة في مشروع PostHog جديد يرسل مسؤول المشروع محتوى `backend/resources/analytics/course-journeys.json` إلى `POST /api/projects/{project_id}/dashboards/create_from_template_json/` مرة واحدة ثم يضبط رابط اللوحة الخاصة
+مقياس الجلسات في الداش محلي ولا يُرسل معرّف الجلسة إلى PostHog
+سجلات `visitors` تاريخية وتخضع لمدة الاحتفاظ المعتادة، وزيارات التطبيق الجديدة تُقاس في `product_events` بدون كتابة من طلب الكتالوج
 حقل `posthog_accepted_at` يعني أن نقطة الاستقبال قبلت الدفعة وقد تتأخر معالجة الأحداث في التقارير
 عند مقارنة تقرير التحويل استخدم هوية الطالب نفسها ونافذة ١٤ يومًا وطابق الكورس بين الخطوات والدرس أيضًا في تقرير المشاهدة
 الفترة تخص بداية الرحلة ويمكن أن يقع التأكيد بعدها داخل النافذة ويظل الطالب الذي اشترى مرتين طالبًا واحدًا في الإجمالي
@@ -1186,7 +1197,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 **استدعاءات مباشرة**
 
-- [ProductionCapabilityService::report](../backend/app/Services/ProductionCapabilityService.php) ← `GET /api/health/launch-ready`
+- [OperationalHealthReadiness::launchReport](../backend/app/Services/OperationalHealthReadiness.php) ← `GET /api/health/launch-ready` · بوابة النشر في صفحة تشغيل المنتج
 
 **خدمات مرتبطة بالرحلة**<br>
 [OperationsReadinessService](../backend/app/Services/OperationsReadinessService.php)
@@ -1212,6 +1223,11 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 <a id="studio"></a>
 
 ## تأليف الكورس ونشره
+
+تبدأ المسودة باسم الكورس وعند النشر يلزم كل وحدة ريل بعنوان وفيديو جاهز
+عنوان الوحدة ووصف الريل ومشروع العبور والمرفقات اختيارية
+حذف آخر مرفق يخفي مدخل الملفات والتنبيه عن الطالب حتى لو كان التنبيه مفعّلًا
+يغطي [اختبار التأليف والنشر](../backend/tests/Feature/CourseAuthoringPolicyTest.php) حفظ المسودة ونشرها بعد حذف آخر مرفق
 
 إلغاء إعداد الكورس يرجّع الحقول لآخر حفظ ناجح ويمسح الغلاف المختار من النموذج
 وتحذير المغادرة يقارن كل التصنيفات والمحاضرين المختارين
@@ -1251,7 +1267,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 <summary>مسارات الطلب والمعالج</summary>
 
 - [`POST /dashboard/courses`](../backend/app/Http/Controllers/Admin/CourseController.php) → `store`
-- [`GET /dashboard/courses`](../backend/app/Http/Controllers/Admin/CourseController.php) → `index`
+- [`GET /dashboard/courses`](../backend/app/Filament/Pages/CourseCatalogue.php) → `__invoke`
 - [`POST /dashboard/courses/{course}/authoring-draft`](../backend/app/Http/Controllers/Admin/CourseController.php) → `startDraft`
 - [`POST /dashboard/courses/{course}/sections`](../backend/app/Http/Controllers/Admin/CourseSectionController.php) → `store`
 - [`GET /operations/content-workspace`](../backend/app/Filament/Pages/ContentWorkspace.php) → `__invoke`
@@ -1277,8 +1293,12 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **خدمات مرتبطة بالرحلة**<br>
 [AdminMfaService](../backend/app/Services/AdminMfaService.php)
 
+تأكيد التفعيل وتوليد رموز الاسترداد وتعطيل التحقق بخطوتين يستخدم إجراءات Fortify
+مفتاح الإعداد يظل في جلسة المتصفح حتى تأكيد الرمز وتمنع خدمة ركن إعادة استخدام الرمز تحت قفل المستخدم
+[RecordsStaffChanges](../backend/app/Traits/RecordsStaffChanges.php) يجمع تغييرات الموديلات عبر Activitylog في سجل الإجراء الموجود ويستبعد الحقول السرية
+
 **البيانات**<br>
-[StaffMember](../backend/app/Models/StaffMember.php) → `staff_members` · [StaffRole](../backend/app/Models/StaffRole.php) → `roles` · [AdminAuditLog](../backend/app/Models/AdminAuditLog.php) → `admin_audit_logs`
+[StaffMember](../backend/app/Models/StaffMember.php) → `staff_members` · [StaffRole](../backend/app/Models/StaffRole.php) → `roles` · [AdminAuditLog](../backend/app/Models/AdminAuditLog.php) → `activity_log` (`log_name = staff`)
 
 **الداش**<br>
 [StaffMemberResource](../backend/app/Filament/Resources/StaffMemberResource.php) · [AuditLogResource](../backend/app/Filament/Resources/AuditLogResource.php)

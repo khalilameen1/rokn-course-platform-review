@@ -112,7 +112,7 @@ describe('course chat turn owner', () => {
         interactive: true,
         messagesRef,
         recordServerBlock: jest.fn(),
-        scheduleScrollToEnd: jest.fn(),
+        
         setInput: jest.fn(),
       });
       return null;
@@ -189,7 +189,7 @@ describe('course chat turn owner', () => {
         interactive: true,
         messagesRef,
         recordServerBlock: jest.fn(),
-        scheduleScrollToEnd: jest.fn(),
+        
         setInput: jest.fn(),
       };
       const Harness = () => {
@@ -332,7 +332,7 @@ describe('course chat turn owner', () => {
         input: '',
         messagesRef,
         recordServerBlock: jest.fn(),
-        scheduleScrollToEnd: jest.fn(),
+        
         setInput: jest.fn(),
       };
       let turn!: ReturnType<typeof useCourseChatTurn>;
@@ -445,7 +445,7 @@ describe('course chat turn owner', () => {
         interactive: true,
         messagesRef,
         recordServerBlock: jest.fn(),
-        scheduleScrollToEnd: jest.fn(),
+        
         setInput: jest.fn(),
       });
       return null;
@@ -526,7 +526,7 @@ describe('course chat turn owner', () => {
         interactive: true,
         messagesRef,
         recordServerBlock: jest.fn(),
-        scheduleScrollToEnd: jest.fn(),
+        
         setInput: jest.fn(),
       });
       return null;

@@ -11,7 +11,7 @@ import {buildAccessibleFeed} from './presentation';
 
 type Params = {
   activeReel: MutableRefObject<CourseReel | undefined>;
-  closedSessions: MutableRefObject<Set<string>>;
+  closedSessions: MutableRefObject<Pick<Set<string>, 'clear'>>;
   currentIndex: MutableRefObject<number>;
   invalidateManifests: () => void;
   load: (target?: CourseReloadTarget) => Promise<void>;

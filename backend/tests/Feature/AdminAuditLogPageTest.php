@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Filament\Auth\EditStaffProfile;
+use App\Filament\Pages\AppSettings;
+use App\Filament\Pages\ArtworkSettings;
+use App\Filament\Pages\PublicContent;
 use App\Filament\Resources\AuditLogResource;
 use App\Filament\Resources\AuditLogResource\Pages\ListAuditLogs;
 use App\Filament\Resources\AuditLogResource\Pages\ViewAuditLog;
 use App\Filament\Resources\CourseCodeResource;
+use App\Filament\Resources\ModeratorResource;
 use App\Filament\Resources\PackageResource;
 use App\Http\Middleware\AuditAdminMutation;
 use App\Http\Middleware\RequireAdminMfa;
@@ -17,15 +22,21 @@ use App\Models\CourseCode;
 use App\Models\Package;
 use App\Models\Path;
 use App\Models\ProductFeatureFlag;
+use App\Models\Setting;
 use App\Models\StaffRole;
-use App\Services\StaffRoleService;
 use App\Models\User;
+use App\Services\StaffRoleService;
 use App\Services\StudentAccountStateService;
 use App\Support\AdminAuditChangeRecorder;
 use App\Support\BusinessClock;
+use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification as MailNotification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -60,9 +71,38 @@ final class AdminAuditLogPageTest extends TestCase
         Livewire::test(ListAuditLogs::class)->filterTable('criteria', ['to' => BusinessClock::now()->subDay()->format('Y-m-d')])->assertCanSeeTableRecords([$old])->assertCanNotSeeTableRecords([$today]);
         Livewire::test(ListAuditLogs::class)->set('tableDeferredFilters.criteria', ['from' => '2026-10-10', 'to' => '2026-10-01'])->call('applyTableFilters')->assertHasErrors(['tableDeferredFilters.criteria.to']);
         $this->get(route('admin.audit-log.index', ['from' => '2026-10-10', 'to' => '2026-10-01']))->assertSessionHasErrors('to');
+        $orderActivity = activity('lunar')->log('order settlement');
+        $this->get(AuditLogResource::getUrl('view', ['record' => $orderActivity->getKey()]))->assertNotFound();
         self::assertSame(2, AdminAuditLog::query()->count());
         self::assertFalse(AuditLogResource::canCreate());
         self::assertFalse(AuditLogResource::canDelete($old));
+    }
+
+    public function test_the_activity_description_treats_request_paths_as_literal_urls(): void
+    {
+        $actor = $this->staff('admin', 'Operator');
+        AdminAuditLog::record($actor, 'admin.test', 'dashboard/:causer.name', []);
+        self::assertSame('dashboard/%3Acauser.name', AdminAuditLog::query()->sole()->description);
+    }
+
+    public function test_staff_history_round_trips_without_copying_order_activity_or_changing_the_actor(): void
+    {
+        $admin = $this->staff('admin', 'Operator');
+        $audit = $this->entry($admin, 'admin.orders.show', now());
+        $order = activity('lunar')->log('order activity');
+        $migration = require database_path('migrations/2026_12_08_000002_move_staff_audit_to_activity_log.php');
+        $migration->down();
+        $old = DB::table('admin_audit_logs')->sole();
+        self::assertSame('admin.orders.show', $old->route_name);
+        self::assertSame($audit->getExtraProperty('request_id'), $old->request_id);
+        $migration->up();
+        $restored = AdminAuditLog::query()->sole();
+        self::assertSame($admin->getKey(), $restored->causer_id);
+        self::assertSame($audit->getExtraProperty('request_fields'), $restored->getExtraProperty('request_fields'));
+        self::assertSame($audit->created_at->timestamp, $restored->created_at->timestamp);
+        self::assertSame($old->id, $restored->getExtraProperty('original_audit_id'));
+        self::assertTrue($order->fresh()->exists);
+        self::assertFalse(Schema::hasTable('admin_audit_logs'));
     }
 
     public function test_moderators_cannot_read_the_audit_trail_and_page_has_no_mutations(): void
@@ -96,7 +136,7 @@ final class AdminAuditLogPageTest extends TestCase
     {
         $admin = $this->staff('admin', 'Owner');
         $entry = $this->entry($admin, 'admin.test.update', now());
-        $entry->update(['changes' => [['subject' => 'User', 'id' => '1', 'event' => 'updated',
+        $entry->update(['properties->changes' => [['subject' => 'User', 'id' => '1', 'event' => 'updated',
             'old' => ['label' => '<script>alert(1)</script>', 'options' => ['enabled' => true]],
             'attributes' => ['label' => 'الأحدث', 'options' => ['enabled' => false]],
         ]]]);
@@ -121,12 +161,12 @@ final class AdminAuditLogPageTest extends TestCase
             'expected_active' => '1', 'state_version' => $version,
         ])->assertRedirect()->assertSessionHasNoErrors();
 
-        $entry = AdminAuditLog::query()->where('route_name', 'admin.users.deactive')->sole();
+        $entry = AdminAuditLog::query()->where('event', 'admin.users.deactive')->sole();
         self::assertSame([[
             'subject' => 'User', 'id' => (string) $student->id, 'event' => 'updated',
             'old' => ['active' => true], 'attributes' => ['active' => false],
-        ]], $entry->changes);
-        self::assertStringNotContainsString('password', json_encode($entry->changes));
+        ]], $entry->getExtraProperty('changes'));
+        self::assertStringNotContainsString('password', json_encode($entry->getExtraProperty('changes')));
 
         $this->actingAs($admin);
         Filament::setCurrentPanel(Filament::getPanel('operations'));
@@ -149,8 +189,14 @@ final class AdminAuditLogPageTest extends TestCase
         self::assertCount(2, $entries);
         self::assertSame(false, $entries[0]['attributes']['enabled']);
         self::assertSame('checkout', $entries[0]['attributes']['key']);
-        self::assertSame(['role_ids' => []], $entries[1]['old']);
-        self::assertSame(['role_ids' => [$role->id]], $entries[1]['attributes']);
+        self::assertSame(['role_ids' => [], 'role_names' => []], $entries[1]['old']);
+        self::assertSame(['role_ids' => [$role->id], 'role_names' => ['finance']], $entries[1]['attributes']);
+        self::assertSame($staff->id, $entries[1]['user_id']);
+        AdminAuditLog::record($admin, AuditAdminMutation::LIVEWIRE_ROUTE, 'operations/livewire', ['changes' => [$entries[1]]]);
+        $this->actingAs($admin, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(ViewAuditLog::class, ['record' => AdminAuditLog::query()->sole()->id])
+            ->assertSee('حساب فريق #'.$staff->id)->assertSee('أسماء الأدوار')->assertSee('finance');
     }
 
     public function test_channel_decision_reason_and_course_path_edits_have_independent_audit_entries(): void
@@ -170,6 +216,20 @@ final class AdminAuditLogPageTest extends TestCase
         }
         self::assertSame([['apple_enabled' => true], ['reason' => 'maintenance'], ['path_id' => null]], array_column($entries, 'old'));
         self::assertSame([['apple_enabled' => false], ['reason' => $reason], ['path_id' => $path->id]], array_column($entries, 'attributes'));
+    }
+
+    public function test_changing_only_the_device_policy_is_auditable(): void
+    {
+        $settings = Setting::query()->firstOrCreate([]);
+        $settings->update(['device_login_policy' => 'single_device']);
+        $recorder = AdminAuditChangeRecorder::begin();
+        try {
+            $settings->update(['device_login_policy' => 'multiple_devices']);
+        } finally {
+            $entries = $recorder->finish();
+        }
+        self::assertSame([['device_login_policy' => 'single_device']], array_column($entries, 'old'));
+        self::assertSame([['device_login_policy' => 'multiple_devices']], array_column($entries, 'attributes'));
     }
 
     public function test_recorder_ignores_unlisted_fields_and_rolled_back_writes(): void
@@ -226,12 +286,102 @@ final class AdminAuditLogPageTest extends TestCase
         ]]], $headers)->assertOk();
 
         self::assertSame('130.00', $package->fresh()->price);
-        $entry = AdminAuditLog::query()->where('route_name', AuditAdminMutation::LIVEWIRE_ROUTE)->sole();
-        self::assertSame((int) $admin->id, (int) $entry->actor_id);
+        $entry = AdminAuditLog::query()->where('event', AuditAdminMutation::LIVEWIRE_ROUTE)->sole();
+        self::assertSame((int) $admin->id, (int) $entry->causer_id);
         self::assertSame([[
             'subject' => 'Package', 'id' => (string) $package->id, 'event' => 'updated',
             'old' => ['price' => '100.00'], 'attributes' => ['price' => '130.00'],
-        ]], $entry->changes);
+        ]], $entry->getExtraProperty('changes'));
+    }
+
+    public function test_shield_role_creation_permission_only_edit_and_deletion_are_audited(): void
+    {
+        $this->actingAs($this->staff('admin', 'Owner'), 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $this->staffLivewire($this->snapshot($this->get(RoleResource::getUrl('create'))->assertOk(), 'data'), [
+            'data.name' => 'audit-role', 'data.custom_permissions_tab' => ['team.read'],
+        ], [['method' => 'create']])->assertOk();
+        $role = StaffRole::findByName('audit-role', 'web');
+        $created = AdminAuditLog::query()->where('event', AuditAdminMutation::LIVEWIRE_ROUTE)->sole()->getExtraProperty('changes');
+        self::assertSame('created', $created[0]['event']);
+        self::assertSame(['team.read'], $created[1]['attributes']['permissions']);
+
+        $url = RoleResource::getUrl('edit', ['record' => $role->id]);
+        $this->staffLivewire($this->snapshot($this->get($url)->assertOk(), 'data'), [
+            'data.custom_permissions_tab' => ['finance.read'],
+        ], [['method' => 'save']])->assertOk();
+        $changed = AdminAuditLog::query()->latest('id')->firstOrFail()->getExtraProperty('changes');
+        self::assertSame(['team.read'], $changed[0]['old']['permissions']);
+        self::assertSame(['finance.read'], $changed[0]['attributes']['permissions']);
+        self::assertTrue($role->fresh()->hasPermissionTo('finance.read'));
+
+        $this->staffLivewire($this->snapshot($this->get($url)->assertOk(), 'data'), [], [
+            ['method' => 'mountAction', 'params' => ['delete']], ['method' => 'callMountedAction'],
+        ])->assertOk();
+        self::assertNull($role->fresh());
+        $deleted = AdminAuditLog::query()->latest('id')->firstOrFail()->getExtraProperty('changes');
+        self::assertSame('deleted', $deleted[0]['event']);
+        self::assertSame('audit-role', $deleted[0]['old']['name']);
+        self::assertSame(3, AdminAuditLog::query()->count());
+    }
+
+    public function test_filament_staff_credentials_mfa_and_email_requests_are_audited_without_private_values(): void
+    {
+        Queue::fake();
+        MailNotification::fake();
+        $admin = $this->staff('admin', 'Owner');
+        $staff = $this->staff('moderator', 'Editor');
+        $staff->forceFill(['name_ar' => 'مسؤول محتوى', 'two_factor_confirmed_at' => now(), 'two_factor_secret' => Crypt::encrypt('JBSWY3DPEHPK3PXP')])->save();
+        $this->actingAs($admin, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $url = ModeratorResource::getUrl('edit', ['record' => $staff->id]);
+
+        $this->staffLivewire($this->snapshot($this->get($url)->assertOk(), 'editorVersion'), [
+            'data.manage_credentials' => true, 'data.email' => 'replacement@rokn.test',
+            'data.password' => 'Audit-fixture-password', 'data.password_confirmation' => 'Audit-fixture-password',
+        ], [['method' => 'save']])->assertOk();
+        $credentials = AdminAuditLog::query()->sole();
+        self::assertSame(['email' => '[redacted]', 'password' => '[redacted]'], $credentials->getExtraProperty('changes')[0]['attributes']);
+        self::assertSame('replacement@rokn.test', $staff->fresh()->email);
+
+        $response = $this->staffLivewire($this->snapshot($this->get($url)->assertOk(), 'editorVersion'), [], [
+            ['method' => 'mountAction', 'params' => ['resetMfa']],
+        ])->assertOk();
+        $this->staffLivewire($response->json('components.0.snapshot'), ['mountedActions.0.data.confirm_email' => $staff->fresh()->email], [
+            ['method' => 'callMountedAction'],
+        ])->assertOk();
+        self::assertNull($staff->fresh()->two_factor_confirmed_at);
+        $reset = AdminAuditLog::query()->latest('id')->firstOrFail();
+        self::assertSame(['mfa_reset' => true], $reset->getExtraProperty('changes')[0]['attributes']);
+
+        $this->flushSession();
+        $this->actingAs($staff->fresh(), 'web');
+        $profile = $this->get(EditStaffProfile::getUrl())->assertOk();
+        $this->staffLivewire($this->snapshot($profile, 'data'), [
+            'data.email' => 'pending@rokn.test', 'data.current_password' => 'Audit-fixture-password',
+            'data.password' => 'Audit-new-fixture-password', 'data.passwordConfirmation' => 'Audit-new-fixture-password',
+        ], [['method' => 'save']])->assertOk();
+        $selfEdit = AdminAuditLog::query()->latest('id')->firstOrFail();
+        self::assertSame($staff->id, $selfEdit->causer_id);
+        self::assertSame([['password' => '[redacted]'], ['email_change_requested' => true]], array_column($selfEdit->getExtraProperty('changes'), 'attributes'));
+        self::assertSame('replacement@rokn.test', $staff->fresh()->email);
+        self::assertTrue(Hash::check('Audit-new-fixture-password', $staff->fresh()->password));
+        self::assertSame(3, AdminAuditLog::query()->count());
+        foreach ([$credentials, $reset, $selfEdit] as $entry) {
+            $properties = json_encode($entry->properties, JSON_THROW_ON_ERROR);
+            foreach (['replacement@rokn.test', 'pending@rokn.test', 'Audit-fixture-password', 'Audit-new-fixture-password',
+                'JBSWY3DPEHPK3PXP', $staff->fresh()->password, 'remember_token', 'two_factor_recovery_codes'] as $privateValue) {
+                self::assertStringNotContainsString($privateValue, $properties);
+            }
+        }
+    }
+
+    private function staffLivewire(string $snapshot, array $updates, array $calls): TestResponse
+    {
+        return $this->postJson(app('livewire')->getUpdateUri(), ['components' => [[
+            'snapshot' => $snapshot, 'updates' => $updates,
+            'calls' => array_map(fn (array $call): array => $call + ['path' => '', 'params' => []], $calls),
+        ]]], ['X-Livewire' => 'true']);
     }
 
     public function test_filament_audits_every_code_in_a_full_scholarship_batch(): void
@@ -258,15 +408,46 @@ final class AdminAuditLogPageTest extends TestCase
         $issuedIds = CourseCode::query()->where('course_id', $course->id)->orderBy('id')->pluck('id')
             ->map(fn ($id): string => (string) $id)->all();
         self::assertCount(100, $issuedIds);
-        $entry = AdminAuditLog::query()->where('route_name', AuditAdminMutation::LIVEWIRE_ROUTE)->sole();
-        self::assertSame((int) $admin->id, (int) $entry->actor_id);
-        self::assertSame($issuedIds, array_column($entry->changes, 'id'));
-        foreach ($entry->changes as $change) {
+        $entry = AdminAuditLog::query()->where('event', AuditAdminMutation::LIVEWIRE_ROUTE)->sole();
+        self::assertSame((int) $admin->id, (int) $entry->causer_id);
+        self::assertSame($issuedIds, array_column($entry->getExtraProperty('changes'), 'id'));
+        foreach ($entry->getExtraProperty('changes') as $change) {
             self::assertSame('CourseCode', $change['subject']);
             self::assertSame('created', $change['event']);
             self::assertTrue($change['attributes']['is_grant']);
             self::assertArrayNotHasKey('code', $change['attributes']);
         }
+    }
+
+    public function test_filament_audits_settings_and_published_content_without_copying_sensitive_values(): void
+    {
+        $admin = $this->staff('admin', 'Settings Editor');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $this->actingAs($admin, 'web');
+        $scenarios = [
+            [AppSettings::class, ['data.bunny_enabled' => true, 'data.bunny_api_key' => 'example-audit-secret'], 'Setting', [
+                'bunny_enabled' => true, 'bunny_api_key_secret' => '[redacted]',
+            ]],
+            [ArtworkSettings::class, ['data.slogan_1_ar' => 'example-artwork-copy'], 'DesignSetting', ['slogan_1_ar' => '[redacted]']],
+            [PublicContent::class, ['data.policy_ar' => 'example-document-body'], 'About', ['policy_ar' => '[redacted]']],
+        ];
+        foreach ($scenarios as [$component, $updates, $subject, $expected]) {
+            $snapshot = $this->snapshot($this->get($component::getUrl())->assertOk(), 'editorVersion');
+            $this->postJson(app('livewire')->getUpdateUri(), ['components' => [[
+                'snapshot' => $snapshot,
+                'updates' => $updates,
+                'calls' => [['path' => '', 'method' => 'save', 'params' => []]],
+            ]]], ['X-Livewire' => 'true'])->assertOk();
+            $entry = AdminAuditLog::query()->where('event', AuditAdminMutation::LIVEWIRE_ROUTE)->latest('id')->firstOrFail();
+            self::assertSame((int) $admin->id, (int) $entry->causer_id);
+            $change = collect($entry->getExtraProperty('changes'))->firstWhere('subject', $subject);
+            self::assertNotNull($change);
+            self::assertSame($expected, array_intersect_key($change['attributes'], $expected));
+            foreach (['example-audit-secret', 'example-artwork-copy', 'example-document-body'] as $privateValue) {
+                self::assertStringNotContainsString($privateValue, (string) json_encode($entry->properties));
+            }
+        }
+        self::assertSame(3, AdminAuditLog::query()->where('event', AuditAdminMutation::LIVEWIRE_ROUTE)->count());
     }
 
     private function snapshot(TestResponse $page, string $stateKey): string
@@ -285,11 +466,12 @@ final class AdminAuditLogPageTest extends TestCase
 
     private function entry(User $actor, string $route, \DateTimeInterface $at): AdminAuditLog
     {
-        return AdminAuditLog::query()->create([
-            'request_id' => (string) Str::uuid(), 'actor_id' => $actor->id, 'actor_role' => $actor->role,
-            'route_name' => $route, 'http_method' => 'PUT', 'path' => 'dashboard/x',
-            'route_parameters' => [], 'request_fields' => ['price'], 'response_status' => 302, 'occurred_at' => $at,
-        ]);
+        activity(AdminAuditLog::LOG_NAME)->causedBy($actor)->event($route)->createdAt($at)
+            ->withProperties(['request_id' => (string) Str::uuid(), 'actor_role' => $actor->role,
+                'http_method' => 'PUT', 'route_parameters' => [], 'request_fields' => ['price'], 'response_status' => 302])
+            ->log('dashboard/x');
+
+        return AdminAuditLog::query()->latest('id')->firstOrFail();
     }
 
     private function staff(string $role, string $name): User

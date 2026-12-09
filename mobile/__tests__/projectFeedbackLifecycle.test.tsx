@@ -606,6 +606,16 @@ describe('project inquiry lost acknowledgement', () => {
     expect(current.thread?.remainingMessages).toBe(5);
   });
 
+  it('keeps the current draft when an older failed question is sent again', async () => {
+    await mount();
+    jest.mocked(sendProjectFeedbackMessage).mockResolvedValueOnce(accepted());
+    await act(async () => current.retryMessage({
+      id: 'failed-previous', role: 'user', status: 'failed', text: 'السؤال السابق', canRetry: true,
+    }));
+    expect(sendProjectFeedbackMessage).toHaveBeenCalled();
+    expect(current.draft).toBe('هل التنفيذ مناسب');
+  });
+
   it('replaces a different thread and hydrates its summary instead of carrying the old report across', async () => {
     await mount();
     const read = deferred<ProjectFeedbackThread>();

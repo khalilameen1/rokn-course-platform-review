@@ -158,43 +158,28 @@ describe('secure mobile session persistence', () => {
     await expect(loadPendingSocialAuthAttempt()).resolves.toEqual(newerAttempt);
   });
 
-  it('uses the Rokn Android Keystore bridge on Android releases', async () => {
+  it('imports installed Android credentials before opening the Expo store and retries an interrupted import', async () => {
     const originalPlatform = Platform.OS;
-    const androidValues = new Map<string, string>();
-    const nativeModule = {
-      setItem: jest.fn(async (key: string, value: string) => {
-        androidValues.set(key, value);
-      }),
-      getItem: jest.fn(async (key: string) => androidValues.get(key) ?? null),
-      deleteItem: jest.fn(async (key: string) => {
-        androidValues.delete(key);
-      }),
+    const key = 'rokn.auth.api-token.v2';
+    const source = {
+      read: jest.fn(async () => ({[key]: 'existing-session'})),
+      finish: jest.fn(async () => undefined),
     };
-    Object.defineProperty(Platform, 'OS', {
-      value: 'android',
-      configurable: true,
-    });
-    NativeModules.RoknSecureSession = nativeModule;
+    Object.defineProperty(Platform, 'OS', {value: 'android', configurable: true});
+    NativeModules.RoknSessionImport = source;
     resetSecureSessionForTests();
-
     try {
-      await expect(
-        assertSecureSessionStorageAvailable(),
-      ).resolves.toBeUndefined();
-      expect(nativeModule.setItem).toHaveBeenCalledWith(
-        'rokn.auth.storage-probe.v1',
-        expect.stringMatching(/^rokn-\d+$/),
-      );
-      expect(nativeModule.deleteItem).toHaveBeenCalledWith(
-        'rokn.auth.storage-probe.v1',
-      );
-      expect(secureSet).not.toHaveBeenCalled();
+      secureSet.mockRejectedValueOnce(new Error('interrupted import'));
+      await expect(assertSecureSessionStorageAvailable()).rejects.toThrow('SESSION_STORAGE_UNAVAILABLE');
+      expect(source.finish).not.toHaveBeenCalled();
+      await assertSecureSessionStorageAvailable();
+      expect(secureValues.get(key)).toBe('existing-session');
+      expect(source.finish).toHaveBeenCalledTimes(1);
+      expect(source.read).toHaveBeenCalledTimes(2);
+      expect(secureValues.has('rokn.auth.storage-probe.v1')).toBe(false);
     } finally {
-      delete NativeModules.RoknSecureSession;
-      Object.defineProperty(Platform, 'OS', {
-        value: originalPlatform,
-        configurable: true,
-      });
+      delete NativeModules.RoknSessionImport;
+      Object.defineProperty(Platform, 'OS', {value: originalPlatform, configurable: true});
       resetSecureSessionForTests();
     }
   });

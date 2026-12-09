@@ -10,8 +10,8 @@ use App\Models\AdminAuditLog;
 use App\Models\InternalSignal;
 use App\Models\User;
 use App\Services\AdminMfaResetService;
-use App\Services\AdminMfaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -29,18 +29,18 @@ final class AdminMfaResetTest extends TestCase
             ->assertExitCode(0);
 
         $fresh = $moderator->fresh();
-        self::assertNull($fresh->admin_totp_confirmed_at);
-        self::assertNull($fresh->getRawOriginal('admin_totp_secret'));
-        self::assertNull($fresh->admin_mfa_backup_codes);
-        self::assertNull($fresh->admin_totp_last_used_step);
+        self::assertNull($fresh->two_factor_confirmed_at);
+        self::assertNull($fresh->getRawOriginal('two_factor_secret'));
+        self::assertNull($fresh->two_factor_recovery_codes);
+        self::assertNull($fresh->two_factor_last_used_step);
         self::assertNotSame($rememberToken, $fresh->remember_token);
         $this->assertDatabaseHas('internal_signals', ['type' => 'admin.mfa_reset', 'aggregate_id' => $moderator->id]);
         app(AdminMfaResetService::class)->reset($fresh);
         self::assertSame(1, InternalSignal::where('type', 'admin.mfa_reset')->count());
         $audit = AdminAuditLog::query()->sole();
-        self::assertNull($audit->actor_id);
-        self::assertSame('console.admin.mfa-reset', $audit->route_name);
-        self::assertSame((string) $moderator->id, $audit->route_parameters['target_user_id']);
+        self::assertNull($audit->causer_id);
+        self::assertSame('console.admin.mfa-reset', $audit->event);
+        self::assertSame((string) $moderator->id, $audit->getExtraProperty('route_parameters')['target_user_id']);
     }
 
     public function test_console_reset_requires_confirmation_and_a_staff_account(): void
@@ -51,7 +51,7 @@ final class AdminMfaResetTest extends TestCase
         $this->artisan('admin:mfa-reset', ['email' => 'owner@rokn.test'])
             ->expectsConfirmation('Reset MFA for owner@rokn.test (admin)? They must enrol a new authenticator at next login.', 'no')
             ->assertExitCode(1);
-        self::assertNotNull($admin->fresh()->admin_totp_confirmed_at);
+        self::assertNotNull($admin->fresh()->two_factor_confirmed_at);
 
         $this->artisan('admin:mfa-reset', ['email' => 'learner@rokn.test', '--force' => true])->assertExitCode(1);
         $this->artisan('admin:mfa-reset', ['email' => 'missing@rokn.test', '--force' => true])->assertExitCode(1);
@@ -67,14 +67,14 @@ final class AdminMfaResetTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.moderators.mfa-reset', $moderator), ['confirm_email' => 'someone@rokn.test'])
             ->assertSessionHasErrors('confirm_email');
-        self::assertNotNull($moderator->fresh()->admin_totp_confirmed_at);
+        self::assertNotNull($moderator->fresh()->two_factor_confirmed_at);
 
         $this->actingAs($admin)
             ->post(route('admin.moderators.mfa-reset', $moderator), ['confirm_email' => ' MOD@rokn.test '])
             ->assertRedirect(route('admin.moderators.edit', $moderator))
             ->assertSessionHas('success');
-        self::assertNull($moderator->fresh()->admin_totp_confirmed_at);
-        self::assertSame('admin.moderators.mfa-reset', AdminAuditLog::query()->latest('id')->value('route_name'));
+        self::assertNull($moderator->fresh()->two_factor_confirmed_at);
+        self::assertSame('admin.moderators.mfa-reset', AdminAuditLog::query()->latest('id')->value('event'));
     }
 
     public function test_route_cannot_reset_an_administrator_and_moderators_cannot_use_it(): void
@@ -92,8 +92,8 @@ final class AdminMfaResetTest extends TestCase
         $this->actingAs($moderator)
             ->post(route('admin.moderators.mfa-reset', $peer), ['confirm_email' => 'peer@rokn.test'])
             ->assertForbidden();
-        self::assertNotNull($otherAdmin->fresh()->admin_totp_confirmed_at);
-        self::assertNotNull($peer->fresh()->admin_totp_confirmed_at);
+        self::assertNotNull($otherAdmin->fresh()->two_factor_confirmed_at);
+        self::assertNotNull($peer->fresh()->two_factor_confirmed_at);
     }
 
     public function test_reset_account_is_sent_to_enrolment_on_next_request(): void
@@ -113,10 +113,10 @@ final class AdminMfaResetTest extends TestCase
             'password' => bcrypt(Str::random(20)), 'remember_token' => Str::random(60),
         ]);
         $user->forceFill([
-            'admin_totp_secret' => app(TwoFactorAuthenticationProvider::class)->generateSecretKey(),
-            'admin_totp_confirmed_at' => now(),
-            'admin_totp_last_used_step' => 1,
-            'admin_mfa_backup_codes' => [app(AdminMfaService::class)->hashRecoveryCode('ABCD-EFGH-1234')],
+            'two_factor_secret' => Crypt::encrypt(app(TwoFactorAuthenticationProvider::class)->generateSecretKey()),
+            'two_factor_confirmed_at' => now(),
+            'two_factor_last_used_step' => 1,
+            'two_factor_recovery_codes' => Crypt::encrypt(json_encode(['ABCD-EFGH-1234'])),
         ])->save();
 
         return $user;

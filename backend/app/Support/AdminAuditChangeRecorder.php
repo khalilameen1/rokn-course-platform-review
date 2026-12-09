@@ -4,33 +4,40 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Models\About;
+use App\Models\ApiToken;
 use App\Models\CoinEarningMethod;
 use App\Models\Coupon;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use App\Models\CourseCode;
+use App\Models\DesignSetting;
 use App\Models\OperatingCostPool;
 use App\Models\Order;
 use App\Models\OrderFinancialEvent;
+use App\Models\OutboxEvent;
 use App\Models\Package;
 use App\Models\ProductFeatureFlag;
+use App\Models\ProjectSubmission;
 use App\Models\RewardRule;
-use App\Models\StaffMember;
 use App\Models\Setting;
+use App\Models\StaffMember;
+use App\Models\StaffRole;
 use App\Models\User;
 use App\Models\WalletTransaction;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Captures old/new values of allow-listed fields while one audited dashboard
- * mutation runs, in the shape spatie/laravel-activitylog stores
- * (`old` and `attributes` per subject). Pattern only; no package code.
+ * mutation runs. Spatie Activitylog supplies ordinary model changes;
+ * explicit operations cover quiet writes and permission pivots.
  *
- * Only Eloquent model events are observed, so query-builder bulk updates are
- * not captured. Fields are allow-listed per model: commercial terms, coin
- * amounts, coupon limits and roles. Credentials, tokens, secrets and personal
- * contact data are never listed and therefore never copied.
+ * Query-builder updates are not observed unless their owner records a
+ * specific operation. Only allow-listed fields include values. Settings changes
+ * that can contain secrets, contact details or document text record field
+ * names without copying their contents.
  */
 final class AdminAuditChangeRecorder
 {
@@ -38,7 +45,7 @@ final class AdminAuditChangeRecorder
     public const FIELDS = [
         Course::class => ['path_id', 'price', 'price_before_discount', 'is_coming_soon', 'is_catalog_visible'],
         CourseAccessPlan::class => [
-            'price_coins', 'minimum_paid_coins', 'is_active', 'chat_enabled', 'chat_message_limit',
+            'price_egp', 'price_coins', 'minimum_paid_coins', 'is_active', 'chat_enabled', 'chat_message_limit',
             'projects_enabled', 'certificate_enabled', 'project_feedback_level', 'delivery_cost_usd',
             'ai_budget_usd', 'project_feedback_budget_usd', 'project_followup_budget_usd',
         ],
@@ -57,23 +64,20 @@ final class AdminAuditChangeRecorder
         Coupon::class => ['code', 'course_id', 'balance', 'max_redemptions', 'starts_at', 'expiry_date', 'active'],
         CourseCode::class => ['type', 'course_id', 'lesson_id', 'lesson_ids', 'allowed_email_domains', 'start_date', 'max_uses', 'expiry_date', 'is_active', 'is_grant'],
         ProductFeatureFlag::class => ['key', 'enabled', 'rollout_percentage', 'expires_at', 'reason'],
-        CoinEarningMethod::class => ['campaign_key', 'starts_at', 'ends_at', 'coins_amount', 'total_claim_limit', 'is_active', 'is_repeatable'],
+        CoinEarningMethod::class => ['action_key', 'action_url', 'requires_external_visit', 'verification_delay_seconds', 'campaign_key', 'starts_at', 'ends_at', 'coins_amount', 'total_claim_limit', 'is_active', 'is_repeatable'],
         RewardRule::class => ['coins_amount', 'interval_count', 'daily_cap', 'rolling_30_day_cap', 'is_active'],
         OperatingCostPool::class => ['service_key', 'course_id', 'period_start', 'period_end', 'allocation_driver', 'amount', 'currency', 'fx_rate_to_egp', 'is_final'],
         Setting::class => [
+            'device_login_policy', 'recommended_social_provider', 'rewards_help_ar', 'rewards_help_en',
             'direct_checkout_discount_percent', 'max_course_promotion_percent', 'welcome_bonus_coins',
-            'recommended_provider_bonus_coins', 'reward_balance_cap', 'max_reward_contribution_per_course',
-            'daily_reward_coins', 'daily_reward_rolling_30_day_cap', 'streak_reward_days',
-            'streak_reward_coins', 'streak_reward_rolling_30_day_cap', 'study_reward_coins',
-            'study_reward_minutes', 'study_reward_daily_cap', 'study_reward_rolling_30_day_cap',
-            'first_project_reward_coins', 'course_completion_reward_coins',
-            'course_completion_rolling_30_day_cap', 'openrouter_usd_to_egp_rate',
+            'reward_coin_piastres', 'reward_discount_percent', 'recommended_provider_bonus_coins', 'reward_balance_cap', 'max_reward_contribution_per_course',
+            'openrouter_usd_to_egp_rate', 'bunny_enabled', 'bunny_library_id',
+            'ai_global_daily_request_limit', 'ai_global_daily_token_budget', 'ai_global_monthly_token_budget',
         ],
+        ProjectSubmission::class => ['review_status', 'review_source', 'score', 'reviewed_by', 'reviewed_at'],
         User::class => ['role', 'active'],
+        StaffRole::class => ['name', 'guard_name'],
     ];
-
-    /** Dispatcher the listener is registered on (one per application instance). */
-    private static ?\WeakReference $listeningOn = null;
 
     private static ?self $current = null;
 
@@ -82,20 +86,43 @@ final class AdminAuditChangeRecorder
 
     public static function begin(): self
     {
-        $dispatcher = Event::getFacadeRoot();
-        if (self::$listeningOn?->get() !== $dispatcher) {
-            foreach (['created', 'updated', 'deleted'] as $event) {
-                $dispatcher->listen("eloquent.{$event}: *", static function (string $name, array $payload) use ($event): void {
-                    $model = $payload[0] ?? null;
-                    if (self::$current && $model instanceof Model) {
-                        self::$current->capture($event, $model);
-                    }
-                });
-            }
-            self::$listeningOn = \WeakReference::create($dispatcher);
-        }
-
         return self::$current = new self;
+    }
+
+    public static function isRecording(): bool
+    {
+        return self::$current !== null;
+    }
+
+    public static function fieldsFor(Model $model): array
+    {
+        return self::FIELDS[$model::class] ?? [];
+    }
+
+    public static function recordModelChanges(Model $model, string $event, array $changes): void
+    {
+        $recorder = self::$current;
+        if ($recorder === null) {
+            return;
+        }
+        $changed = match ($event) {
+            'updated' => $model->getChanges(),
+            'deleted' => $model->getRawOriginal(),
+            default => $model->getAttributes(),
+        };
+        // Log only fields this write supplied, not defaults loaded by a fresh model.
+        $allowed = array_intersect_key(array_fill_keys(self::FIELDS[$model::class] ?? [], true), $changed);
+        $old = array_map($recorder->auditValue(...), array_intersect_key($changes['old'] ?? [], $allowed));
+        $new = array_map($recorder->auditValue(...), array_intersect_key($changes['attributes'] ?? [], $allowed));
+        $redacted = array_fill_keys(array_intersect(self::redactedFields($model, $event), array_keys($changed)), '[redacted]');
+        if ($event === 'deleted') {
+            $old += $redacted;
+        } else {
+            $new += $redacted;
+        }
+        if ($old !== [] || $new !== []) {
+            $recorder->append($model, $event, $old, $new);
+        }
     }
 
     /** @return list<array<string, mixed>> */
@@ -121,8 +148,9 @@ final class AdminAuditChangeRecorder
     /** @param array<string,mixed>|null $original */
     private function capture(string $event, Model $model, ?array $original = null): void
     {
-        $fields = self::FIELDS[$model::class] ?? null;
-        if ($fields === null) {
+        $fields = self::FIELDS[$model::class] ?? [];
+        $redacted = self::redactedFields($model, $event);
+        if ($fields === [] && $redacted === []) {
             return;
         }
 
@@ -132,39 +160,123 @@ final class AdminAuditChangeRecorder
             default => $model->getAttributes(),
         };
         $keys = collect($fields)->filter(fn (string $field): bool => array_key_exists($field, $present));
-        $old = $event === 'created' ? [] : $keys->mapWithKeys(fn (string $field): array => [
-            $field => $this->auditValue($original === null ? $model->getOriginal($field) : ($original[$field] ?? null)),
-        ])->all();
-        $new = $event === 'deleted' ? [] : $keys->mapWithKeys(fn (string $field): array => [
-            $field => $this->auditValue($model->getAttribute($field)),
-        ])->all();
-        if ($old === [] && $new === []) {
-            return;
-        }
+        self::recordModelChanges($model, $event, [
+            'old' => $event === 'created' ? [] : $keys->mapWithKeys(fn (string $field): array => [
+                $field => $original === null ? $model->getOriginal($field) : ($original[$field] ?? null),
+            ])->all() + array_fill_keys(array_intersect($redacted, array_keys($present)), '[redacted]'),
+            'attributes' => $event === 'deleted' ? [] : $keys->mapWithKeys(fn (string $field): array => [
+                $field => $model->getAttribute($field),
+            ])->all() + array_fill_keys(array_intersect($redacted, array_keys($present)), '[redacted]'),
+        ]);
+    }
 
-        $this->append($model, $event, $old, $new);
+    private static function redactedFields(Model $model, string $event): array
+    {
+        return match ($model::class) {
+            About::class => ManagedContentPage::fields(),
+            DesignSetting::class => $model->getFillable(),
+            Setting::class => [
+                'bunny_cdn_hostname', 'bunny_storage_zone_name', 'bunny_api_key_secret',
+                'bunny_storage_password_secret', 'bunny_security_key_secret', 'ai_plan_policy',
+            ],
+            User::class => $event === 'updated' && in_array($model->role, ['admin', 'moderator'], true)
+                ? ['email', 'password', 'phone'] : [],
+            default => [],
+        };
     }
 
     /** Spatie role assignments update a pivot without an Eloquent event on the member. */
     public static function recordStaffRoles(StaffMember $member, array $before, array $after): void
     {
         if ($before !== $after) {
-            self::$current?->append($member, 'updated', ['role_ids' => $before], ['role_ids' => $after]);
+            self::$current?->append($member, 'updated', [
+                'role_ids' => array_keys($before), 'role_names' => array_values($before),
+            ], [
+                'role_ids' => array_keys($after), 'role_names' => array_values($after),
+            ], context: ['user_id' => (int) $member->user_id]);
         }
     }
 
-    private function append(Model $model, string $event, array $old, array $new): void
+    public static function recordRolePermissions(StaffRole $role, array $before, array $after): void
     {
-        $entry = [
+        if ($before !== $after) {
+            self::$current?->append($role, 'updated', ['permissions' => $before], ['permissions' => $after]);
+        }
+    }
+
+    public static function recordSitePreferences(Setting $settings, array $previous, array $updated): void
+    {
+        $old = [];
+        $new = [];
+        foreach ($updated as $field => $value) {
+            if ($previous[$field] === $value) {
+                continue;
+            }
+            if ($field === 'english_translation') {
+                $old[$field] = $previous[$field];
+                $new[$field] = $value;
+            } else {
+                $new[$field] = '[redacted]';
+            }
+        }
+        if ($new !== []) {
+            self::$current?->append($settings, 'updated', $old, $new);
+        }
+    }
+
+    public static function recordStaffSecurityAction(User $staff, string $action): void
+    {
+        self::$current?->append($staff, 'updated', [], [$action => true]);
+    }
+
+    public static function recordSessionRevocation(ApiToken $session): void
+    {
+        // The model key is a bearer hash. Only the dashboard session UUID belongs in the audit trail.
+        self::$current?->append($session, 'updated', ['revoked_at' => null], [
+            'revoked_at' => $session->revoked_at?->format(DATE_ATOM),
+        ], (string) $session->session_id);
+    }
+
+    public static function recordDeviceReset(User $student): void
+    {
+        self::$current?->append($student, 'updated', ['device_locked' => true], ['device_locked' => false]);
+    }
+
+    public static function recordOutboxRecovery(OutboxEvent $event, string $operation, string $reason): void
+    {
+        self::$current?->append($event, $operation, ['status' => OutboxEvent::STATUS_FAILED], [
+            'status' => $event->status,
+            'reason' => trim($reason),
+        ]);
+    }
+
+    public static function recordFailedJobAcknowledgement(int $id, string $queue, string $reason): void
+    {
+        self::$current?->appendAfterCommit(DB::connection(), [
+            'subject' => 'FailedJob',
+            'id' => (string) $id,
+            'event' => 'acknowledged',
+            'old' => ['queue' => $queue],
+            'attributes' => ['reason' => trim($reason)],
+        ]);
+    }
+
+    private function append(Model $model, string $event, array $old, array $new, ?string $subjectId = null, array $context = []): void
+    {
+        $this->appendAfterCommit($model->getConnection(), [
             'subject' => class_basename($model),
-            'id' => (string) $model->getKey(),
+            'id' => $subjectId ?? (string) $model->getKey(),
             'event' => $event,
             'old' => $old,
             'attributes' => $new,
-        ];
+        ] + $context);
+    }
+
+    private function appendAfterCommit(Connection $connection, array $entry): void
+    {
         // Keep every allowed change in a committed batch. Laravel discards
         // callbacks for rolled-back writes and runs this immediately outside a transaction.
-        $model->getConnection()->afterCommit(function () use ($entry): void {
+        $connection->afterCommit(function () use ($entry): void {
             $this->entries[] = $entry;
         });
     }

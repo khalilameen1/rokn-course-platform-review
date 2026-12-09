@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Support\EnrollmentSource;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use App\Models\CourseEnrollment;
 use App\Models\Order;
 use App\Support\DatabaseCapabilities;
+use App\Support\EnrollmentSource;
 use App\Support\Money;
 use App\Support\ReportPeriod;
 use App\Support\RoknLocale;
@@ -192,6 +192,16 @@ final class CourseCommercialReportService
         return $orders;
     }
 
+    private function discounts(Collection $orders): array
+    {
+        return [
+            'discount_coins' => (int) $orders->whereIn('payment_method', [Order::PAYMENT_METHOD_WALLET, Order::PAYMENT_METHOD_WALLET_COINS])->sum('discount_amount'),
+            'discount_egp' => Money::sum($orders->where('payment_method', Order::PAYMENT_METHOD_KASHIER)
+                ->reject(fn (Order $order): bool => $order->gateway_settlement_status === 'test_purchase')
+                ->pluck('discount_amount'))->toFloat(),
+        ];
+    }
+
     /** Keep the established report order and a consistent read across the whole export. */
     public function eachExportRow(Course $course, ReportPeriod $period, callable $write): void
     {
@@ -292,7 +302,7 @@ final class CourseCommercialReportService
                 'source_label' => $source->reportLabel(),
                 'plan_code' => (string) ($snapshot['code'] ?? $enrollment->plan?->code ?? ''),
                 'plan_name' => (string) ($snapshot['name_ar'] ?? $enrollment->plan?->name_ar ?? 'إتاحة قديمة'),
-                'discount_coins' => (int) $learnerOrders->sum('discount_amount'),
+                ...$this->discounts($learnerOrders),
                 'total_coins' => (int) $learnerOrders->sum(
                     fn (Order $order): int => (int) data_get(
                         $coinAllocationsByOrder->get((int) $order->id),
@@ -448,7 +458,7 @@ final class CourseCommercialReportService
                 fn (array $row): bool => (bool) $row['coin_allocation_complete']
             ),
             'total_coins' => (int) $rows->sum('total_coins'),
-            'discount_coins' => (int) $orders->sum('discount_amount'),
+            ...$this->discounts($orders),
             'paid_coins' => (int) $rows->sum('paid_coins'),
             'reward_coins' => (int) $rows->sum('reward_coins'),
             'cash_gross_egp' => $gross,

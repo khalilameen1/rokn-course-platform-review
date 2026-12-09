@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use League\Csv\Reader;
 use Tests\Support\ValidatesFormRequests;
 use Tests\TestCase;
 
@@ -90,7 +91,7 @@ final class PlatformOperatingCostPeriodTest extends TestCase
         $download = app(OperatingCostPoolController::class)->exportReport($request, app(PlatformCommercialReportService::class));
         ob_start();
         $download->sendContent();
-        $csv = \League\Csv\Reader::fromString((string) ob_get_clean())->setHeaderOffset(0);
+        $csv = Reader::fromString((string) ob_get_clean())->setHeaderOffset(0);
         $student = $csv->first();
         self::assertSame('1', $student['طلبات AI ناجحة']);
         self::assertSame('1', $student['طلبات AI فاشلة']);
@@ -134,7 +135,11 @@ final class PlatformOperatingCostPeriodTest extends TestCase
         DB::table('student_notifications')->insert(['user_id' => 1, 'is_read' => true,
             'created_at' => '2026-08-01', 'updated_at' => '2026-09-08',
             'push_attempted_at' => '2026-09-08', 'push_sent_at' => '2026-09-08']);
+        DB::enableQueryLog();
         $report = app(PlatformCommercialReportService::class)->report(['period' => '7d']);
+        $notificationQueries = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], '"student_notifications"'));
+        DB::disableQueryLog();
+        self::assertCount(4, $notificationQueries);
         self::assertSame(0, $report['in_app_notifications']);
         self::assertSame(1, $report['push_attempts']);
         self::assertSame(1, $report['push_provider_accepted']);

@@ -20,13 +20,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   clearLocalWatchHistory,
   persistLocalPlaybackPosition,
-  readPlayerStateForScope,
+  getLocalLearningState,
   flushPendingPlaybackPositions,
   mapCoursePayload as mapCoursePayloadContract,
   retryPendingPlaybackPositions,
   savePlaybackPosition,
   WATCH_HISTORY_ENABLED_KEY,
 } from '../src/components/VideoPlayer/courseLearningApi';
+import {nextPlaybackSequence, playbackConfirmsSection, postPlaybackSample} from '../src/components/VideoPlayer/courseLearning/playbackSession';
+import {markSectionComplete} from '../src/services/sectionCompletionOutbox';
 import {resetPlaybackRuntimeState} from '../src/components/VideoPlayer/courseLearning/playback';
 import {publicRequest} from '../src/constants/api';
 import {serverNowMs} from '../src/utils/serverClock';
@@ -71,6 +73,22 @@ describe('course progression boundaries', () => {
     await AsyncStorage.clear();
     sessionAvailable.mockResolvedValue(true);
     apiPost.mockResolvedValue({} as any);
+  });
+
+  it('uses the actual completion receipt only for its playback session, account generation, course and section', async () => {
+    const boundary = await captureAccountSessionBoundary();
+    const session = 'playback-receipt';
+    const section = {id: 72, is_completed: true};
+    apiPost.mockResolvedValueOnce({data: {data: {course_id: 31, section_completion: {
+      success: true, data: {section},
+    }}}});
+    await postPlaybackSample(session, {lesson_id: 10}, boundary);
+    expect(playbackConfirmsSection(session, boundary, '31', '73')).toBe(false);
+    expect(playbackConfirmsSection(session, boundary, '32', '72')).toBe(false);
+    expect(playbackConfirmsSection('another-session', boundary, '31', '72')).toBe(false);
+    expect(playbackConfirmsSection(session, {...boundary, epoch: boundary.epoch + 1}, '31', '72')).toBe(false);
+    expect(await markSectionComplete('31', '72', owner => playbackConfirmsSection(session, owner, '31', '72'))).toBe(true);
+    expect(apiPost).toHaveBeenCalledTimes(1);
   });
 
   it('keeps locked lesson metadata when its media URL is withheld', () => {
@@ -875,9 +893,9 @@ describe('course progression boundaries', () => {
       await clearLocalWatchHistory(boundary);
       release();
       await pending;
-      expect((await readPlayerStateForScope(boundary.scope, boundary)).positions).toEqual({});
+      expect((await getLocalLearningState(undefined, boundary)).positions).toEqual({});
       await persistLocalPlaybackPosition('7', '9', 4, boundary, Math.ceil(serverNowMs()) + 1);
-      expect((await readPlayerStateForScope(boundary.scope, boundary)).positions).toEqual({'7:9': 4});
+      expect((await getLocalLearningState(undefined, boundary)).positions).toEqual({'7:9': 4});
     } finally {
       release();
       getItem.mockImplementation(original);
@@ -965,4 +983,14 @@ describe('course progression boundaries', () => {
       }),
     );
   });
+});
+
+it('evicts playback sequences in creation order and keeps accounts separate', () => {
+  resetPlaybackRuntimeState();
+  expect(nextPlaybackSequence('oldest', 'student')).toBe(1);
+  for (let index = 0; index < 255; index++) nextPlaybackSequence(String(index), 'student');
+  expect(nextPlaybackSequence('oldest', 'student')).toBe(2);
+  expect(nextPlaybackSequence('oldest', 'other')).toBe(1);
+  expect(nextPlaybackSequence('oldest', 'student')).toBe(1);
+  resetPlaybackRuntimeState();
 });

@@ -8,7 +8,11 @@ use App\Filament\Resources\StudentResource;
 use App\Filament\Resources\StudentResource\Pages\CreateStudent;
 use App\Filament\Resources\StudentResource\Pages\EditStudent;
 use App\Http\Middleware\RequireAdminMfa;
+use App\Models\PortfolioItem;
 use App\Models\User;
+use App\Services\BunnyDeliveryService;
+use App\Services\PublicPortfolioService;
+use App\Support\StudentEditorVersion;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\TextInput;
@@ -69,6 +73,60 @@ final class FilamentStudentProfileWorkflowTest extends TestCase
         $stale->fillForm(['name' => 'لا يستبدل الأحدث', 'email' => 'stale@native.test', 'phone' => '01000000003'])->call('save');
         self::assertSame('updated@native.test', $student->fresh()->email);
         self::assertSame('اسم معدل', $student->fresh()->getRawOriginal('name'));
+    }
+
+    public function test_students_can_be_edited_without_a_phone_while_dashboard_creation_requires_one(): void
+    {
+        $student = $this->user();
+        $student->forceFill(['phone' => null])->save();
+        Livewire::test(EditStudent::class, ['record' => $student->id])
+            ->fillForm(['name' => 'حساب اجتماعي'])->call('save')->assertHasNoFormErrors();
+        self::assertNull($student->fresh()->phone);
+        self::assertSame('حساب اجتماعي', $student->fresh()->name);
+
+        $other = $this->user();
+        Livewire::test(EditStudent::class, ['record' => $other->id])
+            ->fillForm(['phone' => ''])->call('save')->assertHasNoFormErrors();
+        self::assertNull($other->fresh()->phone);
+
+        Livewire::test(CreateStudent::class)->fillForm(['name' => 'طالب جديد', 'email' => 'new@example.test'])
+            ->call('create')->assertHasFormErrors(['phone' => 'required']);
+    }
+
+    public function test_account_and_staff_edits_refresh_only_the_public_identity(): void
+    {
+        $this->mock(BunnyDeliveryService::class)->shouldReceive('storageUrl')
+            ->andReturnUsing(fn (string $path) => 'https://cdn.rokn.test/'.$path);
+        $owner = $this->user();
+        $owner->forceFill(['phone' => null, 'profile_image' => 'profiles/old.jpg', 'name_ar' => 'اسم قديم',
+            'portfolio_slug' => 'rokn-'.strtolower(Str::random(24))])->save();
+        $work = PortfolioItem::query()->create(['user_id' => $owner->id, 'title' => 'Selected work', 'is_public' => true]);
+        $work->mediaFiles()->create(['file_type' => 'image', 'file_path' => 'portfolio/selected.jpg']);
+        $this->actingAs($owner, 'api')->postJson("/api/v1/portfolio/{$work->id}/finalize", ['publish' => true])->assertOk();
+        $work->update(['title' => 'Unpublished title']);
+        $draft = PortfolioItem::query()->create(['user_id' => $owner->id, 'title' => 'Other work', 'is_public' => true]);
+        $draft->mediaFiles()->create(['file_type' => 'image', 'file_path' => 'portfolio/draft.jpg']);
+        $owner->update(['portfolio_skills' => ['Draft skill']]);
+
+        $payload = ['name' => 'اسم جديد', 'portfolio_headline' => 'مصمم',
+            'profile_image' => UploadedFile::fake()->image('new.png', 32, 32)->size(2), 'client_request_id' => (string) Str::uuid()];
+        $this->actingAs($owner->fresh(), 'api')->postJson('/api/v1/user/profile', $payload)->assertOk();
+        $public = app(PublicPortfolioService::class)->find($owner->portfolio_slug);
+        self::assertSame('اسم جديد', $public['profile']['name']);
+        self::assertSame('مصمم', $public['profile']['headline']);
+        self::assertNotNull($public['profile']['image_url']);
+        self::assertSame($owner->fresh()->profile_image_url, $public['profile']['image_url']);
+        self::assertSame([], $public['profile']['skills']);
+        self::assertSame([$work->public_id], array_column($public['projects'], 'public_id'));
+        self::assertSame('Selected work', $public['projects'][0]['title']);
+        $this->getJson('/api/v1/portfolio-profile')->assertOk()->assertJsonPath('data.has_unpublished_changes', true);
+
+        $this->actingAs($this->user('admin'), 'web')->put(route('admin.users.update', $owner), [
+            'name' => 'اسم مصحح', 'email' => $owner->email, 'editor_version' => StudentEditorVersion::for($owner->fresh()),
+        ])->assertRedirect(route('admin.users.show', $owner))->assertSessionHasNoErrors();
+        $this->get(route('portfolio.public', $owner->portfolio_slug))->assertOk()
+            ->assertSee('اسم مصحح')->assertSee('مصمم')->assertDontSee('Unpublished title')->assertDontSee('Draft skill');
+        self::assertNull($owner->fresh()->phone);
     }
 
     public function test_new_dashboard_name_uses_the_learner_limit(): void

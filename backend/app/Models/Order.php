@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Services\KashierGatewayEvidenceService;
 use App\Support\CourseAccessPlanSnapshot;
 use App\Support\PaymentEvidencePath;
+use App\Traits\RecordsStaffChanges;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\URL;
 class Order extends Model
 {
     use HasFactory,  SoftDeletes;
+    use RecordsStaffChanges;
 
     protected $fillable = [
         'user_id',

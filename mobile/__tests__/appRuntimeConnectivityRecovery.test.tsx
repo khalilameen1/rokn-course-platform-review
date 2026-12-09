@@ -4,12 +4,16 @@ import TestRenderer, {act} from 'react-test-renderer';
 import type {CoinCheckoutRecoveryBatch} from '../src/services/coinCheckoutTypes';
 
 const mockFlushAccountWrites = jest.fn(async () => undefined);
+const mockReconcilePush = jest.fn(
+  async (_options?: {retryOptOutOnly?: boolean}) => undefined,
+);
 const mockFlushProductEvents = jest.fn(async () => undefined);
 const mockFlushTelemetry = jest.fn(async () => undefined);
 const mockRetryPositions = jest.fn(async () => undefined);
-const mockRecoverPayment = jest.fn<Promise<CoinCheckoutRecoveryBatch | null>, []>(
-  async () => null,
-);
+const mockRecoverPayment = jest.fn<
+  Promise<CoinCheckoutRecoveryBatch | null>,
+  []
+>(async () => null);
 const mockReplayPortfolio = jest.fn(async () => undefined);
 const mockStopConnectivity = jest.fn();
 let mockOnRestored: (() => void) | null = null;
@@ -26,7 +30,7 @@ jest.mock('../src/services/accountStorage', () => ({
     .sessionIdentityKey,
 }));
 jest.mock('../src/constants/distribution', () => ({
-  CAN_START_NATIVE_CHECKOUT: false,
+  CAN_RECOVER_STORE_RECEIPTS: false,
 }));
 jest.mock('../src/services/secureSession', () => ({
   abandonPendingSecureSessionRestore: jest.fn(),
@@ -40,7 +44,8 @@ jest.mock('../src/services/notificationPresentation', () => ({
   prepareNotificationChannels: async () => undefined,
 }));
 jest.mock('../src/services/pushDeviceRegistration', () => ({
-  reconcilePushRegistration: async () => undefined,
+  reconcilePushRegistration: (options?: {retryOptOutOnly?: boolean}) =>
+    mockReconcilePush(options),
   subscribeToPushTokenRefresh: () => () => undefined,
 }));
 jest.mock('../src/services/pushNotificationNavigation', () => ({
@@ -91,12 +96,14 @@ describe('app runtime offline replay', () => {
     );
     const runtimeInput = {
       sessionReady: true,
-      refreshUpdateNotice: async () => undefined,
       adoptAuthenticatedSession: async () => true,
       resumePendingAuthentication: async () => undefined,
     };
     const Harness = ({id, token}: {id: number; token: string}) => {
-      useAppRuntime({...runtimeInput, storedUser: {user: {id}, api_token: token}});
+      useAppRuntime({
+        ...runtimeInput,
+        storedUser: {user: {id}, api_token: token},
+      });
       return null;
     };
     let renderer: TestRenderer.ReactTestRenderer | undefined;
@@ -107,7 +114,9 @@ describe('app runtime offline replay', () => {
       const oldConnectivityCallback = mockOnRestored;
       expect(mockRecoverPayment).toHaveBeenCalledTimes(1);
       expect(mockReplayPortfolio).toHaveBeenCalledTimes(1);
-      await act(async () => renderer!.update(<Harness id={52} token="rotated" />));
+      await act(async () =>
+        renderer!.update(<Harness id={52} token="rotated" />),
+      );
       expect(mockRecoverPayment).toHaveBeenCalledTimes(1);
       expect(mockReplayPortfolio).toHaveBeenCalledTimes(1);
       expect(mockStopConnectivity).not.toHaveBeenCalled();
@@ -118,6 +127,7 @@ describe('app runtime offline replay', () => {
       expect(mockRecoverPayment).toHaveBeenCalledTimes(2);
       expect(mockReplayPortfolio).toHaveBeenCalledTimes(2);
       expect(mockStopConnectivity).toHaveBeenCalledTimes(1);
+      mockReconcilePush.mockClear();
       await act(async () => {
         oldConnectivityCallback?.();
         finishFirst({pending: true, credits: []});
@@ -126,6 +136,7 @@ describe('app runtime offline replay', () => {
         jest.advanceTimersByTime(60_000);
       });
       expect(mockRecoverPayment).toHaveBeenCalledTimes(2);
+      expect(mockReconcilePush).not.toHaveBeenCalled();
     } finally {
       if (renderer) await act(async () => renderer!.unmount());
       finishFirst?.(null);
@@ -172,7 +183,6 @@ describe('app runtime offline replay', () => {
         useAppRuntime({
           sessionReady: true,
           storedUser: {id: 52},
-          refreshUpdateNotice: async () => undefined,
           adoptAuthenticatedSession: async () => true,
           resumePendingAuthentication: async () => undefined,
         });
@@ -190,6 +200,7 @@ describe('app runtime offline replay', () => {
         mockFlushTelemetry.mockClear();
         mockRecoverPayment.mockClear();
         mockReplayPortfolio.mockClear();
+        mockReconcilePush.mockClear();
 
         await act(async () => {
           if (trigger === 'reconnect') {
@@ -209,6 +220,9 @@ describe('app runtime offline replay', () => {
         expect(mockFlushProductEvents).toHaveBeenCalledTimes(1);
         expect(mockFlushTelemetry).toHaveBeenCalledTimes(1);
         expect(mockReplayPortfolio).toHaveBeenCalledTimes(1);
+        expect(mockReconcilePush).toHaveBeenCalledWith(
+          trigger === 'reconnect' ? {retryOptOutOnly: true} : undefined,
+        );
 
         if (startupRecovery === 'in flight') {
           expect(mockRetryPositions).toHaveBeenCalledTimes(1);

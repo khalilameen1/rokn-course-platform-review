@@ -36,7 +36,6 @@ import {
   getPublicAppSettings,
   safeDashboardUrl,
 } from '../../services/publicAppSettings';
-import type {PublicAppSettings} from '../../services/publicAppSettings';
 import {accountDeletionUrl} from './settingsData';
 import type {SettingsNavigation} from './types';
 import {configuredAppStoreUrl} from '../../services/publicLinks';
@@ -44,7 +43,10 @@ import {clearTransientChatCache} from '../../utils/fileCache';
 import {clearPendingLoginReturnTo} from '../../navigation/authReturn';
 import {rootResetState} from '../../navigation/rootRoutes';
 import {openExternalUrlOnce} from '../../services/systemActions';
-import {revokeReauthenticationSession} from '../../services/accountDeletion';
+import {
+  deletionBlockedByProvider,
+  revokeReauthenticationSession,
+} from '../../services/accountDeletion';
 import {
   deleteSecureSessionIfToken,
   peekSecureSession,
@@ -67,8 +69,8 @@ export const useAccountSettingsActions = ({
   // disabled state is painted. One boundary also prevents logout racing an
   // already-confirmed deletion and clearing its reauthentication state.
   const accountExitFlightRef = useRef<'delete' | 'logout' | null>(null);
-  const [storeRatingAvailable, setStoreRatingAvailable] = useState(
-    Boolean(configuredAppStoreUrl()),
+  const [storeRatingUrl, setStoreRatingUrl] = useState(() =>
+    Platform.OS === 'ios' ? safeDashboardUrl(configuredAppStoreUrl()) : '',
   );
 
   useEffect(() => {
@@ -81,7 +83,7 @@ export const useAccountSettingsActions = ({
             ? safeDashboardUrl(settings.android_app_url)
             : safeDashboardUrl(settings.ios_app_url) ||
               safeDashboardUrl(configuredAppStoreUrl());
-        setStoreRatingAvailable(Boolean(configuredUrl));
+        setStoreRatingUrl(configuredUrl);
       })
       .catch(() => undefined);
     return () => {
@@ -99,36 +101,12 @@ export const useAccountSettingsActions = ({
 
   const openStoreRating = async () => {
     try {
-      const settings = await getPublicAppSettings().catch(
-        (): PublicAppSettings => ({}),
-      );
-      if (Platform.OS === 'android') {
-        const dashboardUrl = safeDashboardUrl(settings.android_app_url);
-        await openExternalUrlOnce(
-          dashboardUrl || 'market://details?id=com.rokn',
-          'https://play.google.com/store/apps/details?id=com.rokn',
-        );
-        return;
-      }
-      const appStoreUrl =
-        safeDashboardUrl(settings.ios_app_url) ||
-        safeDashboardUrl(configuredAppStoreUrl());
-      if (appStoreUrl) {
-        await openExternalUrlOnce(appStoreUrl);
+      if (storeRatingUrl) {
+        await openExternalUrlOnce(storeRatingUrl);
         return;
       }
       Alert.alert('تعذّر فتح التقييم', learnerCopy.retry);
     } catch {
-      if (Platform.OS === 'android') {
-        try {
-          await openExternalUrlOnce(
-            'https://play.google.com/store/apps/details?id=com.rokn',
-          );
-          return;
-        } catch {
-          // Fall through to the same visible recovery as iOS.
-        }
-      }
       Alert.alert('تعذّر فتح التقييم', learnerCopy.retry);
     }
   };
@@ -141,7 +119,8 @@ export const useAccountSettingsActions = ({
   ) => {
     // False is an ownership change, while failed durable deletion rejects and
     // leaves the same account available for an explicit logout retry.
-    if (!(await deleteSecureSessionIfToken(sessionToken, rotationKey))) return false;
+    if (!(await deleteSecureSessionIfToken(sessionToken, rotationKey)))
+      return false;
     const deletedEpoch = peekSecureSession().epoch;
     const stillLoggedOut = () => {
       const current = peekSecureSession();
@@ -181,7 +160,9 @@ export const useAccountSettingsActions = ({
           try {
             const snapshot = peekSecureSession();
             const rotationKey = snapshot.rotationKey;
-            const sessionToken = extractApiToken(rotationKey ? snapshot.session : userData);
+            const sessionToken = extractApiToken(
+              rotationKey ? snapshot.session : userData,
+            );
             const boundary = await captureAccountSessionBoundary();
             if (
               !sessionToken ||
@@ -213,10 +194,11 @@ export const useAccountSettingsActions = ({
                 // The local session still closes when the API is unavailable.
               }
             }
-            const pushInvalidationDurable =
-              await clearAccountPushState(boundary)
-                .then(() => true)
-                .catch(() => false);
+            const pushInvalidationDurable = await clearAccountPushState(
+              boundary,
+            )
+              .then(() => true)
+              .catch(() => false);
             assertAccountSessionBoundary(boundary);
             if (!serverSessionRevoked && !pushInvalidationDurable) {
               Alert.alert('لم يكتمل تسجيل الخروج', learnerCopy.retry);
@@ -225,7 +207,12 @@ export const useAccountSettingsActions = ({
             // Secure credential deletion is the durable device-side logout
             // boundary. Do not reset the UI while a bearer or completed OAuth
             // receipt may still be recoverable on the next cold start.
-            await completeLocalLogout(sessionToken, accountScope, true, rotationKey);
+            await completeLocalLogout(
+              sessionToken,
+              accountScope,
+              true,
+              rotationKey,
+            );
           } catch (error) {
             if (
               !(
@@ -328,9 +315,7 @@ export const useAccountSettingsActions = ({
       );
       // The server deletion is final, but local logout still needs a durable
       // storage commit before this device can report that it has signed out.
-      await clearAccountPushState(deletionBoundary).catch(
-        () => undefined,
-      );
+      await clearAccountPushState(deletionBoundary).catch(() => undefined);
       await completeLocalLogout(deletedSessionToken, accountScope);
       Alert.alert(
         deletion.cleanupPending ? 'تم إغلاق الحساب' : 'تم حذف الحساب',
@@ -411,8 +396,8 @@ export const useAccountSettingsActions = ({
               ? (error as Partial<APIError>)
               : undefined;
           const status = failure?.code ?? 0;
-          if (failure?.diagnostic_code === 'apple_revocation_unavailable') {
-            message = failure.message ?? learnerCopy.retry;
+          if (deletionBlockedByProvider(failure?.diagnostic_code)) {
+            message = failure?.message ?? learnerCopy.retry;
           } else if (status <= 0 || status === 408 || status >= 500) {
             title = 'تعذّر تأكيد حذف الحساب';
             message = 'تحقق من اتصالك أو تابع من صفحة الحذف';
@@ -461,6 +446,6 @@ export const useAccountSettingsActions = ({
     logout,
     openAccountDeletionPage,
     openStoreRating,
-    storeRatingAvailable,
+    storeRatingAvailable: Boolean(storeRatingUrl),
   };
 };

@@ -1,14 +1,18 @@
-import React, {useEffect, useState} from 'react';
+import {ChatBackButton} from '../courseChat/ChatBackButton';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
-import {RasterImage as Image} from '../../ui/RasterImage';
+import {CoachConversation, CoachReportText} from '../../ui/CoachConversation';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import Svg, {Path} from 'react-native-svg';
 import {
   Palette,
@@ -35,24 +39,6 @@ import {AiResponseReportButton} from '../../ui/AiResponseReportButton';
 import {ProjectFeedbackReadRecovery} from './ProjectFeedbackReadRecovery';
 import {ProjectDiscussionUpgradeGate} from './ProjectDiscussionUpgradeGate';
 import {learnerCopy} from '../../../constants/learnerCopy';
-
-// Decorative marks stay inside labelled 48dp targets; all content still uses
-// the OS font scale and the composer keeps its full-width, wrapping layout.
-const AttachmentActionIcon = ({remove = false}: {remove?: boolean}) => (
-  <View
-    accessibilityElementsHidden
-    importantForAccessibility="no-hide-descendants">
-    <Svg width={22} height={22} viewBox="0 0 24 24">
-      <Path
-        d={remove ? 'm6 6 12 12M18 6 6 18' : 'M12 4v16M4 12h16'}
-        stroke={Palette.text}
-        strokeWidth={1.8}
-        strokeLinecap="round"
-        fill="none"
-      />
-    </Svg>
-  </View>
-);
 
 type Props = {
   active?: boolean;
@@ -115,7 +101,7 @@ const MessageAttachments = ({
     </View>
   ) : null;
 
-const FeedbackMessage = ({
+const FeedbackDetails = ({
   message,
   projectId,
   sending,
@@ -137,20 +123,11 @@ const FeedbackMessage = ({
     ['completed', 'failed'].includes(message.status);
 
   return (
-    <View
-      style={[
-        styles.messageBlock,
-        !report && message.role === 'user' && styles.bubbleUser,
-      ]}>
-      {!report && message.role === 'assistant' && (
-        <Text style={styles.senderLabel}>ركن</Text>
+    <View style={styles.messageBlock}>
+      {report && !!message.text && (
+        <CoachReportText text={cleanUnicodeText(message.text)} />
       )}
-      {!!message.text && (
-        <Text selectable={false} style={styles.message}>
-          {formatAuthoredDisplayText(message.text)}
-        </Text>
-      )}
-      {canCopy && (
+      {report && canCopy && (
         <View
           style={{
             ...rtlRowStyle,
@@ -158,23 +135,19 @@ const FeedbackMessage = ({
             gap: 4,
             flexWrap: 'wrap',
           }}>
-          {canCopy && (
-            <CopyButton
-              value={copyValue}
-              accessibilityLabel={report ? 'نسخ تقرير المشروع' : 'نسخ الرسالة'}
+          <CopyButton
+            value={copyValue}
+            accessibilityLabel="نسخ تقرير المشروع"
+          />
+          {message.status === 'completed' && (
+            <AiResponseReportButton
+              target={{
+                scope: 'project_feedback',
+                thread_id: threadId,
+                message_id: message.id,
+              }}
             />
           )}
-          {message.role === 'assistant' &&
-            copyValue &&
-            message.status === 'completed' && (
-              <AiResponseReportButton
-                target={{
-                  scope: 'project_feedback',
-                  thread_id: threadId,
-                  message_id: message.id,
-                }}
-              />
-            )}
         </View>
       )}
       <MessageAttachments
@@ -254,245 +227,59 @@ const ProjectFeedbackPanel = ({
   onRequestDiscussionUpgrade,
 }: Props) => {
   const [discussionOpen, setDiscussionOpen] = useState(false);
-  useEffect(() => setDiscussionOpen(false), [projectId, thread.id]);
+  const upgradeAfterDismiss = useRef<boolean | undefined>(undefined);
+  useEffect(() => {
+    upgradeAfterDismiss.current = undefined;
+    setDiscussionOpen(false);
+  }, [projectId, thread.id]);
+  const requestUpgrade = (quotaExhausted: boolean) => {
+    if (Platform.OS === 'ios') upgradeAfterDismiss.current = quotaExhausted;
+    setDiscussionOpen(false);
+    if (Platform.OS !== 'ios') onRequestDiscussionUpgrade?.(quotaExhausted);
+  };
+  const finishDismiss = () => {
+    const quotaExhausted = upgradeAfterDismiss.current;
+    upgradeAfterDismiss.current = undefined;
+    if (quotaExhausted !== undefined)
+      onRequestDiscussionUpgrade?.(quotaExhausted);
+  };
   // The server retains the initial report at the head of the ordered thread,
   // even when older follow-ups fall outside its history window.
   const report =
     thread.messages[0]?.role === 'assistant' ? thread.messages[0] : undefined;
-  const conversation = report ? thread.messages.slice(1) : thread.messages;
+  const conversation = useMemo(
+    () =>
+      (report ? thread.messages.slice(1) : thread.messages).map(m => ({
+        _id: m.id,
+        user: {_id: m.role},
+        text: cleanUnicodeText(m.text || ''),
+        createdAt: Date.parse(m.createdAt || '') || 0,
+        streaming: m.status === 'streaming',
+        source: m,
+      })),
+    [report, thread.messages],
+  );
   const hasPendingAssistant = thread.messages.some(
     message =>
       message.role === 'assistant' &&
       ['queued', 'sent', 'streaming'].includes(message.status),
   );
   const quotaExhausted =
+    !thread.replyCapacityPending &&
     feedbackLevel === 'enhanced' &&
     thread.status === 'ready' &&
     thread.canReply &&
     thread.transcriptIncluded !== false &&
     (thread.replyLimitReached === true || thread.remainingMessages <= 0);
-  return (
-    <View style={styles.thread}>
-      <View style={styles.report}>
-        {report && (
-          <FeedbackMessage
-            report
-            message={report}
-            projectId={projectId}
-            sending={sending}
-            threadId={thread.id}
-            onRetry={onRetryMessage}
-          />
-        )}
-      </View>
-
-      {!!readError && onRetryRead && (
-        <ProjectFeedbackReadRecovery
-          error={readError}
-          retrying={readRetrying}
-          onRetry={onRetryRead}
-        />
-      )}
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={discussionOpen ? 'إغلاق المناقشة' : 'هل لديك سؤال؟'}
-        accessibilityState={{expanded: discussionOpen}}
-        style={styles.discussionToggle}
-        onPress={() => {
-          if (
-            !discussionOpen &&
-            feedbackLevel === 'report' &&
-            !conversation.length
-          ) {
-            onRequestDiscussionUpgrade?.();
-            return;
-          }
-          setDiscussionOpen(value => !value);
-        }}>
-        <Svg accessible={false} width={19} height={19} viewBox="0 0 24 24">
-          <Path
-            d="M20 4H4v13h4v4l5-4h7z"
-            stroke="#b8c9df"
-            strokeWidth={1.6}
-            fill="none"
-            strokeLinejoin="round"
-          />
-        </Svg>
-        <Text style={styles.gateActionText}>
-          {discussionOpen ? 'إغلاق المناقشة' : 'هل لديك سؤال؟'}
-        </Text>
-      </Pressable>
-
-      {discussionOpen && (
-        <View style={styles.discussionBody}>
-          {(canReply || conversation.length > 0) && (
-            <View style={styles.conversation}>
-              {conversation.map(message => (
-                <FeedbackMessage
-                  key={message.id}
-                  message={message}
-                  projectId={projectId}
-                  sending={sending}
-                  threadId={thread.id}
-                  onRetry={onRetryMessage}
-                />
-              ))}
-            </View>
-          )}
-
-          {pending && !hasPendingAssistant && (
-            <View accessibilityLiveRegion="polite" style={styles.pendingState}>
-              <ActivityIndicator color={Palette.textMuted} size="small" />
-              <Text style={styles.state}>جارٍ تجهيز الرد</Text>
-            </View>
-          )}
-
-          {attachments.length > 0 && (
-            <View style={styles.attachmentList}>
-              {attachments.map(file => (
-                <View key={file.uploadId} style={styles.attachmentChip}>
-                  {file.type.startsWith('image/') && !!file.uri && (
-                    <Image
-                      progressiveRenderingEnabled
-                      resizeMethod="resize"
-                      source={{uri: file.uri}}
-                      style={styles.attachmentPreview}
-                    />
-                  )}
-                  <Text numberOfLines={1} style={styles.attachmentName}>
-                    {file.name}
-                  </Text>
-                  <Pressable
-                    accessibilityLabel={`إزالة ${file.name}`}
-                    accessibilityRole="button"
-                    disabled={sending}
-                    style={styles.removeAction}
-                    onPress={() => onRemoveAttachment(file)}>
-                    <AttachmentActionIcon remove />
-                  </Pressable>
-                </View>
-              ))}
-            </View>
-          )}
-
-          {canReply &&
-            !quotaExhausted &&
-            thread.remainingMessages > 0 &&
-            !pending && (
-              <View style={styles.composer}>
-                <TextInput
-                  accessibilityLabel="استفسارك عن تقرير المشروع"
-                  multiline
-                  editable={!sending}
-                  value={draft}
-                  onChangeText={onChangeDraft}
-                  placeholder="اسأل عن مشروعك"
-                  placeholderTextColor="rgba(255,255,255,.38)"
-                  style={styles.input}
-                />
-                <View style={styles.composerActions}>
-                  {thread.attachmentsEnabled && (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="إضافة مرفق"
-                      disabled={
-                        sending ||
-                        attachments.length >= (thread.attachmentMaxFiles || 0)
-                      }
-                      style={styles.attach}
-                      onPress={onPickAttachments}>
-                      <AttachmentActionIcon />
-                    </Pressable>
-                  )}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="إرسال الاستفسار"
-                    accessibilityState={{busy: sending}}
-                    disabled={
-                      (!normalizedDraft && attachments.length === 0) || sending
-                    }
-                    onPress={onSend}
-                    style={[
-                      styles.send,
-                      ((!normalizedDraft && attachments.length === 0) ||
-                        sending) &&
-                        styles.disabled,
-                    ]}>
-                    {sending ? (
-                      <ActivityIndicator color={Palette.text} size="small" />
-                    ) : (
-                      <Text style={styles.sendText}>إرسال</Text>
-                    )}
-                  </Pressable>
-                </View>
-              </View>
-            )}
-
-          {!canReply && feedbackLevel === 'report' && (
-            <View style={styles.reportGate}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="ترقية الاشتراك للمناقشة"
-                onPress={() => onRequestDiscussionUpgrade?.(false)}
-                style={styles.gateAction}>
-                <Text style={styles.gateActionText}>
-                  ترقية الاشتراك للمناقشة
-                </Text>
-              </Pressable>
-            </View>
-          )}
-
-          {quotaExhausted &&
-            !pending &&
-            !sending &&
-            !readRetrying &&
-            !readHydrating &&
-            !draftRestoreError &&
-            !readError && (
-              <ProjectDiscussionUpgradeGate
-                active={active}
-                courseId={onRequestDiscussionUpgrade ? courseId : undefined}
-                ownerKey={JSON.stringify([
-                  projectId,
-                  thread.id,
-                  thread.remainingMessages,
-                  thread.replyLimitReached,
-                ])}
-                onUpgrade={() => onRequestDiscussionUpgrade?.(true)}
-              />
-            )}
-          {(readRetrying || readHydrating) && !readError && (
-            <View accessibilityLiveRegion="polite" style={styles.pendingState}>
-              <ActivityIndicator color={Palette.textMuted} size="small" />
-              <Text style={styles.state}>جارٍ تحديث المناقشة</Text>
-            </View>
-          )}
-          {feedbackLevel === 'enhanced' &&
-            !canReply &&
-            !draftRestoreError &&
-            !pending &&
-            !readHydrating &&
-            !readError &&
-            !quotaExhausted && (
-              <Text style={styles.state}>المناقشة غير متاحة الآن</Text>
-            )}
-          {draftRestoreError && (
-            <View>
-              <Text accessibilityRole="alert" style={styles.error}>
-                تعذّر استعادة مسودة الرسالة
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="إعادة استعادة مسودة الرسالة"
-                style={styles.retryAction}
-                onPress={onRetryDraftRestore}>
-                <Text style={styles.retry}>إعادة المحاولة</Text>
-              </Pressable>
-            </View>
-          )}
-        </View>
-      )}
+  const readRecovery = !!readError && onRetryRead && (
+    <ProjectFeedbackReadRecovery
+      error={readError}
+      retrying={readRetrying}
+      onRetry={onRetryRead}
+    />
+  );
+  const writeStatus = (
+    <>
       {draftSaveError && (
         <View>
           <Text accessibilityRole="alert" style={styles.error}>
@@ -512,6 +299,190 @@ const ProjectFeedbackPanel = ({
           {error}
         </Text>
       )}
+    </>
+  );
+  return (
+    <View style={styles.thread}>
+      <View style={styles.report}>
+        {report && (
+          <FeedbackDetails
+            report
+            message={report}
+            projectId={projectId}
+            sending={sending || pending || !canReply}
+            threadId={thread.id}
+            onRetry={onRetryMessage}
+          />
+        )}
+      </View>
+
+      {!discussionOpen && readRecovery}
+      {!discussionOpen &&
+        (thread.status === 'ready' || conversation.length > 0) && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="هل لديك سؤال؟"
+            accessibilityState={{expanded: false}}
+            style={styles.discussionToggle}
+            onPress={() => {
+              if (feedbackLevel === 'report' && !conversation.length) {
+                onRequestDiscussionUpgrade?.();
+                return;
+              }
+              setDiscussionOpen(true);
+            }}>
+            <Svg accessible={false} width={19} height={19} viewBox="0 0 24 24">
+              <Path
+                d="M20 4H4v13h4v4l5-4h7z"
+                stroke="#b8c9df"
+                strokeWidth={1.6}
+                fill="none"
+                strokeLinejoin="round"
+              />
+            </Svg>
+            <Text style={styles.gateActionText}>هل لديك سؤال؟</Text>
+          </Pressable>
+        )}
+
+      {(discussionOpen || upgradeAfterDismiss.current !== undefined) && (
+        <Modal
+          visible={active && discussionOpen}
+          onDismiss={finishDismiss}
+          onRequestClose={() => setDiscussionOpen(false)}
+          animationType="slide">
+          <SafeAreaView style={styles.discussionBody}>
+            <ChatBackButton
+              label="الرجوع لتقرير المشروع"
+              onPress={() => setDiscussionOpen(false)}
+            />
+            <KeyboardAvoidingView style={{flex: 1}} behavior="padding">
+              <CoachConversation
+                messages={conversation}
+                draft={draft}
+                onChange={onChangeDraft}
+                emptyText="اسأل عن مشروعك"
+                inputLabel="استفسارك عن تقرير المشروع"
+                placeholder="اسأل عن مشروعك"
+                sendLabel="إرسال الاستفسار"
+                attachLabel="إضافة مرفق"
+                editable={!sending}
+                showComposer={
+                  canReply &&
+                  !quotaExhausted &&
+                  thread.remainingMessages > 0 &&
+                  !pending
+                }
+                canSend={
+                  !sending && (!!normalizedDraft || attachments.length > 0)
+                }
+                onSend={onSend}
+                attachments={attachments}
+                canAttach={
+                  !sending &&
+                  attachments.length < (thread.attachmentMaxFiles || 0)
+                }
+                onAttach={
+                  thread.attachmentsEnabled ? onPickAttachments : undefined
+                }
+                onRemove={onRemoveAttachment}
+                onCopy={m =>
+                  m.role === 'assistant' &&
+                  ['completed', 'failed'].includes(m.status)
+                }
+                extra={message => (
+                  <FeedbackDetails
+                    message={message}
+                    projectId={projectId}
+                    threadId={thread.id}
+                    sending={sending || pending || !canReply}
+                    onRetry={onRetryMessage}
+                  />
+                )}
+              />
+            </KeyboardAvoidingView>
+            {pending && !hasPendingAssistant && (
+              <View
+                accessibilityLiveRegion="polite"
+                style={styles.pendingState}>
+                <ActivityIndicator color={Palette.textMuted} size="small" />
+                <Text style={styles.state}>
+                  {thread.replyCapacityPending
+                    ? 'ننتظر نتيجة سؤالك السابق'
+                    : 'جارٍ تجهيز الرد'}
+                </Text>
+              </View>
+            )}
+
+            {!canReply && feedbackLevel === 'report' && (
+              <View style={styles.reportGate}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="ترقية الاشتراك للمناقشة"
+                  onPress={() => requestUpgrade(false)}
+                  style={styles.gateAction}>
+                  <Text style={styles.gateActionText}>
+                    ترقية الاشتراك للمناقشة
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+
+            {quotaExhausted &&
+              !pending &&
+              !sending &&
+              !readRetrying &&
+              !readHydrating &&
+              !draftRestoreError &&
+              !readError && (
+                <ProjectDiscussionUpgradeGate
+                  active={active}
+                  courseId={onRequestDiscussionUpgrade ? courseId : undefined}
+                  ownerKey={JSON.stringify([
+                    projectId,
+                    thread.id,
+                    thread.remainingMessages,
+                    thread.replyLimitReached,
+                  ])}
+                  onUpgrade={() => requestUpgrade(true)}
+                />
+              )}
+            {(readRetrying || readHydrating) && !readError && (
+              <View
+                accessibilityLiveRegion="polite"
+                style={styles.pendingState}>
+                <ActivityIndicator color={Palette.textMuted} size="small" />
+                <Text style={styles.state}>جارٍ تحديث المناقشة</Text>
+              </View>
+            )}
+            {feedbackLevel === 'enhanced' &&
+              !canReply &&
+              !draftRestoreError &&
+              !pending &&
+              !readHydrating &&
+              !readError &&
+              !quotaExhausted && (
+                <Text style={styles.state}>المناقشة غير متاحة الآن</Text>
+              )}
+            {draftRestoreError && (
+              <View>
+                <Text accessibilityRole="alert" style={styles.error}>
+                  تعذّر استعادة مسودة الرسالة
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="إعادة استعادة مسودة الرسالة"
+                  style={styles.retryAction}
+                  onPress={onRetryDraftRestore}>
+                  <Text style={styles.retry}>إعادة المحاولة</Text>
+                </Pressable>
+              </View>
+            )}
+            {readRecovery}
+            {writeStatus}
+          </SafeAreaView>
+        </Modal>
+      )}
+      {!discussionOpen && writeStatus}
     </View>
   );
 };
@@ -524,7 +495,11 @@ const styles = StyleSheet.create({
     gap: 24,
   },
   report: {gap: 16},
-  discussionBody: {gap: 20},
+  discussionBody: {
+    flex: 1,
+    backgroundColor: Palette.canvas,
+    paddingHorizontal: 12,
+  },
   discussionToggle: {
     ...rtlRowStyle,
     alignSelf: 'flex-start',
@@ -537,43 +512,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: Palette.surface,
   },
-  conversation: {
-    gap: 24,
-    paddingTop: 24,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Palette.lineSoft,
-  },
-  title: {
-    ...textDirection,
-    color: Palette.text,
-    fontFamily: Fonts.bold,
-    fontSize: 18,
-    lineHeight: 28,
-  },
-  conversationTitle: {
-    ...textDirection,
-    color: Palette.text,
-    fontFamily: Fonts.semiBold,
-    fontSize: 15,
-    lineHeight: 24,
-  },
   messageBlock: {alignSelf: 'stretch', gap: 10},
-  senderLabel: {...Type.caption, ...textDirection, color: Palette.textMuted},
-  bubbleUser: {
-    alignSelf: 'flex-start',
-    maxWidth: '90%',
-    backgroundColor: Palette.surfaceRaised,
-    borderRadius: 16,
-    borderBottomStartRadius: 5,
-    padding: 16,
-  },
-  message: {
-    ...textDirection,
-    color: Palette.text,
-    fontFamily: Fonts.regular,
-    fontSize: 15,
-    lineHeight: 27,
-  },
   state: {
     ...textDirection,
     color: Palette.textMuted,
@@ -596,40 +535,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 20,
   },
-  attachmentList: {gap: 8},
-  attachmentChip: {
-    ...rtlRowStyle,
-    alignItems: 'center',
-    gap: 8,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    backgroundColor: Palette.surfaceRaised,
-  },
-  attachmentName: {
-    ...textDirection,
-    flex: 1,
-    minWidth: 0,
-    color: Palette.text,
-    fontFamily: Fonts.regular,
-    fontSize: 12,
-    lineHeight: 20,
-  },
-  removeAction: {
-    minWidth: 48,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  attachmentPreview: {width: 34, height: 34, borderRadius: 8},
-  attach: {
-    minWidth: 48,
-    minHeight: 48,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Palette.surfaceRaised,
-  },
   messageAttachments: {gap: 8},
   messageAttachment: {
     minHeight: 48,
@@ -647,52 +552,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 20,
   },
-  composer: {
-    gap: 12,
-    paddingTop: 20,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Palette.lineSoft,
-  },
-  composerActions: {
-    ...rtlRowStyle,
-    gap: 12,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    flexWrap: 'wrap',
-  },
-  input: {
-    ...textDirection,
-    width: '100%',
-    minHeight: 72,
-    maxHeight: 160,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: Palette.text,
-    fontFamily: Fonts.regular,
-    fontSize: 15,
-    lineHeight: 24,
-    textAlignVertical: 'top',
-    backgroundColor: Palette.surface,
-  },
-  send: {
-    minWidth: 88,
-    minHeight: 48,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Palette.surfaceRaised,
-  },
-  sendText: {
-    ...textDirection,
-    textAlign: 'center',
-    color: Palette.text,
-    fontFamily: Fonts.semiBold,
-    fontSize: 14,
-    lineHeight: 24,
-  },
   reportGate: {gap: 8},
   gateAction: {
     minHeight: 48,
@@ -707,7 +566,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 24,
   },
-  disabled: {opacity: 0.38},
   error: {
     ...textDirection,
     color: Palette.danger,

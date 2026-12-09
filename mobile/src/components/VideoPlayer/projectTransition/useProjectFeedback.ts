@@ -16,7 +16,10 @@ import {
   learnerErrorMessage,
 } from '../../../utils/errorPayload';
 import {secureRandomUuid} from '../../../utils/secureRandom';
-import {cleanUnicodeText, truncateToCodePointLimit} from '../../../utils/unicodeText';
+import {
+  cleanUnicodeText,
+  truncateToCodePointLimit,
+} from '../../../utils/unicodeText';
 import {
   loadProjectFeedbackThread,
   sendProjectFeedbackMessage,
@@ -132,6 +135,7 @@ export const useProjectFeedback = ({
     feedbackLevel === 'enhanced' &&
     replyEnabled &&
     thread?.canReply === true &&
+    !thread.replyCapacityPending &&
     thread.replyLimitReached !== true &&
     thread.remainingMessages > 0;
   useEffect(() => {
@@ -167,15 +171,18 @@ export const useProjectFeedback = ({
     async ({
       text = draft,
       clientRequestId,
-      forceNewRequest = false,
+      retryingMessage = false,
       files = attachments,
     }: {
       text?: string;
       clientRequestId?: string;
-      forceNewRequest?: boolean;
+      retryingMessage?: boolean;
       files?: ChatAttachmentDraft[];
     } = {}) => {
-      const value = truncateToCodePointLimit(cleanUnicodeText(text), messageLimits.project_reply_code_points);
+      const value = truncateToCodePointLimit(
+        cleanUnicodeText(text),
+        messageLimits.project_reply_code_points,
+      );
       const fingerprint = draftFingerprint(value, files);
       if (
         !ownsVisit() ||
@@ -205,7 +212,7 @@ export const useProjectFeedback = ({
       const savedRequest = draftSession.snapshot;
       const requestId =
         clientRequestId ||
-        (!forceNewRequest &&
+        (!retryingMessage &&
         savedRequest.fingerprint === fingerprint &&
         savedRequest.requestId
           ? savedRequest.requestId
@@ -232,12 +239,13 @@ export const useProjectFeedback = ({
         );
         assertAccountSessionBoundary(boundary);
         if (!ownsPreparation()) return;
-        await draftSession.stage({
-          text: value,
-          attachments: uploaded,
-          requestId,
-          fingerprint: draftFingerprint(value, uploaded),
-        });
+        if (!retryingMessage)
+          await draftSession.stage({
+            text: value,
+            attachments: uploaded,
+            requestId,
+            fingerprint: draftFingerprint(value, uploaded),
+          });
         assertAccountSessionBoundary(boundary);
         if (!ownsPreparation()) return;
         // The staged request now owns delivery/recovery, not this visit.
@@ -280,14 +288,18 @@ export const useProjectFeedback = ({
             )
           ) {
             // The durable draft retains this same request ID for explicit retry.
-            setError(`تعذّر تأكيد إرسال الرسالة\nمسودتك محفوظة ${learnerCopy.retry}`);
+            setError(
+              retryingMessage
+                ? 'تعذّر تأكيد إعادة إرسال الرسالة'
+                : `تعذّر تأكيد إرسال الرسالة\nمسودتك محفوظة ${learnerCopy.retry}`,
+            );
             return;
           }
           next = recovered;
         }
         assertAccountSessionBoundary(boundary);
         if (!ownsContext()) return;
-        draftSession.consume(requestId, uploaded);
+        if (!retryingMessage) draftSession.consume(requestId, uploaded);
         setThread(next);
       } catch (caught: unknown) {
         if (
@@ -435,7 +447,7 @@ export const useProjectFeedback = ({
     (message: ProjectFeedbackMessage) =>
       send({
         text: message.text || '',
-        forceNewRequest: true,
+        retryingMessage: true,
         files: message.attachments || [],
       }),
     [send],
@@ -460,7 +472,12 @@ export const useProjectFeedback = ({
   const changeDraft = useCallback(
     (value: string) => {
       if (draftSession.ready && !sendFlightRef.current)
-        setDraft(truncateToCodePointLimit(value, messageLimits.project_reply_code_points));
+        setDraft(
+          truncateToCodePointLimit(
+            value,
+            messageLimits.project_reply_code_points,
+          ),
+        );
     },
     [draftSession, setDraft],
   );

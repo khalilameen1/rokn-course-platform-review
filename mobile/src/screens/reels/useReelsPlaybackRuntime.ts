@@ -1,3 +1,4 @@
+import {LRUCache} from 'lru-cache';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {MutableRefObject} from 'react';
 import {
@@ -38,7 +39,7 @@ export const useReelsPlaybackRuntime = ({
   const completionSent = useRef(new Set<string>());
   const durations = useRef<Record<string, number>>({});
   const runtime = useRef<Record<string, PlaybackRuntimeMetrics>>({});
-  const closedSessions = useRef(new Set<string>());
+  const closedSessions = useRef(new LRUCache<string, true>({max: 64}));
   const observations = useRef<
     Record<
       string,
@@ -96,7 +97,9 @@ export const useReelsPlaybackRuntime = ({
       }
       const stopped = event.eventType === 'stop';
       const observation =
-        stopped || event.eventType === 'pause' ? getObservation(reel) : undefined;
+        stopped || event.eventType === 'pause'
+          ? getObservation(reel)
+          : undefined;
 
       if (event.durationSeconds && event.durationSeconds > 0) {
         durations.current[reel.id] = event.durationSeconds;
@@ -128,19 +131,12 @@ export const useReelsPlaybackRuntime = ({
       // Position and local resume do not depend on a telemetry session. Public
       // previews can still be resumed even when no signed session was issued.
       if (!reel.playbackSessionId) return;
-      if (
-        stopped ||
-        (event.eventType === 'error' && event.endReason)
-      ) {
+      if (stopped || (event.eventType === 'error' && event.endReason)) {
         const wasAlreadyClosed = closedSessions.current.has(
           reel.playbackSessionId,
         );
-        closedSessions.current.add(reel.playbackSessionId);
-        while (closedSessions.current.size > 64) {
-          const oldest = closedSessions.current.values().next().value;
-          if (typeof oldest !== 'string') break;
-          closedSessions.current.delete(oldest);
-        }
+        if (!wasAlreadyClosed)
+          closedSessions.current.set(reel.playbackSessionId, true);
         if (
           !wasAlreadyClosed &&
           event.endReason !== 'replaced' &&
@@ -209,12 +205,7 @@ export const useReelsPlaybackRuntime = ({
     const observation = reel && getObservation(reel);
     // The UI also keeps resume targets loaded from disk and from My Corner.
     // Backgrounding a reel before it plays cannot turn those into new samples.
-    if (
-      !courseId ||
-      !isScreenFocused ||
-      !reel ||
-      !observation
-    ) {
+    if (!courseId || !isScreenFocused || !reel || !observation) {
       return;
     }
     const {positionSeconds, observedAtMs} = observation;

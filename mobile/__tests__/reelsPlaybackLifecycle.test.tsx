@@ -144,6 +144,78 @@ describe('reels native playback lifecycle', () => {
     await ReactTestRenderer.act(() => renderer.unmount());
   });
 
+  it.each([
+    [
+      503,
+      'feature_temporarily_unavailable',
+      'تشغيل الفيديو متوقف مؤقتًا للصيانة',
+      false,
+    ],
+    [403, 'lesson_unavailable', 'هذا المقطع غير متاح الآن', false],
+    [409, 'video_processing', 'الفيديو قيد التجهيز', true],
+  ] as const)(
+    'handles %s %s according to the manifest response',
+    async (status, code, message, retry) => {
+      jest
+        .mocked(openPlaybackSession)
+        .mockRejectedValueOnce({response: {status, data: {code}}});
+      const setNote = jest.fn();
+      const setCourse = jest.fn();
+      const schedule = jest.fn();
+      const course: CourseLearningData = {
+        id: '1',
+        title: 'كورس',
+        accessType: 'paid',
+        totalReels: 1,
+        attachments: [],
+        modules: [
+          {id: 'm', title: '', order: 1, isLocked: false, reels: [reel]},
+        ],
+      };
+      let refresh!: ReturnType<typeof usePlaybackManifest>;
+      const Probe = () => {
+        refresh = usePlaybackManifest({
+          closeReplacedSession: jest.fn(),
+          courseId: '1',
+          dataSaver: false,
+          onCourseRevisionChanged: jest.fn(),
+          playbackPreferencesReady: true,
+          serverSession: true,
+          refs: {
+            activeReel: {current: reel},
+            course: {current: course},
+            flights: {current: createSingleFlight<void>()},
+            mounted: {current: true},
+            ownerGeneration: {current: 1},
+            playbackActive: {current: true},
+            retries: {current: {}},
+            revisionReloadPending: {current: false},
+            versions: {current: {}},
+          },
+          scheduleDelayedAction: schedule,
+          setConnectionNote: setNote,
+          setCourse,
+          setManifestRefreshNonce: jest.fn(),
+        });
+        return null;
+      };
+      let renderer!: ReactTestRenderer.ReactTestRenderer;
+      await ReactTestRenderer.act(() => {
+        renderer = ReactTestRenderer.create(<Probe />);
+      });
+      await ReactTestRenderer.act(async () => {
+        await refresh(reel);
+      });
+      expect(setNote).toHaveBeenCalledWith(expect.stringContaining(message));
+      expect(schedule).toHaveBeenCalledTimes(retry ? 1 : 0);
+      if (status === 403)
+        expect(
+          setCourse.mock.calls[0][0](course).modules[0].reels[0].lockReason,
+        ).toBe('lesson_unavailable');
+      await ReactTestRenderer.act(() => renderer.unmount());
+    },
+  );
+
   it.each([null, 17])(
     'does not save the target position on exit before the decoder reaches it (last measured: %s)',
     async measured => {
@@ -351,7 +423,6 @@ describe('reels native playback lifecycle', () => {
             versions: {current: {}},
           },
           scheduleDelayedAction: jest.fn(),
-          selectedQuality: 'auto',
           serverSession: true,
           setConnectionNote: jest.fn(),
           setCourse,

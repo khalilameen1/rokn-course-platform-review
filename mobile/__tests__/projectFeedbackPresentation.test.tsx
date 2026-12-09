@@ -1,3 +1,4 @@
+import {layoutCoachChat, copyCoachReply} from './helpers/coachChatLayout';
 import React from 'react';
 import Clipboard from '@react-native-clipboard/clipboard';
 import TestRenderer, {act} from 'react-test-renderer';
@@ -103,6 +104,7 @@ describe('project feedback report and conversation presentation', () => {
     });
     if (openDiscussion)
       act(() => button(renderer, 'هل لديك سؤال؟').props.onPress());
+    layoutCoachChat(renderer);
   };
   afterEach(() => {
     if (renderer) act(() => renderer.unmount());
@@ -114,11 +116,9 @@ describe('project feedback report and conversation presentation', () => {
   it('renders the report first at full width with authored paragraphs and readable type', () => {
     render(props());
     const rendered = texts(renderer);
-    expect(rendered).toContain('إغلاق المناقشة');
+    expect(button(renderer, 'الرجوع لتقرير المشروع')).toBeDefined();
     expect(rendered).toContain(reportText);
-    expect(rendered.indexOf(reportText)).toBeLessThan(
-      rendered.indexOf('إغلاق المناقشة'),
-    );
+    expect(rendered).not.toContain('إغلاق المناقشة');
     expect(rendered).not.toContain('متصل الآن');
     const body = renderer.root
       .findAllByType(Text)
@@ -129,24 +129,15 @@ describe('project feedback report and conversation presentation', () => {
       writingDirection: 'rtl',
     });
     expect(body.props.numberOfLines).toBeUndefined();
-    expect(body.props.selectable).toBe(false);
-    const reportContainer = StyleSheet.flatten(body.parent!.props.style);
-    expect(reportContainer.alignSelf).toBe('stretch');
-    expect(reportContainer.maxWidth).toBeUndefined();
-    expect(reportContainer.backgroundColor).toBeUndefined();
-    // The composer has a separate full-width text row rather than squeezing
-    // text between two fixed buttons on 320dp screens or at larger font scales.
-    const input = renderer.root.findByType(TextInput);
-    expect(StyleSheet.flatten(input.props.style).width).toBe('100%');
+    expect(renderer.root.findByType(TextInput).props.accessibilityLabel).toBe('استفسارك عن تقرير المشروع');
     expect(actions(renderer).length).toBeGreaterThan(1);
-    for (const action of actions(renderer)) {
-      const actionStyle =
-        typeof action.props.style === 'function'
-          ? action.props.style({pressed: false})
-          : action.props.style;
-      expect(StyleSheet.flatten(actionStyle).minHeight).toBeGreaterThanOrEqual(
-        48,
-      );
+    // The gesture-handler button sizes its native hit area from its content.
+    for (const label of ['إضافة مرفق', 'إرسال الاستفسار']) {
+      const target = button(renderer, label);
+      const sizes = [target, ...target.findAll(node => !!node.props.style)]
+        .map(node => StyleSheet.flatten(node.props.style))
+        .filter(Boolean);
+      expect(sizes.some(style => Math.max(style.minHeight ?? 0, style.height ?? 0) >= 48)).toBe(true);
     }
   });
 
@@ -170,23 +161,11 @@ describe('project feedback report and conversation presentation', () => {
     render(base);
 
     const copyActions = renderer.root.findAllByType(CopyButton);
-    expect(copyActions.map(action => action.props.value)).toEqual([
-      reportText,
-      answer,
-    ]);
+    expect(copyActions.map(action => action.props.value)).toEqual([reportText]);
     expect(texts(renderer)).toContain(inquiry);
-    expect(copyActions.map(action => action.props.accessibilityLabel)).toEqual([
-      'نسخ تقرير المشروع',
-      'نسخ الرسالة',
-    ]);
-    for (const copyAction of copyActions) {
-      const action = copyAction.findAll(
-        node =>
-          typeof node.props.onPress === 'function' &&
-          node.props.accessibilityRole === 'button',
-      )[0];
-      act(() => action.props.onPress());
-    }
+    act(() => button(renderer,'نسخ تقرير المشروع').props.onPress());
+    expect(copyCoachReply(renderer, answer)).toBe(true);
+    expect(copyCoachReply(renderer, inquiry)).toBe(false);
     expect(jest.mocked(Clipboard.setString).mock.calls).toEqual([
       [reportText],
       [answer],
@@ -282,7 +261,7 @@ describe('project feedback report and conversation presentation', () => {
     expect(renderer.root.findByType(TextInput).props.value).toBe(
       'أحتاج توضيح التباين',
     );
-    expect(button(renderer, 'إرسال الاستفسار').props.disabled).toBe(false);
+    expect(button(renderer, 'إرسال الاستفسار').props.accessibilityState.disabled).toBe(false);
     expect(base.onSend).not.toHaveBeenCalled();
   });
 
@@ -337,9 +316,7 @@ describe('project feedback report and conversation presentation', () => {
     );
     expect(texts(renderer)).toContain(partial);
     expect(texts(renderer)).toContain('لم يكتمل الرد');
-    expect(
-      renderer.root.findAllByType(CopyButton).map(action => action.props.value),
-    ).toContain(partial);
+    expect(copyCoachReply(renderer, partial)).toBe(true);
   });
 
   it.each(['queued', 'sent'] as const)(
@@ -372,7 +349,7 @@ describe('project feedback report and conversation presentation', () => {
         .findAllByType(Text)
         .every(node => node.props.allowFontScaling !== false),
     ).toBe(true);
-    for (const label of [`إزالة ${file.name}`, 'إضافة مرفق']) {
+    for (const label of [`حذف ${file.name}`, 'إضافة مرفق']) {
       const action = button(renderer, label);
       expect(action.findAllByType(Text)).toHaveLength(0);
       expect(
@@ -391,14 +368,14 @@ describe('project feedback report and conversation presentation', () => {
     )!;
     act(() => retry.props.onPress());
     expect(base.onRetryMessage).toHaveBeenCalledWith(failed);
-    act(() => button(renderer, `إزالة ${file.name}`).props.onPress());
+    act(() => button(renderer, `حذف ${file.name}`).props.onPress());
     expect(base.onRemoveAttachment).toHaveBeenCalledWith(file);
-    expect(button(renderer, 'إرسال الاستفسار').props.disabled).toBe(false);
+    expect(button(renderer, 'إرسال الاستفسار').props.accessibilityState.disabled).toBe(false);
     act(() => button(renderer, 'إرسال الاستفسار').props.onPress());
     expect(base.onSend).toHaveBeenCalledTimes(1);
     act(() => renderer.update(<ProjectFeedbackPanel {...base} sending />));
-    expect(button(renderer, 'إرسال الاستفسار').props.disabled).toBe(true);
-    expect(button(renderer, `إزالة ${file.name}`).props.disabled).toBe(true);
+    expect(button(renderer, 'إرسال الاستفسار').props.accessibilityState.disabled).toBe(true);
+    expect(button(renderer, `حذف ${file.name}`).props.disabled).toBe(true);
     expect(button(renderer, 'إضافة مرفق').props.disabled).toBe(true);
   });
 
@@ -449,13 +426,15 @@ describe('project feedback report and conversation presentation', () => {
     expect(texts(renderer)).not.toContain('سؤال سابق');
     expect(renderer.root.findAllByType(TextInput)).toHaveLength(0);
     act(() => button(renderer, 'هل لديك سؤال؟').props.onPress());
+    layoutCoachChat(renderer);
     expect(texts(renderer)).toContain('سؤال سابق');
     expect(renderer.root.findByType(TextInput).props.value).toBe('سؤالي');
-    act(() => button(renderer, 'إغلاق المناقشة').props.onPress());
+    act(() => button(renderer, 'الرجوع لتقرير المشروع').props.onPress());
     expect(renderer.root.findAllByType(TextInput)).toHaveLength(0);
     act(() => button(renderer, 'هل لديك سؤال؟').props.onPress());
+    layoutCoachChat(renderer);
     expect(renderer.root.findByType(TextInput).props.value).toBe('سؤالي');
-    expect(button(renderer, `إزالة ${file.name}`)).toBeDefined();
+    expect(button(renderer, `حذف ${file.name}`)).toBeDefined();
     expect(base.onChangeDraft).not.toHaveBeenCalled();
     expect(base.onSend).not.toHaveBeenCalled();
     act(() =>

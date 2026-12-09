@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\AiUsageEvent;
 use App\Models\Course;
 use App\Models\Order;
 use App\Support\ReportPeriod;
@@ -16,6 +15,7 @@ final readonly class CoursePlanHistoryReportService
     public function __construct(
         private CourseCashAttributionService $cash,
         private CommercialLearnerSummaryService $summaries,
+        private AiUsageReportService $usage,
     ) {}
 
     public function emptyMetrics(): array
@@ -113,49 +113,15 @@ final readonly class CoursePlanHistoryReportService
     /** Resolve usage against an already accepted contract at the event time. */
     private function historicalAiByPlan(Course $course, ReportPeriod $period): array
     {
-        $contractAtUsage = Order::withTrashed()->select('access_plan_snapshot->code')
-            ->whereColumn('orders.course_id', 'ai_usage_events.course_id')
-            ->whereColumn('orders.user_id', 'ai_usage_events.user_id')
-            ->whereColumn('orders.access_plan_id', 'ai_usage_events.access_plan_id')
-            ->whereColumn('orders.approved_at', '<=', 'ai_usage_events.created_at')
-            ->whereNotNull('orders.access_plan_snapshot')
-            ->orderByDesc('orders.approved_at')->orderByDesc('orders.id')->limit(1);
-        $query = AiUsageEvent::query()->where('course_id', $course->id)
-            ->addSelect(['historical_plan_code' => $contractAtUsage]);
-        $period->apply($query, 'created_at');
-        $plans = [];
-        $complete = true;
-        foreach ($query->cursor() as $event) {
-            $source = data_get($event->metadata, 'cost_usage_source');
-            $providerCost = $source === 'provider' && $event->cost_usd !== null
-                && (float) $event->cost_usd >= 0;
-            $cached = $source === 'cache_zero_cost' && $event->cost_usd !== null
-                && (float) $event->cost_usd === 0.0;
-            if ($event->status !== 'completed' && ! $providerCost) {
-                continue;
-            }
-            $code = trim((string) $event->getAttribute('historical_plan_code'));
-            if ($code === '') {
-                $complete = false;
+        $usage = $this->usage->historicalByPlan($period, (int) $course->id);
 
-                continue;
-            }
-            $plans[$code] ??= ['ai_requests' => 0, 'ai_tokens' => 0, 'ai_cost_usd' => 0.0];
-            if ($event->status === 'completed') {
-                if (! in_array(data_get($event->metadata, 'entitlement_delivered', true), [false, 0, 'false', '0'], true)) {
-                    $plans[$code]['ai_requests']++;
-                }
-                $plans[$code]['ai_tokens'] += (int) $event->total_tokens;
-            }
-            if ($providerCost) {
-                if ($plans[$code]['ai_cost_usd'] !== null) {
-                    $plans[$code]['ai_cost_usd'] = round($plans[$code]['ai_cost_usd'] + (float) $event->cost_usd, 6);
-                }
-            } elseif (! $cached) {
-                $plans[$code]['ai_cost_usd'] = null;
-            }
-        }
-
-        return compact('plans', 'complete');
+        return [
+            'complete' => ! $usage->has(''),
+            'plans' => $usage->except([''])->map(fn (array $row): array => [
+                'ai_requests' => $row['completed_requests'],
+                'ai_tokens' => $row['tokens'],
+                'ai_cost_usd' => $row['cost_complete'] ? $row['cost_usd'] : null,
+            ])->all(),
+        ];
     }
 }

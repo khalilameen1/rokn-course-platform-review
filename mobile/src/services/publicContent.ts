@@ -1,5 +1,11 @@
+import {queryClient} from './query/queryClient';
+import {publicQueryKeys} from './query/queryKeys';
+import {roknApiUrl} from '../constants/apiBaseUrl';
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
-import {getItem, saveItem} from './accountStorage';
+import {
+  getQueryPersistence,
+  restoreBeforeFailing,
+} from './query/queryPersistence';
 import {isServerTimestampFresh, serverNowMs} from '../utils/serverClock';
 import bundledPages from '../content/publicPages.ar.json';
 
@@ -7,6 +13,7 @@ export type PublicContentPage = keyof typeof bundledPages;
 
 export type PublicContentDocument = {
   title: string;
+  managedHtml?: string;
   intro_title: string;
   intro_text: string;
   sections: {title: string; body: string[]}[];
@@ -20,11 +27,8 @@ type CachedPublicContent = {
   savedAt: number;
 };
 
-const CACHE_VERSION = 3;
 const CACHE_TTL_MS = 60 * 1000;
-const MAX_STALE_MS = 24 * 60 * 60 * 1000;
-const cacheKey = (page: PublicContentPage) =>
-  `@rokn/public-content/v${CACHE_VERSION}/ar/${page}`;
+export const PUBLIC_CONTENT_MAX_AGE = 24 * 60 * 60 * 1000;
 
 const plainText = (value: unknown): string =>
   typeof value === 'string' ? value.trim() : '';
@@ -63,6 +67,7 @@ export const parsePublicContent = (
   }
   return {
     title,
+    managedHtml: plainText(content.managedHtml) || undefined,
     intro_title: plainText(content.intro_title),
     intro_text: plainText(content.intro_text),
     sections,
@@ -81,6 +86,7 @@ const responseDocument = (
   if (data.source === 'dashboard' && managedBody) {
     return {
       title: plainText(data.title) || bundledPages[page].title,
+      managedHtml: plainText(data.managed_html) || undefined,
       intro_title: '',
       intro_text: '',
       sections: [{title: '', body: managedBody.split(/\n+/).filter(Boolean)}],
@@ -92,9 +98,21 @@ const responseDocument = (
   return parsePublicContent(data.content);
 };
 
+export const revivePublicContent = (
+  value: unknown,
+): CachedPublicContent | null => {
+  const snapshot = record(value);
+  const document = parsePublicContent(snapshot.document);
+  return document &&
+    typeof snapshot.savedAt === 'number' &&
+    isServerTimestampFresh(snapshot.savedAt, PUBLIC_CONTENT_MAX_AGE)
+    ? {document, savedAt: snapshot.savedAt}
+    : null;
+};
+
 const fetchPublicContent = async (
   page: PublicContentPage,
-): Promise<PublicContentDocument> => {
+): Promise<CachedPublicContent> => {
   const response = await publicRequest.get(`content/pages/${page}`, {
     skipAuthorization: true,
     headers: {'Accept-Language': 'ar'},
@@ -102,34 +120,52 @@ const fetchPublicContent = async (
   const envelope = response?.data ?? {};
   const document = responseDocument(envelope.data ?? envelope, page);
   if (!document) throw new Error('Invalid public content document');
-  await saveItem(cacheKey(page), {document, savedAt: serverNowMs()}).catch(
-    () => undefined,
-  );
-  return document;
+  return {document, savedAt: serverNowMs()};
 };
 
 export const getPublicContent = async (
   page: PublicContentPage,
   onSnapshot?: (document: PublicContentDocument) => void,
 ): Promise<PublicContentDocument> => {
-  const cached = await getItem<CachedPublicContent>(cacheKey(page)).catch(
-    () => null,
-  );
-  const document =
-    cached &&
-    Number.isFinite(cached.savedAt) &&
-    isServerTimestampFresh(cached.savedAt, MAX_STALE_MS)
-      ? parsePublicContent(cached.document)
+  const queryKey = publicQueryKeys.contentPage(roknApiUrl, page);
+  const snapshot = () =>
+    queryClient.getQueryData<CachedPublicContent>(queryKey);
+  const usableDocument = () => {
+    const cached = snapshot();
+    return cached &&
+      isServerTimestampFresh(cached.savedAt, PUBLIC_CONTENT_MAX_AGE)
+      ? cached.document
       : null;
-  if (document && cached && isServerTimestampFresh(cached.savedAt, CACHE_TTL_MS)) {
-    return document;
+  };
+  const cached = snapshot();
+  if (
+    cached &&
+    isServerTimestampFresh(cached.savedAt, CACHE_TTL_MS) &&
+    !queryClient.getQueryState(queryKey)?.isInvalidated
+  ) {
+    return cached.document;
   }
-
-  const snapshot = document ?? bundledPublicContent(page);
-  onSnapshot?.(snapshot);
+  const initial = usableDocument() ?? bundledPublicContent(page);
+  onSnapshot?.(initial);
+  let finished = false;
+  const restoring = getQueryPersistence(queryClient)
+    ?.restorePublic()
+    .then(() => {
+      const restored = usableDocument();
+      if (!finished && restored && restored !== initial) onSnapshot?.(restored);
+    });
   try {
-    return await fetchPublicContent(page);
+    const fresh = await queryClient.fetchQuery({
+      queryKey,
+      queryFn: restoreBeforeFailing(() => fetchPublicContent(page)),
+      staleTime: 0,
+      gcTime: PUBLIC_CONTENT_MAX_AGE,
+    });
+    return fresh.document;
   } catch {
-    return snapshot;
+    await restoring;
+    return usableDocument() ?? bundledPublicContent(page);
+  } finally {
+    finished = true;
   }
 };

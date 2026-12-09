@@ -1,3 +1,6 @@
+import Plus from 'lucide-react-native/icons/plus';
+import Minus from 'lucide-react-native/icons/minus';
+import {Disclosure} from '../ui/Disclosure';
 import React, {useEffect, useState} from 'react';
 import {useNavigation} from '@react-navigation/native';
 import type {RootNavigation} from '../../navigation/types';
@@ -141,32 +144,16 @@ const ProjectBrief = ({
   project: CourseProject;
 }) => (
   <View style={styles.brief}>
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={
-        expanded ? 'إخفاء تفاصيل المشروع' : 'عرض تفاصيل المشروع'
-      }
-      accessibilityState={{expanded}}
+    <Disclosure
+      title="تفاصيل المشروع"
+      titleStyle={styles.briefToggleText}
+      accessibilityLabel={expanded ? 'إخفاء تفاصيل المشروع' : 'عرض تفاصيل المشروع'}
+      expanded={expanded}
       onPress={onToggle}
-      style={styles.briefToggle}>
-      <Text style={styles.briefToggleText}>تفاصيل المشروع</Text>
-      <Svg
-        accessible={false}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        width={22}
-        height={22}
-        viewBox="0 0 24 24">
-        <Path
-          d={expanded ? 'M5 12h14' : 'M5 12h14M12 5v14'}
-          fill="none"
-          stroke={Palette.textMuted}
-          strokeWidth={1.8}
-          strokeLinecap="round"
-        />
-      </Svg>
-    </Pressable>
-    {expanded && (
+      right={({isExpanded}) => {
+        const Icon = isExpanded ? Minus : Plus;
+        return <Icon accessible={false} size={22} color={Palette.textMuted} strokeWidth={1.8} />;
+      }}>
       <View style={styles.briefBody}>
         <Text style={styles.briefTitle}>
           {formatAuthoredDisplayText(project.title)}
@@ -175,7 +162,7 @@ const ProjectBrief = ({
           {formatAuthoredDisplayText(project.requirements)}
         </Text>
       </View>
-    )}
+    </Disclosure>
   </View>
 );
 
@@ -626,7 +613,7 @@ const ProjectTransition = ({
                   accessibilityLabel="أكمل الكورس"
                   style={styles.primaryButton}
                   onPress={onContinue!}>
-                  <Text style={styles.primaryButtonText}>كمّل الكورس</Text>
+                  <Text style={styles.primaryButtonText}>أكمل الكورس</Text>
                 </Pressable>
               )}
               {showEditAction && (
@@ -875,12 +862,6 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xl,
     borderTopWidth: 1,
     borderTopColor: Palette.lineSoft,
-  },
-  briefToggle: {
-    ...rtlRowStyle,
-    minHeight: Accessibility.minTouchTarget,
-    alignItems: 'center',
-    justifyContent: 'space-between',
   },
   briefToggleText: {
     ...textDirection,
