@@ -13,6 +13,7 @@ use App\Support\BusinessClock;
 use App\Support\LearningReminderSchedule;
 use App\Support\StudentNotificationIntent;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -75,14 +76,11 @@ final class SendLearningNudges extends Command
                 }
             })
             ->whereHas('enrollments', function ($query): void {
-                $query->where('is_active', true)
+                $query->active()
                     // Completion is an earned immutable fact. A retention
                     // campaign must not tell a learner to continue a course
                     // they have already finished.
-                    ->whereNull('completed_curriculum_revision')
-                    ->where(function ($expires): void {
-                        $expires->whereNull('expires_at')->orWhere('expires_at', '>', now());
-                    });
+                    ->whereNull('completed_curriculum_revision');
             })
             ->whereDoesntHave('sectionProgress', function ($query) use ($cooldownBoundary): void {
                 $query->where('is_completed', true)->where('updated_at', '>=', $cooldownBoundary);
@@ -103,16 +101,7 @@ final class SendLearningNudges extends Command
             // A learner skipped earlier in this run (no playable course or a
             // suppressed delivery) must not be reloaded by the next batch.
             ->when($seen !== [], fn ($query) => $query->whereNotIn('id', $seen))
-            ->with(['enrollments' => function ($query): void {
-                $query->where('is_active', true)
-                    ->whereNull('completed_curriculum_revision')
-                    ->where(function ($expires): void {
-                        $expires->whereNull('expires_at')->orWhere('expires_at', '>', now());
-                    })
-                    ->with('course')
-                    ->orderByDesc('access_granted_at')
-                    ->orderByDesc('enrolled_at');
-            }])
+            ->with(['enrollments' => $this->unfinishedEnrollments(...)])
             // Least-recently-notified first prevents the same low IDs from
             // consuming the daily limit forever as the audience grows.
             ->orderByRaw('CASE WHEN last_learning_nudge_at IS NULL THEN 0 ELSE 1 END')
@@ -182,5 +171,15 @@ final class SendLearningNudges extends Command
         $this->info("Sent {$sent} learning nudge(s).");
 
         return self::SUCCESS;
+    }
+
+    /** @param HasMany<CourseEnrollment, User> $enrollments */
+    private function unfinishedEnrollments(HasMany $enrollments): void
+    {
+        $enrollments->active()
+            ->whereNull('completed_curriculum_revision')
+            ->with('course')
+            ->orderByDesc('access_granted_at')
+            ->orderByDesc('enrolled_at');
     }
 }

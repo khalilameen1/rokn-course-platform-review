@@ -67,19 +67,13 @@ final class NotificationRecipientSelector
             $query->whereHas('enrollments', function ($enrollments) use ($courseId): void {
                 $enrollments
                     ->where('course_id', $courseId)
-                    ->where('is_active', true)
-                    ->where(function ($expiry): void {
-                        $expiry->whereNull('expires_at')->orWhere('expires_at', '>', now());
-                    });
+                    ->active();
             });
         } elseif ($courseId !== null && $audience === NotificationAudience::NOT_ENROLLED) {
             $query->whereDoesntHave('enrollments', function ($enrollments) use ($courseId): void {
                 $enrollments
                     ->where('course_id', $courseId)
-                    ->where('is_active', true)
-                    ->where(function ($expiry): void {
-                        $expiry->whereNull('expires_at')->orWhere('expires_at', '>', now());
-                    });
+                    ->active();
             });
         }
         if ($courseId !== null) {

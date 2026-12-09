@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Auth\StudentIdentityBroker;
 use App\Models\AccountFileDeletion;
+use App\Models\CourseEnrollment;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -59,12 +60,9 @@ final class AccountDeletionService
                 && Schema::hasTable('course_enrollments')
                 && Schema::hasColumn('course_enrollments', 'is_active')
                 && Schema::hasColumn('course_enrollments', 'expires_at')
-                && DB::table('course_enrollments')
+                && CourseEnrollment::query()
                     ->where('user_id', $userId)
-                    ->where('is_active', true)
-                    ->where(function ($query): void {
-                        $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
-                    })
+                    ->active()
                     ->exists();
             $originalPhone = trim((string) $locked->getRawOriginal('phone'));
             $storedFiles = $this->uploadedContent->eraseLearningFilesWithinDeletion($locked);

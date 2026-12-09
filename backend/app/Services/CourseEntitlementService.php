@@ -264,10 +264,7 @@ final class CourseEntitlementService
         return CourseEnrollment::query()
             ->where('user_id', $userId)
             ->whereIn('course_id', $courseIds)
-            ->where('is_active', true)
-            ->where(function (Builder $query): void {
-                $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
-            });
+            ->active();
     }
 
     private function courseIsReady(int $courseId): bool

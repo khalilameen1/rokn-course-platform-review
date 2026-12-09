@@ -16,9 +16,13 @@ use App\Models\Package;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Services\CourseAccessPlanService;
+use App\Services\CourseCommercialReportService;
 use App\Services\CourseEntitlementService;
 use App\Services\FinancialProvenanceService;
 use App\Services\WalletService;
+use App\Support\NotificationAudience;
+use App\Support\NotificationRecipientSelector;
+use App\Support\ReportPeriod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -227,6 +231,41 @@ final class CourseEntitlementReadConsistencyTest extends TestCase
         self::assertSame('paid', $single['entitlement']['access_type']);
         self::assertFalse($single['entitlement']['chat_available']);
         self::assertFalse($single['entitlement']['certificate_available']);
+    }
+
+    public static function expirationCases(): array
+    {
+        return [
+            'no expiry' => [true, null, true],
+            'future expiry' => [true, 1, true],
+            'expiry boundary' => [true, 0, false],
+            'expired' => [true, -1, false],
+            'revoked' => [false, 1, false],
+        ];
+    }
+
+    #[DataProvider('expirationCases')]
+    public function test_access_counts_campaign_audience_and_report_share_expiration(bool $active, ?int $seconds, bool $expected): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        $enrollment = $this->enrollment('paid');
+        DB::table('course_enrollments')->where('id', $enrollment->id)->update([
+            'is_active' => $active,
+            'expires_at' => $seconds === null ? null : now()->addSeconds($seconds),
+        ]);
+        self::assertSame($expected, $enrollment->refresh()->isActive());
+        self::assertSame($expected, app(CourseEntitlementService::class)->hasLearningAccess($this->user->id, $this->course->id));
+        self::assertSame($expected ? 1 : 0, $this->course->activeEnrollments()->count());
+        self::assertSame($expected, NotificationRecipientSelector::students(
+            'system', NotificationAudience::ENROLLED, $this->course->id
+        )->whereKey($this->user->id)->exists());
+        self::assertSame(! $expected, NotificationRecipientSelector::students(
+            'system', NotificationAudience::NOT_ENROLLED, $this->course->id
+        )->whereKey($this->user->id)->exists());
+        $rows = app(CourseCommercialReportService::class)->exportFacts(
+            $this->course, ReportPeriod::fromKey('all'), collect([$enrollment->id])
+        );
+        self::assertSame($expected, $rows->sole()['is_active']);
     }
 
     private function enrollment(string $kind): CourseEnrollment

@@ -287,10 +287,7 @@ class Course extends Model
             ->whereHas('user', function ($users) {
                 $users->whereNull('users.deleted_at')->students();
             })
-            ->where('is_active', true)
-            ->where(function ($query) {
-                $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
-            });
+            ->active();
     }
 
     /** @return HasMany<CourseAccessPlan, $this> */
