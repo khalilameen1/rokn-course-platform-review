@@ -147,6 +147,24 @@ final class LessonCompletionReportTest extends TestCase
         self::assertSame(2, $report['rows']->first()['not_completed']);
     }
 
+    public function test_lesson_window_is_shared_with_the_export_without_changing_purchase_window(): void
+    {
+        config(['product_events.purchase_window_days' => 3, 'product_events.lesson_window_days' => 7]);
+        $at = CarbonImmutable::now('UTC')->subDays(10);
+        $this->event('lesson_started', 'exact', 1, 10, $at);
+        $this->event('lesson_completed', 'exact', 1, 10, $at->addDays(7));
+        $this->event('lesson_started', 'late', 1, 10, $at);
+        $this->event('lesson_completed', 'late', 1, 10, $at->addDays(7)->addSecond());
+        $report = $this->report();
+        self::assertSame(1, $report['rows']->sole()['completions']);
+        self::assertSame(7, $report['window_days']);
+        $template = require resource_path('analytics/course-journeys.php');
+        $lesson = $template['template']['tiles'][1]['query']['source'];
+        self::assertSame($report['window_days'], $lesson['funnelsFilter']['funnelWindowInterval']);
+        self::assertSame(ProductEvent::LESSON_TRANSITIONS, array_column($lesson['series'], 'event'));
+        self::assertSame(3, $template['template']['tiles'][0]['query']['source']['funnelsFilter']['funnelWindowInterval']);
+    }
+
     private function report(?int $course = null, ?ReportPeriod $period = null): array
     {
         return app(LessonCompletionReportService::class)->report($course, $period ?? ReportPeriod::fromKey('30d'));

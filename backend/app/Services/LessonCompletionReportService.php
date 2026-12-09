@@ -14,18 +14,17 @@ use Illuminate\Support\Facades\DB;
 /** Observed learning conversion, not raw video-session ratios or final churn. */
 final readonly class LessonCompletionReportService
 {
-    private const WINDOW_DAYS = 14;
-
     private const ROW_LIMIT = 100;
 
     public function __construct(private SequentialProductEventQuery $journeys) {}
 
     public function report(?int $courseId, ReportPeriod $period): array
     {
+        $windowDays = (int) config('product_events.lesson_window_days');
         $observedAt = BusinessClock::utcNow()->startOfSecond();
         $journeys = $this->journeys->build($courseId, $period,
             ProductEvent::LESSON_TRANSITIONS, ['course_id', 'lesson_id'],
-            self::WINDOW_DAYS, $observedAt);
+            $windowDays, $observedAt);
         // Preserve the original lesson identity across editorial revisions.
         // Correlation is enforced before counting each learner once per lesson.
         $actors = DB::query()->fromSub($journeys, 'journey')
@@ -71,7 +70,7 @@ final readonly class LessonCompletionReportService
             ];
         });
 
-        return ['rows' => $items, 'window_days' => self::WINDOW_DAYS,
+        return ['rows' => $items, 'window_days' => $windowDays,
             'observed_at' => $observedAt, 'total_lessons' => $totalLessons,
             'row_limit' => self::ROW_LIMIT];
     }

@@ -27,8 +27,6 @@ final class PurchaseFunnelReportService
 {
     public function __construct(private readonly SequentialProductEventQuery $journeys) {}
 
-    private const WINDOW_DAYS = 14;
-
     // A valid requested quote is the common commerce entry, not proof of a
     // human impression. Modal/preview/task activity stays separate. All three
     // transitions use server time: device clock skew cannot reverse the flow.
@@ -37,9 +35,10 @@ final class PurchaseFunnelReportService
     /** @return array<string, mixed> */
     public function report(?int $courseId, ReportPeriod $period): array
     {
+        $windowDays = (int) config('product_events.purchase_window_days');
         $observedAt = BusinessClock::utcNow()->startOfSecond();
         $journeys = $this->journeys->build($courseId, $period, self::STEPS,
-            ['course_id'], self::WINDOW_DAYS, $observedAt);
+            ['course_id'], $windowDays, $observedAt);
 
         // Every entrance is a candidate, so a failed first visit cannot erase
         // a later successful attempt. Repeats/courses still count an actor once.
@@ -76,7 +75,7 @@ final class PurchaseFunnelReportService
 
         return [
             'steps' => $steps,
-            'window_days' => self::WINDOW_DAYS,
+            'window_days' => $windowDays,
             'observed_at' => $observedAt,
             'pending_actors' => (int) $totals->pending_actors,
             'course_id' => $courseId,
