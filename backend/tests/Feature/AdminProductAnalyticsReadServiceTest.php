@@ -7,6 +7,8 @@ namespace Tests\Feature;
 use App\Http\Controllers\Admin\ProductAnalyticsController;
 use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
+use App\Services\AdminContentInventoryReadService;
+use App\Services\AdminNotificationCampaignReadService;
 use App\Services\AdminProductAnalyticsReadService;
 use App\Services\ProductEventService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -78,5 +80,25 @@ final class AdminProductAnalyticsReadServiceTest extends TestCase
         self::assertSame('Original', $reports->courseLabel($report['filters']['course_id']));
         self::assertSame(1, collect($report['analytics']['activity'])->firstWhere('event', 'course_opened')['total']);
         self::assertNull($reports->canonicalCourseId(null));
+    }
+
+    public function test_shared_name_matching_preserves_each_screens_course_scope(): void
+    {
+        $published = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'خصم _50%!', 'is_coming_soon' => false]);
+        $english = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'تصميم', 'name_en' => 'Guide_50%!', 'is_coming_soon' => false]);
+        $draft = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'مسودة _50%!', 'is_coming_soon' => true]);
+        $deleted = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'محذوف _50%!', 'is_coming_soon' => false]);
+        $deleted->delete();
+        Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'خصم X500', 'is_coming_soon' => false]);
+
+        $inventory = app(AdminContentInventoryReadService::class);
+        $reports = app(AdminProductAnalyticsReadService::class);
+        $campaigns = app(AdminNotificationCampaignReadService::class);
+        self::assertEqualsCanonicalizing([$published->id, $english->id, $draft->id], array_keys($inventory->searchCourseOptions('_50%!')));
+        self::assertEqualsCanonicalizing([$published->id, $english->id, $draft->id, $deleted->id], array_keys($reports->courseOptions('_50%!')));
+        self::assertEqualsCanonicalizing([$published->id, $english->id], array_keys($campaigns->courseOptions('_50%!')));
+        self::assertSame([$published->id => $published->name_ar], $campaigns->courseOptions((string) $published->id));
+        self::assertSame([], $campaigns->courseOptions((string) $draft->id));
+        self::assertSame([], $campaigns->courseOptions((string) $deleted->id));
     }
 }

@@ -26,7 +26,7 @@ final class AdminNotificationCampaignReadService
                 $literal = '%'.AdminStudentSearch::escape($search).'%';
                 $query->whereRaw("name_ar LIKE ? ESCAPE '!'", [$literal])->orWhereRaw("name_en LIKE ? ESCAPE '!'", [$literal]);
                 if (ctype_digit($search)) {
-                    $query->orWhereKey((int) $search);
+                    $query->orWhere('courses.id', (int) $search);
                 }
             }))->orderByDesc('id')->limit(50)->pluck('name_ar', 'id')->all();
     }
