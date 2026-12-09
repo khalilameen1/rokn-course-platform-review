@@ -10,10 +10,12 @@ use App\Models\InternalSignal;
 use App\Models\Project;
 use App\Models\RewardRule;
 use App\Services\InternalSignalHandler;
+use App\Services\LearningAchievementSignalService;
 use App\Services\LearningRewardService;
 use App\Services\WalletService;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 
@@ -283,6 +285,68 @@ final class LearningRewardSignalDeferralTest extends ApiTestCase
         $this->assertDatabaseMissing('wallet_transactions', [
             'idempotency_key' => "course-completion-reward:{$this->user->id}:{$this->courseId}",
         ]);
+    }
+
+    public function test_achievement_effects_do_not_invent_a_contract_from_the_current_rule(): void
+    {
+        foreach (['course.completed.reward', 'project.passed.first_reward'] as $type) {
+            $signal = $this->signal($type, 'missing-contract', [
+                'user_id' => (int) $this->user->id,
+                'course_id' => $this->courseId,
+                'project_id' => 999,
+            ]);
+            $this->process($signal);
+
+            self::assertSame(InternalSignal::STATUS_PENDING, $signal->refresh()->status);
+            self::assertSame(1, $signal->attempts);
+            self::assertNotNull($signal->last_error_fingerprint);
+            self::assertSame(0, DB::table('wallet_transactions')->where('user_id', $this->user->id)->count());
+        }
+    }
+
+    public function test_achievement_effects_pay_the_captured_amount_after_the_source_rule_is_deleted(): void
+    {
+        foreach (['course_completed' => 'course.completed.reward', 'first_project_passed' => 'project.passed.first_reward'] as $event => $type) {
+            $contract = $this->contract(40, 100, $event);
+            $signal = $this->signal($type, 'deleted-rule', [
+                'user_id' => (int) $this->user->id,
+                'course_id' => $this->courseId,
+                'project_id' => 999,
+                'reward_contract' => $contract,
+            ]);
+            RewardRule::query()->where('event_key', $event)->delete();
+            Cache::forget('reward-rule:active:v2:'.$event);
+            $this->process($signal);
+            self::assertSame(InternalSignal::STATUS_HANDLED, $signal->refresh()->status);
+
+            $signal->forceFill(['status' => InternalSignal::STATUS_PENDING, 'available_at' => now()])->save();
+            $this->process($signal);
+            self::assertSame(InternalSignal::STATUS_HANDLED, $signal->refresh()->status);
+        }
+
+        self::assertSame(80, app(WalletService::class)->balances($this->user)['reward']);
+        self::assertSame(2, DB::table('wallet_transactions')->where('user_id', $this->user->id)->count());
+    }
+
+    public function test_an_achievement_earned_with_rewards_disabled_stays_zero_after_activation(): void
+    {
+        $signals = app(LearningAchievementSignalService::class);
+        $rule = RewardRule::query()->where('event_key', 'first_project_passed')->firstOrFail();
+        $rule->update(['is_active' => false]);
+        Cache::forget('reward-rule:active:v2:first_project_passed');
+        $signal = $signals->record('project.passed.first_reward', 'disabled-at-achievement', [
+            'user_id' => (int) $this->user->id,
+            'project_id' => 999,
+            'course_id' => $this->courseId,
+        ])->refresh();
+        self::assertSame(0, data_get($signal->payload, 'reward_contract.coins_amount'));
+
+        $rule->update(['is_active' => true, 'coins_amount' => 500, 'rolling_30_day_cap' => 500]);
+        Cache::forget('reward-rule:active:v2:first_project_passed');
+        $this->process($signal);
+        self::assertSame(InternalSignal::STATUS_HANDLED, $signal->refresh()->status);
+        self::assertSame(0, app(WalletService::class)->balances($this->user)['reward']);
+        self::assertSame(0, DB::table('wallet_transactions')->where('user_id', $this->user->id)->count());
     }
 
     /** @return array<string,int> */

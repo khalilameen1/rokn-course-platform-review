@@ -92,7 +92,8 @@ final class InternalSignalOwnershipTest extends TestCase
         ]);
         Cache::forget('reward-rule:active:v2:first_project_passed');
         $signals = app(LearningAchievementSignalService::class);
-        $payload = ['user_id' => 42, 'project_id' => 7, 'course_id' => 3];
+        $payload = ['user_id' => 42, 'project_id' => 7, 'course_id' => 3,
+            'reward_contract' => ['rule_id' => 0, 'coins_amount' => 900, 'rolling_30_day_cap' => 900]];
         // Compare both snapshots as read from the database. MySQL can reorder JSON object keys on storage.
         $first = $signals->record('project.passed.first_reward', 'user:42:project:7', $payload)->refresh();
         self::assertSame(50, data_get($first->payload, 'reward_contract.coins_amount'));

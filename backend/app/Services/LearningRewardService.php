@@ -213,7 +213,7 @@ final class LearningRewardService
     public function awardFirstProject(
         User $user,
         Project|int $project,
-        ?array $rewardContract = null,
+        ?array $rewardContract,
         ?int $courseId = null
     ): array {
         $projectId = $project instanceof Project ? (int) $project->id : (int) $project;
@@ -223,11 +223,7 @@ final class LearningRewardService
             return $this->result($user, null, ['excluded_for_grant' => true]);
         }
 
-        $rule = RewardRule::activeFor('first_project_passed');
-        $contract = $this->achievementContract($rewardContract, $rule);
-        if (! $contract) {
-            return $this->result($user, null);
-        }
+        $contract = $this->achievementContract($rewardContract);
         $transaction = $this->credits->credit(
             user: $user,
             requested: (int) $contract['coins_amount'],
@@ -245,18 +241,14 @@ final class LearningRewardService
     public function awardCourseCompletion(
         User $user,
         Course $course,
-        ?array $rewardContract = null
+        ?array $rewardContract
     ): array {
         $course = $this->canonicalRewardCourse($course);
         if ($this->usesInstitutionalGrant($user, $course)) {
             return $this->result($user, null, ['excluded_for_grant' => true]);
         }
 
-        $rule = RewardRule::activeFor('course_completed');
-        $contract = $this->achievementContract($rewardContract, $rule);
-        if (! $contract) {
-            return $this->result($user, null);
-        }
+        $contract = $this->achievementContract($rewardContract);
         $transaction = $this->credits->credit(
             user: $user,
             requested: (int) $contract['coins_amount'],
@@ -307,29 +299,19 @@ final class LearningRewardService
         return is_array($snapshot) ? $snapshot : null;
     }
 
-    /** @return array<string,int|null>|null */
-    private function achievementContract(?array $snapshot, ?RewardRule $fallback): ?array
+    /** @return array<string,int> */
+    private function achievementContract(?array $snapshot): array
     {
-        if ($snapshot !== null) {
-            return [
-                'rule_id' => max(0, (int) ($snapshot['rule_id'] ?? 0)),
-                'coins_amount' => max(0, (int) ($snapshot['coins_amount'] ?? 0)),
-                'rolling_30_day_cap' => max(
-                    0,
-                    (int) ($snapshot['rolling_30_day_cap'] ?? $snapshot['coins_amount'] ?? 0)
-                ),
-            ];
-        }
-        if (! $fallback) {
-            return null;
+        if ($snapshot === null) {
+            throw new \UnexpectedValueException('The achievement has no recorded reward contract.');
         }
 
         return [
-            'rule_id' => (int) $fallback->id,
-            'coins_amount' => max(0, (int) $fallback->coins_amount),
+            'rule_id' => max(0, (int) ($snapshot['rule_id'] ?? 0)),
+            'coins_amount' => max(0, (int) ($snapshot['coins_amount'] ?? 0)),
             'rolling_30_day_cap' => max(
                 0,
-                (int) ($fallback->rolling_30_day_cap ?? $fallback->coins_amount)
+                (int) ($snapshot['rolling_30_day_cap'] ?? $snapshot['coins_amount'] ?? 0)
             ),
         ];
     }

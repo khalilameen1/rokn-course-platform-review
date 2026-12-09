@@ -51,51 +51,44 @@ final readonly class LearningAchievementSignalService
         }
 
         $signalKey = hash('sha256', $type.'|'.$identity);
-        if (in_array($type, ['course.completed', 'project.passed.first_reward'], true)) {
-            // The reward contract belongs to the accepted achievement, not to
-            // whatever an admin edits the rule to before the durable signal is
-            // eventually handled. An idempotent replay reuses the winner's
-            // snapshot so a later rule edit cannot create a payload conflict.
-            $existingPayload = InternalSignal::query()
-                ->where('signal_key', $signalKey)
-                ->value('payload');
-            if (is_string($existingPayload)) {
-                $existingPayload = json_decode($existingPayload, true);
-            }
-            if (is_array($existingPayload)) {
-                if (array_key_exists('reward_contract', $existingPayload)) {
-                    $payload['reward_contract'] = $existingPayload['reward_contract'];
-                }
-                if (
-                    $type === 'project.passed.first_reward'
-                    && array_key_exists('course_id', $existingPayload)
-                    && ! array_key_exists('course_id', $payload)
-                ) {
-                    $payload['course_id'] = $existingPayload['course_id'];
-                }
-            } elseif (! array_key_exists('reward_contract', $payload)) {
-                $event = $type === 'course.completed'
-                    ? 'course_completed'
-                    : 'first_project_passed';
-                $payload['reward_contract'] = $this->rewardContract($event);
-            }
+        // Retries keep the accepted amount even after the rule changes.
+        $existingPayload = InternalSignal::query()
+            ->where('signal_key', $signalKey)
+            ->value('payload');
+        if (is_string($existingPayload)) {
+            $existingPayload = json_decode($existingPayload, true);
+        }
+        if (is_array($existingPayload)) {
+            $payload['reward_contract'] = $existingPayload['reward_contract'] ?? null;
             if (
                 $type === 'project.passed.first_reward'
-                && ! is_array($existingPayload)
-                && ! isset($payload['course_id'])
+                && array_key_exists('course_id', $existingPayload)
+                && ! array_key_exists('course_id', $payload)
             ) {
-                $project = Project::query()->find((int) ($payload['project_id'] ?? 0));
-                $course = $project?->course;
-                if ($course && DatabaseCapabilities::hasTable('course_authoring_revisions')) {
-                    $canonicalId = CourseAuthoringRevision::query()
-                        ->where('revision_course_id', $course->id)
-                        ->where('status', CourseAuthoringRevision::ARCHIVED)
-                        ->latest('id')
-                        ->value('canonical_course_id');
-                    $payload['course_id'] = (int) ($canonicalId ?: $course->id);
-                } elseif ($course) {
-                    $payload['course_id'] = (int) $course->id;
-                }
+                $payload['course_id'] = $existingPayload['course_id'];
+            }
+        } else {
+            $event = $type === 'course.completed'
+                ? 'course_completed'
+                : 'first_project_passed';
+            $payload['reward_contract'] = $this->rewardContract($event);
+        }
+        if (
+            $type === 'project.passed.first_reward'
+            && ! is_array($existingPayload)
+            && ! isset($payload['course_id'])
+        ) {
+            $project = Project::query()->find((int) ($payload['project_id'] ?? 0));
+            $course = $project?->course;
+            if ($course && DatabaseCapabilities::hasTable('course_authoring_revisions')) {
+                $canonicalId = CourseAuthoringRevision::query()
+                    ->where('revision_course_id', $course->id)
+                    ->where('status', CourseAuthoringRevision::ARCHIVED)
+                    ->latest('id')
+                    ->value('canonical_course_id');
+                $payload['course_id'] = (int) ($canonicalId ?: $course->id);
+            } elseif ($course) {
+                $payload['course_id'] = (int) $course->id;
             }
         }
 
