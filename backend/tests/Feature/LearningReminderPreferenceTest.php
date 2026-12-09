@@ -91,6 +91,20 @@ final class LearningReminderPreferenceTest extends TestCase
         $this->assertDatabaseHas('student_notifications', ['user_id' => $student->id]);
     }
 
+    public function test_profile_opt_out_stops_due_learning_nudges_for_that_account(): void
+    {
+        Queue::fake([SendUserPushNotification::class]);
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-05 17:00:00', 'UTC'));
+        $optedOut = $this->learner('nudge-opt-out@rokn.test');
+        $due = $this->learner('nudge-still-enabled@rokn.test');
+
+        $this->withToken($optedOut->generateApiToken())->putJson('/api/v1/user/profile', ['notifications_status' => false])
+            ->assertOk()->assertJsonPath('data.notifications_status', fn ($value): bool => in_array($value, [false, 0, '0'], true));
+        $this->artisan('learning:send-nudges')->assertSuccessful();
+        $this->assertDatabaseMissing('student_notifications', ['user_id' => $optedOut->id, 'notification_type' => 'learning_nudge']);
+        $this->assertDatabaseHas('student_notifications', ['user_id' => $due->id, 'notification_type' => 'learning_nudge']);
+    }
+
     public function test_batches_continue_only_while_full_and_never_reload_a_learner(): void
     {
         Queue::fake([SendUserPushNotification::class]);
