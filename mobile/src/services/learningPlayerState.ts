@@ -1,6 +1,9 @@
 import union from 'lodash/union';
-import uniq from 'lodash/uniq';
-import {PLAYER_STATE_KEY, playerStateKey, WATCH_HISTORY_ENABLED_KEY} from './guestStorageKeys';
+import {
+  PLAYER_STATE_KEY,
+  playerStateKey,
+  WATCH_HISTORY_ENABLED_KEY,
+} from './guestStorageKeys';
 import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
@@ -29,7 +32,6 @@ type PersistedPlayerState = {
   completedSections: string[];
   savedLessons: string[];
   savedFolderLessons: Record<string, string[]>;
-  activityDays: string[];
 };
 
 const EMPTY_STATE: PersistedPlayerState = {
@@ -38,7 +40,6 @@ const EMPTY_STATE: PersistedPlayerState = {
   completedSections: [],
   savedLessons: [],
   savedFolderLessons: {},
-  activityDays: [],
 };
 
 export const emptyLocalLearningState = (): PersistedPlayerState => ({
@@ -47,7 +48,6 @@ export const emptyLocalLearningState = (): PersistedPlayerState => ({
   completedSections: [],
   savedLessons: [],
   savedFolderLessons: {},
-  activityDays: [],
 });
 
 const isAccountBoundaryError = (error: unknown) =>
@@ -124,9 +124,6 @@ const compactResumeState = (
   return {positions, lastWatchedAt};
 };
 
-const storedActivityDays = (value: unknown): string[] =>
-  asArray(value).filter((day): day is string => typeof day === 'string');
-
 const compactPlayerState = (
   state: PersistedPlayerState,
 ): PersistedPlayerState => ({
@@ -136,7 +133,6 @@ const compactPlayerState = (
     state.lastWatchedAt,
     state.historyClearedThroughMs,
   ),
-  activityDays: uniq(state.activityDays).sort().slice(-60),
 });
 
 const readStoredPlayerState = async (
@@ -166,7 +162,6 @@ const readStoredPlayerState = async (
       ]),
     ),
     savedFolderLessons: folderMemberships,
-    activityDays: storedActivityDays(parsed?.activityDays),
   });
   return state;
 };
@@ -252,10 +247,6 @@ export const migrateGuestLearningState = async (
         ]),
       ),
       savedFolderLessons,
-      activityDays: [
-        ...storedActivityDays(source.activityDays),
-        ...storedActivityDays(target.activityDays),
-      ],
     });
     if (accountBoundary) assertAccountSessionBoundary(accountBoundary);
     await AsyncStorage.setItem(targetKey, JSON.stringify(next));

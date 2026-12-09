@@ -30,7 +30,6 @@ const initialState = (): State => ({
   positions: {'11': 42},
   lastWatchedAt: {'11': '2026-09-25T00:00:00Z'},
   completedSections: ['9'],
-  activityDays: ['2026-09-25'],
 });
 
 beforeEach(() => {
@@ -134,8 +133,16 @@ it('starts the player repair while a folder list repair is still pending', async
 
 it('keeps a remote bookmark when an unrelated folder is deleted', async () => {
   const remoteLesson = new Set(['44']);
-  await reconcileSavedMembershipCache(boundary, remoteLesson, remoteLesson, () => {});
-  await repairSavedMembershipCache(boundary, {kind: 'delete-folder', folderId: '7'});
+  await reconcileSavedMembershipCache(
+    boundary,
+    remoteLesson,
+    remoteLesson,
+    () => {},
+  );
+  await repairSavedMembershipCache(boundary, {
+    kind: 'delete-folder',
+    folderId: '7',
+  });
 
   expect(state.savedLessons).toEqual(['11', '33', '44']);
   expect(state.savedFolderLessons).toEqual({'8': ['11', '33']});

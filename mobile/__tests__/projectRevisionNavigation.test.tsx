@@ -10,7 +10,6 @@ jest.mock('../src/services/courseLearningApi', () => ({
     lastWatchedAt: {},
     completedSections: [],
     savedFolderLessons: {},
-    activityDays: [],
   })),
   loadCourseLearningData: (...args: unknown[]) => mockLoadCourse(...args),
   reconcileServerSavedLessons: jest.fn(async () => []),

@@ -28,7 +28,6 @@ jest.mock('../src/services/accountStorage', () => ({
   getCurrentAccountStorageScope: jest.fn(async () => 'user-account-a'),
 }));
 
-import fc from 'fast-check';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {quiesceLearningRuntime} from '../src/components/VideoPlayer/courseLearning/learningRuntime';
 import {
@@ -57,7 +56,6 @@ const oversizedState = () => {
     completedSections: ['section-1'],
     savedLessons: [],
     savedFolderLessons: {},
-    activityDays: [],
   };
 };
 
@@ -68,73 +66,37 @@ describe('player state read recovery', () => {
     jest.restoreAllMocks();
   });
 
-  it('retains the latest sixty distinct activity days after guest migration', async () => {
-    const days = Array.from({length: 61}, (_, i) =>
-      new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10),
-    );
-    await AsyncStorage.setItem(KEY, JSON.stringify({activityDays: days.slice(0, 60)}));
-    await AsyncStorage.setItem(
-      '@rokn/course-player/v3:guest-test',
-      JSON.stringify({activityDays: days.slice(-2)}),
-    );
-    await migrateGuestLearningState('guest-test', boundary);
-    expect((await readPlayerState(undefined, boundary)).activityDays).toEqual(days.slice(1));
-  });
-
-  it('persists each guest and account activity day once even after a retry', async () => {
-    await AsyncStorage.setItem(
-      KEY,
-      JSON.stringify({activityDays: ['2026-01-04', '2026-01-02', null]}),
-    );
-    await AsyncStorage.setItem(
-      '@rokn/course-player/v3:guest-test',
-      JSON.stringify({
-        activityDays: ['2026-01-02', '2026-01-01', '2026-01-01'],
-      }),
-    );
+  it('migrates useful preview progress without restoring obsolete local check-in days', async () => {
+    await AsyncStorage.multiSet([
+      [
+        KEY,
+        JSON.stringify({
+          positions: {'10': 12},
+          completedSections: ['100'],
+          activityDays: ['2026-01-04'],
+        }),
+      ],
+      [
+        '@rokn/course-player/v3:guest-test',
+        JSON.stringify({
+          positions: {'10': 5, '20': 8},
+          completedSections: ['200'],
+          activityDays: ['2026-01-02'],
+        }),
+      ],
+    ]);
     for (let attempt = 0; attempt < 2; attempt++) {
-      expect(await migrateGuestLearningState('guest-test', boundary)).toBe(true);
-      const stored = JSON.parse((await AsyncStorage.getItem(KEY))!);
-      expect(stored.activityDays).toEqual([
-        '2026-01-01',
-        '2026-01-02',
-        '2026-01-04',
-      ]);
+      expect(await migrateGuestLearningState('guest-test', boundary)).toBe(
+        true,
+      );
+      const state = await readPlayerState(undefined, boundary);
+      expect(state.positions).toEqual({'10': 12, '20': 8});
+      expect(state.completedSections).toEqual(['200', '100']);
+      expect(state).not.toHaveProperty('activityDays');
+      expect(JSON.parse((await AsyncStorage.getItem(KEY))!)).not.toHaveProperty(
+        'activityDays',
+      );
     }
-  });
-
-  it('keeps the newest distinct days across both histories on every migration retry', async () => {
-    const calendar = Array.from({length: 90}, (_, index) =>
-      new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10),
-    );
-    const history = fc.array(fc.integer({min: 0, max: calendar.length - 1}), {
-      maxLength: 110,
-    });
-    await fc.assert(
-      fc.asyncProperty(history, history, async (account, guest) => {
-        const storedDays = (indexes: number[]) =>
-          JSON.stringify({activityDays: indexes.map(index => calendar[index])});
-        await AsyncStorage.multiSet([
-          [KEY, storedDays(account)],
-          ['@rokn/course-player/v3:guest-test', storedDays(guest)],
-        ]);
-        const expected = calendar
-          .filter(
-            (_, index) => account.includes(index) || guest.includes(index),
-          )
-          .slice(-60);
-        for (let attempt = 0; attempt < 2; attempt++) {
-          await migrateGuestLearningState('guest-test', boundary);
-          expect(
-            (await readPlayerState(undefined, boundary)).activityDays,
-          ).toEqual(expected);
-        }
-      }),
-      {
-        numRuns: 48,
-        examples: [[calendar.map((_, i) => i).reverse(), [0, 89, 89]]],
-      },
-    );
   });
 
   it('returns a compacted display without writing during the read', async () => {

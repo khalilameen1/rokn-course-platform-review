@@ -11,7 +11,6 @@ jest.mock('../src/services/courseLearningApi', () => ({
     completedSections: [],
     savedLessons: [],
     savedFolderLessons: {},
-    activityDays: [],
   })),
   loadCourseLearningData: (...args: unknown[]) =>
     mockLoadCourseLearningData(...args),
