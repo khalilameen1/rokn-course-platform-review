@@ -1,3 +1,4 @@
+import {requiresAccountSession} from './accountScreens';
 import {
   LOGIN_RETURN_TO_PARAMLESS_ROUTES,
   type LoginReturnTo,
@@ -189,19 +190,7 @@ export const resolveLoginReturnDestination = (
   if (!returnTo) return {name: 'Home'};
   if (mode === 'authenticated') return returnTo;
 
-  if (
-    returnTo.name === 'Feedback' ||
-    returnTo.name === 'Wallet' ||
-    returnTo.name === 'MyCorner' ||
-    returnTo.name === 'Profile' ||
-    returnTo.name === 'CourseCertificate' ||
-    returnTo.name === 'EditAccount' ||
-    returnTo.name === 'DeviceSessions' ||
-    returnTo.name === 'Notifications' ||
-    returnTo.name === 'SavedLibrary'
-  ) {
-    return {name: 'Home'};
-  }
+  if (requiresAccountSession(returnTo.name)) return {name: 'Home'};
   if (returnTo.name === 'CourseDetails') {
     return {
       name: 'CourseDetails',

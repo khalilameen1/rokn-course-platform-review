@@ -343,6 +343,28 @@ describe('root bottom tabs', () => {
     },
   );
 
+  it.each([
+    {name: 'Feedback'},
+    {name: 'EditAccount'},
+    {name: 'CourseCertificate', params: {courseId: '52'}},
+    {name: 'Notifications'},
+    {name: 'DeviceSessions'},
+    {name: 'SavedLibrary'},
+  ] as const)('returns a guest from $name to Home when login is cancelled', async destination => {
+    await open(configureStore({reducer: {auth: authReducer}}));
+    await act(async () => {
+      navigationRef.navigate(destination.name, 'params' in destination ? destination.params : undefined);
+    });
+    expect(currentRoute()?.name).toBe('Login');
+    const returnTo = currentRoute()?.params?.returnTo;
+    expect(returnTo).toMatchObject(destination);
+    await act(async () => {
+      navigationRef.reset(loginReturns.loginReturnResetState(returnTo, 'guest'));
+    });
+    expect(currentRoute()?.name).toBe('Home');
+    expect(rootRoutes()).toEqual(['Tabs']);
+  });
+
   it('opens a support notification for the account after sign-in', async () => {
     const store = await open(configureStore({reducer: {auth: authReducer}}));
     const caseId = '01JD2GMG7DH05TZN3FWA1DXC4N';

@@ -1,3 +1,4 @@
+import {accountTabScreens, accountStackScreens, requiresAccountSession} from './accountScreens';
 import {
   createBottomTabNavigator,
   type BottomTabBarProps,
@@ -78,7 +79,7 @@ const RootTabs = ({
       // A guest's private tab opens the login sheet over the current tab and
       // returns to the chosen tab after login, without mounting its content.
       tabPress: event => {
-        if (authenticated || route.name === 'Home') return;
+        if (authenticated || !requiresAccountSession(route.name)) return;
         event.preventDefault();
         openGuestLogin(navigation, {name: route.name});
       },
@@ -100,18 +101,9 @@ const RootTabs = ({
           </AuthenticatedScreenBoundary>
         </ScreenRenderBoundary>
       )}>
-      <Tab.Screen
-        name="MyCorner"
-        getComponent={() => require('../screens/MyCorner').default}
-      />
-      <Tab.Screen
-        name="Wallet"
-        getComponent={() => require('../screens/Wallet').default}
-      />
-      <Tab.Screen
-        name="Profile"
-        getComponent={() => require('../screens/Profile').default}
-      />
+      {accountTabScreens.map(screen => (
+        <Tab.Screen key={screen.name} {...screen} />
+      ))}
     </Tab.Group>
   </Tab.Navigator>
 );
@@ -205,30 +197,9 @@ const Stacks = ({sessionReady}: {sessionReady: boolean}) => {
             </AuthenticatedScreenBoundary>
           </ScreenRenderBoundary>
         )}>
-        <Stack.Screen
-          name="Feedback"
-          getComponent={() => require('../screens/Feedback').default}
-        />
-        <Stack.Screen
-          name="EditAccount"
-          getComponent={() => require('../screens/EditAccount').default}
-        />
-        <Stack.Screen
-          name="CourseCertificate"
-          getComponent={() => require('../screens/CourseCertificate').default}
-        />
-        <Stack.Screen
-          name="Notifications"
-          getComponent={() => require('../screens/Notifications').default}
-        />
-        <Stack.Screen
-          name="DeviceSessions"
-          getComponent={() => require('../screens/DeviceSessions').default}
-        />
-        <Stack.Screen
-          name="SavedLibrary"
-          getComponent={() => require('../screens/SavedLibrary').default}
-        />
+        {accountStackScreens.map(screen => (
+          <Stack.Screen key={screen.name} {...screen} />
+        ))}
       </Stack.Group>
     </Stack.Navigator>
   );
