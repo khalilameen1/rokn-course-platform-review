@@ -9,26 +9,12 @@ use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\User;
 use App\Services\FinancialEntitlementHoldReadService;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
-use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\DB;
 
-class AwardLevelBadge implements ShouldQueue
+class AwardLevelBadge
 {
-    use InteractsWithQueue;
-
-    public bool $afterCommit = true;
-
-    public int $tries = 3;
-
-    public int $timeout = 30;
-
-    public bool $failOnTimeout = true;
-
-    public array $backoff = [10, 60, 180];
-
     /**
      * Handle the event.
      */

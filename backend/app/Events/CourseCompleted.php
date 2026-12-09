@@ -4,9 +4,7 @@ namespace App\Events;
 
 use App\Models\Course;
 use App\Models\User;
-use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
-use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Foundation\Events\Dispatchable;
 
 class CourseCompleted
@@ -56,15 +54,5 @@ class CourseCompleted
         return $this->curriculumRevision && $this->curriculumRevision > 0
             ? $this->curriculumRevision
             : null;
-    }
-
-    /**
-     * Get the channels the event should broadcast on.
-     *
-     * @return Channel|array
-     */
-    public function broadcastOn()
-    {
-        return new PrivateChannel('channel-name');
     }
 }

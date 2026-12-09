@@ -8,23 +8,9 @@ use App\Events\CourseCompleted;
 use App\Models\Course;
 use App\Models\User;
 use App\Services\LearningRewardService;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Queue\InteractsWithQueue;
 
-final class AwardCourseCompletionReward implements ShouldQueue
+final class AwardCourseCompletionReward
 {
-    use InteractsWithQueue;
-
-    public bool $afterCommit = true;
-
-    public int $tries = 3;
-
-    public int $timeout = 30;
-
-    public bool $failOnTimeout = true;
-
-    public array $backoff = [10, 60, 180];
-
     public function __construct(
         private readonly LearningRewardService $rewards
     ) {}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Settings\SiteSettings;
 use App\Filament\Pages\RewardSettings;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\CoinEarningMethod;
@@ -28,10 +29,26 @@ final class FilamentRewardSettingsWorkflowTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('operations'));
     }
 
+    public function test_lowering_the_cap_preserves_pending_achievement_contracts(): void
+    {
+        $setting = Setting::query()->firstOrCreate([]);
+        $setting->forceFill(['reward_balance_cap' => 400])->save();
+        \App\Models\InternalSignal::create([
+            'type' => 'course.completed', 'signal_key' => hash('sha256', 'deferred'),
+            'payload_fingerprint' => hash('sha256', 'snapshot'),
+            'payload' => ['reward_contract' => ['coins_amount' => 300]],
+            'status' => \App\Models\InternalSignal::STATUS_PENDING,
+        ]);
+        Livewire::test(RewardSettings::class)->fillForm(['reward_balance_cap' => 0])
+            ->call('save')->assertHasFormErrors(['reward_balance_cap']);
+        self::assertSame(400, (int) $setting->fresh()->reward_balance_cap);
+    }
+
     public function test_native_save_preserves_legacy_copy_and_unrelated_settings_and_refreshes_public_projection(): void
     {
         $setting = Setting::query()->firstOrCreate([]);
-        $setting->update(['how_to_use_coins_ar' => 'النص القديم', 'site_name_ar' => 'اسم ركن المعتمد',
+        (new SiteSettings)->fill(['site_name_ar' => 'اسم ركن المعتمد'])->save();
+        $setting->update(['how_to_use_coins_ar' => 'النص القديم',
             'bunny_api_key_secret' => 'private-test-only']);
         Setting::runtimeConfig();
         $page = Livewire::test(RewardSettings::class)->fillForm(['rewards_help_ar' => 'شرح المكافآت الجديد',
@@ -39,7 +56,7 @@ final class FilamentRewardSettingsWorkflowTest extends TestCase
         $setting->refresh();
         self::assertSame('شرح المكافآت الجديد', $setting->rewards_help_ar);
         self::assertSame('النص القديم', $setting->how_to_use_coins_ar);
-        self::assertSame('اسم ركن المعتمد', $setting->site_name_ar);
+        self::assertSame('اسم ركن المعتمد', (new SiteSettings)->site_name_ar);
         self::assertSame('private-test-only', $setting->bunny_api_key_secret);
         self::assertArrayNotHasKey('bunny_api_key_secret', $page->get('data'));
         self::assertSame(5, Setting::runtimeConfig()['recommended_provider_bonus_coins']);
@@ -86,7 +103,7 @@ final class FilamentRewardSettingsWorkflowTest extends TestCase
     public function test_legacy_bookmark_and_moderator_authorization(): void
     {
         $this->withoutMiddleware(RequireAdminMfa::class);
-        $this->get(route('admin.coin-earning-methods.index'))->assertRedirect(RewardSettings::getUrl());
+        $this->get(route('admin.coin-earning-methods.index'))->assertRedirect(\App\Filament\Resources\CoinEarningMethodResource::getUrl());
         auth('web')->user()->forceFill(['role' => 'moderator'])->save();
         Livewire::test(RewardSettings::class)->assertForbidden();
     }

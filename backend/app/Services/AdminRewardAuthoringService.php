@@ -39,11 +39,20 @@ final class AdminRewardAuthoringService
             }
             $proposed = clone $setting;
             $proposed->forceFill($validated);
+            if ((int) $proposed->reward_balance_cap < (int) $setting->reward_balance_cap
+                && \App\Models\InternalSignal::query()
+                    ->whereIn('type', ['course.completed', 'project.passed.first_reward'])
+                    ->whereIn('status', [\App\Models\InternalSignal::STATUS_PENDING, \App\Models\InternalSignal::STATUS_PROCESSING])
+                    ->where('payload->reward_contract->coins_amount', '>', (int) $proposed->reward_balance_cap)
+                    ->where('payload->reward_contract->coins_amount', '<=', (int) $setting->reward_balance_cap)
+                    ->exists()) {
+                throw ValidationException::withMessages(['reward_balance_cap' => 'فيه مكافأة إنجاز مستحقة أكبر من السقف الجديد']);
+            }
             $activeRules = RewardRule::query()->active()->orderBy('id')->lockForUpdate()->get();
             $activeMethods = CoinEarningMethod::query()
                 ->where('is_active', true)
                 ->where(function ($query): void {
-                    $query->whereNull('action_key')->orWhere('action_key', '!=', 'register');
+                    $query->whereNull('action_key')->orWhereNotIn('action_key', CoinEarningMethod::AUTOMATIC_ACTION_KEYS);
                 })
                 ->orderBy('id')
                 ->lockForUpdate()
