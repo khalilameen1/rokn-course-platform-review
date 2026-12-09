@@ -132,12 +132,12 @@ final readonly class AiEntitlementBudgetService
                 : ($isFollowup
                     ? ($terms['project_followup_reserve_usd'] ?? 0)
                     : ($terms['project_feedback_reserve_usd'] ?? 0))));
-            $featureAllowed = $isChat
-                ? (bool) ($terms['chat_enabled'] ?? false)
-                : ($isFollowup
-                    ? ($terms['project_feedback_level'] ?? null) === 'enhanced'
-                        && (int) ($terms['project_followup_message_limit'] ?? 0) > 0
-                    : in_array($terms['project_feedback_level'] ?? null, ['report', 'enhanced'], true));
+            $capabilities = $this->accessPlans->publicPayloadFromTerms($terms);
+            $featureAllowed = $capabilities[match ($feature) {
+                AiEntitlementUsage::FEATURE_COURSE_CHAT => 'chat_enabled',
+                AiEntitlementUsage::FEATURE_PROJECT_FOLLOWUP => 'project_thread_reply_enabled',
+                default => 'project_report_enabled',
+            }];
             $requestLimit = $isChat
                 ? (int) ($terms['chat_message_limit'] ?? 0)
                 : ($isFollowup ? (int) ($terms['project_followup_message_limit'] ?? 0) : null);

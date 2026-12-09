@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Exceptions\AiChatDailyLimitReachedException;
+use App\Exceptions\AiPlanLimitReachedException;
 use App\Exceptions\AiProviderExposureLimitReachedException;
 use App\Models\AiEntitlementUsage;
 use App\Models\AiUsageEvent;
@@ -227,6 +228,43 @@ final class AiUsageResponsibilityBoundaryTest extends TestCase
         self::assertArrayNotHasKey('accepted_response', $event->fresh()->metadata);
     }
 
+    public static function planFeatureAccess(): array
+    {
+        return [
+            'Basic chat' => [CourseAccessPlan::BASIC, 'course_chat', 'chat_enabled', false],
+            'Basic report' => [CourseAccessPlan::BASIC, 'project_feedback', 'project_report_enabled', false],
+            'Basic discussion' => [CourseAccessPlan::BASIC, 'project_followup', 'project_thread_reply_enabled', false],
+            'Plus chat' => [CourseAccessPlan::GUIDED, 'course_chat', 'chat_enabled', true],
+            'Plus report' => [CourseAccessPlan::GUIDED, 'project_feedback', 'project_report_enabled', true],
+            'Plus discussion' => [CourseAccessPlan::GUIDED, 'project_followup', 'project_thread_reply_enabled', false],
+            'Pro chat' => [CourseAccessPlan::MENTOR, 'course_chat', 'chat_enabled', true],
+            'Pro report' => [CourseAccessPlan::MENTOR, 'project_feedback', 'project_report_enabled', true],
+            'Pro discussion' => [CourseAccessPlan::MENTOR, 'project_followup', 'project_thread_reply_enabled', true],
+        ];
+    }
+
+    #[DataProvider('planFeatureAccess')]
+    public function test_displayed_plan_access_matches_budget_admission(string $plan, string $feature, string $capability, bool $allowed): void
+    {
+        [$enrollment, , $existing] = $this->reservation(true, planCode: $plan);
+        $budget = app(AiEntitlementBudgetService::class);
+        $budget->release($existing, 'fixture_complete');
+        $plans = app(CourseAccessPlanService::class);
+        self::assertSame($allowed, $plans->publicPayloadFromTerms($plans->termsForEnrollment($enrollment))[$capability]);
+
+        $requestId = (string) Str::uuid();
+        try {
+            $event = $budget->reserve($enrollment, $feature, 100, 'test/model', $requestId);
+            self::assertTrue($allowed, 'An unavailable feature accepted an AI reservation.');
+            self::assertSame('reserved', $event->status);
+            self::assertSame($requestId, $event->request_id);
+        } catch (AiPlanLimitReachedException) {
+            self::assertFalse($allowed, 'An available feature rejected its first AI reservation.');
+            self::assertFalse(AiUsageEvent::query()->where('request_id', $requestId)->exists());
+        }
+        Http::assertNothingSent();
+    }
+
     public function test_daily_chat_limit_is_shared_across_enrollments_and_resets_at_business_midnight(): void
     {
         config(['openrouter.chat_daily_request_limit_per_user' => 2, 'app.business_timezone' => 'Africa/Cairo']);
@@ -315,7 +353,7 @@ final class AiUsageResponsibilityBoundaryTest extends TestCase
     }
 
     /** @return array{CourseEnrollment, AiEntitlementUsage, AiUsageEvent} */
-    private function reservation(bool $withPlan = false, ?User $user = null): array
+    private function reservation(bool $withPlan = false, ?User $user = null, string $planCode = CourseAccessPlan::MENTOR): array
     {
         $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'Settlement fixture',
             'price' => 900, 'authoring_version' => 1, 'is_coming_soon' => true, 'is_catalog_visible' => false]);
@@ -324,7 +362,7 @@ final class AiUsageResponsibilityBoundaryTest extends TestCase
         $terms = [];
         if ($withPlan) {
             app(CoursePlanAuthoringService::class)->createDefaults($course);
-            $plan = $course->accessPlans()->where('code', CourseAccessPlan::MENTOR)->sole();
+            $plan = $course->accessPlans()->where('code', $planCode)->sole();
             $snapshot = app(CourseAccessPlanService::class)->snapshot($plan);
             $terms = ['access_plan_id' => $plan->id, 'access_plan_snapshot' => $snapshot];
         }
