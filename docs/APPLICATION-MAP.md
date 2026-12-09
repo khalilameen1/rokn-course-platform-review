@@ -1195,6 +1195,9 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 هوية الحدث تثبت عند أول استقبال ولا تتغير بإعادة الإرسال بعد تسجيل الدخول حتى يظل التقرير مطابقًا لما تسلّمه PostHog
 الأحداث الجديدة بعد الدخول تُنسب للحساب ولا تُدمج جلسة الزائر بأثر رجعي
 مهلة إرسال أحداث العميل وسماح فرق الساعة يحددهما عقد `client_event_timing.json` ويستخدمهما التطبيق والتحقق والتسجيل في الباك
+بلاغ العطل يحتفظ محليًا بمفتاح صاحبه من `sessionIdentityKey` ولا يرسل تسجيل الدخول إلا إذا ظل الحساب نفسه
+إذا تغيّر الحساب أو كان تقرير إغلاق من النظام بلا صاحب مؤكد يُرسل بلا نسبة لحساب ولا يُحفظ التوكن في الطابور
+تصنيف الأعطال في القائمة والعداد يملكه `ClientEvent::failures`
 سجلات `visitors` تاريخية وتخضع لمدة الاحتفاظ المعتادة، وزيارات التطبيق الجديدة تُقاس في `product_events` بدون كتابة من طلب الكتالوج
 حقل `posthog_accepted_at` يعني أن نقطة الاستقبال قبلت الدفعة وقد تتأخر معالجة الأحداث في التقارير
 قرار اعتماد الحدث يملكه `ProductEvent` ويستخدمه سجل التكاملات وعامل الإرسال وتقرير المستخدمين وPostHog
@@ -1219,7 +1222,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 [ProductAnalytics](../backend/app/Filament/Pages/ProductAnalytics.php) · [CommercialReport](../backend/app/Filament/Pages/CommercialReport.php)
 
 **اختبارات قريبة**<br>
-[ProductEventEndpointTest.php](../backend/tests/Feature/ProductEventEndpointTest.php) · [ProductEventTrustTest.php](../backend/tests/Feature/ProductEventTrustTest.php) · [ProductEventIdentityTest.php](../backend/tests/Feature/ProductEventIdentityTest.php) · [ClientEventTimingTest.php](../backend/tests/Feature/ClientEventTimingTest.php) · [AdminProductAnalyticsReadServiceTest.php](../backend/tests/Feature/AdminProductAnalyticsReadServiceTest.php)
+[ProductEventEndpointTest.php](../backend/tests/Feature/ProductEventEndpointTest.php) · [ProductEventTrustTest.php](../backend/tests/Feature/ProductEventTrustTest.php) · [ProductEventIdentityTest.php](../backend/tests/Feature/ProductEventIdentityTest.php) · [ClientEventTimingTest.php](../backend/tests/Feature/ClientEventTimingTest.php) · [ClientEventAccountAttributionTest.php](../backend/tests/Feature/ClientEventAccountAttributionTest.php) · [AdminProductAnalyticsReadServiceTest.php](../backend/tests/Feature/AdminProductAnalyticsReadServiceTest.php)
 
 <details>
 <summary>مسارات الطلب والمعالج</summary>

@@ -1,6 +1,8 @@
 import axios, {type InternalAxiosRequestConfig} from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as serverClock from '../src/utils/serverClock';
+import * as secureSession from '../src/services/secureSession';
+import {NativeModules} from 'react-native';
 
 const mockTransport = jest.fn(async (_request: InternalAxiosRequestConfig) => ({
   status: 200,
@@ -36,6 +38,148 @@ describe('operational telemetry contract', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     axios.defaults.adapter = mockTransport;
+  });
+
+  it.each([
+    ['another account', {api_token: 'second-token', user: {id: 22}}, undefined],
+    ['logout', null, undefined],
+    [
+      'same account with a rotated token',
+      {api_token: 'refreshed-token', user: {id: 11}},
+      'Bearer refreshed-token',
+    ],
+  ])(
+    'delivers a delayed report after %s without borrowing a different identity',
+    async (_label, nextSession, expectedAuthorization) => {
+      (globalThis as any).__DEV__ = false;
+      await AsyncStorage.clear();
+      const telemetry = require('../src/services/operationalTelemetry');
+      const session = jest
+        .spyOn(secureSession, 'peekSecureSession')
+        .mockReturnValue({
+          ready: true,
+          epoch: 1,
+          session: {api_token: 'first-token', user: {id: 11}},
+        });
+      const start = Date.now();
+      const clock = jest
+        .spyOn(serverClock, 'serverNowMs')
+        .mockReturnValue(start);
+      mockTransport.mockRejectedValueOnce(new Error('offline'));
+      try {
+        await telemetry.reportClientError(new Error('pending'), {
+          source: `delayed_${_label}`,
+        });
+        const first = JSON.parse(String(mockTransport.mock.calls[0][0].data));
+        expect(mockTransport.mock.calls[0][0].headers.Authorization).toBe(
+          'Bearer first-token',
+        );
+        const stored = (await AsyncStorage.getItem(
+          telemetry.operationalTelemetryQueueKey,
+        ))!;
+        expect(stored).not.toContain('first-token');
+        expect(stored).not.toContain('second-token');
+        session.mockReturnValue({ready: true, epoch: 2, session: nextSession});
+        clock.mockReturnValue(start + 60_000);
+        mockTransport.mockClear();
+        await telemetry.flushOperationalTelemetry();
+        expect(mockTransport).toHaveBeenCalledTimes(1);
+        const request = mockTransport.mock.calls[0][0];
+        expect(request.headers.Authorization).toBe(expectedAuthorization);
+        expect(JSON.parse(String(request.data))).toEqual(first);
+        expect(first).not.toHaveProperty('ownerKey');
+        await telemetry.flushOperationalTelemetry();
+        expect(mockTransport).toHaveBeenCalledTimes(1);
+      } finally {
+        session.mockRestore();
+        clock.mockRestore();
+      }
+    },
+  );
+
+  it('does not attribute an earlier guest report or a native exit to the signed-in learner', async () => {
+    (globalThis as any).__DEV__ = false;
+    await AsyncStorage.clear();
+    const telemetry = require('../src/services/operationalTelemetry');
+    const start = Date.now();
+    const clock = jest.spyOn(serverClock, 'serverNowMs').mockReturnValue(start);
+    const session = jest
+      .spyOn(secureSession, 'peekSecureSession')
+      .mockReturnValue({ready: true, epoch: 1, session: null});
+    mockTransport.mockRejectedValueOnce(new Error('offline'));
+    try {
+      await telemetry.reportClientError(new Error('guest failure'), {
+        source: 'guest_pending',
+      });
+      session.mockReturnValue({
+        ready: true,
+        epoch: 2,
+        session: {api_token: 'current-token', user: {id: 22}},
+      });
+      clock.mockReturnValue(start + 60_000);
+      mockTransport.mockClear();
+      await telemetry.flushOperationalTelemetry();
+      expect(
+        mockTransport.mock.calls[0][0].headers.Authorization,
+      ).toBeUndefined();
+      NativeModules.RoknDiagnostics = {
+        consumePendingExitEvent: jest.fn().mockResolvedValue({
+          event_id: '8d78f65e-8385-4b8b-8ea1-ccf985a4a192',
+          error_code: 'NATIVE_EXIT',
+          error_fingerprint: 'a'.repeat(64),
+          occurred_at: new Date(start).toISOString(),
+        }),
+        acknowledgePendingExitEvent: jest.fn().mockResolvedValue(true),
+      };
+      mockTransport.mockClear();
+      await telemetry.bootstrapOperationalDiagnostics();
+      expect(mockTransport).toHaveBeenCalledTimes(1);
+      expect(
+        mockTransport.mock.calls[0][0].headers.Authorization,
+      ).toBeUndefined();
+      expect(
+        JSON.parse(String(mockTransport.mock.calls[0][0].data)).event_name,
+      ).toBe('app_crash');
+    } finally {
+      delete NativeModules.RoknDiagnostics;
+      session.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
+  it('does not suppress the new account when both learners encounter the same error', async () => {
+    (globalThis as any).__DEV__ = false;
+    await AsyncStorage.clear();
+    const telemetry = require('../src/services/operationalTelemetry');
+    const session = jest
+      .spyOn(secureSession, 'peekSecureSession')
+      .mockReturnValue({
+        ready: true,
+        epoch: 1,
+        session: {api_token: 'first-token', user: {id: 11}},
+      });
+    try {
+      const error = new Error('same failure');
+      await telemetry.reportClientError(error, {
+        source: 'account_deduplication',
+      });
+      session.mockReturnValue({
+        ready: true,
+        epoch: 2,
+        session: {api_token: 'second-token', user: {id: 22}},
+      });
+      await telemetry.reportClientError(error, {
+        source: 'account_deduplication',
+      });
+      expect(mockTransport).toHaveBeenCalledTimes(2);
+      expect(
+        mockTransport.mock.calls.map(
+          ([request]) => request.headers.Authorization,
+        ),
+      ).toEqual(['Bearer first-token', 'Bearer second-token']);
+    } finally {
+      session.mockRestore();
+    }
   });
 
   it('retires expired diagnostics without blocking a fresh error report', async () => {

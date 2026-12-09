@@ -15,7 +15,11 @@ import {
   captureSentryDiagnostic,
   requestCorrelationFor,
 } from './sentryTelemetry';
-import {extractApiToken, peekSecureSession} from './secureSession';
+import {
+  extractApiToken,
+  peekSecureSession,
+  sessionIdentityKey,
+} from './secureSession';
 
 const endpoint = `${roknApiUrl}client-events`;
 const TELEMETRY_OUTBOX_KEY = '@rokn/client-events-outbox/v1';
@@ -48,8 +52,10 @@ type ClientEventPayload = {
   occurred_at: string;
 };
 
+type QueuedClientEvent = ClientEventPayload & {ownerKey?: string};
+
 /** Device-scoped: a crash report outlives the account that saw it. */
-const telemetryOutbox = createDurableOutbox<ClientEventPayload>({
+const telemetryOutbox = createDurableOutbox<QueuedClientEvent>({
   namespace: TELEMETRY_OUTBOX_KEY,
   accountScoped: false,
   maxItems: MAX_TELEMETRY_EVENTS,
@@ -57,7 +63,7 @@ const telemetryOutbox = createDurableOutbox<ClientEventPayload>({
   backoff: {baseMs: 2_000, maxMs: 60 * 60 * 1000},
 });
 
-let recentFingerprintSource = '';
+let recentDiagnosticKey = '';
 let recentAt = 0;
 
 const eventNameFor = (
@@ -122,16 +128,15 @@ export const reportClientError = (error: Error, context: ErrorContext = {}) => {
   if (__DEV__) return Promise.resolve();
 
   const source = context.source || 'javascript';
+  const ownerKey = sessionIdentityKey(peekSecureSession().session);
   const fingerprintSource =
     fingerprintFor(error, source) + (context.fatal ? '|fatal' : '');
+  const diagnosticKey = `${ownerKey}|${fingerprintSource}`;
   const now = Date.now();
-  if (
-    fingerprintSource === recentFingerprintSource &&
-    now - recentAt < 60_000
-  ) {
+  if (diagnosticKey === recentDiagnosticKey && now - recentAt < 60_000) {
     return Promise.resolve();
   }
-  recentFingerprintSource = fingerprintSource;
+  recentDiagnosticKey = diagnosticKey;
   recentAt = now;
 
   const buildNumber = appBuildNumber();
@@ -169,7 +174,11 @@ export const reportClientError = (error: Error, context: ErrorContext = {}) => {
 
   const task = (async () => {
     const errorFingerprint = sha256Hex(fingerprintSource);
-    const durablePayload = {...payload, error_fingerprint: errorFingerprint};
+    const durablePayload = {
+      ...payload,
+      ownerKey,
+      error_fingerprint: errorFingerprint,
+    };
 
     await telemetryOutbox.enqueue(eventId, durablePayload);
     await flushOperationalTelemetry();
@@ -180,11 +189,18 @@ export const reportClientError = (error: Error, context: ErrorContext = {}) => {
   return task;
 };
 
-const deliverClientEvent = async (
-  payload: ClientEventPayload,
-): Promise<DurableOutboxOutcome> => {
+const deliverClientEvent = async ({
+  ownerKey,
+  ...payload
+}: QueuedClientEvent): Promise<DurableOutboxOutcome> => {
   try {
-    const token = extractApiToken(peekSecureSession().session);
+    const session = peekSecureSession().session;
+    // Native exit reports have no proven owner. Delayed reports must never
+    // borrow another learner's credentials after an account change.
+    const token =
+      ownerKey === sessionIdentityKey(session)
+        ? extractApiToken(session)
+        : null;
     const response = await axios.post(endpoint, payload, {
       timeout: TELEMETRY_REQUEST_TIMEOUT_MS,
       validateStatus: () => true,
