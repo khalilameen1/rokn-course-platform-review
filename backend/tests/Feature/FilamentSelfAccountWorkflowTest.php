@@ -65,7 +65,8 @@ final class FilamentSelfAccountWorkflowTest extends TestCase
         });
         $this->get($link)->assertOk();
         self::assertSame('staff@rokn.test', $this->staff->fresh()->email);
-        $this->post($link)->assertRedirect(route('admin.admin_data'));
+        $this->post($link)->assertRedirect(EditStaffProfile::getUrl());
+        $this->get(EditStaffProfile::getUrl(), ['Sec-Fetch-Dest' => 'document'])->assertOk()->assertSee('تم تأكيد البريد الجديد');
         self::assertSame('email-only@rokn.test', $this->staff->fresh()->email);
         self::assertNotNull($this->staff->fresh()->email_verified_at);
         $this->post($link)->assertGone();
@@ -89,7 +90,8 @@ final class FilamentSelfAccountWorkflowTest extends TestCase
             return $recipient->routes['mail'] === 'staff@rokn.test';
         });
         $this->get($cancelLink)->assertOk();
-        $this->post($cancelLink)->assertRedirect(route('admin.admin_data'));
+        $this->post($cancelLink)->assertRedirect(EditStaffProfile::getUrl());
+        $this->get(EditStaffProfile::getUrl(), ['Sec-Fetch-Dest' => 'document'])->assertOk()->assertSee('تم إلغاء تغيير البريد');
         $this->post($verifyLinks->last()->url)->assertGone();
         self::assertSame('staff@rokn.test', $this->staff->fresh()->email);
     }

@@ -16,6 +16,7 @@ use App\Services\AdminAppSettingsAuthoringService;
 use App\Services\AdminBunnyCleanupReviewService;
 use App\Services\AdminBunnyConnectionService;
 use App\Services\AdminSelfAccountAuthoringService;
+use Filament\Notifications\Notification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -91,14 +92,18 @@ class SettingsController extends Controller
         // Re-authenticate before changing login credentials (Laravel's
         // current_password rule, as in Jetstream/Fortify password updates),
         // so an unattended session cannot take over the account.
-        $user = $authoring->fromPlaintext((int) $user->getKey(), $request->validated());
+        $data = $request->validated();
+        $user = $authoring->fromPlaintext((int) $user->getKey(), $data);
         auth('web')->setUser($user);
         $request->session()->put(
             AdminSessionIdentity::SESSION_KEY,
             $sessionIdentity->fingerprint($user)
         );
 
-        return redirect()->route('admin.admin_data')->with('success', 'تم التعديل بنجاح');
+        Notification::make()->success()->title($user->email === strtolower(trim($data['email']))
+            ? 'تم التعديل بنجاح' : 'تم إرسال رابط تأكيد البريد الجديد')->send();
+
+        return redirect(EditStaffProfile::getUrl());
     }
 
     /**

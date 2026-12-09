@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Settings\SiteSettings;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Middleware\RequireAdminMfa;
-use App\Models\DesignSetting;
+use App\Settings\SocialProfileSettings;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\AdminAppSettingsAuthoringService;
@@ -23,6 +24,22 @@ final class AdminAppSettingsUpdateTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_legacy_settings_limits_storage_zone_and_does_not_clear_device_policy_with_null(): void
+    {
+        $actor = User::query()->forceCreate(['role' => 'admin', 'active' => true]);
+        $this->withoutMiddleware(RequireAdminMfa::class)->actingAs($actor);
+        $settings = Setting::query()->create(['device_login_policy' => 'single_device']);
+        $data = ['editor_version' => $this->version(), 'direct_checkout_discount_percent' => 10];
+        $this->post(route('admin.settings.update'), $data + [
+            'device_login_policy' => null, 'bunny_storage_zone_name' => str_repeat('x', 256),
+        ])->assertSessionHasErrors(['device_login_policy', 'bunny_storage_zone_name']);
+        $this->post(route('admin.settings.update'), $data + [
+            'bunny_storage_zone_name' => str_repeat('x', 255),
+        ])->assertSessionHasNoErrors();
+        self::assertSame('single_device', $settings->fresh()->device_login_policy);
+        self::assertSame(255, strlen($settings->fresh()->bunny_storage_zone_name));
+    }
+
     public function test_writer_normalizes_public_links_and_preserves_empty_submitted_secrets(): void
     {
         $this->forbidController();
@@ -38,12 +55,12 @@ final class AdminAppSettingsUpdateTest extends TestCase
             'bunny_storage_password' => 'new-test-storage-key',
         ]);
         $settings->refresh();
-        self::assertSame('رُكن', $settings->site_name_ar);
-        self::assertSame('https://wa.me/201001234567', $settings->support_whatsapp_url);
+        self::assertSame('رُكن', (new SiteSettings)->site_name_ar);
+        self::assertSame('https://wa.me/201001234567', (new SiteSettings)->support_whatsapp_url);
         self::assertSame('existing-test-key', $settings->bunny_api_key_secret);
         self::assertSame('new-test-storage-key', $settings->bunny_storage_password_secret);
         self::assertNotSame('new-test-storage-key', $settings->getRawOriginal('bunny_storage_password_secret'));
-        self::assertSame($socialUrl, DesignSetting::query()->firstOrFail()->youtube_url);
+        self::assertSame($socialUrl, (new SocialProfileSettings)->youtube_url);
         self::assertSame($socialUrl, app(PublicAppSettingsService::class)->snapshot()['social_media']['youtube']);
         Http::assertNothingSent();
     }
@@ -54,7 +71,7 @@ final class AdminAppSettingsUpdateTest extends TestCase
         $public = app(PublicAppSettingsService::class);
         foreach (['00201000694567', '٠١٠٠٠٦٩٤٥٦٧'] as $phone) {
             $writer->update(['editor_version' => $this->version(), 'phone' => $phone]);
-            self::assertSame('+201000694567', Setting::firstOrFail()->phone);
+            self::assertSame('+201000694567', (new SiteSettings)->phone);
             self::assertSame('+201000694567', $public->snapshot()['support_contacts']['phone']);
         }
         try {
@@ -63,7 +80,7 @@ final class AdminAppSettingsUpdateTest extends TestCase
         } catch (ValidationException $exception) {
             self::assertArrayHasKey('phone', $exception->errors());
         }
-        self::assertSame('+201000694567', Setting::firstOrFail()->phone);
+        self::assertSame('+201000694567', (new SiteSettings)->phone);
         $writer->update(['editor_version' => $this->version(), 'phone' => '']);
         self::assertNull($public->snapshot()['support_contacts']['phone']);
     }
@@ -89,8 +106,8 @@ final class AdminAppSettingsUpdateTest extends TestCase
         } catch (ValidationException $error) {
             self::assertArrayHasKey('editor_version', $error->errors());
         }
-        self::assertSame('اسم حديث', Setting::query()->firstOrFail()->site_name_ar);
-        self::assertNotNull(DesignSetting::query()->firstOrFail()->youtube_url);
+        self::assertSame('اسم حديث', (new SiteSettings)->site_name_ar);
+        self::assertNotNull((new SocialProfileSettings)->youtube_url);
     }
 
     public function test_outer_rollback_restores_settings_design_and_device_locks_together(): void
@@ -103,7 +120,7 @@ final class AdminAppSettingsUpdateTest extends TestCase
             'active' => true, 'password' => 'test-only', 'locked_device_id' => 'device-one',
         ]);
         $version = $this->version();
-        $beforeDesign = DesignSetting::query()->count();
+        $beforeProfiles = (new SocialProfileSettings)->toArray();
         try {
             DB::transaction(function () use ($user, $version): void {
                 app(AdminAppSettingsAuthoringService::class)->update([
@@ -120,7 +137,7 @@ final class AdminAppSettingsUpdateTest extends TestCase
         }
         self::assertSame('device-one', $user->fresh()->locked_device_id);
         self::assertSame('single_device', $settings->fresh()->device_login_policy);
-        self::assertSame($beforeDesign, DesignSetting::query()->count());
+        self::assertSame($beforeProfiles, (new SocialProfileSettings)->toArray());
         self::assertSame($version, $this->version());
     }
 
@@ -185,7 +202,7 @@ final class AdminAppSettingsUpdateTest extends TestCase
 
     private function version(): string
     {
-        return AppSettingsEditorVersion::for(Setting::query()->first() ?? new Setting, DesignSetting::getDefaultSettings());
+        return AppSettingsEditorVersion::for(Setting::query()->first() ?? new Setting, (new SocialProfileSettings)->toArray() + (new SiteSettings)->toArray());
     }
 
     private function forbidController(): void

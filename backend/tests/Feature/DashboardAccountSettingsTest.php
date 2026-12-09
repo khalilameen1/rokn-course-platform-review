@@ -37,13 +37,13 @@ final class DashboardAccountSettingsTest extends TestCase
         ]);
 
         $response
-            ->assertRedirect(route('admin.admin_data'))
+            ->assertRedirect(EditStaffProfile::getUrl())
             ->assertSessionHas(
                 AdminSessionIdentity::SESSION_KEY,
                 app(AdminSessionIdentity::class)->fingerprint($moderator->fresh())
             );
 
-        $this->get(route('admin.admin_data'))->assertRedirect(EditStaffProfile::getUrl());
+        $this->get(EditStaffProfile::getUrl(), ['Sec-Fetch-Dest' => 'document'])->assertOk()->assertSee('تم إرسال رابط تأكيد البريد الجديد');
         $this->assertAuthenticatedAs($moderator);
         $this->assertDatabaseHas('internal_signals', ['type' => 'admin.password_reset', 'aggregate_id' => $moderator->id]);
         self::assertSame('moderator@example.test', $moderator->fresh()->email);
