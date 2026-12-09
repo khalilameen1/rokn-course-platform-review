@@ -1050,7 +1050,7 @@ final class CourseCheckoutServiceTest extends TestCase
         $this->withoutMiddleware([AppFrontNameSpace::class]);
         $this->actingAs($user, 'api')->postJson('/api/v1/course-checkouts', ['channel' => 'direct'])
             ->assertUnprocessable()->assertJsonValidationErrors('course_id');
-        foreach (['/recharge', '/recharge/auth/google', '/recharge/orders/old'] as $path) {
+        foreach (['/recharge', '/recharge/auth/google', '/recharge/orders/old', '/recharge/callback'] as $path) {
             $this->get($path)->assertNotFound();
         }
         $this->post('/recharge/checkout')->assertNotFound();

@@ -56,9 +56,6 @@ Route::get('/course-attachments/{course}/{pdf}', CourseAttachmentDownloadControl
     ->name('course-attachment.download');
 Route::get('/downloads/rokn-preview.apk', PreviewAppDownloadController::class)
     ->name('app-download.preview');
-// Kashier can still return a payment issued before standalone top-ups closed.
-Route::get('/recharge/callback', [PaymentController::class, 'callback'])
-    ->middleware(['recovery.write', 'throttle:kashier-callback']);
 Route::get('/saved', AppLinkFallbackController::class);
 Route::get('/profile/{tab}', AppLinkFallbackController::class)
     ->whereIn('tab', ['saved', 'certificates', 'portfolio']);

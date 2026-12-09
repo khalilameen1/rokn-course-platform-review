@@ -755,7 +755,6 @@ class KashierPaymentTest extends TestCase
     }
 
     #[TestWith(['/payment/callback'])]
-    #[TestWith(['/recharge/callback'])]
     public function test_successful_callback_approves_order_and_credits_coins(string $path): void
     {
         $this->createPendingOrder();
