@@ -45,7 +45,9 @@ final class AdminNotificationCampaignReadService
                 'notifications as provider_accepted_count' => fn ($query) => $query->whereNotNull('push_sent_at'),
                 'notifications as read_count' => fn ($query) => $query->where('is_read', true),
                 'notifications as push_failed_count' => fn ($query) => $query
-                    ->whereNotNull('push_failed_at')->whereNull('push_sent_at'),
+                    ->whereNotNull('push_failed_at')->whereNull('push_sent_at')
+                    ->where(fn ($outcomes) => $outcomes->whereNull('push_failure_code')
+                        ->orWhereNotIn('push_failure_code', ['preference_disabled', 'no_registered_device', 'account_inactive', 'not_push_eligible'])),
                 'notifications as push_partial_count' => fn ($query) => $query
                     ->whereNotNull('push_sent_at')->whereNotNull('push_failed_at'),
             ]);
