@@ -81,4 +81,15 @@ final class RetiredDashboardWritesTest extends TestCase
         }
     }
 
+    public function test_session_termination_has_no_parallel_write_routes(): void
+    {
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        $this->actingAs(User::query()->forceCreate(['role' => 'admin', 'active' => true]), 'web');
+        self::assertFalse(Route::has('admin.user-sessions.destroy'));
+        self::assertFalse(Route::has('admin.playback-operations.terminate-stale'));
+        $id = '00000000-0000-4000-8000-000000000001';
+        $this->delete('/dashboard/user-sessions/'.$id)->assertNotFound();
+        $this->post('/dashboard/product-operations/playback/'.$id.'/terminate-stale')->assertNotFound();
+    }
+
 }

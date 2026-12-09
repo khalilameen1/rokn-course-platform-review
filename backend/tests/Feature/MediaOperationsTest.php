@@ -155,18 +155,15 @@ final class MediaOperationsTest extends TestCase
         self::assertSame('missing', $operations->terminateStale((string) Str::uuid()));
     }
 
-    public function test_playback_operations_routes_are_admin_only_and_mutations_are_audited(): void
+    public function test_playback_bookmark_remains_gated_without_a_parallel_write_route(): void
     {
         $index = app('router')->getRoutes()->getByName('admin.playback-operations.index');
         $terminate = app('router')->getRoutes()->getByName('admin.playback-operations.terminate-stale');
 
         self::assertNotNull($index);
-        self::assertNotNull($terminate);
+        self::assertNull($terminate);
         self::assertSame(['GET', 'HEAD'], $index->methods());
-        self::assertSame(['POST'], $terminate->methods());
         self::assertContains('admin', $index->gatherMiddleware());
-        self::assertContains('admin', $terminate->gatherMiddleware());
-        self::assertContains('admin.audit', $terminate->gatherMiddleware());
     }
 
     public function test_media_integrity_migration_is_reversible(): void
