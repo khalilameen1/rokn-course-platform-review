@@ -1,4 +1,14 @@
-import {z} from 'zod';
+import {
+  remoteContract,
+  MAX_FEATURE_SNAPSHOT_AGE,
+  type ProductFeatureKey,
+  type ProductFeatureSnapshot,
+} from './productFeaturesContract';
+export {
+  MAX_FEATURE_SNAPSHOT_AGE,
+  reviveProductFeatures,
+} from './productFeaturesContract';
+export type {ProductFeatureKey} from './productFeaturesContract';
 import type {QueryFunctionContext} from '@tanstack/react-query';
 import SAFE_DEFAULTS from '../config/contracts/feature_safe_defaults.json';
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
@@ -10,15 +20,6 @@ import {
   getQueryPersistence,
   restoreBeforeFailing,
 } from './query/queryPersistence';
-
-export type ProductFeatureKey = keyof typeof SAFE_DEFAULTS;
-
-type ProductFeatureSnapshot = {
-  version: string;
-  expiresAt: number;
-  retrievedAt: number;
-  flags: Record<ProductFeatureKey, boolean>;
-};
 
 export class ProductFeatureUnavailableError extends Error {
   readonly code: string;
@@ -33,14 +34,12 @@ export class ProductFeatureUnavailableError extends Error {
 }
 
 const queryKey = publicQueryKeys.productFeatures(roknApiUrl);
-export const MAX_FEATURE_SNAPSHOT_AGE = 15 * 60 * 1000;
 const REQUIRE_REMOTE_FLAGS =
   process.env.EXPO_PUBLIC_REQUIRE_FEATURE_FLAGS === '1' ||
   process.env.EXPO_PUBLIC_BUILD_PROFILE === 'production';
 
 // Control-plane outages leave paid learning available while release builds
 // disables new financial, upload, and AI mutations.
-const FEATURE_KEYS = Object.keys(SAFE_DEFAULTS) as ProductFeatureKey[];
 const DEVELOPMENT_DEFAULTS: Record<ProductFeatureKey, boolean> = {
   checkout: true,
   playback: true,
@@ -58,29 +57,6 @@ const freshSnapshot = () => {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const flagShape = Object.fromEntries(
-  FEATURE_KEYS.map(key => [key, z.boolean()]),
-) as Record<ProductFeatureKey, z.ZodBoolean>;
-const snapshotContract = z.object({
-  version: z.string().min(1).max(128),
-  flags: z.object(flagShape),
-});
-const storedContract = snapshotContract.extend({
-  expiresAt: z.number().finite(),
-  retrievedAt: z.number().finite(),
-});
-const remoteContract = snapshotContract.extend({expires_at: z.unknown()});
-
-export const reviveProductFeatures = (
-  value: unknown,
-): ProductFeatureSnapshot | null => {
-  const snapshot = storedContract.safeParse(value).data;
-  return snapshot &&
-    snapshot.expiresAt <= snapshot.retrievedAt + MAX_FEATURE_SNAPSHOT_AGE
-    ? snapshot
-    : null;
-};
 
 const normalizeRemoteSnapshot = (
   raw: unknown,

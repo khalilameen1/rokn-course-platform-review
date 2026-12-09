@@ -20,12 +20,15 @@ import {isAccountScope, PUBLIC_QUERY_SCOPE} from './queryKeys';
 import {
   PUBLIC_SETTINGS_MAX_AGE,
   revivePublicSettings,
-} from '../publicAppSettings';
-import {PUBLIC_CONTENT_MAX_AGE, revivePublicContent} from '../publicContent';
+} from '../publicAppSettingsContract';
+import {
+  PUBLIC_CONTENT_MAX_AGE,
+  revivePublicContent,
+} from '../publicContentContract';
 import {
   MAX_FEATURE_SNAPSHOT_AGE,
   reviveProductFeatures,
-} from '../productFeatures';
+} from '../productFeaturesContract';
 
 /**
  * What each read persisted before TanStack Query, and for how long. The
