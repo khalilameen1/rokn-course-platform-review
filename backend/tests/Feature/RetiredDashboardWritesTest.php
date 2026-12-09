@@ -28,4 +28,20 @@ final class RetiredDashboardWritesTest extends TestCase
         }
         self::assertDatabaseCount('levels', 0);
     }
+    public function test_settings_and_staff_profile_writes_use_only_native_forms(): void
+    {
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        $this->actingAs(User::query()->forceCreate(['role' => 'admin', 'active' => true]), 'web');
+        foreach (['settings.update', 'settings.test-bunny', 'settings.bunny-cleanup.approve',
+            'settings.bunny-cleanup.approve-batch', 'update_admin_data'] as $name) {
+            self::assertFalse(Route::has('admin.'.$name));
+        }
+        $this->post('/dashboard/settings')->assertStatus(405);
+        foreach (['settings/test-bunny', 'settings/bunny-cleanup/1/approve',
+            'settings/bunny-cleanup/approve-batch', 'update_admin_data'] as $path) {
+            $this->post('/dashboard/'.$path)->assertNotFound();
+        }
+        self::assertDatabaseCount('settings', 0);
+    }
+
 }

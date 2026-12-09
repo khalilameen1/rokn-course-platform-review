@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Settings\SiteSettings;
+use App\Filament\Pages\AppSettings;
+use Filament\Facades\Filament;
+use Livewire\Livewire;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Settings\SocialProfileSettings;
@@ -24,18 +27,16 @@ final class AdminAppSettingsUpdateTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_legacy_settings_limits_storage_zone_and_does_not_clear_device_policy_with_null(): void
+    public function test_settings_limits_storage_zone_and_preserves_the_saved_device_policy(): void
     {
-        $actor = User::query()->forceCreate(['role' => 'admin', 'active' => true]);
-        $this->withoutMiddleware(RequireAdminMfa::class)->actingAs($actor);
+        $this->signIn();
         $settings = Setting::query()->create(['device_login_policy' => 'single_device']);
-        $data = ['editor_version' => $this->version(), 'direct_checkout_discount_percent' => 10];
-        $this->post(route('admin.settings.update'), $data + [
+        $page = Livewire::test(AppSettings::class)->fillForm([
             'device_login_policy' => null, 'bunny_storage_zone_name' => str_repeat('x', 256),
-        ])->assertSessionHasErrors(['device_login_policy', 'bunny_storage_zone_name']);
-        $this->post(route('admin.settings.update'), $data + [
-            'bunny_storage_zone_name' => str_repeat('x', 255),
-        ])->assertSessionHasNoErrors();
+        ])->call('save')->assertHasFormErrors(['device_login_policy', 'bunny_storage_zone_name']);
+        self::assertSame('single_device', $settings->fresh()->device_login_policy);
+        Livewire::test(AppSettings::class)->fillForm(['bunny_storage_zone_name' => str_repeat('x', 255)])
+            ->call('save')->assertHasNoFormErrors();
         self::assertSame('single_device', $settings->fresh()->device_login_policy);
         self::assertSame(255, strlen($settings->fresh()->bunny_storage_zone_name));
     }
@@ -156,48 +157,51 @@ final class AdminAppSettingsUpdateTest extends TestCase
         self::assertSame($version, $this->version());
     }
 
-    public function test_domain_validation_errors_do_not_flash_provider_keys_into_old_input(): void
+    public function test_domain_validation_errors_do_not_flash_or_save_provider_keys(): void
     {
-        $admin = User::query()->forceCreate([
-            'name' => 'Admin', 'email' => 'settings-owner@rokn.test', 'role' => 'admin',
-            'active' => true, 'password' => 'test-only',
-        ]);
-        $this->withoutMiddleware(RequireAdminMfa::class);
-        $this->actingAs($admin)->from(route('admin.settings'))->post(route('admin.settings.update'), [
-            'editor_version' => $this->version(), 'direct_checkout_discount_percent' => 10,
+        $this->signIn();
+        Livewire::test(AppSettings::class)->fillForm([
             'youtube_url' => 'https://example.test/not-a-youtube-account',
             'bunny_api_key' => 'test-key-must-not-flash',
             'bunny_storage_password' => 'test-password-must-not-flash',
             'bunny_security_key' => 'test-security-key-must-not-flash',
-        ])->assertRedirect(route('admin.settings'))->assertSessionHasErrors('youtube_url');
-
-        $old = (array) session()->get('_old_input', []);
-        self::assertArrayNotHasKey('bunny_api_key', $old);
-        self::assertArrayNotHasKey('bunny_storage_password', $old);
-        self::assertArrayNotHasKey('bunny_security_key', $old);
-        self::assertSame('https://example.test/not-a-youtube-account', $old['youtube_url']);
+        ])->call('save')->assertHasFormErrors(['youtube_url'])
+            ->assertSet('data.youtube_url', 'https://example.test/not-a-youtube-account');
+        self::assertDatabaseCount('settings', 0);
+        self::assertStringNotContainsString('must-not-flash', serialize(session()->all()));
     }
 
-    public function test_http_validation_errors_remove_secrets_from_both_request_copies(): void
+    public function test_native_validation_errors_do_not_flash_secrets_or_test_invalid_credentials(): void
     {
-        Http::preventStrayRequests();
-        $admin = User::query()->forceCreate([
-            'name' => 'Admin', 'email' => 'invalid-settings-owner@rokn.test', 'role' => 'admin', 'active' => true,
-        ]);
-        $this->withoutMiddleware(RequireAdminMfa::class);
-        $secrets = ['bunny_api_key' => 'test-key', 'bunny_storage_password' => 'test-password', 'bunny_security_key' => 'test-security', 'api_key' => 'test-connection-key'];
-        foreach ([
-            ['admin.settings.update', ['editor_version' => $this->version(), 'direct_checkout_discount_percent' => -1], 'direct_checkout_discount_percent'],
-            ['admin.settings.test-bunny', ['library_id' => 'invalid-library'], 'library_id'],
-        ] as [$route, $input, $error]) {
-            $this->flushSession();
-            $response = $this->actingAs($admin)->from(route('admin.settings'))->post(route($route), $input + $secrets)
-                ->assertRedirect(route('admin.settings'))->assertSessionHasErrors($error);
-            foreach (array_keys($secrets) as $field) {
-                self::assertArrayNotHasKey($field, $response->getSession()->getOldInput());
-            }
-        }
+        $this->signIn();
+        $secrets = ['bunny_api_key' => 'test-key-must-not-flash', 'bunny_storage_password' => 'test-password-must-not-flash',
+            'bunny_security_key' => 'test-security-must-not-flash'];
+        Livewire::test(AppSettings::class)->fillForm($secrets + ['direct_checkout_discount_percent' => -1])
+            ->call('save')->assertHasFormErrors(['direct_checkout_discount_percent']);
+        Livewire::test(AppSettings::class)->callAction('testBunny', ['api_key' => 'connection-must-not-flash', 'library_id' => 'invalid-library'])
+            ->assertHasActionErrors(['library_id']);
+        self::assertStringNotContainsString('must-not-flash', serialize(session()->all()));
+        self::assertDatabaseCount('settings', 0);
         Http::assertNothingSent();
+    }
+
+    public function test_invalid_contact_email_never_flashes_submitted_bunny_secrets(): void
+    {
+        $this->signIn();
+        Livewire::test(AppSettings::class)->fillForm([
+            'email' => 'not-an-email', 'bunny_api_key' => 'must-not-enter-session',
+            'bunny_storage_password' => 'must-not-enter-session-either',
+        ])->call('save')->assertHasFormErrors(['email']);
+        self::assertStringNotContainsString('must-not-enter-session', serialize(session()->all()));
+        self::assertDatabaseCount('settings', 0);
+    }
+
+    private function signIn(): void
+    {
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        Http::preventStrayRequests();
+        $this->actingAs(User::query()->forceCreate(['role' => 'admin', 'active' => true]), 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
     }
 
     private function version(): string

@@ -76,8 +76,8 @@ final class FilamentSelfAccountWorkflowTest extends TestCase
     {
         $service = app(AdminSelfAccountAuthoringService::class);
         $request = ['current_password' => 'Current-password-2026'];
-        $service->fromPlaintext($this->staff->id, $request + ['email' => 'first@rokn.test']);
-        $service->fromPlaintext($this->staff->id, $request + ['email' => 'second@rokn.test']);
+        $service->change($this->staff->id, 'first@rokn.test', null, $request['current_password']);
+        $service->change($this->staff->id, 'second@rokn.test', null, $request['current_password']);
         $verifyLinks = Notification::sent(new AnonymousNotifiable, VerifyEmailChange::class);
         $this->post($verifyLinks->first()->url)->assertGone();
         $cancelLink = null;
@@ -114,8 +114,7 @@ final class FilamentSelfAccountWorkflowTest extends TestCase
     {
         $this->staff->fresh()->update(['password' => Hash::make('Changed-elsewhere-2026')]);
         try {
-            app(AdminSelfAccountAuthoringService::class)->fromPlaintext($this->staff->id,
-                ['email' => 'not-written@rokn.test', 'current_password' => 'Current-password-2026']);
+            app(AdminSelfAccountAuthoringService::class)->change($this->staff->id, 'not-written@rokn.test', null, 'Current-password-2026');
             self::fail('Stale proof must not change credentials.');
         } catch (ValidationException $exception) {
             self::assertArrayHasKey('current_password', $exception->errors());

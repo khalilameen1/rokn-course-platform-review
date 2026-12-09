@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Setting;
-use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -129,25 +127,4 @@ final class BunnySecretMigrationCommandTest extends TestCase
         self::assertSame('same-secret', Setting::query()->findOrFail($id)->bunny_api_key_secret);
     }
 
-    public function test_invalid_settings_form_never_flashes_submitted_bunny_secrets(): void
-    {
-        $admin = User::query()->forceCreate([
-            'name' => 'Rokn Admin',
-            'email' => 'admin@rokn.test',
-            'password' => Hash::make('correct horse battery staple'),
-            'role' => 'admin',
-            'active' => true,
-        ]);
-
-        $response = $this->actingAs($admin)->post(route('admin.settings.update'), [
-            'bunny_api_key' => 'must-not-enter-session',
-            'bunny_storage_password' => 'must-not-enter-session-either',
-            'email' => 'not-an-email',
-        ])->assertRedirect()->assertSessionHasErrors('email');
-
-        $oldInput = $response->getSession()->getOldInput();
-        self::assertArrayNotHasKey('bunny_api_key', $oldInput);
-        self::assertArrayNotHasKey('bunny_storage_password', $oldInput);
-        self::assertStringNotContainsString('must-not-enter-session', serialize($oldInput));
-    }
 }

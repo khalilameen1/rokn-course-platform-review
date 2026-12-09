@@ -15,11 +15,6 @@ final class AdminSelfAccountAuthoringService
 {
     public function __construct(private readonly AdminPasswordService $passwords, private readonly StaffEmailChange $emails) {}
 
-    public function fromPlaintext(int $staffId, #[\SensitiveParameter] array $data): User
-    {
-        return $this->change($staffId, $data['email'], filled($data['password'] ?? null) ? Hash::make($data['password']) : null, $data['current_password']);
-    }
-
     public function change(int $staffId, string $email, #[\SensitiveParameter] ?string $passwordHash, #[\SensitiveParameter] string $currentPassword): User
     {
         try {

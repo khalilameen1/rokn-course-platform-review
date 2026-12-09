@@ -12,10 +12,18 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
+use Filament\Facades\Filament;
+use Livewire\Livewire;
 
 final class DashboardAccountSettingsTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+    }
 
     public function test_moderator_can_update_own_login_without_losing_the_current_session(): void
     {
@@ -30,20 +38,15 @@ final class DashboardAccountSettingsTest extends TestCase
         $this->withoutMiddleware(RequireAdminMfa::class);
 
         Notification::fake();
-        $response = $this->actingAs($moderator)->post(route('admin.update_admin_data'), [
-            'email' => 'moderator.updated@example.test',
-            'password' => 'new-password-123',
-            'current_password' => 'old-password-123',
-        ]);
-
-        $response
-            ->assertRedirect(EditStaffProfile::getUrl())
-            ->assertSessionHas(
-                AdminSessionIdentity::SESSION_KEY,
-                app(AdminSessionIdentity::class)->fingerprint($moderator->fresh())
-            );
-
-        $this->get(EditStaffProfile::getUrl(), ['Sec-Fetch-Dest' => 'document'])->assertOk()->assertSee('تم إرسال رابط تأكيد البريد الجديد');
+        $this->actingAs($moderator, 'web');
+        Livewire::test(EditStaffProfile::class)->fillForm([
+            'email' => 'moderator.updated@example.test', 'password' => 'new-password-123',
+            'passwordConfirmation' => 'new-password-123', 'current_password' => 'old-password-123',
+        ])->call('save')->assertHasNoFormErrors()->assertNotified('تم إرسال طلب لتغيير البريد الإلكتروني');
+        Notification::assertSentOnDemand(\Filament\Auth\Notifications\VerifyEmailChange::class,
+            fn ($notification, $channels, $recipient): bool => $recipient->routes['mail'] === 'moderator.updated@example.test');
+        self::assertSame(app(AdminSessionIdentity::class)->fingerprint($moderator->fresh()), session(AdminSessionIdentity::SESSION_KEY));
+        $this->get(EditStaffProfile::getUrl(), ['Sec-Fetch-Dest' => 'document'])->assertOk();
         $this->assertAuthenticatedAs($moderator);
         $this->assertDatabaseHas('internal_signals', ['type' => 'admin.password_reset', 'aggregate_id' => $moderator->id]);
         self::assertSame('moderator@example.test', $moderator->fresh()->email);
@@ -57,11 +60,13 @@ final class DashboardAccountSettingsTest extends TestCase
         $staff = User::query()->forceCreate(['role' => 'moderator', 'active' => true,
             'email' => 'staff@example.test', 'password' => Hash::make($old)]);
         $request = ['email' => $staff->email, 'current_password' => $old];
-        $this->actingAs($staff)->post(route('admin.update_admin_data'), $request + ['password' => str_repeat('م', 37)])
-            ->assertSessionHasErrors('password')->assertSessionDoesntHaveErrors('current_password');
+        $this->actingAs($staff, 'web');
+        $page = Livewire::test(EditStaffProfile::class)->fillForm($request + [
+            'password' => str_repeat('م', 37), 'passwordConfirmation' => str_repeat('م', 37),
+        ])->call('save')->assertHasFormErrors(['password'])->assertHasNoFormErrors(['current_password']);
         self::assertTrue(Hash::check($old, $staff->fresh()->password));
-        $this->post(route('admin.update_admin_data'), $request + ['password' => str_repeat('م', 36)])
-            ->assertSessionHasNoErrors();
+        $page->fillForm(['password' => str_repeat('م', 36), 'passwordConfirmation' => str_repeat('م', 36)])
+            ->call('save')->assertHasNoFormErrors();
         self::assertTrue(Hash::check(str_repeat('م', 36), $staff->fresh()->password));
     }
 
@@ -77,12 +82,13 @@ final class DashboardAccountSettingsTest extends TestCase
         ])->save();
         $this->withoutMiddleware(RequireAdminMfa::class);
 
-        foreach ([[], ['current_password' => 'wrong-password-1']] as $proof) {
-            $this->actingAs($moderator)->post(route('admin.update_admin_data'), [
-                'email' => 'attacker@example.test',
-                'password' => 'attacker-password-1',
-            ] + $proof)->assertSessionHasErrors('current_password')
-                ->assertSessionMissing('_old_input.current_password');
+        $this->actingAs($moderator, 'web');
+        foreach ([null, 'wrong-password-1'] as $proof) {
+            Livewire::test(EditStaffProfile::class)->fillForm([
+                'email' => 'attacker@example.test', 'password' => 'attacker-password-1',
+                'passwordConfirmation' => 'attacker-password-1', 'current_password' => $proof,
+            ])->call('save')->assertHasFormErrors(['current_password']);
+            self::assertNull(session('_old_input.current_password'));
         }
 
         $fresh = $moderator->fresh();

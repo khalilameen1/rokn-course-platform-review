@@ -1,20 +1,22 @@
 # App settings and provider cleanup review
 
-`SettingsController` owns HTTP validation, authentication context, redirects and
-the settings-page view. `AdminAppSettingsAuthoringService` owns normalization and
-atomic persistence of settings, public social links, encrypted provider keys,
-global plan policy and device-lock changes. Those are one application operation,
-not independent saves that can leave half of the configuration applied.
+`AppSettings` owns the Filament form and field validation. `SettingsController`
+only redirects existing read links to the native settings or staff profile page.
+There are no parallel HTTP writes for settings, staff credentials or cleanup approval.
+Permission identifiers remain shared with the staff role matrix.
+
+`AdminAppSettingsAuthoringService` owns normalization and atomic persistence of
+settings, public social links, encrypted provider keys, plan policy and device
+locks. These changes share one transaction.
 
 The writer acquires the settings/design singleton locks and compares the editor
 version against freshly loaded rows. `AppSettingsEditorVersion` preserves the
 existing ordered hash contract, including provider ciphertext revisions without
 exposing the secrets. The editor and the writer use the same version calculation.
 
-Provider keys are removed from the request immediately after field validation,
-before domain validation of plan policy or social links. This keeps failed forms
-from flashing keys back into the session. The validated write payload retains them
-only for the encrypted settings update. Empty key inputs preserve existing keys.
+Saved provider keys are never hydrated into the form. Submitted keys are used
+for the encrypted update and cleared after success. Validation failures do not
+flash them into the HTTP session. Empty key inputs preserve existing keys.
 An incomplete three-tier policy produces a validation error instead of reading
 missing array keys. Existing tier limits and normalization remain enforced.
 

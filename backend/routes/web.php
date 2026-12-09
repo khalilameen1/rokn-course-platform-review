@@ -277,7 +277,6 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
     Route::name('admin_data')->get('admin_data', 'SettingsController@adminData');
     Route::match(['GET', 'POST'], 'account-email', StaffEmailChangeController::class)
         ->middleware(['signed', 'throttle:10,1'])->name('account-email');
-    Route::name('update_admin_data')->post('update_admin_data', 'SettingsController@updateAdminData');
 
     // Teacher routes
     Route::resource('teachers', 'TeacherController')->only(['index', 'create', 'show', 'edit']);
@@ -344,11 +343,6 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
 
     /* ====== Settings ======= */
     Route::get('/settings', 'SettingsController@index')->name('settings');
-    Route::post('/settings', 'SettingsController@update')->name('settings.update');
-    Route::post('/settings/test-bunny', 'SettingsController@testBunnyConnection')->name('settings.test-bunny');
-    Route::post('/settings/bunny-cleanup/{candidate}/approve', 'SettingsController@approveBunnyCleanup')->name('settings.bunny-cleanup.approve');
-    Route::post('/settings/bunny-cleanup/approve-batch', 'SettingsController@approveBunnyCleanupBatch')
-        ->middleware('throttle:admin-bulk')->name('settings.bunny-cleanup.approve-batch');
     /* ====== About ======= */
     Route::name('privacy')->get('privacy', 'AboutsController@privacy');
     Route::name('policy')->get('policy', 'AboutsController@policy');

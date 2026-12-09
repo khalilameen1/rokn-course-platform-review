@@ -93,8 +93,6 @@ final class DashboardProductParityTest extends TestCase
         foreach ([
             'admin.product-operations.index',
             'admin.notifications.index',
-            'admin.settings.bunny-cleanup.approve',
-            'admin.settings.bunny-cleanup.approve-batch',
         ] as $name) {
             $route = app('router')->getRoutes()->getByName($name);
             self::assertNotNull($route, $name);
