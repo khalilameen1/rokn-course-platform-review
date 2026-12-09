@@ -534,6 +534,30 @@ final class NotificationCampaignDeliveryTest extends EnrolledCourseWorkflowTestC
         Queue::assertNotPushed(SendUserPushNotification::class);
     }
 
+    public function test_recipient_identity_survives_reordered_retries_and_exclusions(): void
+    {
+        $first = $this->user('included-recipient@example.com');
+        $excluded = $this->user('excluded-recipient@example.com');
+        Queue::fake([DeliverStudentNotificationChunk::class, SendUserPushNotification::class]);
+        $campaign = $this->notificationCampaign('recipient-identity:retry', [
+            'notification_type' => 'service_notice',
+            'user_ids' => [$excluded->id, (string) $first->id, $first->id, 0, -1],
+            'exclude_user_ids' => [(string) $excluded->id, $excluded->id, 0],
+        ]);
+        (new SendStudentNotification($campaign->delivery_key))->handle();
+        self::assertSame([(int) $first->id], $campaign->recipients()->pluck('user_id')->map(fn ($id): int => (int) $id)->all());
+
+        $chunk = new DeliverStudentNotificationChunk([$excluded->id, $first->id, $first->id, 0, -1], $campaign->delivery_key);
+        $reordered = new DeliverStudentNotificationChunk([$first->id, $excluded->id], $campaign->delivery_key);
+        self::assertSame($chunk->uniqueId(), $reordered->uniqueId());
+        self::assertNotSame($chunk->uniqueId(), (new DeliverStudentNotificationChunk([$first->id], $campaign->delivery_key))->uniqueId());
+        self::assertNotSame($chunk->uniqueId(), (new DeliverStudentNotificationChunk([$first->id, $excluded->id], 'other-campaign'))->uniqueId());
+        $chunk->handle();
+        $reordered->handle();
+        self::assertSame((int) $first->id, (int) $campaign->notifications()->sole()->user_id);
+        self::assertSame(NotificationCampaign::STATUS_COMPLETED, $campaign->fresh()->status);
+    }
+
     public static function courseChangesBeforeDelivery(): array
     {
         return [

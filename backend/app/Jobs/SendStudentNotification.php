@@ -10,6 +10,7 @@ use App\Models\NotificationCampaign;
 use App\Models\NotificationCampaignRecipient;
 use App\Services\NotificationCampaignService;
 use App\Support\DurableJobDispatch;
+use App\Support\NotificationAudience;
 use App\Support\NotificationRecipientSelector;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -77,8 +78,8 @@ class SendStudentNotification implements ShouldBeUnique, ShouldQueue
             }
 
             $notificationType = (string) $campaign->notification_type;
-            $userIds = $this->normalizeUserIds((array) ($campaign->user_ids ?? []));
-            $excludeUserIds = $this->normalizeUserIds((array) ($campaign->exclude_user_ids ?? []));
+            $userIds = NotificationAudience::normalizeIds((array) ($campaign->user_ids ?? []));
+            $excludeUserIds = NotificationAudience::normalizeIds((array) ($campaign->exclude_user_ids ?? []));
             $courseId = $campaign->course_id ? (int) $campaign->course_id : null;
             $audience = (string) $campaign->audience;
             $query = NotificationRecipientSelector::students(
@@ -194,17 +195,6 @@ class SendStudentNotification implements ShouldBeUnique, ShouldQueue
         return $campaign->canDeliverCourse($campaign->course_id
             ? Course::query()->find((int) $campaign->course_id)
             : null);
-    }
-
-    /**
-     * @param  array<int, mixed>  $userIds
-     * @return array<int>
-     */
-    private function normalizeUserIds(array $userIds): array
-    {
-        $normalized = array_map('intval', $userIds);
-
-        return array_values(array_filter(array_unique($normalized), static fn (int $id): bool => $id > 0));
     }
 
     /** @param array<int> $userIds */

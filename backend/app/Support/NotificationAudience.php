@@ -62,7 +62,7 @@ final readonly class NotificationAudience
     }
 
     /** @param array<int,mixed> $ids @return list<int> */
-    private static function normalizeIds(array $ids): array
+    public static function normalizeIds(array $ids): array
     {
         $ids = array_values(array_filter(array_unique(array_map('intval', $ids)),
             static fn (int $id): bool => $id > 0));

@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\NotificationCampaignService;
 use App\Services\NotificationDeliveryPolicy;
 use App\Support\DurableJobDispatch;
+use App\Support\NotificationAudience;
 use App\Support\NotificationRecipientSelector;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -38,7 +39,7 @@ final class DeliverStudentNotificationChunk implements ShouldBeUnique, ShouldQue
         private array $userIds,
         private string $deliveryKey
     ) {
-        $this->userIds = array_values(array_unique(array_map('intval', $this->userIds)));
+        $this->userIds = NotificationAudience::normalizeIds($this->userIds);
         $this->onQueue((string) config('queue.channels.notifications', 'notifications'));
     }
 

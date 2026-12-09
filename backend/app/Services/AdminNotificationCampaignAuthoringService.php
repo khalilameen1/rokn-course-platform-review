@@ -267,8 +267,8 @@ final readonly class AdminNotificationCampaignAuthoringService
                 ? $existing->scheduled_at === null
                 : $existing->scheduled_at?->equalTo($effectiveSchedule) === true;
         }
-        $sameUsers = array_values(array_map('intval', (array) $existing->user_ids))
-            === array_values(array_map('intval', $expected['userIds']));
+        $sameUsers = NotificationAudience::normalizeIds((array) $existing->user_ids)
+            === NotificationAudience::normalizeIds($expected['userIds']);
         $samePayload = hash_equals((string) $existing->notification_type, $expected['notificationType'])
             && hash_equals((string) $existing->audience, $expected['audience'])
             && (int) ($existing->course_id ?: 0) === (int) ($expected['courseId'] ?: 0)
