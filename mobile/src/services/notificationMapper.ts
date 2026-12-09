@@ -8,22 +8,8 @@ import {parseRoknDestination} from '../navigation/deepLinks';
 import {firstBoolean} from './api/responseDecoding';
 import {formatNotificationCopy} from '../constants/arabicFormatting';
 
-export type Notification = {
-  id: string;
-  campaignId?: string;
-  type: string;
-  title: string;
-  description: string;
-  createdAt: string;
-  read: boolean;
-  link?: string;
-  courseId?: string;
-  imageUrl?: string;
-  homeCourse?: {id: string; title: string; imageUrl: string};
-  actionLabel: string;
-  kind: NotificationKind;
-  tone: 'learning' | 'project' | 'coins';
-};
+import type {Notification} from './notificationContract';
+export type {Notification} from './notificationContract';
 
 const safeCourseId = (value: unknown): string | undefined => {
   const id = String(value || '').trim();

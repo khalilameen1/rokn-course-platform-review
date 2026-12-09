@@ -1,4 +1,7 @@
-import type {Notification} from '../src/services/notificationMapper';
+import {
+  mapNotification,
+  type Notification,
+} from '../src/services/notificationMapper';
 
 const mockRead = jest.fn();
 const mockSave = jest.fn();
@@ -172,3 +175,34 @@ describe.each(owners)('$name cache ownership', owner => {
 // The wallet snapshot moved into the account query snapshot; its per-account
 // key, old-session write refusal and failed-write recovery are proven in
 // queryPersistence.test.tsx.
+
+it('recovers mapped notifications but drops damaged records using the display contract', async () => {
+  const mapped = mapNotification({
+    id: 42,
+    notification_type: 'course_update',
+    title_ar: 'محتوى جديد',
+    message_ar: 'شاهد الدرس الجديد',
+    created_at: '2026-12-10T08:00:00Z',
+    is_read: false,
+    link: 'rokn://course/7',
+    action_label_ar: 'افتح الكورس',
+  });
+  const informational = {...mapped, id: '43', link: undefined, actionLabel: ''};
+  const corrupted = [
+    {...mapped, id: 'not-an-id'},
+    {...mapped, id: '44', createdAt: 'invalid'},
+    {...mapped, id: '45', actionLabel: ''},
+    {...mapped, id: '46', link: 'javascript:alert(1)'},
+    {...mapped, id: '47', description: '   '},
+  ];
+  const key = await notificationCacheKey(mockBoundary);
+  disk.set(key, {
+    version: 2,
+    savedAt: Date.now(),
+    items: [mapped, ...corrupted, informational],
+  });
+  await expect(readCachedNotifications(key, mockBoundary)).resolves.toEqual([
+    mapped,
+    informational,
+  ]);
+});

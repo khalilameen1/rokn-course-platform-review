@@ -1,4 +1,4 @@
-import {parseRoknDestination} from '../../navigation/deepLinks';
+import {notificationContract} from '../../services/notificationContract';
 import type {Notification as NotificationDto} from '../../services/roknApi';
 import {
   accountScopedStorageKey,
@@ -33,24 +33,7 @@ export const readCachedNotifications = async (
   }
   return cached.items.filter(
     (item): item is NotificationDto =>
-      typeof item === 'object' &&
-      item !== null &&
-      typeof item.id === 'string' &&
-      item.id.length > 0 &&
-      typeof item.title === 'string' &&
-      item.title.trim().length > 0 &&
-      typeof item.description === 'string' &&
-      item.description.trim().length > 0 &&
-      typeof item.createdAt === 'string' &&
-      Number.isFinite(Date.parse(item.createdAt)) &&
-      typeof item.read === 'boolean' &&
-      typeof item.actionLabel === 'string' &&
-      Boolean(item.link) === Boolean(item.actionLabel.trim()) &&
-      (item.link === undefined ||
-        (typeof item.link === 'string' &&
-          Boolean(parseRoknDestination(item.link)))) &&
-      typeof item.kind === 'string' &&
-      ['learning', 'project', 'coins'].includes(item.tone),
+      notificationContract.safeParse(item).success,
   );
 };
 

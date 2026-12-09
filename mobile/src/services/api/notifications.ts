@@ -6,6 +6,10 @@ import {
   type AccountSessionBoundary,
 } from '../accountStorage';
 import {mapNotification} from '../notificationMapper';
+import {
+  notificationContract,
+  notificationIdentity,
+} from '../notificationContract';
 import type {Notification} from '../notificationMapper';
 import {safeNotificationImageUrl} from '../notificationCampaigns';
 import {cleanUnicodeText} from '../../utils/unicodeText';
@@ -32,13 +36,9 @@ type NotificationDto = Parameters<typeof mapNotification>[0] & {
   id?: unknown;
 };
 
-const notificationFields = z.object({
-  id: z.string().regex(/^\d+$/),
-  title: z.string().min(1),
+const notificationFields = notificationIdentity.extend({
   message: z.string().min(1),
   type: z.string().min(1),
-  createdAt: z.string().refine(value => Number.isFinite(Date.parse(value))),
-  read: z.boolean(),
 });
 
 const mapNotificationContract = (
@@ -54,17 +54,14 @@ const mapNotificationContract = (
   const type = String(value.notification_type ?? '').trim();
   const createdAt = String(value.created_at ?? '').trim();
   const read = firstBoolean(value.is_read);
-  if (!notificationFields.safeParse({id, title, message, type, createdAt, read}).success) {
+  if (
+    !notificationFields.safeParse({id, title, message, type, createdAt, read})
+      .success
+  ) {
     throw new Error('NOTIFICATIONS_CONTRACT_INVALID');
   }
   const mapped = mapNotification(value);
-  if (
-    mapped.id !== id ||
-    !mapped.title.trim() ||
-    !mapped.description.trim() ||
-    !mapped.createdAt ||
-    Boolean(mapped.link) !== Boolean(mapped.actionLabel.trim())
-  ) {
+  if (mapped.id !== id || !notificationContract.safeParse(mapped).success) {
     throw new Error('NOTIFICATIONS_CONTRACT_INVALID');
   }
   if (!home) return mapped;
