@@ -1,17 +1,19 @@
+import {
+  completeAccountLogout,
+  discardFailedReauthentication,
+} from '../../services/accountExit';
 import {useEffect, useRef, useState} from 'react';
 import {Alert, Platform} from 'react-native';
 import type {AppDispatch} from '../../store/store';
 import {deleteAccount} from '../../store/actions/auth';
-import {LogOut, saveLoginData} from '../../store/reducers/auth';
+import {saveLoginData} from '../../store/reducers/auth';
 import {
   AsyncKeys,
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-  clearAccountScopedStorage,
   extractApiToken,
   extractUserProfile,
   getItem,
-  rotateGuestStorageScope,
 } from '../../services/accountStorage';
 import {
   cancelLearningReminders,
@@ -19,7 +21,6 @@ import {
 } from '../../services/smartReminders';
 import {clearAccountPushState} from '../../services/pushAccountCleanup';
 import {getStoredPushDeviceToken} from '../../services/pushDeviceState';
-import {clearCurrentAccountLearningFiles} from '../../services/courseLearningApi';
 import {
   accountDeletionCredential,
   socialProviderForSession,
@@ -39,16 +40,12 @@ import {
 import {accountDeletionUrl} from './settingsData';
 import type {SettingsNavigation} from './types';
 import {configuredAppStoreUrl} from '../../services/publicLinks';
-import {clearTransientChatCache} from '../../utils/fileCache';
-import {clearPendingLoginReturnTo} from '../../navigation/authReturn';
-import {rootResetState} from '../../navigation/rootRoutes';
 import {openExternalUrlOnce} from '../../services/systemActions';
 import {
   deletionBlockedByProvider,
   revokeReauthenticationSession,
 } from '../../services/accountDeletion';
 import {
-  deleteSecureSessionIfToken,
   peekSecureSession,
   updateSecureSessionForOwner,
 } from '../../services/secureSession';
@@ -111,43 +108,6 @@ export const useAccountSettingsActions = ({
     }
   };
 
-  const completeLocalLogout = async (
-    sessionToken: string,
-    accountScope: string,
-    preserveFinancialRecovery = false,
-    rotationKey?: string,
-  ) => {
-    // False is an ownership change, while failed durable deletion rejects and
-    // leaves the same account available for an explicit logout retry.
-    if (!(await deleteSecureSessionIfToken(sessionToken, rotationKey)))
-      return false;
-    const deletedEpoch = peekSecureSession().epoch;
-    const stillLoggedOut = () => {
-      const current = peekSecureSession();
-      return (
-        current.epoch === deletedEpoch && !extractApiToken(current.session)
-      );
-    };
-    if (!stillLoggedOut()) return false;
-    await clearCurrentAccountLearningFiles(accountScope).catch(() => undefined);
-    if (!stillLoggedOut()) return false;
-    await clearTransientChatCache({accountBoundary: true}).catch(
-      () => undefined,
-    );
-    if (!stillLoggedOut()) return false;
-    await clearAccountScopedStorage(accountScope, {
-      preserveFinancialRecovery,
-    }).catch(() => undefined);
-    if (!stillLoggedOut()) return false;
-    await clearPendingLoginReturnTo().catch(() => undefined);
-    if (!stillLoggedOut()) return false;
-    await rotateGuestStorageScope().catch(() => undefined);
-    if (!stillLoggedOut()) return false;
-    dispatch(LogOut());
-    navigation.reset(rootResetState({name: 'Home'}));
-    return true;
-  };
-
   const logout = () =>
     Alert.alert('تسجيل الخروج', 'سيخرج حسابك من هذا الجهاز فقط', [
       {text: 'إلغاء', style: 'cancel'},
@@ -207,7 +167,9 @@ export const useAccountSettingsActions = ({
             // Secure credential deletion is the durable device-side logout
             // boundary. Do not reset the UI while a bearer or completed OAuth
             // receipt may still be recoverable on the next cold start.
-            await completeLocalLogout(
+            await completeAccountLogout(
+              dispatch,
+              navigation,
               sessionToken,
               accountScope,
               true,
@@ -316,7 +278,12 @@ export const useAccountSettingsActions = ({
       // The server deletion is final, but local logout still needs a durable
       // storage commit before this device can report that it has signed out.
       await clearAccountPushState(deletionBoundary).catch(() => undefined);
-      await completeLocalLogout(deletedSessionToken, accountScope);
+      await completeAccountLogout(
+        dispatch,
+        navigation,
+        deletedSessionToken,
+        accountScope,
+      );
       Alert.alert(
         deletion.cleanupPending ? 'تم إغلاق الحساب' : 'تم حذف الحساب',
         deletion.cleanupPending
@@ -353,16 +320,7 @@ export const useAccountSettingsActions = ({
             () => undefined,
           );
           reauthenticationToken = '';
-          const originalSessionDeleted = await deleteSecureSessionIfToken(
-            token,
-          ).catch(() => false);
-          if (
-            originalSessionDeleted &&
-            !extractApiToken(peekSecureSession().session)
-          ) {
-            dispatch(LogOut());
-            navigation.reset(rootResetState({name: 'Home'}));
-          }
+          await discardFailedReauthentication(dispatch, navigation, token);
         }
       } else if (reauthenticationToken) {
         await revokeReauthenticationSession(reauthenticationToken).catch(
@@ -372,7 +330,12 @@ export const useAccountSettingsActions = ({
       }
       if (accountDeleted) {
         try {
-          await completeLocalLogout(deletedSessionToken, deletedAccountScope);
+          await completeAccountLogout(
+            dispatch,
+            navigation,
+            deletedSessionToken,
+            deletedAccountScope,
+          );
           Alert.alert('تم حذف الحساب', 'حُذفت بيانات الحساب من ركن');
         } catch {
           Alert.alert(

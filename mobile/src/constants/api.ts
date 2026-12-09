@@ -4,38 +4,15 @@ import axios, {
   type AxiosInstance,
   type AxiosResponse,
 } from 'axios';
-import {
-  assertAccountSessionBoundary,
-  captureAccountSessionBoundary,
-  clearAccountScopedStorage,
-  extractApiToken,
-  rotateGuestStorageScope,
-} from '../services/accountStorage';
-import {
-  getLoginReturnToSnapshot,
-  navigate,
-  openRoknDestination,
-} from '../navigation/rootNavigation';
-import {
-  clearPendingLoginReturnTo,
-  savePendingLoginReturnTo,
-} from '../navigation/authReturn';
+import {extractApiToken} from '../services/accountStorage';
 // import {showMessage} from 'react-native-flash-message';
-import {store} from '../store/store';
-import {LogOut} from '../store/reducers/auth';
-import {cancelLearningReminders} from '../services/smartReminders';
-import {invalidateLocalPushDeviceRegistration} from '../services/pushDeviceState';
 import {roknApiUrl} from './apiBaseUrl';
 import {observeServerTime} from '../utils/serverClock';
-import {
-  deleteSecureSessionIfToken,
-  peekSecureSession,
-} from '../services/secureSession';
+import {peekSecureSession} from '../services/secureSession';
 import {
   retryAfterMs,
   retryableReadTransportFailure,
 } from '../services/networkExperience';
-import {reportBackgroundWriteFailure} from '../services/backgroundFailure';
 import {httpFailureCode, toApiRejection} from './apiHttpError';
 import {
   assertResponseStillBelongsToSession,
@@ -75,7 +52,6 @@ export const onFulfilledRequest = async (response: AxiosResponse) => {
   );
   return response;
 };
-let handledExpiredToken: string | null = null;
 
 // Laravel Cloud may return a short run of 502/503/504 responses while a
 // hibernated origin is waking. Public catalogue and login discovery are the
@@ -138,7 +114,9 @@ const waitForReadRetry = (
     signal?.addEventListener?.('abort', onAbort);
     return () => signal?.removeEventListener?.('abort', onAbort);
   });
-  return firstValueFrom(merge(aborted, timer(delayMs).pipe(map(() => undefined))));
+  return firstValueFrom(
+    merge(aborted, timer(delayMs).pipe(map(() => undefined))),
+  );
 };
 
 const bearerTokenUsedByRequest = (
@@ -153,7 +131,9 @@ const bearerTokenUsedByRequest = (
       headerRecord.get as (this: unknown, name: string) => unknown
     ).call(rawHeaders, 'Authorization');
   } else {
-    authorization = AxiosHeaders.from(rawHeaders as Parameters<typeof AxiosHeaders.from>[0]).get('Authorization');
+    authorization = AxiosHeaders.from(
+      rawHeaders as Parameters<typeof AxiosHeaders.from>[0],
+    ).get('Authorization');
   }
   const matched = String(authorization || '').match(/^Bearer\s+(.+)$/i);
   return matched?.[1]?.trim() || null;
@@ -282,116 +262,8 @@ export const onRejectedResponse = async (error: unknown): Promise<never> => {
           .then(value => value as never);
       }
     }
-    // Several requests can fail together. Handle this bearer once so the
-    // learner gets one Login screen instead of a stack of duplicates. A late
-    // 401 from a request sent before reauthentication must never erase the
-    // newer session that is already durable on the device.
-    if (
-      expiredToken &&
-      rejectedToken === expiredToken &&
-      handledExpiredToken !== expiredToken
-    ) {
-      handledExpiredToken = expiredToken;
-      const deletion = await captureAccountSessionBoundary()
-        .then(async boundary => {
-          const {recoverPendingAccountDeletion} = await import(
-            '../services/accountDeletion'
-          );
-          const state = await recoverPendingAccountDeletion(
-            expiredToken,
-            boundary.scope,
-          );
-          return {boundary, state};
-        })
-        .catch(() => null);
-      if (
-        deletion?.state === 'unavailable' ||
-        extractApiToken(peekSecureSession().session) !== expiredToken
-      ) {
-        // Keep the old bearer until this receipt is readable on a later request.
-        if (handledExpiredToken === expiredToken) handledExpiredToken = null;
-        return Promise.reject(rejection);
-      }
-      const deleted =
-        deletion?.state === 'confirmed' ? deletion.boundary : null;
-      const returnTo = deleted ? undefined : getLoginReturnToSnapshot();
-      // Persist before deleting the session. If Android kills the process
-      // while Login or the provider browser is opening, cold start restores
-      // the same course/lesson instead of silently dropping the learner home.
-      if (returnTo) {
-        await savePendingLoginReturnTo(returnTo).catch(
-          reportBackgroundWriteFailure('auth_expiry_return_route'),
-        );
-      }
-      // Retire this device's timers, but keep the learner's stored reminder
-      // opt-in. An expired bearer is not an opt-out; push registration
-      // re-registers from that preference on the next sign-in.
-      cancelLearningReminders();
-      await invalidateLocalPushDeviceRegistration().catch(
-        reportBackgroundWriteFailure('auth_expiry_push_registration'),
-      );
-      await import('../services/courseLearningApi')
-        .then(module => module.quiesceLearningRuntime())
-        .catch(() => undefined);
-      await Promise.all([
-        import('../components/VideoPlayer/courseChat/persistence')
-          .then(module => module.quiesceCourseChatPersistence())
-          .catch(() => undefined),
-        import('../components/VideoPlayer/attachmentActions')
-          .then(module => module.quiescePrivateAttachmentDownloads())
-          .catch(() => undefined),
-      ]);
-      // Reauthentication can complete while the old 401 cleanup is awaiting
-      // native storage or runtime quiescence (for example a late provider
-      // callback/deep link). Never let that old response erase the newer
-      // durable session or navigate its owner back to Login.
-      let invalidated = false;
-      try {
-        if (deleted) {
-          assertAccountSessionBoundary(deleted);
-          const {clearCurrentAccountLearningFiles} = await import(
-            '../services/courseLearningApi'
-          );
-          await clearCurrentAccountLearningFiles(deleted.scope);
-          assertAccountSessionBoundary(deleted);
-          const {clearTransientChatCache} = await import('../utils/fileCache');
-          await clearTransientChatCache({accountBoundary: true});
-          assertAccountSessionBoundary(deleted);
-          await clearPendingLoginReturnTo();
-          assertAccountSessionBoundary(deleted);
-          // Remove the receipt marker with the account's last stored data
-          // while the bearer is still available for crash recovery.
-          await clearAccountScopedStorage(deleted.scope);
-        }
-        invalidated = await deleteSecureSessionIfToken(expiredToken);
-      } catch (storageError) {
-        if (handledExpiredToken === expiredToken) handledExpiredToken = null;
-        throw storageError;
-      }
-      if (!invalidated) {
-        if (handledExpiredToken === expiredToken) handledExpiredToken = null;
-        return Promise.reject(rejection);
-      }
-      // Ordinary expiry keeps the owner's scoped progress and drafts. A
-      // confirmed deletion has already erased that scope before dropping its
-      // durable bearer.
-      await rotateGuestStorageScope().catch(
-        reportBackgroundWriteFailure('auth_expiry_storage_scope'),
-      );
-      // All awaited cleanup belongs to the expired bearer. If a provider
-      // callback committed another session meanwhile, its synchronous Redux
-      // state and navigation now own the app.
-      if (extractApiToken(peekSecureSession().session)) {
-        return Promise.reject(rejection);
-      }
-      handledExpiredToken = null;
-      store.dispatch(LogOut());
-      if (deleted) {
-        openRoknDestination({name: 'Home'});
-      } else {
-        navigate('Login', returnTo ? {returnTo} : undefined);
-      }
-    }
+    const {expireAccountSession} = await import('../services/accountExit');
+    await expireAccountSession(rejectedToken, rejection);
   }
 
   // Record only terminal availability failures. Validation, permissions and
