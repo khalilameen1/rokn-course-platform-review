@@ -241,6 +241,9 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 ## الدخول والجلسات
 
+إنهاء الجلسة على الجهاز في [accountExit](../mobile/src/services/accountExit.ts)
+الشبكة تطلب معالجة انتهاء الصلاحية والإعدادات تطلب الخروج أو الحذف من نفس الخدمة
+
 **حالة للفحص**<br>
 بدّل الحساب ثم افتح الأجهزة وتأكد إن أي رد متأخر من الحساب الأول مابيظهرش في التاني
 
@@ -272,6 +275,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [`POST /api/v1/logout`](../backend/app/Http/Controllers/API/SignController.php) → `logout`
 - [`POST /api/v1/session/refresh`](../backend/app/Http/Controllers/API/NativeSessionController.php) → `refresh`
 - [`POST /api/v1/session/revoke`](../backend/app/Http/Controllers/API/NativeSessionController.php) → `revoke`
+- [`POST /api/v1/social-auth/google/android`](../backend/app/Http/Controllers/API/SocialOAuthController.php) → `startGoogleAndroid`
 - [`POST /api/v1/social-auth/broker/logout`](../backend/app/Http/Controllers/API/StudentBrokerLogoutController.php) → `__invoke`
 - [`POST /api/v1/social-auth/complete`](../backend/app/Http/Controllers/API/SocialOAuthController.php) → `complete`
 - [`POST /api/v1/social-auth/reauthenticate`](../backend/app/Http/Controllers/API/SocialOAuthController.php) → `complete`
@@ -380,7 +384,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 **استدعاءات مباشرة**
 
-- [CourseCodeEligibilityService::rejectionFor](../backend/app/Services/CourseCodeEligibilityService.php) ← `POST /api/v1/course-codes/check`
+- [CourseCodeEligibilityService::assess](../backend/app/Services/CourseCodeEligibilityService.php) ← `POST /api/v1/course-codes/check`
 - [CourseCodeRedemptionService::redeem](../backend/app/Services/CourseCodeRedemptionService.php) ← `POST /api/v1/course-codes/redeem`
 
 **البيانات**<br>
@@ -475,7 +479,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [`POST /api/store-notifications/google`](../backend/app/Http/Controllers/API/StoreServerNotificationController.php) → `google` · `recovery.write`
 - [`GET /api/v1/packages`](../backend/app/Http/Controllers/API/PackageController.php) → `index`
 - [`GET /api/v1/packages/{id}`](../backend/app/Http/Controllers/API/PackageController.php) → `show`
-- [`GET /api/v1/store-billing/context`](../backend/app/Http/Controllers/API/StorePurchaseController.php) → `context` · `product.feature:checkout`
+- [`GET /api/v1/store-billing/context`](../backend/app/Http/Controllers/API/StorePurchaseController.php) → `context` · `recovery.write`
 - [`POST /api/v1/store-purchases/verify`](../backend/app/Http/Controllers/API/StorePurchaseController.php) → `verify` · `recovery.write`
 
 </details>
@@ -633,6 +637,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 ## المحفوظات
 
+واجهة خدمات التعلم العامة في [courseLearningApi](../mobile/src/services/courseLearningApi.ts) ويستهلكها المشغل وركني
+
 **حالة للفحص**<br>
 احفظ درس ثم انشر نسخة معدلة منه وافتحه من نفس الفولدر
 
@@ -713,7 +719,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 ## شات المدرب
 
-شات الدرس ومناقشة المشروع بيستخدموا [شريط كتابة المدرب](../mobile/src/components/ui/CoachChatToolbar.tsx)
+شات الدرس ومناقشة المشروع بيستخدموا [واجهة المحادثة](../mobile/src/components/ui/CoachConversation.tsx)
 
 **حالة للفحص**<br>
 اقطع الاتصال بعد الإرسال وارجع بنفس الحساب وراجع رسالة واحدة واستهلاك واحد وهوية صاحب الرد
@@ -750,10 +756,9 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 <details>
 <summary>مسارات الطلب والمعالج</summary>
 
-- [`GET /api/v1/ai-consent`](../backend/app/Http/Controllers/API/AiConsentController.php) → `show`
-- [`PUT /api/v1/ai-consent`](../backend/app/Http/Controllers/API/AiConsentController.php) → `update`
 - [`POST /api/v1/ai-content-reports`](../backend/app/Http/Controllers/API/AiContentReportController.php) → `store`
 - [`GET /api/v1/course-chat/messages`](../backend/app/Http/Controllers/API/CourseChatController.php) → `history`
+- [`GET /api/v1/course-chat/turns/{clientRequestId}/events`](../backend/app/Http/Controllers/API/CourseChatController.php) → `events`
 - [`GET /api/v1/course-chat/turns/{clientRequestId}`](../backend/app/Http/Controllers/API/CourseChatController.php) → `status`
 - [`DELETE /api/v1/course-chat/turns/{clientRequestId}`](../backend/app/Http/Controllers/API/CourseChatController.php) → `cancel`
 - [`POST /api/v1/courses/{course}/chat`](../backend/app/Http/Controllers/API/CourseChatController.php) → `sendForCourse` · `product.feature:ai_chat ai.consent`
@@ -775,7 +780,6 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 - [ProjectSubmissionOrchestrator::submit](../backend/app/Services/ProjectSubmissionOrchestrator.php) ← `POST /api/v1/projects/{project}/submissions`
 - [ProjectSubmissionEvaluationService::retryEvaluation](../backend/app/Services/ProjectSubmissionEvaluationService.php) ← `POST /api/v1/project-submissions/{submission}/review/retry`
-- [ProjectSubmissionReviewService::reviewByStaff](../backend/app/Services/ProjectSubmissionReviewService.php) ← `POST /dashboard/project-submissions/{projectSubmission}/pass`
 - [ProjectSubmissionReviewService::reviewByStaff](../backend/app/Services/ProjectSubmissionReviewService.php) ← [ViewProjectSubmission::decide](../backend/app/Filament/Resources/ProjectSubmissionResource/Pages/ViewProjectSubmission.php)
 
 **تتبّع القرار**
@@ -814,8 +818,6 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [`GET /api/v1/projects/{project}/submissions/lookup`](../backend/app/Http/Controllers/API/ProjectController.php) → `lookupSubmission`
 
 - [`GET /operations/project-submissions/{record}`](../backend/app/Filament/Resources/ProjectSubmissionResource/Pages/ViewProjectSubmission.php) → `__invoke`
-- [`POST /dashboard/project-submissions/{projectSubmission}/pass`](../backend/app/Http/Controllers/Admin/ProjectSubmissionController.php) → `pass`
-- [`POST /dashboard/project-submissions/{projectSubmission}/reject`](../backend/app/Http/Controllers/Admin/ProjectSubmissionController.php) → `reject`
 
 </details>
 
@@ -916,7 +918,6 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [`POST /@{slug}/report`](../backend/app/Http/Controllers/PortfolioReportController.php) → `store`
 
 - [`GET /dashboard/users/{user}/portfolio-preview`](../backend/app/Http/Controllers/Admin/PortfolioPreviewController.php) → `show`
-- [`POST /dashboard/feedback/{feedback}/portfolio-sharing`](../backend/app/Http/Controllers/PortfolioReportController.php) → `moderate`
 
 </details>
 
@@ -986,10 +987,11 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [StudentHomeNotificationReadService::constrainCandidates](../backend/app/Services/StudentHomeNotificationReadService.php) ← `GET /api/v1/notifications`
 - [EngagementOfferService::next](../backend/app/Services/EngagementOfferService.php) ← `GET /api/v1/engagement/next`
 - [AdminNotificationCampaignAuthoringService::author](../backend/app/Services/AdminNotificationCampaignAuthoringService.php) ← [CreateNotificationCampaign::handleRecordCreation](../backend/app/Filament/Resources/NotificationCampaignResource/Pages/CreateNotificationCampaign.php)
-- [NotificationCampaignService::cancel و retry](../backend/app/Services/NotificationCampaignService.php) ← [NotificationCampaignAction::make](../backend/app/Filament/Support/NotificationCampaignAction.php)
 - [NotificationCampaignService::queue](../backend/app/Services/NotificationCampaignService.php) ← [AdminNotificationCampaignAuthoringService::author](../backend/app/Services/AdminNotificationCampaignAuthoringService.php)
 
 **تتبّع القرار**
+
+إلغاء الحملة وإعادة المحاولة يمران من [إجراء الحملة](../backend/app/Filament/Support/NotificationCampaignAction.php) إلى `cancel` و`retry` في [خدمة الحملات](../backend/app/Services/NotificationCampaignService.php)
 
 إرسال تجربة من [صفحة إنشاء الحملة](../backend/app/Filament/Resources/NotificationCampaignResource/Pages/CreateNotificationCampaign.php) بيختبر حساب واحد
 للجمهور الإنشاء بيسجل الحملة وفي الإرسال المجدول [أمر فك الجدولة](../backend/app/Console/Commands/DispatchScheduledNotificationCampaigns.php) بيطلقها لما يحين وقتها
@@ -1197,7 +1199,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 **استدعاءات مباشرة**
 
-- [OperationalHealthReadiness::launchReport](../backend/app/Services/OperationalHealthReadiness.php) ← `GET /api/health/launch-ready` · بوابة النشر في صفحة تشغيل المنتج
+- [OperationalHealthReadiness::launchReport](../backend/app/Services/OperationalHealthReadiness.php) ← `GET /api/health/launch-ready`
 
 **خدمات مرتبطة بالرحلة**<br>
 [OperationsReadinessService](../backend/app/Services/OperationsReadinessService.php)
@@ -1379,3 +1381,11 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [`POST /account-deletion`](../backend/app/Http/Controllers/AccountDeletionRequestController.php) → `store`
 
 </details>
+
+## قرارات مشتركة بين التطبيق والتقارير
+
+- حقيقة تمويل الكورس والترقية في `Order::fundsCourseAccess` و`Order::isPaidUpgradeFor` وتستخدمها الحقوق والتقرير التجاري
+- `BunnyConfiguration::readiness` يستخدم إعدادات التشغيل نفسها في فحص النشر وشاشة الجاهزية و`SocialEndpoint::isPublicApi` يحدد رابط الدخول المقبول
+- قواعد إحياء الكاش في `publicAppSettingsContract` و`publicContentContract` و`productFeaturesContract` ولا تعتمد على خدمات الشبكة
+- Filament هو مدخل تحرير الطلاب والمحاضرين والمشرفين والمسارات والمستويات وفواتير التشغيل ومسارات CRUD القديمة مغلقة
+- فواتير التشغيل تسجل المبلغ والفترة والنطاق ولا توزع المبلغ على الطلاب بتقدير استهلاك غير مقاس
