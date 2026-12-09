@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 final class ProductEvent extends Model
@@ -13,6 +14,15 @@ final class ProductEvent extends Model
     public const CHECKOUT_TRANSITIONS = ['checkout_quoted', 'purchase_started', 'purchase_completed'];
 
     public const LESSON_TRANSITIONS = ['lesson_started', 'lesson_completed'];
+
+    public const SERVER_TRANSITIONS = [...self::CHECKOUT_TRANSITIONS, ...self::LESSON_TRANSITIONS];
+
+    public function scopeTrustedTransitions(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $event) => $event
+            ->whereNotIn('event_name', self::SERVER_TRANSITIONS)
+            ->orWhere('source', self::SOURCE_SERVER));
+    }
 
     public $timestamps = false;
 

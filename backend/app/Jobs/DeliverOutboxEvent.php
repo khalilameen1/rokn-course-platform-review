@@ -6,6 +6,7 @@ namespace App\Jobs;
 
 use App\Exceptions\TransientWebhookDeliveryException;
 use App\Models\OutboxEvent;
+use App\Models\ProductEvent;
 use App\Models\WebhookDelivery;
 use App\Models\WebhookEndpoint;
 use App\Services\WebhookDestinationPolicy;
@@ -57,11 +58,20 @@ final class DeliverOutboxEvent implements ShouldQueue
             return;
         }
 
-        $endpoints = WebhookEndpoint::query()
-            ->where('is_active', true)
-            ->orderBy('id')
-            ->get()
-            ->filter(fn (WebhookEndpoint $endpoint): bool => $endpoint->accepts($event->topic));
+        // Pending events recorded by older clients must not fan out as server receipts.
+        $untrustedTransition = str_starts_with($event->topic, 'product.')
+            && in_array(substr($event->topic, strlen('product.')), ProductEvent::SERVER_TRANSITIONS, true)
+            && ($event->payload['source'] ?? null) !== ProductEvent::SOURCE_SERVER;
+        if ($untrustedTransition) {
+            $event->forceFill([
+                'status' => OutboxEvent::STATUS_SKIPPED,
+                'locked_at' => null,
+                'available_at' => null,
+            ])->save();
+
+            return;
+        }
+        $endpoints = WebhookEndpoint::subscribers($event->topic);
 
         $transientFailure = null;
         foreach ($endpoints as $endpoint) {

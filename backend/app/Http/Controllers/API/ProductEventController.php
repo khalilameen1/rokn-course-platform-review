@@ -92,7 +92,7 @@ final class ProductEventController extends Controller
                 'project_id' => ['nullable', 'integer', 'min:1'],
                 'milestone' => ['nullable', 'integer', Rule::in((array) config('product_events.lesson_milestones', []))],
                 'value' => ['nullable', 'integer', 'between:-1000000,1000000'],
-                'occurred_at' => ['required', 'date', 'after_or_equal:-7 days', 'before_or_equal:+10 minutes'],
+                'occurred_at' => ['required', 'date', 'after_or_equal:-7 days'],
             ]);
 
             $validator->after(static function ($validator) use ($rawEvent): void {

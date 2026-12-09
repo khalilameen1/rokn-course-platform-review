@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Jobs\DeliverOutboxEvent;
 use App\Models\OutboxEvent;
 use App\Models\ProductEvent;
+use App\Models\WebhookEndpoint;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
@@ -37,6 +38,15 @@ final class ProductEventEndpointTest extends TestCase
             $table->timestamp('occurred_at');
             $table->timestamp('received_at');
         });
+        Schema::create('webhook_endpoints', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('url');
+            $table->text('secret')->nullable();
+            $table->json('events')->nullable();
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
         Schema::create('outbox_events', function (Blueprint $table): void {
             $table->id();
             $table->uuid('event_key')->unique();
@@ -58,6 +68,7 @@ final class ProductEventEndpointTest extends TestCase
     protected function tearDown(): void
     {
         Schema::dropIfExists('outbox_events');
+        Schema::dropIfExists('webhook_endpoints');
         Schema::dropIfExists('product_events');
         parent::tearDown();
     }
@@ -65,6 +76,9 @@ final class ProductEventEndpointTest extends TestCase
     public function test_mobile_contract_is_privacy_safe_idempotent_and_outboxed(): void
     {
         Queue::fake();
+        WebhookEndpoint::query()->create([
+            'name' => 'Catalogue', 'url' => 'https://webhook.test', 'events' => ['product.course_opened'],
+        ]);
         $eventId = (string) Str::uuid();
         $session = (string) Str::uuid();
         $payload = [
@@ -96,6 +110,31 @@ final class ProductEventEndpointTest extends TestCase
 
         $payload['event_name'] = 'home_viewed';
         $this->postJson('/api/v1/product-events', $payload)->assertStatus(409);
+    }
+
+    public function test_unsubscribed_events_are_retained_without_dispatch_and_future_time_is_clamped(): void
+    {
+        Queue::fake();
+        $this->freezeSecond();
+        foreach ([
+            ['events' => ['other.topic'], 'is_active' => true],
+            ['events' => ['*'], 'is_active' => false],
+        ] as $subscription) {
+            WebhookEndpoint::query()->create($subscription + ['name' => 'Catalogue', 'url' => 'https://webhook.test']);
+        }
+        $payload = [
+            'event_id' => (string) Str::uuid(), 'session_key' => (string) Str::uuid(),
+            'event_name' => 'home_viewed', 'occurred_at' => now()->addHour()->toIso8601String(),
+        ];
+
+        $this->postJson('/api/v1/product-events', $payload)->assertAccepted();
+        self::assertTrue(ProductEvent::query()->sole()->occurred_at->equalTo(now()));
+        self::assertSame(0, OutboxEvent::query()->count());
+        Queue::assertNothingPushed();
+
+        $this->postJson('/api/v1/product-events', array_replace($payload, [
+            'event_id' => (string) Str::uuid(), 'occurred_at' => now()->subDays(8)->toIso8601String(),
+        ]))->assertUnprocessable();
     }
 
     public function test_public_client_cannot_impersonate_a_committed_server_purchase(): void
@@ -143,7 +182,7 @@ final class ProductEventEndpointTest extends TestCase
             ->assertJson(['accepted_count' => 0, 'invalid_count' => 1, 'duplicate_count' => 2]);
         $this->assertDatabaseMissing('product_events', ['event_id' => $invalid['event_id']]);
         self::assertSame(3, ProductEvent::query()->count());
-        self::assertSame(3, OutboxEvent::query()->count());
+        self::assertSame(0, OutboxEvent::query()->count());
 
         $events[0]['message'] = 'raw text is forbidden';
         $this->postJson('/api/v1/product-events', ['events' => [$events[0]]])

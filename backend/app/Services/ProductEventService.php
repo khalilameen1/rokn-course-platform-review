@@ -10,6 +10,7 @@ use App\Models\Lesson;
 use App\Models\LessonWatchEvidence;
 use App\Models\ProductEvent;
 use App\Models\User;
+use App\Models\WebhookEndpoint;
 use App\Support\BusinessClock;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -128,9 +129,12 @@ final class ProductEventService
                 ])->save();
             }
 
-            if ($event->wasRecentlyCreated) {
+            $topic = 'product.'.$event->event_name;
+            if ($event->wasRecentlyCreated
+                && ($serverEvent || ! in_array($event->event_name, ProductEvent::SERVER_TRANSITIONS, true))
+                && WebhookEndpoint::subscribers($topic)->isNotEmpty()) {
                 $this->outbox->record(
-                    'product.'.$event->event_name,
+                    $topic,
                     [
                         'event_id' => $event->event_id,
                         'event_name' => $event->event_name,

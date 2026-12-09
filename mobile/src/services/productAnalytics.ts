@@ -1,5 +1,6 @@
 import eventContract from '../config/contracts/product_events.json';
 import {productEventQueue} from './productEventQueue';
+import {serverNowMs} from '../utils/serverClock';
 import {secureRandomUuid} from '../utils/secureRandom';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {AppState} from 'react-native';
@@ -112,7 +113,7 @@ export const trackProductEvent = async (event: ProductEvent): Promise<void> => {
       ...event,
       event_id: secureRandomUuid(),
       session_key: sessionKeyForQueue(storageKey),
-      occurred_at: new Date().toISOString(),
+      occurred_at: new Date(serverNowMs()).toISOString(),
     };
 
     assertAccountSessionBoundary(boundary);
