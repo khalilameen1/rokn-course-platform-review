@@ -16,8 +16,11 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
+use UnitEnum;
 
 /** @extends DomainResource<AdminNotification> */
 final class NotificationTemplateResource extends DomainResource
@@ -37,6 +40,11 @@ final class NotificationTemplateResource extends DomainResource
     protected static ?int $navigationSort = 15;
 
     protected static string $permissionRoute = 'admin.admin_notifications';
+
+    public static function getAuthorizationResponse(string|UnitEnum $action, ?Model $record = null): Response
+    {
+        return $action === 'create' ? Response::deny() : parent::getAuthorizationResponse($action, $record);
+    }
 
     public static function draftFields(): array
     {
@@ -64,12 +72,19 @@ final class NotificationTemplateResource extends DomainResource
         return $table->columns([
             ImageColumn::make('photo.path')->label('الصورة')->disk('public')->imageHeight(48),
             TextColumn::make('title_ar')->label('القالب')->wrap()->description(fn (AdminNotification $record): HtmlString => new HtmlString(
-                e(($record->is_active ? 'مفعّل' : 'موقوف').' · '.(AdminNotification::SURFACES[$record->surface] ?? 'غير محدد')).'<br><bdi dir="ltr">'.e($record->system_key ?: '#'.$record->id).'</bdi>')),
+                e($record->isSystemTemplate()
+                    ? ($record->is_active ? 'مفعّل' : 'موقوف').' · '.(AdminNotification::SURFACES[$record->surface] ?? 'غير محدد')
+                    : 'إعلان قديم غير منشور').'<br><bdi dir="ltr">'.e($record->system_key ?: '#'.$record->id).'</bdi>')),
             TextColumn::make('type')->label('النوع')->visibleFrom('md')->state(fn (AdminNotification $record): string => $record->isSystemTemplate() ? 'حدث تلقائي' : 'إعلان يدوي'),
             TextColumn::make('priority')->label('الأولوية')->numeric()->sortable()->visibleFrom('md'),
-            TextColumn::make('cooldown_hours')->label('سياسة الظهور')->visibleFrom('md')
-                ->formatStateUsing(fn (AdminNotification $record): string => $record->system_key === 'guest_registration_prompt'
-                    ? 'مرة واحدة على الجهاز' : ($record->cooldown_hours ? $record->cooldown_hours.' ساعة بين الظهورين' : 'بدون مهلة')),
+            TextColumn::make('cooldown_hours')->label('مهلة إعادة الإرسال')->visibleFrom('md')
+                ->state(fn (AdminNotification $record): string => match (true) {
+                    $record->system_key === 'guest_registration_prompt' => 'مرة واحدة على الجهاز',
+                    ! $record->isSystemTemplate() => 'لا تنطبق',
+                    $record->cooldown_hours > 0 => $record->cooldown_hours.' ساعة',
+                    $record->system_key === 'learning_nudge' => 'ساعة للتذكير التلقائي فقط',
+                    default => 'بدون مهلة',
+                }),
         ])->searchable()->searchPlaceholder('عنوان القالب أو نصه أو الحدث')
             ->searchUsing(fn (Builder $query, string $search): Builder => $query->where(fn (Builder $query): Builder => $query
                 ->whereRaw("title_ar LIKE ? ESCAPE '!'", ['%'.AdminStudentSearch::escape($search).'%'])
@@ -92,7 +107,6 @@ final class NotificationTemplateResource extends DomainResource
     public static function getPages(): array
     {
         return ['index' => ListNotificationTemplates::route('/'),
-            'create' => NotificationTemplateResource\Pages\CreateNotificationTemplate::route('/create'),
             'edit' => NotificationTemplateResource\Pages\EditNotificationTemplate::route('/{record}/edit')];
     }
 }

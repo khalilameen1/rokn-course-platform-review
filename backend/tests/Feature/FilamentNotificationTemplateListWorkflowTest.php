@@ -69,6 +69,15 @@ final class FilamentNotificationTemplateListWorkflowTest extends TestCase
             ->assertSee('learning_nudge')->assertSee('continue_course');
     }
 
+    public function test_list_distinguishes_the_send_cooldown_from_the_installation_once_prompt(): void
+    {
+        AdminNotification::query()->where('system_key', 'course_promotion')->update(['cooldown_hours' => 6]);
+
+        Livewire::test(ListNotificationTemplates::class)
+            ->assertSee('مهلة إعادة الإرسال')->assertSee('6 ساعة')
+            ->assertSee('مرة واحدة على الجهاز');
+    }
+
     public function test_native_remove_disables_a_system_template_but_deletes_a_manual_announcement(): void
     {
         $system = AdminNotification::query()->where('system_key', 'guest_registration_prompt')->firstOrFail();
