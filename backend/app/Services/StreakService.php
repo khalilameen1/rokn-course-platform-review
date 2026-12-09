@@ -70,13 +70,12 @@ class StreakService
     /**
      * Get streak data for the authenticated user: week view, current streak, status.
      */
-    public static function getStreakDataForUser(int $userId, bool $lastSevenDays = false): array
+    public static function getStreakDataForUser(int $userId): array
     {
         $timezone = BusinessClock::timezoneName();
         $now = Carbon::instance(BusinessClock::now());
 
-        // Keep the calendar-week response for clients that already consume it.
-        $weekStart = $lastSevenDays ? $now->copy()->subDays(6)->startOfDay() : $now->copy()->startOfWeek(Carbon::SUNDAY);
+        $weekStart = $now->copy()->subDays(6)->startOfDay();
         $weekEnd = $weekStart->copy()->addDays(6)->endOfDay();
 
         // The week is only presentation. Streak truth must not reset after an

@@ -134,7 +134,9 @@ const mapPathLevel = (
 const getLearningPaths = async (
   signal?: AbortSignal,
 ): Promise<LearningPathProgress[]> => {
-  const data = payload<unknown>(await publicRequest.get('user/paths', {signal}));
+  const data = payload<unknown>(
+    await publicRequest.get('user/paths', {signal}),
+  );
   if (!isResourceListPayload(data)) {
     throw new Error('LEARNING_PATHS_CONTRACT_INVALID');
   }
@@ -170,7 +172,9 @@ const getLearningPaths = async (
     if (nextLevel && upcomingLevels[0]?.id !== nextLevel.id) {
       throw new Error('LEARNING_PATHS_CONTRACT_INVALID');
     }
-    const levelProgress = nonNegativeNumber(item.current_level_progress_percentage);
+    const levelProgress = nonNegativeNumber(
+      item.current_level_progress_percentage,
+    );
     return {
       id: String(item.path.id),
       title: String(
@@ -186,7 +190,8 @@ const getLearningPaths = async (
         100,
         Math.max(0, Number(item.progress_percentage) || 0),
       ),
-      currentLevelProgress: levelProgress === null ? undefined : Math.min(100, levelProgress),
+      currentLevelProgress:
+        levelProgress === null ? undefined : Math.min(100, levelProgress),
       remainingToNextLevel: Math.min(
         100,
         Math.max(0, Number(item.required_progress_percentage) || 0),
@@ -216,13 +221,18 @@ export const getLearningDashboard = async ({
   const accountBoundary = await captureAccountSessionBoundary();
   const cachedDashboard = previous;
   let shelf: LearningShelf | undefined;
-  const coursesRequest = getLearningCourses({signal, onShelf: value => { shelf = value; }});
+  const coursesRequest = getLearningCourses({
+    signal,
+    onShelf: value => {
+      shelf = value;
+    },
+  });
   const secondaryRequest = Promise.allSettled([
     publicRequest.get('user/profile', {
       params: {include_learning: 0, include_badges: 1},
       signal,
     }),
-    publicRequest.get('streaks', {params: {window: 'last_seven_days'}, signal}),
+    publicRequest.get('streaks', {signal}),
     getLearningPaths(signal),
   ]);
   // Publish the authoritative library (including an empty one) independently.
@@ -291,12 +301,14 @@ export const getLearningDashboard = async ({
             )
             .map(day => String(day.date))
         : cachedDashboard?.activityDays || [],
-    activityWeekStart: streakResult.status === 'fulfilled'
-      ? streak.week?.start
-      : cachedDashboard?.activityWeekStart,
-    daysUntilStreakReward: streakResult.status === 'fulfilled'
-      ? streak.days_until_reward ?? undefined
-      : cachedDashboard?.daysUntilStreakReward,
+    activityWeekStart:
+      streakResult.status === 'fulfilled'
+        ? streak.week?.start
+        : cachedDashboard?.activityWeekStart,
+    daysUntilStreakReward:
+      streakResult.status === 'fulfilled'
+        ? streak.days_until_reward ?? undefined
+        : cachedDashboard?.daysUntilStreakReward,
     currentStreakDays:
       streakResult.status === 'fulfilled'
         ? Math.max(

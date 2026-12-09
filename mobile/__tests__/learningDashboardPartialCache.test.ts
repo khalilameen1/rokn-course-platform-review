@@ -36,8 +36,30 @@ describe('learning dashboard partial read', () => {
   });
 
   const previous = {
-    courses: [{id: '1', title: 'قديم', progress: 20, completedSections: 1, totalSections: 5, category: 'freelance', accessType: 'paid', chatAvailable: false, certificateAvailable: true}],
-    paths: [{id: '8', title: 'المسار', upcomingLevels: [], progress: 40, remainingToNextLevel: 60, completedSections: 2, totalSections: 5}],
+    courses: [
+      {
+        id: '1',
+        title: 'قديم',
+        progress: 20,
+        completedSections: 1,
+        totalSections: 5,
+        category: 'freelance',
+        accessType: 'paid',
+        chatAvailable: false,
+        certificateAvailable: true,
+      },
+    ],
+    paths: [
+      {
+        id: '8',
+        title: 'المسار',
+        upcomingLevels: [],
+        progress: 40,
+        remainingToNextLevel: 60,
+        completedSections: 2,
+        totalSections: 5,
+      },
+    ],
     badges: [{id: '9', title: 'شارة'}],
     activityDays: ['2026-09-01'],
     currentStreakDays: 3,
@@ -45,7 +67,14 @@ describe('learning dashboard partial read', () => {
 
   it('keeps the last known secondary panels instead of partial empties', async () => {
     mockGetLearningCourses.mockResolvedValue([
-      {id: '2', title: 'حديث', progress: 10, completedSections: 1, totalSections: 10, category: 'technology'},
+      {
+        id: '2',
+        title: 'حديث',
+        progress: 10,
+        completedSections: 1,
+        totalSections: 10,
+        category: 'technology',
+      },
     ]);
     mockGet.mockRejectedValue(new Error('secondary endpoint unavailable'));
     const delivered = jest.fn();
@@ -71,10 +100,20 @@ describe('learning dashboard partial read', () => {
   it('preserves both the level and overall progress reported for a path', async () => {
     mockGetLearningCourses.mockResolvedValue([]);
     mockGet.mockImplementation(async (route: string) => ({
-      data: {data: route === 'user/paths' ? [{
-        path: {id: 1, title: 'مسار'}, levels: [], progress_percentage: 33.33,
-        current_level_progress_percentage: 50, required_progress_percentage: 50,
-      }] : []},
+      data: {
+        data:
+          route === 'user/paths'
+            ? [
+                {
+                  path: {id: 1, title: 'مسار'},
+                  levels: [],
+                  progress_percentage: 33.33,
+                  current_level_progress_percentage: 50,
+                  required_progress_percentage: 50,
+                },
+              ]
+            : [],
+      },
     }));
     const {paths} = await getLearningDashboard();
     expect(paths).toMatchObject([{progress: 33.33, currentLevelProgress: 50}]);
@@ -83,21 +122,33 @@ describe('learning dashboard partial read', () => {
   it('maps the server window and countdown and drops an old reward when disabled', async () => {
     mockGetLearningCourses.mockResolvedValue([]);
     let daysUntil: number | null = 2;
-    mockGet.mockImplementation(async (route: string, options: {params?: unknown}) => {
-      if (route !== 'streaks') return {data: {data: []}};
-      expect(options.params).toEqual({window: 'last_seven_days'});
-      return {data: {data: {
-        current_streak: 2, days_until_reward: daysUntil,
-        week: {start: '2026-11-23', days: [
-          {date: '2026-11-27', has_streak: false},
-          {date: '2026-11-28', has_streak: true},
-          {date: '2026-11-29', has_streak: true},
-        ]},
-      }}};
-    });
+    mockGet.mockImplementation(
+      async (route: string, options: {params?: unknown}) => {
+        if (route !== 'streaks') return {data: {data: []}};
+        expect(options.params).toBeUndefined();
+        return {
+          data: {
+            data: {
+              current_streak: 2,
+              days_until_reward: daysUntil,
+              week: {
+                start: '2026-11-23',
+                days: [
+                  {date: '2026-11-27', has_streak: false},
+                  {date: '2026-11-28', has_streak: true},
+                  {date: '2026-11-29', has_streak: true},
+                ],
+              },
+            },
+          },
+        };
+      },
+    );
     const dashboard = await getLearningDashboard();
     expect(dashboard).toMatchObject({
-      activityWeekStart: '2026-11-23', currentStreakDays: 2, daysUntilStreakReward: 2,
+      activityWeekStart: '2026-11-23',
+      currentStreakDays: 2,
+      daysUntilStreakReward: 2,
       activityDays: ['2026-11-28', '2026-11-29'],
     });
     daysUntil = null;
