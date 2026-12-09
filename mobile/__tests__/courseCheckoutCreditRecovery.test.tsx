@@ -53,7 +53,8 @@ jest.mock('../src/services/api/courseCheckout', () => ({
 
 const pending: CourseCheckout = {
   id: 'apple-upgrade',
-  channel: 'apple',
+  channel: 'direct',
+  fundingMode: 'course_payment',
   status: 'pending_payment',
   courseId: '3',
   planCode: 'mentor',
@@ -61,15 +62,14 @@ const pending: CourseCheckout = {
   originalPrice: 250,
   discountAmount: 0,
   finalPrice: 250,
-  paidCoins: 250,
+  paidCoins: 0,
   rewardCoins: 0,
   paidBalance: 0,
   rewardBalance: 0,
-  deficit: 250,
+  deficit: 0,
   remainingPaidCoins: 650,
   remainingRewardCoins: 0,
   expiresAt: '2099-01-01T00:00:00Z',
-  packages: [],
 };
 const credit = {
   success: true,

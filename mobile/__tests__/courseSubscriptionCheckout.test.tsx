@@ -14,9 +14,10 @@ const mockLatest = jest.fn();
 const mockResume = jest.fn();
 const mockCancel = jest.fn();
 const mockPayment = jest.fn();
-const mockSaveReturn = jest.fn(async () => ({receipt: 'course-return'}));
+const mockSaveReturn = jest.fn(async (_target: unknown, _boundary: unknown, checkoutId: string) => ({receipt: 'course-return', checkoutId}));
 const mockAcknowledgeReturn = jest.fn(async () => true);
 jest.mock('../src/navigation/checkoutReturn', () => ({
+  claimPendingCheckoutReturn: async () => undefined,
   savePendingCheckoutReturn: (...args: unknown[]) => Reflect.apply(mockSaveReturn, undefined, args),
   acknowledgePendingCheckoutReturn: (...args: unknown[]) => Reflect.apply(mockAcknowledgeReturn, undefined, args),
 }));
@@ -90,7 +91,6 @@ const base: CourseCheckout = {
   remainingPaidCoins: 0,
   remainingRewardCoins: 0,
   expiresAt: '2099-01-01T00:00:00Z',
-  packages: [],
 };
 const issued: CourseCheckout = {
   ...base,
@@ -175,7 +175,7 @@ describe('same-sheet course checkout authorization', () => {
 
   it('opens the course order and waits for the server to grant access', async () => {
     const offer = {...base, channel: 'direct', fundingMode: 'course_payment', paidCoins: 0,
-      deficit: 0, finalPrice: 24000, packages: [], selectedPackageId: undefined};
+      deficit: 0, finalPrice: 24000};
     const authorized = {...offer, status: 'pending_payment', orderRef: 'CRS-test-course',
       paymentUrl: 'https://rokn.app/course-payment/test', canResumePayment: true};
     mockQuote.mockResolvedValue(offer);
@@ -184,8 +184,8 @@ describe('same-sheet course checkout authorization', () => {
     const view = await mount();
     await act(async () => { await view.current().confirm(); });
     expect(mockOpenBrowser).toHaveBeenCalledWith(authorized.paymentUrl, authorized.orderRef);
-    expect(mockSaveReturn).toHaveBeenCalledWith(expect.objectContaining({name: 'CourseDetails'}), expect.objectContaining({scope: 'user-1'}));
-    expect(mockAcknowledgeReturn).toHaveBeenCalledWith({receipt: 'course-return'});
+    expect(mockSaveReturn).toHaveBeenCalledWith(expect.objectContaining({name: 'CourseDetails'}), expect.objectContaining({scope: 'user-1'}), expect.any(String));
+    expect(mockAcknowledgeReturn).toHaveBeenCalledWith({receipt: 'course-return', checkoutId: expect.any(String)});
     expect(mockResume).toHaveBeenCalledWith(offer.id);
     expect(view.complete).toHaveBeenCalledTimes(1);
     await act(async () => view.renderer.unmount());
@@ -428,7 +428,6 @@ describe('same-sheet course checkout authorization', () => {
       deficit: 0,
       paidBalance: 400,
       packages: [],
-      selectedPackageId: undefined,
     });
     mockAuthorize.mockResolvedValue({...base, status: 'completed', deficit: 0});
     const view = await mount();
@@ -448,6 +447,28 @@ describe('same-sheet course checkout authorization', () => {
       data: {active_checkout: {id: 'older-checkout', course_id: 8}},
     },
   };
+  it.each(['completed', 'expired', 'cancelled', 'reconfirm_required'] as const)(
+    'continues after the other course is already %s when its receipt is checked',
+    async status => {
+      mockAuthorize.mockRejectedValueOnce(conflict).mockResolvedValueOnce({...base, status: 'reconfirm_required'});
+      mockResume.mockResolvedValueOnce({...base, id: 'older-checkout', courseId: '8', status});
+      const view = await mount();
+      await act(async () => { await view.current().confirm(); });
+      expect(mockCancel).not.toHaveBeenCalled();
+      expect(view.current().blockedByPreviousCheckout).toBe(false);
+      expect(view.complete).not.toHaveBeenCalled();
+      expect(mockPayment).not.toHaveBeenCalled();
+      if (status === 'completed') {
+        expect(mockAuthorize).toHaveBeenCalledTimes(1);
+        expect(mockQuote).toHaveBeenCalledTimes(2);
+      } else {
+        expect(mockAuthorize).toHaveBeenCalledTimes(2);
+        expect(view.current().quote?.status).toBe('reconfirm_required');
+      }
+      await act(() => view.renderer.unmount());
+    },
+  );
+
   it.each(['resume', 'cancel'] as const)(
     'resolves a different course checkout via %s without buying the current course',
     async action => {

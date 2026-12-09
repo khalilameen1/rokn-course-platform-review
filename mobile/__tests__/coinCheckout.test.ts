@@ -30,7 +30,7 @@ jest.mock('../src/services/accountStorage', () => ({
 jest.mock('../src/constants/distribution', () => ({
   DISTRIBUTION_CHANNEL: 'direct',
   CAN_START_EXTERNAL_CHECKOUT: true,
-  CAN_START_NATIVE_CHECKOUT: false,
+  CAN_RECOVER_STORE_RECEIPTS: false,
 }));
 jest.mock('../src/services/operationalTelemetry', () => ({
   reportClientError: jest.fn(),
