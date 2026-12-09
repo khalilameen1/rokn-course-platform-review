@@ -186,6 +186,10 @@ final class ScheduledWorkBoundsTest extends TestCase
             // Benign dead letters, a delivered push and a NULL code are excluded.
             ['user_id' => 3, 'push_failed_at' => $now->copy()->subDays(9), 'push_failure_code' => 'no_registered_device'],
             ['user_id' => 3, 'push_failed_at' => $now->copy()->subDays(8), 'push_failure_code' => 'preference_disabled'],
+            ['user_id' => 3, 'push_failed_at' => $now->copy()->subDays(8), 'push_failure_code' => 'account_inactive'],
+            ['user_id' => 3, 'push_failed_at' => $now->copy()->subDays(8), 'push_failure_code' => 'not_push_eligible'],
+            ['user_id' => 3, 'push_failed_at' => $now->copy()->subDays(8), 'push_failure_code' => 'token_unbound'],
+            ['user_id' => 3, 'push_failed_at' => $now->copy()->subDays(8), 'push_failure_code' => 'delivery_window_expired'],
             ['user_id' => 4, 'push_failed_at' => $now->copy()->subDays(7), 'push_failure_code' => null],
             ['user_id' => 5, 'push_failed_at' => $now->copy()->subDays(6), 'push_failure_code' => 'provider_rejected', 'push_sent_at' => $now],
             // Stale in-flight pushes for two users, plus one still fresh.

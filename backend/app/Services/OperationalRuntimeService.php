@@ -234,17 +234,9 @@ final class OperationalRuntimeService
                     $result['failed_pushes_affected'],
                     $result['failed_pushes_oldest_at'],
                 ] = $this->countAffectedOldest(
-                    StudentNotification::query()->toBase()
-                        ->whereNull('push_sent_at')
-                        ->whereNotIn('push_failure_code', [
-                            'not_push_eligible',
-                            'preference_disabled',
-                            'account_inactive',
-                            'no_registered_device',
-                            'token_unbound',
-                            'delivery_window_expired',
-                        ])
-                        ->whereNotNull('push_failed_at'),
+                    StudentNotification::query()->failedPushes()
+                        // Unclassified historical failures remain visible in campaign history, not actionable alerts.
+                        ->whereNotNull('push_failure_code')->toBase(),
                     'push_failed_at'
                 );
             }

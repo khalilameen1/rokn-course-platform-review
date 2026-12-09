@@ -11,6 +11,19 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class StudentNotification extends Model
 {
+    private const SKIPPED_PUSH_CODES = [
+        'not_push_eligible', 'preference_disabled', 'account_inactive',
+        'no_registered_device', 'token_unbound', 'delivery_window_expired',
+    ];
+
+    /** Skipped recipients are not provider failures; partial deliveries have their own count. */
+    public function scopeFailedPushes(Builder $query): Builder
+    {
+        return $query->whereNull('push_sent_at')->whereNotNull('push_failed_at')
+            ->where(fn (Builder $failure) => $failure->whereNull('push_failure_code')
+                ->orWhereNotIn('push_failure_code', self::SKIPPED_PUSH_CODES));
+    }
+
     /**
      * The table associated with the model.
      *
@@ -18,7 +31,7 @@ class StudentNotification extends Model
      */
     protected $table = 'student_notifications';
 
-    /** @var array */
+    /** @var list<string> */
     protected $fillable = [
         'user_id',
         'delivery_key',
@@ -42,7 +55,7 @@ class StudentNotification extends Model
         'push_failure_code',
     ];
 
-    /** @var array */
+    /** @var array<string, string> */
     protected $casts = [
         'is_read' => 'boolean',
         'read_at' => 'datetime',

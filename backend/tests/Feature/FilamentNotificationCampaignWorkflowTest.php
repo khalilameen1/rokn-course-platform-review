@@ -20,6 +20,7 @@ use App\Models\NotificationCampaignRecipient;
 use App\Models\StudentNotification;
 use App\Models\User;
 use App\Services\AdminCourseLifecycleService;
+use App\Services\OperationalRuntimeService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -110,7 +111,8 @@ final class FilamentNotificationCampaignWorkflowTest extends TestCase
         ])->call('create')->assertHasNoFormErrors();
         $campaign = NotificationCampaign::query()->sole();
         self::assertSame('rokn://contact', $campaign->link);
-        foreach (['preference_disabled', 'no_registered_device', 'account_inactive', 'not_push_eligible', 'delivery_failed'] as $code) {
+        foreach (['preference_disabled', 'no_registered_device', 'account_inactive', 'not_push_eligible',
+            'token_unbound', 'delivery_window_expired', 'delivery_failed', null] as $code) {
             $student = User::query()->forceCreate(['name_ar' => 'طالب', 'role' => 'client', 'active' => true]);
             StudentNotification::query()->create([
                 'user_id' => $student->id, 'delivery_key' => $campaign->delivery_key,
@@ -119,7 +121,10 @@ final class FilamentNotificationCampaignWorkflowTest extends TestCase
             ]);
         }
         $list = Livewire::test(ListNotificationCampaigns::class)->assertSee('الدعم');
-        self::assertSame(1, $list->instance()->getTableRecords()->getCollection()->sole()->push_failed_count);
+        self::assertSame(2, $list->instance()->getTableRecords()->getCollection()->sole()->push_failed_count);
+        $runtime = app(OperationalRuntimeService::class)->snapshot()['notifications'];
+        self::assertSame(1, $runtime['failed_pushes']);
+        self::assertSame(1, $runtime['failed_pushes_affected']);
         Livewire::test(ViewNotificationCampaign::class, ['record' => $campaign->id])->assertSee('الدعم');
     }
 
