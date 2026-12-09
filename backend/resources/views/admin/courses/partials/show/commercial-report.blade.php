@@ -13,7 +13,7 @@
         </a>
     </div>
     <div class="alert alert-info mb-3">
-        المبلغ النقدي منسوب للكورس بنسبة العملات المدفوعة التي خرجت من كل باقة شحن فعلية.
+        الدخل النقدي يشمل شراء الكورس وترقية فئته عبر كاشير بعد خصم العملات.
         العملات الترحيبية والمكتسبة تظهر منفصلة ولا تُحسب دخلًا نقديًا.
     </div>
     @if(!$commercialReport['coin_allocation_complete'])
@@ -27,7 +27,7 @@
 
     @if(!$commercialReport['cash_net_complete'] || !$commercialReport['cash_gross_complete'])
         <div class="alert alert-warning mt-3">
-            لم تكتمل رسوم وصافي كل عمليات الشحن بعد
+            لم تكتمل رسوم وصافي كل عمليات الدفع بعد
             ولن يخلط النظام العملات الأجنبية بالجنيه أو يحوّلها بسعر تخميني
             @foreach($commercialReport['cash_foreign_currency_exposure'] as $currency => $amount)
                 <div>{{ $currency }} {{ number_format($amount, 2) }} بانتظار سعر تسوية موثق</div>
@@ -36,7 +36,7 @@
     @endif
 
     <div class="info-section mt-4">
-        <h3 class="section-title"><i class="fa fa-credit-card ml-2"></i> النقد المنسوب حسب قناة الشحن</h3>
+        <h3 class="section-title"><i class="fa fa-credit-card ml-2"></i> النقد المنسوب حسب قناة الدفع</h3>
         @if(collect($commercialReport['cash_channel_breakdown'])->isEmpty())
             <p class="text-muted">لا يوجد تحصيل نقدي منسوب لهذا الكورس بعد.</p>
         @else
