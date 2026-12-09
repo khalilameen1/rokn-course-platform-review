@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\DesignSetting;
+use App\Settings\SocialProfileSettings;
+use App\Settings\SiteSettings;
 use App\Models\Setting;
 
 final class AdminAppSettingsReadService
 {
-    /** @return array{settings: Setting, design: DesignSetting} */
+    /** @return array{settings: Setting, preferences: array<string, string|bool|null>} */
     public function snapshot(): array
     {
-        return ['settings' => Setting::query()->first() ?? new Setting, 'design' => DesignSetting::getDefaultSettings()];
+        return ['settings' => Setting::query()->firstOrNew([]), 'preferences' => (new SocialProfileSettings)->toArray() + (new SiteSettings)->toArray()];
     }
 
     public function defaultAiPolicy(): array

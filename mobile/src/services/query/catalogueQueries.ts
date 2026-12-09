@@ -11,10 +11,7 @@ import {publicQueryKeys} from './queryKeys';
 import {restoreBeforeFailing} from './queryPersistence';
 
 export type CataloguePageParam = {page: number; revision?: number};
-export type CataloguePage = PublishedCoursesPage & {
-  /** The normalized search this page answers ('' = browsing). */
-  query: string;
-};
+export type CataloguePage = PublishedCoursesPage;
 export type CatalogueData = InfiniteData<CataloguePage>;
 
 /** Previous foreground rule: a successful read stays current for 2 minutes. */
@@ -30,7 +27,10 @@ const BROWSE_GC_TIME_MS = 2 * 60 * 60 * 1000;
  */
 type CatalogueKey = ReturnType<typeof publicQueryKeys.cataloguePages>;
 
-export const catalogueQueryOptions = (search: string, classificationId?: string) =>
+export const catalogueQueryOptions = (
+  search: string,
+  classificationId?: string,
+) =>
   infiniteQueryOptions<
     CataloguePage,
     Error,
@@ -46,17 +46,15 @@ export const catalogueQueryOptions = (search: string, classificationId?: string)
       }: QueryFunctionContext<
         CatalogueKey,
         CataloguePageParam
-      >): Promise<CataloguePage> => ({
-        ...(await getPublishedCoursesPage({
+      >): Promise<CataloguePage> =>
+        getPublishedCoursesPage({
           page: pageParam.page,
           perPage: 30,
           revision: pageParam.page > 1 ? pageParam.revision : undefined,
           search,
           classificationId,
           signal,
-        })),
-        query: search,
-      }),
+        }),
     ),
     initialPageParam: {page: 1} as CataloguePageParam,
     getNextPageParam: lastPage =>

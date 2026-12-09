@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Settings\SiteSettings;
 use App\Filament\Pages\AppSettings;
+use App\Filament\Pages\ArtworkSettings;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\DesignSetting;
+use App\Settings\SocialProfileSettings;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\AdminBunnyConnectionService;
+use App\Services\PackageChannelPricingService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -19,6 +23,20 @@ use Tests\TestCase;
 final class FilamentAppSettingsWorkflowTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_artwork_and_social_edits_do_not_conflict_in_either_save_order(): void
+    {
+        $appEditor = Livewire::test(AppSettings::class);
+        $artworkEditor = Livewire::test(ArtworkSettings::class);
+        $artworkEditor->fillForm(['slogan_1_ar' => 'هوية أحدث'])->call('save')
+            ->assertHasNoFormErrors()->assertNotified('تم الحفظ');
+        $appEditor->fillForm(['youtube_url' => 'https://www.youtube.com/@rokn'])->call('save')
+            ->assertHasNoFormErrors()->assertNotified('تم الحفظ');
+        $artworkEditor->fillForm(['slogan_1_ar' => 'هوية نهائية'])->call('save')->assertHasNoFormErrors();
+        $design = DesignSetting::query()->sole();
+        self::assertSame('هوية نهائية', $design->slogan_1_ar);
+        self::assertSame('https://www.youtube.com/@rokn', (new SocialProfileSettings)->youtube_url);
+    }
 
     protected function setUp(): void
     {
@@ -43,7 +61,7 @@ final class FilamentAppSettingsWorkflowTest extends TestCase
 
     public function test_editor_discount_matches_checkout_before_setup_and_preserves_an_explicit_zero(): void
     {
-        $pricing = app(\App\Services\PackageChannelPricingService::class);
+        $pricing = app(PackageChannelPricingService::class);
         self::assertSame(10.0, $pricing->directDiscountPercent());
         $page = Livewire::test(AppSettings::class);
         self::assertSame($pricing->directDiscountPercent(), (float) $page->get('data.direct_checkout_discount_percent'));
@@ -62,9 +80,9 @@ final class FilamentAppSettingsWorkflowTest extends TestCase
         self::assertSame('original-key', $setting->fresh()->bunny_api_key_secret);
         self::assertSame('replacement-key', $setting->fresh()->bunny_storage_password_secret);
         $page->assertSet('data.bunny_storage_password', null)->fillForm(['phone' => '+201234567890'])->call('save')->assertHasNoFormErrors();
-        self::assertSame('+201234567890', $setting->fresh()->phone);
-        self::assertSame('https://wa.me/201001234567', $setting->fresh()->support_whatsapp_url);
-        self::assertStringContainsString('youtube.com/@rokn', DesignSetting::query()->firstOrFail()->youtube_url);
+        self::assertSame('+201234567890', (new SiteSettings)->phone);
+        self::assertSame('https://wa.me/201001234567', (new SiteSettings)->support_whatsapp_url);
+        self::assertStringContainsString('youtube.com/@rokn', (new SocialProfileSettings)->youtube_url);
         Http::assertNothingSent();
     }
 
@@ -74,9 +92,9 @@ final class FilamentAppSettingsWorkflowTest extends TestCase
         $page->call('save')->assertHasFormErrors(['youtube_url']);
         self::assertSame(0, Setting::query()->count());
         $page->fillForm(['youtube_url' => null]);
-        Setting::query()->create(['site_name_ar' => 'نسخة أحدث']);
+        (new SiteSettings)->fill(['site_name_ar' => 'نسخة أحدث'])->save();
         $page->call('save')->assertNotified('تغيّرت إعدادات التطبيق');
-        self::assertSame('نسخة أحدث', Setting::query()->firstOrFail()->site_name_ar);
+        self::assertSame('نسخة أحدث', (new SiteSettings)->site_name_ar);
     }
 
     public function test_tier_ceilings_and_semantic_chat_rules_are_not_bypassed_by_the_native_form(): void
