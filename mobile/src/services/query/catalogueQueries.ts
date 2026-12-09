@@ -9,6 +9,7 @@ import {getPublishedCoursesPage} from '../roknApi';
 import type {PublishedCoursesPage} from '../api/courseContractTypes';
 import {publicQueryKeys} from './queryKeys';
 import {restoreBeforeFailing} from './queryPersistence';
+import {CATALOGUE_CACHE_MAX_AGE_MS} from './persistedQueryPolicies';
 
 export type CataloguePageParam = {page: number; revision?: number};
 export type CataloguePage = PublishedCoursesPage;
@@ -16,8 +17,6 @@ export type CatalogueData = InfiniteData<CataloguePage>;
 
 /** Previous foreground rule: a successful read stays current for 2 minutes. */
 export const CATALOGUE_STALE_TIME_MS = 2 * 60 * 1000;
-/** Matches the browse snapshot's device max age so it is never GC'd first. */
-const BROWSE_GC_TIME_MS = 2 * 60 * 60 * 1000;
 
 /**
  * Published discovery, one infinite query per normalized search (TanStack
@@ -62,7 +61,7 @@ export const catalogueQueryOptions = (
         ? {page: lastPage.page + 1, revision: lastPage.revision}
         : undefined,
     staleTime: CATALOGUE_STALE_TIME_MS,
-    ...(search ? {} : {gcTime: BROWSE_GC_TIME_MS}),
+    ...(search ? {} : {gcTime: CATALOGUE_CACHE_MAX_AGE_MS}),
     // A failed refresh keeps the list; foreground retries it immediately.
     refetchOnWindowFocus: query =>
       query.state.status === 'error' ? 'always' : true,

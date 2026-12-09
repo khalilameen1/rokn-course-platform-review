@@ -50,6 +50,7 @@ export type PersistedQueryPolicy = {
 
 const HOUR = 60 * 60 * 1000;
 const CATALOGUE_PAGE_LIMIT = 4;
+export const CATALOGUE_CACHE_MAX_AGE_MS = 2 * HOUR;
 
 type InfinitePages<T> = {pages: T[]; pageParams: unknown[]};
 
@@ -66,7 +67,7 @@ const remoteImage = (image: unknown) => {
 
 /** Public catalogue: the first four browse pages for two hours, as before. */
 const cataloguePolicy: PersistedQueryPolicy = {
-  maxAgeMs: 2 * HOUR,
+  maxAgeMs: CATALOGUE_CACHE_MAX_AGE_MS,
   accepts: queryKey =>
     queryKey[0] === PUBLIC_QUERY_SCOPE &&
     queryKey[1] === 'catalogue' &&

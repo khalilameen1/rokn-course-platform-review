@@ -1,31 +1,23 @@
-# Catalogue and course-details cache owners
+# Catalogue and course-details cache
 
-`courseCatalogueCache` owns the public catalogue snapshot, its four-page bound,
-two-hour freshness policy, revision/generation fence and invalidation. It uses
-one shared-queue key for that public snapshot. Reads wait for the captured pending
-write tail before inspecting disk, preserving the previous invalidation ordering.
-Account-specific ownership/progress is still stripped from catalogue storage.
+TanStack Query owns the loaded queries. `services/query/catalogueQueries.ts`
+owns catalogue paging, revision resets and removal of unavailable courses.
+`services/query/persistedQueryPolicies.ts` selects which data can survive an app
+restart and validates it on restore. `queryPersistence.ts` applies those policies
+through the TanStack AsyncStorage persister and isolates public and account data.
 
-`courseDetailsCache` owns each account's version-5 details snapshots and bounded
-eight-course index. Save, touch and removal share the queue key of that account's
-base storage key, not the individual course ID: otherwise concurrent courses
-could overwrite their common index. Unrelated accounts do not share a queue.
-The existing record format, one-day freshness policy, optional guest key resolution,
-eviction behavior and best-effort read parser are retained.
+The public browse snapshot contains at most four pages and lives for two hours.
+Its policy exports `CATALOGUE_CACHE_MAX_AGE_MS`, also used by catalogue `gcTime`,
+so inactive queries cannot disappear before that retention period. Search queries
+keep their own normal garbage collection. The two-minute foreground stale time
+controls network refresh and is separate from device retention.
 
-Both owners use separate instances of `createKeyedAsyncQueue`. They do not import
-each other. `courseDetails` coordinates confirmed unavailability with public
-catalogue invalidation; that application flow remains above the storage owners.
-Callers import the appropriate module directly. The former combined `courseCache`
-module is removed rather than retained as a forwarding facade.
+Only guest course details are persisted, for up to eight courses and 24 hours.
+Restored details exclude the learning envelope and do not establish paid access.
+`services/api/courseDetails.ts` requires a fresh response for authenticated reads
+and publishes confirmed 404/410 unavailability to remove retired catalogue items.
 
-This does not permit offline playback or restore authenticated entitlements from
-cache. `getCourseDetailsSnapshot` still checks the captured session, uses a fresh
-server response for authenticated learners, and permits cached details only for
-guest display recovery. Native writes keep their original captured storage key.
-
-`courseDetailsCacheOwnership.test.ts` reproduces the old cross-account queue stall
-and checks same-account ordering, the eight-course limit, isolation of eviction,
-failed-write recovery and existing persisted compatibility. Catalogue unavailable-
-recovery and guest/session tests exercise the real application consumers. No
-storage format migration, native build, live-server change or store upload occurs.
+`queryPersistence.test.tsx`, `homeCatalogueQueryOwnership.test.tsx`,
+`courseCatalogueUnavailableRecovery.test.tsx` and `courseDetailsQuery.test.tsx`
+cover the storage policies and their query consumers. Device playback and live
+server access are separate checks.
