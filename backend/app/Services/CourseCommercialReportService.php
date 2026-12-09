@@ -244,8 +244,14 @@ final class CourseCommercialReportService
         $ordersByUser = $orders->groupBy(fn (Order $order): int => (int) $order->user_id);
         $detailIds = $detailUsers->flip();
         $sourceIds = $enrollments->pluck('order_id')->merge($enrollments->pluck('access_plan_order_id'))->filter()->unique();
-        $sourceOrders = Order::query()->whereIntegerInRaw('id', $sourceIds)->financiallyEffective()
-            ->with('courseCode')->get()->keyBy('id');
+        $sourceOrders = $orders->keyBy('id')->only($sourceIds->all());
+        // An enrollment's original grant can predate this report period.
+        $missingSourceIds = $sourceIds->diff($sourceOrders->keys());
+        if ($missingSourceIds->isNotEmpty()) {
+            $sourceOrders = $sourceOrders->union(Order::query()
+                ->whereIntegerInRaw('id', $missingSourceIds)->financiallyEffective()
+                ->with('courseCode')->get()->keyBy('id'));
+        }
 
         return $enrollments->map(function (object $enrollment) use (
             $detailIds,
