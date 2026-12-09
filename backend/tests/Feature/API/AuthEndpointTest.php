@@ -15,7 +15,7 @@ use App\Models\UserDeviceToken;
 use App\Services\DeviceLoginService;
 use App\Services\SocialOAuthAttemptService;
 use App\Services\WelcomeRewardService;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
+use App\Support\AdminAuditChangeRecorder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -617,6 +617,7 @@ class AuthEndpointTest extends ApiTestCase
             ]);
         }
 
+        ApiToken::query()->whereKey(hash('sha256', $otherTokenAgain))->update(['session_id' => null]);
         $this->app['auth']->forgetGuards();
         $this->withToken($currentToken)
             ->deleteJson('/api/v1/user/sessions')
@@ -657,7 +658,7 @@ class AuthEndpointTest extends ApiTestCase
         self::assertNull(ApiToken::query()->find(hash('sha256', $otherToken))?->revoked_at);
     }
 
-    public function test_dashboard_revocation_ends_one_session_and_its_installation_push_binding(): void
+    public function test_dashboard_revocation_removes_push_only_after_the_last_session_on_the_device_ends(): void
     {
         $deviceId = (string) Str::uuid();
         $revokedToken = $this->user->generateApiToken(session: ['device_id' => $deviceId]);
@@ -673,14 +674,25 @@ class AuthEndpointTest extends ApiTestCase
             ->where('token', hash('sha256', $revokedToken))
             ->value('session_id');
 
-        app(DeviceLoginService::class)->revokeSessionFromDashboard($sessionId);
+        $devices = app(DeviceLoginService::class);
+        $recorder = AdminAuditChangeRecorder::begin();
+        try {
+            $devices->revokeSessionFromDashboard($sessionId);
+            $devices->revokeSessionFromDashboard($sessionId);
+        } finally {
+            $changes = $recorder->finish();
+        }
+        self::assertCount(1, $changes);
+        self::assertSame($sessionId, $changes[0]['id']);
+        self::assertNotNull($changes[0]['attributes']['revoked_at']);
 
         self::assertNotNull(ApiToken::query()->find(hash('sha256', $revokedToken))?->revoked_at);
         self::assertNull(ApiToken::query()->find(hash('sha256', $sameDeviceToken))?->revoked_at);
-        $this->assertDatabaseMissing('user_device_tokens', ['device_token' => 'dashboard-revoked-push']);
+        $this->assertDatabaseHas('user_device_tokens', ['device_token' => 'dashboard-revoked-push']);
 
-        $this->expectException(ModelNotFoundException::class);
-        app(DeviceLoginService::class)->revokeSessionFromDashboard((string) Str::uuid());
+        $devices->revokeSessionFromDashboard((string) Str::uuid());
+        $devices->revokeSessionFromDashboard((string) ApiToken::query()->whereKey(hash('sha256', $sameDeviceToken))->value('session_id'));
+        $this->assertDatabaseMissing('user_device_tokens', ['device_token' => 'dashboard-revoked-push']);
     }
 
     public function test_apple_revocation_outage_refuses_account_deletion_with_a_stable_code(): void

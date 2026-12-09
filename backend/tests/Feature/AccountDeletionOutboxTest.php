@@ -87,6 +87,7 @@ final class AccountDeletionOutboxTest extends TestCase
 
     protected function tearDown(): void
     {
+        Schema::dropIfExists('client_events');
         Schema::dropIfExists('portfolio_media');
         Schema::dropIfExists('portfolio_items');
         Schema::dropIfExists('deleted_social_reward_tombstones');
@@ -95,6 +96,28 @@ final class AccountDeletionOutboxTest extends TestCase
         Schema::dropIfExists('account_file_deletions');
         Schema::dropIfExists('users');
         parent::tearDown();
+    }
+
+    public function test_soft_deletion_anonymizes_only_the_deleted_accounts_diagnostics(): void
+    {
+        Queue::fake();
+        Schema::create('client_events', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->string('error_code');
+        });
+        $user = User::query()->forceCreate(['active' => true]);
+        $other = User::query()->forceCreate(['active' => true]);
+        DB::table('client_events')->insert([
+            ['user_id' => $user->id, 'error_code' => 'PLAYBACK'],
+            ['user_id' => $other->id, 'error_code' => 'CATALOGUE'],
+        ]);
+
+        app(AccountDeletionService::class)->delete($user);
+
+        $this->assertSoftDeleted($user);
+        $this->assertDatabaseHas('client_events', ['user_id' => null, 'error_code' => 'PLAYBACK']);
+        $this->assertDatabaseHas('client_events', ['user_id' => $other->id, 'error_code' => 'CATALOGUE']);
     }
 
     public function test_file_reference_is_committed_to_durable_outbox_before_account_path_is_cleared(): void
