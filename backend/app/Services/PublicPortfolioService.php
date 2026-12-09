@@ -31,7 +31,7 @@ final class PublicPortfolioService
             return null;
         }
 
-        // Publication fallback and privacy filtering are read-only. Draft state
+        // Publication reads and privacy filtering are read-only. Draft state
         // is reconciled by the existing write-path signal, never by a visitor.
         $publication = $this->reviews->publication($user);
         if (! $publication) {

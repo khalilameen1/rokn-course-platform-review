@@ -8,12 +8,10 @@ use App\Models\FeedbackReport;
 use App\Models\PortfolioPublication;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Throwable;
 
 /**
- * One review covers the exact selected profile, projects and media revision.
- * An approval also becomes the publication that stays live while later
- * drafts wait for review (see PortfolioReviewReadService).
+ * Publishes the owner's selected work and reconciles later edits against it.
+ * Other drafts stay private until the owner publishes them.
  */
 final class PortfolioModerationService
 {
@@ -65,52 +63,10 @@ final class PortfolioModerationService
         }
     }
 
-    /**
-     * Model hooks call this before a change moves the draft. A portfolio that
-     * was approved before publications were stored keeps its approved content
-     * live instead of disappearing on the first edit.
-     */
-    public static function preserveLegacyPublication(int $userId): void
-    {
-        if ($userId < 1) {
-            return;
-        }
-        try {
-            $state = DB::table('users')->where('id', $userId)
-                ->first(['portfolio_sharing_status', 'portfolio_approved_hash']);
-            if (! $state || $state->portfolio_sharing_status !== 'approved' || ! $state->portfolio_approved_hash
-                || PortfolioPublication::query()->where('user_id', $userId)->exists()) {
-                return;
-            }
-            $user = User::query()->find($userId);
-            if ($user) {
-                app(self::class)->ensurePublication($user);
-            }
-        } catch (Throwable $exception) {
-            // Never block the owner's own edit; the stored approval simply
-            // stops matching and the portfolio waits for review as before.
-            report($exception);
-        }
-    }
-
-    /** Store a pre-publication approval as the publication while it still matches. */
-    public function ensurePublication(User $user, ?array $snapshot = null): void
-    {
-        if ($user->portfolio_sharing_status !== 'approved' || ! $user->portfolio_approved_hash
-            || PortfolioPublication::query()->where('user_id', $user->id)->exists()) {
-            return;
-        }
-        $snapshot ??= $this->reviews->snapshot($user);
-        if (hash_equals((string) $user->portfolio_approved_hash, $snapshot['hash'])) {
-            $this->publish((int) $user->id, $snapshot, $user->portfolio_reviewed_by ? (int) $user->portfolio_reviewed_by : null);
-        }
-    }
-
     /** Persist revocation after content drift; callers opt into this write explicitly. */
     public function reconcile(User $user, ?array $snapshot = null): string
     {
         $snapshot ??= $this->reviews->snapshot($user);
-        $this->ensurePublication($user, $snapshot);
         $status = $this->reviews->status($user, $snapshot);
         if ($user->portfolio_sharing_status === 'approved' && $status === 'pending') {
             // Keep the revision guard: an older reader must not revoke a newer

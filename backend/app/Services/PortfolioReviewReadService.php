@@ -77,16 +77,10 @@ final readonly class PortfolioReviewReadService
             return 'suspended';
         }
         $status = (string) $user->portfolio_sharing_status;
-        $publishable = $user->active && $this->shareIdentity->isValidUnlistedSlug((string) $user->portfolio_slug);
-        if ($status === 'approved' || PortfolioPublication::query()->where('user_id', $user->id)->exists()) {
+        $publication = $this->publication($user);
+        if ($this->canShare($user) && $publication !== null) {
             $snapshot ??= $this->snapshot($user);
-            if ($publishable && $status === 'approved'
-                && hash_equals((string) $user->portfolio_approved_hash, $snapshot['hash'])) {
-                return 'approved';
-            }
-            // Nothing new to review: the draft equals what is already live
-            // (for example after hiding or deleting a project).
-            if ($publishable && $this->draftMatchesPublication($user, $snapshot)) {
+            if (hash_equals($this->effectiveHash($user, $publication['content']), $snapshot['hash'])) {
                 return 'approved';
             }
         }
@@ -95,12 +89,11 @@ final readonly class PortfolioReviewReadService
     }
 
     /**
-     * Stored publication, or a pre-publication approval whose content still
-     * matches its approved hash (approved before publications were stored).
+     * The stored publication is the only source of publicly visible content.
      *
-     * @return array{content:array,hash:string,revision:int,published_at:mixed,stored:bool}|null
+     * @return array{content:array,hash:string,revision:int,published_at:mixed}|null
      */
-    public function publication(User $user, ?array $snapshot = null): ?array
+    public function publication(User $user): ?array
     {
         $row = PortfolioPublication::query()->where('user_id', $user->id)->first();
         if ($row) {
@@ -114,30 +107,10 @@ final readonly class PortfolioReviewReadService
                 'hash' => (string) $row->content_hash,
                 'revision' => (int) $row->revision,
                 'published_at' => $row->published_at,
-                'stored' => true,
             ];
         }
 
-        return $this->legacyPublication($user, $snapshot);
-    }
-
-    private function legacyPublication(User $user, ?array $snapshot): ?array
-    {
-        if ($user->portfolio_sharing_status !== 'approved' || ! $user->portfolio_approved_hash) {
-            return null;
-        }
-        $snapshot ??= $this->snapshot($user);
-        if (! hash_equals((string) $user->portfolio_approved_hash, $snapshot['hash'])) {
-            return null;
-        }
-
-        return [
-            'content' => $snapshot['content'],
-            'hash' => $snapshot['hash'],
-            'revision' => $snapshot['revision'],
-            'published_at' => $user->portfolio_reviewed_at,
-            'stored' => false,
-        ];
+        return null;
     }
 
     /**
@@ -146,12 +119,12 @@ final readonly class PortfolioReviewReadService
      *
      * @return array{publication:array,projects:list<array{content:array,item:PortfolioItem}>}|null
      */
-    public function livePublication(User $user, ?array $snapshot = null): ?array
+    public function livePublication(User $user): ?array
     {
         if (! $this->canShare($user)) {
             return null;
         }
-        $publication = $this->publication($user, $snapshot);
+        $publication = $this->publication($user);
         if (! $publication) {
             return null;
         }
@@ -209,14 +182,14 @@ final readonly class PortfolioReviewReadService
             && $this->shareIdentity->isValidUnlistedSlug((string) $user->portfolio_slug);
     }
 
-    /** A metadata read must still reject corrupt stored publications and stale legacy approvals. */
-    private function liveMetadata(User $user, ?array $snapshot = null): ?array
+    /** A metadata read rejects corrupt publications and projects without surviving files. */
+    private function liveMetadata(User $user): ?array
     {
         if (! $this->canShare($user)) {
             return null;
         }
 
-        $publication = $this->publication($user, $snapshot);
+        $publication = $this->publication($user);
         if (! $publication || $this->effectiveProjects($user, $publication['content'], limit: 1) === []) {
             return null;
         }
@@ -286,7 +259,7 @@ final readonly class PortfolioReviewReadService
         $current = User::query()->whereKey($user->id)->firstOrFail();
         $snapshot = $this->snapshot($current);
         $status = $this->status($current, $snapshot);
-        $live = $this->liveMetadata($current, $snapshot);
+        $live = $this->liveMetadata($current);
         $publishedAt = $live['published_at'] ?? null;
 
         return [
@@ -314,14 +287,6 @@ final readonly class PortfolioReviewReadService
         }
 
         return RoknPublicUrl::portfolio((string) $current->portfolio_slug);
-    }
-
-    private function draftMatchesPublication(User $user, array $snapshot): bool
-    {
-        $publication = PortfolioPublication::query()->where('user_id', $user->id)->first();
-        $content = $publication ? json_decode((string) $publication->content, true) : null;
-
-        return is_array($content) && hash_equals($this->effectiveHash($user, $content), $snapshot['hash']);
     }
 
     /** Hash of the publication as it is live now, comparable with a draft snapshot hash. */

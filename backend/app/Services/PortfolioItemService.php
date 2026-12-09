@@ -476,9 +476,6 @@ final readonly class PortfolioItemService
                     $affectsPublic = $affectsPublic || $row->is_public;
                 }
             }
-            if ($affectsPublic) {
-                PortfolioModerationService::preserveLegacyPublication((int) $owner->id);
-            }
             foreach ($changes as $position => $ids) {
                 $owner->portfolioItems()->whereIntegerInRaw('id', $ids)->update(['sort_order' => $position]);
             }
@@ -540,7 +537,6 @@ final readonly class PortfolioItemService
                 if ($item->is_public && ! $item->isDirty('hidden_at')) {
                     // The owner edits the published card in this transaction.
                     // Media replacements and visibility changes still use the normal model hooks.
-                    PortfolioModerationService::preserveLegacyPublication((int) $lockedUser->id);
                     $item->saveQuietly();
                     $lockedUser->increment('portfolio_sharing_revision');
                     $moderation->updateDetails($lockedUser->fresh(), (int) $item->id);

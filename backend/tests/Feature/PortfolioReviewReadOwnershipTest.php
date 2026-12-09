@@ -149,7 +149,7 @@ final class PortfolioReviewReadOwnershipTest extends TestCase
         self::assertSame($before, $owner->fresh()->getAttributes());
     }
 
-    public function test_legacy_approval_without_a_publication_is_read_without_backfilling_on_get(): void
+    public function test_account_approval_without_publication_cannot_expose_work_or_write_on_get(): void
     {
         $owner = $this->owner();
         $item = PortfolioItem::query()->create(['user_id' => $owner->id, 'title' => 'Legacy approved work', 'is_public' => true]);
@@ -164,8 +164,10 @@ final class PortfolioReviewReadOwnershipTest extends TestCase
         DB::enableQueryLog();
         DB::flushQueryLog();
         $public = app(PublicPortfolioService::class);
-        self::assertSame('Legacy approved work', $public->find($owner->portfolio_slug)['projects'][0]['title']);
-        self::assertSame('Legacy approved work', $public->adminPreview($owner)['projects'][0]['title']);
+        self::assertNull($public->find($owner->portfolio_slug));
+        self::assertSame([], $public->adminPreview($owner)['projects']);
+        self::assertSame('pending', app(PortfolioReviewReadService::class)->status($owner));
+        self::assertNull(app(PortfolioReviewReadService::class)->publicUrlFor($owner));
         $this->assertOnlyReadQueries();
         self::assertSame($before, $owner->fresh()->getAttributes());
         self::assertSame(0, PortfolioPublication::query()->count());

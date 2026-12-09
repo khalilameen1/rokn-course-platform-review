@@ -120,6 +120,11 @@ final class PortfolioSharingAwarenessTest extends TestCase
         $owner = $owner->fresh();
         $snapshot = app(PortfolioReviewReadService::class)->snapshot($owner);
         $owner->forceFill(['portfolio_sharing_status' => 'approved', 'portfolio_approved_hash' => $snapshot['hash']])->save();
+        \App\Models\PortfolioPublication::query()->updateOrCreate(['user_id' => $owner->id], [
+            'revision' => $snapshot['revision'], 'content_hash' => $snapshot['hash'],
+            'content' => json_encode($snapshot['content'], JSON_THROW_ON_ERROR),
+            'published_at' => now(),
+        ]);
     }
 
     private function item(User $owner, bool $public = true): PortfolioItem

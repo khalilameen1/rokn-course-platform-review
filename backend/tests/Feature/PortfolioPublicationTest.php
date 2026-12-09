@@ -666,23 +666,25 @@ final class PortfolioPublicationTest extends TestCase
         self::assertSame('approved', $owner->fresh()->portfolio_sharing_status);
     }
 
-    public function test_a_pre_publication_approval_survives_the_first_edit(): void
+    public function test_account_approval_does_not_publish_drafts_on_edit(): void
     {
         $owner = $this->owner();
-        $item = $this->work($owner, 'Approved before publications');
+        $item = $this->work($owner, 'Unpublished work');
         $snapshot = app(PortfolioReviewReadService::class)->snapshot($owner->fresh());
         DB::table('users')->where('id', $owner->id)->update([
             'portfolio_sharing_status' => 'approved', 'portfolio_approved_hash' => $snapshot['hash'],
         ]);
+
+        $item->update(['title' => 'Edited unpublished work']);
+
         self::assertSame(0, DB::table('portfolio_publications')->count());
+        $this->get(route('portfolio.public', $owner->portfolio_slug))->assertNotFound();
+        self::assertFalse(app(PortfolioReviewReadService::class)->ownerState($owner)['published']);
 
-        $item->update(['title' => 'Edited before any public read']);
-
+        $this->approve($owner);
         self::assertSame(1, DB::table('portfolio_publications')->count());
         $this->get(route('portfolio.public', $owner->portfolio_slug))->assertOk()
-            ->assertSee('Approved before publications')->assertDontSee('Edited before any public read');
-        $stored = DB::table('portfolio_publications')->where('user_id', $owner->id)->first();
-        self::assertSame($snapshot['hash'], PortfolioReviewReadService::hashContent(json_decode($stored->content, true)));
+            ->assertSee('Edited unpublished work');
     }
 
     public function test_migration_backfills_project_public_ids_and_resumes(): void

@@ -18,9 +18,6 @@ class PortfolioItem extends Model
                 $item->public_id = (string) Str::uuid();
             }
         });
-        // Capture a pre-publication approval before the first change moves the draft.
-        static::saving(fn (PortfolioItem $item) => PortfolioModerationService::preserveLegacyPublication((int) $item->user_id));
-        static::deleting(fn (PortfolioItem $item) => PortfolioModerationService::preserveLegacyPublication((int) $item->user_id));
         static::saved(function (PortfolioItem $item): void {
             if (($item->is_public || $item->getRawOriginal('is_public'))
                 && ($item->wasRecentlyCreated || $item->wasChanged([
