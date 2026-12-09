@@ -20,6 +20,7 @@ use App\Services\NotificationCampaignService;
 use App\Services\StudentNotificationPresentationService;
 use App\Support\NotificationAudience;
 use App\Support\NotificationCampaignIntent;
+use App\Support\NotificationRecipientSelector;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Kreait\Firebase\Contract\Messaging;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\EnrolledCourseWorkflowTestCase;
 
 final class NotificationCampaignDeliveryTest extends EnrolledCourseWorkflowTestCase
@@ -359,6 +361,58 @@ final class NotificationCampaignDeliveryTest extends EnrolledCourseWorkflowTestC
             ->where('delivery_key', 'broadcast:retry-safe')
             ->distinct('user_id')
             ->count('user_id'));
+    }
+
+    #[DataProvider('recipientChanges')]
+    public function test_recipient_preferences_are_rechecked_between_preview_and_delivery(
+        string $type,
+        array $changes,
+        bool $receivesInbox
+    ): void {
+        $student = $this->user('recipient@example.com');
+        Queue::fake([SendUserPushNotification::class]);
+        $selected = NotificationRecipientSelector::students($type, NotificationAudience::ALL, null)
+            ->pluck('id')->all();
+        self::assertSame([$student->id], $selected);
+        $key = 'campaign:changed-preferences';
+        $campaign = $this->notificationCampaign($key, [
+            'notification_type' => $type,
+            'status' => NotificationCampaign::STATUS_DELIVERING,
+            'recipients_count' => 1,
+            'selection_finished_at' => now(),
+        ]);
+        NotificationCampaignRecipient::query()->create([
+            'notification_campaign_id' => $campaign->id,
+            'user_id' => $student->id,
+            'status' => NotificationCampaignRecipient::STATUS_PENDING,
+        ]);
+
+        DB::table('users')->where('id', $student->id)->update($changes);
+        self::assertSame($receivesInbox ? 1 : 0,
+            NotificationRecipientSelector::students($type, NotificationAudience::ALL, null)->count());
+        (new DeliverStudentNotificationChunk($selected, $key))->handle();
+
+        self::assertSame($receivesInbox ? 1 : 0, StudentNotification::query()
+            ->where('delivery_key', $key)->where('user_id', $student->id)->count());
+        $this->assertDatabaseHas('notification_campaign_recipients', [
+            'notification_campaign_id' => $campaign->id,
+            'user_id' => $student->id,
+            'status' => $receivesInbox
+                ? NotificationCampaignRecipient::STATUS_INBOX
+                : NotificationCampaignRecipient::STATUS_SKIPPED,
+            'resolution_code' => $receivesInbox ? null : 'preference_or_course_changed',
+        ]);
+    }
+
+    public static function recipientChanges(): array
+    {
+        return [
+            'marketing opt-out' => ['admin_broadcast', ['marketing_notifications_enabled' => false], false],
+            'inactive account' => ['admin_broadcast', ['active' => false], false],
+            'staff account' => ['admin_broadcast', ['role' => 'admin'], false],
+            'push disabled but inbox available' => ['admin_broadcast', ['notifications_status' => false], true],
+            'service notice survives marketing opt-out' => ['service_notice', ['marketing_notifications_enabled' => false], true],
+        ];
     }
 
     public function test_chunk_rechecks_course_audience_after_selection(): void

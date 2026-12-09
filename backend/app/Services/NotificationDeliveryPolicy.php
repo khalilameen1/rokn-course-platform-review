@@ -129,6 +129,12 @@ final class NotificationDeliveryPolicy
         return $flags;
     }
 
+    /** @return Builder<User> */
+    public static function eligibleInboxRecipients(string $type): Builder
+    {
+        return User::query()->students()->where(self::recipientFlags(false, self::isMarketing($type)));
+    }
+
     public static function pushWindowStart(): Carbon
     {
         return now()->subDays(7);

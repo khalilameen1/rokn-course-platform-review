@@ -1009,6 +1009,10 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 **تتبّع القرار**
 
+[سياسة التسليم](../backend/app/Services/NotificationDeliveryPolicy.php) تملك شروط نشاط الحساب وقبول التسويق
+[اختيار المستلمين](../backend/app/Support/NotificationRecipientSelector.php) يستخدمها للمعاينة والإرسال ويضيف شروط جمهور الكورس وفترة الانتظار
+تُراجع الأهلية مرة أخرى تحت قفل المستلم قبل كتابة الإشعار وقفل إشعارات الجهاز لا يمنع صندوق الإشعارات داخل التطبيق
+
 إلغاء الحملة وإعادة المحاولة يمران من [إجراء الحملة](../backend/app/Filament/Support/NotificationCampaignAction.php) إلى `cancel` و`retry` في [خدمة الحملات](../backend/app/Services/NotificationCampaignService.php)
 
 إرسال تجربة من [صفحة إنشاء الحملة](../backend/app/Filament/Resources/NotificationCampaignResource/Pages/CreateNotificationCampaign.php) بيختبر حساب واحد

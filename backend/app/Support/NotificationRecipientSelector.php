@@ -32,11 +32,7 @@ final class NotificationRecipientSelector
         array $excludeUserIds = [],
         ?string $deliveryKey = null
     ): Builder {
-        $query = User::query()->students()->where('active', true);
-
-        if (NotificationDeliveryPolicy::isMarketing($notificationType)) {
-            $query->where('marketing_notifications_enabled', true);
-        }
+        $query = NotificationDeliveryPolicy::eligibleInboxRecipients($notificationType);
 
         $cooldownHours = NotificationDeliveryPolicy::cooldownHours($notificationType);
         if ($cooldownHours > 0) {
