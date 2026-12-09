@@ -230,7 +230,7 @@ describe('confirmed portfolio actions versus native outbox cleanup', () => {
           operation === 'delete' ? mockDelete : mockPost,
         ).toHaveBeenCalledTimes(1);
         if (operation === 'finalize') {
-          expect(mockPost).toHaveBeenCalledWith('portfolio/9/finalize');
+          expect(mockPost).toHaveBeenCalledWith('portfolio/9/finalize', {publish: true});
         }
         await act(async () => {
           await jest.advanceTimersByTimeAsync(1500);
@@ -525,7 +525,7 @@ describe('confirmed portfolio actions versus native outbox cleanup', () => {
         await completion;
       });
       expect(mockPost).toHaveBeenCalledTimes(1);
-      expect(mockPost).toHaveBeenCalledWith('portfolio/9/finalize');
+      expect(mockPost).toHaveBeenCalledWith('portfolio/9/finalize', {publish: true});
       expect(owner.saving).toBe(false);
       expect(owner.selected?.shareReady).toBe(true);
     } finally {

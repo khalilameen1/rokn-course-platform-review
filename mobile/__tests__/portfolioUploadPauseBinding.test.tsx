@@ -1,4 +1,3 @@
-import {portfolioNeedsPublicationRecovery} from '../src/screens/Profile/portfolioState';
 import React, {useState} from 'react';
 import {Alert} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -205,7 +204,7 @@ describe('real portfolio selection, durable pause, transport abort and explicit 
     jest.restoreAllMocks();
   });
 
-  it('opens a finalized project awaiting moderation without offering or replaying completion', async () => {
+  it('offers publication for prepared work without publishing when opened', async () => {
     const pendingReview = {...item(true), is_live: false};
     mockGet.mockResolvedValue({data: {data: pendingReview}});
     await act(async () => {
@@ -213,8 +212,7 @@ describe('real portfolio selection, durable pause, transport abort and explicit 
       await flush();
     });
     expect(owner.selected?.shareReady).toBe(false);
-    expect(owner.selectedAction).toBeNull();
-    expect(portfolioNeedsPublicationRecovery(projects[0])).toBe(false);
+    expect(owner.selectedAction).toBe('complete');
     expect(mockPost).not.toHaveBeenCalled();
   });
 
@@ -279,12 +277,18 @@ describe('real portfolio selection, durable pause, transport abort and explicit 
 
     await act(async () => {
       lastUpload.resolve();
+      await editing;
+    });
+    expect(mockPost).toHaveBeenCalledTimes(2);
+    let publishing!: Promise<void>;
+    await act(async () => {
+      publishing = owner.finalizeSelectedProject();
       await finalizeStarted.promise;
     });
     expectProject(['71', '72', '73'], false);
     await act(async () => {
       confirmation.resolve();
-      await editing;
+      await publishing;
     });
     expect(mockPost.mock.calls.map(([url]) => url)).toEqual([
       'portfolio/9/media',
@@ -335,6 +339,8 @@ describe('real portfolio selection, durable pause, transport abort and explicit 
       await flush();
     });
     expect(mockPost.mock.calls[1][2].headers['Idempotency-Key']).toBe(uuid);
+    expect(mockPost).toHaveBeenCalledTimes(2);
+    await act(async () => owner.finalizeSelectedProject());
     expect(mockPost.mock.calls.map(([url]) => url)).toEqual([
       'portfolio/9/media',
       'portfolio/9/media',

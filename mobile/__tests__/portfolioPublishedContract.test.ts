@@ -173,7 +173,7 @@ describe('published portfolio contract (backend 510b9e76)', () => {
       publishedAt: '2026-10-01T10:00:00+00:00',
     });
     expect(portfolioSharingNotice(profile)).toBe(
-      'تعديلاتك قيد المراجعة والنسخة المنشورة شغالة',
+      '',
     );
   });
 

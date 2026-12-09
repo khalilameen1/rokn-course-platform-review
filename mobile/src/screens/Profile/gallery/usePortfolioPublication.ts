@@ -32,8 +32,7 @@ const RETRY_DELAYS_MS = [3_000, 7_000, 15_000, 30_000];
 /**
  * Owns the short gap between an accepted upload and Bunny making that media
  * playable. Upload state never doubles as publication state: the server is
- * re-read before each retry. Finalize completes the owner item; public sharing
- * separately requires approval of the current portfolio snapshot.
+ * re-read before each retry. Retries only follow an explicit request to publish this work.
  */
 export const usePortfolioPublication = ({
   commit,
@@ -95,7 +94,7 @@ export const usePortfolioPublication = ({
         assertAccountSessionBoundary(boundary);
         if (!isCurrent()) return 'processing';
         commit(published);
-        return 'published';
+        return published.live === false ? 'incomplete' : 'published';
       } catch (error: unknown) {
         if (isPortfolioAccountChangedError(error)) throw error;
         if (!isCurrent()) return 'processing';

@@ -72,7 +72,7 @@ export const toPortfolioProject = (item: PortfolioItem): Project => ({
   courseId: item.courseId,
   sourceProjectId: item.sourceProjectId,
   media: item.media,
-  // A project page 404s until review even when its files are published.
+  // Older prepared uploads may have ready media without a public page.
   publicationState: item.publicationState,
   shareReady: item.publicationState === 'published' && item.live !== false,
   uploadedMediaCount: item.uploadedMediaCount,

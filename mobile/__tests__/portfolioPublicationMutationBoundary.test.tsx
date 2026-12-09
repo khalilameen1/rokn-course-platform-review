@@ -244,6 +244,8 @@ describe('portfolio publication versus newer mutations', () => {
     });
     mockFinalize.mockResolvedValue(published({media: [newMedia]}));
     await settle(() => owner.addSelectedMedia());
+    expect(projects[0].shareReady).toBe(false);
+    await settle(() => owner.finalizeSelectedProject());
     expect(projects[0].media.map(media => media.id)).toEqual(['72']);
     expect(projects[0].shareReady).toBe(true);
     expect(owner.selected?.media.map(media => media.id)).toEqual(['72']);
@@ -268,7 +270,7 @@ describe('portfolio publication versus newer mutations', () => {
     expect(owner.selected?.title).toBe('العنوان المحفوظ');
   });
 
-  it('defers replay publication during an edit, then reads the saved version', async () => {
+  it('saving edits never publishes a draft in the background', async () => {
     const update = deferred<PortfolioItem>();
     mockUpdate.mockReturnValueOnce(update.promise);
     await settle(() => owner.beginEdit());
@@ -277,7 +279,6 @@ describe('portfolio publication versus newer mutations', () => {
     await settle(() => {
       saving = owner.saveProjectEdits();
     });
-    await settle(() => owner.settleUploadedProjects(['9']));
     expect(mockFinalize).not.toHaveBeenCalled();
     await settle(async () => {
       update.resolve(item({title: 'عنوان بعد التعديل'}));
@@ -287,8 +288,8 @@ describe('portfolio publication versus newer mutations', () => {
     await act(async () => {
       await jest.advanceTimersByTimeAsync(3_000);
     });
-    expect(mockFinalize).toHaveBeenCalledTimes(1);
+    expect(mockFinalize).not.toHaveBeenCalled();
     expect(projects[0].title).toBe('عنوان بعد التعديل');
-    expect(owner.selected?.shareReady).toBe(true);
+    expect(owner.selected?.shareReady).toBe(false);
   });
 });
