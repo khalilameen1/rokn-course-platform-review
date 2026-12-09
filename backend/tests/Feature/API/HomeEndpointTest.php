@@ -41,6 +41,7 @@ class HomeEndpointTest extends ApiTestCase
 
     protected function tearDown(): void
     {
+        Schema::dropIfExists('app_versions');
         Schema::dropIfExists('contacts');
         Schema::dropIfExists('design_settings');
 
@@ -127,10 +128,18 @@ class HomeEndpointTest extends ApiTestCase
 
     public function test_can_check_app_version(): void
     {
-        $response = $this->postJson('/api/v1/app/check-version', [
+        Schema::create('app_versions', function (Blueprint $table): void {
+            $table->id();
+            $table->string('platform');
+            $table->string('distribution_channel');
+            $table->boolean('is_active');
+            $table->integer('version_code');
+        });
+
+        $this->postJson('/api/v1/app/check-version', [
             'platform' => 'android',
-            'version' => '1.0.0',
-        ]);
-        $this->assertNotEquals(404, $response->status());
+            'version' => 1,
+            'distribution_channel' => 'play',
+        ])->assertOk()->assertJsonPath('data.update_required', false);
     }
 }

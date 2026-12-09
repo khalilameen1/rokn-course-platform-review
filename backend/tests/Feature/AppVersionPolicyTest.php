@@ -86,6 +86,7 @@ class AppVersionPolicyTest extends TestCase
         $this->postJson('/api/v1/app/check-version', [
             'platform' => 'android',
             'version' => 10,
+            'distribution_channel' => 'play',
         ])->assertOk()
             ->assertJsonPath('data.update_required', false)
             ->assertJsonPath('data.is_force_update', false)
@@ -148,16 +149,30 @@ class AppVersionPolicyTest extends TestCase
             ->assertJsonPath('data.latest_version', '1.9.0');
     }
 
-    public function test_ios_old_clients_fall_back_to_semantic_marketing_version(): void
+    public function test_ios_requires_a_build_number_and_an_explicit_channel(): void
     {
-        $this->insertVersion('ios', '1.2.0', null, 20, true);
-
         $this->postJson('/api/v1/app/check-version', [
             'platform' => 'ios',
             'version' => '1.1.0',
-        ])->assertOk()
-            ->assertJsonPath('data.update_required', true)
+        ])->assertUnprocessable()->assertJsonValidationErrors(['build_number', 'distribution_channel']);
+    }
+
+    public function test_ios_forced_hops_use_build_numbers_and_ignore_rows_without_them(): void
+    {
+        $this->insertVersion('ios', '9.0.0', null, 40, true, 'appstore');
+        $this->insertVersion('ios', '1.0.0', null, 41, false, 'appstore');
+        $this->insertVersion('ios', '99.0.0', null, null, true, 'appstore');
+        $payload = ['platform' => 'ios', 'version' => '9.0.0', 'distribution_channel' => 'appstore'];
+
+        $this->postJson('/api/v1/app/check-version', $payload + ['build_number' => 39])
+            ->assertOk()->assertJsonPath('data.latest_build_number', 41)
+            ->assertJsonPath('data.minimum_supported_build_number', 40)
             ->assertJsonPath('data.is_force_update', true);
+        $this->postJson('/api/v1/app/check-version', $payload + ['build_number' => 40])
+            ->assertOk()->assertJsonPath('data.update_required', true)
+            ->assertJsonPath('data.is_force_update', false);
+        $this->postJson('/api/v1/app/check-version', $payload + ['build_number' => 41])
+            ->assertOk()->assertJsonPath('data.update_required', false);
     }
 
     public function test_invalid_platform_specific_versions_are_rejected(): void
@@ -201,27 +216,16 @@ class AppVersionPolicyTest extends TestCase
             ->assertJsonPath('data.download_url', 'https://rokn.app/downloads/Rokn.apk');
     }
 
-    public function test_android_client_without_channel_prefers_legacy_then_safe_play_fallback(): void
+    public function test_android_requires_an_explicit_channel_instead_of_guessing_a_store(): void
     {
         $this->insertVersion('android', '3.0.0', 30, null, false, 'play');
         $this->insertVersion('android', '4.0.0', 40, null, true, 'direct');
-
-        $this->postJson('/api/v1/app/check-version', [
-            'platform' => 'android',
-            'version' => 20,
-        ])->assertOk()
-            ->assertJsonPath('data.latest_version_code', 30)
-            ->assertJsonPath('data.distribution_channel', 'play')
-            ->assertJsonPath('data.download_url', 'https://play.google.com/store/apps/details?id=com.rokn');
-
         $this->insertVersion('android', '2.5.0', 25, null, false, null);
 
         $this->postJson('/api/v1/app/check-version', [
             'platform' => 'android',
             'version' => 20,
-        ])->assertOk()
-            ->assertJsonPath('data.latest_version_code', 25)
-            ->assertJsonPath('data.distribution_channel', null);
+        ])->assertUnprocessable()->assertJsonValidationErrors('distribution_channel');
     }
 
     public function test_contract_incompatibility_forces_only_an_actionable_newer_release(): void
@@ -299,7 +303,7 @@ class AppVersionPolicyTest extends TestCase
             ->assertJsonMissingPath('data.download_url');
     }
 
-    public function test_invalid_channel_row_falls_back_to_a_valid_legacy_release(): void
+    public function test_unassigned_release_is_not_a_fallback_for_an_invalid_channel_row(): void
     {
         DB::table('app_versions')->insert([
             [
@@ -333,9 +337,10 @@ class AppVersionPolicyTest extends TestCase
             'version' => 30,
             'distribution_channel' => 'play',
         ])->assertOk()
-            ->assertJsonPath('data.latest_version_code', 32)
+            ->assertJsonPath('data.update_required', false)
+            ->assertJsonPath('data.policy_configured', false)
             ->assertJsonPath('data.is_force_update', false)
-            ->assertJsonPath('data.download_url', 'https://play.google.com/store/apps/details?id=com.rokn');
+            ->assertJsonMissingPath('data.download_url');
     }
 
     public function test_launch_readiness_requires_an_active_valid_release_for_each_declared_channel(): void

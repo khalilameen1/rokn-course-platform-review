@@ -29,16 +29,10 @@ final class AppVersionController extends Controller
             'version' => $platform === 'android'
                 ? ['required', 'integer', 'min:1']
                 : ['required', 'string', 'max:'.config('learner_contracts.app_release.version_name_length'), 'regex:'.AppReleasePolicyService::VERSION_PATTERN],
-            // New iOS clients send the monotonic CFBundleVersion. Older clients
-            // remain supported through the marketing-version fallback below.
             'build_number' => $platform === 'ios'
-                ? ['nullable', 'integer', 'min:1']
+                ? ['required', 'integer', 'min:1']
                 : ['prohibited'],
-            'distribution_channel' => $platform === 'ios'
-                ? ['nullable', Rule::in(['appstore'])]
-                : ['nullable', Rule::in(['play', 'direct'])],
-            // Additive negotiation fields are optional so released clients
-            // built before this contract continue to receive update policy.
+            'distribution_channel' => ['required', Rule::in($this->releasePolicy->channelsForPlatform($platform))],
             'api_contract_version' => ['sometimes', 'integer', 'min:1', 'max:1000'],
             'capabilities' => ['sometimes', 'array', 'max:32'],
             'capabilities.*' => ['string', 'max:64', 'regex:/^[a-z0-9_]+$/'],
@@ -50,9 +44,7 @@ final class AppVersionController extends Controller
             /** @var Collection<int, AppVersion> $versions */
             $versions = $this->releasePolicy->activeVersions(
                 (string) $validated['platform'],
-                isset($validated['distribution_channel'])
-                    ? (string) $validated['distribution_channel']
-                    : null,
+                (string) $validated['distribution_channel'],
             );
         } catch (QueryException $exception) {
             report($exception);
@@ -64,116 +56,27 @@ final class AppVersionController extends Controller
             return $this->noUpdateResponse($clientCompatibility);
         }
 
-        if ($validated['platform'] === 'android') {
-            return $this->androidResponse(
-                $versions,
-                (int) $validated['version'],
-                $clientCompatibility,
-            );
-        }
+        $identifier = $this->releasePolicy->buildIdentifier((string) $validated['platform']);
+        $currentBuild = (int) ($validated['platform'] === 'ios'
+            ? $validated['build_number']
+            : $validated['version']);
 
-        return $this->iosResponse(
-            $versions,
-            (string) $validated['version'],
-            isset($validated['build_number']) ? (int) $validated['build_number'] : null,
-            $clientCompatibility,
-        );
-    }
-
-    /**
-     * @param  Collection<int, AppVersion>  $versions
-     * @param  array{compatible: bool, client_version: int, missing_capabilities: list<string>}  $clientCompatibility
-     */
-    private function androidResponse(
-        Collection $versions,
-        int $currentCode,
-        array $clientCompatibility,
-    ): JsonResponse {
-        /** @var AppVersion|null $latest */
-        $latest = $versions
-            ->filter(fn (AppVersion $version): bool => $version->version_code !== null)
-            ->sortByDesc(fn (AppVersion $version): int => (int) $version->version_code)
-            ->first();
-
-        if (! $latest) {
-            return $this->noUpdateResponse($clientCompatibility);
-        }
-
-        $updateRequired = (int) $latest->version_code > $currentCode;
-        $forceUpdate = $updateRequired && (! $clientCompatibility['compatible'] || $versions->contains(
-            fn (AppVersion $version): bool => $version->version_code !== null
-                && (int) $version->version_code > $currentCode
-                && $version->is_force_update,
-        ));
-
-        $minimumSupportedCode = $versions
-            ->filter(fn (AppVersion $version): bool => $version->version_code !== null && $version->is_force_update
-            )
-            ->max(fn (AppVersion $version): int => (int) $version->version_code);
-
-        return $this->versionResponse(
-            $latest,
-            $updateRequired,
-            $forceUpdate,
-            $minimumSupportedCode !== null ? (int) $minimumSupportedCode : null,
-            null,
-            $clientCompatibility,
-        );
-    }
-
-    /**
-     * @param  Collection<int, AppVersion>  $versions
-     * @param  array{compatible: bool, client_version: int, missing_capabilities: list<string>}  $clientCompatibility
-     */
-    private function iosResponse(
-        Collection $versions,
-        string $currentVersion,
-        ?int $currentBuild,
-        array $clientCompatibility,
-    ): JsonResponse {
         /** @var AppVersion $latest */
-        $latest = $versions->sort(function (AppVersion $left, AppVersion $right): int {
-            $leftBuild = $left->build_number;
-            $rightBuild = $right->build_number;
-
-            if ($leftBuild !== null && $rightBuild !== null && $leftBuild !== $rightBuild) {
-                return (int) $rightBuild <=> (int) $leftBuild;
-            }
-            if (($leftBuild !== null) !== ($rightBuild !== null)) {
-                return $leftBuild !== null ? -1 : 1;
-            }
-
-            return version_compare((string) $right->version_name, (string) $left->version_name);
-        })->first();
-
-        if ($currentBuild !== null && $latest->build_number !== null) {
-            $updateRequired = (int) $latest->build_number > $currentBuild;
-            $forceUpdate = $updateRequired && (! $clientCompatibility['compatible'] || $versions->contains(
-                fn (AppVersion $version): bool => $version->build_number !== null
-                    && (int) $version->build_number > $currentBuild
-                    && $version->is_force_update,
-            ));
-        } else {
-            // Backwards compatibility for clients released before build_number
-            // was added to the request contract.
-            $updateRequired = version_compare((string) $latest->version_name, $currentVersion, '>');
-            $forceUpdate = $updateRequired && (! $clientCompatibility['compatible'] || $versions->contains(
-                fn (AppVersion $version): bool => version_compare((string) $version->version_name, $currentVersion, '>')
-                    && $version->is_force_update,
-            ));
-        }
-
+        $latest = $versions->sortByDesc(fn (AppVersion $version): int => (int) $version->{$identifier})->first();
         $minimumSupportedBuild = $versions
-            ->filter(fn (AppVersion $version): bool => $version->build_number !== null && $version->is_force_update
-            )
-            ->max(fn (AppVersion $version): int => (int) $version->build_number);
+            ->filter(fn (AppVersion $version): bool => (bool) $version->is_force_update)
+            ->max(fn (AppVersion $version): int => (int) $version->{$identifier});
+        $updateRequired = (int) $latest->{$identifier} > $currentBuild;
+        $forceUpdate = $updateRequired && (
+            ! $clientCompatibility['compatible'] || (int) $minimumSupportedBuild > $currentBuild
+        );
 
         return $this->versionResponse(
             $latest,
             $updateRequired,
             $forceUpdate,
-            null,
-            $minimumSupportedBuild !== null ? (int) $minimumSupportedBuild : null,
+            $identifier === 'version_code' && $minimumSupportedBuild !== null ? (int) $minimumSupportedBuild : null,
+            $identifier === 'build_number' && $minimumSupportedBuild !== null ? (int) $minimumSupportedBuild : null,
             $clientCompatibility,
         );
     }

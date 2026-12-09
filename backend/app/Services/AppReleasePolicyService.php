@@ -39,6 +39,15 @@ final class AppReleasePolicyService
         };
     }
 
+    /** @return list<string> */
+    public function channelsForPlatform(string $platform): array
+    {
+        return array_values(array_filter(
+            $this->channels(),
+            fn (string $channel): bool => $this->platformForChannel($channel) === $platform,
+        ));
+    }
+
     public function publicContractIdentity(): string
     {
         $fingerprints = array_values(array_unique(array_map(
@@ -108,99 +117,26 @@ final class AppReleasePolicyService
     }
 
     /** @return Collection<int, AppVersion> */
-    public function activeVersions(string $platform, ?string $channel): Collection
+    public function activeVersions(string $platform, string $channel): Collection
     {
-        $base = AppVersion::query()
+        if ($this->platformForChannel($channel) !== $platform) {
+            return collect();
+        }
+
+        return AppVersion::query()
             ->where('platform', $platform)
-            ->where('is_active', true);
-
-        if ($channel !== null) {
-            $exact = $this->usableVersions(
-                (clone $base)->where('distribution_channel', $channel)->get(),
-                $platform,
-                $channel,
-            );
-            if ($exact->isNotEmpty()) {
-                return $exact;
-            }
-
-            return $this->usableVersions(
-                (clone $base)->whereNull('distribution_channel')->get(),
-                $platform,
-                $channel,
-            );
-        }
-
-        if ($platform === 'ios') {
-            $appStore = $this->usableVersions(
-                (clone $base)
-                    ->where('distribution_channel', self::CHANNEL_APP_STORE)
-                    ->get(),
-                $platform,
-                self::CHANNEL_APP_STORE,
-            );
-            if ($appStore->isNotEmpty()) {
-                return $appStore;
-            }
-
-            return $this->usableVersions(
-                (clone $base)->whereNull('distribution_channel')->get(),
-                $platform,
-                self::CHANNEL_APP_STORE,
-            );
-        }
-
-        // Old Android APKs did not declare a channel. A legacy row remains the
-        // operator's explicit cross-channel policy. If it is absent, Play is
-        // the only safe modern fallback: a store build must never be directed
-        // to a sideloaded APK, while a direct install can move to Play when the
-        // application identity and signer match.
-        $legacy = $this->usableVersions(
-            (clone $base)->whereNull('distribution_channel')->get(),
-            $platform,
-            null,
-        );
-        if ($legacy->isNotEmpty()) {
-            return $legacy;
-        }
-
-        return $this->usableVersions(
-            (clone $base)
-                ->where('distribution_channel', self::CHANNEL_PLAY)
-                ->get(),
-            $platform,
-            self::CHANNEL_PLAY,
-        );
+            ->where('distribution_channel', $channel)
+            ->where('is_active', true)
+            ->where($this->buildIdentifier($platform), '>', 0)
+            ->get()
+            // A malformed stored link must not turn into a forced-update wall.
+            ->filter(fn (AppVersion $version): bool => $this->isAllowedDownloadUrl($channel, $version->download_url))
+            ->values();
     }
 
-    /**
-     * Never turn a malformed or stale release row into a forced-update wall.
-     * Dashboard validation protects new writes, while this read-side guard
-     * also covers imported rows and direct database changes.
-     *
-     * @param  Collection<int, AppVersion>  $versions
-     * @return Collection<int, AppVersion>
-     */
-    private function usableVersions(Collection $versions, string $platform, ?string $requestedChannel): Collection
+    public function buildIdentifier(string $platform): string
     {
-        return $versions->filter(function (AppVersion $version) use ($platform, $requestedChannel): bool {
-            $declared = trim((string) $version->distribution_channel);
-            $channels = $declared !== ''
-                ? [$declared]
-                : ($requestedChannel !== null
-                    ? [$requestedChannel]
-                    : ($platform === 'ios'
-                        ? [self::CHANNEL_APP_STORE]
-                        : [self::CHANNEL_PLAY, self::CHANNEL_DIRECT]));
-
-            foreach ($channels as $channel) {
-                if ($this->isAllowedDownloadUrl($channel, $version->download_url)) {
-                    return true;
-                }
-            }
-
-            return false;
-        })->values();
+        return $platform === 'ios' ? 'build_number' : 'version_code';
     }
 
     /** @return array{ready: bool, required_channels: list<string>, channels: array<string, array{ready: bool, reason: ?string, release_id: ?int}>} */
@@ -219,9 +155,7 @@ final class AppReleasePolicyService
                     || ! Schema::hasColumn('app_versions', 'distribution_channel')) {
                     $status['reason'] = 'schema_missing';
                 } else {
-                    $identifier = $channel === self::CHANNEL_APP_STORE
-                        ? 'build_number'
-                        : 'version_code';
+                    $identifier = $this->buildIdentifier((string) $this->platformForChannel($channel));
                     /** @var AppVersion|null $release */
                     $release = AppVersion::query()
                         ->where('platform', $this->platformForChannel($channel))

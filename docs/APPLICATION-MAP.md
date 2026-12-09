@@ -180,6 +180,7 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **استدعاءات مباشرة**
 
 - [AppReleasePolicyService::activeVersions](../backend/app/Services/AppReleasePolicyService.php) ← `POST /api/v1/app/check-version`
+  - قناة التوزيع ورقم البناء مطلوبان ولا يوجد تخمين للقناة أو مقارنة باسم الإصدار التسويقي
 
 **البيانات**<br>
 [AppVersion](../backend/app/Models/AppVersion.php) → `app_versions`

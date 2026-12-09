@@ -141,7 +141,7 @@ final class AppReleaseAuthoringService
         } else {
             $platform = (string) $data['platform'];
             $channel = (string) $data['distribution_channel'];
-            $identifierColumn = $platform === 'android' ? 'version_code' : 'build_number';
+            $identifierColumn = $this->releasePolicy->buildIdentifier($platform);
             $candidate = (int) $data[$identifierColumn];
             $channelMaximum = (int) AppVersion::query()
                 ->where('platform', $platform)
@@ -183,9 +183,9 @@ final class AppReleaseAuthoringService
     private function isActivatable(AppVersion $version): bool
     {
         $channel = (string) $version->distribution_channel;
-        $hasIdentifier = $version->platform === 'android'
-            ? in_array($channel, ['play', 'direct'], true) && (int) $version->version_code > 0
-            : $channel === 'appstore' && (int) $version->build_number > 0;
+        $identifier = $this->releasePolicy->buildIdentifier((string) $version->platform);
+        $hasIdentifier = $this->releasePolicy->platformForChannel($channel) === $version->platform
+            && (int) $version->{$identifier} > 0;
 
         return $hasIdentifier
             && $this->releasePolicy->isAllowedDownloadUrl($channel, $version->download_url);
