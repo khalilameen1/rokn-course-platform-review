@@ -15,6 +15,19 @@ use Illuminate\Support\Facades\DB;
  */
 class NotificationEndpointTest extends ApiTestCase
 {
+    public function test_informational_notice_has_no_action_but_a_wallet_receipt_stays_actionable(): void
+    {
+        $copy = ['user_id' => $this->user->id, 'title_ar' => 'وصلت رسالة', 'message_ar' => 'بيان عن ركن'];
+        $notice = StudentNotification::query()->create([...$copy, 'notification_type' => 'service_notice']);
+        $receipt = StudentNotification::query()->create([...$copy, 'notification_type' => 'coins_claimed']);
+
+        $this->actingAs($this->user, 'api')->getJson('/api/v1/notifications?pagination_mode=cursor')
+            ->assertOk()->assertJsonFragment(['id' => $notice->id, 'link' => null, 'action_label_ar' => '', 'action_label_en' => '']);
+        $this->getJson('/api/v1/notifications/'.$receipt->id)->assertOk()
+            ->assertJsonPath('data.link', 'rokn://wallet')
+            ->assertJsonPath('data.action_label_ar', 'افتح المحفظة');
+    }
+
     public function test_can_view_all_notifications(): void
     {
         $this->actingAs($this->user, 'api')
