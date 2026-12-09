@@ -9,6 +9,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 final class FeedbackReport extends Model
 {
+    protected static function booted(): void
+    {
+        $notify = static fn () => \App\Events\DashboardListChanged::notify('feedback');
+        static::saved($notify);
+        static::deleted($notify);
+    }
+
     public const CATEGORIES = ['bug' => 'مشكلة', 'suggestion' => 'اقتراح', 'course_content' => 'محتوى', 'playback' => 'تشغيل'];
 
     public const STATUSES = ['new' => 'جديد', 'reviewing' => 'قيد المراجعة', 'waiting_for_user' => 'بانتظار الطالب',

@@ -28,7 +28,10 @@ final class MediaReadinessRecoveryTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_manual_video_probe_completes_the_same_reconciliation_required_by_publish(): void
+    #[DataProvider('manualProbeOutcomes')]
+    public function test_manual_video_probe_completes_the_same_reconciliation_required_by_publish(
+        int $duration, bool $signed, bool $playable
+    ): void
     {
         $administrator = new User;
         $administrator->forceFill([
@@ -62,15 +65,15 @@ final class MediaReadinessRecoveryTest extends TestCase
                 'guid' => $guid,
                 'videoLibraryId' => 123,
                 'status' => 4,
-                'length' => 75,
+                'length' => $duration,
                 'availableResolutions' => '720p,480p',
                 'thumbnailFileName' => 'thumbnail.jpg',
             ],
             'http_status' => 200,
         ]);
-        $delivery->shouldReceive('videoPlayback')->once()->with($guid)->andReturn([
+        $delivery->shouldReceive('videoPlayback')->once()->with($guid)->andReturn($signed ? [
             'url' => 'https://media.example/playlist.m3u8',
-        ]);
+        ] : null);
         Http::fake([
             'https://media.example/playlist.m3u8' => Http::response(
                 "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6.0,\nsegments/0001.ts?token=signed%2Fvalue\n#EXT-X-ENDLIST\n",
@@ -89,13 +92,22 @@ final class MediaReadinessRecoveryTest extends TestCase
             ->from('/dashboard/product-operations')
             ->post(route('admin.media-health.probe', $lesson))
             ->assertRedirect('/dashboard/product-operations')
-            ->assertSessionHas('success', 'الفيديو جاهز للتشغيل');
+            ->assertSessionHas($playable ? 'success' : 'warning', $playable ? 'الفيديو جاهز للتشغيل' : 'الفيديو غير متاح للمشاهدة الآن');
 
         $state = $lesson->mediaState()->firstOrFail();
         self::assertSame('ready', $state->status);
-        self::assertSame(75, $state->duration_seconds);
-        self::assertSame('healthy', $state->integrity_status);
+        self::assertSame($duration, (int) $state->duration_seconds);
+        self::assertSame($playable, $lesson->fresh('mediaState')->hasReadyMediaState());
         self::assertNotNull($state->last_reconciled_at);
+    }
+
+    public static function manualProbeOutcomes(): array
+    {
+        return [
+            'ready' => [75, true, true],
+            'missing duration' => [0, true, false],
+            'quarantined manifest' => [75, false, false],
+        ];
     }
 
     public function test_probe_job_retries_when_bunny_is_ready_before_the_hls_document(): void

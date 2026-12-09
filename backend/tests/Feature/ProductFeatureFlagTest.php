@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 final class ProductFeatureFlagTest extends TestCase
@@ -219,10 +220,29 @@ final class ProductFeatureFlagTest extends TestCase
         foreach (['whatsapp/webhook', 'rewards/daily', 'claim-coins', 'coin-earning-methods/1/start', 'course-codes/redeem'] as $path) {
             $this->postJson('/api/v1/'.$path)->assertServiceUnavailable()->assertJsonPath('code', 'recovery_in_progress');
         }
-        $signed = \Illuminate\Support\Facades\URL::temporarySignedRoute('course-payment.show', now()->addMinutes(5), [
+        $signed = URL::temporarySignedRoute('course-payment.show', now()->addMinutes(5), [
             'checkoutId' => basename($checkout), 'order' => 1,
         ]);
         $this->get($signed)->assertServiceUnavailable()->assertJsonPath('code', 'recovery_in_progress');
+    }
+
+    public function test_checkout_gate_returns_arabic_standard_envelope_and_preserves_recovery_header(): void
+    {
+        $user = User::query()->forceCreate(['name' => 'Buyer', 'role' => 'client', 'active' => true]);
+        $this->actingAs($user, 'api');
+        ProductFeatureFlag::query()->create([
+            'key' => 'checkout', 'enabled' => false, 'rollout_percentage' => 0,
+            'owner' => 'payments', 'reason' => 'Provider maintenance',
+        ]);
+        $this->postJson('/api/v1/course-checkouts', [])->assertServiceUnavailable()
+            ->assertJsonPath('code', 'feature_temporarily_unavailable')
+            ->assertJsonPath('feature', 'checkout')->assertJsonPath('retryable', true)
+            ->assertJsonPath('data', null)->assertJsonStructure(['server_time'])
+            ->assertJsonPath('message', 'الميزة دي مش متاحة دلوقتي');
+        config(['operations.disaster_recovery_mode' => true]);
+        $this->postJson('/api/v1/course-checkouts', [])->assertServiceUnavailable()
+            ->assertHeader('Retry-After', '300')->assertJsonPath('code', 'recovery_in_progress')
+            ->assertJsonPath('feature', 'checkout');
     }
 
     public function test_purchase_and_chat_recovery_routes_remain_available_during_a_pause(): void
@@ -247,7 +267,7 @@ final class ProductFeatureFlagTest extends TestCase
     public function test_mutating_product_routes_are_bound_to_their_server_kill_switches(): void
     {
         foreach ([
-            ['POST', '/api/v1/payment/initiate', 'product.feature:checkout'],
+            ['POST', '/api/v1/course-checkouts', 'product.feature:checkout'],
             ['POST', '/api/v1/lessons/7/playback-manifest', 'product.feature:playback'],
             ['POST', '/api/v1/projects/7/submissions', 'product.feature:project_uploads'],
             ['POST', '/api/v1/courses/7/chat', 'product.feature:ai_chat'],

@@ -16,16 +16,9 @@ class MediaHealthController extends Controller
         Lesson $lesson,
         MediaReconciliationService $reconciliation
     ): RedirectResponse {
-        $result = $reconciliation->reconcileLesson($lesson, true, true);
-        $playable = ($result['playback_status'] ?? null) === 'ready';
-        $healthy = ($result['integrity_status'] ?? null) === 'healthy';
+        $probe = $reconciliation->probeForOperator($lesson);
 
-        return back()->with(
-            $playable && $healthy ? 'success' : 'warning',
-            $playable
-                ? ($healthy ? 'الفيديو جاهز للتشغيل' : 'الفيديو يعمل لكن توجد تفاصيل تحتاج مراجعة')
-                : 'الفيديو لم يجهز للمشاهدة بعد'
-        );
+        return back()->with($probe['healthy'] ? 'success' : 'warning', $probe['message']);
     }
 
     public function probeCourse(

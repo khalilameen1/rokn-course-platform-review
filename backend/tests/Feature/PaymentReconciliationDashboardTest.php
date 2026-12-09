@@ -26,7 +26,7 @@ final class PaymentReconciliationDashboardTest extends TestCase
         parent::setUp();
 
         foreach ([
-            'admin_audit_logs',
+            'activity_log',
             'payment_reconciliation_findings',
             'orders',
             'notifications',
@@ -92,21 +92,8 @@ final class PaymentReconciliationDashboardTest extends TestCase
             $table->json('evidence')->nullable();
             $table->timestamps();
         });
-        Schema::create('admin_audit_logs', function (Blueprint $table): void {
-            $table->bigIncrements('id');
-            $table->string('request_id', 100);
-            $table->unsignedBigInteger('actor_id')->nullable();
-            $table->string('actor_role', 30);
-            $table->string('route_name')->nullable();
-            $table->string('http_method', 10);
-            $table->string('path', 500);
-            $table->json('route_parameters')->nullable();
-            $table->json('request_fields')->nullable();
-            $table->unsignedSmallInteger('response_status');
-            $table->string('ip_address', 45)->nullable();
-            $table->string('user_agent', 500)->nullable();
-            $table->timestamp('occurred_at');
-        });
+        $package = \Composer\InstalledVersions::getInstallPath('lunarphp/core');
+        (require $package.'/database/migrations/2021_08_17_142630_create_activity_log_table.php')->up();
 
         $this->withoutMiddleware(RequireAdminMfa::class);
     }
@@ -114,7 +101,7 @@ final class PaymentReconciliationDashboardTest extends TestCase
     protected function tearDown(): void
     {
         foreach ([
-            'admin_audit_logs',
+            'activity_log',
             'payment_reconciliation_findings',
             'orders',
             'notifications',
@@ -209,16 +196,16 @@ final class PaymentReconciliationDashboardTest extends TestCase
             'admin.payment-reconciliation-findings.reopen',
             'admin.payment-reconciliation-findings.ignore',
         ] as $routeName) {
-            $audit = AdminAuditLog::query()->where('route_name', $routeName)->first();
+            $audit = AdminAuditLog::query()->where('event', $routeName)->first();
             self::assertNotNull($audit, $routeName);
-            self::assertSame($admin->id, $audit->actor_id);
-            self::assertSame('PATCH', $audit->http_method);
-            self::assertContains('note', $audit->request_fields);
-            self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', (string) $audit->ip_address);
-            if ($audit->user_agent !== null) {
-                self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $audit->user_agent);
+            self::assertSame($admin->id, $audit->causer_id);
+            self::assertSame('PATCH', $audit->getExtraProperty('http_method'));
+            self::assertContains('note', $audit->getExtraProperty('request_fields'));
+            self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', (string) $audit->getExtraProperty('ip_address'));
+            if ($audit->getExtraProperty('user_agent') !== null) {
+                self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $audit->getExtraProperty('user_agent'));
             }
-            self::assertNotSame('127.0.0.1', $audit->ip_address);
+            self::assertNotSame('127.0.0.1', $audit->getExtraProperty('ip_address'));
         }
     }
 

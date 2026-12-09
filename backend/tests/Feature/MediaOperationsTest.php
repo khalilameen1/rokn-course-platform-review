@@ -164,8 +164,8 @@ final class MediaOperationsTest extends TestCase
         self::assertNotNull($terminate);
         self::assertSame(['GET', 'HEAD'], $index->methods());
         self::assertSame(['POST'], $terminate->methods());
-        self::assertContains('admin.only', $index->gatherMiddleware());
-        self::assertContains('admin.only', $terminate->gatherMiddleware());
+        self::assertContains('admin', $index->gatherMiddleware());
+        self::assertContains('admin', $terminate->gatherMiddleware());
         self::assertContains('admin.audit', $terminate->gatherMiddleware());
     }
 

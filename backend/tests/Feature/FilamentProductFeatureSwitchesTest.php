@@ -51,6 +51,35 @@ final class FilamentProductFeatureSwitchesTest extends TestCase
         self::assertFalse(app(ProductFeatureFlagService::class)->enabled('checkout', 'user:1'));
     }
 
+    public function test_expired_decision_is_labelled_as_history_in_the_table(): void
+    {
+        ProductFeatureFlag::query()->create([
+            'key' => 'playback', 'enabled' => false, 'rollout_percentage' => 0,
+            'owner' => 'operations', 'reason' => 'Previous maintenance',
+            'expires_at' => BusinessClock::utcNow()->subMinute(),
+        ]);
+        $this->get(ProductFeatureSwitches::getUrl())->assertOk()
+            ->assertSee('القرار انتهى والوضع الآمن ساري')
+            ->assertSee('Previous maintenance');
+    }
+
+    public function test_console_validates_the_decision_and_cannot_leave_a_stale_dashboard_editor_open(): void
+    {
+        $page = Livewire::test(ProductFeatureSwitches::class)->mountTableAction('decide', 'checkout');
+        $args = ['key' => 'checkout', 'state' => 'off', '--owner' => 'operations'];
+        $this->artisan('product:feature', $args + ['--reason' => 'short'])->assertExitCode(2);
+        $this->artisan('product:feature', $args + [
+            '--reason' => 'Provider maintenance', '--expires' => BusinessClock::utcNow()->subMinute()->toIso8601String(),
+        ])->assertExitCode(2);
+        self::assertSame(0, ProductFeatureFlag::query()->count());
+        $this->artisan('product:feature', $args + [
+            '--reason' => 'Provider maintenance', '--expires' => BusinessClock::utcNow()->addHour()->toIso8601String(),
+        ])->assertSuccessful();
+        $page->setTableActionData(['enabled' => true, 'rollout_percentage' => 100, 'reason' => 'Stale browser decision'])
+            ->callMountedTableAction()->assertNotified('تغيّر قرار التشغيل');
+        self::assertFalse(app(ProductFeatureFlagService::class)->enabled('checkout'));
+    }
+
     public function test_invalid_decisions_stay_in_the_modal_without_writes(): void
     {
         Livewire::test(ProductFeatureSwitches::class)->callTableAction('decide', 'ai_chat', [

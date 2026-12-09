@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -21,6 +22,8 @@ class Contact extends Model
     public const RESOLUTION_FULFILLED = 'fulfilled';
 
     public const SELF_SERVICE_COMPLETED = 'self_service_completed';
+
+    public const MANUAL_VERIFIED_DELETION = 'manual_verified_deletion';
 
     public const NO_ACCOUNT_FOUND = 'no_account_found';
 
@@ -75,6 +78,27 @@ class Contact extends Model
     {
         return in_array($this->resolution_status, [self::RESOLUTION_CLOSED, self::RESOLUTION_FULFILLED], true)
             && $this->resolved_at !== null;
+    }
+
+    public function isFulfilled(): bool
+    {
+        return $this->isResolved() && ($this->resolution_status === self::RESOLUTION_FULFILLED
+            || data_get($this->resolution_metadata, 'outcome') === self::MANUAL_VERIFIED_DELETION);
+    }
+
+    public function scopeWithResolution(Builder $query, string $status): Builder
+    {
+        $outcome = 'resolution_metadata->outcome';
+
+        return match ($status) {
+            self::RESOLUTION_FULFILLED => $query->where(fn (Builder $matching) => $matching
+                ->where('resolution_status', self::RESOLUTION_FULFILLED)
+                ->orWhere(fn (Builder $legacy) => $legacy->where('resolution_status', self::RESOLUTION_CLOSED)
+                    ->where($outcome, self::MANUAL_VERIFIED_DELETION))),
+            self::RESOLUTION_CLOSED => $query->where('resolution_status', self::RESOLUTION_CLOSED)
+                ->where(fn (Builder $closed) => $closed->whereNull($outcome)->orWhere($outcome, '!=', self::MANUAL_VERIFIED_DELETION)),
+            default => $query->where('resolution_status', $status),
+        };
     }
 
     public function isProcessing(): bool
