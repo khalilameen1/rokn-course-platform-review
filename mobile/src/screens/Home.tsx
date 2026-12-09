@@ -37,7 +37,6 @@ import {trackProductEvent} from '../services/productAnalytics';
 import {
   buildHomeSections,
   buildQuickSearches,
-  searchHomeCatalogue,
   selectHeroCourses,
   withoutHeroInFirstRail,
 } from './home/homeCatalogue';
@@ -52,7 +51,10 @@ import {useSelector} from 'react-redux';
 import type {RootState} from '../store/store';
 import {useHomeEngagement} from './home/useHomeEngagement';
 import {useHomeSearch} from './home/useHomeSearch';
-import {useHomeStartupHandoff} from './appInitializer/StartupExperience';
+import {
+  useHomeStartupHandoff,
+  useStartupExperience,
+} from './appInitializer/StartupExperience';
 
 const Home = () => {
   const navigation = useNavigation<RootNavigation>();
@@ -86,6 +88,7 @@ const Home = () => {
   const {
     campaignPlaybackTarget,
     catalogue,
+    homeRows,
     error: catalogueError,
     handleScroll: handleCatalogueScroll,
     hasMore,
@@ -93,7 +96,6 @@ const Home = () => {
     loading: catalogueLoading,
     loadingMore,
     loadMoreError,
-    loadedSearchQuery,
     searchResultsReady,
     serverSession,
     refresh: refreshCatalogue,
@@ -129,35 +131,34 @@ const Home = () => {
   }, [offeredCourseId]);
   useHomeStartupHandoff(screenFocused, catalogueLoading);
 
+  const sessionReady = useStartupExperience()?.sessionReady ?? false;
+  const homeViewTracked = useRef(false);
   useEffect(() => {
+    if (!sessionReady || !screenFocused || homeViewTracked.current) return;
+    homeViewTracked.current = true;
     void trackProductEvent({event_name: 'home_viewed', screen_key: 'home'});
-  }, []);
+  }, [screenFocused, sessionReady]);
 
   const heroCourses = useMemo(() => selectHeroCourses(catalogue), [catalogue]);
 
+  const catalogueSections = useMemo(
+    () => buildHomeSections({catalogue, directory: homeRows}),
+    [catalogue, homeRows],
+  );
   const homeSections = useMemo(
-    () => withoutHeroInFirstRail(buildHomeSections({catalogue}), heroCourses),
-    [catalogue, heroCourses],
+    () => withoutHeroInFirstRail(catalogueSections, heroCourses),
+    [catalogueSections, heroCourses],
   );
-
   const quickSearches = useMemo(
-    () => buildQuickSearches(catalogue, []),
-    [catalogue],
-  );
-
-  const searchMatches = useMemo(
-    () =>
-      searchHomeCatalogue({
-        catalogue,
-        remoteCourses,
-        searchQuery: search.query,
-        loadedSearchQuery,
-      }),
-    [catalogue, loadedSearchQuery, remoteCourses, search.query],
+    () => buildQuickSearches(catalogueSections),
+    [catalogueSections],
   );
 
   const normalizedSearchQuery = normalizeText(search.query);
-  const hasSearchQuery = Boolean(normalizedSearchQuery);
+  const hasSearchQuery = Boolean(
+    search.classificationId || normalizedSearchQuery,
+  );
+  const searchMatches = remoteCourses ?? [];
 
   useEffect(() => {
     if (searchResultsReady && searchMatches.length === 0) {
@@ -240,7 +241,6 @@ const Home = () => {
                 style={styles.clearSearch}
                 onPress={() => {
                   search.setQuery('');
-                  search.blur();
                   setSearchOpen(false);
                 }}>
                 <ArrowRight accessible={false} />
@@ -250,9 +250,8 @@ const Home = () => {
                 accessibilityLabel={t('Search')}
                 autoCorrect={false}
                 autoFocus={searchOpen}
-                onBlur={search.blur}
                 onChangeText={search.setQuery}
-                onFocus={search.focus}
+                onFocus={() => setSearchOpen(true)}
                 onSubmitEditing={() =>
                   search.commit(search.query, search.classificationId)
                 }
@@ -283,7 +282,7 @@ const Home = () => {
             recent={search.history}
             searching={hasSearchQuery && catalogueLoading}
             suggestions={quickSearches}
-            visible={(searchOpen || search.focused) && !hasSearchQuery}
+            visible={searchOpen && !hasSearchQuery}
           />
         </ResponsiveFrame>
 
@@ -299,6 +298,7 @@ const Home = () => {
             loadingMore={loadingMore}
             onLoadMore={loadMoreCatalogue}
             onOpenCourse={openCourse}
+            onOpenRow={search.commit}
             onRefresh={refreshCatalogue}
             searchMatches={searchMatches}
             sections={homeSections}

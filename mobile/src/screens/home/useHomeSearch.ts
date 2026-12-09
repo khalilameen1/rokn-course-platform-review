@@ -16,9 +16,7 @@ export const useHomeSearch = (identityKey: string) => {
     setClassificationId(undefined);
     setQueryText(value);
   }, []);
-  const [focused, setFocused] = useState(false);
   const [history, setHistory] = useState<SearchEntry[]>([]);
-  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const historyGenerationRef = useRef(0);
 
   useEffect(() => {
@@ -38,20 +36,12 @@ export const useHomeSearch = (identityKey: string) => {
     };
   }, [identityKey]);
 
-  useEffect(
-    () => () => {
-      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
-    },
-    [],
-  );
-
   const commit = useCallback((rawQuery: string, categoryId?: string) => {
     const value = rawQuery.trim().replace(/\s+/g, ' ');
     if (!value) return;
     const generation = ++historyGenerationRef.current;
     setClassificationId(categoryId);
     setQueryText(value);
-    setFocused(false);
     void rememberSearch({label: value, classificationId: categoryId})
       .then(items => {
         if (generation === historyGenerationRef.current) setHistory(items);
@@ -80,26 +70,10 @@ export const useHomeSearch = (identityKey: string) => {
     });
   }, []);
 
-  const blur = useCallback(() => {
-    if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
-    blurTimerRef.current = setTimeout(() => setFocused(false), 120);
-  }, []);
-
-  const focus = useCallback(() => {
-    if (blurTimerRef.current) {
-      clearTimeout(blurTimerRef.current);
-      blurTimerRef.current = null;
-    }
-    setFocused(true);
-  }, []);
-
   return {
-    blur,
     classificationId,
     clearHistory,
     commit,
-    focus,
-    focused,
     history,
     query,
     setQuery,

@@ -7,8 +7,10 @@ import {withQueryClient} from './helpers/queryClient';
 
 const mockPage = jest.fn();
 const mockTrack = jest.fn(async (_event: unknown) => undefined);
+let mockSessionReady = false;
 const mockStatusTitles: string[] = [];
 jest.mock('@react-navigation/native', () => ({
+  createNavigationContainerRef: () => ({}),
   useNavigation: () => ({navigate: jest.fn()}),
   useIsFocused: () => true,
 }));
@@ -51,7 +53,7 @@ jest.mock('../src/screens/home/HomeOverlays', () => ({
   HomeOverlays: () => null,
 }));
 jest.mock('../src/screens/appInitializer/StartupExperience', () => ({
-  useStartupExperience: () => null,
+  useStartupExperience: () => ({sessionReady: mockSessionReady}),
   useHomeStartupHandoff: () => undefined,
 }));
 jest.mock('../src/assets/SVG', () => ({
@@ -68,8 +70,20 @@ jest.mock('../src/components/containers/Containers', () => {
 });
 jest.mock('../src/components/ui/PremiumUI', () => {
   const ReactModule = require('react');
-  const {Text: NativeText, View} = require('react-native');
+  const {Text: NativeText, View, Pressable} = require('react-native');
   return {
+    SectionHeading: ({
+      title,
+      onAction,
+    }: {
+      title: string;
+      onAction: () => void;
+    }) =>
+      ReactModule.createElement(
+        Pressable,
+        {onPress: onAction, accessibilityLabel: title},
+        ReactModule.createElement(NativeText, null, title),
+      ),
     ResponsiveFrame: ({children}: {children?: React.ReactNode}) =>
       ReactModule.createElement(View, null, children),
     StatusView: ({title}: {title: string}) => {
@@ -134,6 +148,34 @@ const zeroEvents = () =>
 
 describe('Home renders and records only settled search results', () => {
   let renderer: TestRenderer.ReactTestRenderer | undefined;
+  it('does not measure the mounted Home until session restoration settles', async () => {
+    mockPage.mockResolvedValue(page());
+    const renderHome = () => withQueryClient(<Home />);
+    try {
+      await act(async () => {
+        renderer = TestRenderer.create(renderHome());
+      });
+      expect(mockTrack).not.toHaveBeenCalledWith(
+        expect.objectContaining({event_name: 'home_viewed'}),
+      );
+      mockSessionReady = true;
+      await act(async () => {
+        renderer!.update(renderHome());
+      });
+      await act(async () => {
+        renderer!.update(renderHome());
+      });
+      expect(
+        mockTrack.mock.calls.filter(
+          ([event]) =>
+            (event as {event_name: string}).event_name === 'home_viewed',
+        ),
+      ).toHaveLength(1);
+    } finally {
+      mockSessionReady = false;
+    }
+  });
+
   const input = () => renderer!.root.findByType(TextInput);
   const mount = async () => {
     await act(async () => {
@@ -179,7 +221,7 @@ describe('Home renders and records only settled search results', () => {
 
   it('presses a real category chip then types the same label as an independent search', async () => {
     const browse = page('home');
-    browse.courses[0].homeRows = [{id: '17', title: 'إدارة الأعمال', order: 1}];
+    browse.homeRows = [{id: '17', title: 'إدارة الأعمال', order: 1}];
     mockPage
       .mockResolvedValueOnce(browse)
       .mockResolvedValueOnce(page('تسعير المنتجات'));
@@ -207,6 +249,39 @@ describe('Home renders and records only settled search results', () => {
     );
     await act(async () => jest.advanceTimersByTime(1));
     expect(text()).toContain('نتيجة نصية');
+  });
+
+  it('opens a row beyond the first thirty courses without loading later browse pages', async () => {
+    const browse = page('home');
+    browse.courses = Array.from({length: 30}, (_, index) => ({
+      ...browse.courses[0],
+      id: String(index + 1),
+    }));
+    browse.hasMore = true;
+    browse.total = 31;
+    browse.homeRows = [{id: '29', title: 'المونتاج', order: 2}];
+    mockPage
+      .mockResolvedValueOnce(browse)
+      .mockResolvedValueOnce(page('دورة المونتاج'));
+    await act(async () => {
+      renderer = TestRenderer.create(withQueryClient(<Home />));
+    });
+    await act(async () => jest.advanceTimersByTime(1));
+    expect(mockPage).toHaveBeenCalledTimes(1);
+    expect(text()).toContain('المونتاج');
+    const row = renderer!.root.find(
+      node =>
+        node.props.accessibilityLabel === 'المونتاج' &&
+        typeof node.props.onPress === 'function',
+    );
+    await act(async () => row.props.onPress());
+    await act(async () => jest.advanceTimersByTime(1));
+    expect(mockPage).toHaveBeenCalledTimes(2);
+    expect(mockPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({page: 1, classificationId: '29'}),
+    );
+    expect(text()).toContain('دورة المونتاج');
+    expect(text()).not.toContain('home');
   });
 
   it.each([true, false])(
