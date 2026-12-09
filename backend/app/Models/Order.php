@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\KashierGatewayEvidenceService;
 use App\Support\CourseAccessPlanSnapshot;
+use App\Support\Money;
 use App\Support\PaymentEvidencePath;
 use App\Traits\RecordsStaffChanges;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\URL;
 
+/** @property string|null $purpose */
 class Order extends Model
 {
     use HasFactory,  SoftDeletes;
@@ -447,6 +449,22 @@ class Order extends Model
         return $this->status === self::STATUS_APPROVED
             && $this->financial_status === self::FINANCIAL_SETTLED
             && $this->reversed_at === null;
+    }
+
+    public function fundsCourseAccess(): bool
+    {
+        return $this->isFinanciallyEffective()
+            && $this->payment_method !== self::PAYMENT_METHOD_COURSE_CODE
+            && ((int) $this->total_coins > 0 || Money::ofEgp($this->final_amount)->isPositive());
+    }
+
+    public function isPaidUpgradeFor(int $originalOrderId, int $userId, int $courseId): bool
+    {
+        return $this->fundsCourseAccess()
+            && (int) $this->id !== $originalOrderId
+            && $this->parent_order_id !== null
+            && (int) $this->user_id === $userId
+            && (int) $this->course_id === $courseId;
     }
 
     public function financialStatusLabel(): string

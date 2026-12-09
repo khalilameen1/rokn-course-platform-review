@@ -129,7 +129,7 @@ final class CourseCommercialReportService
             ->leftJoin('users as u', 'u.id', '=', 'e.user_id')
             ->leftJoin('orders as plan_order', fn ($join) => $join->on('plan_order.id', '=', 'e.access_plan_order_id')->whereNull('plan_order.deleted_at'))
             ->leftJoin('orders as initial_order', fn ($join) => $join->on('initial_order.id', '=', 'e.order_id')->whereNull('initial_order.deleted_at'))
-            ->select(['e.id', 'e.user_id', 'e.order_id', 'e.access_plan_order_id', 'e.access_plan_id', 'e.access_plan_snapshot', 'e.enrolled_at', 'e.created_at'])
+            ->select(['e.id', 'e.course_id', 'e.user_id', 'e.order_id', 'e.access_plan_order_id', 'e.access_plan_id', 'e.access_plan_snapshot', 'e.enrolled_at', 'e.created_at'])
             ->selectRaw('CASE WHEN plan_order.id IS NULL THEN initial_order.access_plan_snapshot ELSE plan_order.access_plan_snapshot END AS order_snapshot')
             ->selectRaw('COALESCE(CASE WHEN plan_order.id IS NULL THEN initial_order.approved_at ELSE plan_order.approved_at END, e.access_granted_at) AS purchased_at')
             ->selectRaw("CASE WHEN e.is_active AND (e.expires_at IS NULL OR e.expires_at > ?) AND u.deleted_at IS NULL AND u.active AND LOWER(u.role) = 'client' THEN 1 ELSE 0 END AS active", [now()])
@@ -192,6 +192,7 @@ final class CourseCommercialReportService
         return $orders;
     }
 
+    /** @return array<string, int|float> */
     private function discounts(Collection $orders): array
     {
         return [
@@ -245,12 +246,10 @@ final class CourseCommercialReportService
         $sourceIds = $enrollments->pluck('order_id')->merge($enrollments->pluck('access_plan_order_id'))->filter()->unique();
         $sourceOrders = Order::query()->whereIntegerInRaw('id', $sourceIds)->financiallyEffective()
             ->with('courseCode')->get()->keyBy('id');
-        $sourceCoins = $this->ledger->allocationsForOrders($sourceOrders);
 
         return $enrollments->map(function (object $enrollment) use (
             $detailIds,
             $sourceOrders,
-            $sourceCoins,
             $ordersByUser,
             $allocationsByOrder,
             $coinAllocationsByOrder,
@@ -267,7 +266,11 @@ final class CourseCommercialReportService
             $origin = $sourceOrders->get($enrollment->order_id);
             $isCode = $origin?->payment_method === Order::PAYMENT_METHOD_COURSE_CODE;
             $isGrant = $isCode && $origin->courseCode?->isInstitutionalGrant();
-            $hasPaidPlan = (int) data_get($sourceCoins->get((int) $enrollment->access_plan_order_id), 'paid_coins', 0) > 0;
+            $hasPaidPlan = $sourceOrders->get((int) $enrollment->access_plan_order_id)?->isPaidUpgradeFor(
+                (int) $enrollment->order_id,
+                (int) $enrollment->user_id,
+                (int) $enrollment->course_id,
+            ) ?? false;
             $source = match (true) {
                 $isGrant => $hasPaidPlan ? EnrollmentSource::GrantWithPurchase : EnrollmentSource::Grant,
                 $isCode => $hasPaidPlan ? EnrollmentSource::CodeWithPurchase : EnrollmentSource::CourseCode,
@@ -300,8 +303,8 @@ final class CourseCommercialReportService
                 'is_active' => (bool) $enrollment->active,
                 'source' => $source->value,
                 'source_label' => $source->reportLabel(),
-                'plan_code' => (string) ($snapshot['code'] ?? $enrollment->plan?->code ?? ''),
-                'plan_name' => (string) ($snapshot['name_ar'] ?? $enrollment->plan?->name_ar ?? 'إتاحة قديمة'),
+                'plan_code' => (string) ($snapshot['code'] ?? $enrollment->plan->code ?? ''),
+                'plan_name' => (string) ($snapshot['name_ar'] ?? $enrollment->plan->name_ar ?? 'إتاحة قديمة'),
                 ...$this->discounts($learnerOrders),
                 'total_coins' => (int) $learnerOrders->sum(
                     fn (Order $order): int => (int) data_get(

@@ -7,7 +7,6 @@ namespace App\Services;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\Order;
-use App\Support\Money;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -238,10 +237,7 @@ final class CourseEntitlementService
 
     private function isPaidOrder(?Order $order): bool
     {
-        return $order !== null
-            && $order->isFinanciallyEffective()
-            && $order->payment_method !== Order::PAYMENT_METHOD_COURSE_CODE
-            && ((int) $order->total_coins > 0 || Money::ofEgp($order->final_amount)->isPositive());
+        return $order?->fundsCourseAccess() ?? false;
     }
 
     private function isGrantEnrollment(CourseEnrollment $enrollment): bool
@@ -255,15 +251,14 @@ final class CourseEntitlementService
 
     private function isPaidPlanUpgrade(CourseEnrollment $enrollment): bool
     {
-        $planOrder = $enrollment->accessPlanOrder;
-
-        return $this->isPaidOrder($planOrder)
-            && (int) $planOrder->id !== (int) $enrollment->order_id
-            && $planOrder->parent_order_id !== null
-            && (int) $planOrder->user_id === (int) $enrollment->user_id
-            && (int) $planOrder->course_id === (int) $enrollment->course_id;
+        return $enrollment->accessPlanOrder?->isPaidUpgradeFor(
+            (int) $enrollment->order_id,
+            (int) $enrollment->user_id,
+            (int) $enrollment->course_id,
+        ) ?? false;
     }
 
+    /** @return Builder<CourseEnrollment> */
     private function activeEnrollments(int $userId, array $courseIds): Builder
     {
         return CourseEnrollment::query()

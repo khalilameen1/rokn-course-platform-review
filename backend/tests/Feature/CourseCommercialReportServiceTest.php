@@ -154,7 +154,7 @@ final class CourseCommercialReportServiceTest extends TestCase
                 'course_id' => 10, 'period_start' => $now->copy()->subDay()->toDateString(),
                 'period_end' => $now->copy()->addDay()->toDateString(),
                 'amount' => 20, 'currency' => 'EGP', 'fx_rate_to_egp' => null,
-                'allocation_driver' => 'active_students', 'is_final' => 1,
+                'is_final' => 1,
                 'created_at' => $now, 'updated_at' => $now,
             ],
             [
@@ -162,7 +162,7 @@ final class CourseCommercialReportServiceTest extends TestCase
                 'course_id' => 10, 'period_start' => $now->copy()->subDay()->toDateString(),
                 'period_end' => $now->copy()->addDay()->toDateString(),
                 'amount' => 10, 'currency' => 'EGP', 'fx_rate_to_egp' => null,
-                'allocation_driver' => 'active_students', 'is_final' => 0,
+                'is_final' => 0,
                 'created_at' => $now, 'updated_at' => $now,
             ],
         ]);
@@ -276,7 +276,7 @@ final class CourseCommercialReportServiceTest extends TestCase
             'period_start' => $now->copy()->subDay()->toDateString(),
             'period_end' => $now->copy()->addDay()->toDateString(),
             'amount' => 100, 'currency' => 'EGP', 'fx_rate_to_egp' => null,
-            'allocation_driver' => 'active_students', 'is_final' => 1,
+            'is_final' => 1,
             'created_at' => $now, 'updated_at' => $now,
         ]);
 
@@ -598,6 +598,44 @@ final class CourseCommercialReportServiceTest extends TestCase
             'amount' => $coins, 'allocated_at' => $approved, 'created_at' => $approved, 'updated_at' => $approved]);
     }
 
+    public function test_cash_and_coin_upgrades_share_the_same_source_in_cards_filters_and_exports(): void
+    {
+        $now = now();
+        DB::table('courses')->insert(['id' => 10, 'name_ar' => 'كورس', 'created_at' => $now, 'updated_at' => $now]);
+        DB::table('course_codes')->insert(['id' => 8, 'code' => 'GRANT', 'is_grant' => 1, 'created_at' => $now, 'updated_at' => $now]);
+        foreach ([1 => ['kashier', 65, 0], 2 => ['wallet_coins', 0, 40]] as $id => [$method, $cash, $coins]) {
+            DB::table('users')->insert(['id' => $id, 'name_ar' => 'طالب '.$id, 'email' => 'upgrade'.$id.'@example.test', 'password' => 'x', 'role' => 'client', 'active' => true]);
+            $originId = 100 + $id;
+            $upgradeId = 200 + $id;
+            $base = ['user_id' => $id, 'course_id' => 10, 'status' => 'approved', 'financial_status' => 'settled',
+                'amount' => 0, 'discount_amount' => 0, 'final_amount' => 0, 'created_at' => $now, 'updated_at' => $now, 'approved_at' => $now];
+            DB::table('orders')->insert(['id' => $originId, 'course_code_id' => 8, 'payment_method' => 'course_code'] + $base);
+            DB::table('orders')->insert(['id' => $upgradeId, 'parent_order_id' => $originId, 'payment_method' => $method,
+                'final_amount' => $cash, 'total_coins' => $coins, 'paid_coins' => $coins,
+                'gateway_currency' => 'EGP', 'gateway_gross_amount' => $cash, 'gateway_net_amount' => $cash] + $base);
+            DB::table('course_enrollments')->insert(['id' => $id, 'user_id' => $id, 'course_id' => 10,
+                'order_id' => $originId, 'access_plan_order_id' => $upgradeId, 'is_active' => true,
+                'enrolled_at' => $now, 'access_granted_at' => $now, 'created_at' => $now, 'updated_at' => $now]);
+            self::assertTrue(Order::findOrFail($upgradeId)->isPaidUpgradeFor($originId, $id, 10));
+        }
+        $course = Course::findOrFail(10);
+        $period = ReportPeriod::fromKey('all');
+        $reports = app(CourseCommercialReportService::class);
+        self::assertSame(['grant_plus_purchase'], $reports->forCoursePage($course, $period, 1, 25)['student_rows']->pluck('source')->unique()->values()->all());
+        $exported = [];
+        $reports->eachExportRow($course, $period, function (array $row) use (&$exported): void {
+            $exported[] = $row['source'];
+        });
+        self::assertSame(['grant_plus_purchase', 'grant_plus_purchase'], $exported);
+        $platform = app(PlatformCommercialReportService::class);
+        self::assertSame(2, $platform->overview(['source' => 'grant_plus_purchase'])['unique_students']);
+        self::assertSame(0, $platform->overview(['source' => 'grant'])['unique_students']);
+
+        DB::table('orders')->where('id', 201)->update(['financial_status' => 'refunded', 'reversed_at' => $now]);
+        self::assertFalse(Order::findOrFail(201)->isPaidUpgradeFor(101, 1, 10));
+        self::assertSame('grant', $reports->exportFacts($course, $period, collect([1]))->first()['source']);
+    }
+
     private function createSchema(): void
     {
         Schema::create('course_authoring_revisions', function (Blueprint $table): void {
@@ -658,6 +696,7 @@ final class CourseCommercialReportServiceTest extends TestCase
             $table->unsignedBigInteger('course_id')->nullable();
             $table->unsignedBigInteger('package_id')->nullable();
             $table->unsignedBigInteger('course_code_id')->nullable();
+            $table->unsignedBigInteger('parent_order_id')->nullable();
             $table->unsignedBigInteger('wallet_transaction_id')->nullable();
             $table->unsignedBigInteger('access_plan_id')->nullable();
             $table->json('access_plan_snapshot')->nullable();
@@ -762,7 +801,6 @@ final class CourseCommercialReportServiceTest extends TestCase
             $table->decimal('amount', 14, 4);
             $table->string('currency', 3);
             $table->decimal('fx_rate_to_egp', 12, 4)->nullable();
-            $table->string('allocation_driver');
             $table->boolean('is_final');
             $table->text('notes')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
