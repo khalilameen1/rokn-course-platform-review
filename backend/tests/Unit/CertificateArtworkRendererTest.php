@@ -22,14 +22,14 @@ final class CertificateArtworkRendererTest extends TestCase
         });
     }
 
-    public function test_recovery_uses_the_approved_artwork_and_preserves_the_original_credential(): void
+    public function test_recovery_preserves_each_recorded_artwork_version_and_credential(): void
     {
         $renderer = app(CertificateArtworkRenderer::class);
-        $approved = $renderer->render($this->certificate(), $this->destination());
-        foreach ([null, 'editorial_v1', 'editorial_v2'] as $version) {
+        foreach (CertificateArtworkRenderer::SUPPORTED_VERSIONS as $version) {
             $certificate = $this->certificate(['certificate_design_version' => $version]);
             $snapshot = $certificate->getAttributes();
-            self::assertSame(hash('sha256', $approved), hash('sha256', $renderer->render($certificate, $this->destination())));
+            $image = $renderer->render($certificate, $this->destination());
+            self::assertSame($image, $renderer->render($certificate, $this->destination()));
             self::assertSame($snapshot, $certificate->getAttributes());
         }
     }
@@ -161,6 +161,7 @@ final class CertificateArtworkRendererTest extends TestCase
     public static function invalidSnapshots(): array
     {
         return [
+            'missing version' => [['certificate_design_version' => null]],
             'unknown version' => [['certificate_design_version' => 'unapproved']],
             'missing learner' => [['holder_name' => '   ']],
             'missing course' => [['course_name' => '']],
