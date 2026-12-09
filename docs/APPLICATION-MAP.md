@@ -722,6 +722,10 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 ## شات المدرب
 
+إتاحة الشات والتقرير والمناقشة تُقرأ من `CourseAccessPlanService::publicPayloadFromTerms` في العرض وحجز الاستخدام
+حالة انتظار نتيجة المزوّد في [AiUsageEvent](../backend/app/Models/AiUsageEvent.php) وحساب مهلة الطلب الجاري في [PaidAiCallExecutionService](../backend/app/Services/PaidAiCallExecutionService.php)
+فحص حالة الحجز وقرار إلغائه أو تسويته يظلان عند التنفيذ تحت القفل
+
 شات الدرس ومناقشة المشروع بيستخدموا [واجهة المحادثة](../mobile/src/components/ui/CoachConversation.tsx)
 
 **حالة للفحص**<br>
@@ -772,6 +776,9 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 <a id="submission"></a>
 
 ## تسليم المشروع وتقييمه
+
+مدة حجز الطلب المنتظر في الطابور من `AiEntitlementBudgetService::queuedReservationExpiresAt` سواء أول محاولة أو إعادة محاولة قديمة
+بعد بدء الاتصال بالمزوّد تصبح للطلب مهلة تنفيذ يملكها `PaidAiCallExecutionService` ولا تُحسب من تاريخ إنشاء المحاولة الأولى
 
 **حالة للفحص**<br>
 اقطع الشبكة بعد رفع الملف وقبل استلام الرد ثم ارجع للمشروع وراجع نفس التسليم ونتيجته
