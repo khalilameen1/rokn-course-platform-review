@@ -9,6 +9,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 final class NotificationCampaign extends Model
 {
+    protected static function booted(): void
+    {
+        $notify = static fn () => \App\Events\DashboardListChanged::notify('notifications');
+        static::saved($notify);
+        static::deleted($notify);
+    }
+
     public const TITLE_MAX_LENGTH = 80;
 
     public const MESSAGE_MAX_LENGTH = 240;
