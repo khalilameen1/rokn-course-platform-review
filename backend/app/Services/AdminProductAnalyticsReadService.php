@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Models\Course;
 use App\Models\Order;
-use App\Support\AdminStudentSearch;
 use App\Support\ReportPeriod;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -64,13 +63,9 @@ final readonly class AdminProductAnalyticsReadService
     public function courseOptions(string $search = ''): array
     {
         $search = trim($search);
-        $pattern = '%'.AdminStudentSearch::escape($search).'%';
 
         return $this->inventory->courses()->withTrashed()
-            ->when($search !== '', fn (Builder $query) => $query->where(
-                fn (Builder $name) => $name->whereRaw("name_ar LIKE ? ESCAPE '!'", [$pattern])
-                    ->orWhereRaw("name_en LIKE ? ESCAPE '!'", [$pattern])
-            ))
+            ->when($search !== '', fn (Builder $query) => $query->nameContains($search))
             ->orderBy('name_ar')->orderBy('id')->limit(50)
             ->get(['id', 'name_ar', 'name_en'])
             ->mapWithKeys(fn (Course $course): array => [$course->id => $course->name_ar ?: ($course->name_en ?? '')])

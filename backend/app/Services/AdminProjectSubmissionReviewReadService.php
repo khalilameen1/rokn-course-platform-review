@@ -63,12 +63,7 @@ final readonly class AdminProjectSubmissionReviewReadService
                                 ->orWhereRaw("title_en LIKE ? ESCAPE '!'", [$like]);
                         });
                     })
-                    ->orWhereHas('project.section.course', function (Builder $courseQuery) use ($like): void {
-                        $courseQuery->where(function (Builder $names) use ($like): void {
-                            $names->whereRaw("name_ar LIKE ? ESCAPE '!'", [$like])
-                                ->orWhereRaw("name_en LIKE ? ESCAPE '!'", [$like]);
-                        });
-                    });
+                    ->orWhereHas('project.section.course', fn (Builder $courseQuery) => $courseQuery->nameContains($search));
 
                 if ($administrator) {
                     $submissionQuery->orWhereHas('user', function (Builder $userQuery) use ($like): void {

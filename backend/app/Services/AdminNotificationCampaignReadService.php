@@ -7,7 +7,6 @@ namespace App\Services;
 use App\Models\Course;
 use App\Models\NotificationCampaign;
 use App\Models\User;
-use App\Support\AdminStudentSearch;
 use Illuminate\Database\Eloquent\Builder;
 
 final class AdminNotificationCampaignReadService
@@ -23,8 +22,7 @@ final class AdminNotificationCampaignReadService
 
         return Course::query()->where('is_coming_soon', false)
             ->when($search !== '', fn (Builder $query) => $query->where(function (Builder $query) use ($search): void {
-                $literal = '%'.AdminStudentSearch::escape($search).'%';
-                $query->whereRaw("name_ar LIKE ? ESCAPE '!'", [$literal])->orWhereRaw("name_en LIKE ? ESCAPE '!'", [$literal]);
+                $query->nameContains($search);
                 if (ctype_digit($search)) {
                     $query->orWhere('courses.id', (int) $search);
                 }

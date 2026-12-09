@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\ArabicSearchNormalizer;
+use App\Support\AdminStudentSearch;
 use App\Support\PublicDiskUrl;
 use App\Traits\HasPhoto;
 use App\Traits\InvalidatesCourseCatalogue;
@@ -101,6 +102,16 @@ class Course extends Model
         return $preview !== ''
             ? PublicDiskUrl::from($preview)
             : $this->image;
+    }
+
+    /** Literal staff lookup; publication and archive filters belong to the caller. */
+    public function scopeNameContains(Builder $query, string $search): Builder
+    {
+        $pattern = '%'.AdminStudentSearch::escape($search).'%';
+
+        return $query->where(fn (Builder $names) => $names
+            ->whereRaw("name_ar LIKE ? ESCAPE '!'", [$pattern])
+            ->orWhereRaw("name_en LIKE ? ESCAPE '!'", [$pattern]));
     }
 
     public function scopeVisibleInCatalog($query)
