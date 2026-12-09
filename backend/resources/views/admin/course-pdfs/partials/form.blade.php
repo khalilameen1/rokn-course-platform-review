@@ -44,7 +44,7 @@
 <div class="form-group" data-attachment-external-fields hidden>
     <label class="form-label" for="attachmentExternalUrl">رابط التنزيل <span class="required">*</span></label>
     <x-filament::input.wrapper><x-filament::input type="url" name="external_url" x-model="$wire.data.external_url" id="attachmentExternalUrl"
-           dir="ltr" inputmode="url" placeholder="https://" pattern="[Hh][Tt][Tt][Pp][Ss]://.+" maxlength="2000" disabled
+           dir="ltr" inputmode="url" placeholder="https://" pattern="[Hh][Tt][Tt][Pp][Ss]://.+" maxlength="{{ config('course_attachments.external_url_length') }}" disabled
            aria-describedby="attachmentExternalUrlHint" /></x-filament::input.wrapper>
     <span class="form-text" id="attachmentExternalUrlHint">أدخل رابط تنزيل الملف المتاح للطالب</span>
     @error('external_url')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror

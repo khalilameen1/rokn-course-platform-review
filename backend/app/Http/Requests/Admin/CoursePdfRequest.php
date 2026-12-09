@@ -28,24 +28,24 @@ final class CoursePdfRequest extends FormRequest
 
         return [
             'title' => $creating
-                ? ['required', 'string', 'max:255']
-                : ['sometimes', 'required', 'string', 'max:255'],
+                ? ['required', 'string', 'max:'.config('course_attachments.title_length')]
+                : ['sometimes', 'required', 'string', 'max:'.config('course_attachments.title_length')],
             'title_en' => $creating
-                ? ['nullable', 'string', 'max:255']
-                : ['sometimes', 'nullable', 'string', 'max:255'],
+                ? ['nullable', 'string', 'max:'.config('course_attachments.title_length')]
+                : ['sometimes', 'nullable', 'string', 'max:'.config('course_attachments.title_length')],
             'description' => $creating
-                ? ['nullable', 'string', 'max:1000']
-                : ['sometimes', 'nullable', 'string', 'max:1000'],
+                ? ['nullable', 'string', 'max:'.config('course_attachments.description_length')]
+                : ['sometimes', 'nullable', 'string', 'max:'.config('course_attachments.description_length')],
             'description_en' => $creating
-                ? ['nullable', 'string', 'max:1000']
-                : ['sometimes', 'nullable', 'string', 'max:1000'],
+                ? ['nullable', 'string', 'max:'.config('course_attachments.description_length')]
+                : ['sometimes', 'nullable', 'string', 'max:'.config('course_attachments.description_length')],
             'source_type' => ['sometimes', 'required', 'in:upload,external'],
             'platform' => ['sometimes', 'required', 'in:mobile,computer'],
             'external_url' => [
                 'bail',
                 $requiresUrl ? 'required' : ($source === 'external' ? 'sometimes' : 'nullable'),
                 $source === 'external' ? 'required' : 'prohibited',
-                'string', 'max:2000',
+                'string', 'max:'.config('course_attachments.external_url_length'),
                 function (string $attribute, mixed $value, \Closure $fail): void {
                     if (CourseAttachmentExternalUrl::normalize((string) $value) === null) {
                         $fail('أدخل رابط HTTPS صالحًا دون بيانات تسجيل دخول');

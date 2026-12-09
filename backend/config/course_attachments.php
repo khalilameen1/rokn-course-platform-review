@@ -1,6 +1,9 @@
 <?php
 
 return [
+    'title_length' => 255,
+    'description_length' => 1000,
+    'external_url_length' => 2000,
     'allowed_upload_extensions' => ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'jpg', 'jpeg', 'png', 'webp', 'zip'],
     'cover_formats' => ['png' => 'image/png', 'jpg' => 'image/jpeg', 'webp' => 'image/webp'],
     'cover_dimensions' => ['min_width' => 640, 'min_height' => 360, 'max_width' => 5000, 'max_height' => 5000],

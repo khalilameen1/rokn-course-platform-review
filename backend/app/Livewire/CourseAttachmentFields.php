@@ -10,6 +10,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
+use Illuminate\Contracts\View\View;
 use Livewire\Component;
 
 final class CourseAttachmentFields extends Component implements HasSchemas
@@ -26,16 +27,16 @@ final class CourseAttachmentFields extends Component implements HasSchemas
             $description = 'description'.$suffix;
             $sections[] = Section::make($heading)->compact()->schema([
                 TextInput::make($title)->id('pdf-'.$title)->label($suffix === '' ? 'العنوان' : 'Title (English)')
-                    ->required($suffix === '')->maxLength(255)->extraInputAttributes(['name' => $title]),
+                    ->required($suffix === '')->maxLength(config('course_attachments.title_length'))->extraInputAttributes(['name' => $title]),
                 Textarea::make($description)->id('pdf-'.$description)->label($suffix === '' ? 'الوصف' : 'Description (English)')
-                    ->rows(3)->maxLength(1000)->extraInputAttributes(['name' => $description]),
+                    ->rows(3)->maxLength(config('course_attachments.description_length'))->extraInputAttributes(['name' => $description]),
             ]);
         }
 
         return $schema->statePath('data')->components($sections);
     }
 
-    public function render(): \Illuminate\Contracts\View\View
+    public function render(): View
     {
         return view('admin.course-pdfs.partials.form');
     }
