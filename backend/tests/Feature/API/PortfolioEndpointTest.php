@@ -294,11 +294,25 @@ class PortfolioEndpointTest extends ApiTestCase
             }),
             'portfolio', 'portfolio_upload_unpublished'
         )->andReturn('portfolio/new-image.webp');
+        $thumbnailPath = null;
+        $bunny->shouldReceive('uploadFileToStorage')->once()->with(
+            Mockery::on(function (UploadedFile $image) use (&$thumbnailPath): bool {
+                $thumbnailPath = $image->getRealPath();
+                self::assertSame('image/webp', $image->getMimeType());
+                self::assertSame([384, 768], array_slice(getimagesize($thumbnailPath), 0, 2));
+
+                return true;
+            }),
+            'portfolio', 'portfolio_upload_unpublished'
+        )->andReturn('portfolio/new-image-cover.webp');
         $mediaRegistry->shouldReceive('consumeStorageCleanupCandidate')->once()->with('portfolio/new-image.webp');
+        $mediaRegistry->shouldReceive('consumeStorageCleanupCandidate')->once()->with('portfolio/new-image-cover.webp');
         $delivery->shouldReceive('storageUrl')
             ->once()
             ->with('portfolio/new-image.webp', 300)
             ->andReturn('https://cdn.example.test/new-image');
+        $delivery->shouldReceive('storageUrl')->once()->with('portfolio/new-image-cover.webp', 300)
+            ->andReturn('https://cdn.example.test/new-image-cover');
         $this->app->instance(BunnyService::class, $bunny);
 
         $this->actingAs($this->user, 'api')
@@ -315,10 +329,12 @@ class PortfolioEndpointTest extends ApiTestCase
             'is_public' => false,
         ]);
         self::assertFileDoesNotExist($stagedPath);
+        self::assertFileDoesNotExist($thumbnailPath);
         // The public image's size controls layout. The receipt keeps its input hash.
         $this->assertDatabaseHas('portfolio_media', [
             'portfolio_item_id' => 1,
             'file_path' => 'portfolio/new-image.webp',
+            'thumbnail_path' => 'portfolio/new-image-cover.webp',
             'client_request_id' => $requestId,
             'content_sha256' => $sourceHash,
             'width' => 1280,
