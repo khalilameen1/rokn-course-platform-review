@@ -1,4 +1,4 @@
-import {CHECKOUT_ATTEMPT_KEY, STORE_RECONCILIATION_KEY} from './financialRecoveryKeys';
+import {STORE_RECONCILIATION_KEY} from './financialRecoveryKeys';
 import {
   RECEIPTS_KEY,
   clearReceiptCredentials,
@@ -203,15 +203,11 @@ export const clearAccountScopedStorage = async (
   }
 
   const keys = await AsyncStorage.getAllKeys();
-  const financialRecoveryKeys = [
-    CHECKOUT_ATTEMPT_KEY,
-    STORE_RECONCILIATION_KEY,
-  ];
   const ownedKeys = keys.filter(key => {
     if (!belongsToAccountScope(key, normalizedScope)) return false;
     return !(
       options.preserveFinancialRecovery &&
-      financialRecoveryKeys.some(prefix => key.startsWith(prefix))
+      key.startsWith(STORE_RECONCILIATION_KEY)
     );
   });
   const receiptKey = RECEIPTS_KEY + ':' + normalizedScope;

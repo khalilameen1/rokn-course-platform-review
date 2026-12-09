@@ -3,7 +3,7 @@ import {AppState, type AppStateStatus} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import {useCourseSubscriptionCheckout} from '../src/hooks/useCourseSubscriptionCheckout';
 import {emitNativeStoreCreditOnce} from '../src/services/nativeStoreCredits';
-import {emitCoinCheckoutCreditOnce} from '../src/services/coinCheckoutCoordinator';
+import {notifyWalletSettlement} from '../src/services/walletSettlement';
 import type {CourseCheckout} from '../src/services/api/courseCheckout';
 
 let mockAccount = 'user-7';
@@ -28,15 +28,18 @@ jest.mock('../src/services/accountStorage', () => ({
 jest.mock('../src/services/checkoutRouting', () => ({
   get courseCheckoutTransport() {
     return mockBrowserCheckout
-      ? {kind: 'external', channel: 'direct', apiChannel: 'direct', surface: 'browser'}
+      ? {
+          kind: 'external',
+          channel: 'direct',
+          apiChannel: 'direct',
+          surface: 'browser',
+        }
       : {kind: 'native', channel: 'appstore', apiChannel: 'apple'};
   },
 }));
 jest.mock('../src/services/coinCheckoutProvider', () => ({
-  openCourseBrowserCheckoutSurface: jest.fn(),
-}));
-jest.mock('../src/services/coinCheckout', () => ({
-  openCoinCheckout: (...args: unknown[]) => mockOpenPayment(...args),
+  openCourseBrowserCheckoutSurface: (...args: unknown[]) =>
+    mockOpenPayment(...args),
 }));
 jest.mock('../src/services/roknApi', () => ({getCoinPackages: jest.fn()}));
 jest.mock('../src/services/productAnalytics', () => ({
@@ -99,10 +102,12 @@ describe('course checkout credit observers share authoritative reconciliation', 
     mockAccount = 'user-7';
     mockEpoch = 1;
     mockBrowserCheckout = false;
-    jest.mocked(AppState.addEventListener).mockImplementation((_event, listener) => {
-      mockOnAppStateChange = listener;
-      return {remove: jest.fn()};
-    });
+    jest
+      .mocked(AppState.addEventListener)
+      .mockImplementation((_event, listener) => {
+        mockOnAppStateChange = listener;
+        return {remove: jest.fn()};
+      });
     mockLatest.mockReset().mockResolvedValue(pending);
     mockResume.mockReset().mockResolvedValue(pending);
   });
@@ -143,10 +148,7 @@ describe('course checkout credit observers share authoritative reconciliation', 
     try {
       await act(async () => {
         await emitNative();
-        emitCoinCheckoutCreditOnce({scope: 'user-7', epoch: 1}, {
-          ...credit,
-          orderRef: 'dual-credit-recovery',
-        });
+        notifyWalletSettlement({scope: 'user-7', epoch: 1});
       });
       expect(mockResume).toHaveBeenCalledTimes(1);
       expect(mockResume).toHaveBeenCalledWith(pending.id);
@@ -191,10 +193,7 @@ describe('course checkout credit observers share authoritative reconciliation', 
       });
       expect(mockResume).toHaveBeenCalledTimes(1);
       await act(async () => {
-        emitCoinCheckoutCreditOnce({scope: 'user-7', epoch: 1}, {
-          ...credit,
-          orderRef: 'settled-during-pending-read',
-        });
+        notifyWalletSettlement({scope: 'user-7', epoch: 1});
       });
       expect(mockResume).toHaveBeenCalledTimes(1);
       expect(screen.completed).not.toHaveBeenCalled();
@@ -278,10 +277,7 @@ describe('course checkout credit observers share authoritative reconciliation', 
       });
       expect(mockResume).toHaveBeenCalledTimes(1);
       await act(async () => {
-        emitCoinCheckoutCreditOnce({scope: 'user-7', epoch: 1}, {
-          ...credit,
-          orderRef: 'queued-before-account-switch',
-        });
+        notifyWalletSettlement({scope: 'user-7', epoch: 1});
       });
       mockAccount = 'user-8';
       mockEpoch += 1;

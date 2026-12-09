@@ -61,10 +61,6 @@ export const walletCheckoutTransport = resolveCheckoutTransport(
   Platform.OS,
   DISTRIBUTION_CHANNEL,
 );
-export const canRecoverExternalCheckout = [
-  courseCheckoutTransport,
-  walletCheckoutTransport,
-].some(transport => transport.kind === 'external');
 
 export const checkoutProviderIdentity = (
   transport: CheckoutTransport,

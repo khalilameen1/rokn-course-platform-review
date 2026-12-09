@@ -26,7 +26,6 @@ jest.mock('../src/constants/distribution', () => ({
   CAN_RECOVER_STORE_RECEIPTS: false,
   CAN_START_COIN_CHECKOUT: true,
 }));
-jest.mock('../src/services/coinCheckout', () => ({}));
 jest.mock('../src/services/walletSettlement', () => ({
   subscribeWalletSettlements: () => () => undefined,
 }));

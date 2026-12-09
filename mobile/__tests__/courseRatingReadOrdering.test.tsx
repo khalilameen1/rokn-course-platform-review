@@ -29,7 +29,6 @@ jest.mock('../src/services/accountStorage', () => ({
 jest.mock('../src/constants/distribution', () => ({
   CAN_RECOVER_STORE_RECEIPTS: false,
 }));
-jest.mock('../src/services/coinCheckout', () => ({}));
 jest.mock('../src/services/courseLearningApi', () => ({
   mapCoursePayload: () => ({}),
   applyLocalLearningState: async (value: unknown) => value,

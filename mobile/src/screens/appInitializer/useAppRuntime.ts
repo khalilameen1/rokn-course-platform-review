@@ -24,7 +24,6 @@ import {
   retryPendingSectionCompletions,
 } from '../../services/courseLearningApi';
 import {CAN_RECOVER_STORE_RECEIPTS} from '../../constants/distribution';
-import {reconcilePendingCoinCheckout} from '../../services/coinCheckout';
 import {flushSessionRevocations} from '../../services/nativeSessionRefresh';
 import {flushProductEvents} from '../../services/productAnalytics';
 import {flushPendingAccountWrites} from '../../services/pendingAccountWrites';
@@ -124,7 +123,7 @@ export const useAppRuntime = ({
     };
 
     const reconcileStore = (force = false) => {
-      if (!active || !hasSession) return;
+      if (!active || !hasSession || !CAN_RECOVER_STORE_RECEIPTS) return;
       if (force) {
         clearStoreTimer();
         storeAttempt = 0;
@@ -134,13 +133,10 @@ export const useAppRuntime = ({
         return;
       }
       storeReplayPending = false;
-      const external = reconcilePendingCoinCheckout();
-      const native = CAN_RECOVER_STORE_RECEIPTS
-        ? import('../../services/nativeStoreBilling').then(store =>
-            store.reconcileNativeStorePurchases(),
-          )
-        : Promise.resolve(null);
-      storeFlight = Promise.allSettled([external, native])
+      const native = import('../../services/nativeStoreBilling').then(store =>
+        store.reconcileNativeStorePurchases(),
+      );
+      storeFlight = Promise.allSettled([native])
         .then(results => {
           if (!active || storeReplayPending) return;
           const pending = results.some(

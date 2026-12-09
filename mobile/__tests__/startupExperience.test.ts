@@ -48,7 +48,10 @@ describe('first-launch experience', () => {
     expect(plugin[1]).toEqual({
       image: './src/assets/images/brand/rokn-startup-brand.png',
       imageWidth: 205,
-      android: {image: './src/assets/images/brand/rokn-startup-brand-android.png', imageWidth: 192},
+      android: {
+        image: './src/assets/images/brand/rokn-startup-brand-android.png',
+        imageWidth: 192,
+      },
       resizeMode: 'contain',
       backgroundColor: '#0B1628',
     });
@@ -79,34 +82,67 @@ describe('first-launch experience', () => {
     expect(manifest).toContain('android:theme="@style/RoknLaunchTheme"');
     expect(entry).toContain('setSplashOptions({duration: 0, fade: false})');
     expect(entry).toContain('void preventAutoHideAsync();');
-    expect(entry.indexOf('void preventAutoHideAsync();')).toBeLessThan(entry.indexOf('registerRootComponent(RNapp)'));
-    const startup = readSource('src/screens/appInitializer/StartupExperience.tsx');
+    expect(entry.indexOf('void preventAutoHideAsync();')).toBeLessThan(
+      entry.indexOf('registerRootComponent(RNapp)'),
+    );
+    const startup = readSource(
+      'src/screens/appInitializer/StartupExperience.tsx',
+    );
     expect(startup).toContain('hideNativeSplash();');
     expect(startup).not.toMatch(/Animated|StartupBrand|startup-cover/);
-    expect(readSource('src/navigation/Navigation.tsx')).not.toContain('StartupBrand');
-    expect(readSource('src/components/ui/AppErrorBoundary.tsx')).toContain('hideNativeSplash();');
+    expect(readSource('src/navigation/Navigation.tsx')).not.toContain(
+      'StartupBrand',
+    );
+    expect(readSource('src/components/ui/AppErrorBoundary.tsx')).toContain(
+      'hideNativeSplash();',
+    );
     expect(podfile).toContain('use_expo_modules!');
   });
 
   it('ships the original logo and font composition consistently in native and Expo config', () => {
-    const manifest = JSON.parse(readSource('store/assets/startup-brand-manifest.json'));
+    const manifest = JSON.parse(
+      readSource('store/assets/startup-brand-manifest.json'),
+    );
     expect(manifest.slogan).toBe('كورسات هتكملها');
     expect(manifest.logical).toMatchObject({width: 205, height: 118, gap: 23});
-    expect(manifest.android.maxAlphaRadiusDp).toBeLessThan(manifest.android.maskRadiusDp);
+    expect(manifest.android.maxAlphaRadiusDp).toBeLessThan(
+      manifest.android.maskRadiusDp,
+    );
     for (const source of [...manifest.sources, ...manifest.outputs]) {
       const bytes = fs.readFileSync(path.resolve(__dirname, '..', source.file));
-      expect(createHash('sha256').update(bytes).digest('hex')).toBe(source.sha256);
+      expect(createHash('sha256').update(bytes).digest('hex')).toBe(
+        source.sha256,
+      );
     }
-    expect(manifest.android.generator).toBe('@expo/prebuild-config/setSplashImageDrawablesForThemeAsync');
+    expect(manifest.android.generator).toBe(
+      '@expo/prebuild-config/setSplashImageDrawablesForThemeAsync',
+    );
     expect(manifest.android.nativeCanvasDp).toBe(288);
     expect(manifest.android.imageWidthDp).toBe(192);
-    for (const [density, multiplier] of [['mdpi', 1], ['hdpi', 1.5], ['xhdpi', 2], ['xxhdpi', 3], ['xxxhdpi', 4]] as const) {
-      const image = fs.readFileSync(path.resolve(__dirname, `../android/app/src/main/res/drawable-${density}/splashscreen_logo.png`));
+    for (const [density, multiplier] of [
+      ['mdpi', 1],
+      ['hdpi', 1.5],
+      ['xhdpi', 2],
+      ['xxhdpi', 3],
+      ['xxxhdpi', 4],
+    ] as const) {
+      const image = fs.readFileSync(
+        path.resolve(
+          __dirname,
+          `../android/app/src/main/res/drawable-${density}/splashscreen_logo.png`,
+        ),
+      );
       expect(image.readUInt32BE(16)).toBe(288 * multiplier);
       expect(image.readUInt32BE(20)).toBe(288 * multiplier);
     }
-    const catalog = JSON.parse(readSource('ios/Rokn/Images.xcassets/RoknStartupBrand.imageset/Contents.json'));
-    expect(catalog.images).toEqual([{filename: 'rokn-startup-brand@3x.png', idiom: 'universal', scale: '3x'}]);
+    const catalog = JSON.parse(
+      readSource(
+        'ios/Rokn/Images.xcassets/RoknStartupBrand.imageset/Contents.json',
+      ),
+    );
+    expect(catalog.images).toEqual([
+      {filename: 'rokn-startup-brand@3x.png', idiom: 'universal', scale: '3x'},
+    ]);
   });
 
   it('qualifies Android 13 splash behavior without losing the shared launch theme', () => {
@@ -158,23 +194,6 @@ describe('first-launch experience', () => {
     expect(journey).not.toContain('Linking.getInitialURL()');
   });
 
-  it('keeps a pending payment recoverable while the app stays foregrounded', () => {
-    const runtime = readSource('src/screens/appInitializer/useAppRuntime.ts');
-    const walletData = readSource('src/screens/wallet/useWalletData.ts');
-    const coordinator = readSource('src/services/coinCheckoutCoordinator.ts');
-
-    expect(runtime).toContain(
-      'const delays = [4_000, 10_000, 20_000, 40_000, 60_000]',
-    );
-    expect(runtime).toContain('storeAttempt >= delays.length');
-    expect(runtime).toContain("AppState.currentState !== 'active'");
-    expect(runtime).toContain('clearStoreTimer();');
-    // Recovered credit reaches the wallet through the one settlement channel.
-    expect(coordinator).toContain('notifyWalletSettlement(boundary);');
-    expect(walletData).toContain('subscribeWalletSettlements(boundary => {');
-    expect(walletData).toContain('if (ownsBoundary(boundary)) void refreshAfterCurrent();');
-  });
-
   it('adopts an Android OAuth callback even when the Custom Tab returns first', () => {
     const sessionBootstrap = readSource(
       'src/screens/appInitializer/useSessionBootstrap.ts',
@@ -192,7 +211,6 @@ describe('first-launch experience', () => {
     );
     expect(sessionBootstrap).toContain('void initialUrlFlight');
     expect(androidSession).toContain('recoverable: true');
-    expect(androidSession).toContain("queryValue(candidate, 'attempt')");
   });
 
   it('gates account effects and preserves the return after login', () => {

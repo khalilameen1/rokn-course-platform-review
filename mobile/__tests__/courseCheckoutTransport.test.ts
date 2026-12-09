@@ -67,14 +67,12 @@ describe('course checkout transport', () => {
         resolveCheckoutTransport,
       } = require('../src/services/checkoutRouting');
       for (const channel of ['direct', 'play', 'appstore'] as const) {
-        expect(resolveCheckoutTransport('course', platform, channel)).toEqual(
-          {
-                kind: 'external',
-                channel: 'direct',
-                apiChannel: 'direct',
-                surface: 'browser',
-              },
-        );
+        expect(resolveCheckoutTransport('course', platform, channel)).toEqual({
+          kind: 'external',
+          channel: 'direct',
+          apiChannel: 'direct',
+          surface: 'browser',
+        });
       }
       expect(resolveCheckoutTransport('wallet', platform, 'appstore')).toEqual({
         kind: 'native',
@@ -102,8 +100,10 @@ describe('course checkout transport', () => {
         apiChannel: 'direct',
         surface: 'browser',
       });
-      expect(transport.walletCheckoutTransport).toMatchObject({kind: 'native', apiChannel: 'apple'});
-      expect(transport.canRecoverExternalCheckout).toBe(true);
+      expect(transport.walletCheckoutTransport).toMatchObject({
+        kind: 'native',
+        apiChannel: 'apple',
+      });
     });
   });
 

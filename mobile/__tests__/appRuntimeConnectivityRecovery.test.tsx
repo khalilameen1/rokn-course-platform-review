@@ -1,7 +1,7 @@
 import React from 'react';
 import {AppState, type AppStateStatus} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {CoinCheckoutRecoveryBatch} from '../src/services/coinCheckoutTypes';
+type StoreRecovery = {pending: boolean};
 
 const mockFlushAccountWrites = jest.fn(async () => undefined);
 const mockReconcilePush = jest.fn(
@@ -10,10 +10,9 @@ const mockReconcilePush = jest.fn(
 const mockFlushProductEvents = jest.fn(async () => undefined);
 const mockFlushTelemetry = jest.fn(async () => undefined);
 const mockRetryPositions = jest.fn(async () => undefined);
-const mockRecoverPayment = jest.fn<
-  Promise<CoinCheckoutRecoveryBatch | null>,
-  []
->(async () => null);
+const mockRecoverPayment = jest.fn<Promise<StoreRecovery | null>, []>(
+  async () => null,
+);
 const mockReplayPortfolio = jest.fn(async () => undefined);
 const mockStopConnectivity = jest.fn();
 let mockOnRestored: (() => void) | null = null;
@@ -30,15 +29,15 @@ jest.mock('../src/services/accountStorage', () => ({
     .sessionIdentityKey,
 }));
 jest.mock('../src/constants/distribution', () => ({
-  CAN_RECOVER_STORE_RECEIPTS: false,
+  CAN_RECOVER_STORE_RECEIPTS: true,
 }));
 jest.mock('../src/services/secureSession', () => ({
   abandonPendingSecureSessionRestore: jest.fn(),
   extractApiToken: () => 'authenticated',
   restoreSecureAuthState: async () => ({session: null, isAuthenticated: false}),
 }));
-jest.mock('../src/services/coinCheckout', () => ({
-  reconcilePendingCoinCheckout: () => mockRecoverPayment(),
+jest.mock('../src/services/nativeStoreBilling', () => ({
+  reconcileNativeStorePurchases: () => mockRecoverPayment(),
 }));
 jest.mock('../src/services/notificationPresentation', () => ({
   prepareNotificationChannels: async () => undefined,
@@ -82,12 +81,57 @@ jest.mock('../src/services/guestAccountMigration', () => ({
 import {useAppRuntime} from '../src/screens/appInitializer/useAppRuntime';
 
 describe('app runtime offline replay', () => {
+  it.each([true, false])(
+    'only retries native receipts when supported %s',
+    async supported => {
+      jest.useFakeTimers();
+      jest.clearAllMocks();
+      const distribution = require('../src/constants/distribution');
+      distribution.CAN_RECOVER_STORE_RECEIPTS = supported;
+      const previousState = AppState.currentState;
+      AppState.currentState = 'active';
+      mockRecoverPayment
+        .mockResolvedValueOnce({pending: true})
+        .mockResolvedValue(null);
+      function Harness() {
+        useAppRuntime({
+          sessionReady: true,
+          storedUser: {id: 52},
+          adoptAuthenticatedSession: async () => true,
+          resumePendingAuthentication: async () => undefined,
+        });
+        return null;
+      }
+      let view: TestRenderer.ReactTestRenderer | undefined;
+      try {
+        await act(async () => {
+          view = TestRenderer.create(<Harness />);
+        });
+        expect(mockRecoverPayment).toHaveBeenCalledTimes(supported ? 1 : 0);
+        await act(async () => {
+          jest.advanceTimersByTime(4_000);
+        });
+        expect(mockRecoverPayment).toHaveBeenCalledTimes(supported ? 2 : 0);
+        await act(async () => {
+          jest.advanceTimersByTime(60_000);
+        });
+        expect(mockRecoverPayment).toHaveBeenCalledTimes(supported ? 2 : 0);
+      } finally {
+        if (view) await act(async () => view!.unmount());
+        mockRecoverPayment.mockReset().mockResolvedValue(null);
+        distribution.CAN_RECOVER_STORE_RECEIPTS = true;
+        AppState.currentState = previousState;
+        jest.useRealTimers();
+      }
+    },
+  );
+
   it('starts payment recovery for a replacement account without restarting on token rotation', async () => {
     jest.useFakeTimers();
     jest.clearAllMocks();
     const previousAppState = AppState.currentState;
     AppState.currentState = 'active';
-    let finishFirst!: (result: CoinCheckoutRecoveryBatch | null) => void;
+    let finishFirst!: (result: StoreRecovery | null) => void;
     mockRecoverPayment.mockImplementationOnce(
       () =>
         new Promise(resolve => {
@@ -130,7 +174,7 @@ describe('app runtime offline replay', () => {
       mockReconcilePush.mockClear();
       await act(async () => {
         oldConnectivityCallback?.();
-        finishFirst({pending: true, credits: []});
+        finishFirst({pending: true});
       });
       await act(async () => {
         jest.advanceTimersByTime(60_000);

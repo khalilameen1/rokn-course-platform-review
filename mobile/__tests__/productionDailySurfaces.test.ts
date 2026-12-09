@@ -26,7 +26,7 @@ describe('production daily surfaces', () => {
       'src/components/VideoPlayer/courseLearning/assistant.ts',
       'src/components/VideoPlayer/courseLearning/mapping.ts',
       'src/components/VideoPlayer/courseEntitlements.ts',
-      'src/services/coinCheckout.ts',
+      'src/hooks/useCourseSubscriptionCheckout.ts',
       'src/services/nativeStoreBilling.ts',
     ]) {
       expect(source(file)).not.toMatch(

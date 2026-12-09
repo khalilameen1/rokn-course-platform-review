@@ -13,21 +13,27 @@ const mockGet = jest.fn();
 const mockLatest = jest.fn();
 const mockResume = jest.fn();
 const mockCancel = jest.fn();
-const mockPayment = jest.fn();
-const mockSaveReturn = jest.fn(async (_target: unknown, _boundary: unknown, checkoutId: string) => ({receipt: 'course-return', checkoutId}));
+const mockSaveReturn = jest.fn(
+  async (_target: unknown, _boundary: unknown, checkoutId: string) => ({
+    receipt: 'course-return',
+    checkoutId,
+  }),
+);
 const mockAcknowledgeReturn = jest.fn(async () => true);
 jest.mock('../src/navigation/checkoutReturn', () => ({
   claimPendingCheckoutReturn: async () => undefined,
-  savePendingCheckoutReturn: (...args: unknown[]) => Reflect.apply(mockSaveReturn, undefined, args),
-  acknowledgePendingCheckoutReturn: (...args: unknown[]) => Reflect.apply(mockAcknowledgeReturn, undefined, args),
+  savePendingCheckoutReturn: (...args: unknown[]) =>
+    Reflect.apply(mockSaveReturn, undefined, args),
+  acknowledgePendingCheckoutReturn: (...args: unknown[]) =>
+    Reflect.apply(mockAcknowledgeReturn, undefined, args),
 }));
 const mockOpenBrowser = jest.fn();
 jest.mock('../src/services/coinCheckoutProvider', () => ({
   ...jest.requireActual('../src/services/coinCheckoutProvider'),
-  openCourseBrowserCheckoutSurface: (...args: unknown[]) => mockOpenBrowser(...args),
+  openCourseBrowserCheckoutSurface: (...args: unknown[]) =>
+    mockOpenBrowser(...args),
 }));
 const mockTrack = jest.fn();
-const mockRelease = jest.fn();
 jest.mock('../src/services/productAnalytics', () => ({
   trackProductEvent: (...args: unknown[]) => mockTrack(...args),
 }));
@@ -47,10 +53,6 @@ jest.mock('../src/constants/distribution', () => ({
   CAN_START_COIN_CHECKOUT: true,
   IS_STORE_DISTRIBUTION: true,
 }));
-jest.mock('../src/services/coinCheckout', () => ({
-  openCoinCheckout: (...args: unknown[]) => mockPayment(...args),
-  releaseCoinCheckoutPackage: (...args: unknown[]) => mockRelease(...args),
-}));
 import {
   notifyWalletSettlement,
   subscribeWalletSettlements,
@@ -65,13 +67,6 @@ jest.mock('../src/services/api/courseCheckout', () => ({
   cancelCourseCheckout: (...args: unknown[]) => mockCancel(...args),
 }));
 
-const coinPackage = {
-  id: '1',
-  coins: 400,
-  price: 20,
-  label: '400',
-  displayPrice: '٢٠ ج م',
-};
 const base: CourseCheckout = {
   fundingMode: 'course_payment',
   channel: 'direct',
@@ -122,23 +117,14 @@ describe('same-sheet course checkout authorization', () => {
       mockResume,
       mockGet,
       mockCancel,
-      mockPayment,
       mockOpenBrowser,
-      mockRelease,
     ].forEach(mock => mock.mockReset());
-    mockRelease.mockResolvedValue(null);
     mockLatest.mockResolvedValue(null);
     mockQuote.mockResolvedValue(base);
     mockAuthorize.mockResolvedValue(issued);
     mockResume.mockResolvedValue({...base, status: 'completed'});
     mockGet.mockResolvedValue({...base, status: 'pending_payment'});
     mockCancel.mockResolvedValue({...base, status: 'cancelled'});
-    mockPayment.mockResolvedValue({
-      success: true,
-      pending: false,
-      cancelled: false,
-      coinsAdded: 400,
-    });
   });
 
   async function mount(
@@ -174,18 +160,41 @@ describe('same-sheet course checkout authorization', () => {
   }
 
   it('opens the course order and waits for the server to grant access', async () => {
-    const offer = {...base, channel: 'direct', fundingMode: 'course_payment', paidCoins: 0,
-      deficit: 0, finalPrice: 24000};
-    const authorized = {...offer, status: 'pending_payment', orderRef: 'CRS-test-course',
-      paymentUrl: 'https://rokn.app/course-payment/test', canResumePayment: true};
+    const offer = {
+      ...base,
+      channel: 'direct',
+      fundingMode: 'course_payment',
+      paidCoins: 0,
+      deficit: 0,
+      finalPrice: 24000,
+    };
+    const authorized = {
+      ...offer,
+      status: 'pending_payment',
+      orderRef: 'CRS-test-course',
+      paymentUrl: 'https://rokn.app/course-payment/test',
+      canResumePayment: true,
+    };
     mockQuote.mockResolvedValue(offer);
     mockAuthorize.mockResolvedValue(authorized);
     mockResume.mockResolvedValue({...authorized, status: 'completed'});
     const view = await mount();
-    await act(async () => { await view.current().confirm(); });
-    expect(mockOpenBrowser).toHaveBeenCalledWith(authorized.paymentUrl, authorized.orderRef);
-    expect(mockSaveReturn).toHaveBeenCalledWith(expect.objectContaining({name: 'CourseDetails'}), expect.objectContaining({scope: 'user-1'}), expect.any(String));
-    expect(mockAcknowledgeReturn).toHaveBeenCalledWith({receipt: 'course-return', checkoutId: expect.any(String)});
+    await act(async () => {
+      await view.current().confirm();
+    });
+    expect(mockOpenBrowser).toHaveBeenCalledWith(
+      authorized.paymentUrl,
+      authorized.orderRef,
+    );
+    expect(mockSaveReturn).toHaveBeenCalledWith(
+      expect.objectContaining({name: 'CourseDetails'}),
+      expect.objectContaining({scope: 'user-1'}),
+      expect.any(String),
+    );
+    expect(mockAcknowledgeReturn).toHaveBeenCalledWith({
+      receipt: 'course-return',
+      checkoutId: expect.any(String),
+    });
     expect(mockResume).toHaveBeenCalledWith(offer.id);
     expect(view.complete).toHaveBeenCalledTimes(1);
     await act(async () => view.renderer.unmount());
@@ -194,8 +203,13 @@ describe('same-sheet course checkout authorization', () => {
   it('authorizes a valid server quote when the phone clock is an hour ahead', async () => {
     const phoneTime = Date.now();
     const serverTime = phoneTime - 3600000;
-    const clock = jest.spyOn(serverClock, 'serverNowMs').mockReturnValue(serverTime);
-    mockQuote.mockResolvedValue({...base, expiresAt: new Date(serverTime + 60000).toISOString()});
+    const clock = jest
+      .spyOn(serverClock, 'serverNowMs')
+      .mockReturnValue(serverTime);
+    mockQuote.mockResolvedValue({
+      ...base,
+      expiresAt: new Date(serverTime + 60000).toISOString(),
+    });
     try {
       const view = await mount();
       await act(async () => {
@@ -270,7 +284,7 @@ describe('same-sheet course checkout authorization', () => {
       expect(view.current().pending).toBe(false);
       expect(view.current().quote?.status).toBe('quoted');
       expect(mockAuthorize).not.toHaveBeenCalled();
-      expect(mockPayment).not.toHaveBeenCalled();
+      expect(mockOpenBrowser).not.toHaveBeenCalled();
       await act(async () => view.renderer.unmount());
     },
   );
@@ -285,9 +299,13 @@ describe('same-sheet course checkout authorization', () => {
 
     it('reopens only the same order when the learner left without paying', async () => {
       const view = await mount();
-      await act(async () => { await view.current().confirm(); });
+      await act(async () => {
+        await view.current().confirm();
+      });
       expect(view.current().canResumePayment).toBe(true);
-      await act(async () => { await view.current().confirm(); });
+      await act(async () => {
+        await view.current().confirm();
+      });
       expect(mockOpenBrowser.mock.calls).toEqual([
         [pending.paymentUrl, pending.orderRef],
         [pending.paymentUrl, pending.orderRef],
@@ -296,21 +314,32 @@ describe('same-sheet course checkout authorization', () => {
       await act(async () => view.renderer.unmount());
     });
 
-    it.each(['success', 'pending'])('checks with the server after a %s callback without offering another payment', async status => {
-      mockOpenBrowser.mockResolvedValue(`rokn://payment-result?status=${status}&order_ref=${pending.orderRef}`);
-      const view = await mount();
-      await act(async () => { await view.current().confirm(); });
-      expect(view.current().canResumePayment).toBe(false);
-      expect(view.complete).not.toHaveBeenCalled();
-      await act(async () => { await view.current().confirm(); });
-      expect(mockOpenBrowser).toHaveBeenCalledTimes(1);
-      await act(async () => view.renderer.unmount());
-    });
+    it.each(['success', 'pending'])(
+      'checks with the server after a %s callback without offering another payment',
+      async status => {
+        mockOpenBrowser.mockResolvedValue(
+          `rokn://payment-result?status=${status}&order_ref=${pending.orderRef}`,
+        );
+        const view = await mount();
+        await act(async () => {
+          await view.current().confirm();
+        });
+        expect(view.current().canResumePayment).toBe(false);
+        expect(view.complete).not.toHaveBeenCalled();
+        await act(async () => {
+          await view.current().confirm();
+        });
+        expect(mockOpenBrowser).toHaveBeenCalledTimes(1);
+        await act(async () => view.renderer.unmount());
+      },
+    );
 
     it('accepts a verified capture when it races the cancellation', async () => {
       const view = await mount();
       mockCancel.mockResolvedValue({...pending, status: 'completed'});
-      await act(async () => { await view.current().cancelPending(); });
+      await act(async () => {
+        await view.current().cancelPending();
+      });
       expect(mockCancel).toHaveBeenCalledWith(pending.id);
       expect(view.complete).toHaveBeenCalledTimes(1);
       await act(async () => view.renderer.unmount());
@@ -346,7 +375,10 @@ describe('same-sheet course checkout authorization', () => {
     });
     expect(mockAuthorize).toHaveBeenCalledTimes(1);
     expect(mockOpenBrowser).toHaveBeenCalledTimes(1);
-    expect(mockOpenBrowser).toHaveBeenCalledWith(issued.paymentUrl, issued.orderRef);
+    expect(mockOpenBrowser).toHaveBeenCalledWith(
+      issued.paymentUrl,
+      issued.orderRef,
+    );
     await act(async () => {
       hold.resolve();
       await request;
@@ -380,7 +412,10 @@ describe('same-sheet course checkout authorization', () => {
     });
     expect(mockQuote).not.toHaveBeenCalled();
     expect(mockOpenBrowser).toHaveBeenCalledTimes(1);
-    expect(mockOpenBrowser).toHaveBeenCalledWith(issued.paymentUrl, issued.orderRef);
+    expect(mockOpenBrowser).toHaveBeenCalledWith(
+      issued.paymentUrl,
+      issued.orderRef,
+    );
     await act(() => view.renderer.unmount());
   });
 
@@ -406,7 +441,7 @@ describe('same-sheet course checkout authorization', () => {
       await view.current().confirm();
     });
     expect(mockResume).toHaveBeenCalledWith(base.id);
-    expect(mockPayment).not.toHaveBeenCalled();
+    expect(mockOpenBrowser).not.toHaveBeenCalled();
     expect(mockAuthorize).not.toHaveBeenCalled();
     expect(mockQuote).not.toHaveBeenCalled();
     // An expired payment URL is not an inescapable purchase lock. The sheet
@@ -434,7 +469,7 @@ describe('same-sheet course checkout authorization', () => {
     await act(async () => {
       await view.current().confirm();
     });
-    expect(mockPayment).not.toHaveBeenCalled();
+    expect(mockOpenBrowser).not.toHaveBeenCalled();
     expect(mockOpenBrowser).not.toHaveBeenCalled();
     expect(view.complete).toHaveBeenCalledTimes(1);
     await act(() => view.renderer.unmount());
@@ -450,14 +485,23 @@ describe('same-sheet course checkout authorization', () => {
   it.each(['completed', 'expired', 'cancelled', 'reconfirm_required'] as const)(
     'continues after the other course is already %s when its receipt is checked',
     async status => {
-      mockAuthorize.mockRejectedValueOnce(conflict).mockResolvedValueOnce({...base, status: 'reconfirm_required'});
-      mockResume.mockResolvedValueOnce({...base, id: 'older-checkout', courseId: '8', status});
+      mockAuthorize
+        .mockRejectedValueOnce(conflict)
+        .mockResolvedValueOnce({...base, status: 'reconfirm_required'});
+      mockResume.mockResolvedValueOnce({
+        ...base,
+        id: 'older-checkout',
+        courseId: '8',
+        status,
+      });
       const view = await mount();
-      await act(async () => { await view.current().confirm(); });
+      await act(async () => {
+        await view.current().confirm();
+      });
       expect(mockCancel).not.toHaveBeenCalled();
       expect(view.current().blockedByPreviousCheckout).toBe(false);
       expect(view.complete).not.toHaveBeenCalled();
-      expect(mockPayment).not.toHaveBeenCalled();
+      expect(mockOpenBrowser).not.toHaveBeenCalled();
       if (status === 'completed') {
         expect(mockAuthorize).toHaveBeenCalledTimes(1);
         expect(mockQuote).toHaveBeenCalledTimes(2);
@@ -498,7 +542,7 @@ describe('same-sheet course checkout authorization', () => {
       expect(view.current().quote?.courseId).toBe('3');
       expect(view.current().quote?.status).toBe('quoted');
       expect(view.complete).not.toHaveBeenCalled();
-      expect(mockPayment).not.toHaveBeenCalled();
+      expect(mockOpenBrowser).not.toHaveBeenCalled();
       expect(mockAuthorize).toHaveBeenCalledTimes(1);
       await act(() => view.renderer.unmount());
     },
@@ -537,7 +581,7 @@ describe('same-sheet course checkout authorization', () => {
     });
     expect(view.current().blockedByPreviousCheckout).toBe(false);
     expect(view.complete).not.toHaveBeenCalled();
-    expect(mockPayment).not.toHaveBeenCalled();
+    expect(mockOpenBrowser).not.toHaveBeenCalled();
     await act(() => view.renderer.unmount());
   });
 
@@ -546,7 +590,9 @@ describe('same-sheet course checkout authorization', () => {
     mockLatest.mockResolvedValueOnce(pending);
     mockResume.mockResolvedValueOnce(pending);
     const view = await mount();
-    await act(async () => { await view.current().cancelPending(); });
+    await act(async () => {
+      await view.current().cancelPending();
+    });
     expect(mockCancel).toHaveBeenCalledWith(pending.id);
     expect(view.complete).not.toHaveBeenCalled();
     await act(() => view.renderer.unmount());
@@ -563,7 +609,7 @@ describe('same-sheet course checkout authorization', () => {
     });
     expect(mockResume).toHaveBeenCalledWith('checkout-1');
     expect(mockAuthorize).not.toHaveBeenCalled();
-    expect(mockPayment).not.toHaveBeenCalled();
+    expect(mockOpenBrowser).not.toHaveBeenCalled();
     expect(view.complete).not.toHaveBeenCalled();
     await act(() => view.renderer.unmount());
   });
@@ -585,7 +631,7 @@ describe('same-sheet course checkout authorization', () => {
       expect(view.complete).toHaveBeenCalledTimes(1);
       expect(mockQuote).not.toHaveBeenCalled();
       expect(mockAuthorize).not.toHaveBeenCalled();
-      expect(mockPayment).not.toHaveBeenCalled();
+      expect(mockOpenBrowser).not.toHaveBeenCalled();
     } finally {
       await act(() => view.renderer.unmount());
     }
@@ -616,7 +662,7 @@ describe('same-sheet course checkout authorization', () => {
       expect(view.current().quote?.paymentUrl).toBe(issued.paymentUrl);
       expect(view.complete).not.toHaveBeenCalled();
       expect(mockAuthorize).not.toHaveBeenCalled();
-      expect(mockPayment).not.toHaveBeenCalled();
+      expect(mockOpenBrowser).not.toHaveBeenCalled();
     } finally {
       await act(() => view.renderer.unmount());
     }
@@ -639,7 +685,7 @@ describe('same-sheet course checkout authorization', () => {
       expect(mockQuote).not.toHaveBeenCalled();
       expect(mockResume).not.toHaveBeenCalled();
       expect(mockAuthorize).not.toHaveBeenCalled();
-      expect(mockPayment).not.toHaveBeenCalled();
+      expect(mockOpenBrowser).not.toHaveBeenCalled();
     } finally {
       await act(() => view.renderer.unmount());
     }
@@ -648,7 +694,11 @@ describe('same-sheet course checkout authorization', () => {
   it.each([
     ['a refunded receipt', {purchaseAccessActive: false}, undefined],
     ['a receipt from an older backend', {}, undefined],
-    ['a different plan', {purchaseAccessActive: true, planCode: 'basic'}, undefined],
+    [
+      'a different plan',
+      {purchaseAccessActive: true, planCode: 'basic'},
+      undefined,
+    ],
     [
       'a different upgrade feature',
       {purchaseAccessActive: true, requiredFeature: 'project_discussion'},
@@ -675,7 +725,7 @@ describe('same-sheet course checkout authorization', () => {
         });
         expect(mockQuote).toHaveBeenCalled();
         expect(mockAuthorize).not.toHaveBeenCalled();
-        expect(mockPayment).not.toHaveBeenCalled();
+        expect(mockOpenBrowser).not.toHaveBeenCalled();
       } finally {
         await act(() => view.renderer.unmount());
       }
@@ -689,7 +739,7 @@ describe('same-sheet course checkout authorization', () => {
     await act(async () => {
       await view.current().confirm();
     });
-    expect(mockPayment).not.toHaveBeenCalled();
+    expect(mockOpenBrowser).not.toHaveBeenCalled();
     expect(mockOpenBrowser).not.toHaveBeenCalled();
     expect(view.complete).toHaveBeenCalledTimes(1);
     await act(() => view.renderer.unmount());
@@ -705,7 +755,7 @@ describe('same-sheet course checkout authorization', () => {
     });
     expect(mockCancel).toHaveBeenCalledWith('checkout-1');
     expect(view.current().quote?.status).toBe('quoted');
-    expect(mockPayment).not.toHaveBeenCalled();
+    expect(mockOpenBrowser).not.toHaveBeenCalled();
     await act(() => view.renderer.unmount());
   });
 
@@ -715,7 +765,7 @@ describe('same-sheet course checkout authorization', () => {
     const view = await mount();
     expect(mockResume).toHaveBeenCalledWith('checkout-1');
     expect(view.current().quote?.status).toBe('quoted');
-    expect(mockPayment).not.toHaveBeenCalled();
+    expect(mockOpenBrowser).not.toHaveBeenCalled();
     await act(() => view.renderer.unmount());
   });
 
@@ -732,7 +782,7 @@ describe('same-sheet course checkout authorization', () => {
       hold.resolve({...base, status: 'pending_payment'});
       await request;
     });
-    expect(mockPayment).not.toHaveBeenCalled();
+    expect(mockOpenBrowser).not.toHaveBeenCalled();
     expect(view.complete).not.toHaveBeenCalled();
     await act(() => view.renderer.unmount());
   });
@@ -766,7 +816,7 @@ describe('same-sheet course checkout authorization', () => {
           planCode: 'full',
         });
         expect(mockAuthorize).not.toHaveBeenCalled();
-        expect(mockPayment).not.toHaveBeenCalled();
+        expect(mockOpenBrowser).not.toHaveBeenCalled();
         expect(mockCancel).not.toHaveBeenCalled();
       } finally {
         await act(() => view.renderer.unmount());

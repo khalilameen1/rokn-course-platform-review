@@ -12,24 +12,3 @@ export type CoinCheckoutResult = {
    * The unfinished transaction is verified by launch/foreground recovery. */
   activationDeferred?: boolean;
 };
-
-export type CoinCheckoutOrderStatus = {
-  approved: boolean;
-  pending: boolean;
-  coinsAdded: number;
-};
-
-/** Account-wide recovery. Individual checkout receipts keep their own state. */
-export type CoinCheckoutRecoveryBatch = {
-  credits: CoinCheckoutResult[];
-  pending: boolean;
-};
-
-export type CoinCheckoutAttempt = {
-  idempotencyKey: string;
-  packageId: number;
-  expectedPrice: number;
-  expectedCoins: number;
-  createdAt: string;
-  orderRef?: string;
-};

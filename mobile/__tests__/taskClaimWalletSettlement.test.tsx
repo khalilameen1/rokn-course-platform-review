@@ -71,7 +71,6 @@ jest.mock('../src/services/roknApi', () => ({
 jest.mock('../src/services/systemActions', () => ({
   openExternalUrlOnce: jest.fn(),
 }));
-jest.mock('../src/services/coinCheckout', () => ({}));
 jest.mock('../src/services/courseLearningApi', () => ({
   applyLocalLearningState: jest.fn(),
   mapCoursePayload: jest.fn(),

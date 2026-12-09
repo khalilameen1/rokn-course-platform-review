@@ -54,9 +54,6 @@ jest.mock('../src/services/checkoutRouting', () => ({
 jest.mock('../src/services/coinCheckoutProvider', () => ({
   openCourseBrowserCheckoutSurface: jest.fn(),
 }));
-jest.mock('../src/services/coinCheckout', () => ({
-  openCoinCheckout: jest.fn(),
-}));
 jest.mock('../src/services/api/courseCheckout', () => ({
   getLatestCourseCheckout: jest.fn(),
   resumeCourseCheckout: jest.fn(),
@@ -86,7 +83,7 @@ import {
   type CourseCheckout,
 } from '../src/services/api/courseCheckout';
 import {emitNativeStoreCreditOnce} from '../src/services/nativeStoreCredits';
-import {emitCoinCheckoutCreditOnce} from '../src/services/coinCheckoutCoordinator';
+import {notifyWalletSettlement} from '../src/services/walletSettlement';
 import {
   markSectionComplete,
   resetSectionCompletionRuntime,
@@ -375,7 +372,7 @@ describe('Lesson completion and pending course upgrades', () => {
       expect(completed).toHaveBeenCalledTimes(1);
       expect(current.pending).toBe(false);
       await act(async () => {
-        emitCoinCheckoutCreditOnce({scope: 'user-7', epoch: 1}, credit);
+        notifyWalletSettlement({scope: 'user-7', epoch: 1});
         await tick();
       });
       expect(resumeCourseCheckout).toHaveBeenCalledTimes(1);

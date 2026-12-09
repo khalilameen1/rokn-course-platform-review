@@ -39,6 +39,28 @@ describe('account-scoped storage cleanup', () => {
     ).toBe('true');
   });
 
+  it('preserves native receipt recovery without retaining retired top-up intents', async () => {
+    const receipt = '@rokn/native-store-reconciliation/v1:account-alpha';
+    const retired = '@rokn/coin-checkout-attempt/v2:account-alpha';
+    const other = '@rokn/native-store-reconciliation/v1:account-beta';
+    await AsyncStorage.multiSet([
+      [receipt, '{}'],
+      [retired, '{}'],
+      [other, '{}'],
+    ]);
+
+    expect(
+      await clearAccountScopedStorage('account-alpha', {
+        preserveFinancialRecovery: true,
+      }),
+    ).toEqual([retired]);
+    expect(await AsyncStorage.getItem(receipt)).toBe('{}');
+    expect(await AsyncStorage.getItem(other)).toBe('{}');
+    await clearAccountScopedStorage('account-alpha');
+    expect(await AsyncStorage.getItem(receipt)).toBeNull();
+    expect(await AsyncStorage.getItem(other)).toBe('{}');
+  });
+
   it('rejects an empty or unsafe scope instead of deleting broad data', async () => {
     await expect(clearAccountScopedStorage('')).rejects.toThrow(
       'INVALID_ACCOUNT_STORAGE_SCOPE',
