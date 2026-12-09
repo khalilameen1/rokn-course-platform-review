@@ -219,9 +219,7 @@ final readonly class CourseAccessPlanService
         $chatReserve = max(0, (float) ($terms['request_reserve_usd'] ?? 0));
         $chatEnabled = (bool) ($terms['chat_enabled'] ?? false)
             && max(0, (int) ($terms['chat_message_limit'] ?? 0)) > 0
-            && $chatBudget > 0
-            && $chatReserve > 0
-            && $chatReserve <= $chatBudget;
+            && CoursePlanDefinitionService::fundsRequest($chatBudget, $chatReserve);
         $chatAttachmentsEnabled = $chatEnabled
             && (bool) ($terms['chat_attachments_enabled'] ?? false)
             && max(0, (int) ($terms['chat_attachment_max_files'] ?? 0)) > 0;
@@ -232,17 +230,13 @@ final readonly class CourseAccessPlanService
             CourseAccessPlan::FEEDBACK_ENHANCED,
         ], true)
             && max(0, (int) ($terms['project_feedback_token_budget'] ?? 0)) >= $maxOutputTokens
-            && $reportBudget > 0
-            && $reportReserve > 0
-            && $reportReserve <= $reportBudget;
+            && CoursePlanDefinitionService::fundsRequest($reportBudget, $reportReserve);
         $followupBudget = max(0, (float) ($terms['project_followup_budget_usd'] ?? 0));
         $followupReserve = max(0, (float) ($terms['project_followup_reserve_usd'] ?? 0));
         $threadEnabled = $feedback === CourseAccessPlan::FEEDBACK_ENHANCED
             && $reportEnabled
             && max(0, (int) ($terms['project_followup_message_limit'] ?? 0)) > 0
-            && $followupBudget > 0
-            && $followupReserve > 0
-            && $followupReserve <= $followupBudget;
+            && CoursePlanDefinitionService::fundsRequest($followupBudget, $followupReserve);
         $projectAttachmentsEnabled = $threadEnabled
             && (bool) ($terms['project_followup_attachments_enabled'] ?? false)
             && max(0, (int) ($terms['project_followup_attachment_max_files'] ?? 0)) > 0;
