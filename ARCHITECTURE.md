@@ -140,14 +140,11 @@ for writes; services retain business invariants for every entry point. Do not
 move wallet, order or enrollment writes into resource callbacks. Delete the
 old screen and its routes only when its replacement has passed equivalent
 behavior checks. Do not migrate the course studio as a generic CRUD form.
-Teacher reads live in
-`AdminTeacherReadService`, writes in `AdminTeacherAuthoringService`, and input
-rules in the active Filament schema. `TeacherIndexRequest`,
-`TeacherProfileRequest`, `TeacherStatusRequest` remain only for retained classic
-HTTP compatibility, not a second editor. Old teacher/path Blade forms have been
-removed and their saved GET URLs redirect to the native Filament editors.
-Paths follow the same boundary with `AdminPathReadService`,
-`AdminPathAuthoringService`, `PathIndexRequest` and `PathProfileRequest`.
+Teacher reads live in `AdminTeacherReadService` and writes in
+`AdminTeacherAuthoringService`. The retained HTTP routes only list or redirect;
+Filament owns the authoring form and actions. Paths follow the same boundary
+with `AdminPathReadService` and `AdminPathAuthoringService`. Student, moderator,
+badge and operating-cost mutations also have only their native Filament entry.
 Home rows follow `AdminClassificationReadService` / `AdminClassificationAuthoringService`.
 Badges follow `AdminLevelReadService` / `AdminLevelAuthoringService` and retain
 the approved artwork. Current-badge preview and replacement upload are distinct;
