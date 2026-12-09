@@ -92,4 +92,14 @@ final class RetiredDashboardWritesTest extends TestCase
         $this->post('/dashboard/product-operations/playback/'.$id.'/terminate-stale')->assertNotFound();
     }
 
+    public function test_financial_reviews_have_no_parallel_http_transition(): void
+    {
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        $this->actingAs(User::query()->forceCreate(['role' => 'admin', 'active' => true]), 'web');
+        foreach (['resolve', 'ignore', 'reopen'] as $action) {
+            self::assertFalse(Route::has('admin.payment-reconciliation-findings.'.$action));
+            $this->patch('/dashboard/payment-reconciliation/findings/1/'.$action)->assertNotFound();
+        }
+    }
+
 }

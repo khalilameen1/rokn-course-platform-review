@@ -6,7 +6,6 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\PaymentFindingResource;
 use App\Http\Middleware\RequireAdminMfa;
-use App\Models\AdminAuditLog;
 use App\Models\PaymentReconciliationFinding;
 use App\Models\User;
 use App\Services\PaymentReconciliationReviewService;
@@ -139,7 +138,7 @@ final class PaymentReconciliationDashboardTest extends TestCase
         ]));
     }
 
-    public function test_review_actions_only_change_the_finding_and_are_audited(): void
+    public function test_review_actions_only_change_the_finding(): void
     {
         $admin = $this->user('admin');
         $orderId = DB::table('orders')->insertGetId([
@@ -155,58 +154,27 @@ final class PaymentReconciliationDashboardTest extends TestCase
         $finding->update(['order_id' => $orderId]);
         $orderBefore = DB::table('orders')->where('id', $orderId)->first();
 
-        $this->actingAs($admin)->patch(
-            route('admin.payment-reconciliation-findings.resolve', $finding),
-            [
-                'note' => 'راجعت إثبات البوابة وربط المعاملة يدويًا.',
-                'editor_version' => $this->findingEditorVersion($finding),
-            ]
-        )->assertRedirect();
+        app(PaymentReconciliationReviewService::class)->transition($finding->id, PaymentReconciliationFinding::STATE_RESOLVED,
+            'راجعت إثبات البوابة وربط المعاملة يدويًا.', $this->findingEditorVersion($finding), $admin->id);
         $finding->refresh();
         self::assertSame(PaymentReconciliationFinding::STATE_RESOLVED, $finding->state);
         self::assertSame($admin->id, $finding->resolved_by);
         self::assertNotNull($finding->resolved_at);
 
-        $this->patch(
-            route('admin.payment-reconciliation-findings.reopen', $finding),
-            [
-                'note' => 'ظهر دليل جديد ويجب إعادة الفحص.',
-                'editor_version' => $this->findingEditorVersion($finding),
-            ]
-        )->assertRedirect();
+        app(PaymentReconciliationReviewService::class)->transition($finding->id, PaymentReconciliationFinding::STATE_OPEN,
+            'ظهر دليل جديد ويجب إعادة الفحص.', $this->findingEditorVersion($finding), $admin->id);
         $finding->refresh();
         self::assertSame(PaymentReconciliationFinding::STATE_OPEN, $finding->state);
         self::assertNull($finding->resolved_by);
         self::assertNull($finding->resolved_at);
 
-        $this->patch(
-            route('admin.payment-reconciliation-findings.ignore', $finding),
-            [
-                'note' => 'اختلاف معروف لا يحتاج تعديلًا ماليًا.',
-                'editor_version' => $this->findingEditorVersion($finding),
-            ]
-        )->assertRedirect();
+        app(PaymentReconciliationReviewService::class)->transition($finding->id, PaymentReconciliationFinding::STATE_IGNORED,
+            'اختلاف معروف لا يحتاج تعديلًا ماليًا.', $this->findingEditorVersion($finding), $admin->id);
         $finding->refresh();
         self::assertSame(PaymentReconciliationFinding::STATE_IGNORED, $finding->state);
         self::assertSame('اختلاف معروف لا يحتاج تعديلًا ماليًا.', $finding->resolution_note);
 
         self::assertEquals($orderBefore, DB::table('orders')->where('id', $orderId)->first());
-        foreach ([
-            'admin.payment-reconciliation-findings.resolve',
-            'admin.payment-reconciliation-findings.reopen',
-            'admin.payment-reconciliation-findings.ignore',
-        ] as $routeName) {
-            $audit = AdminAuditLog::query()->where('event', $routeName)->first();
-            self::assertNotNull($audit, $routeName);
-            self::assertSame($admin->id, $audit->causer_id);
-            self::assertSame('PATCH', $audit->getExtraProperty('http_method'));
-            self::assertContains('note', $audit->getExtraProperty('request_fields'));
-            self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', (string) $audit->getExtraProperty('ip_address'));
-            if ($audit->getExtraProperty('user_agent') !== null) {
-                self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $audit->getExtraProperty('user_agent'));
-            }
-            self::assertNotSame('127.0.0.1', $audit->getExtraProperty('ip_address'));
-        }
     }
 
     public function test_actions_require_a_note_and_reject_stale_transitions(): void
@@ -214,21 +182,17 @@ final class PaymentReconciliationDashboardTest extends TestCase
         $admin = $this->user('admin');
         $finding = $this->finding('ORDER-VALIDATE-500', 'provider_unavailable');
 
-        $this->actingAs($admin)
-            ->patch(route('admin.payment-reconciliation-findings.resolve', $finding), [
-                'editor_version' => $this->findingEditorVersion($finding),
-            ])
-            ->assertSessionHasErrors('note');
-        self::assertSame(PaymentReconciliationFinding::STATE_OPEN, $finding->fresh()->state);
-
-        $this->patch(
-            route('admin.payment-reconciliation-findings.reopen', $finding),
-            [
-                'note' => 'محاولة انتقال قديم',
-                'editor_version' => $this->findingEditorVersion($finding),
-            ]
-        )->assertSessionHasErrors('finding');
-        self::assertSame(PaymentReconciliationFinding::STATE_OPEN, $finding->fresh()->state);
+        foreach ([['', PaymentReconciliationFinding::STATE_RESOLVED, 'note'],
+            ['محاولة انتقال قديم', PaymentReconciliationFinding::STATE_OPEN, 'finding']] as [$note, $target, $field]) {
+            try {
+                app(PaymentReconciliationReviewService::class)->transition($finding->id, $target, $note,
+                    $this->findingEditorVersion($finding), $admin->id);
+                self::fail('An invalid review transition was accepted.');
+            } catch (ValidationException $exception) {
+                self::assertArrayHasKey($field, $exception->errors());
+            }
+            self::assertSame(PaymentReconciliationFinding::STATE_OPEN, $finding->fresh()->state);
+        }
     }
 
     public function test_moderator_cannot_open_the_financial_review_queue(): void
@@ -284,9 +248,13 @@ final class PaymentReconciliationDashboardTest extends TestCase
         $finding->update(['evidence' => ['provider_status' => 'paid'], 'attempts' => 3]);
         $before = $finding->fresh()->getRawOriginal();
 
-        $this->actingAs($admin)->patch(route('admin.payment-reconciliation-findings.resolve', $finding), [
-            'note' => 'قرار على دليل قديم', 'editor_version' => $version,
-        ])->assertSessionHasErrors('finding');
+        try {
+            app(PaymentReconciliationReviewService::class)->transition($finding->id, PaymentReconciliationFinding::STATE_RESOLVED,
+                'قرار على دليل قديم', $version, $admin->id);
+            self::fail('A decision based on superseded evidence was accepted.');
+        } catch (ValidationException $exception) {
+            self::assertArrayHasKey('finding', $exception->errors());
+        }
         self::assertSame($before, $finding->fresh()->getRawOriginal());
     }
 

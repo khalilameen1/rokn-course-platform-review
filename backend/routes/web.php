@@ -302,15 +302,6 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
     Route::resource('orders', 'OrdersController', ['only' => ['index', 'show']]);
     /* ====== Payment Reconciliation Review ======= */
     Route::get('payment-reconciliation/findings', 'PaymentReconciliationFindingController@index')->name('payment-reconciliation-findings.index');
-    Route::patch('payment-reconciliation/findings/{paymentReconciliationFinding}/resolve', 'PaymentReconciliationFindingController@resolve')
-        ->whereNumber('paymentReconciliationFinding')
-        ->name('payment-reconciliation-findings.resolve');
-    Route::patch('payment-reconciliation/findings/{paymentReconciliationFinding}/ignore', 'PaymentReconciliationFindingController@ignore')
-        ->whereNumber('paymentReconciliationFinding')
-        ->name('payment-reconciliation-findings.ignore');
-    Route::patch('payment-reconciliation/findings/{paymentReconciliationFinding}/reopen', 'PaymentReconciliationFindingController@reopen')
-        ->whereNumber('paymentReconciliationFinding')
-        ->name('payment-reconciliation-findings.reopen');
 
     Route::get('operating-costs-report', 'OperatingCostPoolController@report')->name('operating-costs.report');
     Route::get('operating-costs-report.csv', 'OperatingCostPoolController@exportReport')->name('operating-costs.report.export');
