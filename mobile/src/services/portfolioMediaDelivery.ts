@@ -41,7 +41,10 @@ type UploadFlight = {
 };
 const uploads = new Map<string, UploadFlight>();
 
-const observe = (flight: UploadFlight, observer?: PortfolioTransferObserver) => {
+const observe = (
+  flight: UploadFlight,
+  observer?: PortfolioTransferObserver,
+) => {
   if (!observer) return;
   flight.observers.add(observer);
   if (flight.progress) {
@@ -226,9 +229,11 @@ export const replayPendingPortfolioMediaUploads = async () => {
     const completed = report.results.filter(
       result => result.outcome === 'ack',
     ).length;
+    // A profile save advances the request epoch without remounting the gallery.
+    // Its completion cursor belongs to the account, not to that request epoch.
     const completionRevision =
-      (completionRevisions.get(flightKey) || 0) + (completed ? 1 : 0);
-    if (completed) completionRevisions.set(flightKey, completionRevision);
+      (completionRevisions.get(boundary.scope) || 0) + (completed ? 1 : 0);
+    if (completed) completionRevisions.set(boundary.scope, completionRevision);
     return {
       attempted: report.attempted,
       completed,

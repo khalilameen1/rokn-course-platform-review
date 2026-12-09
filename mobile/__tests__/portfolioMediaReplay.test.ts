@@ -24,6 +24,9 @@ jest.mock('../src/services/learnerDraftFiles', () => ({
   retainLearnerDraftFiles: jest.fn(async () => undefined),
 }));
 
+import React from 'react';
+import TestRenderer, {act} from 'react-test-renderer';
+import {usePortfolioMediaReplay} from '../src/screens/Profile/gallery/usePortfolioMediaReplay';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {resetDurableOutboxForTests} from '../src/services/durableOutbox';
 import {
@@ -175,6 +178,78 @@ describe('portfolio media replay on the durable outbox', () => {
       attempted: 0,
       completed: 0,
       completedProjectIds: [],
+      completionRevision: 1,
+    });
+  });
+
+  it('refreshes the open project after another upload completes in a renewed session of the same account', async () => {
+    const loadProjects = jest.fn(async () => undefined);
+    const refreshOpenProject = jest.fn(async () => undefined);
+    const mountedRef = {current: true};
+    const selectedRef = {current: {source: 'remote'}};
+    let replay!: () => Promise<void>;
+    function Gallery() {
+      replay = usePortfolioMediaReplay({
+        appActive: false,
+        serverSession: true,
+        loadProjects,
+        refreshOpenProject,
+        mountedRef,
+        selectedRef,
+      });
+      return null;
+    }
+    let view!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      view = TestRenderer.create(React.createElement(Gallery));
+    });
+    try {
+      mockAppend.mockResolvedValue(ready('media-1'));
+      await stage('42', ID.one);
+      await act(async () => {
+        await replay();
+      });
+      expect(refreshOpenProject).toHaveBeenCalledTimes(1);
+
+      // The profile still belongs to the same learner, so Gallery stays mounted.
+      mockActive = {...mockActive, epoch: mockActive.epoch + 1};
+      await stage('42', ID.two);
+      mockAppend.mockResolvedValue(ready('media-2'));
+      await act(async () => {
+        await replay();
+      });
+      expect(loadProjects).toHaveBeenCalledTimes(2);
+      expect(refreshOpenProject).toHaveBeenCalledTimes(2);
+      expect(refreshOpenProject).toHaveBeenLastCalledWith(true);
+
+      await act(async () => {
+        await replay();
+      });
+      expect(loadProjects).toHaveBeenCalledTimes(2);
+      expect(refreshOpenProject).toHaveBeenCalledTimes(2);
+      expect(mockAppend).toHaveBeenCalledTimes(2);
+    } finally {
+      mountedRef.current = false;
+      await act(async () => view.unmount());
+    }
+  });
+
+  it('keeps completion cursors isolated between accounts', async () => {
+    mockAppend.mockResolvedValue(ready('media-1'));
+    await stage('42', ID.one);
+    await expect(replayPendingPortfolioMediaUploads()).resolves.toMatchObject({
+      completionRevision: 1,
+    });
+    mockActive = {epoch: 8, scope: 'user-account-b'};
+    await expect(replayPendingPortfolioMediaUploads()).resolves.toMatchObject({
+      completionRevision: 0,
+    });
+    await stage('43', ID.two);
+    await expect(replayPendingPortfolioMediaUploads()).resolves.toMatchObject({
+      completionRevision: 1,
+    });
+    mockActive = {epoch: 9, scope: 'user-account-a'};
+    await expect(replayPendingPortfolioMediaUploads()).resolves.toMatchObject({
       completionRevision: 1,
     });
   });
