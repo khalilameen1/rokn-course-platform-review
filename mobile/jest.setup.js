@@ -5,11 +5,22 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 
 require('react-native-gesture-handler/jestSetup');
-jest.mock('@gorhom/bottom-sheet', () => ({__esModule: true, ...require('@gorhom/bottom-sheet/mock')}));
-jest.mock('@react-native-clipboard/clipboard', () => require('@react-native-clipboard/clipboard/jest/clipboard-mock'));
-jest.mock('react-native-keyboard-controller', () => require('react-native-keyboard-controller/jest'));
-jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock'));
-jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
+jest.mock('@gorhom/bottom-sheet', () => ({
+  __esModule: true,
+  ...require('@gorhom/bottom-sheet/mock'),
+}));
+jest.mock('@react-native-clipboard/clipboard', () =>
+  require('@react-native-clipboard/clipboard/jest/clipboard-mock'),
+);
+jest.mock('react-native-keyboard-controller', () =>
+  require('react-native-keyboard-controller/jest'),
+);
+jest.mock('react-native-worklets', () =>
+  require('react-native-worklets/src/mock'),
+);
+jest.mock('react-native-reanimated', () =>
+  require('react-native-reanimated/mock'),
+);
 
 // Component contracts inspect the source/cache/error callbacks here. Native
 // Glide/SDWebImage rendering still requires signed-device acceptance.
@@ -104,3 +115,6 @@ jest.mock('@react-native-firebase/messaging', () => ({
   onTokenRefresh: jest.fn(() => jest.fn()),
   registerDeviceForRemoteMessages: jest.fn(async () => undefined),
 }));
+
+// Native application metadata is unavailable in the Node test runtime.
+jest.mock('expo-application', () => ({nativeBuildVersion: null}));
