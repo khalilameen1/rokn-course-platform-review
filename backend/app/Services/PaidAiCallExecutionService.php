@@ -126,12 +126,7 @@ final class PaidAiCallExecutionService
             return self::LANDED;
         }
         if (in_array($state, ['started', 'outcome_unknown'], true)) {
-            $startedAt = strtotime((string) ($metadata['provider_call_started_at'] ?? ''));
-            $leaseSeconds = max(60, (int) config('openrouter.timeout_seconds', 45) + 30);
-
-            return $state === 'started' && $startedAt !== false && $startedAt > time() - $leaseSeconds
-                ? self::LIVE
-                : self::STALE_STARTED;
+            return $this->startedCallState($state, (string) ($metadata['provider_call_started_at'] ?? ''));
         }
         if (! in_array($state, ['', 'retry_safe'], true)) {
             return self::TERMINAL;
@@ -354,10 +349,18 @@ final class PaidAiCallExecutionService
         if (! $this->providerWasStarted($event)) {
             return self::TERMINAL;
         }
-        $startedAt = strtotime((string) data_get($event->metadata, 'provider_call_started_at', ''));
+        return $this->startedCallState(
+            (string) data_get($event->metadata, 'provider_call_state'),
+            (string) data_get($event->metadata, 'provider_call_started_at', '')
+        );
+    }
+
+    private function startedCallState(string $state, string $startedAt): string
+    {
+        $startedAt = strtotime($startedAt);
         $leaseSeconds = max(60, (int) config('openrouter.timeout_seconds', 45) + 30);
 
-        return data_get($event->metadata, 'provider_call_state') === 'started'
+        return $state === 'started'
             && $startedAt !== false
             && $startedAt > time() - $leaseSeconds
             ? self::LIVE

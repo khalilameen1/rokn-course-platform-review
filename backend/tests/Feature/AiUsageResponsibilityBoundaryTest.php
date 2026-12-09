@@ -111,6 +111,33 @@ final class AiUsageResponsibilityBoundaryTest extends TestCase
         ];
     }
 
+    public static function activeProviderCalls(): array
+    {
+        return [
+            'running' => ['started', 10, PaidAiCallExecutionService::LIVE],
+            'stale' => ['started', 120, PaidAiCallExecutionService::STALE_STARTED],
+            'unknown outcome' => ['outcome_unknown', 10, PaidAiCallExecutionService::STALE_STARTED],
+            'missing start' => ['started', null, PaidAiCallExecutionService::STALE_STARTED],
+        ];
+    }
+
+    #[DataProvider('activeProviderCalls')]
+    public function test_recovery_and_duplicate_worker_agree_on_a_started_call(string $state, ?int $age, string $expected): void
+    {
+        config(['openrouter.timeout_seconds' => 45]);
+        [$enrollment, , $event] = $this->reservation();
+        $event->forceFill(['metadata' => ['provider_call_state' => $state,
+            'provider_call_started_at' => $age === null ? '' : date(DATE_ATOM, time() - $age),
+            'provider_call_attempt' => 1, 'worker_execution_id' => 'original']])->save();
+        $calls = app(PaidAiCallExecutionService::class);
+
+        self::assertSame($expected, $calls->startedState($event));
+        self::assertSame($expected, $calls->beginForActiveUser($event, 'duplicate', $enrollment->user_id));
+        self::assertSame('original', data_get($event->fresh()->metadata, 'worker_execution_id'));
+        self::assertSame(1, data_get($event->fresh()->metadata, 'provider_call_attempt'));
+        Http::assertNothingSent();
+    }
+
     public function test_event_aggregate_and_signal_share_one_transaction(): void
     {
         [, $usage, $event] = $this->reservation();
