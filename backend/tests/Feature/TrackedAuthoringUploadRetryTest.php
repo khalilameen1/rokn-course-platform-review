@@ -17,7 +17,12 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Illuminate\Testing\TestResponse;
+use Illuminate\Database\QueryException;
+use Illuminate\Validation\ValidationException;
+use App\Filament\Resources\CouponResource;
+use App\Services\AdminAuthoringCreateIntentService;
+use App\Services\AdminCouponAuthoringService;
+use App\Services\AdminLevelAuthoringService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -36,6 +41,7 @@ final class TrackedAuthoringUploadRetryTest extends TestCase
             'role' => 'admin', 'active' => true,
         ])->save();
         $this->actingAs($admin, 'web');
+        $this->app['request']->setUserResolver(fn () => auth('web')->user());
         $this->withoutMiddleware(RequireAdminMfa::class);
     }
 
@@ -48,7 +54,7 @@ final class TrackedAuthoringUploadRetryTest extends TestCase
         DB::statement("CREATE TRIGGER reject_owned_upload BEFORE INSERT ON {$table}
             BEGIN SELECT RAISE(ABORT, 'owner write unavailable'); END");
         try {
-            $this->postImage($kind, $payload, $fixture)->assertStatus(500);
+            $this->assertCreateFailure($kind, $payload, $fixture);
         } finally {
             DB::statement('DROP TRIGGER reject_owned_upload');
         }
@@ -61,9 +67,9 @@ final class TrackedAuthoringUploadRetryTest extends TestCase
         $observedDisk = \Mockery::mock($disk);
         $observedDisk->shouldReceive('delete')->once()->with($path)
             ->andReturnUsing(function () use ($kind, $payload, $fixture, $disk, $path): bool {
-                // Real worker already checked references; real HTTP retry
+                // The worker checked references; the same creation receipt
                 // now commits before the old storage deletion completes.
-                $this->postImage($kind, $payload, $fixture)->assertRedirect(route('admin.'.$kind.'.index'));
+                $this->createImage($kind, $payload, $fixture);
 
                 return $disk->delete($path);
             });
@@ -95,7 +101,7 @@ final class TrackedAuthoringUploadRetryTest extends TestCase
         DB::statement("CREATE TRIGGER reject_upload_receipt BEFORE UPDATE ON admin_authoring_create_intents
             WHEN NEW.status = 'completed' BEGIN SELECT RAISE(ABORT, 'receipt write unavailable'); END");
         try {
-            $this->postImage('coupons', $payload, $fixture)->assertStatus(500);
+            $this->assertCreateFailure('coupons', $payload, $fixture);
         } finally {
             DB::statement('DROP TRIGGER reject_upload_receipt');
         }
@@ -110,7 +116,7 @@ final class TrackedAuthoringUploadRetryTest extends TestCase
             }
         }
         self::assertSame('failed', DB::table('admin_authoring_create_intents')->value('status'));
-        $this->postImage('coupons', $payload, $fixture)->assertRedirect(route('admin.coupons.index'));
+        $this->createImage('coupons', $payload, $fixture);
         self::assertSame($path, $owner->fresh()->allPhotos()->sole()->path);
         self::assertSame(1, AccountFileDeletion::query()->count());
         $this->assertAcceptedReplay('coupons', $payload, $fixture, $path);
@@ -123,7 +129,7 @@ final class TrackedAuthoringUploadRetryTest extends TestCase
         DB::statement("CREATE TRIGGER reject_coupon_receipt BEFORE UPDATE ON admin_authoring_create_intents
             WHEN NEW.status = 'completed' BEGIN SELECT RAISE(ABORT, 'receipt write unavailable'); END");
         try {
-            $this->postImage('coupons', $payload, $fixture)->assertStatus(500);
+            $this->assertCreateFailure('coupons', $payload, $fixture);
         } finally {
             DB::statement('DROP TRIGGER reject_coupon_receipt');
         }
@@ -136,7 +142,7 @@ final class TrackedAuthoringUploadRetryTest extends TestCase
         (new DeleteAccountFile((int) $orphan->id))->handle(app(StoredFileReferenceService::class));
         Storage::disk('public')->assertMissing($orphan->path);
 
-        $this->postImage('coupons', $payload, $fixture)->assertRedirect(route('admin.coupons.index'));
+        $this->createImage('coupons', $payload, $fixture);
         $path = $this->owner('coupons', $payload['authoring_request_id'])->allPhotos()->sole()->path;
         self::assertNotSame($orphan->path, $path);
         $this->assertAcceptedReplay('coupons', $payload, $fixture, $path);
@@ -146,7 +152,7 @@ final class TrackedAuthoringUploadRetryTest extends TestCase
     {
         $payload = $this->payload('coupons');
         $fixture = $this->image();
-        $this->postImage('coupons', $payload, $fixture)->assertRedirect(route('admin.coupons.index'));
+        $this->createImage('coupons', $payload, $fixture);
         $owner = $this->owner('coupons', $payload['authoring_request_id']);
         $featured = $owner->allPhotos()->sole();
         $identity = 'admin-coupon|'.$payload['authoring_request_id'].'|'.hash_file('sha256', $fixture->getRealPath());
@@ -194,16 +200,16 @@ final class TrackedAuthoringUploadRetryTest extends TestCase
         $readOnlyDisk->shouldNotReceive('putFileAs');
         Storage::set('public', $readOnlyDisk);
         try {
-            $this->postImage($kind, $payload, $fixture)->assertRedirect(route('admin.'.$kind.'.index'));
+            $this->createImage($kind, $payload, $fixture);
         } finally {
             Storage::set('public', $disk);
         }
         self::assertSame($path, $this->owner($kind, $payload['authoring_request_id'])->allPhotos()->sole()->path);
         self::assertSame([$path], $disk->allFiles($kind));
         self::assertSame('completed', DB::table('admin_authoring_create_intents')->value('status'));
-        $this->postImage($kind, [...$payload, 'name_ar' => 'بيانات مختلفة'], $fixture)->assertStatus(409);
+        $this->assertConflictingReplay($kind, [...$payload, 'name_ar' => 'بيانات مختلفة'], $fixture);
         $changedImage = UploadedFile::fake()->createWithContent('image.png', file_get_contents($fixture->getPathname()).'different image');
-        $this->postImage($kind, $payload, $changedImage)->assertStatus(409);
+        $this->assertConflictingReplay($kind, $payload, $changedImage);
         self::assertSame(1, DB::table($kind)->where('authoring_request_id', $payload['authoring_request_id'])->count());
         Http::assertNothingSent();
     }
@@ -215,12 +221,39 @@ final class TrackedAuthoringUploadRetryTest extends TestCase
         return $class::query()->where('authoring_request_id', $intentId)->sole();
     }
 
-    private function postImage(string $kind, array $payload, UploadedFile $fixture): TestResponse
+    private function createImage(string $kind, array $payload, UploadedFile $fixture): Level|Coupon
     {
-        return $this->post(route('admin.'.$kind.'.store'), [
-            ...$payload,
-            ($kind === 'levels' ? 'badge_image' : 'image') => new UploadedFile($fixture->getPathname(), 'image.png', 'image/png', null, true),
-        ], ['Accept' => 'application/json']);
+        $image = new UploadedFile($fixture->getPathname(), 'image.png', 'image/png', null, true);
+        $data = [...$payload, ($kind === 'levels' ? 'badge_upload' : 'image') => $image];
+        $writer = app($kind === 'levels' ? AdminLevelAuthoringService::class : AdminCouponAuthoringService::class);
+
+        return app(AdminAuthoringCreateIntentService::class)->createResource(
+            $kind === 'levels' ? 'filament.levels.store' : CouponResource::draftOperation(),
+            $payload['authoring_request_id'],
+            $kind === 'levels' ? Level::class : Coupon::class,
+            $data,
+            fn ($complete) => $writer->create($data, $payload['authoring_request_id'], $image, $complete)
+        );
+    }
+
+    private function assertCreateFailure(string $kind, array $payload, UploadedFile $fixture): void
+    {
+        try {
+            $this->createImage($kind, $payload, $fixture);
+            self::fail('The injected database failure must reach the caller.');
+        } catch (QueryException $error) {
+            self::assertStringContainsString('unavailable', $error->getMessage());
+        }
+    }
+
+    private function assertConflictingReplay(string $kind, array $payload, UploadedFile $fixture): void
+    {
+        try {
+            $this->createImage($kind, $payload, $fixture);
+            self::fail('A different image or form cannot reuse a completed receipt.');
+        } catch (ValidationException $error) {
+            self::assertArrayHasKey('authoring_request_id', $error->errors());
+        }
     }
 
     private function payload(string $kind): array
@@ -231,7 +264,7 @@ final class TrackedAuthoringUploadRetryTest extends TestCase
             ...($kind === 'coupons' ? [
                 'code' => 'RETRY-IMAGE', 'balance' => 10, 'active' => true,
                 'expiry_date' => now()->addMonth()->format('Y-m-d'),
-            ] : []),
+            ] : ['order' => 1]),
         ];
     }
 
