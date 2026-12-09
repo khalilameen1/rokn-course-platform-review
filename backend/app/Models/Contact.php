@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Traits\RecordsStaffChanges;
+
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class Contact extends Model
 {
+    use RecordsStaffChanges;
+
     public const TYPE_ACCOUNT_DELETION = 'account_deletion';
 
     public const RESOLUTION_PENDING = 'pending';

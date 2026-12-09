@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Traits\RecordsStaffChanges;
+
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 final class FeedbackReport extends Model
 {
+    use RecordsStaffChanges;
+
     protected static function booted(): void
     {
         $notify = static fn () => \App\Events\DashboardListChanged::notify('feedback');

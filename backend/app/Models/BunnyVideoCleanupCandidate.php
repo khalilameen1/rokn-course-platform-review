@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Traits\RecordsStaffChanges;
+
 use Illuminate\Database\Eloquent\Model;
 
 final class BunnyVideoCleanupCandidate extends Model
 {
+    use RecordsStaffChanges;
+
     protected $fillable = [
         'video_guid', 'lesson_id', 'reason', 'eligible_after',
         'reviewed_at', 'reviewed_by', 'remote_deleted_at', 'last_error',

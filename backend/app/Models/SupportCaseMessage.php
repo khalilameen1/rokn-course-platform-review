@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Traits\RecordsStaffChanges;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 final class SupportCaseMessage extends Model
 {
+    use RecordsStaffChanges;
+
     public const STAFF_MESSAGE_MIN_LENGTH = 2;
     public const STAFF_MESSAGE_MAX_LENGTH = 4000;
 

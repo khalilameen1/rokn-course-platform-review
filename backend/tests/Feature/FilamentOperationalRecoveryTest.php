@@ -28,6 +28,7 @@ use Tests\TestCase;
 final class FilamentOperationalRecoveryTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Support\InteractsWithStaffPage;
 
     protected function setUp(): void
     {
@@ -74,17 +75,7 @@ final class FilamentOperationalRecoveryTest extends TestCase
             ['skip', 'event:'.$skipped->id, $skipped->id, 'OutboxEvent', 'skipped', 'Owner confirmed obsolete event'],
             ['acknowledge', 'job:'.$job, $job, 'FailedJob', 'acknowledged', 'Resolved without replaying the job'],
         ] as [$action, $record, $id, $subject, $operation, $reason]) {
-            $document = new \DOMDocument;
-            @$document->loadHTML('<?xml encoding="utf-8" ?>'.$this->get(OperationalRecovery::getUrl())->assertOk()->getContent());
-            $snapshot = null;
-            foreach ((new \DOMXPath($document))->query('//*[@*[name() = "wire:snapshot"]]') as $element) {
-                $candidate = $element->getAttribute('wire:snapshot');
-                if (json_decode($candidate, true, flags: JSON_THROW_ON_ERROR)['memo']['name'] === OperationalRecovery::class) {
-                    $snapshot = $candidate;
-                    break;
-                }
-            }
-            self::assertNotNull($snapshot);
+            $snapshot = $this->staffPageSnapshot(OperationalRecovery::class, OperationalRecovery::getUrl());
             $mounted = $this->livewireUpdate($snapshot, 'mountAction', [$action, [], ['table' => true, 'recordKey' => $record]]);
             self::assertNotEmpty(json_decode($mounted, true, flags: JSON_THROW_ON_ERROR)['data']['mountedActions'][0]);
             $this->livewireUpdate($mounted, 'callMountedAction', updates: ['mountedActions.0.data.reason' => $reason]);
@@ -118,14 +109,6 @@ final class FilamentOperationalRecoveryTest extends TestCase
         ]);
         $this->get(AuditLogResource::getUrl('view', ['record' => $lastEntry]))
             ->assertOk()->assertSee('إغلاق المهمة دون إعادة')->assertSee('Resolved without replaying the job');
-    }
-
-    private function livewireUpdate(string $snapshot, string $method, array $params = [], array $updates = []): string
-    {
-        return $this->postJson(app('livewire')->getUpdateUri(), ['components' => [[
-            'snapshot' => $snapshot, 'updates' => $updates,
-            'calls' => [['path' => '', 'method' => $method, 'params' => $params]],
-        ]]], ['X-Livewire' => 'true'])->assertOk()->json('components.0.snapshot');
     }
 
     public function test_recovery_displays_only_stale_signals_and_uses_the_same_count_on_the_operations_page(): void

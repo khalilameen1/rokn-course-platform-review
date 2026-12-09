@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Traits\RecordsStaffChanges;
+
 use Illuminate\Database\Eloquent\Model;
 
 final class PlaybackSession extends Model
 {
+    use RecordsStaffChanges;
+
     public $incrementing = false;
 
     protected $keyType = 'string';

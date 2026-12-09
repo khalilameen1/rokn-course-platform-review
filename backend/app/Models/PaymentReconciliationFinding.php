@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Traits\RecordsStaffChanges;
+
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PaymentReconciliationFinding extends Model
 {
+    use RecordsStaffChanges;
+
     public const MIN_NOTE_LENGTH = 3;
 
     public const MAX_NOTE_LENGTH = 2000;

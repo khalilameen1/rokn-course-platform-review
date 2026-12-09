@@ -5,6 +5,12 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Models\About;
+use App\Models\Contact;
+use App\Models\FeedbackReport;
+use App\Models\SupportCaseMessage;
+use App\Models\PaymentReconciliationFinding;
+use App\Models\PlaybackSession;
+use App\Models\BunnyVideoCleanupCandidate;
 use App\Models\ApiToken;
 use App\Models\CoinEarningMethod;
 use App\Models\Coupon;
@@ -43,6 +49,12 @@ final class AdminAuditChangeRecorder
 {
     /** @var array<class-string<Model>, list<string>> */
     public const FIELDS = [
+        Contact::class => ['read', 'resolution_status', 'resolved_by', 'resolved_user_id', 'resolved_at'],
+        FeedbackReport::class => ['status', 'priority', 'assigned_to', 'resolution_kind', 'version'],
+        SupportCaseMessage::class => ['feedback_report_id', 'author_id', 'author_type', 'visibility'],
+        PaymentReconciliationFinding::class => ['state', 'resolved_by', 'resolved_at'],
+        PlaybackSession::class => ['ended_at', 'end_reason'],
+        BunnyVideoCleanupCandidate::class => ['reviewed_by', 'reviewed_at', 'requires_review'],
         Course::class => ['path_id', 'price', 'price_before_discount', 'is_coming_soon', 'is_catalog_visible'],
         CourseAccessPlan::class => [
             'price_egp', 'price_coins', 'minimum_paid_coins', 'is_active', 'chat_enabled', 'chat_message_limit',
