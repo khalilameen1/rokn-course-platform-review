@@ -64,10 +64,7 @@ final class PortfolioMediaMutationService
             }
 
             if (Str::isUuid((string) $media->client_request_id)) {
-                PortfolioDeletedUpload::query()->firstOrCreate([
-                    'portfolio_item_id' => $item->id,
-                    'client_request_id' => strtolower((string) $media->client_request_id),
-                ]);
+                PortfolioDeletedUpload::recordDeletion((int) $item->id, (string) $media->client_request_id);
             }
             $media->forceFill([
                 'deletion_lease_id' => (string) Str::uuid(),

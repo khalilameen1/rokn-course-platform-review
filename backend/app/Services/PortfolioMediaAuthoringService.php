@@ -124,7 +124,7 @@ final class PortfolioMediaAuthoringService
             $height
         ): array {
             $item = $this->ownedItem($user, (int) $item->id);
-            $this->assertUploadNotDeleted((int) $item->id, $clientRequestId);
+            PortfolioDeletedUpload::assertNotDeleted((int) $item->id, $clientRequestId);
             $existing = $item->mediaFiles()
                 ->where('client_request_id', $clientRequestId)
                 ->first();
@@ -167,7 +167,7 @@ final class PortfolioMediaAuthoringService
                     if ($lockedItem->deletion_started_at !== null) {
                         throw new PortfolioOperationException(PortfolioOperationException::ITEM_UNAVAILABLE);
                     }
-                    $this->assertUploadNotDeleted((int) $lockedItem->id, $clientRequestId);
+                    PortfolioDeletedUpload::assertNotDeleted((int) $lockedItem->id, $clientRequestId);
 
                     $existing = $lockedItem->mediaFiles()
                         ->where('client_request_id', $clientRequestId)
@@ -278,16 +278,6 @@ final class PortfolioMediaAuthoringService
             return $path;
         } finally {
             unlink($temporary);
-        }
-    }
-
-    private function assertUploadNotDeleted(int $itemId, string $clientRequestId): void
-    {
-        if (PortfolioDeletedUpload::query()
-            ->where('portfolio_item_id', $itemId)
-            ->where('client_request_id', strtolower($clientRequestId))
-            ->exists()) {
-            throw new PortfolioOperationException(PortfolioOperationException::MEDIA_DELETED);
         }
     }
 

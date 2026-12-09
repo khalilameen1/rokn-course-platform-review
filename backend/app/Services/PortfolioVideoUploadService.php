@@ -76,7 +76,7 @@ final readonly class PortfolioVideoUploadService
             ->block(10, function () use (
                 $user, $item, $idempotencyKey, $size, $mime, $originalName, $sha256, $hash
             ): array {
-                $this->assertNotDeleted((int) $item->id, $idempotencyKey);
+                PortfolioDeletedUpload::assertNotDeleted((int) $item->id, $idempotencyKey);
                 $session = PortfolioVideoUpload::query()
                     ->where('user_id', $user->id)
                     ->where('portfolio_item_id', $item->id)
@@ -96,7 +96,7 @@ final readonly class PortfolioVideoUploadService
                             if ($lockedItem->deletion_started_at) {
                                 throw new PortfolioOperationException(PortfolioOperationException::ITEM_UNAVAILABLE);
                             }
-                            $this->assertNotDeleted((int) $lockedItem->id, (string) $session->idempotency_key);
+                            PortfolioDeletedUpload::assertNotDeleted((int) $lockedItem->id, (string) $session->idempotency_key);
                             $lockedSession = PortfolioVideoUpload::query()->whereKey($session->id)
                                 ->lockForUpdate()->firstOrFail();
                             if ($lockedSession->status !== 'pending' || ! $lockedSession->expires_at->isFuture()) {
@@ -133,7 +133,7 @@ final readonly class PortfolioVideoUploadService
                     if ($lockedItem->deletion_started_at) {
                         throw new PortfolioOperationException(PortfolioOperationException::ITEM_UNAVAILABLE);
                     }
-                    $this->assertNotDeleted((int) $lockedItem->id, $idempotencyKey);
+                    PortfolioDeletedUpload::assertNotDeleted((int) $lockedItem->id, $idempotencyKey);
                     $this->capacity->assertCanAttach($lockedItem);
                     if ($lockedItem->mediaFiles()->where('content_sha256', $sha256)->exists()) {
                         throw ValidationException::withMessages(['file' => 'هذا الملف مضاف بالفعل']);
@@ -251,7 +251,7 @@ final readonly class PortfolioVideoUploadService
             if ($item->deletion_started_at) {
                 throw new PortfolioOperationException(PortfolioOperationException::ITEM_UNAVAILABLE);
             }
-            $this->assertNotDeleted((int) $item->id, (string) $session->idempotency_key);
+            PortfolioDeletedUpload::assertNotDeleted((int) $item->id, (string) $session->idempotency_key);
 
             $locked = PortfolioVideoUpload::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
             if ($locked->status !== 'pending' || ! $locked->expires_at->isFuture()) {
@@ -355,19 +355,9 @@ final readonly class PortfolioVideoUploadService
         }, 3);
     }
 
-    private function assertNotDeleted(int $itemId, string $requestId): void
-    {
-        if (PortfolioDeletedUpload::query()
-            ->where('portfolio_item_id', $itemId)
-            ->where('client_request_id', strtolower($requestId))
-            ->exists()) {
-            throw new PortfolioOperationException(PortfolioOperationException::MEDIA_DELETED);
-        }
-    }
-
     private function mediaForSession(PortfolioVideoUpload $session): ?PortfolioMedia
     {
-        $this->assertNotDeleted((int) $session->portfolio_item_id, (string) $session->idempotency_key);
+        PortfolioDeletedUpload::assertNotDeleted((int) $session->portfolio_item_id, (string) $session->idempotency_key);
         $media = PortfolioMedia::query()
             ->where('portfolio_item_id', $session->portfolio_item_id)
             ->where('client_request_id', $session->idempotency_key)
