@@ -44,6 +44,36 @@ final class FilamentRewardSettingsWorkflowTest extends TestCase
         self::assertSame(400, (int) $setting->fresh()->reward_balance_cap);
     }
 
+    public function test_lowering_the_cap_waits_for_the_reward_child_after_completion_fans_out(): void
+    {
+        \Illuminate\Support\Facades\Queue::fake();
+        $setting = Setting::query()->firstOrCreate([]);
+        $setting->forceFill(['reward_balance_cap' => 400])->save();
+        RewardRule::query()->update(['is_active' => false]);
+        CoinEarningMethod::query()->update(['is_active' => false]);
+        $signals = app(\App\Services\InternalSignalService::class);
+        $parent = $signals->record('course.completed', 'deferred-child', [
+            'user_id' => 42, 'course_id' => 7, 'curriculum_revision' => 1,
+            'reward_contract' => ['rule_id' => 0, 'coins_amount' => 300, 'rolling_30_day_cap' => 300],
+        ]);
+        (new \App\Jobs\ProcessInternalSignal($parent->id))->handle(app(\App\Services\InternalSignalHandler::class));
+        self::assertSame(\App\Models\InternalSignal::STATUS_HANDLED, $parent->refresh()->status);
+        $reward = \App\Models\InternalSignal::query()->where('type', 'course.completed.reward')->sole();
+        self::assertSame(300, data_get($reward->payload, 'reward_contract.coins_amount'));
+
+        foreach ([\App\Models\InternalSignal::STATUS_PENDING, \App\Models\InternalSignal::STATUS_PROCESSING] as $status) {
+            $reward->update(['status' => $status]);
+            Livewire::test(RewardSettings::class)->fillForm(['reward_balance_cap' => 50])
+                ->call('save')->assertHasFormErrors(['reward_balance_cap']);
+            self::assertSame(400, (int) $setting->refresh()->reward_balance_cap);
+        }
+
+        $reward->update(['status' => \App\Models\InternalSignal::STATUS_HANDLED]);
+        Livewire::test(RewardSettings::class)->fillForm(['reward_balance_cap' => 50])
+            ->call('save')->assertHasNoFormErrors();
+        self::assertSame(50, (int) $setting->refresh()->reward_balance_cap);
+    }
+
     public function test_native_save_preserves_legacy_copy_and_unrelated_settings_and_refreshes_public_projection(): void
     {
         $setting = Setting::query()->firstOrCreate([]);

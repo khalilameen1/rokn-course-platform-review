@@ -41,7 +41,7 @@ final class AdminRewardAuthoringService
             $proposed->forceFill($validated);
             if ((int) $proposed->reward_balance_cap < (int) $setting->reward_balance_cap
                 && \App\Models\InternalSignal::query()
-                    ->whereIn('type', ['course.completed', 'project.passed.first_reward'])
+                    ->whereIn('type', ['course.completed', 'course.completed.reward', 'project.passed.first_reward'])
                     ->whereIn('status', [\App\Models\InternalSignal::STATUS_PENDING, \App\Models\InternalSignal::STATUS_PROCESSING])
                     ->where('payload->reward_contract->coins_amount', '>', (int) $proposed->reward_balance_cap)
                     ->where('payload->reward_contract->coins_amount', '<=', (int) $setting->reward_balance_cap)
