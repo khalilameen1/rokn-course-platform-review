@@ -119,16 +119,8 @@ final class ProductEventService
                 throw new ProductEventConflictException('event_id payload mismatch');
             }
 
-            // A durable guest event may be replayed after sign-in. Promote the
-            // same immutable event to its known account instead of permanently
-            // splitting that learner between anonymous and authenticated actors.
-            if (! $event->wasRecentlyCreated && $user && $event->user_id === null) {
-                $event->forceFill([
-                    'user_id' => $user->id,
-                    'actor_key' => $attributes['actor_key'],
-                ])->save();
-            }
-
+            // Replays keep the first receipt's actor, including after sign-in.
+            // Changing it here would disagree with an already delivered event.
             $topic = 'product.'.$event->event_name;
             if ($event->wasRecentlyCreated
                 && ProductEvent::isTrustedEvent($event->event_name, $event->source)
@@ -176,6 +168,11 @@ final class ProductEventService
 
     private function sameEvent(ProductEvent $event, array $attributes): bool
     {
+        if ($event->actor_key === null || $event->session_key !== $attributes['session_key']
+            || ($event->user_id !== null && $event->user_id !== $attributes['user_id'])) {
+            return false;
+        }
+
         foreach (['event_name', 'source', 'screen_key', 'campaign_key'] as $field) {
             $actual = $event->{$field};
             $expected = $attributes[$field];
