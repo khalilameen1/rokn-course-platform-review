@@ -7,7 +7,12 @@ let queryTestClient = createTestQueryClient();
 beforeEach(() => {
   queryTestClient = createTestQueryClient();
 });
-import type {Notification} from '../src/services/notificationMapper';
+import {openRoknDestination} from '../src/navigation/rootNavigation';
+import {openExternalUrlOnce} from '../src/services/systemActions';
+import {
+  mapNotification,
+  type Notification,
+} from '../src/services/notificationMapper';
 
 const mockPage = jest.fn();
 const mockMarkAll = jest.fn();
@@ -38,6 +43,7 @@ jest.mock('../src/services/accountStorage', () => ({
   },
 }));
 jest.mock('../src/screens/notifications/cache', () => ({
+  acknowledgeCachedNotification: async () => undefined,
   notificationCacheKey: async (boundary: {scope: string}) => boundary.scope,
   readCachedNotifications: async () => [],
   saveCachedNotifications: (...args: unknown[]) => mockSaveCache(...args),
@@ -120,6 +126,30 @@ describe('notification read acknowledgement ownership', () => {
     jest.restoreAllMocks();
   });
 
+  it.each(['new_course_lesson', 'course_update'])(
+    'opens the delivered course details link when tapping %s in the inbox',
+    async type => {
+      const id = '12';
+      mockPage.mockResolvedValueOnce(
+        page([
+          mapNotification({
+            id,
+            notification_type: type,
+            title_ar: 'جديد في كورسك',
+            link: 'rokn://course/42',
+          }),
+        ]),
+      );
+      await mount();
+      await act(async () => inbox.openNotification(inbox.source[0], false));
+      expect(openRoknDestination).toHaveBeenCalledWith({
+        name: 'CourseDetails',
+        params: {courseId: '42'},
+      });
+      expect(mockMarkRead).toHaveBeenCalledWith(id, mockBoundary);
+    },
+  );
+
   it('marks the unread 31st notification without opening the second page', async () => {
     const latest = Array.from({length: 30}, (_, i) => notification(String(31 - i), true));
     mockPage.mockResolvedValueOnce({...page(latest), hasMore: true, nextCursor: 'older', hasOlderUnread: true});
@@ -131,6 +161,26 @@ describe('notification read acknowledgement ownership', () => {
     expect(mockMarkAll).toHaveBeenCalledTimes(1);
     expect(mockPage).toHaveBeenCalledTimes(1);
     expect(inbox.hasUnread).toBe(false);
+  });
+
+  it('marks an informational notice read without opening an external URL', async () => {
+    mockPage.mockResolvedValueOnce(
+      page([
+        mapNotification({
+          id: '15',
+          notification_type: 'service_notice',
+          title_ar: 'رسالة من ركن',
+          message_ar: 'إشعار معلوماتي',
+          link: 'https://outside.example/notice',
+        }),
+      ]),
+    );
+    await mount();
+    expect(inbox.source[0].link).toBeUndefined();
+    await act(async () => inbox.openNotification(inbox.source[0], false));
+    expect(readState()).toEqual([{id: '15', read: true}]);
+    expect(openRoknDestination).not.toHaveBeenCalled();
+    expect(openExternalUrlOnce).not.toHaveBeenCalled();
   });
 
   it('retries the same older cursor when mark-all finishes during pagination', async () => {

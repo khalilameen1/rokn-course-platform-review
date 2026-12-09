@@ -3,6 +3,7 @@ import {filter, interval, take} from 'rxjs';
 import {useFocusEffect} from '@react-navigation/native';
 import {
   infiniteQueryOptions,
+  type InfiniteData,
   useInfiniteQuery,
   useQueryClient,
 } from '@tanstack/react-query';
@@ -19,11 +20,7 @@ import {
   markNotificationRead,
   type Notification as NotificationDto,
 } from '../../services/roknApi';
-import {openExternalUrlOnce} from '../../services/systemActions';
-import {
-  isExternalWebLink,
-  parseRoknDestination,
-} from '../../navigation/deepLinks';
+import {parseRoknDestination} from '../../navigation/deepLinks';
 import {openRoknDestination} from '../../navigation/rootNavigation';
 import {
   assertAccountSessionBoundary,
@@ -31,11 +28,13 @@ import {
   type AccountSessionBoundary,
 } from '../../services/accountStorage';
 import {networkFailureKind} from '../../services/networkExperience';
+import type {NotificationsPage} from '../../services/api/notifications';
 import {accountQueryKeys} from '../../services/query/queryKeys';
 import {knownCatalogueCourses} from '../../services/query/catalogueQueries';
 import {formatRoknRelativeDate} from '../../utils/dateTime';
 import {settleWithin} from '../../utils/settleWithin';
 import {
+  acknowledgeCachedNotification,
   notificationCacheKey,
   readCachedNotifications,
   saveCachedNotifications,
@@ -62,16 +61,27 @@ const inboxPages = (boundary: AccountSessionBoundary | null) =>
       page.hasMore ? page.nextCursor ?? undefined : undefined,
   });
 
+type InboxData = InfiniteData<NotificationsPage, string | null>;
+
+function visibleRows(data?: Pick<InboxData, 'pages'>) {
+  const rows = new Map<string, NotificationDto>();
+  for (const page of data?.pages ?? []) {
+    for (const row of page.notifications) {
+      const alreadyRead = rows.get(row.id)?.read;
+      rows.set(row.id, alreadyRead && !row.read ? {...row, read: true} : row);
+    }
+  }
+  return Array.from(rows.values());
+}
+
 export function useNotificationsInbox() {
   const [serverSession, setServerSession] = useState<boolean | null>(null);
-  const [serverNotifications, setServerNotifications] = useState<
-    NotificationDto[]
-  >([]);
   const [notificationError, setNotificationError] = useState('');
   const [loading, setLoading] = useState(true);
   const [failedImages, setFailedImages] = useState<Record<string, string>>({});
   const [owner, setOwner] = useState<AccountSessionBoundary | null>(null);
   const {
+    data: pageData,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage: loadingMore,
@@ -85,7 +95,6 @@ export function useNotificationsInbox() {
   const queryClient = useQueryClient();
   const notificationGenerationRef = useRef(0);
   const authoritativePageGenerationRef = useRef(0);
-  const notificationMutationRevisionRef = useRef(0);
   const locallyReadNotificationIdsRef = useRef(new Set<string>());
   const notificationReadScopeRef = useRef<string | null>(null);
   const refreshingRef = useRef(false);
@@ -99,6 +108,7 @@ export function useNotificationsInbox() {
   const lastRefreshAtRef = useRef(0);
   const notificationErrorRef = useRef('');
   notificationErrorRef.current = notificationError;
+  const serverNotifications = useMemo(() => visibleRows(pageData), [pageData]);
   const serverNotificationsRef = useRef(serverNotifications);
   serverNotificationsRef.current = serverNotifications;
 
@@ -127,13 +137,35 @@ export function useNotificationsInbox() {
     }
   }, [queryClient]);
 
+  const applyReadReceipts = useCallback(
+    (boundary: AccountSessionBoundary, readIds = locallyReadNotificationIdsRef.current) => {
+      const key = inboxPages(boundary).queryKey;
+      if (readIds.size) {
+        queryClient.setQueryData<InboxData>(
+          key,
+          data =>
+            data && {
+              ...data,
+              pages: data.pages.map(page => ({
+                ...page,
+                notifications: page.notifications.map(row =>
+                  !row.read && readIds.has(row.id) ? {...row, read: true} : row,
+                ),
+              })),
+            },
+        );
+      }
+      return visibleRows(queryClient.getQueryData<InboxData>(key));
+    },
+    [queryClient],
+  );
+
   const refreshNotifications = useCallback(async () => {
     cancelPageRead();
     refreshingRef.current = true;
     lastRefreshAtRef.current = Date.now();
     const requestGeneration = ++notificationGenerationRef.current;
     const markAllRevision = markAllRevisionRef.current;
-    const mutationRevision = notificationMutationRevisionRef.current;
     setLoading(true);
     try {
       const boundary = await captureAccountSessionBoundary();
@@ -153,7 +185,6 @@ export function useNotificationsInbox() {
         // mark-read flights block a notification with the same id.
         readFlightsRef.current.clear();
         markAllFlightRef.current = null;
-        setServerNotifications([]);
         setCourseImages({});
         setOwner(null);
         setNotificationError('');
@@ -169,7 +200,6 @@ export function useNotificationsInbox() {
         markAllFlightRef.current = null;
         notificationCacheKeyRef.current = null;
         notificationCacheBoundaryRef.current = null;
-        setServerNotifications([]);
         setCourseImages({});
         setOwner(null);
         setHasOlderUnread(false);
@@ -214,19 +244,22 @@ export function useNotificationsInbox() {
           !cachedNotifications.length
         )
           return;
-        setServerNotifications(current => {
-          const locallyRead = new Set(locallyReadNotificationIdsRef.current);
-          if (mutationRevision !== notificationMutationRevisionRef.current) {
-            current
-              .filter(item => item.read)
-              .forEach(item => locallyRead.add(item.id));
-          }
-          return cachedNotifications.map(item =>
-            locallyRead.has(item.id) && !item.read
-              ? {...item, read: true}
-              : item,
-          );
-        });
+        queryClient.setQueryData<InboxData>(
+          inboxPages(boundary).queryKey,
+          current =>
+            current ?? {
+              pages: [
+                {
+                  page: 1,
+                  notifications: cachedNotifications,
+                  hasMore: false,
+                  nextCursor: null,
+                },
+              ],
+              pageParams: [null],
+            },
+        );
+        applyReadReceipts(boundary);
         setLoading(false);
       });
       const {
@@ -235,21 +268,11 @@ export function useNotificationsInbox() {
       assertAccountSessionBoundary(boundary);
       if (requestGeneration !== notificationGenerationRef.current) return;
       authoritativePageGenerationRef.current = requestGeneration;
-      setServerNotifications(current => {
-        const locallyRead = new Set(locallyReadNotificationIdsRef.current);
-        if (mutationRevision !== notificationMutationRevisionRef.current) {
-          current
-            .filter(item => item.read)
-            .forEach(item => locallyRead.add(item.id));
-        }
-        const next = page.notifications.map(item =>
-          locallyRead.has(item.id) && !item.read ? {...item, read: true} : item,
-        );
-        void saveCachedNotifications(scopedCacheKey, next, boundary).catch(
-          () => undefined,
-        );
-        return next;
-      });
+      void saveCachedNotifications(
+        scopedCacheKey,
+        applyReadReceipts(boundary),
+        boundary,
+      ).catch(() => undefined);
       if (markAllRevision === markAllRevisionRef.current) {
         setHasOlderUnread(page.hasOlderUnread === true);
       }
@@ -270,7 +293,7 @@ export function useNotificationsInbox() {
         setLoading(false);
       }
     }
-  }, [queryClient, cancelPageRead]);
+  }, [queryClient, cancelPageRead, applyReadReceipts]);
 
   const loadMoreNotifications = useCallback(async () => {
     const boundary = notificationCacheBoundaryRef.current;
@@ -307,27 +330,11 @@ export function useNotificationsInbox() {
       // Accepted older rows also supersede this refresh's optional cache.
       // Otherwise a late fallback could erase rows while advancing the cursor.
       authoritativePageGenerationRef.current = requestGeneration;
-      setServerNotifications(current => {
-        const merged = new Map(current.map(item => [item.id, item]));
-        page.notifications.forEach(item => {
-          const existing = merged.get(item.id);
-          merged.set(
-            item.id,
-            (existing?.read ||
-              locallyReadNotificationIdsRef.current.has(item.id)) &&
-              !item.read
-              ? {...item, read: true}
-              : item,
-          );
-        });
-        const next = Array.from(merged.values());
-        void saveCachedNotifications(
-          notificationCacheKeyRef.current,
-          next,
-          boundary,
-        ).catch(() => undefined);
-        return next;
-      });
+      void saveCachedNotifications(
+        notificationCacheKeyRef.current,
+        applyReadReceipts(boundary),
+        boundary,
+      ).catch(() => undefined);
       setHasOlderUnread(page.hasOlderUnread === true);
       setNotificationError('');
     } catch (error) {
@@ -342,7 +349,14 @@ export function useNotificationsInbox() {
         );
       }
     }
-  }, [fetchNextPage, hasMoreNotifications, loading, owner, queryClient]);
+  }, [
+    fetchNextPage,
+    hasMoreNotifications,
+    loading,
+    owner,
+    queryClient,
+    applyReadReceipts,
+  ]);
 
   useFocusEffect(
     useCallback(() => {
@@ -362,10 +376,17 @@ export function useNotificationsInbox() {
           }
         },
       );
-      const retries = interval(20_000).pipe(
-        filter(() => Boolean(notificationErrorRef.current) && !refreshingRef.current && AppState.currentState === 'active'),
-        take(3),
-      ).subscribe(() => void refreshNotifications());
+      const retries = interval(20_000)
+        .pipe(
+          filter(
+            () =>
+              Boolean(notificationErrorRef.current) &&
+              !refreshingRef.current &&
+              AppState.currentState === 'active',
+          ),
+          take(3),
+        )
+        .subscribe(() => void refreshNotifications());
       return () => {
         cancelPageRead();
         refreshingRef.current = false;
@@ -451,23 +472,16 @@ export function useNotificationsInbox() {
               acknowledgedIds.add(item.id),
             );
           }
-          notificationMutationRevisionRef.current += 1;
           // A newer delivery can appear during this request. Its read state
           // belongs to the server response, not this earlier action's ACK.
           acknowledgedIds.forEach(id =>
             locallyReadNotificationIdsRef.current.add(id),
           );
-          setServerNotifications(current => {
-            const next = current.map(item =>
-              acknowledgedIds.has(item.id) ? {...item, read: true} : item,
-            );
-            void saveCachedNotifications(
-              notificationCacheKeyRef.current,
-              next,
-              boundary,
-            ).catch(() => undefined);
-            return next;
-          });
+          void saveCachedNotifications(
+            notificationCacheKeyRef.current,
+            applyReadReceipts(boundary),
+            boundary,
+          ).catch(() => undefined);
           if (overlappingRefresh) await refreshNotifications();
         }
       } catch (error) {
@@ -503,20 +517,19 @@ export function useNotificationsInbox() {
             void markNotificationRead(item.id, boundary)
               .then(() => {
                 assertAccountSessionBoundary(boundary);
-                if (readFlightsRef.current.get(item.id) !== flight) return;
-                notificationMutationRevisionRef.current += 1;
+                // A linked tap can leave the inbox before the server replies.
+                // Update that account's latest cache without restoring an old page.
+                void acknowledgeCachedNotification(
+                  cacheKey,
+                  item.id,
+                  boundary,
+                ).catch(() => undefined);
+                if (readFlightsRef.current.get(item.id) !== flight) {
+                  applyReadReceipts(boundary, new Set([item.id]));
+                  return;
+                }
                 locallyReadNotificationIdsRef.current.add(item.id);
-                setServerNotifications(current => {
-                  const next = current.map(notification =>
-                    notification.id === item.id
-                      ? {...notification, read: true}
-                      : notification,
-                  );
-                  void saveCachedNotifications(cacheKey, next, boundary).catch(
-                    () => undefined,
-                  );
-                  return next;
-                });
+                applyReadReceipts(boundary);
               })
               .catch(error => {
                 if (
@@ -545,20 +558,12 @@ export function useNotificationsInbox() {
           }
           return;
         }
-        try {
-          if (isExternalWebLink(item.link)) {
-            await openExternalUrlOnce(item.link);
-            return;
-          }
-          setNotificationError(
-            `هذا الإشعار لم يعد متاحًا\nحدّث الصفحة و${learnerCopy.retry}`,
-          );
-        } catch {
-          setNotificationError('تعذّر فتح الإشعار الآن');
-        }
+        setNotificationError(
+          `هذا الإشعار لم يعد متاحًا\nحدّث الصفحة و${learnerCopy.retry}`,
+        );
       }
     },
-    [serverSession],
+    [serverSession, applyReadReceipts],
   );
 
   const markImageFailed = useCallback((id: string, imageKey: string) => {
