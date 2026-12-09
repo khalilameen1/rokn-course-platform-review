@@ -2,16 +2,6 @@ import {isResourceUuid} from '../utils/resourceUuid';
 import {roknApiUrl} from '../constants/apiBaseUrl';
 
 const publicWebBaseUrl = roknApiUrl.replace(/api(?:\/v1)?\/?$/i, '');
-const configuredPublicBase = String(
-  process.env.EXPO_PUBLIC_PORTFOLIO_URL || 'https://rokn.app',
-)
-  .trim()
-  .replace(/\/$/, '');
-const portfolioBaseUrl = /^https:\/\/(?:www\.)?rokn\.app$/i.test(
-  configuredPublicBase,
-)
-  ? configuredPublicBase
-  : 'https://rokn.app';
 const trustedPublicHosts = new Set(['rokn.app', 'www.rokn.app']);
 try {
   // Test deployments legitimately issue unlisted links on the exact API
@@ -28,101 +18,65 @@ export const accountDeletionUrl =
   process.env.EXPO_PUBLIC_ACCOUNT_DELETION_URL?.trim() ||
   `${publicWebBaseUrl}account-deletion`;
 
-/** Portfolio links are server-issued unlisted capabilities, never usernames. */
-export const trustedPortfolioShareUrl = (value: unknown) => {
+const trustedPublicUrl = (value: unknown): URL | null => {
   if (typeof value !== 'string' || !value.trim()) return null;
   try {
     const url = new URL(value.trim());
-    const hostname = url.hostname.toLowerCase();
-    const token = decodeURIComponent(url.pathname.slice(2));
-    if (
-      url.protocol !== 'https:' ||
-      url.username ||
-      url.password ||
-      url.port ||
-      url.search ||
-      url.hash ||
-      !trustedPublicHosts.has(hostname) ||
-      !url.pathname.startsWith('/@') ||
-      !/^rokn-(?:[a-z0-9]{24}|[a-f0-9]{32})$/.test(token) ||
-      url.pathname !== `/@${encodeURIComponent(token)}`
-    ) {
-      return null;
-    }
-    return url.toString();
+    return url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      !url.search &&
+      !url.hash &&
+      trustedPublicHosts.has(url.hostname.toLowerCase())
+      ? url
+      : null;
   } catch {
     return null;
   }
+};
+
+/** Portfolio links are server-issued unlisted capabilities, never usernames. */
+export const trustedPortfolioShareUrl = (value: unknown) => {
+  const url = trustedPublicUrl(value);
+  if (!url || !url.pathname.startsWith('/@')) return null;
+  try {
+    const token = decodeURIComponent(url.pathname.slice(2));
+    return /^rokn-(?:[a-z0-9]{24}|[a-f0-9]{32})$/.test(token) &&
+      url.pathname === `/@${encodeURIComponent(token)}`
+      ? url.toString()
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+const trustedCertificateUrl = (
+  value: unknown,
+  credential: string,
+  suffix: string,
+) => {
+  const normalizedCredential = credential.trim();
+  if (!isResourceUuid(normalizedCredential, 8)) return null;
+  const url = trustedPublicUrl(value);
+  return url?.pathname ===
+    `/c/${encodeURIComponent(normalizedCredential)}${suffix}`
+    ? url.toString()
+    : null;
 };
 
 /** Certificate destinations are server data, not trusted navigation input. */
 export const trustedCertificateVerificationUrl = (
   value: unknown,
   credential: string,
-) => {
-  const normalizedCredential = credential.trim();
-  if (
-    typeof value !== 'string' ||
-    !value.trim() ||
-    !isResourceUuid(normalizedCredential, 8)
-  ) {
-    return null;
-  }
-  try {
-    const url = new URL(value.trim());
-    const hostname = url.hostname.toLowerCase();
-    if (
-      url.protocol !== 'https:' ||
-      url.username ||
-      url.password ||
-      url.port ||
-      url.search ||
-      url.hash ||
-      !trustedPublicHosts.has(hostname) ||
-      url.pathname !== `/c/${encodeURIComponent(normalizedCredential)}`
-    ) {
-      return null;
-    }
-    return url.toString();
-  } catch {
-    return null;
-  }
-};
+) => trustedCertificateUrl(value, credential, '');
 
 /** Certificate files must stay on the same public origin and credential. */
 export const trustedCertificateFileUrl = (
   value: unknown,
   credential: string,
   kind: 'artifact' | 'download',
-) => {
-  const normalizedCredential = credential.trim();
-  if (
-    typeof value !== 'string' ||
-    !value.trim() ||
-    !isResourceUuid(normalizedCredential, 8)
-  ) {
-    return null;
-  }
-  try {
-    const url = new URL(value.trim());
-    const hostname = url.hostname.toLowerCase();
-    if (
-      url.protocol !== 'https:' ||
-      url.username ||
-      url.password ||
-      url.port ||
-      url.search ||
-      url.hash ||
-      !trustedPublicHosts.has(hostname) ||
-      url.pathname !== `/c/${encodeURIComponent(normalizedCredential)}/${kind}`
-    ) {
-      return null;
-    }
-    return url.toString();
-  } catch {
-    return null;
-  }
-};
+) => trustedCertificateUrl(value, credential, `/${kind}`);
 
 export const configuredAppStoreUrl = () =>
   process.env.EXPO_PUBLIC_APP_STORE_URL?.trim() || '';
