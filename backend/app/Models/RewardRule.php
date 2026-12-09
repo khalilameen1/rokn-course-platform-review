@@ -95,12 +95,8 @@ final class RewardRule extends Model
         return $interval - ($days % $interval);
     }
 
-    public static function configuredAmount(string $event, int $legacyFallback = 0): int
+    public static function configuredAmount(string $event): int
     {
-        if (! DatabaseCapabilities::hasTable('reward_rules')) {
-            return max(0, $legacyFallback);
-        }
-
         return max(0, (int) (self::activeFor($event)?->coins_amount ?? 0));
     }
 

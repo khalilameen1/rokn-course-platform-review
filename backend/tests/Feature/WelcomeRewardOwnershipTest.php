@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Http\Resources\StudentNotificationResource;
 use App\Jobs\SendUserPushNotification;
 use App\Models\AdminNotification;
 use App\Models\CoinEarningMethod;
@@ -55,7 +56,7 @@ final class WelcomeRewardOwnershipTest extends TestCase
         self::assertSame(29, (int) $user->coinEarnings()->sole()->amount);
         $receipt = StudentNotification::query()->sole();
         self::assertSame('registration-bonus:'.$user->id, $receipt->delivery_key);
-        self::assertNull((new \App\Http\Resources\StudentNotificationResource($receipt))->resolve(request())['campaign_id']);
+        self::assertNull((new StudentNotificationResource($receipt))->resolve(request())['campaign_id']);
         self::assertSame('coins_claimed', $receipt->notification_type);
         Bus::assertDispatchedTimes(SendUserPushNotification::class, 1);
         Bus::assertDispatched(SendUserPushNotification::class,
@@ -239,6 +240,29 @@ final class WelcomeRewardOwnershipTest extends TestCase
             ->assertOk()->assertJsonPath('data.coins', $offer);
         self::assertSame(0, WalletTransaction::query()->count());
         Bus::assertNothingDispatched();
+    }
+
+    public function test_retired_settings_cannot_replace_a_disabled_or_deleted_welcome_rule(): void
+    {
+        Setting::query()->firstOrFail()->forceFill(['welcome_bonus_coins' => 500])->save();
+        config(['social_auth.welcome_bonus_coins' => 700]);
+        $rule = $this->rule();
+        $rule->update(['coins_amount' => 25]);
+        $offer = app(WelcomeRewardOfferService::class);
+        self::assertSame(25, $offer->amountForProvider('apple'));
+        self::assertSame(34, $offer->amountForProvider('google'));
+
+        $rule->update(['is_active' => false]);
+        self::assertSame(0, $offer->amountForProvider('apple'));
+        self::assertSame(9, $offer->amountForProvider('google'));
+        $student = $this->student();
+        self::assertSame(0, app(WelcomeRewardService::class)->grant($student, 'apple'));
+        self::assertSame(0, WalletTransaction::query()->count());
+
+        $rule->delete();
+        self::assertSame(0, $offer->amountForProvider('apple'));
+        self::assertSame(0, app(WelcomeRewardService::class)->grant($student, 'apple'));
+        self::assertSame(0, WalletTransaction::query()->count());
     }
 
     private function student(): User

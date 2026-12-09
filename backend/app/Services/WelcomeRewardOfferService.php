@@ -27,11 +27,7 @@ final class WelcomeRewardOfferService
 
     private function amount(?Setting $settings, ?string $provider): int
     {
-        $amount = RewardRule::configuredAmount(
-            'welcome_bonus',
-            (int) ($settings?->welcome_bonus_coins
-                ?? config('social_auth.welcome_bonus_coins', 20))
-        );
+        $amount = RewardRule::configuredAmount('welcome_bonus');
         if (
             $settings?->recommended_social_provider
             && strtolower(trim((string) $provider)) === strtolower(trim((string) $settings->recommended_social_provider))

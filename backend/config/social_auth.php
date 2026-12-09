@@ -20,7 +20,6 @@ return [
     'recommendation_badge_max_length' => 255,
     'recommended_provider_badge_ar' => 'اختيار 89% من المستخدمين',
     'recommended_provider_badge_en' => 'Chosen by 89% of users',
-    'welcome_bonus_coins' => (int) env('WELCOME_BONUS_COINS', 20),
     'legal_notice_version' => env('LEGAL_NOTICE_VERSION', '2026-08-06'),
     'timeout_seconds' => (int) env('SOCIAL_AUTH_TIMEOUT_SECONDS', 10),
     // Account deletion requires a bearer minted immediately after the learner
