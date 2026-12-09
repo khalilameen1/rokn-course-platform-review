@@ -7,6 +7,39 @@ import {
 import {cleanUnicodeText} from '../src/utils/unicodeText';
 
 describe('app update policy', () => {
+  it.each([
+    {data: {update_required: true}},
+    {update_required: true},
+    {data: {data: {update_required: true}}},
+  ])(
+    'reads the notice and policy authority from the same response decision',
+    payload => {
+      expect(parseAppVersionResponse(payload, 'direct')).toMatchObject({
+        authoritative: true,
+        notice: {isBlocking: false},
+      });
+    },
+  );
+
+  it.each([null, {}, {data: []}, {data: {update_required: 'false'}}])(
+    'does not turn a missing or malformed decision into a no-update decision',
+    payload => {
+      expect(parseAppVersionResponse(payload, 'direct')).toEqual({
+        authoritative: false,
+        notice: null,
+      });
+    },
+  );
+
+  it('accepts an explicit no-update decision without inventing a notice', () => {
+    expect(
+      parseAppVersionResponse({data: {update_required: false}}, 'direct'),
+    ).toEqual({
+      authoritative: true,
+      notice: null,
+    });
+  });
+
   it('preserves authored technical release copy without changing update gating or URLs', () => {
     const message = 'New in Rokn 2: OAuth fixes and ريلز 2026';
     const notes =
@@ -23,7 +56,7 @@ describe('app update policy', () => {
         minimum_supported_version_code: 40,
       },
       'direct',
-    );
+    ).notice;
 
     expect(cleanUnicodeText(notice?.message)).toBe(message);
     expect(cleanUnicodeText(notice?.releaseNotes)).toBe(notes);
@@ -44,11 +77,11 @@ describe('app update policy', () => {
         release_notes: notes + 'x',
       },
       'direct',
-    );
+    ).notice;
     expect(cleanUnicodeText(notice?.message)).toBe(message);
     expect(cleanUnicodeText(notice?.releaseNotes)).toBe(notes);
     expect(
-      parseAppVersionResponse({update_required: true}, 'direct'),
+      parseAppVersionResponse({update_required: true}, 'direct').notice,
     ).toMatchObject({
       message: '',
       releaseNotes: null,
@@ -150,7 +183,7 @@ describe('app update policy', () => {
           },
         },
         'play',
-      ),
+      ).notice,
     ).toMatchObject({
       latestVersion: '1.0.15',
       latestVersionCode: null,
@@ -171,7 +204,7 @@ describe('app update policy', () => {
           },
         },
         'direct',
-      ),
+      ).notice,
     ).toMatchObject({
       downloadUrl: null,
       isBlocking: false,
@@ -183,7 +216,7 @@ describe('app update policy', () => {
       parseAppVersionResponse(
         {data: {update_required: false, is_force_update: false}},
         'play',
-      ),
+      ).notice,
     ).toBeNull();
   });
 });

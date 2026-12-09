@@ -4,6 +4,7 @@ import {publicRequest, type RoknRequestConfig} from '../constants/api';
 import {DISTRIBUTION_CHANNEL} from '../constants/distribution';
 import {
   AppUpdateNotice,
+  type AppUpdateCheckResult,
   createVersionCheckPayload,
   parseAppVersionResponse,
 } from './appVersionPolicy';
@@ -58,56 +59,29 @@ export const dismissAppUpdate = async (notice: AppUpdateNotice) => {
   return saveItem(UPDATE_DISMISSAL_KEY, dismissal);
 };
 
-export type AppUpdateCheckResult = {
-  authoritative: boolean;
-  notice: AppUpdateNotice | null;
+export const checkAppUpdatePolicy = async (): Promise<AppUpdateCheckResult> => {
+  const payload = createVersionCheckPayload({
+    platform: Platform.OS,
+    version: appConfig.expo.version,
+    androidVersionCode: appConfig.expo.android.versionCode,
+    iosBuildNumber: appConfig.expo.ios.buildNumber,
+    distributionChannel: DISTRIBUTION_CHANNEL,
+  });
+  if (!payload) return {authoritative: false, notice: null};
+
+  try {
+    const requestConfig: RoknRequestConfig = {
+      skipAuthorization: true,
+      skipPersistedSessionInvalidation: true,
+      timeout: 6_000,
+    };
+    const response = await publicRequest.post(
+      'app/check-version',
+      payload,
+      requestConfig,
+    );
+    return parseAppVersionResponse(response.data, DISTRIBUTION_CHANNEL);
+  } catch {
+    return {authoritative: false, notice: null};
+  }
 };
-
-const hasPolicyDecision = (payload: unknown) => {
-  const record =
-    payload && typeof payload === 'object' && !Array.isArray(payload)
-      ? (payload as Record<string, unknown>)
-      : {};
-  const nested =
-    record.data && typeof record.data === 'object' && !Array.isArray(record.data)
-      ? (record.data as Record<string, unknown>)
-      : record;
-  const data =
-    nested.data &&
-    typeof nested.data === 'object' &&
-    !Array.isArray(nested.data)
-      ? (nested.data as Record<string, unknown>)
-      : nested;
-  return typeof data.update_required === 'boolean';
-};
-
-export const checkAppUpdatePolicy =
-  async (): Promise<AppUpdateCheckResult> => {
-    const payload = createVersionCheckPayload({
-      platform: Platform.OS,
-      version: appConfig.expo.version,
-      androidVersionCode: appConfig.expo.android.versionCode,
-      iosBuildNumber: appConfig.expo.ios.buildNumber,
-      distributionChannel: DISTRIBUTION_CHANNEL,
-    });
-    if (!payload) return {authoritative: false, notice: null};
-
-    try {
-      const requestConfig: RoknRequestConfig = {
-        skipAuthorization: true,
-        skipPersistedSessionInvalidation: true,
-        timeout: 6_000,
-      };
-      const response = await publicRequest.post(
-        'app/check-version',
-        payload,
-        requestConfig,
-      );
-      return {
-        authoritative: hasPolicyDecision(response.data),
-        notice: parseAppVersionResponse(response, DISTRIBUTION_CHANNEL),
-      };
-    } catch {
-      return {authoritative: false, notice: null};
-    }
-  };

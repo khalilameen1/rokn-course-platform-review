@@ -69,7 +69,7 @@ it('rechecks a mandatory update on foreground after the store could not open', a
       download_url: 'https://rokn.app/app.apk',
     },
     'direct',
-  );
+  ).notice;
   check.mockResolvedValue({authoritative: true, notice});
   jest.mocked(shouldPresentAppUpdate).mockResolvedValue(true);
   let stateChanged!: (state: AppStateStatus) => void;

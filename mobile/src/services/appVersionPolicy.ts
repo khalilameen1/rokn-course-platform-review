@@ -16,6 +16,11 @@ export type AppUpdateNotice = {
   isBlocking: boolean;
 };
 
+export type AppUpdateCheckResult = {
+  authoritative: boolean;
+  notice: AppUpdateNotice | null;
+};
+
 export const MOBILE_API_CAPABILITIES = [
   'account_scoped_storage_v1',
   'secure_session_v2',
@@ -25,11 +30,11 @@ export const MOBILE_API_CAPABILITIES = [
   'app_update_policy_v2',
 ];
 
-const versionCode = z.number().int().positive();
+const versionCodeSchema = z.number().int().positive();
 
 const positiveInteger = (value: unknown) => {
   const parsed = Number(value);
-  const result = versionCode.safeParse(parsed);
+  const result = versionCodeSchema.safeParse(parsed);
   return result.success ? result.data : null;
 };
 
@@ -158,30 +163,41 @@ export const trustedUpdateUrl = (
 export const parseAppVersionResponse = (
   payload: unknown,
   channel: DistributionChannel,
-): AppUpdateNotice | null => {
+): AppUpdateCheckResult => {
   const envelope = asRecord(payload) ?? {};
   const nested = asRecord(envelope.data);
   const data = asRecord(nested?.data) ?? nested ?? envelope;
-  if (data.update_required !== true) return null;
+  if (typeof data.update_required !== 'boolean') {
+    return {authoritative: false, notice: null};
+  }
+  if (!data.update_required) return {authoritative: true, notice: null};
 
   const downloadUrl = trustedUpdateUrl(data.download_url, channel);
   const requestedForceUpdate = data.is_force_update === true;
 
   return {
-    contractVersion: positiveInteger(data.contract_version) ?? 1,
-    latestVersion: cleanText(data.latest_version, release.version_name_length),
-    latestVersionCode: positiveInteger(data.latest_version_code),
-    latestBuildNumber: positiveInteger(data.latest_build_number),
-    message:
-      cleanMultilineText(data.update_message, release.update_message_length) ||
-      '',
-    releaseNotes: cleanMultilineText(
-      data.release_notes,
-      release.release_notes_length,
-    ),
-    downloadUrl,
-    // Invalid download URLs cannot activate a blocking screen. The policy
-    // remains visible as a recoverable configuration warning.
-    isBlocking: requestedForceUpdate && downloadUrl !== null,
+    authoritative: true,
+    notice: {
+      contractVersion: positiveInteger(data.contract_version) ?? 1,
+      latestVersion: cleanText(
+        data.latest_version,
+        release.version_name_length,
+      ),
+      latestVersionCode: positiveInteger(data.latest_version_code),
+      latestBuildNumber: positiveInteger(data.latest_build_number),
+      message:
+        cleanMultilineText(
+          data.update_message,
+          release.update_message_length,
+        ) || '',
+      releaseNotes: cleanMultilineText(
+        data.release_notes,
+        release.release_notes_length,
+      ),
+      downloadUrl,
+      // Invalid download URLs cannot activate a blocking screen. The policy
+      // remains visible as a recoverable configuration warning.
+      isBlocking: requestedForceUpdate && downloadUrl !== null,
+    },
   };
 };

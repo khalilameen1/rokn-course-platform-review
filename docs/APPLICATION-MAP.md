@@ -174,6 +174,9 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 **ابدأ من**<br>
 [AppInitializer.tsx](../mobile/src/screens/AppInitializer.tsx)
 
+[appVersionPolicy.ts](../mobile/src/services/appVersionPolicy.ts) يفك رد التحديث مرة واحدة ويرجع صلاحية القرار والرسالة معًا
+[appVersionCheck.ts](../mobile/src/services/appVersionCheck.ts) يرسل الطلب ويحفظ تأجيل التحديث الاختياري
+
 **استدعاءات مباشرة**
 
 - [AppReleasePolicyService::activeVersions](../backend/app/Services/AppReleasePolicyService.php) ← `POST /api/v1/app/check-version`

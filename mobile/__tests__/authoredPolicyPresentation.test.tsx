@@ -103,7 +103,8 @@ describe('authored settings and release text', () => {
   );
 
   it('renders a discovered recommendation without treating Google as an API error', async () => {
-    const recommendation = 'Google: Fast sign-in + 25 coins — ريلز 2026'.padEnd(254, 'س') + 'ك';
+    const recommendation =
+      'Google: Fast sign-in + 25 coins — ريلز 2026'.padEnd(254, 'س') + 'ك';
     mockMethods.mockResolvedValue({
       providers: ['google'],
       recommendedProvider: 'google',
@@ -140,7 +141,7 @@ describe('authored settings and release text', () => {
         release_notes: notes,
       },
       'direct',
-    );
+    ).notice;
     let renderer!: TestRenderer.ReactTestRenderer;
     try {
       act(() => {
