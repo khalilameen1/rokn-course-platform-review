@@ -17,8 +17,8 @@ final class AwardCourseCompletionReward
 
     public function handle(CourseCompleted $event): void
     {
-        $user = User::query()->find($event->resolvedUserId());
-        $course = Course::withTrashed()->find($event->resolvedCourseId());
+        $user = User::query()->find($event->userId);
+        $course = Course::withTrashed()->find($event->courseId);
         if (! $user || ! $course) {
             return;
         }

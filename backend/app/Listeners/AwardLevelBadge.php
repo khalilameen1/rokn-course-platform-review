@@ -21,12 +21,12 @@ class AwardLevelBadge
     public function handle(CourseCompleted $event): void
     {
         DB::transaction(function () use ($event): void {
-            $user = User::query()->whereKey($event->resolvedUserId())->lockForUpdate()->first();
+            $user = User::query()->whereKey($event->userId)->lockForUpdate()->first();
             if (! $user) {
                 return;
             }
 
-            $course = Course::query()->whereKey($event->resolvedCourseId())->sharedLock()->first();
+            $course = Course::query()->whereKey($event->courseId)->sharedLock()->first();
             if ($course && $this->awardsBadge($course)) {
                 $this->grant($course, (int) $user->id);
             }
