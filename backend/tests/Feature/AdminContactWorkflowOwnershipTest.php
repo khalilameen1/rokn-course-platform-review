@@ -156,7 +156,7 @@ final class AdminContactWorkflowOwnershipTest extends TestCase
         $this->addRating($student);
         Cache::forever('courses:catalog-revision', 50);
         DB::statement("CREATE TRIGGER reject_contact_resolution BEFORE UPDATE ON contacts
-            WHEN NEW.resolution_status = 'closed' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END");
+            WHEN NEW.resolved_at IS NOT NULL BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END");
         try {
             $workflow->executeVerifiedDeletion((int) $contact->id, $input, (int) $actor->id);
             self::fail('Audit failure must roll back the associated account erasure.');
