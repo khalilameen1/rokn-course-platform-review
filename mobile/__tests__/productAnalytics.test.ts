@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as serverClock from '../src/utils/serverClock';
 import {publicRequest} from '../src/constants/api';
 import {
   flushProductEvents,
@@ -48,6 +49,21 @@ describe('product analytics', () => {
       {timeout: 6000},
     );
     expect(await readQueuedProductEvents()).toEqual([]);
+  });
+
+  it('uses server-calibrated time instead of the fast device clock', async () => {
+    const serverTime = Date.now() - 45 * 60_000;
+    const clock = jest
+      .spyOn(serverClock, 'serverNowMs')
+      .mockReturnValue(serverTime);
+    try {
+      await trackProductEvent({event_name: 'app_opened'});
+      expect((await readQueuedProductEvents())[0].payload.occurred_at).toBe(
+        new Date(serverTime).toISOString(),
+      );
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('persists distinct native event IDs and keeps them when delivering the batch', async () => {

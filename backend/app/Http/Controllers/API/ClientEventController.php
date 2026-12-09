@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\API;
 
-use App\Support\ClientDiagnostics;
-
 use App\Http\Controllers\Controller;
 use App\Models\ClientEvent;
 use App\Services\ApiResponseService;
+use App\Support\BusinessClock;
+use App\Support\ClientDiagnostics;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -64,7 +65,7 @@ final class ClientEventController extends Controller
             'error_fingerprint' => ['nullable', 'string', 'size:64', 'regex:/^[a-f0-9]{64}$/'],
             'endpoint' => ['nullable', 'string', 'max:160', 'regex:/^\/[a-z0-9._:\/-]+$/'],
             'request_id' => ['nullable', 'string', 'max:128', 'regex:/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/'],
-            'occurred_at' => ['required', 'date', 'after_or_equal:-7 days', 'before_or_equal:+10 minutes'],
+            'occurred_at' => ['required', 'date', 'after_or_equal:-7 days'],
         ]);
 
         $userId = null;
@@ -74,6 +75,12 @@ final class ClientEventController extends Controller
             } catch (Throwable) {
                 // An expired login may itself be the failure being reported.
             }
+        }
+
+        $receivedAt = BusinessClock::utcNow();
+        $occurredAt = CarbonImmutable::parse($data['occurred_at'])->utc();
+        if ($occurredAt->gt($receivedAt->addMinutes(5))) {
+            $occurredAt = $receivedAt;
         }
 
         try {
@@ -94,8 +101,8 @@ final class ClientEventController extends Controller
                     'endpoint' => $data['endpoint'] ?? null,
                     'request_id' => $data['request_id'] ?? null,
                     'user_id' => $userId,
-                    'occurred_at' => $data['occurred_at'],
-                    'received_at' => now(),
+                    'occurred_at' => $occurredAt,
+                    'received_at' => $receivedAt,
                 ]
             );
         } catch (QueryException $exception) {

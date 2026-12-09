@@ -1,8 +1,9 @@
+import axios from 'axios';
 import type clientEvents from '../config/contracts/client_events.json';
+import {serverNowMs} from '../utils/serverClock';
 import {appBuildNumber} from '../utils/appBuildNumber';
 import {osMajor} from '../utils/osMajor';
 import {NativeModules, Platform} from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import appConfig from '../../app.json';
 import {roknApiUrl} from '../constants/apiBaseUrl';
@@ -14,14 +15,10 @@ import {
   requestCorrelationFor,
 } from './sentryTelemetry';
 import {extractApiToken, peekSecureSession} from './secureSession';
-import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 
 const endpoint = `${roknApiUrl}client-events`;
 const TELEMETRY_OUTBOX_KEY = '@rokn/client-events-outbox/v1';
-const TELEMETRY_HISTORY_KEY = '@rokn/client-events-history/v1';
 const MAX_TELEMETRY_EVENTS = 24;
-const MAX_DIAGNOSTIC_HISTORY = 8;
-const DIAGNOSTIC_HISTORY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const TELEMETRY_REQUEST_TIMEOUT_MS = 8_000;
 
 type ErrorContext = {
@@ -61,71 +58,19 @@ const telemetryOutbox = createDurableOutbox<ClientEventPayload>({
 
 let recentFingerprintSource = '';
 let recentAt = 0;
-const historyWrites = createKeyedAsyncQueue();
 
-type DiagnosticHistoryEvent = {
-  id: string;
-  event: string;
-  severity: 'error' | 'fatal';
-  code: string;
-  occurred_at: string;
-};
-
-const validHistoryEvent = (value: unknown): value is DiagnosticHistoryEvent => {
-  if (!value || typeof value !== 'object') return false;
-  const item = value as Record<string, unknown>;
-  return (
-    typeof item.id === 'string' &&
-    /^[0-9a-f-]{16,64}$/i.test(item.id) &&
-    typeof item.event === 'string' &&
-    /^[a-z0-9._-]{1,64}$/.test(item.event) &&
-    (item.severity === 'error' || item.severity === 'fatal') &&
-    typeof item.code === 'string' &&
-    /^[A-Z0-9._-]{1,64}$/.test(item.code) &&
-    typeof item.occurred_at === 'string' &&
-    Number.isFinite(Date.parse(item.occurred_at))
-  );
-};
-
-const readDiagnosticHistory = async (): Promise<DiagnosticHistoryEvent[]> => {
-  try {
-    const parsed = JSON.parse(
-      (await AsyncStorage.getItem(TELEMETRY_HISTORY_KEY)) || '[]',
-    );
-    if (!Array.isArray(parsed)) return [];
-    const cutoff = Date.now() - DIAGNOSTIC_HISTORY_TTL_MS;
-    return parsed
-      .filter(validHistoryEvent)
-      .filter(item => Date.parse(item.occurred_at) >= cutoff)
-      .slice(-MAX_DIAGNOSTIC_HISTORY);
-  } catch {
-    return [];
-  }
-};
-
-const rememberDiagnostic = (payload: ClientEventPayload) => {
-  const operation = async () => {
-    const current = await readDiagnosticHistory();
-    const next = [
-      ...current.filter(item => item.id !== payload.client_event_id),
-      {
-        id: payload.client_event_id,
-        event: payload.event_name,
-        severity: payload.severity,
-        code: payload.error_code,
-        occurred_at: payload.occurred_at,
-      },
-    ].slice(-MAX_DIAGNOSTIC_HISTORY);
-    await AsyncStorage.setItem(TELEMETRY_HISTORY_KEY, JSON.stringify(next));
-  };
-  return historyWrites(TELEMETRY_HISTORY_KEY, operation);
-};
-
-const eventNameFor = (source: string, fatal: boolean): keyof typeof clientEvents => {
+const eventNameFor = (
+  source: string,
+  fatal: boolean,
+): keyof typeof clientEvents => {
   if (fatal) return 'app_crash';
   if (source.startsWith('video_')) return 'video_failure';
   if (source.includes('course_chat')) return 'course_chat_failure';
-  if (source.includes('checkout') || source.includes('payment') || source === 'native_store_billing') {
+  if (
+    source.includes('checkout') ||
+    source.includes('payment') ||
+    source === 'native_store_billing'
+  ) {
     return 'payment_flow_failure';
   }
   if (source.includes('project')) return 'project_upload_failure';
@@ -176,7 +121,8 @@ export const reportClientError = (error: Error, context: ErrorContext = {}) => {
   if (__DEV__) return Promise.resolve();
 
   const source = context.source || 'javascript';
-  const fingerprintSource = fingerprintFor(error, source) + (context.fatal ? '|fatal' : '');
+  const fingerprintSource =
+    fingerprintFor(error, source) + (context.fatal ? '|fatal' : '');
   const now = Date.now();
   if (
     fingerprintSource === recentFingerprintSource &&
@@ -206,7 +152,7 @@ export const reportClientError = (error: Error, context: ErrorContext = {}) => {
     error_code: errorCodeFor(error, source),
     ...(correlation.endpoint ? {endpoint: correlation.endpoint} : {}),
     ...(correlation.requestId ? {request_id: correlation.requestId} : {}),
-    occurred_at: new Date(now).toISOString(),
+    occurred_at: new Date(serverNowMs()).toISOString(),
   };
 
   captureSentryDiagnostic(error, {
@@ -223,7 +169,7 @@ export const reportClientError = (error: Error, context: ErrorContext = {}) => {
   const task = (async () => {
     const errorFingerprint = sha256Hex(fingerprintSource);
     const durablePayload = {...payload, error_fingerprint: errorFingerprint};
-    await rememberDiagnostic(durablePayload);
+
     await telemetryOutbox.enqueue(eventId, durablePayload);
     await flushOperationalTelemetry();
   })().catch(() => {
@@ -236,30 +182,22 @@ export const reportClientError = (error: Error, context: ErrorContext = {}) => {
 const deliverClientEvent = async (
   payload: ClientEventPayload,
 ): Promise<DurableOutboxOutcome> => {
-  const controller = new AbortController();
-  const timeout = setTimeout(
-    () => controller.abort(),
-    TELEMETRY_REQUEST_TIMEOUT_MS,
-  );
   try {
     const token = extractApiToken(peekSecureSession().session);
-    const response = await fetch(endpoint, {
-      method: 'POST',
+    const response = await axios.post(endpoint, payload, {
+      timeout: TELEMETRY_REQUEST_TIMEOUT_MS,
+      validateStatus: () => true,
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
         ...(token ? {Authorization: `Bearer ${token}`} : {}),
       },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
     });
     const status = Number(response.status || 0);
-    if (response.ok || (status >= 200 && status < 300)) return 'ack';
+    if (status >= 200 && status < 300) return 'ack';
     return eventDeliveryFailure({status, headers: response.headers});
   } catch {
     return 'retry';
-  } finally {
-    clearTimeout(timeout);
   }
 };
 
@@ -309,7 +247,7 @@ export const bootstrapOperationalDiagnostics = async () => {
         error_fingerprint: nativeEvent.error_fingerprint,
         occurred_at: nativeEvent.occurred_at,
       };
-      await rememberDiagnostic(payload);
+
       await telemetryOutbox.enqueue(payload.client_event_id, payload);
       await nativeDiagnostics
         ?.acknowledgePendingExitEvent?.(nativeEvent.event_id)
@@ -321,24 +259,7 @@ export const bootstrapOperationalDiagnostics = async () => {
   await flushOperationalTelemetry();
 };
 
-export const getOperationalDiagnosticsSnapshot = async () => {
-  const history = await readDiagnosticHistory();
-  // Diagnostics may render an empty snapshot while storage is unavailable.
-  const pending = await telemetryOutbox.peek().catch(() => []);
-  const pendingById = new Map(pending.map(item => [item.id, item]));
-  return history
-    .map(item => ({
-      event: item.event,
-      severity: item.severity,
-      code: item.code,
-      occurred_at: item.occurred_at,
-      attempts: pendingById.get(item.id)?.attempts || 0,
-    }))
-    .reverse();
-};
-
 export const operationalTelemetryQueueKey = TELEMETRY_OUTBOX_KEY;
-export const operationalTelemetryHistoryKey = TELEMETRY_HISTORY_KEY;
 
 type GlobalErrorHandler = (error: Error, isFatal?: boolean) => void;
 type ErrorUtilsApi = {

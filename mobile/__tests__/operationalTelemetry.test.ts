@@ -1,5 +1,13 @@
-const mockFetch = jest.fn(async (_url: string, _request: {body?: string}) => ({
-  ok: true,
+import axios, {type InternalAxiosRequestConfig} from 'axios';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as serverClock from '../src/utils/serverClock';
+
+const mockTransport = jest.fn(async (_request: InternalAxiosRequestConfig) => ({
+  status: 200,
+  statusText: 'OK',
+  headers: {} as Record<string, string>,
+  data: null,
+  config: _request,
 }));
 jest.mock('react-native', () => ({
   NativeModules: {},
@@ -20,9 +28,14 @@ jest.mock('../src/services/sentryTelemetry', () => ({
 }));
 
 describe('operational telemetry contract', () => {
+  const previousAdapter = axios.defaults.adapter;
+  afterAll(() => {
+    axios.defaults.adapter = previousAdapter;
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
-    (globalThis as any).fetch = mockFetch;
+    axios.defaults.adapter = mockTransport;
   });
 
   it('sends only the allowlisted backend schema without free-form diagnostics', async () => {
@@ -34,9 +47,9 @@ describe('operational telemetry contract', () => {
       {source: 'coin_checkout'},
     );
 
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    const [, request] = mockFetch.mock.calls[0];
-    const payload = JSON.parse(String(request.body));
+    expect(mockTransport).toHaveBeenCalledTimes(1);
+    const [request] = mockTransport.mock.calls[0];
+    const payload = JSON.parse(String(request.data));
 
     expect(payload).toMatchObject({
       client_event_id: '8d78f65e-8385-4b8b-8ea1-ccf985a4a191',
@@ -54,18 +67,26 @@ describe('operational telemetry contract', () => {
     expect(payload).not.toHaveProperty('component_stack');
     expect(JSON.stringify(payload)).not.toContain('user@example.com');
     expect(JSON.stringify(payload)).not.toContain('secret');
-    const diagnostics =
-      await require('../src/services/operationalTelemetry').getOperationalDiagnosticsSnapshot();
-    expect(diagnostics).toEqual([
-      expect.objectContaining({
-        event: 'payment_flow_failure',
-        severity: 'error',
-        code: 'PAYMENT_STATUS_TIMEOUT',
-        attempts: 0,
-      }),
-    ]);
-    expect(JSON.stringify(diagnostics)).not.toContain('user@example.com');
-    expect(JSON.stringify(diagnostics)).not.toContain('secret');
+  });
+
+  it('sends a new diagnostic with the server-calibrated time', async () => {
+    (globalThis as any).__DEV__ = false;
+    const telemetry = require('../src/services/operationalTelemetry');
+    const serverTime = Date.now() - 45 * 60_000;
+    const clock = jest
+      .spyOn(serverClock, 'serverNowMs')
+      .mockReturnValue(serverTime);
+    try {
+      await telemetry.reportClientError(new Error('media timeout'), {
+        source: 'clock_test',
+      });
+      const [request] = mockTransport.mock.calls[0];
+      expect(JSON.parse(String(request.data)).occurred_at).toBe(
+        new Date(serverTime).toISOString(),
+      );
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('keeps a safe chat request correlation without recording prompt text', async () => {
@@ -78,9 +99,9 @@ describe('operational telemetry contract', () => {
       requestId: '1f87903b-6035-4d5d-bb12-c6f796a71f47',
     });
 
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    const [, request] = mockFetch.mock.calls[0];
-    const payload = JSON.parse(String(request.body));
+    expect(mockTransport).toHaveBeenCalledTimes(1);
+    const [request] = mockTransport.mock.calls[0];
+    const payload = JSON.parse(String(request.data));
     expect(payload).toMatchObject({
       event_name: 'course_chat_failure',
       screen_key: 'course_chat',
@@ -96,29 +117,42 @@ describe('operational telemetry contract', () => {
     ['native_store_billing', false, 'payment_flow_failure'],
     ['video_primary', false, 'video_failure'],
     ['javascript', true, 'app_crash'],
-  ] as const)('classifies %s with fatal=%s as %s', async (source, fatal, event_name) => {
-    (globalThis as any).__DEV__ = false;
-    const {reportClientError} = require('../src/services/operationalTelemetry');
-    await reportClientError(new Error('failed'), {source, fatal});
-    expect(JSON.parse(String(mockFetch.mock.calls[0][1].body))).toMatchObject({
-      event_name, severity: fatal ? 'fatal' : 'error',
-    });
-  });
+  ] as const)(
+    'classifies %s with fatal=%s as %s',
+    async (source, fatal, event_name) => {
+      (globalThis as any).__DEV__ = false;
+      const {
+        reportClientError,
+      } = require('../src/services/operationalTelemetry');
+      await reportClientError(new Error('failed'), {source, fatal});
+      expect(JSON.parse(String(mockTransport.mock.calls[0][0].data))).toMatchObject(
+        {
+          event_name,
+          severity: fatal ? 'fatal' : 'error',
+        },
+      );
+    },
+  );
 
   it('retains a throttled diagnostic until the retry window', async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: false,
+    mockTransport.mockImplementationOnce(async config => ({
       status: 429,
-      headers: {get: () => '60'},
-    } as Awaited<ReturnType<typeof mockFetch>>);
+      statusText: 'Too Many Requests',
+      headers: {'retry-after': '60'},
+      config,
+      data: null,
+    }));
     const telemetry = require('../src/services/operationalTelemetry');
     await telemetry.reportClientError(new Error('media_timeout'), {
       source: 'player',
     });
-    expect(await telemetry.getOperationalDiagnosticsSnapshot()).toEqual(
+    const stored = await AsyncStorage.getItem(
+      telemetry.operationalTelemetryQueueKey,
+    );
+    expect(JSON.parse(stored ?? '[]')).toEqual(
       expect.arrayContaining([expect.objectContaining({attempts: 1})]),
     );
     await telemetry.flushOperationalTelemetry();
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockTransport).toHaveBeenCalledTimes(1);
   });
 });
