@@ -20,30 +20,6 @@ parameters:
 			path: app/Console/Commands/MonitorOperationalRuntime.php
 
 		-
-			message: '#^Offset ''channels'' on array\{ready\: bool, required_channels\: list\<string\>, channels\: array\<string, array\{ready\: bool, reason\: string\|null, release_id\: int\|null\}\>\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Console/Commands/ProductionPreflight.php
-
-		-
-			message: '#^Offset 0 on array\{0\: int\<0, max\>, 1\: int\<0, max\>, 2\: int, 3\: string, mime\: string, channels\?\: int, bits\?\: int\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Console/Commands/ProductionPreflight.php
-
-		-
-			message: '#^Offset 1 on array\{0\: int\<0, max\>, 1\: int\<0, max\>, 2\: int, 3\: string, mime\: string, channels\?\: int, bits\?\: int\} on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Console/Commands/ProductionPreflight.php
-
-		-
-			message: '#^Variable \$lastFailure on left side of \?\? always exists and is not nullable\.$#'
-			identifier: nullCoalesce.variable
-			count: 1
-			path: app/Console/Commands/ProductionPreflight.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\CourseCheckout\:\:\$resume_attempts\.$#'
 			identifier: property.notFound
 			count: 1
@@ -337,24 +313,6 @@ parameters:
 			identifier: argument.type
 			count: 5
 			path: app/Http/Controllers/Admin/MfaController.php
-
-		-
-			message: '#^Call to function abort_unless\(\) with false and 404 will always evaluate to false\.$#'
-			identifier: function.impossibleType
-			count: 1
-			path: app/Http/Controllers/Admin/ModeratorController.php
-
-		-
-			message: '#^Strict comparison using \=\=\= between ''admin''\|''client''\|''merchant''\|''provider'' and ''moderator'' will always evaluate to false\.$#'
-			identifier: identical.alwaysFalse
-			count: 1
-			path: app/Http/Controllers/Admin/ModeratorController.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Http/Controllers/Admin/OperatingCostPoolController.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\Order\:\:\$payment_operation_label\.$#'
@@ -2239,12 +2197,6 @@ parameters:
 			path: app/Models/Level.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Order\:\:\$purpose\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Order.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\Package\:\:\$apple_enabled\.$#'
 			identifier: property.notFound
 			count: 1
@@ -2319,12 +2271,6 @@ parameters:
 			path: app/Models/RewardRule.php
 
 		-
-			message: '#^PHPDoc type array of property App\\Models\\Setting\:\:\$casts is not covariant with PHPDoc type array\<string, string\> of overridden property Illuminate\\Database\\Eloquent\\Model\:\:\$casts\.$#'
-			identifier: property.phpDocType
-			count: 1
-			path: app/Models/Setting.php
-
-		-
 			message: '#^PHPDoc type array of property App\\Models\\StudentNotification\:\:\$casts is not covariant with PHPDoc type array\<string, string\> of overridden property Illuminate\\Database\\Eloquent\\Model\:\:\$casts\.$#'
 			identifier: property.phpDocType
 			count: 1
@@ -2347,109 +2293,6 @@ parameters:
 			identifier: property.phpDocType
 			count: 1
 			path: app/Models/StudentSectionProgress.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$car_licence\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/User.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$car_photo\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/User.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$car_photo2\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/User.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$certification\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Models/User.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$family\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Models/User.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$galleyPhoto\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/User.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$identity\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Models/User.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$licence\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Models/User.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$personal\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/User.php
-
-
-		-
-			message: '#^Access to an undefined property App\\Models\\User\:\:\$photos\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/User.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:completed\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Models/User.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:unread\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Models/User.php
-
-		-
-			message: '#^PHPDoc type array of property App\\Models\\User\:\:\$appends is not covariant with PHPDoc type list\<string\> of overridden property Illuminate\\Database\\Eloquent\\Model\:\:\$appends\.$#'
-			identifier: property.phpDocType
-			count: 1
-			path: app/Models/User.php
-
-		-
-			message: '#^PHPDoc type array of property App\\Models\\User\:\:\$casts is not covariant with PHPDoc type array\<string, string\> of overridden property Illuminate\\Database\\Eloquent\\Model\:\:\$casts\.$#'
-			identifier: property.phpDocType
-			count: 1
-			path: app/Models/User.php
-
-		-
-			message: '#^PHPDoc type array of property App\\Models\\User\:\:\$fillable is not covariant with PHPDoc type list\<string\> of overridden property Illuminate\\Database\\Eloquent\\Model\:\:\$fillable\.$#'
-			identifier: property.phpDocType
-			count: 1
-			path: app/Models/User.php
-
-		-
-			message: '#^PHPDoc type array of property App\\Models\\User\:\:\$hidden is not covariant with PHPDoc type list\<string\> of overridden property Illuminate\\Database\\Eloquent\\Model\:\:\$hidden\.$#'
-			identifier: property.phpDocType
-			count: 1
-			path: app/Models/User.php
-
-		-
-			message: '#^Strict comparison using \=\=\= between ''admin''\|''client''\|''merchant''\|''provider'' and ''teacher'' will always evaluate to false\.$#'
-			identifier: identical.alwaysFalse
-			count: 1
-			path: app/Models/User.php
 
 		-
 			message: '#^PHPDoc type array of property App\\Providers\\AuthServiceProvider\:\:\$policies is not covariant with PHPDoc type array\<class\-string, class\-string\> of overridden property Illuminate\\Foundation\\Support\\Providers\\AuthServiceProvider\:\:\$policies\.$#'
@@ -3063,24 +2906,6 @@ parameters:
 
 
 		-
-			message: '#^Parameter \#6 \$plans of method App\\Services\\CoursePlanHistoryReportService\:\:forPeriod\(\) expects Illuminate\\Support\\Collection\<string, array\<string, mixed\>\>, Illuminate\\Support\\Collection\<\(int\|string\), non\-empty\-array\<string, mixed\>\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/CourseCommercialReportService.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>code" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Services/CourseCommercialReportService.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>name_ar" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Services/CourseCommercialReportService.php
-
-		-
 			message: '#^Offset ''is_locked'' on array\{can_access\: bool, is_locked\: bool, lock_reason\: string\|null\} on left side of \?\? always exists and is not nullable\.$#'
 			identifier: nullCoalesce.offset
 			count: 1
@@ -3089,60 +2914,6 @@ parameters:
 
 
 
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/CourseEntitlementService.php
-
-		-
-			message: '#^Method App\\Services\\CourseEntitlementService\:\:activeCapturedEnrollmentFor\(\) should return App\\Models\\CourseEnrollment\|null but returns Illuminate\\Database\\Eloquent\\Model\|null\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/CourseEntitlementService.php
-
-		-
-			message: '#^Method App\\Services\\CourseEntitlementService\:\:activeEnrollmentFor\(\) should return App\\Models\\CourseEnrollment\|null but returns Illuminate\\Database\\Eloquent\\Model\|null\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/CourseEntitlementService.php
-
-		-
-			message: '#^Method App\\Services\\CourseEntitlementService\:\:resolveEntitlements\(\) should return array\<int, array\{entitlement\: array\<string, mixed\>, enrollment\: App\\Models\\CourseEnrollment\|null\}\> but returns array\<int\<min, \-1\>\|int\<1, max\>, array\{entitlement\: array, enrollment\: Illuminate\\Database\\Eloquent\\Model\|null\}\>\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/CourseEntitlementService.php
-
-		-
-			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<\(int\|string\),Illuminate\\Database\\Eloquent\\Model\>\:\:filter\(\) expects \(callable\(Illuminate\\Database\\Eloquent\\Model, int\|string\)\: bool\)\|null, Closure\(App\\Models\\CourseEnrollment\)\: bool given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/CourseEntitlementService.php
-
-		-
-			message: '#^Parameter \#1 \$callback of method Illuminate\\Support\\Collection\<\(int\|string\),Illuminate\\Database\\Eloquent\\Model\>\:\:reject\(\) expects bool\|\(callable\(Illuminate\\Database\\Eloquent\\Model, int\|string\)\: bool\)\|Illuminate\\Database\\Eloquent\\Model, Closure\(App\\Models\\CourseEnrollment\)\: bool given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/CourseEntitlementService.php
-
-		-
-			message: '#^Parameter \#1 \$enrollment of method App\\Services\\CourseEntitlementService\:\:entitlementPayload\(\) expects App\\Models\\CourseEnrollment, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/CourseEntitlementService.php
-
-		-
-			message: '#^Parameter \#1 \$enrollment of method App\\Services\\FinancialEntitlementHoldReadService\:\:enrollmentHasActiveHold\(\) expects App\\Models\\CourseEnrollment, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
-			count: 3
-			path: app/Services/CourseEntitlementService.php
-
-		-
-			message: '#^Parameter \#1 \$enrollments of method App\\Services\\FinancialAnomalyService\:\:variableCostDecisions\(\) expects Illuminate\\Support\\Collection\<int, App\\Models\\CourseEnrollment\>, Illuminate\\Database\\Eloquent\\Collection\<\(int\|string\), Illuminate\\Database\\Eloquent\\Model\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/CourseEntitlementService.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\Course\:\:\$authoring_version\.$#'
@@ -3167,21 +2938,6 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: app/Services/CourseLeaderboardService.php
-
-		-
-			message: '#^Method App\\Services\\CoursePlanHistoryReportService\:\:forPeriod\(\) should return Illuminate\\Support\\Collection\<string, array\<string, mixed\>\> but returns Illuminate\\Support\\Collection\<string, non\-empty\-array\<string, mixed\>\>\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Services/CoursePlanHistoryReportService.php
-
-		-
-			message: '#^Strict comparison using \!\=\= between numeric\-string and null will always evaluate to true\.$#'
-			identifier: notIdentical.alwaysTrue
-			count: 2
-			path: app/Services/CoursePlanHistoryReportService.php
-
-
-
 
 		-
 			message: '#^Access to an undefined property App\\Models\\Course\:\:\$preview_reels_count\.$#'
@@ -4149,19 +3905,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 1
 			path: app/Services/ProductEventService.php
-
-		-
-			message: '#^Method App\\Services\\ProductionCapabilityService\:\:configured\(\) is unused\.$#'
-			identifier: method.unused
-			count: 1
-			path: app/Services/ProductionCapabilityService.php
-
-		-
-			message: '#^Using nullsafe property access "\?\-\>bunny_enabled" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: app/Services/ProductionCapabilityService.php
-
 
 		-
 			message: '#^Using nullsafe property access "\?\-\>course_id" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
