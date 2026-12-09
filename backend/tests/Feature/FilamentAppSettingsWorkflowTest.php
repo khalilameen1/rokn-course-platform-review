@@ -97,6 +97,29 @@ final class FilamentAppSettingsWorkflowTest extends TestCase
         self::assertSame('نسخة أحدث', (new SiteSettings)->site_name_ar);
     }
 
+    public function test_initial_ai_settings_match_new_course_offers_and_keep_saved_overrides(): void
+    {
+        config(['course_plans.ai_tiers.guided.chat_message_limit' => 37,
+            'course_plans.ai_tiers.mentor.chat_message_limit' => 83,
+            'course_plans.ai_tiers.mentor.project_followup_message_limit' => 19]);
+        $page = Livewire::test(AppSettings::class);
+        $page->assertSet('data.ai_plan_policy.basic.chat_enabled', false)
+            ->assertSet('data.ai_plan_policy.basic.project_feedback_level', 'pass_only')
+            ->assertSet('data.ai_plan_policy.guided.chat_message_limit', 37)
+            ->assertSet('data.ai_plan_policy.mentor.chat_message_limit', 83)
+            ->assertSet('data.ai_plan_policy.mentor.project_followup_message_limit', 19);
+        $offers = collect(app(\App\Services\CoursePlanDefinitionService::class)->defaults(0))->keyBy('code');
+        foreach ($page->get('data.ai_plan_policy') as $code => $fields) {
+            foreach ($fields as $field => $value) {
+                self::assertSame($offers[$code][$field], $value);
+            }
+        }
+        self::assertSame(0, Setting::query()->count());
+
+        $page->fillForm(['ai_plan_policy.guided.chat_message_limit' => 12])->call('save')->assertHasNoFormErrors();
+        Livewire::test(AppSettings::class)->assertSet('data.ai_plan_policy.guided.chat_message_limit', 12);
+    }
+
     public function test_tier_ceilings_and_semantic_chat_rules_are_not_bypassed_by_the_native_form(): void
     {
         $page = Livewire::test(AppSettings::class)->fillForm(['ai_plan_policy.guided.chat_message_limit' => 999]);

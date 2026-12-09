@@ -9,6 +9,7 @@ use App\Models\Setting;
 use App\Models\CourseAccessPlan;
 use App\Support\AiUsageAlertSettings;
 use App\Services\BunnyConfiguration;
+use App\Services\AdminAppSettingsReadService;
 use App\Services\DeviceLoginService;
 use App\Services\PackageChannelPricingService;
 use App\Services\PublicAppSettingsService;
@@ -44,6 +45,7 @@ final class AppSettingsSchema
 
     public static function components(): array
     {
+        $basicPolicy = app(AdminAppSettingsReadService::class)->defaultAiPolicy()[CourseAccessPlan::BASIC];
         $copy = fn (string $field, string $label): TextInput => TextInput::make($field)->label($label)->maxLength(255);
         $integer = fn (string $field, string $label, int $min, int $max): TextInput => TextInput::make($field)->label($label)->integer()->required()->minValue($min)->maxValue($max);
 
@@ -83,7 +85,7 @@ final class AppSettingsSchema
             Section::make('تنبيهات تكلفة الشات')->description('حدود للتنبيه المبكر وليست لإيقاف الطلاب الدافعين')->columns(3)->collapsible()->collapsed()->schema($alertFields)->columnSpanFull(),
             Section::make('مزايا الاشتراكات الجديدة')->description('يمكن خفض الحدود ولا يمكن تجاوز سقف الخادم')->collapsible()->collapsed()->schema([
                 Section::make('Basic')->description('للمشاهدة فقط دون تدريب أو مشاريع أو شهادة')->schema(array_map(fn (string $key, $value): Hidden => Hidden::make('ai_plan_policy.basic.'.$key)->default($value),
-                    ['chat_enabled', 'chat_message_limit', 'chat_attachments_enabled', 'project_feedback_level', 'project_followup_message_limit'], [false, 0, false, 'pass_only', 0])),
+                    array_keys($basicPolicy), array_values($basicPolicy))),
                 ...array_map(fn (string $code, string $label): Section => Section::make($label)->columns(2)->schema([
                     Toggle::make('ai_plan_policy.'.$code.'.chat_enabled')->label('شات ركن'),
                     $integer('ai_plan_policy.'.$code.'.chat_message_limit', 'عدد الرسائل', 0, (int) config('course_plans.ai_tiers.'.$code.'.chat_message_limit', 0)),

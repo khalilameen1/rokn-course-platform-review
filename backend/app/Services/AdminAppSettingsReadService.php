@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Settings\SocialProfileSettings;
 use App\Settings\SiteSettings;
 use App\Models\Setting;
+use Illuminate\Support\Arr;
 
 final class AdminAppSettingsReadService
 {
@@ -18,10 +19,11 @@ final class AdminAppSettingsReadService
 
     public function defaultAiPolicy(): array
     {
-        return [
-            'basic' => ['chat_enabled' => false, 'chat_message_limit' => 0, 'chat_attachments_enabled' => false, 'project_feedback_level' => 'pass_only', 'project_followup_message_limit' => 0],
-            'guided' => ['chat_enabled' => true, 'chat_message_limit' => (int) config('course_plans.ai_tiers.guided.chat_message_limit', 50), 'chat_attachments_enabled' => true, 'project_feedback_level' => 'report', 'project_followup_message_limit' => 0],
-            'mentor' => ['chat_enabled' => true, 'chat_message_limit' => (int) config('course_plans.ai_tiers.mentor.chat_message_limit', 150), 'chat_attachments_enabled' => true, 'project_feedback_level' => 'enhanced', 'project_followup_message_limit' => (int) config('course_plans.ai_tiers.mentor.project_followup_message_limit', 50)],
-        ];
+        $fields = ['chat_enabled', 'chat_message_limit', 'chat_attachments_enabled',
+            'project_feedback_level', 'project_followup_message_limit'];
+
+        return collect(app(CoursePlanDefinitionService::class)->defaults(0))
+            ->mapWithKeys(fn (array $plan): array => [$plan['code'] => Arr::only($plan, $fields)])
+            ->all();
     }
 }
