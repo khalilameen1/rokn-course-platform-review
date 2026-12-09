@@ -49,14 +49,13 @@ class AppAssociationTest extends TestCase
                     [
                         'appID' => 'ABCDE12345.com.rokn.app',
                         'paths' => [
-                            '/home',
                             '/profile',
                             '/saved',
                             '/profile/saved',
                             '/profile/certificates',
                             '/profile/portfolio',
                             '/wallet',
-                            '/contact',
+                            'NOT /support/open/*',
                             '/support/*',
                             '/course/*',
                         ],
@@ -64,14 +63,13 @@ class AppAssociationTest extends TestCase
                     [
                         'appID' => 'FGHIJ67890.com.rokn.app.beta',
                         'paths' => [
-                            '/home',
                             '/profile',
                             '/saved',
                             '/profile/saved',
                             '/profile/certificates',
                             '/profile/portfolio',
                             '/wallet',
-                            '/contact',
+                            'NOT /support/open/*',
                             '/support/*',
                             '/course/*',
                         ],
