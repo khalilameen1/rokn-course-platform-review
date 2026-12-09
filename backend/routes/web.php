@@ -235,8 +235,7 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
     Route::resource('app-versions', 'AppVersionController')->only(['index', 'create', 'edit']);
 
     // Design Settings
-    Route::resource('design-settings', 'DesignSettingController')
-        ->only(['index', 'store']);
+    Route::resource('design-settings', 'DesignSettingController')->only(['index']);
 
     Route::resource('contacts', 'ContactsController', ['only' => ['index', 'show']]);
 

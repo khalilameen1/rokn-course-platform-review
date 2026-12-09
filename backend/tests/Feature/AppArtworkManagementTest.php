@@ -12,7 +12,6 @@ use App\Models\User;
 use App\Services\AppArtworkService;
 use App\Services\PublicAppSettingsService;
 use App\Services\StoredFileReferenceService;
-use App\Support\DesignSettingsEditorVersion;
 use App\Support\PublicDiskUrl;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +19,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
-use Illuminate\Support\Str;
+use Filament\Facades\Filament;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 final class AppArtworkManagementTest extends TestCase
@@ -40,6 +40,7 @@ final class AppArtworkManagementTest extends TestCase
         $admin->forceFill(['name_ar' => 'مدير', 'email' => 'artwork@example.test', 'role' => 'admin', 'active' => true])->save();
         $this->withoutMiddleware(RequireAdminMfa::class);
         $this->actingAs($admin, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
     }
 
     public function test_approved_defaults_exist_and_are_visible_without_seeding(): void
@@ -62,7 +63,7 @@ final class AppArtworkManagementTest extends TestCase
         foreach (array_keys(AppArtworkService::assets()) as $key) {
             $data[$key.'_image_file'] = $this->image($key.'.png');
         }
-        $this->post(route('admin.design-settings.store'), $data)->assertSessionHasNoErrors()->assertRedirect(route('admin.design-settings.index'));
+        Livewire::test(ArtworkSettings::class)->fillForm($data)->call('save')->assertHasNoFormErrors()->assertNotified('تم الحفظ');
         $settings = DesignSetting::sole();
         $after = app(PublicAppSettingsService::class)->snapshot();
         self::assertNotSame($before['revision'], $after['revision']);
@@ -116,15 +117,16 @@ final class AppArtworkManagementTest extends TestCase
     public function test_invalid_image_and_stale_editor_cannot_overwrite_artwork(): void
     {
         $invalid = UploadedFile::fake()->create('coin.txt', 1, 'text/plain');
-        $this->post(route('admin.design-settings.store'), [
-            ...$this->payload(), 'coin_image_file' => new UploadedFile($invalid->getPathname(), 'coin.txt', 'text/plain', null, true),
-        ])->assertSessionHasErrors('coin_image_file');
+        Livewire::test(ArtworkSettings::class)->fillForm([
+            'coin_image_file' => $invalid,
+        ])->call('save')->assertHasFormErrors(['coin_image_file']);
         self::assertSame(0, DesignSetting::count());
-        $this->post(route('admin.design-settings.store'), [
-            ...$this->payload(), 'editor_version' => str_repeat('0', 64),
-            'coin_image_file' => $this->image('coin.png'),
-        ])->assertSessionHasErrors('editor_version');
-        self::assertSame(0, DesignSetting::count());
+        $stale = Livewire::test(ArtworkSettings::class);
+        $current = DesignSetting::create(['name_ar' => 'اسم أحدث', 'name_en' => 'Current']);
+        $before = $current->fresh()->getRawOriginal();
+        $stale->fillForm([...$this->payload(), 'coin_image_file' => $this->image('coin.png')])
+            ->call('save')->assertHasNoFormErrors()->assertNotified('تغيّرت إعدادات التصميم');
+        self::assertSame($before, $current->fresh()->getRawOriginal());
     }
 
     public function test_same_second_edit_cannot_replace_a_newer_image_and_preserves_other_images(): void
@@ -132,17 +134,15 @@ final class AppArtworkManagementTest extends TestCase
         $this->freezeTime();
         $settings = DesignSetting::create(['name_ar' => 'رُكن', 'name_en' => 'Rokn',
             'coin_stack_image_url' => 'https://localhost/storage/retained-stack.png']);
-        $stale = $this->payload();
+        $stale = Livewire::test(ArtworkSettings::class);
         $timestamp = $settings->updated_at->toDateTimeString();
         $settings->update(['coin_image_url' => 'https://localhost/storage/newer.png']);
         self::assertSame($timestamp, $settings->fresh()->updated_at->toDateTimeString());
-        $this->post(route('admin.design-settings.store'), [...$stale,
-            'coin_image_file' => $this->image('stale.png'),
-        ])->assertSessionHasErrors('editor_version');
+        $stale->fillForm([...$this->payload(), 'coin_image_file' => $this->image('stale.png')])
+            ->call('save')->assertHasNoFormErrors()->assertNotified('تغيّرت إعدادات التصميم');
         self::assertSame('https://localhost/storage/newer.png', $settings->fresh()->coin_image_url);
-        $this->post(route('admin.design-settings.store'), [...$this->payload(),
-            'coin_image_file' => $this->image('fresh.png'),
-        ])->assertSessionHasNoErrors()->assertRedirect(route('admin.design-settings.index'));
+        Livewire::test(ArtworkSettings::class)->fillForm([...$this->payload(), 'coin_image_file' => $this->image('fresh.png')])
+            ->call('save')->assertHasNoFormErrors()->assertNotified('تم الحفظ');
         self::assertSame('https://localhost/storage/retained-stack.png', $settings->fresh()->coin_stack_image_url);
         self::assertNotSame('https://localhost/storage/newer.png', $settings->fresh()->coin_image_url);
     }
@@ -152,16 +152,14 @@ final class AppArtworkManagementTest extends TestCase
         $fixture = UploadedFile::fake()->image($name, 16, 16);
         $this->imageFixtures[] = $fixture;
 
-        return new UploadedFile($fixture->getPathname(), $name, 'image/png', null, true);
+        return $fixture;
     }
 
     private function payload(): array
     {
         return [
-            'name_ar' => 'رُكن', 'name_en' => 'Rokn',
+            'name_ar' => 'رُكن', 'name_en' => 'Rokn', 'show_how_platform_works' => false,
             'color_1' => '#005EFF', 'color_2' => '#FFFFFF', 'color_3' => '#101318', 'color_4' => '#818896',
-            'editor_version' => DesignSettingsEditorVersion::for(DesignSetting::getDefaultSettings()),
-            'authoring_request_id' => (string) Str::uuid(),
         ];
     }
 }

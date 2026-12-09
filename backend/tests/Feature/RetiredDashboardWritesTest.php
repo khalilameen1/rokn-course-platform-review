@@ -102,4 +102,12 @@ final class RetiredDashboardWritesTest extends TestCase
         }
     }
 
+    public function test_artwork_writes_use_the_native_form_and_receipt(): void
+    {
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        $this->actingAs(User::query()->forceCreate(['role' => 'admin', 'active' => true]), 'web');
+        self::assertFalse(Route::has('admin.design-settings.store'));
+        $this->post('/dashboard/design-settings')->assertStatus(405);
+    }
+
 }
