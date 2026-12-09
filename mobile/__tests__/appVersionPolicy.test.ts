@@ -164,6 +164,8 @@ describe('app update policy', () => {
     ['direct', 'https://rokn.app/downloads/latest'],
     ['direct', 'https://rokn.com/releases/Rokn.apk'],
     ['direct', 'http://rokn.app/Rokn.apk'],
+    ['direct', 'https://rokn.app/Rokn.apk#download'],
+    ['direct', 'https://user:pass@rokn.app/Rokn.apk'],
   ] as const)('rejects an unsafe %s channel URL', (channel, url) => {
     expect(trustedUpdateUrl(url, channel)).toBeNull();
   });

@@ -48,6 +48,32 @@ class AppVersionPolicyTest extends TestCase
         self::assertFalse($policy->isAllowedDownloadUrl('appstore', 'https://apps.apple.com/eg/app/rokn/id123'));
     }
 
+    public function test_download_routes_accept_only_the_intended_app_and_channel(): void
+    {
+        $policy = app(AppReleasePolicyService::class);
+        foreach ([
+            ['play', 'https://play.google.com/store/apps/details?id=com.rokn', true],
+            ['appstore', 'https://apps.apple.com/eg/app/rokn/id6819903074', true],
+            ['direct', 'https://rokn.app/downloads/Rokn.apk', true],
+            ['direct', 'https://www.rokn.app/releases/Rokn.apk', true],
+            ['play', 'https://rokn.app/Rokn.apk', false],
+            ['play', 'https://play.google.com.evil.example/store/apps/com.rokn', false],
+            ['appstore', 'https://itunes.apple.com/app/rokn', false],
+            ['appstore', 'https://apps.apple.com/app/id123', false],
+            ['direct', 'https://cdn.example/Rokn.apk', false],
+            ['play', 'https://play.google.com/store/apps/details?id=another.app', false],
+            ['play', 'https://play.google.com/about', false],
+            ['appstore', 'https://apps.apple.com/eg/developer/rokn/id123', false],
+            ['direct', 'https://rokn.app/downloads/latest', false],
+            ['direct', 'https://rokn.com/releases/Rokn.apk', false],
+            ['direct', 'http://rokn.app/Rokn.apk', false],
+            ['direct', 'https://rokn.app/Rokn.apk#download', false],
+            ['direct', 'https://user:pass@rokn.app/Rokn.apk', false],
+        ] as [$channel, $url, $allowed]) {
+            self::assertSame($allowed, $policy->isAllowedDownloadUrl($channel, $url), $channel.' '.$url);
+        }
+    }
+
     protected function tearDown(): void
     {
         Schema::dropIfExists('app_versions');

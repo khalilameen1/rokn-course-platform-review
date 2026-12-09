@@ -89,18 +89,20 @@ final class AppReleasePolicyService
         $path = (string) ($parts['path'] ?? '');
         parse_str((string) ($parts['query'] ?? ''), $query);
 
+        $routes = config('learner_contracts.app_release.download_routes');
+
         return match ($channel) {
-            self::CHANNEL_PLAY => $host === 'play.google.com'
-                && rtrim($path, '/') === '/store/apps/details'
+            self::CHANNEL_PLAY => $host === $routes['play']['host']
+                && rtrim($path, '/') === $routes['play']['path']
                 && hash_equals(
                     trim((string) config('app_links.android_package', 'com.rokn')),
                     trim((string) ($query['id'] ?? '')),
                 ),
-            self::CHANNEL_APP_STORE => $host === 'apps.apple.com'
-                && preg_match('#^/(?:[a-z]{2}/)?app/(?:[^/]+/)?id(\d+)/?$#i', $path, $match) === 1
+            self::CHANNEL_APP_STORE => $host === $routes['appstore']['host']
+                && preg_match('#'.$routes['appstore']['path_pattern'].'#i', $path, $match) === 1
                 && $match[1] === config('learner_contracts.app_release.apple_store_id'),
-            self::CHANNEL_DIRECT => in_array($host, ['rokn.app', 'www.rokn.app'], true)
-                && str_ends_with(strtolower($path), '.apk'),
+            self::CHANNEL_DIRECT => in_array($host, $routes['direct']['hosts'], true)
+                && str_ends_with(strtolower($path), $routes['direct']['extension']),
             default => false,
         };
     }

@@ -142,17 +142,18 @@ export const trustedUpdateUrl = (
 
     const host = url.hostname.toLowerCase();
     const path = url.pathname;
+    const routes = release.download_routes;
     const valid =
       channel === 'play'
-        ? host === 'play.google.com' &&
-          path.replace(/\/+$/, '') === '/store/apps/details' &&
+        ? host === routes.play.host &&
+          path.replace(/\/+$/, '') === routes.play.path &&
           url.searchParams.get('id') === appConfig.expo.android.package
         : channel === 'appstore'
-        ? host === 'apps.apple.com' &&
-          /^\/(?:[a-z]{2}\/)?app\/(?:[^/]+\/)?id(\d+)\/?$/i.exec(path)?.[1] ===
+        ? host === routes.appstore.host &&
+          new RegExp(routes.appstore.path_pattern, 'i').exec(path)?.[1] ===
             release.apple_store_id
-        : (host === 'rokn.app' || host === 'www.rokn.app') &&
-          path.toLowerCase().endsWith('.apk');
+        : routes.direct.hosts.includes(host) &&
+          path.toLowerCase().endsWith(routes.direct.extension);
     return valid && !url.hash ? url.toString() : null;
   } catch {
     return null;

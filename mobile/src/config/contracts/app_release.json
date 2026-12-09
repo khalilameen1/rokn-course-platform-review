@@ -3,5 +3,22 @@
   "download_url_length": 2048,
   "update_message_length": 500,
   "release_notes_length": 5000,
-  "apple_store_id": "6819903074"
+  "apple_store_id": "6819903074",
+  "download_routes": {
+    "play": {
+      "host": "play.google.com",
+      "path": "/store/apps/details"
+    },
+    "appstore": {
+      "host": "apps.apple.com",
+      "path_pattern": "^/(?:[a-z]{2}/)?app/(?:[^/]+/)?id(\\d+)/?$"
+    },
+    "direct": {
+      "hosts": [
+        "rokn.app",
+        "www.rokn.app"
+      ],
+      "extension": ".apk"
+    }
+  }
 }
