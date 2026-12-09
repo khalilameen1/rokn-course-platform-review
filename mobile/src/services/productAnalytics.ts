@@ -20,7 +20,7 @@ type NumericKey<K> = K extends `${infer N extends number}` ? N : never;
 
 export type ProductEvent = {
   event_name: ProductEventName;
-  source?: 'app' | 'web' | 'notification';
+  source?: keyof typeof eventContract.sources;
   screen_key?: string;
   campaign_key?: string;
   course_id?: string | number;

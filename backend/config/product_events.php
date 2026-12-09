@@ -6,7 +6,7 @@ return [
     // Milestones only. Never add video ticks, free-form messages, names,
     // emails, URLs or device identifiers to this contract.
     'allowed' => array_keys($contract['events']),
-    'sources' => ['app', 'web', 'dashboard', 'system', 'notification'],
+    'sources' => array_keys($contract['sources']),
     'screens' => [
         'app', 'home', 'search', 'course_details', 'player', 'project',
         'wallet', 'tasks', 'checkout', 'corner', 'saved', 'profile',

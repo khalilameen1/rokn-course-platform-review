@@ -31,5 +31,10 @@
     "75": true,
     "95": true,
     "100": true
+  },
+  "sources": {
+    "app": true,
+    "web": true,
+    "notification": true
   }
 }

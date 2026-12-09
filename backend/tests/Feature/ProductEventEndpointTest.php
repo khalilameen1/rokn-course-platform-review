@@ -148,6 +148,23 @@ final class ProductEventEndpointTest extends TestCase
         self::assertSame(0, ProductEvent::query()->count());
     }
 
+    public function test_public_sources_follow_the_shared_contract(): void
+    {
+        foreach (['app', 'web', 'notification'] as $source) {
+            $this->postJson('/api/v1/product-events', [
+                'event_id' => (string) Str::uuid(), 'session_key' => (string) Str::uuid(),
+                'event_name' => 'course_opened', 'source' => $source, 'occurred_at' => now()->toIso8601String(),
+            ])->assertAccepted();
+        }
+        self::assertSame(['app', 'web', 'notification'], ProductEvent::query()->orderBy('id')->pluck('source')->all());
+        foreach (['dashboard', 'system', 'server'] as $source) {
+            $this->postJson('/api/v1/product-events', [
+                'event_id' => (string) Str::uuid(), 'session_key' => (string) Str::uuid(),
+                'event_name' => 'course_opened', 'source' => $source, 'occurred_at' => now()->toIso8601String(),
+            ])->assertUnprocessable()->assertJsonValidationErrors('source');
+        }
+    }
+
     public function test_batch_contract_rejects_unbounded_or_free_form_data(): void
     {
         Queue::fake();

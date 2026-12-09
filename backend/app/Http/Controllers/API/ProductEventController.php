@@ -83,7 +83,7 @@ final class ProductEventController extends Controller
                 'session_key' => ['required', 'uuid'],
                 'event_name' => ['required', Rule::in((array) config('product_events.allowed', []))],
                 // Public clients may not impersonate trusted dashboard/system producers.
-                'source' => ['sometimes', Rule::in(['app', 'web', 'notification'])],
+                'source' => ['sometimes', Rule::in((array) config('product_events.sources', []))],
                 'screen_key' => ['nullable', Rule::in((array) config('product_events.screens', []))],
                 'campaign_key' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9._:-]+$/'],
                 'course_id' => ['nullable', 'integer', 'min:1'],
