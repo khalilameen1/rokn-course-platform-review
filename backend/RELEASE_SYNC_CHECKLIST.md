@@ -42,7 +42,7 @@ hook is configured, deployment is manual after that exact-commit check.
 10. Verify Redis is used for cache and queues in production.
 11. Confirm `/api/v1/economy-config` returns the values shown in dashboard settings.
 12. Confirm a real social login receives the configured first-registration bonus once.
-13. Confirm a Kashier package order appears as EGP revenue, while a course unlock appears only in coin-consumption reporting.
+13. Confirm a direct Kashier course purchase and a paid plan upgrade appear as EGP revenue and grant the selected course access exactly once. Verify coin discounts separately and compare the learner card, report filters and export, including a grant upgraded with cash.
 14. Promote the matching APK only after the checks above.
 
 Application rollback means switching traffic and workers back to the previous
@@ -51,8 +51,8 @@ against a live database shared with either release.
 
 ## Accounting invariants
 
-- Kashier package orders are cash revenue in EGP.
-- Course wallet orders are virtual coin consumption, never EGP revenue.
+- Direct Kashier course orders and upgrades are cash revenue in EGP; reward coins reduce the payable course price within the configured cap.
+- Coin consumption is not additional EGP revenue. A grant upgraded with cash is reported as a grant plus purchase.
 - Every course order stores immutable `total_coins`, `paid_coins` and `reward_coins`.
 - Reward credit events have idempotency keys and bounded daily/rolling limits.
 - A course can consume no more reward coins than the dashboard-configured course cap.
