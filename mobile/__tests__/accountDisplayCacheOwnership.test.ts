@@ -25,7 +25,7 @@ import {
   notificationCacheKey,
   readCachedNotifications,
   saveCachedNotifications,
-} from '../src/screens/notifications/cache';
+} from '../src/services/notificationCache';
 
 const deferred = <T>() => {
   let resolve!: (value: T) => void;

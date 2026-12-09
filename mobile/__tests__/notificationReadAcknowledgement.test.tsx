@@ -42,8 +42,7 @@ jest.mock('../src/services/accountStorage', () => ({
     }
   },
 }));
-jest.mock('../src/screens/notifications/cache', () => ({
-  acknowledgeCachedNotification: async () => undefined,
+jest.mock('../src/services/notificationCache', () => ({
   notificationCacheKey: async (boundary: {scope: string}) => boundary.scope,
   readCachedNotifications: async () => [],
   saveCachedNotifications: (...args: unknown[]) => mockSaveCache(...args),

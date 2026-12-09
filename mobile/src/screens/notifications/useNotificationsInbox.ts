@@ -34,11 +34,10 @@ import {knownCatalogueCourses} from '../../services/query/catalogueQueries';
 import {formatRoknRelativeDate} from '../../utils/dateTime';
 import {settleWithin} from '../../utils/settleWithin';
 import {
-  acknowledgeCachedNotification,
   notificationCacheKey,
   readCachedNotifications,
   saveCachedNotifications,
-} from './cache';
+} from '../../services/notificationCache';
 import {notificationImageKey, type NotificationItem} from './model';
 import {learnerCopy} from '../../constants/learnerCopy';
 
@@ -508,7 +507,6 @@ export function useNotificationsInbox() {
     async (item: NotificationItem, read: boolean) => {
       const requestGeneration = notificationGenerationRef.current;
       const boundary = notificationCacheBoundaryRef.current;
-      const cacheKey = notificationCacheKeyRef.current;
       if (!read) {
         if (serverSession === true) {
           if (boundary && !readFlightsRef.current.has(item.id)) {
@@ -517,13 +515,6 @@ export function useNotificationsInbox() {
             void markNotificationRead(item.id, boundary)
               .then(() => {
                 assertAccountSessionBoundary(boundary);
-                // A linked tap can leave the inbox before the server replies.
-                // Update that account's latest cache without restoring an old page.
-                void acknowledgeCachedNotification(
-                  cacheKey,
-                  item.id,
-                  boundary,
-                ).catch(() => undefined);
                 if (readFlightsRef.current.get(item.id) !== flight) {
                   applyReadReceipts(boundary, new Set([item.id]));
                   return;

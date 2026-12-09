@@ -6,6 +6,7 @@ import {
   type AccountSessionBoundary,
 } from '../accountStorage';
 import {mapNotification} from '../notificationMapper';
+import {acknowledgeCachedNotification} from '../notificationCache';
 import {
   notificationContract,
   notificationIdentity,
@@ -231,6 +232,11 @@ export const markNotificationRead = async (
     `notifications/${normalizedId}/mark-read`,
   );
   assertAccountSessionBoundary(boundary);
+  // Confirmed reads belong to the account, regardless of the entry screen.
+  // Optional disk storage must not delay navigation or the server receipt.
+  void acknowledgeCachedNotification(normalizedId, boundary).catch(
+    () => undefined,
+  );
   return response;
 };
 

@@ -1,14 +1,14 @@
-import {notificationContract} from '../../services/notificationContract';
-import type {Notification as NotificationDto} from '../../services/roknApi';
+import {notificationContract} from './notificationContract';
+import type {Notification as NotificationDto} from './notificationContract';
 import {
   accountScopedStorageKey,
   assertAccountSessionBoundary,
   getItem,
   saveItem,
   type AccountSessionBoundary,
-} from '../../services/accountStorage';
-import {serverNowMs} from '../../utils/serverClock';
-import {createKeyedAsyncQueue} from '../../utils/keyedAsyncQueue';
+} from './accountStorage';
+import {serverNowMs} from '../utils/serverClock';
+import {createKeyedAsyncQueue} from '../utils/keyedAsyncQueue';
 
 const NOTIFICATIONS_CACHE_KEY = '@rokn/notifications-cache/v2';
 const withNotificationsCacheWrite = createKeyedAsyncQueue();
@@ -45,10 +45,19 @@ export const saveCachedNotifications = async (
   if (!key || !boundary) return false;
   return withNotificationsCacheWrite(key, async () => {
     assertAccountSessionBoundary(boundary);
+    const cached = await readCachedNotifications(key, boundary);
+    const readIds = new Set(
+      cached.filter(item => item.read).map(item => item.id),
+    );
+    // A response fetched before a read receipt must not make it unread again.
     const saved = await saveItem(key, {
       version: 2,
       savedAt: serverNowMs(),
-      items: items.slice(0, 120),
+      items: items
+        .slice(0, 120)
+        .map(item =>
+          readIds.has(item.id) && !item.read ? {...item, read: true} : item,
+        ),
     } satisfies NotificationsCache);
     assertAccountSessionBoundary(boundary);
     return saved;
@@ -56,11 +65,10 @@ export const saveCachedNotifications = async (
 };
 
 export const acknowledgeCachedNotification = async (
-  key: string | null,
   id: string,
   boundary: AccountSessionBoundary,
 ) => {
-  if (!key) return;
+  const key = await notificationCacheKey(boundary);
   await withNotificationsCacheWrite(key, async () => {
     assertAccountSessionBoundary(boundary);
     const cached = await getItem<NotificationsCache>(key);

@@ -1028,6 +1028,9 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 `StudentNotification` يملك إيصال القراءة في التحديث الفردي والجماعي ويحدّث غير المقروء فقط حتى يحتفظ بوقت أول قراءة وحساب صاحب الإشعار
 
 `mobile/src/services/notificationContract.ts` يملك قواعد الإشعار الجاهز للعرض ونوعه في رد API والتخزين المحلي
+`markNotificationRead` يؤكد القراءة على السيرفر ثم يحدّث `mobile/src/services/notificationCache.ts` لكل مداخل الإشعار
+التخزين المحلي يحافظ على القراءة المؤكدة عند وصول صفحة أقدم ولا يؤخر فتح وجهة الإشعار
+دليل المداخل والتخزين وتبديل الحساب في `mobile/__tests__/notificationReadCache.test.ts`
 رد الصفحة يرفض السجل غير الصالح حتى لا يتخطاه المؤشر بينما استعادة التخزين تتجاهل السجل التالف وتحافظ على الباقي
 
 قنوات أندرويد مصدرها `backend/resources/learner-contracts/notification_channels.json` ويستخدمها مرسل Push والهاتف
