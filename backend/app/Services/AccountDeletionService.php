@@ -10,7 +10,6 @@ use App\Models\CourseEnrollment;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 final class AccountDeletionService
@@ -57,9 +56,6 @@ final class AccountDeletionService
             $this->apple->revokeForAccountDeletion($locked);
             $userId = (int) $locked->id;
             $catalogueEnrollmentCountChanged = strtolower((string) $locked->role) === 'client'
-                && Schema::hasTable('course_enrollments')
-                && Schema::hasColumn('course_enrollments', 'is_active')
-                && Schema::hasColumn('course_enrollments', 'expires_at')
                 && CourseEnrollment::query()
                     ->where('user_id', $userId)
                     ->active()
@@ -75,45 +71,33 @@ final class AccountDeletionService
             );
 
             $this->aiData->eraseWithinDeletion($userId);
-            if (Schema::hasTable('playback_sessions')) {
-                // Aggregate playback timings remain useful for media health;
-                // host/device diagnostics are not part of the learning record.
-                DB::table('playback_sessions')->where('user_id', $userId)->update(
-                    $this->onlyExistingColumns('playback_sessions', [
-                        'source_host' => null,
-                        'diagnostics' => null,
-                        'last_error_code' => null,
-                        'updated_at' => now(),
-                    ])
-                );
-            }
-            if (Schema::hasTable('product_events')) {
-                // Retain anonymous funnel totals without a device/session join key.
-                DB::table('product_events')->where('user_id', $userId)->update(
-                    $this->onlyExistingColumns('product_events', [
-                        'user_id' => null,
-                        'actor_key' => null,
-                        'session_key' => null,
-                    ])
-                );
-            }
-            if (Schema::hasTable('client_events')) {
-                DB::table('client_events')->where('user_id', $userId)->update(['user_id' => null]);
-            }
-            if (Schema::hasTable('attendances') && Schema::hasColumn('attendances', 'notes')) {
-                DB::table('attendances')->where('user_id', $userId)->update([
-                    'notes' => null,
+            // Aggregate playback timings remain useful for media health;
+            // host/device diagnostics are not part of the learning record.
+            DB::table('playback_sessions')->where('user_id', $userId)->update(
+                [
+                    'source_host' => null,
+                    'diagnostics' => null,
+                    'last_error_code' => null,
                     'updated_at' => now(),
-                ]);
-            }
-            if (Schema::hasTable('project_feedback_threads')) {
-                // Explicit deletion is required because users are soft-deleted;
-                // the database cascade would otherwise never run.
-                DB::table('project_feedback_threads')->where('user_id', $userId)->delete();
-            }
-            if (Schema::hasTable('course_chat_turns')) {
-                DB::table('course_chat_turns')->where('user_id', $userId)->delete();
-            }
+                ]
+            );
+            // Retain anonymous funnel totals without a device/session join key.
+            DB::table('product_events')->where('user_id', $userId)->update(
+                [
+                    'user_id' => null,
+                    'actor_key' => null,
+                    'session_key' => null,
+                ]
+            );
+            DB::table('client_events')->where('user_id', $userId)->update(['user_id' => null]);
+            DB::table('attendances')->where('user_id', $userId)->update([
+                'notes' => null,
+                'updated_at' => now(),
+            ]);
+            // Explicit deletion is required because users are soft-deleted;
+            // the database cascade would otherwise never run.
+            DB::table('project_feedback_threads')->where('user_id', $userId)->delete();
+            DB::table('course_chat_turns')->where('user_id', $userId)->delete();
 
             $storedFiles = array_merge(
                 $storedFiles,
@@ -126,47 +110,38 @@ final class AccountDeletionService
             // this must happen before social_accounts is erased.
             $this->rewardTombstones->rememberConsumedRewards($locked);
 
-            $this->deleteByUserIdIfPresent('user_device_tokens', $userId);
-            $this->deleteByUserIdIfPresent('social_accounts', $userId);
-            $this->deleteByUserIdIfPresent('sessions', $userId);
-            $this->deleteByUserIdIfPresent('watching_logs', $userId);
+            $this->deleteByUserId('user_device_tokens', $userId);
+            $this->deleteByUserId('social_accounts', $userId);
+            $this->deleteByUserId('sessions', $userId);
+            $this->deleteByUserId('watching_logs', $userId);
             // Academic evidence is deliberately not part of "clear watch
             // history", but full account deletion must remove it as personal
             // learning data.
-            $this->deleteByUserIdIfPresent('lesson_watch_evidence', $userId);
-            $this->deleteByUserIdIfPresent('login_logs', $userId);
-            $this->deleteByUserIdIfPresent('payment_infos', $userId);
+            $this->deleteByUserId('lesson_watch_evidence', $userId);
+            $this->deleteByUserId('login_logs', $userId);
+            $this->deleteByUserId('payment_infos', $userId);
             // These are user-controlled or communication records, not the
             // financial/learning evidence retained for legal disputes.
-            $this->deleteByUserIdIfPresent('saved_folders', $userId);
-            $this->deleteByUserIdIfPresent('profile_update_receipts', $userId);
-            $this->deleteByUserIdIfPresent('classification_user', $userId);
-            $this->deleteByUserIdIfPresent('portfolio_video_uploads', $userId);
-            $this->deleteByUserIdIfPresent('ai_conversation_contexts', $userId);
-            $this->deleteByUserIdIfPresent('student_notifications', $userId);
-            $this->deleteByUserIdIfPresent('messages', $userId);
-            $this->deleteByUserIdIfPresent('user_notes', $userId);
-            $courseRatingsDeleted = false;
-            if (Schema::hasTable('course_ratings') && Schema::hasColumn('course_ratings', 'user_id')) {
-                // Query-builder deletion is intentional during account
-                // erasure, but it bypasses CourseRating model events.
-                $courseRatingsDeleted = DB::table('course_ratings')
-                    ->where('user_id', $userId)
-                    ->delete() > 0;
-            }
-            $this->deleteByUserIdIfPresent('rates', $userId);
-            $this->deleteByUserIdIfPresent('order_notifications', $userId);
-            $this->deleteByUserIdIfPresent('order_requests', $userId);
-            $this->deleteByUserIdIfPresent('driver_requests', $userId);
-            $this->deleteByUserIdIfPresent('service_user', $userId);
-            $this->deleteByUserIdIfPresent('store_user', $userId);
-            $this->deleteByUserIdIfPresent('whatsapp_link_tokens', $userId);
-            $this->deleteByUserIdIfPresent('user_whatsapp_connections', $userId);
+            $this->deleteByUserId('saved_folders', $userId);
+            $this->deleteByUserId('profile_update_receipts', $userId);
+            $this->deleteByUserId('classification_user', $userId);
+            $this->deleteByUserId('portfolio_video_uploads', $userId);
+            $this->deleteByUserId('ai_conversation_contexts', $userId);
+            $this->deleteByUserId('student_notifications', $userId);
+            $this->deleteByUserId('user_notes', $userId);
+            // Query-builder deletion is intentional during account
+            // erasure, but it bypasses CourseRating model events.
+            $courseRatingsDeleted = DB::table('course_ratings')
+                ->where('user_id', $userId)
+                ->delete() > 0;
+            $this->deleteByUserId('store_user', $userId);
+            $this->deleteByUserId('whatsapp_link_tokens', $userId);
+            $this->deleteByUserId('user_whatsapp_connections', $userId);
 
             $tokenTable = (string) config('multiple-tokens-auth.table', 'api_tokens');
-            $this->deleteByUserIdIfPresent($tokenTable, $userId);
+            $this->deleteByUserId($tokenTable, $userId);
 
-            if ($originalPhone !== '' && Schema::hasTable('verification_codes')) {
+            if ($originalPhone !== '') {
                 DB::table('verification_codes')->where('phone', $originalPhone)->delete();
             }
 
@@ -222,9 +197,7 @@ final class AccountDeletionService
 
             $cleanupOutboxIds = $this->files->queueReleasedFiles($storedFiles, $userId);
 
-            // Remains safe during rolling deploys with slightly different legacy schemas.
-            $userColumns = array_flip(Schema::getColumnListing('users'));
-            $locked->forceFill(array_intersect_key($anonymized, $userColumns))->save();
+            $locked->forceFill($anonymized)->save();
             // The legacy HasPhoto deleting hook performs immediate filesystem
             // I/O. It has already been replaced above with transactional,
             // retriable outbox work, so suppress that hook here.
@@ -255,25 +228,8 @@ final class AccountDeletionService
         ];
     }
 
-    private function deleteByUserIdIfPresent(string $table, int $userId): void
+    private function deleteByUserId(string $table, int $userId): void
     {
-        if ($table !== '' && Schema::hasTable($table) && Schema::hasColumn($table, 'user_id')) {
-            DB::table($table)->where('user_id', $userId)->delete();
-        }
-    }
-
-    /**
-     * Keep anonymisation compatible with rolling deployments where the app
-     * process and a just-running migration may briefly see adjacent schemas.
-     */
-    private function onlyExistingColumns(string $table, array $values): array
-    {
-        if (! Schema::hasTable($table)) {
-            return [];
-        }
-
-        $columns = array_flip(Schema::getColumnListing($table));
-
-        return array_intersect_key($values, $columns);
+        DB::table($table)->where('user_id', $userId)->delete();
     }
 }

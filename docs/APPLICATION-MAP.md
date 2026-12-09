@@ -300,6 +300,9 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 **حالة للفحص**<br>
 راجع أثر الحذف على الجلسة والملفات المرفوعة وإيصال الحذف كل واحد له مسار مختلف
 
+حذف الحساب يعتمد على مخطط الترحيلات الحالي ويثبت مسح البيانات الشخصية داخل معاملة واحدة
+مراجع الملفات تفضل خاصة لحد نجاح التنظيف بعد تثبيت المعاملة واختبارات الحذف تستخدم نفس الترحيلات بدل جداول مختصرة
+
 **ابدأ من**<br>
 [EditAccount.tsx](../mobile/src/screens/EditAccount.tsx) · [Settings.tsx](../mobile/src/screens/Settings.tsx)
 
@@ -316,7 +319,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 [StudentResource](../backend/app/Filament/Resources/StudentResource.php)
 
 **اختبارات قريبة**<br>
-[AccountDeletionOutboxTest.php](../backend/tests/Feature/AccountDeletionOutboxTest.php) · [AccountUploadedContentErasureTest.php](../backend/tests/Feature/AccountUploadedContentErasureTest.php)
+[AccountDeletionOutboxTest.php](../backend/tests/Feature/AccountDeletionOutboxTest.php) · [AccountUploadedContentErasureTest.php](../backend/tests/Feature/AccountUploadedContentErasureTest.php) · [AccountDeletionEndpointTest.php](../backend/tests/Feature/API/AccountDeletionEndpointTest.php)
 
 **تنفيذ في الخلفية**<br>
 [DeleteAccountFile.php](../backend/app/Jobs/DeleteAccountFile.php) · [CleanupDeletedAccountPortfolioMedia.php](../backend/app/Jobs/CleanupDeletedAccountPortfolioMedia.php)

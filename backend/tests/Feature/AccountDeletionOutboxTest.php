@@ -16,12 +16,11 @@ use App\Services\AccountPortfolioErasureService;
 use App\Services\BunnyService;
 use App\Services\StoredFileReferenceService;
 use Illuminate\Contracts\Bus\Dispatcher;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Mockery;
 use Tests\TestCase;
 
@@ -30,87 +29,21 @@ final class AccountDeletionOutboxTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Schema::create('users', function (Blueprint $table): void {
-            $table->id();
-            $table->string('name')->nullable();
-            $table->string('email')->nullable();
-            $table->string('phone')->nullable();
-            $table->string('password')->nullable();
-            $table->string('profile_image')->nullable();
-            $table->boolean('active')->default(true);
-            $table->string('gender')->nullable();
-            $table->string('social_provider')->nullable();
-            $table->string('social_id')->nullable();
-            $table->string('ai_consent_version')->nullable();
-            $table->timestamp('ai_consent_accepted_at')->nullable();
-            $table->rememberToken();
-            $table->timestamps();
-            $table->softDeletes();
-        });
-        Schema::create('account_file_deletions', function (Blueprint $table): void {
-            $table->id();
-            $table->unsignedBigInteger('user_id')->nullable()->index();
-            $table->string('disk', 64);
-            $table->string('path_hash', 64);
-            $table->text('path')->nullable();
-            $table->string('status', 24)->default('pending')->index();
-            $table->unsignedInteger('attempts')->default(0);
-            $table->timestamp('available_at')->nullable();
-            $table->timestamp('completed_at')->nullable();
-            $table->string('last_error', 190)->nullable();
-            $table->timestamps();
-            $table->unique(['disk', 'path_hash']);
-        });
-        Schema::create('social_accounts', function (Blueprint $table): void {
-            $table->id();
-            $table->unsignedBigInteger('user_id');
-            $table->string('provider', 32);
-            $table->string('provider_user_id', 191);
-            $table->text('apple_refresh_token')->nullable();
-            $table->string('apple_client_id')->nullable();
-            $table->timestamps();
-        });
-        Schema::create('social_identity_guards', function (Blueprint $table): void {
-            $table->char('identity_hash', 64)->primary();
-            $table->timestamp('deletion_started_at')->nullable();
-            $table->timestamps();
-        });
-        Schema::create('deleted_social_reward_tombstones', function (Blueprint $table): void {
-            $table->id();
-            $table->string('provider', 32);
-            $table->char('identity_hmac', 64);
-            $table->json('consumed_reward_keys');
-            $table->timestamps();
-            $table->unique(['provider', 'identity_hmac']);
-        });
-    }
-
-    protected function tearDown(): void
-    {
-        Schema::dropIfExists('client_events');
-        Schema::dropIfExists('portfolio_media');
-        Schema::dropIfExists('portfolio_items');
-        Schema::dropIfExists('deleted_social_reward_tombstones');
-        Schema::dropIfExists('social_accounts');
-        Schema::dropIfExists('social_identity_guards');
-        Schema::dropIfExists('account_file_deletions');
-        Schema::dropIfExists('users');
-        parent::tearDown();
+        self::assertSame('testing', app()->environment());
+        self::assertSame(':memory:', DB::connection()->getDatabaseName());
+        // Cleanup dispatch must run after a real outer commit.
+        $this->artisan('migrate:fresh')->assertExitCode(0);
+        Http::preventStrayRequests();
     }
 
     public function test_soft_deletion_anonymizes_only_the_deleted_accounts_diagnostics(): void
     {
         Queue::fake();
-        Schema::create('client_events', function (Blueprint $table): void {
-            $table->id();
-            $table->unsignedBigInteger('user_id')->nullable();
-            $table->string('error_code');
-        });
-        $user = User::query()->forceCreate(['active' => true]);
-        $other = User::query()->forceCreate(['active' => true]);
+        $user = User::query()->forceCreate(['role' => 'client', 'active' => true]);
+        $other = User::query()->forceCreate(['role' => 'client', 'active' => true]);
         DB::table('client_events')->insert([
-            ['user_id' => $user->id, 'error_code' => 'PLAYBACK'],
-            ['user_id' => $other->id, 'error_code' => 'CATALOGUE'],
+            ['user_id' => $user->id, 'error_code' => 'PLAYBACK', 'client_event_id' => (string) Str::uuid(), 'event_name' => 'playback_error', 'platform' => 'android', 'occurred_at' => now()],
+            ['user_id' => $other->id, 'error_code' => 'CATALOGUE', 'client_event_id' => (string) Str::uuid(), 'event_name' => 'catalogue_error', 'platform' => 'android', 'occurred_at' => now()],
         ]);
 
         app(AccountDeletionService::class)->delete($user);
@@ -125,13 +58,13 @@ final class AccountDeletionOutboxTest extends TestCase
         Storage::fake('public');
         Queue::fake();
         Storage::disk('public')->put('profiles/private.jpg', 'personal bytes');
-        $user = User::query()->create([
+        $user = User::query()->forceCreate([
             'name' => 'Delete Me',
             'email' => 'delete@example.test',
             'phone' => '01000000000',
             'password' => bcrypt('password'),
             'profile_image' => 'profiles/private.jpg',
-            'active' => true,
+            'role' => 'client', 'active' => true,
             'gender' => 'other',
         ]);
         $user->forceFill(['ai_consent_version' => 'test-v1', 'ai_consent_accepted_at' => now()])->save();
@@ -167,9 +100,9 @@ final class AccountDeletionOutboxTest extends TestCase
     {
         Queue::fake();
         $this->configureAppleTestKey();
-        $user = User::query()->create([
+        $user = User::query()->forceCreate([
             'name' => 'Apple Learner', 'email' => 'apple@example.test',
-            'password' => bcrypt('password'), 'active' => true, 'gender' => 'other',
+            'password' => bcrypt('password'), 'role' => 'client', 'active' => true, 'gender' => 'other',
         ]);
         $account = SocialAccount::query()->create([
             'user_id' => $user->id, 'provider' => 'apple', 'provider_user_id' => 'apple-user',
@@ -203,9 +136,9 @@ final class AccountDeletionOutboxTest extends TestCase
     {
         Queue::fake();
         Http::fake();
-        $user = User::query()->create([
+        $user = User::query()->forceCreate([
             'name' => 'Legacy Apple', 'email' => 'legacy-apple@example.test',
-            'password' => bcrypt('password'), 'active' => true, 'gender' => 'other',
+            'password' => bcrypt('password'), 'role' => 'client', 'active' => true, 'gender' => 'other',
         ]);
         SocialAccount::query()->create([
             'user_id' => $user->id, 'provider' => 'apple', 'provider_user_id' => 'legacy-user',
@@ -221,9 +154,9 @@ final class AccountDeletionOutboxTest extends TestCase
         Storage::fake('public');
         Storage::disk('public')->put('profiles/rollback.jpg', 'private bytes');
         $this->configureAppleTestKey();
-        $user = User::query()->create([
+        $user = User::query()->forceCreate([
             'name' => 'Rollback Learner', 'email' => 'rollback@example.test',
-            'password' => bcrypt('password'), 'active' => true, 'gender' => 'other',
+            'password' => bcrypt('password'), 'role' => 'client', 'active' => true, 'gender' => 'other',
             'profile_image' => 'profiles/rollback.jpg',
         ]);
         $account = SocialAccount::query()->create([
@@ -288,6 +221,8 @@ final class AccountDeletionOutboxTest extends TestCase
         self::assertNull($media->caption);
         self::assertSame('portfolio/private.jpg', $media->file_path);
         self::assertSame('Other learner', DB::table('portfolio_items')->where('id', $otherItemId)->value('title'));
+        $this->assertDatabaseMissing('portfolio_publications', ['user_id' => $user->id]);
+        self::assertSame(1, DB::table('portfolio_publications')->count());
         Queue::assertPushed(CleanupDeletedAccountPortfolioMedia::class, 1);
     }
 
@@ -312,6 +247,7 @@ final class AccountDeletionOutboxTest extends TestCase
         self::assertSame('Private caption', DB::table('portfolio_media')->where('id', $mediaId)->value('caption'));
         self::assertTrue(DB::table('portfolio_items')->where('id', $emptyItemId)->exists());
         self::assertNull($user->fresh()->deleted_at);
+        $this->assertDatabaseHas('portfolio_publications', ['user_id' => $user->id]);
         Queue::assertNothingPushed();
         app(AccountDeletionService::class)->delete($user);
         Queue::assertPushed(CleanupDeletedAccountPortfolioMedia::class, 1);
@@ -377,27 +313,8 @@ final class AccountDeletionOutboxTest extends TestCase
     /** @return array{User, int, int, int, int} */
     private function portfolioFixture(): array
     {
-        Schema::create('portfolio_items', function (Blueprint $table): void {
-            $table->id();
-            $table->unsignedBigInteger('user_id');
-            foreach (['title', 'description', 'slug', 'role', 'tools', 'external_url'] as $field) {
-                $table->text($field)->nullable();
-            }
-            $table->boolean('is_public')->default(false);
-            $table->boolean('is_featured')->default(false);
-            $table->timestamps();
-        });
-        Schema::create('portfolio_media', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('portfolio_item_id')->constrained()->cascadeOnDelete();
-            $table->string('file_path');
-            $table->string('file_type');
-            $table->string('thumbnail_path')->nullable();
-            $table->text('caption')->nullable();
-            $table->timestamps();
-        });
-        $user = User::query()->create(['name' => 'Portfolio learner', 'email' => 'portfolio@example.test',
-            'password' => bcrypt('password'), 'active' => true, 'gender' => 'other']);
+        $user = User::query()->forceCreate(['name' => 'Portfolio learner', 'email' => 'portfolio@example.test',
+            'password' => bcrypt('password'), 'role' => 'client', 'active' => true, 'gender' => 'other']);
         $itemId = DB::table('portfolio_items')->insertGetId([
             'user_id' => $user->id, 'title' => 'Private work', 'description' => 'Private description',
             'slug' => 'private-work', 'role' => 'Designer', 'tools' => '["design"]',
@@ -408,7 +325,18 @@ final class AccountDeletionOutboxTest extends TestCase
             'file_type' => 'image', 'caption' => 'Private caption',
         ]);
         $emptyItemId = DB::table('portfolio_items')->insertGetId(['user_id' => $user->id, 'title' => 'Empty work']);
-        $otherItemId = DB::table('portfolio_items')->insertGetId(['user_id' => $user->id + 1, 'title' => 'Other learner']);
+        $other = User::query()->forceCreate(['name' => 'Other learner', 'role' => 'client', 'active' => true]);
+        $otherItemId = DB::table('portfolio_items')->insertGetId(['user_id' => $other->id, 'title' => 'Other learner']);
+        foreach ([$user, $other] as $owner) {
+            $content = json_encode(['headline' => $owner->name], JSON_THROW_ON_ERROR);
+            DB::table('portfolio_publications')->insert([
+                'user_id' => $owner->id,
+                'revision' => 1,
+                'content_hash' => hash('sha256', $content),
+                'content' => $content,
+                'published_at' => now(),
+            ]);
+        }
 
         return [$user, $itemId, $mediaId, $emptyItemId, $otherItemId];
     }

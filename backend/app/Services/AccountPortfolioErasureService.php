@@ -10,7 +10,6 @@ use App\Models\PortfolioVideoUpload;
 use App\Support\DurableJobDispatch;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 use LogicException;
 use RuntimeException;
 use Throwable;
@@ -33,61 +32,36 @@ final class AccountPortfolioErasureService
         $unresolvedAllocations = $this->mediaRegistry->retainUnresolvedPortfolioAllocations($userId);
         $unattachedVideoCleanupPending = $this->retireUnattachedVideos($userId);
         $remotePortfolioCleanupPending = false;
-        // The approved public copy holds the same personal content.
-        if (Schema::hasTable('portfolio_publications')) {
-            DB::table('portfolio_publications')->where('user_id', $userId)->delete();
-        }
-        if (Schema::hasTable('portfolio_items')) {
-            $portfolioItemIds = DB::table('portfolio_items')->where('user_id', $userId)->pluck('id');
-            if ($portfolioItemIds->isNotEmpty() && Schema::hasTable('portfolio_media')) {
-                $itemsWithMedia = DB::table('portfolio_media')
-                    ->whereIn('portfolio_item_id', $portfolioItemIds)
-                    ->distinct()
-                    ->pluck('portfolio_item_id');
-                $emptyItemIds = $portfolioItemIds->diff($itemsWithMedia);
-                if ($emptyItemIds->isNotEmpty()) {
-                    DB::table('portfolio_items')->whereIn('id', $emptyItemIds)->delete();
-                }
-                $portfolioItemIds = $itemsWithMedia;
-                // Bunny deletions are external and cannot be atomic with the DB
-                // transaction. Keep private references for a retriable cleanup.
-                $remotePortfolioCleanupPending = DB::table('portfolio_media')
-                    ->whereIn('portfolio_item_id', $portfolioItemIds)
-                    ->exists();
-                $mediaUpdate = [];
-                if (Schema::hasColumn('portfolio_media', 'caption')) {
-                    $mediaUpdate['caption'] = null;
-                }
-                if (Schema::hasColumn('portfolio_media', 'updated_at')) {
-                    $mediaUpdate['updated_at'] = now();
-                }
-                if ($mediaUpdate !== []) {
-                    DB::table('portfolio_media')
-                        ->whereIn('portfolio_item_id', $portfolioItemIds)
-                        ->update($mediaUpdate);
-                }
-            } elseif ($portfolioItemIds->isNotEmpty()) {
-                DB::table('portfolio_items')->whereIn('id', $portfolioItemIds)->delete();
-                $portfolioItemIds = collect();
+        DB::table('portfolio_publications')->where('user_id', $userId)->delete();
+        $portfolioItemIds = DB::table('portfolio_items')->where('user_id', $userId)->pluck('id');
+        if ($portfolioItemIds->isNotEmpty()) {
+            $itemsWithMedia = DB::table('portfolio_media')
+                ->whereIn('portfolio_item_id', $portfolioItemIds)
+                ->distinct()
+                ->pluck('portfolio_item_id');
+            $emptyItemIds = $portfolioItemIds->diff($itemsWithMedia);
+            if ($emptyItemIds->isNotEmpty()) {
+                DB::table('portfolio_items')->whereIn('id', $emptyItemIds)->delete();
             }
-
-            $portfolioUpdate = array_intersect_key([
-                'title' => null,
-                'description' => null,
-                'slug' => null,
-                'role' => null,
-                'tools' => null,
-                'external_url' => null,
-                'is_public' => false,
-                'is_featured' => false,
-                'updated_at' => now(),
-            ], array_flip(Schema::getColumnListing('portfolio_items')));
-            if ($portfolioUpdate !== []) {
-                DB::table('portfolio_items')
-                    ->where('user_id', $userId)
-                    ->whereIn('id', $portfolioItemIds)
-                    ->update($portfolioUpdate);
-            }
+            // Keep remote references private until retryable cleanup succeeds.
+            $remotePortfolioCleanupPending = $itemsWithMedia->isNotEmpty();
+            DB::table('portfolio_media')
+                ->whereIn('portfolio_item_id', $itemsWithMedia)
+                ->update(['caption' => null, 'updated_at' => now()]);
+            DB::table('portfolio_items')
+                ->where('user_id', $userId)
+                ->whereIn('id', $itemsWithMedia)
+                ->update([
+                    'title' => null,
+                    'description' => null,
+                    'slug' => null,
+                    'role' => null,
+                    'tools' => null,
+                    'external_url' => null,
+                    'is_public' => false,
+                    'is_featured' => false,
+                    'updated_at' => now(),
+                ]);
         }
 
         if ($remotePortfolioCleanupPending) {
@@ -110,10 +84,6 @@ final class AccountPortfolioErasureService
 
     private function retireUnattachedVideos(int $userId): bool
     {
-        if (! Schema::hasTable('portfolio_video_uploads')) {
-            return false;
-        }
-
         // An empty portfolio item can cascade-delete its upload receipts.
         // Hand off any known provider object before deleting the item.
         $guids = PortfolioVideoUpload::query()
