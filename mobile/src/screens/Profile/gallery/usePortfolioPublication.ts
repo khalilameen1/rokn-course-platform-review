@@ -89,24 +89,23 @@ export const usePortfolioPublication = ({
       const isCurrent = () =>
         mountedRef.current &&
         projectGenerationsRef.current.get(projectId) === generation;
+      let current: PortfolioItem;
       try {
-        const published = await finalizePortfolioItem(projectId, boundary);
-        assertAccountSessionBoundary(boundary);
-        if (!isCurrent()) return 'processing';
-        commit(published);
-        return published.live === false ? 'incomplete' : 'published';
+        current = await finalizePortfolioItem(projectId, boundary);
       } catch (error: unknown) {
         if (isPortfolioAccountChangedError(error)) throw error;
         if (!isCurrent()) return 'processing';
         if (errorStatus(error) !== 409) throw error;
 
-        const current = await getPortfolioItem(projectId, boundary);
-        assertAccountSessionBoundary(boundary);
-        if (!isCurrent()) return 'processing';
-        commit(current);
-        const disposition = portfolioPublicationDisposition(toPortfolioProject(current));
-        return disposition === 'retry' ? 'processing' : disposition;
+        current = await getPortfolioItem(projectId, boundary);
       }
+      assertAccountSessionBoundary(boundary);
+      if (!isCurrent()) return 'processing';
+      commit(current);
+      const disposition = portfolioPublicationDisposition(
+        toPortfolioProject(current),
+      );
+      return disposition === 'retry' ? 'processing' : disposition;
     },
     [commit, isMutationActive, mountedRef],
   );

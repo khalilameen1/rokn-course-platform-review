@@ -62,6 +62,7 @@ const item = (ready = false) => ({
   title: 'العمل الجديد',
   description: '',
   upload_state: ready ? 'ready' : 'uploading',
+  is_live: ready,
   uploaded_media_count: ready ? 1 : 0,
   expected_media_count: 1,
   media: ready ? [media] : [],
@@ -180,11 +181,9 @@ describe('real portfolio selection, durable pause, transport abort and explicit 
     });
     mockAccess.mockReset().mockResolvedValue(accessResponse);
     mockGet.mockReset().mockResolvedValue({data: {data: item()}});
-    mockPost
-      .mockReset()
-      .mockImplementation(async (url: string) => ({
-        data: {data: url.endsWith('/media') ? media : item(true)},
-      }));
+    mockPost.mockReset().mockImplementation(async (url: string) => ({
+      data: {data: url.endsWith('/media') ? media : item(true)},
+    }));
     jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     await act(async () => {
       renderer = TestRenderer.create(<Harness />);
@@ -484,11 +483,9 @@ describe('real portfolio selection, durable pause, transport abort and explicit 
   });
 
   it('never starts transport after native staging completes for a torn-down selection', async () => {
-    jest
-      .mocked(launchImageLibrary)
-      .mockResolvedValueOnce({
-        assets: [{uri: `file://${filePath}`, type: 'image/jpeg', fileSize: 11}],
-      });
+    jest.mocked(launchImageLibrary).mockResolvedValueOnce({
+      assets: [{uri: `file://${filePath}`, type: 'image/jpeg', fileSize: 11}],
+    });
     const staged = deferred<void>();
     const release = deferred<void>();
     let held = false;

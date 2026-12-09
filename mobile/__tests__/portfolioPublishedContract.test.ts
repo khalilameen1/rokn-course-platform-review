@@ -45,8 +45,18 @@ const itemDto = (fields: Record<string, unknown> = {}) => ({
   title: 'هوية',
   description: '',
   media: [
-    {id: 1, file_type: 'image', status: 'ready', image_url: 'https://cdn/1.jpg'},
-    {id: 2, file_type: 'image', status: 'ready', image_url: 'https://cdn/2.jpg'},
+    {
+      id: 1,
+      file_type: 'image',
+      status: 'ready',
+      image_url: 'https://cdn/1.jpg',
+    },
+    {
+      id: 2,
+      file_type: 'image',
+      status: 'ready',
+      image_url: 'https://cdn/2.jpg',
+    },
   ],
   upload_state: 'ready',
   uploaded_media_count: 2,
@@ -54,31 +64,62 @@ const itemDto = (fields: Record<string, unknown> = {}) => ({
   ...fields,
 });
 
-describe('published portfolio contract (backend 510b9e76)', () => {
+describe('published portfolio contract', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('preserves the selected cover on append and picks the next image on removal', () => {
-    const item = mapPortfolioItem(itemDto({
-      cover_media_id: 2,
-      media: [
-        {id: 1, file_type: 'image', status: 'ready', image_url: 'https://cdn/first.webp'},
-        {id: 2, file_type: 'image', status: 'ready', image_url: 'https://cdn/second.webp',
-          thumbnail_url: 'https://cdn/small.webp'},
-      ],
-    }));
+    const item = mapPortfolioItem(
+      itemDto({
+        cover_media_id: 2,
+        media: [
+          {
+            id: 1,
+            file_type: 'image',
+            status: 'ready',
+            image_url: 'https://cdn/first.webp',
+          },
+          {
+            id: 2,
+            file_type: 'image',
+            status: 'ready',
+            image_url: 'https://cdn/second.webp',
+            thumbnail_url: 'https://cdn/small.webp',
+          },
+        ],
+      }),
+    );
     const project = toPortfolioProject(item);
-    const added = appendPortfolioMediaToProject(project, {id: '3', type: 'video', status: 'ready'});
+    const added = appendPortfolioMediaToProject(project, {
+      id: '3',
+      type: 'video',
+      status: 'ready',
+    });
     expect(added.cover).toEqual({uri: 'https://cdn/small.webp'});
     const removed = removePortfolioMediaFromProject(added, '2');
     expect(removed.coverMediaId).toBeUndefined();
     expect(removed.cover).toEqual({uri: 'https://cdn/first.webp'});
-    expect(removePortfolioMediaFromProject(removed, '1').cover).toEqual(fallbackPortfolioCover);
+    expect(removePortfolioMediaFromProject(removed, '1').cover).toEqual(
+      fallbackPortfolioCover,
+    );
   });
 
   it('uses the thumbnail on the grid and keeps the artwork in the project', () => {
-    const item = mapPortfolioItem(itemDto({media: [{id: 1, file_type: 'image', status: 'ready',
-      image_url: 'https://cdn/full.webp', thumbnail_url: 'https://cdn/cover.webp'}]}));
-    expect(toPortfolioProject(item).cover).toEqual({uri: 'https://cdn/cover.webp'});
+    const item = mapPortfolioItem(
+      itemDto({
+        media: [
+          {
+            id: 1,
+            file_type: 'image',
+            status: 'ready',
+            image_url: 'https://cdn/full.webp',
+            thumbnail_url: 'https://cdn/cover.webp',
+          },
+        ],
+      }),
+    );
+    expect(toPortfolioProject(item).cover).toEqual({
+      uri: 'https://cdn/cover.webp',
+    });
     expect(item.media[0].uri).toBe('https://cdn/full.webp');
   });
 
@@ -130,7 +171,15 @@ describe('published portfolio contract (backend 510b9e76)', () => {
     const items = [{project_id: 81, course: {id: 3}}];
     for (const page of [1, 2]) {
       mockGet.mockResolvedValueOnce({
-        data: {data: {items, pagination: {current_page: page, ...(page === 1 ? {has_more: true} : {last_page: 2})}}},
+        data: {
+          data: {
+            items,
+            pagination: {
+              current_page: page,
+              ...(page === 1 ? {has_more: true} : {last_page: 2}),
+            },
+          },
+        },
       });
       const result = await getEligibleProjectPage(undefined, {page});
       expect(result.nextPage).toBe(page === 1 ? 2 : null);
@@ -144,14 +193,19 @@ describe('published portfolio contract (backend 510b9e76)', () => {
   it('accepts a current revision only for a confirmed source lookup', async () => {
     const items = [{project_id: 83, course: {id: 3}}];
     mockGet.mockResolvedValueOnce({data: {data: {items}}});
-    await expect(getEligibleProjectPage(undefined, {sourceProjectId: '32'})).resolves.toEqual({items: [], nextPage: null});
+    await expect(
+      getEligibleProjectPage(undefined, {sourceProjectId: '32'}),
+    ).resolves.toEqual({items: [], nextPage: null});
 
     mockGet.mockResolvedValueOnce({
       data: {data: {items, source_project_id: 32}},
     });
-    await expect(getEligibleProjectPage(undefined, {sourceProjectId: '32'})).resolves.toMatchObject({items: [
-      {projectId: '83', courseId: '3'},
-    ], nextPage: null});
+    await expect(
+      getEligibleProjectPage(undefined, {sourceProjectId: '32'}),
+    ).resolves.toMatchObject({
+      items: [{projectId: '83', courseId: '3'}],
+      nextPage: null,
+    });
     expect(mockGet).toHaveBeenLastCalledWith('portfolio/eligible-projects', {
       params: {source_project_id: '32'},
     });
@@ -172,14 +226,16 @@ describe('published portfolio contract (backend 510b9e76)', () => {
       hasUnpublishedChanges: true,
       publishedAt: '2026-10-01T10:00:00+00:00',
     });
-    expect(portfolioSharingNotice(profile)).toBe(
-      '',
-    );
+    expect(portfolioSharingNotice(profile)).toBe('');
   });
 
   it('has no link before the first approval or while suspended', () => {
     expect(
-      mapPortfolioProfile({sharing_status: 'pending', published: false, public_url: null}),
+      mapPortfolioProfile({
+        sharing_status: 'pending',
+        published: false,
+        public_url: null,
+      }),
     ).toMatchObject({published: false, publicUrl: ''});
     expect(
       mapPortfolioProfile({
@@ -189,6 +245,19 @@ describe('published portfolio contract (backend 510b9e76)', () => {
         public_url: LIVE_URL,
       }),
     ).toMatchObject({published: false, publicUrl: ''});
+  });
+
+  it('does not turn account approval into a published profile', () => {
+    expect(
+      mapPortfolioProfile({sharing_status: 'approved', public_url: LIVE_URL}),
+    ).toMatchObject({published: false, publicUrl: ''});
+  });
+
+  it('does not carry a previous publication confirmation into a new item response', () => {
+    const previous = mapPortfolioItem(itemDto({is_live: true}));
+    const current = mapPortfolioItem(itemDto(), previous);
+    expect(toPortfolioProject(previous).shareReady).toBe(true);
+    expect(toPortfolioProject(current).shareReady).toBe(false);
   });
 
   it('maps profile skills', () => {
@@ -227,13 +296,21 @@ describe('published portfolio contract (backend 510b9e76)', () => {
       featured: true,
       sortOrder: 3,
     });
-    expect(mapPortfolioItem(itemDto({skills: ['Canva']})).tools).toEqual(['Canva']);
+    expect(mapPortfolioItem(itemDto({skills: ['Canva']})).tools).toEqual([
+      'Canva',
+    ]);
   });
 
   it('sends only the changed project fields', async () => {
-    expect(portfolioItemPatchBody({visible: false})).toEqual({is_public: false});
-    expect(portfolioItemPatchBody({coverMediaId: '12'})).toEqual({cover_media_id: 12});
-    expect(portfolioItemPatchBody({coverMediaId: null})).toEqual({cover_media_id: null});
+    expect(portfolioItemPatchBody({visible: false})).toEqual({
+      is_public: false,
+    });
+    expect(portfolioItemPatchBody({coverMediaId: '12'})).toEqual({
+      cover_media_id: 12,
+    });
+    expect(portfolioItemPatchBody({coverMediaId: null})).toEqual({
+      cover_media_id: null,
+    });
     expect(portfolioItemPatchBody({sortOrder: 20000, featured: true})).toEqual({
       sort_order: 10000,
       is_featured: true,
@@ -260,7 +337,9 @@ describe('published portfolio contract (backend 510b9e76)', () => {
 
   it('saves profile skills with the backend field name and no contact links', async () => {
     mockPut.mockResolvedValue({
-      data: {data: {sharing_status: 'pending', published: false, skills: ['تصميم']}},
+      data: {
+        data: {sharing_status: 'pending', published: false, skills: ['تصميم']},
+      },
     });
     await updatePortfolioProfile({
       skills: ['تصميم', 'تصميم'],
@@ -273,7 +352,9 @@ describe('published portfolio contract (backend 510b9e76)', () => {
   it('caps profile chips', () => {
     expect(normalizePortfolioChips(['a', 'b', 'c'], 2)).toEqual(['a', 'b']);
     const prefix = 'م'.repeat(79);
-    expect(normalizePortfolioChips([prefix + '🎨'], 1)).toEqual([prefix + '🎨']);
+    expect(normalizePortfolioChips([prefix + '🎨'], 1)).toEqual([
+      prefix + '🎨',
+    ]);
     expect(normalizePortfolioChips([prefix + '👩‍💻'], 1)).toEqual([prefix]);
     expect(normalizePortfolioChips([prefix + 'رُ'], 1)).toEqual([prefix]);
   });
@@ -284,12 +365,17 @@ describe('published portfolio contract (backend 510b9e76)', () => {
       `${LIVE_URL}/p/${PROJECT_ID}`,
     );
     expect(portfolioProjectShareUrl('', project)).toBeNull();
-    expect(portfolioProjectShareUrl(LIVE_URL, {...project, hidden: true})).toBeNull();
+    expect(
+      portfolioProjectShareUrl(LIVE_URL, {...project, hidden: true}),
+    ).toBeNull();
     expect(
       portfolioProjectShareUrl(LIVE_URL, {...project, shareReady: false}),
     ).toBeNull();
     expect(
-      portfolioProjectShareUrl('https://evil.example/@rokn-aaaaaaaaaaaaaaaaaaaaaaaa', project),
+      portfolioProjectShareUrl(
+        'https://evil.example/@rokn-aaaaaaaaaaaaaaaaaaaaaaaa',
+        project,
+      ),
     ).toBeNull();
   });
 
@@ -297,11 +383,13 @@ describe('published portfolio contract (backend 510b9e76)', () => {
     const shareUrl = (fields: Record<string, unknown>) =>
       portfolioProjectShareUrl(
         LIVE_URL,
-        toPortfolioProject(mapPortfolioItem(itemDto({public_id: PROJECT_ID, ...fields}))),
+        toPortfolioProject(
+          mapPortfolioItem(itemDto({public_id: PROJECT_ID, ...fields})),
+        ),
       );
     expect(shareUrl({is_live: true})).toBe(`${LIVE_URL}/p/${PROJECT_ID}`);
     expect(shareUrl({is_live: false})).toBeNull();
-    // Servers before is_live keep the previous behaviour.
-    expect(shareUrl({})).toBe(`${LIVE_URL}/p/${PROJECT_ID}`);
+    expect(shareUrl({})).toBeNull();
+    expect(shareUrl({is_public: true})).toBeNull();
   });
 });

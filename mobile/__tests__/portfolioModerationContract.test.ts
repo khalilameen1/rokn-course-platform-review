@@ -17,6 +17,7 @@ describe('portfolio moderation contract', () => {
       mapPortfolioProfile({
         sharing_status: 'approved',
         sharing_revision: 7,
+        published: true,
         public_url: url,
       }),
     ).toMatchObject({

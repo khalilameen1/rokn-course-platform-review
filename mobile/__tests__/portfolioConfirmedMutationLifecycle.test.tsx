@@ -95,6 +95,7 @@ const item = {
   title: 'العمل المنشور',
   description: '',
   upload_state: 'ready',
+  is_live: true,
   uploaded_media_count: 1,
   expected_media_count: 1,
   media: [
@@ -184,13 +185,13 @@ describe('confirmed portfolio actions versus native outbox cleanup', () => {
       }/${operation === 'delete' ? 'uploaded.jpg' : '.references.json.backup'}`;
       if (operation === 'delete') {
         await seed(key, [
-            {
-              projectId: '9',
-              clientRequestId: '11111111-1111-4111-8111-111111111111',
-              file: {uri: `file://${filePath}`, type: 'image/jpeg'},
-              createdAt: Date.now(),
-            },
-          ]);
+          {
+            projectId: '9',
+            clientRequestId: '11111111-1111-4111-8111-111111111111',
+            file: {uri: `file://${filePath}`, type: 'image/jpeg'},
+            createdAt: Date.now(),
+          },
+        ]);
       }
       const gate = deferred<void>();
       const started = deferred<void>();
@@ -230,7 +231,9 @@ describe('confirmed portfolio actions versus native outbox cleanup', () => {
           operation === 'delete' ? mockDelete : mockPost,
         ).toHaveBeenCalledTimes(1);
         if (operation === 'finalize') {
-          expect(mockPost).toHaveBeenCalledWith('portfolio/9/finalize', {publish: true});
+          expect(mockPost).toHaveBeenCalledWith('portfolio/9/finalize', {
+            publish: true,
+          });
         }
         await act(async () => {
           await jest.advanceTimersByTimeAsync(1500);
@@ -376,13 +379,13 @@ describe('confirmed portfolio actions versus native outbox cleanup', () => {
     const oldPath = `${RNFS.CachesDirectoryPath}/rokn_learner_drafts/${boundary.scope}/old.jpg`;
     const nextPath = `${RNFS.CachesDirectoryPath}/rokn_learner_drafts/${boundary.scope}/next.jpg`;
     await seed(key, [
-        {
-          projectId: '9',
-          clientRequestId: '55555555-5555-4555-8555-555555555555',
-          file: {uri: `file://${oldPath}`},
-          createdAt: Date.now(),
-        },
-      ]);
+      {
+        projectId: '9',
+        clientRequestId: '55555555-5555-4555-8555-555555555555',
+        file: {uri: `file://${oldPath}`},
+        createdAt: Date.now(),
+      },
+    ]);
     const gate = deferred<void>();
     const started = deferred<void>();
     (RNFS.unlink as jest.Mock).mockImplementation(async path => {
@@ -486,13 +489,13 @@ describe('confirmed portfolio actions versus native outbox cleanup', () => {
     const key = outboxKeyFor(boundary.scope);
     const path = `${RNFS.CachesDirectoryPath}/rokn_learner_drafts/${boundary.scope}/unreadable.jpg`;
     await seed(key, [
-        {
-          projectId: '9',
-          clientRequestId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
-          file: {uri: `file://${path}`},
-          createdAt: Date.now(),
-        },
-      ]);
+      {
+        projectId: '9',
+        clientRequestId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        file: {uri: `file://${path}`},
+        createdAt: Date.now(),
+      },
+    ]);
     // A zero-byte file requires preflight pruning, not retirement following
     // an accepted finalize request.
     jest.spyOn(RNFS, 'stat').mockResolvedValue({
@@ -525,7 +528,9 @@ describe('confirmed portfolio actions versus native outbox cleanup', () => {
         await completion;
       });
       expect(mockPost).toHaveBeenCalledTimes(1);
-      expect(mockPost).toHaveBeenCalledWith('portfolio/9/finalize', {publish: true});
+      expect(mockPost).toHaveBeenCalledWith('portfolio/9/finalize', {
+        publish: true,
+      });
       expect(owner.saving).toBe(false);
       expect(owner.selected?.shareReady).toBe(true);
     } finally {
@@ -666,13 +671,13 @@ describe('confirmed portfolio actions versus native outbox cleanup', () => {
     const key = outboxKeyFor(boundary.scope);
     const path = `${RNFS.CachesDirectoryPath}/rokn_learner_drafts/${boundary.scope}/unmounted.jpg`;
     await seed(key, [
-        {
-          projectId: '9',
-          clientRequestId: '99999999-9999-4999-8999-999999999999',
-          file: {uri: `file://${path}`},
-          createdAt: Date.now(),
-        },
-      ]);
+      {
+        projectId: '9',
+        clientRequestId: '99999999-9999-4999-8999-999999999999',
+        file: {uri: `file://${path}`},
+        createdAt: Date.now(),
+      },
+    ]);
     const gate = deferred<void>();
     const started = deferred<void>();
     (RNFS.unlink as jest.Mock).mockImplementation(async filePath => {

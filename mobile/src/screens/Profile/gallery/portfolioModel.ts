@@ -72,9 +72,9 @@ export const toPortfolioProject = (item: PortfolioItem): Project => ({
   courseId: item.courseId,
   sourceProjectId: item.sourceProjectId,
   media: item.media,
-  // Older prepared uploads may have ready media without a public page.
+  // Finished uploads are shareable only after the server confirms publication.
   publicationState: item.publicationState,
-  shareReady: item.publicationState === 'published' && item.live !== false,
+  shareReady: item.publicationState === 'published' && item.live === true,
   uploadedMediaCount: item.uploadedMediaCount,
   expectedMediaCount: item.expectedMediaCount,
 });

@@ -63,6 +63,7 @@ const item = (ready = false) => ({
   title: 'العمل الجديد',
   description: 'الوصف المحفوظ',
   upload_state: ready ? 'ready' : 'uploading',
+  is_live: ready,
   expected_media_count: 1,
   uploaded_media_count: ready ? 1 : 0,
   media: ready ? [media] : [],

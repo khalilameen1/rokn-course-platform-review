@@ -67,10 +67,7 @@ export type PortfolioItem = {
   externalUrl?: string;
   /** Owner hid it from the public link without deleting it. */
   hidden?: boolean;
-  /**
-   * Its own public page answers now. A project added or changed after the
-   * last approval is not live until review. Undefined from older servers.
-   */
+  /** Server confirmation that this project's public page is available. */
   live?: boolean;
   sortOrder?: number;
   courseName?: string;
@@ -130,16 +127,17 @@ export const mapPortfolioProfile = (
   const sharingSuspended = firstBoolean(value.sharing_suspended) === true;
   const sharingStatus: PortfolioProfile['sharingStatus'] = sharingSuspended
     ? 'suspended'
-    : Object.prototype.hasOwnProperty.call(reviewStatuses, String(value.sharing_status))
+    : Object.prototype.hasOwnProperty.call(
+        reviewStatuses,
+        String(value.sharing_status),
+      )
     ? (value.sharing_status as PortfolioProfile['sharingStatus'])
     : 'unavailable';
   const publicUrl =
     typeof value.public_url === 'string' ? value.public_url.trim() : '';
-  // Older API responses only carry the sharing status.
   const published =
     sharingStatus !== 'suspended' &&
-    (firstBoolean(value.published) === true ||
-      (value.published === undefined && sharingStatus === 'approved')) &&
+    firstBoolean(value.published) === true &&
     Boolean(publicUrl);
   return {
     slug: String(value.slug || fallback.slug || ''),
@@ -272,7 +270,7 @@ export const mapPortfolioItem = (
         ? item.external_url
         : fallback?.externalUrl ?? '',
     hidden: firstBoolean(item.is_hidden) ?? fallback?.hidden ?? false,
-    live: firstBoolean(item.is_live) ?? fallback?.live,
+    live: firstBoolean(item.is_live) === true,
     sortOrder: Math.max(0, Number(item.sort_order) || 0),
     courseName: course?.name ? String(course.name) : fallback?.courseName,
     courseId: course?.id ? String(course.id) : fallback?.courseId,
@@ -290,8 +288,6 @@ export const mapPortfolioItem = (
             PortfolioItem['publicationState'],
             'published'
           >)
-        : firstBoolean(item.is_public)
-        ? 'published'
         : 'draft',
     uploadedMediaCount: Math.max(
       0,
@@ -359,7 +355,9 @@ export const normalizePortfolioChips = (
   const chips: string[] = [];
   for (const value of values) {
     const chip = truncateToCodePointLimit(
-      String(value ?? '').replace(/\s+/g, ' ').trim(),
+      String(value ?? '')
+        .replace(/\s+/g, ' ')
+        .trim(),
       PORTFOLIO_CHIP_MAX_LENGTH,
     );
     const key = chip.toLocaleLowerCase();
@@ -370,5 +368,3 @@ export const normalizePortfolioChips = (
   }
   return chips;
 };
-
-

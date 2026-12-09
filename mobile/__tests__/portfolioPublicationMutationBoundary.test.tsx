@@ -83,6 +83,7 @@ const published = (overrides: Partial<PortfolioItem> = {}) =>
   item({
     media: [readyMedia],
     publicationState: 'published',
+    live: true,
     ...overrides,
   });
 const deferred = <T,>() => {
@@ -156,6 +157,29 @@ describe('portfolio publication versus newer mutations', () => {
     jest.useRealTimers();
     jest.restoreAllMocks();
   });
+
+  it.each([
+    ['accepted', true, 'published'],
+    ['accepted', false, 'incomplete'],
+    ['accepted', undefined, 'incomplete'],
+    ['reconciled', true, 'published'],
+    ['reconciled', false, 'incomplete'],
+    ['reconciled', undefined, 'incomplete'],
+  ] as const)(
+    'uses the same publication decision for %s with live=%s',
+    async (route, live, expected) => {
+      const response = published({live});
+      if (route === 'accepted') mockFinalize.mockResolvedValueOnce(response);
+      else {
+        mockFinalize.mockRejectedValueOnce({status: 409});
+        mockGetItem.mockResolvedValueOnce(response);
+      }
+      await settle(async () => {
+        expect(await owner.finalizeAfterUpload('9', boundary)).toBe(expected);
+      });
+      expect(projects[0].shareReady).toBe(expected === 'published');
+    },
+  );
 
   it('shares one mutation slot between the picker, retries, edits, deletion and publication', async () => {
     const picker = deferred<{assets: []}>();

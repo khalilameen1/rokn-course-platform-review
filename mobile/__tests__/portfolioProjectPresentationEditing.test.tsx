@@ -73,6 +73,7 @@ const item = (
     },
   ],
   publicationState: 'published',
+  live: true,
   uploadedMediaCount: 2,
   expectedMediaCount: 2,
   ...overrides,
@@ -97,7 +98,13 @@ describe('portfolio project editor fields and presentation (Behance/Dribbble)', 
     );
     projects = library;
     owner = usePortfolioProjectDetails({
-      reloadLibraryOrder: async () => setLibrary(['2', '3', '1'].map((id, index) => ({...toPortfolioProject(server.get(id)!), sortOrder: index}))),
+      reloadLibraryOrder: async () =>
+        setLibrary(
+          ['2', '3', '1'].map((id, index) => ({
+            ...toPortfolioProject(server.get(id)!),
+            sortOrder: index,
+          })),
+        ),
       cancelLibraryLoad,
       captureBoundary,
       isCreateBusy,
