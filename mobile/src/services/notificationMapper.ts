@@ -1,6 +1,4 @@
 import {
-  courseLinkForKind,
-  resumesCoursePlayback,
   isCoinNotification,
   normalizeNotificationKind,
   NotificationKind,
@@ -41,18 +39,9 @@ const courseIdFromItem = (item: Record<string, unknown>) => {
     : undefined;
 };
 
-const normalizedExplicitLink = (
-  value: unknown,
-  kind: NotificationKind,
-): string | undefined => {
+const validatedNotificationLink = (value: unknown): string | undefined => {
   const link = String(value || '').trim();
-  if (!link) return undefined;
-  const destination = parseRoknDestination(link);
-  if (!destination) return undefined;
-  if (destination?.name === 'CourseDetails' && resumesCoursePlayback(kind)) {
-    return courseLinkForKind(destination.params.courseId, kind);
-  }
-  return link;
+  return parseRoknDestination(link) ? link : undefined;
 };
 
 const notificationTone = (kind: NotificationKind): Notification['tone'] => {
@@ -89,9 +78,8 @@ export const mapNotification = (
 ): Notification => {
   const type = String(item.notification_type || 'learning');
   const kind = normalizeNotificationKind(type);
-  const explicitLink = normalizedExplicitLink(
+  const explicitLink = validatedNotificationLink(
     firstValue(item, ['link', 'deep_link', 'action_url']),
-    kind,
   );
   const courseId = courseIdFromItem(item);
   const imageUrl = safeNotificationImageUrl(

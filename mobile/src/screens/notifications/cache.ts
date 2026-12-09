@@ -71,3 +71,24 @@ export const saveCachedNotifications = async (
     return saved;
   });
 };
+
+export const acknowledgeCachedNotification = async (
+  key: string | null,
+  id: string,
+  boundary: AccountSessionBoundary,
+) => {
+  if (!key) return;
+  await withNotificationsCacheWrite(key, async () => {
+    assertAccountSessionBoundary(boundary);
+    const cached = await getItem<NotificationsCache>(key);
+    assertAccountSessionBoundary(boundary);
+    if (cached?.version !== 2 || !Array.isArray(cached.items)) return;
+    if (!cached.items.some(item => item?.id === id && !item.read)) return;
+    await saveItem(key, {
+      ...cached,
+      items: cached.items.map(item =>
+        item?.id === id ? {...item, read: true} : item,
+      ),
+    });
+  });
+};

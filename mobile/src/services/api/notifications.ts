@@ -193,11 +193,6 @@ export const getNotificationsPage = async ({
   };
 };
 
-export const getNotifications = async (
-  ownerBoundary?: AccountSessionBoundary,
-): Promise<Notification[]> =>
-  (await getNotificationsPage({ownerBoundary})).notifications;
-
 export const getNotification = async (
   id: string,
   ownerBoundary?: AccountSessionBoundary,
