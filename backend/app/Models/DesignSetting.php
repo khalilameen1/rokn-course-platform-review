@@ -4,12 +4,15 @@ namespace App\Models;
 
 use App\Services\AppArtworkService;
 use App\Services\PublicAppSettingsService;
+use App\Traits\RecordsStaffChanges;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class DesignSetting extends Model
 {
+    use RecordsStaffChanges;
+
     public const COLOR_RULE = 'regex:/^#[0-9A-Fa-f]{6}$/';
 
     public const INTRO_VIDEO_URL_MAX_LENGTH = 2048;
@@ -40,12 +43,6 @@ class DesignSetting extends Model
         'badge_junior_image_url',
         'badge_mid_image_url',
         'badge_senior_image_url',
-        'facebook_url',
-        'youtube_url',
-        'instagram_url',
-        'tiktok_url',
-        'whatsapp_url',
-        'telegram_url',
         'powered_by',
         'show_how_platform_works',
         'how_platform_works_title_ar',
@@ -117,18 +114,6 @@ class DesignSetting extends Model
         ];
     }
 
-    public function getSocialMediaArray(): array
-    {
-        return [
-            'facebook' => $this->facebook_url,
-            'youtube' => $this->youtube_url,
-            'instagram' => $this->instagram_url,
-            'tiktok' => $this->tiktok_url,
-            'whatsapp' => $this->whatsapp_url,
-            'telegram' => $this->telegram_url,
-        ];
-    }
-
     public function getBackgroundImagesArray(): array
     {
         return [
@@ -170,12 +155,6 @@ class DesignSetting extends Model
             'color_4' => '#D6B45F',
             'header_background' => null,
             'home_background_url' => null,
-            'facebook_url' => null,
-            'youtube_url' => null,
-            'instagram_url' => null,
-            'tiktok_url' => null,
-            'whatsapp_url' => null,
-            'telegram_url' => null,
             'powered_by' => [],
             'show_how_platform_works' => false,
             'how_platform_works_title_ar' => null,

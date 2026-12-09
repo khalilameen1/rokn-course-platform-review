@@ -111,8 +111,3 @@ export const checkAppUpdatePolicy =
       return {authoritative: false, notice: null};
     }
   };
-
-/** Best-effort at startup: this can never hold the splash or reject launch. */
-export const checkForAppUpdate = async (): Promise<AppUpdateNotice | null> => {
-  return (await checkAppUpdatePolicy()).notice;
-};

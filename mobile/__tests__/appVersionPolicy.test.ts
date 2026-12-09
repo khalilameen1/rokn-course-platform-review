@@ -30,27 +30,23 @@ describe('app update policy', () => {
     expect(notice).toMatchObject({
       isBlocking: true,
       downloadUrl: url,
-      hasUnsafeDownloadUrl: false,
       latestVersionCode: 42,
-      minimumSupportedVersionCode: 40,
     });
   });
 
   it('keeps authored copy bounds and uses the default only when update copy is missing', () => {
+    const message = '📱'.repeat(499) + 'م';
+    const notes = 'ن'.repeat(4999) + '📱';
     const notice = parseAppVersionResponse(
       {
         update_required: true,
-        update_message: 'Release '.repeat(50),
-        release_notes: 'Detail '.repeat(100),
+        update_message: message + 'x',
+        release_notes: notes + 'x',
       },
       'direct',
     );
-    expect(cleanUnicodeText(notice?.message)).toBe(
-      'Release '.repeat(50).slice(0, 240).trim(),
-    );
-    expect(cleanUnicodeText(notice?.releaseNotes)).toBe(
-      'Detail '.repeat(100).slice(0, 600).trim(),
-    );
+    expect(cleanUnicodeText(notice?.message)).toBe(message);
+    expect(cleanUnicodeText(notice?.releaseNotes)).toBe(notes);
     expect(
       parseAppVersionResponse({update_required: true}, 'direct'),
     ).toMatchObject({
@@ -161,7 +157,6 @@ describe('app update policy', () => {
       latestBuildNumber: null,
       message: 'نسخة أحدث وأخف',
       isBlocking: true,
-      hasUnsafeDownloadUrl: false,
     });
   });
 
@@ -180,7 +175,6 @@ describe('app update policy', () => {
     ).toMatchObject({
       downloadUrl: null,
       isBlocking: false,
-      hasUnsafeDownloadUrl: true,
     });
   });
 

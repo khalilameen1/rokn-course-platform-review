@@ -1,6 +1,8 @@
 import {z} from 'zod';
 import type {DistributionChannel} from '../constants/distribution';
-import {cleanUnicodeText} from '../utils/unicodeText';
+import appConfig from '../../app.json';
+import release from '../config/contracts/app_release.json';
+import {cleanUnicodeText, truncateToCodePointLimit} from '../utils/unicodeText';
 import {formatAuthoredDisplayText} from '../constants/arabicFormatting';
 
 export type AppUpdateNotice = {
@@ -8,13 +10,10 @@ export type AppUpdateNotice = {
   latestVersion: string | null;
   latestVersionCode: number | null;
   latestBuildNumber: number | null;
-  minimumSupportedVersionCode: number | null;
-  minimumSupportedBuildNumber: number | null;
   message: string;
   releaseNotes: string | null;
   downloadUrl: string | null;
   isBlocking: boolean;
-  hasUnsafeDownloadUrl: boolean;
 };
 
 export const MOBILE_API_CAPABILITIES = [
@@ -65,7 +64,7 @@ const cleanText = (value: unknown, maxLength: number) =>
 
 const cleanMultilineText = (value: unknown, maxLength: number) => {
   if (typeof value !== 'string') return null;
-  const text = cleanUnicodeText(value).slice(0, maxLength);
+  const text = truncateToCodePointLimit(cleanUnicodeText(value), maxLength);
   return text ? formatAuthoredDisplayText(text) : null;
 };
 
@@ -128,6 +127,8 @@ export const trustedUpdateUrl = (
   channel: DistributionChannel,
 ) => {
   if (typeof value !== 'string' || !value.trim()) return null;
+  if (Array.from(value.trim()).length > release.download_url_length)
+    return null;
   try {
     const url = new URL(value.trim()) as unknown as ParsedUrl;
     if (url.protocol !== 'https:' || url.username || url.password) {
@@ -140,10 +141,11 @@ export const trustedUpdateUrl = (
       channel === 'play'
         ? host === 'play.google.com' &&
           path.replace(/\/+$/, '') === '/store/apps/details' &&
-          url.searchParams.get('id') === 'com.rokn'
+          url.searchParams.get('id') === appConfig.expo.android.package
         : channel === 'appstore'
         ? host === 'apps.apple.com' &&
-          /^\/(?:[a-z]{2}\/)?app\/(?:[^/]+\/)?id6819903074\/?$/i.test(path)
+          /^\/(?:[a-z]{2}\/)?app\/(?:[^/]+\/)?id(\d+)\/?$/i.exec(path)?.[1] ===
+            release.apple_store_id
         : (host === 'rokn.app' || host === 'www.rokn.app') &&
           path.toLowerCase().endsWith('.apk');
     return valid && !url.hash ? url.toString() : null;
@@ -162,27 +164,24 @@ export const parseAppVersionResponse = (
   const data = asRecord(nested?.data) ?? nested ?? envelope;
   if (data.update_required !== true) return null;
 
-  const rawDownloadUrl = cleanText(data.download_url, 2048);
-  const downloadUrl = trustedUpdateUrl(rawDownloadUrl, channel);
+  const downloadUrl = trustedUpdateUrl(data.download_url, channel);
   const requestedForceUpdate = data.is_force_update === true;
 
   return {
     contractVersion: positiveInteger(data.contract_version) ?? 1,
-    latestVersion: cleanText(data.latest_version, 40),
+    latestVersion: cleanText(data.latest_version, release.version_name_length),
     latestVersionCode: positiveInteger(data.latest_version_code),
     latestBuildNumber: positiveInteger(data.latest_build_number),
-    minimumSupportedVersionCode: positiveInteger(
-      data.minimum_supported_version_code,
+    message:
+      cleanMultilineText(data.update_message, release.update_message_length) ||
+      '',
+    releaseNotes: cleanMultilineText(
+      data.release_notes,
+      release.release_notes_length,
     ),
-    minimumSupportedBuildNumber: positiveInteger(
-      data.minimum_supported_build_number,
-    ),
-    message: cleanMultilineText(data.update_message, 240) || '',
-    releaseNotes: cleanMultilineText(data.release_notes, 600),
     downloadUrl,
     // Invalid download URLs cannot activate a blocking screen. The policy
     // remains visible as a recoverable configuration warning.
     isBlocking: requestedForceUpdate && downloadUrl !== null,
-    hasUnsafeDownloadUrl: rawDownloadUrl !== null && downloadUrl === null,
   };
 };
