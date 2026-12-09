@@ -250,7 +250,7 @@ final class PlatformReportPeriodTest extends TestCase
         OperatingCostPool::create([
             'name' => 'فاتورة مشتركة', 'service_key' => 'infrastructure',
             'period_start' => '2026-09-01', 'period_end' => '2026-09-08',
-            'amount' => 50, 'currency' => 'EGP', 'allocation_driver' => 'active_students', 'is_final' => true,
+            'amount' => 50, 'currency' => 'EGP', 'is_final' => true,
         ]);
         $this->actingAs($admin, 'web');
         $response = $this->analytics([

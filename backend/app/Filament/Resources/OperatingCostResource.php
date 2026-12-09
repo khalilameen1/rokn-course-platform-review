@@ -11,7 +11,6 @@ use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -89,7 +88,6 @@ final class OperatingCostResource extends DomainResource
                 Select::make('currency')->label('عملة الفاتورة')->options(OperatingCostPool::CURRENCIES)->required()->default(OperatingCostPool::BASE_CURRENCY)->live(),
                 TextInput::make('fx_rate_to_egp')->label('سعر الدولار لهذه الفاتورة')->suffix('ج.م')->numeric()->minValue(OperatingCostPool::MIN_EXCHANGE_RATE)->maxValue(OperatingCostPool::MAX_EXCHANGE_RATE)->step('0.0001')
                     ->visible(fn (Get $get): bool => OperatingCostPool::requiresExchangeRate($get('currency')))->required(fn (Get $get): bool => OperatingCostPool::requiresExchangeRate($get('currency'))),
-                Hidden::make('allocation_driver')->default('active_students')->required()->in(array_keys(OperatingCostPool::DRIVERS)),
                 Textarea::make('notes')->label('ملاحظات')->maxLength(OperatingCostPool::NOTES_MAX_LENGTH)->rows(3)->columnSpanFull(),
             ])->columnSpanFull(),
         ]);

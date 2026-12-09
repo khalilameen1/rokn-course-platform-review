@@ -66,7 +66,7 @@ final class AdminAuditChangeRecorder
         ProductFeatureFlag::class => ['key', 'enabled', 'rollout_percentage', 'expires_at', 'reason'],
         CoinEarningMethod::class => ['action_key', 'action_url', 'requires_external_visit', 'verification_delay_seconds', 'campaign_key', 'starts_at', 'ends_at', 'coins_amount', 'total_claim_limit', 'is_active', 'is_repeatable'],
         RewardRule::class => ['coins_amount', 'interval_count', 'daily_cap', 'rolling_30_day_cap', 'is_active'],
-        OperatingCostPool::class => ['service_key', 'course_id', 'period_start', 'period_end', 'allocation_driver', 'amount', 'currency', 'fx_rate_to_egp', 'is_final'],
+        OperatingCostPool::class => ['service_key', 'course_id', 'period_start', 'period_end', 'amount', 'currency', 'fx_rate_to_egp', 'is_final'],
         Setting::class => [
             'device_login_policy', 'recommended_social_provider', 'rewards_help_ar', 'rewards_help_en',
             'direct_checkout_discount_percent', 'max_course_promotion_percent', 'welcome_bonus_coins',

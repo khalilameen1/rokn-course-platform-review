@@ -195,7 +195,7 @@ final class PlatformOperatingCostPeriodTest extends TestCase
     {
         DB::table('operating_cost_pools')->insert(['name' => 'Invoice', 'service_key' => 'infrastructure',
             'course_id' => $course, 'period_start' => '2026-08-01', 'period_end' => $end,
-            'amount' => $amount, 'currency' => 'EGP', 'allocation_driver' => 'enrollments', 'is_final' => true,
+            'amount' => $amount, 'currency' => 'EGP', 'is_final' => true,
             'created_at' => now(), 'updated_at' => now()]);
     }
 
@@ -357,7 +357,6 @@ final class PlatformOperatingCostPeriodTest extends TestCase
             $table->decimal('amount', 14, 4);
             $table->string('currency', 3);
             $table->decimal('fx_rate_to_egp', 12, 4)->nullable();
-            $table->string('allocation_driver');
             $table->boolean('is_final');
             $table->text('notes')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();

@@ -436,6 +436,7 @@
         "2026_12_09_000002_move_site_preferences_to_settings.php": "c40510bb85cdd1590b603c70e86e11d50d02c8d0e38ced1bdb382cfa54d42260",
         "2026_12_09_000003_add_sanctum_token_attributes.php": "0317361e0c6181e3675c8555cdfc7e68b65e9d6cd97efae2da3dd13f61c10a86",
         "2026_12_09_000004_use_fortify_staff_enrolment.php": "b0c840dabfde88973cf836d41560e91e9a9767aaeb53edf3940da82f72d2c00a",
+        "2026_12_09_000005_drop_unused_invoice_allocation_driver.php": "7a040361d4ddad67beb0c120f537e50a67008eecd0ef778dc238fae7fd868c66",
         "recovery/2026_12_06_000002_add_course_cash_prices.php": "b5159acc130e40539da28a25ddec9fb331e0808d15fcb4b96d2e878cfdc52a01"
     }
 }

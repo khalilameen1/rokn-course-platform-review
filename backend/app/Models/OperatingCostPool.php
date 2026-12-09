@@ -50,15 +50,9 @@ final class OperatingCostPool extends Model
         'other' => 'تكلفة تشغيل أخرى',
     ];
 
-    public const DRIVERS = [
-        'playback_gb' => 'حسب جيجابايت المشاهدة المقدرة',
-        'playback_minutes' => 'حسب دقائق المشاهدة',
-        'active_students' => 'حسب تسجيلات الكورسات خلال الفترة',
-    ];
-
     protected $fillable = [
         'name', 'service_key', 'course_id', 'period_start', 'period_end',
-        'amount', 'currency', 'fx_rate_to_egp', 'allocation_driver',
+        'amount', 'currency', 'fx_rate_to_egp',
         'is_final', 'notes', 'created_by',
     ];
 

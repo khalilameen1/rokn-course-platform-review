@@ -47,7 +47,6 @@ final class FilamentOperatingCostWorkflowTest extends TestCase
             ->call('save')->assertHasNoFormErrors();
         self::assertSame('15.4321', $invoice->fresh()->amount);
         self::assertFalse($invoice->fresh()->is_final);
-        self::assertSame('active_students', $invoice->fresh()->getAttribute('allocation_driver'));
     }
 
     public function test_invoice_bounds_date_order_and_required_usd_rate_have_visible_errors(): void
@@ -121,10 +120,9 @@ final class FilamentOperatingCostWorkflowTest extends TestCase
         $canonical->delete();
         self::assertSame([$canonical->id], array_keys(app(AdminOperatingCostReadService::class)->courseOptions('')));
         Livewire::test(CreateOperatingCost::class)->fillForm([...$this->fields(), 'course_id' => $revision->id])->call('create')->assertHasFormErrors(['course_id']);
-        $invoice = OperatingCostPool::query()->create([...$this->fields(), 'course_id' => $revision->id, 'allocation_driver' => 'playback_gb']);
+        $invoice = OperatingCostPool::query()->create([...$this->fields(), 'course_id' => $revision->id]);
         Livewire::test(EditOperatingCost::class, ['record' => $invoice->id])->fillForm(['name' => 'محفوظ'])->call('save')->assertHasNoFormErrors();
         self::assertSame((int) $revision->id, (int) $invoice->fresh()->getAttribute('course_id'));
-        self::assertSame('playback_gb', $invoice->fresh()->getAttribute('allocation_driver'));
     }
 
     public function test_old_bookmarks_and_financial_permissions(): void
@@ -141,6 +139,6 @@ final class FilamentOperatingCostWorkflowTest extends TestCase
     private function fields(): array
     {
         return ['name' => 'فاتورة استضافة', 'service_key' => 'infrastructure', 'course_id' => null, 'period_start' => '2026-10-01',
-            'period_end' => '2026-10-19', 'amount' => '12.3456', 'currency' => 'USD', 'fx_rate_to_egp' => '50.0000', 'allocation_driver' => 'active_students', 'is_final' => true];
+            'period_end' => '2026-10-19', 'amount' => '12.3456', 'currency' => 'USD', 'fx_rate_to_egp' => '50.0000', 'is_final' => true];
     }
 }

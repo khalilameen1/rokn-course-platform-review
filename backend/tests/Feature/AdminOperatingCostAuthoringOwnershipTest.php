@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Settings\SiteSettings;
 use App\Http\Controllers\Admin\OperatingCostPoolController;
 use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
@@ -13,6 +12,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\AdminOperatingCostAuthoringService;
 use App\Services\PlatformCommercialReportService;
+use App\Settings\SiteSettings;
 use App\Support\OperatingCostEditorVersion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -183,7 +183,7 @@ final class AdminOperatingCostAuthoringOwnershipTest extends TestCase
     {
         return ['name' => 'Invoice', 'service_key' => 'infrastructure', 'period_start' => '2026-09-01',
             'period_end' => '2026-09-08', 'amount' => 20, 'currency' => 'EGP',
-            'allocation_driver' => 'playback_gb', 'is_final' => true];
+            'is_final' => true];
     }
 
     private function actor(): User

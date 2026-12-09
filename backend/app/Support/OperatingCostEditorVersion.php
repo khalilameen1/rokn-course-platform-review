@@ -13,7 +13,7 @@ final class OperatingCostEditorVersion
     {
         return AdminEditorVersion::for($pool, [
             'name', 'service_key', 'course_id', 'period_start', 'period_end',
-            'amount', 'currency', 'fx_rate_to_egp', 'allocation_driver',
+            'amount', 'currency', 'fx_rate_to_egp',
             'is_final', 'notes',
         ]);
     }
