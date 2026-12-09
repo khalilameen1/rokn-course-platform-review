@@ -1,7 +1,4 @@
-import {
-  getStateFromPath as getNavigationStateFromPath,
-  type LinkingOptions,
-} from '@react-navigation/native';
+import type {LinkingOptions} from '@react-navigation/native';
 import {Linking} from 'react-native';
 
 import {
@@ -114,43 +111,9 @@ export const roknLinking: LinkingOptions<RootStackParamList> = {
     return () => subscription.remove();
   },
   filter: url => parseRoknDestination(url) !== null,
-  getStateFromPath(path, options) {
+  getStateFromPath(path) {
     const destination = parseRoknDestination(path);
-    if (!destination) return undefined;
-    if (destination.name === 'Feedback') {
-      return rootResetState(destination);
-    }
-    const normalizedPath =
-      destination.name === 'Home'
-        ? 'home'
-        : destination.name === 'Profile'
-        ? `profile${
-            destination.params?.tab ? `/${destination.params.tab}` : ''
-          }`
-        : destination.name === 'Wallet'
-        ? 'wallet'
-        : destination.name === 'SavedLibrary'
-        ? 'saved'
-        : destination.name === 'CourseDetails'
-        ? `course/${destination.params.courseId}`
-        : destination.params.projectId
-        ? `course/${destination.params.courseId}/watch?projectId=${destination.params.projectId}`
-        : destination.params.lessonId
-        ? `course/${destination.params.courseId}/watch?lessonId=${destination.params.lessonId}`
-        : `course/${destination.params.courseId}/watch${
-            destination.params.reelId ? `/${destination.params.reelId}` : ''
-          }`;
-    const state = getNavigationStateFromPath(normalizedPath, options);
-    // Home, Profile and Wallet resolve inside the bottom tabs, whose router
-    // keeps Home as the Back target. Other screens open above the tabs.
-    if (!state?.routes?.length || state.routes[0]?.name === 'Tabs') {
-      return state;
-    }
-    return {
-      ...state,
-      index: state.routes.length,
-      routes: [{name: 'Tabs' as const}, ...state.routes],
-    };
+    return destination ? rootResetState(destination) : undefined;
   },
   config: {
     screens: {

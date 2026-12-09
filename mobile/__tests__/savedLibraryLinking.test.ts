@@ -1,7 +1,5 @@
-import {getStateFromPath} from '@react-navigation/native';
 import {roknLinking} from '../src/navigation/roknLinking';
 
-jest.mock('@react-navigation/native', () => ({getStateFromPath: jest.fn()}));
 jest.mock('../src/navigation/rootNavigation', () => ({
   openRoknDestination: jest.fn(() => true),
 }));
@@ -10,25 +8,13 @@ jest.mock('react-native', () => ({
 }));
 
 describe('saved library app-link entry', () => {
-  beforeEach(() => {
-    (getStateFromPath as jest.Mock)
-      .mockReset()
-      .mockReturnValue({routes: [{name: 'SavedLibrary', path: 'saved'}]});
-  });
-
   it.each(['profile/saved', '/saved'])(
     'opens the saved library above Home on a cold start from %s',
     path => {
-      expect(roknLinking.getStateFromPath?.(path, roknLinking.config)).toEqual(
-        {
-          index: 1,
-          routes: [{name: 'Tabs'}, {name: 'SavedLibrary', path: 'saved'}],
-        },
-      );
-      expect(getStateFromPath).toHaveBeenCalledWith(
-        'saved',
-        roknLinking.config,
-      );
+      expect(roknLinking.getStateFromPath?.(path, roknLinking.config)).toEqual({
+        index: 1,
+        routes: [{name: 'Tabs'}, {name: 'SavedLibrary'}],
+      });
     },
   );
 

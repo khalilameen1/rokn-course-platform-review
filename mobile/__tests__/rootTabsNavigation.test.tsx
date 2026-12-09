@@ -46,7 +46,7 @@ jest.mock('../src/navigation/checkoutReturn', () => ({
   claimPendingCheckoutReturn: jest.fn(async () => undefined),
   acknowledgePendingCheckoutReturn: jest.fn(async () => true),
 }));
-// Real deep-link parsing and React Navigation path config; only the native
+// Real deep-link parsing and React Navigation state; only the native
 // URL source is replaced by the URL each test opens the app with.
 jest.mock('../src/navigation/roknLinking', () => {
   const actual = jest.requireActual('../src/navigation/roknLinking');
@@ -132,7 +132,8 @@ for (const screen of [
     return {
       __esModule: true,
       default: () => {
-        if (mockRenderFault === screen) throw new Error('screen render fixture');
+        if (mockRenderFault === screen)
+          throw new Error('screen render fixture');
         return null;
       },
     };
@@ -224,7 +225,11 @@ describe('root bottom tabs', () => {
 
   it('keeps the last valid course tap across repeated and unrelated links', async () => {
     await open();
-    const native = jest.spyOn(Linking, 'addEventListener').mockReturnValue({remove: jest.fn()} as unknown as ReturnType<typeof Linking.addEventListener>);
+    const native = jest
+      .spyOn(Linking, 'addEventListener')
+      .mockReturnValue({remove: jest.fn()} as unknown as ReturnType<
+        typeof Linking.addEventListener
+      >);
     const {roknLinking} = jest.requireActual<
       typeof import('../src/navigation/roknLinking')
     >('../src/navigation/roknLinking');
@@ -257,7 +262,6 @@ describe('root bottom tabs', () => {
       native.mockRestore();
     }
   });
-
 
   it('renders one RTL tab bar with the approved order and selected state', async () => {
     await open();
@@ -342,9 +346,13 @@ describe('root bottom tabs', () => {
   it('opens a support notification for the account after sign-in', async () => {
     const store = await open(configureStore({reducer: {auth: authReducer}}));
     const caseId = '01JD2GMG7DH05TZN3FWA1DXC4N';
-    await act(async () => { navigationRef.navigate('Feedback', {caseId}); });
+    await act(async () => {
+      navigationRef.navigate('Feedback', {caseId});
+    });
     expect(currentRoute()?.name).toBe('Login');
-    expect(currentRoute()?.params).toEqual({returnTo: {name: 'Feedback', params: {caseId}}});
+    expect(currentRoute()?.params).toEqual({
+      returnTo: {name: 'Feedback', params: {caseId}},
+    });
     expect(mockMounts.Feedback).toBeUndefined();
 
     await act(async () => {
@@ -394,6 +402,41 @@ describe('root bottom tabs', () => {
         handled = hardwareBack?.();
       });
       expect(handled).toBe(true);
+      expect(currentRoute()?.name).toBe('Home');
+    },
+  );
+
+  it.each([
+    ['https://rokn.app/course/42', 'CourseDetails', {courseId: '42'}],
+    ['rokn://course/42/watch/7', 'Reels', {courseId: '42', reelId: '7'}],
+    [
+      'rokn://course/42/watch?lesson_id=9',
+      'Reels',
+      {courseId: '42', lessonId: '9'},
+    ],
+    [
+      'https://rokn.app/course/42/project/8',
+      'Reels',
+      {courseId: '42', projectId: '8'},
+    ],
+    ['rokn://profile/saved', 'SavedLibrary', undefined],
+  ])(
+    'opens %s above Home with the same target on cold and warm entry',
+    async (url, name, params) => {
+      mockInitialUrl = url as string;
+      await open();
+      expect(currentRoute()?.name).toBe(name);
+      expect(currentRoute()?.params).toEqual(params);
+      expect(rootRoutes()).toEqual(['Tabs', name]);
+      act(() => navigationRef.goBack());
+      expect(currentRoute()?.name).toBe('Home');
+
+      const {parseRoknDestination} = require('../src/navigation/deepLinks');
+      act(() => openRoknDestination(parseRoknDestination(url)));
+      expect(currentRoute()?.name).toBe(name);
+      expect(currentRoute()?.params).toEqual(params);
+      expect(rootRoutes()).toEqual(['Tabs', name]);
+      act(() => navigationRef.goBack());
       expect(currentRoute()?.name).toBe('Home');
     },
   );
@@ -479,13 +522,27 @@ describe('root bottom tabs', () => {
 
   it('opens the course without offering an upgrade again after a completed browser payment', async () => {
     const checkouts = require('../src/services/api/courseCheckout');
-    const resume = jest.spyOn(checkouts, 'resumeCourseCheckout').mockResolvedValueOnce({id: 'settled', courseId: '11', status: 'completed'});
+    const resume = jest
+      .spyOn(checkouts, 'resumeCourseCheckout')
+      .mockResolvedValueOnce({
+        id: 'settled',
+        courseId: '11',
+        status: 'completed',
+      });
     const claim = {
-      returnTo: {name: 'CourseDetails' as const, params: {courseId: '11', openFullTrackUpgrade: true}},
-      checkoutId: 'settled', receipt: 'stored-return', createdAt: serverNowMs(),
-      storageKey: 'checkout-return', accountBoundary: {scope: 'user-7', epoch: 1},
+      returnTo: {
+        name: 'CourseDetails' as const,
+        params: {courseId: '11', openFullTrackUpgrade: true},
+      },
+      checkoutId: 'settled',
+      receipt: 'stored-return',
+      createdAt: serverNowMs(),
+      storageKey: 'checkout-return',
+      accountBoundary: {scope: 'user-7', epoch: 1},
     };
-    jest.spyOn(checkoutReturns, 'claimPendingCheckoutReturn').mockResolvedValueOnce(claim);
+    jest
+      .spyOn(checkoutReturns, 'claimPendingCheckoutReturn')
+      .mockResolvedValueOnce(claim);
     try {
       await open();
       expect(resume).toHaveBeenCalledWith('settled');
@@ -531,7 +588,11 @@ describe('root bottom tabs', () => {
       await open();
       expect(pending).toHaveBeenCalledTimes(1);
       if (order !== 'no tap') {
-        const native = jest.spyOn(Linking, 'addEventListener').mockReturnValue({remove: jest.fn()} as unknown as ReturnType<typeof Linking.addEventListener>);
+        const native = jest
+          .spyOn(Linking, 'addEventListener')
+          .mockReturnValue({remove: jest.fn()} as unknown as ReturnType<
+            typeof Linking.addEventListener
+          >);
         const {roknLinking} = jest.requireActual<
           typeof import('../src/navigation/roknLinking')
         >('../src/navigation/roknLinking');
@@ -557,7 +618,6 @@ describe('root bottom tabs', () => {
     },
   );
 
-
   it('opens a warm notification or app link in its tab', async () => {
     await open();
     await act(async () => {
@@ -576,7 +636,9 @@ describe('root bottom tabs', () => {
 it.each(['https://rokn.app/wallet', 'https://rokn.app/profile/certificates'])(
   'releases the native splash when the cold account destination renders: %s',
   async initialUrl => {
-    const {StartupExperience} = require('../src/screens/appInitializer/StartupExperience');
+    const {
+      StartupExperience,
+    } = require('../src/screens/appInitializer/StartupExperience');
     jest.mocked(hide).mockClear();
     await AsyncStorage.clear();
     mockInitialUrl = initialUrl;
@@ -610,11 +672,15 @@ it.each(['https://rokn.app/wallet', 'https://rokn.app/profile/certificates'])(
 );
 
 it('reveals the local recovery screen if Home fails during cold start', async () => {
-  const {StartupExperience} = require('../src/screens/appInitializer/StartupExperience');
+  const {
+    StartupExperience,
+  } = require('../src/screens/appInitializer/StartupExperience');
   await AsyncStorage.clear();
   jest.mocked(hide).mockClear();
   mockRenderFault = 'Home';
-  const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const consoleError = jest
+    .spyOn(console, 'error')
+    .mockImplementation(() => {});
   let renderer: TestRenderer.ReactTestRenderer | undefined;
   try {
     await act(async () => {
@@ -630,7 +696,10 @@ it('reveals the local recovery screen if Home fails during cold start', async ()
     expect(hide).toHaveBeenCalledTimes(1);
     expect(reportClientError).toHaveBeenCalledWith(
       expect.any(Error),
-      expect.objectContaining({source: 'react_screen_boundary.Home', fatal: false}),
+      expect.objectContaining({
+        source: 'react_screen_boundary.Home',
+        fatal: false,
+      }),
     );
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
