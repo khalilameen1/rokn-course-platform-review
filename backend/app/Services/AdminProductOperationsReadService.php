@@ -20,6 +20,7 @@ use App\Models\ProjectSubmission;
 use App\Models\Setting;
 use App\Models\StoreNotificationEvent;
 use App\Models\StudentNotification;
+use App\Settings\SiteSettings;
 use App\Support\AdminStudentSearch;
 use App\Support\BusinessClock;
 use Illuminate\Database\SQLiteConnection;
@@ -121,7 +122,7 @@ final class AdminProductOperationsReadService
             'auth_methods' => (bool) data_get($capabilityReport, 'capabilities.social.ready'),
             'packages' => Package::query()->where('price', '>', 0)->where('coins', '>', 0)->exists(),
             'reward_tasks' => CoinEarningMethod::query()->active()->exists(),
-            'support' => filled((new \App\Settings\SiteSettings)->support_whatsapp_url),
+            'support' => filled((new SiteSettings)->support_whatsapp_url),
             'external_monitoring' => filled(config('sentry.dsn'))
                 && (bool) config('nightwatch.enabled')
                 && filled(config('nightwatch.token')),
@@ -232,20 +233,14 @@ final class AdminProductOperationsReadService
                 ->limit(50)
                 ->get()
             : collect();
-        $recentClientFailures = Schema::hasTable('client_events')
-            ? ClientEvent::query()
-                ->with('user:id,name,email')
-                ->whereIn('severity', ['error', 'fatal'])
-                ->latest('occurred_at')
-                ->limit(20)
-                ->get()
-            : collect();
-        $clientFailuresLastDay = Schema::hasTable('client_events')
-            ? ClientEvent::query()
-                ->whereIn('severity', ['error', 'fatal'])
-                ->where('occurred_at', '>=', now()->subDay())
-                ->count()
-            : 0;
+        $recentClientFailures = ClientEvent::query()->failures()
+            ->with('user:id,name,email')
+            ->latest('occurred_at')
+            ->limit(20)
+            ->get();
+        $clientFailuresLastDay = ClientEvent::query()->failures()
+            ->where('occurred_at', '>=', now()->subDay())
+            ->count();
 
         return compact(
             'settings', 'readiness', 'counts', 'finance', 'capabilityReport', 'mediaAttention',

@@ -53,7 +53,7 @@ final class ClientEventController extends Controller
         $data = $request->validate([
             'client_event_id' => ['required', 'uuid'],
             'event_name' => ['required', Rule::in(array_keys(config('learner_contracts.client_events')))],
-            'severity' => ['sometimes', Rule::in(['info', 'warning', 'error', 'fatal'])],
+            'severity' => ['sometimes', Rule::in(ClientEvent::SEVERITIES)],
             'app_version' => ['nullable', 'string', 'max:32', 'regex:/^[0-9A-Za-z._-]+$/'],
             'build_number' => ['nullable', 'integer', 'min:1', 'max:'.config('learner_contracts.diagnostic_build.maximum')],
             'platform' => ['required', Rule::in(['android', 'ios'])],

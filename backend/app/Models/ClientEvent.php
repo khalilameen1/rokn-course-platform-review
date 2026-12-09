@@ -4,11 +4,21 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ClientEvent extends Model
 {
+    public const FAILURE_SEVERITIES = ['error', 'fatal'];
+
+    public const SEVERITIES = ['info', 'warning', ...self::FAILURE_SEVERITIES];
+
+    public function scopeFailures(Builder $query): Builder
+    {
+        return $query->whereIn('severity', self::FAILURE_SEVERITIES);
+    }
+
     public $timestamps = false;
 
     protected $fillable = [

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\ProductOperationsController;
+use App\Models\ClientEvent;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\LessonMediaState;
@@ -177,6 +178,34 @@ final class AdminProductOperationsReadServiceTest extends TestCase
         $report = app(AdminProductOperationsReadService::class)->report();
         self::assertSame(2, $report['counts']['playback_sessions_today']);
         self::assertSame(4, PlaybackSession::query()->count());
+    }
+
+    public function test_failure_list_and_daily_count_use_the_same_classification_without_losing_the_owner(): void
+    {
+        $user = User::query()->forceCreate(['name' => 'Learner', 'email' => 'learner@example.test', 'role' => 'client']);
+        $errors = [];
+        for ($index = 1; $index <= 21; $index++) {
+            $errors[] = ClientEvent::query()->create([
+                'client_event_id' => (string) Str::uuid(), 'event_name' => 'video_failure', 'severity' => 'error',
+                'platform' => 'android', 'user_id' => $user->id, 'occurred_at' => now()->subMinutes($index), 'received_at' => now(),
+            ])->id;
+        }
+        $fatal = ClientEvent::query()->create([
+            'client_event_id' => (string) Str::uuid(), 'event_name' => 'app_crash', 'severity' => 'fatal',
+            'platform' => 'android', 'occurred_at' => now(), 'received_at' => now(),
+        ]);
+        foreach (['info', 'warning', 'fatal'] as $severity) {
+            ClientEvent::query()->create([
+                'client_event_id' => (string) Str::uuid(), 'event_name' => 'client_error', 'severity' => $severity,
+                'platform' => 'android', 'occurred_at' => $severity === 'fatal' ? now()->subDays(2) : now(), 'received_at' => now(),
+            ]);
+        }
+        $report = app(AdminProductOperationsReadService::class)->report();
+        self::assertSame(22, $report['clientFailuresLastDay']);
+        self::assertSame([$fatal->id, ...array_slice($errors, 0, 19)], $report['recentClientFailures']->modelKeys());
+        self::assertNull($report['recentClientFailures']->first()->user);
+        self::assertSame('learner@example.test', $report['recentClientFailures']->get(1)->user->email);
+        self::assertSame(23, ClientEvent::query()->failures()->count());
     }
 
     private function course(): Course
