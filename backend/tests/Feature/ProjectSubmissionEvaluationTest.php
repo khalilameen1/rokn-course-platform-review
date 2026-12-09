@@ -376,6 +376,30 @@ final class ProjectSubmissionEvaluationTest extends TestCase
         self::assertSame(2, (int) data_get(AiUsageEvent::query()->sole()->metadata, 'provider_call_attempt'));
     }
 
+    public function test_an_old_review_retry_keeps_its_reservation_while_waiting_for_the_worker(): void
+    {
+        config(['openrouter.queue_stale_seconds' => 1500, 'course_plans.ai_reservation_ttl_seconds' => 1200]);
+        Http::fake(['*' => Http::sequence()->push(['error' => ['message' => 'busy']], 429)
+            ->push($this->providerResult(json_encode(['decision' => 'relevant_effort', 'reason' => 'محاولة مناسبة'])))]);
+        [$submission, $user] = $this->submit();
+        app()->call([new EvaluateProjectSubmission($submission->id), 'handle']);
+        $event = AiUsageEvent::query()->sole();
+        self::assertSame('failed', $event->status);
+
+        $this->travel(1)->hours();
+        $retry = app(ProjectSubmissionEvaluationService::class)->retryEvaluation($submission->fresh(), $user);
+        $this->travel(3)->minutes();
+        app(AiEntitlementBudgetService::class)->releaseExpiredReservations();
+        self::assertSame('reserved', $event->fresh()->status);
+
+        app()->call([new EvaluateProjectSubmission($retry->id), 'handle']);
+        self::assertSame('passed', $retry->fresh()->review_status);
+        self::assertSame('completed', $event->fresh()->status);
+        self::assertSame(1, AiUsageEvent::query()->count());
+        self::assertSame(2, (int) data_get($event->fresh()->metadata, 'provider_call_attempt'));
+        Http::assertSentCount(2);
+    }
+
     public function test_full_admitted_learner_text_reaches_the_reviewer_including_the_end(): void
     {
         $this->fakeDecision('relevant_effort', 'محاولة مناسبة');

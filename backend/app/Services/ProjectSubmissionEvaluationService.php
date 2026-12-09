@@ -256,7 +256,7 @@ final class ProjectSubmissionEvaluationService
                 $eventMetadata['provider_call_state'] = 'retry_safe';
                 unset($eventMetadata['reason']);
                 $event->forceFill(['status' => 'reserved', 'completed_at' => null, 'metadata' => $eventMetadata,
-                    'reservation_expires_at' => now()->addSeconds(120)])->save();
+                    'reservation_expires_at' => $this->budget->queuedReservationExpiresAt()])->save();
             }
             $metadata['evaluation'] = array_merge($metadata['evaluation'], [
                 'status' => 'queued', 'queued_at' => now()->toIso8601String(),

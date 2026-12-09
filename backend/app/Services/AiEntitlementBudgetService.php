@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Support\AiUsageCost;
 use App\Support\BusinessClock;
 use App\Support\DatabaseCapabilities;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -173,7 +174,7 @@ final readonly class AiEntitlementBudgetService
                 'status' => 'reserved',
                 'reserved_tokens' => $estimatedTokens,
                 'reserved_cost_usd' => AiUsageCost::format($reserveCostMicros),
-                'reservation_expires_at' => now()->addSeconds($this->reservationTtlSeconds()),
+                'reservation_expires_at' => $this->queuedReservationExpiresAt(),
             ]);
         }, 3);
     }
@@ -305,7 +306,7 @@ final readonly class AiEntitlementBudgetService
                 'reserved_cost_usd' => AiUsageCost::format(max(1, AiUsageCost::micros(
                     config('projects.evaluation_reserve_usd', '0.050000')
                 ))),
-                'reservation_expires_at' => now()->addSeconds($this->reservationTtlSeconds()),
+                'reservation_expires_at' => $this->queuedReservationExpiresAt(),
                 // Existing detached settlement records provider costs without touching
                 // mutable entitlement aggregates, including unknown provider outcomes.
                 'metadata' => ['funding_source' => 'platform', 'reservation_detached' => true],
@@ -569,6 +570,11 @@ final readonly class AiEntitlementBudgetService
         }
 
         return $expired->count();
+    }
+
+    public function queuedReservationExpiresAt(): CarbonInterface
+    {
+        return now()->addSeconds($this->reservationTtlSeconds());
     }
 
     private function reservationTtlSeconds(): int
