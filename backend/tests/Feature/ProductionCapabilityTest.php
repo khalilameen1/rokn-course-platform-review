@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Console\Commands\ProductionPreflight;
 use App\Filament\Pages\ProductOperations;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Jobs\RecordQueueHeartbeat;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\ProductionCapabilityService;
 use App\Services\ProductSchemaReadiness;
@@ -133,7 +135,7 @@ final class ProductionCapabilityTest extends TestCase
             'services.apple.key_file' => null,
             'services.apple.private_key_base64' => AppleClientSigningFixture::base64(),
             'social_auth.providers' => ['google', 'facebook', 'tiktok', 'apple'],
-            'social_auth.public_api_url' => 'https://api.rokn.test/api/v1',
+            'social_auth.public_api_url' => 'https://rokn.app/api/v1',
             'social_auth.return_urls' => ['rokn://auth'],
             'app_links.android_package' => 'com.rokn',
             'app_links.android_sha256_fingerprints' => [$androidFingerprint],
@@ -199,6 +201,29 @@ final class ProductionCapabilityTest extends TestCase
         ]);
     }
 
+    public function test_both_readiness_gates_use_public_sign_in_hosts_and_runtime_bunny_settings(): void
+    {
+        $preflight = app(ProductionPreflight::class);
+        $urlCheck = new \ReflectionMethod($preflight, 'validSocialPublicApiUrl');
+        foreach (['https://rokn.app/api/v1' => true, 'https://rokn.test/api/v1' => false,
+            'https://localhost/api/v1' => false, 'https://rokn.app/api/v1?x=1' => false] as $url => $expected) {
+            config(['social_auth.public_api_url' => $url]);
+            self::assertSame($expected, $urlCheck->invoke($preflight, $url));
+            self::assertSame($expected, app(ProductionCapabilityService::class)->report()['capabilities']['social']['callbacks']['ready']);
+        }
+        config(['social_auth.public_api_url' => 'https://rokn.app/api/v1']);
+        $setting = Setting::query()->firstOrFail();
+        $setting->forceFill(['bunny_library_id' => '1234', 'bunny_cdn_hostname' => 'video.rokn.app',
+            'bunny_api_key_secret' => 'dashboard-stream', 'bunny_security_key_secret' => 'dashboard-signing',
+            'bunny_storage_zone_name' => 'rokn-assets', 'bunny_storage_password_secret' => 'dashboard-storage'])->save();
+        foreach (['stream_api_key', 'library_id', 'cdn_hostname', 'token_auth_key', 'storage_zone', 'storage_password'] as $key) {
+            config(['bunny.'.$key => null]);
+        }
+        self::assertTrue(app(ProductionCapabilityService::class)->report()['capabilities']['bunny']['ready']);
+        $check = new \ReflectionMethod($preflight, 'configurationFailures');
+        self::assertSame([], array_values(array_filter($check->invoke($preflight), fn (string $failure): bool => str_starts_with($failure, 'Bunny '))));
+    }
+
     public function test_recovery_readiness_uses_the_checkpoint_from_the_restored_backup(): void
     {
         config(['operations.recovery_rpo_minutes' => 15]);
@@ -248,7 +273,7 @@ final class ProductionCapabilityTest extends TestCase
     public function test_social_callback_query_blocks_readiness_with_otherwise_valid_services(): void
     {
         $this->recordAllQueueHeartbeats();
-        config(['social_auth.public_api_url' => 'https://api.rokn.test/api/v1?lang=ar']);
+        config(['social_auth.public_api_url' => 'https://rokn.app/api/v1?lang=ar']);
 
         $report = app(ProductionCapabilityService::class)->report();
 

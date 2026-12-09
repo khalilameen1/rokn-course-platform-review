@@ -6,6 +6,15 @@ namespace App\Support;
 
 final class SocialEndpoint
 {
+    public static function isPublicApi(string $url): bool
+    {
+        $endpoint = self::parse($url);
+
+        return $endpoint !== null
+            && ProductionHost::publicHost($endpoint['host'])
+            && rtrim($endpoint['path'], '/') === '/api/v1';
+    }
+
     /** @return array{host: string, path: string}|null */
     public static function parse(mixed $value): ?array
     {

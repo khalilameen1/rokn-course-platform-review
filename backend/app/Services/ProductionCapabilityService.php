@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Support\SocialEndpoint;
-
-use App\Support\ProductionHost;
-
 use App\Jobs\RecordQueueHeartbeat;
 use App\Models\Setting;
 use App\Support\AndroidPackageName;
 use App\Support\AppLinkIdentity;
+use App\Support\SocialEndpoint;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -52,40 +49,13 @@ final class ProductionCapabilityService
     public function report(): array
     {
         $settings = $this->settings();
-        $bunnyEnabled = (bool) ($settings?->bunny_enabled ?? false);
-        $streamKey = $this->configuredValue(
-            config('bunny.stream_api_key'),
-            $this->settingValue($settings, 'bunny_api_key_secret'),
-            $this->settingValue($settings, 'bunny_api_key')
-        );
-        $libraryId = $this->configuredValue(
-            config('bunny.library_id'),
-            $this->settingValue($settings, 'bunny_library_id')
-        );
-        $cdnHostname = $this->configuredValue(
-            config('bunny.cdn_hostname'),
-            $this->settingValue($settings, 'bunny_cdn_hostname')
-        );
-        $signingKey = $this->configuredValue(
-            config('bunny.token_auth_key'),
-            $this->settingValue($settings, 'bunny_security_key_secret')
-        );
-        $storageZone = trim((string) config('bunny.storage_zone'));
-        $storagePassword = trim((string) config('bunny.storage_password'));
-        $storageHostname = trim((string) config('bunny.storage_cdn_hostname'));
-        $storageSigningKey = trim((string) config('bunny.storage_token_auth_key'));
-
-        $streamReady = $bunnyEnabled && $streamKey !== '' && $libraryId !== '';
-        $uploadReady = $streamReady
-            && (int) config('bunny.connect_timeout_seconds', 0) > 0
-            && (int) config('bunny.upload_timeout_seconds', 0) >= 60;
-        $playbackReady = $bunnyEnabled && ProductionHost::bare($cdnHostname);
-        $signingReady = $bunnyEnabled && $signingKey !== '';
-        $assetsReady = $bunnyEnabled
-            && $storageZone !== ''
-            && $storagePassword !== ''
-            && ProductionHost::bare($storageHostname)
-            && $storageSigningKey !== '';
+        $bunnyEnabled = (bool) ($settings->bunny_enabled ?? false);
+        $readiness = app(BunnyConfiguration::class)->readiness();
+        $streamReady = $readiness['stream'];
+        $uploadReady = $readiness['upload'];
+        $playbackReady = $readiness['playback'];
+        $signingReady = $readiness['signing'];
+        $assetsReady = $readiness['assets'];
 
         $bunny = [
             'stream' => $this->item(
@@ -565,27 +535,6 @@ final class ProductionCapabilityService
         }
     }
 
-    private function settingValue(?Setting $settings, string $attribute): mixed
-    {
-        try {
-            return $settings?->{$attribute};
-        } catch (Throwable) {
-            return null;
-        }
-    }
-
-    private function configuredValue(mixed ...$values): string
-    {
-        foreach ($values as $value) {
-            $value = trim((string) $value);
-            if ($value !== '') {
-                return $value;
-            }
-        }
-
-        return '';
-    }
-
     private function firebaseCredentials(): ?array
     {
         $base64 = trim((string) config('firebase.credentials.base64'));
@@ -637,10 +586,7 @@ final class ProductionCapabilityService
 
     private function validSocialApiUrl(string $url): bool
     {
-        $endpoint = SocialEndpoint::parse($url);
-
-        return $endpoint !== null && $this->validHostname($endpoint['host'])
-            && rtrim($endpoint['path'], '/') === '/api/v1';
+        return SocialEndpoint::isPublicApi($url);
     }
 
     private function validHostname(string $hostname): bool
@@ -653,7 +599,6 @@ final class ProductionCapabilityService
         return $hostname !== ''
             && filter_var($hostname, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) !== false;
     }
-
 
     /** @return array{ready: bool, reason: string} */
     private function item(bool $ready, string $reason): array

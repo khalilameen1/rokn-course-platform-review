@@ -4,24 +4,24 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Services\OpenRouterRequestPolicy;
-
-use App\Support\ProductionHost;
-
 use App\Models\CourseAuthoringRevision;
 use App\Models\Lesson;
 use App\Services\AppReleasePolicyService;
 use App\Services\ArabicSearchNormalizer;
+use App\Services\BunnyConfiguration;
 use App\Services\CertificateArtworkRenderer;
 use App\Services\CertificateTextTemplateService;
 use App\Services\CourseRevisionResolver;
 use App\Services\FinancialProvenanceReadiness;
+use App\Services\OpenRouterRequestPolicy;
 use App\Services\ProductSchemaReadiness;
 use App\Services\RecoveryEvidenceService;
 use App\Services\SocialAuthProviderRegistry;
 use App\Support\AndroidPackageName;
 use App\Support\AppLinkIdentity;
 use App\Support\PaymentEvidencePath;
+use App\Support\ProductionHost;
+use App\Support\SocialEndpoint;
 use App\Support\StorageWriteOptions;
 use App\Support\TrustedProxyDefinition;
 use Illuminate\Console\Command;
@@ -492,22 +492,9 @@ class ProductionPreflight extends Command
             'REDIS_HOST must point to the shared production Redis service.'
         );
 
-        $require($this->configured('bunny.stream_api_key'), 'BUNNY_STREAM_API_KEY is required.');
-        $require($this->configured('bunny.library_id'), 'BUNNY_STREAM_LIBRARY_ID is required.');
-        $require($this->configured('bunny.cdn_hostname'), 'BUNNY_CDN_HOSTNAME is required.');
-        $require(
-            ProductionHost::bare((string) config('bunny.cdn_hostname')),
-            'BUNNY_CDN_HOSTNAME must be a bare HTTPS hostname without a scheme, port, path, or credentials.'
-        );
-        $require($this->configured('bunny.token_auth_key'), 'BUNNY_TOKEN_AUTH_KEY is required for signed playback.');
-        $require($this->configured('bunny.storage_zone'), 'BUNNY_STORAGE_ZONE is required for portfolio and thumbnail uploads.');
-        $require($this->configured('bunny.storage_password'), 'BUNNY_STORAGE_PASSWORD is required for portfolio and thumbnail uploads.');
-        $require($this->configured('bunny.storage_cdn_hostname'), 'BUNNY_STORAGE_CDN_HOSTNAME is required for asset delivery.');
-        $require(
-            ProductionHost::bare((string) config('bunny.storage_cdn_hostname')),
-            'BUNNY_STORAGE_CDN_HOSTNAME must be a bare HTTPS hostname without a scheme, port, path, or credentials.'
-        );
-        $require($this->configured('bunny.storage_token_auth_key'), 'BUNNY_STORAGE_TOKEN_AUTH_KEY is required for signed asset delivery.');
+        foreach (app(BunnyConfiguration::class)->readiness() as $capability => $ready) {
+            $require($ready, 'Bunny '.$capability.' configuration is not ready; check the environment or dashboard settings.');
+        }
         $playbackTtl = (int) config('playback.signed_url_ttl_seconds');
         $refreshMargin = (int) config('playback.manifest_refresh_margin_seconds');
         $require(
@@ -661,8 +648,8 @@ class ProductionPreflight extends Command
         );
         $require(
             is_array($certificateTemplateSize)
-                && (int) ($certificateTemplateSize[0] ?? 0) === CertificateArtworkRenderer::WIDTH
-                && (int) ($certificateTemplateSize[1] ?? 0) === CertificateArtworkRenderer::HEIGHT,
+                && (int) $certificateTemplateSize[0] === CertificateArtworkRenderer::WIDTH
+                && (int) $certificateTemplateSize[1] === CertificateArtworkRenderer::HEIGHT,
             'The approved certificate paper must be readable at its original size.'
         );
         $require(
@@ -953,7 +940,7 @@ class ProductionPreflight extends Command
 
         $publicOrigin = rtrim(trim((string) config('public_links.base_url')), '/');
         $releasePolicy = app(AppReleasePolicyService::class);
-        $releaseChannels = $releasePolicy->launchReadiness()['channels'] ?? [];
+        $releaseChannels = $releasePolicy->launchReadiness()['channels'];
         $androidAssociationRequired = collect([
             AppReleasePolicyService::CHANNEL_PLAY,
             AppReleasePolicyService::CHANNEL_DIRECT,
@@ -1121,7 +1108,7 @@ class ProductionPreflight extends Command
             }
         }
 
-        return $message.' ['.($lastFailure ?? 'unknown').']';
+        return $message.' ['.$lastFailure.']';
     }
 
     /** @return list<string> */
@@ -1168,7 +1155,6 @@ class ProductionPreflight extends Command
         return is_string($value) ? trim($value) !== '' : $value !== null;
     }
 
-
     private function validAndroidAssociation(Response $response): bool
     {
         if (! $response->successful()) {
@@ -1213,27 +1199,11 @@ class ProductionPreflight extends Command
 
     private function validSocialPublicApiUrl(string $url): bool
     {
-        if ($url === '' || filter_var($url, FILTER_VALIDATE_URL) === false) {
-            return false;
-        }
-
-        $parts = parse_url($url);
-        if (! is_array($parts)) {
-            return false;
-        }
-
-        return strtolower((string) ($parts['scheme'] ?? '')) === 'https'
-            && ProductionHost::publicHost((string) ($parts['host'] ?? ''))
-            && ! isset($parts['user'])
-            && ! isset($parts['pass'])
-            && ! isset($parts['query'])
-            && ! isset($parts['fragment'])
-            && rtrim((string) ($parts['path'] ?? ''), '/') === '/api/v1';
+        return SocialEndpoint::isPublicApi($url);
     }
 
     private function validSocialReturnUrl(string $url): bool
     {
         return $url === 'rokn://auth';
     }
-
 }

@@ -6,7 +6,9 @@ namespace Tests\Feature;
 
 use App\Console\Commands\ProductionPreflight;
 use App\Models\Lesson;
+use App\Models\Setting;
 use App\Services\AppReleasePolicyService;
+use App\Services\BunnyConfiguration;
 use App\Services\ProductSchemaReadiness;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
@@ -404,6 +406,9 @@ class ProductionPreflightTest extends TestCase
         self::assertIsString($credentials);
         $androidFingerprint = implode(':', array_fill(0, 32, 'AB'));
 
+        $settings = new Setting;
+        $settings->forceFill(['bunny_enabled' => true]);
+        $this->app->instance(BunnyConfiguration::class, BunnyConfiguration::forSettings($settings));
         try {
             file_put_contents($credentials, json_encode([
                 'project_id' => 'rokn-production',
@@ -523,6 +528,7 @@ class ProductionPreflightTest extends TestCase
             self::assertSame(1, Artisan::call('rokn:preflight', ['--configuration-only' => true]));
             self::assertStringContainsString('FIREBASE_CREDENTIALS_BASE64', Artisan::output());
         } finally {
+            $this->app->forgetInstance(BunnyConfiguration::class);
             if (is_string($credentials) && is_file($credentials)) {
                 unlink($credentials);
             }

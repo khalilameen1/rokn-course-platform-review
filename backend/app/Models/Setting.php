@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\BunnyConfiguration;
 use App\Services\PublicAppSettingsService;
 use App\Support\AfterCommitCacheInvalidation;
 use App\Support\DatabaseCapabilities;
@@ -72,7 +73,7 @@ class Setting extends Model
         'ai_plan_policy',
     ];
 
-    /** @var array */
+    /** @var array<string, string> */
     protected $casts = [
         'direct_checkout_discount_percent' => 'decimal:2',
         'bunny_enabled' => 'boolean',
@@ -230,8 +231,6 @@ class Setting extends Model
      */
     public function isBunnyConfigured(): bool
     {
-        return $this->bunny_enabled
-            && ! empty(config('bunny.stream_api_key') ?: $this->bunny_api_key_secret)
-            && ! empty(config('bunny.library_id') ?: $this->bunny_library_id);
+        return BunnyConfiguration::forSettings($this)->isEnabled();
     }
 }

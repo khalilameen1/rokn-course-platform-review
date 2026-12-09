@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Setting;
+use App\Support\ProductionHost;
 
 /** Resolves provider and delivery configuration; never performs remote IO. */
 class BunnyConfiguration
 {
     public const LIBRARY_ID_MAX_LENGTH = 40;
+
     public const LIBRARY_ID_PATTERN = '/^\d+$/';
+
     public const HOSTNAME_MAX_LENGTH = 253;
+
     public const HOSTNAME_PATTERN = '/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i';
+
     public const SECRET_MAX_LENGTH = 4096;
 
     private ?Setting $settings = null;
@@ -40,9 +45,16 @@ class BunnyConfiguration
      */
     public function isEnabled(): bool
     {
-        $settings = $this->getSettings();
+        return (bool) $this->getSettings()?->bunny_enabled
+            && filled($this->getApiKey()) && filled($this->getLibraryId());
+    }
 
-        return $settings && $settings->isBunnyConfigured();
+    public static function forSettings(Setting $settings): self
+    {
+        $configuration = new self;
+        $configuration->settings = $settings;
+
+        return $configuration;
     }
 
     /**
@@ -112,6 +124,35 @@ class BunnyConfiguration
         $key = trim((string) config('bunny.storage_token_auth_key'));
 
         return $key !== '' ? $key : null;
+    }
+
+    /** @return array{stream: bool, upload: bool, playback: bool, signing: bool, assets: bool} */
+    public function readiness(): array
+    {
+        try {
+            return $this->configuredReadiness();
+        } catch (\Throwable) {
+            return array_fill_keys(['stream', 'upload', 'playback', 'signing', 'assets'], false);
+        }
+    }
+
+    /** @return array{stream: bool, upload: bool, playback: bool, signing: bool, assets: bool} */
+    private function configuredReadiness(): array
+    {
+        $enabled = (bool) $this->getSettings()?->bunny_enabled;
+        $stream = $this->isEnabled();
+
+        return [
+            'stream' => $stream,
+            'upload' => $stream && (int) config('bunny.connect_timeout_seconds', 0) > 0
+                && (int) config('bunny.upload_timeout_seconds', 0) >= 60,
+            'playback' => $enabled && ProductionHost::bare((string) $this->getCdnHostname()),
+            'signing' => $enabled && filled($this->getSecurityKey()),
+            'assets' => $enabled && filled($this->getStorageZoneName())
+                && filled($this->getStoragePassword())
+                && ProductionHost::bare((string) $this->getStorageCdnHostname())
+                && filled($this->getStorageSecurityKey()),
+        ];
     }
 
     public function getSecurityKey(): ?string
