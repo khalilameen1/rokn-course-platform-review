@@ -63,10 +63,7 @@ final class SendLearningNudges extends Command
             return self::SUCCESS;
         }
 
-        $recipients = fn (array $seen) => User::query()
-            ->where('role', 'client')
-            ->where('active', true)
-            ->where('notifications_status', true)
+        $recipients = fn (array $seen) => NotificationDeliveryPolicy::eligiblePushRecipients('learning_nudge')
             ->where(function ($query) use ($due): void {
                 foreach ($due as $preference) {
                     $query->orWhere(function ($window) use ($preference): void {

@@ -105,6 +105,24 @@ final class LearningReminderPreferenceTest extends TestCase
         $this->assertDatabaseHas('student_notifications', ['user_id' => $due->id, 'notification_type' => 'learning_nudge']);
     }
 
+    public function test_due_reminders_exclude_inactive_accounts_but_not_marketing_opt_outs(): void
+    {
+        Queue::fake([SendUserPushNotification::class]);
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-05 17:00:00', 'UTC'));
+        $inactive = $this->learner('inactive-reminder@rokn.test');
+        $inactive->forceFill(['active' => false])->save();
+        $due = $this->learner('reminder-without-marketing@rokn.test');
+        $due->forceFill(['marketing_notifications_enabled' => false])->save();
+
+        $this->artisan('learning:send-nudges --limit=1')->assertSuccessful();
+
+        $this->assertDatabaseMissing('student_notifications', ['user_id' => $inactive->id]);
+        $this->assertDatabaseHas('student_notifications', [
+            'user_id' => $due->id, 'notification_type' => 'learning_nudge',
+        ]);
+        self::assertSame(1, StudentNotification::query()->count());
+    }
+
     public function test_batches_continue_only_while_full_and_never_reload_a_learner(): void
     {
         Queue::fake([SendUserPushNotification::class]);
