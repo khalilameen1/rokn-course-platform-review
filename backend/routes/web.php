@@ -267,7 +267,7 @@ Route::group(['prefix' => 'dashboard', 'namespace' => 'Admin', 'as' => 'admin.',
         ->only(['index', 'create', 'edit']);
     // Legacy categories and grades are not editable here: no course editor
     // field, learner screen or routed category API reads them any more.
-    Route::resource('coupons', 'CouponController')->except(['show']);
+    Route::resource('coupons', 'CouponController')->only(['index', 'create', 'edit']);
 
     // Course Codes Management
     Route::get('course-codes/export-pdf', 'CourseCodeController@exportToPdf')->name('course-codes.export-pdf');

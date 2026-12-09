@@ -16,7 +16,7 @@ final class RetiredDashboardWritesTest extends TestCase
     {
         $this->withoutMiddleware(RequireAdminMfa::class);
         $this->actingAs(User::query()->forceCreate(['role' => 'admin', 'active' => true]), 'web');
-        foreach (['teachers', 'moderators', 'users', 'paths', 'levels', 'operating-costs'] as $entity) {
+        foreach (['teachers', 'moderators', 'users', 'paths', 'levels', 'operating-costs', 'coupons'] as $entity) {
             foreach (['store', 'update', 'destroy'] as $action) {
                 self::assertFalse(Route::has('admin.'.$entity.'.'.$action));
             }

@@ -3,16 +3,17 @@
 `AdminContentInventoryReadService::courses()` defines the dashboard's logical
 course inventory. It includes unpublished/unlisted original courses and excludes
 soft-deleted courses, revision working copies and retained publication archives.
-Coupon create/edit choices and the grade course list use this same query. This
+Coupon create/edit choices use this query. This
 is not the public discovery filter: administrators can prepare an offer before
 publishing a course.
 
 `AdminCouponAuthoringService` owns coupon mutations. It receives validated fields,
 an optional uploaded image, explicit editor/request identities, and a creation
 receipt callback. It does not resolve an HTTP request, controller or receipt
-adapter. `CouponController` owns form validation, view/redirect selection and
-mapping domain errors back to the form. `CouponEditorVersion` is shared by the
-read form and locked writes, including the featured image path.
+adapter. Filament's native coupon forms own validation and error presentation.
+`CouponController` only redirects old read URLs to those forms; its old write
+routes are closed. `CouponEditorVersion` is shared by the form and locked writes,
+including the featured image path.
 
 Creation stages immutable image bytes with the existing orphan ledger, then
 locks the selected canonical course and commits the coupon, photo reference and
@@ -29,4 +30,5 @@ explicitly rather than silently converting it to an all-course campaign. The
 existing model protections for redeemed campaign terms remain in effect.
 
 Regression coverage was added in `AdminCouponManagementTest` and the
-HTTP receipt-failure/legacy-resume cases in `TrackedAuthoringUploadRetryTest`.
+receipt-failure/resume cases in `TrackedAuthoringUploadRetryTest` through the
+same receipt owner and writers used by the native forms.
