@@ -1,3 +1,4 @@
+import {sameSocialAuthAttempt} from './socialAuthAttemptIdentity';
 import {isSocialProvider, type SocialProvider} from './socialAuthTypes';
 import {serializeSecureSessionMutation} from './secureSessionMutation';
 import {
@@ -22,18 +23,6 @@ export type PendingSocialAuthAttempt = {
   providerName?: string;
   completedSession?: unknown;
 };
-
-const sameAttempt = (
-  current: Partial<PendingSocialAuthAttempt> | null,
-  expected: PendingSocialAuthAttempt,
-) =>
-  Boolean(
-    current &&
-      current.provider === expected.provider &&
-      current.verifier === expected.verifier &&
-      current.startedAt === expected.startedAt &&
-      (current.purpose ?? 'login') === (expected.purpose ?? 'login'),
-  );
 
 const readForMutation = async () => {
   const value = await secureGetItem(PENDING_SOCIAL_AUTH_KEY);
@@ -68,7 +57,7 @@ export const replacePendingSocialAuthAttempt = (
 ) =>
   serializeSecureSessionMutation(async () => {
     const current = await readForMutation();
-    if (!sameAttempt(current, expected)) return false;
+    if (!sameSocialAuthAttempt(current, expected)) return false;
     await secureSetItem(PENDING_SOCIAL_AUTH_KEY, JSON.stringify(replacement));
     return true;
   });
@@ -130,7 +119,7 @@ export const deletePendingSocialAuthAttempt = (
   serializeSecureSessionMutation(async () => {
     if (expected) {
       const current = await readForMutation();
-      if (!sameAttempt(current, expected)) return false;
+      if (!sameSocialAuthAttempt(current, expected)) return false;
     }
     await secureDeleteItem(PENDING_SOCIAL_AUTH_KEY);
     return true;

@@ -128,7 +128,12 @@ describe('secure mobile session persistence', () => {
     expect(secureValues.has('rokn.auth.storage-probe.v1')).toBe(false);
   });
 
-  it('does not let an old social result replace or delete a newer attempt', async () => {
+  it.each([
+    {provider: 'apple' as const},
+    {verifier: 'C'.repeat(64)},
+    {startedAt: '2026-09-02T08:01:00.000Z'},
+    {purpose: 'reauth' as const},
+  ])('does not let an old social result replace or delete a different attempt %j', async changed => {
     const oldAttempt = {
       provider: 'google' as const,
       verifier: 'A'.repeat(64),
@@ -139,9 +144,7 @@ describe('secure mobile session persistence', () => {
     };
     const newerAttempt = {
       ...oldAttempt,
-      verifier: 'C'.repeat(64),
-      challenge: 'D'.repeat(43),
-      startedAt: '2026-09-02T08:01:00.000Z',
+      ...changed,
     };
     await savePendingSocialAuthAttempt(oldAttempt);
     await savePendingSocialAuthAttempt(newerAttempt);
@@ -156,6 +159,23 @@ describe('secure mobile session persistence', () => {
       false,
     );
     await expect(loadPendingSocialAuthAttempt()).resolves.toEqual(newerAttempt);
+  });
+
+  it('keeps one login owner as callback and completion receipts are recorded', async () => {
+    const attempt = {
+      provider: 'google' as const,
+      verifier: 'A'.repeat(64),
+      flow: 'browser' as const,
+      startedAt: '2026-09-02T08:00:00.000Z',
+    };
+    await savePendingSocialAuthAttempt(attempt);
+    const callback = {...attempt, purpose: 'login' as const, callbackUrl: 'rokn://auth?code=completed'};
+    await expect(replacePendingSocialAuthAttempt(attempt, callback)).resolves.toBe(true);
+    const completed = {...callback, completedSession: {api_token: 'durable-login'}};
+    await expect(replacePendingSocialAuthAttempt(attempt, completed)).resolves.toBe(true);
+    await expect(loadPendingSocialAuthAttempt()).resolves.toEqual(completed);
+    await expect(deletePendingSocialAuthAttempt(attempt)).resolves.toBe(true);
+    await expect(loadPendingSocialAuthAttempt()).resolves.toBeNull();
   });
 
   it('imports installed Android credentials before opening the Expo store and retries an interrupted import', async () => {

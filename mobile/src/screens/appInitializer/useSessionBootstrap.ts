@@ -1,3 +1,4 @@
+import {socialAuthAttemptKey} from '../../services/socialAuthAttemptIdentity';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Alert, AppState} from 'react-native';
 import {useDispatch} from 'react-redux';
@@ -10,7 +11,6 @@ import {
   loadSecureSession,
   peekSecureSession,
   restoreSecureAuthState,
-  type PendingSocialAuthAttempt,
 } from '../../services/secureSession';
 import {resumePendingSocialAuth} from '../../services/socialAuth';
 import {
@@ -20,16 +20,6 @@ import {
 import {resumeCompleteGuestAccountMigration} from '../../services/guestAccountMigration';
 import {settleWithin} from '../../utils/settleWithin';
 import {getInitialAppUrl} from '../../navigation/roknLinking';
-
-const pendingAttemptOwner = (attempt: PendingSocialAuthAttempt | null) =>
-  attempt
-    ? [
-        attempt.provider,
-        attempt.verifier,
-        attempt.startedAt,
-        attempt.purpose ?? 'login',
-      ].join(':')
-    : '';
 
 export const useSessionBootstrap = () => {
   const dispatch = useDispatch<AppDispatch>();
@@ -91,7 +81,7 @@ export const useSessionBootstrap = () => {
         const ownerAttempt = await loadPendingSocialAuthAttempt().catch(
           () => null,
         );
-        const ownerAttemptKey = pendingAttemptOwner(ownerAttempt);
+        const ownerAttemptKey = socialAuthAttemptKey(ownerAttempt);
         const stillOwnsGuestSession = () => {
           const current = peekSecureSession();
           return (
@@ -115,7 +105,7 @@ export const useSessionBootstrap = () => {
           if (!message) return;
 
           const pending = await loadPendingSocialAuthAttempt().catch(() => null);
-          const pendingKey = pendingAttemptOwner(pending);
+          const pendingKey = socialAuthAttemptKey(pending);
           if (
             !mounted.current ||
             !stillOwnsGuestSession() ||
@@ -150,7 +140,7 @@ export const useSessionBootstrap = () => {
                         if (
                           !mounted.current ||
                           !stillOwnsGuestSession() ||
-                          pendingAttemptOwner(currentAttempt) !== pendingKey
+                          socialAuthAttemptKey(currentAttempt) !== pendingKey
                         ) {
                           return;
                         }

@@ -1,3 +1,4 @@
+import {sameSocialAuthAttempt} from './socialAuthAttemptIdentity';
 import {savePendingWelcomeBonus} from './pendingWelcomeBonus';
 import {settleWithin} from '../utils/settleWithin';
 import {sha256Hex} from '../utils/sha256';
@@ -13,15 +14,6 @@ import {
   type PendingSocialAuthAttempt,
 } from './secureSession';
 import type {SocialAuthSession} from './socialAuthTypes';
-
-const sameAttempt = (
-  left: PendingSocialAuthAttempt,
-  right: PendingSocialAuthAttempt,
-) =>
-  left.provider === right.provider &&
-  left.verifier === right.verifier &&
-  left.startedAt === right.startedAt &&
-  (left.purpose ?? 'login') === (right.purpose ?? 'login');
 
 const belongsToCommittedLogin = (bearer: string) => {
   const snapshot = peekSecureSession();
@@ -42,7 +34,7 @@ export const persistCompletedSocialLogin = async (
   session: SocialAuthSession,
 ) => {
   const current = await loadPendingSocialAuthAttempt();
-  if (!current || !sameAttempt(current, pending)) {
+  if (!current || !sameSocialAuthAttempt(current, pending)) {
     const committed = await loadSecureSession().catch(() => null);
     return (
       extractApiToken(committed) === session.api_token ||
@@ -91,7 +83,7 @@ export const persistCompletedSocialLogin = async (
     }
 
     const afterWrite = await loadPendingSocialAuthAttempt().catch(() => null);
-    if (afterWrite && sameAttempt(afterWrite, pending)) {
+    if (afterWrite && sameSocialAuthAttempt(afterWrite, pending)) {
       await deletePendingSocialAuthAttempt(afterWrite).catch(() => undefined);
     }
   })();

@@ -245,6 +245,10 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 ## الدخول والجلسات
 
+`mobile/src/services/socialAuthAttemptIdentity.ts` يحدد هوية محاولة الدخول للتخزين والاستكمال واستعادة الجلسة
+تغيير رابط الرجوع أو إضافة إيصال الجلسة لا ينشئ محاولة جديدة وتظل إعادة التحقق مختلفة عن تسجيل الدخول
+فحوص الاستبدال والحذف المشروط في `secureSession.test.ts` وفحوص الاستكمال والاستعادة تغطي المستهلكين
+
 إنهاء الجلسة على الجهاز في [accountExit](../mobile/src/services/accountExit.ts)
 الشبكة تطلب معالجة انتهاء الصلاحية والإعدادات تطلب الخروج أو الحذف من نفس الخدمة
 

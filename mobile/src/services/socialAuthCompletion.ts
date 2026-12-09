@@ -1,3 +1,4 @@
+import {socialAuthAttemptKey} from './socialAuthAttemptIdentity';
 import {defer, firstValueFrom, retry, timer} from 'rxjs';
 import {Platform} from 'react-native';
 
@@ -31,20 +32,12 @@ const completionFlights = new Map<
   {bearer?: string; promise: Promise<SocialAuthSession>}
 >();
 
-const attemptKey = (pending: PendingSocialAuthAttempt) =>
-  [
-    pending.provider,
-    pending.verifier,
-    pending.startedAt,
-    pending.purpose ?? 'login',
-  ].join('|');
-
 const runCompletion = (
   pending: PendingSocialAuthAttempt,
   options: SocialAuthOptions,
   operation: (bearer: string | undefined) => Promise<SocialAuthSession>,
 ) => {
-  const key = attemptKey(pending);
+  const key = socialAuthAttemptKey(pending);
   const bearer =
     pending.purpose === 'reauth' ? options.reauthenticationBearer?.trim() : undefined;
   if (pending.purpose === 'reauth' && !bearer) {
