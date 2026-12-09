@@ -17,6 +17,7 @@ export type PendingSocialAuthAttempt = {
   purpose?: 'login' | 'reauth';
   authorizationApiUrl?: string;
   nativeToken?: string;
+  googleCompletionCode?: string;
   authorizationCode?: string;
   providerName?: string;
   completedSession?: unknown;
@@ -91,6 +92,9 @@ export const loadPendingSocialAuthAttempt = async () => {
           !/^https:\/\/[^/?#\s]+\/[^?#\s]+\/?$/i.test(
             attempt.authorizationApiUrl,
           ))) ||
+      (attempt.googleCompletionCode !== undefined &&
+        (attempt.provider !== 'google' || attempt.flow !== 'native' ||
+         typeof attempt.googleCompletionCode !== 'string' || !/^[A-Za-z0-9]{72}$/.test(attempt.googleCompletionCode))) ||
       (attempt.nativeToken !== undefined &&
         (attempt.flow !== 'native' ||
           typeof attempt.nativeToken !== 'string' ||

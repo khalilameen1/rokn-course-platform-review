@@ -18,39 +18,8 @@ import {
   socialAuthMessage,
 } from '../../services/socialAuthErrors';
 import {resumeCompleteGuestAccountMigration} from '../../services/guestAccountMigration';
+import {settleWithin} from '../../utils/settleWithin';
 import {getInitialAppUrl} from '../../navigation/roknLinking';
-
-type DeadlineResult<T> =
-  | {status: 'fulfilled'; value: T}
-  | {status: 'rejected'}
-  | {status: 'timeout'};
-
-const settleByDeadline = <T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-): Promise<DeadlineResult<T>> =>
-  new Promise(resolve => {
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      resolve({status: 'timeout'});
-    }, timeoutMs);
-    promise.then(
-      value => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve({status: 'fulfilled', value});
-      },
-      () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve({status: 'rejected'});
-      },
-    );
-  });
 
 const pendingAttemptOwner = (attempt: PendingSocialAuthAttempt | null) =>
   attempt
@@ -217,7 +186,16 @@ export const useSessionBootstrap = () => {
     const resumePendingAfterGuestRestore = async (
       initialUrlFlight: Promise<string | null>,
     ) => {
-      const initialUrl = await settleByDeadline(initialUrlFlight, 1_000);
+      const initialUrl = await settleWithin<
+        {status: 'fulfilled'; value: string | null} | {status: 'rejected' | 'timeout'}
+      >(
+        initialUrlFlight.then(
+          value => ({status: 'fulfilled', value} as const),
+          () => ({status: 'rejected'} as const),
+        ),
+        {status: 'timeout'},
+        1_000,
+      );
       if (!active) return;
       if (initialUrl.status === 'fulfilled') {
         void resumePendingAuthentication(initialUrl.value);

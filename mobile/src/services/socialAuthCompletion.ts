@@ -1,3 +1,4 @@
+import {defer, firstValueFrom, retry, timer} from 'rxjs';
 import {Platform} from 'react-native';
 
 import {publicRequest, type RoknRequestConfig} from '../constants/api';
@@ -80,7 +81,7 @@ const completionConfig = (bearer?: string): RoknRequestConfig => {
   };
 };
 
-const completeBrowserCode = async (
+const completeAttemptCode = async (
   code: string,
   pending: PendingSocialAuthAttempt,
   bearer: string | undefined,
@@ -98,6 +99,7 @@ const completeBrowserCode = async (
   const body = {
     code,
     code_verifier: pending.verifier,
+    ...(pending.googleCompletionCode ? {id_token: pending.nativeToken} : {}),
     device_os: Platform.OS,
     device_type: Platform.OS,
     device_id: installationId,
@@ -111,40 +113,28 @@ const completeBrowserCode = async (
   );
 };
 
-const retrySocialCompletion = async <T>(
+const retrySocialCompletion = <T>(
   request: (timeout: number) => Promise<T>,
   attemptTimeout = 8_000,
 ): Promise<T> => {
-  const retryDelays = [0, 700, 1500, 3000];
-  const deadlineAt = Date.now() + COMPLETION_BUDGET_MS;
+  const delays = [700, 1500, 3000];
+  const deadline = Date.now() + COMPLETION_BUDGET_MS;
+  const attempt = defer(() => {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error('LOGIN_TIMEOUT');
+    return request(Math.min(attemptTimeout, remaining));
+  });
 
-  for (let index = 0; index < retryDelays.length; index += 1) {
-    const delay = retryDelays[index];
-    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-    const remainingBudget = deadlineAt - Date.now();
-    if (remainingBudget <= 0) throw new Error('LOGIN_TIMEOUT');
-
-    try {
-      return await request(Math.max(1, Math.min(attemptTimeout, remainingBudget)));
-    } catch (error) {
+  return firstValueFrom(attempt.pipe(retry({
+    count: delays.length,
+    delay: (error, retryNumber) => {
       const status = socialAuthResponseStatus(error);
-      const retryable =
-        status === 0 ||
-        status === 408 ||
-        status === 429 ||
-        status >= 500 ||
-        (status === 409 &&
-          socialAuthResponseCode(error) === 'SOCIAL_LOGIN_IN_PROGRESS');
-      if (
-        !retryable ||
-        index === retryDelays.length - 1 ||
-        Date.now() >= deadlineAt
-      ) {
-        throw error;
-      }
-    }
-  }
-  throw new Error('LOGIN_UNAVAILABLE');
+      const retryable = status === 0 || status === 408 || status === 429 || status >= 500 ||
+        (status === 409 && socialAuthResponseCode(error) === 'SOCIAL_LOGIN_IN_PROGRESS');
+      if (!retryable || Date.now() >= deadline) throw error;
+      return timer(delays[retryNumber - 1]);
+    },
+  })));
 };
 
 export const exchangeAppleSocialToken = (
@@ -185,6 +175,35 @@ export const exchangeAppleSocialToken = (
     }
     return session;
   });
+
+export const finishAttemptCode = async (
+  code: string,
+  pending: PendingSocialAuthAttempt,
+  options: SocialAuthOptions,
+) => {
+  try {
+    return await runCompletion(pending, options, async bearer => {
+      const response = await completeAttemptCode(code, pending, bearer);
+      const session = socialAuthSessionFromResponse(
+        response?.data,
+        pending.provider,
+      );
+      if ((pending.purpose ?? 'login') === 'login') {
+        if (!(await persistCompletedSocialLogin(pending, session))) {
+          throw new Error('LOGIN_SESSION_INVALID');
+        }
+      } else {
+        await deletePendingSocialAuthAttempt(pending);
+      }
+      return session;
+    });
+  } catch (error) {
+    if (socialAuthCompletionIsTerminal(error)) {
+      await deletePendingSocialAuthAttempt(pending);
+    }
+    throw error;
+  }
+};
 
 export const resumePendingSocialAuth = async (
   callbackUrl?: string | null,
@@ -256,6 +275,10 @@ export const resumePendingSocialAuth = async (
     }
   }
 
+  if (pending.flow === 'native' && pending.provider === 'google' && pending.nativeToken && pending.googleCompletionCode) {
+    return finishAttemptCode(pending.googleCompletionCode, pending, options);
+  }
+
   const returnedUrl =
     callbackUrl && isSocialAuthCallbackUrl(callbackUrl)
       ? callbackUrl
@@ -308,31 +331,5 @@ export const resumePendingSocialAuth = async (
     throw new Error('LOGIN_CODE_MISSING');
   }
 
-  try {
-    return await runCompletion(pending, options, async bearer => {
-      const response = await completeBrowserCode(code, pending, bearer);
-      const session = socialAuthSessionFromResponse(
-        response?.data,
-        pending.provider,
-      );
-      if (purpose === 'login') {
-        if (
-          !(await persistCompletedSocialLogin(
-            {...pending, callbackUrl: returnedUrl},
-            session,
-          ))
-        ) {
-          throw new Error('LOGIN_SESSION_INVALID');
-        }
-      } else {
-        await deletePendingSocialAuthAttempt(pending);
-      }
-      return session;
-    });
-  } catch (error) {
-    if (socialAuthCompletionIsTerminal(error)) {
-      await deletePendingSocialAuthAttempt(pending);
-    }
-    throw error;
-  }
+  return finishAttemptCode(code, {...pending, callbackUrl: returnedUrl}, options);
 };
