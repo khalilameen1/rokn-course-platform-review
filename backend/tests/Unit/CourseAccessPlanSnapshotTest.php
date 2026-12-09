@@ -34,6 +34,17 @@ final class CourseAccessPlanSnapshotTest extends TestCase
         CourseAccessPlanSnapshot::assertValidForPlan(41, $snapshot);
     }
 
+    public function test_unsupported_snapshot_version_is_rejected(): void
+    {
+        $snapshot = $this->snapshot();
+        $snapshot['version'] = 999;
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Unsupported access-plan snapshot version.');
+
+        CourseAccessPlanSnapshot::assertValidForPlan(41, $snapshot);
+    }
+
     /** @return array<string, mixed> */
     private function snapshot(): array
     {

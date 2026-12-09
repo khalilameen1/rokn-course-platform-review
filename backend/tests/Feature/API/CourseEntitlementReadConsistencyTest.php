@@ -217,12 +217,11 @@ final class CourseEntitlementReadConsistencyTest extends TestCase
     public function test_invalid_paid_plan_snapshot_keeps_learning_but_never_paid_features(): void
     {
         $enrollment = $this->enrollment('paid');
+        $snapshot = $enrollment->access_plan_snapshot;
+        // Valid JSON shape, but one request cannot reserve more than the course budget.
+        $snapshot['request_reserve_usd'] = number_format((float) $snapshot['ai_budget_usd'] + 1, 6, '.', '');
         DB::table('course_enrollments')->where('id', $enrollment->id)->update([
-            'access_plan_snapshot' => json_encode([
-                'version' => 999,
-                'plan_id' => $this->guidedPlan->id,
-                'code' => CourseAccessPlan::GUIDED,
-            ], JSON_THROW_ON_ERROR),
+            'access_plan_snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR),
         ]);
 
         $access = app(CourseEntitlementService::class);
