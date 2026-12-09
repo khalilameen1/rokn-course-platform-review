@@ -59,7 +59,7 @@ jest.mock('../src/navigation/roknLinking', () => {
     },
     getInitialAppUrl: async () => null,
     isRoknNavigationReady: () => true,
-    resetRoknLinking: jest.fn(),
+    resetRoknLinking: actual.resetRoknLinking,
     markRoknNavigationReady: jest.fn(),
     flushLateInitialDestination: jest.fn(),
   };
@@ -477,6 +477,24 @@ describe('root bottom tabs', () => {
     }
   });
 
+  it('opens the course without offering an upgrade again after a completed browser payment', async () => {
+    const checkouts = require('../src/services/api/courseCheckout');
+    const resume = jest.spyOn(checkouts, 'resumeCourseCheckout').mockResolvedValueOnce({id: 'settled', courseId: '11', status: 'completed'});
+    const claim = {
+      returnTo: {name: 'CourseDetails' as const, params: {courseId: '11', openFullTrackUpgrade: true}},
+      checkoutId: 'settled', receipt: 'stored-return', createdAt: serverNowMs(),
+      storageKey: 'checkout-return', accountBoundary: {scope: 'user-7', epoch: 1},
+    };
+    jest.spyOn(checkoutReturns, 'claimPendingCheckoutReturn').mockResolvedValueOnce(claim);
+    try {
+      await open();
+      expect(resume).toHaveBeenCalledWith('settled');
+      expect(currentRoute()?.params).toEqual({courseId: '11'});
+    } finally {
+      resume.mockRestore();
+    }
+  });
+
   it.each(
     (['login', 'checkout'] as const).flatMap(kind =>
       (['no tap', 'tap after receipt', 'tap before receipt'] as const).map(
@@ -519,7 +537,7 @@ describe('root bottom tabs', () => {
         >('../src/navigation/roknLinking');
         const unsubscribe = roknLinking.subscribe!(jest.fn());
         try {
-          const deliver = native.mock.calls[0][1];
+          const deliver = native.mock.lastCall![1];
           await act(async () => deliver({url: 'https://rokn.app/course/72'}));
           expect(currentRoute()?.params).toMatchObject({courseId: '72'});
         } finally {

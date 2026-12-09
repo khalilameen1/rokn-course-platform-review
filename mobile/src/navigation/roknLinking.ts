@@ -4,7 +4,12 @@ import {
 } from '@react-navigation/native';
 import {Linking} from 'react-native';
 
-import {latestExternalTap, recordLaunchLink, recordLinkTap} from './externalNavigationTap';
+import {
+  externalNavigationVersion,
+  latestExternalTap,
+  recordLaunchLink,
+  recordLinkTap,
+} from './externalNavigationTap';
 import {openRoknDestination} from './rootNavigation';
 import {
   parseRoknDestination,
@@ -15,9 +20,8 @@ import {
 import {rootResetState} from './rootRoutes';
 import type {RootStackParamList} from './types';
 
-let lastDeliveredDestination = '';
-let lastDeliveredAt = 0;
-let lateInitialDestination: RoknDestination | null = null;
+let lastLink: {key: string; at: number; version: number} | undefined;
+let pendingDestination: RoknDestination | null = null;
 // The native launch URL is read once per process and can resolve after a later tap.
 let navigationReady = false;
 const WARM_LINK_DEDUPE_MS = 1_500;
@@ -31,23 +35,27 @@ export const getInitialAppUrl = () => {
   return initialAppUrlFlight;
 };
 
-const rememberDeliveredDestination = (destination: RoknDestination) => {
-  lastDeliveredDestination = roknDestinationKey(destination);
-  lastDeliveredAt = Date.now();
+const rememberLink = (destination: RoknDestination) => {
+  lastLink = {
+    key: roknDestinationKey(destination),
+    at: Date.now(),
+    version: externalNavigationVersion(),
+  };
 };
 
 const deliverLateInitialUrl = (url: string | null) => {
   const destination = parseRoknDestination(url);
   if (!destination || !recordLaunchLink()) return;
-  rememberDeliveredDestination(destination);
+  rememberLink(destination);
   if (!navigationReady || !openRoknDestination(destination)) {
-    lateInitialDestination = destination;
+    pendingDestination = destination;
   }
 };
 
 export const resetRoknLinking = () => {
   navigationReady = false;
-  lateInitialDestination = null;
+  pendingDestination = null;
+  lastLink = undefined;
 };
 
 export const isRoknNavigationReady = () => navigationReady;
@@ -57,14 +65,14 @@ export const markRoknNavigationReady = () => {
 };
 
 export const flushLateInitialDestination = () => {
-  if (!navigationReady || !lateInitialDestination) return false;
-  const destination = lateInitialDestination;
+  if (!navigationReady || !pendingDestination) return false;
+  const destination = pendingDestination;
   if (latestExternalTap() === 'notification') {
-    lateInitialDestination = null;
+    pendingDestination = null;
     return false;
   }
   if (!openRoknDestination(destination)) return false;
-  lateInitialDestination = null;
+  pendingDestination = null;
   return true;
 };
 
@@ -78,35 +86,30 @@ export const roknLinking: LinkingOptions<RootStackParamList> = {
     const destination = parseRoknDestination(url);
     if (destination) {
       if (!recordLaunchLink()) return null;
-      rememberDeliveredDestination(destination);
+      rememberLink(destination);
     }
     return url;
   },
-  subscribe(listener) {
+  subscribe() {
     const subscription = Linking.addEventListener('url', ({url}) => {
       const destination = parseRoknDestination(url);
       if (!destination) return;
-      recordLinkTap();
-      lateInitialDestination = null;
-      const destinationKey = roknDestinationKey(destination);
-      const now = Date.now();
-
-      if (openRoknDestination(destination)) {
-        lastDeliveredDestination = destinationKey;
-        lastDeliveredAt = now;
-        return;
-      }
-      if (!navigationReady) lateInitialDestination = destination;
+      const age = lastLink ? Date.now() - lastLink.at : Infinity;
       if (
-        destinationKey === lastDeliveredDestination &&
-        now - lastDeliveredAt >= 0 &&
-        now - lastDeliveredAt < WARM_LINK_DEDUPE_MS
+        lastLink &&
+        lastLink.key === roknDestinationKey(destination) &&
+        lastLink.version === externalNavigationVersion() &&
+        age >= 0 &&
+        age < WARM_LINK_DEDUPE_MS
       ) {
         return;
       }
-      lastDeliveredDestination = destinationKey;
-      lastDeliveredAt = now;
-      listener(url);
+      recordLinkTap();
+      rememberLink(destination);
+      // Use the same reset for every warm tap, including one received before the ref is ready.
+      pendingDestination = openRoknDestination(destination)
+        ? null
+        : destination;
     });
     return () => subscription.remove();
   },
