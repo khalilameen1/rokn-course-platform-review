@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Admin\NotificationsController;
-use App\Http\Requests\Admin\NotificationCampaignRequest;
+use App\Data\NotificationAuthoringInput;
 use App\Jobs\DeliverStudentNotificationChunk;
 use App\Jobs\SendStudentNotification;
 use App\Jobs\SendUserPushNotification;
@@ -14,6 +13,7 @@ use App\Models\FinancialEntitlementHold;
 use App\Models\NotificationCampaign;
 use App\Models\NotificationCampaignRecipient;
 use App\Models\StudentNotification;
+use App\Services\AdminNotificationCampaignAuthoringService;
 use App\Services\CourseContentNotificationService;
 use App\Services\CoursePublishingService;
 use App\Services\NotificationCampaignService;
@@ -21,7 +21,6 @@ use App\Services\StudentNotificationPresentationService;
 use App\Support\NotificationAudience;
 use App\Support\NotificationCampaignIntent;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -31,12 +30,9 @@ use Illuminate\Support\Str;
 use Kreait\Firebase\Contract\Messaging;
 use Mockery;
 use Tests\Support\EnrolledCourseWorkflowTestCase;
-use Tests\Support\ValidatesFormRequests;
 
 final class NotificationCampaignDeliveryTest extends EnrolledCourseWorkflowTestCase
 {
-    use ValidatesFormRequests;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -190,7 +186,7 @@ final class NotificationCampaignDeliveryTest extends EnrolledCourseWorkflowTestC
         Queue::fake([SendStudentNotification::class]);
         $admin = $this->user('notification-admin@example.com');
         $admin->forceFill(['role' => 'admin'])->save();
-        $request = Request::create('/admin/notifications', 'POST', [
+        $input = NotificationAuthoringInput::fromValidated((int) $admin->id, [
             'title_ar' => 'جرّب الكورس',
             'message_ar' => 'ابدأ أول خطوة الآن',
             'course_id' => $course->id,
@@ -198,9 +194,8 @@ final class NotificationCampaignDeliveryTest extends EnrolledCourseWorkflowTestC
             'authoring_request_id' => (string) Str::uuid(),
             'confirm_send' => '1',
         ]);
-        $request->setUserResolver(static fn () => $admin);
 
-        app()->call([app(NotificationsController::class), 'store'], ['request' => $this->validatedFormRequest(NotificationCampaignRequest::class, $request)]);
+        app(AdminNotificationCampaignAuthoringService::class)->author($input, static function (): void {});
 
         $campaign = NotificationCampaign::query()
             ->where('course_id', $course->id)
