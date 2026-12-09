@@ -27,6 +27,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\ProductionCourseCodeSchema;
 use Tests\TestCase;
 
 final class CourseEntitlementReadConsistencyTest extends TestCase
@@ -44,6 +45,8 @@ final class CourseEntitlementReadConsistencyTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        ProductionCourseCodeSchema::applySqliteBridge(includeCourses: true);
 
         $this->user = $this->learner();
         $this->course = $this->publishedCourse();
@@ -275,7 +278,6 @@ final class CourseEntitlementReadConsistencyTest extends TestCase
         }
         if ($kind === 'free') {
             return $this->createEnrollment([
-                'tenant_id' => 1,
                 'user_id' => $this->user->id,
                 'course_id' => $this->course->id,
                 'is_active' => true,
@@ -287,7 +289,6 @@ final class CourseEntitlementReadConsistencyTest extends TestCase
         $order = $this->paidPlanOrder('course_purchase', null, 200);
 
         return $this->createEnrollment([
-            'tenant_id' => 1,
             'user_id' => $this->user->id,
             'course_id' => $this->course->id,
             'order_id' => $order->id,
@@ -305,7 +306,6 @@ final class CourseEntitlementReadConsistencyTest extends TestCase
     {
         $code = new CourseCode;
         $code->forceFill([
-            'tenant_id' => 1,
             'code' => 'GRANT-'.$this->key(),
             'name' => 'Institutional grant',
             'type' => 'course',
@@ -332,7 +332,6 @@ final class CourseEntitlementReadConsistencyTest extends TestCase
         ]);
 
         return $this->createEnrollment([
-            'tenant_id' => 1,
             'user_id' => $this->user->id,
             'course_id' => $this->course->id,
             'order_id' => $order->id,
@@ -434,7 +433,6 @@ final class CourseEntitlementReadConsistencyTest extends TestCase
     {
         $course = new Course;
         $course->forceFill([
-            'tenant_id' => 1,
             'name_ar' => 'كورس اتساق الإتاحة',
             'name_en' => 'Entitlement consistency course',
             'description_ar' => 'كورس للاختبار',
