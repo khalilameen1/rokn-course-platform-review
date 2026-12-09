@@ -18,7 +18,7 @@ final class ProviderInvoiceReportServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['app.business_timezone' => 'Africa/Cairo']);
+        config(['learner_contracts.business_calendar.timezone' => 'Africa/Cairo']);
         Schema::create('operating_cost_pools', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('course_id')->nullable();

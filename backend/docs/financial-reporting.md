@@ -1,7 +1,7 @@
 # Reporting periods and cost evidence
 
 `ReportPeriod` freezes one UTC window for the page, its comparison and its queries.
-The visible business timezone is `app.business_timezone` (Cairo by default).
+The business calendar is shared with mobile in `resources/learner-contracts/business_calendar.json` and read through `BusinessClock`.
 
 - `today`: local midnight through now, compared with yesterday through the same local clock time
 - `7d`, `30d`, `90d`: trailing elapsed days, compared with the immediately preceding equal window

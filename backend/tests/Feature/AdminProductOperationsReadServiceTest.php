@@ -163,7 +163,7 @@ final class AdminProductOperationsReadServiceTest extends TestCase
 
     public function test_today_playback_count_uses_the_business_day_with_an_exclusive_end(): void
     {
-        config(['app.business_timezone' => 'Africa/Cairo']);
+        config(['learner_contracts.business_calendar.timezone' => 'Africa/Cairo']);
         $this->travelTo(Carbon::parse('2026-09-25 12:00:00', 'UTC'));
         [$start, $end] = BusinessClock::localDayRangeUtc('2026-09-25');
         $lesson = $this->lesson($this->course(), 'Day boundary');

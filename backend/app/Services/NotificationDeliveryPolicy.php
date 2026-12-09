@@ -99,8 +99,8 @@ final class NotificationDeliveryPolicy
     public static function nextAllowedAt(string $type, ?\DateTimeInterface $requested = null): Carbon
     {
         $time = $requested
-            ? Carbon::instance($requested)->setTimezone('Africa/Cairo')
-            : now('Africa/Cairo');
+            ? Carbon::instance($requested)->setTimezone(\App\Support\BusinessClock::timezoneName())
+            : now(\App\Support\BusinessClock::timezoneName());
         if (! self::isMarketing($type) && ! self::isLearningReminder($type)) {
             return $time->utc();
         }

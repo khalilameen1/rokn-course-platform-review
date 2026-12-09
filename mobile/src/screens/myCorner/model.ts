@@ -1,6 +1,7 @@
 import orderBy from 'lodash/orderBy';
 import {
   roknCalendarDay,
+  ROKN_TIME_ZONE,
   shiftRoknCalendarDay,
 } from '../../constants/roknCalendar';
 import type {LearningCourse, LearningDashboard} from '../../services/roknApi';
@@ -67,7 +68,7 @@ const checkinWeek = (
       key,
       day: new Date(`${key}T12:00:00Z`).toLocaleDateString('ar-EG', {
         weekday: 'long',
-        timeZone: 'Africa/Cairo',
+        timeZone: ROKN_TIME_ZONE,
       }),
       complete: activeDays.includes(key),
     };
@@ -94,7 +95,9 @@ export const buildMyCornerModel = ({
   signedIn: boolean;
 }) => {
   const courses = signedIn ? dashboard?.courses || [] : [];
-  const orderedCourses = dashboard?.shelf ? courses : orderedByRecentActivity(courses);
+  const orderedCourses = dashboard?.shelf
+    ? courses
+    : orderedByRecentActivity(courses);
   const hasActiveCourses =
     dashboard?.shelf?.hasActive ??
     orderedCourses.some(course => course.started && course.progress < 100);

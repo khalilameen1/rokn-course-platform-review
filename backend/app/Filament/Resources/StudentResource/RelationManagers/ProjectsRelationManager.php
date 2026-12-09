@@ -30,7 +30,7 @@ final class ProjectsRelationManager extends RelationManager
             TextColumn::make('review_status')->label('الحالة')->badge()->formatStateUsing(fn (string $state): string => match ($state) {
                 ProjectSubmission::STATUS_PASSED => 'اجتاز', ProjectSubmission::STATUS_NEEDS_RESUBMISSION => 'يحتاج إعادة', default => 'قيد المراجعة'
             }),
-            TextColumn::make('submitted_at')->label('بتوقيت القاهرة')->dateTime('Y-m-d H:i')->timezone('Africa/Cairo')->visibleFrom('md'),
+            TextColumn::make('submitted_at')->label('بتوقيت القاهرة')->dateTime('Y-m-d H:i')->timezone(\App\Support\BusinessClock::timezoneName())->visibleFrom('md'),
         ])->recordActions([Action::make('review')->label('عرض المشروع')->url(fn (ProjectSubmission $record): string => route('admin.project-submissions.show', $record))])
             ->defaultSort('id', 'desc')->defaultPaginationPageOption(10)->paginated([10, 25, 50])->poll('30s')
             ->emptyStateHeading('لا توجد محاولات')->emptyStateDescription('');

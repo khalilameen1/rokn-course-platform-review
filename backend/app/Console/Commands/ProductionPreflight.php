@@ -402,7 +402,6 @@ class ProductionPreflight extends Command
             'PUBLIC_WEB_URL must be the trusted branded HTTPS APP_DOMAIN used by QR and app links.'
         );
         $require(config('app.timezone') === 'UTC', 'APP_TIMEZONE must be UTC.');
-        $require(config('app.business_timezone') === 'Africa/Cairo', 'BUSINESS_TIMEZONE must be Africa/Cairo.');
         $databaseTimezone = (string) config('database.connections.'.config('database.default').'.timezone');
         $require(
             in_array($databaseTimezone, ['+00:00', 'UTC'], true),

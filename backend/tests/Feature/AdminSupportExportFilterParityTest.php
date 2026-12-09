@@ -49,7 +49,7 @@ final class AdminSupportExportFilterParityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config()->set('app.business_timezone', 'Africa/Cairo');
+        config()->set('learner_contracts.business_calendar.timezone', 'Africa/Cairo');
         Carbon::setTestNow('2026-09-09 12:00:00');
         Http::fake();
         Http::preventStrayRequests();

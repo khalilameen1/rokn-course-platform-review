@@ -67,7 +67,7 @@ final class AdminCourseCodeReportsTest extends TestCase
 
     public function test_local_day_filter_includes_start_and_excludes_next_day_for_both_date_fields(): void
     {
-        config(['app.business_timezone' => 'Africa/Cairo']);
+        config(['learner_contracts.business_calendar.timezone' => 'Africa/Cairo']);
         [$from, $to] = BusinessClock::localDayRangeUtc('2026-09-25');
         $before = $this->code(['start_date' => $from->subSecond(), 'expiry_date' => $from->subSecond()]);
         $start = $this->code(['start_date' => $from, 'expiry_date' => $from]);

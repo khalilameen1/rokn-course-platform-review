@@ -149,7 +149,7 @@ final class LearningRewardEndpointTest extends ApiTestCase
 
     public function test_daily_reward_cap_holds_until_the_utc_instant_of_cairo_calendar_expiry(): void
     {
-        config()->set('app.business_timezone', 'Africa/Cairo');
+        config()->set('learner_contracts.business_calendar.timezone', 'Africa/Cairo');
         DB::table('settings')->update(['reward_balance_cap' => 1000]);
         DB::table('reward_rules')->where('event_key', 'daily_checkin')->update([
             'coins_amount' => 10,

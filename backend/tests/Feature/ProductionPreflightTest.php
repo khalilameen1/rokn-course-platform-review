@@ -423,7 +423,7 @@ class ProductionPreflightTest extends TestCase
                 'app.app_domain' => 'rokn.academy',
                 'public_links.base_url' => 'https://rokn.academy',
                 'app.timezone' => 'UTC',
-                'app.business_timezone' => 'Africa/Cairo',
+                'learner_contracts.business_calendar.timezone' => 'Africa/Cairo',
                 'trusted_hosts.hosts' => ['api.rokn.academy', 'rokn.academy'],
                 'l5-swagger.routes.middleware.api' => ['admin.only', 'admin.mfa'],
                 'l5-swagger.routes.middleware.docs' => ['admin.only', 'admin.mfa'],

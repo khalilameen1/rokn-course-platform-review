@@ -154,7 +154,7 @@ final class StudentResource extends ReadResource
             TextColumn::make('phone')->label('الهاتف')->extraAttributes(['dir' => 'ltr'])->visibleFrom('lg'),
             TextColumn::make('active')->label('الحالة')->badge()->formatStateUsing(fn (bool $state): string => $state ? 'نشط' : 'موقوف')->color(fn (bool $state): string => $state ? 'success' : 'danger'),
             TextColumn::make('latestNote.note')->label('آخر ملاحظة')->limit(60)->wrap()->visibleFrom('lg')->toggleable(isToggledHiddenByDefault: true),
-            TextColumn::make('created_at')->label('التسجيل بتوقيت القاهرة')->dateTime('Y-m-d H:i')->timezone('Africa/Cairo')->sortable()->visibleFrom('lg')->toggleable(),
+            TextColumn::make('created_at')->label('التسجيل بتوقيت القاهرة')->dateTime('Y-m-d H:i')->timezone(\App\Support\BusinessClock::timezoneName())->sortable()->visibleFrom('lg')->toggleable(),
         ])->searchable()->searchPlaceholder('رقم الطالب أو الاسم أو البريد أو الهاتف')
             ->searchUsing(fn (Builder $query, string $search) => AdminStudentSearch::apply($query, $search))
             ->filters([SelectFilter::make('active')->label('الحالة')->options(['1' => 'نشط', '0' => 'موقوف'])

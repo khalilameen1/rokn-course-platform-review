@@ -1,12 +1,9 @@
 import {DateTime} from 'luxon';
-import {roknCalendarDay} from '../constants/roknCalendar';
-import {
-  formatArabicCount,
-  toArabicDigits,
-} from '../constants/arabicFormatting';
+import {roknCalendarDay, ROKN_TIME_ZONE} from '../constants/roknCalendar';
+import {formatArabicCount, toArabicDigits} from '../constants/arabicFormatting';
 import {serverNow} from './serverClock';
 
-export const ROKN_TIME_ZONE = 'Africa/Cairo';
+export {ROKN_TIME_ZONE} from '../constants/roknCalendar';
 
 const validDate = (value: unknown): Date | null => {
   if (value instanceof Date) {
@@ -20,9 +17,10 @@ const validDate = (value: unknown): Date | null => {
   if (!input) return null;
   // Legacy endpoints occasionally return a database UTC timestamp without an
   // offset. Parsing that as the phone timezone shifts the same event per user.
-  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(input)
-    ? `${input.replace(' ', 'T')}Z`
-    : /^\d{4}-\d{2}-\d{2}$/.test(input)
+  const normalized =
+    /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(input)
+      ? `${input.replace(' ', 'T')}Z`
+      : /^\d{4}-\d{2}-\d{2}$/.test(input)
       ? `${input}T12:00:00Z`
       : input;
   const date = new Date(normalized);
@@ -67,8 +65,10 @@ export const formatRoknRelativeDate = (value: unknown): string => {
   }
   const today = roknCalendarDay(now);
   const target = roknCalendarDay(date);
-  const dayDifference = DateTime.fromISO(today, {zone: 'utc'})
-    .diff(DateTime.fromISO(target, {zone: 'utc'}), 'days').days;
+  const dayDifference = DateTime.fromISO(today, {zone: 'utc'}).diff(
+    DateTime.fromISO(target, {zone: 'utc'}),
+    'days',
+  ).days;
   if (dayDifference === 0 && elapsedSeconds >= 0) {
     return `منذ ${formatArabicCount(Math.floor(elapsedSeconds / 3600), {
       one: 'ساعة',

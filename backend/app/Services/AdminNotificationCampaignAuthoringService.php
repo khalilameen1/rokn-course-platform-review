@@ -220,7 +220,7 @@ final readonly class AdminNotificationCampaignAuthoringService
         if (trim((string) $value) === '') {
             return null;
         }
-        $scheduledAt = Carbon::createFromFormat('Y-m-d\TH:i', (string) $value, 'Africa/Cairo')->utc();
+        $scheduledAt = Carbon::createFromFormat('Y-m-d\TH:i', (string) $value, \App\Support\BusinessClock::timezoneName())->utc();
         if ($scheduledAt->isAfter(now()->addDays(90))) {
             throw ValidationException::withMessages(['send_at' => ['اختر موعدًا خلال ٩٠ يومًا']]);
         }

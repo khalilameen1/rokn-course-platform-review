@@ -8,29 +8,20 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Carbon\CarbonInterval;
 use DateTimeInterface;
-use DateTimeZone;
 use InvalidArgumentException;
 
 /**
  * One boundary between UTC persistence and ROKN's business calendar.
  *
  * Instants are persisted and compared in UTC. Calendar days and values typed
- * into datetime-local controls are interpreted in the configured business
+ * into datetime-local controls are interpreted in the shared business
  * timezone, including its daylight-saving transitions.
  */
 final class BusinessClock
 {
     public static function timezoneName(): string
     {
-        $timezone = (string) config('app.business_timezone', 'Africa/Cairo');
-
-        try {
-            new DateTimeZone($timezone);
-        } catch (\Throwable) {
-            return 'Africa/Cairo';
-        }
-
-        return $timezone;
+        return (string) config('learner_contracts.business_calendar.timezone');
     }
 
     public static function now(): CarbonImmutable

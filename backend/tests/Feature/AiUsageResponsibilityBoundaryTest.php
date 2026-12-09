@@ -267,7 +267,7 @@ final class AiUsageResponsibilityBoundaryTest extends TestCase
 
     public function test_daily_chat_limit_is_shared_across_enrollments_and_resets_at_business_midnight(): void
     {
-        config(['openrouter.chat_daily_request_limit_per_user' => 2, 'app.business_timezone' => 'Africa/Cairo']);
+        config(['openrouter.chat_daily_request_limit_per_user' => 2, 'learner_contracts.business_calendar.timezone' => 'Africa/Cairo']);
         $this->travelTo(CarbonImmutable::parse('2026-11-24 23:59:55', 'Africa/Cairo'));
         [$first, , $completed] = $this->reservation(true);
         [$second, , $cancelled] = $this->reservation(true, $first->user);

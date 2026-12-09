@@ -18,6 +18,13 @@ final class BusinessClockTest extends TestCase
         }
     }
 
+    public function test_the_shared_calendar_owns_the_day_even_with_a_stale_environment_override(): void
+    {
+        config(['app.business_timezone' => 'Pacific/Honolulu']);
+        self::assertSame('Africa/Cairo', BusinessClock::timezoneName());
+        self::assertSame('2026-07-02T01:30', BusinessClock::forDateTimeInput('2026-07-01T22:30:00Z'));
+    }
+
     protected function tearDown(): void
     {
         CarbonImmutable::setTestNow();
@@ -26,7 +33,7 @@ final class BusinessClockTest extends TestCase
 
     public function test_native_immutable_date_is_formatted_in_the_business_timezone(): void
     {
-        config()->set('app.business_timezone', 'Africa/Cairo');
+        config()->set('learner_contracts.business_calendar.timezone', 'Africa/Cairo');
         $date = new \DateTimeImmutable('2026-07-01T12:00:00+03:00');
         self::assertSame('09:00', BusinessClock::toUtc($date)?->format('H:i'));
         self::assertSame('2026-07-01T12:00', BusinessClock::forDateTimeInput($date));
@@ -35,7 +42,7 @@ final class BusinessClockTest extends TestCase
     public function test_visible_instants_use_cairo_and_arabic_digits(): void
     {
         config()->set('app.timezone', 'UTC');
-        config()->set('app.business_timezone', 'Africa/Cairo');
+        config()->set('learner_contracts.business_calendar.timezone', 'Africa/Cairo');
         app()->setLocale('ar');
 
         self::assertSame(
@@ -46,7 +53,7 @@ final class BusinessClockTest extends TestCase
 
     public function test_relative_time_uses_cairo_calendar_boundaries(): void
     {
-        config()->set('app.business_timezone', 'Africa/Cairo');
+        config()->set('learner_contracts.business_calendar.timezone', 'Africa/Cairo');
         app()->setLocale('ar');
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-09-01T10:00:00+03:00'));
 
@@ -56,7 +63,7 @@ final class BusinessClockTest extends TestCase
 
     public function test_relative_labels_keep_calendar_days_and_localized_units(): void
     {
-        config()->set('app.business_timezone', 'Africa/Cairo');
+        config()->set('learner_contracts.business_calendar.timezone', 'Africa/Cairo');
         app()->setLocale('ar');
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-09-09T10:00:00+03:00'));
 

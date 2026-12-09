@@ -41,7 +41,7 @@ final class NotesRelationManager extends RelationManager
         return $table->modifyQueryUsing(fn (Builder $query) => $query->with('createdBy'))->columns([
             TextColumn::make('note')->label('الملاحظة')->wrap(),
             TextColumn::make('createdBy.name')->label('كتبها')->placeholder('حساب محذوف')->visibleFrom('md'),
-            TextColumn::make('created_at')->label('بتوقيت القاهرة')->dateTime('Y-m-d H:i')->timezone('Africa/Cairo')->visibleFrom('md'),
+            TextColumn::make('created_at')->label('بتوقيت القاهرة')->dateTime('Y-m-d H:i')->timezone(\App\Support\BusinessClock::timezoneName())->visibleFrom('md'),
         ])->headerActions([
             StudentNoteAction::make(fn (): int => (int) $this->getOwnerRecord()->getKey(), fn (): string => $this->noteIntent,
                 function (): void {

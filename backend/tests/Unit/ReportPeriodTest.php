@@ -12,7 +12,7 @@ final class ReportPeriodTest extends TestCase
 {
     public function test_today_uses_cairo_midnight_and_yesterday_the_same_elapsed_time(): void
     {
-        config(['app.business_timezone' => 'Africa/Cairo']);
+        config(['learner_contracts.business_calendar.timezone' => 'Africa/Cairo']);
         $period = ReportPeriod::fromKey('today', CarbonImmutable::parse('2026-09-09 12:00:00', 'UTC'));
         self::assertSame('2026-09-08 21:00:00', $period->start->toDateTimeString());
         self::assertSame('2026-09-07 21:00:00', $period->previous()->start->toDateTimeString());
@@ -44,7 +44,7 @@ final class ReportPeriodTest extends TestCase
 
     public function test_today_comparison_preserves_local_time_across_daylight_saving_changes(): void
     {
-        config(['app.business_timezone' => 'Africa/Cairo']);
+        config(['learner_contracts.business_calendar.timezone' => 'Africa/Cairo']);
         foreach (['2026-04-24 12:00:00Z', '2026-10-30 12:00:00Z'] as $now) {
             $period = ReportPeriod::fromKey('today', CarbonImmutable::parse($now));
             $previous = $period->previous();

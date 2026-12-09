@@ -9,11 +9,10 @@ This backend is prepared for the first production load, but capacity is an opera
   snapshot integrity constraints use enforced JSON schema checks unavailable
   on older MySQL releases.
 - `APP_ENV=production`, `APP_DEBUG=false`, `LOG_LEVEL=warning`.
-- Set `APP_TIMEZONE=UTC`, `DB_TIMEZONE=+00:00`, and
-  `BUSINESS_TIMEZONE=Africa/Cairo`. Persistence, queues, expiry checks, and
-  inter-service timestamps stay UTC; only business-day boundaries and
-  dashboard datetime-local values use Cairo. The production preflight rejects
-  a mixed configuration.
+- Set `APP_TIMEZONE=UTC` and `DB_TIMEZONE=+00:00`. Persistence, queues, expiry
+  checks, and inter-service timestamps stay UTC. Business days and dashboard
+  datetime-local values use the Cairo calendar shipped in
+  `resources/learner-contracts/business_calendar.json`, shared with mobile.
 - `CACHE_DRIVER=redis`, `QUEUE_CONNECTION=redis`, `SESSION_DRIVER=redis`.
 - Set `MOBILE_RELEASE_REQUIRED_CHANNELS` to only the channels promoted in this
   release. The initial direct Android release uses `direct`: it requires the

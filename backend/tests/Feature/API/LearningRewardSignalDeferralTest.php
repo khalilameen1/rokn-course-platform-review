@@ -102,7 +102,7 @@ final class LearningRewardSignalDeferralTest extends ApiTestCase
 
     public function test_rolling_cap_waits_until_enough_credit_has_really_expired(): void
     {
-        $businessTimezone = (string) config('app.business_timezone', 'Africa/Cairo');
+        $businessTimezone = \App\Support\BusinessClock::timezoneName();
         Carbon::setTestNow(CarbonImmutable::parse('2026-11-08 09:00:00', $businessTimezone));
         $anchorAt = CarbonImmutable::parse('2026-10-10 09:00:00', $businessTimezone)->utc();
         $wallet = app(WalletService::class);
