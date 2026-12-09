@@ -19,12 +19,6 @@ use Filament\Schemas\Components\Utilities\Get;
 
 final class ArtworkSettingsSchema
 {
-    public static function fields(): array
-    {
-        return ['name_ar', 'name_en', 'slogan_1_ar', 'slogan_1_en', 'slogan_2_ar', 'slogan_2_en', 'slogan_3_ar', 'slogan_3_en',
-            'color_1', 'color_2', 'color_3', 'color_4', 'show_how_platform_works', 'how_platform_works_title_ar', 'how_platform_works_title_en', 'how_platform_works_video_link'];
-    }
-
     public static function fileFields(): array
     {
         return ['logo_file', 'icon_file', 'home_background_file', ...array_map(fn (string $key): string => $key.'_image_file', array_keys(AppArtworkService::assets()))];

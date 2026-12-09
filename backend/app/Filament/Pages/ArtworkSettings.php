@@ -74,7 +74,7 @@ final class ArtworkSettings extends Page
         foreach (['logo', 'icon', 'home_background'] as $key) {
             $this->images[$key] = $settings->getAttribute($key.'_url');
         }
-        $this->form->fill(Arr::only($settings->getAttributes(), ArtworkSettingsSchema::fields()));
+        $this->form->fill(Arr::only($settings->getAttributes(), DesignSetting::EDITABLE_FIELDS));
     }
 
     public function form(Schema $schema): Schema
@@ -87,7 +87,7 @@ final class ArtworkSettings extends Page
 
     protected function authoringDraftContext(): array
     {
-        return ['fields' => ArtworkSettingsSchema::fields(), 'fileFields' => ArtworkSettingsSchema::fileFields(),
+        return ['fields' => DesignSetting::EDITABLE_FIELDS, 'fileFields' => ArtworkSettingsSchema::fileFields(),
             'version' => $this->editorVersion, 'receipt' => $this->creationIntent, 'canRestore' => $this->canSave(),
             'tracksReceipt' => true, 'operation' => 'filament.design-settings.store', 'model' => DesignSetting::class];
     }

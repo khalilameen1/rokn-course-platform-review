@@ -6,6 +6,10 @@ completion. `ArtworkSettings` uses the native Filament form and the shared
 creation receipt. `DesignSettingController` only redirects the existing read URL. `DesignSettingsEditorVersion` preserves the
 full content hash, including same-second changes.
 
+`DesignSetting::EDITABLE_FIELDS` defines text, color and intro-video input for
+the native form, draft recovery and persistence. Uploaded file references remain
+separate so restoring a draft cannot inject raw storage URLs.
+
 Images are staged before the database transaction with the shared orphan ledger.
 The transaction takes the `design_settings` singleton lock, reads the current
 version, saves the new references, schedules reference-aware cleanup of replaced

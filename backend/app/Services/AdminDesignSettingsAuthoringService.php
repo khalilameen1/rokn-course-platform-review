@@ -108,11 +108,7 @@ final readonly class AdminDesignSettingsAuthoringService
 
     private function fields(array $validated): array
     {
-        $data = Arr::only($validated, [
-            'name_ar', 'name_en', 'slogan_1_ar', 'slogan_1_en', 'slogan_2_ar', 'slogan_2_en',
-            'slogan_3_ar', 'slogan_3_en', 'color_1', 'color_2', 'color_3', 'color_4',
-            'how_platform_works_title_ar', 'how_platform_works_title_en', 'how_platform_works_video_link',
-        ]);
+        $data = Arr::only($validated, DesignSetting::EDITABLE_FIELDS);
         if (array_key_exists('show_how_platform_works', $validated)) {
             $data['show_how_platform_works'] = (bool) $validated['show_how_platform_works'];
         }

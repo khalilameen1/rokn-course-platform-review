@@ -13,6 +13,14 @@ class DesignSetting extends Model
 {
     use RecordsStaffChanges;
 
+    public const EDITABLE_FIELDS = [
+        'name_ar', 'name_en',
+        'slogan_1_ar', 'slogan_1_en', 'slogan_2_ar', 'slogan_2_en', 'slogan_3_ar', 'slogan_3_en',
+        'color_1', 'color_2', 'color_3', 'color_4',
+        'show_how_platform_works', 'how_platform_works_title_ar', 'how_platform_works_title_en',
+        'how_platform_works_video_link',
+    ];
+
     public const COLOR_RULE = 'regex:/^#[0-9A-Fa-f]{6}$/';
 
     public const INTRO_VIDEO_URL_MAX_LENGTH = 2048;
@@ -24,18 +32,7 @@ class DesignSetting extends Model
     protected $fillable = [
         'logo_url',
         'icon_url',
-        'name_ar',
-        'name_en',
-        'slogan_1_ar',
-        'slogan_1_en',
-        'slogan_2_ar',
-        'slogan_2_en',
-        'slogan_3_ar',
-        'slogan_3_en',
-        'color_1',
-        'color_2',
-        'color_3',
-        'color_4',
+        ...self::EDITABLE_FIELDS,
         'header_background',
         'home_background_url',
         'coin_image_url',
@@ -44,10 +41,6 @@ class DesignSetting extends Model
         'badge_mid_image_url',
         'badge_senior_image_url',
         'powered_by',
-        'show_how_platform_works',
-        'how_platform_works_title_ar',
-        'how_platform_works_title_en',
-        'how_platform_works_video_link',
     ];
 
     protected $casts = [
