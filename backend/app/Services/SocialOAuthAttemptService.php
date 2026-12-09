@@ -12,6 +12,30 @@ use Illuminate\Support\Str;
 
 final class SocialOAuthAttemptService
 {
+    public const GOOGLE_ANDROID = 'android:google';
+
+    /** @return array{nonce: string, code: string} */
+    public function beginGoogleAndroid(string $challenge): array
+    {
+        $nonce = Str::random(64);
+        $code = Str::random(72);
+        $now = now();
+        $expires = $now->copy()->addMinutes(10);
+        SocialOAuthAttempt::query()->create([
+            'provider' => 'google',
+            'return_to' => self::GOOGLE_ANDROID,
+            'state_hash' => $this->hash(Str::random(72)),
+            'state_consumed_at' => $now,
+            'state_expires_at' => $expires,
+            'code_challenge' => $challenge,
+            'nonce_hash' => $this->hash($nonce),
+            'completion_hash' => $this->hash($code),
+            'completion_expires_at' => $expires,
+        ]);
+
+        return ['nonce' => $nonce, 'code' => $code];
+    }
+
     public function begin(
         string $state,
         string $provider,
