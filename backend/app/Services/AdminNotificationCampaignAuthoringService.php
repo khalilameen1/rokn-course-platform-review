@@ -237,7 +237,7 @@ final readonly class AdminNotificationCampaignAuthoringService
                 'course_id' => ['لا يمكن إرسال الطالب إلى كورس غير جاهز للنشر'],
             ]);
         }
-        if (! $individual && $audience !== 'enrolled' && ! $course->is_catalog_visible) {
+        if (! NotificationDeliveryPolicy::allowsHiddenCourse($audience, $individual) && ! $course->is_catalog_visible) {
             throw ValidationException::withMessages([
                 'course_id' => ['هذا الكورس مخفي من الكتالوج ولا يصلح لإشعار ترويجي'],
             ]);

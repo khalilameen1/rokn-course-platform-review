@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Kreait\Firebase\Contract\Messaging;
 use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -531,6 +532,80 @@ final class NotificationCampaignDeliveryTest extends EnrolledCourseWorkflowTestC
         self::assertNotNull($notification->push_failed_at);
         self::assertSame('delivery_unknown_after_worker_loss', $notification->push_failure_code);
         Queue::assertNotPushed(SendUserPushNotification::class);
+    }
+
+    public static function courseChangesBeforeDelivery(): array
+    {
+        return [
+            'hidden promotion' => ['all', false, 'hidden', false],
+            'hidden enrolled' => ['enrolled', false, 'hidden', true],
+            'hidden individual' => ['all', true, 'hidden', true],
+            'unpublished individual' => ['all', true, 'unpublished', false],
+            'deleted individual' => ['all', true, 'deleted', false],
+            'empty course' => ['enrolled', false, 'empty', false],
+        ];
+    }
+
+    #[DataProvider('courseChangesBeforeDelivery')]
+    public function test_course_eligibility_is_rechecked_at_delivery(
+        string $audience, bool $individual, string $change, bool $delivers
+    ): void {
+        $course = $this->course();
+        $student = $this->user('course-change@example.com');
+        DB::table('course_enrollments')->insert([
+            'user_id' => $student->id, 'course_id' => $course->id,
+            'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        Queue::fake([DeliverStudentNotificationChunk::class, SendUserPushNotification::class]);
+        $campaign = $this->notificationCampaign('course-change:delivery', [
+            'notification_type' => 'service_notice', 'audience' => $audience,
+            'course_id' => $course->id, 'user_ids' => $individual ? [$student->id] : [],
+            'notifiable_type' => Course::class, 'notifiable_id' => $course->id,
+        ]);
+        (new SendStudentNotification($campaign->delivery_key))->handle();
+        self::assertSame(1, $campaign->recipients()->count());
+        match ($change) {
+            'hidden' => $course->update(['is_catalog_visible' => false]),
+            'unpublished' => $course->update(['is_coming_soon' => true]),
+            'deleted' => $course->delete(),
+            'empty' => $course->sections()->delete(),
+        };
+        (new DeliverStudentNotificationChunk([$student->id], $campaign->delivery_key))->handle();
+        self::assertSame($delivers ? 1 : 0, $campaign->notifications()->count());
+        self::assertSame($delivers ? 'inbox' : 'skipped', $campaign->recipients()->sole()->status);
+    }
+
+    public static function hiddenCourseAudiences(): array
+    {
+        return [['all', false, false], ['enrolled', false, true], ['all', true, true]];
+    }
+
+    #[DataProvider('hiddenCourseAudiences')]
+    public function test_authoring_applies_hidden_course_audience_policy(
+        string $audience, bool $individual, bool $allowed
+    ): void {
+        $this->allowPublishedCourseNotification();
+        $course = $this->course();
+        $course->update(['is_catalog_visible' => false]);
+        $admin = $this->user('campaign-author@example.com');
+        $admin->forceFill(['role' => 'admin'])->save();
+        $student = $this->user('campaign-recipient@example.com');
+        Queue::fake([SendStudentNotification::class]);
+        $input = NotificationAuthoringInput::fromValidated((int) $admin->id, [
+            'title_ar' => 'تحديث الكورس', 'message_ar' => 'اطلع على محتوى الكورس',
+            'course_id' => $course->id, 'audience' => $audience,
+            'user_id' => $individual ? $student->id : null,
+            'authoring_request_id' => (string) Str::uuid(), 'confirm_send' => '1',
+        ]);
+        try {
+            $campaign = app(AdminNotificationCampaignAuthoringService::class)->author($input, static function (): void {});
+            self::assertTrue($allowed);
+            self::assertSame((int) $course->id, (int) $campaign->course_id);
+        } catch (ValidationException $exception) {
+            self::assertFalse($allowed);
+            self::assertArrayHasKey('course_id', $exception->errors());
+            self::assertSame(0, NotificationCampaign::query()->count());
+        }
     }
 
     private function jobProperty(object $job, string $name): mixed

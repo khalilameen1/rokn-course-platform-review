@@ -80,16 +80,10 @@ final class DeliverStudentNotificationChunk implements ShouldBeUnique, ShouldQue
                     ->all();
             }
 
-            $courseEligible = true;
-            if ($campaign->course_id) {
-                $course = Course::query()
-                    ->whereKey($campaign->course_id)
-                    ->sharedLock()
-                    ->first();
-                $courseEligible = $course
-                    && $course->isPublishedForLearning()
-                    && ($campaign->canDeliverHiddenCourse() || (bool) $course->is_catalog_visible);
-            }
+            $course = $campaign->course_id
+                ? Course::query()->whereKey($campaign->course_id)->sharedLock()->first()
+                : null;
+            $courseEligible = $campaign->canDeliverCourse($course);
 
             $pendingUserIds = $pending->pluck('user_id')->map(fn ($id): int => (int) $id);
             $users = User::query()

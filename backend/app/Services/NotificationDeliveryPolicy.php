@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\AdminNotification;
 use App\Models\StudentNotification;
 use App\Models\User;
+use App\Support\NotificationAudience;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
@@ -26,6 +27,11 @@ final class NotificationDeliveryPolicy
         'streak_reminder',
         'continue_course',
     ];
+
+    public static function allowsHiddenCourse(string $audience, bool $individual): bool
+    {
+        return $individual || $audience === NotificationAudience::ENROLLED;
+    }
 
     public static function isMarketing(string $type): bool
     {

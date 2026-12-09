@@ -191,16 +191,9 @@ class SendStudentNotification implements ShouldBeUnique, ShouldQueue
 
     private function courseStillDeliverable(NotificationCampaign $campaign): bool
     {
-        if (! $campaign->course_id) {
-            return true;
-        }
-        $course = Course::query()->find((int) $campaign->course_id);
-        if (! $course || ! $course->isPublishedForLearning()) {
-            return false;
-        }
-
-        return $campaign->canDeliverHiddenCourse()
-            || (bool) $course->is_catalog_visible;
+        return $campaign->canDeliverCourse($campaign->course_id
+            ? Course::query()->find((int) $campaign->course_id)
+            : null);
     }
 
     /**

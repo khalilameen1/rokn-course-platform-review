@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\NotificationDeliveryPolicy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -108,9 +109,18 @@ final class NotificationCampaign extends Model
      * course which is hidden from catalogue discovery. Public promotion may
      * not target that course.
      */
+    public function canDeliverCourse(?Course $course): bool
+    {
+        return ! $this->course_id || ($course !== null
+            && $course->isPublishedForLearning()
+            && ($this->canDeliverHiddenCourse() || (bool) $course->is_catalog_visible));
+    }
+
     public function canDeliverHiddenCourse(): bool
     {
-        return $this->audience === 'enrolled'
-            || count((array) $this->user_ids) > 0;
+        return NotificationDeliveryPolicy::allowsHiddenCourse(
+            (string) $this->audience,
+            count((array) $this->user_ids) > 0
+        );
     }
 }
