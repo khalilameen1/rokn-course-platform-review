@@ -19,6 +19,7 @@ use App\Services\SupportCaseService;
 use Illuminate\Http\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 final class FeedbackController extends Controller
 {
@@ -63,7 +64,7 @@ final class FeedbackController extends Controller
             (int) $validated['version']
         );
 
-        return back()->with('success', $validated['visibility'] === 'internal' ? 'تم حفظ الملاحظة الداخلية' : 'تم إرسال الرد');
+        return back()->with('success', $validated['visibility'] === 'internal' ? 'تم حفظ الملاحظة الداخلية' : 'تم حفظ الرد في البلاغ');
     }
 
     public function compensate(
@@ -94,7 +95,7 @@ final class FeedbackController extends Controller
 
         return response($bytes, 200, [
             'Content-Type' => 'image/jpeg',
-            'Content-Disposition' => 'inline; filename="'.$feedback->public_id.'.jpg"',
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_INLINE, $feedback->public_id.'.jpg'),
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'; sandbox",

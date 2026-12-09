@@ -4,23 +4,32 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\ContactResource;
+use App\Filament\Resources\FeedbackResource;
 use App\Filament\Resources\FeedbackResource\Pages\ViewFeedback;
 use App\Http\Middleware\RequireAdminMfa;
+use App\Models\Contact;
 use App\Models\Course;
 use App\Models\FeedbackAttachment;
 use App\Models\FeedbackReport;
 use App\Models\Order;
+use App\Models\StaffMember;
 use App\Models\SupportCaseMessage;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Services\WalletService;
+use App\Services\ChatwootReports;
+use App\Services\ChatwootSupport;
+use Illuminate\Support\Facades\DB;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 final class FilamentSupportCaseWorkflowTest extends TestCase
@@ -38,10 +47,16 @@ final class FilamentSupportCaseWorkflowTest extends TestCase
         $this->withoutMiddleware(RequireAdminMfa::class);
     }
 
-    public function test_native_case_sends_customer_reply_and_internal_note_through_the_same_owner(): void
+    public function test_guest_case_labels_the_saved_reply_without_promising_delivery(): void
     {
-        $report = $this->report();
+        Mail::fake();
+        $report = $this->report(['requester_email' => 'visitor@example.test']);
         $page = Livewire::test(ViewFeedback::class, ['record' => $report->id]);
+        $page->mountAction('message')->assertActionMounted('message');
+        $form = $page->instance()->getSchema($page->instance()->getMountedActionSchemaName());
+        self::assertSame(['customer' => 'رد محفوظ في البلاغ', 'internal' => 'ملاحظة داخلية للفريق'], $form->getComponent('visibility')->getOptions());
+        self::assertSame('الرسالة تُحفظ في البلاغ للفريق ولا تُرسل إلى صاحب البلاغ', $page->instance()->getMountedAction()->getModalDescription());
+        $page->unmountAction();
         self::assertSame(0, $report->messages()->count());
         $page->callAction('message', data: ['message' => 'ملاحظة داخلية للفريق', 'visibility' => 'internal'])->assertHasNoActionErrors();
         $page->callAction('message', data: ['message' => 'رد واضح للطالب', 'visibility' => 'customer'])->assertHasNoActionErrors();
@@ -55,9 +70,106 @@ final class FilamentSupportCaseWorkflowTest extends TestCase
         $this->post(route('admin.feedback.message', $report), [
             'message' => $sent->body, 'visibility' => 'customer',
             'client_request_id' => $sent->client_request_id, 'version' => 2,
-        ])->assertRedirect()->assertSessionHasNoErrors();
+        ])->assertRedirect()->assertSessionHasNoErrors()->assertSessionHas('success', 'تم حفظ الرد في البلاغ');
+        Mail::assertNothingOutgoing();
         self::assertSame(2, $report->messages()->count());
         self::assertSame(3, $report->fresh()->version);
+    }
+
+    public function test_signed_in_case_shows_saved_learner_messages_without_the_staff_channel(): void
+    {
+        Http::fake([]);
+        $learner = $this->user();
+        $report = $this->report(['user_id' => $learner->id]);
+        app(\App\Services\SupportCaseService::class)->appendLearnerMessage(
+            $report, $learner, 'رد الطالب المحفوظ قبل توصيله للقناة', (string) Str::uuid(), null
+        );
+
+        Livewire::test(ViewFeedback::class, ['record' => $report->id])
+            ->assertSee($report->message)
+            ->assertSee('رد الطالب المحفوظ قبل توصيله للقناة')
+            ->assertActionVisible('reportConversation')->assertActionHidden('message');
+        Http::assertNothingSent();
+    }
+
+    public function test_report_channel_outage_notifies_staff_and_marks_only_undelivered_messages(): void
+    {
+        $learner = $this->user();
+        $report = $this->report(['user_id' => $learner->id]);
+        $cases = app(\App\Services\SupportCaseService::class);
+        $cases->appendLearnerMessage($report, $learner, 'رسالة لم تصل بعد', (string) Str::uuid());
+        $delivered = $cases->appendLearnerMessage($report, $learner, 'رسالة وصلت من قبل', (string) Str::uuid());
+        $delivered->forceFill(['chatwoot_message_id' => 41])->save();
+        config(['services.chatwoot' => ['url' => 'https://support.example.test', 'account_id' => 7,
+            'website_token' => 'fixture-site', 'identity_secret' => 'fixture-hmac', 'api_token' => 'fixture-token',
+            'report_inbox_id' => 9]]);
+        DB::table('chatwoot_contacts')->insert(['user_id' => $learner->id, 'account' => app(ChatwootSupport::class)->account(),
+            'contact_id' => 19, 'verified_at' => now()]);
+        Http::fake(['*/inboxes/9' => Http::response(null, 503)]);
+        $page = Livewire::test(ViewFeedback::class, ['record' => $report->id]);
+        $messages = collect($page->instance()->conversation())->keyBy('body');
+        self::assertStringContainsString('لسه ما وصلش', $messages['رسالة لم تصل بعد']['kind']);
+        self::assertSame('الطالب', $messages['رسالة وصلت من قبل']['kind']);
+        $page->callAction('reportConversation')->assertNotified('محادثة الدعم مش متاحة دلوقتي')
+            ->assertSee('رسالة لم تصل بعد');
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('report_conversations', 0);
+    }
+
+    public function test_read_only_staff_can_open_a_linked_thread_but_cannot_create_one(): void
+    {
+        $report = $this->report(['user_id' => $this->user()->id]);
+        $reader = $this->user('moderator');
+        StaffMember::query()->create(['user_id' => $reader->id])->givePermissionTo(Permission::findOrCreate('support.read', 'web'));
+        $this->actingAs($reader, 'web');
+        config(['services.chatwoot.url' => 'https://support.example.test', 'services.chatwoot.account_id' => 7,
+            'services.chatwoot.report_inbox_id' => 9]);
+        Http::fake([]);
+        Livewire::test(ViewFeedback::class, ['record' => $report->id])
+            ->assertActionHidden('reportConversation')->call('mountAction', 'reportConversation')->assertNoRedirect();
+        $this->assertDatabaseCount('report_conversations', 0);
+        DB::table('report_conversations')->insert(['report_id' => $report->id, 'account_key' => app(ChatwootReports::class)->accountKey(),
+            'inbox_id' => 9, 'conversation_id' => 32]);
+        Livewire::test(ViewFeedback::class, ['record' => $report->id])
+            ->assertActionVisible('reportConversation')->callAction('reportConversation')
+            ->assertRedirect('https://support.example.test/app/accounts/7/conversations/32');
+        Http::assertNothingSent();
+    }
+
+    public function test_navigation_badges_count_only_the_work_on_each_support_screen(): void
+    {
+        $this->report(['status' => 'new']);
+        $this->report(['status' => 'waiting_for_user']);
+        $this->report(['status' => 'resolved']);
+        $sender = ['name' => 'زائر', 'email' => 'visitor@example.test', 'phone' => '01000000000'];
+        Contact::query()->create($sender + ['message' => 'رسالة غير مقروءة', 'read' => false]);
+        Contact::query()->create($sender + ['message' => 'رسالة تمت قراءتها', 'read' => true]);
+        $deletion = Contact::query()->forceCreate($sender + ['message' => 'طلب حذف قائم', 'read' => true,
+            'request_type' => Contact::TYPE_ACCOUNT_DELETION, 'resolution_status' => Contact::RESOLUTION_PROCESSING]);
+        Contact::query()->forceCreate($sender + ['message' => 'طلب حذف مغلق', 'read' => true,
+            'request_type' => Contact::TYPE_ACCOUNT_DELETION, 'resolution_status' => Contact::RESOLUTION_CLOSED]);
+
+        $feedbackBadge = fn () => FeedbackResource::getNavigationItems()[0]->getBadge();
+        $contactsBadge = fn () => ContactResource::getNavigationItems()[0]->getBadge();
+        self::assertSame('2', $feedbackBadge());
+        self::assertSame('2', $contactsBadge());
+
+        $reader = $this->user('moderator');
+        StaffMember::query()->create(['user_id' => $reader->id])->givePermissionTo(Permission::findOrCreate('support.read', 'web'));
+        $this->actingAs($reader, 'web');
+        self::assertTrue(FeedbackResource::canViewAny());
+        self::assertTrue(ContactResource::canViewAny());
+        self::assertSame('2', $feedbackBadge());
+        $deletion->forceFill(['resolution_status' => Contact::RESOLUTION_CLOSED])->save();
+        self::assertSame('1', $contactsBadge());
+        self::assertSame('2', $feedbackBadge());
+
+        $other = $this->user('moderator');
+        StaffMember::query()->create(['user_id' => $other->id])->givePermissionTo(Permission::findOrCreate('finance.read', 'web'));
+        $this->actingAs($other, 'web');
+        self::assertFalse(FeedbackResource::canViewAny());
+        self::assertNull($feedbackBadge());
+        self::assertNull($contactsBadge());
     }
 
     public function test_native_state_action_and_stale_page_do_not_overwrite_newer_decisions(): void
@@ -110,7 +222,8 @@ final class FilamentSupportCaseWorkflowTest extends TestCase
         $before = $report->refresh()->getAttributes();
         Livewire::test(ViewFeedback::class, ['record' => $report->id])->assertSee(route('admin.feedback.attachment', [$report, $attachment]))
             ->assertDontSee('private/native.jpg')->assertDontSee('must-not-render-guest-secret');
-        $this->get(route('admin.feedback.attachment', [$report, $attachment]))->assertOk()->assertContent('test-image-bytes');
+        $this->get(route('admin.feedback.attachment', [$report, $attachment]))->assertOk()->assertContent('test-image-bytes')
+            ->assertHeader('Content-Disposition', 'inline; filename='.$report->public_id.'.jpg');
         self::assertSame($before, $report->fresh()->getAttributes());
         self::assertSame(0, $report->events()->count());
     }
