@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\AdminNotification;
+use App\Models\Setting;
 use App\Support\RoknAppLink;
 
 final class EngagementMessageService
 {
-    public function __construct(private readonly WelcomeRewardOfferService $welcomeOffer) {}
+    public function __construct(
+        private readonly WelcomeRewardOfferService $welcomeOffer,
+        private readonly SocialAuthProviderRegistry $providers
+    ) {}
 
     /** @return array<string, mixed>|null */
     public function publicMessage(string $systemKey, array $variables = []): ?array
@@ -21,6 +25,12 @@ final class EngagementMessageService
 
         if (! $message) {
             return null;
+        }
+
+        if ($systemKey === 'guest_registration_prompt' && ! array_key_exists('coins', $variables)) {
+            $settings = Setting::query()->first();
+            $recommended = $this->providers->recommended($this->providers->available(), $settings);
+            [$variables['coins']] = $this->welcomeOffer->discoveryAmounts($recommended, $settings);
         }
 
         return $this->serialize($message, $variables);

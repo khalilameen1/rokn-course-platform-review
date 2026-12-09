@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Support\NotificationTemplateCopy;
 use App\Models\AdminNotification;
 use App\Support\BusinessClock;
+use App\Support\NotificationTemplateCopy;
 use App\Support\NotificationTemplateEditorVersion;
 use App\Support\RoknAppLink;
-use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -22,43 +21,6 @@ final class AdminNotificationTemplateAuthoringService
         private readonly StoredFileUploadService $uploads,
         private readonly StoredFileDeletionService $cleanup
     ) {}
-
-    /** @param array<string, mixed> $validated
-     * @param  Closure(AdminNotification):void  $complete  Completes the receipt in this transaction.
-     */
-    public function create(array $validated, string $requestId, ?UploadedFile $image, Closure $complete): AdminNotification
-    {
-        $payload = $this->payload($validated);
-        $payload = array_replace($payload, AdminNotification::presentationOverrides($payload['system_key'] ?? null));
-        $this->assertPresentation($payload);
-        $path = $this->stageImage($image, 'admin-message-template|'.strtolower($requestId));
-        try {
-            return DB::transaction(function () use ($payload, $requestId, $image, $path, $complete): AdminNotification {
-                $notification = AdminNotification::query()->where('authoring_request_id', $requestId)
-                    ->lockForUpdate()->first();
-                if ($notification) {
-                    if (! $this->sameCreatePayload($notification, $payload, $image)) {
-                        throw ValidationException::withMessages([
-                            'authoring_request_id' => ["تغيّرت بيانات القالب\nأعد فتح النموذج ثم أرسل"],
-                        ]);
-                    }
-                } else {
-                    $notification = AdminNotification::query()->create($payload + ['authoring_request_id' => $requestId]);
-                }
-                if ($path !== null) {
-                    $notification->allPhotos()->firstOrCreate(['type' => 'featured'], ['path' => $path]);
-                }
-                $complete($notification);
-
-                return $notification;
-            }, 3);
-        } catch (\Throwable $exception) {
-            if ($path !== null) {
-                $this->cleanup->deleteOrQueue('public', $path);
-            }
-            throw $exception;
-        }
-    }
 
     /** @param array<string, mixed> $validated */
     public function update(int $id, array $validated, string $editorVersion, ?UploadedFile $image, bool $removeImage): void
@@ -127,8 +89,11 @@ final class AdminNotificationTemplateAuthoringService
             throw ValidationException::withMessages(['surface' => 'الإعلان اليدوي يظهر في مساحة الإعلانات فقط']);
         }
         $required = NotificationTemplateCopy::requiredActions(
-            $payload['is_active'], ($payload['system_key'] ?? null) === 'guest_registration_prompt',
-            $payload['link'], $payload['action_label_ar'] ?? null
+            $payload['is_active'],
+            ($payload['system_key'] ?? null) === 'guest_registration_prompt',
+            $payload['link'],
+            $payload['action_label_ar'] ?? null,
+            StudentNotificationPresentationService::hasCourseDestination((string) ($payload['system_key'] ?? ''))
         );
         foreach ($required as $field => $message) {
             if (blank($payload[$field] ?? null)) {
@@ -176,65 +141,5 @@ final class AdminNotificationTemplateAuthoringService
         $payload['is_dismissible'] = (bool) ($payload['is_dismissible'] ?? false);
 
         return $payload;
-    }
-
-    private function sameCreatePayload(
-        AdminNotification $notification,
-        array $payload,
-        ?UploadedFile $image
-    ): bool {
-        foreach ([
-            'system_key', 'surface', 'title_ar', 'title_en', 'description_ar', 'description_en',
-            'action_label_ar', 'action_label_en', 'secondary_action_label_ar',
-            'secondary_action_label_en', 'link',
-        ] as $field) {
-            if ((string) ($notification->{$field} ?? '') !== (string) ($payload[$field] ?? '')) {
-                return false;
-            }
-        }
-        foreach (['priority', 'cooldown_hours'] as $field) {
-            if ((int) $notification->{$field} !== (int) ($payload[$field] ?? 0)) {
-                return false;
-            }
-        }
-        foreach (['is_active', 'is_dismissible'] as $field) {
-            if ((bool) $notification->{$field} !== (bool) ($payload[$field] ?? false)) {
-                return false;
-            }
-        }
-        foreach (['starts_at', 'ends_at'] as $field) {
-            $stored = $notification->{$field}?->getTimestamp();
-            $submitted = ($payload[$field] ?? null)?->getTimestamp();
-            if ($stored !== $submitted) {
-                return false;
-            }
-        }
-
-        $photo = $notification->photo()->first();
-        if ($image === null) {
-            return $photo === null;
-        }
-        // A prior worker can die after the template row commits but before
-        // its deterministic image is attached. Let the same intent finish it.
-        if (! $photo) {
-            return true;
-        }
-
-        return $this->trackedImageMatches(
-            (string) $photo->path,
-            $image,
-            'admin-message-template|'.strtolower((string) $notification->authoring_request_id)
-        );
-    }
-
-    private function trackedImageMatches(string $path, UploadedFile $image, string $identityPrefix): bool
-    {
-        $storedIdentity = pathinfo($path, PATHINFO_FILENAME);
-        $contentHash = hash_file('sha256', $image->getRealPath());
-
-        return $storedIdentity !== '' && hash_equals(
-            $storedIdentity,
-            hash('sha256', $identityPrefix.'|'.$contentHash)
-        );
     }
 }

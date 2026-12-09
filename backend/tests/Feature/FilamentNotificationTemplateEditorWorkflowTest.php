@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\NotificationCampaignResource;
+use App\Filament\Resources\NotificationCampaignResource\Pages\CreateNotificationCampaign;
 use App\Filament\Resources\NotificationTemplateResource;
-use App\Filament\Resources\NotificationTemplateResource\Pages\CreateNotificationTemplate;
 use App\Filament\Resources\NotificationTemplateResource\Pages\EditNotificationTemplate;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\AdminNotification;
+use App\Models\StudentNotification;
 use App\Models\User;
 use App\Services\AdminNotificationTemplateAuthoringService;
 use App\Support\BusinessClock;
+use App\Support\NotificationAudience;
+use App\Support\NotificationRecipientSelector;
 use App\Support\NotificationTemplateEditorVersion;
 use Filament\Facades\Filament;
 use Illuminate\Http\UploadedFile;
@@ -19,7 +23,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -39,18 +42,16 @@ final class FilamentNotificationTemplateEditorWorkflowTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('operations'));
     }
 
-    public function test_native_create_and_edit_preserve_media_local_time_and_manual_identity(): void
+    public function test_native_edit_preserves_media_local_time_and_legacy_identity(): void
     {
         $starts = BusinessClock::now()->addDay()->format('Y-m-d\TH:i');
-        $page = Livewire::test(CreateNotificationTemplate::class)->fillForm([...$this->fields(),
-            'starts_at' => $starts, 'system_key' => 'new_course', 'surface' => 'transactional',
-            'image' => UploadedFile::fake()->image('announcement.png')]);
-        $intent = $page->get('creationIntent');
-        $page->call('create')->assertHasNoFormErrors();
-        $record = AdminNotification::query()->where('authoring_request_id', $intent)->sole();
+        $record = AdminNotification::query()->create($this->fields());
+        Livewire::test(EditNotificationTemplate::class, ['record' => $record->id])
+            ->fillForm(['starts_at' => $starts, 'link' => '/wallet', 'image' => UploadedFile::fake()->image('announcement.png')])
+            ->call('save')->assertHasNoFormErrors();
+        $record->refresh()->load('photo');
         self::assertNull($record->system_key);
         self::assertSame('announcement', $record->surface);
-        self::assertSame($record->title_ar, $record->title_en);
         self::assertSame('rokn://wallet', $record->link);
         self::assertSame(BusinessClock::localInputToUtc($starts)->getTimestamp(), $record->starts_at->getTimestamp());
         $original = $record->photo->path;
@@ -71,6 +72,7 @@ final class FilamentNotificationTemplateEditorWorkflowTest extends TestCase
 
     public function test_native_validation_rejects_unknown_variables_invalid_links_dead_buttons_and_bad_schedule(): void
     {
+        $record = AdminNotification::query()->create($this->fields());
         foreach ([
             ['title_ar' => 'عنوان {unknown}', 'field' => 'title_ar'],
             ['link' => 'https://evil.example/payment', 'field' => 'link'],
@@ -81,10 +83,33 @@ final class FilamentNotificationTemplateEditorWorkflowTest extends TestCase
         ] as $case) {
             $field = $case['field'];
             unset($case['field']);
-            Livewire::test(CreateNotificationTemplate::class)->fillForm([...$this->fields(), ...$case])
-                ->call('create')->assertHasFormErrors([$field]);
+            Livewire::test(EditNotificationTemplate::class, ['record' => $record->id])->fillForm($case)
+                ->call('save')->assertHasFormErrors([$field]);
         }
-        self::assertFalse(AdminNotification::query()->whereNull('system_key')->exists());
+        self::assertSame($this->fields()['title_ar'], $record->fresh()->title_ar);
+    }
+
+    public function test_template_cooldown_is_described_as_a_recipient_filter_and_controls_eligibility(): void
+    {
+        $record = AdminNotification::query()->where('system_key', 'course_promotion')->sole();
+        $student = User::query()->forceCreate(['name_ar' => 'طالب', 'role' => 'client', 'active' => true,
+            'marketing_notifications_enabled' => true]);
+        StudentNotification::query()->create(['user_id' => $student->id, 'notification_type' => 'new_course',
+            'title_ar' => 'كورس جديد', 'title_en' => 'New course', 'message_ar' => 'افتح الكورس', 'message_en' => 'View course']);
+        $eligible = fn (): bool => NotificationRecipientSelector::students('course_promotion', NotificationAudience::ALL, null)
+            ->whereKey($student->id)->exists();
+
+        Livewire::test(EditNotificationTemplate::class, ['record' => $record->id])
+            ->assertSee('مهلة إعادة الإرسال بالساعات')
+            ->assertSee('تستبعد من الجمهور من وصله إشعار من نفس النوع أو نوع مرتبط خلال المهلة')
+            ->assertFormFieldIsHidden('link')->assertSee('تتحدد تلقائيًا حسب الكورس المرتبط بالإشعار')
+            ->fillForm(['cooldown_hours' => 6])->call('save')->assertHasNoFormErrors();
+        self::assertNull($record->fresh()->link);
+        self::assertFalse($eligible());
+
+        Livewire::test(EditNotificationTemplate::class, ['record' => $record->id])
+            ->fillForm(['cooldown_hours' => 0])->call('save')->assertHasNoFormErrors();
+        self::assertTrue($eligible());
     }
 
     public function test_welcome_policy_is_fixed_while_authored_copy_and_required_buttons_are_preserved(): void
@@ -101,6 +126,7 @@ final class FilamentNotificationTemplateEditorWorkflowTest extends TestCase
         $welcome->refresh();
         self::assertSame('guest_registration_prompt', $welcome->system_key);
         self::assertSame('هديتك الخاصة جاهزة', $welcome->title_ar);
+        self::assertSame('', $welcome->description_ar);
         self::assertSame('guest_prompt', $welcome->surface);
         self::assertSame(10, $welcome->priority);
         self::assertSame(0, $welcome->cooldown_hours);
@@ -110,6 +136,14 @@ final class FilamentNotificationTemplateEditorWorkflowTest extends TestCase
             Livewire::test(EditNotificationTemplate::class, ['record' => $welcome->id])->fillForm([$field => '', 'is_active' => true])
                 ->call('save')->assertHasFormErrors([$field]);
         }
+    }
+
+    public function test_non_welcome_templates_require_copy_and_a_destination_for_the_action(): void
+    {
+        $template = AdminNotification::query()->where('system_key', 'coin_offer')->sole();
+        Livewire::test(EditNotificationTemplate::class, ['record' => $template->id])
+            ->fillForm(['description_ar' => '', 'action_label_ar' => 'افتح الرصيد', 'link' => '', 'is_active' => true])
+            ->call('save')->assertHasFormErrors(['description_ar', 'link']);
     }
 
     public function test_stale_native_editor_cannot_replace_a_newer_copy_or_photo(): void
@@ -128,18 +162,18 @@ final class FilamentNotificationTemplateEditorWorkflowTest extends TestCase
     public function test_owning_service_enforces_shared_journey_invariants_without_a_form(): void
     {
         $writer = app(AdminNotificationTemplateAuthoringService::class);
+        $record = AdminNotification::query()->create($this->fields());
         foreach ([['surface' => 'retention', 'field' => 'surface'], ['link' => null, 'field' => 'link'],
             ['action_label_ar' => '', 'field' => 'action_label_ar']] as $case) {
             $field = $case['field'];
             unset($case['field']);
             try {
-                $writer->create([...$this->fields(), ...$case], (string) Str::uuid(), null, static function (): void {});
+                $writer->update((int) $record->id, $case, NotificationTemplateEditorVersion::for($record), null, false);
                 self::fail('Writer must reject an unread message or dead action.');
             } catch (ValidationException $exception) {
                 self::assertArrayHasKey($field, $exception->errors());
             }
         }
-        $record = AdminNotification::query()->create($this->fields());
         $writer->update((int) $record->id, [...$this->fields(), 'system_key' => 'invented_event'],
             NotificationTemplateEditorVersion::for($record), null, false);
         self::assertNull($record->fresh()->system_key);
@@ -148,10 +182,10 @@ final class FilamentNotificationTemplateEditorWorkflowTest extends TestCase
     public function test_saved_editor_urls_redirect_and_ordinary_moderators_cannot_author(): void
     {
         $record = AdminNotification::query()->create($this->fields());
-        $this->get(route('admin.admin_notifications.create'))->assertRedirect(NotificationTemplateResource::getUrl('create'));
+        $this->get(route('admin.admin_notifications.create'))->assertRedirect(NotificationCampaignResource::getUrl('create'));
         $this->get(route('admin.admin_notifications.edit', $record))->assertRedirect(NotificationTemplateResource::getUrl('edit', ['record' => $record->id]));
         auth('web')->user()->forceFill(['role' => 'moderator'])->save();
-        Livewire::test(CreateNotificationTemplate::class)->assertForbidden();
+        Livewire::test(CreateNotificationCampaign::class)->assertForbidden();
         Livewire::test(EditNotificationTemplate::class, ['record' => $record->id])->assertForbidden();
     }
 
