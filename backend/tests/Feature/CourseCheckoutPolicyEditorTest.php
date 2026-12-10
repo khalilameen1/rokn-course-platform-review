@@ -177,10 +177,8 @@ final class CourseCheckoutPolicyEditorTest extends TestCase
 
     public function test_promotion_percentage_is_independent_of_legacy_coin_amount(): void
     {
-        Setting::query()->create([
-            'max_reward_contribution_per_course' => 20,
-            'max_course_promotion_percent' => 15,
-        ]);
+        Setting::query()->create(['max_course_promotion_percent' => 15])
+            ->forceFill(['max_reward_contribution_per_course' => 20])->save();
         self::assertSame(15, app(CoursePlanEconomicsService::class)->promotionPercent());
     }
 

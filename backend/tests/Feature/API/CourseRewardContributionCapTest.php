@@ -54,7 +54,6 @@ final class CourseRewardContributionCapTest extends TestCase
         }
 
         Setting::query()->create([
-            'max_reward_contribution_per_course' => 100,
             'max_course_promotion_percent' => 20,
             'reward_discount_percent' => 20, 'reward_coin_piastres' => 10,
         ]);

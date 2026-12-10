@@ -40,7 +40,7 @@ final class StudentProfileSchema
                     ->url(fn (User $record): ?string => StudentResource::allowsRoute('admin.portfolio-preview.show', 'GET') ? route('admin.portfolio-preview.show', $record) : null),
             ]),
             Section::make('رصيد العملات')->columns(2)->schema([
-                ...collect(['total_balance' => 'الإجمالي', 'purchased_balance' => 'مدفوع', 'reward_balance' => 'مكافآت', 'course_spendable_balance' => 'المتاح لكورس جديد'])
+                ...collect(['total_balance' => 'الإجمالي', 'purchased_balance' => 'مدفوع', 'reward_balance' => 'مكافآت'])
                     ->map(fn (string $label, string $key): TextEntry => TextEntry::make('balance_'.$key)->label($label)
                         ->state(fn (ViewStudent $livewire): int => $livewire->summary()['walletSummary'][$key])->numeric())->values()->all(),
             ]),

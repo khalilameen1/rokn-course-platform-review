@@ -55,14 +55,14 @@ describe('commerce API contracts', () => {
     expect(terms).toContain('شراء العملات نهائي بعد تأكيد الدفع');
   });
 
-  it('keeps paid, reward, and course-spendable balances separate', async () => {
+  it('keeps paid and reward balances separate from a retired spending projection', async () => {
     mockGet.mockResolvedValue({
       data: {
         data: {
           total_balance: 1500,
           purchased_balance: 900,
           reward_balance: 600,
-          course_spendable_balance: 1200,
+          course_spendable_balance: 0,
           reward_contribution_cap_per_course: 300,
           spend_policy: 'reward_first_then_paid',
           recent_transactions: [
@@ -89,9 +89,6 @@ describe('commerce API contracts', () => {
       balance: 1500,
       paidBalance: 900,
       rewardBalance: 600,
-      spendableBalance: 1200,
-      rewardContributionCap: 300,
-      spendPolicy: 'reward_first_then_paid',
       transactions: [
         {id: '1', amount: 200, label: 'شحن رصيد'},
         {id: '2', amount: -75, label: 'فتح كورس'},

@@ -82,7 +82,7 @@ final class AdminAuditChangeRecorder
         Setting::class => [
             'device_login_policy', 'recommended_social_provider', 'rewards_help_ar', 'rewards_help_en',
             'direct_checkout_discount_percent', 'max_course_promotion_percent', 'welcome_bonus_coins',
-            'reward_coin_piastres', 'reward_discount_percent', 'recommended_provider_bonus_coins', 'reward_balance_cap', 'max_reward_contribution_per_course',
+            'reward_coin_piastres', 'reward_discount_percent', 'recommended_provider_bonus_coins', 'reward_balance_cap',
             'openrouter_usd_to_egp_rate', 'bunny_enabled', 'bunny_library_id',
             'ai_global_daily_request_limit', 'ai_global_daily_token_budget', 'ai_global_monthly_token_budget',
         ],

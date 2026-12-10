@@ -42,6 +42,20 @@ final class AdminCoinRewardConfigurationTest extends TestCase
         self::assertSame('خصمك يظهر قبل الدفع', $wallet->summary($user)['rewards']['help']);
     }
 
+    public function test_reward_editor_ignores_the_retired_fixed_course_cap(): void
+    {
+        $setting = Setting::query()->create(['recommended_social_provider' => 'google']);
+        $page = Livewire::test(RewardSettings::class)
+            ->assertDontSee('السقف القديم بالعملات وليس بالنسبة');
+        $setting->forceFill(['max_reward_contribution_per_course' => 5])->save();
+
+        $page->fillForm(['reward_balance_cap' => 1500])->call('save')->assertHasNoFormErrors();
+
+        $setting->refresh();
+        self::assertSame(1500, $setting->reward_balance_cap);
+        self::assertSame(5, (int) $setting->getRawOriginal('max_reward_contribution_per_course'));
+    }
+
     public function test_rewards_help_rejects_long_copy(): void
     {
         $setting = Setting::query()->firstOrCreate([]);
@@ -165,7 +179,6 @@ final class AdminCoinRewardConfigurationTest extends TestCase
         $setting = Setting::query()->firstOrCreate([]);
         $setting->forceFill([
             'reward_balance_cap' => 1200,
-            'max_reward_contribution_per_course' => 1200,
             'recommended_social_provider' => 'google',
             'recommended_provider_bonus_coins' => 0,
         ])->save();
@@ -201,7 +214,6 @@ final class AdminCoinRewardConfigurationTest extends TestCase
         $setting = Setting::query()->firstOrCreate([]);
         $setting->forceFill([
             'reward_balance_cap' => 1200,
-            'max_reward_contribution_per_course' => 1200,
             'recommended_social_provider' => 'google',
             'recommended_provider_bonus_coins' => 0,
         ])->save();

@@ -68,26 +68,19 @@ final readonly class WalletQueryService
         $totalBalance = $balances['total'];
         $purchasedBalance = $balances['paid'];
         $rewardBalance = $balances['reward'];
-        $rewardContributionCap = max(0, (int) ($setting->max_reward_contribution_per_course ?? LearningRewardConfigurationService::DEFAULT_REWARD_CONTRIBUTION_PER_COURSE));
-        $courseSpendableBalance = $purchasedBalance + min($rewardBalance, $rewardContributionCap);
 
         return [
             'balance' => $totalBalance,
             'total_balance' => $totalBalance,
             'purchased_balance' => $purchasedBalance,
             'reward_balance' => $rewardBalance,
-            'course_spendable_balance' => $courseSpendableBalance,
-            'reward_contribution_cap_per_course' => $rewardContributionCap,
             'max_course_promotion_percent' => CoursePromotionPolicy::effectivePercent($setting->max_course_promotion_percent),
             'course_quote_required' => true,
             'breakdown' => [
                 'total_balance' => $totalBalance,
                 'purchased_balance' => $purchasedBalance,
                 'reward_balance' => $rewardBalance,
-                'course_spendable_balance' => $courseSpendableBalance,
-                'reward_contribution_cap_per_course' => $rewardContributionCap,
             ],
-            'spend_policy' => 'reward_first_then_paid',
             'coin_rules' => $setting->how_to_use_coins,
             'currency_type' => 'rokn_coins',
             'is_withdrawable' => false,

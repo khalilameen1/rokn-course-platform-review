@@ -47,9 +47,6 @@ const wallet = (rewardBalance: number): WalletSnapshot => ({
   balance: rewardBalance,
   paidBalance: 0,
   rewardBalance,
-  rewardContributionCap: 1200,
-  spendableBalance: rewardBalance,
-  spendPolicy: 'reward_first_then_paid',
   coinRules: [],
   transactions: [],
 });

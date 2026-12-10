@@ -226,13 +226,10 @@ const transaction = z.looseObject({
   occurred_at: z.string().optional(),
 });
 const walletSnapshot = z
-  .looseObject({
+  .object({
     balance,
     paidBalance: balance,
     rewardBalance: balance,
-    spendableBalance: balance.optional(),
-    rewardContributionCap: balance.optional(),
-    spendPolicy: z.literal('reward_first_then_paid').optional(),
     coinRules: z.array(z.string()),
     rewardRules: z.array(z.string()).optional(),
     transactions: z.array(transaction),
@@ -246,18 +243,7 @@ const walletSnapshot = z
       )
       .optional(),
   })
-  .refine(
-    wallet =>
-      wallet.paidBalance + wallet.rewardBalance === wallet.balance &&
-      ((wallet.spendableBalance === undefined &&
-        wallet.rewardContributionCap === undefined &&
-        wallet.spendPolicy === undefined) ||
-        (wallet.spendPolicy !== undefined &&
-          wallet.rewardContributionCap !== undefined &&
-          wallet.spendableBalance ===
-            wallet.paidBalance +
-              Math.min(wallet.rewardBalance, wallet.rewardContributionCap))),
-  );
+  .refine(wallet => wallet.paidBalance + wallet.rewardBalance === wallet.balance);
 
 const validTasks = (value: unknown): value is CoinTask[] =>
   Array.isArray(value) &&

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\CoinEarningMethod;
+use App\Models\Setting;
 use App\Models\User;
 use App\Models\UserCoinEarning;
 use App\Services\WalletQueryService;
@@ -45,6 +46,31 @@ final class RewardsProjectionTest extends TestCase
         self::assertSame('debit', $rewards[0]['direction']);
         self::assertSame('welcome_bonus', $rewards[1]['category']);
         self::assertSame(50, $rewards[1]['amount']);
+    }
+
+    public function test_wallet_summary_exposes_balances_and_retires_the_fixed_course_cap(): void
+    {
+        Setting::query()->create(['max_course_promotion_percent' => 14])
+            ->forceFill(['max_reward_contribution_per_course' => 5])->save();
+        $user = $this->student('wallet-course-cap@example.test');
+        $wallet = app(WalletService::class);
+        $wallet->credit($user->id, 10, 'package_purchase', 'paid-cap', bucket: 'paid');
+        $wallet->credit($user->id, 20, 'welcome_bonus', 'reward-cap');
+
+        $this->actingAs($user, 'api')->getJson('/api/v1/wallet')->assertOk()
+            ->assertJsonPath('data.breakdown', [
+                'total_balance' => 30,
+                'purchased_balance' => 10,
+                'reward_balance' => 20,
+            ])
+            ->assertJsonPath('data.max_course_promotion_percent', 14)
+            ->assertJsonPath('data.course_quote_required', true)
+            ->assertJsonMissingPath('data.course_spendable_balance')
+            ->assertJsonMissingPath('data.reward_contribution_cap_per_course')
+            ->assertJsonMissingPath('data.spend_policy');
+        $this->getJson('/api/v1/economy-config')->assertOk()
+            ->assertJsonPath('data.max_course_promotion_percent', 14)
+            ->assertJsonMissingPath('data.max_reward_contribution_per_course');
     }
 
     public function test_wallet_summary_is_a_plain_snapshot_read_without_row_locks(): void

@@ -19,8 +19,6 @@ final class LearningRewardConfigurationService
 
     public const DEFAULT_REWARD_BALANCE_CAP = 1200;
 
-    public const DEFAULT_REWARD_CONTRIBUTION_PER_COURSE = 1200;
-
     public function configuration(): array
     {
         $settings = $this->settings();
@@ -37,7 +35,6 @@ final class LearningRewardConfigurationService
             'reward_discount_percent' => (int) $settings->reward_discount_percent,
             'welcome_bonus_coins' => (int) ($welcome?->coins_amount ?? 0),
             'reward_balance_cap' => self::effectiveBalanceCap($settings->reward_balance_cap),
-            'max_reward_contribution_per_course' => (int) $settings->max_reward_contribution_per_course,
             'max_course_promotion_percent' => CoursePromotionPolicy::effectivePercent($settings->max_course_promotion_percent),
             'daily' => [
                 'enabled' => $daily !== null,
@@ -111,7 +108,6 @@ final class LearningRewardConfigurationService
         // service uses the same migration defaults until that first save.
         return (new Setting)->forceFill([
             'reward_balance_cap' => self::DEFAULT_REWARD_BALANCE_CAP,
-            'max_reward_contribution_per_course' => self::DEFAULT_REWARD_CONTRIBUTION_PER_COURSE,
         ]);
     }
 }

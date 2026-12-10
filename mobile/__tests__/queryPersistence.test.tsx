@@ -52,9 +52,6 @@ const wallet = {
   balance: 30,
   paidBalance: 10,
   rewardBalance: 20,
-  rewardContributionCap: 100,
-  spendableBalance: 30,
-  spendPolicy: 'reward_first_then_paid',
   coinRules: [],
   transactions: [],
 };
@@ -569,7 +566,6 @@ describe('device snapshot of reads (persistQueryClient)', () => {
       ...wallet,
       balance: 40,
       paidBalance: 20,
-      spendableBalance: 40,
     });
     await settle();
     release();
@@ -617,7 +613,6 @@ describe('device snapshot of reads (persistQueryClient)', () => {
       ...wallet,
       balance: 40,
       paidBalance: 20,
-      spendableBalance: 40,
     });
     await settle();
     expect(
@@ -627,6 +622,25 @@ describe('device snapshot of reads (persistQueryClient)', () => {
   });
 });
 
+it('restores real wallet balances from snapshots with a retired spending projection', () => {
+  const key = accountQueryKeys('user-a').wallet();
+  const stored = {
+    ...wallet,
+    spendableBalance: 0,
+    rewardContributionCap: 100,
+    spendPolicy: 'reward_first_then_paid',
+  };
+  const expected = {
+    balance: 30,
+    paidBalance: 10,
+    rewardBalance: 20,
+    coinRules: [],
+    transactions: [],
+  };
+
+  expect(persistedQueryPolicy(key)!.revive(stored, key)).toEqual(expected);
+});
+
 it('restores genuine zero balances and rejects absent or blank wallet amounts', () => {
   const key = ['user-a', 'wallet'];
   const revive = persistedQueryPolicy(key)!.revive;
@@ -634,9 +648,6 @@ it('restores genuine zero balances and rejects absent or blank wallet amounts', 
     balance: amount,
     paidBalance: amount,
     rewardBalance: amount,
-    spendableBalance: amount,
-    rewardContributionCap: amount,
-    spendPolicy: 'reward_first_then_paid',
     coinRules: [],
     transactions: [],
   });

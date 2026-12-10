@@ -13,7 +13,6 @@ import {
 import {mapRewardWallet, type RewardTransaction} from './rewardWalletMapper';
 import {
   isApiRecord,
-  isResourceListPayload,
   nonNegativeNumber,
   payload,
   requireNonNegativeNumber,
@@ -33,9 +32,6 @@ type WalletDto = {
   total_balance?: unknown;
   purchased_balance?: unknown;
   reward_balance?: unknown;
-  course_spendable_balance?: unknown;
-  reward_contribution_cap_per_course?: unknown;
-  spend_policy?: unknown;
   coin_rules?: unknown;
   recent_transactions?: WalletTransactionDto[];
 };
@@ -44,11 +40,8 @@ export type WalletSnapshot = {
   rewardTransactions?: RewardTransaction[];
   rewardRules?: string[];
   balance: number;
-  spendableBalance?: number;
   paidBalance: number;
   rewardBalance: number;
-  rewardContributionCap?: number;
-  spendPolicy?: string;
   coinRules: string[];
   transactions: Array<{
     id: string;
@@ -81,17 +74,7 @@ const financialSnapshot = (data: WalletDto) => {
   if (paidBalance + rewardBalance !== balance) {
     throw new Error('API_CONTRACT_INVALID_WALLET_BREAKDOWN');
   }
-  const balances = {balance, paidBalance, rewardBalance};
-  if (data.course_spendable_balance === undefined && data.reward_contribution_cap_per_course === undefined && data.spend_policy === undefined) {
-    return balances;
-  }
-  const spendableBalance = requireNonNegativeNumber(data.course_spendable_balance, 'WALLET_SPENDABLE_BALANCE');
-  const rewardContributionCap = requireNonNegativeNumber(data.reward_contribution_cap_per_course, 'WALLET_REWARD_CONTRIBUTION_CAP');
-  const spendPolicy = String(data.spend_policy || '').trim();
-  if (spendPolicy !== 'reward_first_then_paid' || spendableBalance !== paidBalance + Math.min(rewardBalance, rewardContributionCap)) {
-    throw new Error('API_CONTRACT_INVALID_WALLET_BREAKDOWN');
-  }
-  return {...balances, spendableBalance, rewardContributionCap, spendPolicy};
+  return {balance, paidBalance, rewardBalance};
 };
 
 const dailyRewardFlights = createSingleFlight<RewardResult>();
