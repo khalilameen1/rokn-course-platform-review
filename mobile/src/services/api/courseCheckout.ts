@@ -14,7 +14,6 @@ import {
   numericCourseId,
 } from './courseAccessValidation';
 import {isApiRecord, payload} from './responseDecoding';
-import type {CoinPackage} from './coinPackageMapper';
 
 export type CourseCheckoutMode = 'purchase' | 'upgrade';
 export type {CourseCheckoutFeature} from './courseAccessValidation';
@@ -27,8 +26,8 @@ export type CourseCheckoutStatus =
   | 'reconfirm_required';
 export type CourseCheckout = {
   id: string;
-  channel: 'direct' | 'google' | 'apple';
-  fundingMode?: 'package' | 'exact_shortfall' | 'course_payment';
+  channel: 'direct';
+  fundingMode: 'course_payment';
   orderRef?: string;
   paymentUrl?: string;
   status: CourseCheckoutStatus;
@@ -48,9 +47,6 @@ export type CourseCheckout = {
   remainingPaidCoins?: number;
   remainingRewardCoins: number;
   expiresAt: string;
-  packages: CoinPackage[];
-  selectedPackageId?: string;
-  selectedPackage?: CoinPackage;
   canResumePayment?: boolean;
   paymentExpiresAt?: string;
 };
@@ -109,9 +105,9 @@ export function mapCourseCheckout(value: unknown): CourseCheckout {
   }
   return {
     id,
-    channel: value.channel as CourseCheckout['channel'],
+    channel: value.channel,
     status,
-    fundingMode: fundingMode as CourseCheckout['fundingMode'],
+    fundingMode: fundingMode,
     expiresAt,
     originalPrice,
     discountAmount,
@@ -134,7 +130,6 @@ export function mapCourseCheckout(value: unknown): CourseCheckout {
       ? {remainingPaidCoins: integer(value.remaining_purchased_balance)}
       : {}),
     remainingRewardCoins: integer(value.remaining_reward_balance),
-    packages: [],
     orderRef:
       isApiRecord(value.payment) && typeof value.payment.order_ref === 'string'
         ? value.payment.order_ref
