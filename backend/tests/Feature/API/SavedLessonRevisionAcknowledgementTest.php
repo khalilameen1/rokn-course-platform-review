@@ -150,6 +150,47 @@ final class SavedLessonRevisionAcknowledgementTest extends ApiTestCase
         $this->assertDatabaseHas('saved_folder_lessons', ['saved_folder_id' => 1, 'lesson_id' => 20]);
     }
 
+    public function test_retrying_a_saved_lesson_after_publication_keeps_its_saved_date_and_folder_cover(): void
+    {
+        $this->travelTo(Carbon::parse('2026-09-10T12:00:00+00:00'));
+        $this->publishReplacement();
+
+        $other = (array) DB::table('lessons')->where('id', 20)->first();
+        $other['id'] = 30;
+        $other['image'] = 'latest-cover.jpg';
+        DB::table('lessons')->insert($other);
+        $section = (array) DB::table('course_sections')->where('id', $this->sectionId)->first();
+        unset($section['id']);
+        $section['sectionable_id'] = 30;
+        DB::table('course_sections')->insert($section);
+        DB::table('lessons')->where('id', 20)->update(['image' => 'replacement-cover.jpg']);
+
+        $firstSavedAt = now()->subDays(2);
+        $historicalMembership = DB::table('saved_folder_lessons')->insertGetId([
+            'saved_folder_id' => 1, 'lesson_id' => 10,
+            'created_at' => $firstSavedAt, 'updated_at' => $firstSavedAt,
+        ]);
+        DB::table('saved_folder_lessons')->insert([
+            'saved_folder_id' => 1, 'lesson_id' => 30,
+            'created_at' => now()->subDay(), 'updated_at' => now()->subDay(),
+        ]);
+
+        $this->actingAs($this->user, 'api')->getJson('/api/v1/saved-folders')
+            ->assertOk()->assertJsonPath('data.0.image', url('latest-cover.jpg'));
+        $this->postJson('/api/v1/saved-folders/1/lessons', ['lesson_id' => 10])
+            ->assertOk()->assertJsonPath('data.already_saved', true);
+        $this->getJson('/api/v1/saved-folders')
+            ->assertOk()->assertJsonPath('data.0.image', url('latest-cover.jpg'));
+        $this->getJson('/api/v1/saved-folders/1/lessons')
+            ->assertOk()->assertJsonPath('data.lessons.0.id', 30)
+            ->assertJsonPath('data.lessons.1.id', 20);
+        $this->assertDatabaseHas('saved_folder_lessons', [
+            'id' => $historicalMembership, 'saved_folder_id' => 1, 'lesson_id' => 20,
+            'created_at' => $firstSavedAt->toDateTimeString(),
+        ]);
+        $this->assertDatabaseCount('saved_folder_lessons', 2);
+    }
+
     public function test_nonexistent_lesson_does_not_become_a_successful_alias(): void
     {
         $this->publishReplacement();

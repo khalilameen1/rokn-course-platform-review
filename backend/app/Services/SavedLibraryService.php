@@ -228,32 +228,32 @@ final class SavedLibraryService
             }
 
             $aliases = $this->revisions->equivalentEntityIds(Lesson::class, (int) $lesson->id);
-            $alreadySaved = DB::table('saved_folder_lessons')
-                ->where('saved_folder_id', $folder->id)
-                ->whereIn('lesson_id', $aliases)
-                ->exists();
-            $inserted = DB::table('saved_folder_lessons')->insertOrIgnore([
-                'saved_folder_id' => (int) $folder->id,
-                'lesson_id' => (int) $lesson->id,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-            if (! DB::table('saved_folder_lessons')
-                ->where('saved_folder_id', $folder->id)
-                ->where('lesson_id', $lesson->id)
-                ->exists()) {
+            $memberships = DB::table('saved_folder_lessons')->where('saved_folder_id', $folder->id);
+            $equivalent = (clone $memberships)->whereIn('lesson_id', $aliases);
+            $membership = (clone $equivalent)->orderByDesc('created_at')->orderByDesc('id')->first();
+
+            $inserted = false;
+            if ($membership) {
+                // A retry can move the membership to a new published lesson
+                // without making it the newest saved item in the folder.
+                $equivalent->where('id', '!=', $membership->id)->delete();
+                if ((int) $membership->lesson_id !== (int) $lesson->id) {
+                    (clone $memberships)->where('id', $membership->id)->update(['lesson_id' => $lesson->id]);
+                }
+            } else {
+                $inserted = (bool) $memberships->insertOrIgnore([
+                    'saved_folder_id' => (int) $folder->id,
+                    'lesson_id' => (int) $lesson->id,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
+            if (! $memberships->where('lesson_id', $lesson->id)->exists()) {
                 throw new \RuntimeException('Saved lesson membership was not persisted.');
             }
 
-            DB::table('saved_folder_lessons')
-                ->where('saved_folder_id', $folder->id)
-                ->whereIn('lesson_id', array_diff($aliases, [(int) $lesson->id]))
-                ->delete();
-
-            return [
-                'folder' => $folder,
-                'inserted' => ! $alreadySaved && (bool) $inserted,
-            ];
+            return ['folder' => $folder, 'inserted' => $inserted];
         }, 3);
         if ($saved === null) {
             return ['status' => 'folder_unavailable'];

@@ -757,6 +757,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 **خدمات مرتبطة بالرحلة**<br>
 [SavedLessonQuery](../backend/app/Services/SavedLessonQuery.php)
 
+[SavedLibraryService::save](../backend/app/Services/SavedLibraryService.php) ينقل الحفظ للدرس المنشور الحالي من غير ما يغير تاريخ الحفظ وترتيب الدرس وغلاف المجلد عند إعادة الطلب
+
 **البيانات**<br>
 [SavedFolder](../backend/app/Models/SavedFolder.php) → `saved_folders` · [Lesson](../backend/app/Models/Lesson.php) → `lessons`
 
