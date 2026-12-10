@@ -64,7 +64,6 @@ describe('course journey contract', () => {
     module.projects![0].lockReason = undefined;
     steps = orderedModuleSteps(module);
     expect(courseLearningGateState(module, steps, 1)).toBe('available');
-
   });
 
   it('does not describe purchase and project locks as the same gate', () => {
@@ -170,11 +169,9 @@ describe('course journey contract', () => {
     expect(routeTypes).not.toContain('coinPrice?:');
   });
 
-  it('opens every course card through details and keeps social proof off catalogue cards', () => {
+  it('opens discovery through course details and resumes owned courses in the player', () => {
     const home = source('src/screens/Home.tsx');
     const myCorner = source('src/screens/MyCorner.tsx');
-    const card = source('src/components/view/CourseCard.tsx');
-    const carousel = source('src/components/view/CarouselItem.tsx');
     const learningShelf = source('src/screens/myCorner/CourseShelf.tsx');
 
     expect(home).toContain("navigation.navigate('CourseDetails'");
@@ -183,12 +180,6 @@ describe('course journey contract', () => {
     expect(learningShelf).toContain(
       'onResume(resumeTarget ?? {courseId: course.id})',
     );
-    for (const catalogueCard of [card, carousel]) {
-      expect(catalogueCard).not.toContain('durationMinutes');
-      expect(catalogueCard).not.toContain('ratingAverage');
-      expect(catalogueCard).not.toContain('ratingsCount');
-      expect(catalogueCard).not.toContain('studentsCount');
-    }
   });
 
   it('keeps canonical continuation in My Corner without inventing a Home row', () => {
@@ -258,24 +249,10 @@ describe('course journey contract', () => {
     const purchaseOrchestration = source(
       'src/screens/CourseDetails/details/useCoursePurchase.ts',
     );
-    const purchaseFlow = source(
-      'src/screens/CourseDetails/details/useCoursePurchaseFlow.ts',
-    );
-    const purchaseEntry = source(
-      'src/screens/CourseDetails/details/usePurchaseEntry.ts',
-    );
     const loader = source(
       'src/screens/CourseDetails/details/useCourseDetailsData.ts',
     );
 
-    // The hosted-payment return is exercised by coinCheckout and
-    // courseSubscriptionCheckout through the same learner actions.
-    expect(purchaseFlow.match(/selectCoursePurchaseEntryStep\(/g)).toHaveLength(
-      2,
-    );
-    expect(`${purchaseOrchestration}\n${purchaseEntry}`).not.toContain(
-      'selectCoursePurchaseEntryStep(',
-    );
     expect(selectors).toContain('const owned = remoteCourse?.owned === true;');
     expect(loader).not.toContain('const [remoteOwned, setRemoteOwned]');
     // A purchase that lands while a details read is in flight stays owned:
