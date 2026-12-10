@@ -2,7 +2,9 @@ import {
   CommonActions,
   createNavigationContainerRef,
 } from '@react-navigation/native';
+import {serverNowMs} from '../utils/serverClock';
 import {safeLoginReturnToFromRoute} from './authReturn';
+import {discardPendingCheckoutReturnBefore} from './checkoutReturn';
 import type {RoknDestination} from './deepLinks';
 import {rootResetState} from './rootRoutes';
 import type {
@@ -107,6 +109,9 @@ export function openRoknDestination(destination: RoknDestination) {
     // scroll, selected tabs and open learner context without changing route.
     return true;
   }
+  // A new destination replaces the saved navigation, while the server order
+  // remains recoverable from its course.
+  void discardPendingCheckoutReturnBefore(serverNowMs()).catch(() => undefined);
   navigationRef.dispatch(
     CommonActions.reset(rootResetState({name: destination.name, params})),
   );

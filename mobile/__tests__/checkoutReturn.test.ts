@@ -20,9 +20,11 @@ jest.mock('../src/services/operationalTelemetry', () => ({
 import {
   acknowledgePendingCheckoutReturn,
   claimPendingCheckoutReturn,
+  discardPendingCheckoutReturnBefore,
   savePendingCheckoutReturn,
 } from '../src/navigation/checkoutReturn';
 import {reportClientError} from '../src/services/operationalTelemetry';
+import {serverNowMs} from '../src/utils/serverClock';
 
 describe('checkout return recovery', () => {
   beforeEach(async () => {
@@ -87,13 +89,11 @@ describe('checkout return recovery', () => {
     let signalStarted!: () => void;
     const started = new Promise<void>(resolve => (signalStarted = resolve));
     const gate = new Promise<void>(resolve => (release = resolve));
-    const removeSpy = jest
-      .spyOn(AsyncStorage, 'removeItem')
-      .mockImplementationOnce(async key => {
-        signalStarted();
-        await gate;
-        await originalRemoveItem(key);
-      });
+    jest.mocked(AsyncStorage.removeItem).mockImplementationOnce(async key => {
+      signalStarted();
+      await gate;
+      await originalRemoveItem(key);
+    });
     const oldOutcome = acknowledgePendingCheckoutReturn(oldClaim!).then(
       value => value,
       (error: unknown) => error,
@@ -116,7 +116,6 @@ describe('checkout return recovery', () => {
       release();
       await oldOutcome;
       await next;
-      removeSpy.mockRestore();
     }
     await expect(oldOutcome).resolves.toEqual(
       new Error('ACCOUNT_CHANGED_DURING_REQUEST'),
@@ -127,6 +126,48 @@ describe('checkout return recovery', () => {
       name: 'CourseDetails',
       params: {courseId: '71'},
     });
+  });
+
+  it('retires a save already in flight when a newer destination opens', async () => {
+    const originalSetItem = AsyncStorage.setItem.bind(AsyncStorage);
+    let releaseWrite!: () => void;
+    let markWriteStarted!: () => void;
+    const writeStarted = new Promise<void>(resolve => {
+      markWriteStarted = resolve;
+    });
+    const writeGate = new Promise<void>(resolve => {
+      releaseWrite = resolve;
+    });
+    jest
+      .mocked(AsyncStorage.setItem)
+      .mockImplementationOnce(async (key, value) => {
+        markWriteStarted();
+        await writeGate;
+        await originalSetItem(key, value);
+      });
+    const saved = savePendingCheckoutReturn({
+      name: 'CourseDetails',
+      params: {courseId: '52', openPurchase: true},
+    });
+    try {
+      await writeStarted;
+      const clearing = discardPendingCheckoutReturnBefore(serverNowMs() + 1);
+      for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
+      releaseWrite();
+
+      await expect(saved).resolves.toBeDefined();
+      await clearing;
+      await expect(claimPendingCheckoutReturn()).resolves.toBeUndefined();
+
+      const newer = (await savePendingCheckoutReturn({
+        name: 'CourseDetails',
+        params: {courseId: '71', openPurchase: true},
+      }))!;
+      await discardPendingCheckoutReturnBefore(newer.createdAt);
+      await expect(claimPendingCheckoutReturn()).resolves.toEqual(newer);
+    } finally {
+      releaseWrite();
+    }
   });
 
   it('does not let an older acknowledgement delete a newer checkout return', async () => {
@@ -142,13 +183,11 @@ describe('checkout return recovery', () => {
     const removeGate = new Promise<void>(resolve => {
       releaseRemove = resolve;
     });
-    const removeSpy = jest
-      .spyOn(AsyncStorage, 'removeItem')
-      .mockImplementationOnce(async key => {
-        markRemoveStarted();
-        await removeGate;
-        await originalRemoveItem(key);
-      });
+    jest.mocked(AsyncStorage.removeItem).mockImplementationOnce(async key => {
+      markRemoveStarted();
+      await removeGate;
+      await originalRemoveItem(key);
+    });
 
     const acknowledgeOlder = acknowledgePendingCheckoutReturn(older!);
     await removeStarted;
@@ -159,7 +198,6 @@ describe('checkout return recovery', () => {
     releaseRemove();
     await expect(acknowledgeOlder).resolves.toBe(true);
     const newer = await saveNewer;
-    removeSpy.mockRestore();
 
     const claimed = await claimPendingCheckoutReturn();
     expect(claimed?.receipt).toBe(newer?.receipt);

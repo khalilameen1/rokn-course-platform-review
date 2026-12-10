@@ -40,6 +40,12 @@ jest.mock('../src/services/secureSession', () => ({
     value?.user?.id ? `account-${value.user.id}` : 'guest',
 }));
 jest.mock('../src/services/accountStorage', () => ({
+  captureAccountSessionBoundary: async () => ({
+    scope: 'user-7',
+    epoch: mockSessionEpoch,
+  }),
+  accountScopedStorageKey: async (key: string, owner: {scope: string}) =>
+    `${key}:${owner.scope}`,
   assertAccountSessionBoundary: jest.requireActual(
     '../src/services/accountStorage',
   ).assertAccountSessionBoundary,
@@ -48,6 +54,7 @@ jest.mock('../src/services/accountStorage', () => ({
   getCurrentGuestJourneyScope: async () => 'guest-test',
 }));
 jest.mock('../src/navigation/checkoutReturn', () => ({
+  ...jest.requireActual('../src/navigation/checkoutReturn'),
   claimPendingCheckoutReturn: jest.fn(async () => undefined),
   acknowledgePendingCheckoutReturn: jest.fn(async () => true),
 }));
@@ -801,6 +808,57 @@ describe('root bottom tabs', () => {
       else expect(acknowledge).toHaveBeenCalledWith(claim);
     },
   );
+
+  it('keeps checkout recovery on the same course link and retires it on a different link', async () => {
+    await open();
+    const storage = jest.requireActual<
+      typeof import('../src/navigation/checkoutReturn')
+    >('../src/navigation/checkoutReturn');
+    const {roknLinking} = jest.requireActual<
+      typeof import('../src/navigation/roknLinking')
+    >('../src/navigation/roknLinking');
+    const native = jest.spyOn(Linking, 'addEventListener').mockReturnValue({
+      remove: jest.fn(),
+    } as unknown as ReturnType<typeof Linking.addEventListener>);
+    const unsubscribe = roknLinking.subscribe!(jest.fn());
+    const clock = jest.spyOn(Date, 'now');
+    let now = serverNowMs();
+    clock.mockImplementation(() => now);
+    try {
+      await act(async () =>
+        navigationRef.navigate('CourseDetails', {courseId: '11'}),
+      );
+      const receipt = await storage.savePendingCheckoutReturn(
+        {name: 'CourseDetails', params: {courseId: '11', openPurchase: true}},
+        undefined,
+        'pending-course-payment',
+      );
+      expect(receipt).toBeDefined();
+      const deliver = native.mock.lastCall![1];
+      now += 100;
+      await act(async () => {
+        deliver({url: 'https://rokn.app/course/11'});
+        deliver({
+          url: 'rokn://payment-result?status=success&order_ref=CRS-01234567',
+        });
+      });
+      expect(currentRoute()?.params).toMatchObject({courseId: '11'});
+      await expect(storage.claimPendingCheckoutReturn()).resolves.toEqual(
+        receipt,
+      );
+      now += 100;
+
+      await act(async () => deliver({url: 'https://rokn.app/course/72'}));
+
+      expect(currentRoute()?.params).toMatchObject({courseId: '72'});
+      await expect(
+        storage.claimPendingCheckoutReturn(),
+      ).resolves.toBeUndefined();
+    } finally {
+      clock.mockRestore();
+      unsubscribe?.();
+    }
+  });
 
   it('opens a warm notification or app link in its tab', async () => {
     await open();

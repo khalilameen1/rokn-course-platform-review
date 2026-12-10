@@ -59,13 +59,13 @@ export const savePendingCheckoutReturn = async (
   if (!returnTo) return undefined;
   const owner = boundary || (await captureAccountSessionBoundary());
   assertAccountSessionBoundary(owner);
-  const storageKey = await checkoutReturnStorageKey(owner);
   const envelope: CheckoutReturnEnvelope = {
     returnTo,
     createdAt: serverNowMs(),
     checkoutId,
   };
   const receipt = JSON.stringify(envelope);
+  const storageKey = await checkoutReturnStorageKey(owner);
   await withCheckoutReturnWrite(storageKey, async () => {
     assertAccountSessionBoundary(owner);
     await writeCheckoutReturn(storageKey, receipt);
@@ -84,6 +84,8 @@ export const claimPendingCheckoutReturn = async (): Promise<
 > => {
   const accountBoundary = await captureAccountSessionBoundary();
   const storageKey = await checkoutReturnStorageKey(accountBoundary);
+  await withCheckoutReturnWrite.waitForPending(storageKey);
+  assertAccountSessionBoundary(accountBoundary);
   const receipt = await readCheckoutReturn(storageKey);
   assertAccountSessionBoundary(accountBoundary);
   if (!receipt) return undefined;
@@ -118,3 +120,10 @@ export const acknowledgePendingCheckoutReturn = async (
     claim.receipt,
     claim.accountBoundary,
   );
+
+export const discardPendingCheckoutReturnBefore = async (openedAt: number) => {
+  const claim = await claimPendingCheckoutReturn();
+  if (claim && claim.createdAt < openedAt) {
+    await acknowledgePendingCheckoutReturn(claim);
+  }
+};
