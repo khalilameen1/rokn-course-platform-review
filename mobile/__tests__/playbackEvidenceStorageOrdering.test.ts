@@ -129,6 +129,24 @@ describe('durable playback evidence acknowledgement ordering', () => {
     expect(await AsyncStorage.getItem(key)).toBeNull();
   });
 
+  it('reports the current connection and applies the manifest quality limits', async () => {
+    const network = jest.spyOn(require('../src/services/query/reactNativeQueryManagers'), 'currentNetworkType')
+      .mockReturnValue('cellular');
+    try {
+      apiPost.mockResolvedValueOnce({data: {data: {
+        source_url: 'https://cdn.example.test/master.m3u8', playback_session_id: 'test-session',
+        available_qualities: ['480p', '720p', '1080p'],
+        network_policy: {max_height: 720, max_bitrate_kbps: 2500},
+      }}});
+      const result = await openPlaybackSession('72');
+      expect(result?.availableQualities).toEqual(['auto', '480p', '720p']);
+      expect(result?.networkMaxBitrateKbps).toBe(2500);
+      expect(apiPost.mock.calls[0][1]).toMatchObject({client_capabilities: {connection: 'cellular'}});
+    } finally {
+      network.mockRestore();
+    }
+  });
+
   it('opens playback directly and honors a server refusal without another flags request', async () => {
     const denied = {response: {status: 503}};
     apiPost.mockRejectedValueOnce(denied);

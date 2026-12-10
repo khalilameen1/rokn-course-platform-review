@@ -1,6 +1,6 @@
 import React from 'react';
+import Animated from 'react-native-reanimated';
 import {
-  Animated,
   Platform,
   requireNativeComponent,
   StyleSheet,
@@ -43,6 +43,10 @@ const REEL_BUFFER_CONFIG = {
 
 const VideoSurface = (controller: VideoController) => {
   const {data, playbackEligible, playbackPaused} = controller;
+  const bitrateKbps = Math.min(
+    playbackBitratesKbps[controller.effectiveQuality] ?? Infinity,
+    data.networkMaxBitrateKbps ?? Infinity,
+  );
   const showPlayer =
     controller.appIsActive &&
     controller.captureReady &&
@@ -114,7 +118,7 @@ const VideoSurface = (controller: VideoController) => {
             onAudioFocusChanged={controller.handleAudioFocusChanged}
             style={StyleSheet.absoluteFill}
             bufferConfig={REEL_BUFFER_CONFIG}
-            maxBitRate={(playbackBitratesKbps[controller.effectiveQuality] ?? 0) * 1000}
+            maxBitRate={Number.isFinite(bitrateKbps) ? bitrateKbps * 1000 : 0}
             {...controller.videoEventHandlers}
           />
         </Animated.View>

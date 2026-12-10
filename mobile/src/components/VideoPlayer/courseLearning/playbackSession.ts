@@ -1,3 +1,7 @@
+import {LRUCache} from 'lru-cache';
+import {payload as decodePayload, isApiRecord} from '../../../services/api/responseDecoding';
+import {notifyWalletSettlement} from '../../../services/walletSettlement';
+import {currentNetworkType} from '../../../services/query/reactNativeQueryManagers';
 import {osMajor} from '../../../utils/osMajor';
 import appConfig from '../../../../app.json';
 import {Dimensions, Platform} from 'react-native';
@@ -61,6 +65,7 @@ export type PlaybackManifest = {
   expiresAt?: string;
   refreshAfter?: string;
   durationSeconds?: number;
+  networkMaxBitrateKbps?: number;
   availableQualities: VideoQuality[];
   qualitySources: VideoQualitySources;
   mediaStatus: 'ready' | 'processing' | 'failed' | 'unknown';
@@ -70,10 +75,10 @@ export type PlaybackManifest = {
 type SessionState = {
   sequence: number;
   tail: Promise<unknown>;
+  completion?: {epoch: number; courseId: string; sectionId: string};
 };
 
-const sessions = new Map<string, SessionState>();
-const MAX_SESSION_STATES = 256;
+const sessions = new LRUCache<string, SessionState>({max: 256});
 let runtimeGeneration = 0;
 
 const assertOwner = (generation: number, boundary: AccountSessionBoundary) => {
@@ -91,19 +96,26 @@ const sessionState = (
   accountScope: string,
 ): SessionState => {
   const key = sessionKey(playbackSessionId, accountScope);
-  const existing = sessions.get(key);
+  const existing = sessions.peek(key);
   if (existing) return existing;
   const created: SessionState = {
     sequence: 0,
     tail: Promise.resolve(),
   };
   sessions.set(key, created);
-  while (sessions.size > MAX_SESSION_STATES) {
-    const oldest = sessions.keys().next().value;
-    if (typeof oldest !== 'string' || oldest === key) break;
-    sessions.delete(oldest);
-  }
   return created;
+};
+
+export const playbackConfirmsSection = (
+  sessionId: string | undefined,
+  boundary: AccountSessionBoundary,
+  courseId: string,
+  sectionId: string,
+) => {
+  if (!sessionId) return false;
+  const receipt = sessions.peek(sessionKey(sessionId, boundary.scope))?.completion;
+  return receipt?.epoch === boundary.epoch &&
+    receipt.courseId === courseId && receipt.sectionId === sectionId;
 };
 
 export const nextPlaybackSequence = (
@@ -142,6 +154,19 @@ export const postPlaybackSample = (
     try {
       const response = await postWatchHistorySample(payload);
       assertOwner(generation, boundary);
+      const data = decodePayload(response);
+      const completion = data?.section_completion;
+      if (playbackSessionId && isApiRecord(completion) && completion.success === true &&
+          isApiRecord(completion.data) && isApiRecord(completion.data.section) &&
+          completion.data.section.is_completed === true && data?.course_id && completion.data.section.id) {
+        sessionState(playbackSessionId, boundary.scope).completion = {
+          epoch: boundary.epoch, courseId: String(data.course_id), sectionId: String(completion.data.section.id),
+        };
+      }
+      const reward = data?.reward;
+      if (isApiRecord(reward) && Number(reward.awarded) > 0) {
+        notifyWalletSettlement(boundary);
+      }
       publishCourseRevisionChange(response, sourceLessonId);
       return response;
     } catch (error) {
@@ -175,7 +200,7 @@ const playbackClientCapabilities = (preference: PlaybackClientPreference) => {
   const maxBitrate = Number(preference.maxBitrateKbps);
   const os =
     Platform.OS === 'android' || Platform.OS === 'ios' ? Platform.OS : 'other';
-  const longestSide = Math.max(screen.width, screen.height);
+  const longestSide = Math.max(screen.width, screen.height) * (screen.scale || 1);
   const maxHeight =
     [1080, 720, 480, 360].find(value => longestSide >= value) || 360;
   return {
@@ -187,7 +212,7 @@ const playbackClientCapabilities = (preference: PlaybackClientPreference) => {
     supports_mp4: true,
     max_height: maxHeight,
     data_saver: preference.dataSaver === true,
-    connection: 'unknown',
+    connection: currentNetworkType(),
     ...(Number.isFinite(maxBitrate) && maxBitrate > 0
       ? {
           max_bitrate_kbps: Math.max(
@@ -228,6 +253,8 @@ export const openPlaybackSession = async (
   sessionState(playbackSessionId, boundary.scope);
   const sources = qualitySources(raw);
   const captionTracks = parseCaptionTracks(raw);
+  const policyHeight = Number(raw.network_policy?.max_height);
+  const policyBitrate = Number(raw.network_policy?.max_bitrate_kbps);
   return {
     playbackSessionId,
     sourceUrl,
@@ -245,7 +272,10 @@ export const openPlaybackSession = async (
       valueAsString(raw?.refresh_after) ||
       undefined,
     durationSeconds: Number(raw?.duration_seconds) || undefined,
-    availableQualities: qualityOptions(raw, sourceUrl, sources),
+    networkMaxBitrateKbps: Number.isFinite(policyBitrate) && policyBitrate > 0 ? policyBitrate : undefined,
+    availableQualities: qualityOptions(raw, sourceUrl, sources).filter(quality =>
+      quality === 'auto' || !(policyHeight > 0) || parseInt(quality, 10) <= policyHeight,
+    ),
     qualitySources: sources,
     mediaStatus: ['ready', 'processing', 'failed'].includes(raw?.media_status)
       ? raw.media_status

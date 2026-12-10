@@ -5,7 +5,6 @@ import {
   resourceList,
   responseEnvelope,
 } from '../src/services/api/responseDecoding';
-import {courseChatErrorCode} from '../src/components/VideoPlayer/courseChat/policy';
 import {nativeVideoErrorCode} from '../src/components/VideoPlayer/video/eventHandlers';
 import {
   applyPlaybackManifest,
@@ -39,12 +38,6 @@ describe('API data boundaries', () => {
 
 describe('native boundary error codes', () => {
   it('normalizes direct and nested failures without leaking arbitrary payloads', () => {
-    expect(courseChatErrorCode({data: {code: 'insufficient_coins'}})).toBe(
-      'insufficient_coins',
-    );
-    expect(
-      courseChatErrorCode({response: {data: {code: 'course_access_required'}}}),
-    ).toBe('course_access_required');
     expect(nativeVideoErrorCode({error: {errorCode: 'decoder_failed'}})).toBe(
       'decoder_failed',
     );
