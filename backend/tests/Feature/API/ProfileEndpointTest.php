@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Feature\API;
 
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -238,6 +240,38 @@ class ProfileEndpointTest extends ApiTestCase
         $this->postJson('/api/v1/user/profile', $data, ['Idempotency-Key' => $id])
             ->assertOk()->assertJsonPath('replayed', true);
         $this->assertDatabaseCount('profile_update_receipts', 1);
+    }
+
+    public function test_profile_replays_a_watch_history_receipt_created_before_leaderboard_retirement(): void
+    {
+        $requestId = (string) Str::uuid();
+        $this->user->forceFill(['watch_history_enabled' => false])->save();
+        DB::table('profile_update_receipts')->insert([
+            'user_id' => $this->user->id,
+            'client_request_id' => $requestId,
+            // Existing fingerprint for a request containing only watch_history_enabled=false.
+            'request_fingerprint' => '0913e9541144d4381e403e33703f12d400ce298e8a29cf0046da75c6f7cb2c80',
+            'profile_revision' => (int) $this->user->profile_revision,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->actingAs($this->user, 'api')->putJson('/api/v1/user/profile', [
+            'client_request_id' => $requestId, 'watch_history_enabled' => false,
+        ])->assertOk()->assertJsonPath('replayed', true)->assertJsonPath('data.watch_history_enabled', false);
+        $this->assertDatabaseCount('profile_update_receipts', 1);
+    }
+
+    public function test_profile_ignores_a_retired_leaderboard_preference_in_an_ordinary_update(): void
+    {
+        Schema::table('users', static function (Blueprint $table): void {
+            $table->boolean('leaderboard_opt_in')->default(false);
+        });
+        $this->actingAs($this->user, 'api')->putJson('/api/v1/user/profile', [
+            'leaderboard_opt_in' => true, 'watch_history_enabled' => false,
+        ])->assertOk()->assertJsonPath('data.watch_history_enabled', false)
+            ->assertJsonMissingPath('data.leaderboard_opt_in');
+        $this->assertDatabaseHas('users', ['id' => $this->user->id, 'leaderboard_opt_in' => false]);
+        $this->getJson('/api/v1/user/profile')->assertOk()->assertJsonMissingPath('data.leaderboard_opt_in');
     }
 
     public function test_display_name_contract_matches_the_name_limit_used_for_new_certificates(): void

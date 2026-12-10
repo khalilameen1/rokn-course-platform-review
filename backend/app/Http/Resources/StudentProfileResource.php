@@ -91,7 +91,6 @@ class StudentProfileResource extends JsonResource
             'learning_reminder_hour' => LearningReminderSchedule::hour($this->learning_reminder_hour),
             'learning_reminder_timezone' => LearningReminderSchedule::timezone($this->learning_reminder_timezone),
             'preferred_locale' => $this->preferred_locale ?: 'ar',
-            'leaderboard_opt_in' => (bool) $this->leaderboard_opt_in,
             'watch_history_enabled' => (bool) $this->watch_history_enabled,
             'marketing_notifications_enabled' => (bool) $this->marketing_notifications_enabled,
             'video_quality_preference' => (string) ($this->video_quality_preference ?: 'auto'),

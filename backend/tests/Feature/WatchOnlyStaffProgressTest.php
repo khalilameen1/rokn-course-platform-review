@@ -16,10 +16,8 @@ use App\Models\Project;
 use App\Models\User;
 use App\Services\AdminStudentProgressReadService;
 use App\Services\CourseAccessPlanService;
-use App\Services\CourseLeaderboardService;
 use App\Services\CourseLearningHealthService;
 use App\Services\StudentProgressSummaryService;
-use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -142,19 +140,6 @@ final class WatchOnlyStaffProgressTest extends TestCase
         self::assertNull($listing->sole()['progress']);
     }
 
-    public function test_leaderboard_progress_preserves_legacy_projects_and_watch_only_completion(): void
-    {
-        $result = app(CourseLeaderboardService::class)->forCourse($this->course->id);
-        $students = collect($result['data']['best_students'])->keyBy('user_id');
-        $watch = $students[$this->watcher->id]['progress'];
-        self::assertSame(2, $watch['total_sections']);
-        self::assertTrue($watch['is_fully_completed']);
-        self::assertFalse($watch['projects_enabled']);
-        self::assertSame(1, $students[$this->watcher->id]['rank']);
-        self::assertSame(3, $students[$this->legacy->id]['progress']['total_sections']);
-        self::assertFalse($students[$this->legacy->id]['progress']['is_fully_completed']);
-    }
-
     public function test_course_health_averages_each_purchased_path_against_the_current_lessons(): void
     {
         $health = app(CourseLearningHealthService::class);
@@ -202,24 +187,8 @@ final class WatchOnlyStaffProgressTest extends TestCase
         $watch = app(AdminStudentProgressReadService::class)->workspace((int) $this->watcher->id)['coursesProgress']->first();
         self::assertSame(3, $watch['progress']['total_sections']);
         self::assertSame(67, $watch['progress']['progress_percentage']);
-        $ranked = collect(app(CourseLeaderboardService::class)->forCourse($this->course->id)['data']['best_students'])
-            ->firstWhere('user_id', $this->watcher->id);
-        self::assertFalse($ranked['progress']['is_fully_completed']);
-    }
-
-    public function test_leaderboard_week_boundary_terminates_for_every_weekday(): void
-    {
-        $original = CarbonImmutable::getTestNow();
-        $start = CarbonImmutable::parse('2026-09-19 12:00:00', 'Africa/Cairo');
-        try {
-            foreach (range(0, 6) as $day) {
-                CarbonImmutable::setTestNow($start->addDays($day));
-                $result = app(CourseLeaderboardService::class)->forCourse($this->course->id);
-                self::assertCount(3, $result['data']['best_students']);
-            }
-        } finally {
-            CarbonImmutable::setTestNow($original);
-        }
+        self::assertSame(2, $watch['progress']['completed_sections']);
+        self::assertSame(0, app(CourseLearningHealthService::class)->forCourse($this->course)['completed_students']);
     }
 
     private function plan(string $code, bool $projects): CourseAccessPlan

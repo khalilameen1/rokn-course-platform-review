@@ -76,7 +76,6 @@ final class ProfileController extends Controller
             'learning_reminder_hour' => ['required_with:learning_reminder_timezone', 'integer', Rule::in(LearningReminderSchedule::hours())],
             'learning_reminder_timezone' => 'required_with:learning_reminder_hour|string|max:64|timezone',
             'preferred_locale' => 'nullable|string|in:ar,en',
-            'leaderboard_opt_in' => 'nullable|boolean',
             // Vertical playback always advances using the course sequence.
             // These retired switches used to create an account preference the
             // current player neither exposes nor honours.
@@ -115,7 +114,8 @@ final class ProfileController extends Controller
             'learning_reminder_hour' => $request->input('learning_reminder_hour', '__missing__'),
             'learning_reminder_timezone' => $request->input('learning_reminder_timezone', '__missing__'),
             'preferred_locale' => $request->input('preferred_locale', '__missing__'),
-            'leaderboard_opt_in' => $request->has('leaderboard_opt_in') ? $request->boolean('leaderboard_opt_in') : '__missing__',
+            // Keep the original fingerprint shape for existing profile-write receipts.
+            'leaderboard_opt_in' => '__missing__',
             'video_quality_preference' => $request->input('video_quality_preference', '__missing__'),
             'playback_speed' => $request->input('playback_speed', '__missing__'),
             'profile_image' => $profileImage ? [
@@ -157,10 +157,6 @@ final class ProfileController extends Controller
 
         if ($request->has('preferred_locale')) {
             $updateData['preferred_locale'] = $request->string('preferred_locale')->lower()->value();
-        }
-
-        if ($request->has('leaderboard_opt_in')) {
-            $updateData['leaderboard_opt_in'] = $request->boolean('leaderboard_opt_in');
         }
 
         foreach (['video_quality_preference'] as $preference) {

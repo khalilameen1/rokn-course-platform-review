@@ -1524,12 +1524,6 @@ parameters:
 			path: app/Http/Resources/StudentProfileResource.php
 
 		-
-			message: '#^Access to an undefined property App\\Http\\Resources\\StudentProfileResource\:\:\$leaderboard_opt_in\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Resources/StudentProfileResource.php
-
-		-
 			message: '#^Access to an undefined property App\\Http\\Resources\\StudentProfileResource\:\:\$learning_reminder_hour\.$#'
 			identifier: property.notFound
 			count: 1
@@ -2794,24 +2788,6 @@ parameters:
 			identifier: property.notFound
 			count: 2
 			path: app/Services/CourseHeroSelectionService.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Builder\<Illuminate\\Database\\Eloquent\\Model\>\:\:active\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Services/CourseLeaderboardService.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\Relation\<\*, \*, \*\>\:\:active\(\)\.$#'
-			identifier: method.notFound
-			count: 1
-			path: app/Services/CourseLeaderboardService.php
-
-		-
-			message: '#^Parameter \#1 \$enrollment of method App\\Services\\CourseAccessPlanService\:\:projectsEnabledForEnrollment\(\) expects App\\Models\\CourseEnrollment, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Services/CourseLeaderboardService.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\Course\:\:\$preview_reels_count\.$#'

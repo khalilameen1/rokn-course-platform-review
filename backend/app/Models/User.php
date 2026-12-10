@@ -133,7 +133,7 @@ class User extends Authenticatable implements FilamentUser, HasName
         'second_name', 'last_name', 'phone', 'parent_phone', 'parent_job', 'type', 'governorate',
         'profile_image', 'job_title', 'bio',
         'name_ar', 'name_en', 'bio_ar', 'bio_en',
-        'notifications_status', 'preferred_locale', 'leaderboard_opt_in', 'last_learning_nudge_at',
+        'notifications_status', 'preferred_locale', 'last_learning_nudge_at',
         'watch_history_enabled', 'marketing_notifications_enabled',
         'video_quality_preference', 'playback_speed',
         'learning_reminder_hour', 'learning_reminder_timezone',
@@ -219,6 +219,7 @@ class User extends Authenticatable implements FilamentUser, HasName
     protected $hidden = [
         'password', 'remember_token', 'api_token', 'access_token',
         'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_used_step', 'coach_paused',
+        'leaderboard_opt_in',
     ];
 
     /** @var array<string, string> */
@@ -236,7 +237,6 @@ class User extends Authenticatable implements FilamentUser, HasName
         'marketing_notifications_enabled' => 'boolean',
         'playback_speed' => 'float',
         'learning_reminder_hour' => 'integer',
-        'leaderboard_opt_in' => 'boolean',
         'last_learning_nudge_at' => 'datetime',
         'terms_accepted_at' => 'datetime',
         'privacy_notice_acknowledged_at' => 'datetime',

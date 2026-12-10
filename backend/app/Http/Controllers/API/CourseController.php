@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Services\ApiResponseService;
 use App\Services\CourseCatalogueQueryService;
 use App\Services\CourseCompletionService;
-use App\Services\CourseLeaderboardService;
 use App\Services\CoursePresentationService;
 use App\Services\CourseReadService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -23,7 +22,6 @@ final class CourseController extends Controller
         private readonly ApiResponseService $responses,
         private readonly CourseCatalogueQueryService $catalogueQueries,
         private readonly CourseCompletionService $completion,
-        private readonly CourseLeaderboardService $leaderboard,
         private readonly CourseReadService $courseReads,
         private readonly CoursePresentationService $coursePresentation
     ) {}
@@ -201,27 +199,6 @@ final class CourseController extends Controller
             report($e);
 
             return $this->responses->error('تعذّر حفظ تقدمك', 500);
-        }
-    }
-
-    public function getBestStudents(int|string $courseId): JsonResponse
-    {
-        try {
-            $result = $this->leaderboard->forCourse((int) $courseId);
-
-            return $this->responses->success($result['data'], $result['message']);
-        } catch (ModelNotFoundException $e) {
-            return $this->responses->error(
-                'الكورس غير متاح',
-                404,
-                null,
-                ['error' => 'الكورس غير متاح']
-            );
-        } catch (\Exception $e) {
-            $this->rethrowExpectedRequestException($e);
-            report($e);
-
-            return $this->responses->error('تعذّر تحميل قائمة الطلاب', 500);
         }
     }
 }
