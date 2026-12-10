@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Support;
 
 use App\Filament\Pages\OperationalRecovery;
+use App\Models\StorePurchase;
 use App\Support\BusinessClock;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
@@ -16,6 +17,25 @@ use Filament\Schemas\Schema;
 /** Native Filament presentation only; all measurements remain owned by the operations read service. */
 final class ProductOperationsSchema
 {
+    private const BACKUP_CHECK_LABELS = [
+        'runbook' => 'دليل التشغيل',
+        'recovery_mode_cleared' => 'وضع التعافي مغلق',
+        'marker_decryptable' => 'إمكانية فك تشفير علامة النسخ',
+        'backup_evidence_signed' => 'توقيع دليل النسخ صالح',
+        'restore_evidence_signed' => 'توقيع دليل الاستعادة صالح',
+        'backup_recent' => 'نسخة احتياطية حديثة',
+        'restore_drill_recent' => 'تجربة استعادة حديثة',
+        'generation_matches' => 'أدلة النسخ والاستعادة تطابق جيل علامة النسخ',
+        'encryption_key_matches' => 'معرّف مفتاح التشفير مطابق',
+        'rpo_verified' => 'فقد البيانات ضمن الحد المقبول',
+        'rto_verified' => 'وقت الاستعادة ضمن الحد المقبول',
+        'schema_current' => 'مخطط قاعدة البيانات المستعادة محدث',
+        'financial_consistent' => 'اتساق البيانات المالية بعد الاستعادة',
+        'sampled_objects_present' => 'عينة الملفات موجودة بعد الاستعادة',
+        'no_orphan_records' => 'لا توجد سجلات بلا مراجع بعد الاستعادة',
+        'recovery_artifact_matches_backup' => 'الملف المستعاد يطابق النسخة الاحتياطية',
+    ];
+
     public static function configure(Schema $schema, array $report): Schema
     {
         $runtime = $report['runtime'];
@@ -30,7 +50,7 @@ final class ProductOperationsSchema
             'bunny.stream' => 'Bunny Stream', 'bunny.upload' => 'رفع الفيديو إلى Bunny', 'bunny.playback' => 'تشغيل الفيديو من CDN',
             'bunny.signing' => 'توقيع روابط التشغيل', 'bunny.assets' => 'صور وملفات Bunny',
             'payment.kashier' => 'الدفع عبر Kashier', 'payment.google_play' => 'الدفع عبر Google Play', 'payment.app_store' => 'الدفع عبر App Store',
-            'ai' => 'Rokn AI', 'mail' => 'البريد التشغيلي', 'push' => 'إشعارات Firebase',
+            'ai' => 'Rokn AI', 'mail' => 'البريد التشغيلي', 'push' => 'إشعارات Firebase', 'chatwoot' => 'بلاغات Chatwoot',
             'social.google' => 'تسجيل Google', 'social.facebook' => 'تسجيل Facebook', 'social.tiktok' => 'تسجيل TikTok', 'social.apple' => 'تسجيل Apple',
             'social.callbacks' => 'روابط عودة تسجيل الدخول', 'social.handoff' => 'حفظ جلسة تسجيل الدخول',
             'app_links.android' => 'فتح التطبيق على Android', 'app_links.apple' => 'فتح التطبيق على Apple',
@@ -43,7 +63,7 @@ final class ProductOperationsSchema
 
         return $schema->components([
             Section::make('حالة التشغيل')->columns(['default' => 2, 'md' => 3])->schema([
-                self::value('launch', 'الإطلاق الكامل', $report['launchReady'] ? 'جاهز للإطلاق' : 'غير جاهز')->badge()->color($report['launchReady'] ? 'success' : 'danger'),
+                self::value('launch', 'بوابة النشر', $report['launchReady'] ? 'جاهز للإطلاق' : 'غير جاهز')->badge()->color($report['launchReady'] ? 'success' : 'danger'),
                 self::value('runtime_state', 'العامل والجدولة', $report['operationalIncidents']->isEmpty() && $report['runtimeHeartbeatFailures']->isEmpty() ? 'لا توجد أعطال مفتوحة' : 'التشغيل يحتاج متابعة'),
                 ...self::metrics(['counts.pending_projects' => ['مشاريع تنتظر المراجعة', $counts['pending_projects']], 'counts.financial_anomalies' => ['تنبيهات مالية', $counts['financial_anomalies']],
                     'counts.media_attention' => ['تنبيهات الوسائط', $counts['media_attention']], 'clientFailuresLastDay' => ['أعطال التطبيق آخر 24 ساعة', $report['clientFailuresLastDay']]]),
@@ -66,6 +86,7 @@ final class ProductOperationsSchema
                             'outbox_pending' => ['webhooks تنتظر', data_get($runtime, 'outbox.pending', 0)], 'outbox_blocked' => ['محجوب بالترتيب', data_get($runtime, 'outbox.blocked', 0)],
                             'outbox_skipped' => ['تم تجاوزها', data_get($runtime, 'outbox.skipped', 0)], 'outbox_failed' => ['webhooks فاشلة', data_get($runtime, 'outbox.failed', 0)],
                             'push_failed' => ['Push متعطل', data_get($runtime, 'notifications.failed_pushes', 0)],
+                            'stale_internal' => ['إشارات داخلية متأخرة أو فاشلة', data_get($runtime, 'internal_signals.stale_internal', 0)],
                             'certificates_pending' => ['شهادات معلقة', data_get($runtime, 'certificates.pending_certificates', 0)], 'certificates_failed' => ['استعادة شهادة فشلت', data_get($runtime, 'certificates.failed_certificates', 0)],
                             'ai_stale' => ['AI معلق', data_get($runtime, 'ai.stale_messages', 0)],
                             'cleanup_failed' => ['تنظيف متعطل', data_get($runtime, 'cleanup.failed_files', 0) + data_get($runtime, 'cleanup.stale_files', 0) + data_get($runtime, 'cleanup.failed_bunny', 0)],
@@ -117,13 +138,18 @@ final class ProductOperationsSchema
                     ])->map(fn (string $label, string $key): array => [$label, $counts[$key]])->all())),
                 ]),
                 Tab::make('الجاهزية')->schema([
-                    Section::make('جاهزية التشغيل')->columns(2)->schema(collect([
+                    Section::make('جاهزية التشغيل')->description('متابعة التشغيل والمنتج منفصلة عن قرار بوابة النشر')->columns(2)->schema(collect([
                         'hero' => 'كورس رئيسي واحد', 'published_course' => 'كورس ظاهر فعليًا في التطبيق', 'auth_methods' => 'طرق الدخول المعلنة',
                         'packages' => 'باقات قابلة للشراء', 'reward_tasks' => 'مهام ربح فعالة', 'support' => 'دعم واتساب', 'external_monitoring' => 'Sentry وNightwatch مربوطان',
                     ])->map(fn (string $label, string $key): TextEntry => self::value('readiness_'.$key, $label, $readiness[$key] ? 'جاهز' : 'ناقص'))->values()->all()),
                     Section::make('جاهزية البنية')->description('وجود الإعداد لا يثبت عمل الخدمة')->schema([
                         self::rows('infrastructure', $infrastructure, ['name' => 'الخدمة', 'state' => 'الإعداد', 'reason' => 'التفاصيل']),
                     ]),
+                    Section::make('فحوص قاعدة البيانات والتخزين لبوابة النشر')->columns(2)->schema(collect([
+                        'database' => 'اتصال قاعدة البيانات', 'critical_schema' => 'مخطط استقبال الترافيك',
+                        'product_schema' => 'مخطط الإصدار', 'social_oauth_storage' => 'تخزين محاولات الدخول',
+                        'cache' => 'التخزين المؤقت',
+                    ])->map(fn (string $label, string $key): TextEntry => self::value('launch_'.$key, $label, $report['launchChecks'][$key] ? 'مكتمل' : 'ناقص'))->values()->all()),
                     Section::make('آخر نجاح حقيقي رصدته المنصة')->schema([
                         self::rows('provider_evidence', collect($report['providerEvidence'])->map(fn (array $row): array => ['label' => $row['label'], 'success' => self::date($row['last_success_at'])]), ['label' => 'الخدمة', 'success' => 'نجاح مسجل بتوقيت القاهرة']),
                     ]),
@@ -131,31 +157,37 @@ final class ProductOperationsSchema
                         self::value('backup_state', 'الجاهزية', data_get($report, 'backupReadiness.ready') ? 'موثقة' : 'تحتاج استكمالًا'),
                         self::value('backup_provider', 'المزود', data_get($report, 'backupReadiness.provider') ?: 'لم يُحدد'),
                         self::rows('backup_checks', collect(data_get($report, 'backupReadiness.checks', []))->map(fn ($passed, string $key): array => [
-                            'check' => ['runbook' => 'دليل التشغيل', 'provider' => 'مزود النسخ', 'recent_backup' => 'نسخة حديثة', 'recent_restore_drill' => 'تجربة استعادة', 'recovery_mode_cleared' => 'وضع التعافي مغلق'][$key] ?? $key,
+                            'check' => self::BACKUP_CHECK_LABELS[$key] ?? $key,
                             'state' => $passed ? 'مكتمل' : 'ناقص',
                         ])->values(), ['check' => 'الفحص', 'state' => 'الحالة']),
                     ]),
                 ]),
-                Tab::make('التحصيل')->schema([
-                    Section::make('فصل الإيراد عن المكافآت')->columns(2)->schema([
-                        ...collect(['cash_revenue' => 'إجمالي التحصيل المؤكد بكل القنوات', 'cash_revenue_catalog_estimate' => 'تقدير الكتالوج خارج الإجمالي',
-                            'confirmed_net_revenue' => 'الصافي المؤكد من كشوف التسوية', 'estimated_net_revenue' => 'الصافي الحالي يشمل التقديري'])
-                            ->map(fn (string $label, string $key): TextEntry => self::value('finance_'.$key, $label, number_format($finance[$key], 2).' جنيه'))->values()->all(),
-                        ...self::metrics(collect(['pending_settlements' => 'تنتظر كشف التسوية', 'course_paid_coins' => 'عملات مشتراة استُهلكت', 'course_reward_coins' => 'عملات مكافآت استُهلكت',
-                            'course_ledger_incomplete_orders' => 'عمليات كورس تحتاج ربط الدفتر', 'grant_upgrade_paid_coins' => 'ترقيات المنح بعملات مدفوعة', 'grant_upgrade_reward_coins' => 'ترقيات المنح بمكافآت', 'refunds' => 'استرداد أو مراجعة'])
-                            ->map(fn (string $label, string $key): array => [$label, $finance[$key]])->all()),
-                    ]),
-                    Section::make('مراجعة تكلفة الخدمات المدفوعة')->description('تُعزل مزايا التكلفة للطالب المخالف فقط لا بقية الطلاب')->schema([
-                        self::rows('financial_anomalies', $report['financialAnomalies']->map(fn ($row): array => [
-                            'student' => $row->user?->name ?: '#'.$row->user_id, 'email' => $row->user?->email ?: 'غير متاح',
-                            'course' => $row->course?->name_ar ?: $row->course?->name_en ?: 'غير متاح', 'plan' => data_get($row->metadata, 'plan_code', 'غير متاح'),
-                            'expected' => number_format($row->expected_paid_coins), 'actual' => number_format($row->actual_paid_coins),
-                            'order' => $row->order?->order_ref ?: '#'.$row->order_id, 'time' => self::date($row->detected_at),
-                        ]), ['student' => 'الطالب', 'email' => 'البريد', 'course' => 'الكورس', 'plan' => 'الفئة', 'expected' => 'المفروض مدفوع', 'actual' => 'الفعلي', 'order' => 'الطلب', 'time' => 'اكتُشف بتوقيت القاهرة']),
-                    ]),
+                Tab::make($finance !== null ? 'التحصيل' : 'مراجعة إشعارات المتاجر')->schema([
+                    ...($finance !== null ? [
+                        Section::make('فصل الإيراد عن المكافآت')->columns(2)->schema([
+                            ...collect(['cash_revenue' => 'إجمالي التحصيل المؤكد بكل القنوات', 'cash_revenue_catalog_estimate' => 'تقدير الكتالوج خارج الإجمالي',
+                                'confirmed_net_revenue' => 'الصافي المؤكد من كشوف التسوية', 'estimated_net_revenue' => 'الصافي الحالي يشمل التقديري'])
+                                ->map(fn (string $label, string $key): TextEntry => self::value('finance_'.$key, $label, number_format($finance[$key], 2).' جنيه'))->values()->all(),
+                            ...self::metrics(collect(['pending_settlements' => 'تنتظر كشف التسوية', 'course_paid_coins' => 'عملات مشتراة استُهلكت', 'course_reward_coins' => 'عملات مكافآت استُهلكت',
+                                'course_ledger_incomplete_orders' => 'عمليات كورس تحتاج ربط الدفتر', 'grant_upgrade_paid_coins' => 'ترقيات المنح بعملات مدفوعة', 'grant_upgrade_reward_coins' => 'ترقيات المنح بمكافآت', 'refunds' => 'استرداد أو مراجعة'])
+                                ->map(fn (string $label, string $key): array => [$label, $finance[$key]])->all()),
+                        ]),
+                        Section::make('مراجعة تكلفة الخدمات المدفوعة')->description('تُعزل مزايا التكلفة للطالب المخالف فقط لا بقية الطلاب')->schema([
+                            self::rows('financial_anomalies', $report['financialAnomalies']->map(fn ($row): array => [
+                                'student' => $row->user?->name ?: '#'.$row->user_id, 'email' => $row->user?->email ?: 'غير متاح',
+                                'course' => $row->course?->name_ar ?: $row->course?->name_en ?: 'غير متاح', 'plan' => data_get($row->metadata, 'plan_code', 'غير متاح'),
+                                'expected' => number_format($row->expected_paid_coins), 'actual' => number_format($row->actual_paid_coins),
+                                'order' => $row->order?->order_ref ?: '#'.$row->order_id, 'time' => self::date($row->detected_at),
+                            ]), ['student' => 'الطالب', 'email' => 'البريد', 'course' => 'الكورس', 'plan' => 'الفئة', 'expected' => 'المفروض مدفوع', 'actual' => 'الفعلي', 'order' => 'الطلب', 'time' => 'اكتُشف بتوقيت القاهرة']),
+                        ]),
+                    ] : []),
                     Section::make('مراجعة إشعارات المتاجر')->schema([
                         self::rows('store_reviews', $report['storeNotificationReviews']->map(fn ($row): array => [
-                            'provider' => $row->provider === 'google_play' ? 'Google Play' : 'App Store', 'event' => $row->event_type ?: 'غير محدد',
+                            'provider' => match ($row->provider) {
+                                StorePurchase::PROVIDER_GOOGLE => 'Google Play',
+                                StorePurchase::PROVIDER_APPLE => 'App Store',
+                                default => $row->provider,
+                            }, 'event' => $row->event_type ?: 'غير محدد',
                             'reference' => $row->event_id, 'reason' => $row->error_code ?: 'تحتاج قرارًا تشغيليًا', 'time' => self::date($row->received_at),
                         ]), ['provider' => 'المتجر', 'event' => 'الحدث', 'reference' => 'المرجع الآمن', 'reason' => 'سبب المراجعة', 'time' => 'الاستلام بتوقيت القاهرة']),
                     ]),
@@ -167,7 +199,9 @@ final class ProductOperationsSchema
     public static function courseFields(): array
     {
         return collect(['name' => 'الكورس', 'state' => 'الحالة', 'price' => 'السعر', 'map' => 'الخريطة', 'students' => 'الطلاب', 'rating' => 'التقييم', 'coins' => 'مدفوعة / مكافآت', 'incomplete' => 'عمليات دفتر غير مكتملة', 'ai' => 'Rokn AI'])
-            ->map(fn (string $label, string $key): TextEntry => TextEntry::make($key)->label($label))->values()->all();
+            ->map(fn (string $label, string $key): TextEntry => $key === 'price'
+                ? TextEntry::make($key)->label('يبدأ من')->money('EGP', locale: 'ar_EG')->placeholder('غير مسعّر')
+                : TextEntry::make($key)->label($label))->values()->all();
     }
 
     private static function metrics(array $fields): array
