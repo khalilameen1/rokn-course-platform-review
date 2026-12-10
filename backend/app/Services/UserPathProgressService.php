@@ -33,9 +33,7 @@ final readonly class UserPathProgressService
                 // learner's access. An administrator may unlist a live course
                 // while its students continue it; their path and percentage
                 // must not disappear with the public card.
-                $courses->whereNotNull('path_id')
-                    ->where('is_coming_soon', false)
-                    ->whereHas('sections');
+                $courses->whereNotNull('path_id')->publishedForLearning();
             })
             ->with([
                 'order:id,payment_method',
@@ -57,9 +55,7 @@ final readonly class UserPathProgressService
                 ->whereNotNull('level_id')
                 ->with('level.photo');
             $this->catalogue->constrainPublic($publicCourses);
-            $publicCourses
-                ->where('is_coming_soon', false)
-                ->whereHas('sections');
+            $publicCourses->publishedForLearning();
             $levelsByPath = $publicCourses
                 ->get(['id', 'path_id', 'level_id'])
                 ->groupBy('path_id')

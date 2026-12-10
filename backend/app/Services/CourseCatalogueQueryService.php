@@ -280,10 +280,7 @@ final readonly class CourseCatalogueQueryService
             ->where(function ($availability): void {
                 $availability->where('is_coming_soon', true)
                     ->orWhere(function (Builder $published): void {
-                        $published->where('is_coming_soon', false)
-                            ->whereHas('sections');
-
-                        $published->whereHas(
+                        $published->scopes('publishedForLearning')->whereHas(
                             'accessPlans',
                             fn (Builder $plans) => $plans->where('is_active', true)
                         );

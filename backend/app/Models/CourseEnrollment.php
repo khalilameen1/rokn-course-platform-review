@@ -208,8 +208,7 @@ class CourseEnrollment extends Model
             ->where(function (Builder $eligible) use ($includeEarnedCertificates): void {
                 $eligible->where(function (Builder $current): void {
                     $current->active()
-                        ->whereHas('course', fn (Builder $courses) => $courses
-                            ->where('is_coming_soon', false)->whereHas('sections'));
+                        ->whereHas('course', fn (Builder $courses) => $courses->publishedForLearning());
                 });
 
                 // Only the certificates surface includes earned achievements

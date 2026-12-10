@@ -56,9 +56,8 @@ final class CourseEntitlementService
             return [];
         }
 
-        $publishedIds = Course::query()->whereIn('id', $courseIds)->withCount('sections')->get()
-            ->filter(fn (Course $course): bool => $course->isPublishedForLearning())
-            ->modelKeys();
+        $publishedIds = Course::query()->publishedForLearning()
+            ->whereKey($courseIds->all())->pluck('id')->all();
         $enrollments = $this->activeEnrollments($userId, $publishedIds)
             ->with($this->enrollmentRelations())->get()->keyBy('course_id');
         $holds = $this->holds->activeForCourses($userId, $enrollments->keys());
@@ -269,7 +268,7 @@ final class CourseEntitlementService
 
     private function courseIsReady(int $courseId): bool
     {
-        return Course::query()->withCount('sections')->find($courseId)?->isPublishedForLearning() ?? false;
+        return Course::query()->publishedForLearning()->whereKey($courseId)->exists();
     }
 
     /** @return list<string> */

@@ -73,10 +73,7 @@ class Lesson extends Model
     public function scopePublishedLearningGraph($query)
     {
         return $query
-            ->whereHas('course', function ($courses): void {
-                $courses->where('is_coming_soon', false)
-                    ->whereHas('sections');
-            })
+            ->whereHas('course', fn (Builder $courses) => $courses->scopes('publishedForLearning'))
             ->whereHas('courseSection', function ($sections): void {
                 $sections->whereColumn('course_sections.course_id', 'lessons.list_id');
             });

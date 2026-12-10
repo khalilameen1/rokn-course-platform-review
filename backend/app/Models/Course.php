@@ -276,6 +276,12 @@ class Course extends Model
             : $this->sections()->exists();
     }
 
+    /** @param Builder<self> $query @return Builder<self> */
+    public function scopePublishedForLearning(Builder $query): Builder
+    {
+        return $query->where('is_coming_soon', false)->whereHas('sections');
+    }
+
     /** Discovery/new enrollment is separate from an existing student's rights. */
     public function isAvailableForNewPurchase(): bool
     {

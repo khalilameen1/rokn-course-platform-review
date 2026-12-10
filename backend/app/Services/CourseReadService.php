@@ -10,7 +10,6 @@ use App\Models\Lesson;
 use App\Models\User;
 use Closure;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 
@@ -130,8 +129,7 @@ final readonly class CourseReadService
         if ($publicOnly) {
             $query = $this->catalogue->constrainPublic($query);
         } elseif (! $adminPreview) {
-            $query->where('is_coming_soon', false)
-                ->whereHas('sections');
+            $query->publishedForLearning();
         }
 
         $course = $query
@@ -175,11 +173,7 @@ final readonly class CourseReadService
             : null;
 
         if (! $enrollment) {
-            $course = Course::query()->withCount('sections')->find($courseId);
-            if (! $course || ! $course->isPublishedForLearning()) {
-                throw (new ModelNotFoundException)
-                    ->setModel(Course::class, [$courseId]);
-            }
+            Course::query()->publishedForLearning()->findOrFail($courseId, ['id']);
 
             return [
                 'course' => null,
@@ -192,12 +186,7 @@ final readonly class CourseReadService
             'modules' => fn ($modules) => $modules
                 ->with(['sections' => fn ($sections) => $sections->orderBy('order')])
                 ->orderBy('order'),
-        ])->where('is_coming_soon', false)->findOrFail($courseId);
-
-        if (! $course->isPublishedForLearning()) {
-            throw (new ModelNotFoundException)
-                ->setModel(Course::class, [$courseId]);
-        }
+        ])->publishedForLearning()->findOrFail($courseId);
 
         return [
             'course' => $course,

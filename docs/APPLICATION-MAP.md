@@ -695,6 +695,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 [StudentProgressResource](../backend/app/Filament/Resources/StudentProgressResource.php)
 استوديو الكورس يفتح تفاصيل تقدم الطلاب على نفس الكورس المنشور اللي بيحسب منه الأداء حتى لو المحرر فاتح مسودة.
 `Course::activeEnrollments` يحدد التحاقات الطلاب لحساب العدد في رأس الاستوديو وتجميع أرقام الأداء.
+`Course::publishedForLearning` يحدد الكورسات اللي خرجت من حالة قريبًا وعندها أقسام في تفاصيل الطالب وتقدمه وحقوق التعلّم والريلز المحفوظة. ظهور الكورس في الكتالوج ليه شروط إضافية وبيشمل كورسات قريبًا.
 
 **اختبارات قريبة**<br>
 [LearningDashboardResumeTest.php](../backend/tests/Feature/LearningDashboardResumeTest.php) · [WatchHistoryReadWritePathTest.php](../backend/tests/Feature/API/WatchHistoryReadWritePathTest.php)
