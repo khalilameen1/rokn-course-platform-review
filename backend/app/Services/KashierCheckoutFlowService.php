@@ -182,7 +182,7 @@ final readonly class KashierCheckoutFlowService
                     'error_fingerprint' => hash('sha256', $exception->getMessage()),
                 ]);
 
-                return $order->fresh(['package']);
+                return $this->withCheckoutState($order->fresh(['package']), 'pending_provider');
             }
         }
 
