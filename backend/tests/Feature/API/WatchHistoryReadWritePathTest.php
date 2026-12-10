@@ -272,6 +272,74 @@ final class WatchHistoryReadWritePathTest extends ApiTestCase
             ->assertJsonPath('data.position_seconds', 3);
     }
 
+    #[DataProvider('returnSampleDeliveryOrders')]
+    public function test_return_to_owned_reel_ignores_a_late_preview_and_keeps_the_latest_observation(array $delivery): void
+    {
+        $owned = $this->enrolledSession();
+        $this->sample($owned, 1, 0)->assertOk();
+        $previewCourse = DB::table('courses')->insertGetId([
+            'name_en' => 'Unowned preview course',
+            'grade_id' => $this->gradeId,
+            'price' => 100,
+            'active' => true,
+            'is_coming_soon' => false,
+            'is_catalog_visible' => true,
+            'course_type' => 'online',
+        ]);
+        $previewModule = DB::table('course_modules')->insertGetId([
+            'course_id' => $previewCourse, 'title_en' => 'Preview module', 'order' => 1,
+        ]);
+        $previewSection = $this->addLesson(11, 1, $previewCourse);
+        DB::table('course_sections')->where('id', $previewSection)->update(['module_id' => $previewModule]);
+        DB::table('lesson_media_states')->insert([
+            'lesson_id' => 11, 'provider' => 'bunny', 'status' => 'ready', 'duration_seconds' => 600,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $preview = $this->playbackSession(11, $previewSection);
+        $this->sample($preview, 1, 0)->assertOk()->assertJsonPath('data.preview', true);
+
+        $olderAt = now()->addSeconds(20)->getTimestampMs();
+        $this->travel(30)->seconds();
+        $returned = $this->playbackSession();
+        $returnedAt = now()->getTimestampMs();
+        $this->travel(10)->seconds();
+        $previewAt = now()->getTimestampMs();
+        $sampleByName = [
+            'older' => [$owned, 2, 20, $olderAt],
+            'returned' => [$returned, 1, 4, $returnedAt],
+            'preview' => [$preview, 2, 10, $previewAt],
+        ];
+
+        foreach ($delivery as $name) {
+            $this->sample(...$sampleByName[$name])->assertOk();
+        }
+        foreach ($delivery as $name) {
+            $this->sample(...$sampleByName[$name])->assertOk()->assertJsonPath('data.duplicate', true);
+        }
+
+        $this->history()->assertOk()->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.lesson_id', 10)
+            ->assertJsonPath('data.items.0.position_seconds', 4);
+        $this->getJson('/api/v1/learning/courses')->assertOk()->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.resume.lesson_id', 10)
+            ->assertJsonPath('data.items.0.resume.position_seconds', 4);
+        $this->assertDatabaseMissing('lesson_watch_evidence', ['user_id' => $this->user->id, 'lesson_id' => 11]);
+        self::assertSame(2, $preview->fresh()->last_sequence);
+    }
+
+    /** @return iterable<string, array{list<string>}> */
+    public static function returnSampleDeliveryOrders(): iterable
+    {
+        $samples = ['older', 'returned', 'preview'];
+        foreach ($samples as $first) {
+            foreach (array_diff($samples, [$first]) as $second) {
+                $last = array_values(array_diff($samples, [$first, $second]))[0];
+
+                yield "$first, $second, $last" => [[$first, $second, $last]];
+            }
+        }
+    }
+
     #[DataProvider('resumeReaders')]
     public function test_different_lessons_in_the_same_second_are_ordered_by_observation_time(string $endpoint, string $path): void
     {
