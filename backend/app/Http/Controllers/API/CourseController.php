@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ClassificationResource;
 use App\Models\User;
 use App\Services\ApiResponseService;
 use App\Services\CourseCatalogueQueryService;
@@ -45,13 +46,22 @@ final class CourseController extends Controller
                 isset($filters['catalogue_revision'])
                     ? (int) $filters['catalogue_revision']
                     : null,
-                fn () => $this->catalogueQueries->mobileCatalogue($filters)
+                function (int $revision) use ($filters): array {
+                    $courses = $this->catalogueQueries->mobileCatalogue($filters);
+                    $payload = $this->coursePresentation->mobileCataloguePayload($courses);
+                    $filtered = array_intersect(['grade_id', 'type', 'course_type', 'search'], array_keys($filters));
+                    if ($courses->currentPage() === 1 && $filtered === []) {
+                        $rows = $this->catalogueQueries->publicClassifications($revision);
+                        $payload['home_rows'] = ClassificationResource::collection($rows->where('show_on_home', true)->values());
+                    }
+
+                    return $payload;
+                }
             );
             if ($snapshot['changed']) {
                 return $this->catalogueChanged($snapshot['revision']);
             }
-            $courses = $snapshot['data'];
-            $payload = $this->coursePresentation->mobileCataloguePayload($courses);
+            $payload = $snapshot['data'];
             $payload['catalogue_revision'] = $snapshot['revision'];
 
             return $this->responses->success(
