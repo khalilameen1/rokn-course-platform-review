@@ -14,6 +14,7 @@ import type {
   CourseReel,
 } from '../../components/VideoPlayer/types';
 import {usePlaybackManifest} from './usePlaybackManifest';
+import {serverNowMs} from '../../utils/serverClock';
 
 type Params = {
   activeReel: MutableRefObject<CourseReel | undefined>;
@@ -33,7 +34,6 @@ type Params = {
   ownerGeneration: MutableRefObject<number>;
   playbackPreferencesReady: boolean;
   revisionReloadPending: MutableRefObject<boolean>;
-  scheduleDelayedAction: (action: () => void, delayMs: number) => void;
   scopeKey: string;
   serverSession: boolean | null;
   setCourse: Dispatch<SetStateAction<CourseLearningData | null>>;
@@ -62,7 +62,6 @@ export const useReelsManifestOwner = ({
   ownerGeneration,
   playbackPreferencesReady,
   revisionReloadPending,
-  scheduleDelayedAction,
   scopeKey,
   serverSession,
   setCourse,
@@ -78,6 +77,15 @@ export const useReelsManifestOwner = ({
   const scheduledRefreshes = useRef(new LRUCache<string, true>({max: 64}));
   const playbackActive = useRef(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [pendingRetry, setPendingRetry] = useState<{
+    action: () => void;
+    dueAt: number;
+  } | null>(null);
+  const visibleSourceActive =
+    isScreenFocused && appIsActive && !interactionLocked;
+  const scheduleRetry = useCallback((action: () => void, delayMs: number) => {
+    setPendingRetry({action, dueAt: serverNowMs() + delayMs});
+  }, []);
 
   useEffect(() => {
     flights.current.cache.clear?.();
@@ -85,9 +93,21 @@ export const useReelsManifestOwner = ({
     retries.current = {};
     scheduledRefreshes.current.clear();
     setRefreshNonce(0);
+    setPendingRetry(null);
   }, [scopeKey]);
 
-  playbackActive.current = isScreenFocused && appIsActive && !interactionLocked;
+  playbackActive.current = visibleSourceActive;
+  useEffect(() => {
+    if (!visibleSourceActive || !pendingRetry) return;
+
+    // Pausing the player stops the timer without losing a pending renewal.
+    const timer = setTimeout(() => {
+      if (!playbackActive.current) return;
+      setPendingRetry(current => (current === pendingRetry ? null : current));
+      pendingRetry.action();
+    }, Math.max(0, pendingRetry.dueAt - serverNowMs()));
+    return () => clearTimeout(timer);
+  }, [pendingRetry, visibleSourceActive]);
 
   const refs = useMemo(
     () => ({
@@ -112,7 +132,7 @@ export const useReelsManifestOwner = ({
     onCourseRevisionChanged,
     playbackPreferencesReady,
     refs,
-    scheduleDelayedAction,
+    scheduleDelayedAction: scheduleRetry,
     serverSession,
     setConnectionNote,
     setCourse,
@@ -120,9 +140,8 @@ export const useReelsManifestOwner = ({
   });
 
   useEffect(() => {
-    if (!currentReel || interactionLocked || !isScreenFocused || !appIsActive) {
-      return;
-    }
+    if (!currentReel || !visibleSourceActive) return;
+
     const sessionId = currentReel.playbackSessionId;
     const sessionWasClosed = Boolean(
       sessionId && sessionsClosed.current.has(sessionId),
@@ -134,13 +153,11 @@ export const useReelsManifestOwner = ({
       void requestPlaybackManifest(currentReel, sessionId, !sessionWasClosed);
     }
   }, [
-    appIsActive,
     currentReel,
-    interactionLocked,
-    isScreenFocused,
     refreshNonce,
     requestPlaybackManifest,
     sessionsClosed,
+    visibleSourceActive,
   ]);
 
   useEffect(() => {
@@ -172,8 +189,7 @@ export const useReelsManifestOwner = ({
     requestPlaybackManifest,
   ]);
 
-  const canPreloadAdjacentSource =
-    isScreenFocused && appIsActive && !interactionLocked && !dataSaver;
+  const canPreloadAdjacentSource = visibleSourceActive && !dataSaver;
   const androidApiLevel = Number(Platform.Version);
   const canPreloadAdjacentVideo =
     canPreloadAdjacentSource &&
@@ -230,6 +246,7 @@ export const useReelsManifestOwner = ({
     retries.current = {};
     scheduledRefreshes.current.clear();
     flights.current.cache.clear?.();
+    setPendingRetry(null);
   }, []);
 
   return {

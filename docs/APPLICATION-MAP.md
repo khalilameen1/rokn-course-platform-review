@@ -682,6 +682,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 [LessonMediaState](../backend/app/Models/LessonMediaState.php) يحدد إيقاف تشغيل الفيديو لو اتسجلت حالة العزل أو وقتها
 المعاينة في الكتالوج وخريطة الكورس وطلب رابط التشغيل تستخدم نفس القرار
 النشر وفحص التشغيل في الداش يتطلبان تحققًا أدق من إتاحة طلب رابط المقطع المنشور أثناء عطل مؤقت في الفحص
+[تجديد رابط المقطع](../mobile/src/screens/reels/useReelsManifestOwner.ts) يحفظ موعد إعادة المحاولة أثناء توقف المشغل بسبب نافذة ويستأنفها بعد الإغلاق
 
 **خدمات مرتبطة بالرحلة**<br>
 [LessonMediaDeliveryService](../backend/app/Services/LessonMediaDeliveryService.php) · [BunnyDeliveryService](../backend/app/Services/BunnyDeliveryService.php)

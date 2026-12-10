@@ -330,7 +330,6 @@ export const useReelsController = () => {
     ownerGeneration: accountViewGenerationRef,
     playbackPreferencesReady,
     revisionReloadPending: courseRevisionPendingRef,
-    scheduleDelayedAction,
     scopeKey: `${identityKey}:${requestedCourseViewKey}`,
     serverSession,
     setCourse,

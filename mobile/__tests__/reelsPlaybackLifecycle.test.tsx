@@ -49,6 +49,7 @@ import type {
   CourseReel,
 } from '../src/components/VideoPlayer/types';
 import {usePlaybackManifest} from '../src/screens/reels/usePlaybackManifest';
+import {useReelsManifestOwner} from '../src/screens/reels/useReelsManifestOwner';
 import {useReelsPosition} from '../src/screens/reels/useReelsPosition';
 import {useReelsLifecycle} from '../src/screens/reels/useReelsLifecycle';
 import {useReelsPlaybackRuntime} from '../src/screens/reels/useReelsPlaybackRuntime';
@@ -80,6 +81,114 @@ describe('reels native playback lifecycle', () => {
     jest.clearAllTimers();
     jest.useRealTimers();
   });
+
+  it.each(['before', 'during'] as const)(
+    'retries a signed source renewal that fails %s a dialog',
+    async failure => {
+      const opened = jest.mocked(openPlaybackSession);
+      opened.mockReset();
+      let failRenewal!: (error: unknown) => void;
+      const firstRenewal = new Promise<never>((_resolve, reject) => {
+        failRenewal = reject;
+      });
+      opened
+        .mockReturnValueOnce(firstRenewal)
+        .mockResolvedValueOnce({
+          playbackSessionId: 'existing-session',
+          sourceUrl: 'https://cdn.example.com/renewed.m3u8',
+          protocol: 'hls',
+          availableQualities: ['auto'],
+          qualitySources: {},
+          mediaStatus: 'ready',
+        });
+      const currentReel = {
+        ...reel,
+        playbackSessionId: 'existing-session',
+        playbackRefreshAfter: new Date(Date.now() + 1_000).toISOString(),
+        playbackExpiresAt: new Date(Date.now() + 120_000).toISOString(),
+      };
+      const course: CourseLearningData = {
+        id: 'course-1',
+        title: 'كورس',
+        accessType: 'paid',
+        totalReels: 1,
+        attachments: [],
+        modules: [
+          {id: 'module-1', title: '', order: 1, isLocked: false, reels: [currentReel]},
+        ],
+      };
+      const refs = {
+        delayedActions: {current: new Set<ReturnType<typeof setTimeout>>()},
+        loadAbort: {current: null},
+        loadRequest: {current: 0},
+        mounted: {current: true},
+        reviewWatcher: {current: 0},
+      };
+      const onBackground = jest.fn();
+      const onForeground = jest.fn();
+      const setCourse = jest.fn();
+      const params = {
+        activeReel: {current: currentReel},
+        course,
+        courseRef: {current: course},
+        closeReplacedSession: jest.fn(),
+        currentIndex: 0,
+        currentReel,
+        dataSaver: true,
+        feedItems: [],
+        isScreenFocused: true,
+        mounted: refs.mounted,
+        onCourseRevisionChanged: jest.fn(),
+        ownerGeneration: {current: 1},
+        playbackPreferencesReady: true,
+        revisionReloadPending: {current: false},
+        scopeKey: 'user-1:course-1',
+        serverSession: true,
+        sessionsClosed: {current: new Set<string>()},
+        setCourse,
+      };
+      const Probe = () => {
+        const appIsActive = useReelsLifecycle(refs, onForeground, onBackground);
+        useReelsManifestOwner({
+          ...params,
+          appIsActive,
+          interactionLocked: !mockWindowFocused,
+        });
+        return null;
+      };
+
+      let renderer!: ReactTestRenderer.ReactTestRenderer;
+      await ReactTestRenderer.act(() => {
+        renderer = ReactTestRenderer.create(<Probe />);
+      });
+      await ReactTestRenderer.act(async () => jest.advanceTimersByTime(1_000));
+      expect(opened).toHaveBeenCalledTimes(1);
+      const rejectRenewal = () =>
+        ReactTestRenderer.act(async () => failRenewal({response: {status: 503}}));
+      if (failure === 'before') await rejectRenewal();
+      mockWindowFocused = false;
+      await ReactTestRenderer.act(() => renderer.update(<Probe />));
+      if (failure === 'during') await rejectRenewal();
+      await ReactTestRenderer.act(async () => jest.advanceTimersByTime(5_000));
+      expect(opened).toHaveBeenCalledTimes(1);
+
+      mockWindowFocused = true;
+      await ReactTestRenderer.act(() => renderer.update(<Probe />));
+      await ReactTestRenderer.act(async () => jest.advanceTimersByTime(4_000));
+      await ReactTestRenderer.act(async () => jest.advanceTimersByTime(1));
+      expect(opened).toHaveBeenCalledTimes(2);
+      expect(opened).toHaveBeenLastCalledWith(
+        currentReel.lessonId,
+        expect.objectContaining({playbackSessionId: 'existing-session'}),
+      );
+      expect(setCourse.mock.calls[0][0](course).modules[0].reels[0].videoUrl).toBe(
+        'https://cdn.example.com/renewed.m3u8',
+      );
+      expect(onForeground).not.toHaveBeenCalled();
+      expect(onBackground).not.toHaveBeenCalled();
+      await ReactTestRenderer.act(() => renderer.unmount());
+    },
+  );
 
   it('flushes only a measured playhead on background, preserving when it was measured', async () => {
     jest.mocked(persistLocalPlaybackPosition).mockClear();

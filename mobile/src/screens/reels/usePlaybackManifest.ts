@@ -71,9 +71,8 @@ export const usePlaybackManifest = ({
       const sourceCourseId = courseId;
       const ownerGeneration = refs.ownerGeneration.current;
       const lessonId = reel.lessonId;
-      const ownsVisibleLesson = () =>
-        refs.playbackActive.current &&
-        refs.activeReel.current?.lessonId === lessonId;
+      const ownsLesson = () => refs.activeReel.current?.lessonId === lessonId;
+      const ownsVisibleLesson = () => refs.playbackActive.current && ownsLesson();
       // A lesson has one manifest owner. Preference changes or player recovery
       // may ask for the same lesson during the existing request; joining that
       // flight is cheaper and prevents the later request from invalidating a
@@ -83,7 +82,7 @@ export const usePlaybackManifest = ({
         const requestVersion = (refs.versions.current[lessonId] || 0) + 1;
         refs.versions.current[lessonId] = requestVersion;
         const scheduleAutomaticRetry = (delayMs: number) => {
-          if (!ownsVisibleLesson()) return false;
+          if (!ownsLesson()) return false;
           const attempts = refs.retries.current[lessonId] || 0;
           if (attempts >= MAX_AUTOMATIC_MANIFEST_RETRIES) return false;
           scheduleDelayedAction(() => {

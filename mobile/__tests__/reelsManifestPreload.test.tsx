@@ -64,7 +64,6 @@ const createParams = (): Params => ({
   ownerGeneration: {current: 1},
   playbackPreferencesReady: true,
   revisionReloadPending: {current: false},
-  scheduleDelayedAction: jest.fn(),
   scopeKey: 'user-1:course-1',
   serverSession: true,
   setCourse: jest.fn(),
