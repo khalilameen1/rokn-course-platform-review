@@ -114,6 +114,10 @@ final class AccountDeletionService
             $this->deleteByUserId('social_accounts', $userId);
             $this->deleteByUserId('sessions', $userId);
             $this->deleteByUserId('watching_logs', $userId);
+            // Keep the fingerprint that prevents a second grant while erasing
+            // the email fragment stored by older redemptions.
+            DB::table('course_grant_claims')->where('user_id', $userId)
+                ->whereNotNull('email_hint')->update(['email_hint' => null]);
             // Academic evidence is deliberately not part of "clear watch
             // history", but full account deletion must remove it as personal
             // learning data.

@@ -18,9 +18,12 @@ use App\Models\Lesson;
 use App\Models\Order;
 use App\Models\User;
 use App\Models\WalletTransaction;
+use App\Services\AccountDeletionService;
 use App\Services\CourseCodeRedemptionService;
 use App\Services\CourseEntitlementService;
 use App\Services\CoursePlanAuthoringService;
+use App\Services\CoursePublishingService;
+use App\Services\CourseStagedAuthoringService;
 use App\Support\CourseCodeRejection;
 use App\Support\FinancialProvenanceSchema;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -28,6 +31,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Mockery;
 use Tests\TestCase;
 
 /** Redemption against the migrated schema with real transaction commits. */
@@ -77,6 +81,7 @@ final class CourseCodeRedemptionSchemaTest extends TestCase
         $order = Order::query()->sole();
         $bill = Bill::query()->sole();
         $claim = CourseGrantClaim::query()->sole();
+        self::assertNull($claim->getAttribute('email_hint'));
         self::assertSame((int) $order->id, (int) $bill->order_id);
         $enrollment = CourseEnrollment::query()->sole();
         self::assertSame((int) $order->id, (int) $enrollment->order_id);
@@ -172,6 +177,57 @@ final class CourseCodeRedemptionSchemaTest extends TestCase
         try {
             $service->redeem($other, $this->code->code);
             self::fail('Changing the account email cannot recycle the original grant identity.');
+        } catch (CourseCodeUnavailable $exception) {
+            self::assertSame(CourseCodeRejection::GRANT_ALREADY_CLAIMED, $exception->reason);
+            self::assertSame(1, CourseGrantClaim::query()->count());
+            self::assertSame(1, Order::query()->count());
+            self::assertSame(1, (int) $this->code->fresh()->used_count);
+        }
+    }
+
+    public function test_republication_and_erasure_preserve_grant_proof_without_the_legacy_email_hint(): void
+    {
+        app(CoursePlanAuthoringService::class)->createDefaults($this->course);
+        $this->code->update(['max_uses' => 10]);
+        $service = app(CourseCodeRedemptionService::class);
+        $originalEmail = $this->student->email;
+        $service->redeem($this->student, $this->code->code);
+        $claim = CourseGrantClaim::query()->sole();
+        DB::table('course_grant_claims')->where('id', $claim->id)->update([
+            'email_hint' => 'or***@example.test',
+        ]);
+        $order = Order::query()->sole();
+        $usage = DB::table('course_code_usages')->sole();
+
+        $publishing = Mockery::mock(CoursePublishingService::class);
+        $publishing->shouldReceive('audit')->once()->andReturn(['ready' => true, 'issues' => []]);
+        $authoring = $this->app->makeWith(CourseStagedAuthoringService::class, ['publishing' => $publishing]);
+        $draft = $authoring->draftFor($this->course->fresh());
+        $draft->updateQuietly(['description_ar' => 'الوصف بعد النشر']);
+        $published = $authoring->publish($draft, (int) $draft->authoring_version, true);
+        self::assertSame((int) $this->course->id, (int) $published['course']->id);
+        self::assertSame('الوصف بعد النشر', $published['course']->description_ar);
+        self::assertTrue($service->redeem($this->student, $this->code->code)->alreadyEnrolled);
+
+        app(AccountDeletionService::class)->delete($this->student);
+
+        $this->assertSoftDeleted('users', ['id' => $this->student->id]);
+        $retainedClaim = $claim->fresh();
+        self::assertNull($retainedClaim->getAttribute('email_hint'));
+        self::assertSame($claim->normalized_email_hash, $retainedClaim->normalized_email_hash);
+        self::assertSame($claim->course_code_usage_id, $retainedClaim->course_code_usage_id);
+        self::assertSame($usage->id, DB::table('course_code_usages')->sole()->id);
+        $retainedOrder = Order::query()->sole();
+        self::assertSame($order->id, $retainedOrder->id);
+        self::assertSame($order->access_plan_id, $retainedOrder->access_plan_id);
+        self::assertSame($order->access_plan_snapshot, $retainedOrder->access_plan_snapshot);
+        self::assertSame($order->id, CourseEnrollment::query()->sole()->order_id);
+
+        $returning = $this->student('returning');
+        $returning->update(['email' => $originalEmail]);
+        try {
+            $service->redeem($returning, $this->code->code);
+            self::fail('Deletion and republication cannot recycle a consumed grant.');
         } catch (CourseCodeUnavailable $exception) {
             self::assertSame(CourseCodeRejection::GRANT_ALREADY_CLAIMED, $exception->reason);
             self::assertSame(1, CourseGrantClaim::query()->count());

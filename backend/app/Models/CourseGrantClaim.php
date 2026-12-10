@@ -16,7 +16,6 @@ final class CourseGrantClaim extends Model
     protected $fillable = [
         'user_id',
         'normalized_email_hash',
-        'email_hint',
         'course_code_id',
         'course_code_usage_id',
         'course_id',
@@ -61,6 +60,7 @@ final class CourseGrantClaim extends Model
         return hash('sha256', mb_strtolower(trim((string) $email)));
     }
 
+    /** Used by the historical grant-claim backfill. */
     public static function emailHint(?string $email): string
     {
         $email = mb_strtolower(trim((string) $email));

@@ -70,7 +70,6 @@ final class CourseCodeRedemptionService
                     CourseGrantClaim::query()->create([
                         'user_id' => $learner->id,
                         'normalized_email_hash' => CourseGrantClaim::emailHash($learner->email),
-                        'email_hint' => CourseGrantClaim::emailHint($learner->email),
                         'course_code_id' => $code->id, 'course_code_usage_id' => $usage->id,
                         'course_id' => $course->id, 'status' => CourseGrantClaim::STATUS_ACTIVE,
                         'claimed_at' => now(),
