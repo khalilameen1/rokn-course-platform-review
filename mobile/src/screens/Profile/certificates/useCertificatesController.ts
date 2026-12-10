@@ -33,6 +33,7 @@ import {openCourseAttachment} from '../../../components/VideoPlayer/attachmentAc
 import {useAttachmentDownloadCancellation} from '../../../components/VideoPlayer/attachmentDownloadNotice';
 import type {CourseAttachment} from '../../../components/VideoPlayer/types';
 import {useAppForegroundState} from '../../../hooks/useAppActiveState';
+import {usePreparationOwner} from '../../../hooks/usePreparationOwner';
 import {settleWithin} from '../../../utils/settleWithin';
 import {learnerCopy} from '../../../constants/learnerCopy';
 import {remainingServerMilliseconds} from '../../../utils/serverClock';
@@ -702,32 +703,30 @@ export function useCertificatesController(
   const activeCourseTitle = selectedCertificate?.courseName || '';
   const activeCredential = selectedCertificate?.publicId || '';
   const activeCertificateLink = selectedCertificate?.verificationUrl || '';
+  const ownsCredentialAction = usePreparationOwner(
+    `${identityKey}:${activeCredential}`,
+    selectedCertificate?.status === 'active' && ownsPresentation(identityKey),
+  );
+
   const openCertificate = async () => {
-    if (
-      !selectedCertificate ||
-      !activeCertificateLink ||
-      !ownsPresentation(identityKey)
-    )
-      return;
-    const owner = identityKey;
+    if (!activeCertificateLink || !ownsCredentialAction()) return;
     try {
       await openExternalUrlOnce(activeCertificateLink);
     } catch {
-      if (!ownsIdentity(owner)) return;
+      if (!ownsCredentialAction()) return;
       Alert.alert('تعذّر فتح الشهادة', learnerCopy.retry);
     }
   };
 
   const shareCertificate = async () => {
-    if (!selectedCertificate || !activeCertificateLink) return;
-    const owner = identityKey;
+    if (!activeCertificateLink || !ownsCredentialAction()) return;
     try {
       await shareOnce(`certificate:${activeCredential}`, {
         message: `شهادتي على رُكن`,
         url: activeCertificateLink,
       });
     } catch {
-      if (!ownsIdentity(owner)) return;
+      if (!ownsCredentialAction()) return;
       Alert.alert('تعذّرت المشاركة', learnerCopy.retry);
     }
   };
@@ -752,11 +751,16 @@ export function useCertificatesController(
           temporary: false,
         }
       : null;
-  const cancelCertificateDownload = cancellationForAttachment(
-    certificateAttachment,
-  );
+  const cancelDownload = cancellationForAttachment(certificateAttachment);
+  const cancelCertificateDownload = cancelDownload
+    ? () => {
+        if (ownsCredentialAction()) cancelDownload();
+      }
+    : undefined;
   const saveCertificate = () => {
-    if (certificateAttachment) void openCourseAttachment(certificateAttachment);
+    if (certificateAttachment && ownsCredentialAction()) {
+      void openCourseAttachment(certificateAttachment);
+    }
   };
 
   const openIssueCertificate = (course: CourseProgress) => {

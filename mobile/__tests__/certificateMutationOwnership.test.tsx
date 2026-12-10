@@ -13,6 +13,7 @@ const mockGetItem = jest.fn();
 const mockSaveItem = jest.fn();
 const mockGet = jest.fn();
 const mockPost = jest.fn();
+const mockCancelDownload = jest.fn();
 const mockLearning = jest.fn();
 const mockRemote = new Map<string, unknown[]>();
 
@@ -66,7 +67,8 @@ jest.mock('../src/components/VideoPlayer/attachmentActions', () => ({
   openCourseAttachment: jest.fn(),
 }));
 jest.mock('../src/components/VideoPlayer/attachmentDownloadNotice', () => ({
-  useAttachmentDownloadCancellation: () => () => undefined,
+  useAttachmentDownloadCancellation: () => (attachment: unknown) =>
+    attachment ? mockCancelDownload : undefined,
 }));
 jest.mock('../src/hooks/useAppActiveState', () => ({
   useAppForegroundState: () => mockForeground,
@@ -79,6 +81,8 @@ import {
   recoverCertificate,
 } from '../src/services/api/certificates';
 import {useCertificatesController} from '../src/screens/Profile/certificates/useCertificatesController';
+import {openCourseAttachment} from '../src/components/VideoPlayer/attachmentActions';
+import {openExternalUrlOnce, shareOnce} from '../src/services/systemActions';
 import {learnerCopy} from '../src/constants/learnerCopy';
 
 const readyCourse = {
@@ -110,6 +114,12 @@ const pendingDto = {
     title: 'التحقق من الشهادة',
     hint: 'امسح الرمز',
   },
+};
+const activeDto = {
+  ...pendingDto,
+  status: 'active',
+  certificate_url: verificationUrl + '/artifact',
+  certificate_pdf_url: verificationUrl + '/download',
 };
 const acceptedResponse = {
   status: 202,
@@ -258,6 +268,63 @@ describe('certificate issue and recovery presentation ownership', () => {
     jest.restoreAllMocks();
     jest.useRealTimers();
   });
+
+  it.each(['replacement account', 'revocation', 'reopened visit'] as const)(
+    'ignores controls from an old certificate after %s',
+    async transition => {
+      mockRemote.set(mockIdentity, [activeDto]);
+      await mount();
+      act(() => controller.selectCertificate(credential));
+      expect(controller.activeCredential).toBe(credential);
+      const previous = controller;
+
+      if (transition === 'replacement account') {
+        await changeAccount();
+      } else if (transition === 'revocation') {
+        mockRemote.set(mockIdentity, [{...activeDto, status: 'revoked'}]);
+        await act(async () => controller.loadCertificates());
+      } else {
+        await act(async () => {
+          mockFocused = false;
+          renderer!.update(<Harness />);
+        });
+        await act(async () => {
+          mockFocused = true;
+          renderer!.update(<Harness />);
+        });
+        expect(controller.activeCredential).toBe(credential);
+      }
+
+      await act(async () => {
+        await previous.openCertificate();
+        await previous.shareCertificate();
+        previous.saveCertificate();
+        previous.cancelCertificateDownload?.();
+      });
+      expect(shareOnce).not.toHaveBeenCalled();
+      expect(openCourseAttachment).not.toHaveBeenCalled();
+      expect(openExternalUrlOnce).not.toHaveBeenCalled();
+      expect(mockCancelDownload).not.toHaveBeenCalled();
+
+      if (transition === 'reopened visit') {
+        await act(async () => {
+          await controller.openCertificate();
+          await controller.shareCertificate();
+          controller.saveCertificate();
+          controller.cancelCertificateDownload?.();
+        });
+        expect(shareOnce).toHaveBeenCalledWith(`certificate:${credential}`, {
+          message: 'شهادتي على رُكن',
+          url: verificationUrl,
+        });
+        expect(openCourseAttachment).toHaveBeenCalledWith(
+          expect.objectContaining({url: verificationUrl + '/download'}),
+        );
+        expect(openExternalUrlOnce).toHaveBeenCalledWith(verificationUrl);
+        expect(mockCancelDownload).toHaveBeenCalledTimes(1);
+      }
+    },
+  );
 
   it('keeps unvisited certificates pageable after a failed refresh and clears them on account change', async () => {
     mockGet.mockResolvedValueOnce({
@@ -618,7 +685,8 @@ describe('certificate issue and recovery presentation ownership', () => {
           ? controller.openCertificate()
           : controller.shareCertificate();
 
-      await mount(true);
+      mockRemote.set(mockIdentity, [activeDto]);
+      await mount();
       await act(async () => controller.selectCertificate(credential));
       native.mockRejectedValueOnce(new Error('SYSTEM_ACTION_FAILED'));
       await act(async () => run());
