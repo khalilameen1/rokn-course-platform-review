@@ -179,14 +179,8 @@ final readonly class LearningDashboardService
             $course = $enrollment->course;
             $resume = ['available' => false];
             if ($resumeLog) {
-                $providerDuration = max(
-                    0,
-                    (int) ($resumeLog->lesson?->mediaState?->duration_seconds ?? 0)
-                );
-                $duration = $providerDuration > 0
-                    ? $providerDuration
-                    : max(0, (int) ($resumeLog->duration_seconds ?? 0));
                 $position = max(0, (int) ($resumeLog->position_seconds ?? 0));
+                $timing = $resumeLog->resumeTiming($position);
                 $thumbnailPath = trim((string) $resumeLog->lesson?->thumbnail_path);
                 $thumbnail = $thumbnailPath !== ''
                     ? $this->delivery->storageUrl($thumbnailPath)
@@ -199,10 +193,8 @@ final readonly class LearningDashboardService
                     'thumbnail' => $thumbnail ?: ($course->image ? (string) $course->image : null),
                     'section_order' => (int) $resumeLog->courseSection?->order,
                     'position_seconds' => $position,
-                    'duration_seconds' => $duration > 0 ? $duration : null,
-                    'progress_percentage' => $duration > 0
-                        ? min(100, round(($position / $duration) * 100, 2))
-                        : null,
+                    'duration_seconds' => $timing['duration_seconds'] ?: null,
+                    'progress_percentage' => $timing['progress_percentage'],
                     'watched_at' => $watchActivity?->toIso8601String(),
                     'observed_at_ms' => $resumeLog->resume_observed_at_ms ?? $watchActivity?->getTimestampMs(),
                 ];

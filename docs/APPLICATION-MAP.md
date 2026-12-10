@@ -656,6 +656,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [CourseCompletionService::complete](../backend/app/Services/CourseCompletionService.php) ← `POST /api/v1/courses/{courseId}/sections/{sectionId}/complete`
 - [WatchHistoryRecorder::record](../backend/app/Services/WatchHistoryRecorder.php) ← `POST /api/v1/user/watch-history`
 
+[WatchingLog::resumeTiming](../backend/app/Models/WatchingLog.php) owns displayed duration and playhead percentage for watch history and My Corner; verified completion remains in `LearningEvidenceService`.
+
 **البيانات**<br>
 [StudentSectionProgress](../backend/app/Models/StudentSectionProgress.php) → `student_section_progress` · [WatchingLog](../backend/app/Models/WatchingLog.php) → `watching_logs` · [LessonWatchEvidence](../backend/app/Models/LessonWatchEvidence.php) → `lesson_watch_evidence`
 

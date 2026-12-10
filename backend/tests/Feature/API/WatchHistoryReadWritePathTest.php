@@ -480,6 +480,60 @@ final class WatchHistoryReadWritePathTest extends ApiTestCase
         $this->history()->assertOk()->assertJsonCount(0, 'data.items');
     }
 
+    #[DataProvider('resumeTimingCases')]
+    public function test_history_and_my_corner_show_the_same_resume_timing(
+        ?int $providerDuration,
+        ?int $savedDuration,
+        int $position,
+        int $duration,
+        int|float|null $percentage
+    ): void {
+        $this->enrollStudent();
+        if ($providerDuration !== null) {
+            DB::table('lesson_media_states')->insert([
+                'lesson_id' => 10,
+                'provider' => 'bunny',
+                'status' => 'ready',
+                'duration_seconds' => $providerDuration,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+        DB::table('watching_logs')->insert($this->logRow(10, $this->courseId, [
+            'course_section_id' => $this->sectionId,
+            'position_seconds' => $position,
+            'duration_seconds' => $savedDuration,
+        ]));
+
+        $queries = $this->recordQueries(function () use ($position, $duration, $percentage): void {
+            $this->history()->assertOk()
+                ->assertJsonPath('data.items.0.position_seconds', $position)
+                ->assertJsonPath('data.items.0.duration_seconds', $duration)
+                ->assertJsonPath('data.items.0.progress_percentage', $percentage);
+
+            $this->getJson('/api/v1/learning/courses')->assertOk()
+                ->assertJsonPath('data.items.0.resume.position_seconds', $position)
+                ->assertJsonPath('data.items.0.resume.duration_seconds', $duration ?: null)
+                ->assertJsonPath('data.items.0.resume.progress_percentage', $percentage)
+                ->assertJsonPath('data.items.0.progress_percentage', 0)
+                ->assertJsonPath('data.items.0.is_completed', false);
+        });
+        self::assertSame([], $this->writes($queries));
+    }
+
+    public static function resumeTimingCases(): array
+    {
+        return [
+            'provider overrides saved duration' => [240, 120, 42, 240, 17.5],
+            'missing provider falls back to saved duration' => [null, 120, 42, 120, 35],
+            'zero provider falls back to saved duration' => [0, 120, 42, 120, 35],
+            'unknown duration has no percentage' => [null, null, 42, 0, null],
+            'position beyond duration is capped' => [30, 120, 42, 30, 100],
+            'partial seconds percentage is rounded' => [3, 120, 1, 3, 33.33],
+            'zero position stays zero' => [120, 120, 0, 120, 0],
+        ];
+    }
+
     private function history(array $query = []): TestResponse
     {
         return $this->actingAs($this->user, 'api')

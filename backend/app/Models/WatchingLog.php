@@ -44,6 +44,26 @@ class WatchingLog extends Model
         'completed_at' => 'datetime',
     ];
 
+    /**
+     * Displayed playhead progress is independent of verified lesson completion.
+     *
+     * @return array{duration_seconds: int, progress_percentage: float|null}
+     */
+    public function resumeTiming(int $position): array
+    {
+        $providerDuration = max(0, (int) ($this->lesson?->mediaState->duration_seconds ?? 0));
+        $duration = $providerDuration > 0
+            ? $providerDuration
+            : max(0, (int) ($this->duration_seconds ?? 0));
+
+        return [
+            'duration_seconds' => $duration,
+            'progress_percentage' => $duration > 0
+                ? min(100, round(($position / $duration) * 100, 2))
+                : null,
+        ];
+    }
+
     /** @return array{int, string, int} */
     public function resumeOrder(): array
     {

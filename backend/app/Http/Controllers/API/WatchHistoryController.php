@@ -65,16 +65,7 @@ final class WatchHistoryController extends Controller
         return $this->responses->success([
             'tracking_enabled' => (bool) $user->watch_history_enabled,
             'items' => collect($history->items())->map(function (WatchingLog $log) {
-                $providerDuration = max(
-                    0,
-                    (int) ($log->lesson?->mediaState?->duration_seconds ?? 0)
-                );
-                $duration = $providerDuration > 0
-                    ? $providerDuration
-                    : max(0, (int) ($log->duration_seconds ?? 0));
-                $progress = $duration && $duration > 0
-                    ? min(100, round(($log->position_seconds / $duration) * 100, 2))
-                    : null;
+                $timing = $log->resumeTiming((int) $log->position_seconds);
                 $thumbnailPath = trim((string) $log->lesson?->thumbnail_path);
                 $thumbnail = $thumbnailPath !== ''
                     ? $this->delivery->storageUrl($thumbnailPath)
@@ -92,8 +83,8 @@ final class WatchHistoryController extends Controller
                     'course_section_id' => $log->course_section_id,
                     'section_order' => $log->courseSection?->order,
                     'position_seconds' => $log->position_seconds,
-                    'duration_seconds' => $duration,
-                    'progress_percentage' => $progress,
+                    'duration_seconds' => $timing['duration_seconds'],
+                    'progress_percentage' => $timing['progress_percentage'],
                     'is_completed' => $log->completed_at !== null,
                     'watched_at' => $log->watched_at ?? $log->updated_at,
                 ];
