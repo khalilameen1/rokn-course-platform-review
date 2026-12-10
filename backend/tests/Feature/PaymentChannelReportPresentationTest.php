@@ -122,6 +122,23 @@ final class PaymentChannelReportPresentationTest extends TestCase
         self::assertStringContainsString('لا تُجمع العملات المختلفة', $table->document->textContent);
     }
 
+    public function test_store_catalogue_estimate_stays_in_egp_when_the_provider_currency_is_usd(): void
+    {
+        $this->payment([
+            'payment_method' => Order::PAYMENT_METHOD_APP_STORE, 'gateway_currency' => 'USD',
+            'gateway_gross_amount' => null, 'gateway_fee_amount' => null, 'gateway_net_amount' => null,
+            'gateway_settlement_status' => 'catalog_estimate', 'final_amount' => 480,
+        ]);
+        $report = app(PaymentChannelReportService::class)->summary();
+        $apple = $report['rows']->firstWhere('method', Order::PAYMENT_METHOD_APP_STORE);
+        self::assertSame('USD', $apple['currency']);
+        self::assertSame(480.0, $apple['catalog_estimated_gross_amount']);
+        self::assertSame(0.0, $apple['gross_amount']);
+        self::assertSame(0.0, $apple['estimated_net_amount']);
+        self::assertSame(0.0, $report['egp']['confirmed_gross_amount']);
+        self::assertStringContainsString('480.00 جنيه تقدير كتالوج', $this->renderTable()->document->textContent);
+    }
+
     private function payment(array $attributes): void
     {
         $user = User::forceCreate(['name_ar' => 'طالب', 'email' => Str::uuid().'@example.test', 'role' => 'client', 'active' => true]);

@@ -438,6 +438,20 @@ class Order extends Model
         return $this->status === self::STATUS_APPROVED;
     }
 
+    public const CATALOGUE_CURRENCY = 'EGP';
+
+    public const PROVIDER_CURRENCY_PENDING = 'PENDING';
+
+    public function providerReportCurrency(): string
+    {
+        $currency = strtoupper(trim((string) $this->gateway_currency));
+
+        return $currency !== '' ? $currency : match ($this->payment_method) {
+            self::PAYMENT_METHOD_GOOGLE_PLAY, self::PAYMENT_METHOD_APP_STORE => self::PROVIDER_CURRENCY_PENDING,
+            default => self::CATALOGUE_CURRENCY,
+        };
+    }
+
     public const GATEWAY_SETTLEMENT_TEST_PURCHASE = 'test_purchase';
 
     public const GATEWAY_SETTLEMENT_CATALOG_ESTIMATE = 'catalog_estimate';

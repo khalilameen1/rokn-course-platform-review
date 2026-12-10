@@ -41,7 +41,7 @@ final class OrderChannelReport extends TableWidget
             ->records(fn () => collect($this->report['paymentChannelReport']['rows'])->keyBy(fn (array $row): string => $row['method'].':'.$row['currency']))
             ->paginated(false)->poll(null)->columns([
                 TextColumn::make('label')->label('القناة')->wrap()
-                    ->description(fn (array $record): string => $record['currency'] === 'PENDING' ? 'العملة بانتظار كشف المزود' : $record['currency'])
+                    ->description(fn (array $record): string => PaymentReportPresentation::currencyLabel($record['currency']))
                     ->url(fn (array $record): string => OrderResource::listUrl(array_replace($this->filters, ['payment_method' => $record['method']]))),
                 TextColumn::make('live_count')->label('عمليات حقيقية')->numeric()->visibleFrom('md'),
                 TextColumn::make('live_coins')->label('عملات مُصدرة')->numeric()->visibleFrom('md'),

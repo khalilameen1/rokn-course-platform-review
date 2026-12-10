@@ -14,7 +14,8 @@ use Illuminate\Support\Collection;
 final class PaymentChannelReportService
 {
     /** Legacy Kashier amounts are EGP. Store receipts can await their currency. */
-    private const REPORT_CURRENCY_SQL = "COALESCE(UPPER(gateway_currency), CASE WHEN payment_method = 'kashier' THEN 'EGP' ELSE 'PENDING' END)";
+    private const REPORT_CURRENCY_SQL = "COALESCE(NULLIF(UPPER(TRIM(gateway_currency)), ''), CASE WHEN payment_method = '"
+        .Order::PAYMENT_METHOD_KASHIER."' THEN '".Order::CATALOGUE_CURRENCY."' ELSE '".Order::PROVIDER_CURRENCY_PENDING."' END)";
 
     private const SETTLEMENT_STATUS_SQL = "COALESCE(gateway_settlement_status, '')";
 
@@ -58,7 +59,7 @@ final class PaymentChannelReportService
 
         $count = (clone $query)->count();
         $egpAmount = (float) (clone $query)
-            ->whereRaw(self::REPORT_CURRENCY_SQL.' = ?', ['EGP'])
+            ->whereRaw(self::REPORT_CURRENCY_SQL.' = ?', [Order::CATALOGUE_CURRENCY])
             ->sum('final_amount');
 
         return ['count' => $count, 'egp_amount' => $egpAmount];
@@ -93,15 +94,21 @@ final class PaymentChannelReportService
         $catalog = Order::GATEWAY_SETTLEMENT_CATALOG_ESTIMATE;
         $unconfirmed = Order::GATEWAY_SETTLEMENT_UNCONFIRMED;
         $estimatedGross = "{$status} <> ? AND (gateway_gross_amount IS NULL OR {$status} = ?)";
-        $query->selectRaw('payment_method, '.self::REPORT_CURRENCY_SQL.' as report_currency')
+        $currency = self::REPORT_CURRENCY_SQL;
+        $query->selectRaw('payment_method, '.$currency.' as report_currency')
             ->selectRaw("SUM(CASE WHEN {$status} = ? THEN 1 ELSE 0 END) as test_count", [$test])
             ->selectRaw("SUM(CASE WHEN {$status} <> ? THEN 1 ELSE 0 END) as live_count", [$test])
             ->selectRaw("SUM(CASE WHEN {$status} <> ? THEN COALESCE(package_coins, 0) ELSE 0 END) as live_coins", [$test])
             ->selectRaw("SUM(CASE WHEN {$status} = ? THEN COALESCE(package_coins, 0) ELSE 0 END) as test_coins", [$test])
             ->selectRaw("SUM(CASE WHEN {$estimatedGross} THEN COALESCE(final_amount, 0) ELSE 0 END) as catalog_estimated_gross_amount", [$test, $catalog])
             ->selectRaw("SUM(CASE WHEN {$estimatedGross} THEN 1 ELSE 0 END) as catalog_estimated_gross_count", [$test, $catalog])
-            ->selectRaw("SUM(CASE WHEN {$confirmed} THEN COALESCE(gateway_net_amount, COALESCE(gateway_gross_amount, final_amount, 0) - COALESCE(gateway_fee_amount, 0))
-                WHEN {$status} = ? THEN COALESCE(final_amount, 0) ELSE 0 END) as estimated_net_amount", [...$unconfirmed, $catalog]);
+            ->selectRaw("SUM(CASE WHEN {$confirmed} THEN COALESCE(gateway_net_amount, CASE
+                WHEN gateway_gross_amount IS NOT NULL THEN gateway_gross_amount - COALESCE(gateway_fee_amount, 0)
+                WHEN {$currency} = ? THEN COALESCE(final_amount, 0) - COALESCE(gateway_fee_amount, 0)
+                ELSE 0 END)
+                WHEN {$status} = ? AND {$currency} = ? THEN COALESCE(final_amount, 0)
+                ELSE 0 END) as estimated_net_amount",
+                [...$unconfirmed, Order::CATALOGUE_CURRENCY, $catalog, Order::CATALOGUE_CURRENCY]);
 
         foreach (['gross', 'fee', 'net'] as $kind) {
             $amount = "gateway_{$kind}_amount";
@@ -116,7 +123,7 @@ final class PaymentChannelReportService
                 fn (\stdClass $row): bool => $row->payment_method === $method
             );
             if ($matching->isEmpty()) {
-                $rows->push($this->row($method, $label, 'EGP', null));
+                $rows->push($this->row($method, $label, Order::CATALOGUE_CURRENCY, null));
 
                 continue;
             }
@@ -131,7 +138,7 @@ final class PaymentChannelReportService
             }
         }
 
-        $egpRows = $rows->where('currency', 'EGP');
+        $egpRows = $rows->where('currency', Order::CATALOGUE_CURRENCY);
 
         return [
             'rows' => $rows,
@@ -151,7 +158,7 @@ final class PaymentChannelReportService
                 'pending_settlement_count' => (int) $egpRows->sum('pending_settlement_count'),
             ],
             'has_other_currencies' => $rows->contains(
-                fn (array $row): bool => $row['currency'] !== 'EGP' && ($row['live_count'] + $row['test_count']) > 0
+                fn (array $row): bool => $row['currency'] !== Order::CATALOGUE_CURRENCY && ($row['live_count'] + $row['test_count']) > 0
             ),
         ];
     }
@@ -171,7 +178,7 @@ final class PaymentChannelReportService
             ->financiallyEffective()
             ->where('approved_at', '>=', $from)
             ->where('approved_at', '<', $to)
-            ->whereRaw(self::REPORT_CURRENCY_SQL.' = ?', ['EGP'])
+            ->whereRaw(self::REPORT_CURRENCY_SQL.' = ?', [Order::CATALOGUE_CURRENCY])
             ->whereNotNull('gateway_gross_amount')
             ->whereRaw(self::CONFIRMED_GATEWAY_SQL, Order::GATEWAY_SETTLEMENT_UNCONFIRMED);
         // Bind Cairo month boundaries as UTC instants. This also works on
@@ -211,7 +218,7 @@ final class PaymentChannelReportService
             'live_coins' => (int) ($aggregate->live_coins ?? 0),
             'test_coins' => (int) ($aggregate->test_coins ?? 0),
             'gross_amount' => Money::ofEgp($aggregate->confirmed_gross_amount ?? 0)
-                ->add($aggregate->catalog_estimated_gross_amount ?? 0)->toFloat(),
+                ->add($currency === Order::CATALOGUE_CURRENCY ? ($aggregate->catalog_estimated_gross_amount ?? 0) : 0)->toFloat(),
             'confirmed_gross_amount' => (float) ($aggregate->confirmed_gross_amount ?? 0),
             'catalog_estimated_gross_amount' => (float) ($aggregate->catalog_estimated_gross_amount ?? 0),
             'confirmed_gross_count' => (int) ($aggregate->confirmed_gross_count ?? 0),

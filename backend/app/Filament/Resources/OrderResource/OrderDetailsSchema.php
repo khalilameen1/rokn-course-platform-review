@@ -6,6 +6,7 @@ use App\Auth\AdminPermissionMatrix;
 use App\Filament\Resources\OrderResource\Pages\ViewOrder;
 use App\Models\Order;
 use App\Support\BusinessClock;
+use App\Support\PaymentReportPresentation;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
@@ -71,9 +72,11 @@ final class OrderDetailsSchema
                             default => $label,
                         })->state(function (Order $record) use ($key): string {
                             $amounts = $record->providerAmounts(includeTestEvidence: true);
-                            $amount = array_key_exists($key, $amounts) ? $amounts[$key] : $record->getAttribute($key);
+                            $providerAmount = array_key_exists($key, $amounts);
+                            $amount = $providerAmount ? $amounts[$key] : $record->getAttribute($key);
+                            $currency = $providerAmount ? $record->providerReportCurrency() : Order::CATALOGUE_CURRENCY;
 
-                            return $amount === null ? 'بانتظار كشف التسوية' : number_format((float) $amount, 2).' '.($record->gateway_currency ?: 'EGP');
+                            return $amount === null ? 'بانتظار كشف التسوية' : number_format((float) $amount, 2).' '.PaymentReportPresentation::currencyLabel($currency);
                         })->visible(fn (Order $record): bool => ! self::isWallet($record)
                             && ($record->payment_method !== Order::PAYMENT_METHOD_COURSE_CODE || $key === 'final_amount')))->values()->all(),
                 TextEntry::make('settlement_kind')->label('مصدر الإجمالي')

@@ -101,6 +101,16 @@ final class CommercialAttributionBoundaryTest extends TestCase
                 'cash_net_known_egp' => 0.0, 'cash_gross_complete' => false,
                 'cash_net_complete' => false,
             ], Order::PAYMENT_METHOD_GOOGLE_PLAY],
+            'foreign store currency without a provider price' => [[
+                'payment_method' => Order::PAYMENT_METHOD_APP_STORE,
+                'gateway_currency' => 'USD', 'gateway_gross_amount' => null,
+                'gateway_net_amount' => null, 'gateway_fee_amount' => null,
+                'gateway_settlement_status' => 'catalog_estimate', 'final_amount' => 480,
+            ], [
+                'cash_gross_egp' => 0.0, 'cash_estimated_gross_egp' => 0.0,
+                'cash_net_known_egp' => 0.0, 'cash_gross_complete' => false,
+                'cash_net_complete' => false, 'cash_foreign_currency_amounts' => [],
+            ], Order::PAYMENT_METHOD_APP_STORE],
             'reversed funding source' => [['financial_status' => Order::FINANCIAL_REVERSED], [
                 'cash_gross_egp' => 0.0, 'cash_net_known_egp' => 0.0,
                 'cash_gross_complete' => false, 'cash_net_complete' => false,

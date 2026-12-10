@@ -127,13 +127,7 @@ final class CourseCashAttributionService
                 $sourceGross = Money::ofEgp($amounts['gateway_gross_amount'] ?? $source->final_amount ?? 0);
                 $attributedGross = $share($sourceGross);
                 $method = (string) $source->payment_method;
-                $sourceCurrency = strtoupper((string) (
-                    $source->gateway_currency
-                    ?: (in_array($method, [
-                        Order::PAYMENT_METHOD_GOOGLE_PLAY,
-                        Order::PAYMENT_METHOD_APP_STORE,
-                    ], true) ? 'PENDING' : 'EGP')
-                ));
+                $sourceCurrency = $source->providerReportCurrency();
                 $channels[$method] ??= $this->emptyChannel(
                     $method,
                     match ($method) {
@@ -144,7 +138,7 @@ final class CourseCashAttributionService
                     }
                 );
                 $channels[$method]['paid_coins'] += $coins;
-                if ($sourceCurrency === 'PENDING') {
+                if ($sourceCurrency === Order::PROVIDER_CURRENCY_PENDING) {
                     // Store catalogue prices are not cash evidence. Until the
                     // provider supplies the settlement currency, do not turn a
                     // local package price into apparent EGP course revenue.
@@ -154,12 +148,14 @@ final class CourseCashAttributionService
 
                     continue;
                 }
-                if ($sourceCurrency !== 'EGP') {
-                    $foreignCurrencyAmounts[$sourceCurrency] =
-                        ($foreignCurrencyAmounts[$sourceCurrency] ?? Money::zero())->add($attributedGross);
-                    $channels[$method]['foreign_currency_amounts'][$sourceCurrency] =
-                        ($channels[$method]['foreign_currency_amounts'][$sourceCurrency] ?? Money::zero())
-                            ->add($attributedGross);
+                if ($sourceCurrency !== Order::CATALOGUE_CURRENCY) {
+                    if ($sourceGrossKnown) {
+                        $foreignCurrencyAmounts[$sourceCurrency] =
+                            ($foreignCurrencyAmounts[$sourceCurrency] ?? Money::zero())->add($attributedGross);
+                        $channels[$method]['foreign_currency_amounts'][$sourceCurrency] =
+                            ($channels[$method]['foreign_currency_amounts'][$sourceCurrency] ?? Money::zero())
+                                ->add($attributedGross);
+                    }
                     $channels[$method]['net_complete'] = false;
                     $channels[$method]['gross_complete'] = false;
                     $reconciliationMissing = true;

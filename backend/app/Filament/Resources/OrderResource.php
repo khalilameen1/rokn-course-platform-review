@@ -9,6 +9,7 @@ use App\Filament\Resources\OrderResource\OrderDetailsSchema;
 use App\Models\Order;
 use App\Services\AdminPaymentOperationsReadService;
 use App\Support\BusinessClock;
+use App\Support\PaymentReportPresentation;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\DatePicker;
@@ -152,10 +153,10 @@ final class OrderResource extends ReadResource
             return number_format((int) ($order->ledger_total_coins ?? 0)).' عملة رُكن';
         }
         $cash = $order->requiresProviderVerification();
+        $gross = $cash ? $order->providerAmounts(includeTestEvidence: true)['gateway_gross_amount'] : null;
+        $currency = $gross !== null ? $order->providerReportCurrency() : ($cash ? Order::CATALOGUE_CURRENCY : 'جنيه');
 
-        $amounts = $cash ? $order->providerAmounts(includeTestEvidence: true) : [];
-
-        return number_format((float) ($amounts['gateway_gross_amount'] ?? $order->final_amount), 2).' '.($cash ? ($order->gateway_currency ?: 'EGP') : 'جنيه');
+        return number_format((float) ($gross ?? $order->final_amount), 2).' '.PaymentReportPresentation::currencyLabel($currency);
     }
 
     private static function amountDetail(Order $order): ?string
@@ -171,7 +172,7 @@ final class OrderResource extends ReadResource
                 $notes[] = 'تقدير كتالوج';
             }
             $net = $amounts['gateway_net_amount'];
-            $notes[] = 'الصافي '.($net === null ? 'بانتظار التسوية' : number_format((float) $net, 2).' '.($order->gateway_currency ?: 'EGP'));
+            $notes[] = 'الصافي '.($net === null ? 'بانتظار التسوية' : number_format((float) $net, 2).' '.PaymentReportPresentation::currencyLabel($order->providerReportCurrency()));
         }
         if (in_array($order->payment_method, [Order::PAYMENT_METHOD_WALLET, Order::PAYMENT_METHOD_WALLET_COINS], true) && ! $order->getAttribute('coin_allocation_complete')) {
             $notes[] = 'ربط الدفتر غير مكتمل';
