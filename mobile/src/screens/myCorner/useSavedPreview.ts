@@ -1,10 +1,11 @@
 import {createSavedFolderOption} from '../../components/VideoPlayer/courseLearning/savedCollections';
 import {useFocusEffect} from '@react-navigation/native';
-import {useQuery} from '@tanstack/react-query';
+import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useCallback} from 'react';
 
 import type {SavedFolderOption} from '../../components/VideoPlayer/courseLearning/savedFolderIndex';
-import {isWatchLaterFolderName} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
+import {accountQueryKeys} from '../../services/query/queryKeys';
+import {isWatchLaterFolderName, withCreatedFolder} from '../../components/VideoPlayer/courseLearning/savedFolderNames';
 import {useAppForegroundState} from '../../hooks/useAppActiveState';
 import {useAccountQueryScope} from '../../services/query/accountQueryScope';
 import {savedFoldersQueryOptions} from '../../services/query/savedLibraryQueries';
@@ -61,6 +62,7 @@ export const savedCollections = (
  * cards already shown.
  */
 export const useSavedPreview = (identityKey: string, enabled: boolean) => {
+  const client = useQueryClient();
   const appIsActive = useAppForegroundState();
   const {scope} = useAccountQueryScope(identityKey);
   const folders = useQuery({
@@ -88,8 +90,16 @@ export const useSavedPreview = (identityKey: string, enabled: boolean) => {
     ? 'error'
     : 'loading';
   const create = async (name: string) => {
-    await createSavedFolderOption(name);
-    reload();
+    if (!scope) return;
+    const created = await createSavedFolderOption(name);
+    const key = accountQueryKeys(scope).savedFolders();
+    if (client.getQueryData(key) === undefined) {
+      reload();
+      return;
+    }
+    client.setQueryData<SavedFolderOption[]>(key, previous =>
+      previous && withCreatedFolder(previous, created),
+    );
   };
   return {
     create,
