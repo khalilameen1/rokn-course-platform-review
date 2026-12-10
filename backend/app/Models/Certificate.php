@@ -22,6 +22,15 @@ use Illuminate\Support\Str;
  */
 class Certificate extends Model
 {
+    public const ARTIFACT_SUBJECT_MISSING = 'subject_missing';
+
+    public const ARTIFACT_SNAPSHOT_INVALID = 'snapshot_invalid';
+
+    private const TERMINAL_ARTIFACT_FAILURES = [
+        self::ARTIFACT_SUBJECT_MISSING,
+        self::ARTIFACT_SNAPSHOT_INVALID,
+    ];
+
     protected $fillable = [
         'user_id',
         'public_id',
@@ -187,10 +196,26 @@ class Certificate extends Model
         return now()->subMinutes(max(2, (int) config('operations.certificate_recovery_stale_minutes', 5)));
     }
 
+    public function hasTerminalArtifactFailure(): bool
+    {
+        return in_array($this->recovery_failure_code, self::TERMINAL_ARTIFACT_FAILURES, true);
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeRecoverableArtifact(Builder $query): Builder
+    {
+        return $query->activeCredential()->where(fn (Builder $recovery) => $recovery
+            ->whereNull('recovery_failure_code')
+            ->orWhereNotIn('recovery_failure_code', self::TERMINAL_ARTIFACT_FAILURES));
+    }
+
     /** Called only for a pending artifact by its presenter. */
     public function canRetryPendingArtifact(): bool
     {
-        if (in_array($this->recovery_failure_code, ['subject_missing', 'snapshot_invalid'], true)
+        if ($this->hasTerminalArtifactFailure()
             || $this->recovery_next_attempt_at?->isFuture()) {
             return false;
         }

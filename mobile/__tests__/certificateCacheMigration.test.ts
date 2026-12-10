@@ -17,7 +17,11 @@ jest.mock('../src/constants/api', () => ({
 
 import {publicRequest} from '../src/constants/api';
 import {saveItem} from '../src/services/accountStorage';
-import {getCachedCertificates, getCertificates} from '../src/services/api/certificates';
+import {
+  getCachedCertificates,
+  getCertificates,
+  getCertificateStatus,
+} from '../src/services/api/certificates';
 
 const legacyCertificate = {
   publicId: '11111111-1111-4111-8111-111111111111',
@@ -160,4 +164,18 @@ describe('certificate cache QR migration', () => {
       getCachedCertificates({epoch: 1, scope: 'account-a'}),
     ).resolves.toEqual([]);
   });
+});
+
+describe('certificate status failures', () => {
+  it.each(['certificate_snapshot_invalid', 'certificate_recovery_unavailable'])(
+    'marks %s unavailable instead of waiting for generation',
+    async code => {
+      jest.mocked(publicRequest.get).mockRejectedValueOnce({
+        response: {status: 409, data: {code}},
+      });
+      await expect(
+        getCertificateStatus({epoch: 1, scope: 'account-a'}, '52'),
+      ).resolves.toBe('unavailable');
+    },
+  );
 });

@@ -479,6 +479,7 @@ export const getCertificateStatus = async (
       case 'certificate_revoked':
         return 'revoked';
       case 'certificate_snapshot_invalid':
+      case 'certificate_recovery_unavailable':
         return 'unavailable';
       case 'certificate_not_issued':
         return 'not_issued';

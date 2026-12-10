@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\API;
 
 use App\Jobs\RecoverPendingCertificate;
+use App\Services\CertificateService;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -132,6 +133,41 @@ final class CertificateReadWritePathTest extends ApiTestCase
             Queue::assertPushed(RecoverPendingCertificate::class, 1);
             self::assertSame(1, DB::table('certificates')->where('user_id', $this->user->id)->count());
         });
+    }
+
+    public function test_terminal_artifact_failure_is_unavailable_without_enqueuing_or_rewriting_the_receipt(): void
+    {
+        $publicId = $this->pendingCertificate(now()->subMinutes(10));
+        $endpoint = "/api/v1/certificates/{$this->courseId}";
+        $this->actingAs($this->user, 'api');
+        foreach (['subject_missing', 'snapshot_invalid'] as $code) {
+            Queue::fake();
+            DB::table('certificates')->where('public_id', $publicId)->update([
+                'recovery_failure_code' => $code,
+                'recovery_failed_at' => now(),
+                'recovery_attempts' => 3,
+                'recovery_next_attempt_at' => null,
+            ]);
+            $before = DB::table('certificates')->where('public_id', $publicId)->first();
+            $this->getJson($endpoint)->assertConflict()
+                ->assertJsonPath('code', 'certificate_recovery_unavailable');
+            $this->postJson($endpoint.'/issue')->assertConflict()
+                ->assertJsonPath('code', 'certificate_recovery_unavailable');
+            $this->getJson('/api/v1/certificates')->assertOk()
+                ->assertJsonPath('data', [])
+                ->assertJsonPath('unavailable_course_ids', [$this->courseId]);
+            $this->artisan('certificates:recover-pending')->assertSuccessful();
+            Queue::assertNotPushed(RecoverPendingCertificate::class);
+
+            $renderer = \Mockery::mock(CertificateService::class);
+            $renderer->shouldNotReceive('generate');
+            $job = new RecoverPendingCertificate((int) $before->id);
+            $job->handle($renderer);
+            // A late failed job cannot replace a permanent reason with a
+            // transient retry date and re-enable an already retired artifact.
+            $job->failed(new RuntimeException('late storage failure'));
+            self::assertEquals($before, DB::table('certificates')->where('id', $before->id)->first());
+        }
     }
 
     private function pendingCertificate(mixed $updatedAt): string

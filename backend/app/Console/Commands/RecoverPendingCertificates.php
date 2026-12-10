@@ -33,14 +33,7 @@ final class RecoverPendingCertificates extends Command
         $staleBefore = Certificate::artifactStaleBefore();
 
         $candidates = Certificate::query()
-            ->activeCredential()
-            ->where(function ($recoverable): void {
-                $recoverable->whereNull('recovery_failure_code')
-                    ->orWhereNotIn('recovery_failure_code', [
-                        'subject_missing',
-                        'snapshot_invalid',
-                    ]);
-            })
+            ->recoverableArtifact()
             ->where(function ($query): void {
                 $query->whereNull('recovery_next_attempt_at')
                     ->orWhere('recovery_next_attempt_at', '<=', now());

@@ -58,6 +58,7 @@ final class CertificateController extends Controller
         $certificates = $page?->getCollection() ?? $query->get();
         [$presentable, $unavailable] = $certificates->partition(
             static fn (Certificate $certificate): bool => $certificate->hasCompleteCredentialSnapshot()
+                && ! $certificate->hasTerminalArtifactFailure()
         );
         $presentable->each(static fn (Certificate $certificate) => $certificate->setRelation('user', $user));
 
@@ -104,6 +105,7 @@ final class CertificateController extends Controller
         if (! $certificate) {
             return $this->responses->error('لم تصدر الشهادة بعد', 404, null, ['code' => 'certificate_not_issued']);
         }
+
         return $this->existingResponse($certificate);
     }
 
@@ -193,6 +195,9 @@ final class CertificateController extends Controller
         }
         if (! $certificate->hasCompleteCredentialSnapshot()) {
             return $this->invalidSnapshotResponse();
+        }
+        if ($certificate->hasTerminalArtifactFailure()) {
+            return $this->responses->error("تعذّر تحميل الشهادة الآن\nتواصل مع الدعم", 409, null, ['code' => 'certificate_recovery_unavailable']);
         }
         if (! $certificate->hasStoredArtifact()) {
             return $this->pendingResponse($certificate, $requestRecovery);

@@ -45,7 +45,7 @@ final class RecoverPendingCertificate implements ShouldBeUnique, ShouldQueue
     public function handle(CertificateService $certificates): void
     {
         $observed = Certificate::query()->find($this->certificateId);
-        if (! $observed || ! $observed->isActiveCredential()) {
+        if (! $observed || ! $observed->isActiveCredential() || $observed->hasTerminalArtifactFailure()) {
             return;
         }
         if ($observed->hasStoredArtifact()) {
@@ -56,7 +56,7 @@ final class RecoverPendingCertificate implements ShouldBeUnique, ShouldQueue
             return;
         }
         if (! $observed->hasCompleteCredentialSnapshot()) {
-            $this->markTerminal('snapshot_invalid');
+            $this->markTerminal(Certificate::ARTIFACT_SNAPSHOT_INVALID);
 
             return;
         }
@@ -66,6 +66,7 @@ final class RecoverPendingCertificate implements ShouldBeUnique, ShouldQueue
             if (
                 ! $row
                 || ! $row->isActiveCredential()
+                || $row->hasTerminalArtifactFailure()
                 || $row->image_path !== $observed->image_path
             ) {
                 return null;
@@ -127,7 +128,7 @@ final class RecoverPendingCertificate implements ShouldBeUnique, ShouldQueue
         // snapshots and therefore must still resolve a soft-deleted course.
         $course = Course::withTrashed()->find($certificate->course_id);
         if (! $user || ! $course) {
-            $this->markTerminal('subject_missing');
+            $this->markTerminal(Certificate::ARTIFACT_SUBJECT_MISSING);
 
             return;
         }
@@ -145,6 +146,7 @@ final class RecoverPendingCertificate implements ShouldBeUnique, ShouldQueue
         if (
             ! $certificate
             || ! $certificate->isActiveCredential()
+            || $certificate->hasTerminalArtifactFailure()
             || $certificate->hasStoredArtifact()
         ) {
             return;
