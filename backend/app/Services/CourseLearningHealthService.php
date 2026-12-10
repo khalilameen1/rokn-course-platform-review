@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Course;
-use App\Models\CourseEnrollment;
 use App\Models\StudentSectionProgress;
 use App\Support\SectionProgressSummary;
 
@@ -38,10 +37,7 @@ final class CourseLearningHealthService
             ]));
         $sectionIds = $sections->pluck('id')->flip();
         $watchOnlyIds = $this->sectionSequence->forProjectsPolicy($sections, false)->pluck('id')->flip();
-        $enrollments = CourseEnrollment::query()
-            ->where('course_id', $course->id)
-            ->active()
-            ->whereHas('user', fn ($users) => $users->whereNull('deleted_at')->whereRaw('LOWER(role) = ?', ['client']))
+        $enrollments = $course->activeEnrollments()
             ->with('order:id,payment_method')
             ->get(['id', 'user_id', 'order_id', 'access_plan_id', 'access_plan_snapshot']);
         $completedByStudent = $this->revisionReads
