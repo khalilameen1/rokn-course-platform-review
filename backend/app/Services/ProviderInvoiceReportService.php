@@ -25,9 +25,15 @@ final class ProviderInvoiceReportService
                 ->every(fn (string $key): bool => $costs->get($key) !== null);
     }
 
+    /** @return Builder<OperatingCostPool> */
+    public function finalInvoices(): Builder
+    {
+        return OperatingCostPool::query()->where('is_final', true);
+    }
+
     public function summary(ReportPeriod $period, ?int $courseId = null): array
     {
-        $query = OperatingCostPool::query()->where('is_final', true);
+        $query = $this->finalInvoices();
         // Recognize a complete invoice at the end of its billing period.
         // Never prorate an invoice into imaginary daily/student charges.
         if ($period->start !== null) {

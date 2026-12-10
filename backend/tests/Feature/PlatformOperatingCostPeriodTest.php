@@ -183,6 +183,31 @@ final class PlatformOperatingCostPeriodTest extends TestCase
         self::assertTrue($bindings->containsStrict('2026-08-26 12:00:00'));
     }
 
+    public function test_commercial_report_and_csv_follow_the_canonical_scope_of_a_historical_link(): void
+    {
+        DB::table('courses')->insert(['id' => 11, 'name_ar' => 'Old version', 'deleted_at' => now()]);
+        DB::table('course_authoring_revisions')->insert(['canonical_course_id' => 10, 'revision_course_id' => 11]);
+        DB::table('users')->insert(['id' => 1, 'name_ar' => 'Student', 'email' => 'student@example.test', 'password' => 'x', 'role' => 'client']);
+        DB::table('course_enrollments')->insert(['id' => 1, 'user_id' => 1, 'course_id' => 10,
+            'is_active' => true, 'enrolled_at' => '2026-01-01', 'created_at' => '2026-01-01', 'updated_at' => '2026-01-01']);
+        $this->invoice(20, 10);
+        $this->invoice(35, 11);
+
+        $service = app(PlatformCommercialReportService::class);
+        $report = $service->report(['course_id' => 11, 'period' => '7d']);
+        self::assertSame(20.0, $report['provider_invoice_report']['known_total_egp']);
+        self::assertSame([10], $report['course_breakdown']->pluck('course_id')->all());
+        self::assertSame([1], $report['student_rows']->pluck('user_id')->all());
+        self::assertSame(55.0, $service->report(['period' => '7d'])['provider_invoice_report']['known_total_egp']);
+
+        $request = $this->validatedFormRequest(OperatingCostReportRequest::class, Request::create('/report.csv', 'GET', ['course_id' => 11, 'period' => '7d']));
+        ob_start();
+        app(OperatingCostPoolController::class)->exportReport($request, $service)->sendContent();
+        $csv = Reader::fromString((string) ob_get_clean())->setHeaderOffset(0);
+        self::assertCount(1, $csv);
+        self::assertSame('student@example.test', $csv->first()['البريد']);
+    }
+
     private function usage(int $id, float $cost, string $source, string $at = '2026-09-08 12:00:00'): void
     {
         DB::table('ai_usage_events')->insert(['id' => $id, 'request_id' => 'request-'.$id, 'course_id' => 10,

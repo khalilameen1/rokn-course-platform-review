@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Course;
-use App\Models\CourseAuthoringRevision;
 use App\Models\CourseEnrollment;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\ReportPeriod;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +28,8 @@ final readonly class PlatformCommercialReportService
         private CommercialLearnerSummaryService $summaries,
         private AiUsageReportService $ai,
         private ProviderInvoiceReportService $invoices,
+        private AdminContentInventoryReadService $inventory,
+        private CourseRevisionResolver $revisions,
     ) {}
 
     /** @param array<string, mixed> $filters @return array<string, mixed> */
@@ -48,13 +48,14 @@ final readonly class PlatformCommercialReportService
     public function eachExportStudent(array $filters, ReportPeriod $period, callable $write): void
     {
         DB::transaction(function () use ($filters, $period, $write): void {
+            $courseId = $this->reportCourseId($filters);
             $enrollments = CourseEnrollment::query()->toBase()
-                ->whereIn('course_id', $this->reportCourses($filters)->select('id'));
-            (clone $enrollments)->select('user_id')->distinct()->chunkById(250, function (Collection $batch) use ($filters, $period, $enrollments, $write): void {
+                ->whereIn('course_id', $this->reportCourses($courseId)->select('id'));
+            (clone $enrollments)->select('user_id')->distinct()->chunkById(250, function (Collection $batch) use ($filters, $period, $enrollments, $write, $courseId): void {
                 $ids = $batch->pluck('user_id');
                 $byCourse = (clone $enrollments)->whereIntegerInRaw('user_id', $ids)
                     ->get(['id', 'course_id'])->groupBy('course_id');
-                $courses = $this->reportCourses($filters)->whereIntegerInRaw('id', $byCourse->keys())
+                $courses = $this->reportCourses($courseId)->whereIntegerInRaw('id', $byCourse->keys())
                     ->orderBy('name_ar')->orderBy('id')->get(['id', 'name_ar', 'name_en', 'deleted_at']);
                 $rows = collect();
                 $searchNames = trim((string) ($filters['q'] ?? '')) !== '';
@@ -77,9 +78,10 @@ final readonly class PlatformCommercialReportService
     public function overview(array $filters = []): array
     {
         $period = ReportPeriod::fromKey((string) ($filters['period'] ?? 'all'));
+        $courseId = $this->reportCourseId($filters);
         $previous = $period->previous();
-        $prior = $previous ? $this->build($filters, $previous, comparisonsOnly: true) : null;
-        $current = $this->build($filters, $period);
+        $prior = $previous ? $this->build($filters, $previous, $courseId, comparisonsOnly: true) : null;
+        $current = $this->build($filters, $period, $courseId);
         $current['comparisons'] = collect(['gross_egp', 'net_egp', 'ai_cost_usd', 'service_cost_egp', 'margin_egp'])
             ->mapWithKeys(function (string $key) use ($current, $prior): array {
                 $value = $current[$key];
@@ -195,24 +197,27 @@ final readonly class PlatformCommercialReportService
             });
     }
 
-    /** @return Builder<Course> */
-    private function reportCourses(array $filters): Builder
+    private function reportCourseId(array $filters): ?int
     {
-        // Retiring a course removes it from the catalogue, not from lifetime
-        // revenue and cost history.
-        return Course::query()->withoutGlobalScope(SoftDeletingScope::class)
-            ->whereNotIn('courses.id', CourseAuthoringRevision::query()->select('revision_course_id'))
-            ->when($filters['course_id'] ?? null, fn ($query, $id) => $query->whereKey((int) $id));
+        return empty($filters['course_id']) ? null : $this->revisions->reportingIdFor((int) $filters['course_id']);
     }
 
-    private function build(array $filters, ReportPeriod $period, bool $comparisonsOnly = false): array
+    /** @return Builder<Course> */
+    private function reportCourses(?int $courseId): Builder
     {
-        $courseQuery = $this->reportCourses($filters)
+        // Retired canonical courses keep their revenue and cost history.
+        return $this->inventory->courses()->withTrashed()
+            ->when($courseId !== null, fn ($query) => $query->whereKey($courseId));
+    }
+
+    private function build(array $filters, ReportPeriod $period, ?int $courseId, bool $comparisonsOnly = false): array
+    {
+        $courseQuery = $this->reportCourses($courseId)
             ->where(function ($query): void {
                 $query->whereHas('enrollments')->orWhereHas('orders')
                     ->orWhereExists(fn ($events) => $events->selectRaw('1')->from('ai_usage_events')->whereColumn('course_id', 'courses.id'))
-                    ->orWhereExists(fn ($invoices) => $invoices->selectRaw('1')->from('operating_cost_pools')
-                        ->whereColumn('course_id', 'courses.id')->whereNull('deleted_at')->where('is_final', true));
+                    ->orWhereExists($this->invoices->finalInvoices()->selectRaw('1')
+                        ->whereColumn('course_id', 'courses.id')->toBase());
             });
         $courseModels = $courseQuery
             ->orderBy('name_ar')
@@ -248,7 +253,6 @@ final readonly class PlatformCommercialReportService
         $rowsByCourse = $rows->groupBy('course_id');
         $summary = $this->summaries->forRows($rows);
         $cohort = collect(['plan', 'source', 'q'])->contains(fn (string $key): bool => trim((string) ($filters[$key] ?? '')) !== '');
-        $courseId = ! empty($filters['course_id']) ? (int) $filters['course_id'] : null;
         $invoiceReport = $cohort ? null : $this->invoices->summary($period, $courseId);
         $ai = $cohort ? null : $this->ai->summary($period, $courseId);
         if ($ai !== null) {

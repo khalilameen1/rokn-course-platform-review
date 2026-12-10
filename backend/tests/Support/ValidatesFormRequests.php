@@ -11,7 +11,12 @@ use Illuminate\Routing\Redirector;
 /** Exercise Laravel's actual FormRequest lifecycle in adapter-level tests. */
 trait ValidatesFormRequests
 {
-    /** @template T of FormRequest @param class-string<T> $class @return T */
+    /**
+     * @template T of FormRequest
+     *
+     * @param  class-string<T>  $class
+     * @return T
+     */
     protected function validatedFormRequest(string $class, Request $request, ?string $routeName = null, array $models = []): FormRequest
     {
         if ($routeName !== null) {
