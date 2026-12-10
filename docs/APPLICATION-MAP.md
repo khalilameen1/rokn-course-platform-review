@@ -521,6 +521,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 **خدمات مرتبطة بالرحلة**<br>
 [StorePurchaseFinalizationService](../backend/app/Services/StorePurchaseFinalizationService.php)
 
+[StorePurchaseService::applyGoogleReversal](../backend/app/Services/StorePurchaseService.php) يطبق الإلغاء والاسترداد سواء وصل الإشعار أولًا أو كان الإيصال موجودًا ويسجل القرار في الطلب والإيصال والإشعار في معاملة واحدة
+
 **البيانات**<br>
 [StorePurchase](../backend/app/Models/StorePurchase.php) → `store_purchases` · [StoreNotificationEvent](../backend/app/Models/StoreNotificationEvent.php) → `store_notification_events` · [Order](../backend/app/Models/Order.php) → `orders`
 

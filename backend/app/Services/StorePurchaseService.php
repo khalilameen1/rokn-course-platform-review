@@ -359,31 +359,43 @@ final readonly class StorePurchaseService
                 ->orWhere('payload->order_id', $purchase->external_transaction_id);
         });
 
-        $events = $query->get();
-        foreach ($events as $event) {
-            $payload = is_array($event->payload) ? $event->payload : [];
+        foreach ($query->get() as $event) {
+            $this->applyGoogleReversal($purchase, $event);
+        }
+    }
+
+    public function applyGoogleReversal(StorePurchase $purchase, StoreNotificationEvent $event): void
+    {
+        $order = $purchase->order;
+        if (! $order) {
+            throw new StorePurchaseVerificationException('store_purchase_receipt_incomplete', httpStatus: 409);
+        }
+
+        $payload = (array) $event->payload;
+        $reason = match (true) {
+            $event->event_type !== 'voided_purchase' => 'Google Play cancelled purchase',
+            (int) ($payload['refund_type'] ?? 1) === 2 => 'Google Play quantity-based refund',
+            default => 'Google Play voided purchase',
+        };
+
+        DB::transaction(function () use ($purchase, $order, $event, $payload, $reason): void {
             $this->orders->registerReversal(
-                $purchase->order,
+                $order,
                 Order::FINANCIAL_REFUNDED,
-                $event->event_type !== 'voided_purchase'
-                    ? 'Google Play cancelled purchase'
-                    : ((int) ($payload['refund_type'] ?? 1) === 2
-                        ? 'Google Play quantity-based refund'
-                        : 'Google Play voided purchase'),
+                $reason,
                 'store-notification:google:'.$event->event_id,
                 null,
                 Order::PAYMENT_METHOD_GOOGLE_PLAY,
                 $event->event_id,
                 $payload
             );
-            $purchase->forceFill(['status' => 'refunded'])->save();
-
-            $event->forceFill([
+            StorePurchase::query()->findOrFail($purchase->id)->forceFill(['status' => 'refunded'])->save();
+            StoreNotificationEvent::query()->findOrFail($event->id)->forceFill([
                 'status' => StoreNotificationEvent::STATUS_PROCESSED,
                 'error_code' => null,
                 'processed_at' => now(),
             ])->save();
-        }
+        }, 3);
     }
 
     /** Apply the newest authenticated Apple snapshot, never network arrival order. */

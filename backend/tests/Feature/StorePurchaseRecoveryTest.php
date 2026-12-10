@@ -18,6 +18,7 @@ use App\Services\OrderLifecycleService;
 use App\Services\PaymentChannelReportService;
 use App\Services\StoreBillingAccountIdentity;
 use App\Services\StorePurchaseService;
+use App\Services\StoreServerNotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -309,6 +310,68 @@ final class StorePurchaseRecoveryTest extends TestCase
         $this->artisan('payments:finalize-store-purchases')->assertExitCode(0);
     }
 
+    public function test_google_cancellation_retry_keeps_the_order_receipt_and_event_atomic(): void
+    {
+        [$user, , $gateway, $binding] = $this->fixture();
+        $gateway->shouldReceive('verify')->once()->andReturn($this->receipt('google', 'production', $binding));
+        $gateway->shouldReceive('consumeGoogle')->once()->andReturnNull();
+        $gateway->shouldReceive('verifyGoogleNotification')->twice()
+            ->andThrow(new StorePurchaseVerificationException('store_purchase_cancelled'));
+        $this->credit($user);
+
+        $failed = false;
+        StoreNotificationEvent::updating(function (StoreNotificationEvent $event) use (&$failed): void {
+            if (! $failed && $event->event_id === 'cancel-with-retry' && $event->status === StoreNotificationEvent::STATUS_PROCESSED) {
+                $failed = true;
+                throw new \RuntimeException('Simulated failure completing the store notification');
+            }
+        });
+
+        $this->mock(StoreNotificationAuthenticityVerifier::class)->shouldReceive('verifyGooglePushToken')
+            ->once()->with('test-oidc-token')->andReturn(['email' => 'rtdn@rokn.test']);
+        try {
+            app(StoreServerNotificationService::class)->handleGoogle(
+                $this->oneTimeNotificationEnvelope('cancel-with-retry', 2, 'receipt-token'),
+                'test-oidc-token'
+            );
+            self::fail('The notification write must fail at the transaction boundary.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Simulated failure completing the store notification', $exception->getMessage());
+        }
+        self::assertTrue($failed);
+        self::assertSame(600, (int) $user->fresh()->wallet_purchased_coins);
+        self::assertSame('credited', StorePurchase::query()->sole()->status);
+        self::assertSame(Order::FINANCIAL_SETTLED, Order::query()->sole()->financial_status);
+        self::assertSame(StoreNotificationEvent::STATUS_RECEIVED, StoreNotificationEvent::query()->sole()->status);
+
+        $this->notification('cancel-with-retry', 2)->assertNoContent();
+        self::assertSame(0, (int) $user->fresh()->wallet_purchased_coins);
+        self::assertSame('refunded', StorePurchase::query()->sole()->status);
+        self::assertSame(StoreNotificationEvent::STATUS_PROCESSED, StoreNotificationEvent::query()->sole()->status);
+        self::assertSame(1, WalletTransaction::query()->where('category', 'package_reversal')->count());
+    }
+
+    public function test_google_voided_notice_rechecks_a_receipt_committed_during_ingress(): void
+    {
+        [$user, , $gateway, $binding] = $this->fixture();
+        $gateway->shouldReceive('verify')->once()->andReturn($this->receipt('google', 'production', $binding));
+        $gateway->shouldReceive('consumeGoogle')->once()->andReturnNull();
+        $committed = false;
+        StoreNotificationEvent::updating(function (StoreNotificationEvent $event) use ($user, &$committed): void {
+            if (! $committed && $event->event_id === 'void-during-credit'
+                && $event->status === StoreNotificationEvent::STATUS_REVIEW_REQUIRED) {
+                $committed = true;
+                $this->credit($user);
+            }
+        });
+
+        $this->voidedNotification('void-during-credit')->assertNoContent();
+        self::assertTrue($committed);
+        self::assertSame(0, (int) $user->fresh()->wallet_purchased_coins);
+        self::assertSame('refunded', StorePurchase::query()->sole()->status);
+        self::assertSame(StoreNotificationEvent::STATUS_PROCESSED, StoreNotificationEvent::query()->sole()->status);
+    }
+
     public static function googleCancellationNotificationTypes(): array
     {
         return [[1], [2]];
@@ -462,10 +525,37 @@ final class StorePurchaseRecoveryTest extends TestCase
         $this->mock(StoreNotificationAuthenticityVerifier::class)->shouldReceive('verifyGooglePushToken')
             ->once()->with('test-oidc-token')->andReturn(['email' => 'rtdn@rokn.test']);
 
-        return $this->withToken('test-oidc-token')->postJson('/api/store-notifications/google', [
+        return $this->withToken('test-oidc-token')->postJson(
+            '/api/store-notifications/google',
+            $this->oneTimeNotificationEnvelope($id, $type, $purchaseToken)
+        );
+    }
+
+    private function oneTimeNotificationEnvelope(string $id, int $type, string $purchaseToken): array
+    {
+        return [
             'message' => ['messageId' => $id, 'data' => base64_encode(json_encode([
                 'version' => '1.0', 'packageName' => 'com.rokn',
                 'oneTimeProductNotification' => ['notificationType' => $type, 'sku' => 'rokn.coins.recovery.600', 'purchaseToken' => $purchaseToken],
+            ], JSON_THROW_ON_ERROR))],
+        ];
+    }
+
+    private function voidedNotification(string $id): TestResponse
+    {
+        $this->mock(StoreNotificationAuthenticityVerifier::class)->shouldReceive('verifyGooglePushToken')
+            ->once()->with('test-oidc-token')->andReturn(['email' => 'rtdn@rokn.test']);
+
+        return $this->withToken('test-oidc-token')->postJson('/api/store-notifications/google', [
+            'message' => ['messageId' => $id, 'data' => base64_encode(json_encode([
+                'version' => '1.0',
+                'packageName' => 'com.rokn',
+                'voidedPurchaseNotification' => [
+                    'purchaseToken' => 'receipt-token',
+                    'orderId' => 'verified-transaction',
+                    'productType' => 2,
+                    'refundType' => 1,
+                ],
             ], JSON_THROW_ON_ERROR))],
         ]);
     }

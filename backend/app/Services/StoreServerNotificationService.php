@@ -6,16 +6,15 @@ namespace App\Services;
 
 use App\Contracts\StoreNotificationAuthenticityVerifier;
 use App\Exceptions\StorePurchaseVerificationException;
-use App\Models\Order;
 use App\Models\StoreNotificationEvent;
 use App\Models\StorePurchase;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 
 final readonly class StoreServerNotificationService
 {
     public function __construct(
         private StoreNotificationAuthenticityVerifier $authenticity,
-        private OrderLifecycleService $orders,
         private StorePurchaseService $purchases
     ) {}
 
@@ -86,7 +85,7 @@ final readonly class StoreServerNotificationService
             return $this->review($event, 'unsupported_google_voided_purchase');
         }
 
-        $purchase = StorePurchase::query()
+        $purchaseQuery = StorePurchase::query()
             ->where('provider', StorePurchase::PROVIDER_GOOGLE)
             ->where(function ($query) use ($purchaseToken, $voided): void {
                 $query->where('purchase_token_hash', hash('sha256', $purchaseToken));
@@ -95,28 +94,9 @@ final readonly class StoreServerNotificationService
                     $query->orWhere('external_transaction_id', $orderId);
                 }
             })
-            ->with('order')
-            ->first();
-        if (! $purchase?->order) {
-            return $this->review($event, 'store_purchase_not_found');
-        }
+            ->with('order');
 
-        $reason = (int) ($voided['refundType'] ?? 1) === 2
-            ? 'Google Play quantity-based refund'
-            : 'Google Play voided purchase';
-        $this->orders->registerReversal(
-            $purchase->order,
-            Order::FINANCIAL_REFUNDED,
-            $reason,
-            'store-notification:google:'.$eventId,
-            null,
-            Order::PAYMENT_METHOD_GOOGLE_PLAY,
-            $eventId,
-            $safePayload
-        );
-        $purchase->forceFill(['status' => 'refunded'])->save();
-
-        return $this->finish($event, StoreNotificationEvent::STATUS_PROCESSED);
+        return $this->settleGoogleReversal($event, $purchaseQuery, 'store_purchase_not_found');
     }
 
     private function handleGoogleOneTime(StoreNotificationEvent $event, array $notification, string $purchaseToken): array
@@ -136,34 +116,7 @@ final readonly class StoreServerNotificationService
                     ->where('product_id', $productId)
                     ->where('purchase_token_hash', hash('sha256', $purchaseToken))
                     ->with('order');
-                $purchase = $purchaseQuery->first();
-                if (! $purchase?->order) {
-                    // A device may already hold an older PURCHASED snapshot.
-                    // Persist the provider-confirmed cancellation so its later
-                    // credit reconciles it, even if this RTDN is acknowledged.
-                    $result = $this->review($event, 'store_purchase_cancelled_before_receipt');
-                    // Close the race where credit committed/reconciled between
-                    // the first lookup and persisting the cancellation marker.
-                    $purchase = $purchaseQuery->first();
-                    if (! $purchase?->order) {
-                        return $result;
-                    }
-                }
-                if ($purchase?->order) {
-                    $this->orders->registerReversal(
-                        $purchase->order,
-                        Order::FINANCIAL_REFUNDED,
-                        'Google Play cancelled purchase',
-                        'store-notification:google:'.$event->event_id,
-                        null,
-                        Order::PAYMENT_METHOD_GOOGLE_PLAY,
-                        $event->event_id,
-                        $event->payload
-                    );
-                    $purchase->forceFill(['status' => 'refunded'])->save();
-                }
-
-                return $this->finish($event, StoreNotificationEvent::STATUS_PROCESSED);
+                return $this->settleGoogleReversal($event, $purchaseQuery, 'store_purchase_cancelled_before_receipt');
             }
             if ($exception->errorCode === 'store_purchase_pending') {
                 // A notification can precede provider API propagation. Ask
@@ -178,6 +131,31 @@ final readonly class StoreServerNotificationService
         }
 
         return $this->finish($event, StoreNotificationEvent::STATUS_PROCESSED);
+    }
+
+    /**
+     * @param  Builder<StorePurchase>  $purchaseQuery
+     * @return array{status:string,event_id:string}
+     */
+    private function settleGoogleReversal(
+        StoreNotificationEvent $event,
+        Builder $purchaseQuery,
+        string $unmatchedCode
+    ): array {
+        $purchase = $purchaseQuery->first();
+        if (! $purchase?->order) {
+            $result = $this->review($event, $unmatchedCode);
+            // A receipt can commit between the first lookup and persisting
+            // the review marker that receipt recovery reads.
+            $purchase = $purchaseQuery->first();
+            if (! $purchase?->order) {
+                return $result;
+            }
+        }
+
+        $this->purchases->applyGoogleReversal($purchase, $event);
+
+        return ['status' => StoreNotificationEvent::STATUS_PROCESSED, 'event_id' => $event->event_id];
     }
 
     /** @return array{status:string,event_id:string} */
