@@ -16,6 +16,7 @@ const course = z
     id,
     title,
     progress: z.number().min(0).max(100),
+    completed: z.boolean(),
     completedSections: z.int().nonnegative(),
     totalSections: z.int().positive(),
     category: z.enum(['freelance', 'language', 'religious']),

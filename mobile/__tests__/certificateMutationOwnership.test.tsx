@@ -86,6 +86,7 @@ const readyCourse = {
   title: 'كورس تجريبي',
   progress: 100,
   totalSections: 3,
+  completed: true,
   completedSections: 3,
   accessType: 'paid',
   certificateAvailable: true,

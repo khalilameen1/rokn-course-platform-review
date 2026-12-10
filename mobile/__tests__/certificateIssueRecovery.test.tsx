@@ -16,7 +16,10 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 jest.mock('react-redux', () => ({
-  useSelector: () => ({api_token: 'token-a', user: {id: 7, name: 'أحمد حسن علي'}}),
+  useSelector: () => ({
+    api_token: 'token-a',
+    user: {id: 7, name: 'أحمد حسن علي'},
+  }),
 }));
 
 jest.mock('../src/services/roknApi', () => ({
@@ -24,7 +27,8 @@ jest.mock('../src/services/roknApi', () => ({
     certificates: await mockGetCertificates(...args),
     unavailableCourseIds: [],
   }),
-  getCachedCertificates: (...args: unknown[]) => mockGetCachedCertificates(...args),
+  getCachedCertificates: (...args: unknown[]) =>
+    mockGetCachedCertificates(...args),
   getLearningCourses: (...args: unknown[]) => mockGetLearningCourses(...args),
   hasSession: jest.fn(async () => true),
   issueCertificate: (...args: unknown[]) => mockIssueCertificate(...args),
@@ -65,6 +69,7 @@ const readyCourse = {
   id: '52',
   title: 'كورس تجريبي',
   progress: 100,
+  completed: true,
   completedSections: 3,
   totalSections: 3,
   accessType: 'paid',

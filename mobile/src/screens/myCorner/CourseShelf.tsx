@@ -70,7 +70,7 @@ export const CourseShelf = ({
     ({item: course}: ListRenderItemInfo<LearningCourse>) => {
       const resumeTarget = learningResumeTarget(course, learningOwnershipFresh);
       const progress = Math.max(0, Math.min(100, course.progress));
-      const completed = progress >= 100;
+      const completed = course.completed;
       const progressLabel = completed
         ? 'مكتمل'
         : course.started

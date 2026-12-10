@@ -87,6 +87,7 @@ const course = {
   title: 'كورس ركن',
   progress: 50,
   totalSections: 2,
+  completed: false,
   completedSections: 1,
 };
 const tick = async () => {

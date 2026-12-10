@@ -46,6 +46,7 @@ const learningCoursesResponse = {
           title: 'كورس ركن',
           image: null,
           progress_percentage: 20,
+          is_completed: false,
           completed_sections: 1,
           total_sections: 5,
           learning_started: true,
@@ -264,11 +265,9 @@ describe('signed-in daily journey', () => {
 
   it('reloads My Corner on account change and keeps resume separate from course details', () => {
     const myCorner = source('src/screens/MyCorner.tsx');
-    const myCornerData = source('src/screens/myCorner/useMyCornerData.ts');
 
     // Reloading for a new account (and never showing the previous one) is
     // proven by accountQueryIsolation.test.tsx.
-    expect(myCorner).toContain("navigation.navigate('Reels', target)");
     expect(myCorner).toContain("navigation.navigate('Reels', target)");
     expect(myCorner).not.toContain('WatchHistorySection');
   });
@@ -279,6 +278,7 @@ describe('signed-in daily journey', () => {
       title: 'كورس ركن',
       progress: 20,
       started: true,
+      completed: false,
       completedSections: 1,
       totalSections: 5,
       category: 'freelance',
@@ -319,7 +319,9 @@ describe('signed-in daily journey', () => {
     });
     expect(learningResumeTarget(course, false)).toBeNull();
     expect(learningResumeTarget({...course, started: false}, true)).toBeNull();
-    expect(learningResumeTarget({...course, progress: 100}, true)).toBeNull();
+    expect(
+      learningResumeTarget({...course, progress: 100, completed: true}, true),
+    ).toBeNull();
   });
 
   it('uses the session epoch for profile and certificate reads', () => {

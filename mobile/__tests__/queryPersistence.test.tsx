@@ -64,6 +64,7 @@ const dashboard = {
       id: '3',
       title: 'كورس',
       progress: 20,
+      completed: false,
       completedSections: 1,
       totalSections: 5,
       category: 'freelance',
@@ -156,26 +157,46 @@ describe('device snapshot of reads (persistQueryClient)', () => {
     const saved = policy.dehydrate!({
       ...dashboard,
       courses,
-      shelf: {remainingCourseIds: ['102'], hasActive: true, allCompleted: false},
+      shelf: {
+        remainingCourseIds: ['102'],
+        hasActive: true,
+        allCompleted: false,
+      },
     });
     expect(policy.revive(saved, key)).toMatchObject({
       courses: courses.slice(0, 100),
       shelf: {remainingCourseIds: ['101', '102']},
     });
-    expect(persistedQueryPolicy([...key, 'shelf-pages', 1, ['101']])).toBeNull();
+    expect(
+      persistedQueryPolicy([...key, 'shelf-pages', 1, ['101']]),
+    ).toBeNull();
   });
 
   it('restores validated login methods only for this host and for one day', async () => {
     const key = publicQueryKeys.socialAuthMethods(roknApiUrl);
-    const other = publicQueryKeys.socialAuthMethods('https://other.example/api');
-    const methods = {providers: ['apple'], authorizationUrls: {}, authorizationApiUrl: roknApiUrl};
-    await writeSnapshot(PUBLIC_QUERY_CACHE_KEY, [{queryKey: [...key], data: methods}, {queryKey: [...other], data: methods}]);
+    const other = publicQueryKeys.socialAuthMethods(
+      'https://other.example/api',
+    );
+    const methods = {
+      providers: ['apple'],
+      authorizationUrls: {},
+      authorizationApiUrl: roknApiUrl,
+    };
+    await writeSnapshot(PUBLIC_QUERY_CACHE_KEY, [
+      {queryKey: [...key], data: methods},
+      {queryKey: [...other], data: methods},
+    ]);
     const persistence = attachQueryPersistence(client, {throttleTime: 0});
     await persistence.restorePublic();
     expect(client.getQueryData(key)).toMatchObject(methods);
     expect(client.getQueryData(other)).toBeUndefined();
     expect(persistedQueryPolicy(key)?.maxAgeMs).toBe(24 * HOUR);
-    expect(persistedQueryPolicy(key)?.revive({...methods, providers: ['google']}, key)).toBeNull();
+    expect(
+      persistedQueryPolicy(key)?.revive(
+        {...methods, providers: ['google']},
+        key,
+      ),
+    ).toBeNull();
   });
 
   it('restores the server free status and discards catalogue pages that lack it', () => {
@@ -184,7 +205,10 @@ describe('device snapshot of reads (persistQueryClient)', () => {
     const page = coursePage(['free', 'paid']);
     page.courses[0].isFree = true;
     const data = catalogueData([page]);
-    const revived = policy.revive(policy.dehydrate?.(data) ?? data, key) as typeof data;
+    const revived = policy.revive(
+      policy.dehydrate?.(data) ?? data,
+      key,
+    ) as typeof data;
     expect(revived.pages[0].courses.map(course => course.isFree)).toEqual([
       true,
       false,

@@ -63,7 +63,7 @@ const DETAILS_SAVED = 'نعرض آخر تفاصيل محفوظة\nسنحدّثه
 const catalogue = {
   pages: [
     {
-      courses: [{id: '7', title: 'كورس 7'}],
+      courses: [{id: '7', title: 'كورس 7', isFree: false}],
       page: 1,
       hasMore: false,
       total: 1,
@@ -80,6 +80,7 @@ const dashboard = {
       title: 'كورس 11',
       progress: 20,
       started: true,
+      completed: false,
       completedSections: 1,
       totalSections: 5,
       category: 'freelance',

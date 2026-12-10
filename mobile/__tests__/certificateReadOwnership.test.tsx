@@ -26,7 +26,8 @@ jest.mock('../src/services/roknApi', () => ({
     certificates: await mockGetCertificates(),
     unavailableCourseIds: [],
   }),
-  getCachedCertificates: (...args: unknown[]) => mockGetCachedCertificates(...args),
+  getCachedCertificates: (...args: unknown[]) =>
+    mockGetCachedCertificates(...args),
   getLearningCourses: (...args: unknown[]) => mockGetLearningCourses(...args),
   hasSession: async () => true,
   issueCertificate: (...args: unknown[]) => mockIssueCertificate(...args),
@@ -67,6 +68,7 @@ const readyCourse = (id: string) => ({
   title: `كورس ${id}`,
   progress: 100,
   totalSections: 3,
+  completed: true,
   completedSections: 3,
   accessType: 'paid',
   certificateAvailable: true,
@@ -92,19 +94,33 @@ describe('certificate screen read ownership', () => {
       '../src/services/api/learningCourseContract',
     );
     const courses = [false, true, undefined].map((included, index) => ({
-      course_id: index + 1, title: 'كورس', learning_started: true,
-      progress_percentage: 100, completed_sections: 3, total_sections: 3,
-      access_type: 'scholarship', certificate_included: included,
-      certificate_available: false, chat_available: false,
-      resume: {available: false}, next_section: null,
+      course_id: index + 1,
+      title: 'كورس',
+      learning_started: true,
+      progress_percentage: 100,
+      is_completed: true,
+      completed_sections: 3,
+      total_sections: 3,
+      access_type: 'scholarship',
+      certificate_included: included,
+      certificate_available: false,
+      chat_available: false,
+      resume: {available: false},
+      next_section: null,
     }));
-    mockGetLearningCourses.mockResolvedValue(mapLearningCoursesPayload({items: courses}));
+    mockGetLearningCourses.mockResolvedValue(
+      mapLearningCoursesPayload({items: courses}),
+    );
     let renderer!: TestRenderer.ReactTestRenderer;
     try {
-      await act(async () => { renderer = TestRenderer.create(<Harness />); });
+      await act(async () => {
+        renderer = TestRenderer.create(<Harness />);
+      });
       expect(controller.grantCourses.map(course => course.id)).toEqual(['1']);
     } finally {
-      await act(async () => { renderer.unmount(); });
+      await act(async () => {
+        renderer.unmount();
+      });
     }
   });
 

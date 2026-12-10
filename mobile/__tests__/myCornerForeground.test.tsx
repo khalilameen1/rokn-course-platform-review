@@ -37,6 +37,7 @@ describe('MyCorner foreground data ownership', () => {
       id,
       title: id,
       progress: 20,
+      completed: false,
       completedSections: 1,
       totalSections: 5,
       category: 'freelance',

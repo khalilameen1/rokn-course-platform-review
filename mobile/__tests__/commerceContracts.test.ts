@@ -101,10 +101,20 @@ describe('commerce API contracts', () => {
   });
 
   it('reads rewards without an obsolete course-spending policy', async () => {
-    mockGet.mockResolvedValue({data: {data: {
-      total_balance: 14, purchased_balance: 2, reward_balance: 12, recent_transactions: [],
-    }}});
-    await expect(getWallet()).resolves.toMatchObject({balance: 14, rewardBalance: 12});
+    mockGet.mockResolvedValue({
+      data: {
+        data: {
+          total_balance: 14,
+          purchased_balance: 2,
+          reward_balance: 12,
+          recent_transactions: [],
+        },
+      },
+    });
+    await expect(getWallet()).resolves.toMatchObject({
+      balance: 14,
+      rewardBalance: 12,
+    });
   });
 
   it('rejects legacy wallet aliases instead of inventing a mixed balance', async () => {
@@ -553,6 +563,7 @@ describe('commerce API contracts', () => {
               course_id: 65,
               title: 'Course',
               progress_percentage: 0,
+              is_completed: false,
               completed_sections: 0,
               total_sections: 1,
               learning_started: false,

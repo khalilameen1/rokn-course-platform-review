@@ -81,6 +81,7 @@ const dashboard: LearningDashboard = {
       accessType: 'paid',
       progress: 20,
       started: true,
+      completed: false,
       completedSections: 1,
       totalSections: 5,
       chatAvailable: true,

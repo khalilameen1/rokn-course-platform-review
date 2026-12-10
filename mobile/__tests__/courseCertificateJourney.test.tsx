@@ -163,6 +163,7 @@ const course = (id = '52', certificateAvailable = true) => ({
   certificateAvailable,
   progress: 100,
   totalSections: 3,
+  completed: true,
   completedSections: 3,
   accessType: 'paid',
 });

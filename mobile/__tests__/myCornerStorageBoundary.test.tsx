@@ -88,6 +88,7 @@ describe('MyCorner authoritative courses with unavailable native cache', () => {
                   course_id: 3,
                   title: mockCourseTitle,
                   progress_percentage: 50,
+                  is_completed: false,
                   completed_sections: 1,
                   total_sections: 2,
                   learning_started: true,

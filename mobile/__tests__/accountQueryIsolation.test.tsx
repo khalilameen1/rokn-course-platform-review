@@ -59,6 +59,7 @@ const learningCourse = (id: string) => ({
   title: `كورس ${id}`,
   progress: 20,
   started: true,
+  completed: false,
   completedSections: 1,
   totalSections: 5,
   category: 'freelance' as const,
@@ -145,13 +146,16 @@ describe('account isolation of TanStack queries', () => {
   });
 
   it('fetches new catalogue card ids once including unowned cards across pages', async () => {
-    mockLearningCourses.mockImplementation(async ({courseIds}: {courseIds: string[]}) =>
-      courseIds.filter(id => Number(id) % 2 === 0).map(learningCourse),
+    mockLearningCourses.mockImplementation(
+      async ({courseIds}: {courseIds: string[]}) =>
+        courseIds.filter(id => Number(id) % 2 === 0).map(learningCourse),
     );
     const Probe = ({size}: {size: number}) => {
       useCourseAccessOverlay({
         courseIds: Array.from({length: size}, (_, i) => String(i + 1)),
-        active: true, appIsActive: true, identityKey: 'account-a',
+        active: true,
+        appIsActive: true,
+        identityKey: 'account-a',
       });
       return null;
     };
@@ -163,8 +167,13 @@ describe('account isolation of TanStack queries', () => {
       });
       await settle();
     }
-    expect(mockLearningCourses.mock.calls.map(([request]) => request.courseIds))
-      .toEqual([0, 30, 60].map(start => Array.from({length: 30}, (_, i) => String(start + i + 1))));
+    expect(
+      mockLearningCourses.mock.calls.map(([request]) => request.courseIds),
+    ).toEqual(
+      [0, 30, 60].map(start =>
+        Array.from({length: 30}, (_, i) => String(start + i + 1)),
+      ),
+    );
   });
 
   it('never shows the previous account’s courses or wallet after a switch', async () => {

@@ -658,6 +658,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 [WatchingLog::resumeTiming](../backend/app/Models/WatchingLog.php) owns displayed duration and playhead percentage for watch history and My Corner; verified completion remains in `LearningEvidenceService`.
 
+`LearningProgressStateService` owns course `is_completed`; the mobile learning contract carries it as `completed` through cached dashboards, course cards and continuation. Display percentages do not decide completion or certificate eligibility.
+
 **البيانات**<br>
 [StudentSectionProgress](../backend/app/Models/StudentSectionProgress.php) → `student_section_progress` · [WatchingLog](../backend/app/Models/WatchingLog.php) → `watching_logs` · [LessonWatchEvidence](../backend/app/Models/LessonWatchEvidence.php) → `lesson_watch_evidence`
 

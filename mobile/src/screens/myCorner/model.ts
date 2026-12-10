@@ -31,7 +31,7 @@ export const learningResumeTarget = (
   if (
     !ownershipIsFresh ||
     !course.started ||
-    course.progress >= 100 ||
+    course.completed ||
     !course.nextSectionId
   ) {
     return null;
@@ -100,11 +100,11 @@ export const buildMyCornerModel = ({
     : orderedByRecentActivity(courses);
   const hasActiveCourses =
     dashboard?.shelf?.hasActive ??
-    orderedCourses.some(course => course.started && course.progress < 100);
+    orderedCourses.some(course => course.started && !course.completed);
   const allCoursesCompleted =
     dashboard?.shelf?.allCompleted ??
     (orderedCourses.length > 0 &&
-      orderedCourses.every(course => course.progress >= 100));
+      orderedCourses.every(course => course.completed));
   const learningPaths = dashboard?.paths || [];
   const selectedPath =
     learningPaths.find(path => path.id === selectedPathId) || learningPaths[0];

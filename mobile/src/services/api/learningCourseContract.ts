@@ -54,6 +54,7 @@ const invalidLearningCourse = (
     total < (archived ? 0 : 1) ||
     completed > total ||
     learningStarted === undefined ||
+    firstBoolean(item.is_completed) === undefined ||
     (!archived && !isLearningAccessType(access)) ||
     firstBoolean(item.chat_available) === undefined ||
     firstBoolean(item.certificate_available) === undefined ||
@@ -82,6 +83,7 @@ const mapLearningCourse = (item: CourseDto): CourseProgress => {
     id: String(item.course_id),
     title: displayText(item.title) || 'كورس ركن',
     started: valueAsBoolean(item.learning_started),
+    completed: valueAsBoolean(item.is_completed),
     imageUrl: displayImageUrl(item.image),
     progress: Math.min(100, nonNegativeNumberOr(item.progress_percentage, 0)),
     completedSections: nonNegativeNumberOr(item.completed_sections, 0),

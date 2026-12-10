@@ -49,6 +49,7 @@ describe('authored text is not localized as interface copy', () => {
       title: authoredTitle,
       progress: 20,
       started: true,
+      completed: false,
       completedSections: 1,
       totalSections: 5,
       category: 'freelance',

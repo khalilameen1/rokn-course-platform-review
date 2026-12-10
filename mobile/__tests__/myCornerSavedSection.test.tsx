@@ -78,6 +78,7 @@ const course: LearningDashboard['courses'][number] = {
   accessType: 'paid',
   progress: 20,
   started: true,
+  completed: false,
   completedSections: 1,
   totalSections: 5,
   chatAvailable: true,
@@ -341,10 +342,14 @@ describe('ركني saved collections', () => {
   it('opens the empty default list without creating a server folder', async () => {
     mockFolders.mockResolvedValue([]);
     await act(async () => {
-      renderer = TestRenderer.create(withQueryClient(<MyCorner />, queryTestClient));
+      renderer = TestRenderer.create(
+        withQueryClient(<MyCorner />, queryTestClient),
+      );
     });
     await act(async () => cards(renderer)[0].props.onPress());
-    expect(mockNavigate).toHaveBeenCalledWith('SavedLibrary', {folderId: 'empty-watch-later'});
+    expect(mockNavigate).toHaveBeenCalledWith('SavedLibrary', {
+      folderId: 'empty-watch-later',
+    });
   });
 
   it('keeps the full-library entry when the first read fails', async () => {

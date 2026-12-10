@@ -81,6 +81,7 @@ export type CourseDetails = {
 };
 
 export type CourseProgress = {
+  completed: boolean;
   id: string;
   title: string;
   started: boolean;

@@ -33,7 +33,7 @@ final readonly class LearningShelfService
             foreach ($this->learning->forUser($user, 50, courseIds: $batch->values()->all(), activityOnly: true)['items'] as $row) {
                 $rank->put($row['course_id'], [
                     'last_activity_at' => $row['last_activity_at'], 'learning_started' => $row['learning_started'],
-                    'progress_percentage' => $row['progress_percentage'],
+                    'is_completed' => $row['is_completed'],
                 ]);
             }
         }
@@ -51,8 +51,8 @@ final readonly class LearningShelfService
             'items' => $items,
             'pagination' => ['has_more' => false, 'next_cursor' => null],
             'shelf' => ['remaining_course_ids' => $remaining,
-                'has_active' => $facts->contains(fn ($row) => $row['learning_started'] && $row['progress_percentage'] < 100),
-                'all_completed' => $count > 0 && $count === $facts->count() && $facts->every(fn ($row) => $row['progress_percentage'] >= 100)],
+                'has_active' => $facts->contains(fn ($row) => $row['learning_started'] && ! $row['is_completed']),
+                'all_completed' => $count > 0 && $count === $facts->count() && $facts->every(fn ($row) => $row['is_completed'])],
         ];
     }
 
