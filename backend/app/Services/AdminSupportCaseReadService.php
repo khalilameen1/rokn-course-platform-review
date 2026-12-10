@@ -108,26 +108,23 @@ final readonly class AdminSupportCaseReadService
 
         return CsvDownload::bounded($filename, function (Writer $csv) use ($query, $limit): bool {
             $csv->insertOne(['case_number', 'status', 'category', 'priority', 'student', 'email', 'course', 'order_id', 'assignee', 'created_at', 'updated_at']);
-            $seen = 0;
-            return ! $query->reorder('id')->chunkById(500, function ($reports) use ($csv, $limit, &$seen): bool {
-                foreach ($reports as $report) {
-                    if ($seen++ >= $limit) {
-                        return false;
-                    }
-                    $csv->insertOne(CsvCell::row([
-                        FeedbackReport::caseNumber((string) $report->public_id),
-                        $report->status, $report->category, $report->priority,
-                        $report->user?->name ?: 'guest',
-                        $report->user?->email ?: $report->getAttribute('requester_email'),
-                        $report->course?->title, $report->getAttribute('order_id'),
-                        $report->assignee?->name,
-                        $report->created_at?->toIso8601String(),
-                        $report->updated_at?->toIso8601String(),
-                    ]));
+            return ! $query->reorder('id')->eachById(function (FeedbackReport $report, int $index) use ($csv, $limit): bool {
+                if ($index >= $limit) {
+                    return false;
                 }
+                $csv->insertOne(CsvCell::row([
+                    FeedbackReport::caseNumber((string) $report->public_id),
+                    $report->status, $report->category, $report->priority,
+                    $report->user?->name ?: 'guest',
+                    $report->user?->email ?: $report->getAttribute('requester_email'),
+                    $report->course?->title, $report->getAttribute('order_id'),
+                    $report->assignee?->name,
+                    $report->created_at?->toIso8601String(),
+                    $report->updated_at?->toIso8601String(),
+                ]));
 
                 return true;
-            });
+            }, 500);
         });
     }
 }

@@ -53,20 +53,17 @@ final readonly class AdminStudentReadService
     public function eachForExport(array $filters, callable $each, int $limit = 100000): bool
     {
         $query = $this->listQuery($filters)->withoutEagerLoads();
-        $seen = 0;
         return ! $query->limit($limit + 1)->select([
             'id', 'name', 'name_ar', 'name_en', 'email', 'phone', 'active',
             'marketing_notifications_enabled', 'created_at',
-        ])->chunkById(1000, function ($users) use ($each, $limit, &$seen): bool {
-            foreach ($users as $user) {
-                if ($seen++ >= $limit) {
-                    return false;
-                }
-                $each($user);
+        ])->eachById(function (User $user, int $index) use ($each, $limit): bool {
+            if ($index >= $limit) {
+                return false;
             }
+            $each($user);
 
             return true;
-        });
+        }, 1000);
     }
 
     /** Summary without loading unused relation-table pages. */

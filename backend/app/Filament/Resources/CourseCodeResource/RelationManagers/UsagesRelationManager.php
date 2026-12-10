@@ -29,8 +29,9 @@ final class UsagesRelationManager extends RelationManager
     {
         return $table->modifyQueryUsing(fn (Builder $query): Builder => $query->with('user:id,name,name_ar,name_en,email'))
             ->columns([
-                TextColumn::make('user.name')->label('الطالب')->placeholder('حساب محذوف')->wrap()
-                    ->description(fn (CourseCodeUsage $record): ?string => $record->user?->email),
+                TextColumn::make('student')->label('الطالب')->placeholder('حساب محذوف')->wrap()
+                    ->state(fn (CourseCodeUsage $record): ?string => $record->user?->getFilamentName())
+                    ->description(fn (CourseCodeUsage $record, ?string $state): ?string => $record->user?->email === $state ? null : $record->user?->email),
                 TextColumn::make('used_at')->label('بتوقيت القاهرة')->sortable()
                     ->formatStateUsing(fn ($state): HtmlString => new HtmlString('<bdi dir="ltr">'.e(BusinessClock::format($state, 'Y-m-d H:i:s')).'</bdi>')),
                 TextColumn::make('ip_address')->label('عنوان الشبكة')->placeholder('غير مسجل')->visibleFrom('md')->extraAttributes(['dir' => 'ltr']),
