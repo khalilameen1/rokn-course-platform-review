@@ -489,11 +489,8 @@ final readonly class KashierReconciliationService
             // observation that lands after “resolved” reliably reopens it,
             // rather than saving fresh evidence into a falsely closed item.
             $finding = PaymentReconciliationFinding::query()
-                ->where('fingerprint', $fingerprint)
                 ->lockForUpdate()
-                ->first() ?: new PaymentReconciliationFinding([
-                    'fingerprint' => $fingerprint,
-                ]);
+                ->firstOrNew(['fingerprint' => $fingerprint]);
             $isNew = ! $finding->exists;
             $finding->fill([
                 'provider' => self::PROVIDER,
