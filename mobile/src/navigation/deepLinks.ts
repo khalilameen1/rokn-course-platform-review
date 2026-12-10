@@ -1,4 +1,5 @@
 import pTimeout from 'p-timeout';
+import appLinks from '../config/contracts/public_app_links.json';
 import type {ProfileTab} from './types';
 
 export type RoknDestination =
@@ -21,7 +22,7 @@ export type RoknDestination =
       };
     };
 
-const TRUSTED_APP_LINK_HOSTS = new Set(['rokn.app', 'www.rokn.app']);
+const TRUSTED_APP_LINK_HOSTS = new Set(appLinks.hosts);
 
 const safeDecode = (value: string): string | null => {
   try {
@@ -182,10 +183,6 @@ export const roknDestinationKey = (destination: RoknDestination): string => {
     destination.params.projectId || '',
   ].join(':');
 };
-
-export const isExternalWebLink = (rawLink?: string | null) =>
-  /^https:\/\//i.test(String(rawLink || '').trim()) &&
-  !/^https:\/\/(?:www\.)?rokn\.app(?:\/|$)/i.test(String(rawLink || '').trim());
 
 /**
  * React Navigation cannot recover a cold-start URL which resolves after its

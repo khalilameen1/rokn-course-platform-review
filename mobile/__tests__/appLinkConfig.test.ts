@@ -2,22 +2,19 @@ import fs from 'fs';
 import path from 'path';
 import renderIntentFilters from '@expo/config-plugins/build/android/IntentFilters';
 import appConfig from '../app.json';
+import appLinks from '../src/config/contracts/public_app_links.json';
+import {parseRoknDestination} from '../src/navigation/deepLinks';
 
-const hosts = ['rokn.app', 'www.rokn.app'];
-const exactPaths = [
-  '/profile',
-  '/saved',
-  '/profile/saved',
-  '/profile/certificates',
-  '/profile/portfolio',
-  '/wallet',
-];
+const hosts = appLinks.hosts;
 const expectedData = (host: string) => [
   {scheme: 'https'},
   {host},
-  ...exactPaths.map(routePath => ({path: routePath})),
-  {pathPattern: `/support/${'.'.repeat(26)}`},
-  {pathPrefix: '/course/'},
+  ...appLinks.exact_paths.map(routePath => ({path: routePath})),
+  {
+    pathPattern:
+      appLinks.support_path_prefix + '.'.repeat(appLinks.support_case_id_length),
+  },
+  {pathPrefix: appLinks.course_path_prefix},
 ];
 
 const matchesConfiguredPath = (
@@ -91,9 +88,10 @@ describe('native app-link scope', () => {
       path.resolve(__dirname, '../ios/Rokn/Rokn.entitlements'),
       'utf8',
     );
-    for (const host of hosts) {
-      expect(entitlements).toContain(`<string>applinks:${host}</string>`);
-    }
+    const associatedDomains = [
+      ...entitlements.matchAll(/<string>applinks:([^<]+)<\/string>/g),
+    ].map(match => match[1]);
+    expect(associatedDomains).toEqual(hosts);
   });
 
   it.each([
@@ -117,5 +115,14 @@ describe('native app-link scope', () => {
       true,
     ]);
     expect(claimsByHost('/course/12/lesson/34')).toEqual([true, true]);
+    for (const host of hosts) {
+      expect(parseRoknDestination(`https://${host}/course/12/lesson/34`)).toEqual({
+        name: 'Reels',
+        params: {courseId: '12', lessonId: '34'},
+      });
+      expect(
+        parseRoknDestination(`https://${host}/support/open/${'a'.repeat(64)}`),
+      ).toBeNull();
+    }
   });
 });

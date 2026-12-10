@@ -1,5 +1,6 @@
 import type {LinkingOptions} from '@react-navigation/native';
 import {Linking} from 'react-native';
+import appLinks from '../config/contracts/public_app_links.json';
 
 import {
   externalNavigationVersion,
@@ -74,7 +75,7 @@ export const flushLateInitialDestination = () => {
 };
 
 export const roknLinking: LinkingOptions<RootStackParamList> = {
-  prefixes: ['rokn://', 'https://rokn.app', 'https://www.rokn.app'],
+  prefixes: ['rokn://', ...appLinks.hosts.map(host => `https://${host}`)],
   async getInitialURL() {
     const url = await resolveInitialUrlWithinDeadline(
       getInitialAppUrl(),

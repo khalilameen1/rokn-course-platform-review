@@ -40,6 +40,28 @@ const channels = JSON.parse(
 );
 const appPath = path.resolve(__dirname, '../app.json');
 const app = JSON.parse(readFileSync(appPath, 'utf8'));
+const links = JSON.parse(
+  readFileSync(path.join(source, 'public_app_links.json'), 'utf8'),
+);
+const intentFilters = links.hosts.map(host => ({
+  action: 'VIEW',
+  autoVerify: true,
+  category: ['BROWSABLE', 'DEFAULT'],
+  data: [
+    {scheme: 'https'},
+    {host},
+    ...links.exact_paths.map(route => ({path: route})),
+    {
+      pathPattern:
+        links.support_path_prefix + '.'.repeat(links.support_case_id_length),
+    },
+    {pathPrefix: links.course_path_prefix},
+  ],
+}));
+const associatedDomains = links.hosts.map(host => `applinks:${host}`);
+const appLinksCurrent =
+  isDeepStrictEqual(app.expo.android.intentFilters, intentFilters) &&
+  isDeepStrictEqual(app.expo.ios.associatedDomains, associatedDomains);
 const notificationPlugin = app.expo.plugins.find(
   plugin => Array.isArray(plugin) && plugin[0] === 'expo-notifications',
 );
@@ -59,6 +81,10 @@ const nextManifest = manifest.replace(
   `$1${channels.updates}$2`,
 );
 if (checking) {
+  if (!appLinksCurrent)
+    throw new Error(
+      'Refresh Expo app links with node scripts/sync-learner-contracts.js',
+    );
   if (
     notificationPlugin[1].defaultChannel !== channels.updates ||
     nextManifest !== manifest
@@ -68,7 +94,12 @@ if (checking) {
     );
   }
 } else {
-  if (notificationPlugin[1].defaultChannel !== channels.updates) {
+  if (
+    !appLinksCurrent ||
+    notificationPlugin[1].defaultChannel !== channels.updates
+  ) {
+    app.expo.android.intentFilters = intentFilters;
+    app.expo.ios.associatedDomains = associatedDomains;
     notificationPlugin[1].defaultChannel = channels.updates;
     writeFileSync(appPath, JSON.stringify(app, null, 2) + '\n');
   }

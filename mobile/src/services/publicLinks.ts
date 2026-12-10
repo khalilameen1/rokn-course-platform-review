@@ -1,8 +1,9 @@
 import {isResourceUuid} from '../utils/resourceUuid';
 import {roknApiUrl} from '../constants/apiBaseUrl';
+import appLinks from '../config/contracts/public_app_links.json';
 
 const publicWebBaseUrl = roknApiUrl.replace(/api(?:\/v1)?\/?$/i, '');
-const trustedPublicHosts = new Set(['rokn.app', 'www.rokn.app']);
+const trustedPublicHosts = new Set(appLinks.hosts);
 try {
   // Test deployments legitimately issue unlisted links on the exact API
   // origin until the canonical domain is attached. Trust that one configured

@@ -1,5 +1,4 @@
 import {
-  isExternalWebLink,
   parseRoknDestination,
   resolveInitialUrlWithinDeadline,
   roknDestinationKey,
@@ -120,19 +119,6 @@ describe('Rokn deep links', () => {
     expect(parseRoknDestination('rokn://course/%2e%2e%2fwallet')).toBeNull();
     expect(parseRoknDestination('rokn://course/42/watch/%2fadmin')).toBeNull();
     expect(parseRoknDestination(`rokn://course/${'a'.repeat(129)}`)).toBeNull();
-  });
-
-  it('distinguishes external web destinations from Rokn routes', () => {
-    expect(isExternalWebLink('https://support.example.org/help')).toBe(true);
-    expect(isExternalWebLink('https://rokn.app/course/42')).toBe(false);
-    expect(isExternalWebLink('https://rokn.com/course/42')).toBe(true);
-    expect(
-      isExternalWebLink(
-        'https://rokn-course-platform-review-production-b7gpy1.laravel.cloud/course/42',
-      ),
-    ).toBe(true);
-    expect(isExternalWebLink('http://support.example.org/help')).toBe(false);
-    expect(isExternalWebLink('tel:+201000000000')).toBe(false);
   });
 
   it('delivers a cold-start link that resolves after the navigation deadline', async () => {

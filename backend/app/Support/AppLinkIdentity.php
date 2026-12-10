@@ -6,17 +6,24 @@ namespace App\Support;
 
 final readonly class AppLinkIdentity
 {
-    public const PUBLIC_PATHS = [
-        '/profile',
-        '/saved',
-        '/profile/saved',
-        '/profile/certificates',
-        '/profile/portfolio',
-        '/wallet',
-        'NOT /support/open/*',
-        '/support/*',
-        '/course/*',
-    ];
+    /** @return list<string> */
+    public static function hosts(): array
+    {
+        return config('learner_contracts.public_app_links.hosts');
+    }
+
+    /** @return list<string> */
+    public static function applePaths(): array
+    {
+        $routes = config('learner_contracts.public_app_links');
+
+        return [
+            ...$routes['exact_paths'],
+            'NOT '.$routes['support_browser_path_prefix'].'*',
+            $routes['support_path_prefix'].'*',
+            $routes['course_path_prefix'].'*',
+        ];
+    }
 
     /** @param list<string> $fingerprints
      * @param  list<string>  $appleIds
@@ -51,6 +58,8 @@ final readonly class AppLinkIdentity
             'android_package' => $this->androidPackage,
             'android_fingerprints' => $fingerprints,
             'apple_app_ids' => $appleIds,
+            'public_hosts' => self::hosts(),
+            'apple_paths' => self::applePaths(),
             'api_contract' => max(1, (int) config('mobile_contract.current_version', 1)),
             'api_minimum' => max(1, (int) config('mobile_contract.minimum_supported_version', 1)),
         ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));

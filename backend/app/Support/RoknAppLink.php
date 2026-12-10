@@ -8,13 +8,8 @@ use GuzzleHttp\Psr7\Query;
 
 final class RoknAppLink
 {
-    private const TRUSTED_WEB_HOSTS = [
-        'rokn.app',
-        'www.rokn.app',
-        // Kept only for links that production already delivered. This host is
-        // intentionally absent from Android/iOS association claims.
-        'rokn-course-platform-review-production-b7gpy1.laravel.cloud',
-    ];
+    // Historical notifications can still contain links from this host.
+    private const HISTORICAL_NOTIFICATION_HOST = 'rokn-course-platform-review-production-b7gpy1.laravel.cloud';
 
     public static function normalize(mixed $value): ?string
     {
@@ -31,7 +26,7 @@ final class RoknAppLink
             $host = strtolower((string) ($parts['host'] ?? ''));
             if (
                 strtolower((string) ($parts['scheme'] ?? '')) !== 'https'
-                || ! in_array($host, self::TRUSTED_WEB_HOSTS, true)
+                || ! in_array($host, [...AppLinkIdentity::hosts(), self::HISTORICAL_NOTIFICATION_HOST], true)
                 || isset($parts['user'])
                 || isset($parts['pass'])
                 || isset($parts['port'])

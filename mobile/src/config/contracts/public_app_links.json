@@ -1,0 +1,15 @@
+{
+  "hosts": ["rokn.app", "www.rokn.app"],
+  "exact_paths": [
+    "/profile",
+    "/saved",
+    "/profile/saved",
+    "/profile/certificates",
+    "/profile/portfolio",
+    "/wallet"
+  ],
+  "course_path_prefix": "/course/",
+  "support_path_prefix": "/support/",
+  "support_browser_path_prefix": "/support/open/",
+  "support_case_id_length": 26
+}

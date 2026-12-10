@@ -34,7 +34,7 @@ final class AppAssociationController extends Controller
                 'apps' => [],
                 'details' => array_map(static fn (string $appId): array => [
                     'appID' => $appId,
-                    'paths' => AppLinkIdentity::PUBLIC_PATHS,
+                    'paths' => AppLinkIdentity::applePaths(),
                 ], $identity->appleIds),
             ],
         ], 200, $this->headers($identity), JSON_UNESCAPED_SLASHES);
