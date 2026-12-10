@@ -119,11 +119,21 @@ export function useCourseSubscriptionCheckout({
   callback.current = onCompleted;
   recoveryCallback.current = onPaymentRecovery;
   const owns = useCallback(
-    (token: number) =>
-      generation.current === token &&
-      current.current.visible &&
-      current.current.courseId === courseId &&
-      current.current.planCode === planCode,
+    (token: number, boundary?: AccountSessionBoundary) => {
+      if (boundary) {
+        try {
+          assertAccountSessionBoundary(boundary);
+        } catch {
+          return false;
+        }
+      }
+      return (
+        generation.current === token &&
+        current.current.visible &&
+        current.current.courseId === courseId &&
+        current.current.planCode === planCode
+      );
+    },
     [courseId, planCode],
   );
   const reportedOrder = useRef<string | undefined>(undefined);
@@ -141,40 +151,58 @@ export function useCourseSubscriptionCheckout({
     },
     [canReopen],
   );
-  const returnClaimRef = useRef<Awaited<ReturnType<typeof savePendingCheckoutReturn>>>(undefined);
-  const clearSettledReturn = useCallback(async (next: CourseCheckout) => {
-    if (next.status === 'pending_payment' || next.status === 'quoted') return;
-    const claim = returnClaimRef.current ?? await claimPendingCheckoutReturn().catch(() => undefined);
-    if (claim?.checkoutId === next.id) {
-      returnClaimRef.current = undefined;
-      await acknowledgePendingCheckoutReturn(claim).catch(() => undefined);
-    }
-  }, []);
-  const acceptCompleted = useCallback(async (next: CourseCheckout) => {
-    await clearSettledReturn(next);
-    const isCompleted = next.status === 'completed';
-    const target = current.current;
-    const matchesSelection =
-      next.courseId === target.courseId && next.planCode === target.planCode;
-    if (isCompleted && !matchesSelection) {
-      // Recovering an earlier payment may change the balance and access, but
-      // only a receipt for the selected plan can complete this sheet.
-      setQuote(null);
-      setReloadKey(value => value + 1);
-    } else {
-      setQuote(next);
-    }
-    if (isCompleted && !completedRef.current.has(next.id)) {
-      completedRef.current.add(next.id);
-      // Refresh the reward balance after the order redeems coins.
-      void captureAccountSessionBoundary()
-        .then(notifyWalletSettlement)
-        .catch(() => undefined);
-      // The server records the receipt transition even when this sheet is
-      // closed or the process is gone. This callback only updates learner UI.
-      if (matchesSelection) await callback.current();
-    }
-  }, [clearSettledReturn]);
+  const returnClaimRef =
+    useRef<Awaited<ReturnType<typeof savePendingCheckoutReturn>>>(undefined);
+  const clearSettledReturn = useCallback(
+    async (
+      next: CourseCheckout,
+      token: number,
+      boundary: AccountSessionBoundary,
+    ) => {
+      if (!owns(token, boundary)) return false;
+      if (next.status === 'pending_payment' || next.status === 'quoted')
+        return true;
+      const claim =
+        returnClaimRef.current ??
+        (await claimPendingCheckoutReturn().catch(() => undefined));
+      if (!owns(token, boundary)) return false;
+      if (claim?.checkoutId === next.id) {
+        if (returnClaimRef.current === claim)
+          returnClaimRef.current = undefined;
+        await acknowledgePendingCheckoutReturn(claim).catch(() => undefined);
+      }
+      return owns(token, boundary);
+    },
+    [owns],
+  );
+  const acceptCompleted = useCallback(
+    async (
+      next: CourseCheckout,
+      token: number,
+      boundary: AccountSessionBoundary,
+    ) => {
+      await clearSettledReturn(next, token, boundary);
+      if (!owns(token, boundary)) return false;
+      const isCompleted = next.status === 'completed';
+      const target = current.current;
+      const matchesSelection =
+        next.courseId === target.courseId && next.planCode === target.planCode;
+      if (isCompleted && !matchesSelection) {
+        // An earlier payment updates access and balance, not the selected plan.
+        setQuote(null);
+        setReloadKey(value => value + 1);
+      } else {
+        setQuote(next);
+      }
+      if (isCompleted && !completedRef.current.has(next.id)) {
+        completedRef.current.add(next.id);
+        notifyWalletSettlement(boundary);
+        if (matchesSelection) await callback.current();
+      }
+      return owns(token, boundary);
+    },
+    [clearSettledReturn, owns],
+  );
 
   useEffect(() => {
     const token = ++generation.current;
@@ -192,10 +220,10 @@ export function useCourseSubscriptionCheckout({
     }
     setLoading(true);
     void (async () => {
+      let boundary: AccountSessionBoundary | undefined;
       try {
-        const boundary = await captureAccountSessionBoundary();
-        assertAccountSessionBoundary(boundary);
-        if (!owns(token)) return;
+        boundary = await captureAccountSessionBoundary();
+        if (!owns(token, boundary)) return;
         const viewKey = `${boundary.scope}:${courseId}`;
         if (mode === 'purchase' && viewedRef.current !== viewKey) {
           viewedRef.current = viewKey;
@@ -206,8 +234,7 @@ export function useCourseSubscriptionCheckout({
           });
         }
         let latest = await getLatestCourseCheckout(courseId);
-        assertAccountSessionBoundary(boundary);
-        if (!owns(token)) return;
+        if (!owns(token, boundary)) return;
         if (
           latest?.status === 'completed' &&
           latest.purchaseAccessActive === true &&
@@ -216,7 +243,7 @@ export function useCourseSubscriptionCheckout({
           (!requiredFeature || latest.requiredFeature === requiredFeature)
         ) {
           recoveryCallback.current?.();
-          await acceptCompleted(latest);
+          if (!(await acceptCompleted(latest, token, boundary))) return;
           return;
         }
         if (latest?.status === 'pending_payment') {
@@ -227,8 +254,7 @@ export function useCourseSubscriptionCheckout({
           try {
             latest = await resumeCourseCheckout(id);
           } catch (error) {
-            assertAccountSessionBoundary(boundary);
-            if (!owns(token)) return;
+            if (!owns(token, boundary)) return;
             if (!isTransientAvailabilityFailure(error)) throw error;
             // Remember the verified order identity, but wait for a current
             // response before making the old quote actionable again.
@@ -236,10 +262,9 @@ export function useCourseSubscriptionCheckout({
             setNotice(VERIFICATION_FAILED_NOTICE);
             return;
           }
-          assertAccountSessionBoundary(boundary);
-          if (!owns(token)) return;
+          if (!owns(token, boundary)) return;
           if (latest.status === 'completed') {
-            await acceptCompleted(latest);
+            if (!(await acceptCompleted(latest, token, boundary))) return;
             return;
           }
           if (latest.status === 'pending_payment') {
@@ -251,8 +276,7 @@ export function useCourseSubscriptionCheckout({
         // remains authoritative for whether this requested target is available.
         const input = {courseId, planCode, mode, requiredFeature};
         const next = await quoteCourseCheckout(input);
-        assertAccountSessionBoundary(boundary);
-        if (!owns(token)) return;
+        if (!owns(token, boundary)) return;
         if (
           courseRevision !== undefined &&
           next.courseRevision !== courseRevision
@@ -260,7 +284,7 @@ export function useCourseSubscriptionCheckout({
           throw new Error('COURSE_CHECKOUT_TERMS_CHANGED');
         setQuote(next);
       } catch (error) {
-        if (!owns(token)) return;
+        if (!owns(token, boundary)) return;
         setNotice(
           errorCode(error) === 'COURSE_CHECKOUT_TERMS_CHANGED'
             ? 'تغيّرت الاشتراكات\nأغلق النافذة وحدّث الكورس لعرض التفاصيل الجديدة'
@@ -270,7 +294,7 @@ export function useCourseSubscriptionCheckout({
               ),
         );
       } finally {
-        if (owns(token)) setLoading(false);
+        if (owns(token, boundary)) setLoading(false);
       }
     })();
     return () => {
@@ -297,16 +321,15 @@ export function useCourseSubscriptionCheckout({
       const token = generation.current;
       flight.current = true;
       setBusy(true);
+      let boundary: AccountSessionBoundary | undefined;
       try {
-        const boundary = owner ?? (await captureAccountSessionBoundary());
-        assertAccountSessionBoundary(boundary);
-        if (!owns(token)) return;
+        boundary = owner ?? (await captureAccountSessionBoundary());
+        if (!owns(token, boundary)) return;
         const next =
           action === 'cancel'
             ? await cancelCourseCheckout(blockingCheckout.id)
             : await resumeCourseCheckout(blockingCheckout.id);
-        assertAccountSessionBoundary(boundary);
-        if (!owns(token)) return;
+        if (!owns(token, boundary)) return;
         if (
           next.id !== blockingCheckout.id ||
           next.courseId !== blockingCheckout.courseId
@@ -320,17 +343,17 @@ export function useCourseSubscriptionCheckout({
         }
         setBlockingCheckout(null);
         if (next.courseId === courseId && next.status === 'completed') {
-          await acceptCompleted(next);
+          if (!(await acceptCompleted(next, token, boundary))) return;
         } else {
-          await clearSettledReturn(next);
+          if (!(await clearSettledReturn(next, token, boundary))) return;
           // Requote the current course against the authoritative updated balance.
           setReloadKey(value => value + 1);
         }
       } catch {
-        if (owns(token))
+        if (owns(token, boundary))
           setNotice(`تعذّر تأكيد حالة الدفع السابق\n${learnerCopy.retry}`);
       } finally {
-        if (owns(token)) {
+        if (owns(token, boundary)) {
           flight.current = false;
           setBusy(false);
         }
@@ -355,22 +378,21 @@ export function useCourseSubscriptionCheckout({
       const token = generation.current;
       flight.current = true;
       setBusy(true);
+      let boundary: AccountSessionBoundary | undefined;
       try {
-        const boundary =
+        boundary =
           openingRecovery?.boundary ??
           owner ??
           (await captureAccountSessionBoundary());
-        assertAccountSessionBoundary(boundary);
-        if (!owns(token)) return;
+        if (!owns(token, boundary)) return;
         const next = await resumeCourseCheckout(checkoutId);
-        assertAccountSessionBoundary(boundary);
-        if (!owns(token)) return;
+        if (!owns(token, boundary)) return;
         openingRecoveryRef.current = null;
         if (next.status === 'pending_payment') {
           showPendingCheckout(next);
           return;
         }
-        await acceptCompleted(next);
+        if (!(await acceptCompleted(next, token, boundary))) return;
         if (next.status === 'reconfirm_required') {
           setNotice(
             'تغيّرت تفاصيل الاشتراك\nرصيد الشحن محفوظ ويمكنك مراجعة الاختيار',
@@ -382,13 +404,13 @@ export function useCourseSubscriptionCheckout({
           setReloadKey(value => value + 1);
         }
       } catch (error) {
-        if (!owns(token)) return;
+        if (!owns(token, boundary)) return;
         if (!isTransientAvailabilityFailure(error)) {
           openingRecoveryRef.current = null;
         }
         setNotice(VERIFICATION_FAILED_NOTICE);
       } finally {
-        if (owns(token)) {
+        if (owns(token, boundary)) {
           flight.current = false;
           setBusy(false);
         }
@@ -464,10 +486,10 @@ export function useCourseSubscriptionCheckout({
     setBusy(true);
     setNotice('');
     let authorized = false;
+    let boundary: AccountSessionBoundary | undefined;
     try {
-      const boundary = await captureAccountSessionBoundary();
-      assertAccountSessionBoundary(boundary);
-      if (!owns(token)) return;
+      boundary = await captureAccountSessionBoundary();
+      if (!owns(token, boundary)) return;
       let next: CourseCheckout;
       try {
         next = await authorizeCourseCheckout(quote.id);
@@ -479,30 +501,37 @@ export function useCourseSubscriptionCheckout({
         if (!blocker || courseCheckoutTransport.kind !== 'external')
           throw error;
         let previous = await resumeCourseCheckout(blocker.id);
-        assertAccountSessionBoundary(boundary);
-        if (!owns(token)) return;
-        if (previous.id !== blocker.id || previous.courseId !== blocker.courseId)
+        if (!owns(token, boundary)) return;
+        if (
+          previous.id !== blocker.id ||
+          previous.courseId !== blocker.courseId
+        )
           throw error;
         if (previous.status === 'pending_payment' && canReopen(previous)) {
           previous = await cancelCourseCheckout(blocker.id);
-          assertAccountSessionBoundary(boundary);
-          if (!owns(token)) return;
-          if (previous.id !== blocker.id || previous.courseId !== blocker.courseId)
+          if (!owns(token, boundary)) return;
+          if (
+            previous.id !== blocker.id ||
+            previous.courseId !== blocker.courseId
+          )
             throw error;
         }
         if (previous.status === 'completed') {
-          await acceptCompleted(previous);
+          if (!(await acceptCompleted(previous, token, boundary))) return;
           return;
         }
-        if (!['cancelled', 'expired', 'reconfirm_required'].includes(previous.status))
+        if (
+          !['cancelled', 'expired', 'reconfirm_required'].includes(
+            previous.status,
+          )
+        )
           throw error;
         next = await authorizeCourseCheckout(quote.id);
       }
-      assertAccountSessionBoundary(boundary);
-      if (!owns(token)) return;
+      if (!owns(token, boundary)) return;
       authorized = next.status === 'pending_payment';
       if (next.status === 'completed') {
-        await acceptCompleted(next);
+        if (!(await acceptCompleted(next, token, boundary))) return;
         return;
       }
       setQuote(next);
@@ -512,7 +541,7 @@ export function useCourseSubscriptionCheckout({
         next.paymentUrl &&
         next.orderRef
       ) {
-        returnClaimRef.current = await savePendingCheckoutReturn(
+        const returnClaim = await savePendingCheckoutReturn(
           {
             name: 'CourseDetails',
             params: {
@@ -525,8 +554,8 @@ export function useCourseSubscriptionCheckout({
           boundary,
           next.id,
         );
-        assertAccountSessionBoundary(boundary);
-        if (!owns(token)) return;
+        if (!owns(token, boundary)) return;
+        returnClaimRef.current = returnClaim;
         const returned = await openCourseBrowserCheckoutSurface(
           next.paymentUrl,
           next.orderRef,
@@ -541,19 +570,18 @@ export function useCourseSubscriptionCheckout({
           reportedOrder.current = next.orderRef;
         }
         next = await resumeCourseCheckout(next.id);
-        assertAccountSessionBoundary(boundary);
-        if (!owns(token)) return;
+        if (!owns(token, boundary)) return;
         if (next.status === 'pending_payment') {
           showPendingCheckout(next);
         } else {
-          await acceptCompleted(next);
+          if (!(await acceptCompleted(next, token, boundary))) return;
         }
         return;
       }
       if (next.status === 'pending_payment') showPendingCheckout(next);
       else setNotice('تغيّرت تفاصيل الاشتراك\nراجعها قبل المتابعة');
     } catch (error) {
-      if (!owns(token)) return;
+      if (!owns(token, boundary)) return;
       const blocker = blockingCheckoutFrom(error);
       if (blocker) {
         setBlockingCheckout(blocker);
@@ -565,13 +593,14 @@ export function useCourseSubscriptionCheckout({
       // A lost authorization response can still represent a committed debit.
       // Read its durable result before allowing another payment attempt.
       try {
+        if (!boundary) return;
         const next = await getCourseCheckout(quote.id);
-        if (!owns(token)) return;
-        await acceptCompleted(next);
+        if (!owns(token, boundary)) return;
+        if (!(await acceptCompleted(next, token, boundary))) return;
         if (next.status === 'completed') return;
         authorized = next.status === 'pending_payment';
       } catch {}
-      if (!owns(token)) return;
+      if (!owns(token, boundary)) return;
       setNotice(
         authorized
           ? 'تعذّر تأكيد النتيجة\nتحقق من الدفع قبل محاولة جديدة'
@@ -583,7 +612,7 @@ export function useCourseSubscriptionCheckout({
             ),
       );
     } finally {
-      if (owns(token)) {
+      if (owns(token, boundary)) {
         flight.current = false;
         setBusy(false);
       }
@@ -622,27 +651,30 @@ export function useCourseSubscriptionCheckout({
     const token = generation.current;
     flight.current = true;
     setBusy(true);
+    let boundary: AccountSessionBoundary | undefined;
     try {
+      boundary = await captureAccountSessionBoundary();
+      if (!owns(token, boundary)) return;
       // "Choose another way" leaves an unpaid hosted order through the same
       // provider-checked abandon path, so a racing capture is never lost.
       const next = await cancelCourseCheckout(previous.id);
-      if (!owns(token)) return;
+      if (!owns(token, boundary)) return;
       if (next.status === 'pending_payment') {
         showPendingCheckout(next);
         return;
       }
       if (next.status === 'completed') {
-        await acceptCompleted(next);
+        if (!(await acceptCompleted(next, token, boundary))) return;
         return;
       }
-      await clearSettledReturn(next);
+      if (!(await clearSettledReturn(next, token, boundary))) return;
       setQuote(next);
       setReloadKey(value => value + 1);
     } catch {
-      if (owns(token))
+      if (owns(token, boundary))
         setNotice('تعذّر إلغاء الطلب\nتحقق من حالته قبل محاولة جديدة');
     } finally {
-      if (owns(token)) {
+      if (owns(token, boundary)) {
         flight.current = false;
         setBusy(false);
       }

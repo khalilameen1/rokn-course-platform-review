@@ -20,8 +20,10 @@ const mockSaveReturn = jest.fn(
   }),
 );
 const mockAcknowledgeReturn = jest.fn(async () => true);
+const mockClaimReturn = jest.fn();
+let mockAccount = {scope: 'user-1', epoch: 1};
 jest.mock('../src/navigation/checkoutReturn', () => ({
-  claimPendingCheckoutReturn: async () => undefined,
+  claimPendingCheckoutReturn: () => mockClaimReturn(),
   savePendingCheckoutReturn: (...args: unknown[]) =>
     Reflect.apply(mockSaveReturn, undefined, args),
   acknowledgePendingCheckoutReturn: (...args: unknown[]) =>
@@ -46,8 +48,11 @@ jest.mock('../src/services/checkoutRouting', () => ({
   },
 }));
 jest.mock('../src/services/accountStorage', () => ({
-  captureAccountSessionBoundary: async () => ({scope: 'user-1', epoch: 1}),
-  assertAccountSessionBoundary: jest.fn(),
+  captureAccountSessionBoundary: async () => ({...mockAccount}),
+  assertAccountSessionBoundary: (boundary: {epoch: number}) => {
+    if (boundary.epoch !== mockAccount.epoch)
+      throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
+  },
 }));
 jest.mock('../src/constants/distribution', () => ({
   CAN_START_COIN_CHECKOUT: true,
@@ -110,6 +115,9 @@ describe('same-sheet course checkout authorization', () => {
       surface: 'browser',
     };
     jest.clearAllMocks();
+    mockAccount = {scope: 'user-1', epoch: 1};
+    mockAcknowledgeReturn.mockReset().mockResolvedValue(true);
+    mockClaimReturn.mockReset().mockResolvedValue(undefined);
     [
       mockLatest,
       mockQuote,
@@ -785,6 +793,181 @@ describe('same-sheet course checkout authorization', () => {
     expect(mockOpenBrowser).not.toHaveBeenCalled();
     expect(view.complete).not.toHaveBeenCalled();
     await act(() => view.renderer.unmount());
+  });
+
+  it.each(['close', 'reopen', 'change plan', 'change account'] as const)(
+    'keeps a settled receipt from updating another visit after %s during return cleanup',
+    async transition => {
+      const hold = deferred<boolean>();
+      mockAcknowledgeReturn.mockReturnValueOnce(hold.promise);
+      const settled = jest.fn();
+      const unsubscribe = subscribeWalletSettlements(settled);
+      const view = await mount();
+      let request!: Promise<void>;
+      try {
+        await act(async () => {
+          request = view.current().confirm();
+        });
+        expect(mockAcknowledgeReturn).toHaveBeenCalledTimes(1);
+        if (transition === 'change account') {
+          mockAccount = {scope: 'user-2', epoch: 2};
+        } else {
+          await act(() => view.renderer.update(<view.Probe visible={false} />));
+          if (transition !== 'close') {
+            mockQuote.mockResolvedValue({
+              ...base,
+              id: 'checkout-2',
+              planCode: transition === 'change plan' ? 'full' : 'guided',
+            });
+            await act(() =>
+              view.renderer.update(
+                <view.Probe
+                  plan={transition === 'change plan' ? 'full' : 'guided'}
+                />,
+              ),
+            );
+          }
+        }
+        const expected = view.current().quote;
+        const quoteRequests = mockQuote.mock.calls.length;
+        await act(async () => {
+          hold.resolve(true);
+          await request;
+        });
+        expect(view.current().quote).toEqual(expected);
+        expect(view.complete).not.toHaveBeenCalled();
+        expect(settled).not.toHaveBeenCalled();
+        expect(mockQuote).toHaveBeenCalledTimes(quoteRequests);
+        expect(mockAuthorize).toHaveBeenCalledTimes(1);
+      } finally {
+        unsubscribe();
+        await act(() => view.renderer.unmount());
+      }
+    },
+  );
+
+  it('keeps a verified purchase usable when return cleanup fails for the same account', async () => {
+    mockAcknowledgeReturn.mockRejectedValueOnce(
+      new Error('storage unavailable'),
+    );
+    const settled = jest.fn();
+    const unsubscribe = subscribeWalletSettlements(settled);
+    const view = await mount();
+    try {
+      await act(async () => view.current().confirm());
+      expect(view.current().quote?.status).toBe('completed');
+      expect(view.complete).toHaveBeenCalledTimes(1);
+      expect(settled).toHaveBeenCalledTimes(1);
+      expect(settled).toHaveBeenCalledWith({scope: 'user-1', epoch: 1});
+    } finally {
+      unsubscribe();
+      await act(() => view.renderer.unmount());
+    }
+  });
+
+  it('does not requote a reopened sheet when the previous cancellation finishes cleaning its receipt', async () => {
+    mockLatest.mockResolvedValue({...base, status: 'pending_payment'});
+    mockResume.mockResolvedValue({...base, status: 'pending_payment'});
+    mockClaimReturn.mockResolvedValue({
+      receipt: 'course-return',
+      checkoutId: base.id,
+    });
+    const hold = deferred<boolean>();
+    mockAcknowledgeReturn.mockReturnValueOnce(hold.promise);
+    const view = await mount();
+    let request!: Promise<void>;
+    try {
+      await act(async () => {
+        request = view.current().cancelPending();
+      });
+      expect(mockAcknowledgeReturn).toHaveBeenCalledTimes(1);
+      await act(() => view.renderer.update(<view.Probe visible={false} />));
+      mockLatest.mockResolvedValue(null);
+      mockQuote.mockResolvedValue({...base, id: 'checkout-2'});
+      await act(() => view.renderer.update(<view.Probe />));
+      const quoteRequests = mockQuote.mock.calls.length;
+      await act(async () => {
+        hold.resolve(true);
+        await request;
+      });
+      expect(view.current().quote?.id).toBe('checkout-2');
+      expect(mockQuote).toHaveBeenCalledTimes(quoteRequests);
+      expect(view.complete).not.toHaveBeenCalled();
+    } finally {
+      await act(() => view.renderer.unmount());
+    }
+  });
+
+  it('keeps the new visit receipt when an old return write finishes late', async () => {
+    const oldSave = deferred<{receipt: string; checkoutId: string}>();
+    const browser = deferred<undefined>();
+    mockSaveReturn.mockReturnValueOnce(oldSave.promise);
+    mockOpenBrowser.mockReturnValueOnce(browser.promise);
+    const view = await mount();
+    let oldRequest!: Promise<void>;
+    let newRequest!: Promise<void>;
+    try {
+      await act(async () => {
+        oldRequest = view.current().confirm();
+      });
+      expect(mockSaveReturn).toHaveBeenCalledTimes(1);
+      await act(() => view.renderer.update(<view.Probe visible={false} />));
+      mockQuote.mockResolvedValue({...base, id: 'checkout-2'});
+      mockAuthorize.mockResolvedValue({
+        ...issued,
+        id: 'checkout-2',
+        orderRef: 'CRS-new',
+      });
+      mockResume.mockResolvedValue({
+        ...base,
+        id: 'checkout-2',
+        status: 'completed',
+      });
+      await act(() => view.renderer.update(<view.Probe />));
+      await act(async () => {
+        newRequest = view.current().confirm();
+      });
+      expect(mockOpenBrowser).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        oldSave.resolve({receipt: 'old-return', checkoutId: base.id});
+        await oldRequest;
+        browser.resolve(undefined);
+        await newRequest;
+      });
+      expect(mockAcknowledgeReturn).toHaveBeenCalledWith({
+        receipt: 'course-return',
+        checkoutId: 'checkout-2',
+      });
+      expect(view.complete).toHaveBeenCalledTimes(1);
+      expect(view.current().quote?.id).toBe('checkout-2');
+    } finally {
+      await act(() => view.renderer.unmount());
+    }
+  });
+
+  it('does not recover a failed old authorization through the new account', async () => {
+    const hold = deferred<CourseCheckout>();
+    mockAuthorize.mockImplementationOnce(async () => {
+      await hold.promise;
+      throw new Error('network unavailable');
+    });
+    const view = await mount();
+    let request!: Promise<void>;
+    try {
+      await act(async () => {
+        request = view.current().confirm();
+      });
+      mockAccount = {scope: 'user-2', epoch: 2};
+      await act(async () => {
+        hold.resolve(base);
+        await request;
+      });
+      expect(mockGet).not.toHaveBeenCalled();
+      expect(view.complete).not.toHaveBeenCalled();
+      expect(view.current().notice).toBe('');
+    } finally {
+      await act(() => view.renderer.unmount());
+    }
   });
 
   it.each(['on reopen', 'after checking the pending payment'])(
