@@ -146,7 +146,7 @@ final readonly class CourseCatalogueQueryService
      *
      * @template T
      *
-     * @param  Closure():T  $read
+     * @param  Closure(int):T  $read
      * @return array{changed:bool,revision:int,data:T|null}
      */
     public function readStablePage(
@@ -159,7 +159,7 @@ final readonly class CourseCatalogueQueryService
             return ['changed' => true, 'revision' => $revision, 'data' => null];
         }
 
-        $data = $read();
+        $data = $read($revision);
         $finalRevision = $this->revision();
 
         return [
@@ -222,14 +222,18 @@ final readonly class CourseCatalogueQueryService
      */
     public function withPublicPlanFacts(Builder $query): Builder
     {
-        return $query
-            ->withMin([
-                'accessPlans as catalog_min_price_egp' => fn (Builder $plans) => $plans->where('is_active', true),
-            ], 'price_egp')
+        return $this->withMinimumActivePlanPrice($query)
             ->withExists([
                 'accessPlans as catalog_has_active_plans' => fn (Builder $plans) => $plans->where('is_active', true),
                 'accessPlans as catalog_chat_available' => fn (Builder $plans) => $plans->where('is_active', true)->where('chat_enabled', true),
             ]);
+    }
+
+    public function withMinimumActivePlanPrice(Builder $query): Builder
+    {
+        return $query->withMin([
+            'accessPlans as catalog_min_price_egp' => fn (Builder $plans) => $plans->where('is_active', true),
+        ], 'price_egp');
     }
 
     /** A lightweight copy for whereHas/count subqueries. */
@@ -348,6 +352,12 @@ final readonly class CourseCatalogueQueryService
             explode(' ', $normalized),
             fn (string $token): bool => mb_strlen($token) >= 2
         )));
+        $ids = config('scout.driver') === 'meilisearch'
+            ? app(CatalogueSearchIndex::class)->matches($normalized, $tokens, $this->revision())
+            : null;
+        if ($ids !== null) {
+            return $this->orderSearchMatches($courses->whereIntegerInRaw('courses.id', $ids), $normalized);
+        }
         $relatedLiterals = array_map(
             fn (string $variant): string => addcslashes($variant, '\\%_'),
             $this->searchNormalizer->relatedNameVariants($raw)
@@ -383,6 +393,11 @@ final readonly class CourseCatalogueQueryService
             }
         });
 
+        return $this->orderSearchMatches($courses, $normalized);
+    }
+
+    private function orderSearchMatches(Builder $courses, string $normalized): Builder
+    {
         // Keep relevance ordering identical for catalogue search and the
         // dedicated discovery endpoint before the shared stable tie-breakers.
         return $courses->orderByRaw(
