@@ -12,12 +12,6 @@ use App\Models\Order;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\Money;
-use Lunar\DataTypes\Price;
-use Lunar\DiscountTypes\AmountOff;
-use Lunar\Models\Cart;
-use Lunar\Models\CartLine;
-use Lunar\Models\Currency;
-use Lunar\Models\Discount;
 
 final readonly class CourseCashQuote
 {
@@ -43,7 +37,7 @@ final readonly class CourseCashQuote
         }
         $capacity = $rate > 0 && !$enrollment ? intdiv(intdiv($price * $percent, 100), $rate) : 0;
         $coins = min($balances['reward'], $capacity);
-        $due = $coins ? $this->discountedTotal($price, $coins * $rate) : $price;
+        $discount = $coins * $rate;
         $contract = $this->plans->snapshot($plan);
         unset($contract['purchased_at']);
 
@@ -52,7 +46,7 @@ final readonly class CourseCashQuote
             'channel' => 'direct', 'funding_mode' => 'course_payment', 'currency' => 'EGP',
             'access_plan_code' => $plan->code, 'mode' => $input['mode'] ?? 'purchase',
             'required_feature' => $input['required_feature'] ?? null,
-            'original_price' => $price, 'final_price' => $due, 'discount_amount' => $price - $due,
+            'original_price' => $price, 'final_price' => $price - $discount, 'discount_amount' => $discount,
             'reward_coin_piastres' => $rate, 'reward_discount_percent' => $percent,
             'plan_contract' => $contract, 'enrollment_id' => $enrollment?->id,
             'enrollment_order_id' => $enrollment?->access_plan_order_id,
@@ -81,33 +75,5 @@ final readonly class CourseCashQuote
         }
 
         return $price > 0 ? $price : null;
-    }
-
-    private function discountedTotal(int $price, int $redemption): int
-    {
-        $currency = new Currency(['code' => 'EGP', 'decimal_places' => 2]);
-        $line = new CartLine(['quantity' => 1]);
-        $line->subTotal = new Price($price, $currency);
-        $line->discountTotal = new Price(0, $currency);
-        // A quote has no persisted cart or previous discount redemptions.
-        $cart = new class extends Cart {
-            public function consumedDiscountIds(): \Illuminate\Support\Collection
-            {
-                return collect();
-            }
-        };
-        $cart->setRelation('currency', $currency)->setRelation('lines', collect([$line]));
-
-        $discount = new Discount;
-        $discount->data = ['fixed_value' => true, 'fixed_values' => ['EGP' => $redemption]];
-        foreach (['customers', 'collections', 'brands', 'discountableLimitations', 'discountableExclusions'] as $relation) {
-            $discount->setRelation($relation, collect());
-        }
-        (new AmountOff)->with($discount)->apply($cart);
-        if ($line->discountTotal->value !== $redemption || $line->subTotalDiscounted?->value !== $price - $redemption || $redemption >= $price) {
-            throw new \DomainException('Course redemption does not match the Lunar line total.');
-        }
-
-        return $line->subTotalDiscounted->value;
     }
 }

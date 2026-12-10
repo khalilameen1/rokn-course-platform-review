@@ -7,6 +7,10 @@ import type {CourseAccessPlan} from '../src/services/roknApi';
 
 const mockCourseDetails = jest.fn();
 const mockUpgradeQuote = jest.fn();
+const mockGet = jest.fn();
+jest.mock('../src/constants/api', () => ({
+  publicRequest: {get: (...args: unknown[]) => mockGet(...args)},
+}));
 jest.mock('../src/services/roknApi', () => ({
   getCourseDetails: (...args: unknown[]) => mockCourseDetails(...args),
   getFullTrackUpgradeQuote: (...args: unknown[]) => mockUpgradeQuote(...args),
@@ -163,12 +167,15 @@ describe('upgrade sheet accessibility ownership', () => {
   it.each([true, false])(
     'keeps unavailable upgrades explicit without reporting success when alreadyUpgraded=%s',
     async alreadyUpgraded => {
-      mockUpgradeQuote.mockResolvedValue({
-        alreadyUpgraded,
-        targetPlanCode: alreadyUpgraded ? null : 'guided',
-        upgradeAvailable: false,
-        availablePlanCodes: [],
-      });
+      mockGet.mockResolvedValueOnce({data: {success: true, data: {
+        course_revision: 9, already_upgraded: alreadyUpgraded, currency: 'EGP',
+        upgrade_available: false, available_plan_codes: [], upgrade_price: 0,
+        total_balance: 100, spendable_balance: 0, deficit: 0,
+        reward_contribution_cap_per_course: 0, recommended_packages: [],
+      }}});
+      mockUpgradeQuote.mockImplementationOnce(
+        jest.requireActual('../src/services/api/courseUpgrade').getFullTrackUpgradeQuote,
+      );
       mockCourseDetails.mockResolvedValue({
         ...course,
         accessPlans: [{...plan, chatEnabled: false}],
@@ -245,13 +252,8 @@ describe('upgrade sheet accessibility ownership', () => {
       expect(
         renderer!.root.findAllByProps({accessibilityRole: 'alert'}).length,
       ).toBeGreaterThan(0);
-      const retryButton = renderer!.root
-        .findAllByProps({accessibilityRole: 'button'})
-        .find(
-          button =>
-            typeof button.props.onPress === 'function' &&
-            button.props.onPress !== close,
-        );
+      const retryButton = renderer!.root.findAllByProps({accessibilityLabel: 'إعادة المحاولة'})
+        .find(button => typeof button.props.onPress === 'function');
       expect(retryButton).toBeDefined();
       await act(async () => retryButton!.props.onPress());
       expectFocusOwnership();

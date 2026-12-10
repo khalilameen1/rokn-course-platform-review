@@ -76,7 +76,7 @@ const mapCourseChatUpgradeQuote = (
   if (
     upgradeAvailable !== undefined &&
     availablePlanCodes &&
-    upgradeAvailable !== availablePlanCodes.length > 0
+    upgradeAvailable !== (availablePlanCodes.length > 0)
   ) {
     throw new Error('API_CONTRACT_INVALID_COURSE_UPGRADE_AVAILABILITY');
   }
@@ -134,7 +134,9 @@ const mapCourseChatUpgradeQuote = (
   if (
     spendableBalance > totalBalance ||
     (data.currency === 'EGP'
-      ? deficit !== 0 || spendableBalance !== 0 || price <= 0
+      ? deficit !== 0 ||
+        spendableBalance !== 0 ||
+        (price === 0) !== (upgradeAvailable === false && availablePlanCodes?.length === 0)
       : deficit !== Math.max(0, price - spendableBalance))
   ) {
     throw new Error('API_CONTRACT_INVALID_COURSE_UPGRADE_QUOTE');

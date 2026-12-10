@@ -50,6 +50,20 @@ describe('authoritative upgrade availability contract', () => {
     expect(mockAssertBoundary).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    [false, [], 0, true],
+    [true, ['mentor'], 0, false],
+    [false, [], 200, false],
+  ] as const)('accepts zero EGP only for an empty offer list', async (available, codes, price, valid) => {
+    mockGet.mockResolvedValue(response({
+      currency: 'EGP', upgrade_available: available, available_plan_codes: codes,
+      upgrade_price: price, spendable_balance: 0, deficit: 0,
+    }));
+    const result = getFullTrackUpgradeQuote('7', {requiredFeature: 'chat'});
+    if (valid) await expect(result).resolves.toMatchObject({price: 0, upgradeAvailable: false});
+    else await expect(result).rejects.toThrow('API_CONTRACT_INVALID_COURSE_UPGRADE_QUOTE');
+  });
+
   it('does not equate already upgraded with a renewable chat allowance', async () => {
     mockGet.mockResolvedValue(
       response({
