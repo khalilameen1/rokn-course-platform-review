@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\PublicAppSettingsService;
+use App\Services\WhatsAppLinkService;
 use App\Support\DatabaseCapabilities;
 use App\Traits\RecordsStaffChanges;
 use Illuminate\Database\Eloquent\Model;
@@ -286,10 +287,7 @@ class CoinEarningMethod extends Model
     {
         if ($this->action_key === 'link_whatsapp') {
             return (bool) config('whatsapp.enabled')
-                && preg_match(
-                    '/\A[1-9][0-9]{7,14}\z/D',
-                    trim((string) config('whatsapp.linking.bot_phone'))
-                ) === 1;
+                && WhatsAppLinkService::configuredBotPhone() !== null;
         }
 
         return ! $this->requires_external_visit || $this->resolvedActionUrl() !== null;

@@ -94,10 +94,34 @@ final class WhatsAppInboundRefusalTest extends TestCase
         config()->set('whatsapp.linking.bot_phone', '+298 211234');
         $student = $this->student('international-bot@rokn.test');
         $method = $this->method();
-        $response = $this->withToken($student->generateApiToken())
+        $token = $student->generateApiToken();
+        $this->withToken($token)->getJson('/api/v1/coin-earning-methods')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $method->id, 'task_state' => 'available']);
+        $response = $this->withToken($token)
             ->postJson('/api/v1/coin-earning-methods/'.$method->id.'/start')
             ->assertOk();
         self::assertStringStartsWith('https://wa.me/298211234?', $response->json('data.action_url'));
+    }
+
+    public function test_invalid_international_digits_do_not_offer_a_whatsapp_reward(): void
+    {
+        config()->set('whatsapp.linking.bot_phone', '12345678');
+        $student = $this->student('invalid-bot@rokn.test');
+        $method = $this->method();
+        $token = $student->generateApiToken();
+
+        $this->withToken($token)->getJson('/api/v1/coin-earning-methods')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $method->id]);
+        $this->withToken($token)
+            ->postJson('/api/v1/coin-earning-methods/'.$method->id.'/start')
+            ->assertStatus(503)
+            ->assertJsonPath('code', 'whatsapp_bot_unavailable');
+        $this->assertDatabaseMissing('user_coin_task_attempts', [
+            'user_id' => $student->id,
+            'coin_earning_method_id' => $method->id,
+        ]);
     }
 
     private function student(string $email): User

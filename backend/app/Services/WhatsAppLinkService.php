@@ -27,6 +27,13 @@ final readonly class WhatsAppLinkService
         private StudentNotificationService $notifications
     ) {}
 
+    public static function configuredBotPhone(): ?string
+    {
+        $phone = PhoneNumber::e164((string) config('whatsapp.linking.bot_phone'));
+
+        return $phone === null ? null : ltrim($phone, '+');
+    }
+
     /** @return array<string, mixed> */
     public function createLink(User $user, CoinEarningMethod $method, bool $supportsReadyClaim = false): array
     {
@@ -39,8 +46,8 @@ final readonly class WhatsAppLinkService
             throw new CoinTaskRejected(CoinTaskRejected::TASK_UNAVAILABLE);
         }
 
-        $botPhone = ltrim(PhoneNumber::e164((string) config('whatsapp.linking.bot_phone')) ?? '', '+');
-        if ($botPhone === '') {
+        $botPhone = self::configuredBotPhone();
+        if ($botPhone === null) {
             throw new CoinTaskRejected(CoinTaskRejected::WHATSAPP_BOT_UNAVAILABLE);
         }
 

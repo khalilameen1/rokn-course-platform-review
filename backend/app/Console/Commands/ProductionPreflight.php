@@ -17,6 +17,7 @@ use App\Services\OpenRouterRequestPolicy;
 use App\Services\ProductSchemaReadiness;
 use App\Services\RecoveryEvidenceService;
 use App\Services\SocialAuthProviderRegistry;
+use App\Services\WhatsAppLinkService;
 use App\Support\AndroidPackageName;
 use App\Support\AppLinkIdentity;
 use App\Support\PaymentEvidencePath;
@@ -526,8 +527,8 @@ class ProductionPreflight extends Command
             $require($this->configured('whatsapp.whatspie.api_key'), 'WHATSPIE_API_KEY is required for WhatsApp replies.');
             $require($this->configured('whatsapp.whatspie.device'), 'WHATSPIE_DEVICE is required for WhatsApp replies.');
             $require(
-                preg_match('/\A[1-9][0-9]{7,14}\z/D', $whatsAppBotPhone) === 1,
-                'WHATSAPP_BOT_PHONE must contain 8 to 15 international digits without a leading plus.'
+                WhatsAppLinkService::configuredBotPhone() === $whatsAppBotPhone,
+                'WHATSAPP_BOT_PHONE must be a valid international number written as digits without a leading plus.'
             );
             $require(
                 strlen($whatsAppWebhookSecret) >= 32,

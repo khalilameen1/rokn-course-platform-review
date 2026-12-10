@@ -524,6 +524,12 @@ class ProductionPreflightTest extends TestCase
             ]);
             self::assertSame(0, Artisan::call('rokn:preflight', ['--configuration-only' => true]));
 
+            config(['whatsapp.enabled' => true, 'whatsapp.linking.bot_phone' => '12345678']);
+            self::assertSame(1, Artisan::call('rokn:preflight', ['--configuration-only' => true]));
+            self::assertStringContainsString('WHATSAPP_BOT_PHONE', Artisan::output());
+            config(['whatsapp.linking.bot_phone' => '201017023541']);
+            self::assertSame(0, Artisan::call('rokn:preflight', ['--configuration-only' => true]));
+
             config(['firebase.credentials.base64' => 'not-valid-base64']);
             self::assertSame(1, Artisan::call('rokn:preflight', ['--configuration-only' => true]));
             self::assertStringContainsString('FIREBASE_CREDENTIALS_BASE64', Artisan::output());

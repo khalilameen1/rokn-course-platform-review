@@ -560,6 +560,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 [LearningRewardConfigurationService](../backend/app/Services/LearningRewardConfigurationService.php) هو مصدر سقف رصيد المكافآت والمساحة المتاحة تحته ويستخدمه عرض العروض واعتماد إعداداتها وكتابة الرصيد
 
+[WhatsAppLinkService::configuredBotPhone](../backend/app/Services/WhatsAppLinkService.php) يحدد صلاحية رقم الربط الذي يظهر عرضه في المحفظة ويُستخدم عند فتح واتساب وتتحقق بوابة الإطلاق من حفظه بالأرقام الدولية
+
 **البيانات**<br>
 [WalletTransaction](../backend/app/Models/WalletTransaction.php) → `wallet_transactions` · [WalletCreditLot](../backend/app/Models/WalletCreditLot.php) → `wallet_credit_lots` · [UserCoinTaskAttempt](../backend/app/Models/UserCoinTaskAttempt.php) → `user_coin_task_attempts` · [UserCoinEarning](../backend/app/Models/UserCoinEarning.php) → `user_coin_earnings`
 
