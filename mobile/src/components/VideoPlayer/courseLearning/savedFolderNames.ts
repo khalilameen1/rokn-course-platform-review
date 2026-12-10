@@ -31,3 +31,7 @@ export function displayFolderName(name: string) {
   if (isWatchLaterFolderName(name)) return WATCH_LATER_LABEL;
   return name === WATCH_LATER_LABEL ? name + ' · قائمة شخصية' : name;
 }
+
+export function withCreatedFolder<T extends {id: string}>(folders: T[], created: T) {
+  return [created, ...folders.filter(folder => folder.id !== created.id)];
+}
