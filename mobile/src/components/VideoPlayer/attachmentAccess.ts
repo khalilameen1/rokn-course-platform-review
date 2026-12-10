@@ -76,7 +76,6 @@ const refreshAttachment = async (
     return (
       mapCourseAttachments(
         [asRecord(asRecord(response.data).data)],
-        'mobile',
         attachment.courseId,
       )[0] || null
     );

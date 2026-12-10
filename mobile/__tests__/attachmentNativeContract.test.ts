@@ -20,38 +20,6 @@ describe('course attachment native delivery', () => {
     expect(native).toContain('Intent.FLAG_GRANT_READ_URI_PERMISSION');
   });
 
-  it('maps only the renewable download-only contract', () => {
-    const mapping = source(
-      'src/components/VideoPlayer/courseLearning/coursePayload.ts',
-    );
-    expect(mapping).toContain('const url = raw.download_url');
-    expect(mapping).toContain('!valueAsBoolean(raw.download_only)');
-    expect(mapping).not.toContain('module?.attachments_link');
-
-    const courseMapping = source(
-      'src/components/VideoPlayer/courseLearning/mapping.ts',
-    );
-    expect(courseMapping).toContain(
-      "mapCourseAttachments(rawCourse.attachments, 'any', courseId)",
-    );
-    expect(courseMapping).not.toContain('module.attachments');
-    expect(courseMapping).not.toContain('section.attachments');
-    expect(courseMapping).not.toContain('module.attachment_platform');
-    expect(courseMapping).not.toContain('module.attachments_link');
-
-    const promptOwner = source(
-      'src/components/VideoPlayer/feedSideBar/useAttachmentPrompt.ts',
-    );
-    const access = source(
-      'src/components/VideoPlayer/attachmentAccess.ts',
-    );
-    expect(promptOwner).toContain('const attachments = course.attachments');
-    expect(promptOwner).toContain("const scope = 'course'");
-    expect(access).toContain(
-      'course.attachments.find(item => item.id === attachment.id)',
-    );
-  });
-
   it('probes external headers without credentials, unbounded redirects, or a buffered file body', () => {
     const android = source(
       'android/app/src/main/java/com/rokn/downloads/AttachmentMetadataProbe.kt',

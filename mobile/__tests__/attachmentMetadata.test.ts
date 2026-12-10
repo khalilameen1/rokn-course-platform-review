@@ -11,29 +11,54 @@ import {mapCourseAttachments} from '../src/components/VideoPlayer/courseLearning
 
 describe('attachment source and download metadata', () => {
   const externalFile = {
-    id: '7', title: 'صورة الدرس', platform: 'mobile' as const,
+    id: '7',
+    title: 'صورة الدرس',
+    platform: 'mobile' as const,
     url: 'https://files.example/download/7',
   };
 
   it('shows the extension of an external design file but leaves opaque host links unlabelled', () => {
     const file = {...externalFile, external: true};
-    expect(attachmentDisplayType({...file, sourceUrl: 'https://files.example/design.psd?token=1'})).toBe('psd');
-    expect(attachmentDisplayType({...file, sourceUrl: 'https://drive.google.com/file/d/7/view'})).toBeUndefined();
+    expect(
+      attachmentDisplayType({
+        ...file,
+        sourceUrl: 'https://files.example/design.psd?token=1',
+      }),
+    ).toBe('psd');
+    expect(
+      attachmentDisplayType({
+        ...file,
+        sourceUrl: 'https://drive.google.com/file/d/7/view',
+      }),
+    ).toBeUndefined();
   });
 
   it.each([
-    ['IMAGE/WEBP; version=1', 'webp'], ['application/x-zip-compressed', 'zip'],
+    ['IMAGE/WEBP; version=1', 'webp'],
+    ['application/x-zip-compressed', 'zip'],
     ['image/jpeg', 'jpg'],
-    ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'pptx'],
+    [
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'pptx',
+    ],
   ])('names a download from its reported MIME type %s', (mimeType, ext) => {
     expect(safeFileName({...externalFile, mimeType})).toBe('صورة-الدرس.' + ext);
   });
 
   it('opens WebP and ZIP by their standard types when the host omits a useful type', () => {
     expect(mimeTypeFor(externalFile, 'lesson.webp')).toBe('image/webp');
-    expect(mimeTypeFor({...externalFile, mimeType: 'application/octet-stream'}, 'lesson.zip')).toBe('application/zip');
-    expect(safeFileName({...externalFile, mimeType: 'application/octet-stream'})).toBe('صورة-الدرس');
-    expect(mimeTypeFor(externalFile, 'unknown.rokn')).toBe('application/octet-stream');
+    expect(
+      mimeTypeFor(
+        {...externalFile, mimeType: 'application/octet-stream'},
+        'lesson.zip',
+      ),
+    ).toBe('application/zip');
+    expect(
+      safeFileName({...externalFile, mimeType: 'application/octet-stream'}),
+    ).toBe('صورة-الدرس');
+    expect(mimeTypeFor(externalFile, 'unknown.rokn')).toBe(
+      'application/octet-stream',
+    );
   });
 
   it('maps source independently of device and preserves unknown external metadata', () => {
@@ -67,13 +92,11 @@ describe('attachment source and download metadata', () => {
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         },
       ],
-      'any',
       '31',
     );
     expect(external).toMatchObject({
       platform: 'mobile',
       external: true,
-      sourceType: 'external',
       sourceUrl: 'https://drive.google.com/file/d/1/view',
     });
     expect(external.fileType).toBeUndefined();
@@ -84,9 +107,52 @@ describe('attachment source and download metadata', () => {
     expect(uploaded).toMatchObject({
       platform: 'mobile',
       external: false,
-      sourceType: 'upload',
       fileName: 'original.xlsx',
     });
+  });
+
+  it('uses the source type rather than a stale external flag and keeps desktop links distinct', () => {
+    const [uploaded, external] = mapCourseAttachments(
+      [
+        {
+          id: 1,
+          download_only: true,
+          download_url: 'https://api.example/file',
+          source_type: 'upload',
+          external: true,
+          external_url: 'https://old.example/file',
+          platform: 'mobile',
+        },
+        {
+          id: 2,
+          download_only: true,
+          download_url: 'https://api.example/file2',
+          source_type: 'external',
+          external: false,
+          external_url: 'https://host.example/file',
+          platform: 'computer',
+        },
+        {id: 3, url: 'https://old.example/unrenewable'},
+      ],
+      '31',
+    );
+    expect(uploaded).toMatchObject({
+      external: false,
+      platform: 'mobile',
+      courseId: '31',
+    });
+    expect(uploaded.sourceUrl).toBeUndefined();
+    expect(external).toMatchObject({
+      external: true,
+      platform: 'computer',
+      sourceUrl: 'https://host.example/file',
+    });
+    expect(
+      mapCourseAttachments(
+        [{id: 3, url: 'https://old.example/unrenewable'}],
+        '31',
+      ),
+    ).toEqual([]);
   });
 
   it('honors RFC 5987 names and removes file path traversal without inventing an extension', () => {
@@ -114,15 +180,23 @@ describe('attachment source and download metadata', () => {
 
   it('honors Arabic extended names and recovers a plain name after malformed encoding', () => {
     const arabic = 'درس رُكن.pdf';
-    expect(attachmentHeaderFilename(
-      "attachment; filename*=UTF-8'ar'" + encodeURIComponent(arabic) + '; filename=lesson.pdf',
-    )).toBe(arabic);
-    expect(attachmentHeaderFilename(
-      "attachment; filename*=UTF-8''%E0%A4; filename=fallback.pdf",
-    )).toBe('fallback.pdf');
-    expect(attachmentHeaderFilename(
-      'attachment; note="example; filename=wrong.zip"; filename=right.pdf',
-    )).toBe('right.pdf');
+    expect(
+      attachmentHeaderFilename(
+        "attachment; filename*=UTF-8'ar'" +
+          encodeURIComponent(arabic) +
+          '; filename=lesson.pdf',
+      ),
+    ).toBe(arabic);
+    expect(
+      attachmentHeaderFilename(
+        "attachment; filename*=UTF-8''%E0%A4; filename=fallback.pdf",
+      ),
+    ).toBe('fallback.pdf');
+    expect(
+      attachmentHeaderFilename(
+        'attachment; note="example; filename=wrong.zip"; filename=right.pdf',
+      ),
+    ).toBe('right.pdf');
   });
 
   it('rejects HTML by MIME or bounded prefix while accepting a binary prefix', () => {

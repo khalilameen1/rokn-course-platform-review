@@ -1,5 +1,5 @@
 import {deadlineFromServerTtl} from '../../../utils/serverClock';
-import type {AttachmentPlatform, CourseAttachment} from '../types';
+import type {CourseAttachment} from '../types';
 import {
   asArray,
   asRecord,
@@ -20,34 +20,21 @@ export type CoursePayloadDto = DataRecord & {
 export const courseRecord = (value: unknown): CoursePayloadDto =>
   asRecord(value) as CoursePayloadDto;
 
-export const normaliseAttachmentPlatform = (
-  value?: unknown,
-): AttachmentPlatform => {
-  const platform = valueAsString(value).toLowerCase();
-  return ['computer', 'mobile', 'app', 'file', 'any'].includes(platform)
-    ? (platform as AttachmentPlatform)
-    : 'mobile';
-};
-
 const mapAttachment = (
   raw: CoursePayloadDto,
-  fallbackPlatform: AttachmentPlatform,
   fallbackId: string,
   courseId?: string,
 ): CourseAttachment | null => {
   const url = raw.download_url;
   if (!url || !valueAsBoolean(raw.download_only)) return null;
 
-  const platform = normaliseAttachmentPlatform(raw.platform);
   const fileSizeBytes = Number(raw.file_size_bytes);
-  const external =
-    raw.source_type === 'external' || valueAsBoolean(raw.external);
+  const external = raw.source_type === 'external';
   return {
     id: valueAsString(raw.id, fallbackId),
     title: valueAsString(raw.title, 'ملف مرفق'),
     url: valueAsString(url),
     fileName: valueAsString(raw.file_name) || undefined,
-    sourceType: external ? 'external' : 'upload',
     external,
     sourceUrl: external
       ? valueAsString(raw.external_url) || undefined
@@ -68,11 +55,7 @@ const mapAttachment = (
         ? fileSizeBytes
         : undefined,
     downloadVersion: valueAsString(raw.download_version) || undefined,
-    platform:
-      platform === 'computer' ||
-      (platform === 'any' && fallbackPlatform === 'computer')
-        ? 'computer'
-        : 'mobile',
+    platform: raw.platform === 'computer' ? 'computer' : 'mobile',
     courseId,
     temporary: valueAsBoolean(raw.download_url_is_temporary),
     expiresAt:
@@ -84,17 +67,11 @@ const mapAttachment = (
 
 export const mapCourseAttachments = (
   rawAttachments: unknown,
-  platform: AttachmentPlatform,
   courseId?: string,
 ): CourseAttachment[] =>
   asArray<CoursePayloadDto>(rawAttachments)
     .map((item, index) =>
-      mapAttachment(
-        item,
-        platform,
-        `${courseId || 'course'}-${index + 1}`,
-        courseId,
-      ),
+      mapAttachment(item, `${courseId || 'course'}-${index + 1}`, courseId),
     )
     .filter((attachment): attachment is CourseAttachment =>
       Boolean(attachment),

@@ -247,7 +247,6 @@ describe('Android attachment permission and user handoff', () => {
           platform: 'computer',
         },
       ],
-      'computer',
       '31',
     );
 

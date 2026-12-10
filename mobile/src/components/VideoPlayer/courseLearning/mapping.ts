@@ -40,7 +40,7 @@ export const mapCoursePayload = (
   const rawModules = asArray<CoursePayloadDto>(rawCourse.modules);
   if (!courseId || !hasValidLearningContract(rawModules)) return null;
   const attachments = uniqueCourseAttachments(
-    mapCourseAttachments(rawCourse.attachments, 'any', courseId),
+    mapCourseAttachments(rawCourse.attachments, courseId),
   );
 
   let reelNumber = 0;
