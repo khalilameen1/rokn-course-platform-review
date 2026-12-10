@@ -120,12 +120,7 @@ const attachmentFlightKey = (
   attachment: CourseAttachment,
   accountScope: string,
 ) =>
-  [
-    accountScope,
-    attachment.courseId || 'course',
-    attachment.id,
-    attachment.downloadVersion || 'current',
-  ].join('|');
+  [accountScope, attachmentDownloadIdentity(attachment)].join('|');
 
 const nativeStableKey = (
   attachment: CourseAttachment,
