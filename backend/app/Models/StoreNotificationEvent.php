@@ -29,6 +29,29 @@ final class StoreNotificationEvent extends Model
         });
     }
 
+    /** @return Builder<StorePurchase> */
+    public function googleReversalReceipts(): Builder
+    {
+        $payload = (array) $this->payload;
+        $tokenHash = (string) ($payload['purchase_token_sha256'] ?? '');
+        $receipts = StorePurchase::query()->where('provider', StorePurchase::PROVIDER_GOOGLE);
+
+        if ($this->event_type === 'voided_purchase') {
+            $orderId = trim((string) ($payload['order_id'] ?? ''));
+
+            return $receipts->where(function (Builder $identity) use ($tokenHash, $orderId): void {
+                $identity->where('purchase_token_hash', $tokenHash);
+                if ($orderId !== '') {
+                    $identity->orWhere('external_transaction_id', $orderId);
+                }
+            });
+        }
+
+        return $receipts
+            ->where('purchase_token_hash', $tokenHash)
+            ->where('product_id', trim((string) ($payload['product_id'] ?? '')));
+    }
+
     protected $fillable = [
         'provider',
         'event_id',

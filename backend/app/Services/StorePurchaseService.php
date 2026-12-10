@@ -360,7 +360,9 @@ final readonly class StorePurchaseService
         });
 
         foreach ($query->get() as $event) {
-            $this->applyGoogleReversal($purchase, $event);
+            if ($event->googleReversalReceipts()->whereKey($purchase->id)->exists()) {
+                $this->applyGoogleReversal($purchase, $event);
+            }
         }
     }
 

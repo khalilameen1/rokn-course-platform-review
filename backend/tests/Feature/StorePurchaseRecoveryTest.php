@@ -405,6 +405,29 @@ final class StorePurchaseRecoveryTest extends TestCase
         $this->artisan('payments:finalize-store-purchases')->assertExitCode(0);
     }
 
+    public function test_a_pending_cancellation_matches_the_same_google_product_as_live_ingress(): void
+    {
+        [$user, , $gateway, $binding] = $this->fixture();
+        $otherProduct = 'rokn.coins.other.100';
+        Package::query()->create([
+            'name_ar' => 'باقة أخرى', 'name_en' => 'Different package', 'price' => 20, 'coins' => 100,
+            'google_product_id' => $otherProduct, 'google_enabled' => true,
+        ]);
+        $gateway->shouldReceive('verifyGoogleNotification')->once()->with($otherProduct, 'receipt-token')
+            ->andThrow(new StorePurchaseVerificationException('store_purchase_cancelled'));
+        $gateway->shouldReceive('verify')->once()->andReturn($this->receipt('google', 'production', $binding));
+        $gateway->shouldReceive('consumeGoogle')->andReturnNull();
+
+        $this->notification('cancel-other-product', 2, productId: $otherProduct)->assertNoContent();
+        self::assertSame('store_purchase_cancelled_before_receipt', StoreNotificationEvent::query()->sole()->error_code);
+
+        self::assertTrue($this->credit($user)['credited']);
+        self::assertSame(600, (int) $user->fresh()->wallet_purchased_coins);
+        self::assertSame('credited', StorePurchase::query()->sole()->status);
+        self::assertSame(StoreNotificationEvent::STATUS_REVIEW_REQUIRED, StoreNotificationEvent::query()->sole()->status);
+        self::assertSame(0, WalletTransaction::query()->where('category', 'package_reversal')->count());
+    }
+
     public function test_zero_price_without_verified_test_evidence_is_not_a_free_credit_backdoor(): void
     {
         [$user, $package] = $this->fixture();
@@ -520,23 +543,31 @@ final class StorePurchaseRecoveryTest extends TestCase
         );
     }
 
-    private function notification(string $id = 'completed-event', int $type = 1, string $purchaseToken = 'receipt-token'): TestResponse
-    {
+    private function notification(
+        string $id = 'completed-event',
+        int $type = 1,
+        string $purchaseToken = 'receipt-token',
+        string $productId = 'rokn.coins.recovery.600'
+    ): TestResponse {
         $this->mock(StoreNotificationAuthenticityVerifier::class)->shouldReceive('verifyGooglePushToken')
             ->once()->with('test-oidc-token')->andReturn(['email' => 'rtdn@rokn.test']);
 
         return $this->withToken('test-oidc-token')->postJson(
             '/api/store-notifications/google',
-            $this->oneTimeNotificationEnvelope($id, $type, $purchaseToken)
+            $this->oneTimeNotificationEnvelope($id, $type, $purchaseToken, $productId)
         );
     }
 
-    private function oneTimeNotificationEnvelope(string $id, int $type, string $purchaseToken): array
-    {
+    private function oneTimeNotificationEnvelope(
+        string $id,
+        int $type,
+        string $purchaseToken,
+        string $productId = 'rokn.coins.recovery.600'
+    ): array {
         return [
             'message' => ['messageId' => $id, 'data' => base64_encode(json_encode([
                 'version' => '1.0', 'packageName' => 'com.rokn',
-                'oneTimeProductNotification' => ['notificationType' => $type, 'sku' => 'rokn.coins.recovery.600', 'purchaseToken' => $purchaseToken],
+                'oneTimeProductNotification' => ['notificationType' => $type, 'sku' => $productId, 'purchaseToken' => $purchaseToken],
             ], JSON_THROW_ON_ERROR))],
         ];
     }

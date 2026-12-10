@@ -523,6 +523,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 [StorePurchaseService::applyGoogleReversal](../backend/app/Services/StorePurchaseService.php) يطبق الإلغاء والاسترداد سواء وصل الإشعار أولًا أو كان الإيصال موجودًا ويسجل القرار في الطلب والإيصال والإشعار في معاملة واحدة
 
+[StoreNotificationEvent::googleReversalReceipts](../backend/app/Models/StoreNotificationEvent.php) يطابق الإشعار مع الإيصال في الاستقبال والاسترجاع ويستخدم المنتج مع رمز الشراء عند إلغاء عملية المنتج
+
 **البيانات**<br>
 [StorePurchase](../backend/app/Models/StorePurchase.php) → `store_purchases` · [StoreNotificationEvent](../backend/app/Models/StoreNotificationEvent.php) → `store_notification_events` · [Order](../backend/app/Models/Order.php) → `orders`
 

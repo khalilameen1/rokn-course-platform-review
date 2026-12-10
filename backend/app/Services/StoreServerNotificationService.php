@@ -8,7 +8,6 @@ use App\Contracts\StoreNotificationAuthenticityVerifier;
 use App\Exceptions\StorePurchaseVerificationException;
 use App\Models\StoreNotificationEvent;
 use App\Models\StorePurchase;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 
 final readonly class StoreServerNotificationService
@@ -85,18 +84,7 @@ final readonly class StoreServerNotificationService
             return $this->review($event, 'unsupported_google_voided_purchase');
         }
 
-        $purchaseQuery = StorePurchase::query()
-            ->where('provider', StorePurchase::PROVIDER_GOOGLE)
-            ->where(function ($query) use ($purchaseToken, $voided): void {
-                $query->where('purchase_token_hash', hash('sha256', $purchaseToken));
-                $orderId = trim((string) ($voided['orderId'] ?? ''));
-                if ($orderId !== '') {
-                    $query->orWhere('external_transaction_id', $orderId);
-                }
-            })
-            ->with('order');
-
-        return $this->settleGoogleReversal($event, $purchaseQuery, 'store_purchase_not_found');
+        return $this->settleGoogleReversal($event, 'store_purchase_not_found');
     }
 
     private function handleGoogleOneTime(StoreNotificationEvent $event, array $notification, string $purchaseToken): array
@@ -111,12 +99,7 @@ final readonly class StoreServerNotificationService
             $this->purchases->recoverGooglePurchase($productId, $purchaseToken);
         } catch (StorePurchaseVerificationException $exception) {
             if ($exception->errorCode === 'store_purchase_cancelled') {
-                $purchaseQuery = StorePurchase::query()
-                    ->where('provider', StorePurchase::PROVIDER_GOOGLE)
-                    ->where('product_id', $productId)
-                    ->where('purchase_token_hash', hash('sha256', $purchaseToken))
-                    ->with('order');
-                return $this->settleGoogleReversal($event, $purchaseQuery, 'store_purchase_cancelled_before_receipt');
+                return $this->settleGoogleReversal($event, 'store_purchase_cancelled_before_receipt');
             }
             if ($exception->errorCode === 'store_purchase_pending') {
                 // A notification can precede provider API propagation. Ask
@@ -133,15 +116,10 @@ final readonly class StoreServerNotificationService
         return $this->finish($event, StoreNotificationEvent::STATUS_PROCESSED);
     }
 
-    /**
-     * @param  Builder<StorePurchase>  $purchaseQuery
-     * @return array{status:string,event_id:string}
-     */
-    private function settleGoogleReversal(
-        StoreNotificationEvent $event,
-        Builder $purchaseQuery,
-        string $unmatchedCode
-    ): array {
+    /** @return array{status:string,event_id:string} */
+    private function settleGoogleReversal(StoreNotificationEvent $event, string $unmatchedCode): array
+    {
+        $purchaseQuery = $event->googleReversalReceipts()->with('order');
         $purchase = $purchaseQuery->first();
         if (! $purchase?->order) {
             $result = $this->review($event, $unmatchedCode);
