@@ -107,7 +107,7 @@ final readonly class AdminPaymentOperationsReadService
     {
         $order->load([
             'user', 'course', 'package', 'coupon', 'courseCode', 'approvedBy',
-            'storePurchase', 'latestPaymentReconciliationFinding', 'courseFundingCheckout',
+            'storePurchase', 'latestPaymentReconciliationFinding',
         ]);
         $this->decorate(collect([$order]));
 
