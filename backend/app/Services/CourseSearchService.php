@@ -18,23 +18,23 @@ final readonly class CourseSearchService
     /**
      * @param  array<string, mixed>  $filters
      */
-    public function results(array $filters): LengthAwarePaginator
+    public function results(array $filters, int $revision): LengthAwarePaginator
     {
         $key = 'course-search:v6:'.hash('sha256', (string) json_encode([
-            'revision' => $this->catalogue->revision(),
+            'revision' => $revision,
             'q' => $filters['q'] ?? null,
             'page' => (int) ($filters['page'] ?? 1),
             'per_page' => (int) ($filters['per_page'] ?? 12),
             'classification_id' => $filters['classification_id'] ?? null,
             'course_type' => $filters['course_type'] ?? null,
         ]));
-        $build = fn (): LengthAwarePaginator => $this->buildResults($filters);
+        $build = fn (): LengthAwarePaginator => $this->buildResults($filters, $revision);
 
-        return $this->catalogue->rememberPage($key, $build, 120);
+        return $this->catalogue->rememberPage($key, $build, $revision, 120);
     }
 
     /** @param array<string, mixed> $filters */
-    private function buildResults(array $filters): LengthAwarePaginator
+    private function buildResults(array $filters, int $revision): LengthAwarePaginator
     {
         $query = $this->catalogue
             ->applyPublicContract(Course::query())
@@ -53,7 +53,7 @@ final readonly class CourseSearchService
             );
 
         if (isset($filters['q'])) {
-            $this->catalogue->applySearch($query, $filters['q']);
+            $this->catalogue->applySearch($query, $filters['q'], $revision);
         }
 
         $results = $this->catalogue->orderForDiscovery($query)

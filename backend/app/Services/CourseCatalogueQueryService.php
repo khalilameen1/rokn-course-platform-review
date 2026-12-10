@@ -30,12 +30,11 @@ final readonly class CourseCatalogueQueryService
     /**
      * @param  array<string, mixed>  $filters
      */
-    public function mobileCatalogue(array $filters): LengthAwarePaginator
+    public function mobileCatalogue(array $filters, int $revision): LengthAwarePaginator
     {
         $filters['search'] = $this->canonicalSearchInput($filters['search'] ?? null);
         $page = (int) ($filters['page'] ?? 1);
         $perPage = (int) ($filters['per_page'] ?? 15);
-        $revision = $this->revision();
         $key = 'courses:mobile:'.md5((string) json_encode([
             'catalog_contract' => 10,
             'catalog_revision' => $revision,
@@ -47,7 +46,7 @@ final readonly class CourseCatalogueQueryService
             'search' => $filters['search'],
         ]));
 
-        $build = function () use ($filters, $page, $perPage): LengthAwarePaginator {
+        $build = function () use ($filters, $page, $perPage, $revision): LengthAwarePaginator {
             // Catalogue cards consume aggregate counts only. Loading sections
             // here made every page serialize the complete curriculum outline
             // for every card, even though the phone opens that graph only from
@@ -55,7 +54,7 @@ final readonly class CourseCatalogueQueryService
             $query = $this->catalogueQuery();
 
             $courses = $this->orderForDiscovery(
-                $this->applyFilters($query, $filters)
+                $this->applyFilters($query, $filters, $revision)
             )
                 ->paginate($perPage, ['*'], 'page', $page);
             $this->duration->attachMany($courses->getCollection());
@@ -63,7 +62,7 @@ final readonly class CourseCatalogueQueryService
             return $courses;
         };
 
-        return $this->rememberPage($key, $build);
+        return $this->rememberPage($key, $build, $revision);
     }
 
     /** @return Builder<Path> */
@@ -92,16 +91,17 @@ final readonly class CourseCatalogueQueryService
             ->orderBy('id')
             ->get();
 
-        return $this->rememberCatalogue($key, $build, self::CACHE_TTL_SECONDS);
+        return $this->rememberCatalogue($key, $build, $revision, self::CACHE_TTL_SECONDS);
     }
 
     /** @param Closure():LengthAwarePaginator $build */
     public function rememberPage(
         string $key,
         Closure $build,
+        int $revision,
         int $ttlSeconds = self::CACHE_TTL_SECONDS
     ): LengthAwarePaginator {
-        return $this->rememberCatalogue($key, $build, $ttlSeconds);
+        return $this->rememberCatalogue($key, $build, $revision, $ttlSeconds);
     }
 
     /**
@@ -110,8 +110,12 @@ final readonly class CourseCatalogueQueryService
      * @param  Closure():T  $build
      * @return T
      */
-    private function rememberCatalogue(string $key, Closure $build, int $ttl): object
+    private function rememberCatalogue(string $key, Closure $build, int $revision, int $ttl): object
     {
+        if (! CourseCatalogueRevisionService::canUseCachedData($revision)) {
+            return $build();
+        }
+
         $key = 'catalogue:v2:'.$key;
         $started = false;
         $result = null;
@@ -296,7 +300,7 @@ final readonly class CourseCatalogueQueryService
     /**
      * @param  array<string, mixed>  $filters
      */
-    private function applyFilters(Builder $query, array $filters): Builder
+    private function applyFilters(Builder $query, array $filters, int $revision): Builder
     {
         return $query
             ->when($filters['grade_id'] ?? null, function (Builder $courses, $gradeId): void {
@@ -308,8 +312,8 @@ final readonly class CourseCatalogueQueryService
             ->when($filters['course_type'] ?? null, function (Builder $courses, $courseType): void {
                 $courses->where('course_type', $courseType);
             })
-            ->when(isset($filters['search']), function (Builder $courses) use ($filters): void {
-                $this->applySearch($courses, $filters['search']);
+            ->when(isset($filters['search']), function (Builder $courses) use ($filters, $revision): void {
+                $this->applySearch($courses, $filters['search'], $revision);
             });
     }
 
@@ -320,7 +324,7 @@ final readonly class CourseCatalogueQueryService
         return $value !== '' ? mb_substr($value, 0, (int) config('learner_contracts.catalogue_search.max_characters')) : null;
     }
 
-    public function applySearch(Builder $courses, string $raw): Builder
+    public function applySearch(Builder $courses, string $raw, int $revision): Builder
     {
         $normalized = $this->searchNormalizer->normalize($raw);
         if (
@@ -339,8 +343,8 @@ final readonly class CourseCatalogueQueryService
             explode(' ', $normalized),
             fn (string $token): bool => mb_strlen($token) >= 2
         )));
-        $ids = config('scout.driver') === 'meilisearch'
-            ? app(CatalogueSearchIndex::class)->matches($normalized, $tokens, $this->revision())
+        $ids = CourseCatalogueRevisionService::canUseCachedData($revision) && config('scout.driver') === 'meilisearch'
+            ? app(CatalogueSearchIndex::class)->matches($normalized, $tokens, $revision)
             : null;
         if ($ids !== null) {
             return $this->orderSearchMatches($courses->whereIntegerInRaw('courses.id', $ids), $normalized);
@@ -349,7 +353,7 @@ final readonly class CourseCatalogueQueryService
             fn (string $variant): string => addcslashes($variant, '\\%_'),
             $this->searchNormalizer->relatedNameVariants($raw)
         );
-        $classificationIds = $this->publicClassifications($this->revision())
+        $classificationIds = $this->publicClassifications($revision)
             ->filter(fn (Classification $row): bool => str_contains($this->searchNormalizer->normalize($row->name_ar), $normalized)
                 || str_contains($this->searchNormalizer->normalize($row->name_en), $normalized))
             ->modelKeys();

@@ -39,7 +39,10 @@ final class CourseSearchController extends Controller
         $snapshot = $catalogue->readStablePage(
             $page,
             $expectedRevision,
-            fn () => $search->results($validated)
+            fn (int $revision): array => $presentation->searchPayload(
+                $search->results($validated, $revision),
+                RoknLocale::fromRequest($request)
+            )
         );
         if ($snapshot['changed']) {
             return $responses->error(
@@ -49,10 +52,7 @@ final class CourseSearchController extends Controller
                 ['code' => 'catalogue_changed']
             );
         }
-        $results = $presentation->searchPayload(
-            $snapshot['data'],
-            RoknLocale::fromRequest($request)
-        );
+        $results = $snapshot['data'];
         $results['catalogue_revision'] = $snapshot['revision'];
 
         return $responses->success(

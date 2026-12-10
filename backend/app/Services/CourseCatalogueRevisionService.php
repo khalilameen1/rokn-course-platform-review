@@ -14,17 +14,24 @@ final class CourseCatalogueRevisionService
 {
     private const KEY = 'courses:catalog-revision';
 
+    private const FALLBACK_REVISION = 1;
+
     public function current(): int
     {
         try {
             $this->seed();
 
-            return max(1, (int) Cache::get(self::KEY));
+            return max(self::FALLBACK_REVISION, (int) Cache::get(self::KEY));
         } catch (Throwable) {
             // Cached pages are unavailable in the same failure mode. This is
             // response metadata only, not permission to resurrect an old page.
-            return 1;
+            return self::FALLBACK_REVISION;
         }
+    }
+
+    public static function canUseCachedData(int $revision): bool
+    {
+        return $revision > self::FALLBACK_REVISION;
     }
 
     /**

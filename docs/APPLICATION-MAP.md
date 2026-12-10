@@ -221,6 +221,8 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 [صفحات الكتالوج](../mobile/src/services/query/cataloguePagination.ts) تبدأ من صفحة النسخة الجديدة لما الخادم يعيد بداية القائمة أثناء التحديث أو جلب المزيد ويستخدم التخزين المحلي نفس القرار
 
+[رقم نسخة الكتالوج](../backend/app/Services/CourseCatalogueRevisionService.php) يربط قراءة الكروت والبحث والتصنيفات بنفس النسخة ويعرض البيانات الحالية من قاعدة البيانات لما مخزن النسخ يتعذر
+
 **استدعاءات مباشرة**
 
 - [CourseCatalogueQueryService::revision](../backend/app/Services/CourseCatalogueQueryService.php) ← `GET /api/v1/classifications`

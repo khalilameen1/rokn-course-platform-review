@@ -45,7 +45,7 @@ final class CourseController extends Controller
                     ? (int) $filters['catalogue_revision']
                     : null,
                 function (int $revision) use ($filters): array {
-                    $courses = $this->catalogueQueries->mobileCatalogue($filters);
+                    $courses = $this->catalogueQueries->mobileCatalogue($filters, $revision);
                     $payload = $this->coursePresentation->mobileCataloguePayload($courses);
                     $filtered = array_intersect(['grade_id', 'type', 'course_type', 'search'], array_keys($filters));
                     if ($courses->currentPage() === 1 && $filtered === []) {
