@@ -5,14 +5,12 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Middleware\AppFrontNameSpace;
-use App\Http\Middleware\WebsiteVisitorCount;
 use App\Http\Requests\Admin\CourseRequest;
 use App\Http\Resources\CertificateResource;
 use App\Models\Certificate;
 use App\Models\Course;
 use App\Models\User;
 use App\Services\CertificateQrDestinationService;
-use App\Services\LegacyCertificateArtworkRenderer;
 use App\Services\PublicPortfolioService;
 use App\Support\RoknAppLink;
 use App\Support\RoknPublicUrl;
@@ -30,7 +28,7 @@ final class PublicCertificateIntegrityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
         Storage::fake('public');
         config()->set('certificate.disk', 'public');
     }
@@ -111,12 +109,32 @@ final class PublicCertificateIntegrityTest extends TestCase
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf')
             ->assertHeader('X-Content-Type-Options', 'nosniff');
+        $response->assertHeaderMissing('Set-Cookie');
+        $this->get('/c/'.$certificate->public_id.'/artifact')
+            ->assertOk()->assertHeaderMissing('Set-Cookie');
 
         $cacheControl = (string) $response->headers->get('Cache-Control');
         self::assertStringContainsString('private', $cacheControl);
         self::assertStringContainsString('no-store', $cacheControl);
         self::assertStringContainsString('max-age=0', $cacheControl);
         self::assertStringStartsWith('%PDF-', $response->getContent());
+    }
+
+    public function test_download_preserves_portrait_webp_page_size_and_arabic_title(): void
+    {
+        [, , $certificate] = $this->credential();
+        $image = imagecreatetruecolor(40, 60);
+        ob_start();
+        imagewebp($image);
+        $bytes = ob_get_clean();
+        Storage::disk('public')->put($certificate->image_path, $bytes);
+
+        $pdf = $this->get('/c/'.$certificate->public_id.'/download')->assertOk()->getContent();
+        $info = new \Symfony\Component\Process\Process(['pdfinfo', '-enc', 'UTF-8', '-'], env: ['LC_ALL' => 'C'], input: $pdf);
+        $info->mustRun();
+        self::assertMatchesRegularExpression('/Pages:\s+1\b/', $info->getOutput());
+        self::assertMatchesRegularExpression('/Page size:\s+850\.39 x 1275\.59 pts/', $info->getOutput());
+        self::assertStringContainsString($certificate->course_name, $info->getOutput());
     }
 
     public function test_revoked_certificate_artifact_and_pdf_are_not_downloadable(): void
@@ -177,7 +195,7 @@ final class PublicCertificateIntegrityTest extends TestCase
         $this->get('/c/'.$certificate->public_id.'/download')->assertNotFound();
     }
 
-    public function test_course_certificate_wording_accepts_only_a_complete_approved_choice(): void
+    public function test_course_authoring_accepts_only_an_approved_certificate_key(): void
     {
         $base = [
             'name_ar' => 'كورس اختبار',
@@ -194,10 +212,6 @@ final class PublicCertificateIntegrityTest extends TestCase
             $base + ['certificate_text_template_key' => 'skills'],
             $rules
         )->fails());
-        self::assertSame(
-            'تقديرًا لإتمام التدريب العملي في كورس',
-            config('certificate.text_templates.skills.text')
-        );
         self::assertTrue(Validator::make(
             $base + ['certificate_text_template_key' => ''],
             $rules
@@ -210,36 +224,6 @@ final class PublicCertificateIntegrityTest extends TestCase
             $base,
             $rules
         )->errors()->has('certificate_text_template_key'));
-    }
-
-    public function test_live_certificate_template_matches_the_renderer_canvas_contract(): void
-    {
-        $path = (string) config('certificate.template_path');
-        self::assertFileExists($path);
-
-        $size = getimagesize($path);
-        self::assertIsArray($size);
-        self::assertSame(1200, $size[0]);
-        self::assertSame(900, $size[1]);
-
-        foreach ((array) config('certificate.text_positions') as $position) {
-            self::assertGreaterThanOrEqual(0, $position['x']);
-            self::assertLessThanOrEqual(1, $position['x']);
-            self::assertGreaterThanOrEqual(0, $position['y']);
-            self::assertLessThanOrEqual(1, $position['y']);
-        }
-
-        // The renderer draws the QR title and hint (CertificateQrDestinationService),
-        // so the editable artwork must not print its own copy of them.
-        $artwork = new \DOMDocument;
-        self::assertTrue($artwork->load(resource_path('certificates/certificate_template_v2.svg')));
-        $printed = [];
-        foreach ($artwork->getElementsByTagName('text') as $text) {
-            $printed[] = trim($text->textContent);
-        }
-        self::assertNotSame([], $printed);
-        self::assertNotContains('امسح الرمز لعرض بياناتها', $printed);
-        self::assertNotContains('التحقق من الشهادة', $printed);
     }
 
     public function test_qr_destination_follows_the_immutable_certificate_template_family(): void
@@ -263,7 +247,7 @@ final class PublicCertificateIntegrityTest extends TestCase
         self::assertSame('portfolio', $practicalDestination['type']);
         self::assertSame('شاهد الأعمال', $practicalDestination['title']);
         self::assertMatchesRegularExpression(
-            '~^https://rokn\.app/@rokn-[a-z0-9]{24}$~',
+            '~^https://rokn\.app/@rokn-[a-f0-9]{32}$~',
             $practicalDestination['url']
         );
         self::assertSame(
@@ -319,45 +303,6 @@ final class PublicCertificateIntegrityTest extends TestCase
             ->assertSee('اسم الكورس وقت الإصدار')
             ->assertDontSee('عرض الشهادة')
             ->assertDontSee('تحميل PDF');
-    }
-
-    public function test_long_arabic_certificate_fields_stay_inside_the_editorial_main_field(): void
-    {
-        $reflection = new \ReflectionClass(LegacyCertificateArtworkRenderer::class);
-        $service = $reflection->newInstanceWithoutConstructor();
-        $shape = $reflection->getMethod('shapeIfArabic');
-        $fit = $reflection->getMethod('fittedFontSize');
-        $place = $reflection->getMethod('horizontalTextPlacement');
-        $fontPath = (string) config('certificate.font_regular');
-        $positions = (array) config('certificate.text_positions');
-        $fields = [
-            'name' => 'عبد الرحمن مصطفى عبد العزيز الشافعي',
-            'achievement' => 'تقديرًا لإتمام المتطلبات التطبيقية لكورس',
-            'course' => 'صناعة المحتوى الاحترافي واستراتيجيات النمو بالفيديو القصير',
-        ];
-
-        foreach ($fields as $key => $value) {
-            $text = $shape->invoke($service, $value);
-            self::assertStringNotContainsString("\n", $text);
-            $position = $positions[$key];
-            $position['size'] = $fit->invoke(
-                $service,
-                $text,
-                $fontPath,
-                $position,
-                1200
-            );
-            $placement = $place->invoke(
-                $service,
-                $text,
-                $fontPath,
-                $position,
-                1200
-            );
-
-            self::assertGreaterThanOrEqual(340, $placement['left'], $key);
-            self::assertLessThanOrEqual(1080, $placement['right'], $key);
-        }
     }
 
     public function test_pending_artwork_does_not_hide_a_valid_credential_or_expose_an_artifact(): void

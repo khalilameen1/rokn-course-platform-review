@@ -62,7 +62,16 @@ final class CertificateController extends Controller
         $presentable->each(static fn (Certificate $certificate) => $certificate->setRelation('user', $user));
 
         return $this->responses->success(
-            CertificateResource::collection($presentable->values()),
+            $presentable->values()->map(static fn (Certificate $certificate) => new CertificateResource(
+                $certificate,
+                // Inventory uses the recorded artifact. The single-course
+                // status and public delivery still verify the actual file.
+                isset($validated['course_id']) ? null : (
+                    $certificate->hasRecordedArtifact()
+                    && $certificate->recovery_failed_at === null
+                    && ! filled($certificate->generation_lease_id)
+                )
+            )),
             'تم تحميل الشهادات',
             additional: [
                 ...($remaining !== null ? ['remaining_course_ids' => $remaining] : []),
@@ -105,7 +114,7 @@ final class CertificateController extends Controller
             return $this->pendingResponse($certificate);
         }
 
-        return $this->responses->success(new CertificateResource($certificate), 'تم تحميل الشهادة');
+        return $this->responses->success(new CertificateResource($certificate, true), 'تم تحميل الشهادة');
     }
 
     /** Issue a new certificate or recover its pending artifact. */
@@ -133,7 +142,7 @@ final class CertificateController extends Controller
                 return $this->pendingResponse($certificate, requestRecovery: true);
             }
 
-            return $this->responses->success(new CertificateResource($certificate), 'تم تحميل الشهادة');
+            return $this->responses->success(new CertificateResource($certificate, true), 'تم تحميل الشهادة');
         }
 
         $course = Course::find($courseId);
@@ -195,7 +204,7 @@ final class CertificateController extends Controller
             return $this->pendingResponse($certificate, requestRecovery: true);
         }
 
-        return $this->responses->success(new CertificateResource($certificate), 'تم إصدار الشهادة');
+        return $this->responses->success(new CertificateResource($certificate, true), 'تم إصدار الشهادة');
     }
 
     /** @param array{included:bool,available:bool,reason:string} $eligibility */
@@ -271,6 +280,7 @@ final class CertificateController extends Controller
             'can_retry' => $certificate->canRetryPendingArtifact(),
             'retry_scheduled_at' => $retryAt?->toIso8601String(),
             'status_endpoint' => "/api/v1/certificates/{$courseId}",
+            'certificate' => (new CertificateResource($certificate, false))->resolve(),
         ], $retryAt === null ? 'نجهّز شهادتك الآن' : 'سنعيد تجهيز الشهادة تلقائيًا', 202, ['code' => 'certificate_generating'])
             ->header('Retry-After', (string) $pollAfter);
     }

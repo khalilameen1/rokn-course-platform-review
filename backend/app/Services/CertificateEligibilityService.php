@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Certificate;
 use App\Models\Course;
 use App\Models\CourseEnrollment;
 use App\Models\CourseSection;
@@ -53,6 +54,10 @@ final readonly class CertificateEligibilityService
             ->pluck('id')
             ->map(fn ($id): int => (int) $id)
             ->flip();
+        $revokedCourseIds = Certificate::query()->forUser((int) $user->id)
+            ->whereIntegerInRaw('course_id', $courses->keys())
+            ->where(fn ($query) => $query->where('status', 'revoked')->orWhereNotNull('revoked_at'))
+            ->pluck('course_id')->flip();
 
         $result = [];
         $coursesRequiringEvidence = collect();
@@ -91,6 +96,15 @@ final readonly class CertificateEligibilityService
                     'included' => true,
                     'available' => false,
                     'reason' => 'financial_review',
+                ];
+
+                continue;
+            }
+            if ($revokedCourseIds->has($courseId)) {
+                $result[$courseId] = [
+                    'included' => true,
+                    'available' => false,
+                    'reason' => 'revoked',
                 ];
 
                 continue;

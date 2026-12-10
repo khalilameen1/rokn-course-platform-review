@@ -120,18 +120,24 @@ class Certificate extends Model
 
     public function hasStoredArtifact(): bool
     {
-        $path = trim((string) $this->image_path);
-        if ($path === '' || $path === 'pending' || ! $this->isActiveCredential()) {
+        if (! $this->hasRecordedArtifact()) {
             return false;
         }
 
         try {
-            return Storage::disk((string) config('certificate.disk', 'public'))->exists($path);
+            return Storage::disk((string) config('certificate.disk', 'public'))->exists(trim((string) $this->image_path));
         } catch (\Throwable $exception) {
             report($exception);
 
             return false;
         }
+    }
+
+    public function hasRecordedArtifact(): bool
+    {
+        $path = trim((string) $this->image_path);
+
+        return $path !== '' && $path !== 'pending' && $this->isActiveCredential();
     }
 
     /**
@@ -211,12 +217,11 @@ class Certificate extends Model
             || ! is_array($evidence) || ! array_is_list($evidence)) {
             return false;
         }
-        if ($this->certificate_completion_text === '') {
-            if ($evidence !== []) {
-                return false;
-            }
-        } else {
-            if ($revision === null || $evidence === []) {
+        if ($this->certificate_completion_text !== '' && $evidence === []) {
+            return false;
+        }
+        if ($evidence !== []) {
+            if ($revision === null) {
                 return false;
             }
             $projectIds = [];
@@ -249,6 +254,10 @@ class Certificate extends Model
             || ! isset($url['host'])
             || isset($url['user']) || isset($url['pass']) || isset($url['port'])
             || isset($url['query']) || isset($url['fragment'])) {
+            return false;
+        }
+
+        if ($qr['type'] === 'portfolio' && $evidence === []) {
             return false;
         }
 
