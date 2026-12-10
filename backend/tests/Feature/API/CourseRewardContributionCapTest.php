@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature\API;
 
-use App\Http\Middleware\WebsiteVisitorCount;
 use App\Models\Bill;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
@@ -41,7 +40,6 @@ final class CourseRewardContributionCapTest extends TestCase
 
         $this->artisan('migrate:fresh', ['--force' => true])
             ->assertExitCode(0);
-        $this->withoutMiddleware(WebsiteVisitorCount::class);
 
         // The disposable SQLite schema intentionally retains tenant columns
         // that the production MySQL cutover removes. Supply their legacy test
@@ -56,7 +54,6 @@ final class CourseRewardContributionCapTest extends TestCase
         }
 
         Setting::query()->create([
-            'site_name_ar' => 'Rokn',
             'max_reward_contribution_per_course' => 100,
             'max_course_promotion_percent' => 20,
             'reward_discount_percent' => 20, 'reward_coin_piastres' => 10,

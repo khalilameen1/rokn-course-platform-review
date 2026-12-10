@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Admin\CoinEarningMethodController;
-use App\Http\Requests\Admin\CoinEarningMethodProfileRequest;
-use App\Http\Requests\Admin\RewardRuleProfileRequest;
-use App\Http\Requests\Admin\RewardSettingsRequest;
 use App\Models\CoinEarningMethod;
 use App\Models\RewardRule;
 use App\Models\Setting;
@@ -15,15 +11,23 @@ use App\Models\User;
 use App\Services\WalletQueryService;
 use App\Support\RewardConfigurationVersion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
-use Tests\Support\ValidatesFormRequests;
+use Filament\Facades\Filament;
+use Livewire\Livewire;
+use App\Filament\Pages\RewardSettings;
+use App\Filament\Resources\CoinEarningMethodResource\Pages\EditCoinEarningMethod;
+use App\Filament\Resources\RewardRuleResource\Pages\EditRewardRule;
 use Tests\TestCase;
 
 final class AdminCoinRewardConfigurationTest extends TestCase
 {
     use RefreshDatabase;
-    use ValidatesFormRequests;
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $this->actingAs(User::query()->forceCreate(['name_ar' => 'مدير', 'role' => 'admin', 'active' => true]), 'web');
+    }
 
     public function test_rewards_help_is_separate_from_legacy_copy_and_invalidates_the_projection(): void
     {
@@ -32,7 +36,7 @@ final class AdminCoinRewardConfigurationTest extends TestCase
         $user = User::query()->forceCreate(['name' => 'Rewards test', 'email' => 'rewards-help@example.test', 'role' => 'client', 'active' => true, 'wallet_coins' => 0, 'wallet_purchased_coins' => 0, 'wallet_reward_coins' => 0]);
         $wallet = app(WalletQueryService::class);
         $wallet->summary($user);
-        $this->controller()->updateSettings($this->settingsRequest($setting->fresh(), ['rewards_help_ar' => 'خصمك يظهر قبل الدفع']));
+        $this->saveForm(RewardSettings::class, ['rewards_help_ar' => 'خصمك يظهر قبل الدفع']);
         self::assertSame('خصمك يظهر قبل الدفع', $setting->fresh()->rewards_help_ar);
         self::assertSame('نص النسخة السابقة', $setting->fresh()->how_to_use_coins_ar);
         self::assertSame('خصمك يظهر قبل الدفع', $wallet->summary($user)['rewards']['help']);
@@ -42,7 +46,7 @@ final class AdminCoinRewardConfigurationTest extends TestCase
     {
         $setting = Setting::query()->firstOrCreate([]);
         $this->expectException(ValidationException::class);
-        $this->controller()->updateSettings($this->settingsRequest($setting, ['rewards_help_ar' => str_repeat('أ', 601)]));
+        $this->saveForm(RewardSettings::class, ['rewards_help_ar' => str_repeat('أ', 601)]);
     }
 
     public function test_active_reward_cannot_save_a_positive_cap_smaller_than_one_payout(): void
@@ -50,13 +54,10 @@ final class AdminCoinRewardConfigurationTest extends TestCase
         $rule = $this->rule('course_completed', 200, 400);
 
         try {
-            $this->controller()->updateRewardRule(
-                $this->ruleRequest($rule, [
+            $this->saveForm(EditRewardRule::class, [
                     'coins_amount' => 200,
                     'rolling_30_day_cap' => 100,
-                ]),
-                $rule
-            );
+                ], $rule->id);
             self::fail('An active reward must not save a cap that can never fund one payout.');
         } catch (ValidationException $exception) {
             self::assertArrayHasKey('rolling_30_day_cap', $exception->errors());
@@ -69,24 +70,18 @@ final class AdminCoinRewardConfigurationTest extends TestCase
     {
         $rule = $this->rule('course_completed', 200, 400);
 
-        $this->controller()->updateRewardRule(
-            $this->ruleRequest($rule, [
+        $this->saveForm(EditRewardRule::class, [
                 'is_active' => '0',
                 'rolling_30_day_cap' => '',
-            ]),
-            $rule
-        );
+            ], $rule->id);
         self::assertFalse($rule->fresh()->is_active);
         self::assertNull($rule->fresh()->rolling_30_day_cap);
 
         $rule->forceFill(['is_active' => true])->save();
-        $this->controller()->updateRewardRule(
-            $this->ruleRequest($rule->fresh(), [
+        $this->saveForm(EditRewardRule::class, [
                 'is_active' => '1',
                 'rolling_30_day_cap' => 0,
-            ]),
-            $rule->fresh()
-        );
+            ], $rule->id);
         self::assertTrue($rule->fresh()->is_active);
         self::assertSame(0, $rule->fresh()->rolling_30_day_cap);
     }
@@ -95,13 +90,7 @@ final class AdminCoinRewardConfigurationTest extends TestCase
     {
         $rule = $this->rule('daily_checkin', 20, 200);
 
-        $request = $this->ruleRequest($rule, [
-            'interval_count' => null,
-            'daily_cap' => 999,
-        ]);
-        $request->request->remove('interval_count');
-
-        $this->controller()->updateRewardRule($request, $rule);
+        $this->saveForm(EditRewardRule::class, ['daily_cap' => 999], $rule->id);
 
         $rule->refresh();
         self::assertSame(1, $rule->interval_count);
@@ -114,13 +103,10 @@ final class AdminCoinRewardConfigurationTest extends TestCase
         $rule->forceFill(['daily_cap' => 40, 'interval_count' => 5])->save();
 
         try {
-            $this->controller()->updateRewardRule(
-                $this->ruleRequest($rule->fresh(), [
+            $this->saveForm(EditRewardRule::class, [
                     'interval_count' => 5,
                     'daily_cap' => 10,
-                ]),
-                $rule->fresh()
-            );
+                ], $rule->id);
             self::fail('A study cap below one indivisible reward must be rejected.');
         } catch (ValidationException $exception) {
             self::assertArrayHasKey('daily_cap', $exception->errors());
@@ -133,10 +119,7 @@ final class AdminCoinRewardConfigurationTest extends TestCase
         $rule->forceFill(['interval_count' => 7])->save();
 
         try {
-            $this->controller()->updateRewardRule(
-                $this->ruleRequest($rule->fresh(), ['interval_count' => 1]),
-                $rule->fresh()
-            );
+            $this->saveForm(EditRewardRule::class, ['interval_count' => 1], $rule->id);
             self::fail('The dashboard must match the runtime two-day minimum.');
         } catch (ValidationException $exception) {
             self::assertArrayHasKey('interval_count', $exception->errors());
@@ -162,23 +145,17 @@ final class AdminCoinRewardConfigurationTest extends TestCase
         ]);
 
         try {
-            $this->controller()->update(
-                $this->methodRequest($method, ['coins_amount' => 150]),
-                $method
-            );
+            $this->saveForm(EditCoinEarningMethod::class, ['coins_amount' => 150], $method->id);
             self::fail('An active task must not promise more than its wallet can credit.');
         } catch (ValidationException $exception) {
             self::assertArrayHasKey('coins_amount', $exception->errors());
         }
         self::assertSame(50, $method->fresh()->coins_amount);
 
-        $this->controller()->update(
-            $this->methodRequest($method->fresh(), [
+        $this->saveForm(EditCoinEarningMethod::class, [
                 'coins_amount' => 150,
                 'is_active' => '0',
-            ]),
-            $method->fresh()
-        );
+            ], $method->id);
         self::assertFalse($method->fresh()->is_active);
         self::assertSame(150, $method->fresh()->coins_amount);
     }
@@ -195,19 +172,19 @@ final class AdminCoinRewardConfigurationTest extends TestCase
         $welcome = $this->rule('welcome_bonus', 20, null);
 
         try {
-            $this->controller()->updateSettings($this->settingsRequest($setting, [
+            $this->saveForm(RewardSettings::class, [
                 'how_to_use_coins_ar' => str_repeat('أ', 12001),
-            ]));
+            ]);
             self::fail('The dashboard must reject copy that cannot fit its TEXT column.');
         } catch (ValidationException $exception) {
             self::assertArrayHasKey('how_to_use_coins_ar', $exception->errors());
         }
 
         try {
-            $this->controller()->updateSettings($this->settingsRequest($setting->fresh(), [
+            $this->saveForm(RewardSettings::class, [
                 'reward_balance_cap' => 25,
                 'recommended_provider_bonus_coins' => 9,
-            ]));
+            ]);
             self::fail('The recommended welcome offer must fit the configured reward balance cap.');
         } catch (ValidationException $exception) {
             self::assertArrayHasKey('recommended_provider_bonus_coins', $exception->errors());
@@ -241,9 +218,9 @@ final class AdminCoinRewardConfigurationTest extends TestCase
         ]);
 
         try {
-            $this->controller()->updateSettings($this->settingsRequest($setting, [
+            $this->saveForm(RewardSettings::class, [
                 'reward_balance_cap' => 40,
-            ]));
+            ]);
             self::fail('A settings save must not strand an active task above the new cap.');
         } catch (ValidationException $exception) {
             self::assertArrayHasKey('reward_balance_cap', $exception->errors());
@@ -265,9 +242,8 @@ final class AdminCoinRewardConfigurationTest extends TestCase
                 'title_ar' => 'زيارة الموقع', 'title_en' => 'Visit site', 'action_key' => $method->action_key,
                 'coins_amount' => 10, 'editor_version' => RewardConfigurationVersion::method($method),
             ];
-            $request = $this->validatedFormRequest(CoinEarningMethodProfileRequest::class,
-                Request::create('/', 'PUT', $payload), 'admin.coin-earning-methods.update', ['coin_earning_method' => $method]);
-            $this->controller()->update($request, $method);
+            unset($payload['editor_version']);
+            $this->saveForm(EditCoinEarningMethod::class, $payload, $method->id);
             $method->refresh();
         };
         $edit([]);
@@ -287,19 +263,23 @@ final class AdminCoinRewardConfigurationTest extends TestCase
     {
         $rule = $this->rule('study_session', 10, 100);
         $rule->update(['interval_count' => 5, 'daily_cap' => 20]);
-        $request = $this->validatedFormRequest(RewardRuleProfileRequest::class, Request::create('/', 'PUT', [
-            'event_key' => 'study_session', 'title_ar' => 'دراسة', 'coins_amount' => 10,
-            'editor_version' => RewardConfigurationVersion::rule($rule),
-        ]), 'admin.reward-rules.update', ['rewardRule' => $rule]);
-        $this->controller()->updateRewardRule($request, $rule);
+        $this->saveForm(EditRewardRule::class, ['title_ar' => 'دراسة'], $rule->id);
         $rule->refresh();
         self::assertTrue($rule->is_active);
         self::assertSame([5, 20, 100, 10], [$rule->interval_count, $rule->daily_cap, $rule->rolling_30_day_cap, $rule->sort_order]);
     }
 
-    private function controller(): CoinEarningMethodController
+    private function saveForm(string $page, array $changes, ?int $id = null): void
     {
-        return app(CoinEarningMethodController::class);
+        $form = Livewire::test($page, $id ? ['record' => $id] : [])->fillForm($changes)->call('save');
+        $errors = $form->instance()->getErrorBag()->getMessages();
+        if ($errors !== []) {
+            $fields = [];
+            foreach ($errors as $field => $messages) {
+                $fields[str_starts_with($field, 'data.') ? substr($field, 5) : $field] = $messages;
+            }
+            throw ValidationException::withMessages($fields);
+        }
     }
 
     private function rule(string $event, int $amount, ?int $rollingCap): RewardRule
@@ -314,65 +294,5 @@ final class AdminCoinRewardConfigurationTest extends TestCase
             'is_active' => true,
             'sort_order' => 10,
         ]);
-    }
-
-    /** @param array<string, mixed> $overrides */
-    private function ruleRequest(RewardRule $rule, array $overrides = []): RewardRuleProfileRequest
-    {
-        $request = Request::create('/dashboard/reward-rules/'.$rule->id, 'PUT', array_replace([
-            'event_key' => $rule->event_key,
-            'title_ar' => $rule->title_ar,
-            'title_en' => $rule->title_en,
-            'coins_amount' => $rule->coins_amount,
-            'interval_count' => $rule->interval_count,
-            'daily_cap' => $rule->daily_cap,
-            'rolling_30_day_cap' => $rule->rolling_30_day_cap,
-            'sort_order' => $rule->sort_order,
-            'is_active' => $rule->is_active ? '1' : '0',
-            'editor_version' => RewardConfigurationVersion::rule($rule),
-        ], $overrides));
-
-        return $this->validatedFormRequest(RewardRuleProfileRequest::class, $request, 'admin.reward-rules.update', ['rewardRule' => $rule]);
-    }
-
-    /** @param array<string, mixed> $overrides */
-    private function settingsRequest(Setting $setting, array $overrides = []): RewardSettingsRequest
-    {
-        $request = Request::create('/dashboard/coin-earning-methods-settings', 'POST', array_replace([
-            'how_to_use_coins_ar' => $setting->how_to_use_coins_ar,
-            'how_to_use_coins_en' => $setting->how_to_use_coins_en,
-            'reward_balance_cap' => $setting->reward_balance_cap ?? 1200,
-            'max_reward_contribution_per_course' => $setting->max_reward_contribution_per_course ?? 1200,
-            'recommended_social_provider' => $setting->recommended_social_provider ?: 'google',
-            'recommended_provider_bonus_coins' => $setting->recommended_provider_bonus_coins ?? 0,
-            'recommended_provider_badge_ar' => $setting->recommended_provider_badge_ar,
-            'recommended_provider_badge_en' => $setting->recommended_provider_badge_en,
-            'editor_version' => RewardConfigurationVersion::settings($setting),
-        ], $overrides));
-
-        return $this->validatedFormRequest(RewardSettingsRequest::class, $request);
-    }
-
-    /** @param array<string, mixed> $overrides */
-    private function methodRequest(CoinEarningMethod $method, array $overrides = []): CoinEarningMethodProfileRequest
-    {
-        $request = Request::create('/dashboard/coin-earning-methods/'.$method->id, 'PUT', array_replace([
-            'title_ar' => $method->title_ar,
-            'title_en' => $method->title_en,
-            'coins_amount' => $method->coins_amount,
-            'action_key' => $method->action_key,
-            'campaign_key' => $method->campaign_key,
-            'action_url' => $method->action_url,
-            'requires_external_visit' => $method->requires_external_visit ? '1' : '0',
-            'verification_delay_seconds' => $method->verification_delay_seconds,
-            'starts_at' => null,
-            'ends_at' => null,
-            'total_claim_limit' => $method->total_claim_limit,
-            'sort_order' => $method->sort_order,
-            'is_active' => $method->is_active ? '1' : '0',
-            'editor_version' => RewardConfigurationVersion::method($method),
-        ], $overrides));
-
-        return $this->validatedFormRequest(CoinEarningMethodProfileRequest::class, $request, 'admin.coin-earning-methods.update', ['coin_earning_method' => $method]);
     }
 }

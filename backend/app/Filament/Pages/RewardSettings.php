@@ -82,7 +82,7 @@ final class RewardSettings extends Page
                 Textarea::make('rewards_help_en')->label('الشرح بالإنجليزية')->rows(3)->maxLength(LearningRewardConfigurationService::HELP_MAX_LENGTH)->extraInputAttributes(['dir' => 'ltr']),
             ]),
             Section::make('حدود المكافآت والخصم')->columns(2)->schema([
-                $amount('reward_balance_cap')->label('أقصى رصيد مكافآت بالعملات'),
+                $amount('reward_balance_cap')->label('أقصى رصيد مكافآت بالعملات')->helperText('عند امتلاء الرصيد تؤجّل مكافأة الإنجاز حتى يتاح مكان لها'),
                 TextInput::make('reward_coin_piastres')->label('قيمة العملة عند شراء كورس')->suffix('قرش')->integer()->required()->minValue(0)->maxValue(100000),
                 TextInput::make('reward_discount_percent')->label('أقصى خصم من سعر الفئة بالجنيه')->suffix('٪')->integer()->required()->minValue(0)->maxValue(99),
                 TextInput::make('max_course_promotion_percent')->label('أقصى خصم للمكافآت والكوبونات معًا')->suffix('٪')

@@ -24,7 +24,7 @@ final readonly class WalletQueryService
             $setting = Cache::remember('wallet:public-settings:v2', 30, fn () => Setting::query()->first()
             ) ?? new Setting;
         } catch (Throwable) {
-            $setting = Setting::query()->first() ?? new Setting;
+            $setting = Setting::query()->firstOrNew([]);
         }
 
         // A read must never queue behind, or block, wallet writers, which
@@ -49,7 +49,7 @@ final readonly class WalletQueryService
                 ->where('reward_amount', '>', 0)
                 ->latest('id')->limit(10)->get()
                 ->map(function (WalletTransaction $transaction): array {
-                    $item = $this->payload($transaction);
+                    $item = $this->payload($transaction, true);
 
                     return [
                         'id' => $item['id'],
@@ -103,16 +103,17 @@ final readonly class WalletQueryService
     /**
      * @return array<string, mixed>
      */
-    public function transactions(User $user, int $perPage): array
+    public function transactions(User $user, int $perPage, bool $rewardsOnly = false): array
     {
         $transactions = WalletTransaction::query()
             ->where('user_id', $user->id)
+            ->when($rewardsOnly, fn ($query) => $query->where('reward_amount', '>', 0))
             ->latest('id')
             ->paginate($perPage);
 
         return [
             'transactions' => $transactions->getCollection()
-                ->map(fn (WalletTransaction $item): array => $this->payload($item)),
+                ->map(fn (WalletTransaction $item): array => $this->payload($item, $rewardsOnly)),
             'pagination' => [
                 'current_page' => $transactions->currentPage(),
                 'last_page' => $transactions->lastPage(),
@@ -125,9 +126,11 @@ final readonly class WalletQueryService
     /**
      * @return array<string, mixed>
      */
-    private function payload(WalletTransaction $transaction): array
+    private function payload(WalletTransaction $transaction, bool $rewardsOnly = false): array
     {
-        $labels = $this->transactionLabels($transaction);
+        $labels = $rewardsOnly && $transaction->category === 'course_purchase' && $transaction->direction === WalletTransaction::DIRECTION_DEBIT
+            ? ['ar' => 'خصم على اشتراك كورس', 'en' => 'Course subscription discount']
+            : $this->transactionLabels($transaction);
 
         return [
             'id' => $transaction->public_id,
@@ -156,7 +159,7 @@ final readonly class WalletQueryService
     {
         return match ((string) $transaction->category) {
             'package_purchase' => ['ar' => 'شحن رصيد', 'en' => 'Balance top-up'],
-            'welcome_bonus' => ['ar' => 'هدية ترحيبية', 'en' => 'Welcome gift'],
+            'welcome_bonus' => ['ar' => 'مكافأة الترحيب', 'en' => 'Welcome gift'],
             'task_reward' => ['ar' => 'مكافأة مهمة', 'en' => 'Task reward'],
             'daily_learning_reward' => ['ar' => 'مكافأة يومية', 'en' => 'Daily reward'],
             'streak_reward' => ['ar' => 'مكافأة الاستمرارية', 'en' => 'Streak reward'],
@@ -165,6 +168,7 @@ final readonly class WalletQueryService
             'course_completion_reward' => ['ar' => 'مكافأة إتمام كورس', 'en' => 'Course completion reward'],
             'course_purchase' => ['ar' => 'فتح كورس', 'en' => 'Course access'],
             'course_full_track_upgrade' => ['ar' => 'ترقية دعم الكورس', 'en' => 'Course support upgrade'],
+            CourseOrderCompensation::CATEGORY => ['ar' => 'تعويض خدمة الكورس', 'en' => 'Course service compensation'],
             'package_reversal' => ['ar' => 'مراجعة عملية شحن', 'en' => 'Top-up review'],
             'package_reversal_resolution' => ['ar' => 'تسوية عملية شحن', 'en' => 'Top-up resolution'],
             default => $transaction->direction === WalletTransaction::DIRECTION_CREDIT

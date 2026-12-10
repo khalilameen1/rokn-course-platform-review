@@ -1,3 +1,4 @@
+import {createSingleFlight} from '../../utils/singleFlight';
 import {publicRequest} from '../../constants/api';
 import {
   assertAccountSessionBoundary,
@@ -5,13 +6,10 @@ import {
   type AccountSessionBoundary,
 } from '../accountStorage';
 import {invalidateCheckinDashboard} from '../query/learningInvalidation';
-import {IS_STORE_DISTRIBUTION} from '../../constants/distribution';
 import {
   notifyWalletSettlement,
   subscribeWalletSettlements,
 } from '../walletSettlement';
-import type {CoinPackage} from './coinPackageMapper';
-import {mapCoinPackages} from './coinPackageMapper';
 import {mapRewardWallet, type RewardTransaction} from './rewardWalletMapper';
 import {
   isApiRecord,
@@ -46,11 +44,11 @@ export type WalletSnapshot = {
   rewardTransactions?: RewardTransaction[];
   rewardRules?: string[];
   balance: number;
-  spendableBalance: number;
+  spendableBalance?: number;
   paidBalance: number;
   rewardBalance: number;
-  rewardContributionCap: number;
-  spendPolicy: string;
+  rewardContributionCap?: number;
+  spendPolicy?: string;
   coinRules: string[];
   transactions: Array<{
     id: string;
@@ -61,6 +59,7 @@ export type WalletSnapshot = {
 };
 
 export type RewardResult = {
+  activityDate?: string;
   awarded: number;
   balance: number;
   rewardBalance: number;
@@ -79,35 +78,37 @@ const financialSnapshot = (data: WalletDto) => {
     data.reward_balance,
     'WALLET_REWARD_BALANCE',
   );
-  const spendableBalance = requireNonNegativeNumber(
-    data.course_spendable_balance,
-    'WALLET_SPENDABLE_BALANCE',
-  );
-  if (
-    paidBalance > balance ||
-    rewardBalance > balance ||
-    paidBalance + rewardBalance !== balance ||
-    spendableBalance > balance
-  ) {
+  if (paidBalance + rewardBalance !== balance) {
     throw new Error('API_CONTRACT_INVALID_WALLET_BREAKDOWN');
   }
-  return {balance, paidBalance, rewardBalance, spendableBalance};
+  const balances = {balance, paidBalance, rewardBalance};
+  if (data.course_spendable_balance === undefined && data.reward_contribution_cap_per_course === undefined && data.spend_policy === undefined) {
+    return balances;
+  }
+  const spendableBalance = requireNonNegativeNumber(data.course_spendable_balance, 'WALLET_SPENDABLE_BALANCE');
+  const rewardContributionCap = requireNonNegativeNumber(data.reward_contribution_cap_per_course, 'WALLET_REWARD_CONTRIBUTION_CAP');
+  const spendPolicy = String(data.spend_policy || '').trim();
+  if (spendPolicy !== 'reward_first_then_paid' || spendableBalance !== paidBalance + Math.min(rewardBalance, rewardContributionCap)) {
+    throw new Error('API_CONTRACT_INVALID_WALLET_BREAKDOWN');
+  }
+  return {...balances, spendableBalance, rewardContributionCap, spendPolicy};
 };
 
-const dailyRewardFlights = new Map<string, Promise<RewardResult>>();
+const dailyRewardFlights = createSingleFlight<RewardResult>();
 
 export const claimDailyReward = async (
   ownerBoundary?: AccountSessionBoundary,
 ): Promise<RewardResult> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   const flightKey = `${boundary.scope}:${boundary.epoch}`;
-  const existing = dailyRewardFlights.get(flightKey);
-  if (existing) return existing;
-  const flight = (async () => {
+  return dailyRewardFlights(flightKey, async () => {
     assertAccountSessionBoundary(boundary);
     const data = payload(await publicRequest.post('rewards/daily'));
     assertAccountSessionBoundary(boundary);
     const result = {
+      ...(typeof data.activity_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.activity_date)
+        ? {activityDate: data.activity_date}
+        : {}),
       awarded: requireNonNegativeNumber(data.awarded, 'REWARD_AWARDED'),
       balance: requireNonNegativeNumber(data.balance, 'REWARD_BALANCE'),
       rewardBalance: requireNonNegativeNumber(
@@ -120,13 +121,23 @@ export const claimDailyReward = async (
     notifyWalletSettlement(boundary);
     invalidateCheckinDashboard(boundary.scope);
     return result;
-  })().finally(() => {
-    if (dailyRewardFlights.get(flightKey) === flight) {
-      dailyRewardFlights.delete(flightKey);
-    }
   });
-  dailyRewardFlights.set(flightKey, flight);
-  return flight;
+};
+
+export const getRewardHistoryPage = async (page: number, boundary: AccountSessionBoundary) => {
+  assertAccountSessionBoundary(boundary);
+  const result = payload(await publicRequest.get('wallet/transactions', {
+    params: {bucket: 'reward', per_page: 20, page},
+  }));
+  assertAccountSessionBoundary(boundary);
+  if (!Array.isArray(result.transactions) || !isApiRecord(result.pagination) ||
+      Number(result.pagination.current_page) !== page || !Number.isInteger(Number(result.pagination.last_page))) {
+    throw new Error('API_CONTRACT_INVALID_REWARD_HISTORY');
+  }
+  return {
+    entries: mapRewardWallet(undefined, result.transactions, 0).transactions,
+    nextPage: page < Number(result.pagination.last_page) ? page + 1 : undefined,
+  };
 };
 
 export const getWallet = async (): Promise<WalletSnapshot> => {
@@ -155,21 +166,7 @@ export const getWallet = async (): Promise<WalletSnapshot> => {
   } finally {
     unsubscribe();
   }
-  const {balance, paidBalance, rewardBalance, spendableBalance} =
-    financialSnapshot(data);
-  const rewardContributionCap = requireNonNegativeNumber(
-    data.reward_contribution_cap_per_course,
-    'WALLET_REWARD_CONTRIBUTION_CAP',
-  );
-  const spendPolicy = String(data.spend_policy || '').trim();
-  if (
-    spendPolicy !== 'reward_first_then_paid' ||
-    spendableBalance !==
-      paidBalance + Math.min(rewardBalance, rewardContributionCap)
-  ) {
-    throw new Error('API_CONTRACT_INVALID_WALLET_BREAKDOWN');
-  }
-
+  const balances = financialSnapshot(data);
   const seenTransactionIds = new Set<string>();
   if (
     !Array.isArray(data.recent_transactions) ||
@@ -200,17 +197,12 @@ export const getWallet = async (): Promise<WalletSnapshot> => {
   const rewards = mapRewardWallet(
     data.rewards,
     data.recent_transactions,
-    rewardBalance,
+    balances.rewardBalance,
   );
   const snapshot: WalletSnapshot = {
     rewardTransactions: rewards.transactions,
     rewardRules: rewards.rules,
-    balance,
-    paidBalance,
-    rewardBalance,
-    spendableBalance,
-    rewardContributionCap,
-    spendPolicy,
+    ...balances,
     coinRules: Array.isArray(data.coin_rules)
       ? data.coin_rules.map(String).filter(Boolean)
       : typeof data.coin_rules === 'string'
@@ -232,27 +224,4 @@ export const getWallet = async (): Promise<WalletSnapshot> => {
   };
   assertAccountSessionBoundary(boundary);
   return snapshot;
-};
-
-export const getCoinPackages = async (): Promise<CoinPackage[]> => {
-  const boundary = await captureAccountSessionBoundary();
-  const data = payload<unknown>(await publicRequest.get('packages'));
-  assertAccountSessionBoundary(boundary);
-  const items = Array.isArray(data)
-    ? data
-    : isApiRecord(data)
-    ? data.packages
-    : null;
-  if (!isResourceListPayload(items)) {
-    throw new Error('API_CONTRACT_INVALID_COIN_PACKAGES');
-  }
-  const packages = mapCoinPackages(items, 'API_CONTRACT_INVALID_COIN_PACKAGES');
-  assertAccountSessionBoundary(boundary);
-  if (!IS_STORE_DISTRIBUTION) return packages;
-
-  const {hydrateNativeStorePackages} = await import('../nativeStoreBilling');
-  assertAccountSessionBoundary(boundary);
-  const hydrated = await hydrateNativeStorePackages(packages);
-  assertAccountSessionBoundary(boundary);
-  return hydrated;
 };
