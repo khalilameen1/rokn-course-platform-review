@@ -28,6 +28,9 @@ describe('guest catalogue session boundary', () => {
         success: true,
         data: {
           courses: [],
+          home_rows: [
+            {id: 81, name_ar: 'تصوير', home_order: 4, show_on_home: true},
+          ],
           catalogue_revision: 1,
           pagination: {current_page: 1, last_page: 1, total: 0},
         },
@@ -37,6 +40,7 @@ describe('guest catalogue session boundary', () => {
     await expect(hasSession()).resolves.toBe(false);
     await expect(getPublishedCoursesPage()).resolves.toMatchObject({
       courses: [],
+      homeRows: [{id: '81', title: 'تصوير', order: 4}],
       page: 1,
       hasMore: false,
     });
@@ -61,7 +65,8 @@ describe('guest catalogue session boundary', () => {
               course_id: 52,
               title: 'صناعة المحتوى',
               teacher_name: 'مدرب ركن',
-              image: null,
+              image: 'https://example.test/preview.webp',
+              is_free: true,
               badge: 'مختار لك',
               badge_tone: 'gold',
               is_coming_soon: false,
@@ -86,6 +91,8 @@ describe('guest catalogue session boundary', () => {
           title: 'صناعة المحتوى',
           instructor: 'مدرب ركن',
           label: 'مختار لك',
+          coinPrice: 0,
+          image: {uri: 'https://example.test/preview.webp'},
           durationMinutes: 62,
           owned: false,
         }),
@@ -101,14 +108,25 @@ describe('guest catalogue session boundary', () => {
   });
 
   it('sends the selected category ID without a text filter', async () => {
-    mockGet.mockResolvedValue({data: {data: {
-      items: [], catalogue_revision: 3,
-      pagination: {current_page: 1, last_page: 1, total: 0},
-    }}});
-    await getPublishedCoursesPage({search: 'إدارة الأعمال', classificationId: '17'});
-    expect(mockGet).toHaveBeenCalledWith('search/courses', expect.objectContaining({
-      params: {classification_id: '17', page: 1, per_page: 20},
-    }));
+    mockGet.mockResolvedValue({
+      data: {
+        data: {
+          items: [],
+          catalogue_revision: 3,
+          pagination: {current_page: 1, last_page: 1, total: 0},
+        },
+      },
+    });
+    await getPublishedCoursesPage({
+      search: 'إدارة الأعمال',
+      classificationId: '17',
+    });
+    expect(mockGet).toHaveBeenCalledWith(
+      'search/courses',
+      expect.objectContaining({
+        params: {classification_id: '17', page: 1, per_page: 20},
+      }),
+    );
   });
 
   it('requires the catalogue generation declared by the current API', async () => {

@@ -32,6 +32,18 @@ type CatalogueCourseRecord = {
   category: Course['category'];
 };
 
+export const catalogueHomeRows = (value: unknown) =>
+  usableCourseTags(value)
+    .filter(
+      tag =>
+        valueAsBoolean(tag.show_on_home) && /^\d+$/.test(displayText(tag.id)),
+    )
+    .map(tag => ({
+      id: displayText(tag.id),
+      title: displayText(tag.name_ar) || displayText(tag.name_en),
+      order: nonNegativeNumberOr(tag.home_order, 100),
+    }));
+
 const publicCatalogueRecord = (item: CourseDto): CatalogueCourseRecord => {
   const tags = usableCourseTags(item.tags);
   const metadata = isApiRecord(item.metadata) ? item.metadata : {};
@@ -53,17 +65,7 @@ const publicCatalogueRecord = (item: CourseDto): CatalogueCourseRecord => {
     isMainCourse: valueAsBoolean(item.is_main_course),
     isComingSoon: valueAsBoolean(item.is_coming_soon),
     homeSortOrder: nonNegativeNumberOr(item.home_sort_order, 100),
-    homeRows: tags
-      .filter(
-        tag =>
-          valueAsBoolean(tag.show_on_home) && /^\d+$/.test(displayText(tag.id)),
-      )
-      .map(tag => ({
-        id: displayText(tag.id),
-        title: displayText(tag.name_ar) || displayText(tag.name_en),
-        order: nonNegativeNumberOr(tag.home_order, 100),
-      }))
-      .filter(row => row.title.length > 0),
+    homeRows: catalogueHomeRows(tags),
     ...(price === undefined ? {} : {coinPrice: price}),
     ...(duration === undefined ? {} : {durationMinutes: duration}),
     ...(ratingAverage === undefined ? {} : {ratingAverage}),
@@ -90,6 +92,7 @@ const searchCatalogueRecord = (item: CourseDto): CatalogueCourseRecord => {
     isComingSoon: valueAsBoolean(item.is_coming_soon),
     homeSortOrder: 100,
     homeRows: [],
+    ...(valueAsBoolean(item.is_free) ? {coinPrice: 0} : {}),
     ...(duration === undefined ? {} : {durationMinutes: duration}),
     ...(ratingAverage === undefined ? {} : {ratingAverage}),
     ratingsCount,
