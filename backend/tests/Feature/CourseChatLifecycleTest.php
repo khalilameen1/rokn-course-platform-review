@@ -19,11 +19,14 @@ use App\Services\AiStreamCheckpointService;
 use App\Services\AiUsageSettlementService;
 use App\Services\CourseChatPromptContextService;
 use App\Services\CourseChatTurnService;
+use App\Services\CourseHeroSelectionService;
 use App\Services\PaidAiCallExecutionService;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -406,6 +409,67 @@ final class CourseChatLifecycleTest extends LearningPlatformTestCase
         self::assertSame($oldLesson, $turn->fresh()->lesson_id);
         self::assertSame('completed', AiUsageEvent::query()->sole()->status);
         Http::assertSentCount(1);
+
+        // A new request using the same old player link must use the currently
+        // published lesson while the already accepted job keeps its snapshot.
+        $newRequestId = (string) Str::uuid();
+        $this->postJson("/api/v1/courses/{$course->id}/chat", [
+            'client_request_id' => $newRequestId, 'lesson_id' => $oldLesson, 'message' => 'اشرح المثال الجديد',
+        ])->assertOk()->assertJsonPath('data.turn_status', 'queued');
+        $newTurn = CourseChatTurn::query()->where('client_request_id', $newRequestId)->sole();
+        self::assertSame($currentLesson, $newTurn->lesson_id);
+        self::assertNotSame($turn->prompt_version, $newTurn->prompt_version);
+        $newPrompt = Bus::dispatched(GenerateCourseChatReply::class)->last()->messages;
+        self::assertStringContainsString('ترتيب المشاهد بعد النشر', end($newPrompt)['content']);
+        self::assertStringContainsString('الوصف المنشور بعد التعديل', end($newPrompt)['content']);
+        $oldPrompt = $worker->messages;
+        self::assertStringNotContainsString('ترتيب المشاهد بعد النشر', end($oldPrompt)['content']);
+        Http::assertSentCount(1);
+    }
+
+    public function test_home_hero_change_keeps_completed_course_chat_in_the_next_prompt(): void
+    {
+        Schema::table('courses', fn (Blueprint $table) => $table->unsignedBigInteger('authoring_version')->default(1));
+        (require database_path('migrations/2026_09_01_000072_add_publication_revision_to_courses.php'))->up();
+        $locks = require database_path('migrations/2026_09_01_000084_create_admin_singleton_locks_table.php');
+        $locks->up();
+        try {
+            Bus::fake();
+            Http::preventStrayRequests();
+            config(['openrouter.default_model' => 'test/model', 'openrouter.allowed_models' => ['test/model']]);
+            $user = $this->user();
+            app(AiConsentService::class)->record($user, true);
+            $course = $this->course(['authoring_version' => 4, 'last_published_authoring_version' => 4]);
+            $plan = $this->paidPlanTerms($course);
+            $order = $this->order($user, $course, Order::PAYMENT_METHOD_WALLET_COINS, 4000, 4000);
+            $enrollmentId = DB::table('course_enrollments')->insertGetId([
+                'user_id' => $user->id, 'course_id' => $course->id, 'order_id' => $order->id,
+                'access_plan_id' => $plan['id'], 'access_plan_snapshot' => json_encode($plan['snapshot'], JSON_THROW_ON_ERROR),
+                'is_active' => true, 'access_granted_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $promptContext = app(CourseChatPromptContextService::class);
+            $turns = app(CourseChatTurnService::class);
+            $question = 'كيف أرتب الدروس؟';
+            $answer = 'ابدأ بالمثال المشروح';
+            $first = $turns->begin($user->id, $course->id, $enrollmentId, null,
+                (string) Str::uuid(), $question, 'ar', $promptContext->version($course));
+            self::assertTrue($turns->complete($first, $answer));
+
+            app(CourseHeroSelectionService::class)->synchronize($course, 4, true);
+            $course->refresh();
+            self::assertSame(5, (int) $course->authoring_version);
+            self::assertSame(4, $course->publishedRevision());
+            $this->actingAs($user, 'api')->withHeader('Accept-Language', 'ar')
+                ->postJson("/api/v1/courses/{$course->id}/chat", [
+                    'client_request_id' => (string) Str::uuid(), 'message' => 'ما الخطوة الجاية؟',
+                ])->assertOk()->assertJsonPath('data.turn_status', 'queued');
+            $job = Bus::dispatched(GenerateCourseChatReply::class)->sole();
+            self::assertSame(['system', 'user', 'assistant', 'user'], array_column($job->messages, 'role'));
+            self::assertSame($question, $job->messages[1]['content']);
+            self::assertSame($answer, $job->messages[2]['content']);
+        } finally {
+            $locks->down();
+        }
     }
 
     public static function technicalCourseChatQuestions(): array

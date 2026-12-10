@@ -94,7 +94,8 @@ final readonly class CourseChatPromptContextService
             'name_en' => (string) $course->name_en,
             'description_ar' => (string) $course->description_ar,
             'description_en' => (string) $course->description_en,
-            'authoring_version' => (string) $course->authoring_version,
+            // Keep the fingerprint field stable for turns whose editor and published revisions matched.
+            'authoring_version' => (string) $course->publishedRevision(),
         ]);
     }
 
