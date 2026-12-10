@@ -74,11 +74,10 @@ final class ModeratorProjectReviewPrivacyTest extends TestCase
         [$moderator, $student, $submission] = $this->records();
         $this->withoutMiddleware(RequireAdminMfa::class);
 
-        $this->actingAs($moderator)
-            ->post(route('admin.project-submissions.reject', $submission), [
-                'feedback' => 'أعد رفع لقطة واضحة للنتيجة',
-            ])
-            ->assertRedirect(route('admin.project-submissions.show', $submission));
+        $this->actingAs($moderator, 'web');
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('operations'));
+        Livewire::test(\App\Filament\Resources\ProjectSubmissionResource\Pages\ViewProjectSubmission::class, ['record' => $submission->public_id])
+            ->callAction('reject', ['feedback' => 'أعد رفع لقطة واضحة للنتيجة'])->assertHasNoActionErrors();
 
         $submission->refresh();
         self::assertSame(ProjectSubmission::STATUS_NEEDS_RESUBMISSION, $submission->review_status);
@@ -90,8 +89,10 @@ final class ModeratorProjectReviewPrivacyTest extends TestCase
         [$moderator, , $submission] = $this->records();
         $this->withoutMiddleware(RequireAdminMfa::class);
         $before = $submission->fresh()->getRawOriginal();
-        $this->actingAs($moderator)->post(route('admin.project-submissions.reject', $submission), ['feedback' => ''])
-            ->assertSessionHasErrors('feedback');
+        $this->actingAs($moderator, 'web');
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('operations'));
+        Livewire::test(\App\Filament\Resources\ProjectSubmissionResource\Pages\ViewProjectSubmission::class, ['record' => $submission->public_id])
+            ->callAction('reject', ['feedback' => ''])->assertHasActionErrors(['feedback' => 'required']);
         self::assertSame($before, $submission->fresh()->getRawOriginal());
     }
 

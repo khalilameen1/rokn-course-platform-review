@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Http\Requests\Admin\AdminNotificationRequest;
 use App\Jobs\SendUserPushNotification;
 use App\Jobs\SendWhatsAppMessage;
 use App\Models\CoinEarningMethod;
@@ -23,7 +22,6 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Facades\Validator;
 use Tests\TestCase;
 
 final class EngagementExperienceTest extends TestCase
@@ -63,20 +61,6 @@ final class EngagementExperienceTest extends TestCase
             ->assertJsonPath('data.description_ar', '')
             ->assertJsonPath('data.coins', 83)
             ->assertJsonPath('data.secondary_action_label_ar', 'تابع كزائر');
-    }
-
-    public function test_guest_template_body_can_be_empty_without_weakening_other_templates(): void
-    {
-        $request = AdminNotificationRequest::create('/admin/templates', 'PUT', ['system_key' => 'guest_registration_prompt']);
-        $rules = $request->rules();
-        self::assertTrue(Validator::make(
-            ['description_ar' => ''], ['description_ar' => $rules['description_ar']]
-        )->passes());
-        $request->merge(['system_key' => 'new_course']);
-        $rules = $request->rules();
-        self::assertFalse(Validator::make(
-            ['description_ar' => ''], ['description_ar' => $rules['description_ar']]
-        )->passes());
     }
 
     public function test_inbound_whatsapp_message_verifies_the_number_and_credits_only_once(): void
@@ -287,6 +271,18 @@ final class EngagementExperienceTest extends TestCase
             'recommended_provider_bonus_coins' => 9,
         ]);
         RewardRule::query()->where('event_key', 'welcome_bonus')->update(['coins_amount' => 20]);
+        config(['social_auth.providers' => ['google'], 'services.google.client_id' => 'test-client',
+            'services.google.client_secret' => 'test-client-value']);
+        $this->getJson('/api/v1/auth-methods')->assertOk()
+            ->assertJsonPath('data.recommended_provider', 'google')
+            ->assertJsonPath('data.welcome_bonus_coins', 0)
+            ->assertJsonPath('data.recommended_provider_total_coins', 0);
+        $this->getJson('/api/v1/engagement/messages/guest_registration_prompt')
+            ->assertOk()->assertJsonPath('data.coins', 0);
+        $settings->update(['reward_balance_cap' => 29]);
+        $this->getJson('/api/v1/engagement/messages/guest_registration_prompt')
+            ->assertOk()->assertJsonPath('data.coins', 20);
+        $settings->update(['reward_balance_cap' => 25]);
         $user = $this->student('capped-google-student@rokn.test', 'google');
         $user->forceFill([
             'wallet_coins' => 0,

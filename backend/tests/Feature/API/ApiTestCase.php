@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature\API;
 
 use App\Http\Middleware\AppFrontNameSpace;
-use App\Http\Middleware\WebsiteVisitorCount;
 use App\Models\Lesson;
 use App\Models\User;
+use App\Settings\SiteSettings;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -40,7 +40,7 @@ abstract class ApiTestCase extends TestCase
         $this->setUpData();
 
         // Disable middlewares that depend on tenant subdomain state or visitor tracking blocks
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
     }
 
     protected function tearDown(): void
@@ -71,10 +71,9 @@ abstract class ApiTestCase extends TestCase
             $table->timestamps();
         });
 
+        (require database_path('migrations/2026_12_09_000001_move_social_profiles_to_settings.php'))->up();
         Schema::create('settings', function (Blueprint $table) {
             $table->id();
-            $table->string('site_name_ar')->nullable();
-            $table->string('site_name_en')->nullable();
             $table->boolean('enforce_course_section_order')->default(false);
             $table->unsignedInteger('welcome_bonus_coins')->default(20);
             $table->unsignedInteger('reward_balance_cap')->default(1200);
@@ -94,6 +93,7 @@ abstract class ApiTestCase extends TestCase
             $table->timestamps();
         });
 
+        (require database_path('migrations/2026_12_09_000002_move_site_preferences_to_settings.php'))->up();
         Schema::create('users', function (Blueprint $table) {
             $table->id();
             $table->string('name')->nullable();
@@ -625,6 +625,8 @@ abstract class ApiTestCase extends TestCase
         });
 
         Schema::create('api_tokens', function (Blueprint $table) {
+            $table->string('name')->default('app');
+            $table->text('abilities')->nullable();
             $table->unsignedBigInteger('user_id');
             $table->string('token', 80)->unique();
             $table->timestamp('issued_at');
@@ -1147,9 +1149,8 @@ abstract class ApiTestCase extends TestCase
 
     private function setUpData(): void
     {
+        (new SiteSettings)->fill(['site_name_ar' => 'ركن', 'site_name_en' => 'Rokn'])->save();
         DB::table('settings')->insert([
-            'site_name_ar' => 'ركن',
-            'site_name_en' => 'Rokn',
             'enforce_course_section_order' => 0,
             'created_at' => now(),
             'updated_at' => now(),

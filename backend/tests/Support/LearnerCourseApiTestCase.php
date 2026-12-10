@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Support;
 
 use App\Http\Middleware\AppFrontNameSpace;
-use App\Http\Middleware\WebsiteVisitorCount;
 use App\Models\Course;
 use App\Models\User;
 use App\Services\CoursePlanAuthoringService;
@@ -20,7 +19,7 @@ abstract class LearnerCourseApiTestCase extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
     }
 
     protected function user(array $attributes = []): User

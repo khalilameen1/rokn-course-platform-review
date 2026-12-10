@@ -209,6 +209,27 @@ final class SocialLoginBindingEndpointTest extends TestCase
         self::assertNull($attempt->fresh()->encrypted_token);
     }
 
+    public function test_android_google_completes_only_its_own_attempt_and_replays_the_session(): void
+    {
+        $verifier = Str::random(64);
+        $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+        $start = $this->postJson('/api/v1/social-auth/google/android', ['code_challenge' => $challenge])
+            ->assertOk()->assertJsonPath('data.client_id', 'test-client-id')->json('data');
+        $payload = ['code' => $start['code'], 'code_verifier' => $verifier, 'id_token' => 'header.payload.signature',
+            'device_id' => (string) Str::uuid(), 'device_os' => 'android'];
+
+        $this->postJson('/api/v1/social-auth/complete', ['code_verifier' => Str::random(64)] + $payload)
+            ->assertStatus(422)->assertJsonPath('code', 'social_login_pkce_mismatch');
+        $this->mock(GoogleService::class)->shouldReceive('verify')->once()
+            ->with($payload['id_token'], hash('sha256', $start['nonce']))->andReturn([
+                'id' => 'android-learner', 'name' => 'Learner', 'email' => 'learner@example.test', 'email_verified' => true,
+            ]);
+        $first = $this->postJson('/api/v1/social-auth/complete', $payload)->assertOk()
+            ->assertJsonPath('data.user.social_provider', 'google')->json('data.api_token');
+        $this->postJson('/api/v1/social-auth/complete', $payload)->assertOk()->assertJsonPath('data.api_token', $first);
+        self::assertSame(1, User::count());
+    }
+
     private function verifiedGoogle(): void
     {
         $this->mock(GoogleService::class)->shouldReceive('verify')->once()->andReturn([

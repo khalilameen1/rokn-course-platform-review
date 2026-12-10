@@ -68,7 +68,7 @@ final class SocialAccountBindingService
                 throw new \DomainException('social_account_disabled');
             }
             if ($user && ! $user->isStudent()) {
-                throw new SocialAccountNotLearnerException;
+                $this->rejectNonLearner($user);
             }
 
             // Linking by email is allowed only when the provider itself verified that email.
@@ -81,7 +81,7 @@ final class SocialAccountBindingService
                     throw new \DomainException('social_account_disabled');
                 }
                 if ($emailOwner && ! $emailOwner->isStudent()) {
-                    throw new \DomainException('social_account_email_reserved');
+                    $this->rejectNonLearner($emailOwner);
                 }
                 if ($emailOwner && ! $emailOwner->email_verified_at) {
                     // A learner may type any available address while
@@ -132,6 +132,10 @@ final class SocialAccountBindingService
                 ->exists();
             if ($conflictingAccount) {
                 throw new \DomainException('social_account_conflict');
+            }
+
+            if ($identity->brokerSubject !== null) {
+                app(\App\Auth\StudentIdentityBroker::class)->link($user, $identity->brokerSubject);
             }
 
             SocialAccount::updateOrCreate(
@@ -192,5 +196,14 @@ final class SocialAccountBindingService
 
             return $user;
         }, 3);
+    }
+
+    private function rejectNonLearner(User $user): never
+    {
+        if ($user->isDashboardStaff()) {
+            throw new SocialAccountNotLearnerException('staff_sign_in_required');
+        }
+
+        throw new \DomainException('social_account_email_reserved');
     }
 }

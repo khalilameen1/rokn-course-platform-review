@@ -92,7 +92,8 @@ final class SocialAccountBindingOwnershipTest extends TestCase
     {
         return [
             'typed but unverified email' => [['email_verified_at' => null], 'social_account_email_unverified'],
-            'administrator' => [['role' => 'admin'], 'social_account_email_reserved'],
+            'administrator' => [['role' => 'admin'], 'staff_sign_in_required'],
+            'teacher' => [['role' => 'teacher'], 'social_account_email_reserved'],
             'inactive learner' => [['active' => false], 'social_account_disabled'],
         ];
     }

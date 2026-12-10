@@ -16,6 +16,8 @@ final readonly class VerifiedSocialIdentity
         public bool $emailVerified,
         public string $name,
         public ?string $picture,
+        public ?string $brokerSubject,
+        public ?string $brokerSession,
         public array $appleGrant
     ) {}
 
@@ -46,6 +48,8 @@ final readonly class VerifiedSocialIdentity
             emailVerified: $email !== null && (bool) ($verified['email_verified'] ?? false),
             name: Str::limit($name, 255, ''),
             picture: isset($verified['picture']) ? (string) $verified['picture'] : null,
+            brokerSubject: $verified['broker_subject'] ?? null,
+            brokerSession: $verified['broker_session'] ?? null,
             appleGrant: $provider === 'apple' ? $verified['apple_grant'] : [],
         );
     }

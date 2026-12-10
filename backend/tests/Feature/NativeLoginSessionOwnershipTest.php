@@ -62,6 +62,21 @@ final class NativeLoginSessionOwnershipTest extends ApiTestCase
         self::assertSame('facebook', $this->user->fresh()->social_provider);
     }
 
+    public function test_token_insert_can_recover_on_the_fifth_attempt_and_issue_one_session(): void
+    {
+        $attempts = 0;
+        ApiToken::creating(static function () use (&$attempts): void {
+            if (++$attempts < 5) {
+                throw new \Illuminate\Database\QueryException('testing', 'insert token', [], new \PDOException('write failed'));
+            }
+        });
+
+        $result = DB::transaction(fn () => $this->issue((string) Str::uuid()));
+
+        self::assertSame(5, $attempts);
+        self::assertSame(hash('sha256', $result['api_token']), ApiToken::query()->sole()->token);
+    }
+
     public function test_failed_token_write_restores_previous_device_tokens_and_push_registration(): void
     {
         $oldDevice = (string) Str::uuid();
