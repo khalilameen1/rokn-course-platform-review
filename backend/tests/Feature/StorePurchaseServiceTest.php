@@ -206,7 +206,7 @@ final class StorePurchaseServiceTest extends TestCase
         ]);
         $gateway = $this->mock(StorePurchaseProviderGateway::class);
         $gateway->shouldReceive('verify')
-            ->once()
+            ->twice()
             ->andReturn(new VerifiedStorePurchase(
                 provider: StorePurchase::PROVIDER_APPLE,
                 productId: 'rokn.coins.400',
@@ -214,13 +214,25 @@ final class StorePurchaseServiceTest extends TestCase
                 environment: 'sandbox'
             ));
         $service = app(StorePurchaseService::class);
-        $service->verifyAndCredit(
+        $initial = $service->verifyAndCredit(
             $firstUser,
             StorePurchase::PROVIDER_APPLE,
             'rokn.coins.400',
             'signed-jws-one',
             '200000000000001'
         );
+
+        // StoreKit can present a freshly signed payload for the same transaction.
+        $restored = $service->verifyAndCredit(
+            $firstUser,
+            StorePurchase::PROVIDER_APPLE,
+            'rokn.coins.400',
+            'signed-jws-two',
+            '200000000000001'
+        );
+        self::assertTrue($restored['already_processed']);
+        self::assertSame($initial['purchase_id'], $restored['purchase_id']);
+        self::assertSame(1, StorePurchase::query()->count());
 
         try {
             $service->verifyAndCredit(

@@ -39,8 +39,7 @@ final readonly class StorePurchaseService
 
         $existing = StorePurchase::query()
             ->with('package')
-            ->where('provider', $provider)
-            ->where('purchase_token_hash', $tokenHash)
+            ->matchingReceipt($provider, $tokenHash)
             ->first();
         if ($existing) {
             if (! $existing->package) {
@@ -176,11 +175,7 @@ final readonly class StorePurchaseService
                 $package = $lockedPackage;
 
                 $existing = StorePurchase::query()
-                    ->where('provider', $provider)
-                    ->where(function ($query) use ($tokenHash, $verified): void {
-                        $query->where('purchase_token_hash', $tokenHash)
-                            ->orWhere('external_transaction_id', $verified->externalTransactionId);
-                    })
+                    ->matchingReceipt($provider, $tokenHash, $verified->externalTransactionId)
                     ->lockForUpdate()
                     ->first();
                 if ($existing) {
@@ -255,11 +250,7 @@ final readonly class StorePurchaseService
             // the other's row. The database uniqueness constraint is the final
             // arbiter; the losing request becomes a normal idempotent replay.
             $storePurchase = StorePurchase::query()
-                ->where('provider', $provider)
-                ->where(function ($query) use ($tokenHash, $verified): void {
-                    $query->where('purchase_token_hash', $tokenHash)
-                        ->orWhere('external_transaction_id', $verified->externalTransactionId);
-                })
+                ->matchingReceipt($provider, $tokenHash, $verified->externalTransactionId)
                 ->with('order')
                 ->first();
             if (! $storePurchase) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -40,6 +41,29 @@ final class StorePurchase extends Model
         'finalized_at' => 'datetime',
         'finalization_retry_at' => 'datetime',
     ];
+
+    /**
+     * Only provider-verified data may supply an external transaction ID.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeMatchingReceipt(
+        Builder $query,
+        string $provider,
+        string $tokenHash,
+        ?string $verifiedTransactionId = null
+    ): Builder {
+        $query->where('provider', $provider);
+        if ($verifiedTransactionId === null) {
+            return $query->where('purchase_token_hash', $tokenHash);
+        }
+
+        return $query->where(function (Builder $identity) use ($tokenHash, $verifiedTransactionId): void {
+            $identity->where('purchase_token_hash', $tokenHash)
+                ->orWhere('external_transaction_id', $verifiedTransactionId);
+        });
+    }
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
