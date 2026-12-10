@@ -10,14 +10,18 @@ use App\Filament\Resources\PackageResource;
 use App\Filament\Resources\PackageResource\Pages\ViewPackage;
 use App\Filament\Resources\PackageResource\RelationManagers\OrdersRelationManager;
 use App\Http\Middleware\RequireAdminMfa;
+use App\Models\Course;
 use App\Models\Order;
 use App\Models\Package;
 use App\Models\User;
 use App\Services\AdminPaymentOperationsReadService;
+use App\Services\KashierGatewayEvidenceService;
+use App\Services\KashierOrderSettlementService;
 use App\Services\OrderLifecycleService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RoutingRoute;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -114,6 +118,49 @@ final class AdminPaymentOperationsContractTest extends TestCase
         $page->filterTable('criteria', ['state' => 'pending'])
             ->assertCanSeeTableRecords([$authorized])
             ->assertCanNotSeeTableRecords([$expired]);
+    }
+
+    public function test_dashboard_keeps_verified_kashier_capture_review_pending_after_checkout_expiry(): void
+    {
+        [$user, $package] = $this->fixtures();
+        $course = Course::factory()->create(['tenant_id' => 1]);
+        $order = $this->order($user, $package, [
+            'order_ref' => 'CRS-DASHBOARD-REVIEW',
+            'course_id' => $course->id,
+            'package_id' => null,
+            'checkout_expires_at' => now()->subMinute(),
+        ]);
+        $review = app(KashierOrderSettlementService::class)->fulfillOrder($order, null, [
+            'verified_via' => 'kashier_api_course_checkout',
+            'kashier_api_response' => ['response' => [
+                'paymentStatus' => 'CAPTURED', 'merchantOrderId' => $order->order_ref,
+                'amount' => '100.00', 'currency' => 'EGP',
+            ]],
+        ]);
+        self::assertSame(Order::FINANCIAL_REVIEW_REQUIRED, $review->financial_status);
+        self::assertNull($review->transaction_id);
+        $evidence = $review->payment_gateway_response;
+        self::assertSame('CAPTURED', $evidence[KashierGatewayEvidenceService::STATUS_KEY] ?? null);
+
+        $legacy = $evidence;
+        unset($legacy[KashierGatewayEvidenceService::STATUS_KEY]);
+        DB::table('orders')->where('id', $order->id)->update([
+            'payment_gateway_response' => json_encode($legacy, JSON_THROW_ON_ERROR),
+        ]);
+        $backfill = require database_path('migrations/2026_12_10_000002_refresh_kashier_evidence_status.php');
+        $backfill->up();
+        $backfill->up();
+        self::assertSame($evidence, $order->fresh()->payment_gateway_response);
+        self::assertSame(Order::FINANCIAL_REVIEW_REQUIRED, $order->fresh()->financial_status);
+        self::assertNull($order->fresh()->transaction_id);
+
+        $this->actingAs($this->admin(), 'web');
+        $page = Livewire::test(ListOrders::class);
+        $page->filterTable('criteria', ['state' => 'expired'])->assertCanNotSeeTableRecords([$order]);
+        $page->filterTable('criteria', ['state' => 'pending'])->assertCanSeeTableRecords([$order]);
+        $row = $page->instance()->getTableRecords()->getCollection()->sole();
+        self::assertSame('pending', $row->payment_operation_state);
+        self::assertSame('CAPTURED', $row->provider_evidence_status);
     }
 
     public function test_student_filter_keeps_matching_historical_orders_in_the_table_report_and_export(): void

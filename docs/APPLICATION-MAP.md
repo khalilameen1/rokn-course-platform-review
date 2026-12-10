@@ -484,6 +484,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 [KashierGatewayEvidenceService](../backend/app/Services/KashierGatewayEvidenceService.php) يستبعد فحص 3DS من معاملات الدفع قبل استنتاج حالة التحصيل واختيار مرجع المعاملة
 غياب حالة دفع مؤكدة يترك طلب الكورس قيد الانتظار
+الفلاتر وحالة المعاملة في الداش تقرأ حالة الدليل المحفوظ من واجهة كاشير حتى بعد انتهاء مهلة شاشة الدفع
 
 **البيانات**<br>
 [Order](../backend/app/Models/Order.php) → `orders` · [OrderFinancialEvent](../backend/app/Models/OrderFinancialEvent.php) → `order_financial_events` · [WalletTransaction](../backend/app/Models/WalletTransaction.php) → `wallet_transactions` · [CourseCheckout](../backend/app/Models/CourseCheckout.php) → `course_checkouts`

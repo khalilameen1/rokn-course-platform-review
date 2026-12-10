@@ -66,6 +66,7 @@ final readonly class KashierGatewayEvidenceService
             return null;
         }
 
+        $response = $this->providerPayload($response);
         $reversals = $this->reversalEvents($response);
         if ($reversals !== []) {
             $priority = ['CHARGEBACK' => 4, 'REVERSED' => 3, 'REFUNDED' => 2, 'REFUND' => 1, 'PARTIAL_REFUND' => 1];
@@ -380,9 +381,7 @@ final readonly class KashierGatewayEvidenceService
     /** @param array<string,mixed> $response @return array<string,mixed> */
     public function settlementFacts(Order $order, array $response): array
     {
-        $payload = isset($response['kashier_api_response']) && is_array($response['kashier_api_response'])
-            ? $response['kashier_api_response']
-            : $response;
+        $payload = $this->providerPayload($response);
         $fee = $this->normalizeAmount($this->firstValue($payload, [
             'fee', 'fees', 'feeAmount', 'fee_amount', 'processingFee', 'response.fee',
             'response.fees', 'response.feeAmount', 'response.settlement.fee', 'data.fee', 'data.feeAmount',
@@ -425,9 +424,7 @@ final readonly class KashierGatewayEvidenceService
     /** @return array{merchant_order_id:mixed,amount:mixed,currency:mixed} */
     public function paymentIdentity(array $response): array
     {
-        $payload = isset($response['kashier_api_response']) && is_array($response['kashier_api_response'])
-            ? $response['kashier_api_response']
-            : $response;
+        $payload = $this->providerPayload($response);
         $transaction = $this->financialTransactions($payload)[0] ?? [];
 
         return [
@@ -470,6 +467,14 @@ final readonly class KashierGatewayEvidenceService
         if ($currency === null || strtoupper(trim((string) $currency)) !== 'EGP') {
             throw new \RuntimeException('Kashier payment currency mismatch.');
         }
+    }
+
+    /** @param array<string,mixed> $response @return array<string,mixed> */
+    private function providerPayload(array $response): array
+    {
+        return isset($response['kashier_api_response']) && is_array($response['kashier_api_response'])
+            ? $response['kashier_api_response']
+            : $response;
     }
 
     private function firstValue(array $payload, array $paths): mixed
