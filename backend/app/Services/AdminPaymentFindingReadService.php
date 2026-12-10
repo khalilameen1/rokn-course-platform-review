@@ -42,6 +42,10 @@ final class AdminPaymentFindingReadService
     public const STATES = ['open' => 'مفتوحة', 'resolved' => 'محلولة', 'ignored' => 'متجاهلة'];
 
     public const KINDS = [
+        'provider_missing_local_review_required' => 'العملية غير موجودة لدى المزود والطلب قيد المراجعة',
+        'provider_missing_local_order' => 'للطلب سجل محلي ولا يوجد لدى المزود',
+        'provider_failed_local_review_required' => 'تعثر الدفع والطلب قيد المراجعة',
+        'provider_pending_local_review_required' => 'الدفع معلق لدى المزود والطلب قيد المراجعة',
         'provider_unavailable' => 'تعذر الاتصال بمزود الدفع', 'provider_status_missing' => 'المزود لم يُرجع حالة',
         'captured_evidence_mismatch' => 'بيانات التحصيل لا تطابق الطلب', 'captured_transaction_conflict' => 'مرجع التحصيل مرتبط بعملية أخرى',
         'captured_local_fulfillment_blocked' => 'تم التحصيل ولم يكتمل التسليم', 'provider_reversal_requires_review' => 'المزود عكس عملية مكتملة',
@@ -51,6 +55,10 @@ final class AdminPaymentFindingReadService
     ];
 
     public const NEXT_STEPS = [
+        'provider_missing_local_review_required' => 'طابق المرجع مع كشف المزود قبل حسم المراجعة',
+        'provider_missing_local_order' => 'تحقق من مرجع الطلب لدى المزود',
+        'provider_failed_local_review_required' => 'راجع سبب الرفض وأي تحصيل سابق',
+        'provider_pending_local_review_required' => 'انتظر نتيجة المزود قبل حسم المراجعة',
         'provider_unavailable' => 'أعد المراجعة بعد عودة المزود', 'provider_status_missing' => 'تحقق من العملية في لوحة المزود',
         'captured_evidence_mismatch' => 'طابق المبلغ والعملة ومرجع العملية', 'captured_transaction_conflict' => 'تحقق من الطلب الصحيح قبل أي تسوية',
         'captured_local_fulfillment_blocked' => 'راجع سبب تعطل التسليم في الطلب', 'provider_reversal_requires_review' => 'راجع الاسترداد وأثره المالي',
