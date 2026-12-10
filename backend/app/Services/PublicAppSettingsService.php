@@ -6,6 +6,8 @@ namespace App\Services;
 
 use App\Models\DesignSetting;
 use App\Models\Setting;
+use App\Settings\SocialProfileSettings;
+use App\Settings\SiteSettings;
 use App\Support\AfterCommitCacheInvalidation;
 use App\Support\PhoneNumber;
 use App\Support\RoknLocale;
@@ -16,7 +18,7 @@ final class PublicAppSettingsService
 {
     public const SOCIAL_URL_MAX_LENGTH = 2048;
 
-    private const CACHE_KEY_PREFIX = 'public-app-settings:v8:';
+    private const CACHE_KEY_PREFIX = 'public-app-settings:v9:';
 
     private const CACHE_GENERATION_KEY = 'public-app-settings:generation';
 
@@ -49,17 +51,19 @@ final class PublicAppSettingsService
             ?? RoknLocale::ARABIC;
 
         $load = function () use ($locale): array {
-            $general = Setting::query()->first() ?? new Setting;
+            $general = Setting::query()->firstOrNew([]);
             $design = DesignSetting::getDefaultSettings();
+            $site = new SiteSettings;
+            $profiles = (new SocialProfileSettings)->toArray();
             $socialLinks = [];
             foreach (array_keys(self::socialChannels()) as $channel) {
-                $value = $design->getAttribute($channel.'_url');
+                $value = $profiles[$channel.'_url'];
                 $socialLinks[$channel] = $channel === 'whatsapp' ? $this->whatsAppUrl($value) : $this->socialUrl($channel, $value);
             }
             $supportWhatsApp = $this->whatsAppUrl(
-                $general->support_whatsapp_url ?: $design->whatsapp_url
+                $site->support_whatsapp_url ?: $profiles['whatsapp_url']
             );
-            $releaseUrls = $this->releases->urls($general);
+            $releaseUrls = $this->releases->urls();
 
             $payload = [
                 'name' => trim((string) (
@@ -84,10 +88,10 @@ final class PublicAppSettingsService
                 ),
                 'social_media' => $socialLinks,
                 'support_contacts' => [
-                    'email' => filter_var($general->email, FILTER_VALIDATE_EMAIL)
-                        ? strtolower(trim((string) $general->email))
+                    'email' => filter_var($site->email, FILTER_VALIDATE_EMAIL)
+                        ? strtolower(trim((string) $site->email))
                         : null,
-                    'phone' => PhoneNumber::e164((string) $general->phone, allowEgyptianLocal: true),
+                    'phone' => PhoneNumber::e164((string) $site->phone, allowEgyptianLocal: true),
                     'whatsapp' => $supportWhatsApp,
                 ],
                 'support_whatsapp_url' => $supportWhatsApp,

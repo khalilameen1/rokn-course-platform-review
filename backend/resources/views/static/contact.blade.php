@@ -1,20 +1,22 @@
 @extends('layouts.landing')
 
-@section('title', __('contact.title') . ' — ' . ($setting ? $setting->{'site_name_' . $locale} : 'Rokn'))
+@section('title', __('contact.title') . ' — ' . ($setting?->{'site_name_' . $locale} ?: 'Rokn'))
 @section('meta_description', __('contact.meta_description'))
 
 @section('content')
     <div class="page-content">
         <h1>{{ __('contact.heading') }}</h1>
-        <p class="intro-text">{{ __('contact.intro') }}</p>
-        <a href="{{ \App\Support\RoknAppLink::normalize('/contact') }}" class="download-button">{{ __('contact.open_app') }}</a>
 
         @php
             $email = $publicSettings['support_contacts']['email'] ?? null;
             $phone = $publicSettings['support_contacts']['phone'] ?? null;
             $hasEmail = filled($email);
             $hasPhone = filled($phone);
-            $contactSocials = collect($publicSettings['social_media'] ?? [])->filter();
+            $contactSocials = collect($publicSettings['social_media'] ?? [])
+                ->only(['facebook', 'instagram', 'youtube', 'tiktok', 'whatsapp', 'telegram'])->filter();
+            if ($supportWhatsApp = $publicSettings['support_contacts']['whatsapp'] ?? null) {
+                $contactSocials->put('whatsapp', $supportWhatsApp);
+            }
             $hasAnyContact = $hasEmail || $hasPhone || $contactSocials->isNotEmpty();
         @endphp
 
@@ -60,6 +62,8 @@
                     @endif
                 </div>
             @endif
+        @else
+            <p class="intro-text">{{ __('contact.empty_message') }}</p>
         @endif
     </div>
 @endsection

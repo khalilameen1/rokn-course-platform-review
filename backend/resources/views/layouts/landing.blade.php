@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#070a10">
 
     @php
-        $siteName = $setting ? $setting->{'site_name_' . $locale} : ($designSetting->{'name_' . $locale} ?? 'Rokn');
+        $siteName = $setting?->{'site_name_' . $locale} ?: ($designSetting->{'name_' . $locale} ?? 'Rokn');
     @endphp
 
     <title>@yield('title', $siteName)</title>
@@ -46,14 +46,13 @@
 
     {{-- FOOTER --}}
     @php
-        $socialLinks = collect([
-            'facebook' => $designSetting->facebook_url ?? null,
-            'instagram' => $designSetting->instagram_url ?? null,
-            'youtube' => $designSetting->youtube_url ?? null,
-            'tiktok' => $designSetting->tiktok_url ?? null,
-            'whatsapp' => $designSetting->whatsapp_url ?? null,
-            'telegram' => $designSetting->telegram_url ?? null,
-        ])->filter(fn($url) => $url && filter_var($url, FILTER_VALIDATE_URL));
+        $supportContacts = $publicSettings['support_contacts'];
+        $socialLinks = collect($publicSettings['social_media'])->filter();
+        if ($supportContacts['whatsapp']) {
+            $socialLinks->put('whatsapp', $supportContacts['whatsapp']);
+        }
+        $email = $supportContacts['email'];
+        $phone = $supportContacts['phone'];
     @endphp
 
     <footer class="landing-footer">
@@ -69,7 +68,7 @@
                 </nav>
             </div>
 
-            @if($socialLinks->isNotEmpty() || ($setting && ($setting->email || $setting->phone)))
+            @if($socialLinks->isNotEmpty() || $email || $phone)
             <div class="footer-columns">
                 @if($socialLinks->isNotEmpty())
                     <div>
@@ -97,15 +96,15 @@
                     </div>
                 @endif
 
-                @if($setting && ($setting->email || $setting->phone))
+                @if($email || $phone)
                     <div>
                         <h4 class="footer-section-title">{{ __('landing.footer_contact') }}</h4>
                         <div class="footer-contact-info">
-                            @if($setting->email)
-                                <p>&#9993; <a href="mailto:{{ $setting->email }}">{{ $setting->email }}</a></p>
+                            @if($email)
+                                <p>&#9993; <a href="mailto:{{ $email }}">{{ $email }}</a></p>
                             @endif
-                            @if($setting->phone)
-                                <p>&#9742; <a href="tel:{{ $setting->phone }}">{{ $setting->phone }}</a></p>
+                            @if($phone)
+                                <p>&#9742; <a href="tel:{{ $phone }}">{{ $phone }}</a></p>
                             @endif
                         </div>
                     </div>
