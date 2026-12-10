@@ -17,8 +17,10 @@ import {
   claimPendingCheckoutReturn,
 } from './checkoutReturn';
 import {parseRoknDestination} from './deepLinks';
+import {settleWithin} from '../utils/settleWithin';
 import {serverNowMs} from '../utils/serverClock';
 
+import {resumeCourseCheckout} from '../services/api/courseCheckout';
 import {externalNavigationVersion} from './externalNavigationTap';
 
 import {navigationRef} from './rootNavigation';
@@ -29,33 +31,8 @@ import {
   resetRoknLinking,
 } from './roknLinking';
 
-const navigationDeadline = <T>(
-  promise: Promise<T>,
-  fallback: T,
-  timeoutMs = 1_500,
-) =>
-  new Promise<T>(resolve => {
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      resolve(fallback);
-    }, timeoutMs);
-    promise.then(
-      value => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(value);
-      },
-      () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve(fallback);
-      },
-    );
-  });
+const navigationDeadline = <T>(operation: Promise<T>, fallback: T) =>
+  settleWithin(operation, fallback, 1_500);
 
 export const useInterruptedJourneyRestore = () => {
   const isLogin = useSelector((state: RootState) => state.auth.isLogin);
@@ -197,7 +174,19 @@ export const useInterruptedJourneyRestore = () => {
         return false;
       }
 
-      const returnTo = checkoutClaim.returnTo;
+      let returnTo = checkoutClaim.returnTo;
+      if (checkoutClaim.checkoutId && returnTo.name === 'CourseDetails') {
+        const checkout = await navigationDeadline(resumeCourseCheckout(checkoutClaim.checkoutId), null);
+        if (currentSessionKeyRef.current !== operationSessionKey) return false;
+        if (newerTap()) {
+          if (checkoutClaim.createdAt < startedAt) await acknowledgePendingCheckoutReturn(checkoutClaim).catch(() => undefined);
+          return false;
+        }
+        if (checkout && String(checkout.courseId) === String(returnTo.params.courseId) &&
+          ['completed', 'cancelled', 'expired'].includes(checkout.status)) {
+          returnTo = {name: 'CourseDetails', params: {courseId: checkout.courseId}};
+        }
+      }
       navigationRef.dispatch(CommonActions.reset(rootResetState(returnTo)));
       await acknowledgePendingCheckoutReturn(checkoutClaim).catch(
         () => undefined,
