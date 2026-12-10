@@ -666,7 +666,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 [WatchingLog::resumeTiming](../backend/app/Models/WatchingLog.php) owns displayed duration and playhead percentage for watch history and My Corner; verified completion remains in `LearningEvidenceService`.
 
-`SectionProgressSummary` owns exact completion and display percentages after entitlement and revision filtering. `LearningProgressStateService`, path progress, the leaderboard and course health consume that decision. The mobile learning contract carries course `is_completed` as `completed` through cached dashboards, course cards and continuation. Display percentages do not decide completion or certificate eligibility.
+`SectionProgressSummary` owns exact completion and display percentages after entitlement and revision filtering. `LearningProgressStateService`, path progress, the leaderboard and course health consume that decision. The mobile learning contract carries course `is_completed` as `completed` through cached dashboards, course cards and continuation. Display percentages do not decide completion or certificate eligibility. Learning profile statistics are projected by `StudentProfileResource`; serializing `User` does not query raw learning history.
 
 `projectRemote::projectReviewPollingComplete` owns when review polling stops for immediate submission responses, durable submission recovery and the player watcher. Course-map refresh still owns access to the next step.
 

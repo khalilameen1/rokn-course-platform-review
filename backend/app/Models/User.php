@@ -237,16 +237,6 @@ class User extends Authenticatable implements FilamentUser, HasName
         'last_dashboard_login_at' => 'datetime',
     ];
 
-    /**
-     * The accessors to append to the model's array form.
-     *
-     * @var list<string>
-     */
-    protected $appends = [
-        'completed_lessons_count',
-        'lesson_progress_statistics',
-    ];
-
     /** @return HasMany<UserNote, $this> */
     public function notes(): HasMany
     {
@@ -308,39 +298,10 @@ class User extends Authenticatable implements FilamentUser, HasName
         return $this->hasMany(LessonWatchEvidence::class);
     }
 
-    /**
-     * Get count of lessons user has completed.
-     */
-    public function getCompletedLessonsCountAttribute()
-    {
-        return $this->sectionProgress()->completed()->count();
-    }
-
     /** @return HasMany<CourseEnrollment, $this> */
     public function enrollments(): HasMany
     {
         return $this->hasMany(CourseEnrollment::class);
-    }
-
-    /**
-     * Get comprehensive lesson progress statistics for the user.
-     */
-    public function getLessonProgressStatisticsAttribute()
-    {
-        // Keep this legacy serialization scoped to this user's progress rows.
-        // Filtering the shared builder to completed rows also narrowed the
-        // denominator. Aggregate both counts together without loading history.
-        $counts = $this->sectionProgress()->toBase()
-            ->selectRaw('COUNT(*) AS accessed_count, COALESCE(SUM(CASE WHEN is_completed = 1 THEN 1 ELSE 0 END), 0) AS completed_count')
-            ->first();
-        $accessed = (int) $counts->accessed_count;
-        $completed = (int) $counts->completed_count;
-
-        return [
-            'total_lessons_accessed' => $accessed,
-            'completed_lessons' => $completed,
-            'completion_rate' => $accessed > 0 ? round(($completed / $accessed) * 100, 2) : 0,
-        ];
     }
 
     /**
