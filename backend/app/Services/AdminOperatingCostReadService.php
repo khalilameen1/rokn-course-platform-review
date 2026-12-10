@@ -44,21 +44,12 @@ final class AdminOperatingCostReadService
 
     public function settings(): Setting
     {
-        return Setting::query()->first() ?? new Setting;
+        return Setting::query()->firstOrNew([]);
     }
 
     /** @param Builder<OperatingCostPool> $query */
     public function summary(Builder $query): array
     {
-        $rows = (clone $query)->reorder()->select(['service_key', 'is_final'])
-            ->selectRaw("SUM(CASE WHEN currency = 'EGP' THEN amount WHEN currency = 'USD' AND COALESCE(fx_rate_to_egp, 0) > 0 THEN amount * fx_rate_to_egp ELSE 0 END) AS amount_egp")
-            ->selectRaw("SUM(CASE WHEN currency = 'USD' AND COALESCE(fx_rate_to_egp, 0) <= 0 THEN 1 ELSE 0 END) AS missing_fx")
-            ->groupBy('service_key', 'is_final')->get();
-
-        return [
-            'actual_egp' => round((float) $rows->filter(fn ($row): bool => (bool) $row->getAttribute('is_final'))->sum('amount_egp'), 2),
-            'estimated_egp' => round((float) $rows->reject(fn ($row): bool => (bool) $row->getAttribute('is_final'))->sum('amount_egp'), 2),
-            'missing_fx' => (int) $rows->sum('missing_fx'),
-        ];
+        return app(ProviderInvoiceReportService::class)->byStatus($query);
     }
 }
