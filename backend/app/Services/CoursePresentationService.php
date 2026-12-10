@@ -79,7 +79,6 @@ final readonly class CoursePresentationService
                     : ($course->catalog_badge_en ?: $course->catalog_badge_ar),
                 'badge_tone' => CourseBadge::tone($course->catalog_badge_tone),
                 'is_coming_soon' => (bool) $course->is_coming_soon,
-                'preview_count' => (int) $course->preview_reels_count,
                 'duration_minutes' => max(0, (int) ($course->duration_minutes_computed ?? 0)),
                 'ratings_count' => $ratingSummary['count'],
                 'rating_average' => $ratingSummary['average'] ?? 0.0,

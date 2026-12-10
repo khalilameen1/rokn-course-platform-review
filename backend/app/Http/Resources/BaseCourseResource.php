@@ -101,14 +101,6 @@ class BaseCourseResource extends JsonResource
         $loadedSections = $this->relationLoaded('modules')
             ? $sequence->fromModules($this->resource->getRelation('modules'))
             : ($this->relationLoaded('sections') ? $this->sections : null);
-        $previewReelsCount = array_key_exists('preview_reels_count', $attributes)
-            ? (int) $attributes['preview_reels_count']
-            : ($loadedSections !== null
-                ? $loadedSections->filter(fn ($section) => $section->getSectionType() === 'lesson'
-                    && $section->relationLoaded('sectionable')
-                    && ($section->sectionable?->isPlayablePreview() ?? false)
-                )->count()
-                : 0);
         $activeStudentsCount = array_key_exists('active_enrollments_count', $attributes)
             ? max(0, (int) $attributes['active_enrollments_count'])
             : null;
@@ -223,7 +215,6 @@ class BaseCourseResource extends JsonResource
                 'duration_minutes' => $this->when($durationMinutes > 0, $durationMinutes),
                 'students_count' => $this->when($displayStudentsCount !== null, $displayStudentsCount),
                 'sections_count' => $this->when($sectionsCount > 0, $sectionsCount),
-                'preview_reels_count' => $previewReelsCount,
                 'chat_available' => $this->entitlementChatAvailable
                     ?? $planFacts['chat_available'],
             ],

@@ -124,19 +124,6 @@ class Lesson extends Model
         return (bool) $this->is_opened && $this->hasReadyMediaState();
     }
 
-    /** @param Builder<Lesson> $query */
-    public function scopePlayablePreview(Builder $query): void
-    {
-        $query->where('is_opened', true)
-            ->whereHas('mediaState', static function (Builder $states): void {
-                $states->matchingLessonSource()
-                    ->where('status', 'ready')
-                    ->where('duration_seconds', '>', 0)
-                    ->whereNotNull('last_reconciled_at')
-                    ->whereNot(fn (Builder $state) => $state->quarantined());
-            });
-    }
-
     /** A lesson is playable only when its loaded authoritative generation is ready. */
     public function hasReadyMediaState(): bool
     {

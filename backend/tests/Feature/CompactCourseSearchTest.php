@@ -70,6 +70,7 @@ final class CompactCourseSearchTest extends LearnerCourseApiTestCase
             ->assertJsonPath('data.items.0.image', $card['image'])
             ->assertJsonMissingPath('data.items.0.price')
             ->assertJsonMissingPath('data.items.0.access_plans')
+            ->assertJsonMissingPath('data.items.0.preview_count')
             ->assertJsonMissingPath('data.items.0.modules');
     }
 }

@@ -149,7 +149,7 @@ final class AdminCoursePreviewOwnershipTest extends TestCase
         $this->assertNoLearningWrites();
     }
 
-    public function test_preview_count_and_loaded_lesson_agree_when_the_video_source_changes(): void
+    public function test_preview_requires_the_current_video_source(): void
     {
         $course = $this->course();
         $lesson = Lesson::query()->where('list_id', $course->id)->firstOrFail();
@@ -163,7 +163,6 @@ final class AdminCoursePreviewOwnershipTest extends TestCase
         foreach (['bunny' => true, 'youtube' => false] as $source => $expected) {
             $lesson->update(['video_source_type' => $source]);
             self::assertSame($expected, $lesson->load('mediaState')->isPlayablePreview());
-            self::assertSame($expected, Lesson::query()->playablePreview()->whereKey($lesson->id)->exists());
         }
     }
 

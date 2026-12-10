@@ -201,16 +201,6 @@ final readonly class CourseCatalogueQueryService
                 'sections as video_reels_count' => function ($sections): void {
                     $sections->where('sectionable_type', Lesson::class);
                 },
-                'sections as preview_reels_count' => function ($sections): void {
-                    $sections
-                        ->where('sectionable_type', Lesson::class)
-                        ->whereIn(
-                            'sectionable_id',
-                            Lesson::query()
-                                ->select('id')
-                                ->playablePreview()
-                        );
-                },
             ]);
 
         return $this->withPublicPlanFacts($query);

@@ -77,7 +77,6 @@ final class LessonMediaDeliveryContractTest extends ApiTestCase
 
         $lesson = Lesson::with('mediaState')->findOrFail(10);
         self::assertFalse($lesson->isPlayablePreview());
-        self::assertFalse(Lesson::playablePreview()->whereKey(10)->exists());
         $this->manifest()->assertStatus(409)->assertJsonPath('code', 'video_processing');
         self::assertSame(0, DB::table('playback_sessions')->count());
     }
@@ -94,7 +93,6 @@ final class LessonMediaDeliveryContractTest extends ApiTestCase
         $current = $this->manifest()->assertOk()->json('data.playback_session_id');
         $refresh = fn () => $this->manifest(['playback_session_id' => $current]);
         self::assertTrue($this->mapSections()[$this->sectionId]['is_preview']);
-        self::assertTrue(Lesson::playablePreview()->whereKey(10)->exists());
 
         $this->mediaState($marker === 'status'
             ? ['status' => 'failed', 'integrity_status' => 'quarantined']
@@ -104,7 +102,6 @@ final class LessonMediaDeliveryContractTest extends ApiTestCase
         self::assertFalse($section['is_preview']);
         self::assertArrayNotHasKey('content', $section);
         self::assertFalse($lesson()->isPlayablePreview());
-        self::assertFalse(Lesson::playablePreview()->whereKey(10)->exists());
         $refresh()->assertForbidden()->assertJsonPath('code', 'lesson_unavailable');
         $this->assertDatabaseCount('playback_sessions', 1);
 
@@ -115,7 +112,6 @@ final class LessonMediaDeliveryContractTest extends ApiTestCase
             'quarantined_at' => null,
         ]);
         self::assertTrue($lesson()->isPlayablePreview());
-        self::assertTrue(Lesson::playablePreview()->whereKey(10)->exists());
         self::assertTrue($this->mapSections()[$this->sectionId]['is_preview']);
         $refresh()->assertOk()->assertJsonPath('data.playback_session_id', $current);
         $this->assertDatabaseCount('playback_sessions', 1);

@@ -78,6 +78,7 @@ final class CourseDurationProjectionTest extends LearnerCourseApiTestCase
         $this->getJson("/api/v1/courses/{$course->id}/details")
             ->assertOk()
             ->assertJsonPath('data.metadata.duration_minutes', 15)
+            ->assertJsonMissingPath('data.metadata.preview_reels_count')
             ->assertJsonMissingPath('data.sections')
             ->assertJsonPath('data.modules.0.sections.1.content.duration_seconds', 125);
 
