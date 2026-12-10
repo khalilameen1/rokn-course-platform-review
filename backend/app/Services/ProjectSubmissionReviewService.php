@@ -318,11 +318,7 @@ final class ProjectSubmissionReviewService
             return;
         }
 
-        $terminalReportFailure = data_get(
-            $submission->submission_metadata,
-            'ai_feedback.reason'
-        ) === 'report_not_included';
-        $this->fileRetention->purgeIfEligible($submission, $terminalReportFailure);
+        $this->fileRetention->purgeIfEligible($submission);
     }
 
     private function hasPassedProject(int $userId, int $projectId): bool

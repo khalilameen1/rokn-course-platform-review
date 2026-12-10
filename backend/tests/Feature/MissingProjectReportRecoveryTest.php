@@ -186,7 +186,7 @@ final class MissingProjectReportRecoveryTest extends TestCase
         self::assertSame($requestId, data_get($duplicate['submission']->submission_metadata, 'ai_feedback.request_id'));
         // The retention sweep must recheck the now-queued row under the same
         // lock, even when its earlier scan called this an expired failure.
-        self::assertFalse(app(ProjectSubmissionFileRetentionService::class)->purgeIfEligible($submission, true));
+        self::assertFalse(app(ProjectSubmissionFileRetentionService::class)->purgeIfEligible($submission));
         self::assertSame($submission->submission_text, $submission->fresh()->submission_text);
         Bus::assertDispatchedTimes(GenerateProjectFeedback::class, 1);
         Http::assertNothingSent();

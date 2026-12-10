@@ -938,6 +938,9 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 [AiEntitlementBudgetService::projectFollowupCapacity](../backend/app/Services/AiEntitlementBudgetService.php) يجمع الاستهلاك والحجوزات والرسائل المنتظرة مرة واحدة لتحديد الرصيد المتبقي والانتظار ونفاد السعة
 قبول الرسالة وعرض المناقشة وأهلية الترقية يرجعون لهذا الحساب ويظل حجز تكلفة طلب المزود تحت القفل
 
+[ProjectSubmissionFileRetentionService](../backend/app/Services/ProjectSubmissionFileRetentionService.php) يحدد انتهاء الاحتفاظ بملفات التسليم من حالة التقرير وسبب فشله والمهلة ويعيد القرار من السجل المقفول قبل فصل المرفقات
+العامل والمراجعة والتنظيف المجدول يطلبون الحذف من الخدمة ولا يمررون قرار حذف محسوبا مسبقا
+
 **البيانات**<br>
 [ProjectSubmission](../backend/app/Models/ProjectSubmission.php) → `project_submissions` · [ProjectFeedbackThread](../backend/app/Models/ProjectFeedbackThread.php) → `project_feedback_threads` · [ProjectFeedbackMessage](../backend/app/Models/ProjectFeedbackMessage.php) → `project_feedback_messages`
 

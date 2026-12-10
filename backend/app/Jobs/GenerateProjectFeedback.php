@@ -89,7 +89,7 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
         $reportContext = $reportAccess->resolve($submission);
         if ($reportContext['reason'] !== null) {
             $this->markUnavailable($submission->id, $reportContext['reason']);
-            $fileRetention->purgeIfEligible($submission->fresh(), true);
+            $fileRetention->purgeIfEligible($submission->fresh());
 
             return;
         }
@@ -439,7 +439,7 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
             $fileRetention->purgeIfEligible($submission->fresh());
         } catch (AiPlanLimitReachedException $exception) {
             $this->markUnavailable($submission->id, 'plan_budget_reached');
-            $fileRetention->purgeIfEligible($submission->fresh(), true);
+            $fileRetention->purgeIfEligible($submission->fresh());
         } catch (AiProviderUnavailableException $exception) {
             if ($ownedAttachments->isNotEmpty() && $exception->fileAnnotations !== []) {
                 $attachments->markProcessed($ownedAttachments, $exception->fileAnnotations);
@@ -603,7 +603,7 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
         $this->markUnavailable($this->submissionId, 'worker_failed');
         if ($submission) {
             app(ProjectSubmissionFileRetentionService::class)
-                ->purgeIfEligible($submission->fresh(), false);
+                ->purgeIfEligible($submission->fresh());
         }
     }
 

@@ -21,7 +21,10 @@ use App\Services\CourseAccessPlanService;
 use App\Services\ProjectSubmissionFileRetentionService;
 use App\Services\StoredFileReferenceService;
 use App\Support\ProjectSubmissionEvaluationSnapshot;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -107,7 +110,7 @@ final class ProjectSubmissionFileRetentionContractTest extends TestCase
         $first = $this->getJson($metadata)->assertOk()->json('data');
         self::assertSame('learner bytes', $this->get($first['download_url'])->assertOk()->streamedContent());
 
-        $this->travelTo(\Illuminate\Support\Carbon::parse($first['download_url_expires_at'])->addSecond());
+        $this->travelTo(Carbon::parse($first['download_url_expires_at'])->addSecond());
         $this->get($first['download_url'])->assertForbidden();
         $fresh = $this->getJson($metadata)->assertOk()->json('data.download_url');
         self::assertSame('learner bytes', $this->get($fresh)->assertOk()->streamedContent());
@@ -207,6 +210,52 @@ final class ProjectSubmissionFileRetentionContractTest extends TestCase
         self::assertSame(1, $retention->purgeExpiredTerminalFailures(10));
         self::assertNull($attachment->fresh());
         self::assertFalse($submission->fresh()->canRequestHumanReview());
+    }
+
+    public function test_sweep_rechecks_failure_age_after_a_retry_updates_a_selected_submission(): void
+    {
+        config(['retention.project_submission_failed_files_days' => 7]);
+        $submission = $this->submission(ProjectSubmission::STATUS_PASSED, 'unavailable');
+        $submission->refresh()->forceFill(['updated_at' => now()->subDays(8)])->save();
+        $attachment = $this->attachment($submission, 'ai-inputs/renewed-failure.png');
+        $renewed = false;
+        DB::listen(function (QueryExecuted $query) use (&$renewed, $submission): void {
+            $sql = str_replace(['"', '`'], '', $query->sql);
+            if (! $renewed && str_contains($sql, 'select * from project_submissions where project_submissions.id =')) {
+                $renewed = true;
+                ProjectSubmission::query()->whereKey($submission->id)->update(['updated_at' => now()]);
+            }
+        });
+
+        $retention = app(ProjectSubmissionFileRetentionService::class);
+        self::assertSame(0, $retention->purgeExpiredTerminalFailures(10));
+        self::assertTrue($renewed);
+        self::assertSame('محاولة مرتبطة بالشعار', $submission->fresh()->submission_text);
+        self::assertNotNull($attachment->fresh());
+        self::assertSame(0, AccountFileDeletion::query()->count());
+
+        $submission->refresh()->forceFill(['updated_at' => now()->subDays(8)])->save();
+        self::assertSame(1, $retention->purgeExpiredTerminalFailures(10));
+        self::assertNull($attachment->fresh());
+    }
+
+    public static function terminalReportReasons(): array
+    {
+        return array_map(fn (string $reason): array => [$reason], [
+            'account_unavailable', 'project_context_missing', 'report_not_included', 'plan_budget_reached',
+        ]);
+    }
+
+    #[DataProvider('terminalReportReasons')]
+    public function test_current_failure_reason_owns_immediate_retirement_without_a_caller_override(string $reason): void
+    {
+        $submission = $this->submission(ProjectSubmission::STATUS_PASSED, 'unavailable');
+        $metadata = $submission->submission_metadata;
+        $metadata['ai_feedback']['reason'] = $reason;
+        $submission->forceFill(['submission_metadata' => $metadata])->save();
+        $retention = app(ProjectSubmissionFileRetentionService::class);
+        self::assertTrue($retention->purgeIfEligible($submission));
+        self::assertNull($submission->fresh()->submission_text);
     }
 
     /** @return array<string,array{string,?string,int,bool}> */

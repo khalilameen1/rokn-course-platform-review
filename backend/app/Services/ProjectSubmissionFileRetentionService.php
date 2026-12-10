@@ -8,21 +8,28 @@ use App\Models\AiInputAttachment;
 use App\Models\Project;
 use App\Models\ProjectSubmission;
 use App\Support\ProjectSubmissionEvaluationSnapshot;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /** Retires a finished project's learner payload while preserving its outcome. */
 final class ProjectSubmissionFileRetentionService
 {
+    private const RELEASED_REPORT_STATES = ['ready', 'not_applicable'];
+
+    private const TERMINAL_REPORT_FAILURES = [
+        'account_unavailable', 'project_context_missing', 'report_not_included', 'plan_budget_reached',
+    ];
+
     public function __construct(
         private readonly StoredFileDeletionService $files,
         private readonly CourseAccessPlanService $plans
     ) {}
 
-    public function purgeIfEligible(ProjectSubmission $submission, bool $expiredTerminalFailure = false): bool
+    public function purgeIfEligible(ProjectSubmission $submission): bool
     {
-        return DB::transaction(function () use ($submission, $expiredTerminalFailure): bool {
+        return DB::transaction(function () use ($submission): bool {
             $locked = ProjectSubmission::query()->lockForUpdate()->find($submission->id);
-            if (! $locked || ! $this->eligible($locked, $expiredTerminalFailure)) {
+            if (! $locked || ! $this->eligible($locked)) {
                 return false;
             }
 
@@ -71,7 +78,7 @@ final class ProjectSubmissionFileRetentionService
 
     public function purgeExpiredTerminalFailures(int $limit): int
     {
-        $cutoff = now()->subDays(max(1, (int) config('retention.project_submission_failed_files_days', 30)));
+        $cutoff = $this->failedReportCutoff();
         $now = now()->utc()->toIso8601String();
         $ids = ProjectSubmission::query()
             ->whereIn('review_status', [
@@ -95,13 +102,13 @@ final class ProjectSubmissionFileRetentionService
                         $passed->where('review_status', ProjectSubmission::STATUS_PASSED)
                             ->where(function ($report) use ($cutoff): void {
                                 $report->whereNull('submission_metadata->ai_feedback->status')
-                                    ->orWhereIn('submission_metadata->ai_feedback->status', [
-                                        'ready',
-                                        'not_applicable',
-                                    ])
+                                    ->orWhereIn('submission_metadata->ai_feedback->status', self::RELEASED_REPORT_STATES)
                                     ->orWhere(function ($failed) use ($cutoff): void {
                                         $failed->where('submission_metadata->ai_feedback->status', 'unavailable')
-                                            ->where('updated_at', '<=', $cutoff);
+                                            ->where(function ($release) use ($cutoff): void {
+                                                $release->whereIn('submission_metadata->ai_feedback->reason', self::TERMINAL_REPORT_FAILURES)
+                                                    ->orWhere('updated_at', '<=', $cutoff);
+                                            });
                                     });
                             });
                     });
@@ -111,11 +118,7 @@ final class ProjectSubmissionFileRetentionService
         $purged = 0;
         foreach ($ids as $id) {
             $submission = ProjectSubmission::query()->find($id);
-            $expiredFailure = $submission
-                && $submission->review_status === ProjectSubmission::STATUS_PASSED
-                && data_get($submission->submission_metadata, 'ai_feedback.status') === 'unavailable'
-                && $submission->updated_at?->lte($cutoff);
-            if ($submission && $this->purgeIfEligible($submission, (bool) $expiredFailure)) {
+            if ($submission && $this->purgeIfEligible($submission)) {
                 $purged++;
             }
         }
@@ -180,7 +183,7 @@ final class ProjectSubmissionFileRetentionService
         }, 3);
     }
 
-    private function eligible(ProjectSubmission $submission, bool $expiredTerminalFailure): bool
+    private function eligible(ProjectSubmission $submission): bool
     {
         if ($submission->review_status === ProjectSubmission::STATUS_NEEDS_RESUBMISSION) {
             return ! $submission->hasHumanReviewWindow();
@@ -191,20 +194,36 @@ final class ProjectSubmissionFileRetentionService
 
         $snapshot = ProjectSubmissionEvaluationSnapshot::fromSubmission($submission);
         $terms = $snapshot ? data_get($snapshot, 'access.terms') : null;
-        $status = (string) data_get($submission->submission_metadata, 'ai_feedback.status', '');
         // Old or malformed entitlement snapshots cannot prove pass_only.
         // Fail closed unless the report lifecycle itself is terminal.
         if (! is_array($terms)) {
-            return in_array($status, ['ready', 'not_applicable'], true)
-                || ($expiredTerminalFailure && $status === 'unavailable');
+            return $this->reportPayloadIsReleased($submission);
         }
-        $reportEnabled = is_array($terms)
-            && (bool) $this->plans->publicPayloadFromTerms($terms)['project_report_enabled'];
+        $reportEnabled = (bool) $this->plans->publicPayloadFromTerms($terms)['project_report_enabled'];
         if (! $reportEnabled) {
             return true;
         }
 
-        return in_array($status, ['ready', 'not_applicable'], true)
-            || ($expiredTerminalFailure && $status === 'unavailable');
+        return $this->reportPayloadIsReleased($submission);
+    }
+
+    private function reportPayloadIsReleased(ProjectSubmission $submission): bool
+    {
+        $status = (string) data_get($submission->submission_metadata, 'ai_feedback.status', '');
+        if (in_array($status, self::RELEASED_REPORT_STATES, true)) {
+            return true;
+        }
+        if ($status !== 'unavailable') {
+            return false;
+        }
+
+        // Recheck the locked row: a retry can renew the failure after the sweep selected it.
+        return in_array(data_get($submission->submission_metadata, 'ai_feedback.reason'), self::TERMINAL_REPORT_FAILURES, true)
+            || ($submission->updated_at !== null && $submission->updated_at->lte($this->failedReportCutoff()));
+    }
+
+    private function failedReportCutoff(): Carbon
+    {
+        return now()->subDays(max(1, (int) config('retention.project_submission_failed_files_days', 30)));
     }
 }
