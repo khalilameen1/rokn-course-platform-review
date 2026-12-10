@@ -19,6 +19,7 @@ jest.mock('@gorhom/bottom-sheet', () => {
   const {View} = require('react-native');
   return {
     BottomSheetBackdrop: View,
+    BottomSheetFlatList: require('react-native').FlatList,
     BottomSheetScrollView: View,
     BottomSheetModal: ReactModule.forwardRef(
       ({children}: {children: React.ReactNode}, _ref: unknown) => (
@@ -235,7 +236,7 @@ describe('attachment row preparation feedback', () => {
       renderer.root.findAll(
         node =>
           typeof node.props.onPress === 'function' &&
-          node.props.accessibilityLabel === 'حمّل قوائمك تاني',
+          node.props.accessibilityLabel === 'إعادة تحميل القوائم',
       );
     expect(retry()).toHaveLength(1);
     expect(retry()[0].props.disabled).toBe(false);
@@ -248,7 +249,7 @@ describe('attachment row preparation feedback', () => {
       disabled: true,
     });
     expect(
-      retry()[0].findAll(node => node.props.children === 'بنحمّل').length,
+      retry()[0].findAll(node => node.props.children === 'جارٍ التحميل').length,
     ).toBeGreaterThan(0);
     mockFolderLoading = false;
     mockFolderCreating = true;

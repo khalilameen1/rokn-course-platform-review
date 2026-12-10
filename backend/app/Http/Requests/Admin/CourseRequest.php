@@ -93,6 +93,14 @@ class CourseRequest extends FormRequest
         $certificateTemplateKeys = app(CertificateTextTemplateService::class)->keys();
         $updating = $this->isMethod('patch') || $this->isMethod('put');
 
+        $promptEnabled = $this->boolean('attachment_prompt_enabled');
+        $requiredPromptOptions = $promptEnabled
+            && (! $this->filled('attachment_prompt_at_seconds') || ! $this->filled('attachment_prompt_frequency'))
+            && ($course = $this->route('course')) instanceof Course && $course->activePdfs()->exists();
+        $promptOptionRule = fn (string $key) => $requiredPromptOptions
+            ? 'required'
+            : Rule::excludeIf(! $this->filled($key));
+
         return [
             'name_ar' => $updating
                 ? ['sometimes', 'required', 'string', 'min:3', 'max:'.self::NAME_MAX_LENGTH]
@@ -110,10 +118,9 @@ class CourseRequest extends FormRequest
             'grant_chat_attachments_to_current_enrollments' => 'nullable|boolean',
             'grant_project_followup_attachments_to_current_enrollments' => 'nullable|boolean',
             'attachment_prompt_enabled' => 'nullable|boolean',
-            'attachment_prompt_at_seconds' => 'required_if:attachment_prompt_enabled,1|nullable|integer|min:0|max:3600',
+            'attachment_prompt_at_seconds' => [$promptOptionRule('attachment_prompt_at_seconds'), 'integer', 'min:0', 'max:3600'],
             'attachment_prompt_frequency' => [
-                'required_if:attachment_prompt_enabled,1',
-                'nullable',
+                $promptOptionRule('attachment_prompt_frequency'),
                 Rule::in(array_keys((array) config('course_attachments.prompt.frequencies', []))),
             ],
             'attachment_prompt_title' => 'nullable|string|max:'.self::ATTACHMENT_TITLE_MAX_LENGTH,

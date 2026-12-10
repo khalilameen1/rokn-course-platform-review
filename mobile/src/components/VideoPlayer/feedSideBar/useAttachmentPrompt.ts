@@ -27,7 +27,6 @@ export function useAttachmentPrompt({
 }) {
   const checkedScopeRef = useRef('');
   const checkFlightRef = useRef<symbol | null>(null);
-  const scopeGenerationRef = useRef(0);
   const requestedScopeRef = useRef('');
   const visibleScopeRef = useRef('');
   const presentationOwnerRef = useRef<AccountSessionBoundary | null>(null);
@@ -73,17 +72,6 @@ export function useAttachmentPrompt({
     [attachments.length, present, scopeKey, sessionEpoch],
   );
 
-  const openAttachments = useCallback(() => {
-    if (!scope || !attachments.length) return;
-    const generation = scopeGenerationRef.current;
-    void captureAccountSessionBoundary()
-      .then(owner => {
-        if (generation === scopeGenerationRef.current)
-          requestPresentation(owner);
-      })
-      .catch(() => undefined);
-  }, [attachments.length, requestPresentation, scope]);
-
   const markAttachmentsVisible = useCallback(() => {
     if (!scope || !scopeKey || visibleScopeRef.current === scopeKey) return;
     const owner = presentationOwnerRef.current;
@@ -109,7 +97,6 @@ export function useAttachmentPrompt({
 
   useEffect(
     () => () => {
-      scopeGenerationRef.current += 1;
       checkFlightRef.current = null;
       checkedScopeRef.current = '';
       requestedScopeRef.current = '';
@@ -170,5 +157,5 @@ export function useAttachmentPrompt({
     sessionEpoch,
   ]);
 
-  return {attachments, markAttachmentsVisible, openAttachments};
+  return {attachments, markAttachmentsVisible};
 }

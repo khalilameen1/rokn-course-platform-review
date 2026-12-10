@@ -86,7 +86,6 @@ const course: CourseLearningData = {
 };
 
 let markAttachmentsVisible: () => void = () => undefined;
-let openAttachments: () => void = () => undefined;
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
@@ -113,7 +112,6 @@ const Harness = ({
     present,
   });
   markAttachmentsVisible = prompt.markAttachmentsVisible;
-  openAttachments = prompt.openAttachments;
   return null;
 };
 
@@ -123,7 +121,6 @@ describe('attachment prompt lifecycle', () => {
     jest.clearAllMocks();
     mockBoundary = {epoch: 1, scope: 'user-a'};
     markAttachmentsVisible = () => undefined;
-    openAttachments = () => undefined;
     (captureAccountSessionBoundary as jest.Mock).mockImplementation(
       async () => ({...mockBoundary}),
     );
@@ -185,7 +182,7 @@ describe('attachment prompt lifecycle', () => {
     }
   });
 
-  it('does not open a previous course after a delayed manual account restore', async () => {
+  it('does not open a previous course after a delayed automatic account restore', async () => {
     const restore = deferred<typeof mockBoundary>();
     (captureAccountSessionBoundary as jest.Mock).mockReturnValueOnce(
       restore.promise,
@@ -194,11 +191,10 @@ describe('attachment prompt lifecycle', () => {
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
       renderer = TestRenderer.create(
-        <Harness currentTime={0} present={present} />,
+        <Harness currentTime={5} present={present} />,
       );
     });
     try {
-      await act(async () => openAttachments());
       expect(captureAccountSessionBoundary).toHaveBeenCalledTimes(1);
       await act(async () =>
         renderer.update(
@@ -211,28 +207,6 @@ describe('attachment prompt lifecycle', () => {
       );
       await act(async () => restore.resolve({...mockBoundary}));
       expect(present).not.toHaveBeenCalled();
-    } finally {
-      act(() => renderer.unmount());
-    }
-  });
-
-  it('does not duplicate a manual presentation while an older automatic read finishes', async () => {
-    const read = deferred<boolean>();
-    hasSeen.mockReturnValue(read.promise);
-    const present = jest.fn();
-    let renderer!: TestRenderer.ReactTestRenderer;
-    await act(async () => {
-      renderer = TestRenderer.create(
-        <Harness currentTime={5} present={present} />,
-      );
-    });
-    try {
-      await act(async () => openAttachments());
-      expect(present).toHaveBeenCalledTimes(1);
-      await act(async () => read.resolve(false));
-      expect(present).toHaveBeenCalledTimes(1);
-      await act(async () => markAttachmentsVisible());
-      expect(markSeen).toHaveBeenCalledTimes(1);
     } finally {
       act(() => renderer.unmount());
     }
@@ -266,9 +240,9 @@ describe('attachment prompt lifecycle', () => {
     }
   });
 
-  it.each(['automatic', 'manual'] as const)(
-    'ignores a pending %s presentation after unmount',
-    async mode => {
+  it(
+    'ignores a pending automatic presentation after unmount',
+    async () => {
       const restore = deferred<typeof mockBoundary>();
       (captureAccountSessionBoundary as jest.Mock).mockReturnValue(
         restore.promise,
@@ -278,12 +252,11 @@ describe('attachment prompt lifecycle', () => {
       await act(async () => {
         renderer = TestRenderer.create(
           <Harness
-            currentTime={mode === 'automatic' ? 5 : 0}
+            currentTime={5}
             present={present}
           />,
         );
       });
-      if (mode === 'manual') await act(async () => openAttachments());
       act(() => renderer.unmount());
       await act(async () => restore.resolve({...mockBoundary}));
       expect(present).not.toHaveBeenCalled();
