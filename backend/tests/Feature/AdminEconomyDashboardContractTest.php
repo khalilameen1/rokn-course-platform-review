@@ -217,18 +217,16 @@ final class AdminEconomyDashboardContractTest extends TestCase
         // rows are exercised over HTTP in
         // EngagementExperienceTest::test_wallet_and_next_offer_share_dashboard_order_and_skip_broken_legacy_tasks
         // and RewardsProjectionTest::test_registration_and_welcome_are_not_manual_tasks.
+        $this->actingAs($this->admin, 'web');
         foreach ([['coins_amount' => 0], ['action_key' => 'register'], ['action_key' => 'welcome_bonus']] as $invalid) {
-            $this->flushSession();
             $field = array_key_first($invalid);
-            $this->actingAs($this->admin, 'web')
-                ->from(route('admin.coin-earning-methods.create'))
-                ->post(route('admin.coin-earning-methods.store'), [
-                    'authoring_request_id' => (string) Str::uuid(),
+            Livewire::test(CreateCoinEarningMethod::class)
+                ->fillForm([
                     'title_ar' => 'مهمة مرفوضة', 'title_en' => 'Rejected task', 'coins_amount' => 10,
-                    'action_key' => 'valid_task_key', 'requires_external_visit' => '0', 'is_active' => '1',
+                    'action_key' => 'valid_task_key', 'requires_external_visit' => false, 'is_active' => true,
                     ...$invalid,
                 ])
-                ->assertSessionHasErrors($field);
+                ->call('create')->assertHasFormErrors([$field]);
         }
         self::assertFalse(CoinEarningMethod::query()->where('title_ar', 'مهمة مرفوضة')->exists());
 
