@@ -51,7 +51,6 @@ describe('safeLoginReturnToFromRoute', () => {
         lessonId: undefined,
         projectId: undefined,
         preview: false,
-        openCourseChatUpgrade: false,
         previewCount: undefined,
       },
     });
@@ -71,7 +70,6 @@ describe('safeLoginReturnToFromRoute', () => {
         lessonId: undefined,
         projectId: '17',
         preview: false,
-        openCourseChatUpgrade: false,
         previewCount: undefined,
       },
     });
@@ -285,7 +283,7 @@ describe('login return navigation policy', () => {
     });
   });
 
-  it('keeps a guest in public course context without purchase or chat loops', () => {
+  it('keeps a guest in public course context after a purchase return', () => {
     expect(
       resolveLoginReturnDestination(
         {
@@ -303,18 +301,22 @@ describe('login return navigation policy', () => {
       name: 'CourseDetails',
       params: {courseId: '42', resumeReelId: undefined},
     });
-    expect(
-      resolveLoginReturnDestination(
-        {
-          name: 'Reels',
-          params: {courseId: '42', reelId: '7', openCourseChatUpgrade: true},
-        },
-        'guest',
-      ),
-    ).toMatchObject({
+  });
+
+  it('keeps the course position from an old chat return', () => {
+    const oldReturn = {
       name: 'Reels',
-      params: {courseId: '42', reelId: '7', preview: true},
-    });
+      params: {courseId: '42', reelId: '7', openCourseChatUpgrade: true},
+    };
+
+    for (const mode of ['guest', 'authenticated'] as const) {
+      const destination = resolveLoginReturnDestination(oldReturn, mode);
+      expect(destination).toMatchObject({
+        name: 'Reels',
+        params: {courseId: '42', reelId: '7', preview: mode === 'guest'},
+      });
+      expect(destination).not.toHaveProperty('params.openCourseChatUpgrade');
+    }
   });
 
   it.each([

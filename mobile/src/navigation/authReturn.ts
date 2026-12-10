@@ -125,7 +125,6 @@ export const safeLoginReturnTo = (
       lessonId: cleanId(params?.lessonId),
       projectId: cleanId(params?.projectId),
       preview: params?.preview === true,
-      openCourseChatUpgrade: params?.openCourseChatUpgrade === true,
       previewCount:
         Number.isInteger(previewCount) && previewCount > 0
           ? previewCount

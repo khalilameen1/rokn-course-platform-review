@@ -27,7 +27,6 @@ export type ReelsRouteParams = {
   preview?: boolean;
   previewCount?: number;
   fromSavedLibrary?: boolean;
-  openCourseChatUpgrade?: boolean;
 };
 
 export type ProfileTab = 'portfolio' | 'certificates';
@@ -62,7 +61,6 @@ export type LoginReturnTo =
         preview?: boolean;
         previewCount?: number;
         fromSavedLibrary?: boolean;
-        openCourseChatUpgrade?: boolean;
       };
     }
   | {

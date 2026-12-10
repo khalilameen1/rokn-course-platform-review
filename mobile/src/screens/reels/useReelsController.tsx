@@ -39,7 +39,6 @@ import {useReelsCourseRevision} from './useReelsCourseRevision';
 import {sessionIdentityKey} from '../../services/accountStorage';
 import {useSelector} from 'react-redux';
 import type {RootState} from '../../store/store';
-import {hasCourseLearningAccess} from '../../components/VideoPlayer/courseEntitlements';
 import {retireDeniedCourseDetails} from '../../services/query/learningInvalidation';
 
 export const useReelsController = () => {
@@ -100,13 +99,6 @@ export const useReelsController = () => {
     // Never leave its native chat Modal interactive above the next screen.
     if (!isScreenFocused) setChatVisible(false);
   }, [isScreenFocused]);
-
-  useEffect(() => {
-    if (!isScreenFocused || !course || params.openCourseChatUpgrade !== true)
-      return;
-    if (hasCourseLearningAccess(course.accessType)) setChatVisible(true);
-    navigation.setParams({openCourseChatUpgrade: false});
-  }, [course, isScreenFocused, navigation, params.openCourseChatUpgrade]);
 
   const [contentOverlayVisible, setContentOverlayVisible] = useState(false);
   const contentOverlayScopesRef = useRef(new Set<string>());
