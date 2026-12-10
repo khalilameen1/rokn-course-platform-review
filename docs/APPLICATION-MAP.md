@@ -792,6 +792,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 **ابدأ من**<br>
 [SavedLibrary.tsx](../mobile/src/screens/SavedLibrary.tsx) · [useSavedLibrary.ts](../mobile/src/screens/savedLibrary/useSavedLibrary.ts)
 
+اختيار مجلد من ركني يفتح عرض المجلد المطلوب وتغيير الحساب يرجع العرض إلى كل المحفوظات من خلال صاحب الاختيار في الصفحة
+
 **استدعاءات مباشرة**
 
 - [SavedLibraryService::folders](../backend/app/Services/SavedLibraryService.php) ← `GET /api/v1/saved-folders`

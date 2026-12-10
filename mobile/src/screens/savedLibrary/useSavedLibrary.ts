@@ -137,15 +137,15 @@ export function useSavedLibrary(initialFolderId?: string) {
   scopeRef.current = scope;
   const keys = useMemo(() => accountQueryKeys(scope), [scope]);
 
-  // The requested list belongs to the account that opened the screen; any
-  // later account starts from all saved lessons.
-  const openingRef = useRef({
-    identityKey,
-    folderId: initialFolderId?.trim() || ALL_SAVED_LESSONS,
-  });
-  const [activeFolderId, setActiveFolderId] = useState(
-    openingRef.current.folderId,
+  const folderOwner = useRef(identityKey);
+  const folderIntent = useRef(0);
+  const [selectedFolderId, setActiveFolderId] = useState(
+    () => initialFolderId?.trim() || ALL_SAVED_LESSONS,
   );
+  // A route can stay mounted across sign-in. Use All immediately so a new
+  // account's queries never start with the previous account's folder.
+  const activeFolderId =
+    folderOwner.current === identityKey ? selectedFolderId : ALL_SAVED_LESSONS;
   const [actionError, setActionError] = useState('');
   const [showCreateFolder, setShowCreateFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
@@ -155,11 +155,10 @@ export function useSavedLibrary(initialFolderId?: string) {
   const requireFreshFoldersRef = useRef(false);
 
   useEffect(() => {
-    setActiveFolderId(
-      identityKey === openingRef.current.identityKey
-        ? openingRef.current.folderId
-        : ALL_SAVED_LESSONS,
-    );
+    if (folderOwner.current === identityKey) return;
+    folderOwner.current = identityKey;
+    folderIntent.current += 1;
+    setActiveFolderId(ALL_SAVED_LESSONS);
     setActionError('');
     setFolderError('');
     setNewFolderName('');
@@ -243,7 +242,6 @@ export function useSavedLibrary(initialFolderId?: string) {
     reloadRef.current();
   }, [retryScope, scopeFailed]);
 
-  const folderIntent = useRef(0);
   const editFolderName = useCallback((name: string) => {
     folderIntent.current += 1;
     setNewFolderName(name);

@@ -299,6 +299,28 @@ describe('saved library focus lifecycle', () => {
     }
   });
 
+  it('does not reopen an old requested list when the first learner signs back in', async () => {
+    const view = await mountLibrary('7');
+    try {
+      expect(view.current.activeFolderId).toBe('7');
+      expect(mockGetSavedFolderLessonsPage).toHaveBeenCalledWith('7', 1);
+      mockGetSavedFolderLessonsPage.mockClear();
+
+      mockUser = {id: 2, api_token: 'other-token'};
+      await view.rerender();
+      await settle();
+      expect(view.current.activeFolderId).toBe('all');
+
+      mockUser = {id: 1, api_token: 'new-token'};
+      await view.rerender();
+      await settle();
+      expect(view.current.activeFolderId).toBe('all');
+      expect(mockGetSavedFolderLessonsPage).not.toHaveBeenCalled();
+    } finally {
+      await view.unmount();
+    }
+  });
+
   it('opens on all saved lessons without a requested list', async () => {
     const view = await mountLibrary();
     try {
