@@ -17,12 +17,15 @@ use App\Services\AdminProductOperationsReadService;
 use App\Services\CoursePublishingService;
 use App\Services\MediaReconciliationService;
 use App\Services\OutboxService;
+use App\Services\RecoveryEvidenceService;
 use App\Support\BusinessClock;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -77,6 +80,49 @@ final class AdminProductOperationsReadServiceTest extends TestCase
         ], array_keys($report));
         Bus::assertNothingDispatched();
         Http::assertNothingSent();
+    }
+
+    public function test_operations_report_shares_one_signed_recovery_snapshot(): void
+    {
+        $diskName = 'operations-evidence-test';
+        $disk = Storage::fake($diskName);
+        config([
+            "filesystems.disks.{$diskName}" => ['driver' => 'local'],
+            'operations.recovery_evidence_disk' => $diskName,
+            'operations.backup_evidence_path' => 'backup.json',
+            'operations.recovery_evidence_path' => 'restore.json',
+            'operations.recovery_evidence_signing_key' => str_repeat('fixture-signing-key-', 3),
+        ]);
+        $evidence = app(RecoveryEvidenceService::class);
+        $evidence->write('backup.json', [
+            'snapshot_at' => now()->toIso8601String(), 'provider' => 'recorded-provider',
+        ]);
+        $signedSnapshot = $disk->get('backup.json');
+        $evidence->write('backup.json', [
+            'snapshot_at' => now()->subDays(14)->toIso8601String(), 'provider' => 'replaced-provider',
+        ]);
+        $evidence->write('restore.json', ['verified_at' => now()->toIso8601String()]);
+
+        $backupReads = 0;
+        $observedDisk = $this->createStub(FilesystemAdapter::class);
+        $observedDisk->method('exists')->willReturnCallback($disk->exists(...));
+        $observedDisk->method('get')
+            ->willReturnCallback(function (string $path) use (&$backupReads, $signedSnapshot, $disk): ?string {
+                return $path === 'backup.json' && ++$backupReads === 1
+                    ? $signedSnapshot
+                    : $disk->get($path);
+            });
+        Storage::set($diskName, $observedDisk);
+        try {
+            $report = app(AdminProductOperationsReadService::class)->report();
+        } finally {
+            Storage::set($diskName, $disk);
+        }
+
+        self::assertTrue($report['capabilityReport']['capabilities']['recovery']['checks']['backup_recent']);
+        self::assertTrue($report['backupReadiness']['checks']['backup_recent']);
+        self::assertSame('recorded-provider', $report['backupReadiness']['provider']);
+        self::assertSame(1, $backupReads);
     }
 
     public function test_course_table_reads_only_requested_rows_and_searches_both_names_literally(): void

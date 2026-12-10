@@ -1464,6 +1464,8 @@ Chatwoot يأخذ اسم العرض من `User::name` مثل البروفايل 
 
 - [OperationalHealthReadiness::launchReport](../backend/app/Services/OperationalHealthReadiness.php) ← `GET /api/health/launch-ready`
 
+قراءة أدلة النسخ والاستعادة في الداش تستخدم نفس نتيجة فحص الجاهزية بدل قراءة الملفات الموقّعة مرة أخرى، وتعرض وجود دليل التشغيل ضمن فحوص تشغيل الفريق.
+
 **خدمات مرتبطة بالرحلة**<br>
 [OperationsReadinessService](../backend/app/Services/OperationsReadinessService.php)
 

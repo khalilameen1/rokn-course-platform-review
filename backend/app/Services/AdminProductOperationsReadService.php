@@ -210,7 +210,9 @@ final class AdminProductOperationsReadService
 
         $playbackOperations = $this->playbackOperationsService->snapshot(12);
         $mediaReconcileStatus = $this->operationsReadiness->mediaReconcileStatus();
-        $backupReadiness = $this->operationsReadiness->backupReadiness();
+        $backupReadiness = $this->operationsReadiness->backupReadiness(
+            $capabilityReport['capabilities']['recovery'],
+        );
         $featureFlags = $this->productFeatureFlags->operationalSnapshot();
         $providerEvidence = $this->providerEvidenceService->report();
         $runtime = $this->operationalRuntime->snapshot();

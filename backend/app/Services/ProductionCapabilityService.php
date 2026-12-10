@@ -109,6 +109,9 @@ final class ProductionCapabilityService
                     : 'Signed backup, restore, encryption, schema, ledger, or media evidence is incomplete'),
             'checks' => (array) ($recoveryState['checks'] ?? []),
             'recovery_mode' => (bool) ($recoveryState['recovery_mode'] ?? false),
+            'provider' => $recoveryState['provider'],
+            'last_backup_at' => $recoveryState['last_backup_at'],
+            'last_restore_drill_at' => $recoveryState['last_restore_drill_at'],
             'rpo_seconds' => $recoveryState['rpo_seconds'] ?? null,
             'rto_seconds' => $recoveryState['rto_seconds'] ?? null,
         ];
