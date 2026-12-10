@@ -653,6 +653,48 @@ final class CoursePdfSharedStorageTest extends TestCase
         self::assertSame($bytes, file_get_contents($download->baseResponse->getFile()->getPathname()));
     }
 
+    #[DataProvider('officeAttachments')]
+    public function test_office_upload_uses_its_validated_extension_and_preserves_bytes(string $extension, string $mainPart): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'rokn-office-upload-');
+        self::assertIsString($path);
+        try {
+            $zip = new \ZipArchive;
+            self::assertTrue($zip->open($path, \ZipArchive::OVERWRITE));
+            $zip->addFromString('[Content_Types].xml', '<Types/>');
+            $zip->addFromString($mainPart, '<document/>');
+            self::assertTrue($zip->close());
+            $bytes = file_get_contents($path);
+            $course = Course::findOrFail(7);
+            $course->forceFill(['is_coming_soon' => true])->save();
+            $request = CoursePdfRequest::create('/admin/course-pdf', 'POST', [
+                'title' => 'ملف التدريب', 'platform' => 'computer', 'authoring_version' => 1,
+                'authoring_request_id' => (string) Str::uuid(),
+            ]);
+            $request->files->set('pdf_file', new UploadedFile($path, "practice.{$extension}", null, null, true));
+            $request->headers->set('Accept', 'application/json');
+            $this->prepareFormRequest($request, $course);
+            $created = app(AdminCoursePdfController::class)->store($request, $course)->getData(true);
+            $pdf = CoursePdf::findOrFail($created['pdf']['id']);
+            self::assertSame($extension, $pdf->file_extension);
+            self::assertStringEndsWith('.'.$extension, $pdf->file_path);
+            self::assertSame("practice.{$extension}", $pdf->original_filename);
+            self::assertSame($bytes, Storage::disk('course-pdfs-shared')->get($pdf->file_path));
+            self::assertTrue(AccountFileDeletion::query()->where('path_hash', hash('sha256', $pdf->file_path))->exists());
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public static function officeAttachments(): array
+    {
+        return [
+            'Word' => ['docx', 'word/document.xml'],
+            'Excel' => ['xlsx', 'xl/workbook.xml'],
+            'PowerPoint' => ['pptx', 'ppt/presentation.xml'],
+        ];
+    }
+
     public function test_replacing_back_to_prior_content_cannot_reuse_a_path_being_deleted(): void
     {
         Queue::fake();

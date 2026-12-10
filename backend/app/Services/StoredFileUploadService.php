@@ -17,12 +17,17 @@ final class StoredFileUploadService
 {
     public function __construct(private readonly StoredFileDeletionService $cleanup) {}
 
-    /** A generated rendition follows the same immutable upload/cleanup owner. */
+    /**
+     * A generated rendition follows the same immutable upload/cleanup owner.
+     *
+     * @param array<string, mixed> $options
+     */
     public function storeTrackedBytes(
         string $bytes,
         string $directory,
         string $extension,
-        string $disk = 'public'
+        string $disk = 'public',
+        array $options = ['CacheControl' => 'public, max-age=31536000, immutable']
     ): string {
         $directory = trim($directory, '/');
         if ($bytes === '' || $directory === '' || trim($disk) === ''
@@ -31,9 +36,7 @@ final class StoredFileUploadService
         }
         $path = $directory.'/'.Str::uuid().'.'.$extension;
         $this->cleanup->trackPotentialOrphan($disk, $path, 60);
-        if (! Storage::disk($disk)->put($path, $bytes, [
-            'CacheControl' => 'public, max-age=31536000, immutable',
-        ])) {
+        if (! Storage::disk($disk)->put($path, $bytes, $options)) {
             throw new RuntimeException('Tracked rendition storage failed.');
         }
 
@@ -44,6 +47,8 @@ final class StoredFileUploadService
      * Stage a fresh physical attempt before the owning domain row commits.
      * A worker death after storage succeeds but before the owning row commits
      * is then recovered by the same reference-aware deletion ledger.
+     * A content policy may supply its validated extension when MIME guessing
+     * cannot distinguish a document from its container format.
      */
     public function storeTrackedUpload(
         UploadedFile $file,
@@ -51,10 +56,11 @@ final class StoredFileUploadService
         string $disk = 'public',
         int $orphanDelayMinutes = 60,
         ?string $operationIdentity = null,
-        ?UploadBudget $budget = null
+        ?UploadBudget $budget = null,
+        ?string $extension = null
     ): string {
         $this->assertUploadBudget($budget, $directory);
-        $path = $this->trackedUploadDestination($file, $directory, $disk, $operationIdentity);
+        $path = $this->trackedUploadDestination($file, $directory, $disk, $operationIdentity, $extension);
         if ($operationIdentity !== null) {
             // Preserve the logical filename for domain replay checks, but
             // never reuse an orphan path a prior cleanup may already own.
@@ -81,14 +87,15 @@ final class StoredFileUploadService
         UploadedFile $file,
         string $directory,
         string $disk = 'public',
-        ?string $operationIdentity = null
+        ?string $operationIdentity = null,
+        ?string $extension = null
     ): string {
         $directory = trim($directory, '/');
         $disk = trim($disk);
         if ($directory === '' || $disk === '') {
             throw new \InvalidArgumentException('Tracked upload destination is invalid.');
         }
-        $extension = strtolower((string) ($file->guessExtension() ?: $file->extension()));
+        $extension = strtolower($extension ?? (string) ($file->guessExtension() ?: $file->extension()));
         if (! preg_match('/^[a-z0-9]{1,10}$/', $extension)) {
             $extension = 'bin';
         }
