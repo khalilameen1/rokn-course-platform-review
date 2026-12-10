@@ -97,7 +97,7 @@ final class LessonMediaDeliveryContractTest extends ApiTestCase
         self::assertTrue(Lesson::playablePreview()->whereKey(10)->exists());
 
         $this->mediaState($marker === 'status'
-            ? ['integrity_status' => 'quarantined']
+            ? ['status' => 'failed', 'integrity_status' => 'quarantined']
             : ['quarantined_at' => now()]);
         $section = $this->mapSections()[$this->sectionId];
         self::assertTrue($section['is_locked']);
@@ -105,10 +105,11 @@ final class LessonMediaDeliveryContractTest extends ApiTestCase
         self::assertArrayNotHasKey('content', $section);
         self::assertFalse($lesson()->isPlayablePreview());
         self::assertFalse(Lesson::playablePreview()->whereKey(10)->exists());
-        $refresh()->assertStatus(409)->assertJsonPath('code', 'video_unavailable');
+        $refresh()->assertForbidden()->assertJsonPath('code', 'lesson_unavailable');
         $this->assertDatabaseCount('playback_sessions', 1);
 
         $this->mediaState([
+            'status' => 'ready',
             'integrity_status' => 'attention',
             'integrity_issues' => json_encode([['code' => 'manifest_unreachable']], JSON_THROW_ON_ERROR),
             'quarantined_at' => null,

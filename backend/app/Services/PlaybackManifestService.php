@@ -161,9 +161,14 @@ final class PlaybackManifestService
                 ->first();
             $lessonGuid = strtolower(trim((string) $currentLesson->bunny_video_id));
             $stateGuid = strtolower(trim((string) $lockedState?->provider_media_id));
-            if (! $currentLesson->usesBunnyVideo() || ! $lockedState || ! hash_equals($lessonGuid, $stateGuid)
-                || $lockedState->status === 'failed' || $lockedState->isQuarantined()) {
+            if (! $currentLesson->usesBunnyVideo() || ! $lockedState || ! hash_equals($lessonGuid, $stateGuid)) {
                 throw new RuntimeException('The lesson video is unavailable.');
+            }
+            if ($lockedState->isQuarantined()) {
+                throw new AuthorizationException('lesson_unavailable');
+            }
+            if ($lockedState->status === 'failed') {
+                throw new RuntimeException('The lesson video failed to process.');
             }
             $currentLesson->setRelation('mediaState', $lockedState);
             if (! $currentLesson->hasReadyMediaState()) {

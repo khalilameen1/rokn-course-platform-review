@@ -262,6 +262,7 @@ describe('reels native playback lifecycle', () => {
     ],
     [403, 'lesson_unavailable', 'هذا المقطع غير متاح الآن', false],
     [409, 'video_processing', 'الفيديو قيد التجهيز', true],
+    [409, 'video_unavailable', 'تعذّر تجديد رابط الفيديو', true],
   ] as const)(
     'handles %s %s according to the manifest response',
     async (status, code, message, retry) => {
@@ -271,6 +272,7 @@ describe('reels native playback lifecycle', () => {
       const setNote = jest.fn();
       const setCourse = jest.fn();
       const schedule = jest.fn();
+      const signedReel = {...reel, playbackSessionId: 'active-session'};
       const course: CourseLearningData = {
         id: '1',
         title: 'كورس',
@@ -278,7 +280,7 @@ describe('reels native playback lifecycle', () => {
         totalReels: 1,
         attachments: [],
         modules: [
-          {id: 'm', title: '', order: 1, isLocked: false, reels: [reel]},
+          {id: 'm', title: '', order: 1, isLocked: false, reels: [signedReel]},
         ],
       };
       let refresh!: ReturnType<typeof usePlaybackManifest>;
@@ -291,7 +293,7 @@ describe('reels native playback lifecycle', () => {
           playbackPreferencesReady: true,
           serverSession: true,
           refs: {
-            activeReel: {current: reel},
+            activeReel: {current: signedReel},
             course: {current: course},
             flights: {current: createSingleFlight<void>()},
             mounted: {current: true},
@@ -313,14 +315,22 @@ describe('reels native playback lifecycle', () => {
         renderer = ReactTestRenderer.create(<Probe />);
       });
       await ReactTestRenderer.act(async () => {
-        await refresh(reel);
+        await refresh(signedReel, signedReel.playbackSessionId);
       });
       expect(setNote).toHaveBeenCalledWith(expect.stringContaining(message));
       expect(schedule).toHaveBeenCalledTimes(retry ? 1 : 0);
-      if (status === 403)
+      if (status === 403) {
         expect(
-          setCourse.mock.calls[0][0](course).modules[0].reels[0].lockReason,
-        ).toBe('lesson_unavailable');
+          setCourse.mock.calls[0][0](course).modules[0].reels[0],
+        ).toMatchObject({
+          isLocked: true,
+          lockReason: 'lesson_unavailable',
+          playbackSessionId: undefined,
+          videoUrl: '',
+        });
+      } else {
+        expect(setCourse).not.toHaveBeenCalled();
+      }
       await ReactTestRenderer.act(() => renderer.unmount());
     },
   );
