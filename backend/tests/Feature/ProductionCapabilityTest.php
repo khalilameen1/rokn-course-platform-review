@@ -639,6 +639,30 @@ final class ProductionCapabilityTest extends TestCase
             ->assertJsonPath('optional_checks.payment_app_store', false);
     }
 
+    public function test_play_only_launch_reports_kashier_as_a_required_course_payment_check(): void
+    {
+        $this->recordAllQueueHeartbeats();
+        config(['mobile_contract.launch_channels' => ['play']]);
+        DB::table('app_versions')->insert([
+            'platform' => 'android', 'distribution_channel' => 'play',
+            'version_name' => '1.0.0', 'version_code' => 101, 'build_number' => null,
+            'is_force_update' => false, 'is_active' => true,
+            'download_url' => 'https://play.google.com/store/apps/details?id=com.rokn',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $headers = ['X-Health-Token' => 'test-health-token'];
+        $this->getJson('/api/health/launch-ready', $headers)->assertOk();
+
+        config(['kashier.live.api_key' => null]);
+        $this->getJson('/api/health/launch-ready', $headers)->assertServiceUnavailable()
+            ->assertJsonPath('checks.payment', false)
+            ->assertJsonPath('checks.payment_kashier', false)
+            ->assertJsonMissingPath('optional_checks.payment_kashier')
+            ->assertJsonPath('checks.payment_google_play', true)
+            ->assertJsonMissingPath('checks.payment_app_store')
+            ->assertJsonPath('optional_checks.payment_app_store', true);
+    }
+
     public function test_app_store_channel_restores_apple_payment_and_link_gates(): void
     {
         DB::table('packages')->update(['apple_enabled' => false, 'google_enabled' => false]);

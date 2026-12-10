@@ -43,7 +43,6 @@ final class OperationalHealthReadiness
     {
         $report = $this->capabilities->report();
         $mobileRelease = $this->releasePolicy->launchReadiness();
-        $launchChannels = array_values((array) ($report['launch_channels'] ?? []));
         $checks = [
             ...$this->trafficChecks(),
             'product_schema' => $this->launchSchemaIsReady(),
@@ -64,44 +63,26 @@ final class OperationalHealthReadiness
             'recovery' => (bool) data_get($report, 'capabilities.recovery.ready'),
             'mobile_release' => $mobileRelease['ready'],
         ];
-        if (in_array(AppReleasePolicyService::CHANNEL_DIRECT, $launchChannels, true)) {
-            $checks['payment_kashier'] = (bool) data_get($report, 'capabilities.payment.kashier.ready');
+        $capabilityPaths = [
+            'payment_kashier' => 'capabilities.payment.kashier',
+            'payment_google_play' => 'capabilities.payment.google_play',
+            'payment_app_store' => 'capabilities.payment.app_store',
+            'app_links_android' => 'capabilities.app_links.android',
+            'app_links_apple' => 'capabilities.app_links.apple',
+        ];
+        foreach (array_keys(SocialAuthProviderRegistry::LABELS) as $provider) {
+            $capabilityPaths['social_'.$provider] = "capabilities.social.{$provider}";
         }
-        if (in_array(AppReleasePolicyService::CHANNEL_PLAY, $launchChannels, true)) {
-            $checks['payment_google_play'] = (bool) data_get($report, 'capabilities.payment.google_play.ready');
-        }
-        if (in_array(AppReleasePolicyService::CHANNEL_APP_STORE, $launchChannels, true)) {
-            $checks['payment_app_store'] = (bool) data_get($report, 'capabilities.payment.app_store.ready');
-        }
-        if (array_intersect([
-            AppReleasePolicyService::CHANNEL_DIRECT,
-            AppReleasePolicyService::CHANNEL_PLAY,
-        ], $launchChannels) !== []) {
-            $checks['app_links_android'] = (bool) data_get($report, 'capabilities.app_links.android.ready');
-        }
-        if (in_array(AppReleasePolicyService::CHANNEL_APP_STORE, $launchChannels, true)) {
-            $checks['app_links_apple'] = (bool) data_get($report, 'capabilities.app_links.apple.ready');
-        }
-        foreach ((array) data_get($report, 'capabilities.social.declared_providers', []) as $provider) {
-            $checks['social_'.$provider] = (bool) data_get($report, "capabilities.social.{$provider}.ready");
-        }
-        $optionalChecks = collect(array_keys(SocialAuthProviderRegistry::LABELS))
-            ->reject(fn (string $provider): bool => array_key_exists('social_'.$provider, $checks))
-            ->mapWithKeys(fn (string $provider): array => [
-                'social_'.$provider => (bool) data_get($report, "capabilities.social.{$provider}.ready"),
-            ])
-            ->all();
-        foreach ([
-            'payment_kashier' => 'capabilities.payment.kashier.ready',
-            'payment_google_play' => 'capabilities.payment.google_play.ready',
-            'payment_app_store' => 'capabilities.payment.app_store.ready',
-            'app_links_android' => 'capabilities.app_links.android.ready',
-            'app_links_apple' => 'capabilities.app_links.apple.ready',
-        ] as $name => $path) {
-            if (! array_key_exists($name, $checks)) {
-                $optionalChecks[$name] = (bool) data_get($report, $path);
+        $optionalChecks = [];
+        foreach ($capabilityPaths as $name => $path) {
+            $ready = (bool) data_get($report, $path.'.ready');
+            if (data_get($report, $path.'.required') === true) {
+                $checks[$name] = $ready;
+            } else {
+                $optionalChecks[$name] = $ready;
             }
         }
+
         $ready = ! in_array(false, $checks, true);
 
         return [
