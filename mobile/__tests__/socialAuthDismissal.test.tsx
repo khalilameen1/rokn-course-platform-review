@@ -6,7 +6,7 @@ const mockWatchMethods = jest.fn(
   (_listener: (methods: Promise<unknown>) => void) => () => undefined,
 );
 const mockReadMethods = jest.fn(async () => ({providers: ['google']}));
-const mockDeleteAttempt = jest.fn(async () => undefined);
+const mockDeleteAttempt = jest.fn(async (): Promise<void> => undefined);
 const mockClearReturn = jest.fn(async () => undefined);
 type TestSession = {token: string} | null;
 let mockCurrentSession: TestSession = null;
