@@ -76,7 +76,7 @@ final readonly class CoinTaskService
                 return $method->completed_by_learner || ($method->hasUsableDestination() && $hasCapacity);
             })
             ->values();
-        $setting = Setting::first() ?? new Setting;
+        $setting = Setting::query()->firstOrNew([]);
 
         $earnings = collect();
         $attempts = collect();
