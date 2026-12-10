@@ -13,6 +13,8 @@ use Illuminate\Validation\ValidationException;
 
 final class AdminCourseLifecycleService
 {
+    public function __construct(private readonly CourseHeroSelectionService $heroSelection) {}
+
     /** @return array{course:Course, unlisted:bool, discardedDraft:bool} */
     public function archive(Course $course, int $expectedVersion): array
     {
@@ -38,27 +40,6 @@ final class AdminCourseLifecycleService
                 || ! (bool) $course->is_coming_soon
                 || $course->enrollments()->exists()
                 || $course->orders()->exists();
-            if (! $hasPublishedContract) {
-                $course->delete();
-
-                return $course;
-            }
-
-            // Unlisting edits the catalogue, not the published learner contract.
-            // Legacy publications read their revision from authoring_version;
-            // freeze that effective revision before advancing the editor version.
-            $publishedRevision = $course->isPublishedForLearning()
-                ? ['last_published_authoring_version' => max(1, (int) (
-                    $course->last_published_authoring_version ?: $course->authoring_version
-                ))]
-                : [];
-            $course->forceFill([
-                'is_catalog_visible' => false,
-                'is_main_course' => false,
-                'authoring_version' => (int) $course->authoring_version + 1,
-            ] + $publishedRevision)->save();
-            $unlisted = true;
-
             $draft = CourseAuthoringRevision::query()
                 ->where('canonical_course_id', $course->id)
                 ->where('status', CourseAuthoringRevision::DRAFT)
@@ -74,6 +55,28 @@ final class AdminCourseLifecycleService
                 ])->save();
                 $discardedDraft = true;
             }
+
+            if (! $hasPublishedContract) {
+                $course->delete();
+
+                return $course;
+            }
+
+            // Unlisting must leave the learner revision unchanged.
+            $publishedRevision = $course->isPublishedForLearning()
+                ? ['last_published_authoring_version' => max(1, (int) (
+                    $course->last_published_authoring_version ?: $course->authoring_version
+                ))]
+                : [];
+            $course->forceFill([
+                'is_catalog_visible' => false,
+                'authoring_version' => (int) $course->authoring_version + 1,
+            ] + $publishedRevision)->save();
+            if ($course->is_main_course) {
+                $this->heroSelection->synchronizeWithinTransaction($course, false, versionAdvanced: true);
+                $course->refresh();
+            }
+            $unlisted = true;
 
             return $course;
         }, 3);

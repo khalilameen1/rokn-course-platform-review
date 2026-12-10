@@ -27,7 +27,8 @@ final readonly class CourseReadService
     public function __construct(
         private CourseDurationService $duration,
         private CourseEntitlementService $courseAccess,
-        private CourseCatalogueQueryService $catalogue
+        private CourseCatalogueQueryService $catalogue,
+        private CoursePlanUpgradeEligibilityService $upgrades
     ) {}
 
     /**
@@ -56,6 +57,9 @@ final readonly class CourseReadService
         $enrollment = (bool) $access['has_learning_access']
             ? $resolution['enrollment']
             : null;
+        $access['certificate_upgrade_available'] = $enrollment !== null
+            && ! $access['certificate_available']
+            && $this->upgrades->availablePlans($course, $enrollment, 'certificate')->isNotEmpty();
 
         return [
             'course' => $course,

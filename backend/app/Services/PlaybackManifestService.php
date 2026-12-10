@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Support\PlaybackQuality;
 use App\Exceptions\CourseRevisionChangedException;
+use App\Exceptions\LessonVideoProcessing;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\LessonMediaState;
@@ -168,8 +169,9 @@ final class PlaybackManifestService
                 || $lockedState->status === 'failed' || $lockedState->integrity_status === 'quarantined') {
                 throw new RuntimeException('The lesson video is unavailable.');
             }
-            if ($lockedState->status !== 'ready' || ! $lockedState->last_reconciled_at || (int) $lockedState->duration_seconds < 1) {
-                throw new RuntimeException('The lesson video is still being prepared.');
+            $currentLesson->setRelation('mediaState', $lockedState);
+            if (! $currentLesson->hasReadyMediaState()) {
+                throw new LessonVideoProcessing('The lesson video is still being prepared.');
             }
 
             $requestedSessionId = (string) ($clientContext['playback_session_id'] ?? '');

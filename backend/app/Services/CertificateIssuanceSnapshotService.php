@@ -10,6 +10,7 @@ use App\Models\CourseEnrollment;
 use App\Models\Project;
 use App\Models\ProjectSubmission;
 use App\Models\User;
+use App\Support\UnicodeText;
 
 /** Captures editorial claims once, inside the user/course issuance transaction. */
 final readonly class CertificateIssuanceSnapshotService
@@ -27,20 +28,24 @@ final readonly class CertificateIssuanceSnapshotService
     /** Authoring shows a hypothetical completion, never a student's earned fact. */
     public function forPreview(Course $course): array
     {
+        $projects = Project::query()
+            ->whereHas('section', fn ($sections) => $sections->where('course_id', $course->id))
+            ->pluck('is_graduation_project');
+
         return [
             'certificate_design_version' => self::DESIGN_VERSION,
             'certificate_text' => CertificateTextTemplateService::COMPLETION_PREFIX,
-            'certificate_completion_text' => $this->hasPassageProjects($course)
+            'certificate_completion_text' => $projects->contains(false)
                 ? CertificateTextTemplateService::PROJECTS_COMPLETION : '',
+            'has_projects' => $projects->isNotEmpty(),
         ];
     }
 
-    public function hasPassageProjects(Course $course): bool
+    public function courseName(Course $course): string
     {
-        return Project::query()
-            ->whereHas('section', fn ($sections) => $sections->where('course_id', $course->id))
-            ->where('is_graduation_project', false)
-            ->exists();
+        $arabic = UnicodeText::clean($course->getRawOriginal('name_ar'), false);
+
+        return $arabic !== '' ? $arabic : UnicodeText::clean($course->getRawOriginal('name_en'), false);
     }
 
     /** @return array<string,mixed>|null */
@@ -55,21 +60,21 @@ final readonly class CertificateIssuanceSnapshotService
         $earnedRevision = $enrollment ? $this->completion->earnedRevision($enrollment) : null;
         $evidence = $enrollment && $earnedRevision !== null
             ? $this->passedProjects($user, $course, $enrollment, $earnedRevision)
-            : [];
+            : ['projects' => [], 'has_passage' => false];
 
         return [
             'certificate_design_version' => self::DESIGN_VERSION,
             'certificate_text_template_key' => $template['key'],
             'certificate_text' => $template['text'],
-            'certificate_completion_text' => $evidence !== []
+            'certificate_completion_text' => $evidence['has_passage']
                 ? CertificateTextTemplateService::PROJECTS_COMPLETION : '',
             'certificate_curriculum_revision' => $earnedRevision,
-            'certificate_project_evidence' => $evidence,
-            'certificate_qr_snapshot' => $this->qrDestinations->forIssuance($user, $publicId, $evidence !== []),
+            'certificate_project_evidence' => $evidence['projects'],
+            'certificate_qr_snapshot' => $this->qrDestinations->forIssuance($user, $publicId, $evidence['projects'] !== []),
         ];
     }
 
-    /** @return list<array{project_id:int,submission_id:int}> */
+    /** @return array{projects:list<array{project_id:int,submission_id:int}>,has_passage:bool} */
     private function passedProjects(
         User $user,
         Course $course,
@@ -80,20 +85,18 @@ final readonly class CertificateIssuanceSnapshotService
         // time. The earned graph and its completion boundary must both exist.
         $completedAt = $enrollment->curriculum_completed_at;
         if (! $completedAt) {
-            return [];
+            return ['projects' => [], 'has_passage' => false];
         }
         $graph = $this->earnedGraph($course, $earnedRevision);
         if (! $graph) {
-            return [];
+            return ['projects' => [], 'has_passage' => false];
         }
 
         $projects = Project::query()
             ->whereHas('section', fn ($sections) => $sections->where('course_id', $graph->id))
             ->get(['id', 'is_graduation_project']);
-        if ($projects->isEmpty() || ! $projects->contains(
-            fn (Project $project): bool => ! $project->is_graduation_project
-        )) {
-            return [];
+        if ($projects->isEmpty()) {
+            return ['projects' => [], 'has_passage' => false];
         }
 
         $currentIds = $this->revisions->currentLearnerEntityMap(
@@ -119,7 +122,7 @@ final readonly class CertificateIssuanceSnapshotService
                 || ! $latest->reviewed_at
                 || $latest->reviewed_at->greaterThan($completedAt)
             ) {
-                return [];
+                return ['projects' => [], 'has_passage' => false];
             }
             $evidence[] = [
                 'project_id' => (int) $project->id,
@@ -127,7 +130,11 @@ final readonly class CertificateIssuanceSnapshotService
             ];
         }
 
-        return $evidence;
+        return [
+            'projects' => $evidence,
+            // Graduation can substantiate the QR without claiming passage projects.
+            'has_passage' => $projects->contains(fn (Project $project): bool => ! $project->is_graduation_project),
+        ];
     }
 
     private function earnedGraph(Course $course, int $earnedRevision): ?Course

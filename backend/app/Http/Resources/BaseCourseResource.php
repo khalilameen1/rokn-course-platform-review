@@ -2,14 +2,13 @@
 
 namespace App\Http\Resources;
 
-use App\Support\CourseBadge;
-
 use App\Models\CourseSection;
 use App\Models\Lesson;
 use App\Services\BunnyDeliveryService;
 use App\Services\CourseAccessPlanService;
 use App\Services\CourseSectionSequenceService;
 use App\Services\LessonMediaDeliveryService;
+use App\Support\CourseBadge;
 use App\Support\RoknLocale;
 use App\Support\RoknPublicUrl;
 use Illuminate\Http\Request;
@@ -28,12 +27,23 @@ class BaseCourseResource extends JsonResource
 
     private ?bool $entitlementCertificateAvailable = null;
 
+    private bool $certificateRevoked = false;
+
     private ?bool $entitlementLearningStarted = null;
 
     /** @var array{lesson_id:int, position_seconds:int, observed_at_ms:int|null}|null */
     private ?array $resume = null;
 
     private bool $includeAccessPlans = false;
+
+    private array $viewerRating = [];
+
+    public function withViewerRating(array $state): static
+    {
+        $this->viewerRating = $state;
+
+        return $this;
+    }
 
     public function withAccessPlans(): static
     {
@@ -55,12 +65,14 @@ class BaseCourseResource extends JsonResource
         bool $certificateIncluded = false,
         bool $certificateAvailable = false,
         bool $learningStarted = false,
-        ?array $resume = null
+        ?array $resume = null,
+        bool $certificateRevoked = false,
     ): static {
         $this->entitlementAccessType = $accessType;
         $this->entitlementChatAvailable = $chatAvailable;
         $this->entitlementCertificateIncluded = $certificateIncluded;
         $this->entitlementCertificateAvailable = $certificateAvailable;
+        $this->certificateRevoked = $certificateRevoked;
         $this->entitlementLearningStarted = $learningStarted;
         $this->resume = $resume;
 
@@ -75,7 +87,7 @@ class BaseCourseResource extends JsonResource
      */
     public function toArray($request)
     {
-        return $this->courseData($request, includePublicModules: true);
+        return $this->courseData($request, includePublicModules: true) + $this->viewerRating;
     }
 
     protected function courseData($request, bool $includePublicModules): array
@@ -157,6 +169,7 @@ class BaseCourseResource extends JsonResource
                 $this->entitlementCertificateIncluded !== null,
                 $this->entitlementCertificateIncluded
             ),
+            'certificate_revoked' => $this->when($this->certificateRevoked, true),
             'learning_started' => $this->when(
                 $this->entitlementLearningStarted !== null,
                 $this->entitlementLearningStarted
@@ -197,15 +210,7 @@ class BaseCourseResource extends JsonResource
             'path_id' => $this->path_id,
             'path_title' => $this->coursePath ? $this->coursePath->title : null,
             'ratings' => CourseRatingResource::collection($this->whenLoaded('ratings')),
-            'tags' => $this->classifications->map(function ($classification) {
-                return [
-                    'id' => $classification->id,
-                    'name_ar' => $classification->name_ar,
-                    'name_en' => $classification->name_en,
-                    'show_on_home' => (bool) $classification->show_on_home,
-                    'home_order' => (int) ($classification->home_order ?? 100),
-                ];
-            }),
+            'tags' => ClassificationResource::collection($this->classifications),
             'teachers' => $this->publicTeachers()->map(function ($teacher) {
                 return [
                     'id' => $teacher->id,
