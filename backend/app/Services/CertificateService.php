@@ -15,7 +15,6 @@ use App\Support\StorageWriteOptions;
 use App\Support\StudentNotificationIntent;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class CertificateService
@@ -336,23 +335,17 @@ class CertificateService
                 return null;
             }
 
-            // ----- Save -----
-            // Public certificate images must not be enumerable by numeric user/course IDs.
+            // Each generation lease owns a distinct artifact until its row commits.
             $filename = 'certificate_'.$certificate->public_id
                 .'_'.str_replace('-', '', $generationLeaseId).'.png';
             $storagePath = 'certificates/'.$filename;
             $disk = (string) config('certificate.disk', 'public');
-            app(StoredFileDeletionService::class)
-                ->trackPotentialOrphan($disk, $storagePath, 60);
-            $stored = Storage::disk($disk)->put(
-                $storagePath,
+            app(StoredFileUploadService::class)->writeTrackedBytes(
                 $encoded,
+                $storagePath,
+                $disk,
                 StorageWriteOptions::forDisk($disk, 'private')
             );
-
-            if (! $stored) {
-                throw new \RuntimeException('Certificate artifact could not be stored.');
-            }
 
             return $storagePath;
         } catch (\Throwable $e) {

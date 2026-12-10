@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Jobs\RecoverPendingCertificate;
+use App\Models\AccountFileDeletion;
 use App\Models\Certificate;
 use App\Models\Course;
 use App\Models\Project;
@@ -283,6 +284,18 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
         ]);
         Storage::forgetDisk('certificate-test');
         config()->set('certificate.disk', 'certificate-test');
+        // Windows file modes do not represent private visibility. Observe the
+        // storage boundary while retaining the real artifact write and reads.
+        $storage = Storage::disk('certificate-test');
+        $observedStorage = Mockery::mock($storage);
+        $observedStorage->shouldReceive('put')->twice()->andReturnUsing(
+            function (string $path, string $bytes, array $options) use ($storage): bool {
+                self::assertSame(['visibility' => 'private'], $options);
+
+                return $storage->put($path, $bytes, $options);
+            }
+        );
+        Storage::set('certificate-test', $observedStorage);
 
         $user = $this->user('certificate@example.com');
         $course = $this->course();
@@ -319,6 +332,15 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
         );
         self::assertNotSame('pending', $certificate->image_path);
         Storage::disk('certificate-test')->assertExists($certificate->image_path);
+        self::assertMatchesRegularExpression(
+            '/^certificates\/certificate_'.preg_quote($pending->public_id, '/').'_[a-f0-9]{32}\.png$/',
+            $certificate->image_path
+        );
+        self::assertNull($certificate->generation_lease_id);
+        self::assertTrue(AccountFileDeletion::query()
+            ->where('disk', 'certificate-test')
+            ->where('path_hash', hash('sha256', $certificate->image_path))
+            ->exists());
 
         $this->get('/c/'.$certificate->public_id)
             ->assertOk()
