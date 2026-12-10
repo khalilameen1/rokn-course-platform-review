@@ -11,6 +11,7 @@ use App\Models\LessonWatchEvidence;
 use App\Models\OutboxEvent;
 use App\Models\PlaybackSession;
 use App\Models\ProductEvent;
+use App\Models\WebhookEndpoint;
 use App\Services\LearningEvidenceService;
 use App\Services\LessonCompletionReportService;
 use App\Support\ReportPeriod;
@@ -55,6 +56,11 @@ final class LessonProductEvidenceTest extends ApiTestCase
 
     public function test_verified_completion_and_retries_emit_one_pair_and_one_outbox_event_per_stage(): void
     {
+        WebhookEndpoint::query()->create([
+            'name' => 'Confirmed lessons', 'url' => 'https://webhook.test', 'secret' => str_repeat('s', 32),
+            'events' => ['product.lesson_started', 'product.lesson_completed'],
+            'is_active' => true,
+        ]);
         $lesson = $this->lesson();
         $service = app(LearningEvidenceService::class);
         $service->recordHeartbeat($this->user, $lesson, 0, 25);
