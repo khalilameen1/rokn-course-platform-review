@@ -34,15 +34,14 @@ final readonly class WhatsAppLinkService
         return $phone === null ? null : ltrim($phone, '+');
     }
 
-    /** @return array<string, mixed> */
-    public function createLink(User $user, CoinEarningMethod $method, bool $supportsReadyClaim = false): array
+    /**
+     * The task owner has admitted the campaign while holding the learner and campaign locks.
+     *
+     * @return array<string, mixed>
+     */
+    public function createLinkUnderLock(User $user, CoinEarningMethod $method, bool $supportsReadyClaim): array
     {
-        if (
-            ! (bool) config('whatsapp.enabled')
-            || ! $method->isAvailableNow()
-            || ! $method->hasClaimCapacity()
-            || $method->action_key !== 'link_whatsapp'
-        ) {
+        if (! (bool) config('whatsapp.enabled')) {
             throw new CoinTaskRejected(CoinTaskRejected::TASK_UNAVAILABLE);
         }
 
@@ -51,78 +50,43 @@ final readonly class WhatsAppLinkService
             throw new CoinTaskRejected(CoinTaskRejected::WHATSAPP_BOT_UNAVAILABLE);
         }
 
-        $rawToken = bin2hex(random_bytes(24));
-        $expiresAt = now()->addMinutes(max(
-            5,
-            min(1440, (int) config('whatsapp.linking.token_minutes', 30))
-        ));
+        $earning = $user->coinEarnings()->where('coin_earning_method_id', $method->id)->first();
+        $attempt = UserCoinTaskAttempt::query()->firstOrCreate(
+            ['user_id' => $user->id, 'coin_earning_method_id' => $method->id],
+            [
+                'public_id' => (string) Str::uuid(),
+                'status' => UserCoinTaskAttempt::STATUS_STARTED,
+                'started_at' => now(),
+                'claim_available_at' => null,
+            ]
+        );
 
-        $result = DB::transaction(function () use ($user, $method, $rawToken, $expiresAt, $supportsReadyClaim): array {
-            /** @var User $lockedUser */
-            $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
-            // Starting a link does not consume the campaign quota. The actual
-            // inbound claim below is its financial boundary.
-            $lockedMethod = CoinEarningMethod::query()->findOrFail($method->id);
-            if (! $lockedMethod->isAvailableNow() || ! $lockedMethod->hasClaimCapacity()) {
-                throw new CoinTaskRejected(CoinTaskRejected::TASK_UNAVAILABLE);
-            }
-            $earning = $lockedUser->coinEarnings()
-                ->where('coin_earning_method_id', $lockedMethod->id)
-                ->first();
-            $attempt = UserCoinTaskAttempt::query()->firstOrCreate(
-                [
-                    'user_id' => $lockedUser->id,
-                    'coin_earning_method_id' => $lockedMethod->id,
-                ],
-                [
-                    'public_id' => (string) Str::uuid(),
-                    'status' => UserCoinTaskAttempt::STATUS_STARTED,
-                    'started_at' => now(),
-                    'claim_available_at' => null,
-                ]
-            );
-
-            if ($earning || $attempt->status === UserCoinTaskAttempt::STATUS_CLAIMED) {
-                return ['task_state' => 'claimed', 'attempt' => $attempt];
-            }
-
-            // Verification survives a deferred reward (for example a full
-            // reward wallet). Claiming later must not require another message.
-            // Legacy clients only know how to reopen a linking message here.
-            // Keep that path until the caller can render a separate claim action.
-            if ($supportsReadyClaim && $lockedUser->whatsappConnection()->verified()->exists()) {
-                return ['task_state' => 'ready_to_claim', 'attempt' => $attempt];
-            }
-
-            // Keep earlier unexpired links usable. A rapid second tap can race
-            // the already-open WhatsApp composer; invalidating the first link
-            // here made the exact message visible to the learner stop working.
-            // The user aggregate and wallet idempotency key serialize whichever
-            // valid link reaches us first.
-            WhatsAppLinkToken::query()->create([
-                'user_id' => $lockedUser->id,
-                'coin_earning_method_id' => $lockedMethod->id,
-                'token_hash' => hash('sha256', $rawToken),
-                'expires_at' => $expiresAt,
-            ]);
-
-            return ['task_state' => 'started', 'attempt' => $attempt];
-        });
-
-        if ($result['task_state'] !== 'started') {
-            return [
-                'task_state' => $result['task_state'],
-                'action_url' => null,
-                'attempt_id' => $result['attempt']->public_id,
-            ];
+        if ($earning || $attempt->status === UserCoinTaskAttempt::STATUS_CLAIMED) {
+            return ['task_state' => 'claimed', 'action_url' => null, 'attempt_id' => $attempt->public_id];
         }
 
-        $message = 'أرسل هذه الجملة لربط الحساب والحصول على المكافأة '
-            .self::TOKEN_PREFIX.$rawToken;
+        // Verification survives a deferred reward. Clients that can show a
+        // separate claim action no longer need to reopen the composer.
+        if ($supportsReadyClaim && $user->whatsappConnection()->verified()->exists()) {
+            return ['task_state' => 'ready_to_claim', 'action_url' => null, 'attempt_id' => $attempt->public_id];
+        }
+
+        $rawToken = bin2hex(random_bytes(24));
+        $expiresAt = now()->addMinutes(max(5, min(1440, (int) config('whatsapp.linking.token_minutes', 30))));
+
+        // Keep earlier unexpired links usable when another composer is open.
+        WhatsAppLinkToken::query()->create([
+            'user_id' => $user->id,
+            'coin_earning_method_id' => $method->id,
+            'token_hash' => hash('sha256', $rawToken),
+            'expires_at' => $expiresAt,
+        ]);
+
+        $message = 'أرسل هذه الجملة لربط الحساب والحصول على المكافأة '.self::TOKEN_PREFIX.$rawToken;
 
         return [
             'task_state' => 'started',
-            'attempt_id' => $result['attempt']->public_id,
+            'attempt_id' => $attempt->public_id,
             'action_url' => 'https://wa.me/'.$botPhone.'?text='.rawurlencode($message),
             'expires_at' => $expiresAt->toIso8601String(),
         ];

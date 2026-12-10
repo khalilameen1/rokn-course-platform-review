@@ -89,7 +89,7 @@ final class CoinEarningTaskLifecycleTest extends TestCase
         $start->assertOk()
             ->assertJsonPath('message', 'المهمة جاهزة')
             ->assertJsonPath('data.task_state', 'ready_to_claim');
-        self::assertSame(['users:update'], $startLocks);
+        self::assertSame(['users:update', 'coin_earning_methods:shared'], $startLocks);
 
         $claim = null;
         $claimLocks = $this->recordLocks(function () use ($token, $unlimited, &$claim): void {
@@ -179,6 +179,62 @@ final class CoinEarningTaskLifecycleTest extends TestCase
         $this->assertDatabaseMissing('wallet_transactions', [
             'user_id' => $user->id,
             'category' => 'task_reward',
+        ]);
+    }
+
+    public function test_start_uses_the_current_campaign_after_resolving_the_route(): void
+    {
+        $this->freezeSecond();
+        $student = $this->student('reward-fresh-start@rokn.test');
+        $method = $this->method('fresh-start', 23);
+        $switched = false;
+        CoinEarningMethod::retrieved(function (CoinEarningMethod $read) use ($method, &$switched): void {
+            if (! $switched && $read->id === $method->id) {
+                $switched = true;
+                DB::table('coin_earning_methods')->where('id', $method->id)->update(['verification_delay_seconds' => 30]);
+            }
+        });
+
+        $token = $student->generateApiToken();
+        $this->withToken($token)
+            ->postJson('/api/v1/coin-earning-methods/'.$method->id.'/start')
+            ->assertOk()
+            ->assertJsonPath('data.task_state', 'started')
+            ->assertJsonPath('data.claim_wait_seconds', 30);
+
+        self::assertTrue($switched);
+        $this->withToken($token)
+            ->postJson('/api/v1/claim-coins', ['method_id' => $method->id])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'claim_not_ready');
+        $this->travel(30)->seconds();
+        $this->withToken($token)
+            ->postJson('/api/v1/claim-coins', ['method_id' => $method->id])
+            ->assertOk()
+            ->assertJsonPath('data.earned_amount', 23);
+    }
+
+    public function test_start_does_not_create_an_attempt_if_the_campaign_stopped_after_route_binding(): void
+    {
+        $student = $this->student('reward-stopped-start@rokn.test');
+        $method = $this->method('stopped-start', 23);
+        $switched = false;
+        CoinEarningMethod::retrieved(function (CoinEarningMethod $read) use ($method, &$switched): void {
+            if (! $switched && $read->id === $method->id) {
+                $switched = true;
+                DB::table('coin_earning_methods')->where('id', $method->id)->update(['is_active' => false]);
+            }
+        });
+
+        $this->withToken($student->generateApiToken())
+            ->postJson('/api/v1/coin-earning-methods/'.$method->id.'/start')
+            ->assertNotFound()
+            ->assertJsonPath('code', 'task_unavailable');
+
+        self::assertTrue($switched);
+        $this->assertDatabaseMissing('user_coin_task_attempts', [
+            'user_id' => $student->id,
+            'coin_earning_method_id' => $method->id,
         ]);
     }
 

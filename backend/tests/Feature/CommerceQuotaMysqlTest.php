@@ -84,7 +84,7 @@ final class CommerceQuotaMysqlTest extends TestCase
         try {
             $messages = [];
             foreach ([$winner, $learner] as $student) {
-                $link = $links->createLink($student, $method);
+                $link = app(CoinTaskService::class)->start($student, $method, false)['data'];
                 parse_str((string) parse_url($link['action_url'], PHP_URL_QUERY), $query);
                 $messages[] = $query['text'];
             }

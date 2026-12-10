@@ -22,8 +22,8 @@ use Illuminate\Support\Str;
  * The learner side of coin tasks: the visible catalogue, starting a task
  * (the external visit) and claiming its one-time reward. Wallet balances are
  * credited only through WalletService; WhatsApp-linked tasks start through
- * WhatsAppLinkService. Lock order is the learner, then the attempt row, then
- * the campaign row when it has a finite quota.
+ * WhatsAppLinkService. Start locks the learner then reads the campaign under
+ * a shared lock. Claim locks the learner and the attempt before the campaign.
  */
 final readonly class CoinTaskService
 {
@@ -137,59 +137,54 @@ final readonly class CoinTaskService
      */
     public function start(User $user, CoinEarningMethod $method, bool $supportsReadyClaim): array
     {
-        $actionUrl = $method->resolvedActionUrl();
-        if (! $method->isLearnerTask() || ! $method->hasClaimCapacity()) {
-            throw new CoinTaskRejected(CoinTaskRejected::TASK_UNAVAILABLE);
-        }
-        if ($this->tombstones->userHasConsumedMethod($user, $method)) {
-            return ['state' => self::CLAIMED, 'data' => ['task_state' => 'claimed', 'action_url' => $actionUrl]];
-        }
-        if ($method->action_key === 'link_whatsapp') {
-            try {
+        return DB::transaction(function () use ($user, $method, $supportsReadyClaim): array {
+            // Use the same campaign version for admission and the attempt's
+            // contract. Staff updates must wait until the attempt exists.
+            $user = User::query()->lockForUpdate()->findOrFail($user->id);
+            $method = CoinEarningMethod::query()->sharedLock()->find($method->id);
+            if (! $method || ! $method->isLearnerTask() || ! $method->hasRemainingClaimUnderLock()) {
+                throw new CoinTaskRejected(CoinTaskRejected::TASK_UNAVAILABLE);
+            }
+
+            $actionUrl = $method->resolvedActionUrl();
+            if ($this->tombstones->userHasConsumedMethod($user, $method)) {
+                return ['state' => self::CLAIMED, 'data' => ['task_state' => 'claimed', 'action_url' => $actionUrl]];
+            }
+            if ($method->action_key === 'link_whatsapp') {
                 return [
                     'state' => self::LINKING,
-                    'data' => $this->whatsAppLinks->createLink($user, $method, $supportsReadyClaim),
+                    'data' => $this->whatsAppLinks->createLinkUnderLock($user, $method, $supportsReadyClaim),
                 ];
-            } catch (\DomainException $exception) {
-                throw CoinTaskRejected::from($exception);
             }
-        }
-        if ($method->requires_external_visit && $actionUrl === null) {
-            throw new CoinTaskRejected(CoinTaskRejected::TASK_UNAVAILABLE);
-        }
+            if ($method->requires_external_visit && $actionUrl === null) {
+                throw new CoinTaskRejected(CoinTaskRejected::TASK_UNAVAILABLE);
+            }
 
-        [$attempt, $alreadyClaimed] = DB::transaction(function () use ($user, $method): array {
-            // Two fast taps must resolve to one immutable attempt on every DB driver.
-            User::query()->lockForUpdate()->findOrFail($user->id);
-
+            $startedAt = now();
             $attempt = UserCoinTaskAttempt::firstOrCreate(
                 ['user_id' => $user->id, 'coin_earning_method_id' => $method->id],
                 [
                     'public_id' => (string) Str::uuid(),
                     'status' => UserCoinTaskAttempt::STATUS_STARTED,
-                    'started_at' => now(),
-                    'claim_available_at' => now()->addSeconds(max(0, (int) $method->verification_delay_seconds)),
+                    'started_at' => $startedAt,
+                    'claim_available_at' => $startedAt->copy()->addSeconds(max(0, (int) $method->verification_delay_seconds)),
                 ]
             );
 
-            $alreadyClaimed = $attempt->status === UserCoinTaskAttempt::STATUS_CLAIMED
-                || $user->coinEarnings()
-                    ->where('coin_earning_method_id', $method->id)
-                    ->exists();
+            if ($attempt->status === UserCoinTaskAttempt::STATUS_CLAIMED
+                || $user->coinEarnings()->where('coin_earning_method_id', $method->id)->exists()) {
+                return ['state' => self::CLAIMED, 'data' => ['task_state' => 'claimed', 'action_url' => $actionUrl]];
+            }
 
-            return [$attempt, $alreadyClaimed];
-        });
+            $wait = $attempt->secondsUntilClaim();
 
-        if ($alreadyClaimed) {
-            return ['state' => self::CLAIMED, 'data' => ['task_state' => 'claimed', 'action_url' => $actionUrl]];
-        }
-
-        return ['state' => self::STARTED, 'data' => [
-            'attempt_id' => $attempt->public_id,
-            'claim_wait_seconds' => $attempt->secondsUntilClaim(),
-            'task_state' => $attempt->claim_available_at?->isFuture() ? 'started' : 'ready_to_claim',
-            'action_url' => $actionUrl,
-        ]];
+            return ['state' => self::STARTED, 'data' => [
+                'attempt_id' => $attempt->public_id,
+                'claim_wait_seconds' => $wait,
+                'task_state' => $wait > 0 ? 'started' : 'ready_to_claim',
+                'action_url' => $actionUrl,
+            ]];
+        }, 3);
     }
 
     /**

@@ -562,6 +562,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 [WhatsAppLinkService::configuredBotPhone](../backend/app/Services/WhatsAppLinkService.php) يحدد صلاحية رقم الربط الذي يظهر عرضه في المحفظة ويُستخدم عند فتح واتساب وتتحقق بوابة الإطلاق من حفظه بالأرقام الدولية
 
+[CoinTaskService::start](../backend/app/Services/CoinTaskService.php) يعيد قراءة الحملة بعد قفل الطالب ويستخدم حالتها ومدة الانتظار الحالية قبل تسجيل محاولة أو فتح واتساب
+
 **البيانات**<br>
 [WalletTransaction](../backend/app/Models/WalletTransaction.php) → `wallet_transactions` · [WalletCreditLot](../backend/app/Models/WalletCreditLot.php) → `wallet_credit_lots` · [UserCoinTaskAttempt](../backend/app/Models/UserCoinTaskAttempt.php) → `user_coin_task_attempts` · [UserCoinEarning](../backend/app/Models/UserCoinEarning.php) → `user_coin_earnings`
 
