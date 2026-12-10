@@ -83,19 +83,8 @@ describe('learning async ownership contracts', () => {
     );
   });
 
-  it('does not let a completed course transaction mutate the next course route', () => {
-    // The live course checkout is the subscription sheet hook.
-    const checkout = source('src/hooks/useCourseSubscriptionCheckout.ts');
-
-    expect(checkout).toContain('generation.current += 1;');
-    expect(checkout).toContain('current.current.courseId === courseId');
-    expect(checkout).toMatch(
-      /next = await authorizeCourseCheckout\(quote\.id\);[\s\S]{0,1600}if \(!owns\(token\)\) return;/,
-    );
-    expect(checkout).toMatch(
-      /const payment = await openCoinCheckout\([\s\S]{0,600}assertAccountSessionBoundary\(boundary\);\s*if \(!owns\(token\)\) return;/,
-    );
-  });
+  // Checkout account and screen ownership are exercised in
+  // courseSubscriptionCheckout.test.tsx, including return-storage waits.
 
   // Project submission, playback evidence and section completion ownership
   // are exercised through their durable outbox adapters instead of source
@@ -105,19 +94,6 @@ describe('learning async ownership contracts', () => {
   // The chat deadline and report polling cadence are exercised by
   // courseChatPolling, projectReportPolling and projectReportRetryOrdering.
 
-  it('does not apply device or paid-upgrade results after an account switch', () => {
-    const devices = source('src/screens/DeviceSessions.tsx');
-    const upgrade = source('src/hooks/useCourseSubscriptionCheckout.ts');
-
-    expect(devices).toMatch(
-      /const boundary = await captureAccountSessionBoundary\(\);[\s\S]*await getDeviceSessions\(\);[\s\S]*assertAccountSessionBoundary\(boundary\)/,
-    );
-    expect(devices).toMatch(
-      /await revokeDeviceSession\(session\.id\);[\s\S]*assertAccountSessionBoundary\(boundary\)/,
-    );
-    expect(upgrade).toMatch(
-      /boundary = await captureAccountSessionBoundary\(\);[\s\S]*await authorizeCourseCheckout\([\s\S]*assertAccountSessionBoundary\(boundary\)/,
-    );
-    expect(upgrade).toContain('if (!owns(token)) return;');
-  });
+  // Device list and revoke ownership are exercised through the rendered screen
+  // in deviceSessionsAccountSwitch.test.tsx, including late reads and writes.
 });
