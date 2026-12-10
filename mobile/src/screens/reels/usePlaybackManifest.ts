@@ -54,13 +54,22 @@ export const usePlaybackManifest = ({
   setConnectionNote: Dispatch<SetStateAction<string>>;
   setCourse: Dispatch<SetStateAction<CourseLearningData | null>>;
   setManifestRefreshNonce: Dispatch<SetStateAction<number>>;
-}) =>
-  useCallback(
+}) => {
+  const ownerGeneration = refs.ownerGeneration.current;
+
+  return useCallback(
     (
       reel: CourseReel,
       expectedSessionId?: string,
       reuseExpectedSession = true,
     ) => {
+      const ownsCourse = () =>
+        refs.mounted.current &&
+        refs.ownerGeneration.current === ownerGeneration &&
+        courseId !== undefined &&
+        refs.course.current?.id === courseId;
+      if (!ownsCourse()) return;
+
       if (refs.revisionReloadPending.current) {
         onCourseRevisionChanged();
         return;
@@ -68,8 +77,6 @@ export const usePlaybackManifest = ({
       if (!serverSession || !playbackPreferencesReady) {
         return;
       }
-      const sourceCourseId = courseId;
-      const ownerGeneration = refs.ownerGeneration.current;
       const lessonId = reel.lessonId;
       const ownsLesson = () => refs.activeReel.current?.lessonId === lessonId;
       const ownsVisibleLesson = () => refs.playbackActive.current && ownsLesson();
@@ -77,28 +84,31 @@ export const usePlaybackManifest = ({
       // may ask for the same lesson during the existing request; joining that
       // flight is cheaper and prevents the later request from invalidating a
       // perfectly usable signed response from the earlier one.
-      const flightKey = lessonId;
+      const flightKey = `${ownerGeneration}:${lessonId}`;
       return refs.flights.current(flightKey, () => {
         const requestVersion = (refs.versions.current[lessonId] || 0) + 1;
         refs.versions.current[lessonId] = requestVersion;
+        const ownsRequest = () =>
+          ownsCourse() && refs.versions.current[lessonId] === requestVersion;
+        const updateCourse = (
+          update: (
+            previous: CourseLearningData | null,
+          ) => CourseLearningData | null,
+        ) =>
+          setCourse(previous => (ownsRequest() ? update(previous) : previous));
+
         const scheduleAutomaticRetry = (delayMs: number) => {
           if (!ownsLesson()) return false;
           const attempts = refs.retries.current[lessonId] || 0;
           if (attempts >= MAX_AUTOMATIC_MANIFEST_RETRIES) return false;
           scheduleDelayedAction(() => {
-            if (
-              !refs.mounted.current ||
-              !ownsVisibleLesson() ||
-              refs.ownerGeneration.current !== ownerGeneration ||
-              refs.course.current?.id !== sourceCourseId ||
-              refs.versions.current[lessonId] !== requestVersion
-            ) {
-              return;
-            }
+            if (!ownsRequest() || !ownsVisibleLesson()) return;
             const currentAttempts = refs.retries.current[lessonId] || 0;
             if (currentAttempts >= MAX_AUTOMATIC_MANIFEST_RETRIES) return;
             refs.retries.current[lessonId] = currentAttempts + 1;
-            setManifestRefreshNonce(value => value + 1);
+            setManifestRefreshNonce(value =>
+              ownsRequest() ? value + 1 : value,
+            );
           }, delayMs);
           return true;
         };
@@ -110,14 +120,7 @@ export const usePlaybackManifest = ({
             : undefined,
         })
           .then(manifest => {
-            if (
-              !refs.mounted.current ||
-              refs.ownerGeneration.current !== ownerGeneration ||
-              refs.course.current?.id !== sourceCourseId ||
-              refs.versions.current[lessonId] !== requestVersion
-            ) {
-              return;
-            }
+            if (!ownsRequest()) return;
             if (!manifest) {
               const scheduled = scheduleAutomaticRetry(10_000);
               if (ownsVisibleLesson()) {
@@ -142,9 +145,9 @@ export const usePlaybackManifest = ({
             if (ownsVisibleLesson()) {
               setConnectionNote('');
             }
-            setCourse(previous =>
+            updateCourse(previous =>
               applyPlaybackManifest(previous, {
-                courseId: sourceCourseId,
+                courseId,
                 lessonId,
                 expectedSessionId,
                 manifest,
@@ -153,14 +156,7 @@ export const usePlaybackManifest = ({
             );
           })
           .catch((error: unknown) => {
-            if (
-              !refs.mounted.current ||
-              refs.ownerGeneration.current !== ownerGeneration ||
-              refs.course.current?.id !== sourceCourseId ||
-              refs.versions.current[lessonId] !== requestVersion
-            ) {
-              return;
-            }
+            if (!ownsRequest()) return;
             const code = playbackFeatureErrorCode(error).toLowerCase();
             const status = playbackManifestHttpStatus(error);
             if (code === 'course_revision_changed') {
@@ -184,10 +180,10 @@ export const usePlaybackManifest = ({
               if (ownsVisibleLesson()) {
                 setConnectionNote('اختر فئة الكورس لتشغيل هذا المقطع');
               }
-              setCourse(previous =>
+              updateCourse(previous =>
                 disableLessonPlayback(
                   previous,
-                  sourceCourseId,
+                  courseId,
                   lessonId,
                   'course_purchase_required',
                 ),
@@ -198,10 +194,10 @@ export const usePlaybackManifest = ({
               if (ownsVisibleLesson()) {
                 setConnectionNote('اجتز مشروع العبور لتشغيل هذا المقطع');
               }
-              setCourse(previous =>
+              updateCourse(previous =>
                 disableLessonPlayback(
                   previous,
-                  sourceCourseId,
+                  courseId,
                   lessonId,
                   'module_project_not_passed',
                 ),
@@ -212,10 +208,10 @@ export const usePlaybackManifest = ({
               if (ownsVisibleLesson()) {
                 setConnectionNote('هذا المقطع غير متاح الآن');
               }
-              setCourse(previous =>
+              updateCourse(previous =>
                 disableLessonPlayback(
                   previous,
-                  sourceCourseId,
+                  courseId,
                   lessonId,
                   'lesson_unavailable',
                 ),
@@ -249,6 +245,7 @@ export const usePlaybackManifest = ({
       dataSaver,
       onCourseAccessLost,
       onCourseRevisionChanged,
+      ownerGeneration,
       playbackPreferencesReady,
       refs,
       scheduleDelayedAction,
@@ -258,3 +255,4 @@ export const usePlaybackManifest = ({
       setManifestRefreshNonce,
     ],
   );
+};

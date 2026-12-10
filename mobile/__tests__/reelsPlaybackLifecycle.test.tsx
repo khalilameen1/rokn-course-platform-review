@@ -335,6 +335,86 @@ describe('reels native playback lifecycle', () => {
     },
   );
 
+  it('keeps a retained manifest request and queued result in their original course view', async () => {
+    const opened = jest.mocked(openPlaybackSession);
+    opened.mockReset().mockResolvedValue({
+      playbackSessionId: 'replacement-session',
+      sourceUrl: 'https://cdn.example.com/replacement.m3u8',
+      protocol: 'hls',
+      availableQualities: ['auto'],
+      qualitySources: {},
+      mediaStatus: 'ready',
+    });
+    const course: CourseLearningData = {
+      id: '1',
+      title: 'كورس',
+      accessType: 'paid',
+      totalReels: 1,
+      attachments: [],
+      modules: [
+        {id: 'module-1', title: '', order: 1, isLocked: false, reels: [reel]},
+      ],
+    };
+    const refs = {
+      activeReel: {current: reel},
+      course: {current: course},
+      flights: {current: createSingleFlight<void>()},
+      mounted: {current: true},
+      ownerGeneration: {current: 1},
+      playbackActive: {current: true},
+      retries: {current: {}},
+      revisionReloadPending: {current: false},
+      versions: {current: {}},
+    };
+    const setCourse = jest.fn();
+    const options = {
+      closeReplacedSession: jest.fn(),
+      courseId: course.id,
+      dataSaver: false,
+      onCourseRevisionChanged: jest.fn(),
+      playbackPreferencesReady: true,
+      refs,
+      scheduleDelayedAction: jest.fn(),
+      serverSession: true,
+      setConnectionNote: jest.fn(),
+      setCourse,
+      setManifestRefreshNonce: jest.fn(),
+    };
+    let refresh!: ReturnType<typeof usePlaybackManifest>;
+    const Probe = () => {
+      refresh = usePlaybackManifest(options);
+      return null;
+    };
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(<Probe />);
+    });
+    try {
+      const previousRefresh = refresh;
+      refs.ownerGeneration.current += 1;
+      await ReactTestRenderer.act(() => renderer.update(<Probe />));
+
+      await ReactTestRenderer.act(async () => {
+        await previousRefresh(reel);
+      });
+      expect(opened).not.toHaveBeenCalled();
+
+      await ReactTestRenderer.act(async () => {
+        await Promise.all([refresh(reel), refresh(reel)]);
+      });
+      expect(opened).toHaveBeenCalledTimes(1);
+      const applyManifest = setCourse.mock.calls[0][0];
+      expect(applyManifest(course).modules[0].reels[0].playbackSessionId).toBe(
+        'replacement-session',
+      );
+      refs.ownerGeneration.current += 1;
+      expect(applyManifest(course)).toBe(course);
+    } finally {
+      opened.mockReset();
+      await ReactTestRenderer.act(() => renderer.unmount());
+    }
+  });
+
   it.each([null, 17])(
     'does not save the target position on exit before the decoder reaches it (last measured: %s)',
     async measured => {
@@ -1133,11 +1213,7 @@ describe('reels native playback lifecycle', () => {
     expect(runtime).toContain('const reportBackground = useCallback(');
     expect(lifecycle).not.toContain('reportPlaybackSessionEvent');
     expect(lifecycle).not.toContain("reportActiveSession(refs, 'stop'");
-    expect(manifest).toContain('const flightKey = lessonId;');
     expect(manifest).toContain('MAX_AUTOMATIC_MANIFEST_RETRIES = 3');
-    expect(manifest).toContain(
-      'refs.versions.current[lessonId] !== requestVersion',
-    );
     expect(playbackRecovery).toContain('longBufferTimer.current = timer;');
     expect(videoEvents).not.toContain('setTimeout(');
     const manifestReplacement = videoController.slice(
