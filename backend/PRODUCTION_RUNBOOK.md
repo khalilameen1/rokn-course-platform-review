@@ -114,7 +114,7 @@ production as an application rollback.
    serves traffic.
 8. Run `php artisan config:cache`, `php artisan route:cache`, and `php artisan view:cache` inside the candidate artifact, then atomically switch web traffic to it. Do not run `optimize:clear` after the switch.
 9. Immediately signal `php artisan queue:restart`, then confirm every supervised queue reports a new heartbeat from the candidate revision. Wait for the previous release's maximum request/job timeout so its in-flight work has drained, then run `php artisan rokn:release-finalize --old-workers-drained`. This closes exam snapshots, saved-folder normalization and course-search rows written in the old shape after the pre-switch backfill; it never deletes an attempt whose source quiz was removed.
-10. Repeat `php artisan rokn:preflight --schema-only --connectivity` and confirm `/api/health/launch-ready` before promotion.
+10. Repeat `php artisan rokn:preflight --schema-only --connectivity` and confirm `/api/health/launch-ready` before promotion. With the candidate serving traffic, preflight checks the signed association documents for active native platforms at every associated hostname. Each hostname must serve the expected JSON directly.
 11. Keep the scheduler active on exactly one node. Do not start a second scheduler during the release. Distributed scheduler locks require the shared Redis cache.
    The scheduler releases abandoned AI reservations every minute; disabling it
    can leave learner allowances reserved after a killed worker.

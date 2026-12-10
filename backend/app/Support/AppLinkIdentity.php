@@ -25,6 +25,17 @@ final readonly class AppLinkIdentity
         ];
     }
 
+    /** @return list<array{appID: string, paths: list<string>}> */
+    public function appleDetails(): array
+    {
+        $paths = self::applePaths();
+
+        return array_map(static fn (string $appId): array => [
+            'appID' => $appId,
+            'paths' => $paths,
+        ], $this->appleIds);
+    }
+
     /** @param list<string> $fingerprints
      * @param  list<string>  $appleIds
      */

@@ -11,10 +11,12 @@ use App\Services\BunnyConfiguration;
 use App\Services\ProductSchemaReadiness;
 use App\Support\AppLinkIdentity;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\AppleClientSigningFixture;
 use Tests\TestCase;
 
@@ -294,6 +296,71 @@ class ProductionPreflightTest extends TestCase
 
         $response = Http::get('https://rokn.test/.well-known/assetlinks.json');
         self::assertFalse($method->invoke(app(ProductionPreflight::class), $response));
+    }
+
+    public function test_promotion_checks_the_association_contract_on_each_native_domain(): void
+    {
+        Schema::create('app_versions', function (Blueprint $table): void {
+            $table->id();
+            $table->string('platform');
+            $table->string('distribution_channel');
+            $table->boolean('is_active');
+            $table->unsignedInteger('version_code')->nullable();
+            $table->unsignedInteger('build_number')->nullable();
+            $table->string('download_url');
+        });
+        DB::table('app_versions')->insert([
+            [
+                'platform' => 'android', 'distribution_channel' => 'play', 'is_active' => true,
+                'version_code' => 70, 'build_number' => null,
+                'download_url' => 'https://play.google.com/store/apps/details?id=com.rokn',
+            ],
+            [
+                'platform' => 'ios', 'distribution_channel' => 'appstore', 'is_active' => true,
+                'version_code' => null, 'build_number' => 58,
+                'download_url' => 'https://apps.apple.com/app/id6819903074',
+            ],
+        ]);
+        config([
+            'app_links.android_package' => 'com.rokn',
+            'app_links.android_sha256_fingerprints' => [implode(':', array_fill(0, 32, 'AB'))],
+            'app_links.apple_app_ids' => ['ABCDE12345.com.rokn'],
+            'course_pdfs.disk' => 'local',
+            'projects.submission_disk' => 'local',
+            'certificate.disk' => 'local',
+            'operations.recovery_evidence_disk' => 'local',
+            'payment_evidence.disk' => 'local',
+        ]);
+        Storage::fake('local');
+        Storage::fake('public');
+        Storage::fake('feedback');
+        $android = $this->get('/.well-known/assetlinks.json')->assertOk()->json();
+        $apple = $this->get('/.well-known/apple-app-site-association')->assertOk()->json();
+        $staleApple = $apple;
+        $staleApple['applinks']['details'][0]['paths'] = ['/course/*'];
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://rokn.app/.well-known/assetlinks.json' => Http::response($android),
+            'https://rokn.app/.well-known/apple-app-site-association' => Http::response($apple),
+            'https://www.rokn.app/.well-known/assetlinks.json' => Http::response(null, 302, ['Location' => '/assetlinks.json']),
+            'https://www.rokn.app/.well-known/apple-app-site-association' => Http::response($staleApple),
+        ]);
+        $preflight = ['--schema-only' => true, '--connectivity' => true];
+        Artisan::call('rokn:preflight', $preflight + ['--allow-mixed-release' => true]);
+        Http::assertNotSent(static fn (HttpRequest $request): bool => str_contains($request->url(), '/.well-known/'));
+
+        Artisan::call('rokn:preflight', $preflight);
+        $output = Artisan::output();
+        foreach (['rokn.app', 'www.rokn.app'] as $host) {
+            foreach (['assetlinks.json', 'apple-app-site-association'] as $document) {
+                Http::assertSent(static fn (HttpRequest $request): bool => $request->url() === "https://{$host}/.well-known/{$document}");
+            }
+        }
+        self::assertStringContainsString('www.rokn.app does not serve the configured Android app-link contract directly', $output);
+        self::assertStringContainsString('www.rokn.app does not serve the configured Apple app-link contract directly', $output);
+        self::assertStringNotContainsString(' rokn.app does not serve', $output);
+        Http::assertNotSent(static fn (HttpRequest $request): bool => $request->url() === 'https://www.rokn.app/assetlinks.json');
     }
 
     public function test_android_association_remains_valid_when_apple_identity_changes_during_deployment(): void

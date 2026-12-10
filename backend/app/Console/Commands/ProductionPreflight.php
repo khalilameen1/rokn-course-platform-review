@@ -37,7 +37,7 @@ use Throwable;
 class ProductionPreflight extends Command
 {
     protected $signature = 'rokn:preflight
-        {--connectivity : Verify the configured database and shared cache at runtime}
+        {--connectivity : Verify shared services and the published app links after the traffic switch}
         {--configuration-only : Skip post-migration legacy-data release gates}
         {--allow-mixed-release : Permit old-shape rows only while the previous release still serves traffic}
         {--schema-only : Verify only the current release database contract}';
@@ -79,6 +79,11 @@ class ProductionPreflight extends Command
 
         if ((bool) $this->option('connectivity')) {
             $failures = [...$failures, ...$this->connectivityFailures()];
+            // The branded hosts serve the candidate contract only after traffic
+            // switches. Pre-switch connectivity still checks infrastructure.
+            if (! $this->option('configuration-only') && ! $this->option('allow-mixed-release')) {
+                $failures = [...$failures, ...$this->appAssociationFailures()];
+            }
         }
 
         if ($failures !== []) {
@@ -942,49 +947,6 @@ class ProductionPreflight extends Command
     {
         $failures = [];
 
-        $publicOrigin = rtrim(trim((string) config('public_links.base_url')), '/');
-        $releasePolicy = app(AppReleasePolicyService::class);
-        $releaseChannels = $releasePolicy->launchReadiness()['channels'];
-        $androidAssociationRequired = collect([
-            AppReleasePolicyService::CHANNEL_PLAY,
-            AppReleasePolicyService::CHANNEL_DIRECT,
-        ])->contains(fn (string $channel): bool => (bool) ($releaseChannels[$channel]['ready'] ?? false));
-
-        // A public association is a release contract, not a prerequisite for
-        // deploying an API-only revision while no Android release is active.
-        // Once either Android channel is active, keep the strict host check.
-        if ($androidAssociationRequired) {
-            try {
-                $association = Http::acceptJson()
-                    ->connectTimeout(3)
-                    ->timeout(6)
-                    ->withoutRedirecting()
-                    ->get($publicOrigin.'/.well-known/assetlinks.json');
-                if ($association->redirect()) {
-                    $redirect = trim((string) $association->header('Location'));
-                    $expectedHost = strtolower((string) parse_url($publicOrigin, PHP_URL_HOST));
-                    $redirectUrl = str_starts_with($redirect, '/') ? $publicOrigin.$redirect : $redirect;
-                    $redirectHost = strtolower((string) parse_url($redirectUrl, PHP_URL_HOST));
-                    if ($redirect === '' || $redirectHost !== $expectedHost) {
-                        $failures[] = 'The branded app-link association redirects to a different deployment host.';
-                    } else {
-                        $association = Http::acceptJson()
-                            ->connectTimeout(3)
-                            ->timeout(6)
-                            ->withoutRedirecting()
-                            ->get($redirectUrl);
-                        if (! $this->validAndroidAssociation($association)) {
-                            $failures[] = 'The branded app-link redirect does not terminate on the configured Android contract.';
-                        }
-                    }
-                } elseif (! $this->validAndroidAssociation($association)) {
-                    $failures[] = 'The branded public host does not serve the configured Android app-link contract.';
-                }
-            } catch (Throwable) {
-                $failures[] = 'The branded public app-link host is unreachable or did not return a stable contract identity.';
-            }
-        }
-
         try {
             DB::select('SELECT 1');
             $driver = DB::connection()->getDriverName();
@@ -1159,12 +1121,68 @@ class ProductionPreflight extends Command
         return is_string($value) ? trim($value) !== '' : $value !== null;
     }
 
-    private function validAndroidAssociation(Response $response): bool
+    /** @return list<string> */
+    private function appAssociationFailures(): array
     {
-        if (! $response->successful()) {
+        $releasePolicy = app(AppReleasePolicyService::class);
+        $channels = $releasePolicy->launchReadiness()['channels'];
+        $documents = [
+            'android' => ['Android', 'app-association.android', $this->validAndroidAssociation(...)],
+            'ios' => ['Apple', 'app-association.apple', $this->validAppleAssociation(...)],
+        ];
+        $failures = [];
+
+        foreach ($documents as $platform => [$name, $route, $matches]) {
+            $active = collect($releasePolicy->channelsForPlatform($platform))
+                ->contains(fn (string $channel): bool => $channels[$channel]['ready']);
+            if (! $active) {
+                continue;
+            }
+
+            $path = route($route, [], false);
+            foreach (AppLinkIdentity::hosts() as $host) {
+                try {
+                    $response = Http::acceptJson()->connectTimeout(3)->timeout(6)
+                        ->withoutRedirecting()->get('https://'.$host.$path);
+                    $contentType = strtolower(trim(explode(';', $response->header('Content-Type'), 2)[0]));
+                    if ($response->status() === 200 && $contentType === 'application/json' && $matches($response)) {
+                        continue;
+                    }
+                } catch (Throwable) {
+                    // The same readiness requirement applies when the host is unreachable.
+                }
+
+                $failures[] = "{$host} does not serve the configured {$name} app-link contract directly at {$path}.";
+            }
+        }
+
+        return $failures;
+    }
+
+    private function validAppleAssociation(Response $response): bool
+    {
+        $identity = AppLinkIdentity::configured();
+        $details = $response->json('applinks.details');
+        $expected = $identity->appleDetails();
+        if (! $identity->appleReady() || ! is_array($details) || count($details) !== count($expected)) {
             return false;
         }
 
+        foreach ($expected as $index => $entry) {
+            $detail = $details[$index] ?? null;
+            if (! is_array($detail)
+                || ($detail['appID'] ?? null) !== $entry['appID']
+                || ($detail['paths'] ?? null) !== $entry['paths']
+            ) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function validAndroidAssociation(Response $response): bool
+    {
         // Android verifies the DAL statement, not our cross-platform release
         // metadata. Apple app IDs can change during a rollout while the live
         // Android package and signing certificate remain exactly the same.
