@@ -140,9 +140,9 @@ final class EngagementExperienceTest extends TestCase
             'wallet_purchased_coins' => 0,
         ])->save();
 
-        self::assertSame(29, app(WelcomeRewardService::class)->grant($user));
+        self::assertSame(29, app(WelcomeRewardService::class)->grant($user, 'google'));
         self::assertSame(29, (int) $user->fresh()->wallet_reward_coins);
-        self::assertSame(0, app(WelcomeRewardService::class)->grant($user));
+        self::assertSame(0, app(WelcomeRewardService::class)->grant($user, 'google'));
     }
 
     public function test_login_offer_refreshes_after_settings_save_and_matches_the_actual_grant(): void
@@ -530,8 +530,7 @@ final class EngagementExperienceTest extends TestCase
             'email' => $email,
             'role' => 'client',
             'active' => true,
-            'social_provider' => $provider,
-            'social_id' => $provider.':'.$email,
+
             'wallet_coins' => 0,
             'wallet_purchased_coins' => 0,
             'wallet_reward_coins' => 0,

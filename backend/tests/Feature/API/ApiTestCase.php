@@ -120,8 +120,6 @@ abstract class ApiTestCase extends TestCase
             $table->string('device_os')->nullable();
             $table->string('locked_device_id')->nullable();
             $table->string('access_token')->nullable();
-            $table->string('social_provider')->nullable();
-            $table->string('social_id')->nullable();
             $table->string('profile_image')->nullable();
             $table->unsignedBigInteger('profile_revision')->default(0);
             $table->string('job_title')->nullable();

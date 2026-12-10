@@ -30,8 +30,7 @@ abstract class LearnerCourseApiTestCase extends TestCase
             'email' => 'parity-'.str()->uuid().'@example.test',
             'role' => 'client',
             'active' => true,
-            'social_provider' => 'google',
-            'social_id' => (string) str()->uuid(),
+
         ], $attributes));
         $user->save();
 

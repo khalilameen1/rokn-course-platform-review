@@ -187,8 +187,7 @@ final class LearningDashboardEndpointTest extends TestCase
             'role' => $role,
             'active' => true,
             'watch_history_enabled' => true,
-            'social_provider' => 'google',
-            'social_id' => (string) str()->uuid(),
+
         ])->save();
 
         return $user;

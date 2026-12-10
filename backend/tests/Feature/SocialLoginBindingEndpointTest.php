@@ -243,7 +243,7 @@ final class SocialLoginBindingEndpointTest extends TestCase
         $user = User::query()->forceCreate([
             'name' => 'Existing learner', 'email' => 'owner@example.test',
             'password' => 'unused', 'role' => 'client', 'active' => true,
-            'social_provider' => 'google', 'social_id' => $subject,
+
         ]);
         SocialAccount::query()->create([
             'user_id' => $user->id, 'provider' => 'google', 'provider_user_id' => $subject,

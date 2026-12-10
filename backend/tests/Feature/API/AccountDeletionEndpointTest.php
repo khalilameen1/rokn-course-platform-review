@@ -112,10 +112,6 @@ final class AccountDeletionEndpointTest extends TestCase
 
     public function test_authenticated_user_can_delete_own_account(): void
     {
-        $this->user->forceFill([
-            'social_provider' => 'facebook',
-            'social_id' => 'facebook-owner-1',
-        ])->save();
         SocialAccount::query()->create([
             'user_id' => $this->user->id,
             'provider' => 'facebook',
@@ -135,10 +131,6 @@ final class AccountDeletionEndpointTest extends TestCase
 
     public function test_lost_account_deletion_acknowledgement_can_be_read_after_revocation(): void
     {
-        $this->user->forceFill([
-            'social_provider' => 'facebook',
-            'social_id' => 'facebook-deletion-receipt-owner',
-        ])->save();
         SocialAccount::query()->create([
             'user_id' => $this->user->id,
             'provider' => 'facebook',
@@ -171,10 +163,6 @@ final class AccountDeletionEndpointTest extends TestCase
 
     public function test_account_deletion_rejects_an_ordinary_or_wrong_provider_session(): void
     {
-        $this->user->forceFill([
-            'social_provider' => 'facebook',
-            'social_id' => 'facebook-owner-2',
-        ])->save();
         SocialAccount::query()->create([
             'user_id' => $this->user->id,
             'provider' => 'google',
@@ -217,10 +205,6 @@ final class AccountDeletionEndpointTest extends TestCase
 
     public function test_linked_provider_reauthentication_is_bound_to_its_bearer(): void
     {
-        $this->user->forceFill([
-            'social_provider' => 'facebook',
-            'social_id' => 'facebook-linked-owner',
-        ])->save();
         foreach ([
             ['facebook', 'facebook-linked-owner'],
             ['google', 'google-linked-owner'],
@@ -232,6 +216,11 @@ final class AccountDeletionEndpointTest extends TestCase
                 'last_verified_at' => now(),
             ]);
         }
+
+        $facebookToken = $this->user->generateApiToken('facebook', 'facebook-linked-owner');
+        $this->app['auth']->forgetGuards();
+        $this->withToken($facebookToken)->getJson('/api/v1/user/profile')
+            ->assertOk()->assertJsonPath('data.social_provider', 'facebook');
 
         $googleToken = $this->user->generateApiToken('google', 'google-linked-owner');
 
@@ -253,8 +242,7 @@ final class AccountDeletionEndpointTest extends TestCase
         $originalEmail = (string) $this->user->email;
         $providerId = 'raw-provider-id-must-not-be-stored';
         $this->user->forceFill([
-            'social_provider' => 'facebook',
-            'social_id' => $providerId,
+
             'email_verified_at' => now(),
         ])->save();
         SocialAccount::query()->create([
@@ -318,8 +306,7 @@ final class AccountDeletionEndpointTest extends TestCase
             'password' => bcrypt('irrelevant'),
             'role' => 'client',
             'active' => true,
-            'social_provider' => 'facebook',
-            'social_id' => $providerId,
+
             'wallet_coins' => 0,
             'wallet_reward_coins' => 0,
         ]);
@@ -330,7 +317,7 @@ final class AccountDeletionEndpointTest extends TestCase
             'last_verified_at' => now(),
         ]);
 
-        $this->assertSame(0, app(WelcomeRewardService::class)->grant($replacement));
+        $this->assertSame(0, app(WelcomeRewardService::class)->grant($replacement, 'facebook'));
         $this->assertDatabaseMissing('wallet_transactions', [
             'user_id' => $replacement->id,
             'category' => 'welcome_bonus',
@@ -360,8 +347,7 @@ final class AccountDeletionEndpointTest extends TestCase
             'role' => 'client',
             'active' => true,
             'email_verified_at' => now(),
-            'social_provider' => 'google',
-            'social_id' => 'new-google-provider-id',
+
             'wallet_coins' => 0,
             'wallet_reward_coins' => 0,
         ]);
@@ -374,7 +360,7 @@ final class AccountDeletionEndpointTest extends TestCase
 
         $this->assertSame(
             0,
-            app(WelcomeRewardService::class)->grant($crossProviderReplacement)
+            app(WelcomeRewardService::class)->grant($crossProviderReplacement, 'google')
         );
         $this->assertDatabaseMissing('wallet_transactions', [
             'user_id' => $crossProviderReplacement->id,

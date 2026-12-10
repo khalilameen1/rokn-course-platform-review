@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Services\CoursePlanDefinitionService;
-
 use App\Http\Controllers\Admin\CourseController;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use App\Models\User;
 use App\Services\CoursePlanAuthoringService;
+use App\Services\CoursePlanDefinitionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\RedirectResponse;
 use Tests\TestCase;
@@ -154,8 +153,7 @@ final class CourseAccessPlanEditorContractTest extends TestCase
             'email' => 'moderator-editor@example.test',
             'role' => 'moderator',
             'active' => true,
-            'social_provider' => 'google',
-            'social_id' => 'moderator-editor',
+
         ])->save();
         $this->actingAs($moderator);
 

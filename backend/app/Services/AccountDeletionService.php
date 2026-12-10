@@ -155,8 +155,6 @@ final class AccountDeletionService
                 'phone' => 'deleted-'.$suffix,
                 'phone_verified_at' => null,
                 'password' => Hash::make(Str::random(64)),
-                'social_provider' => null,
-                'social_id' => null,
                 'ai_consent_version' => null,
                 'ai_consent_accepted_at' => null,
                 'api_token' => null,

@@ -71,7 +71,7 @@ final class WelcomeRewardOwnershipTest extends TestCase
             'description_ar' => '{coins} عملة ترحيب',
             'description_en' => '{coins} welcome coins',
         ]);
-        self::assertSame(29, app(WelcomeRewardService::class)->grant($this->student()));
+        self::assertSame(29, app(WelcomeRewardService::class)->grant($this->student(), 'google'));
         $receipt = StudentNotification::query()->sole();
         self::assertSame('coins_claimed', $receipt->notification_type);
         self::assertSame('هديتك وصلت', $receipt->title_ar);
@@ -86,12 +86,12 @@ final class WelcomeRewardOwnershipTest extends TestCase
         $template->update(['is_active' => false]);
         $user = $this->student();
         $service = app(WelcomeRewardService::class);
-        self::assertSame(29, $service->grant($user));
+        self::assertSame(29, $service->grant($user, 'google'));
         self::assertSame(0, StudentNotification::query()->count());
         Bus::assertNothingDispatched();
 
         $template->update(['is_active' => true]);
-        self::assertSame(0, $service->grant($user));
+        self::assertSame(0, $service->grant($user, 'google'));
         self::assertSame(29, (int) $user->fresh()->wallet_reward_coins);
         self::assertSame(1, WalletTransaction::query()->count());
         self::assertSame(1, StudentNotification::query()->count());
@@ -102,13 +102,13 @@ final class WelcomeRewardOwnershipTest extends TestCase
     {
         $user = $this->student();
         $service = app(WelcomeRewardService::class);
-        self::assertSame(29, $service->grant($user));
+        self::assertSame(29, $service->grant($user, 'google'));
         StudentNotification::query()->delete();
         $user->coinEarnings()->delete();
         $this->rule()->update(['coins_amount' => 40]);
         self::assertSame(49, app(WelcomeRewardOfferService::class)->amountForProvider('google'));
 
-        self::assertSame(0, $service->grant($user));
+        self::assertSame(0, $service->grant($user, 'google'));
         self::assertSame(29, (int) $user->fresh()->wallet_reward_coins);
         self::assertSame(29, (int) $user->coinEarnings()->sole()->amount);
         self::assertStringContainsString('٢٩', StudentNotification::query()->sole()->message_ar);
@@ -120,7 +120,7 @@ final class WelcomeRewardOwnershipTest extends TestCase
         $user = $this->student();
         $method = CoinEarningMethod::query()->where('action_key', 'register')->firstOrFail();
         $user->coinEarnings()->create(['coin_earning_method_id' => $method->id, 'amount' => 29]);
-        self::assertSame(0, app(WelcomeRewardService::class)->grant($user));
+        self::assertSame(0, app(WelcomeRewardService::class)->grant($user, 'google'));
         self::assertSame(0, WalletTransaction::query()->count());
         self::assertSame(0, StudentNotification::query()->count());
         self::assertSame(1, $user->coinEarnings()->count());
@@ -131,8 +131,8 @@ final class WelcomeRewardOwnershipTest extends TestCase
     {
         CoinEarningMethod::query()->where('action_key', 'register')->update(['is_active' => false]);
         $user = $this->student();
-        self::assertSame(29, app(WelcomeRewardService::class)->grant($user));
-        self::assertSame(0, app(WelcomeRewardService::class)->grant($user));
+        self::assertSame(29, app(WelcomeRewardService::class)->grant($user, 'google'));
+        self::assertSame(0, app(WelcomeRewardService::class)->grant($user, 'google'));
         self::assertSame(0, $user->coinEarnings()->count());
         self::assertSame(1, WalletTransaction::query()->count());
         self::assertNull(StudentNotification::query()->sole()->notifiable_id);
@@ -143,7 +143,7 @@ final class WelcomeRewardOwnershipTest extends TestCase
         Setting::query()->firstOrFail()->update(['reward_balance_cap' => 25]);
         $user = $this->student();
         self::assertSame(0, app(WelcomeRewardOfferService::class)->amountForProvider('google'));
-        self::assertSame(0, app(WelcomeRewardService::class)->grant($user));
+        self::assertSame(0, app(WelcomeRewardService::class)->grant($user, 'google'));
         self::assertSame(0, WalletTransaction::query()->count());
         self::assertSame(0, $user->coinEarnings()->count());
         self::assertSame(0, StudentNotification::query()->count());
@@ -157,7 +157,7 @@ final class WelcomeRewardOwnershipTest extends TestCase
             $user->id, 10, 'task_reward', 'existing-reward'
         );
         self::assertSame(29, app(WelcomeRewardOfferService::class)->amountForProvider('google'));
-        self::assertSame(0, app(WelcomeRewardService::class)->grant($user));
+        self::assertSame(0, app(WelcomeRewardService::class)->grant($user, 'google'));
         self::assertSame(10, (int) $user->fresh()->wallet_reward_coins);
         self::assertSame(0, $user->coinEarnings()->count());
         self::assertSame(0, StudentNotification::query()->count());
@@ -171,7 +171,7 @@ final class WelcomeRewardOwnershipTest extends TestCase
             $mock->shouldReceive('welcomeRewardReceipt')->once()->andThrow(new \RuntimeException('receipt unavailable'));
         });
         try {
-            app(WelcomeRewardService::class)->grant($user);
+            app(WelcomeRewardService::class)->grant($user, 'google');
             self::fail('Receipt failure must roll back the grant.');
         } catch (\RuntimeException $exception) {
             self::assertSame('receipt unavailable', $exception->getMessage());
@@ -182,7 +182,7 @@ final class WelcomeRewardOwnershipTest extends TestCase
         Bus::assertNothingDispatched();
 
         $this->app->forgetInstance(StudentNotificationService::class);
-        self::assertSame(29, app(WelcomeRewardService::class)->grant($user));
+        self::assertSame(29, app(WelcomeRewardService::class)->grant($user, 'google'));
         self::assertSame(1, StudentNotification::query()->count());
         Bus::assertDispatchedTimes(SendUserPushNotification::class, 1);
     }
@@ -191,7 +191,7 @@ final class WelcomeRewardOwnershipTest extends TestCase
     {
         $user = $this->student();
         DB::transaction(function () use ($user): void {
-            self::assertSame(29, app(WelcomeRewardService::class)->grant($user));
+            self::assertSame(29, app(WelcomeRewardService::class)->grant($user, 'google'));
             self::assertSame(1, StudentNotification::query()->count());
             Bus::assertNothingDispatched();
         });
@@ -203,7 +203,7 @@ final class WelcomeRewardOwnershipTest extends TestCase
         $user = $this->student();
         DB::beginTransaction();
         try {
-            self::assertSame(29, app(WelcomeRewardService::class)->grant($user));
+            self::assertSame(29, app(WelcomeRewardService::class)->grant($user, 'google'));
         } finally {
             DB::rollBack();
         }
@@ -220,8 +220,8 @@ final class WelcomeRewardOwnershipTest extends TestCase
         $dispatcher->shouldReceive('dispatch')->once()->andThrow(new \RuntimeException('broker unavailable'));
         $this->app->instance(Dispatcher::class, $dispatcher);
         $user = $this->student();
-        self::assertSame(29, app(WelcomeRewardService::class)->grant($user));
-        self::assertSame(0, app(WelcomeRewardService::class)->grant($user));
+        self::assertSame(29, app(WelcomeRewardService::class)->grant($user, 'google'));
+        self::assertSame(0, app(WelcomeRewardService::class)->grant($user, 'google'));
         self::assertSame(29, (int) $user->fresh()->wallet_reward_coins);
         self::assertSame(1, WalletTransaction::query()->count());
         self::assertNull(StudentNotification::query()->sole()->push_attempted_at);
@@ -270,7 +270,7 @@ final class WelcomeRewardOwnershipTest extends TestCase
         return User::query()->forceCreate([
             'name' => 'Welcome Student', 'name_ar' => 'طالب ركن', 'name_en' => 'Welcome Student',
             'email' => 'welcome-owner@rokn.test', 'role' => 'client', 'active' => true,
-            'social_provider' => 'google', 'social_id' => 'welcome-owner-google',
+
             'wallet_coins' => 0, 'wallet_reward_coins' => 0, 'wallet_purchased_coins' => 0,
         ]);
     }

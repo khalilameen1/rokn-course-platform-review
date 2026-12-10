@@ -120,7 +120,7 @@ class User extends Authenticatable implements FilamentUser, HasName
 
     /** @var list<string> */
     protected $fillable = [
-        'name', 'email', 'password', 'phone', 'gender', 'birthday', 'social_provider', 'social_id',
+        'name', 'email', 'password', 'phone', 'gender', 'birthday',
         'device_os', 'first_name',
         'second_name', 'last_name', 'phone', 'parent_phone', 'parent_job', 'type', 'governorate',
         'profile_image', 'job_title', 'bio',

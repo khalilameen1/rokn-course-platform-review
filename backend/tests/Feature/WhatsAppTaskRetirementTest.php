@@ -114,7 +114,7 @@ final class WhatsAppTaskRetirementTest extends TestCase
         $otherStudent = User::query()->forceCreate([
             'name' => 'Other Student', 'email' => 'quota-winner@rokn.test',
             'role' => 'client', 'active' => true,
-            'social_provider' => 'google', 'social_id' => 'quota-winner-google',
+
             'wallet_coins' => 0, 'wallet_purchased_coins' => 0, 'wallet_reward_coins' => 0,
         ]);
         $this->app['auth']->forgetGuards();
@@ -232,7 +232,7 @@ final class WhatsAppTaskRetirementTest extends TestCase
         $student = User::query()->forceCreate([
             'name' => 'Reward Student', 'email' => 'retired-task@rokn.test',
             'role' => 'client', 'active' => true,
-            'social_provider' => 'google', 'social_id' => 'retired-task-google',
+
             'wallet_coins' => 0, 'wallet_purchased_coins' => 0, 'wallet_reward_coins' => 0,
         ]);
         $token = $student->generateApiToken();

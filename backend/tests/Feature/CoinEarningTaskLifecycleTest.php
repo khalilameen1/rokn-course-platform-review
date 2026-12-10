@@ -395,8 +395,7 @@ final class CoinEarningTaskLifecycleTest extends TestCase
             'email' => $email,
             'role' => 'client',
             'active' => true,
-            'social_provider' => 'google',
-            'social_id' => 'google:'.$email,
+
             'wallet_coins' => 0,
             'wallet_purchased_coins' => 0,
             'wallet_reward_coins' => 0,

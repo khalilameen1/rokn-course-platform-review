@@ -65,7 +65,7 @@ final class SocialAccountBindingOwnershipTest extends TestCase
         self::assertSame($first->id, $linked->id);
         self::assertSame('Chosen learner name', $linked->getRawOriginal('name'));
         self::assertSame('profiles/chosen.jpg', $linked->getRawOriginal('profile_image'));
-        self::assertSame('google', $linked->social_provider);
+        self::assertSame(['facebook', 'google'], $linked->socialAccounts()->orderBy('provider')->pluck('provider')->all());
         self::assertSame(2, SocialAccount::query()->where('user_id', $first->id)->count());
     }
 
@@ -122,7 +122,7 @@ final class SocialAccountBindingOwnershipTest extends TestCase
             self::assertSame('social_account_conflict', $error->getMessage());
         }
         self::assertSame('google-id', SocialAccount::query()->sole()->provider_user_id);
-        self::assertSame('google-id', $user->fresh()->social_id);
+        self::assertSame($user->id, SocialAccount::query()->sole()->user_id);
     }
 
     public function test_link_failure_rolls_back_new_account_and_portfolio_identity_together(): void
@@ -211,6 +211,39 @@ final class SocialAccountBindingOwnershipTest extends TestCase
         self::assertNull($repaired->getRawOriginal('name_en'));
         self::assertSame('edited@example.test', $repaired->email);
         self::assertNull($repaired->email_verified_at);
+    }
+
+    public function test_reauthentication_requires_an_existing_provider_binding_for_its_owner(): void
+    {
+        $service = app(SocialAccountBindingService::class);
+        $user = $service->bind($this->identity(), now());
+        $verified = $service->bind($this->identity(), now(), reauthenticationOwnerId: (int) $user->id);
+        self::assertSame($user->id, $verified->id);
+
+        try {
+            $service->bind($this->identity('facebook', 'unlinked-facebook'), now(), reauthenticationOwnerId: (int) $user->id);
+            self::fail('A shared verified email cannot substitute for an existing reauthentication binding.');
+        } catch (\DomainException $error) {
+            self::assertSame('social_reauthentication_identity_mismatch', $error->getMessage());
+        }
+        self::assertSame(1, $user->socialAccounts()->count());
+    }
+
+    public function test_deletion_fences_every_linked_identity_without_user_identity_columns(): void
+    {
+        $service = app(SocialAccountBindingService::class);
+        $user = $service->bind($this->identity(), now());
+        $service->bind($this->identity('facebook', 'facebook-id'), now());
+        app(SocialIdentityGuardService::class)->markDeletionStarted((int) $user->id);
+        foreach ([$this->identity(), $this->identity('facebook', 'facebook-id')] as $identity) {
+            try {
+                $service->bind($identity, now()->subSecond());
+                self::fail('Every linked identity must reject a pre-deletion attempt.');
+            } catch (\DomainException $error) {
+                self::assertSame('social_login_predates_account_deletion', $error->getMessage());
+            }
+        }
+        self::assertSame(2, $user->socialAccounts()->count());
     }
 
     private function identity(

@@ -24,7 +24,7 @@ final class WelcomeRewardService
      *
      * @return int Number of coins credited during this call.
      */
-    public function grant(User $user, ?string $verifiedProvider = null): int
+    public function grant(User $user, string $verifiedProvider): int
     {
         try {
             if ($this->tombstones->userHasConsumed(
@@ -40,7 +40,7 @@ final class WelcomeRewardService
             // earning-method row remains the claim/audit record, not a second
             // source of truth for this acquisition offer.
             $coinsAmount = $this->offer->amountForProvider(
-                $verifiedProvider ?: (string) $user->social_provider
+                $verifiedProvider
             );
             $methodId = $method ? $method->id : null;
 

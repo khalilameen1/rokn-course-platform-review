@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
-/** App account linking only; browser top-up must never create or link an account. */
+/** Bind verified provider identities to the learner account. */
 final class SocialAccountBindingService
 {
     public function __construct(
@@ -49,13 +49,6 @@ final class SocialAccountBindingService
                     ->first()
                 : null;
             if ($reauthenticationOwnerId !== null) {
-                if (! $socialAccount) {
-                    $legacyOwner = User::query()->lockForUpdate()->find($reauthenticationOwnerId);
-                    if ($legacyOwner && $legacyOwner->social_provider === $identity->provider
-                        && hash_equals((string) $legacyOwner->social_id, $identity->providerUserId)) {
-                        $user = $legacyOwner;
-                    }
-                }
                 if (! $user || (int) $user->id !== $reauthenticationOwnerId
                     || ($socialAccount && ! hash_equals((string) $socialAccount->provider_user_id, $identity->providerUserId))) {
                     throw new \DomainException('social_reauthentication_identity_mismatch');
@@ -104,8 +97,6 @@ final class SocialAccountBindingService
                     'name' => $identity->name,
                     'email' => $internalEmail,
                     'password' => Hash::make(Str::random(48)),
-                    'social_provider' => $identity->provider,
-                    'social_id' => $identity->providerUserId,
                     'profile_image' => $identity->picture,
                     // Push is opt-in on the device. The inbox and welcome
                     // credit still work before a learner accepts the prompt.
@@ -166,10 +157,6 @@ final class SocialAccountBindingService
                     // This also repairs rows created by the old bilingual-name migration.
                     $updates[$localizedNameColumn] = null;
                 }
-            }
-            if (empty($user->social_id) || $user->social_provider === $identity->provider) {
-                $updates['social_provider'] = $identity->provider;
-                $updates['social_id'] = $identity->providerUserId;
             }
             if ($identity->picture && ! $user->profile_image) {
                 $updates['profile_image'] = $identity->picture;

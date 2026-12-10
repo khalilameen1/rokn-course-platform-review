@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\ProjectSubmissionResource;
 use App\Filament\Resources\ProjectSubmissionResource\Pages\ListProjectSubmissions;
+use App\Filament\Resources\ProjectSubmissionResource\Pages\ViewProjectSubmission;
 use App\Http\Middleware\RequireAdminMfa;
 use App\Models\Course;
 use App\Models\CourseModule;
@@ -75,8 +76,8 @@ final class ModeratorProjectReviewPrivacyTest extends TestCase
         $this->withoutMiddleware(RequireAdminMfa::class);
 
         $this->actingAs($moderator, 'web');
-        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('operations'));
-        Livewire::test(\App\Filament\Resources\ProjectSubmissionResource\Pages\ViewProjectSubmission::class, ['record' => $submission->public_id])
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(ViewProjectSubmission::class, ['record' => $submission->public_id])
             ->callAction('reject', ['feedback' => 'أعد رفع لقطة واضحة للنتيجة'])->assertHasNoActionErrors();
 
         $submission->refresh();
@@ -90,8 +91,8 @@ final class ModeratorProjectReviewPrivacyTest extends TestCase
         $this->withoutMiddleware(RequireAdminMfa::class);
         $before = $submission->fresh()->getRawOriginal();
         $this->actingAs($moderator, 'web');
-        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('operations'));
-        Livewire::test(\App\Filament\Resources\ProjectSubmissionResource\Pages\ViewProjectSubmission::class, ['record' => $submission->public_id])
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        Livewire::test(ViewProjectSubmission::class, ['record' => $submission->public_id])
             ->callAction('reject', ['feedback' => ''])->assertHasActionErrors(['feedback' => 'required']);
         self::assertSame($before, $submission->fresh()->getRawOriginal());
     }
@@ -217,8 +218,7 @@ final class ModeratorProjectReviewPrivacyTest extends TestCase
             'email' => $email,
             'role' => $role,
             'active' => true,
-            'social_provider' => $role === 'client' ? 'google' : null,
-            'social_id' => $role === 'client' ? 'student-social-id' : null,
+
         ])->save();
 
         return $user;

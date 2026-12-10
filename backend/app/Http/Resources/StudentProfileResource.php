@@ -102,9 +102,7 @@ class StudentProfileResource extends JsonResource
             'active' => (bool) $this->active,
             // Keep reauthentication tied to the provider which minted this
             // bearer. A linked account's other session may use another one.
-            'social_provider' => $sessionSocialProvider !== ''
-                ? $sessionSocialProvider
-                : (string) $this->social_provider,
+            'social_provider' => $sessionSocialProvider,
             'phone_verified' => ! is_null($this->phone_verified_at),
             'phone_verified_at' => $this->phone_verified_at,
             'courses' => $this->when(

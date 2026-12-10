@@ -355,10 +355,10 @@ class StudentElearningFlowTest extends ApiTestCase
             'email' => 'sara@rokn.com',
             'role' => 'client',
             'active' => true,
-            'social_provider' => 'google',
-            'social_id' => 'google-sara-001',
+
             'watch_history_enabled' => true,
         ]);
+        $student->socialAccounts()->create(['provider' => 'google', 'provider_user_id' => 'google-sara-001']);
         $student->forceFill([
             'wallet_coins' => 20,
             'wallet_purchased_coins' => 0,
@@ -387,7 +387,7 @@ class StudentElearningFlowTest extends ApiTestCase
         $this->assertDatabaseHas('users', [
             'id' => $student->id,
             'email' => 'sara@rokn.com',
-            'social_provider' => 'google',
+
         ]);
 
         // 2. Student browses courses and checks access before enrolling

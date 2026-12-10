@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Models\SocialAccount;
 use App\Models\SocialIdentityGuard;
-use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
@@ -43,10 +42,6 @@ final class SocialIdentityGuardService
                 (string) $account->provider,
                 (string) $account->provider_user_id,
             ]);
-        $legacy = User::withTrashed()->whereKey($userId)->first(['social_provider', 'social_id']);
-        if ($legacy && trim((string) $legacy->social_provider) !== '' && trim((string) $legacy->social_id) !== '') {
-            $identities->push([(string) $legacy->social_provider, (string) $legacy->social_id]);
-        }
         $hashes = $identities
             ->map(fn (array $identity): string => $this->hash($identity[0], $identity[1]))
             ->unique()

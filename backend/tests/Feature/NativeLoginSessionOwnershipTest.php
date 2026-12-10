@@ -10,6 +10,7 @@ use App\Models\UserDeviceToken;
 use App\Services\DeviceLoginService;
 use App\Services\NativeLoginSessionService;
 use App\Services\SocialOAuthAttemptService;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -44,8 +45,8 @@ final class NativeLoginSessionOwnershipTest extends ApiTestCase
     {
         $oldDevice = (string) Str::uuid();
         $newDevice = (string) Str::uuid();
-        $this->user->forceFill(['social_provider' => 'facebook', 'social_id' => 'original-provider',
-            'locked_device_id' => $oldDevice])->save();
+        $this->user->forceFill(['locked_device_id' => $oldDevice])->save();
+        $this->user->socialAccounts()->create(['provider' => 'facebook', 'provider_user_id' => 'original-provider']);
         $this->user->generateApiToken('facebook', 'original-provider', ['device_id' => $oldDevice]);
         $this->pushRegistration($oldDevice);
         $result = DB::transaction(fn () => $this->issue($newDevice));
@@ -59,7 +60,7 @@ final class NativeLoginSessionOwnershipTest extends ApiTestCase
         self::assertSame('phone', $token->device_class);
         self::assertSame($newDevice, $this->user->fresh()->locked_device_id);
         self::assertSame(0, UserDeviceToken::query()->count());
-        self::assertSame('facebook', $this->user->fresh()->social_provider);
+        self::assertSame(['facebook', 'google'], $this->user->socialAccounts()->orderBy('provider')->pluck('provider')->all());
     }
 
     public function test_token_insert_can_recover_on_the_fifth_attempt_and_issue_one_session(): void
@@ -67,7 +68,7 @@ final class NativeLoginSessionOwnershipTest extends ApiTestCase
         $attempts = 0;
         ApiToken::creating(static function () use (&$attempts): void {
             if (++$attempts < 5) {
-                throw new \Illuminate\Database\QueryException('testing', 'insert token', [], new \PDOException('write failed'));
+                throw new QueryException('testing', 'insert token', [], new \PDOException('write failed'));
             }
         });
 
