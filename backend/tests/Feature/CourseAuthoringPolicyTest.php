@@ -124,6 +124,41 @@ final class CourseAuthoringPolicyTest extends TestCase
         self::assertSame(['lesson', 'project'], array_column($modules[1]['sections'], 'type'));
     }
 
+    public function test_attachment_prompt_must_precede_the_first_measured_reel_end(): void
+    {
+        [$course, $module] = $this->readyDraft();
+        $module->sections()->sole()->sectionable->update(['duration_minutes' => 4]);
+        $this->postJson(route('admin.courses.pdfs.store', $course), [
+            'authoring_request_id' => (string) Str::uuid(),
+            'authoring_version' => $course->authoring_version,
+            'title' => 'ملفات العمل',
+            'source_type' => 'external',
+            'platform' => 'computer',
+            'external_url' => 'https://files.example.test/work.zip',
+        ])->assertOk();
+
+        $publish = fn (int $seconds) => $this->patchJson(route('admin.courses.update', $course), [
+            'authoring_version' => $course->fresh()->authoring_version,
+            'publishing_intent' => 'publish',
+            'attachment_prompt_enabled' => true,
+            'attachment_prompt_at_seconds' => $seconds,
+            'attachment_prompt_frequency' => 'once_per_course',
+        ]);
+        $publish(60)->assertOk()->assertJsonPath('status', 'not_ready');
+        self::assertTrue($course->fresh()->is_coming_soon);
+        self::assertContains('موعد نافذة المرفقات يأتي بعد نهاية أول مقطع.', $this->audit($course)['issues']);
+
+        $publish(59)->assertOk()->assertJsonPath('published', true);
+        $live = $course->fresh()->load('activePdfs', 'modules.sections.sectionable');
+        $learner = User::query()->forceCreate(['role' => 'client', 'active' => true]);
+        $details = (new CourseResource($live))
+            ->withLearningContext($learner, collect(), ['has_learning_access' => true], null)
+            ->resolve(request());
+
+        self::assertTrue($details['attachment_prompt']['enabled']);
+        self::assertSame(59, $details['attachment_prompt']['at_seconds']);
+    }
+
     public function test_moving_or_deleting_the_last_reel_in_a_draft_cannot_empty_a_published_module(): void
     {
         [$live, $first] = $this->readyDraft();

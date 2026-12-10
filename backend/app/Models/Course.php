@@ -280,6 +280,13 @@ class Course extends Model
         return $query->where('is_coming_soon', false)->whereHas('sections');
     }
 
+    public function attachmentPromptAtSeconds(): int
+    {
+        return max(0, (int) (
+            $this->attachment_prompt_at_seconds ?? config('course_attachments.prompt.at_seconds')
+        ));
+    }
+
     /** Discovery/new enrollment is separate from an existing student's rights. */
     public function isAvailableForNewPurchase(): bool
     {

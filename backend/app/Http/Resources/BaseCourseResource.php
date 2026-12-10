@@ -295,12 +295,12 @@ class BaseCourseResource extends JsonResource
         ];
 
         if ($item instanceof Lesson && $section->isLesson()) {
-            $durationSeconds = $this->lessonDurationSeconds($item);
+            $durationSeconds = $item->providerDurationSeconds();
             $content['is_opened'] = $item->isPlayablePreview();
-            $content['duration_minutes'] = $durationSeconds > 0
+            $content['duration_minutes'] = $durationSeconds !== null
                 ? (int) ceil($durationSeconds / 60)
                 : max(0, (int) ($item->duration_minutes ?? 0));
-            $content['duration_seconds'] = $durationSeconds ?: null;
+            $content['duration_seconds'] = $durationSeconds;
             $delivery = $this->delivery ??= app(BunnyDeliveryService::class);
             $content['thumbnail_url'] = $item->thumbnail_path
                 ? $delivery->storageUrl($item->thumbnail_path)
@@ -308,15 +308,6 @@ class BaseCourseResource extends JsonResource
         }
 
         return $content;
-    }
-
-    protected function lessonDurationSeconds(Lesson $lesson): int
-    {
-        return max(0, (int) (
-            $lesson->relationLoaded('mediaState')
-                ? $lesson->mediaState?->duration_seconds
-                : $lesson->mediaState()->value('duration_seconds')
-        ));
     }
 
     private function publicTeachers(): Collection

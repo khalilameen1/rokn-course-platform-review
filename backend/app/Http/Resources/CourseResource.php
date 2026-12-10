@@ -209,10 +209,7 @@ class CourseResource extends BaseCourseResource
             'enabled' => $hasCourseAccess
                 && $hasDownloadableAttachments
                 && (bool) $this->attachment_prompt_enabled,
-            'at_seconds' => max(0, (int) (
-                $this->attachment_prompt_at_seconds
-                ?? config('course_attachments.prompt.at_seconds', 20)
-            )),
+            'at_seconds' => $this->resource->attachmentPromptAtSeconds(),
             'title' => trim((string) $this->attachment_prompt_title)
                 ?: (string) config('learner_contracts.attachment_prompt_copy.title'),
             'body' => trim((string) $this->attachment_prompt_body)

@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\Storage;
 class CoursePublishingService
 {
     public function __construct(
-        private readonly CertificateTextTemplateService $certificateTemplates
+        private readonly CertificateTextTemplateService $certificateTemplates,
+        private readonly CourseSectionSequenceService $sectionSequence
     ) {}
 
     /**
@@ -66,8 +67,8 @@ class CoursePublishingService
     /**
      * Audit the learner-facing course contract before a draft is published.
      *
-     * Existing published courses are never changed automatically. This audit is
-     * used only when an administrator explicitly moves a draft to published.
+     * Studio publishing and course notifications use the same readiness audit.
+     * The audit reads course state without editing published content.
      */
     public function audit(Course $course): array
     {
@@ -191,9 +192,10 @@ class CoursePublishingService
             }
         }
 
-        foreach ($course->modules->sortBy('order')->values() as $index => $module) {
+        $orderedModules = $this->sectionSequence->orderedSiblings($course->modules);
+        foreach ($orderedModules as $index => $module) {
             $moduleLabel = trim((string) ($module->title_ar ?: $module->title_en)) ?: 'الوحدة '.($index + 1);
-            $sections = $module->sections->sortBy('order')->values();
+            $sections = $this->sectionSequence->orderedSiblings($module->sections);
             $reels = $sections->filter(fn ($section) => $section->getSectionType() === 'lesson');
             $projects = $sections->filter(fn ($section) => $section->getSectionType() === 'project');
             $reelsCount += $reels->count();
@@ -239,7 +241,7 @@ class CoursePublishingService
                         || $mediaState->hasBlockingIntegrityIssue()
                     ) {
                         $issues["{$moduleLabel}: الفيديو «{$reelTitle}» غير جاهز للمشاهدة"] = 'media';
-                    } elseif ((int) $mediaState->duration_seconds < 1) {
+                    } elseif ($lesson->providerDurationSeconds() === null) {
                         // Playback rejects ready rows without provider-derived
                         // duration. A manually typed display duration cannot
                         // make that media generation playable.
@@ -279,21 +281,15 @@ class CoursePublishingService
             )) {
                 $issues['اختر متى يتكرر تنبيه المرفقات.'] = 'settings';
             }
-            $orderedModules = $course->modules->sortBy('order')->values();
-            $promptModule = $orderedModules->first();
-            $firstLesson = $promptModule?->sections
-                ->sortBy('order')
-                ->first(fn ($section) => $section->getSectionType() === 'lesson')
-                ?->sectionable;
+            $promptSections = $orderedModules->first()->sections ?? collect();
+            $firstLesson = $this->sectionSequence->orderedSiblings($promptSections)
+                ->first(fn ($section) => $section->getSectionType() === 'lesson')?->sectionable;
             $firstDurationSeconds = $firstLesson instanceof Lesson
-                ? max(
-                    (int) $firstLesson->duration_minutes * 60,
-                    (int) ($firstLesson->mediaState?->duration_seconds ?? 0)
-                )
-                : 0;
+                ? $firstLesson->providerDurationSeconds()
+                : null;
             if (
-                $firstDurationSeconds > 0
-                && (int) $course->attachment_prompt_at_seconds >= $firstDurationSeconds
+                $firstDurationSeconds !== null
+                && $course->attachmentPromptAtSeconds() >= $firstDurationSeconds
             ) {
                 $issues['موعد نافذة المرفقات يأتي بعد نهاية أول مقطع.'] = 'settings';
             }
@@ -313,8 +309,8 @@ class CoursePublishingService
         }
 
         if ($graduationProjectsCount === 1) {
-            $lastModule = $course->modules->sortBy('order')->last();
-            $lastSection = $lastModule?->sections->sortBy('order')->last();
+            $lastSections = $orderedModules->last()->sections ?? collect();
+            $lastSection = $this->sectionSequence->orderedSiblings($lastSections)->last();
             $graduationProject = $lastSection?->sectionable;
             if (! $graduationProject instanceof Project || ! $graduationProject->is_graduation_project) {
                 $issues['مشروع التخرج - إن اخترته - يجب أن يكون آخر جزء في آخر وحدة.'] = 'content';

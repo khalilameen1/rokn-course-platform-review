@@ -16,11 +16,9 @@ class SavedLessonResource extends JsonResource
     public function toArray($request)
     {
         $providerSeconds = $this->relationLoaded('mediaState')
-            ? max(0, (int) ($this->mediaState?->duration_seconds ?? 0))
-            : 0;
-        $durationSeconds = $providerSeconds > 0
-            ? $providerSeconds
-            : max(0, (int) $this->duration_minutes) * 60;
+            ? $this->resource->providerDurationSeconds()
+            : null;
+        $durationSeconds = $providerSeconds ?? max(0, (int) $this->resource->duration_minutes) * 60;
         $image = SavedLessonCover::for($this->resource, $this->course?->image);
 
         return [
@@ -30,9 +28,7 @@ class SavedLessonResource extends JsonResource
             // measured the asset. Older APKs read minutes while newer ones
             // prefer seconds; returning 0 beside a verified duration made the
             // same saved lesson look broken depending on client generation.
-            'duration_minutes' => $durationSeconds > 0
-                ? (int) ceil($durationSeconds / 60)
-                : max(0, (int) $this->duration_minutes),
+            'duration_minutes' => (int) ceil($durationSeconds / 60),
             'duration_seconds' => $durationSeconds,
             'description' => (string) $this->description,
             'is_opened' => (bool) $this->is_opened,
