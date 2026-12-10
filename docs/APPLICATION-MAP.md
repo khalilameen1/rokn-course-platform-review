@@ -1351,6 +1351,8 @@ Chatwoot يأخذ اسم العرض من `User::name` مثل البروفايل 
 
 رقم نسخة البلاغ يخرج من نفس قراءة الحالة في الباك ويرتب تحديث تفاصيل البلاغ وإيصال الرد في التطبيق لما الردود توصل بترتيب مختلف
 
+[مرفق البلاغ](../backend/app/Models/FeedbackAttachment.php) يتاح للعميل في عرض البلاغ وعند فتح الرابط الموقّع بنفس شرط ظهور الرسالة وحالة فحص الملف ويرجع عرض الموظف لصلاحية الداش
+
 من [شاشة البلاغ](../backend/app/Filament/Resources/FeedbackResource/Pages/ViewFeedback.php) إجراء `compensate` بيراجع نسخة البلاغ والطلب المؤكد قبل تسجيل التعويض
 اتبع رقم الطلب لحد حركة المحفظة من نوع `course_service_compensation` وتحقق من حدث البلاغ في نفس المعاملة [اختبار التعويض](../backend/tests/Feature/SupportCaseAdministrationOwnershipTest.php)
 

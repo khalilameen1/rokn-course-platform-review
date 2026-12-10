@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
-use App\Models\FeedbackAttachment;
 use App\Models\FeedbackReport;
 use App\Services\ApiResponseService;
 use App\Services\SupportCaseAttachmentDeliveryService;
@@ -81,12 +80,7 @@ final class FeedbackController extends Controller
         int $attachment,
         SupportCaseAttachmentDeliveryService $delivery
     ): Response {
-        $report = FeedbackReport::query()->where('public_id', $publicId)->firstOrFail();
-        $file = FeedbackAttachment::query()
-            ->whereKey($attachment)
-            ->where('feedback_report_id', $report->id)
-            ->where('scan_status', 'sanitized')
-            ->firstOrFail();
+        $file = $this->reads->customerArtifact($publicId, $attachment);
         $bytes = $delivery->bytes($file);
         $name = 'rokn-support-'.FeedbackReport::caseNumber($publicId)
             .'-'.$file->id.'.jpg';

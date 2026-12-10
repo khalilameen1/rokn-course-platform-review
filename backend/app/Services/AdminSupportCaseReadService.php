@@ -80,7 +80,7 @@ final readonly class AdminSupportCaseReadService
             ->concat($feedback->messages->flatMap(fn (SupportCaseMessage $message) => $message->attachments))
             ->unique('id')
             ->each(function (FeedbackAttachment $attachment): void {
-                $available = $attachment->getAttribute('scan_status') === 'sanitized';
+                $available = $attachment->isSanitized();
                 if ($available) {
                     try {
                         $available = Storage::disk($attachment->disk)->exists($attachment->path);

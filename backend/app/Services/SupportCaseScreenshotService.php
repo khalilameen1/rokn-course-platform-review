@@ -68,7 +68,7 @@ final readonly class SupportCaseScreenshotService
             'width' => $staged['width'],
             'height' => $staged['height'],
             'sha256' => $staged['sha256'],
-            'scan_status' => 'sanitized',
+            'scan_status' => FeedbackAttachment::SCAN_SANITIZED,
         ]);
     }
 

@@ -82,18 +82,26 @@ final class SupportCaseReadService
         return $this->loadedCustomerPayload($report, $includeStaffReplies);
     }
 
+    public function customerArtifact(string $publicId, int $attachmentId): FeedbackAttachment
+    {
+        return FeedbackAttachment::query()
+            ->whereHas('report', fn ($report) => $report->where('public_id', $publicId))
+            ->customerVisible()
+            ->findOrFail($attachmentId);
+    }
+
     private function customerRelations(): array
     {
         return [
             'course:id,name_ar,name_en',
             'attachments' => fn ($query) => $query
                 ->whereNull('support_case_message_id')
-                ->where('scan_status', 'sanitized')
+                ->customerVisible()
                 ->orderBy('id'),
             'messages' => fn ($query) => $query
-                ->where('visibility', SupportCaseMessage::VISIBILITY_CUSTOMER)
+                ->customerVisible()
                 ->with(['attachments' => fn ($attachments) => $attachments
-                    ->where('scan_status', 'sanitized')
+                    ->customerVisible()
                     ->orderBy('id')])
                 ->orderBy('id'),
         ];

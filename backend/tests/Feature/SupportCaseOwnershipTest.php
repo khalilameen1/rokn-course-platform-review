@@ -79,6 +79,38 @@ final class SupportCaseOwnershipTest extends TestCase
         $this->withToken($token)->getJson('/api/v1/feedback')->assertOk()->assertJsonCount(1, 'data.items');
     }
 
+    public function test_delivery_follows_the_current_attachment_audience(): void
+    {
+        $owner = $this->owner();
+        $report = $this->report(['user_id' => $owner->id]);
+        $message = $this->message($report, SupportCaseMessage::VISIBILITY_CUSTOMER, 'Visible answer');
+        $bytes = 'sanitized image body';
+        $attachment = $report->attachments()->create([
+            'support_case_message_id' => $message->id,
+            'disk' => 'feedback',
+            'path' => 'visible.jpg',
+            'mime_type' => 'image/jpeg',
+            'size_bytes' => strlen($bytes),
+            'sha256' => hash('sha256', $bytes),
+            'scan_status' => 'sanitized',
+        ]);
+        Storage::disk('feedback')->put($attachment->path, $bytes);
+
+        $detail = '/api/v1/feedback/'.$report->public_id;
+        $this->withToken($owner->generateApiToken());
+        $link = $this->getJson($detail)->assertOk()
+            ->json('data.messages.0.attachments.0.url');
+        $this->get($link)->assertOk()->assertContent($bytes);
+
+        $message->update(['visibility' => SupportCaseMessage::VISIBILITY_INTERNAL]);
+
+        $this->getJson($detail)->assertOk()->assertJsonCount(0, 'data.messages');
+        $this->getJson('/api/v1/feedback')->assertOk()
+            ->assertJsonCount(0, 'data.items.0.messages');
+        $this->get($link)->assertNotFound();
+        Storage::disk('feedback')->assertExists($attachment->path);
+    }
+
     public function test_case_reads_and_reply_receipts_carry_the_committed_version(): void
     {
         $owner = $this->owner();

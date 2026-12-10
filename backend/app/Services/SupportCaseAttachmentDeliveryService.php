@@ -12,7 +12,7 @@ final class SupportCaseAttachmentDeliveryService
 {
     public function bytes(FeedbackAttachment $attachment): string
     {
-        abort_unless($attachment->scan_status === 'sanitized', 404);
+        abort_unless($attachment->isSanitized(), 404);
         $storage = Storage::disk((string) $attachment->disk);
         $bytes = $storage->get((string) $attachment->path);
         abort_unless(is_string($bytes), 410);

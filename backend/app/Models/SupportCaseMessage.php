@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Traits\RecordsStaffChanges;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -29,6 +30,12 @@ final class SupportCaseMessage extends Model
         'public_id', 'feedback_report_id', 'author_id', 'author_type',
         'visibility', 'body', 'client_request_id', 'request_fingerprint',
     ];
+
+    /** @param Builder<self> $query */
+    public function scopeCustomerVisible(Builder $query): void
+    {
+        $query->where('visibility', self::VISIBILITY_CUSTOMER);
+    }
 
     /** @return BelongsTo<FeedbackReport, $this> */
     public function report(): BelongsTo
