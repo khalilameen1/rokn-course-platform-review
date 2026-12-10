@@ -221,6 +221,30 @@ describe('horizontal subscription comparison on phones', () => {
     expect(rail().props.horizontal).toBe(true);
   });
 
+  it('keeps the result and course action in the same scroll surface after shrinking the window', () => {
+    const onStart = jest.fn();
+    mount({success: true, onStart});
+    mockDimensions = {...mockDimensions, width: 320, height: 480, fontScale: 2};
+    act(() =>
+      renderer.update(
+        <CourseSubscriptionSheet {...props} success onStart={onStart} />,
+      ),
+    );
+    const scrolls = renderer.root.findAllByType(ScrollView);
+    expect(scrolls).toHaveLength(1);
+    const start = scrolls[0]
+      .findAll(node => typeof node.props.style === 'function')
+      .find(node =>
+        node
+          .findAllByType(Text)
+          .some(text => text.props.children === 'ابدأ الكورس'),
+      )!;
+    expect(start).toBeDefined();
+    act(() => start.props.onPress());
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(mockConfirm).not.toHaveBeenCalled();
+  });
+
   it('retains selection, a separate payment action and locking', () => {
     mount();
     act(() => choices()[1].props.onPress());

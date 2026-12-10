@@ -241,11 +241,16 @@ export default function CourseSubscriptionSheet({
       'M12 5.99 19.53 19H4.47L12 5.99 M12 2 1 21h22L12 2z M11 10h2v5h-2z M11 16h2v2h-2z',
     ],
   };
+  // Dynamic sheets own scrolling, including the result heading and action.
+  // Embedded and fixed-height checkout keep their independently scrolling body.
+  const sheetOwnsScroll = Boolean(result) && !embedded;
+  const Body = sheetOwnsScroll ? View : ScrollView;
   const content = (
     <View
       accessibilityViewIsModal={!embedded}
       style={[
         styles.sheet,
+        !sheetOwnsScroll && {maxHeight: '100%'},
         !embedded && {
           paddingBottom: Math.max(insets.bottom, 16),
           paddingLeft: Math.max(18, insets.left + 12),
@@ -321,12 +326,16 @@ export default function CourseSubscriptionSheet({
           </Pressable>
         )}
       </View>
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-        showsVerticalScrollIndicator={false}
-        style={styles.scroll}
-        contentContainerStyle={styles.content}>
+      <Body
+        {...(sheetOwnsScroll
+          ? {style: styles.content}
+          : {
+              keyboardShouldPersistTaps: 'handled' as const,
+              automaticallyAdjustKeyboardInsets: true,
+              showsVerticalScrollIndicator: false,
+              style: styles.scroll,
+              contentContainerStyle: styles.content,
+            })}>
         {!finished && !paymentStatusVisible && (
           <>
             {mode === 'upgrade' && plans.length === 1 ? (
@@ -488,7 +497,7 @@ export default function CourseSubscriptionSheet({
               : notice}
           </Text>
         ) : null}
-      </ScrollView>
+      </Body>
       <View style={styles.footer}>
         <Pressable
           accessibilityRole="button"
@@ -599,7 +608,6 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 620,
     alignSelf: 'center',
-    maxHeight: '100%',
     backgroundColor: Palette.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,

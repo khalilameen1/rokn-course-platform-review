@@ -3,7 +3,7 @@ import {reminderTimeChoices} from '../../config/learningReminder';
 import {toArabicDigits} from '../../constants/arabicFormatting';
 import {resolutions} from '../../config/playbackQuality';
 import React from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {
   Palette,
   Radius,
@@ -69,10 +69,7 @@ export const SettingsChoiceModal = ({
             paddingRight: Math.max(Spacing.xl, insets.right + Spacing.md),
           },
         ]}>
-        <ScrollView
-          bounces={false}
-          contentContainerStyle={styles.content}
-          showsVerticalScrollIndicator={false}>
+        <View style={styles.content}>
           <View
             style={{
               ...rtlRowStyle,
@@ -121,7 +118,7 @@ export const SettingsChoiceModal = ({
               />
             ))}
           </RadioButton.Group>
-        </ScrollView>
+        </View>
       </View>
     </ActionSheet>
   );
@@ -137,7 +134,6 @@ const styles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxWidth: 620,
-    maxHeight: '100%',
     backgroundColor: Palette.canvasSoft,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
