@@ -25,6 +25,9 @@ import {
   type CoinTask,
 } from '../src/services/api/economy';
 
+import {captureAccountSessionBoundary} from '../src/services/accountStorage';
+import {getRewardHistoryPage} from '../src/services/api/walletEconomy';
+
 const mockGet = publicRequest.get as jest.Mock;
 const mockPost = publicRequest.post as jest.Mock;
 
@@ -95,6 +98,54 @@ describe('commerce API contracts', () => {
       ],
     });
     expect(mockGet).toHaveBeenCalledWith('wallet');
+  });
+
+  it('reads the reward portion of a mixed refund from the history page', async () => {
+    mockGet.mockResolvedValue({
+      data: {
+        data: {
+          transactions: [
+            {
+              id: 'refund',
+              direction: 'credit',
+              label_ar: 'إضافة إلى الرصيد',
+              bucket: 'mixed',
+              amount: 100,
+              reward_coins: 20,
+            },
+          ],
+          pagination: {current_page: 1, last_page: 2},
+        },
+      },
+    });
+
+    await expect(
+      getRewardHistoryPage(1, await captureAccountSessionBoundary()),
+    ).resolves.toMatchObject({entries: [{id: 'refund', amount: 20}], nextPage: 2});
+  });
+
+  it('rejects a paid-only row in a reward history page', async () => {
+    mockGet.mockResolvedValue({
+      data: {
+        data: {
+          transactions: [
+            {
+              id: 'paid',
+              direction: 'credit',
+              label_ar: 'شحن رصيد',
+              bucket: 'paid',
+              amount: 100,
+              reward_coins: 0,
+            },
+          ],
+          pagination: {current_page: 1, last_page: 1},
+        },
+      },
+    });
+
+    await expect(
+      getRewardHistoryPage(1, await captureAccountSessionBoundary()),
+    ).rejects.toThrow('API_CONTRACT_INVALID_REWARD_TRANSACTION');
   });
 
   it('reads rewards without an obsolete course-spending policy', async () => {

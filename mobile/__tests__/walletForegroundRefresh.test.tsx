@@ -7,6 +7,7 @@ import type {CoinTask, WalletSnapshot} from '../src/services/roknApi';
 import {createTestQueryClient, withQueryClient} from './helpers/queryClient';
 
 const mockWallet = jest.fn();
+const mockHistory = jest.fn();
 const mockPackages = jest.fn();
 const mockTasks = jest.fn();
 const mockHasSession = jest.fn();
@@ -21,7 +22,9 @@ jest.mock('@react-navigation/native', () => ({
     useEffect(() => (focused ? effect() : undefined), [effect, focused]);
   },
 }));
-jest.mock('../src/services/api/walletEconomy', () => ({getRewardHistoryPage: jest.fn()}));
+jest.mock('../src/services/api/walletEconomy', () => ({
+  getRewardHistoryPage: (...args: unknown[]) => mockHistory(...args),
+}));
 jest.mock('../src/services/roknApi', () => ({
   getWallet: (...args: unknown[]) => mockWallet(...args),
   getCoinPackages: (...args: unknown[]) => mockPackages(...args),
@@ -75,12 +78,21 @@ describe('wallet foreground snapshot after external task credit', () => {
   let data!: ReturnType<typeof useWalletData>;
   let listeners: Set<(state: AppStateStatus) => void>;
   let client: QueryClient;
-  const Harness = ({identityKey = 'account-a'}: {identityKey?: string}) => {
-    data = useWalletData(identityKey);
+  const Harness = ({
+    identityKey = 'account-a',
+    historyOpen = false,
+  }: {
+    identityKey?: string;
+    historyOpen?: boolean;
+  }) => {
+    data = useWalletData(identityKey, historyOpen);
     return null;
   };
-  const render = (identityKey = 'account-a') =>
-    withQueryClient(<Harness identityKey={identityKey} />, client);
+  const render = (identityKey = 'account-a', historyOpen = false) =>
+    withQueryClient(
+      <Harness identityKey={identityKey} historyOpen={historyOpen} />,
+      client,
+    );
   const mount = async () => {
     await act(async () => {
       renderer = TestRenderer.create(render());
@@ -153,6 +165,20 @@ describe('wallet foreground snapshot after external task credit', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('loads the current history when opened even if the wallet preview is empty', async () => {
+    mockWallet.mockResolvedValue({...wallet(100), rewardTransactions: []});
+    mockHistory.mockResolvedValue({entries: [{id: 'new-credit', amount: 20}]});
+    await mount();
+    expect(mockHistory).not.toHaveBeenCalled();
+
+    await act(async () => renderer!.update(render('account-a', true)));
+
+    expect(mockHistory).toHaveBeenCalledWith(1, mockBoundary);
+    expect(data.history.data?.pages[0].entries).toEqual([
+      {id: 'new-credit', amount: 20},
+    ]);
   });
 
   it('loads rewards without consulting store packages, including foreground refresh', async () => {

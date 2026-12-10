@@ -33,6 +33,8 @@ export const useWalletController = () => {
 
   return {
     history: {
+      ready: data.history.isSuccess,
+      loading: data.history.isLoading,
       hasMore: data.history.hasNextPage,
       loadingMore: data.history.isFetchingNextPage,
       failed: data.history.isError,

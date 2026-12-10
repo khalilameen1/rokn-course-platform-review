@@ -26,6 +26,7 @@ export const RewardsDetailsSheet = ({
     walletModal,
     setWalletModal,
     displayedTransactions,
+    history,
     walletStatus,
     refreshWallet,
   } = controller;
@@ -33,6 +34,9 @@ export const RewardsDetailsSheet = ({
   const reducedMotion = useReducedMotion();
   const {height} = useWindowDimensions();
   if (walletModal !== 'transactions') return null;
+  const failed =
+    history.failed || (walletStatus === 'error' && !history.ready && !history.loading);
+  const loaded = history.ready || (walletStatus === 'ready' && !history.loading);
   return (
     <Modal
       animationType={reducedMotion ? 'none' : 'slide'}
@@ -121,11 +125,11 @@ export const RewardsDetailsSheet = ({
                     </View>
                   </View>
                 ))}
-                {!displayedTransactions.length && walletStatus !== 'error' && (
+                {!displayedTransactions.length && !failed && (
                   <Text
                     accessibilityLiveRegion="polite"
                     style={[styles.remoteNote, {textAlign: 'center'}]}>
-                    {walletStatus === 'ready'
+                    {loaded
                       ? 'لا توجد عمليات بعد'
                       : 'جارٍ تحميل السجل'}
                   </Text>
@@ -136,7 +140,7 @@ export const RewardsDetailsSheet = ({
                     <Text style={styles.transactionTitle}>{controller.history.loadingMore ? 'جارٍ التحميل' : 'عرض المزيد'}</Text>
                   </Pressable>
                 )}
-                {(walletStatus === 'error' || controller.history.failed) && (
+                {failed && (
                   <View
                     style={{alignItems: 'center', gap: 6, paddingVertical: 12}}>
                     <Text

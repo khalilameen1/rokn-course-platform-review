@@ -10,7 +10,11 @@ import {
   notifyWalletSettlement,
   subscribeWalletSettlements,
 } from '../walletSettlement';
-import {mapRewardWallet, type RewardTransaction} from './rewardWalletMapper';
+import {
+  mapRewardHistoryTransactions,
+  mapRewardWallet,
+  type RewardTransaction,
+} from './rewardWalletMapper';
 import {
   isApiRecord,
   nonNegativeNumber,
@@ -118,7 +122,7 @@ export const getRewardHistoryPage = async (page: number, boundary: AccountSessio
     throw new Error('API_CONTRACT_INVALID_REWARD_HISTORY');
   }
   return {
-    entries: mapRewardWallet(undefined, result.transactions, 0).transactions,
+    entries: mapRewardHistoryTransactions(result.transactions),
     nextPage: page < Number(result.pagination.last_page) ? page + 1 : undefined,
   };
 };

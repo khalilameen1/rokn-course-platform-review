@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\WalletTransaction;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -35,19 +36,15 @@ final readonly class WalletQueryService
         // wallet state without taking any lock.
         [$balances, $recent, $rewardRecent] = DB::transaction(function () use ($user): array {
             $balances = $this->wallet->balances($user);
-            $recent = WalletTransaction::query()
-                ->where('user_id', $user->id)
-                ->latest('id')
+            $recent = $this->history($user)
                 ->limit(10)
                 ->get()
                 ->map(fn (WalletTransaction $transaction): array => $this->payload($transaction));
 
             // Reward history must not disappear behind unrelated paid top-ups.
             // For mixed debits expose only the reward portion, not the full price.
-            $rewardRecent = WalletTransaction::query()
-                ->where('user_id', $user->id)
-                ->where('reward_amount', '>', 0)
-                ->latest('id')->limit(10)->get()
+            $rewardRecent = $this->history($user, rewardsOnly: true)
+                ->limit(10)->get()
                 ->map(function (WalletTransaction $transaction): array {
                     $item = $this->payload($transaction, true);
 
@@ -57,7 +54,7 @@ final readonly class WalletQueryService
                         'category' => $item['category'],
                         'label_ar' => $item['label_ar'],
                         'label_en' => $item['label_en'],
-                        'amount' => (int) $transaction->reward_amount,
+                        'amount' => (int) $item['reward_coins'],
                         'occurred_at' => $item['occurred_at'],
                     ];
                 });
@@ -98,11 +95,7 @@ final readonly class WalletQueryService
      */
     public function transactions(User $user, int $perPage, bool $rewardsOnly = false): array
     {
-        $transactions = WalletTransaction::query()
-            ->where('user_id', $user->id)
-            ->when($rewardsOnly, fn ($query) => $query->where('reward_amount', '>', 0))
-            ->latest('id')
-            ->paginate($perPage);
+        $transactions = $this->history($user, $rewardsOnly)->paginate($perPage);
 
         return [
             'transactions' => $transactions->getCollection()
@@ -114,6 +107,15 @@ final readonly class WalletQueryService
                 'total' => $transactions->total(),
             ],
         ];
+    }
+
+    /** @return HasMany<WalletTransaction, User> */
+    private function history(User $user, bool $rewardsOnly = false): HasMany
+    {
+        $history = $user->walletTransactions();
+        $history->latest('id')->when($rewardsOnly, fn ($query) => $query->where('reward_amount', '>', 0));
+
+        return $history;
     }
 
     /**

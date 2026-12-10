@@ -48,6 +48,35 @@ final class RewardsProjectionTest extends TestCase
         self::assertSame(50, $rewards[1]['amount']);
     }
 
+    public function test_reward_history_and_summary_show_the_same_mixed_debit_and_refund(): void
+    {
+        $user = $this->student('reward-refund-history@example.test');
+        $wallet = app(WalletService::class);
+        $wallet->credit($user->id, 50, 'welcome_bonus', 'reward-history-welcome');
+        $wallet->credit($user->id, 200, 'package_purchase', 'reward-history-paid', bucket: 'paid');
+        $debit = $wallet->debit($user->id, 100, 'course_purchase', 'reward-history-debit', maxRewardAmount: 20);
+        $refund = $wallet->refundDebit($user->id, 100, 'course_purchase_refund', 'reward-history-refund', $debit);
+        $wallet->debit($user->id, 10, 'package_reversal', 'reward-history-paid-reversal', maxRewardAmount: 0);
+
+        $this->actingAs($user, 'api');
+        $this->getJson('/api/v1/wallet/transactions?bucket=reward&per_page=1')->assertOk()
+            ->assertJsonPath('data.pagination.total', 3)
+            ->assertJsonPath('data.transactions.0.id', $refund->public_id)
+            ->assertJsonPath('data.transactions.0.amount', 100)
+            ->assertJsonPath('data.transactions.0.reward_coins', 20)
+            ->assertJsonPath('data.transactions.0.direction', 'credit');
+        $this->getJson('/api/v1/wallet/transactions?bucket=reward&per_page=1&page=2')->assertOk()
+            ->assertJsonPath('data.transactions.0.id', $debit->public_id)
+            ->assertJsonPath('data.transactions.0.amount', 100)
+            ->assertJsonPath('data.transactions.0.reward_coins', 20)
+            ->assertJsonPath('data.transactions.0.direction', 'debit');
+        $this->getJson('/api/v1/wallet')->assertOk()
+            ->assertJsonPath('data.rewards.recent_transactions.0.id', $refund->public_id)
+            ->assertJsonPath('data.rewards.recent_transactions.0.amount', 20)
+            ->assertJsonPath('data.rewards.recent_transactions.1.id', $debit->public_id)
+            ->assertJsonPath('data.rewards.recent_transactions.1.amount', 20);
+    }
+
     public function test_wallet_summary_exposes_balances_and_retires_the_fixed_course_cap(): void
     {
         Setting::query()->create(['max_course_promotion_percent' => 14])

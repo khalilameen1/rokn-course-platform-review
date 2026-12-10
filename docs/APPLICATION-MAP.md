@@ -580,6 +580,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 [CoursePromotionPolicy](../backend/app/Services/CoursePromotionPolicy.php) يحدد حد الخصم على الاشتراك وتعرض المحفظة أرصدة العملات منفصلة في التطبيق والداش ويبيّن عرض سعر الاشتراك قيمة الخصم قبل الدفع
 
+[WalletQueryService](../backend/app/Services/WalletQueryService.php) يختار من دفتر الحركات ما له جزء من المكافآت لملخص المحفظة والسجل الكامل ويطلب التطبيق صفحة السجل عند فتحها ويعرض جزء المكافآت فقط من الحركات المشتركة
+
 **البيانات**<br>
 [WalletTransaction](../backend/app/Models/WalletTransaction.php) → `wallet_transactions` · [WalletCreditLot](../backend/app/Models/WalletCreditLot.php) → `wallet_credit_lots` · [UserCoinTaskAttempt](../backend/app/Models/UserCoinTaskAttempt.php) → `user_coin_task_attempts` · [UserCoinEarning](../backend/app/Models/UserCoinEarning.php) → `user_coin_earnings`
 

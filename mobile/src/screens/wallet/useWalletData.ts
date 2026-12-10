@@ -66,7 +66,7 @@ export const useWalletData = (identityKey: string, historyOpen = false) => {
   const wallet = useQuery({...walletQueryOptions(scope), enabled: false});
   const history = useInfiniteQuery({
     queryKey: [...keys.wallet(), 'reward-history'],
-    enabled: historyOpen && signedIn && scope !== null && (wallet.data?.rewardTransactions?.length ?? 0) >= 10,
+    enabled: historyOpen && signedIn && scope !== null,
     initialPageParam: 1,
     queryFn: async ({pageParam}) => getRewardHistoryPage(pageParam, await captureScopedBoundary(scope!)),
     getNextPageParam: page => page.nextPage,

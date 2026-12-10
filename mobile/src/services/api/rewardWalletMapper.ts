@@ -13,34 +13,12 @@ export type RewardTransaction = {
   occurred_at?: string;
 };
 
-// An additive projection: older servers still supply reward_coins on ledger
-// entries. Never count paid coins as rewards, even in a mixed course debit.
-export const mapRewardWallet = (
-  projection: unknown,
-  ledger: unknown[],
-  rewardBalance: number,
-) => {
-  if (
-    projection !== undefined &&
-    (!isApiRecord(projection) ||
-      requireNonNegativeNumber(projection.balance, 'REWARDS_BALANCE') !==
-        rewardBalance ||
-      typeof projection.help !== 'string' ||
-      !projection.help.trim() ||
-      !Array.isArray(projection.recent_transactions))
-  ) {
-    throw new Error('API_CONTRACT_INVALID_REWARDS');
-  }
-  const current = isApiRecord(projection) ? projection : null;
-  const rows = current
-    ? (current.recent_transactions as unknown[])
-    : ledger.filter(
-        item =>
-          isApiRecord(item) &&
-          (Number(item.reward_coins) > 0 || item.bucket === 'reward'),
-      );
+const mapRewardTransactions = (
+  rows: unknown[],
+  rewardAmount: (item: Record<string, unknown>) => unknown,
+): RewardTransaction[] => {
   const seen = new Set<string>();
-  const transactions: RewardTransaction[] = rows.map(item => {
+  return rows.map(item => {
     if (
       !isApiRecord(item) ||
       typeof item.label_ar !== 'string' ||
@@ -53,7 +31,7 @@ export const mapRewardWallet = (
     }
     const id = String(item.id ?? '').trim();
     const amount = requireNonNegativeNumber(
-      current ? item.amount : item.reward_coins ?? item.amount,
+      rewardAmount(item),
       'REWARD_TRANSACTION_AMOUNT',
     );
     if (!id || seen.has(id) || !Number.isSafeInteger(amount) || amount <= 0) {
@@ -71,13 +49,51 @@ export const mapRewardWallet = (
         typeof item.occurred_at === 'string' ? item.occurred_at : undefined,
     };
   });
+};
+
+export const mapRewardHistoryTransactions = (rows: unknown[]) =>
+  mapRewardTransactions(rows, item => item.reward_coins);
+
+export const mapRewardWallet = (
+  projection: unknown,
+  ledger: unknown[],
+  rewardBalance: number,
+) => {
+  if (projection === undefined) {
+    // Older wallet summaries include reward attribution on the general ledger.
+    const rewardRows = ledger.filter(
+      item =>
+        isApiRecord(item) &&
+        (Number(item.reward_coins) > 0 || item.bucket === 'reward'),
+    );
+    return {
+      transactions: mapRewardTransactions(
+        rewardRows,
+        item => item.reward_coins ?? item.amount,
+      ),
+      rules: DEFAULT_REWARDS_HELP,
+    };
+  }
+
+  if (
+    !isApiRecord(projection) ||
+    requireNonNegativeNumber(projection.balance, 'REWARDS_BALANCE') !==
+      rewardBalance ||
+    typeof projection.help !== 'string' ||
+    !projection.help.trim() ||
+    !Array.isArray(projection.recent_transactions)
+  ) {
+    throw new Error('API_CONTRACT_INVALID_REWARDS');
+  }
+
   return {
-    transactions,
-    rules: current
-      ? (current.help as string)
-          .split(/\r?\n/)
-          .map(line => line.trim())
-          .filter(Boolean)
-      : DEFAULT_REWARDS_HELP,
+    transactions: mapRewardTransactions(
+      projection.recent_transactions,
+      item => item.amount,
+    ),
+    rules: projection.help
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(Boolean),
   };
 };

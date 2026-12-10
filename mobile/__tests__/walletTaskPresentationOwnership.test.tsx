@@ -114,7 +114,16 @@ describe('wallet task commands and their initiating presentation visit', () => {
     );
     if (!showButton) return null;
     const controller: WalletController = {
-      history: {hasMore: false, loadingMore: false, failed: false, loadMoreFailed: false, loadMore: jest.fn(), retry: jest.fn()},
+      history: {
+        ready: false,
+        loading: false,
+        hasMore: false,
+        loadingMore: false,
+        failed: false,
+        loadMoreFailed: false,
+        loadMore: jest.fn(),
+        retry: jest.fn(),
+      },
   displayedBalance: 20,
       displayedRewardBalance: 20,
       displayedCoinRules: [],

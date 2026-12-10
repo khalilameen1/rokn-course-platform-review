@@ -40,19 +40,28 @@ describe('wallet details on demand', () => {
   const render = async (
     transactions = [transaction],
     walletStatus = 'ready',
+    historyState: Partial<WalletController['history']> = {},
   ) => {
     const Harness = () => {
       const [walletModal, setWalletModal] =
         useState<WalletController['walletModal']>(null);
       const controller = {
-        history: {hasMore: false, loadingMore: false, failed: false, loadMoreFailed: false, loadMore: jest.fn(), retry: jest.fn()},
+        history: {
+          ready: false,
+          loading: false,
+          hasMore: false,
+          loadingMore: false,
+          failed: false,
+          loadMoreFailed: false,
+          loadMore: jest.fn(),
+          retry: jest.fn(),
+          ...historyState,
+        },
         ownerReady: true,
         serverSession: true,
         usingRemoteWallet: true,
         displayedBalance: 50,
         displayedRewardBalance: 0,
-        displayedRewardContributionCap: 100,
-        displayedSpendableBalance: 50,
         displayedCoinRules: ['استخدم العملات لفتح الكورسات'],
         displayedPackages: [],
         displayedTasks: [],
@@ -129,6 +138,13 @@ describe('wallet details on demand', () => {
     expect(hasText('لا توجد عمليات بعد')).toBe(false);
     await pressText('إعادة المحاولة');
     expect(refreshWallet).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the authoritative history result when the wallet refresh fails', async () => {
+    await render([], 'error', {ready: true});
+    await pressText('سجل المكافآت');
+    expect(hasText('لا توجد عمليات بعد')).toBe(true);
+    expect(hasText('تعذّر تحميل السجل')).toBe(false);
   });
 
   it('keeps help controlled by the server without a nested paid-balance page', async () => {

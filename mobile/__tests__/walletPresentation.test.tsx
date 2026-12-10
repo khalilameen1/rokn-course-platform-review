@@ -39,7 +39,16 @@ jest.mock('../src/components/ui/PremiumUI', () => {
 const makeController = (
   overrides: Partial<WalletController> = {},
 ): WalletController => ({
-  history: {hasMore: false, loadingMore: false, failed: false, loadMoreFailed: false, loadMore: jest.fn(), retry: jest.fn()},
+  history: {
+    ready: false,
+    loading: false,
+    hasMore: false,
+    loadingMore: false,
+    failed: false,
+    loadMoreFailed: false,
+    loadMore: jest.fn(),
+    retry: jest.fn(),
+  },
   displayedBalance: 1250,
   displayedRewardBalance: 250,
   displayedCoinRules: ['قيمة الخصم تظهر قبل الدفع'],
