@@ -568,6 +568,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 [useWalletController](../mobile/src/screens/wallet/useWalletController.ts) يعرض قائمة المهام المرسلة من الباك ويستبعد التخزين المؤقت نسخ المهام من قبل توحيد الأهلية مع استمرار استرجاع آخر رصيد محفوظ
 
+[UserCoinTaskAttempt::secondsUntilClaim](../backend/app/Models/UserCoinTaskAttempt.php) يحسب الانتظار للعرض وبدء المهمة وإنفاذ الاستلام ويطلب الموبايل حالة جديدة عند انتهاء الانتظار ويستمر ربط واتساب في الاعتماد على إثبات ملكية الرقم
+
 **البيانات**<br>
 [WalletTransaction](../backend/app/Models/WalletTransaction.php) → `wallet_transactions` · [WalletCreditLot](../backend/app/Models/WalletCreditLot.php) → `wallet_credit_lots` · [UserCoinTaskAttempt](../backend/app/Models/UserCoinTaskAttempt.php) → `user_coin_task_attempts` · [UserCoinEarning](../backend/app/Models/UserCoinEarning.php) → `user_coin_earnings`
 

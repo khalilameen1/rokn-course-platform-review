@@ -67,7 +67,7 @@ final readonly class WhatsAppLinkService
 
         // Verification survives a deferred reward. Clients that can show a
         // separate claim action no longer need to reopen the composer.
-        if ($supportsReadyClaim && $user->whatsappConnection()->verified()->exists()) {
+        if ($supportsReadyClaim && $user->hasVerifiedWhatsAppConnection()) {
             return ['task_state' => 'ready_to_claim', 'action_url' => null, 'attempt_id' => $attempt->public_id];
         }
 

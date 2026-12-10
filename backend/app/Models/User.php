@@ -121,9 +121,15 @@ class User extends Authenticatable implements FilamentUser, HasName
         ]);
     }
 
+    /** @return HasOne<UserWhatsAppConnection, $this> */
     public function whatsappConnection(): HasOne
     {
         return $this->hasOne(UserWhatsAppConnection::class);
+    }
+
+    public function hasVerifiedWhatsAppConnection(): bool
+    {
+        return $this->whatsappConnection()->getQuery()->verified()->exists();
     }
 
     /** @var list<string> */

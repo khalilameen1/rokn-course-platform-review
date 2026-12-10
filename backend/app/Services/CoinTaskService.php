@@ -9,7 +9,6 @@ use App\Models\CoinEarningMethod;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\UserCoinTaskAttempt;
-use App\Models\UserWhatsAppConnection;
 use App\Support\BusinessClock;
 use App\Support\StudentNotificationIntent;
 use Illuminate\Database\Eloquent\Collection;
@@ -89,7 +88,7 @@ final readonly class CoinTaskService
 
         $tombstones = $this->tombstones;
         $whatsAppVerified = $user && $methods->contains('action_key', 'link_whatsapp')
-            && UserWhatsAppConnection::query()->where('user_id', $user->id)->verified()->exists();
+            && $user->hasVerifiedWhatsAppConnection();
         $consumedRewardKeys = $user ? $tombstones->consumedRewardKeys($user) : [];
         $methods->each(function (CoinEarningMethod $method) use (
             $earnings,
@@ -103,11 +102,12 @@ final readonly class CoinTaskService
             $claimed = $earnings->has($method->id)
                 || $attempt?->status === UserCoinTaskAttempt::STATUS_CLAIMED
                 || ($tombstoneKey !== null && in_array($tombstoneKey, $consumedRewardKeys, true));
+            $claimWait = $claimed ? 0 : ($attempt?->secondsUntilClaim() ?? 0);
             $state = 'available';
             if ($claimed) {
                 $state = 'claimed';
             } elseif ($attempt && (
-                $attempt->claim_available_at?->isFuture()
+                $claimWait > 0
                 || ($method->action_key === 'link_whatsapp' && ! $whatsAppVerified)
             )) {
                 $state = 'started';
@@ -117,7 +117,7 @@ final readonly class CoinTaskService
 
             $method->is_consumed = $claimed;
             $method->task_state = $state;
-            $method->claim_wait_seconds = $state === 'started' ? $attempt->secondsUntilClaim() : 0;
+            $method->claim_wait_seconds = $claimWait;
         });
 
         return ['methods' => $methods, 'coin_rules' => $setting->how_to_use_coins];
@@ -248,13 +248,7 @@ final readonly class CoinTaskService
         if (! $lockedMethod->isLearnerTask()) {
             throw new CoinTaskRejected(CoinTaskRejected::TASK_UNAVAILABLE);
         }
-        if (
-            $lockedMethod->action_key === 'link_whatsapp'
-            && ! UserWhatsAppConnection::query()
-                ->where('user_id', $user->id)
-                ->verified()
-                ->exists()
-        ) {
+        if ($lockedMethod->action_key === 'link_whatsapp' && ! $user->hasVerifiedWhatsAppConnection()) {
             throw new CoinTaskRejected(CoinTaskRejected::WHATSAPP_NOT_VERIFIED);
         }
         if (! $lockedMethod->hasRemainingClaimUnderLock()) {
@@ -264,7 +258,7 @@ final readonly class CoinTaskService
         if ($lockedMethod->requires_external_visit && ! $attempt) {
             throw new CoinTaskRejected(CoinTaskRejected::TASK_NOT_STARTED);
         }
-        if ($attempt?->claim_available_at?->isFuture()) {
+        if (($attempt?->secondsUntilClaim() ?? 0) > 0) {
             throw new CoinTaskRejected(CoinTaskRejected::CLAIM_NOT_READY);
         }
 
