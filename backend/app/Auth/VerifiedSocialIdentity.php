@@ -9,6 +9,8 @@ use Illuminate\Support\Str;
 /** Provider-verified identity facts; never construct these from raw request input. */
 final readonly class VerifiedSocialIdentity
 {
+    public const DEFAULT_NAME = 'طالب ركن';
+
     private function __construct(
         public string $provider,
         public string $providerUserId,
@@ -34,7 +36,7 @@ final readonly class VerifiedSocialIdentity
         $email = isset($verified['email']) && filter_var($verified['email'], FILTER_VALIDATE_EMAIL)
             ? Str::lower((string) $verified['email'])
             : null;
-        $name = trim((string) ($verified['name'] ?? '')) ?: 'طالب ركن';
+        $name = trim((string) ($verified['name'] ?? '')) ?: self::DEFAULT_NAME;
         if ($provider === 'apple'
             && trim((string) ($verified['name'] ?? '')) === ''
             && trim((string) $appleDisplayName) !== '') {

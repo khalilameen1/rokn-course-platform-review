@@ -207,8 +207,8 @@ final class SocialAccountBindingOwnershipTest extends TestCase
             'name_en' => 'حساب المراجعة', 'email' => 'edited@example.test', 'email_verified_at' => null])->save();
         $repaired = $service->bind($this->identity(), now());
         self::assertSame('Provider learner', $repaired->getRawOriginal('name'));
-        self::assertNull($repaired->getRawOriginal('name_ar'));
-        self::assertNull($repaired->getRawOriginal('name_en'));
+        self::assertSame('حساب المراجعة', $repaired->getRawOriginal('name_ar'));
+        self::assertSame('حساب المراجعة', $repaired->getRawOriginal('name_en'));
         self::assertSame('edited@example.test', $repaired->email);
         self::assertNull($repaired->email_verified_at);
     }
@@ -244,6 +244,17 @@ final class SocialAccountBindingOwnershipTest extends TestCase
             }
         }
         self::assertSame(2, $user->socialAccounts()->count());
+    }
+
+    public function test_login_keeps_a_chosen_name_even_when_it_matches_a_retired_demo_account(): void
+    {
+        $service = app(SocialAccountBindingService::class);
+        $user = $service->bind($this->identity(), now());
+        $user->forceFill(['name' => 'محمد السكماني', 'name_ar' => 'اسم الطالب', 'name_en' => 'Student name'])->save();
+        $refreshed = $service->bind($this->identity(), now());
+        self::assertSame('محمد السكماني', $refreshed->getRawOriginal('name'));
+        self::assertSame('اسم الطالب', $refreshed->getRawOriginal('name_ar'));
+        self::assertSame('Student name', $refreshed->getRawOriginal('name_en'));
     }
 
     private function identity(

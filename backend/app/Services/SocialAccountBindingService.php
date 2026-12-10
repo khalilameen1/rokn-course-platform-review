@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Auth\StudentIdentityBroker;
 use App\Auth\VerifiedSocialIdentity;
 use App\Exceptions\SocialAccountNotLearnerException;
 use App\Models\SocialAccount;
@@ -126,7 +127,7 @@ final class SocialAccountBindingService
             }
 
             if ($identity->brokerSubject !== null) {
-                app(\App\Auth\StudentIdentityBroker::class)->link($user, $identity->brokerSubject);
+                app(StudentIdentityBroker::class)->link($user, $identity->brokerSubject);
             }
 
             SocialAccount::updateOrCreate(
@@ -142,19 +143,13 @@ final class SocialAccountBindingService
             );
 
             $updates = [];
-            // Repair only empty/demo identity fields. Linking a provider to
-            // an existing account must never overwrite a name the learner
-            // has already chosen.
-            $staleNames = ['طالب ركن', 'محمد السكماني', 'حساب المراجعة'];
+            // Provider refresh can fill the default label, never a chosen name.
             $rawName = trim((string) $user->getRawOriginal('name'));
-            if ($identity->name !== '' && ($rawName === '' || in_array($rawName, $staleNames, true))) {
+            if ($identity->name !== '' && ($rawName === '' || $rawName === VerifiedSocialIdentity::DEFAULT_NAME)) {
                 $updates['name'] = $identity->name;
             }
             foreach (['name_ar', 'name_en'] as $localizedNameColumn) {
-                $localizedName = trim((string) $user->getRawOriginal($localizedNameColumn));
-                if (in_array($localizedName, $staleNames, true)) {
-                    // Let the model fall back to the verified provider name.
-                    // This also repairs rows created by the old bilingual-name migration.
+                if (trim((string) $user->getRawOriginal($localizedNameColumn)) === VerifiedSocialIdentity::DEFAULT_NAME) {
                     $updates[$localizedNameColumn] = null;
                 }
             }
