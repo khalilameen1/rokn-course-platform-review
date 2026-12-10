@@ -9,6 +9,7 @@ import {
   acknowledgePendingLoginReturnTo,
   claimPendingLoginReturnTo,
   loginReturnResetState,
+  safeLoginReturnTo,
   safeLoginReturnToFromRoute,
   shouldPreserveVisibleJourneyAcrossSessionChange,
 } from './authReturn';
@@ -25,6 +26,7 @@ import {externalNavigationVersion} from './externalNavigationTap';
 
 import {navigationRef} from './rootNavigation';
 import {rootResetState} from './rootRoutes';
+import type {LoginReturnTo} from './types';
 import {
   getInitialAppUrl,
   isRoknNavigationReady,
@@ -45,18 +47,27 @@ export const useInterruptedJourneyRestore = () => {
   const currentSessionKeyRef = React.useRef(sessionKey);
   currentSessionKeyRef.current = sessionKey;
   const previousSessionKeyRef = React.useRef(sessionKey);
-  const passiveSessionReturnRef =
-    React.useRef<ReturnType<typeof safeLoginReturnToFromRoute>>(undefined);
+  const passiveSessionReturnRef = React.useRef<
+    {returnTo: LoginReturnTo; fromLogin: boolean} | undefined
+  >(undefined);
 
   if (previousSessionKeyRef.current !== sessionKey) {
     const previousSessionKey = previousSessionKeyRef.current;
-    passiveSessionReturnRef.current =
+    const route =
       shouldPreserveVisibleJourneyAcrossSessionChange(
         previousSessionKey,
         sessionKey,
-      ) && navigationRef.isReady()
-        ? safeLoginReturnToFromRoute(navigationRef.getCurrentRoute())
+      ) &&
+      navigationRef.isReady()
+        ? navigationRef.getCurrentRoute()
         : undefined;
+    const fromLogin = route?.name === 'Login';
+    const returnTo = fromLogin
+      ? safeLoginReturnTo(route.params?.returnTo)
+      : safeLoginReturnToFromRoute(route);
+    passiveSessionReturnRef.current = returnTo
+      ? {returnTo, fromLogin}
+      : undefined;
     previousSessionKeyRef.current = sessionKey;
   }
 
@@ -167,7 +178,8 @@ export const useInterruptedJourneyRestore = () => {
       }
 
       // Session adoption keeps the course the learner already opened as a guest.
-      if (passiveSessionReturnRef.current) {
+      const passiveReturn = passiveSessionReturnRef.current;
+      if (passiveReturn && !passiveReturn.fromLogin) {
         await acknowledgePendingCheckoutReturn(checkoutClaim).catch(
           () => undefined,
         );
@@ -236,24 +248,7 @@ export const useInterruptedJourneyRestore = () => {
       ) {
         navigationRef.dispatch(
           CommonActions.reset(
-            loginReturnResetState(passiveReturn, 'authenticated'),
-          ),
-        );
-      }
-      // Remounting Stacks under the same NavigationContainer can rehydrate
-      // its current Login route. A plain Google login has no durable return,
-      // so explicitly leave Login after the session has been adopted.
-      const currentRoute = navigationRef.isReady()
-        ? navigationRef.getCurrentRoute()
-        : undefined;
-      if (!restored && !passiveReturn && currentRoute?.name === 'Login') {
-        navigationRef.dispatch(
-          CommonActions.reset(
-            loginReturnResetState(
-              (currentRoute.params as {returnTo?: unknown} | undefined)
-                ?.returnTo,
-              'authenticated',
-            ),
+            loginReturnResetState(passiveReturn.returnTo, 'authenticated'),
           ),
         );
       }

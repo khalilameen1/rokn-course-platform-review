@@ -255,7 +255,6 @@ describe('first-launch experience', () => {
     expect(journey).toContain(
       'shouldPreserveVisibleJourneyAcrossSessionChange(',
     );
-    expect(journey).toContain('if (passiveSessionReturnRef.current) {');
   });
 
   it('uses reset semantics when a root screen has no history', () => {

@@ -640,6 +640,70 @@ describe('root bottom tabs', () => {
     },
   );
 
+  it('starts a fresh navigation stack before reading the new account’s checkout return', async () => {
+    const store = await open();
+    await act(async () => {
+      navigationRef.navigate('CourseCertificate', {courseId: '52'});
+    });
+    expect(currentRoute()?.name).toBe('CourseCertificate');
+
+    const claim = {
+      returnTo: {name: 'CourseDetails' as const, params: {courseId: '11'}},
+      receipt: 'replacement-return',
+      createdAt: serverNowMs(),
+      storageKey: 'replacement-checkout-return',
+      accountBoundary: {scope: 'user-9', epoch: 2},
+    };
+    let finish!: (value: typeof claim) => void;
+    const pending = new Promise<typeof claim>(resolve => {
+      finish = resolve;
+    });
+    jest
+      .spyOn(checkoutReturns, 'claimPendingCheckoutReturn')
+      .mockReturnValueOnce(pending);
+
+    await act(async () => {
+      store.dispatch(
+        saveLoginData({api_token: 'replacement-token', user: {id: 9}}),
+      );
+    });
+
+    expect(currentRoute()?.name).toBe('Home');
+    expect(rootRoutes()).toEqual(['Tabs']);
+
+    await act(async () => finish(claim));
+    expect(currentRoute()).toMatchObject(claim.returnTo);
+    expect(rootRoutes()).toEqual(['Tabs', 'CourseDetails']);
+  });
+
+  it('restores the public course the guest already opened when a session is adopted', async () => {
+    const store = await open(configureStore({reducer: {auth: authReducer}}));
+    await act(async () => {
+      navigationRef.navigate('CourseDetails', {courseId: '52'});
+    });
+
+    const staleCheckout = {
+      returnTo: {name: 'CourseDetails' as const, params: {courseId: '11'}},
+      receipt: 'stored-return',
+      createdAt: serverNowMs() - 1_000,
+      storageKey: 'checkout-return',
+      accountBoundary: {scope: 'user-9', epoch: 2},
+    };
+    jest
+      .spyOn(checkoutReturns, 'claimPendingCheckoutReturn')
+      .mockResolvedValueOnce(staleCheckout);
+
+    await act(async () => {
+      store.dispatch(saveLoginData({api_token: 'guest-now-in', user: {id: 9}}));
+    });
+
+    expect(currentRoute()).toMatchObject({
+      name: 'CourseDetails',
+      params: {courseId: '52'},
+    });
+    expect(rootRoutes()).toEqual(['Tabs', 'CourseDetails']);
+  });
+
   it('opens a warm notification or app link in its tab', async () => {
     await open();
     await act(async () => {

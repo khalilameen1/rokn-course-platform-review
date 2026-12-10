@@ -113,7 +113,13 @@ const PublicScreenLayout = ({children}: React.PropsWithChildren) => {
   return <>{children}</>;
 };
 
-const Stacks = ({sessionReady}: {sessionReady: boolean}) => {
+const Stacks = ({
+  sessionKey,
+  sessionReady,
+}: {
+  sessionKey: string;
+  sessionReady: boolean;
+}) => {
   const reducedMotion = useReducedMotion();
   const authenticated = useSelector((state: RootState) =>
     Boolean(extractApiToken(state.auth.userData)),
@@ -136,70 +142,72 @@ const Stacks = ({sessionReady}: {sessionReady: boolean}) => {
           </ScreenRenderBoundary>
         )
       }>
-      <Stack.Screen name="Tabs">
-        {({navigation}) => (
-          <RootTabs
-            authenticated={authenticated}
-            navigation={navigation}
-            sessionReady={sessionReady}
-          />
-        )}
-      </Stack.Screen>
-      <Stack.Screen
-        name="Login"
-        getComponent={() => require('../screens/Login').default}
-        options={{
-          presentation: 'transparentModal',
-          animation: reducedMotion ? 'none' : 'fade',
-          contentStyle: {backgroundColor: 'transparent'},
-          gestureEnabled: false,
-        }}
-      />
-      <Stack.Screen
-        name="Reels"
-        getComponent={getReelsScreen}
-      />
-      <Stack.Screen
-        name="CourseDetails"
-        getComponent={() => require('../screens/CourseDetails').default}
-      />
-      <Stack.Screen
-        name="AboutUs"
-        getComponent={() => require('../screens/Informations/AboutUs').default}
-      />
-      <Stack.Screen
-        name="PrivacyPolicy"
-        getComponent={() => require('../screens/Informations/PrivacyPolicy').default}
-      />
-      <Stack.Screen
-        name="TermsOfUse"
-        getComponent={() => require('../screens/Informations/TermsOfUse').default}
-      />
-      <Stack.Screen
-        name="ReturnsPolicy"
-        getComponent={() => require('../screens/Informations/ReturnsPolicy').default}
-      />
-      <Stack.Screen
-        name="Settings"
-        getComponent={() => require('../screens/Settings').default}
-      />
-      <Stack.Group
-        screenLayout={({children, navigation, route}) => (
-          <ScreenRenderBoundary
-            onLeave={() => goBackOrHome(navigation)}
-            route={route}>
-            <AuthenticatedScreenBoundary
+      <Stack.Group navigationKey={sessionKey}>
+        <Stack.Screen name="Tabs">
+          {({navigation}) => (
+            <RootTabs
               authenticated={authenticated}
               navigation={navigation}
-              route={route}
-              sessionReady={sessionReady}>
-              {children}
-            </AuthenticatedScreenBoundary>
-          </ScreenRenderBoundary>
-        )}>
-        {accountStackScreens.map(screen => (
-          <Stack.Screen key={screen.name} {...screen} />
-        ))}
+              sessionReady={sessionReady}
+            />
+          )}
+        </Stack.Screen>
+        <Stack.Screen
+          name="Login"
+          getComponent={() => require('../screens/Login').default}
+          options={{
+            presentation: 'transparentModal',
+            animation: reducedMotion ? 'none' : 'fade',
+            contentStyle: {backgroundColor: 'transparent'},
+            gestureEnabled: false,
+          }}
+        />
+        <Stack.Screen
+          name="Reels"
+          getComponent={getReelsScreen}
+        />
+        <Stack.Screen
+          name="CourseDetails"
+          getComponent={() => require('../screens/CourseDetails').default}
+        />
+        <Stack.Screen
+          name="AboutUs"
+          getComponent={() => require('../screens/Informations/AboutUs').default}
+        />
+        <Stack.Screen
+          name="PrivacyPolicy"
+          getComponent={() => require('../screens/Informations/PrivacyPolicy').default}
+        />
+        <Stack.Screen
+          name="TermsOfUse"
+          getComponent={() => require('../screens/Informations/TermsOfUse').default}
+        />
+        <Stack.Screen
+          name="ReturnsPolicy"
+          getComponent={() => require('../screens/Informations/ReturnsPolicy').default}
+        />
+        <Stack.Screen
+          name="Settings"
+          getComponent={() => require('../screens/Settings').default}
+        />
+        <Stack.Group
+          screenLayout={({children, navigation, route}) => (
+            <ScreenRenderBoundary
+              onLeave={() => goBackOrHome(navigation)}
+              route={route}>
+              <AuthenticatedScreenBoundary
+                authenticated={authenticated}
+                navigation={navigation}
+                route={route}
+                sessionReady={sessionReady}>
+                {children}
+              </AuthenticatedScreenBoundary>
+            </ScreenRenderBoundary>
+          )}>
+          {accountStackScreens.map(screen => (
+            <Stack.Screen key={screen.name} {...screen} />
+          ))}
+        </Stack.Group>
       </Stack.Group>
     </Stack.Navigator>
   );
@@ -222,7 +230,7 @@ const Navigation = ({sessionReady}: {sessionReady: boolean}) => {
         });
       }}
       ref={navigationRef}>
-      <Stacks key={sessionKey} sessionReady={sessionReady} />
+      <Stacks sessionKey={sessionKey} sessionReady={sessionReady} />
     </NavigationContainer>
   );
 };
