@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Filament\Resources\StudentResource;
 use App\Jobs\EraseChatwootContact;
 use App\Models\User;
 use Closure;
+use Illuminate\Cache\Repository;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 final class ChatwootSupport
@@ -49,7 +52,7 @@ final class ChatwootSupport
         return is_string($token) ? Crypt::decryptString($token) : null;
     }
 
-    private function tickets(): \Illuminate\Cache\Repository
+    private function tickets(): Repository
     {
         $store = (string) config('cache.default');
 
@@ -98,9 +101,9 @@ final class ChatwootSupport
                     ->patch($url.'/api/v1/widget/contact/set_user'.$query, [
                         'identifier' => $identifier,
                         'identifier_hash' => hash_hmac('sha256', $identifier, $secret),
-                        'name' => (string) ($user->name_ar ?: $identifier),
+                        'name' => (string) ($user->name ?: $identifier),
                         'custom_attributes' => [
-                            'rokn_student' => \App\Filament\Resources\StudentResource::getUrl('view', ['record' => $user->id], panel: 'operations'),
+                            'rokn_student' => StudentResource::getUrl('view', ['record' => $user->id], panel: 'operations'),
                         ],
                     ])->throw();
                 $id = filter_var($identity->json('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
@@ -126,7 +129,7 @@ final class ChatwootSupport
         return $result;
     }
 
-    private function deletedContacts(): \Illuminate\Database\Query\Builder
+    private function deletedContacts(): Builder
     {
         return DB::table('chatwoot_contacts as c')->leftJoin('users as u', 'u.id', '=', 'c.user_id')
             ->where(fn ($query) => $query->whereNull('u.id')->orWhereNotNull('u.deleted_at'))

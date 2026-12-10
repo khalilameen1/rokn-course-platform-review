@@ -9,9 +9,11 @@ use App\Models\User;
 use App\Services\ChatwootSupport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class SupportWidgetSessionTest extends TestCase
@@ -80,6 +82,7 @@ final class SupportWidgetSessionTest extends TestCase
             }
             if ($request->method() === 'PATCH') {
                 $learner->delete();
+
                 return Http::response(['id' => 19]);
             }
             if (str_ends_with($request->url(), '/contacts/filter')) {
@@ -126,7 +129,7 @@ final class SupportWidgetSessionTest extends TestCase
         try {
             $job->handle($support);
             self::fail('The failed erasure must remain pending');
-        } catch (\Illuminate\Http\Client\RequestException) {
+        } catch (RequestException) {
             $this->assertDatabaseHas('chatwoot_contacts', ['user_id' => $deleted->id]);
         }
         (new EraseChatwootContact($other->id))->handle($support);
@@ -136,5 +139,33 @@ final class SupportWidgetSessionTest extends TestCase
         $this->assertDatabaseMissing('chatwoot_contacts', ['user_id' => $deleted->id]);
         $this->assertDatabaseHas('chatwoot_contacts', ['user_id' => $active->id]);
         Http::assertSentCount(3);
+    }
+
+    /** @param array{name:?string,name_ar:?string,name_en:?string} $attributes */
+    #[DataProvider('contactDisplayNames')]
+    public function test_support_uses_the_same_display_name_as_the_student_profile(array $attributes): void
+    {
+        $learner = User::query()->forceCreate(['role' => 'client', ...$attributes]);
+        Http::fake(function (Request $request) use ($learner) {
+            if ($request->method() === 'GET') {
+                return Http::response(['payload' => [['website_token' => 'website', 'hmac_mandatory' => true]]]);
+            }
+            if ($request->method() === 'POST') {
+                return Http::response(['website_channel_config' => ['auth_token' => 'bootstrap']]);
+            }
+            self::assertSame($learner->name ?: 'rokn-user-'.$learner->id, $request['name']);
+            self::assertSame('rokn-user-'.$learner->id, $request['identifier']);
+
+            return Http::response(['id' => $learner->id + 100, 'widget_auth_token' => 'widget-'.$learner->id]);
+        });
+        $this->actingAs($learner, 'api')->postJson(self::PATH)->assertOk();
+    }
+
+    /** @return iterable<string,array{array{name:?string,name_ar:?string,name_en:?string}}> */
+    public static function contactDisplayNames(): iterable
+    {
+        yield 'chosen name' => [['name' => 'أحمد حسن', 'name_ar' => null, 'name_en' => null]];
+        yield 'localized name' => [['name' => 'Provider name', 'name_ar' => 'اسم العرض', 'name_en' => null]];
+        yield 'unnamed account' => [['name' => null, 'name_ar' => null, 'name_en' => null]];
     }
 }
