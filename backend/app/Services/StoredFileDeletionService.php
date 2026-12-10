@@ -64,7 +64,7 @@ final class StoredFileDeletionService
     }
 
     /** Commit cleanup before a byte write that will be referenced later. */
-    public function trackPotentialOrphan(string $disk, string $path, int $delayMinutes = 60): bool
+    public function trackPotentialOrphan(string $disk, string $path, int $delayMinutes = 60): void
     {
         if (DB::transactionLevel() > 0) {
             throw new LogicException('Potential-orphan ledger must commit before storage bytes are written.');
@@ -76,10 +76,6 @@ final class StoredFileDeletionService
 
         $row = $this->record($disk, $path, now()->addMinutes(max(5, $delayMinutes)));
         $this->dispatchAfterCommit($row);
-
-        // Domain admission, not this ledger, decides whether the same target
-        // can be resumed. Fresh byte writes need no remote metadata probe.
-        return ! $row->wasRecentlyCreated;
     }
 
     /** @return array{string,string} */

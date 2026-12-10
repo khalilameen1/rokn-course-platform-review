@@ -132,7 +132,6 @@ final class AiInputAttachmentService
             // The quota reservation is cheap and precedes the cleanup ledger,
             // so rejected uploads cannot flood either storage or the ledger.
             // The ledger still commits before the first byte is written.
-            $this->storedFiles->trackPotentialOrphan($disk, $path, 60);
             $this->uploads->writeTrackedUpload($file, $path, $disk);
             $updated = AiInputAttachment::query()
                 ->whereKey($reservation->id)

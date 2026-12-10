@@ -20,7 +20,7 @@ final class StoredFileUploadService
     /**
      * A generated rendition follows the same immutable upload/cleanup owner.
      *
-     * @param array<string, mixed> $options
+     * @param  array<string, mixed>  $options
      */
     public function storeTrackedBytes(
         string $bytes,
@@ -35,12 +35,31 @@ final class StoredFileUploadService
             throw new \InvalidArgumentException('Tracked rendition destination is invalid.');
         }
         $path = $directory.'/'.Str::uuid().'.'.$extension;
-        $this->cleanup->trackPotentialOrphan($disk, $path, 60);
-        if (! Storage::disk($disk)->put($path, $bytes, $options)) {
-            throw new RuntimeException('Tracked rendition storage failed.');
-        }
+        $this->writeTrackedBytes($bytes, $path, $disk, $options);
 
         return $path;
+    }
+
+    /**
+     * Domain-owned paths, such as certificate leases, keep their identity.
+     *
+     * @param  array<string, mixed>  $options
+     */
+    public function writeTrackedBytes(
+        string $bytes,
+        string $path,
+        string $disk = 'public',
+        array $options = []
+    ): void {
+        $path = ltrim(trim($path), '/');
+        $disk = trim($disk);
+        if ($bytes === '') {
+            throw new \InvalidArgumentException('Tracked rendition bytes are empty.');
+        }
+        $this->cleanup->trackPotentialOrphan($disk, $path, 60);
+        if (! Storage::disk($disk)->put($path, $bytes, $options)) {
+            throw UnableToWriteFile::atLocation($path, 'Tracked rendition storage failed.');
+        }
     }
 
     /**
@@ -66,17 +85,13 @@ final class StoredFileUploadService
             // never reuse an orphan path a prior cleanup may already own.
             $path = dirname($path).'/'.Str::uuid().'/'.basename($path);
         }
-        $this->cleanup->trackPotentialOrphan(
-            $disk,
-            $path,
-            $orphanDelayMinutes
-        );
         $this->writeTrackedUpload(
             $file,
             $path,
             $disk,
             false,
-            $budget
+            $budget,
+            $orphanDelayMinutes
         );
 
         return $path;
@@ -109,13 +124,14 @@ final class StoredFileUploadService
         return $directory.'/'.$filename;
     }
 
-    /** Write bytes only after the orphan ledger and any domain reservation exist. */
+    /** The caller reserves domain ownership; this writer commits cleanup before storage. */
     public function writeTrackedUpload(
         UploadedFile $file,
         string $path,
         string $disk = 'public',
         bool $resumeExisting = true,
-        ?UploadBudget $budget = null
+        ?UploadBudget $budget = null,
+        int $orphanDelayMinutes = 60
     ): void {
         $path = ltrim(trim($path), '/');
         $disk = trim($disk);
@@ -124,6 +140,8 @@ final class StoredFileUploadService
         if ($path === '' || $disk === '' || $directory === '' || $filename === '') {
             throw new \InvalidArgumentException('Tracked upload destination is invalid.');
         }
+        $this->assertUploadBudget($budget, $path);
+        $this->cleanup->trackPotentialOrphan($disk, $path, $orphanDelayMinutes);
         $storage = Storage::disk($disk);
         $expectedSize = (int) $file->getSize();
         if ($resumeExisting && $budget === null) {

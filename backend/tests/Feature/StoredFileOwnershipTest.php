@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use League\Flysystem\UnableToWriteFile;
 use Mockery;
 use Tests\TestCase;
 
@@ -242,6 +243,43 @@ final class StoredFileOwnershipTest extends TestCase
         self::assertSame(basename($first), basename($second));
         self::assertSame(2, AccountFileDeletion::query()->count());
         Storage::disk('public')->assertExists([$first, $second]);
+    }
+
+    public function test_generated_bytes_keep_the_domain_path_and_options_after_durable_cleanup(): void
+    {
+        $path = 'certificates/credential_lease.png';
+        $disk = Mockery::mock();
+        $disk->shouldReceive('put')->once()->with($path, 'rendered bytes', ['visibility' => 'private'])
+            ->andReturnUsing(function () use ($path): bool {
+                self::assertSame(0, DB::transactionLevel());
+                self::assertSame($path, AccountFileDeletion::query()->sole()->path);
+                Queue::assertPushed(DeleteAccountFile::class, 1);
+
+                return false;
+            });
+        Storage::shouldReceive('disk')->once()->with('public')->andReturn($disk);
+        try {
+            app(StoredFileUploadService::class)->writeTrackedBytes(
+                'rendered bytes', $path, options: ['visibility' => 'private']
+            );
+            self::fail('Failed storage must not be accepted as a stored artifact.');
+        } catch (UnableToWriteFile $error) {
+            self::assertSame($path, $error->location());
+        }
+        self::assertSame(AccountFileDeletion::STATUS_PENDING, AccountFileDeletion::query()->sole()->status);
+    }
+
+    public function test_generated_bytes_are_not_written_when_the_ledger_fails(): void
+    {
+        AccountFileDeletion::creating(static fn () => throw new \RuntimeException('ledger unavailable'));
+        Storage::shouldReceive('disk')->never();
+        try {
+            app(StoredFileUploadService::class)->storeTrackedBytes('rendered bytes', 'profiles', 'jpg');
+            self::fail('A rendition cannot be written without durable cleanup.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('ledger unavailable', $error->getMessage());
+        }
+        self::assertSame(0, AccountFileDeletion::query()->count());
     }
 
     private function files(): array

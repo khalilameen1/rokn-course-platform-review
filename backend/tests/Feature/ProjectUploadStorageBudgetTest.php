@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Services\StoredFileDeletionService;
 use App\Services\StoredFileUploadService;
 use App\Support\UploadBudget;
 use Aws\CommandInterface;
@@ -90,18 +89,14 @@ final class ProjectUploadStorageBudgetTest extends TestCase
             'project-test',
             'project-submission|5|8|request-1|0|hash'
         );
-        $reservedBefore = app(StoredFileDeletionService::class)->trackPotentialOrphan('project-test', $first);
-        self::assertFalse($reservedBefore);
-        $files->writeTrackedUpload($file, $first, 'project-test', $reservedBefore);
+        $files->writeTrackedUpload($file, $first, 'project-test', false);
         $replayed = $files->trackedUploadDestination(
             $file,
             'project_submissions/5/8',
             'project-test',
             'project-submission|5|8|request-1|0|hash'
         );
-        $reservedBefore = app(StoredFileDeletionService::class)->trackPotentialOrphan('project-test', $replayed);
-        self::assertTrue($reservedBefore);
-        $files->writeTrackedUpload($file, $replayed, 'project-test', $reservedBefore);
+        $files->writeTrackedUpload($file, $replayed, 'project-test', true);
 
         self::assertSame($first, $replayed);
         self::assertSame($storedPath, $first);
