@@ -8,6 +8,8 @@ use App\Filament\Resources\OrderResource\Pages\ListOrders;
 use App\Filament\Resources\OrderResource\Pages\PaymentReport;
 use App\Filament\Widgets\OrderChannelReport;
 use App\Filament\Widgets\OrderSummary;
+use App\Http\Middleware\RequireAdminMfa;
+use App\Models\Course;
 use App\Models\Order;
 use App\Models\Package;
 use App\Models\User;
@@ -63,6 +65,36 @@ final class FilamentOrderReadTest extends TestCase
         self::assertSame([$target->id], $ids);
         $target->user->update(['name_ar' => 'طالب الاسم العربي']);
         $page->searchTable('طالب الاسم العربي')->assertCanSeeTableRecords([$target])->assertCanNotSeeTableRecords([$other]);
+    }
+
+    public function test_literal_student_filter_reaches_archived_orders_in_table_report_and_csv(): void
+    {
+        $this->withoutMiddleware(RequireAdminMfa::class);
+        $course = Course::query()->forceCreate(['tenant_id' => 1, 'name_en' => 'Design 50%_live', 'deleted_at' => now()]);
+        $target = $this->order(['order_ref' => 'ARCHIVED-STUDENT-ORDER', 'course_id' => $course->getKey()]);
+        $other = $this->order(['order_ref' => 'UNRELATED-ORDER']);
+        $target->user->forceFill([
+            'name_en' => 'Learner 20%_off', 'phone' => '201012345876', 'deleted_at' => now(),
+        ])->save();
+        $other->user->forceFill(['name_en' => 'Learner 20 OFF'])->save();
+
+        $page = Livewire::test(ListOrders::class)->searchTable('20%_off')
+            ->assertCanSeeTableRecords([$target])->assertCanNotSeeTableRecords([$other]);
+        $page->searchTable('')->filterTable('criteria', ['user_search' => '20%_off'])
+            ->assertCanSeeTableRecords([$target])->assertCanNotSeeTableRecords([$other]);
+
+        $filters = ['user_search' => '20%_off'];
+        self::assertSame(1, app(AdminPaymentOperationsReadService::class)->report($filters)['stats']['total']);
+        $exportUrl = route('admin.orders.export', $filters);
+        $page->assertSee($exportUrl);
+        $response = $this->get($exportUrl)->assertOk();
+        $csv = $response->streamedContent();
+        self::assertStringContainsString('ARCHIVED-STUDENT-ORDER', $csv);
+        self::assertStringNotContainsString('UNRELATED-ORDER', $csv);
+        $page->filterTable('criteria', ['user_search' => '5876'])
+            ->assertCanSeeTableRecords([$target])->assertCanNotSeeTableRecords([$other]);
+        $page->filterTable('criteria', ['user_search' => null, 'course_search' => '50%_live'])
+            ->assertCanSeeTableRecords([$target])->assertCanNotSeeTableRecords([$other]);
     }
 
     public function test_one_sided_amount_filter_works_and_invalid_input_is_rejected(): void

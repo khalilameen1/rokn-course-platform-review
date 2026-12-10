@@ -8,8 +8,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * One staff search over learner accounts, shared by the students list and
- * student progress.
+ * Search over learner accounts for staff tools.
  *
  * Input that looks like an identifier is matched the way it is indexed:
  * `#123`/`UID:123` is an exact id, an email is an exact or prefix match on the
@@ -74,9 +73,22 @@ final class AdminStudentSearch
     /** @param Builder<User> $users */
     public static function nameContains(Builder $users, string $search): void
     {
+        self::contains($users, $search, User::DISPLAY_NAME_COLUMNS);
+    }
+
+    /** @param Builder<User> $users */
+    public static function contactOrNameContains(Builder $users, string $search): void
+    {
+        // Payment reconciliation also uses suffixes from contact details.
+        self::contains($users, $search, [...User::DISPLAY_NAME_COLUMNS, 'email', 'phone']);
+    }
+
+    /** @param Builder<User> $users @param list<string> $columns */
+    private static function contains(Builder $users, string $search, array $columns): void
+    {
         $pattern = '%'.self::escape($search).'%';
-        $users->where(function (Builder $match) use ($pattern): void {
-            foreach (User::DISPLAY_NAME_COLUMNS as $column) {
+        $users->where(function (Builder $match) use ($pattern, $columns): void {
+            foreach ($columns as $column) {
                 self::whereLike($match, $column, $pattern, 'or');
             }
         });

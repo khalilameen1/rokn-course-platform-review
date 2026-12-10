@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Course;
 use App\Models\Order;
 use App\Models\PaymentReconciliationFinding;
 use App\Models\User;
+use App\Support\AdminStudentSearch;
 use App\Support\BusinessClock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -181,18 +183,8 @@ final readonly class AdminPaymentOperationsReadService
         }
 
         $search = trim((string) $filters['user_search']);
-        $escaped = '%'.addcslashes($search, '%_\\').'%';
-        // Finance searches include soft-deleted users, like Order::user().
         // Materialize matching IDs once instead of visiting users for every order.
-        $matchingStudents = User::withTrashed()->select('users.id as matching_user_id')
-            ->distinct()
-            ->where(static function (Builder $match) use ($escaped): void {
-                $match->where('name', 'like', $escaped)
-                    ->orWhere('name_ar', 'like', $escaped)
-                    ->orWhere('name_en', 'like', $escaped)
-                    ->orWhere('email', 'like', $escaped)
-                    ->orWhere('phone', 'like', $escaped);
-            });
+        $matchingStudents = $this->matchingStudents($search)->select('users.id as matching_user_id')->distinct();
         $query->select('orders.*')->joinSub(
             $matchingStudents,
             'matching_students',
@@ -200,6 +192,16 @@ final readonly class AdminPaymentOperationsReadService
             '=',
             'orders.user_id',
         );
+    }
+
+    /** @return Builder<User> */
+    private function matchingStudents(string $search): Builder
+    {
+        // Finance searches include soft-deleted users, like Order::user().
+        $users = User::withTrashed();
+        AdminStudentSearch::contactOrNameContains($users, $search);
+
+        return $users;
     }
 
     /** @param array<string, mixed> $filters */
@@ -216,13 +218,8 @@ final readonly class AdminPaymentOperationsReadService
             $query->where('package_id', (int) $filters['package_id']);
         }
         if (filled($filters['course_search'] ?? null)) {
-            $search = '%'.addcslashes(trim((string) $filters['course_search']), '%_\\').'%';
-            $query->whereHas('course', static function (Builder $course) use ($search): void {
-                $course->where(function (Builder $match) use ($search): void {
-                    $match->where('name_ar', 'like', $search)
-                        ->orWhere('name_en', 'like', $search);
-                });
-            });
+            $search = trim((string) $filters['course_search']);
+            $query->whereIn('orders.course_id', Course::withTrashed()->nameContains($search)->select('courses.id'));
         }
         if (! empty($filters['date_from'])) {
             [$from] = BusinessClock::localDayRangeUtc((string) $filters['date_from']);
@@ -247,16 +244,13 @@ final readonly class AdminPaymentOperationsReadService
         if ($search === '') {
             return;
         }
-        $pattern = '%'.addcslashes($search, '%_\\').'%';
+        $pattern = '%'.AdminStudentSearch::escape($search).'%';
         $query->where(function (Builder $match) use ($search, $pattern): void {
-            $match->where('order_ref', 'like', $pattern);
+            $match->whereRaw("order_ref LIKE ? ESCAPE '!'", [$pattern]);
             if (ctype_digit($search)) {
                 $match->orWhere('orders.id', $search);
             }
-            $match->orWhereHas('user', fn (Builder $user) => $user->where(function (Builder $person) use ($pattern): void {
-                $person->where('name', 'like', $pattern)->orWhere('name_ar', 'like', $pattern)
-                    ->orWhere('name_en', 'like', $pattern)->orWhere('email', 'like', $pattern)->orWhere('phone', 'like', $pattern);
-            }));
+            $match->orWhereIn('orders.user_id', $this->matchingStudents($search)->select('users.id'));
         });
     }
 
