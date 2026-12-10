@@ -28,7 +28,8 @@ final readonly class StudentProfileService
 {
     public function __construct(
         private StoredFileDeletionService $files,
-        private PortfolioShareIdentityService $shareIdentity
+        private PortfolioShareIdentityService $shareIdentity,
+        private PortfolioModerationService $publications
     ) {}
 
     /**
@@ -37,16 +38,13 @@ final readonly class StudentProfileService
      */
     public function update(
         User $user,
-        string $clientRequestId,
+        ?string $clientRequestId,
         string $requestFingerprint,
         array $changes,
         ?int $expectedRevision,
         ?UploadedFile $profileImage
     ): array {
-        $existingReceipt = ProfileUpdateReceipt::query()
-            ->where('user_id', $user->id)
-            ->where('client_request_id', $clientRequestId)
-            ->first();
+        $existingReceipt = $this->receipt($user, $clientRequestId);
         if ($existingReceipt) {
             abort_unless(hash_equals((string) $existingReceipt->request_fingerprint, $requestFingerprint), 409);
 
@@ -74,10 +72,7 @@ final readonly class StudentProfileService
                 &$replayed
             ): void {
                 $locked = $user->newQuery()->lockForUpdate()->findOrFail($user->id);
-                $receipt = ProfileUpdateReceipt::query()
-                    ->where('user_id', $locked->id)
-                    ->where('client_request_id', $clientRequestId)
-                    ->first();
+                $receipt = $this->receipt($locked, $clientRequestId);
                 if ($receipt) {
                     abort_unless(hash_equals((string) $receipt->request_fingerprint, $requestFingerprint), 409);
                     $replayed = true;
@@ -91,7 +86,11 @@ final readonly class StudentProfileService
                     ]);
                 }
 
-                $nextRevision = $currentRevision + 1;
+                $editingProfile = $expectedRevision !== null || array_intersect_key(
+                    $changes,
+                    array_flip(['name', 'job_title', 'portfolio_headline', 'profile_image'])
+                ) !== [];
+                $nextRevision = $editingProfile ? $currentRevision + 1 : $currentRevision;
                 if (array_key_exists('profile_image', $changes)) {
                     $previous = PublicDiskUrl::pathFrom($locked->getRawOriginal('profile_image'));
                     if ($previous !== null) {
@@ -99,12 +98,15 @@ final readonly class StudentProfileService
                     }
                 }
                 $locked->forceFill($changes + ['profile_revision' => $nextRevision])->save();
-                ProfileUpdateReceipt::query()->create([
-                    'user_id' => $locked->id,
-                    'client_request_id' => $clientRequestId,
-                    'request_fingerprint' => $requestFingerprint,
-                    'profile_revision' => $nextRevision,
-                ]);
+                $this->publications->updatePublishedIdentity($locked);
+                if ($clientRequestId !== null) {
+                    ProfileUpdateReceipt::query()->create([
+                        'user_id' => $locked->id,
+                        'client_request_id' => $clientRequestId,
+                        'request_fingerprint' => $requestFingerprint,
+                        'profile_revision' => $nextRevision,
+                    ]);
+                }
                 $applied = true;
             });
         } catch (Throwable $exception) {
@@ -119,6 +121,12 @@ final readonly class StudentProfileService
         }
 
         return ['user' => $this->presentable($user->fresh()), 'replayed' => $replayed];
+    }
+
+    private function receipt(User $user, ?string $id): ?ProfileUpdateReceipt
+    {
+        return $id === null ? null : ProfileUpdateReceipt::query()
+            ->where('user_id', $user->id)->where('client_request_id', $id)->first();
     }
 
     /** @param  array<int, int|string>  $classificationIds */

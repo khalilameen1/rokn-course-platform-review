@@ -32,6 +32,8 @@ final class AdminNotificationImageRetryTest extends ApiTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // The API fixture only defines the campaign columns needed by learner reads.
+        Schema::dropIfExists('notification_campaigns');
         foreach ([
             '2026_09_01_000010_create_notification_campaigns_table.php',
             '2026_09_01_000076_create_admin_authoring_create_intents_table.php',

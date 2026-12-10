@@ -110,6 +110,11 @@ final class PruneOperationalData extends Command
             }),
             $limit
         );
+        $counts['profile_update_receipts'] = $this->deleteByIds(
+            'profile_update_receipts',
+            fn (Builder $query): Builder => $query->where('created_at', '<', now()->subDays(30)),
+            $limit
+        );
         $counts['account_deletion_receipts'] = $this->deleteByIds(
             'account_deletion_receipts',
             fn (Builder $query): Builder => $query->where('expires_at', '<=', now()),
@@ -120,17 +125,6 @@ final class PruneOperationalData extends Command
             fn (Builder $query): Builder => $query->where('expires_at', '<=', now()),
             $limit
         );
-        if (
-            $counts['course_chat_turns'] > 0
-            && Schema::hasTable('ai_conversation_contexts')
-        ) {
-            // A checkpoint contains excerpts of its source turns. Rebuild it
-            // from the retained rows on the next chat request rather than
-            // keeping text whose history row has just crossed retention.
-            $counts['course_chat_contexts_reset'] = DB::table('ai_conversation_contexts')
-                ->where('scope', 'course_chat')
-                ->delete();
-        }
         if (Schema::hasTable('ai_conversation_contexts')) {
             $expiredContextIds = DB::table('ai_conversation_contexts')
                 ->whereNotNull('expires_at')
@@ -148,9 +142,9 @@ final class PruneOperationalData extends Command
         $counts['portfolio_drafts'] = $this->prunePortfolioDrafts($limit, $mediaRegistry);
         $counts['certificate_lease_artifacts'] = $this->pruneCertificateLeaseArtifacts($limit);
         $counts['admin_audit_logs'] = $this->deleteByIds(
-            'admin_audit_logs',
-            fn (Builder $query): Builder => $query->where(
-                'occurred_at',
+            'activity_log',
+            fn (Builder $query): Builder => $query->where('log_name', \App\Models\AdminAuditLog::LOG_NAME)->where(
+                'created_at',
                 '<=',
                 now()->subDays(max(30, (int) config('retention.admin_audit_days', 730)))
             ),
