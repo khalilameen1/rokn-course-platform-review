@@ -32,13 +32,8 @@ final class ProfileController extends Controller
         $user = $request->user();
         $profile = new StudentProfileResource($user);
 
-        // Account/settings screens only consume identity and preferences. Keep
-        // the default full snapshot for learning clients, but do not build the
-        // enrolled-course graph and aggregate history when it was not asked for.
-        if (! $request->boolean('include_learning', false)) {
-            $request->boolean('include_badges')
-                ? $profile->onlyEarnedBadges()
-                : $profile->withoutLearningSnapshot();
+        if ($request->boolean('include_badges')) {
+            $profile->withEarnedBadges();
         }
 
         return $this->responses->success($profile, 'تم تحميل الملف الشخصي');
@@ -179,7 +174,7 @@ final class ProfileController extends Controller
         );
 
         return $this->responses->success(
-            (new StudentProfileResource($result['user']))->withoutLearningSnapshot(),
+            new StudentProfileResource($result['user']),
             'تم تعديل البيانات بنجاح',
             200,
             ['replayed' => $result['replayed']]
@@ -199,7 +194,7 @@ final class ProfileController extends Controller
         $user = $this->profiles->replaceInterests($user, $request->classification_ids);
 
         return $this->responses->success(
-            (new StudentProfileResource($user))->withoutLearningSnapshot(),
+            new StudentProfileResource($user),
             'تم تحديث الاهتمامات بنجاح'
         );
     }

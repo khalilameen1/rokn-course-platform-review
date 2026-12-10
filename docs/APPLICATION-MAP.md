@@ -758,7 +758,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 [Lesson::providerDurationSeconds](../backend/app/Models/Lesson.php) supplies the reconciled duration to watch admission, learning evidence and resume display. [WatchingLog::resumeTiming](../backend/app/Models/WatchingLog.php) can use the saved duration for the displayed playhead percentage. `LearningEvidenceService` requires provider duration for new verified completion and retains earned completion.
 
-`SectionProgressSummary` owns exact completion and display percentages after entitlement and revision filtering. `LearningProgressStateService`, path progress and course health consume that decision. The mobile learning contract carries course `is_completed` as `completed` through cached dashboards, course cards and continuation. Display percentages do not decide completion or certificate eligibility. Learning profile statistics are projected by `StudentProfileResource`; serializing `User` does not query raw learning history.
+`SectionProgressSummary` owns exact completion and display percentages after entitlement and revision filtering. `LearningProgressStateService`, path progress and course health consume that decision. The mobile learning contract carries course `is_completed` as `completed` through cached dashboards, course cards and continuation. Display percentages do not decide completion or certificate eligibility. Student profile reads include earned badges when Rukni requests them. Course progress comes from the learning response.
 
 `projectRemote::projectReviewPollingComplete` owns when review polling stops for immediate submission responses, durable submission recovery and the player watcher. Course-map refresh still owns access to the next step.
 

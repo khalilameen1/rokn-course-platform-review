@@ -302,7 +302,7 @@ class SignController extends Controller
 
         return $this->responses->success([
             'device_token' => $request->input('device_token'),
-            'user' => (new StudentProfileResource($user))->withoutLearningSnapshot(),
+            'user' => new StudentProfileResource($user),
         ], 'تم حفظ رمز التنبيهات بنجاح');
     }
 

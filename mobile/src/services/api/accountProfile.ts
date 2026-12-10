@@ -104,7 +104,6 @@ export const getProfile = async (
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   const data = payload<unknown>(
     await publicRequest.get('user/profile', {
-      params: {include_learning: 0},
       signal,
     }),
   );

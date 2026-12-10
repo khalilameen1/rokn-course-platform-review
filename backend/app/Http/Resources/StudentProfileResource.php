@@ -3,46 +3,22 @@
 namespace App\Http\Resources;
 
 use App\Models\Course;
-use App\Models\CourseSection;
 use App\Models\Level;
-use App\Services\CourseDurationService;
-use App\Services\CourseEntitlementService;
-use App\Services\CourseRevisionLearnerReadService;
 use App\Services\FinancialEntitlementHoldReadService;
 use App\Services\PortfolioShareIdentityService;
 use App\Services\WalletService;
 use App\Support\LearningReminderSchedule;
-use App\Support\SectionProgressSummary;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Str;
 
 class StudentProfileResource extends JsonResource
 {
-    private bool $includeLearningSnapshot = true;
+    private bool $includeEarnedBadges = false;
 
-    private bool $includeEarnedBadges = true;
-
-    /**
-     * Authentication and preference mutations only need the account snapshot.
-     * Keeping the learning graph out of those latency-sensitive responses also
-     * prevents a large course history from turning a successful login into a
-     * client timeout.
-     */
-    public function withoutLearningSnapshot(): static
+    public function withEarnedBadges(): static
     {
-        $this->includeLearningSnapshot = false;
-        $this->includeEarnedBadges = false;
-
-        return $this;
-    }
-
-    /** Learning home consumes badges without needing courses and history. */
-    public function onlyEarnedBadges(): static
-    {
-        $this->includeLearningSnapshot = false;
         $this->includeEarnedBadges = true;
 
         return $this;
@@ -54,14 +30,6 @@ class StudentProfileResource extends JsonResource
      */
     public function toArray($request)
     {
-        if ($this->includeLearningSnapshot) {
-            $this->prepareProfileSnapshot();
-        } elseif ($this->includeEarnedBadges) {
-            $this->resource->loadMissing('earnedLevels:id,name_ar,name_en,badge_image,order');
-        }
-        $attributes = $this->resource->getAttributes();
-        $completedLessons = (int) ($attributes['profile_completed_sections_count'] ?? 0);
-        $accessedLessons = (int) ($attributes['profile_accessed_sections_count'] ?? 0);
         $wallet = app(WalletService::class)->balances($this->resource);
 
         $sessionToken = $request->attributes->get('rokn_api_token');
@@ -95,74 +63,19 @@ class StudentProfileResource extends JsonResource
             'marketing_notifications_enabled' => (bool) $this->marketing_notifications_enabled,
             'video_quality_preference' => (string) ($this->video_quality_preference ?: 'auto'),
             'playback_speed' => (float) ($this->playback_speed ?: 1),
-            'orders_count' => $this->when(
-                $this->includeLearningSnapshot,
-                (int) ($attributes['profile_orders_count'] ?? 0)
-            ),
             'active' => (bool) $this->active,
             // Keep reauthentication tied to the provider which minted this
             // bearer. A linked account's other session may use another one.
             'social_provider' => $sessionSocialProvider,
             'phone_verified' => ! is_null($this->phone_verified_at),
             'phone_verified_at' => $this->phone_verified_at,
-            'courses' => $this->when(
-                $this->includeLearningSnapshot,
-                fn () => $this->getAuthorizedCourses()
-            ),
-            'lesson_progress' => $this->when($this->includeLearningSnapshot, [
-                'completed_lessons' => $completedLessons,
-                'total_lessons_accessed' => $accessedLessons,
-                'completion_rate' => SectionProgressSummary::percentage($completedLessons, $accessedLessons),
-            ]),
-            'interests' => $this->when(
-                $this->includeLearningSnapshot,
-                fn () => $this->getInterestsSafely()
-            ),
             'earned_badges' => $this->when(
-                $this->includeLearningSnapshot || $this->includeEarnedBadges,
+                $this->includeEarnedBadges,
                 fn () => $this->getEarnedBadgesSafely()
             ),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
-    }
-
-    private function prepareProfileSnapshot(): void
-    {
-        $user = $this->resource;
-        if ((bool) ($user->getAttributes()['profile_snapshot_prepared'] ?? false)) {
-            return;
-        }
-
-        $user->loadMissing([
-            'interests:id,name_ar,name_en',
-            'earnedLevels:id,name_ar,name_en,badge_image,order',
-            'enrollments.course',
-        ]);
-        $courses = new EloquentCollection(
-            $user->enrollments->pluck('course')->filter()->unique('id')->values()->all()
-        );
-        $courses->loadMissing([
-            'photo',
-            'classifications',
-            'teachers',
-            'coursePath',
-            'accessPlans' => fn ($plans) => $plans->where('is_active', true),
-        ]);
-        $courses->loadCount(['sections', 'ratings', 'activeEnrollments']);
-        $courses->loadAvg('ratings', 'rating');
-
-        $currentSectionIds = CourseSection::query()
-            ->whereIn('course_id', $courses->pluck('id'))
-            ->pluck('id');
-        $progress = app(CourseRevisionLearnerReadService::class)
-            ->sectionProgressRows((int) $user->id, $currentSectionIds);
-
-        $user->setAttribute('profile_orders_count', $user->orders()->count());
-        $user->setAttribute('profile_accessed_sections_count', $progress->count());
-        $user->setAttribute('profile_completed_sections_count', $progress->where('is_completed', true)->count());
-
-        $user->setAttribute('profile_snapshot_prepared', true);
     }
 
     private function publicEmail(): ?string
@@ -179,21 +92,9 @@ class StudentProfileResource extends JsonResource
         return $email;
     }
 
-    /** Get user interests from the prepared profile graph. */
-    protected function getInterestsSafely()
-    {
-        return $this->interests ? $this->interests->map(function ($interest) {
-            return [
-                'id' => $interest->id,
-                'name_ar' => $interest->name_ar,
-                'name_en' => $interest->name_en,
-            ];
-        }) : [];
-    }
-
-    /** Get earned badges from the prepared profile graph. */
     protected function getEarnedBadgesSafely()
     {
+        $this->resource->loadMissing('earnedLevels:id,name_ar,name_en,badge_image,order');
         $levels = $this->earnedLevels ?? new EloquentCollection;
         $courseIds = $levels->pluck('pivot.course_id')->filter()->unique()->values();
         $heldCourseIds = app(FinancialEntitlementHoldReadService::class)
@@ -230,40 +131,6 @@ class StudentProfileResource extends JsonResource
                     'earned_at' => $level->pivot->earned_at,
                 ];
             })->values();
-    }
-
-    /**
-     * Get authorized courses for the user
-     *
-     * @return AnonymousResourceCollection
-     */
-    protected function getAuthorizedCourses()
-    {
-        $courseAccess = app(CourseEntitlementService::class);
-        $enrollments = $this->relationLoaded('enrollments')
-            ? $this->enrollments
-            : $this->enrollments()
-                ->with(['course.accessPlans' => fn ($plans) => $plans->where('is_active', true)])
-                ->get();
-
-        $courses = $enrollments
-            ->pluck('course')
-            ->filter()
-            ->unique('id')
-            ->values();
-        $entitlements = $courseAccess->entitlementsFor(
-            (int) $this->id,
-            $courses->pluck('id')
-        );
-        $courses = $courses
-            ->filter(fn ($course): bool => (bool) (
-                $entitlements[(int) $course->id]['has_learning_access'] ?? false
-            ))
-            ->values();
-
-        app(CourseDurationService::class)->attachMany($courses);
-
-        return BaseCourseResource::collection($courses);
     }
 
     /** Only a valid unlisted share slug is a portfolio link; anything else reads as none. */

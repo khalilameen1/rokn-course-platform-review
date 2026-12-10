@@ -25,7 +25,6 @@ final class SocialLoginResponse
         }
 
         $profile = (new StudentProfileResource($result->user))
-            ->withoutLearningSnapshot()
             ->resolve($request);
         // A linked provider may differ from the provider which created the user.
         $profile['social_provider'] = $result->provider;

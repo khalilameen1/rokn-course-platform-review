@@ -127,12 +127,10 @@ final class BackfillCourseBadgesTest extends TestCase
             ->assertOk()->assertJsonCount(5, 'data.earned_badges');
     }
 
-    public function test_full_learning_profile_returns_enrolled_course_progress_and_badge(): void
+    public function test_profile_returns_badges_only_when_requested_and_progress_stays_in_learning(): void
     {
         $course = $this->course();
-        $learner = $this->enroll($course, 'full-profile');
-        $otherCourse = $this->course();
-        $this->enroll($otherCourse, 'other-full-profile');
+        $learner = $this->enroll($course, 'learning-profile');
         StudentSectionProgress::query()->create([
             'user_id' => $learner->id,
             'course_section_id' => $course->sections()->sole()->id,
@@ -143,13 +141,20 @@ final class BackfillCourseBadgesTest extends TestCase
 
         $this->actingAs($learner, 'api')->getJson('/api/v1/user/profile?include_learning=1')
             ->assertOk()
-            ->assertJsonCount(1, 'data.courses')
-            ->assertJsonPath('data.courses.0.id', $course->id)
-            ->assertJsonPath('data.lesson_progress.completed_lessons', 1)
-            ->assertJsonPath('data.lesson_progress.total_lessons_accessed', 1)
-            ->assertJsonPath('data.lesson_progress.completion_rate', 100)
+            ->assertJsonPath('data.id', $learner->id)
+            ->assertJsonMissingPath('data.courses')
+            ->assertJsonMissingPath('data.lesson_progress')
+            ->assertJsonMissingPath('data.earned_badges');
+
+        $this->getJson('/api/v1/user/profile?include_badges=1')
+            ->assertOk()
             ->assertJsonCount(1, 'data.earned_badges')
             ->assertJsonPath('data.earned_badges.0.course_id', $course->id);
+
+        $this->getJson("/api/v1/courses/{$course->id}/progress")
+            ->assertOk()
+            ->assertJsonPath('data.progress.completed_sections', 1)
+            ->assertJsonPath('data.progress.is_completed', true);
     }
 
     private function course(?Level $level = null): Course

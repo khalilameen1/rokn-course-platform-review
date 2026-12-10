@@ -229,7 +229,7 @@ export const getLearningDashboard = async ({
   });
   const secondaryRequest = Promise.allSettled([
     publicRequest.get('user/profile', {
-      params: {include_learning: 0, include_badges: 1},
+      params: {include_badges: 1},
       signal,
     }),
     publicRequest.get('streaks', {signal}),
