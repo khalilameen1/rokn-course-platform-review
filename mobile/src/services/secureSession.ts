@@ -83,7 +83,6 @@ export type SessionProfile = {
   [key: string]: unknown;
   id?: string | number;
   user_id?: string | number;
-  social_id?: string | number;
   email?: string;
   social_provider?: string;
   review?: boolean;
@@ -119,6 +118,16 @@ export const extractUserProfile = (value: unknown): SessionProfile => {
   return clean;
 };
 
+export const sessionAccountId = (value: unknown): string | null => {
+  const profile = extractUserProfile(value);
+  for (const identity of [profile.id, profile.user_id]) {
+    if (typeof identity !== 'string' && typeof identity !== 'number') continue;
+    const id = String(identity).trim();
+    if (id) return id;
+  }
+  return null;
+};
+
 /**
  * Process-local UI/operation ownership key. Prefer the durable account id and
  * use a one-way bearer fingerprint only for valid sessions whose provider did
@@ -127,13 +136,9 @@ export const extractUserProfile = (value: unknown): SessionProfile => {
  * the old shared `authenticated` bucket.
  */
 export const sessionIdentityKey = (value: unknown): string => {
-  const profile = extractUserProfile(value);
-  const stableAccountId = profile.id ?? profile.user_id;
-  if (stableAccountId !== undefined && stableAccountId !== null) {
-    const normalized = String(stableAccountId).trim();
-    if (normalized) {
-      return `account-${sha256Hex(`id:${normalized}`).slice(0, 32)}`;
-    }
+  const accountId = sessionAccountId(value);
+  if (accountId) {
+    return `account-${sha256Hex(`id:${accountId}`).slice(0, 32)}`;
   }
   const token = extractApiToken(value);
   return token

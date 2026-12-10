@@ -262,6 +262,8 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 `mobile/src/services/socialAuthAttemptIdentity.ts` يحدد هوية محاولة الدخول للتخزين والاستكمال واستعادة الجلسة
 تغيير رابط الرجوع أو إضافة إيصال الجلسة لا ينشئ محاولة جديدة وتظل إعادة التحقق مختلفة عن تسجيل الدخول
 فحوص الاستبدال والحذف المشروط في `secureSession.test.ts` وفحوص الاستكمال والاستعادة تغطي المستهلكين
+[الجلسة](../mobile/src/services/secureSession.ts) تحدد معرّف الحساب للمشاهد والبيانات المحلية
+[التخزين المحلي](../mobile/src/services/accountStorage.ts) يخصص للجلسة السارية التي ينقصها معرّف الحساب نطاقًا منفصلًا بمفتاح مشتق من الجلسة
 
 الشاشات الخاصة تتسجل في `mobile/src/navigation/accountScreens.ts` ويُشتق منها قرار الرجوع للزائر بعد إلغاء الدخول
 المسارات العامة للكورس ومعاينة الريلز تظل خارج بوابة الحساب

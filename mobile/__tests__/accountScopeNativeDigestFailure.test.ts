@@ -45,6 +45,41 @@ describe('account scope without native digest availability', () => {
     expect(Crypto.digestStringAsync).not.toHaveBeenCalled();
   });
 
+  it.each([
+    {},
+    {id: ' '},
+    {social_id: 'old-provider-identity', email: 'previous@example.test'},
+  ])(
+    'keeps cached drafts separate for two authenticated sessions without an account id %j',
+    async user => {
+      mockSnapshot = {
+        ready: true,
+        session: {user, api_token: 'first-local-session'},
+        epoch: 5,
+      };
+      const first = await captureAccountSessionBoundary();
+      await AsyncStorage.setItem(
+        await accountScopedStorageKey('draft', first),
+        'first draft',
+      );
+
+      mockSnapshot = {
+        ready: true,
+        session: {user, api_token: 'second-local-session'},
+        epoch: 6,
+      };
+      const second = await captureAccountSessionBoundary();
+      expect(second.scope).not.toBe(first.scope);
+      expect(first.scope).toMatch(/^user-[0-9a-f]{24}$/);
+      expect(second.scope).toMatch(/^user-[0-9a-f]{24}$/);
+      expect(
+        await AsyncStorage.getItem(
+          await accountScopedStorageKey('draft', second),
+        ),
+      ).toBeNull();
+    },
+  );
+
   it('preserves guest keys and does not share them with an authenticated account', async () => {
     const guestId = '11111111-1111-4111-8111-111111111111';
     await AsyncStorage.setItem('@rokn/guest-storage-id/v1', guestId);

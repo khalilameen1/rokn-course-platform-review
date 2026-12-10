@@ -13,6 +13,7 @@ import {
   loadSecureSession,
   peekSecureSession,
   saveSecureSession,
+  sessionAccountId,
   sessionIdentityKey,
 } from './secureSession';
 export enum AsyncKeys {
@@ -95,17 +96,15 @@ const accountStorageScopeForSession = async (
 ): Promise<string> => {
   // Bootstrap owns the native keychain read. Storage consumers must not start
   // a second read that can hold guest screens indefinitely on a locked device.
-  const profile = extractUserProfile(session);
-  const stableIdentity =
-    profile?.id ?? profile?.user_id ?? profile?.social_id ?? profile?.email;
-  if (stableIdentity === undefined || stableIdentity === null) {
-    return `guest-${await storageIdentityHash(
-      await getGuestStorageIdentity(),
-    )}`;
+  const accountId = sessionAccountId(session);
+  if (accountId) {
+    return `user-${storageIdentityHash(accountId.toLowerCase())}`;
   }
-  const normalizedIdentity = String(stableIdentity).trim().toLowerCase();
-  const identityHash = await storageIdentityHash(normalizedIdentity);
-  return `user-${identityHash}`;
+  const sessionKey = sessionIdentityKey(session);
+  if (sessionKey !== 'guest') {
+    return `user-${storageIdentityHash(sessionKey)}`;
+  }
+  return getCurrentGuestJourneyScope();
 };
 
 export const getCurrentAccountStorageScope = async (): Promise<string> => {
