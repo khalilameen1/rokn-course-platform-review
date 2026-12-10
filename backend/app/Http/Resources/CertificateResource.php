@@ -59,9 +59,7 @@ class CertificateResource extends JsonResource
                 ? $this->resource->scheduledArtifactRetryAt()?->toIso8601String()
                 : null,
             'verification_level' => $this->verification_level ?? 'completion',
-            'verification_label' => ($this->verification_level ?? 'completion') === 'reviewed_project'
-                ? 'إتمام الكورس ومراجعة المشروع'
-                : 'إتمام الكورس',
+            'verification_label' => $this->resource->verificationLabel(),
             'generated_at' => $this->generated_at?->format('c'),
         ];
     }

@@ -39,9 +39,7 @@ final class PublicCertificateController extends Controller
             'issued_at' => $certificate->generated_at?->locale('ar')->translatedFormat('j F Y'),
             'status' => $revoked ? 'revoked' : 'active',
             'status_label' => $revoked ? 'شهادة ملغاة' : 'شهادة سارية',
-            'verification_label' => $certificate->verification_level === 'reviewed_project'
-                ? 'إتمام الكورس ومراجعة المشروع'
-                : 'إتمام الكورس',
+            'verification_label' => $certificate->verificationLabel(),
             'verification_url' => RoknPublicUrl::certificate((string) $certificate->public_id),
             'artifact_url' => $artifactReady
                 ? RoknPublicUrl::certificateArtifact((string) $certificate->public_id)

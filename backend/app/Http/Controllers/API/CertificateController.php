@@ -104,17 +104,7 @@ final class CertificateController extends Controller
         if (! $certificate) {
             return $this->responses->error('لم تصدر الشهادة بعد', 404, null, ['code' => 'certificate_not_issued']);
         }
-        if (! $certificate->isActiveCredential()) {
-            return $this->responses->error('هذه الشهادة ملغاة', 410, null, ['code' => 'certificate_revoked']);
-        }
-        if (! $certificate->hasCompleteCredentialSnapshot()) {
-            return $this->invalidSnapshotResponse();
-        }
-        if (! $certificate->hasStoredArtifact()) {
-            return $this->pendingResponse($certificate);
-        }
-
-        return $this->responses->success(new CertificateResource($certificate, true), 'تم تحميل الشهادة');
+        return $this->existingResponse($certificate);
     }
 
     /** Issue a new certificate or recover its pending artifact. */
@@ -132,17 +122,7 @@ final class CertificateController extends Controller
         $certificate?->setRelation('user', $user);
 
         if ($certificate) {
-            if (! $certificate->isActiveCredential()) {
-                return $this->responses->error('هذه الشهادة ملغاة', 410, null, ['code' => 'certificate_revoked']);
-            }
-            if (! $certificate->hasCompleteCredentialSnapshot()) {
-                return $this->invalidSnapshotResponse();
-            }
-            if (! $certificate->hasStoredArtifact()) {
-                return $this->pendingResponse($certificate, requestRecovery: true);
-            }
-
-            return $this->responses->success(new CertificateResource($certificate, true), 'تم تحميل الشهادة');
+            return $this->existingResponse($certificate, requestRecovery: true);
         }
 
         $course = Course::find($courseId);
@@ -204,6 +184,21 @@ final class CertificateController extends Controller
         }
 
         return $this->responses->success(new CertificateResource($certificate, true), 'تم إصدار الشهادة');
+    }
+
+    private function existingResponse(Certificate $certificate, bool $requestRecovery = false): JsonResponse
+    {
+        if (! $certificate->isActiveCredential()) {
+            return $this->responses->error('هذه الشهادة ملغاة', 410, null, ['code' => 'certificate_revoked']);
+        }
+        if (! $certificate->hasCompleteCredentialSnapshot()) {
+            return $this->invalidSnapshotResponse();
+        }
+        if (! $certificate->hasStoredArtifact()) {
+            return $this->pendingResponse($certificate, $requestRecovery);
+        }
+
+        return $this->responses->success(new CertificateResource($certificate, true), 'تم تحميل الشهادة');
     }
 
     /** @param array{included:bool,available:bool,reason:string} $eligibility */

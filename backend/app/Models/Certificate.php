@@ -175,6 +175,13 @@ class Certificate extends Model
         return $this->status === 'active' && ! $this->isRevokedCredential();
     }
 
+    public function verificationLabel(): string
+    {
+        return $this->verification_level === 'reviewed_project'
+            ? 'إتمام الكورس ومراجعة المشروع'
+            : 'إتمام الكورس';
+    }
+
     public static function artifactStaleBefore(): CarbonInterface
     {
         return now()->subMinutes(max(2, (int) config('operations.certificate_recovery_stale_minutes', 5)));
