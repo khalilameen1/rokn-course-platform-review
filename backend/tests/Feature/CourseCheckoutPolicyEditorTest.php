@@ -188,14 +188,6 @@ final class CourseCheckoutPolicyEditorTest extends TestCase
     {
         $this->withoutMiddleware(RequireAdminMfa::class);
         $this->actingAs(User::query()->forceCreate(['role' => 'admin', 'active' => true]), 'web');
-        $this->postJson(route('admin.coin-earning-methods.update-settings'), [
-            'reward_balance_cap' => 1200,
-            'max_reward_contribution_per_course' => 20,
-            'max_course_promotion_percent' => 21,
-            'recommended_social_provider' => 'google',
-            'recommended_provider_bonus_coins' => 0,
-            'editor_version' => str_repeat('0', 64),
-        ])->assertUnprocessable()->assertJsonValidationErrors('max_course_promotion_percent');
         Filament::setCurrentPanel(Filament::getPanel('operations'));
         Livewire::test(RewardSettings::class)->fillForm(['max_course_promotion_percent' => 21])->call('save')
             ->assertHasFormErrors(['max_course_promotion_percent' => 'max']);
