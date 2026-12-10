@@ -289,9 +289,7 @@ final class CourseRevisionResolver
                 'source_project_id' => (int) $project->id,
                 'current_project_id' => $currentProject ? (int) $currentProject->id : null,
                 'current_section_id' => $currentSection ? (int) $currentSection->id : null,
-                'published_revision' => (int) (
-                    $canonical->last_published_authoring_version ?: $canonical->authoring_version
-                ),
+                'published_revision' => $canonical->publishedRevision(),
                 'reload_endpoint' => "/api/v1/courses/{$canonical->id}/details",
             ];
         }, 3);

@@ -93,9 +93,7 @@ final readonly class WatchHistoryRecorder
 
             return ['state' => self::REVISION_CHANGED, 'data' => [
                 'course_id' => (int) $canonical->id,
-                'published_revision' => (int) (
-                    $canonical->last_published_authoring_version ?: $canonical->authoring_version
-                ),
+                'published_revision' => $canonical->publishedRevision(),
                 'reload_endpoint' => "/api/v1/courses/{$canonical->id}/details",
             ]];
         }

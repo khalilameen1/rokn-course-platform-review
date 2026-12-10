@@ -147,9 +147,7 @@ class BaseCourseResource extends JsonResource
             'id' => (int) $this->id,
             // A loaded course map names one immutable published graph. Mobile
             // uses this token to replace a stale back-stack map after publish.
-            'published_revision' => max(0, (int) (
-                $this->last_published_authoring_version ?: $this->authoring_version
-            )),
+            'published_revision' => max(0, $this->resource->publishedRevision()),
             'share_url' => $courseShareable
                 ? RoknPublicUrl::course((int) $this->id)
                 : null,

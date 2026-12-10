@@ -163,6 +163,8 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 ابدأ من [المسودة والنشر](#studio) ثم [الرئيسية والتفاصيل](#catalogue) بنفس الطالب
 افحص [اختيار نسخة الكورس للطالب](../backend/app/Services/CourseRevisionResolver.php) قبل ما تعتبر اختلاف المحتوى مشكلة كاش
+رقم النسخة المنشورة مصدره `Course::publishedRevision` في [موديل الكورس](../backend/app/Models/Course.php) وتستخدمه القراءة والتشغيل وسجل المشاهدة والشهادة والدفع
+فحص النسخة وقت التنفيذ يظل داخل قفل المعاملة ولا يعتمد على رقم أرسله العميل
 
 <a id="startup"></a>
 

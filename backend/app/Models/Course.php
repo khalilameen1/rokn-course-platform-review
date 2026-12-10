@@ -84,9 +84,15 @@ class Course extends Model
         });
     }
 
+    public function publishedRevision(): int
+    {
+        // Authoring edits must not replace the revision already exposed to learners.
+        return (int) ($this->last_published_authoring_version ?: $this->authoring_version);
+    }
+
     public function checkoutRevision(): int
     {
-        return max(1, (int) ($this->last_published_authoring_version ?: $this->authoring_version));
+        return max(1, $this->publishedRevision());
     }
 
     public function allowsContentEditing(): bool

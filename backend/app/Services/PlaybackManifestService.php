@@ -51,7 +51,7 @@ final class PlaybackManifestService
             $canonical = $graceRevision->canonicalCourse()->firstOrFail();
             throw new CourseRevisionChangedException(
                 (int) $canonical->id,
-                (int) ($canonical->last_published_authoring_version ?: $canonical->authoring_version)
+                $canonical->publishedRevision()
             );
         }
         $publishedOrGrace = $course
@@ -132,11 +132,7 @@ final class PlaybackManifestService
             if (! $lockedCourse || ! $currentLesson) {
                 throw new CourseRevisionChangedException(
                     (int) ($lockedCourse?->id ?? $course->id),
-                    (int) (
-                        $lockedCourse?->last_published_authoring_version
-                        ?: $lockedCourse?->authoring_version
-                        ?: 1
-                    )
+                    ($lockedCourse?->publishedRevision() ?: 1)
                 );
             }
 
@@ -189,7 +185,7 @@ final class PlaybackManifestService
                 $canonical = $graceContext['canonical_course'];
                 throw new CourseRevisionChangedException(
                     (int) $canonical->id,
-                    (int) ($canonical->last_published_authoring_version ?: $canonical->getAttribute('authoring_version'))
+                    $canonical->publishedRevision()
                 );
             }
 

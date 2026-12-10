@@ -87,7 +87,7 @@ final class CurriculumCompletionService
                 return null;
             }
 
-            $revision = max(1, (int) ($course->last_published_authoring_version ?: $course->authoring_version ?: 1));
+            $revision = max(1, $course->publishedRevision());
             $completion = [
                 'completed_curriculum_revision' => $revision,
                 'curriculum_completed_at' => now(),

@@ -139,9 +139,7 @@ final readonly class CertificateIssuanceSnapshotService
 
     private function earnedGraph(Course $course, int $earnedRevision): ?Course
     {
-        $currentRevision = max(1, (int) (
-            $course->last_published_authoring_version ?: $course->authoring_version ?: 1
-        ));
+        $currentRevision = max(1, $course->publishedRevision());
         if ($currentRevision === $earnedRevision) {
             return $course;
         }

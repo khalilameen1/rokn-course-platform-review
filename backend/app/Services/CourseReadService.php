@@ -118,10 +118,7 @@ final readonly class CourseReadService
             return null;
         }
 
-        return max(
-            0,
-            (int) ($course->last_published_authoring_version ?: $course->authoring_version)
-        );
+        return max(0, $course->publishedRevision());
     }
 
     private function loadDetailedCourse(

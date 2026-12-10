@@ -64,9 +64,7 @@ final class AdminCourseLifecycleService
 
             // Unlisting must leave the learner revision unchanged.
             $publishedRevision = $course->isPublishedForLearning()
-                ? ['last_published_authoring_version' => max(1, (int) (
-                    $course->last_published_authoring_version ?: $course->authoring_version
-                ))]
+                ? ['last_published_authoring_version' => max(1, $course->publishedRevision())]
                 : [];
             $course->forceFill([
                 'is_catalog_visible' => false,
