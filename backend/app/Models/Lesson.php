@@ -122,7 +122,7 @@ class Lesson extends Model
                 $states->where('status', 'ready')
                     ->where('duration_seconds', '>', 0)
                     ->whereNotNull('last_reconciled_at')
-                    ->where('integrity_status', '<>', 'quarantined')
+                    ->whereNot(fn (Builder $state) => $state->quarantined())
                     ->whereRaw('LOWER(TRIM(lesson_media_states.provider_media_id)) = LOWER(TRIM(lessons.bunny_video_id))');
             });
     }
@@ -145,7 +145,7 @@ class Lesson extends Model
             && $state->status === 'ready'
             && (int) $state->duration_seconds > 0
             && $state->last_reconciled_at !== null
-            && $state->integrity_status !== 'quarantined';
+            && ! $state->isQuarantined();
     }
 
     /** @return HasMany<PlaybackSession, $this> */

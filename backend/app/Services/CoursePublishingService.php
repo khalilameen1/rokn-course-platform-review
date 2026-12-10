@@ -236,8 +236,7 @@ class CoursePublishingService
                             strtolower(trim((string) $lesson->bunny_video_id)),
                             strtolower(trim((string) $mediaState->provider_media_id))
                         )
-                        || $mediaState->integrity_status === 'quarantined'
-                        || $mediaState->quarantined_at !== null
+                        || $mediaState->isQuarantined()
                         || $mediaState->hasBlockingIntegrityIssue()
                     ) {
                         $issues["{$moduleLabel}: الفيديو «{$reelTitle}» غير جاهز للمشاهدة"] = 'media';

@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Traits\InvalidatesCourseCatalogue;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 final class LessonMediaState extends Model
 {
     use InvalidatesCourseCatalogue;
+
+    private const QUARANTINED = 'quarantined';
 
     public const BLOCKING_INTEGRITY_CODES = [
         'missing_secure_source',
@@ -75,6 +78,20 @@ final class LessonMediaState extends Model
             'last_reconciled_at',
             'quarantined_at',
         ]);
+    }
+
+    public function isQuarantined(): bool
+    {
+        return $this->integrity_status === self::QUARANTINED || $this->quarantined_at !== null;
+    }
+
+    /** @param Builder<LessonMediaState> $query */
+    public function scopeQuarantined(Builder $query): void
+    {
+        $query->where(fn (Builder $state) => $state
+            ->whereNotNull('integrity_status')
+            ->where('integrity_status', self::QUARANTINED)
+            ->orWhereNotNull('quarantined_at'));
     }
 
     public function hasBlockingIntegrityIssue(): bool

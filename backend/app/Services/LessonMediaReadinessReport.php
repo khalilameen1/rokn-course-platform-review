@@ -31,12 +31,14 @@ final class LessonMediaReadinessReport
                                 ->orWhereNull('last_reconciled_at')
                                 ->orWhereNull('duration_seconds')
                                 ->orWhere('duration_seconds', '<=', 0)
-                                ->orWhereNotNull('quarantined_at')
                                 ->orWhereRaw(
                                     "LOWER(TRIM(COALESCE(lesson_media_states.provider_media_id, ''))) <> LOWER(TRIM(COALESCE(lessons.bunny_video_id, '')))"
                                 );
                             if ($hasIntegrityState) {
-                                $health->orWhereIn('integrity_status', ['attention', 'quarantined']);
+                                $health->orWhere(fn ($state) => $state->quarantined())
+                                    ->orWhere('integrity_status', 'attention');
+                            } else {
+                                $health->orWhereNotNull('quarantined_at');
                             }
                         });
                     });
@@ -66,10 +68,7 @@ final class LessonMediaReadinessReport
                         "LOWER(TRIM(COALESCE(lesson_media_states.provider_media_id, ''))) = LOWER(TRIM(COALESCE(lessons.bunny_video_id, '')))"
                     );
                 if ($hasIntegrityState) {
-                    $state->where(function ($integrity): void {
-                        $integrity->whereNull('integrity_status')
-                            ->orWhere('integrity_status', '<>', 'quarantined');
-                    });
+                    $state->whereNot(fn ($integrity) => $integrity->quarantined());
                 }
             })
             ->chunkById(250, function ($lessons) use (&$mediaReadyCount): void {
@@ -89,7 +88,7 @@ final class LessonMediaReadinessReport
             $playbackStatus = match (true) {
                 $this->mediaIsVerifiedForPlayback($lesson) => 'ready',
                 ! $lesson->usesBunnyVideo() => 'misconfigured',
-                $state?->integrity_status === 'quarantined', $state?->quarantined_at !== null => 'quarantined',
+                $state?->isQuarantined() === true => 'quarantined',
                 in_array((string) $state?->status, ['processing', 'failed'], true) => (string) $state->status,
                 default => 'not_ready',
             };
@@ -109,7 +108,6 @@ final class LessonMediaReadinessReport
 
         return $lesson->hasReadyMediaState()
             && $state !== null
-            && $state->quarantined_at === null
             && ! $state->hasBlockingIntegrityIssue();
     }
 

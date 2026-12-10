@@ -162,7 +162,7 @@ final class PlaybackManifestService
             $lessonGuid = strtolower(trim((string) $currentLesson->bunny_video_id));
             $stateGuid = strtolower(trim((string) $lockedState?->provider_media_id));
             if (! $currentLesson->usesBunnyVideo() || ! $lockedState || ! hash_equals($lessonGuid, $stateGuid)
-                || $lockedState->status === 'failed' || $lockedState->integrity_status === 'quarantined') {
+                || $lockedState->status === 'failed' || $lockedState->isQuarantined()) {
                 throw new RuntimeException('The lesson video is unavailable.');
             }
             $currentLesson->setRelation('mediaState', $lockedState);

@@ -671,6 +671,10 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 - [PlaybackManifestService::issue](../backend/app/Services/PlaybackManifestService.php) ← `POST /api/v1/lessons/{lesson}/playback-manifest`
 
+[LessonMediaState](../backend/app/Models/LessonMediaState.php) يحدد إيقاف تشغيل الفيديو لو اتسجلت حالة العزل أو وقتها
+المعاينة في الكتالوج وخريطة الكورس وطلب رابط التشغيل تستخدم نفس القرار
+النشر وفحص التشغيل في الداش يتطلبان تحققًا أدق من إتاحة طلب رابط المقطع المنشور أثناء عطل مؤقت في الفحص
+
 **خدمات مرتبطة بالرحلة**<br>
 [LessonMediaDeliveryService](../backend/app/Services/LessonMediaDeliveryService.php) · [BunnyDeliveryService](../backend/app/Services/BunnyDeliveryService.php)
 

@@ -17,6 +17,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Mockery;
 use Mockery\MockInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\Support\RecordsRowLocks;
 
@@ -79,6 +80,50 @@ final class LessonMediaDeliveryContractTest extends ApiTestCase
         self::assertFalse(Lesson::playablePreview()->whereKey(10)->exists());
         $this->manifest()->assertStatus(409)->assertJsonPath('code', 'video_processing');
         self::assertSame(0, DB::table('playback_sessions')->count());
+    }
+
+    #[DataProvider('explicitQuarantineMarkers')]
+    public function test_course_map_and_manifest_use_the_same_explicit_quarantine(string $marker): void
+    {
+        $this->readyLesson();
+        $this->enroll();
+        DB::table('lessons')->where('id', 10)->update(['is_opened' => true]);
+        $this->signedPlayback();
+
+        $lesson = fn () => Lesson::with('mediaState')->findOrFail(10);
+        $current = $this->manifest()->assertOk()->json('data.playback_session_id');
+        $refresh = fn () => $this->manifest(['playback_session_id' => $current]);
+        self::assertTrue($this->mapSections()[$this->sectionId]['is_preview']);
+        self::assertTrue(Lesson::playablePreview()->whereKey(10)->exists());
+
+        $this->mediaState($marker === 'status'
+            ? ['integrity_status' => 'quarantined']
+            : ['quarantined_at' => now()]);
+        $section = $this->mapSections()[$this->sectionId];
+        self::assertTrue($section['is_locked']);
+        self::assertFalse($section['is_preview']);
+        self::assertArrayNotHasKey('content', $section);
+        self::assertFalse($lesson()->isPlayablePreview());
+        self::assertFalse(Lesson::playablePreview()->whereKey(10)->exists());
+        $refresh()->assertStatus(409)->assertJsonPath('code', 'video_unavailable');
+        $this->assertDatabaseCount('playback_sessions', 1);
+
+        $this->mediaState([
+            'integrity_status' => 'attention',
+            'integrity_issues' => json_encode([['code' => 'manifest_unreachable']], JSON_THROW_ON_ERROR),
+            'quarantined_at' => null,
+        ]);
+        self::assertTrue($lesson()->isPlayablePreview());
+        self::assertTrue(Lesson::playablePreview()->whereKey(10)->exists());
+        self::assertTrue($this->mapSections()[$this->sectionId]['is_preview']);
+        $refresh()->assertOk()->assertJsonPath('data.playback_session_id', $current);
+        $this->assertDatabaseCount('playback_sessions', 1);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function explicitQuarantineMarkers(): array
+    {
+        return ['status marker' => ['status'], 'timestamp marker' => ['timestamp']];
     }
 
     public function test_lessons_have_one_secure_stream_delivery_source(): void
