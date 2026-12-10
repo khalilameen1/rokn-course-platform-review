@@ -11,15 +11,12 @@ use App\Services\ApiResponseService;
 use App\Services\SupportCaseAttachmentDeliveryService;
 use App\Services\SupportCaseReadService;
 use App\Services\SupportCaseService;
-use App\Services\SupportCaseSubmissionService;
-use App\Support\ClientDiagnostics;
-use App\Support\PrivacyFingerprint;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 final class FeedbackController extends Controller
 {
@@ -33,6 +30,7 @@ final class FeedbackController extends Controller
         $validated = $request->validate([
             'page' => 'nullable|integer|min:1|max:100000',
             'pagination_mode' => 'nullable|in:cursor',
+            'status_scope' => 'nullable|in:open',
             'before_id' => 'nullable|integer|min:1|prohibited_unless:pagination_mode,cursor',
         ]);
 
@@ -41,32 +39,9 @@ final class FeedbackController extends Controller
             (int) ($validated['page'] ?? 1),
             ($validated['pagination_mode'] ?? null) === 'cursor',
             isset($validated['before_id']) ? (int) $validated['before_id'] : null,
-            $request->query('view') === 'summary'
+            $request->query('view') === 'summary',
+            ($validated['status_scope'] ?? null) === 'open',
         ), 'تم تحميل الحالات');
-    }
-
-    public function store(
-        Request $request,
-        SupportCaseSubmissionService $submissions,
-        ApiResponseService $responses
-    ): JsonResponse {
-        $this->ensureRequestIdentity($request);
-        $validated = $request->validate($this->writeRules());
-        $result = $submissions->submit(
-            $validated,
-            $request->user('api'),
-            $request->file('screenshot'),
-            $this->trustedClientRelease($request) + [
-                'request_id' => PrivacyFingerprint::make($request->header('X-Request-Id')),
-                'ip_hash' => hash_hmac('sha256', (string) $request->ip(), (string) config('app.key')),
-                'user_agent' => PrivacyFingerprint::make($request->userAgent()),
-            ]
-        );
-
-        return $responses->success(
-            $this->reads->customerPayload($result->report) + ['replayed' => $result->replayed],
-            'وصلتنا رسالتك', $result->replayed ? 200 : 201
-        );
     }
 
     public function show(
@@ -98,7 +73,7 @@ final class FeedbackController extends Controller
             $report, $user, trim($validated['message']), $validated['client_request_id'], $request->file('screenshot')
         );
 
-        return $responses->success($this->reads->customerPayload($report->fresh()), 'تم إرسال الرد');
+        return $responses->success($this->reads->customerPayload($report->fresh(), includeStaffReplies: false), 'تم إرسال الرد');
     }
 
     public function attachment(
@@ -118,37 +93,11 @@ final class FeedbackController extends Controller
 
         return response($bytes, 200, [
             'Content-Type' => (string) ($file->mime_type ?: 'image/jpeg'),
-            'Content-Disposition' => 'inline; filename="'.$name.'"',
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_INLINE, $name),
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
             'Referrer-Policy' => 'no-referrer',
         ]);
-    }
-
-    private function writeRules(): array
-    {
-        $screenKey = config('learner_contracts.feedback_screen_key');
-
-        return [
-            'client_request_id' => ['required', 'uuid'],
-            'category' => ['required', Rule::in(array_keys(FeedbackReport::CATEGORIES))],
-            'message' => ['required', 'string', 'min:'.config('learner_contracts.feedback_message.minimum_report_length'), 'max:'.config('learner_contracts.feedback_message.maximum_length')],
-            'requester_email' => ['nullable', 'email:rfc', 'max:254'],
-            'screen_key' => ['nullable', 'string', 'max:'.$screenKey['max_length'], 'regex:/^['.$screenKey['character_class'].']+$/D'],
-            'course_id' => 'nullable|integer|exists:courses,id',
-            'lesson_id' => 'nullable|integer|exists:lessons,id',
-            'order_id' => 'nullable|integer|exists:orders,id',
-            'platform' => ['nullable', Rule::in(['android', 'ios', 'web'])],
-            'app_version' => 'nullable|string|max:32',
-            'build_number' => 'nullable|integer|min:1|max:'.config('learner_contracts.diagnostic_build.maximum'),
-            'os_major' => 'nullable|integer|min:1|max:255',
-            'locale' => 'nullable|string|max:16',
-            'screen_size' => ['nullable', 'string', 'max:32', 'regex:/^\d{2,5}x\d{2,5}$/'],
-            'font_scale' => 'nullable|numeric|min:0.5|max:4',
-            'device_tier' => ['nullable', Rule::in(ClientDiagnostics::DEVICE_TIERS)],
-            'network_type' => ['nullable', Rule::in(ClientDiagnostics::NETWORK_TYPES)],
-            'screenshot' => $this->screenshotRules(),
-        ];
     }
 
     private function screenshotRules(): array
@@ -175,39 +124,4 @@ final class FeedbackController extends Controller
         ]);
     }
 
-    /** @return array{platform:?string,app_version:?string,build_number:?int} */
-    private function trustedClientRelease(Request $request): array
-    {
-        $empty = ['platform' => null, 'app_version' => null, 'build_number' => null];
-        $platform = strtolower(trim((string) $request->header('X-Rokn-Platform')));
-        $version = trim((string) $request->header('X-Rokn-App-Version'));
-        $build = filter_var(
-            $request->header('X-Rokn-App-Build'),
-            FILTER_VALIDATE_INT,
-            ['options' => ['min_range' => 1, 'max_range' => config('learner_contracts.diagnostic_build.maximum')]]
-        );
-
-        if (! in_array($platform, ['android', 'ios'], true)
-            || preg_match('/\A\d{1,6}(?:\.\d{1,6}){1,3}(?:[-+][0-9A-Za-z.-]{1,16})?\z/', $version) !== 1
-            || $build === false) {
-            return $empty;
-        }
-
-        try {
-            $buildColumn = $platform === 'ios' ? 'build_number' : 'version_code';
-            $known = DB::table('app_versions')
-                ->where('platform', $platform)
-                ->where('version_name', $version)
-                ->where($buildColumn, (int) $build)
-                ->exists();
-        } catch (\Throwable) {
-            return $empty;
-        }
-
-        return $known ? [
-            'platform' => $platform,
-            'app_version' => $version,
-            'build_number' => (int) $build,
-        ] : $empty;
-    }
 }

@@ -14,12 +14,9 @@ final class SupportCaseAttachmentDeliveryService
     {
         abort_unless($attachment->scan_status === 'sanitized', 404);
         $storage = Storage::disk((string) $attachment->disk);
-        abort_unless($storage->exists((string) $attachment->path), 410);
         $bytes = $storage->get((string) $attachment->path);
-        if ($attachment->sha256 && ! hash_equals((string) $attachment->sha256, hash('sha256', $bytes))) {
-            $attachment->update(['scan_status' => 'corrupt']);
-            abort(410);
-        }
+        abort_unless(is_string($bytes), 410);
+        abort_if($attachment->sha256 && ! hash_equals((string) $attachment->sha256, hash('sha256', $bytes)), 410);
 
         return $bytes;
     }
