@@ -11,6 +11,18 @@ use Illuminate\Support\Str;
 
 final class CourseContentNotificationService
 {
+    public static function notifyPublication(Course $course, int $revision, bool $firstPublication): void
+    {
+        $deliveryKey = 'course-published:'.$course->id.':v'.$revision;
+        if ($firstPublication) {
+            if ($course->is_catalog_visible) {
+                self::notifyNewCourse($course, $deliveryKey.':new');
+            }
+        } else {
+            self::notifyCourseUpdate($course, $deliveryKey);
+        }
+    }
+
     /**
      * Send notification for a new course lesson.
      */
