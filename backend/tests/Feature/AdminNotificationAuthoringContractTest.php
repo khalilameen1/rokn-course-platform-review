@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Filament\Resources\NotificationCampaignResource;
 use App\Filament\Resources\NotificationCampaignResource\Pages\ListNotificationCampaigns;
 use App\Filament\Resources\NotificationTemplateResource;
+use App\Filament\Resources\NotificationTemplateResource\Pages\EditNotificationTemplate;
 use App\Filament\Resources\NotificationTemplateResource\Pages\ListNotificationTemplates;
 use App\Filament\Resources\StudentResource;
 use App\Http\Controllers\Admin\UsersController;
@@ -18,20 +19,17 @@ use App\Models\CourseSection;
 use App\Models\Lesson;
 use App\Models\NotificationCampaign;
 use App\Models\User;
-use App\Services\AdminNotificationTemplateAuthoringService;
 use App\Services\CourseContentNotificationService;
 use App\Services\CoursePublishingService;
 use DOMDocument;
 use DOMXPath;
 use Filament\Facades\Filament;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use Mockery;
 use Tests\TestCase;
@@ -83,17 +81,15 @@ final class AdminNotificationAuthoringContractTest extends TestCase
             ->assertDontSee('rokn://course/9876', false);
     }
 
-    public function test_template_authoring_cannot_create_unwired_event_keys(): void
+    public function test_template_list_sends_staff_to_campaigns_instead_of_creating_unpublished_announcements(): void
     {
         $this->actingAs($this->admin, 'web')
             ->get(route('admin.admin_notifications.create'))
-            ->assertRedirect(NotificationTemplateResource::getUrl('create'));
-
-        foreach (['made_up_event', 'new_quiz'] as $key) {
-            $this->postTemplate(['system_key' => $key, 'surface' => 'transactional'])
-                ->assertSessionHasErrors('system_key');
-        }
-        self::assertFalse(AdminNotification::query()->whereIn('system_key', ['made_up_event', 'new_quiz'])->exists());
+            ->assertRedirect(NotificationCampaignResource::getUrl('create'));
+        $this->get(NotificationTemplateResource::getUrl())
+            ->assertOk()->assertSee(NotificationCampaignResource::getUrl('create'))->assertDontSee('إعلان جديد');
+        $this->get(NotificationTemplateResource::getUrl().'/create')->assertNotFound();
+        self::assertFalse(AdminNotification::query()->whereNull('system_key')->exists());
     }
 
     public function test_quiz_is_not_an_available_notification_family(): void
@@ -142,15 +138,13 @@ final class AdminNotificationAuthoringContractTest extends TestCase
 
     public function test_template_and_course_links_are_canonical_app_links(): void
     {
-        // Service-level normalisation is also proven in
-        // AdminNotificationTemplateOwnershipTest::test_template_copy_schedule_link_and_photo_commit_with_the_receipt.
-        $this->postTemplate(['link' => 'https://rokn.app/courses/12/lesson/34', 'action_label_ar' => 'افتح الدرس'])
-            ->assertRedirect(route('admin.admin_notifications.index'))
-            ->assertSessionHasNoErrors();
-        self::assertSame(
-            'rokn://course/12/lesson/34',
-            AdminNotification::query()->where('title_ar', 'إعلان يدوي جديد')->sole()->link
-        );
+        $this->actingAs($this->admin, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $template = AdminNotification::query()->where('system_key', 'coin_offer')->sole();
+        Livewire::test(EditNotificationTemplate::class, ['record' => $template->id])
+            ->fillForm(['link' => 'https://rokn.app/courses/12/lesson/34', 'action_label_ar' => 'افتح الدرس'])
+            ->call('save')->assertHasNoFormErrors();
+        self::assertSame('rokn://course/12/lesson/34', $template->fresh()->link);
 
         $publishing = Mockery::mock(CoursePublishingService::class);
         $publishing->shouldReceive('audit')->andReturn(['ready' => true, 'issues' => []]);
@@ -172,51 +166,17 @@ final class AdminNotificationAuthoringContractTest extends TestCase
         self::assertSame(['rokn://course/'.$course->id, 'rokn://course/'.$course->id], $links);
     }
 
-    public function test_manual_messages_cannot_be_saved_to_an_unread_surface_or_with_a_dead_action(): void
+    public function test_legacy_announcement_is_shown_as_unpublished_with_its_artwork(): void
     {
-        $this->actingAs($this->admin, 'web')->get(route('admin.admin_notifications.create'))
-            ->assertRedirect(NotificationTemplateResource::getUrl('create'));
-
-        $this->postTemplate(['surface' => 'transactional'])->assertSessionHasErrors('surface');
-        $this->flushSession();
-        $this->postTemplate(['link' => 'rokn://wallet', 'action_label_ar' => ''])->assertSessionHasErrors('action_label_ar');
-        $this->flushSession();
-        $this->postTemplate(['link' => '', 'action_label_ar' => 'افتح'])->assertSessionHasErrors('link');
-        self::assertFalse(AdminNotification::query()->where('title_ar', 'إعلان يدوي جديد')->exists());
-
         config(['app.url' => 'https://localhost']);
-        $template = app(AdminNotificationTemplateAuthoringService::class)->create(
-            [...$this->templatePayload(), 'title_ar' => 'إعلان مصور'], (string) Str::uuid(),
-            UploadedFile::fake()->image('announcement.png', 24, 24), static function (): void {}
-        );
-        $imageUrl = $template->fresh()->photo?->assetPath();
-        self::assertNotNull($imageUrl);
+        $template = AdminNotification::query()->forceCreate([
+            'surface' => 'announcement', 'title_ar' => 'إعلان مصور', 'description_ar' => 'نص الإعلان', 'is_active' => true,
+        ]);
+        $photo = $template->allPhotos()->create(['type' => 'featured', 'path' => 'notifications/announcement.png']);
+        Storage::disk('public')->put($photo->path, 'fixture');
         $listing = $this->xpath($this->actingAs($this->admin, 'web')
-            ->get(NotificationTemplateResource::getUrl())->assertOk()->getContent());
-        self::assertSame(1, $listing->query('//img[@src="'.$imageUrl.'"]')->length);
-    }
-
-    /** @param array<string, mixed> $overrides */
-    private function postTemplate(array $overrides): TestResponse
-    {
-        return $this->actingAs($this->admin, 'web')
-            ->from(route('admin.admin_notifications.create'))
-            ->post(route('admin.admin_notifications.store'), [
-                ...$this->templatePayload(),
-                'authoring_request_id' => (string) Str::uuid(),
-                ...$overrides,
-            ]);
-    }
-
-    /** @return array<string, mixed> */
-    private function templatePayload(): array
-    {
-        return [
-            'system_key' => '', 'surface' => 'announcement', 'title_ar' => 'إعلان يدوي جديد',
-            'description_ar' => 'تفاصيل الإعلان اليدوي', 'link' => 'https://rokn.app/wallet',
-            'action_label_ar' => 'افتح الرصيد', 'priority' => 20, 'cooldown_hours' => 0,
-            'is_active' => '1', 'is_dismissible' => '1',
-        ];
+            ->get(NotificationTemplateResource::getUrl())->assertOk()->assertSee('إعلان قديم غير منشور')->getContent());
+        self::assertSame(1, $listing->query('//img[@src="'.$photo->assetPath().'"]')->length);
     }
 
     /** @param array<string, mixed> $overrides */

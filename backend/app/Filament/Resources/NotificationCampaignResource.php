@@ -114,8 +114,9 @@ final class NotificationCampaignResource extends DomainResource
             str_starts_with($link, 'rokn://profile/portfolio') => 'البورتفوليو',
             str_starts_with($link, 'rokn://profile/saved') => 'المحفوظات',
             str_starts_with($link, 'rokn://profile') => 'الملف الشخصي',
-            str_starts_with($link, 'rokn://support/') => 'الدعم',
+            $link === 'rokn://contact', str_starts_with($link, 'rokn://support/') => 'الدعم',
             str_starts_with($link, 'rokn://course/') => 'الكورس',
+            $link === '' => 'بدون وجهة',
             default => 'الرئيسية',
         };
     }
