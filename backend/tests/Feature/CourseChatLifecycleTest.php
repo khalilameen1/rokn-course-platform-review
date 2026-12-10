@@ -56,6 +56,16 @@ final class CourseChatLifecycleTest extends LearningPlatformTestCase
             '*' => Http::response(['choices' => [['message' => ['content' => 'رد']]]], 200),
         ]);
 
+        $user->forceFill(['coach_paused' => true])->save();
+        $pausedId = (string) Str::uuid();
+        $this->actingAs($user, 'api')->getJson('/api/v1/course-chat/messages?course_id='.$course->id)
+            ->assertOk()->assertJsonPath('data.coach_paused', true);
+        $this->actingAs($user, 'api')->postJson('/api/v1/courses/'.$course->id.'/chat', [
+            'message' => 'سؤال أثناء الإيقاف', 'client_request_id' => $pausedId,
+        ])->assertForbidden()->assertJsonPath('code', 'student_coach_paused');
+        $this->assertDatabaseMissing('course_chat_turns', ['client_request_id' => $pausedId]);
+        $user->forceFill(['coach_paused' => false])->save();
+
         $firstRequestId = (string) Str::uuid();
         $this->actingAs($user, 'api')
             ->postJson('/api/v1/courses/'.$course->id.'/chat', [
@@ -845,6 +855,12 @@ final class CourseChatLifecycleTest extends LearningPlatformTestCase
             ->deleteJson('/api/v1/course-chat/turns/'.$requestId)
             ->assertOk()
             ->assertJsonPath('code', 'chat_turn_cancelled');
+
+        $stream = $this->get('/api/v1/course-chat/turns/'.$requestId.'/events')->assertOk()->streamedContent();
+        self::assertStringContainsString('event: update', $stream);
+        self::assertStringContainsString('"turn_status":"cancelled"', $stream);
+        $this->actingAs($this->user(), 'api')->getJson('/api/v1/course-chat/turns/'.$requestId.'/events')->assertNotFound();
+        $this->actingAs($user, 'api');
 
         self::assertFalse($turns->markStreaming($turn->fresh()));
         self::assertFalse($turns->complete($turn->fresh(), 'رد وصل بعد الإلغاء'));
