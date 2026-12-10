@@ -47,14 +47,6 @@ const VideoSurface = (controller: VideoController) => {
     playbackBitratesKbps[controller.effectiveQuality] ?? Infinity,
     data.networkMaxBitrateKbps ?? Infinity,
   );
-  const showPlayer =
-    controller.appIsActive &&
-    controller.captureReady &&
-    !controller.unsupportedSource;
-  const videoKey = `${data.id}-${data.playbackSessionId || 'local'}-${
-    data.playbackManifestRevision || 0
-  }-${controller.effectiveQuality}-${controller.retryKey}`;
-
   return (
     <View
       style={[
@@ -71,12 +63,12 @@ const VideoSurface = (controller: VideoController) => {
           style={StyleSheet.absoluteFill}
         />
       )}
-      {showPlayer && (
+      {controller.showPlayer && (
         <Animated.View
           pointerEvents="none"
           style={[StyleSheet.absoluteFill, controller.zoom.style]}>
           <Video
-            key={videoKey}
+            key={controller.playerKey}
             ref={controller.videoRef}
             source={controller.playerSource}
             resizeMode={controller.resizeMode}
@@ -112,8 +104,6 @@ const VideoSurface = (controller: VideoController) => {
             preventsDisplaySleepDuringVideoPlayback={
               playbackEligible && !playbackPaused
             }
-            onAudioBecomingNoisy={controller.handleAudioBecomingNoisy}
-            onAudioFocusChanged={controller.handleAudioFocusChanged}
             style={StyleSheet.absoluteFill}
             bufferConfig={REEL_BUFFER_CONFIG}
             maxBitRate={Number.isFinite(bitrateKbps) ? bitrateKbps * 1000 : 0}

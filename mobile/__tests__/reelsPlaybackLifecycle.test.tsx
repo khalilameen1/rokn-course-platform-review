@@ -870,6 +870,67 @@ describe('reels native playback lifecycle', () => {
     }
   });
 
+  it('ignores callbacks from the decoder detached before returning to the same lesson', async () => {
+    const props = {
+      data: reel,
+      width: 390,
+      height: 844,
+      isVisible: true,
+      onComplete: jest.fn(),
+      onProgress: jest.fn(),
+      onContentFrameChange: jest.fn(),
+    };
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(<VideoComponent {...props} />);
+    });
+    try {
+      await reportIosVideoCapture(renderer);
+      const native = () =>
+        renderer.root.findByProps({testID: 'native-video'}).props;
+      const retired = native();
+      mockAppActive = false;
+      await ReactTestRenderer.act(() => {
+        renderer.update(<VideoComponent {...props} />);
+      });
+      mockAppActive = true;
+      await ReactTestRenderer.act(() => {
+        renderer.update(<VideoComponent {...props} />);
+      });
+
+      const load = {
+        currentTime: 0,
+        duration: 40,
+        naturalSize: {width: 1080, height: 1920},
+        textTracks: [],
+      };
+      const progress = {
+        currentTime: 12,
+        seekableDuration: 40,
+        playableDuration: 25,
+      };
+      await ReactTestRenderer.act(() => native().onLoad(load));
+      props.onContentFrameChange.mockClear();
+      await ReactTestRenderer.act(() => {
+        retired.onLoad({...load, naturalSize: {width: 1920, height: 1080}});
+        retired.onProgress(progress);
+        retired.onEnd();
+        retired.onAudioBecomingNoisy();
+      });
+      expect(props.onProgress).not.toHaveBeenCalled();
+      expect(props.onComplete).not.toHaveBeenCalled();
+      expect(props.onContentFrameChange).not.toHaveBeenCalled();
+      expect(native().paused).toBe(false);
+
+      await ReactTestRenderer.act(() => native().onProgress(progress));
+      expect(props.onProgress).toHaveBeenCalledWith(12, 40);
+      await ReactTestRenderer.act(() => native().onEnd());
+      expect(props.onComplete).toHaveBeenCalledTimes(1);
+    } finally {
+      await ReactTestRenderer.act(() => renderer.unmount());
+    }
+  });
+
   it('does not carry a transient audio-focus pause back to an old row', async () => {
     let renderer!: ReactTestRenderer.ReactTestRenderer;
     await ReactTestRenderer.act(() => {

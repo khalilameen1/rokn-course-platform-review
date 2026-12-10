@@ -702,6 +702,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 المشغل يقرأ مصدر التشغيل من رد السيرفر ويطلب تجديده من نفس المسار عند انتهاء الصلاحية أو استنفاد محاولات ضبط الجودة
 لما يتعزل الفيديو صراحة بيرجع [طلب الرابط](../backend/app/Services/PlaybackManifestService.php) نفس منع تشغيل المقطع غير المتاح وبيوقف المشغل استخدام الرابط السابق عند وصول الرد
 [تجديد رابط المقطع](../mobile/src/screens/reels/useReelsManifestOwner.ts) يحفظ موعد إعادة المحاولة أثناء توقف المشغل بسبب نافذة ويستأنفها بعد الإغلاق
+[متحكم الفيديو](../mobile/src/components/VideoPlayer/video/useVideoController.tsx) يحدد المصدر والمشغل الحالي. لما التطبيق يرجع من الخلفية يبقى للمشغل الجديد هوية مستقلة، حتى لو رجع لنفس الرابط. ردود المشغل القديم عن التحميل والتقدم ونهاية الفيديو والصوت ما تغيّرش حالة المشغل الجديد.
 
 **خدمات مرتبطة بالرحلة**<br>
 [LessonMediaDeliveryService](../backend/app/Services/LessonMediaDeliveryService.php) · [BunnyDeliveryService](../backend/app/Services/BunnyDeliveryService.php)

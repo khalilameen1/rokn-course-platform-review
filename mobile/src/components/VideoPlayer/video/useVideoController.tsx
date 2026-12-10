@@ -106,7 +106,7 @@ export const useVideoController = (
   const diagnosticRequestRef = useRef(0);
   const playbackLifecycleGenerationRef = useRef(0);
   const manualRetryFlightRef = useRef<symbol | null>(null);
-  const activePlayerOwnerRef = useRef('');
+  const activePlayerOwnerRef = useRef<symbol | null>(null);
   const acceptsLearningEventsRef = useRef(false);
   const previousVisibleRef = useRef(isVisible);
   const previousManifestIdentityRef = useRef(
@@ -187,7 +187,7 @@ export const useVideoController = (
     data,
     preferredQuality: selectedQuality,
   });
-  const playerOwner = `${data.id}:${data.playbackSessionId || 'local'}:${
+  const playerKey = `${data.id}:${data.playbackSessionId || 'local'}:${
     data.playbackManifestRevision || 0
   }:${effectiveQuality}:${retryKey}`;
   const windowIsActive = useAppActiveState();
@@ -213,14 +213,14 @@ export const useVideoController = (
     const position = resolveResumePosition(initialPosition, duration, false);
     return position > 0
       ? {
-          owner: playerOwner,
+          owner: playerKey,
           uri: source.uri,
           positionMs: Math.round(position * 1000),
         }
       : null;
   });
   const nativeStartPositionMs =
-    nativeResume?.owner === playerOwner && nativeResume.uri === source.uri
+    nativeResume?.owner === playerKey && nativeResume.uri === source.uri
       ? nativeResume.positionMs
       : undefined;
   const needsCaptureCover = Platform.OS === 'ios' && !data.isPreview;
@@ -247,6 +247,19 @@ export const useVideoController = (
     capture && capture.owner === captureOwner ? capture.active : null;
   const captureReady = !captureOwner || captureState !== null;
   const captureActive = captureState === true;
+  const showPlayer = appIsActive && captureReady && !unsupportedSource;
+  // A foreground remount gets a new decoder even when its source key is unchanged.
+  const playerOwner = useMemo(
+    () => (showPlayer ? Symbol(playerKey) : null),
+    [playerKey, showPlayer],
+  );
+  useLayoutEffect(() => {
+    activePlayerOwnerRef.current = playerOwner;
+    return () => {
+      activePlayerOwnerRef.current = null;
+    };
+  }, [playerOwner]);
+
   const playbackEligible =
     isVisible &&
     !playbackBlocked &&
@@ -447,7 +460,7 @@ export const useVideoController = (
           position > 0 &&
           position < durationRef.current
           ? {
-              owner: playerOwner,
+              owner: playerKey,
               uri: source.uri,
               positionMs: Math.round(position * 1000),
             }
@@ -455,7 +468,6 @@ export const useVideoController = (
       );
       clearTransientInterruption();
       retireSourceGeneration(position);
-      activePlayerOwnerRef.current = '';
       setIsLoaded(false);
       setIsBuffering(false);
       setPreviewTime(null);
@@ -470,7 +482,7 @@ export const useVideoController = (
     clearTransientInterruption,
     durationRef,
     lastPositionRef,
-    playerOwner,
+    playerKey,
     retireSourceGeneration,
     setError,
     setFailureKind,
@@ -484,7 +496,6 @@ export const useVideoController = (
   useEffect(
     () => () => {
       retireSourceGeneration(null);
-      activePlayerOwnerRef.current = '';
       // Removal, including another reel arriving in a recycled row (which
       // remounts this keyed controller), closes the owner it left visible.
       if (previousVisibleRef.current) {
@@ -566,7 +577,6 @@ export const useVideoController = (
   const zoom = useVideoZoom({active: isVisible, height, width});
 
   const sourceFailed = unsupportedSource || error;
-  activePlayerOwnerRef.current = playerOwner;
 
   stopOnRemovalRef.current = () => {
     isPlayingRef.current = false;
@@ -640,10 +650,10 @@ export const useVideoController = (
   // Rebuild native callbacks only when their inputs change, not on every
   // playback-clock render.
   const videoEventHandlers = useMemo(() => {
+    const ownsPlayback = () =>
+      playerOwner !== null && activePlayerOwnerRef.current === playerOwner;
     const handlers = createVideoEventHandlers({
-      acceptsLearningEvents: () =>
-        acceptsLearningEventsRef.current &&
-        activePlayerOwnerRef.current === playerOwner,
+      acceptsLearningEvents: () => acceptsLearningEventsRef.current,
       bufferCount: bufferCountRef,
       bufferDurationMs: bufferDurationMsRef,
       bufferingStartedAt: bufferingStartedAtRef,
@@ -664,7 +674,7 @@ export const useVideoController = (
       },
       onPlaybackHealthy: markPlaybackHealthy,
       onProgressChange: onProgress,
-      ownsPlayback: () => activePlayerOwnerRef.current === playerOwner,
+      ownsPlayback,
       pendingSeek: pendingSeekRef,
       pendingSeekStartedAt: pendingSeekStartedAtRef,
       publishRuntimeMetrics,
@@ -684,7 +694,16 @@ export const useVideoController = (
     });
     return {
       ...handlers,
+      onAudioBecomingNoisy: () => {
+        if (ownsPlayback()) handleAudioBecomingNoisy();
+      },
+      onAudioFocusChanged: (
+        event: Parameters<typeof handleAudioFocusChanged>[0],
+      ) => {
+        if (ownsPlayback()) handleAudioFocusChanged(event);
+      },
       onLoad: (event: Parameters<NonNullable<typeof handlers.onLoad>>[0]) => {
+        if (!ownsPlayback()) return;
         const size = event.naturalSize;
         if (size?.width > 0 && size?.height > 0) {
           const orientation = size.orientation ?? undefined;
@@ -705,8 +724,10 @@ export const useVideoController = (
           title?: string;
           language?: string;
         }>;
-      }) =>
-        setReportedTextTracks(normalizeReportedTextTracks(event.textTracks)),
+      }) => {
+        if (ownsPlayback())
+          setReportedTextTracks(normalizeReportedTextTracks(event.textTracks));
+      },
     };
   }, [
     bufferCountRef,
@@ -715,6 +736,8 @@ export const useVideoController = (
     data,
     durationRef,
     emitPlaybackEvent,
+    handleAudioBecomingNoisy,
+    handleAudioFocusChanged,
     hasStartedRef,
     isPlayingRef,
     lastPositionRef,
@@ -741,14 +764,15 @@ export const useVideoController = (
   ]);
 
   return {
-    appIsActive,
     captionsAvailable,
     captionsEnabled,
     captureActive,
     captureReady,
     needsCaptureCover,
     onCaptureChange,
+    playerKey,
     playerSource,
+    showPlayer,
     resizeMode: presentation.resizeMode,
     selectedTextTrack,
     subtitleStyle,
@@ -762,8 +786,6 @@ export const useVideoController = (
     data,
     effectiveQuality,
     failureKind,
-    handleAudioBecomingNoisy,
-    handleAudioFocusChanged,
     height,
     isBuffering,
     isLoaded,
@@ -774,7 +796,6 @@ export const useVideoController = (
     playbackSpeed,
     previewTime,
     recoveryMessage,
-    retryKey,
     retryPlayback,
     seekBy,
     selectedVideoTrack,

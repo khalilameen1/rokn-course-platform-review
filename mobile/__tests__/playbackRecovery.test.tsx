@@ -33,12 +33,13 @@ describe('playback recovery completion', () => {
 
   async function mount(onRefreshSource?: () => Promise<void>) {
     const remountSource = jest.fn();
+    const playerOwner = Symbol();
     const lastPosition = ref(7);
     const retryPosition = ref<number | null>(null);
     const recoveryTimer = ref<ReturnType<typeof setTimeout> | null>(null);
     const options = {
       activateQuality: jest.fn(),
-      activePlayerOwner: ref('owner'),
+      activePlayerOwner: ref<symbol | null>(playerOwner),
       adaptiveSource: false,
       bufferCount: ref(0),
       bufferDurationMs: ref(0),
@@ -56,7 +57,7 @@ describe('playback recovery completion', () => {
       manualRetryFlight: ref<symbol | null>(null),
       onRefreshSource,
       playbackEligible: true,
-      playerOwner: 'owner',
+      playerOwner,
       publishRuntimeMetrics: jest.fn(),
       recoveryAttempts: ref(0),
       recoveryTimer,

@@ -12,7 +12,7 @@ type MutableValue<T> = MutableRefObject<T>;
 
 type PlaybackRecoveryOptions = {
   activateQuality: (quality: VideoQuality) => void;
-  activePlayerOwner: MutableValue<string>;
+  activePlayerOwner: MutableValue<symbol | null>;
   adaptiveSource: boolean;
   bufferCount: MutableValue<number>;
   bufferDurationMs: MutableValue<number>;
@@ -39,7 +39,7 @@ type PlaybackRecoveryOptions = {
   markStatusHealthy: () => void;
   onRefreshSource?: () => void | Promise<void>;
   playbackEligible: boolean;
-  playerOwner: string;
+  playerOwner: symbol | null;
   publishRuntimeMetrics: (updates: Partial<PlaybackRuntimeMetrics>) => void;
   recoveryAttempts: MutableValue<number>;
   recoveryTimer: MutableValue<ReturnType<typeof setTimeout> | null>;
@@ -236,6 +236,7 @@ export const usePlaybackRecovery = ({
 
   useEffect(() => {
     if (
+      playerOwner === null ||
       !playbackEligible ||
       !isBuffering ||
       unsupportedSource ||
