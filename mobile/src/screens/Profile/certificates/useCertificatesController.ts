@@ -825,18 +825,11 @@ export function useCertificatesController(
       );
       setIssueCourseId(null);
       setIssueName('');
-      if (issued?.status === 'active') {
-        setCertificates(current => [
-          issued,
-          ...current.filter(
-            certificate => certificate.publicId !== issued.publicId,
-          ),
-        ]);
-        setSelectedId(issued.publicId);
-      } else if (issued) {
+      if (issued) {
         statusPoll.current.delete(issueCourse.id);
         applyCertificateStatus(issued);
-        setCertificatePending(true);
+        if (issued.status === 'active') setSelectedId(issued.publicId);
+        else setCertificatePending(true);
       } else {
         statusPoll.current.delete(issueCourse.id);
         setCertificatePending(true);
@@ -916,6 +909,9 @@ export function useCertificatesController(
         'تعذّر تجهيز الشهادة',
         learnerErrorMessage(error, learnerCopy.retry),
       );
+      // Recovery can finish or become unavailable before its response arrives.
+      // Reconcile through the same inventory read used after a failed issue.
+      await loadCertificates();
     } finally {
       await finishIssueFlight(flight);
     }

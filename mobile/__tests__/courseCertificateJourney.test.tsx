@@ -444,6 +444,51 @@ describe('Udemy-style exact-course certificate access with Rokn issuance rules',
     expect(mockIssue).not.toHaveBeenCalled();
   });
 
+  it.each(['unavailable', 'active', 'scheduled'] as const)(
+    'reconciles a failed recovery response to the current %s screen',
+    async outcome => {
+      mockCertificates.mockResolvedValue([
+        {...credential('52', 'pending'), canRetry: true},
+      ]);
+      await mount();
+      mockRecover.mockImplementationOnce(async () => {
+        if (outcome === 'unavailable') {
+          mockUnavailableCourseIds = ['52'];
+          mockCertificates.mockResolvedValue([]);
+        } else {
+          mockCertificates.mockResolvedValue([
+            outcome === 'active'
+              ? credential()
+              : {
+                  ...credential('52', 'pending'),
+                  retryScheduledAt: new Date(
+                    Date.now() + 30 * 60 * 1000,
+                  ).toISOString(),
+                  canRetry: false,
+                },
+          ]);
+        }
+        throw new Error('Recovery response was interrupted');
+      });
+      await press('إعادة تجهيز الشهادة');
+      expect(mockRecover).toHaveBeenCalledTimes(1);
+      expect(mockIssue).not.toHaveBeenCalled();
+      expect(texts()).not.toContain('إعادة تجهيز الشهادة');
+      if (outcome === 'active') {
+        expect(
+          renderer!.root.findByProps({testID: 'issued-artifact'}).props
+            .certificateUrl,
+        ).toBe(credential().certificateUrl);
+      } else if (outcome === 'unavailable') {
+        expect(texts()).toContain('تعذّر عرض الشهادة');
+        await press('تواصل مع الدعم');
+        expect(mockNavigate).toHaveBeenCalledWith('Feedback');
+      } else {
+        expect(texts()).toContain('سنعيد تجهيز الشهادة تلقائيًا');
+      }
+    },
+  );
+
   it('shows a scheduled certificate retry without polling or posting before its time', async () => {
     const waitMs = 30 * 60 * 1000;
     mockCertificates.mockResolvedValue([
