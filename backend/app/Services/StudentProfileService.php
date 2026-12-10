@@ -9,8 +9,6 @@ use App\Models\User;
 use App\Support\PublicDiskUrl;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Intervention\Image\Encoders\JpegEncoder;
 use Intervention\Image\Laravel\Facades\Image;
@@ -28,6 +26,7 @@ final readonly class StudentProfileService
 {
     public function __construct(
         private StoredFileDeletionService $files,
+        private StoredFileUploadService $uploads,
         private PortfolioShareIdentityService $shareIdentity,
         private PortfolioModerationService $publications
     ) {}
@@ -161,13 +160,6 @@ final readonly class StudentProfileService
         // The JPEG encoder flattens transparency onto the configured white
         // background, so an uploaded PNG never keeps a black alpha fill.
         $canvas = $image->encode(new JpegEncoder(quality: 86))->toString();
-        $path = 'profiles/'.Str::uuid().'.jpg';
-        $this->files->trackPotentialOrphan('public', $path, 60);
-
-        if (! Storage::disk('public')->put($path, $canvas)) {
-            throw new \RuntimeException('Could not store profile image.');
-        }
-
-        return $path;
+        return $this->uploads->storeTrackedBytes($canvas, 'profiles', 'jpg', options: []);
     }
 }
