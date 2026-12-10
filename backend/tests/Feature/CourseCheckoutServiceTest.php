@@ -810,6 +810,132 @@ final class CourseCheckoutServiceTest extends TestCase
         self::assertEquals($upgradeOrder->id, $enrollment->access_plan_order_id);
     }
 
+    public static function courseCaptureDeliveries(): iterable
+    {
+        $sources = ['app return', 'Kashier webhook', 'browser callback'];
+        foreach ($sources as $first) {
+            foreach ($sources as $retry) {
+                yield "$first then $retry" => [$first, $retry];
+            }
+        }
+    }
+
+    #[DataProvider('courseCaptureDeliveries')]
+    public function test_purchase_and_upgrade_are_settled_once_across_capture_delivery_orders(string $first, string $retry): void
+    {
+        [$user, $course] = $this->fixture(20, 200);
+        $course->accessPlans()->where('code', 'basic')->update(['price_egp' => '50.00']);
+        $course->accessPlans()->where('code', 'guided')->update(['price_egp' => '80.00']);
+        config([
+            'kashier.mode' => 'test',
+            'kashier.test.api_key' => 'checkout-sequence-test-key',
+            'kashier.test.secret_key' => 'checkout-sequence-test-secret',
+            'kashier.test.mid' => 'checkout-sequence-test-merchant',
+        ]);
+
+        $captures = [];
+        Http::preventStrayRequests();
+        Http::fake(['https://test-api.kashier.io/payments/orders/*' => function ($request) use (&$captures) {
+            $reference = basename((string) parse_url($request->url(), PHP_URL_PATH));
+
+            return Http::response(['response' => $captures[$reference] ?? ['status' => 'PENDING']]);
+        }]);
+
+        $this->actingAs($user, 'api');
+        $purchaseOrderId = null;
+        $purchaseBrowserParams = [];
+        $rewardBalance = 200;
+        $stages = [
+            // The 50 EGP purchase uses 100 earned coins worth 10 EGP.
+            ['mode' => 'purchase', 'plan' => 'basic', 'cash' => '40.00', 'cents' => 4000, 'net' => '38.00', 'rewards' => 100],
+            // The 80 EGP tier costs the 30 EGP difference, without a second wallet debit.
+            ['mode' => 'upgrade', 'plan' => 'guided', 'cash' => '30.00', 'cents' => 3000, 'net' => '28.00', 'rewards' => 0],
+        ];
+        foreach ($stages as $index => $stage) {
+            $quote = $this->postJson('/api/v1/course-checkouts', [
+                'course_id' => $course->id,
+                'access_plan_code' => $stage['plan'],
+                'channel' => 'direct',
+                'mode' => $stage['mode'],
+            ])->assertOk()
+                ->assertJsonPath('data.final_price', $stage['cents'])
+                ->assertJsonPath('data.allocation.reward_coins', $stage['rewards']);
+            $endpoint = '/api/v1/course-checkouts/'.$quote->json('data.id');
+            $payment = $this->postJson($endpoint.'/authorize')->assertOk()
+                ->assertJsonPath('data.status', 'pending_payment');
+            $reference = $payment->json('data.payment.order_ref');
+            $this->postJson($endpoint.'/authorize')->assertOk()
+                ->assertJsonPath('data.payment.order_ref', $reference);
+            $order = Order::byOrderRef($reference)->sole();
+            self::assertSame($stage['cash'], $order->final_amount);
+
+            $this->postJson($endpoint.'/resume')->assertOk()->assertJsonPath('data.status', 'pending_payment');
+            self::assertSame($rewardBalance, (int) $user->fresh()->wallet_reward_coins);
+            self::assertSame($index, CourseEnrollment::query()->where('user_id', $user->id)->count());
+            self::assertSame(Order::FINANCIAL_PENDING, $order->fresh()->financial_status);
+
+            $params = [
+                'merchantOrderId' => $reference,
+                'paymentStatus' => 'SUCCESS',
+                'transactionId' => 'checkout-property-'.$stage['mode'],
+                'currency' => 'EGP',
+                'amount' => $stage['cash'],
+            ];
+            $params['signature'] = hash_hmac('sha256', http_build_query($params), 'checkout-sequence-test-key');
+            $captures[$reference] = [
+                'merchantOrderId' => $reference,
+                'status' => 'CAPTURED',
+                'transactionId' => $params['transactionId'],
+                'currency' => 'EGP',
+                'amount' => $stage['cash'],
+                'netAmount' => $stage['net'],
+            ];
+            if ($stage['mode'] === 'purchase') {
+                $purchaseOrderId = $order->id;
+                $purchaseBrowserParams = $params;
+            }
+            $rewardBalance -= $stage['rewards'];
+
+            foreach ([$first, $retry] as $source) {
+                match ($source) {
+                    'app return' => $this->postJson($endpoint.'/resume')->assertOk()
+                        ->assertJsonPath('data.status', 'completed'),
+                    'Kashier webhook' => $this->postJson('/payment/webhook', $params)->assertOk(),
+                    'browser callback' => $this->get('/payment/callback?'.http_build_query($params))->assertOk(),
+                };
+                $settled = $order->fresh();
+                self::assertSame(Order::STATUS_APPROVED, $settled->status);
+                self::assertSame(Order::FINANCIAL_SETTLED, $settled->financial_status);
+                self::assertSame($stage['cash'], $settled->final_amount);
+                $enrollment = CourseEnrollment::query()->where('user_id', $user->id)->sole();
+                self::assertTrue($enrollment->isActive());
+                self::assertSame($purchaseOrderId, (int) $enrollment->order_id);
+                self::assertSame($order->id, (int) $enrollment->access_plan_order_id);
+                self::assertSame($stage['plan'], $enrollment->access_plan_snapshot['code']);
+                self::assertSame(20, (int) $user->fresh()->wallet_purchased_coins);
+                self::assertSame($rewardBalance, (int) $user->fresh()->wallet_reward_coins);
+                self::assertSame(1, WalletTransaction::query()->where('user_id', $user->id)->where('direction', 'debit')->count());
+                self::assertSame($index + 1, Order::query()->where('course_id', $course->id)->count());
+                $capture = \Lunar\Models\Order::query()->findOrFail($order->id)->captures()->sole();
+                self::assertSame($stage['cents'], $capture->amount->value);
+            }
+        }
+
+        $this->get('/payment/callback?'.http_build_query($purchaseBrowserParams))->assertOk();
+        $enrollment = CourseEnrollment::query()->where('user_id', $user->id)->sole();
+        $upgradeOrder = Order::query()->where('parent_order_id', $purchaseOrderId)->sole();
+        self::assertSame($upgradeOrder->id, (int) $enrollment->access_plan_order_id);
+        self::assertSame('guided', $enrollment->access_plan_snapshot['code']);
+        self::assertSame(100, (int) $user->fresh()->wallet_reward_coins);
+        $stats = app(AdminCourseReportService::class)->accessPlanStats($course);
+        self::assertSame([1, 40.0, 38.0, 100], [
+            $stats['basic']['sales_count'], $stats['basic']['cash_gross_egp'], $stats['basic']['cash_net_known_egp'], $stats['basic']['reward_coins'],
+        ]);
+        self::assertSame([1, 30.0, 28.0, 0], [
+            $stats['guided']['sales_count'], $stats['guided']['cash_gross_egp'], $stats['guided']['cash_net_known_egp'], $stats['guided']['reward_coins'],
+        ]);
+    }
+
     public function test_dashboard_shows_historical_plan_price_reward_debit_and_effective_cash_per_tier(): void
     {
         [$user, $course, $checkouts] = $this->fixture(0, 200);
