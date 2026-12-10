@@ -32,6 +32,38 @@ final readonly class CourseAccessPlanService
         return $query->get();
     }
 
+    /** @return Collection<int, CourseAccessPlan> */
+    public function loadedPublicPlans(Course $course): Collection
+    {
+        return $course->relationLoaded('accessPlans')
+            ? $course->accessPlans->where('is_active', true)
+            : collect();
+    }
+
+    /** @return array{price:float|null,is_free:bool,chat_available:bool} */
+    public function catalogueFacts(Course $course): array
+    {
+        $attributes = $course->getAttributes();
+        $plans = $this->loadedPublicPlans($course);
+        // Catalogue queries supply aggregates; details already load the offers.
+        // Neither presentation path should fetch offers once per course card.
+        $price = array_key_exists('catalog_min_price_egp', $attributes)
+            ? $attributes['catalog_min_price_egp']
+            : $plans->min('price_egp');
+        if (array_key_exists('catalog_has_active_plans', $attributes)
+            && ! $attributes['catalog_has_active_plans']) {
+            $price = null;
+        }
+
+        return [
+            'price' => $price !== null ? (float) $price : null,
+            'is_free' => $price !== null && $price <= 0,
+            'chat_available' => array_key_exists('catalog_chat_available', $attributes)
+                ? (bool) $attributes['catalog_chat_available']
+                : $plans->contains(fn (CourseAccessPlan $plan) => (bool) $plan->chat_enabled),
+        ];
+    }
+
     /** @param Collection<int, CourseAccessPlan> $plans Sorted active offers from publicPlans */
     public function grantOffer(Collection $plans): ?CourseAccessPlan
     {

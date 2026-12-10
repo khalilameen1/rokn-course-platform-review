@@ -63,6 +63,7 @@ final readonly class CoursePresentationService
         $locale = RoknLocale::normalize($locale) ?? RoknLocale::ARABIC;
         $items = $courses->getCollection()->map(function (Course $course) use ($locale): array {
             $teacher = $course->teachers->first() ?: $course->teacher;
+            $planFacts = $this->plans->catalogueFacts($course);
             $ratingsCount = (int) $course->ratings_count;
             $ratingAverage = round((float) ($course->ratings_avg_rating ?? 0), 1);
 
@@ -72,7 +73,7 @@ final readonly class CoursePresentationService
                     ? ($course->name_ar ?: $course->name_en)
                     : ($course->name_en ?: $course->name_ar)),
                 'image' => $course->catalogue_image,
-                'is_free' => $course->catalog_min_price_egp !== null && (float) $course->catalog_min_price_egp <= 0,
+                'is_free' => $planFacts['is_free'],
                 'teacher_name' => $teacher ? (string) $teacher->name : null,
                 'badge' => $locale === RoknLocale::ARABIC
                     ? ($course->catalog_badge_ar ?: $course->catalog_badge_en)

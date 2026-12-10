@@ -93,20 +93,9 @@ class BaseCourseResource extends JsonResource
     protected function courseData($request, bool $includePublicModules): array
     {
         $attributes = $this->resource->getAttributes();
-        $activePlans = $this->relationLoaded('accessPlans')
-            ? $this->accessPlans->where('is_active', true)
-            : collect();
-        $hasActivePlans = array_key_exists('catalog_has_active_plans', $attributes)
-            ? (bool) $attributes['catalog_has_active_plans']
-            : $activePlans->isNotEmpty();
-        $price = $hasActivePlans
-            ? (array_key_exists('catalog_min_price_egp', $attributes)
-                ? $attributes['catalog_min_price_egp']
-                : $activePlans->min('price_egp'))
-            : null;
-        $catalogueChatAvailable = array_key_exists('catalog_chat_available', $attributes)
-            ? (bool) $attributes['catalog_chat_available']
-            : $activePlans->contains(fn ($plan) => (bool) $plan->chat_enabled);
+        $plans = app(CourseAccessPlanService::class);
+        $activePlans = $plans->loadedPublicPlans($this->resource);
+        $planFacts = $plans->catalogueFacts($this->resource);
         $ratingsCount = array_key_exists('ratings_count', $attributes)
             ? (int) $attributes['ratings_count']
             : 0;
@@ -176,18 +165,16 @@ class BaseCourseResource extends JsonResource
             'title' => (string) $this->title,
             'description' => $this->description,
             'image' => $this->catalogue_image,
-            'price' => $price !== null ? (float) $price : null,
+            'price' => $planFacts['price'],
             'currency' => 'EGP',
             'currency_type' => 'EGP',
             'currency_label' => 'جنيه',
-            'is_free' => $hasActivePlans && $price !== null && $price <= 0,
+            'is_free' => $planFacts['is_free'],
             // Plan prices belong only on course details. Keeping them out of
             // catalogue rows avoids N+1 queries and preserves the clean home.
             'access_plans' => $this->when(
                 $this->includeAccessPlans && $coursePublished,
-                function () use ($activePlans) {
-                    $plans = app(CourseAccessPlanService::class);
-
+                function () use ($activePlans, $plans) {
                     return $activePlans
                         ->sortBy([['sort_order', 'asc'], ['id', 'asc']])
                         ->map(fn ($plan) => $plans->publicPayload($plan))
@@ -248,7 +235,7 @@ class BaseCourseResource extends JsonResource
                 'sections_count' => $this->when($sectionsCount > 0, $sectionsCount),
                 'preview_reels_count' => $previewReelsCount,
                 'chat_available' => $this->entitlementChatAvailable
-                    ?? $catalogueChatAvailable,
+                    ?? $planFacts['chat_available'],
             ],
 
             'created_at' => (string) $this->created_at,
