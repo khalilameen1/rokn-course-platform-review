@@ -4,6 +4,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 let mockBoundary = {scope: 'user-a', epoch: 1};
 let mockForeground = true;
 const mockCapture = jest.fn();
+const mockStorageScope = jest.fn();
 jest.mock('react-redux', () => ({
   useSelector: () => ({id: mockBoundary.scope}),
 }));
@@ -11,7 +12,7 @@ jest.mock('expo-document-picker', () => ({getDocumentAsync: jest.fn()}));
 jest.mock('../src/services/accountStorage', () => ({
   sessionIdentityKey: () => mockBoundary.scope,
   captureAccountSessionBoundary: () => mockCapture(),
-  getCurrentAccountStorageScope: async () => mockBoundary.scope,
+  getCurrentAccountStorageScope: () => mockStorageScope(),
   assertAccountSessionBoundary: (boundary: typeof mockBoundary) => {
     if (
       boundary.scope !== mockBoundary.scope ||
@@ -152,6 +153,9 @@ describe('remote course chat history belongs to an open foreground visit', () =>
     mockBoundary = {scope: 'user-a', epoch: 1};
     mockForeground = true;
     mockCapture.mockReset().mockImplementation(async () => ({...mockBoundary}));
+    mockStorageScope
+      .mockReset()
+      .mockImplementation(async () => mockBoundary.scope);
     jest.mocked(loadCourseChatHistory).mockReset().mockResolvedValue([]);
     jest.mocked(loadCourseAssistantHistory).mockReset().mockResolvedValue([]);
     jest.mocked(askCourseAssistant).mockReset().mockResolvedValue({
@@ -223,6 +227,44 @@ describe('remote course chat history belongs to an open foreground visit', () =>
     mockBoundary = {scope: 'user-b', epoch: 2};
     await update({lessonId: '3'});
     expect(chat.input).toBe('');
+  });
+
+  it('keeps the new lesson transcript and unsent question when a local scope check returns late', async () => {
+    const oldScope = deferred<string>();
+    mockStorageScope.mockReturnValueOnce(oldScope.promise);
+    jest.mocked(loadCourseChatHistory)
+      .mockResolvedValueOnce([message('old-local-lesson')])
+      .mockResolvedValueOnce([message('current-local-lesson')]);
+    await mount({lessonId: '1'});
+    await update({lessonId: '2'});
+    await draft();
+
+    await act(async () => {
+      oldScope.resolve('user-a');
+    });
+    expect(chat.messages.some(row => row.id === 'old-local-lesson')).toBe(
+      false,
+    );
+    expect(chat.messages.some(row => row.id === 'current-local-lesson')).toBe(
+      true,
+    );
+    expect(chat.input).toBe('السؤال التالي');
+    expect(chat.attachments).toEqual([file]);
+  });
+
+  it('rejects local hydration admitted under an earlier session of the same account', async () => {
+    const local = deferred<ChatMessage[]>();
+    jest.mocked(loadCourseChatHistory).mockReturnValueOnce(local.promise);
+    await mount();
+    mockBoundary = {...mockBoundary, epoch: 2};
+    await act(async () => {
+      local.resolve([message('retired-local-session')]);
+    });
+
+    expect(
+      chat.messages.some(row => row.id === 'retired-local-session'),
+    ).toBe(false);
+    expect(chat.hydrated).toBe(false);
   });
 
   it('waits for the first open before reading local or remote history', async () => {

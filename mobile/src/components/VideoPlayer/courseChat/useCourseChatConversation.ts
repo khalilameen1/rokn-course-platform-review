@@ -6,7 +6,6 @@ import type {ChatAttachmentDraft, ChatMessage} from '../types';
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-  getCurrentAccountStorageScope,
 } from '../../../services/accountStorage';
 import {courseChatDraftStorage} from '../../../services/courseChatHistoryStorage';
 import {removeLearnerDraftFile} from '../../../services/learnerDraftFiles';
@@ -146,20 +145,21 @@ export const useCourseChatConversation = ({
 
     if (!shouldHydrate) return;
 
-    const ownsConversation = async (accountScope: string) =>
+    const ownsConversation = () =>
       generation === conversationGenerationRef.current &&
-      activeConversationRef.current === conversationScope &&
-      (await getCurrentAccountStorageScope()) === accountScope;
+      activeConversationRef.current === conversationScope;
 
     void (async () => {
       const boundary = await captureAccountSessionBoundary();
+      if (!ownsConversation()) return;
       const accountScope = boundary.scope;
       const key = courseChatDraftStorage.key(accountScope, courseId);
       const [localHistory, text] = await Promise.all([
         loadCourseChatHistory(courseId, lessonId, boundary),
         courseChatDraftStorage.read(key),
       ]);
-      if (!(await ownsConversation(accountScope))) return;
+      if (!ownsConversation()) return;
+      assertAccountSessionBoundary(boundary);
 
       draft.current = {key, text: text || '', dirty: false};
       renderInput(text || '');
@@ -175,10 +175,7 @@ export const useCourseChatConversation = ({
         setRecoveryRevision(value => value + 1);
       }
     })().catch(() => {
-      if (
-        generation === conversationGenerationRef.current &&
-        activeConversationRef.current === conversationScope
-      ) {
+      if (ownsConversation()) {
         setHydrationError(
           `تعذّر استعادة المحادثة المحفوظة\n${learnerCopy.retry}`,
         );
