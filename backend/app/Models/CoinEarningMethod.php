@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\PublicAppSettingsService;
 use App\Support\DatabaseCapabilities;
+use App\Traits\RecordsStaffChanges;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
  */
 class CoinEarningMethod extends Model
 {
+    use RecordsStaffChanges;
     use SoftDeletes;
 
     public const AUTHORING_DEFAULTS = [
@@ -31,8 +33,11 @@ class CoinEarningMethod extends Model
     ];
 
     public const MAX_SORT_ORDER = 10000;
+
     public const MAX_ACTION_URL_LENGTH = 2000;
+
     public const MAX_CAMPAIGN_KEY_LENGTH = 80;
+
     public const CAMPAIGN_KEY_PATTERN = '/^[A-Za-z0-9._:-]+$/';
 
     public const MAX_VERIFICATION_DELAY_SECONDS = 300;
