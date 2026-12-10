@@ -6,7 +6,7 @@ namespace App\Services;
 
 use App\Models\Course;
 
-/** Owns current certificate wording and compatibility with existing authoring keys. */
+/** Owns the shared certificate wording and accepted authoring keys. */
 final class CertificateTextTemplateService
 {
     public const COMPLETION_PREFIX = 'أتم كورس';
@@ -16,7 +16,7 @@ final class CertificateTextTemplateService
     /** @return list<string> */
     public function keys(): array
     {
-        return array_keys((array) config('certificate.legacy_qr_destinations'));
+        return (array) config('certificate.text_template_keys');
     }
 
     public function isApprovedKey(string $key): bool
@@ -30,12 +30,5 @@ final class CertificateTextTemplateService
         $key = trim((string) $course->certificate_text_template_key);
 
         return $this->isApprovedKey($key) ? ['key' => $key, 'text' => self::COMPLETION_PREFIX] : null;
-    }
-
-    public function qrDestination(string $key): string
-    {
-        return config('certificate.legacy_qr_destinations.'.trim($key)) === 'portfolio'
-            ? 'portfolio'
-            : 'certificate';
     }
 }

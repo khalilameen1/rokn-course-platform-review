@@ -10,64 +10,18 @@ use App\Support\RoknPublicUrl;
 
 final class CertificateQrDestinationService
 {
-    public function __construct(
-        private readonly CertificateTextTemplateService $templates,
-        private readonly PortfolioShareIdentityService $portfolioShares,
-        private readonly PortfolioReviewReadService $reviews
-    ) {}
+    public function __construct(private readonly PortfolioReviewReadService $reviews) {}
 
     /** @return array{url:string,title:string,hint:string,type:string}|null */
     public function for(Certificate $certificate): ?array
     {
-        return $this->destination($certificate, prepareLegacyPortfolio: false);
-    }
-
-    /** @return array{url:string,title:string,hint:string,type:string}|null */
-    public function forRendering(Certificate $certificate): ?array
-    {
-        return $this->destination($certificate, prepareLegacyPortfolio: true);
-    }
-
-    /** @return array{url:string,title:string,hint:string,type:string}|null */
-    private function destination(Certificate $certificate, bool $prepareLegacyPortfolio): ?array
-    {
-        if ($certificate->certificate_design_version !== null) {
-            if (! $certificate->hasCompleteCredentialSnapshot()) {
-                return null;
-            }
-
-            // Do not re-decide this when sharing, downloading or recovering.
-            // The public destination still enforces live revocation/moderation.
-            return array_intersect_key($certificate->certificate_qr_snapshot, array_flip(['url', 'title', 'hint', 'type']));
+        if (! $certificate->hasCompleteCredentialSnapshot()) {
+            return null;
         }
 
-        if ($this->templates->qrDestination(
-            (string) $certificate->certificate_text_template_key
-        ) === 'portfolio') {
-            $user = $certificate->relationLoaded('user')
-                ? $certificate->user
-                : User::query()->find($certificate->user_id);
-            if (! $user) {
-                return null;
-            }
-
-            // Only artifact generation may provision a missing legacy link.
-            // PublicPortfolioService still requires an approved publication.
-            $slug = $prepareLegacyPortfolio
-                ? $this->portfolioShares->ensure($user)
-                : trim((string) $user->portfolio_slug);
-
-            if ($this->portfolioShares->isValidUnlistedSlug($slug)) {
-                return [
-                    'url' => RoknPublicUrl::portfolio($slug),
-                    'title' => 'شاهد الأعمال',
-                    'hint' => 'امسح الرمز لعرضها',
-                    'type' => 'portfolio',
-                ];
-            }
-        }
-
-        return $this->verificationDestination((string) $certificate->public_id);
+        // Sharing, rendering and recovery all retain the issued destination.
+        // The public destination still enforces live revocation/moderation.
+        return array_intersect_key($certificate->certificate_qr_snapshot, array_flip(['url', 'title', 'hint', 'type']));
     }
 
     /**

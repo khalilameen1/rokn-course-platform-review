@@ -17,7 +17,9 @@ use App\Support\RoknPublicUrl;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Tests\Support\CertificateSnapshot;
 use Tests\TestCase;
 
 final class PortfolioPrepublicationReviewTest extends TestCase
@@ -68,7 +70,7 @@ final class PortfolioPrepublicationReviewTest extends TestCase
         $this->actingAs($this->owner(), 'api')->postJson("/api/v1/portfolio/{$draft->id}/finalize", ['publish' => true])->assertNotFound();
         $this->actingAs($this->owner('admin'), 'web')->get(route('admin.portfolio-preview.show', $owner))
             ->assertOk()->assertDontSee('اعتماد هذه النسخة');
-        self::assertFalse(\Illuminate\Support\Facades\Route::has('admin.portfolio-reviews.decide'));
+        self::assertFalse(Route::has('admin.portfolio-reviews.decide'));
     }
 
     public function test_replaced_file_leaves_the_published_page_at_once_and_old_media_routes_do_not_serve_it(): void
@@ -177,11 +179,21 @@ final class PortfolioPrepublicationReviewTest extends TestCase
     {
         $owner = $this->owner();
         $item = $this->work($owner);
-        $certificate = new Certificate([
-            'public_id' => (string) Str::uuid(), 'user_id' => $owner->id,
+        $publicId = (string) Str::uuid();
+        $certificate = (new Certificate)->forceFill([
+            ...CertificateSnapshot::attributes($publicId),
+            'public_id' => $publicId, 'user_id' => $owner->id, 'course_id' => 1,
+            'holder_name' => 'أحمد حسن علي', 'course_name' => 'كورس ركن',
+            'generated_at' => now(), 'verification_level' => 'completion',
             'certificate_text_template_key' => 'projects',
+            'certificate_curriculum_revision' => 1,
+            'certificate_project_evidence' => [['project_id' => 1, 'submission_id' => 1]],
+            'certificate_qr_snapshot' => [
+                'type' => 'portfolio',
+                'url' => RoknPublicUrl::portfolio($owner->portfolio_slug),
+                'title' => 'أعمال الطالب', 'hint' => 'امسح الرمز لعرضها',
+            ],
         ]);
-        $certificate->setRelation('user', $owner);
         $qr = app(CertificateQrDestinationService::class)->for($certificate);
         self::assertSame('portfolio', $qr['type']);
         $permanentQrTarget = $qr['url'];

@@ -22,14 +22,16 @@ use App\Services\CertificateIssuanceSnapshotService;
 use App\Services\CertificateQrDestinationService;
 use App\Services\CertificateService;
 use App\Services\CertificateTextTemplateService;
-use App\Services\PortfolioModerationService;
+use App\Services\PortfolioMediaMutationService;
 use App\Services\PortfolioReviewReadService;
 use App\Services\ProductAnalyticsService;
 use App\Support\ReportPeriod;
 use App\Support\RoknPublicUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\CertificateSnapshot;
 use Tests\Support\RecordsRowLocks;
 use Tests\TestCase;
 
@@ -386,7 +388,7 @@ final class CertificateIssuanceSnapshotTest extends TestCase
         self::assertSame($snapshot['certificate_qr_snapshot'], app(CertificateQrDestinationService::class)->for($certificate->fresh()));
     }
 
-    public function test_legacy_credentials_keep_original_text_qr_rules_and_null_new_snapshot(): void
+    public function test_incomplete_prelaunch_credentials_are_rejected_without_inventing_a_snapshot(): void
     {
         $user = $this->student();
         $course = $this->course();
@@ -396,10 +398,11 @@ final class CertificateIssuanceSnapshotTest extends TestCase
             'certificate_text' => 'تقديرًا لإتمام التدريب العملي في كورس',
         ]);
         $oldDestination = app(CertificateQrDestinationService::class)->for($legacy);
-        self::assertSame('portfolio', $oldDestination['type']);
+        self::assertNull($oldDestination);
+        self::assertFalse($legacy->hasCompleteCredentialSnapshot());
         $legacy->forceFill([
             'certificate_text' => 'أتم كورس',
-            'certificate_design_version' => 'editorial_v1',
+            'certificate_design_version' => 'editorial_v3',
             'certificate_qr_snapshot' => ['type' => 'certificate'],
             'certificate_completion_text' => 'واجتاز مشروعاته',
         ])->save();
@@ -410,12 +413,42 @@ final class CertificateIssuanceSnapshotTest extends TestCase
         self::assertSame($oldDestination, app(CertificateQrDestinationService::class)->for($legacy->fresh()));
     }
 
+    public function test_retired_designs_are_unavailable_without_rewriting_or_queuing_the_credential(): void
+    {
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
+        Queue::fake();
+        $user = $this->student();
+        $course = $this->course();
+        $publicId = (string) Str::uuid();
+        $certificate = $this->credential($user, $course, $publicId, [
+            ...CertificateSnapshot::attributes($publicId),
+            'certificate_text_template_key' => 'completion',
+        ]);
+        $this->actingAs($user, 'api');
+        foreach ([null, 'editorial_v1', 'editorial_v2'] as $version) {
+            DB::table('certificates')->where('id', $certificate->id)
+                ->update(['certificate_design_version' => $version]);
+            $before = $certificate->fresh()->getAttributes();
+            $this->getJson('/api/v1/certificates')->assertOk()
+                ->assertJsonPath('data', [])
+                ->assertJsonPath('unavailable_course_ids', [(int) $course->id]);
+            $this->getJson("/api/v1/certificates/{$course->id}")->assertConflict()
+                ->assertJsonPath('code', 'certificate_snapshot_invalid');
+            $this->postJson("/api/v1/certificates/{$course->id}/issue")->assertConflict()
+                ->assertJsonPath('code', 'certificate_snapshot_invalid');
+            $this->get('/c/'.$publicId)->assertNotFound();
+            self::assertNull(app(CertificateService::class)->generate($user, $course));
+            self::assertSame($before, $certificate->fresh()->getAttributes());
+        }
+        Queue::assertNothingPushed();
+    }
+
     public function test_new_credential_with_missing_qr_snapshot_does_not_invent_a_target_on_recovery(): void
     {
         $certificate = new Certificate;
         $certificate->forceFill([
             'public_id' => (string) Str::uuid(),
-            'certificate_design_version' => 'editorial_v1',
+            'certificate_design_version' => 'editorial_v3',
             'certificate_text_template_key' => 'skills',
             'certificate_qr_snapshot' => null,
         ]);
@@ -461,6 +494,9 @@ final class CertificateIssuanceSnapshotTest extends TestCase
         $validQr = $snapshot['certificate_qr_snapshot'];
         $invalidStates = [
             ['certificate_design_version' => 'unknown'],
+            ['certificate_design_version' => null],
+            ['certificate_design_version' => 'editorial_v1'],
+            ['certificate_design_version' => 'editorial_v2'],
             ['certificate_text' => 'Unapproved wording'],
             ['certificate_completion_text' => null],
             ['certificate_completion_text' => 'Undocumented claim'],
@@ -585,7 +621,7 @@ final class CertificateIssuanceSnapshotTest extends TestCase
         $this->mock(BunnyDeliveryService::class)->shouldReceive('storageUrl')
             ->andReturn('https://cdn.rokn.test/ready.jpg');
         foreach ($fresh->portfolioItems()->shareable()->pluck('id') as $id) {
-            app(\App\Services\PortfolioMediaMutationService::class)->finalize($fresh, $id, true);
+            app(PortfolioMediaMutationService::class)->finalize($fresh, $id, true);
         }
         $this->app->forgetInstance(BunnyDeliveryService::class);
     }

@@ -22,16 +22,14 @@ final class CertificateArtworkRendererTest extends TestCase
         });
     }
 
-    public function test_recovery_preserves_each_recorded_artwork_version_and_credential(): void
+    public function test_recovery_preserves_the_approved_artwork_and_credential(): void
     {
         $renderer = app(CertificateArtworkRenderer::class);
-        foreach (CertificateArtworkRenderer::SUPPORTED_VERSIONS as $version) {
-            $certificate = $this->certificate(['certificate_design_version' => $version]);
-            $snapshot = $certificate->getAttributes();
-            $image = $renderer->render($certificate, $this->destination());
-            self::assertSame($image, $renderer->render($certificate, $this->destination()));
-            self::assertSame($snapshot, $certificate->getAttributes());
-        }
+        $certificate = $this->certificate();
+        $snapshot = $certificate->getAttributes();
+        $image = $renderer->render($certificate, $this->destination());
+        self::assertSame($image, $renderer->render($certificate, $this->destination()));
+        self::assertSame($snapshot, $certificate->getAttributes());
     }
 
     public function test_long_arabic_names_and_courses_remain_inside_the_statement_margins(): void
@@ -163,6 +161,8 @@ final class CertificateArtworkRendererTest extends TestCase
         return [
             'missing version' => [['certificate_design_version' => null]],
             'unknown version' => [['certificate_design_version' => 'unapproved']],
+            'retired first draft' => [['certificate_design_version' => 'editorial_v1']],
+            'retired second draft' => [['certificate_design_version' => 'editorial_v2']],
             'missing learner' => [['holder_name' => '   ']],
             'missing course' => [['course_name' => '']],
             'missing statement' => [['certificate_text' => '']],
@@ -201,20 +201,6 @@ final class CertificateArtworkRendererTest extends TestCase
             imagedestroy($first);
             imagedestroy($second);
         }
-    }
-
-    public function test_editorial_recovery_uses_the_recorded_version_geometry(): void
-    {
-        $renderer = app(CertificateArtworkRenderer::class);
-        $png = fn (string $version) => $renderer->render(
-            $this->certificate(['certificate_design_version' => $version]), $this->destination()
-        );
-        $v1 = $png('editorial_v1');
-        $v2 = $png('editorial_v2');
-        self::assertNotSame($v1, $v2);
-        self::assertNotSame($png('editorial_v3'), $v1);
-        self::assertNotSame($png('editorial_v3'), $v2);
-        self::assertSame($v2, $png('editorial_v2'));
     }
 
     private function certificate(array $attributes = []): Certificate

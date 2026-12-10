@@ -26,7 +26,6 @@ class CertificateService
         private readonly CertificateIssuanceSnapshotService $snapshots,
         private readonly CertificateQrDestinationService $qrDestinations,
         private readonly CertificateArtworkRenderer $artwork,
-        private readonly LegacyCertificateArtworkRenderer $legacyArtwork,
         private readonly StudentNotificationService $notifications
     ) {}
 
@@ -322,15 +321,13 @@ class CertificateService
         string $generationLeaseId
     ): ?string {
         try {
-            $destination = $this->qrDestinations->forRendering($certificate);
+            $destination = $this->qrDestinations->for($certificate);
             if ($destination === null) {
                 return null;
             }
 
-            $encoded = $certificate->certificate_design_version === null
-                ? $this->legacyArtwork->render($certificate, $certificate->generated_at, $destination)
-                : $this->artwork->render($certificate, $destination);
-            if ($encoded === null || $encoded === '') {
+            $encoded = $this->artwork->render($certificate, $destination);
+            if ($encoded === '') {
                 return null;
             }
 

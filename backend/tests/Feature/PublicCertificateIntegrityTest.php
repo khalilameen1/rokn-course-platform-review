@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
+use Tests\Support\CertificateSnapshot;
 use Tests\TestCase;
 
 final class PublicCertificateIntegrityTest extends TestCase
@@ -76,7 +77,7 @@ final class PublicCertificateIntegrityTest extends TestCase
             ->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive')
             ->assertSee('اسم حامل الشهادة')
             ->assertSee('اسم الكورس وقت الإصدار')
-            ->assertSee('تقديرًا لإتمام المتطلبات التطبيقية لكورس')
+            ->assertSee('أتم كورس')
             ->assertSee($certificate->generated_at->locale('ar')->translatedFormat('j F Y'))
             ->assertSee((string) $certificate->public_id)
             ->assertSee('شهادة سارية')
@@ -97,7 +98,7 @@ final class PublicCertificateIntegrityTest extends TestCase
         self::assertSame('new-profile-slug', $user->fresh()->portfolio_slug);
         self::assertSame('applied', $payload['certificate_text_template_key']);
         self::assertSame(
-            'تقديرًا لإتمام المتطلبات التطبيقية لكورس',
+            'أتم كورس',
             $payload['certificate_text']
         );
         self::assertSame($permanentUrl, $payload['verification_url']);
@@ -273,69 +274,21 @@ final class PublicCertificateIntegrityTest extends TestCase
         )->errors()->has('certificate_text_template_key'));
     }
 
-    public function test_qr_destination_follows_the_immutable_certificate_template_family(): void
+    public function test_qr_destination_uses_the_issued_snapshot_without_creating_a_portfolio_link(): void
     {
-        [$user, $course, $practical] = $this->credential();
+        [$user, $course, $certificate] = $this->credential();
         $destinations = app(CertificateQrDestinationService::class);
+        $issuedDestination = $certificate->certificate_qr_snapshot;
+        $user->forceFill(['portfolio_slug' => null])->save();
+        $course->forceFill(['certificate_text_template_key' => 'projects'])->save();
 
         $this->actingAs($user, 'api');
-        $verificationUrl = RoknPublicUrl::certificate($practical->public_id);
         $this->getJson('/api/v1/certificates')->assertOk()
-            ->assertJsonPath('data.0.qr_destination.type', 'certificate')
-            ->assertJsonPath('data.0.qr_destination.url', $verificationUrl);
+            ->assertJsonPath('data.0.qr_destination', $issuedDestination);
         $this->getJson("/api/v1/certificates/{$course->id}")->assertOk()
-            ->assertJsonPath('data.qr_destination.url', $verificationUrl);
-        self::assertSame('old-profile', $user->fresh()->portfolio_slug);
-
-        $renderDestination = $destinations->forRendering($practical);
-        $practicalDestination = $destinations->for($practical);
-        self::assertNotNull($practicalDestination);
-        self::assertSame($renderDestination, $practicalDestination);
-        self::assertSame('portfolio', $practicalDestination['type']);
-        self::assertSame('شاهد الأعمال', $practicalDestination['title']);
-        self::assertMatchesRegularExpression(
-            '~^https://rokn\.app/@rokn-[a-f0-9]{32}$~',
-            $practicalDestination['url']
-        );
-        self::assertSame(
-            RoknPublicUrl::portfolio((string) $user->fresh()->portfolio_slug),
-            $practicalDestination['url']
-        );
-        foreach (['applied', 'skills', 'projects'] as $templateKey) {
-            $practicalVariant = new Certificate;
-            $practicalVariant->forceFill([
-                'public_id' => (string) Str::uuid(),
-                'user_id' => $user->id,
-                'certificate_text_template_key' => $templateKey,
-            ]);
-            $practicalVariant->setRelation('user', $user->fresh());
-            $resourceDestination = (new CertificateResource($practicalVariant))
-                ->resolve()['qr_destination'];
-
-            self::assertSame('portfolio', $resourceDestination['type']);
-            self::assertSame(
-                RoknPublicUrl::portfolio((string) $user->fresh()->portfolio_slug),
-                $resourceDestination['url']
-            );
-        }
-
-        $theoretical = new Certificate;
-        $theoretical->forceFill([
-            'public_id' => (string) Str::uuid(),
-            'certificate_text_template_key' => 'knowledge',
-        ]);
-        $theoreticalDestination = $destinations->for($theoretical);
-        self::assertNotNull($theoreticalDestination);
-        self::assertSame('certificate', $theoreticalDestination['type']);
-        self::assertSame('تحقق من الشهادة', $theoreticalDestination['title']);
-        self::assertSame(
-            RoknPublicUrl::certificate((string) $theoretical->public_id),
-            $theoreticalDestination['url']
-        );
-        self::assertSame(
-            $theoreticalDestination,
-            (new CertificateResource($theoretical))->resolve()['qr_destination']
-        );
+            ->assertJsonPath('data.qr_destination', $issuedDestination);
+        self::assertSame($issuedDestination, $destinations->for($certificate->fresh()));
+        self::assertNull($user->fresh()->portfolio_slug);
     }
 
     public function test_public_verification_remains_available_when_only_the_artwork_is_missing(): void
@@ -417,14 +370,16 @@ final class PublicCertificateIntegrityTest extends TestCase
             'name_en' => 'Course at issuance',
         ])->save();
 
+        $publicId = (string) Str::uuid();
         $certificate = Certificate::create([
-            'public_id' => (string) Str::uuid(),
+            ...CertificateSnapshot::attributes($publicId),
+            'public_id' => $publicId,
             'user_id' => $user->id,
             'course_id' => $course->id,
             'holder_name' => 'اسم حامل الشهادة',
             'course_name' => 'اسم الكورس وقت الإصدار',
             'certificate_text_template_key' => 'applied',
-            'certificate_text' => 'تقديرًا لإتمام المتطلبات التطبيقية لكورس',
+            'certificate_text' => 'أتم كورس',
             'image_path' => 'certificates/issued.png',
             'generated_at' => now(),
             'status' => 'active',

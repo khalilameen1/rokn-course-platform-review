@@ -16,6 +16,9 @@ use Illuminate\Support\Str;
  * @property string|null $course_name
  * @property string|null $certificate_design_version
  * @property string|null $certificate_completion_text
+ * @property int|null $certificate_curriculum_revision
+ * @property array<mixed>|null $certificate_project_evidence
+ * @property array<mixed>|null $certificate_qr_snapshot
  * @property string|null $recovery_failure_code
  * @property CarbonInterface|null $recovery_failed_at
  * @property CarbonInterface|null $recovery_next_attempt_at
@@ -252,10 +255,7 @@ class Certificate extends Model
 
     private function hasCompleteDesignSnapshot(): bool
     {
-        if ($this->certificate_design_version === null) {
-            return true;
-        }
-        if (! in_array($this->certificate_design_version, CertificateArtworkRenderer::SUPPORTED_VERSIONS, true)
+        if ($this->certificate_design_version !== CertificateArtworkRenderer::VERSION
             || $this->certificate_text !== CertificateTextTemplateService::COMPLETION_PREFIX
             || ! in_array($this->certificate_completion_text, [
                 '', CertificateTextTemplateService::PROJECTS_COMPLETION,
@@ -265,7 +265,7 @@ class Certificate extends Model
 
         $revision = $this->certificate_curriculum_revision;
         $evidence = $this->certificate_project_evidence;
-        if (($revision !== null && (! is_int($revision) || $revision < 1))
+        if (($revision !== null && $revision < 1)
             || ! is_array($evidence) || ! array_is_list($evidence)) {
             return false;
         }

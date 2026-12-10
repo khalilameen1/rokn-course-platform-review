@@ -11,6 +11,7 @@ use App\Models\Course;
 use App\Models\Project;
 use App\Models\ProjectSubmission;
 use App\Models\User;
+use App\Services\CertificateArtworkRenderer;
 use App\Services\CertificateEligibilityService;
 use App\Services\CertificateService;
 use Illuminate\Database\Schema\Blueprint;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Mockery;
+use Tests\Support\CertificateSnapshot;
 use Tests\Support\EnrolledCourseWorkflowTestCase;
 
 final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCase
@@ -309,12 +311,12 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
         ]);
         $pending = Certificate::query()->create([
             'public_id' => '11111111-2222-4333-8444-555555555555',
+            ...CertificateSnapshot::attributes('11111111-2222-4333-8444-555555555555'),
             'user_id' => $user->id,
             'course_id' => $course->id,
             'holder_name' => 'طالب ركن',
             'course_name' => (string) $course->name_ar,
             'certificate_text_template_key' => 'projects',
-            'certificate_text' => 'تقديرًا لإنجاز مشروعات كورس',
             'verification_level' => 'completion',
             'image_path' => 'pending',
             'generated_at' => now(),
@@ -327,7 +329,7 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
         self::assertSame($pending->id, $certificate->id);
         self::assertSame('projects', $certificate->certificate_text_template_key);
         self::assertSame(
-            'تقديرًا لإنجاز مشروعات كورس',
+            'أتم كورس',
             $certificate->certificate_text
         );
         self::assertNotSame('pending', $certificate->image_path);
@@ -348,7 +350,7 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
             ->assertSee('شهادة سارية');
 
         $firstArtifact = Storage::disk('certificate-test')->get($certificate->image_path);
-        $originalPaper = getimagesize(config('certificate_legacy.template_path'));
+        $originalPaper = getimagesize(resource_path(CertificateArtworkRenderer::PAPER_ASSET));
         self::assertSame(array_slice($originalPaper, 0, 2), array_slice(getimagesizefromstring($firstArtifact), 0, 2));
         Storage::disk('certificate-test')->delete($certificate->image_path);
         // Recovery belongs to the issued row. Even if a later deployment no
@@ -361,7 +363,7 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
         self::assertNotNull($recovered);
         self::assertSame('projects', $recovered->certificate_text_template_key);
         self::assertSame(
-            'تقديرًا لإنجاز مشروعات كورس',
+            'أتم كورس',
             $recovered->certificate_text
         );
         self::assertSame(
@@ -489,12 +491,12 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
         $course = $this->course();
         $certificate = Certificate::query()->create([
             'public_id' => '21111111-2222-4333-8444-555555555555',
+            ...CertificateSnapshot::attributes('21111111-2222-4333-8444-555555555555'),
             'user_id' => $user->id,
             'course_id' => $course->id,
             'holder_name' => 'طالب ركن',
             'course_name' => (string) $course->name_ar,
             'certificate_text_template_key' => 'completion',
-            'certificate_text' => 'تقديرًا لإتمام متطلبات كورس',
             'image_path' => 'pending',
             'generation_lease_id' => '31111111-2222-4333-8444-555555555555',
             'generated_at' => now()->subHour(),
@@ -545,12 +547,12 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
         $course = $this->course();
         $certificate = Certificate::query()->create([
             'public_id' => '41111111-2222-4333-8444-555555555555',
+            ...CertificateSnapshot::attributes('41111111-2222-4333-8444-555555555555'),
             'user_id' => $user->id,
             'course_id' => $course->id,
             'holder_name' => 'طالب ركن',
             'course_name' => (string) $course->name_ar,
             'certificate_text_template_key' => 'completion',
-            'certificate_text' => 'تقديرًا لإتمام متطلبات كورس',
             'image_path' => 'pending',
             'generation_lease_id' => '51111111-2222-4333-8444-555555555555',
             'generated_at' => now()->subHour(),

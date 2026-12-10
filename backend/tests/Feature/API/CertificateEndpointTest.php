@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Tests\Support\CertificateSnapshot;
 
 /**
  * Feature tests covering Certificate API endpoints:
@@ -35,7 +36,7 @@ class CertificateEndpointTest extends ApiTestCase
             'holder_name' => 'طالب الاختبار',
             'course_name' => 'دورة تجريبية',
             'certificate_text_template_key' => 'completion',
-            'certificate_text' => 'تقديرًا لإتمام متطلبات كورس',
+            ...CertificateSnapshot::database($publicId),
             'image_path' => 'certificates/test-certificate.png',
             'status' => 'active',
             'generated_at' => now(),
@@ -50,14 +51,15 @@ class CertificateEndpointTest extends ApiTestCase
             'password' => bcrypt('password'),
             'active' => true,
         ]);
+        $otherPublicId = (string) Str::uuid();
         DB::table('certificates')->insert([
-            'public_id' => (string) Str::uuid(),
+            'public_id' => $otherPublicId,
             'user_id' => $otherUser->id,
             'course_id' => $this->courseId,
             'holder_name' => 'طالب آخر',
             'course_name' => 'دورة تجريبية',
             'certificate_text_template_key' => 'completion',
-            'certificate_text' => 'تقديرًا لإتمام متطلبات كورس',
+            ...CertificateSnapshot::database($otherPublicId),
             'image_path' => 'certificates/private.png',
             'status' => 'active',
             'generated_at' => now(),
@@ -115,22 +117,25 @@ class CertificateEndpointTest extends ApiTestCase
     {
         $legacyCourse = Course::query()->findOrFail($this->courseId)->replicate();
         $legacyCourse->forceFill(['name_ar' => 'كورس قديم'])->save();
+        $publicId = (string) Str::uuid();
         $valid = [
             'user_id' => $this->user->id,
-            'public_id' => (string) Str::uuid(),
+            'public_id' => $publicId,
             'course_id' => $this->courseId,
             'holder_name' => 'طالب الاختبار',
             'course_name' => 'دورة تجريبية',
             'certificate_text_template_key' => 'completion',
-            'certificate_text' => 'تقديرًا لإتمام متطلبات كورس',
+            ...CertificateSnapshot::database($publicId),
             'image_path' => 'certificates/test-certificate.png',
             'status' => 'active',
             'generated_at' => now()->subDay(),
         ];
+        $legacyPublicId = (string) Str::uuid();
         DB::table('certificates')->insert([
             $valid,
             array_replace($valid, [
-                'public_id' => (string) Str::uuid(),
+                'public_id' => $legacyPublicId,
+                ...CertificateSnapshot::database($legacyPublicId),
                 'course_id' => (int) $legacyCourse->id,
                 'holder_name' => null,
                 'generated_at' => now(),
@@ -171,7 +176,7 @@ class CertificateEndpointTest extends ApiTestCase
             'holder_name' => 'طالب الاختبار',
             'course_name' => 'دورة تجريبية',
             'certificate_text_template_key' => 'completion',
-            'certificate_text' => 'تقديرًا لإتمام متطلبات كورس',
+            ...CertificateSnapshot::database($publicId),
             'image_path' => 'certificates/test-certificate.png',
             'status' => 'active',
             'generated_at' => now(),
@@ -197,7 +202,7 @@ class CertificateEndpointTest extends ApiTestCase
             'holder_name' => 'طالب الاختبار',
             'course_name' => 'دورة تجريبية',
             'certificate_text_template_key' => 'completion',
-            'certificate_text' => 'تقديرًا لإتمام متطلبات كورس',
+            ...CertificateSnapshot::database($publicId),
             'image_path' => 'certificates/test-certificate.png',
             // Either marker is terminal. This deliberately models a process
             // interrupted between recording the timestamp and status update.

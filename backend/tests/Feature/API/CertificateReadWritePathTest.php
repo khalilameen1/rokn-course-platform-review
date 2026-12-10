@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Tests\Support\CertificateSnapshot;
 
 /**
  * GET /certificates/{course} only reads (RFC 9110 safe method). A pending
@@ -180,7 +181,7 @@ final class CertificateReadWritePathTest extends ApiTestCase
             'holder_name' => 'طالب الاختبار',
             'course_name' => 'دورة تجريبية',
             'certificate_text_template_key' => 'completion',
-            'certificate_text' => 'تقديرًا لإتمام متطلبات كورس',
+            ...CertificateSnapshot::database($publicId),
             'image_path' => 'pending',
             'status' => 'active',
             'generated_at' => now(),

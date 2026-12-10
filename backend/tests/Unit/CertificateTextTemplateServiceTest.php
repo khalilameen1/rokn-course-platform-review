@@ -10,7 +10,7 @@ use Tests\TestCase;
 
 final class CertificateTextTemplateServiceTest extends TestCase
 {
-    public function test_existing_authoring_keys_keep_their_legacy_qr_rules_not_their_old_wording(): void
+    public function test_authoring_keys_share_the_approved_wording(): void
     {
         $service = app(CertificateTextTemplateService::class);
         $course = new Course;
@@ -21,8 +21,6 @@ final class CertificateTextTemplateServiceTest extends TestCase
             ['key' => 'projects', 'text' => 'أتم كورس'],
             $service->forIssuance($course)
         );
-        self::assertSame('portfolio', $service->qrDestination('projects'));
-        self::assertSame('certificate', $service->qrDestination('unknown'));
         self::assertFalse($service->isApprovedKey('unknown'));
     }
 }

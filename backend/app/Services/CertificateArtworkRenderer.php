@@ -22,8 +22,6 @@ final class CertificateArtworkRenderer
 {
     public const VERSION = 'editorial_v3';
 
-    public const SUPPORTED_VERSIONS = ['editorial_v1', 'editorial_v2', self::VERSION];
-
     public const PAPER_ASSET = 'certificates/paper/paper.png';
 
     public const WIDTH = 2800;
@@ -38,28 +36,10 @@ final class CertificateArtworkRenderer
 
     private const PAPER = [252, 252, 250];
 
-    // Issued snapshots retain their original geometry during artifact recovery.
-    private const LAYOUTS = [
-        'editorial_v1' => [
-            'logo_y' => 102, 'statement_top' => 222,
-            'course_size' => 42, 'course_height' => 65.1,
-            'rule_color' => [220, 224, 227], 'rule_width' => 1,
-            'identifier_size' => 10,
-        ],
-        'editorial_v2' => [
-            'logo_y' => 134, 'statement_top' => 208,
-            'course_size' => 48, 'course_height' => 74.4,
-            'rule_color' => [185, 193, 201], 'rule_width' => 2,
-            'identifier_size' => 13,
-            'accent' => [44, 105, 219],
-            'corner_artwork' => true,
-        ],
-    ];
-
     /** @param array{url:string,title:string,hint:string,type:string} $destination */
     public function render(Certificate $certificate, array $destination): string
     {
-        if (! in_array($certificate->certificate_design_version, self::SUPPORTED_VERSIONS, true)) {
+        if ($certificate->certificate_design_version !== self::VERSION) {
             throw new \InvalidArgumentException('Unsupported certificate artwork version.');
         }
         foreach (['holder_name', 'course_name', 'certificate_text', 'public_id'] as $field) {
@@ -80,19 +60,12 @@ final class CertificateArtworkRenderer
             throw new \InvalidArgumentException('Invalid certificate QR destination.');
         }
 
-        $isPaper = $certificate->certificate_design_version === self::VERSION;
-        $canvas = $isPaper
-            ? imagecreatefrompng(resource_path(self::PAPER_ASSET))
-            : imagecreatetruecolor(self::WIDTH, self::HEIGHT);
+        $canvas = imagecreatefrompng(resource_path(self::PAPER_ASSET));
         if (! $canvas) {
             throw new \RuntimeException('Unable to create certificate canvas.');
         }
         try {
-            if ($isPaper) {
-                $this->drawPaper($canvas, $certificate, $destination);
-            } else {
-                $this->drawEditorial($canvas, $certificate, $destination);
-            }
+            $this->drawPaper($canvas, $certificate, $destination);
 
             ob_start();
             try {
@@ -192,41 +165,6 @@ final class CertificateArtworkRenderer
         return $lines;
     }
 
-    private function drawEditorial(\GdImage $canvas, Certificate $certificate, array $destination): void
-    {
-        $layout = self::LAYOUTS[$certificate->certificate_design_version];
-        imagefill($canvas, 0, 0, imagecolorallocate($canvas, ...self::PAPER));
-        if ($layout['corner_artwork'] ?? false) {
-            (new CertificateCornerArtwork)->draw($canvas);
-        }
-        $this->placeAsset($canvas, 'wordmark.png', 700, $layout['logo_y'], 132, 43.34, $layout['accent'] ?? self::INK);
-
-        $lines = $this->statement($certificate, $layout);
-        $height = array_sum(array_column($lines, 'height')) + array_sum(array_column($lines, 'after'));
-        $top = $layout['statement_top'] + (330 - $height) / 2;
-        foreach ($lines as $line) {
-            $this->text($canvas, $line['text'], 700, $top + $line['height'] / 2,
-                $line['size'], $line['weight'], $line['color'], 1176);
-            $top += $line['height'] + $line['after'];
-        }
-
-        $rule = imagecolorallocate($canvas, ...$layout['rule_color']);
-        imagesetthickness($canvas, $layout['rule_width']);
-        imageline($canvas, 224, 1256, 2576, 1256, $rule);
-        imagesetthickness($canvas, 1);
-        $this->text($canvas, 'تاريخ الإتمام', 1092, 669, 16, 'Regular', self::SECONDARY);
-        $this->text($canvas, 'CEO', 700, 669, 15, 'Medium', self::SECONDARY);
-        $this->text($canvas, $destination['title'], 308, 669, 16, 'Regular', self::SECONDARY, 360);
-
-        // GD has no bidi engine. Give it the final visual order so the
-        // day and year remain readable instead of becoming ٥١ and ٦٢٠٢.
-        $this->text($canvas, $this->visualDate($certificate->generated_at),
-            1092, 749, 22, 'Medium', self::INK, 360, true);
-        $this->placeAsset($canvas, 'signature.png', 700, 749, 252, 84);
-        $this->qr($canvas, $destination['url'], 308, 749);
-        $this->identifier($canvas, $certificate->public_id, 866, $layout['identifier_size']);
-    }
-
     private function identifier(\GdImage $canvas, string $id, int $y, int $identifierSize): void
     {
         // One centred identifier group, with the label to its right in RTL.
@@ -236,23 +174,6 @@ final class CertificateArtworkRenderer
         $left = 700 - ($idWidth + 12 + $labelWidth) / 2;
         $this->text($canvas, $id, $left + $idWidth / 2, $y, $identifierSize, 'Regular', self::SECONDARY);
         $this->text($canvas, $label, $left + $idWidth + 12 + $labelWidth / 2, $y, $identifierSize, 'Regular', self::SECONDARY);
-    }
-
-    /** @return list<array{text:string,size:int,weight:string,color:array,height:float,after:int}> */
-    private function statement(Certificate $certificate, array $layout): array
-    {
-        $completion = UnicodeText::clean($certificate->certificate_completion_text, false);
-        $lines = [
-            ['text' => 'تشهد رُكن أن', 'size' => 24, 'weight' => 'Regular', 'color' => self::SECONDARY, 'height' => 37.2, 'after' => 8],
-            ['text' => (string) $certificate->holder_name, 'size' => 66, 'weight' => 'SemiBold', 'color' => self::INK, 'height' => 99.0, 'after' => 14],
-            ['text' => (string) $certificate->certificate_text, 'size' => 23, 'weight' => 'Regular', 'color' => self::SECONDARY, 'height' => 36.8, 'after' => 2],
-            ['text' => (string) $certificate->course_name, 'size' => $layout['course_size'], 'weight' => 'SemiBold', 'color' => $layout['accent'] ?? self::INK, 'height' => $layout['course_height'], 'after' => $completion === '' ? 0 : 8],
-        ];
-        if ($completion !== '') {
-            $lines[] = ['text' => $completion, 'size' => 22, 'weight' => 'Regular', 'color' => self::SECONDARY, 'height' => 35.2, 'after' => 0];
-        }
-
-        return $lines;
     }
 
     /** Draw around the real glyph bounds, not GD's inconsistent RTL alignment. */
@@ -328,50 +249,6 @@ final class CertificateArtworkRenderer
         return $digits->format((int) $date->format('Y')).' '
             .CertificateText::shape($date->translatedFormat('F')).' '
             .$day;
-    }
-
-    private function placeAsset(\GdImage $canvas, string $file, float $x, float $y,
-        float $width, float $height, ?array $tint = null): void
-    {
-        $asset = imagecreatefrompng($this->asset($file));
-        if (! $asset) {
-            throw new \RuntimeException('Certificate brand asset is unavailable.');
-        }
-        try {
-            if ($tint) {
-                $tinted = $this->solidAsset($asset, $tint);
-                imagedestroy($asset);
-                $asset = $tinted;
-            }
-            imagecopyresampled($canvas, $asset,
-                (int) round(($x - $width / 2) * self::SCALE), (int) round(($y - $height / 2) * self::SCALE),
-                0, 0, (int) round($width * self::SCALE), (int) round($height * self::SCALE), imagesx($asset), imagesy($asset));
-        } finally {
-            imagedestroy($asset);
-        }
-    }
-
-    /** Preserve the original alpha mask while using the exact brand ink. */
-    private function solidAsset(\GdImage $source, array $color): \GdImage
-    {
-        $result = imagecreatetruecolor(imagesx($source), imagesy($source));
-        if (! $result) {
-            throw new \RuntimeException('Unable to tint certificate brand asset.');
-        }
-        imagealphablending($result, false);
-        imagesavealpha($result, true);
-        [$red, $green, $blue] = $color;
-        $palette = [];
-        for ($y = 0; $y < imagesy($source); $y++) {
-            for ($x = 0; $x < imagesx($source); $x++) {
-                $alpha = imagecolorsforindex($source, imagecolorat($source, $x, $y))['alpha'];
-                $palette[$alpha] ??= imagecolorallocatealpha($result, $red, $green, $blue, $alpha);
-                imagesetpixel($result, $x, $y, $palette[$alpha]);
-            }
-        }
-        imagealphablending($result, true);
-
-        return $result;
     }
 
     private function qr(\GdImage $canvas, string $url, int $x, int $y, int $size = 184, int $margin = 16): void

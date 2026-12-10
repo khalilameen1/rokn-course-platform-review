@@ -6,17 +6,21 @@ namespace Tests\Feature\API;
 
 use App\Models\BunnyVideoCleanupCandidate;
 use App\Models\Course;
+use App\Models\PortfolioPublication;
 use App\Models\User;
 use App\Services\BunnyDeliveryService;
 use App\Services\BunnyMediaRegistry;
 use App\Services\BunnyService;
 use App\Services\PortfolioReviewReadService;
+use App\Services\PortfolioShareIdentityService;
 use App\Support\RoknPublicUrl;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Mockery;
+use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Support\CertificateSnapshot;
 
 /**
  * Feature tests covering Portfolio API endpoints:
@@ -548,11 +552,11 @@ class PortfolioEndpointTest extends ApiTestCase
             ->assertJsonMissingPath('data.0.media.0.thumbnail_path');
     }
 
-    #[\PHPUnit\Framework\Attributes\TestWith([false])]
-    #[\PHPUnit\Framework\Attributes\TestWith([true])]
+    #[TestWith([false])]
+    #[TestWith([true])]
     public function test_public_share_contains_only_public_portfolio_identity_and_works(bool $existingLink): void
     {
-        $identity = app(\App\Services\PortfolioShareIdentityService::class);
+        $identity = app(PortfolioShareIdentityService::class);
         if ($existingLink) {
             $this->user->forceFill(['portfolio_slug' => 'rokn-aaaaaaaaaaaaaaaaaaaaaaaa'])->save();
         }
@@ -594,7 +598,7 @@ class PortfolioEndpointTest extends ApiTestCase
             'holder_name' => 'اسم حامل الشهادة',
             'course_name' => 'شهادة لا تخص رابط الأعمال',
             'certificate_text_template_key' => 'completion',
-            'certificate_text' => 'نص الشهادة الخاص',
+            ...CertificateSnapshot::database($certificatePublicId),
             'image_path' => 'certificates/private.png',
             'status' => 'active',
             'verification_level' => 'completion',
@@ -618,7 +622,7 @@ class PortfolioEndpointTest extends ApiTestCase
         $owner = $this->user->fresh();
         $snapshot = app(PortfolioReviewReadService::class)->snapshot($owner);
         $owner->forceFill(['portfolio_sharing_status' => 'approved', 'portfolio_approved_hash' => $snapshot['hash']])->save();
-        \App\Models\PortfolioPublication::query()->updateOrCreate(['user_id' => $owner->id], [
+        PortfolioPublication::query()->updateOrCreate(['user_id' => $owner->id], [
             'revision' => $snapshot['revision'], 'content_hash' => $snapshot['hash'],
             'content' => json_encode($snapshot['content'], JSON_THROW_ON_ERROR),
             'published_at' => now(),
