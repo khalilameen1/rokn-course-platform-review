@@ -1,7 +1,6 @@
 import {filter, interval, take} from 'rxjs';
 import debounce from 'lodash/debounce';
 import {
-  keepPreviousData,
   useInfiniteQuery,
   useQueryClient,
   type InfiniteQueryObserverResult,
@@ -58,21 +57,22 @@ export const usePublishedCourseCatalogue = ({
 }: Params) => {
   const client = useQueryClient();
   const currentQuery = catalogueSearchTerm(searchQuery);
+  const searching = Boolean(classificationId || currentQuery);
   const [requestedQuery, setRequestedQuery] = useState(currentQuery);
   const [manualRefreshing, setManualRefreshing] = useState(false);
   // Home opened straight into a search reads the browse list only once the
   // learner actually returns to browsing, as before.
-  const [browseWanted, setBrowseWanted] = useState(currentQuery === '');
+  const [browseWanted, setBrowseWanted] = useState(!searching);
   useEffect(() => {
-    if (currentQuery === '') setBrowseWanted(true);
-  }, [currentQuery]);
+    if (!searching) setBrowseWanted(true);
+  }, [searching]);
   const refreshFlightRef = useRef<Promise<void> | null>(null);
 
   // TanStack "Disable queries on out of focus screens": Home keeps its data
   // while another screen is on top, and resubscribing refetches stale lists.
   const browse = useInfiniteQuery({
     ...catalogueQueryOptions(''),
-    enabled: browseWanted || currentQuery === '',
+    enabled: browseWanted || !searching,
     subscribed: active,
   });
   // Browsing has no search observer: two observers with different options
@@ -80,9 +80,8 @@ export const usePublishedCourseCatalogue = ({
   const activeSearch = classificationId ? currentQuery : requestedQuery;
   const search = useInfiniteQuery({
     ...catalogueQueryOptions(activeSearch || IDLE_SEARCH, classificationId),
-    enabled: activeSearch !== '',
+    enabled: searching && Boolean(activeSearch || classificationId),
     subscribed: active,
-    placeholderData: classificationId ? undefined : keepPreviousData,
   });
 
   // Typing waits 350 ms before asking the server. Clearing the field, or
@@ -93,8 +92,9 @@ export const usePublishedCourseCatalogue = ({
     const cached =
       Boolean(classificationId) ||
       currentQuery === '' ||
-      client.getQueryData(publicQueryKeys.cataloguePages(currentQuery, classificationId)) !==
-        undefined;
+      client.getQueryData(
+        publicQueryKeys.cataloguePages(currentQuery, classificationId),
+      ) !== undefined;
     if (cached) {
       setRequestedQuery(currentQuery);
       return;
@@ -108,12 +108,10 @@ export const usePublishedCourseCatalogue = ({
   // query, otherwise that query's cached result (returning to an earlier
   // search shows it on the very first render, before the observer switches).
   const observerFollowsInput = activeSearch === currentQuery;
-  const currentSearchData = !currentQuery
+  const currentSearchData = !searching
     ? undefined
     : observerFollowsInput
-    ? search.isPlaceholderData
-      ? undefined
-      : search.data
+    ? search.data
     : client.getQueryData<CatalogueData>(
         publicQueryKeys.cataloguePages(currentQuery, classificationId),
       );
@@ -126,23 +124,15 @@ export const usePublishedCourseCatalogue = ({
     () => catalogueCourses(currentSearchData),
     [currentSearchData],
   );
-  const previousSearchCourses = useMemo(
-    () => catalogueCourses(search.data),
-    [search.data],
-  );
-
-  const current = currentQuery ? search : browse;
-  const hasCurrentResult = currentQuery
+  const current = searching ? search : browse;
+  const hasCurrentResult = searching
     ? currentSearchData !== undefined
     : browse.data !== undefined;
-  const currentListError = currentQuery
+  const currentListError = searching
     ? observerFollowsInput
       ? listError(search)
       : null
     : listError(browse);
-  const currentSearchQueryLoaded = hasCurrentResult
-    ? currentQuery
-    : search.data?.pages[0]?.query ?? '';
 
   const browseQuery = client
     .getQueryCache()
@@ -163,7 +153,7 @@ export const usePublishedCourseCatalogue = ({
   }
 
   const error = currentListError
-    ? currentQuery
+    ? searching
       ? friendlyNetworkMessage(currentListError, 'نتائج البحث')
       : browse.data === undefined
       ? friendlyNetworkMessage(currentListError, 'الكورسات')
@@ -174,21 +164,21 @@ export const usePublishedCourseCatalogue = ({
   // the visible list while the refresh runs, exactly as before.
   const visibleLoading =
     !error &&
-    (currentQuery
+    (searching
       ? !hasCurrentResult ||
         (manualRefreshing && observerFollowsInput && search.isFetching)
       : browse.data === undefined);
   const searchResultsReady =
-    Boolean(currentQuery) && hasCurrentResult && !visibleLoading && !error;
+    searching && hasCurrentResult && !visibleLoading && !error;
 
   const refreshCurrent = useCallback(async () => {
-    const target = currentQuery ? search : browse;
-    if (currentQuery && !observerFollowsInput) {
+    const target = searching ? search : browse;
+    if (searching && !observerFollowsInput) {
       setRequestedQuery(currentQuery);
       return;
     }
     await target.refetch();
-  }, [browse, currentQuery, observerFollowsInput, search]);
+  }, [browse, currentQuery, observerFollowsInput, search, searching]);
 
   const refresh = useCallback(() => {
     if (refreshFlightRef.current) return refreshFlightRef.current;
@@ -207,7 +197,7 @@ export const usePublishedCourseCatalogue = ({
 
   // Foreground return refetches stale lists through focusManager; a list
   // showing an error or a saved copy also retries (up to 3 times, 20 s apart).
-  const retryNeeded = Boolean(error || (!currentQuery && staleNotice));
+  const retryNeeded = Boolean(error || (!searching && staleNotice));
   const isFetchingRef = useRef(current.isFetching);
   isFetchingRef.current = current.isFetching;
   const refetchRef = useRef(current.refetch);
@@ -215,7 +205,10 @@ export const usePublishedCourseCatalogue = ({
   useEffect(() => {
     if (!active || !appIsActive || !retryNeeded) return;
     const retries = interval(RETRY_INTERVAL_MS)
-      .pipe(filter(() => !isFetchingRef.current), take(RETRY_ATTEMPTS))
+      .pipe(
+        filter(() => !isFetchingRef.current),
+        take(RETRY_ATTEMPTS),
+      )
       .subscribe(() => void refetchRef.current().catch(() => undefined));
     return () => retries.unsubscribe();
   }, [active, appIsActive, retryNeeded]);
@@ -235,7 +228,7 @@ export const usePublishedCourseCatalogue = ({
     (manualRetry = false) => {
       if (
         visibleLoading ||
-        (currentQuery !== '' && !observerFollowsInput) ||
+        (searching && !observerFollowsInput) ||
         current.isFetching ||
         !hasCurrentResult ||
         error ||
@@ -244,7 +237,10 @@ export const usePublishedCourseCatalogue = ({
       ) {
         return;
       }
-      const key = publicQueryKeys.cataloguePages(currentQuery, classificationId);
+      const key = publicQueryKeys.cataloguePages(
+        currentQuery,
+        classificationId,
+      );
       void current.fetchNextPage({cancelRefetch: false}).then(result => {
         // A revision change answers with page one: that page starts over.
         const data = result.data;
@@ -260,6 +256,7 @@ export const usePublishedCourseCatalogue = ({
       error,
       hasCurrentResult,
       observerFollowsInput,
+      searching,
       visibleLoading,
     ],
   );
@@ -279,16 +276,13 @@ export const usePublishedCourseCatalogue = ({
 
   const retryLoadMore = useCallback(() => loadMore(true), [loadMore]);
 
-  // While a search is pending, the previously loaded list stays the result
-  // owner, as before; the search view itself shows its skeleton.
-  const courses = currentQuery
-    ? currentSearchCourses ?? previousSearchCourses ?? browseCoursesList
-    : browseCoursesList;
-  const followsCurrent = !currentQuery || observerFollowsInput;
+  const followsCurrent = !searching || observerFollowsInput;
 
   return {
-    browseCourses: currentQuery ? courses ?? [] : browseCoursesList ?? [],
-    courses,
+    browseCourses: browseCoursesList ?? [],
+    homeRows:
+      browse.data && keepPagesFromLastReset(browse.data).pages[0]?.homeRows,
+    courses: searching ? currentSearchCourses : browseCoursesList,
     error,
     handleScroll,
     hasMore: followsCurrent && hasCurrentResult && Boolean(current.hasNextPage),
@@ -303,9 +297,8 @@ export const usePublishedCourseCatalogue = ({
       !current.isFetching
         ? LOAD_MORE_ERROR
         : '',
-    loadedSearchQuery: currentQuery ? currentSearchQueryLoaded : '',
     refresh,
     searchResultsReady,
-    staleNotice: currentQuery ? '' : staleNotice,
+    staleNotice: searching ? '' : staleNotice,
   };
 };
