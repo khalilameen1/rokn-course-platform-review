@@ -1025,6 +1025,7 @@ abstract class ApiTestCase extends TestCase
             $table->string('name_ar', 120);
             $table->string('name_en', 120)->nullable();
             $table->unsignedInteger('price_coins');
+            $table->decimal('price_egp', 10, 2)->nullable();
             $table->unsignedInteger('minimum_paid_coins')->default(0);
             $table->boolean('chat_enabled')->default(false);
             $table->unsignedInteger('chat_message_limit')->default(0);
