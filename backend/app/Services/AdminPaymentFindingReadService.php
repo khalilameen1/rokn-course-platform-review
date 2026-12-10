@@ -39,7 +39,11 @@ final class AdminPaymentFindingReadService
             ->map(fn ($count): int => (int) $count)->all();
     }
 
-    public const STATES = ['open' => 'مفتوحة', 'resolved' => 'محلولة', 'ignored' => 'متجاهلة'];
+    public const STATES = [
+        PaymentReconciliationFinding::STATE_OPEN => 'مفتوحة',
+        PaymentReconciliationFinding::STATE_RESOLVED => 'محلولة',
+        PaymentReconciliationFinding::STATE_IGNORED => 'متجاهلة',
+    ];
 
     public const KINDS = [
         'provider_missing_local_review_required' => 'العملية غير موجودة لدى المزود والطلب قيد المراجعة',

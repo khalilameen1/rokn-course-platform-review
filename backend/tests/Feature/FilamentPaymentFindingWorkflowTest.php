@@ -53,10 +53,16 @@ final class FilamentPaymentFindingWorkflowTest extends TestCase
             'payment_method' => Order::PAYMENT_METHOD_WALLET_COINS, 'status' => Order::STATUS_PENDING, 'financial_status' => Order::FINANCIAL_PENDING]);
         $finding = $this->finding($order->order_ref, ['order_id' => $order->id]);
         $original = $order->fresh()->getRawOriginal();
-        $page = Livewire::test(ListPaymentFindings::class)->callTableAction('resolve', $finding, ['note' => 'دليل مزود تم فحصه'])->assertHasNoTableActionErrors();
+        $page = Livewire::test(ListPaymentFindings::class)
+            ->assertTableActionVisible('resolve', $finding)
+            ->assertTableActionHidden('reopen', $finding)
+            ->callTableAction('resolve', $finding, ['note' => 'دليل مزود تم فحصه'])->assertHasNoTableActionErrors();
         self::assertSame('resolved', $finding->fresh()->state);
         self::assertSame(auth('web')->id(), $finding->fresh()->resolved_by);
-        $page->filterTable('state', 'resolved')->callTableAction('reopen', $finding, ['note' => 'ظهر دليل يحتاج الفحص'])->assertHasNoTableActionErrors();
+        $page->filterTable('state', 'resolved')
+            ->assertTableActionVisible('reopen', $finding->fresh())
+            ->assertTableActionHidden('resolve', $finding->fresh())
+            ->callTableAction('reopen', $finding, ['note' => 'ظهر دليل يحتاج الفحص'])->assertHasNoTableActionErrors();
         self::assertSame('open', $finding->fresh()->state);
         self::assertNull($finding->fresh()->resolved_by);
         $page->filterTable('state', 'open')->callTableAction('ignore', $finding, ['note' => 'اختلاف معروف موثق'])->assertHasNoTableActionErrors();

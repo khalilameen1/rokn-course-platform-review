@@ -14,10 +14,7 @@ final class PaymentReconciliationReviewService
 {
     public function transition(int $id, string $targetState, string $note, string $editorVersion, int $actorId): void
     {
-        if (! in_array($targetState, [
-            PaymentReconciliationFinding::STATE_OPEN, PaymentReconciliationFinding::STATE_RESOLVED,
-            PaymentReconciliationFinding::STATE_IGNORED,
-        ], true)) {
+        if (! in_array($targetState, PaymentReconciliationFinding::REVIEW_TARGETS, true)) {
             throw new \InvalidArgumentException('Unknown reconciliation review state.');
         }
         $note = trim($note);
@@ -27,10 +24,7 @@ final class PaymentReconciliationReviewService
         }
         DB::transaction(function () use ($id, $targetState, $note, $editorVersion, $actorId): void {
             $finding = PaymentReconciliationFinding::query()->whereKey($id)->lockForUpdate()->firstOrFail();
-            $allowedStates = $targetState === PaymentReconciliationFinding::STATE_OPEN
-                ? [PaymentReconciliationFinding::STATE_RESOLVED, PaymentReconciliationFinding::STATE_IGNORED]
-                : [PaymentReconciliationFinding::STATE_OPEN];
-            if (! in_array($finding->state, $allowedStates, true)) {
+            if (! $finding->canTransitionTo($targetState)) {
                 throw ValidationException::withMessages([
                     'finding' => 'تغيرت حالة نتيجة التسوية بالفعل. حدّث الصفحة قبل تسجيل قرار جديد.',
                 ]);

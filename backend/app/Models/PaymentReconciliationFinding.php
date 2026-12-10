@@ -24,6 +24,12 @@ class PaymentReconciliationFinding extends Model
 
     public const STATE_IGNORED = 'ignored';
 
+    public const REVIEW_TARGETS = [
+        'resolve' => self::STATE_RESOLVED,
+        'ignore' => self::STATE_IGNORED,
+        'reopen' => self::STATE_OPEN,
+    ];
+
     protected $fillable = [
         'provider',
         'order_id',
@@ -62,6 +68,15 @@ class PaymentReconciliationFinding extends Model
     public function resolver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'resolved_by');
+    }
+
+    public function canTransitionTo(string $state): bool
+    {
+        return match ($state) {
+            self::STATE_RESOLVED, self::STATE_IGNORED => $this->state === self::STATE_OPEN,
+            self::STATE_OPEN => in_array($this->state, [self::STATE_RESOLVED, self::STATE_IGNORED], true),
+            default => false,
+        };
     }
 
     public function scopeOpen(Builder $query): Builder

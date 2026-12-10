@@ -55,7 +55,7 @@ final class PaymentFindingResource extends ReadResource
             TextColumn::make('resolver.name')->label('آخر قرار بواسطة')->placeholder('—')->toggleable(isToggledHiddenByDefault: true),
         ])->searchable()->searchPlaceholder('مرجع الطلب')->searchUsing(fn (Builder $query, string $search): Builder => app(AdminPaymentFindingReadService::class)->search($query, $search))
             ->filters([
-                SelectFilter::make('state')->label('حالة المراجعة')->options(AdminPaymentFindingReadService::STATES)->default('open'),
+                SelectFilter::make('state')->label('حالة المراجعة')->options(AdminPaymentFindingReadService::STATES)->default(PaymentReconciliationFinding::STATE_OPEN),
                 SelectFilter::make('kind')->label('نوع النتيجة')->options(fn (): array => app(AdminPaymentFindingReadService::class)->kinds()),
             ])->recordActions([ActionGroup::make([
                 Action::make('evidence')->label('تفاصيل المطابقة')->stickyModalHeader()->stickyModalFooter()->schema([
@@ -70,17 +70,19 @@ final class PaymentFindingResource extends ReadResource
                     TextEntry::make('evidence')->label('دليل المطابقة')->state(fn (PaymentReconciliationFinding $record): string => json_encode($record->evidence ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR))
                         ->extraAttributes(['dir' => 'ltr', 'class' => 'whitespace-pre-wrap break-all']),
                 ])->modalSubmitAction(false)->modalCancelActionLabel('إغلاق'),
-                self::decision('resolve', 'توثيق الحل', PaymentReconciliationFinding::STATE_RESOLVED),
-                self::decision('ignore', 'تجاهل بسبب موثق', PaymentReconciliationFinding::STATE_IGNORED),
-                self::decision('reopen', 'إعادة فتح المراجعة', PaymentReconciliationFinding::STATE_OPEN),
+                self::decision('resolve', 'توثيق الحل'),
+                self::decision('ignore', 'تجاهل بسبب موثق'),
+                self::decision('reopen', 'إعادة فتح المراجعة'),
             ])->label('إجراءات المطابقة')])->recordUrl(null)->poll('30s')->defaultPaginationPageOption(25)
             ->emptyStateHeading('لا توجد نتائج مطابقة')->emptyStateDescription('');
     }
 
-    private static function decision(string $name, string $label, string $state): Action
+    private static function decision(string $name, string $label): Action
     {
+        $state = PaymentReconciliationFinding::REVIEW_TARGETS[$name];
+
         return Action::make($name)->label($label)->authorize(fn (): bool => self::allows($name))
-            ->visible(fn (PaymentReconciliationFinding $record): bool => $state === PaymentReconciliationFinding::STATE_OPEN ? $record->state !== PaymentReconciliationFinding::STATE_OPEN : $record->state === PaymentReconciliationFinding::STATE_OPEN)
+            ->visible(fn (PaymentReconciliationFinding $record): bool => $record->canTransitionTo($state))
             ->requiresConfirmation()->modalDescription('يوثق هذا القرار المراجعة فقط — لا يغيّر الطلب أو الرصيد')->modalSubmitActionLabel('حفظ القرار')
             ->schema([Textarea::make('note')->label('سبب القرار')->required()->minLength(PaymentReconciliationFinding::MIN_NOTE_LENGTH)->maxLength(PaymentReconciliationFinding::MAX_NOTE_LENGTH)->rows(3)])
             ->mountUsing(function (?Schema $schema, PaymentReconciliationFinding $record, ListPaymentFindings $livewire): void {

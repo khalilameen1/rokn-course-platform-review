@@ -18,11 +18,7 @@ final class PaymentFindingIndexRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'state' => ['nullable', Rule::in([
-                PaymentReconciliationFinding::STATE_OPEN,
-                PaymentReconciliationFinding::STATE_RESOLVED,
-                PaymentReconciliationFinding::STATE_IGNORED,
-            ])],
+            'state' => ['nullable', Rule::in(PaymentReconciliationFinding::REVIEW_TARGETS)],
             'kind' => 'nullable|string|max:64',
             'order_ref' => 'nullable|string|max:191',
         ];

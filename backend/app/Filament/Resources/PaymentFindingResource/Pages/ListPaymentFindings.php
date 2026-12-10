@@ -35,13 +35,8 @@ final class ListPaymentFindings extends ListRecords
 
     public function decide(Action $action, PaymentReconciliationFinding $record, string $name, array $data): void
     {
-        $state = match ($name) {
-            'resolve' => PaymentReconciliationFinding::STATE_RESOLVED,
-            'ignore' => PaymentReconciliationFinding::STATE_IGNORED,
-            'reopen' => PaymentReconciliationFinding::STATE_OPEN,
-            default => abort(403),
-        };
-        abort_unless(PaymentFindingResource::allows($name) && $this->findingId === $record->id, 403);
+        $state = PaymentReconciliationFinding::REVIEW_TARGETS[$name] ?? null;
+        abort_unless($state !== null && PaymentFindingResource::allows($name) && $this->findingId === $record->id, 403);
         try {
             app(PaymentReconciliationReviewService::class)->transition($record->id, $state, $data['note'] ?? '', $this->findingVersion, (int) auth('web')->id());
         } catch (ValidationException $exception) {
