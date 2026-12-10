@@ -310,7 +310,7 @@ final class ProductionCapabilityTest extends TestCase
         );
 
         $this->getJson('/api/health/launch-ready')->assertOk()->assertJsonPath('status', 'launch_ready');
-        $this->get(ProductOperations::getUrl(panel: 'operations'))->assertOk()->assertSee('جاهز للإطلاق');
+        $this->get(ProductOperations::getUrl(panel: 'operations'))->assertOk()->assertSee('الفحوص الآلية مكتملة')->assertDontSee('جاهز للإطلاق');
 
         Schema::rename('saved_folders', 'saved_folders_previous_release');
         Cache::forget(app(ProductSchemaReadiness::class)->cacheKey(launch: true));
@@ -318,9 +318,41 @@ final class ProductionCapabilityTest extends TestCase
         $this->getJson('/api/health/ready')->assertOk();
         $this->getJson('/api/health/launch-ready', ['X-Health-Token' => 'test-health-token'])
             ->assertServiceUnavailable()->assertJsonPath('checks.product_schema', false);
-        $this->get(ProductOperations::getUrl(panel: 'operations'))->assertOk()->assertSee('غير جاهز')->assertDontSee('جاهز للإطلاق');
+        $this->get(ProductOperations::getUrl(panel: 'operations'))->assertOk()->assertSee('الفحوص الآلية ناقصة')->assertDontSee('الفحوص الآلية مكتملة');
         $this->artisan('rokn:preflight', ['--schema-only' => true, '--allow-mixed-release' => true])
             ->expectsOutputToContain('Missing: saved_folders')->assertFailed();
+    }
+
+    public function test_release_channel_configuration_agrees_across_health_dashboard_and_preflight(): void
+    {
+        $this->recordAllQueueHeartbeats();
+        Queue::fake();
+        $headers = ['X-Health-Token' => 'test-health-token'];
+        config(['mobile_contract.launch_channels' => [' Direct ', 'direct']]);
+
+        $this->getJson('/api/health/launch-ready', $headers)->assertOk()
+            ->assertJsonPath('data.mobile_release.required_channels', ['direct'])
+            ->assertJsonPath('data.mobile_release.unsupported_channels', [])
+            ->assertJsonPath('checks.app_links_android', true);
+
+        config(['mobile_contract.launch_channels' => [' Direct ', 'direct', 'appst0re']]);
+        $this->getJson('/api/health/launch-ready', $headers)->assertServiceUnavailable()
+            ->assertJsonPath('checks.mobile_release', false)
+            ->assertJsonPath('data.mobile_release.required_channels', ['direct'])
+            ->assertJsonPath('data.mobile_release.unsupported_channels', ['appst0re'])
+            ->assertJsonPath('data.mobile_release.channels.direct.ready', true);
+        $this->getJson('/api/health/ready')->assertOk();
+
+        $this->withoutMiddleware(RequireAdminMfa::class)->actingAs(
+            User::query()->forceCreate(['role' => 'admin', 'active' => true]),
+            'web'
+        );
+        $this->get(ProductOperations::getUrl(panel: 'operations'))->assertOk()
+            ->assertSee('الفحوص الآلية ناقصة')
+            ->assertSee('إعداد قنوات الإصدار فيه قناة غير معروفة');
+        $this->artisan('rokn:preflight', ['--configuration-only' => true])
+            ->expectsOutputToContain('MOBILE_RELEASE_REQUIRED_CHANNELS contains unsupported channels')
+            ->assertFailed();
     }
 
     public function test_load_balancer_probes_do_not_consume_the_api_quota(): void

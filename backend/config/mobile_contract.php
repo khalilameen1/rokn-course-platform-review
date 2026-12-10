@@ -23,8 +23,5 @@ return [
     // Launch readiness is stricter than traffic readiness. Direct is the
     // current test/launch channel; set a comma-separated list such as
     // play,direct,appstore when the store records are ready.
-    'launch_channels' => array_values(array_filter(array_map(
-        static fn (string $value): string => trim(strtolower($value)),
-        explode(',', (string) env('MOBILE_RELEASE_REQUIRED_CHANNELS', 'direct')),
-    ))),
+    'launch_channels' => explode(',', (string) env('MOBILE_RELEASE_REQUIRED_CHANNELS', 'direct')),
 ];

@@ -18,6 +18,7 @@ final class ProductionCapabilityService
         private readonly SocialAuthProviderRegistry $socialProviders,
         private readonly RecoveryEvidenceService $recoveryEvidence,
         private readonly OperationalRuntimeService $runtime,
+        private readonly AppReleasePolicyService $releasePolicy,
     ) {}
 
     /**
@@ -30,6 +31,7 @@ final class ProductionCapabilityService
      * @return array{
      *   ready: bool,
      *   checked_at: string,
+     *   launch_channels: list<string>,
      *   capabilities: array{
      *     bunny: array{ready: bool, stream: array, upload: array, playback: array, signing: array, assets: array},
      *     payment: array{ready: bool, reason: string},
@@ -87,14 +89,14 @@ final class ProductionCapabilityService
             && $signingReady
             && $assetsReady;
 
-        $launchChannels = $this->requiredLaunchChannels();
-        $payment = $this->paymentCapability($launchChannels);
+        $launch = $this->releasePolicy->launchChannelConfiguration();
+        $payment = $this->paymentCapability($launch['required']);
         $ai = $this->aiCapability();
         $mail = $this->mailCapability();
         $push = $this->pushCapability();
         $chatwoot = $this->chatwootCapability();
         $social = $this->socialCapability();
-        $appLinks = $this->appLinksCapability($launchChannels);
+        $appLinks = $this->appLinksCapability($launch['platforms']);
         $queue = $this->queueCapability();
         $recoveryState = $this->recoveryEvidence->readiness();
         $recovery = [
@@ -126,7 +128,7 @@ final class ProductionCapabilityService
                 && $queue['ready']
                 && $recovery['ready'],
             'checked_at' => now()->toIso8601String(),
-            'launch_channels' => $launchChannels,
+            'launch_channels' => $launch['required'],
             'capabilities' => [
                 'bunny' => $bunny,
                 'payment' => $payment,
@@ -404,8 +406,8 @@ final class ProductionCapabilityService
         }
     }
 
-    /** @param list<string> $launchChannels */
-    private function appLinksCapability(array $launchChannels): array
+    /** @param list<string> $requiredPlatforms */
+    private function appLinksCapability(array $requiredPlatforms): array
     {
         $identity = AppLinkIdentity::configured();
         $androidReady = $identity->androidReady();
@@ -420,43 +422,24 @@ final class ProductionCapabilityService
                 $appleReady ? 'Apple Universal Links app IDs مضبوطة' : 'Apple Team ID أو bundle ID ناقص'
             ),
         ];
-        $requiresAndroid = in_array(AppReleasePolicyService::CHANNEL_DIRECT, $launchChannels, true)
-            || in_array(AppReleasePolicyService::CHANNEL_PLAY, $launchChannels, true);
-        $requiresApple = in_array(AppReleasePolicyService::CHANNEL_APP_STORE, $launchChannels, true);
+        $requiresAndroid = in_array('android', $requiredPlatforms, true);
+        $requiresApple = in_array('ios', $requiredPlatforms, true);
         $appLinks['android']['required'] = $requiresAndroid;
         $appLinks['apple']['required'] = $requiresApple;
-        $appLinks['ready'] = $launchChannels !== []
+        $appLinks['ready'] = $requiredPlatforms !== []
             && (! $requiresAndroid || $androidReady)
             && (! $requiresApple || $appleReady);
-        $requiredPlatforms = array_values(array_filter([
+        $requiredPlatformLabels = array_values(array_filter([
             $requiresAndroid ? 'Android' : null,
             $requiresApple ? 'Apple' : null,
         ]));
         $appLinks['reason'] = $appLinks['ready']
-            ? 'روابط فتح التطبيق مضبوطة للقنوات المعلنة: '.implode(' و', $requiredPlatforms)
-            : ($requiredPlatforms === []
+            ? 'روابط فتح التطبيق مضبوطة للقنوات المعلنة: '.implode(' و', $requiredPlatformLabels)
+            : ($requiredPlatformLabels === []
                 ? 'لا توجد قناة إصدار معلنة'
-                : 'ربط التطبيق بالنطاق ناقص للقنوات المعلنة: '.implode(' و', $requiredPlatforms));
+                : 'ربط التطبيق بالنطاق ناقص للقنوات المعلنة: '.implode(' و', $requiredPlatformLabels));
 
         return $appLinks;
-    }
-
-    /** @return list<string> */
-    private function requiredLaunchChannels(): array
-    {
-        $supported = [
-            AppReleasePolicyService::CHANNEL_PLAY,
-            AppReleasePolicyService::CHANNEL_DIRECT,
-            AppReleasePolicyService::CHANNEL_APP_STORE,
-        ];
-
-        return array_values(array_intersect(
-            $supported,
-            array_values(array_unique(array_map(
-                static fn ($channel): string => strtolower(trim((string) $channel)),
-                (array) config('mobile_contract.launch_channels', [])
-            )))
-        ));
     }
 
     private function queueCapability(): array

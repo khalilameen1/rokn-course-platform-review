@@ -63,7 +63,7 @@ final class ProductOperationsSchema
 
         return $schema->components([
             Section::make('حالة التشغيل')->columns(['default' => 2, 'md' => 3])->schema([
-                self::value('launch', 'بوابة النشر', $report['launchReady'] ? 'جاهز للإطلاق' : 'غير جاهز')->badge()->color($report['launchReady'] ? 'success' : 'danger'),
+                self::value('launch', 'فحوص الإصدار الآلية', $report['launchReady'] ? 'الفحوص الآلية مكتملة' : 'الفحوص الآلية ناقصة')->badge()->color($report['launchReady'] ? 'success' : 'danger'),
                 self::value('runtime_state', 'العامل والجدولة', $report['operationalIncidents']->isEmpty() && $report['runtimeHeartbeatFailures']->isEmpty() ? 'لا توجد أعطال مفتوحة' : 'التشغيل يحتاج متابعة'),
                 ...self::metrics(['counts.pending_projects' => ['مشاريع تنتظر المراجعة', $counts['pending_projects']], 'counts.financial_anomalies' => ['تنبيهات مالية', $counts['financial_anomalies']],
                     'counts.media_attention' => ['تنبيهات الوسائط', $counts['media_attention']], 'clientFailuresLastDay' => ['أعطال التطبيق آخر 24 ساعة', $report['clientFailuresLastDay']]]),
@@ -138,14 +138,14 @@ final class ProductOperationsSchema
                     ])->map(fn (string $label, string $key): array => [$label, $counts[$key]])->all())),
                 ]),
                 Tab::make('الجاهزية')->schema([
-                    Section::make('جاهزية التشغيل')->description('متابعة التشغيل والمنتج منفصلة عن قرار بوابة النشر')->columns(2)->schema(collect([
+                    Section::make('جاهزية التشغيل')->description('مؤشرات التشغيل والمنتج اليومية')->columns(2)->schema(collect([
                         'hero' => 'كورس رئيسي واحد', 'published_course' => 'كورس ظاهر فعليًا في التطبيق', 'auth_methods' => 'طرق الدخول المعلنة',
                         'reward_tasks' => 'مهام ربح فعالة', 'support' => 'دعم واتساب', 'external_monitoring' => 'Sentry وNightwatch مربوطان',
                     ])->map(fn (string $label, string $key): TextEntry => self::value('readiness_'.$key, $label, $readiness[$key] ? 'جاهز' : 'ناقص'))->values()->all()),
                     Section::make('جاهزية البنية')->description('وجود الإعداد لا يثبت عمل الخدمة')->schema([
                         self::rows('infrastructure', $infrastructure, ['name' => 'الخدمة', 'state' => 'الإعداد', 'reason' => 'التفاصيل']),
                     ]),
-                    Section::make('فحوص قاعدة البيانات والتخزين لبوابة النشر')->columns(2)->schema(collect([
+                    Section::make('فحوص قاعدة البيانات والتخزين للإصدار')->columns(2)->schema(collect([
                         'database' => 'اتصال قاعدة البيانات', 'critical_schema' => 'مخطط استقبال الترافيك',
                         'product_schema' => 'مخطط الإصدار', 'social_oauth_storage' => 'تخزين محاولات الدخول',
                         'cache' => 'التخزين المؤقت',

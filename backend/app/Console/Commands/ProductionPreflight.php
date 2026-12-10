@@ -325,10 +325,14 @@ class ProductionPreflight extends Command
         ))));
         $socialProviders = app(SocialAuthProviderRegistry::class);
         $declaredSocialProviders = $socialProviders->declared();
-        $launchChannels = array_values((array) config('mobile_contract.launch_channels', []));
-        $requiresAndroidLinks = in_array(AppReleasePolicyService::CHANNEL_DIRECT, $launchChannels, true)
-            || in_array(AppReleasePolicyService::CHANNEL_PLAY, $launchChannels, true);
-        $requiresAppleLinks = in_array(AppReleasePolicyService::CHANNEL_APP_STORE, $launchChannels, true);
+        $releasePolicy = app(AppReleasePolicyService::class);
+        $releaseChannels = $releasePolicy->launchChannelConfiguration();
+        $requiresAndroidLinks = in_array('android', $releaseChannels['platforms'], true);
+        $requiresAppleLinks = in_array('ios', $releaseChannels['platforms'], true);
+        $require(
+            $releaseChannels['unsupported'] === [],
+            'MOBILE_RELEASE_REQUIRED_CHANNELS contains unsupported channels. Allowed: '.implode(', ', $releasePolicy->channels()).'.'
+        );
         $swaggerApiMiddleware = (array) config('l5-swagger.routes.middleware.api', []);
         $swaggerDocsMiddleware = (array) config('l5-swagger.routes.middleware.docs', []);
 

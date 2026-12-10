@@ -28,7 +28,7 @@ final class BootstrapDirectAppRelease extends Command
 
             return self::INVALID;
         }
-        if (! in_array(AppReleasePolicyService::CHANNEL_DIRECT, (array) config('mobile_contract.launch_channels'), true)) {
+        if (! in_array(AppReleasePolicyService::CHANNEL_DIRECT, $releasePolicy->launchChannelConfiguration()['required'], true)) {
             $this->error('The direct channel is not declared in MOBILE_RELEASE_REQUIRED_CHANNELS.');
 
             return self::INVALID;

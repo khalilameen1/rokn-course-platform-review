@@ -109,11 +109,12 @@ final class AdminProductOperationsReadService
             ->values();
         $mobileReleaseCapability = [
             'ready' => (bool) ($mobileRelease['ready'] ?? false),
-            'reason' => (bool) ($mobileRelease['ready'] ?? false)
-                ? 'توجد نسخة فعالة لكل قناة إصدار معلنة'
-                : ($missingReleaseChannels->isEmpty()
-                    ? 'لا توجد قناة إصدار معلنة'
-                    : 'لا توجد نسخة فعالة وصالحة: '.$missingReleaseChannels->implode(' و')),
+            'reason' => match (true) {
+                $mobileRelease['ready'] => 'توجد نسخة فعالة لكل قناة إصدار معلنة',
+                $mobileRelease['unsupported_channels'] !== [] => 'إعداد قنوات الإصدار فيه قناة غير معروفة',
+                $missingReleaseChannels->isEmpty() => 'لا توجد قناة إصدار معلنة',
+                default => 'لا توجد نسخة فعالة وصالحة: '.$missingReleaseChannels->implode(' و'),
+            },
         ];
         $availableRewardTasks = CoinEarningMethod::query()->active()->withClaimLimitUsage()->get()
             ->filter(fn (CoinEarningMethod $method): bool => $method->canBeOffered((int) $method->user_earnings_count))

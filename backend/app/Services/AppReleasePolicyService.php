@@ -128,13 +128,28 @@ final class AppReleasePolicyService
         return $platform === 'ios' ? 'build_number' : 'version_code';
     }
 
-    /** @return array{ready: bool, required_channels: list<string>, channels: array<string, array{ready: bool, reason: ?string, release_id: ?int}>} */
+    /** @return array{required: list<string>, platforms: list<string>, unsupported: list<string>} */
+    public function launchChannelConfiguration(): array
+    {
+        $configured = array_unique(array_filter(array_map(
+            static fn (string $channel): string => strtolower(trim($channel)),
+            (array) config('mobile_contract.launch_channels', []),
+        ), static fn (string $channel): bool => $channel !== ''));
+        $supported = $this->channels();
+        $required = array_values(array_intersect($supported, $configured));
+
+        return [
+            'required' => $required,
+            'platforms' => array_values(array_unique(array_filter(array_map($this->platformForChannel(...), $required)))),
+            'unsupported' => array_values(array_diff($configured, $supported)),
+        ];
+    }
+
+    /** @return array{ready: bool, required_channels: list<string>, unsupported_channels: list<string>, channels: array<string, array{ready: bool, reason: ?string, release_id: ?int}>} */
     public function launchReadiness(): array
     {
-        $required = array_values(array_intersect(
-            $this->channels(),
-            array_values((array) config('mobile_contract.launch_channels', [])),
-        ));
+        $configuration = $this->launchChannelConfiguration();
+        $required = $configuration['required'];
         $statuses = [];
 
         foreach ($this->channels() as $channel) {
@@ -175,10 +190,10 @@ final class AppReleasePolicyService
         }
 
         return [
-            'ready' => $required !== [] && collect($required)->every(
-                fn (string $channel): bool => (bool) ($statuses[$channel]['ready'] ?? false),
-            ),
+            'ready' => $configuration['unsupported'] === [] && $required !== []
+                && collect($required)->every(fn (string $channel): bool => $statuses[$channel]['ready']),
             'required_channels' => $required,
+            'unsupported_channels' => $configuration['unsupported'],
             'channels' => $statuses,
         ];
     }
