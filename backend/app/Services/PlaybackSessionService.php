@@ -134,7 +134,6 @@ final class PlaybackSessionService
             return [
                 'accepted' => true,
                 'reason' => 'accepted',
-                'trusted_evidence' => true,
                 'session' => $session,
                 'previous_sample' => $previousSample,
             ];

@@ -359,22 +359,14 @@ final readonly class WatchHistoryRecorder
             $evidence = null;
             $reward = null;
             if ($sessionResult['accepted'] && $hasLearningAccess) {
-                $evidence = ($sessionResult['trusted_evidence'] ?? false)
-                    ? $this->learningEvidence->recordHeartbeat(
-                        $user,
-                        $lesson,
-                        $position,
-                        $duration,
-                        $sessionResult['previous_sample'] ?? null,
-                        $courseId
-                    )
-                    : [
-                        'evidence_id' => null,
-                        'verified_seconds' => 0,
-                        'required_seconds' => null,
-                        'credited_seconds' => 0,
-                        'eligible_for_completion' => false,
-                    ];
+                $evidence = $this->learningEvidence->recordHeartbeat(
+                    $user,
+                    $lesson,
+                    $position,
+                    $duration,
+                    $sessionResult['previous_sample'] ?? null,
+                    $courseId
+                );
                 $reward = $this->rewards->recordStudy(
                     $user,
                     (int) $evidence['credited_seconds']
