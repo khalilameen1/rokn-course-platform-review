@@ -6,9 +6,13 @@ namespace Tests\Feature\API;
 
 use App\Http\Middleware\AppFrontNameSpace;
 use App\Models\Course;
+use App\Models\CourseModule;
 use App\Models\CourseSection;
 use App\Models\Lesson;
 use App\Models\User;
+use App\Services\AdminCourseOutlinePresenter;
+use App\Services\CoursePlanAuthoringService;
+use App\Services\CoursePresentationService;
 use App\Services\CourseSectionSequenceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -159,6 +163,74 @@ final class LearningDashboardEndpointTest extends TestCase
         $this->actingAs($teacher, 'api')->getJson('/api/v1/learning/courses')
             ->assertOk()
             ->assertJsonCount(0, 'data.items');
+    }
+
+    public function test_legacy_modules_with_equal_rank_keep_the_same_order_across_course_reads(): void
+    {
+        $this->withoutMiddleware(AppFrontNameSpace::class);
+        $student = $this->user('client');
+        $teacher = $this->user('teacher');
+        $course = Course::query()->forceCreate([
+            'tenant_id' => 1,
+            'teacher_id' => $teacher->id,
+            'name_ar' => 'ترتيب وحدات الكورس',
+            'description_ar' => 'شرح ترتيب وحدات الكورس',
+            'image' => 'https://assets.example.test/course.png',
+            'is_coming_soon' => false,
+            'is_catalog_visible' => true,
+            'price' => 0,
+        ]);
+        app(CoursePlanAuthoringService::class)->createDefaults($course);
+        $firstModule = CourseModule::query()->create(['course_id' => $course->id, 'title_ar' => 'الأولى', 'order' => 0]);
+        $lastModule = CourseModule::query()->create(['course_id' => $course->id, 'title_ar' => 'الثانية', 'order' => 0]);
+        $sections = collect([[$lastModule, 1], [$firstModule, 2], [$firstModule, 2]])
+            ->map(function (array $placement) use ($course): CourseSection {
+                [$module, $order] = $placement;
+                $lesson = Lesson::query()->create(['list_id' => $course->id, 'title_ar' => 'مقطع']);
+
+                return CourseSection::query()->create([
+                    'course_id' => $course->id,
+                    'module_id' => $module->id,
+                    'title_ar' => 'مقطع',
+                    'section_type' => 'lesson',
+                    'sectionable_type' => Lesson::class,
+                    'sectionable_id' => $lesson->id,
+                    'order' => $order,
+                ]);
+            });
+        [$lastSection, $firstSection, $secondSection] = $sections->all();
+        $expected = [$firstSection->id, $secondSection->id, $lastSection->id];
+        $sectionIds = static fn (array $modules): array => collect($modules)
+            ->flatMap(fn (array $module): array => array_column($module['sections'], 'id'))->all();
+        $details = "/api/v1/courses/{$course->id}/details";
+
+        $guest = $this->getJson($details)->assertOk();
+        self::assertSame($expected, $sectionIds($guest->json('data.modules')));
+        self::assertSame($expected, $sectionIds(app(AdminCourseOutlinePresenter::class)->graph($course)['modules']));
+
+        DB::table('course_enrollments')->insert([
+            'tenant_id' => 1,
+            'user_id' => $student->id,
+            'course_id' => $course->id,
+            'is_active' => true,
+            'access_granted_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $learner = $this->actingAs($student, 'api')->getJson($details)->assertOk();
+        self::assertSame($expected, $sectionIds($learner->json('data.modules')));
+        $progress = $this->getJson("/api/v1/courses/{$course->id}/progress")->assertOk();
+        $shelf = $this->getJson('/api/v1/learning/courses')->assertOk();
+        $completion = app(CoursePresentationService::class)->progressSummary($student->id, $course->id);
+        self::assertSame([
+            'progress' => $firstSection->id,
+            'shelf' => $firstSection->id,
+            'completion' => $firstSection->id,
+        ], [
+            'progress' => $progress->json('data.progress.next_section.course_section_id'),
+            'shelf' => $shelf->json('data.items.0.next_section.course_section_id'),
+            'completion' => $completion['next_section']['course_section_id'],
+        ]);
     }
 
     public function test_missing_module_is_still_rejected_in_a_multi_course_read(): void

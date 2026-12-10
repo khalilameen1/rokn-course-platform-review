@@ -242,34 +242,31 @@ class CourseResource extends BaseCourseResource
             : 0;
         $baseData['projects_available'] = $hasCourseAccess && $this->projectsEnabled;
 
+        $sequence = app(CourseSectionSequenceService::class);
         // Public project briefs stay out of the playable learning sequence (including on older clients).
         if (! $this->projectsEnabled && $this->resource->relationLoaded('modules')) {
-            $baseData['project_briefs'] = $this->resource->getRelation('modules')->flatMap(fn ($module) => $module->sections
-                ->filter(fn ($section): bool => $section->getSectionType() === 'project')
-                ->map(fn ($section): array => [
-                    'id' => $section->id,
-                    'title' => $section->title,
-                    'order' => $section->order,
-                    'requirements' => $section->sectionable?->requirements_text,
-                    'module_id' => $module->id,
-                    'module_title' => $module->outlineTitle(),
-                    'module_order' => $module->order,
-                ])->values())->values();
+            $baseData['project_briefs'] = $sequence->orderedSiblings($this->resource->getRelation('modules'))
+                ->flatMap(fn ($module) => $sequence->orderedSiblings($module->sections)
+                    ->filter(fn ($section): bool => $section->getSectionType() === 'project')
+                    ->map(fn ($section): array => [
+                        'id' => $section->id,
+                        'title' => $section->title,
+                        'order' => $section->order,
+                        'requirements' => $section->sectionable?->requirements_text,
+                        'module_id' => $module->id,
+                        'module_title' => $module->outlineTitle(),
+                        'module_order' => $module->order,
+                    ]))
+                ->values();
         }
 
         // Override modules with full content and lock status for sections
-        $baseData['modules'] = $this->whenLoaded('modules', function () {
-            $orderedModules = $this->modules->sortBy([
-                ['order', 'asc'],
-                ['id', 'asc'],
-            ])->values();
-
-            return $orderedModules->map(function ($module) {
-                $moduleSections = $module->sections
-                    ? $module->sections->sortBy('order')->values()
-                    : collect();
-                $moduleSections = app(CourseSectionSequenceService::class)
-                    ->forProjectsPolicy($moduleSections, $this->projectsEnabled);
+        $baseData['modules'] = $this->whenLoaded('modules', function () use ($sequence) {
+            return $sequence->orderedSiblings($this->resource->getRelation('modules'))->map(function ($module) use ($sequence) {
+                $moduleSections = $sequence->forProjectsPolicy(
+                    $sequence->orderedSiblings($module->sections ?? collect()),
+                    $this->projectsEnabled
+                );
                 $sections = $moduleSections->map(
                     fn ($section): array => $this->learnerSectionPayload($section)
                 );

@@ -1471,6 +1471,8 @@ Chatwoot يأخذ اسم العرض من `User::name` مثل البروفايل 
 **حالة للفحص**<br>
 احفظ مسودة ثم افتح النسخة المنشورة كطالب قبل وبعد النشر وقارن ترتيب الوحدات وصلاحيات الخطة
 
+[CourseSectionSequenceService](../backend/app/Services/CourseSectionSequenceService.php) يحدد ترتيب الوحدات والمقاطع في الداش وخريطة الطالب وملخص التقدم ويستخدم ترتيب الوحدة ورقمها قبل ترتيب المقاطع داخلها
+
 **ابدأ من**<br>
 [ContentWorkspace.php](../backend/app/Filament/Pages/ContentWorkspace.php)
 

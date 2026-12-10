@@ -12,20 +12,15 @@ use App\Models\Project;
 
 final readonly class AdminCourseOutlinePresenter
 {
-    public function __construct(private BunnyDeliveryService $delivery) {}
+    public function __construct(
+        private BunnyDeliveryService $delivery,
+        private CourseSectionSequenceService $sequence
+    ) {}
 
     /** @return array<string, mixed> */
     public function graph(Course $course): array
     {
-        $course->loadMissing([
-            'modules' => fn ($modules) => $modules
-                ->with(['sections' => fn ($sections) => $sections
-                    ->with('sectionable')
-                    ->orderBy('order')
-                    ->orderBy('id')])
-                ->orderBy('order')
-                ->orderBy('id'),
-        ]);
+        $course->loadMissing('modules.sections.sectionable');
 
         return [
             'course_id' => (int) $course->id,
@@ -34,10 +29,8 @@ final readonly class AdminCourseOutlinePresenter
             'section_store_url' => route('admin.courses.sections.store', $course),
             'module_reorder_url' => route('admin.courses.modules.reorder', $course),
             'section_reorder_url' => route('admin.courses.sections.reorder', $course),
-            'modules' => $course->modules
-                ->sortBy([['order', 'asc'], ['id', 'asc']])
+            'modules' => $this->sequence->orderedSiblings($course->modules)
                 ->map(fn (CourseModule $module): array => $this->module($course, $module))
-                ->values()
                 ->all(),
         ];
     }
@@ -45,12 +38,7 @@ final readonly class AdminCourseOutlinePresenter
     /** @return array<string, mixed> */
     public function module(Course $course, CourseModule $module): array
     {
-        $module->loadMissing([
-            'sections' => fn ($sections) => $sections
-                ->with('sectionable')
-                ->orderBy('order')
-                ->orderBy('id'),
-        ]);
+        $module->loadMissing('sections.sectionable');
 
         return [
             'id' => (int) $module->id,
@@ -60,10 +48,8 @@ final readonly class AdminCourseOutlinePresenter
             'order' => (int) $module->order,
             'update_url' => route('admin.courses.modules.update', [$course, $module]),
             'delete_url' => route('admin.courses.modules.destroy', [$course, $module]),
-            'sections' => $module->sections
-                ->sortBy([['order', 'asc'], ['id', 'asc']])
+            'sections' => $this->sequence->orderedSiblings($module->sections)
                 ->map(fn (CourseSection $section): array => $this->section($course, $section))
-                ->values()
                 ->all(),
         ];
     }

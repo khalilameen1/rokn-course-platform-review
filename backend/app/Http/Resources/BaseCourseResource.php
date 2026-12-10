@@ -97,8 +97,9 @@ class BaseCourseResource extends JsonResource
         $activePlans = $plans->loadedPublicPlans($this->resource);
         $planFacts = $plans->catalogueFacts($this->resource);
         $ratingSummary = $this->resource->loadedRatingSummary();
+        $sequence = app(CourseSectionSequenceService::class);
         $loadedSections = $this->relationLoaded('modules')
-            ? app(CourseSectionSequenceService::class)->fromModules($this->modules)
+            ? $sequence->fromModules($this->resource->getRelation('modules'))
             : ($this->relationLoaded('sections') ? $this->sections : null);
         $previewReelsCount = array_key_exists('preview_reels_count', $attributes)
             ? (int) $attributes['preview_reels_count']
@@ -203,19 +204,13 @@ class BaseCourseResource extends JsonResource
 
             // The module graph is the only public course map. Paid reel
             // content remains absent; explicit previews keep playable data.
-            'modules' => ! $includePublicModules ? null : $this->whenLoaded('modules', function () use ($coursePublished) {
-                return $this->modules->sortBy([
-                    ['order', 'asc'],
-                    ['id', 'asc'],
-                ])->values()->map(function ($module) use ($coursePublished) {
+            'modules' => ! $includePublicModules ? null : $this->whenLoaded('modules', function () use ($coursePublished, $sequence) {
+                return $sequence->orderedSiblings($this->resource->getRelation('modules'))->map(function ($module) use ($coursePublished, $sequence) {
                     return [
                         'id' => $module->id,
                         'title' => $module->outlineTitle(),
                         'order' => $module->order,
-                        'sections' => $module->sections->sortBy([
-                            ['order', 'asc'],
-                            ['id', 'asc'],
-                        ])->values()->map(
+                        'sections' => $sequence->orderedSiblings($module->sections)->map(
                             fn ($section) => $this->publicSectionPayload($section, $coursePublished)
                         ),
                     ];

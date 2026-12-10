@@ -5,11 +5,41 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\CourseModule;
+use App\Models\CourseSection;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 final class CourseSectionSequenceService
 {
     private const LEARNING_TYPES = ['lesson', 'project'];
+
+    private const SIBLING_ORDER = [['order', 'asc'], ['id', 'asc']];
+
+    /**
+     * @template T
+     *
+     * @param  Collection<array-key, T>  $siblings
+     * @return Collection<int, T>
+     */
+    public function orderedSiblings(Collection $siblings): Collection
+    {
+        return $siblings->sortBy(self::SIBLING_ORDER)->values();
+    }
+
+    /**
+     * @param  Builder<CourseSection>  $sections
+     * @return Builder<CourseSection>
+     */
+    public function orderJoinedSections(Builder $sections): Builder
+    {
+        foreach (['modules', 'course_sections'] as $table) {
+            foreach (self::SIBLING_ORDER as [$column, $direction]) {
+                $sections->orderBy("{$table}.{$column}", $direction);
+            }
+        }
+
+        return $sections;
+    }
 
     /**
      * The published learner map is the ordered module graph. A second flat
@@ -18,16 +48,9 @@ final class CourseSectionSequenceService
      */
     public function fromModules(Collection $modules): Collection
     {
-        return $modules
-            ->sortBy([
-                ['order', 'asc'],
-                ['id', 'asc'],
-            ])
-            ->flatMap(fn ($module): Collection => $module->relationLoaded('sections')
-                ? $module->sections->sortBy([
-                    ['order', 'asc'],
-                    ['id', 'asc'],
-                ])->values()
+        return $this->orderedSiblings($modules)
+            ->flatMap(fn (CourseModule $module): Collection => $module->relationLoaded('sections')
+                ? $this->orderedSiblings($module->sections)
                 : collect())
             ->values();
     }
@@ -109,6 +132,7 @@ final class CourseSectionSequenceService
 
         return $sections->sortBy(fn ($section): array => [
             (int) $moduleOrders->get($section->module_id),
+            (int) $section->module_id,
             (int) $section->order,
             (int) $section->id,
         ])->values();

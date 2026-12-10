@@ -158,9 +158,7 @@ class Course extends Model
         return $this->hasMany(CourseSection::class)->orderBy('order');
     }
 
-    /**
-     * Get the modules for this course.
-     */
+    /** @return HasMany<CourseModule, $this> */
     public function modules(): HasMany
     {
         return $this->hasMany(CourseModule::class)->orderBy('order');

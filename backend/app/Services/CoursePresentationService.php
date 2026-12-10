@@ -272,8 +272,8 @@ final readonly class CoursePresentationService
                 ->orWhere(fn ($projects) => $projects->where('sectionable_type', Project::class)
                     ->whereNotIn('sectionable_id', $passedProjects));
         });
-        $next = $remaining->select('course_sections.*')->selectRaw('COUNT(*) OVER () AS remaining_count')
-            ->orderBy('modules.order')->orderBy('course_sections.order')->orderBy('course_sections.id')->first();
+        $next = $this->sectionSequence->orderJoinedSections($remaining)
+            ->select('course_sections.*')->selectRaw('COUNT(*) OVER () AS remaining_count')->first();
 
         return $this->progressState->summary($total, $total - (int) $next?->getAttribute('remaining_count'), $next);
     }
