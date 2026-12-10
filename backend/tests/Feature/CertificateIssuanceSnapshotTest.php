@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Middleware\AppFrontNameSpace;
-use App\Http\Middleware\WebsiteVisitorCount;
 use App\Http\Resources\CertificateResource;
 use App\Models\Certificate;
 use App\Models\Course;
@@ -113,6 +112,49 @@ final class CertificateIssuanceSnapshotTest extends TestCase
         self::assertSame('', $this->snapshot($user, $course)['certificate_completion_text']);
     }
 
+    public function test_graduation_only_award_keeps_the_passage_wording_off_and_freezes_the_portfolio_qr(): void
+    {
+        $user = $this->student();
+        $user->forceFill(['portfolio_slug' => 'rokn-'.strtolower(Str::random(24))])->save();
+        $course = $this->course('كورس بمشروع تخرج فقط');
+        $this->earned($user, $course);
+        $project = $this->project($course, true);
+        $submission = $this->submission($user, $project);
+        $submission->forceFill(['review_source' => 'admin_manual'])->save();
+        $this->portfolioItem($user, true);
+        $this->approve($user);
+
+        $certificate = app(CertificateService::class)->generate($user->fresh(), $course, 'أحمد حسن علي', false);
+
+        self::assertNotNull($certificate);
+        self::assertTrue($certificate->hasCompleteCredentialSnapshot());
+        self::assertSame('reviewed_project', $certificate->verification_level);
+        self::assertSame('', $certificate->certificate_completion_text);
+        self::assertSame([['project_id' => $project->id, 'submission_id' => $submission->id]], $certificate->certificate_project_evidence);
+        self::assertSame(RoknPublicUrl::portfolio($user->portfolio_slug), $certificate->certificate_qr_snapshot['url']);
+    }
+
+    public function test_revocation_stops_the_course_from_advertising_a_ready_certificate_without_changing_access(): void
+    {
+        $user = $this->student();
+        $course = $this->course();
+        $this->project($course);
+        $this->earned($user, $course);
+        $certificate = app(CertificateService::class)->generate($user, $course, 'أحمد حسن علي', false);
+        self::assertNotNull($certificate);
+        $details = '/api/v1/courses/'.$course->id.'/details';
+        $this->actingAs($user, 'api')->getJson($details)->assertOk()
+            ->assertJsonPath('data.certificate_available', true);
+        $certificate->update(['revoked_at' => now()]);
+
+        $this->getJson($details)->assertOk()
+            ->assertJsonPath('data.certificate_included', true)
+            ->assertJsonPath('data.certificate_available', false)
+            ->assertJsonPath('data.certificate_revoked', true);
+        $this->postJson('/api/v1/certificates/'.$course->id.'/issue')->assertGone();
+        self::assertTrue(CourseEnrollment::query()->where('user_id', $user->id)->firstOrFail()->isActive());
+    }
+
     public function test_latest_attempt_at_completion_is_authoritative_but_later_attempts_do_not_rewrite_it(): void
     {
         $user = $this->student();
@@ -189,7 +231,7 @@ final class CertificateIssuanceSnapshotTest extends TestCase
 
     public function test_course_withdrawn_during_issuance_returns_unavailable(): void
     {
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
         $user = $this->student();
         $course = $this->course();
         $this->earned($user, $course);
@@ -382,7 +424,7 @@ final class CertificateIssuanceSnapshotTest extends TestCase
 
     public function test_api_and_public_verification_show_only_the_issued_completion_snapshot(): void
     {
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
         $user = $this->student();
         $course = $this->course('كورس الشهادة المصدرة');
         $this->earned($user, $course);
@@ -542,12 +584,9 @@ final class CertificateIssuanceSnapshotTest extends TestCase
         $snapshot = app(PortfolioReviewReadService::class)->snapshot($fresh);
         $this->mock(BunnyDeliveryService::class)->shouldReceive('storageUrl')
             ->andReturn('https://cdn.rokn.test/ready.jpg');
-        $admin = User::query()->forceCreate([
-            'name' => 'Admin', 'email' => Str::uuid().'@rokn.test', 'role' => 'admin', 'active' => true,
-        ]);
-        app(PortfolioModerationService::class)->decide(
-            $fresh, $admin, $snapshot['revision'], $snapshot['hash'], 'approved', null
-        );
+        foreach ($fresh->portfolioItems()->shareable()->pluck('id') as $id) {
+            app(\App\Services\PortfolioMediaMutationService::class)->finalize($fresh, $id, true);
+        }
         $this->app->forgetInstance(BunnyDeliveryService::class);
     }
 
