@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\RecordsStaffChanges;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -14,6 +15,7 @@ use Illuminate\Support\Str;
 class CourseCode extends Model
 {
     use HasFactory;
+    use RecordsStaffChanges;
 
     /** @return list<string> */
     public static function normalizeEmailDomains(array|string|null $input): array
@@ -28,10 +30,9 @@ class CourseCode extends Model
     protected static function booted(): void
     {
         static::updating(function (CourseCode $code): void {
-            $hasClaims = (int) $code->getOriginal('used_count') > 0
-                || $code->usages()->exists();
             $domainsChanged = $code->isDirty('allowed_email_domains')
                 && self::normalizeEmailDomains($code->getOriginal('allowed_email_domains')) !== self::normalizeEmailDomains($code->allowed_email_domains);
+            $hasClaims = (int) $code->getOriginal('used_count') > 0 || $code->usages()->exists();
             if ($hasClaims && ($domainsChanged || $code->isDirty([
                 'type',
                 'course_id',
@@ -51,6 +52,11 @@ class CourseCode extends Model
                 throw new \DomainException('الحد الأقصى لا يمكن أن يقل عن الاستخدام الفعلي.');
             }
         });
+    }
+
+    public function contractInUse(): bool
+    {
+        return (int) $this->getOriginal('used_count') > 0 || ($this->usages_exists ?? $this->usages()->exists());
     }
 
     protected $fillable = [

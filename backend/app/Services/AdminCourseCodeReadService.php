@@ -128,8 +128,8 @@ final class AdminCourseCodeReadService
                         'course' => 'دورة', 'lesson' => 'درس', 'multiple_lessons' => 'دروس متعددة',
                     },
                     $target,
-                    $code->start_date ? BusinessClock::format($code->start_date, 'Y-m-d') : '',
-                    $code->expiry_date ? BusinessClock::format($code->expiry_date, 'Y-m-d') : '',
+                    $code->start_date ? BusinessClock::format($code->start_date) : '',
+                    $code->expiry_date ? BusinessClock::format($code->expiry_date) : '',
                     $code->used_count,
                     $code->max_uses,
                     $code->isInstitutionalGrant() ? 'نعم' : 'لا',
@@ -165,13 +165,5 @@ final class AdminCourseCodeReadService
                 'is_grant' => $code->isInstitutionalGrant(),
                 'allowed_email_domains' => $code->allowed_email_domains ?? [],
             ]);
-    }
-
-    /** @return Collection<int, array{id: int, title: ?string}> */
-    public function lessonOptions(int $courseId): Collection
-    {
-        return Lesson::query()->where('list_id', $courseId)->orderBy('priority')->orderBy('id')
-            ->get(['id', 'title', 'title_ar', 'title_en'])
-            ->map(static fn (Lesson $lesson): array => ['id' => (int) $lesson->id, 'title' => $lesson->title]);
     }
 }
