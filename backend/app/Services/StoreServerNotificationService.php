@@ -8,6 +8,7 @@ use App\Contracts\StoreNotificationAuthenticityVerifier;
 use App\Exceptions\StorePurchaseVerificationException;
 use App\Models\StoreNotificationEvent;
 use App\Models\StorePurchase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 final readonly class StoreServerNotificationService
@@ -78,7 +79,7 @@ final readonly class StoreServerNotificationService
             return $this->handleGoogleOneTime($event, $oneTime, $purchaseToken);
         }
         if (! $voided) {
-            return $this->finish($event, StoreNotificationEvent::STATUS_IGNORED);
+            return $this->recordStatus($event, StoreNotificationEvent::STATUS_IGNORED);
         }
         if ((int) ($voided['productType'] ?? 0) !== 2 || $purchaseToken === '') {
             return $this->review($event, 'unsupported_google_voided_purchase');
@@ -113,7 +114,7 @@ final readonly class StoreServerNotificationService
             return $this->review($event, $exception->errorCode);
         }
 
-        return $this->finish($event, StoreNotificationEvent::STATUS_PROCESSED);
+        return $this->recordStatus($event, StoreNotificationEvent::STATUS_PROCESSED);
     }
 
     /** @return array{status:string,event_id:string} */
@@ -191,7 +192,7 @@ final readonly class StoreServerNotificationService
             return $this->review($event, 'apple_consumption_consent_required');
         }
         if (! in_array($eventType, ['REFUND', 'REFUND_REVERSED'], true)) {
-            return $this->finish($event, StoreNotificationEvent::STATUS_IGNORED);
+            return $this->recordStatus($event, StoreNotificationEvent::STATUS_IGNORED);
         }
         if ($transactionId === '' || (string) ($transactionClaims['type'] ?? '') !== 'Consumable') {
             return $this->review($event, 'apple_transaction_missing_or_unsupported');
@@ -259,37 +260,47 @@ final readonly class StoreServerNotificationService
     }
 
     /** @return array{status:string,event_id:string} */
-    private function finish(StoreNotificationEvent $event, string $status): array
-    {
-        $event->forceFill([
-            'status' => $status,
-            'error_code' => null,
-            'processed_at' => now(),
-        ])->save();
+    private function recordStatus(
+        StoreNotificationEvent $event,
+        string $status,
+        ?string $errorCode = null
+    ): array {
+        return DB::transaction(function () use ($event, $status, $errorCode): array {
+            $current = StoreNotificationEvent::query()->lockForUpdate()->findOrFail($event->getKey());
+            // Receipt recovery may settle this event while ingress is deciding
+            // whether the receipt or another piece of evidence is missing.
+            if ($this->finished($current)) {
+                return ['status' => $current->status, 'event_id' => $current->event_id];
+            }
 
-        return ['status' => $status, 'event_id' => $event->event_id];
+            if ($errorCode !== null && ($current->error_code !== $errorCode || $current->status !== $status)) {
+                $payload = $current->payload ?? [];
+                unset($payload['operator_review']);
+                $current->payload = $payload;
+            }
+            $current->forceFill([
+                'status' => $status,
+                'error_code' => $errorCode,
+                'processed_at' => now(),
+            ])->save();
+
+            return ['status' => $status, 'event_id' => $current->event_id];
+        }, 3);
     }
 
     /** @return array{status:string,event_id:string} */
     private function review(StoreNotificationEvent $event, string $errorCode): array
     {
-        if ($event->error_code !== $errorCode || $event->status !== StoreNotificationEvent::STATUS_REVIEW_REQUIRED) {
-            $payload = $event->payload ?? [];
-            unset($payload['operator_review']);
-            $event->payload = $payload;
+        $result = $this->recordStatus($event, StoreNotificationEvent::STATUS_REVIEW_REQUIRED, $errorCode);
+        if ($result['status'] === StoreNotificationEvent::STATUS_REVIEW_REQUIRED) {
+            Log::warning('Store notification requires review', [
+                'provider' => $event->provider,
+                'event_id' => $event->event_id,
+                'event_type' => $event->event_type,
+                'error_code' => $errorCode,
+            ]);
         }
-        $event->forceFill([
-            'status' => StoreNotificationEvent::STATUS_REVIEW_REQUIRED,
-            'error_code' => $errorCode,
-            'processed_at' => now(),
-        ])->save();
-        Log::warning('Store notification requires review', [
-            'provider' => $event->provider,
-            'event_id' => $event->event_id,
-            'event_type' => $event->event_type,
-            'error_code' => $errorCode,
-        ]);
 
-        return ['status' => $event->status, 'event_id' => $event->event_id];
+        return $result;
     }
 }

@@ -558,6 +558,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 [StoreNotificationEvent::googleReversalReceipts](../backend/app/Models/StoreNotificationEvent.php) يطابق الإشعار مع الإيصال في الاستقبال والاسترجاع ويستخدم المنتج مع رمز الشراء عند إلغاء عملية المنتج
 
+حالة إشعار المتجر تتراجع تحت قفل السجل قبل حفظ نتيجة الاستقبال. لو استرجاع الإيصال أنهى التسوية أثناء وصول الإشعار، تفضل الحالة النهائية ظاهرة في الداش.
+
 [StorePurchase::matchingReceipt](../backend/app/Models/StorePurchase.php) يطابق الإيصال في إعادة الطلب والتعارض عند التسجيل ويقبل معرّف العملية بعد التحقق من المزود
 
 [Order::isFinanciallyEffective](../backend/app/Models/Order.php) يحكم الإقرار برصيد الإيصال وتعتمد إعادة محاولة إقفال Google على نفس حالة الطلب من خلال [StorePurchaseFinalizationService](../backend/app/Services/StorePurchaseFinalizationService.php)

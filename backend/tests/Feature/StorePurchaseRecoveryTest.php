@@ -19,6 +19,7 @@ use App\Services\PaymentChannelReportService;
 use App\Services\StoreBillingAccountIdentity;
 use App\Services\StorePurchaseService;
 use App\Services\StoreServerNotificationService;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -497,6 +498,34 @@ final class StorePurchaseRecoveryTest extends TestCase
         self::assertSame(0, WalletTransaction::query()->where('category', 'package_reversal')->count());
         self::assertSame('processed', StoreNotificationEvent::query()->where('event_id', 'before-reverse')->value('status'));
         self::assertSame('ignored', StoreNotificationEvent::query()->where('event_id', 'before-refund')->value('status'));
+    }
+
+    public function test_apple_ingress_preserves_settlement_when_a_receipt_commits_during_lookup(): void
+    {
+        [$user, , $gateway, $binding] = $this->fixture('apple');
+        $gateway->shouldReceive('verify')->once()->andReturn($this->receipt('apple', 'production', $binding));
+        $committed = false;
+        DB::listen(function (QueryExecuted $query) use ($user, &$committed): void {
+            if ($committed || ! str_starts_with(strtolower($query->sql), 'select')
+                || ! str_contains($query->sql, 'store_purchases')
+                || ! in_array('verified-transaction', $query->bindings, true)) {
+                return;
+            }
+
+            $committed = true;
+            $this->credit($user, 'apple');
+        });
+
+        $this->appleNotification('refund-during-recovery', 'REFUND', 1788117001000)->assertNoContent();
+        self::assertTrue($committed);
+        self::assertSame(0, (int) $user->fresh()->wallet_purchased_coins);
+        self::assertSame('refunded', StorePurchase::query()->sole()->status);
+        $event = StoreNotificationEvent::query()->sole();
+        self::assertSame(StoreNotificationEvent::STATUS_PROCESSED, $event->status);
+        self::assertNull($event->error_code);
+        self::assertFalse(StoreNotificationEvent::query()->needsAttention()->whereKey($event->id)->exists());
+        $this->appleNotification('refund-during-recovery', 'REFUND', 1788117001000)->assertNoContent();
+        self::assertSame(1, WalletTransaction::query()->where('category', 'package_reversal')->count());
     }
 
     public function test_apple_ambiguous_chronology_and_cross_environment_notifications_do_not_restore_coins(): void
