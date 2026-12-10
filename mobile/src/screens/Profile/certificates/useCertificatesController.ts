@@ -246,9 +246,7 @@ export function useCertificatesController(
                     item => item.courseId === course.id,
                   ) &&
                   !acceptedIssueCourseIds.current.has(course.id) &&
-                  (course.progress >= 100 ||
-                    (course.totalSections > 0 &&
-                      course.completedSections >= course.totalSections)),
+                  course.completed,
               ),
             );
           }

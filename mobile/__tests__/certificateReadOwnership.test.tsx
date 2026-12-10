@@ -151,6 +151,48 @@ describe('certificate screen read ownership', () => {
     },
   );
 
+  it.each([false, true])(
+    'uses exact completion for a certificate upgrade when display progress is 100: %s',
+    async completed => {
+      const {mapLearningCoursesPayload} = jest.requireActual(
+        '../src/services/api/learningCourseContract',
+      );
+      mockGetLearningCourses.mockResolvedValue(
+        mapLearningCoursesPayload({
+          items: [
+            {
+              course_id: 1,
+              title: 'كورس',
+              learning_started: true,
+              progress_percentage: 100,
+              is_completed: completed,
+              completed_sections: completed ? 20001 : 20000,
+              total_sections: 20001,
+              access_type: 'scholarship',
+              certificate_included: false,
+              certificate_available: false,
+              certificate_upgrade_available: true,
+              chat_available: false,
+              resume: {available: false},
+              next_section: null,
+            },
+          ],
+        }),
+      );
+      let renderer!: TestRenderer.ReactTestRenderer;
+      try {
+        await act(async () => {
+          renderer = TestRenderer.create(<Harness />);
+        });
+        expect(controller.grantCourses.map(course => course.id)).toEqual(
+          completed ? ['1'] : [],
+        );
+      } finally {
+        await act(async () => renderer.unmount());
+      }
+    },
+  );
+
   it.each([undefined, '52'])(
     'publishes issued artifacts while eligibility remains pending (course scope=%s)',
     async courseId => {
