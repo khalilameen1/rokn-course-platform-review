@@ -114,6 +114,22 @@ describe('safeLoginReturnToFromRoute', () => {
     });
   });
 
+  it('keeps the selected plan and drops retired discount codes from stored returns', () => {
+    const restored = safeLoginReturnToFromRoute({
+      name: 'CourseDetails',
+      params: {
+        courseId: '7',
+        openPurchase: true,
+        purchasePlanCode: 'guided',
+        purchaseCouponCode: 'OLD',
+      },
+    });
+    expect(restored).toMatchObject({
+      params: {openPurchase: true, purchasePlanCode: 'guided'},
+    });
+    expect(restored).not.toHaveProperty('params.purchaseCouponCode');
+  });
+
   it('preserves only the explicit course-code redemption intent', () => {
     expect(
       safeLoginReturnToFromRoute({

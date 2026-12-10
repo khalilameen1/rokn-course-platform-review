@@ -9,7 +9,6 @@ export type CourseDetailsRouteParams = {
   openFullTrackUpgrade?: boolean | CourseCheckoutFeature;
   openPurchase?: boolean;
   purchasePlanCode?: string;
-  purchaseCouponCode?: string;
   resumeAfterPreview?: boolean;
   resumeReelId?: string;
 };
@@ -62,7 +61,7 @@ export type LoginReturnTo =
         projectId?: string;
         preview?: boolean;
         previewCount?: number;
-  fromSavedLibrary?: boolean;
+        fromSavedLibrary?: boolean;
         openCourseChatUpgrade?: boolean;
       };
     }
@@ -107,7 +106,9 @@ export type RootStackParamList = {
   Tabs: NavigatorScreenParams<RootTabParamList> | undefined;
   Login: LoginRouteParams | undefined;
   EditAccount: undefined;
-  Feedback: {sourceScreen?: string; caseId?: string; refreshSequence?: number} | undefined;
+  Feedback:
+    | {openReports?: true; caseId?: string; refreshSequence?: number}
+    | undefined;
   Reels: ReelsRouteParams;
   CourseDetails: CourseDetailsRouteParams;
   CourseCertificate: {courseId: string};
