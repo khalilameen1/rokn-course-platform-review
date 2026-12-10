@@ -6,6 +6,7 @@ namespace App\Jobs;
 
 use App\Exceptions\RewardGrantDeferred;
 use App\Models\InternalSignal;
+use App\Services\ChatwootReports;
 use App\Services\InternalSignalHandler;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -29,6 +30,9 @@ final class ProcessInternalSignal implements ShouldQueue
     public function __construct(public int $signalId, public ?string $signalType = null)
     {
         $this->onQueue(self::queueForType($signalType));
+        if ($signalType === ChatwootReports::DELETE_THREAD_SIGNAL && config('queue.default') === 'sync') {
+            $this->onConnection('database');
+        }
     }
 
     public static function queueForType(?string $type): string
@@ -41,6 +45,7 @@ final class ProcessInternalSignal implements ShouldQueue
             'ai_usage.settled',
             'ai_usage.threshold',
             'ai_usage.threshold_admin' => (string) config('queue.channels.operations', 'operations'),
+            ChatwootReports::DELETE_THREAD_SIGNAL,
             'course.attachments.grant',
             'course.watch_history.canonicalize' => (string) config('queue.channels.operations', 'operations'),
             default => (string) config('queue.connections.redis.queue', 'default'),
