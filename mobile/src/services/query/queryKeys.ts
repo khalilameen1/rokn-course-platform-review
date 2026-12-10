@@ -70,7 +70,8 @@ export const accountQueryKeys = (scope: string | null) => {
     deviceSessions: () => [owner, 'device-sessions'] as const,
     openSupportReports: () => [owner, 'open-support-reports'] as const,
     wallet: () => [owner, 'wallet'] as const,
-    coinTasks: () => [owner, 'coin-tasks'] as const,
+    /** V2 contains the server-owned task catalogue. */
+    coinTasks: () => [owner, 'coin-tasks', 2] as const,
     /** The account profile (name, avatar, headline) behind the أنا tab. */
     accountProfile: () => [owner, 'account-profile'] as const,
     /** Reviewed sharing status of the portfolio (the only share authority). */

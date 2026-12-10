@@ -324,6 +324,38 @@ describe('device snapshot of reads (persistQueryClient)', () => {
     },
   );
 
+  it('discards a task catalogue cached before server-owned eligibility', async () => {
+    const scope = 'user-a';
+    const legacyKey = [scope, 'coin-tasks'];
+    await writeSnapshot(accountQueryCacheKey(scope), [
+      {
+        queryKey: legacyKey,
+        data: [
+          {
+            id: 'production-7',
+            serverId: '7',
+            title: 'مكافأة التسجيل',
+            reward: 20,
+            status: 'available',
+            actionKey: 'welcome_bonus',
+            requiresExternalVisit: false,
+          },
+        ],
+      },
+      {queryKey: [...accountQueryKeys(scope).wallet()], data: wallet},
+    ]);
+
+    const restoredClient = createTestQueryClient();
+    const persistence = attachQueryPersistence(restoredClient);
+    await persistence.activateAccountScope(scope);
+    expect(restoredClient.getQueryData(legacyKey)).toBeUndefined();
+    expect(
+      restoredClient.getQueryData(accountQueryKeys(scope).coinTasks()),
+    ).toBeUndefined();
+    expect(restoredClient.getQueryData(accountQueryKeys(scope).wallet())).toEqual(wallet);
+    persistence.dispose();
+  });
+
   it('keeps the wallet snapshot without an age limit, as before', async () => {
     await writeSnapshot(accountQueryCacheKey('user-a'), [
       {

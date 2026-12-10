@@ -9,7 +9,6 @@ import {RoknCoinStack, CoinAmount} from '../src/components/ui/RoknCoin';
 import {AppArtwork} from '../src/components/ui/AppArtwork';
 import TaskBrandIcon from '../src/components/ui/TaskBrandIcon';
 import {walletStyles} from '../src/screens/wallet/walletStyles';
-import {learnerRewardTasks} from '../src/screens/wallet/rewardsPresentation';
 import type {WalletController} from '../src/screens/wallet/useWalletController';
 import {formatArabicNumber} from '../src/constants/arabicFormatting';
 import {Accessibility} from '../src/constants/designSystem';
@@ -224,19 +223,13 @@ describe('rewards presentation', () => {
       controller.displayedTasks[0],
     );
   });
-  it('places completed tasks behind a disclosure and never exposes welcome as a claim', async () => {
+  it('places completed tasks behind a disclosure', async () => {
     const controller = makeController();
     const completed = {
       ...controller.displayedTasks[0],
       status: 'claimed' as const,
     };
-    const tasks = learnerRewardTasks([
-      completed,
-      {...completed, actionKey: 'register'},
-      {...completed, actionKey: 'welcome_bonus'},
-    ]);
-    expect(tasks).toEqual([completed]);
-    const root = await render({...controller, displayedTasks: tasks});
+    const root = await render({...controller, displayedTasks: [completed]});
     expect(texts()).not.toContain('قناة رُكن على يوتيوب');
     const toggle = root.findAll(
       node =>

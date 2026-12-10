@@ -16,7 +16,7 @@ import {
 import {PORTFOLIO_PAGE_SIZE} from '../api/portfolioContract';
 import {z} from 'zod';
 import type {Course} from '../../types/Course';
-import {isAccountScope, PUBLIC_QUERY_SCOPE} from './queryKeys';
+import {accountQueryKeys, isAccountScope, PUBLIC_QUERY_SCOPE} from './queryKeys';
 import {
   PUBLIC_SETTINGS_MAX_AGE,
   revivePublicSettings,
@@ -285,11 +285,19 @@ const validTasks = (value: unknown): value is CoinTask[] =>
 
 /** The wallet snapshot had no age limit; it is replaced by every read. */
 const walletPolicy = (
-  family: 'wallet' | 'coin-tasks',
+  keyFor: (scope: string) => readonly unknown[],
   revive: (value: unknown) => unknown | null,
 ): PersistedQueryPolicy => ({
   maxAgeMs: Number.POSITIVE_INFINITY,
-  accepts: queryKey => isAccountScope(queryKey[0]) && queryKey[1] === family,
+  accepts: queryKey => {
+    const [scope] = queryKey;
+    if (!isAccountScope(scope)) return false;
+    const expected = keyFor(scope);
+    return (
+      queryKey.length === expected.length &&
+      expected.every((segment, index) => queryKey[index] === segment)
+    );
+  },
   revive,
 });
 
@@ -506,11 +514,12 @@ const policies: Record<string, PersistedQueryPolicy> = {
   'course-details': courseDetailsPolicy,
   'learning-dashboard': learningDashboardPolicy,
   wallet: walletPolicy(
-    'wallet',
+    scope => accountQueryKeys(scope).wallet(),
     data => walletSnapshot.safeParse(data).data ?? null,
   ),
-  'coin-tasks': walletPolicy('coin-tasks', data =>
-    validTasks(data) ? data : null,
+  'coin-tasks': walletPolicy(
+    scope => accountQueryKeys(scope).coinTasks(),
+    data => (validTasks(data) ? data : null),
   ),
   'saved-lessons': savedLessonsPolicy,
   portfolio: portfolioPolicy,

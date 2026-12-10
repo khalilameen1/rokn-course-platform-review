@@ -566,6 +566,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 [CoinEarningMethod::canBeOffered](../backend/app/Models/CoinEarningMethod.php) يحدد المهام المتاحة للمحفظة والعروض ومؤشر الداش مع استبعاد المكافآت التلقائية والمهام بلا رابط صالح أو بلا مطالبات متاحة وتظل الإيصالات المكتملة ظاهرة في المحفظة
 
+[useWalletController](../mobile/src/screens/wallet/useWalletController.ts) يعرض قائمة المهام المرسلة من الباك ويستبعد التخزين المؤقت نسخ المهام من قبل توحيد الأهلية مع استمرار استرجاع آخر رصيد محفوظ
+
 **البيانات**<br>
 [WalletTransaction](../backend/app/Models/WalletTransaction.php) → `wallet_transactions` · [WalletCreditLot](../backend/app/Models/WalletCreditLot.php) → `wallet_credit_lots` · [UserCoinTaskAttempt](../backend/app/Models/UserCoinTaskAttempt.php) → `user_coin_task_attempts` · [UserCoinEarning](../backend/app/Models/UserCoinEarning.php) → `user_coin_earnings`
 
