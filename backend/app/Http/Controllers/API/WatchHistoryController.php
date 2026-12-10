@@ -7,6 +7,7 @@ namespace App\Http\Controllers\API;
 use App\Support\PlaybackQuality;
 use Illuminate\Validation\Rule;
 use App\Http\Controllers\Controller;
+use App\Models\CourseEnrollment;
 use App\Models\WatchingLog;
 use App\Services\ApiResponseService;
 use App\Services\BunnyDeliveryService;
@@ -38,10 +39,9 @@ final class WatchHistoryController extends Controller
         $user = auth('api')->user();
         $history = WatchingLog::query()
             ->where('user_id', $user->id)
-            ->whereHas('course', function ($courses): void {
-                $courses->where('is_coming_soon', false)
-                    ->whereHas('sections');
-            })
+            ->when(! $user->watch_history_enabled, fn ($query) => $query->whereRaw('1 = 0'))
+            ->whereIn('course_id', CourseEnrollment::query()->availableForLearning()
+                ->where('user_id', $user->id)->select('course_id'))
             ->whereHas('lesson.courseSection', function ($sections): void {
                 $sections->whereColumn('course_sections.course_id', 'watching_logs.course_id');
             })

@@ -35,6 +35,7 @@ final class WatchHistoryReadWritePathTest extends ApiTestCase
 
     public function test_history_read_never_merges_and_the_queued_signal_does(): void
     {
+        $this->enrollStudent();
         $archiveCourseId = $this->archivePublishedLesson(oldLessonId: 20, currentLessonId: 10);
         DB::table('watching_logs')->insert($this->logRow(20, $archiveCourseId, [
             'position_seconds' => 42,
@@ -94,6 +95,7 @@ final class WatchHistoryReadWritePathTest extends ApiTestCase
 
     public function test_the_publish_signal_merges_history_so_the_first_read_writes_nothing(): void
     {
+        $this->enrollStudent();
         $archiveCourseId = $this->archivePublishedLesson(oldLessonId: 20, currentLessonId: 10);
         DB::table('watching_logs')->insert($this->logRow(20, $archiveCourseId, [
             'position_seconds' => 42,
@@ -129,6 +131,7 @@ final class WatchHistoryReadWritePathTest extends ApiTestCase
 
     public function test_legacy_history_orders_by_watched_at_then_id_without_a_count(): void
     {
+        $this->enrollStudent();
         $this->addLesson(11, 2);
         $this->addLesson(12, 3);
         // updated_at deliberately disagrees with watched_at: recency is the
@@ -464,13 +467,26 @@ final class WatchHistoryReadWritePathTest extends ApiTestCase
         $this->postJson("/api/v1/courses/{$this->courseId}/sections/{$this->sectionId}/complete")->assertOk();
     }
 
+    public function test_history_is_hidden_when_access_ends_or_tracking_is_disabled(): void
+    {
+        DB::table('watching_logs')->insert($this->logRow(10, $this->courseId));
+        $this->history()->assertOk()->assertJsonCount(0, 'data.items');
+        $this->enrollStudent();
+        $this->history()->assertOk()->assertJsonCount(1, 'data.items');
+        $this->user->update(['watch_history_enabled' => false]);
+        $this->history()->assertOk()->assertJsonPath('data.tracking_enabled', false)->assertJsonCount(0, 'data.items');
+        $this->user->update(['watch_history_enabled' => true]);
+        DB::table('course_enrollments')->where('user_id', $this->user->id)->update(['is_active' => false]);
+        $this->history()->assertOk()->assertJsonCount(0, 'data.items');
+    }
+
     private function history(array $query = []): TestResponse
     {
         return $this->actingAs($this->user, 'api')
             ->getJson('/api/v1/user/watch-history'.($query ? '?'.http_build_query($query) : ''));
     }
 
-    private function enrolledSession(): PlaybackSession
+    private function enrollStudent(): void
     {
         DB::table('course_enrollments')->insert([
             'user_id' => $this->user->id,
@@ -480,6 +496,11 @@ final class WatchHistoryReadWritePathTest extends ApiTestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+    }
+
+    private function enrolledSession(): PlaybackSession
+    {
+        $this->enrollStudent();
         DB::table('lesson_media_states')->insert([
             'lesson_id' => 10,
             'provider' => 'bunny',

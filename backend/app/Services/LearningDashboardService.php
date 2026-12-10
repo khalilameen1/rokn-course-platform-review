@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Models\CourseEnrollment;
 use App\Models\CourseSection;
-use App\Models\FinancialEntitlementHold;
 use App\Models\User;
 use App\Models\WatchingLog;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,6 +22,7 @@ final readonly class LearningDashboardService
         private LearningProgressStateService $progressState,
         private CourseEntitlementService $courseAccess,
         private CertificateEligibilityService $certificateEligibility,
+        private CoursePlanUpgradeEligibilityService $upgrades,
         private LatestWatchResumeService $latestResume,
         private CourseRevisionLearnerReadService $revisionReads,
         private BunnyDeliveryService $delivery
@@ -134,6 +134,7 @@ final readonly class LearningDashboardService
             $completedSectionIds,
             $entitlements,
             $certificateStatuses,
+            $includeEarnedCertificates,
             $activityOnly
         ): array {
             $courseId = (int) $enrollment->course_id;
@@ -219,6 +220,11 @@ final readonly class LearningDashboardService
                 'projects_available' => (bool) ($entitlement['projects_available'] ?? true),
                 'certificate_included' => (bool) $certificateStatus['included'],
                 'certificate_available' => (bool) $certificateStatus['available'],
+                ...($includeEarnedCertificates ? [
+                    'certificate_upgrade_available' => $hasLearningAccess
+                        && ! $certificateStatus['included']
+                        && $this->upgrades->availablePlans($course, $enrollment, 'certificate')->isNotEmpty(),
+                ] : []),
                 'tags' => $course->classifications
                     ->map(fn ($classification): array => [
                         'name_ar' => $classification->name_ar,
@@ -227,10 +233,6 @@ final readonly class LearningDashboardService
                     ->values(),
             ];
         })->sort(function (array $left, array $right): int {
-            if ($left['is_completed'] !== $right['is_completed']) {
-                return $left['is_completed'] ? 1 : -1;
-            }
-
             $activityOrder = strcmp(
                 (string) ($right['last_activity_at'] ?? ''),
                 (string) ($left['last_activity_at'] ?? '')
@@ -264,28 +266,6 @@ final readonly class LearningDashboardService
     {
         return CourseEnrollment::query()
             ->where('user_id', $user->id)
-            ->where(function (Builder $eligible) use ($includeEarnedCertificates): void {
-                $eligible->where(function (Builder $current): void {
-                    $current->where('is_active', true)
-                        ->where(fn (Builder $active) => $active->whereNull('expires_at')
-                            ->orWhere('expires_at', '>', now()))
-                        ->whereHas('course', fn (Builder $courses) => $courses
-                            ->where('is_coming_soon', false)->whereHas('sections'));
-                });
-
-                // Only the certificates surface includes earned achievements
-                // whose learning access has ended. The learning list still
-                // offers only currently playable courses.
-                if ($includeEarnedCertificates) {
-                    $eligible->orWhere(fn (Builder $earned) => $earned
-                        ->where('completed_curriculum_revision', '>', 0)
-                        ->whereHas('course'));
-                }
-            })
-            ->whereDoesntHave('financialHolds', static function (Builder $holds): void {
-                $holds->whereColumn('course_order_id', 'course_enrollments.order_id')
-                    ->where('status', FinancialEntitlementHold::STATUS_ACTIVE)
-                    ->where('entitlement_scope', 'course');
-            });
+            ->availableForLearning($includeEarnedCertificates);
     }
 }
