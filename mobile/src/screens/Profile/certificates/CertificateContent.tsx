@@ -1,5 +1,5 @@
-import {truncateToCodePointLimit} from '../../../utils/unicodeText';
-import {ScrollView, Modal, useWindowDimensions} from 'react-native';
+import X from 'lucide-react-native/icons/x';
+import {Modal, useWindowDimensions} from 'react-native';
 import Svg, {Path, Circle} from 'react-native-svg';
 import React from 'react';
 import {Pressable, Text, TextInput, View} from 'react-native';
@@ -8,11 +8,12 @@ import Button from '../../../components/touchables/Button';
 
 import {StatusView} from '../../../components/ui/PremiumUI';
 import {
-  CERTIFICATE_NAME_MAX_LENGTH,
   certificateHolderName,
+  certificateHolderNameTooLong,
 } from '../../../utils/certificateHolderName';
 import {Palette} from '../../../constants/designSystem';
 
+import {ImageZoomViewport} from '../../../components/ui/ImageZoomViewport';
 import {CertificateArtifactPreview} from './CertificateArtifactPreview';
 import {certificateStyles as styles} from './styles';
 import type {useCertificatesController} from './useCertificatesController';
@@ -105,14 +106,7 @@ export const CertificateNameForm = ({
             justifyContent: 'center',
             alignItems: 'center',
           }}>
-          <Svg width={18} height={18} viewBox="0 0 24 24">
-            <Path
-              d="m5 5 14 14M19 5 5 19"
-              stroke="#c2cbd7"
-              strokeWidth={1.7}
-              strokeLinecap="round"
-            />
-          </Svg>
+          <X size={18} color="#c2cbd7" strokeWidth={1.7} />
         </Pressable>
       )}
     </View>
@@ -123,21 +117,23 @@ export const CertificateNameForm = ({
       accessibilityLabel="اكتب اسمك الثلاثي بالعربي"
       autoCapitalize="words"
       editable={!controller.issuing}
-      onChangeText={value =>
-        controller.setIssueName(truncateToCodePointLimit(value, CERTIFICATE_NAME_MAX_LENGTH))
-      }
+      onChangeText={controller.setIssueName}
       placeholder="اسمك الكامل"
       placeholderTextColor={Palette.textFaint}
       style={styles.issueInput}
       value={controller.issueName}
     />
+    {certificateHolderNameTooLong(controller.issueName) && (
+      <Text accessibilityRole="alert" style={styles.issueHint}>
+        الاسم أطول من المسموح بيه
+      </Text>
+    )}
     <Text style={[styles.issueHint, {fontSize: 13, marginBottom: 14}]}>
       لا يمكن تغيير الاسم بعد الإصدار
     </Text>
     <Button
       disable={
-        !certificateHolderName(controller.issueName) ||
-        !controller.issueReady
+        !certificateHolderName(controller.issueName) || !controller.issueReady
       }
       loader={controller.issuing}
       onPress={() => void controller.confirmIssueCertificate()}
@@ -148,13 +144,12 @@ export const CertificateNameForm = ({
 
 /** Profile and course entry display the same server artifact and native actions. */
 type CertificateDetailProps = {
+  ownsBottomInset?: boolean;
   controller: Pick<
     Controller,
-    | 'loadCertificates'
     | 'selectedCertificate'
     | 'activeCourseTitle'
     | 'activeCredential'
-    | 'activeCertificateQrDestination'
     | 'shareCertificate'
     | 'saveCertificate'
     | 'cancelCertificateDownload'
@@ -165,7 +160,10 @@ export const CertificateDetailContent = (props: CertificateDetailProps) => (
   <IssuedCertificateDetail key={props.controller.activeCredential} {...props} />
 );
 
-const IssuedCertificateDetail = ({controller}: CertificateDetailProps) => {
+const IssuedCertificateDetail = ({
+  controller,
+  ownsBottomInset = false,
+}: CertificateDetailProps) => {
   const insets = useSafeAreaInsets();
 
   const {
@@ -175,13 +173,16 @@ const IssuedCertificateDetail = ({controller}: CertificateDetailProps) => {
     shareCertificate,
     saveCertificate,
     cancelCertificateDownload,
+    openCertificate,
   } = controller;
 
-  const zoomScroller = React.useRef<ScrollView>(null);
   const [zoom, setZoom] = React.useState(false);
   const [imageReady, setImageReady] = React.useState(false);
   const {width, height} = useWindowDimensions();
   const imageUrl = selectedCertificate?.certificateUrl;
+  const openVerification = selectedCertificate?.verificationUrl
+    ? openCertificate
+    : undefined;
 
   const imageWidth = Math.max(
     100,
@@ -203,7 +204,7 @@ const IssuedCertificateDetail = ({controller}: CertificateDetailProps) => {
             onImageStatus={loaded => {
               setImageReady(loaded);
             }}
-            onReload={controller.loadCertificates}
+            onOpenVerification={openVerification}
           />
           {imageReady && (
             <Pressable
@@ -231,7 +232,7 @@ const IssuedCertificateDetail = ({controller}: CertificateDetailProps) => {
           borderTopWidth: 1,
           borderColor: Palette.lineSoft,
           paddingVertical: 8,
-          paddingBottom: Math.max(8, insets.bottom),
+          paddingBottom: ownsBottomInset ? Math.max(8, insets.bottom) : 8,
         }}>
         <Pressable
           accessibilityRole="button"
@@ -305,33 +306,17 @@ const IssuedCertificateDetail = ({controller}: CertificateDetailProps) => {
             <Text style={styles.secondaryActionText}>إغلاق</Text>
           </Pressable>
           {zoom && (
-            <ScrollView>
-              <ScrollView
-                horizontal
-                ref={zoomScroller}
-                style={{direction: 'ltr'}}
-                onContentSizeChange={w =>
-                  zoomScroller.current?.scrollTo({
-                    x: Math.max(0, (w - width) / 2),
-                    animated: false,
-                  })
-                }
-                contentContainerStyle={{
-                  alignItems: 'center',
-                  minHeight: height - 64,
-                }}>
-                <View
-                  style={{
-                    width: Math.max(850, width),
-                    height: (Math.max(850, width) * 19) / 28,
-                  }}>
+            <ImageZoomViewport>
+              {viewport => (
+                <View style={{width: Math.min(viewport.width, viewport.height * 28 / 19)}}>
                   <CertificateArtifactPreview
                     certificateUrl={imageUrl}
                     courseTitle={activeCourseTitle}
+                    onOpenVerification={openVerification}
                   />
                 </View>
-              </ScrollView>
-            </ScrollView>
+              )}
+            </ImageZoomViewport>
           )}
         </View>
       </Modal>

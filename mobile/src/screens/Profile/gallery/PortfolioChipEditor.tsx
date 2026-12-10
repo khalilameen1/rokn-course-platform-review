@@ -1,14 +1,11 @@
 import React from 'react';
+import {Chip} from 'react-native-paper';
 import {Pressable, Text, TextInput, View} from 'react-native';
 
 import {Palette} from '../../../constants/designSystem';
 import {formatAuthoredDisplayText} from '../../../constants/arabicFormatting';
 import {galleryStyles as styles} from './galleryStyles';
 
-/**
- * Tag entry as in Behance's "Tools used" and Dribbble's tags: type, add,
- * tap a chip to remove it. Commas also split entries.
- */
 export const PortfolioChipEditor = ({
   addLabel,
   chips,
@@ -61,20 +58,18 @@ export const PortfolioChipEditor = ({
     {!!chips.length && (
       <View style={styles.skillsRow}>
         {chips.map(chip => (
-          <Pressable
-            accessibilityLabel={`شيل ${chip}`}
-            accessibilityRole="button"
-            disabled={disabled}
+          <Chip
             key={chip}
+            mode="outlined"
+            disabled={disabled}
+            closeIconAccessibilityLabel={`إزالة ${chip}`}
+            onClose={() => onRemove(chip)}
             onPress={() => onRemove(chip)}
-            style={({pressed}) => [
-              styles.editableChip,
-              pressed && styles.detailActionPressed,
-            ]}>
-            <Text style={styles.editableChipLabel}>
-              {formatAuthoredDisplayText(chip)}  ✕
-            </Text>
-          </Pressable>
+            accessibilityLabel={`إزالة ${chip}`}
+            style={styles.editableChip}
+            textStyle={styles.editableChipLabel}>
+            {formatAuthoredDisplayText(chip)}
+          </Chip>
         ))}
       </View>
     )}

@@ -3,14 +3,14 @@ import type {RootNavigation} from '../../navigation/types';
 import {openGuestLogin} from '../../navigation/journeyNavigation';
 import {openRootTab} from '../../navigation/rootRoutes';
 import React from 'react';
-import {Modal, Pressable, ScrollView, Text, View} from 'react-native';
+import {Pressable, ScrollView, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {SettingsTermsIcon} from '../../assets/SVG';
 import FullTrackUpgradeSheet from '../../components/FullTrackUpgradeSheet';
 import {MetaPill, StatusView} from '../../components/ui/PremiumUI';
 import {Spacing, useResponsiveLayout} from '../../constants/designSystem';
 
-import {useReducedMotion} from '../../hooks/useReducedMotion';
+import {ActionSheet} from '../../components/ui/ActionSheet';
 import {CertificateArtifactPreview} from './certificates/CertificateArtifactPreview';
 import {
   CertificateDetailContent,
@@ -28,7 +28,6 @@ export default function Certificates({
 }) {
   const navigation = useNavigation<RootNavigation>();
   const insets = useSafeAreaInsets();
-  const reducedMotion = useReducedMotion();
   const {contentWidth, largeText} = useResponsiveLayout();
   const controller = useCertificatesController(resolvedDisplayName);
   const {
@@ -49,6 +48,7 @@ export default function Certificates({
     readyCourses,
     canRetryCertificate,
     retryPendingCertificate,
+    refreshCertificateStatus,
     selectCertificate,
     selectedCertificate,
     selectedGrantCourse,
@@ -151,7 +151,7 @@ export default function Certificates({
                   accessibilityRole="button"
                   onPress={() =>
                     certificate.status === 'pending'
-                      ? void loadCertificates()
+                      ? void refreshCertificateStatus(certificate.courseId)
                       : selectCertificate(certificate.publicId)
                   }
                   style={({pressed}) => [
@@ -250,14 +250,13 @@ export default function Certificates({
             <View style={styles.lockedSection}>
               <Text style={styles.lockedHeading}>شهادات تنتظر التفعيل</Text>
               <Text style={styles.lockedIntro}>
-                أنهيت الكورس بمنحتك كاملة
-                {'\n'}يمكنك إضافة الشهادة والاستفسارات من هنا
+                اعرض الاشتراكات اللي تشمل الشهادة للكورسات اللي خلصتها
               </Text>
               {grantCourses.map(course => (
                 <Pressable
                   accessibilityLabel={`تفعيل شهادة ${course.title}`}
                   accessibilityRole="button"
-                  key={`grant-${course.id}`}
+                  key={`upgrade-${course.id}`}
                   onPress={() => selectGrantCourse(course.id)}
                   style={({pressed}) => [
                     styles.lockedCard,
@@ -304,13 +303,8 @@ export default function Certificates({
         </Pressable>
       )}
 
-      <Modal
-        animationType={reducedMotion ? 'none' : 'fade'}
-        onRequestClose={closeIssueCertificate}
-        statusBarTranslucent
-        transparent
-        visible={Boolean(issueCourse)}>
-        <View style={styles.overlay}>
+      <ActionSheet visible={Boolean(issueCourse)} onClose={closeIssueCertificate}
+        heightPercent={68} maxWidth={760} dismissOnBackdrop={false}>
           <View
             accessibilityLabel="إصدار الشهادة"
             accessibilityViewIsModal
@@ -335,16 +329,10 @@ export default function Certificates({
               />
             </ScrollView>
           </View>
-        </View>
-      </Modal>
+      </ActionSheet>
 
-      <Modal
-        animationType={reducedMotion ? 'none' : 'slide'}
-        onRequestClose={() => closeSelectedCertificate()}
-        statusBarTranslucent
-        transparent
-        visible={Boolean(selectedCertificate)}>
-        <View style={styles.overlay}>
+      <ActionSheet visible={Boolean(selectedCertificate)} onClose={closeSelectedCertificate}
+        heightPercent={94} maxWidth={760} dismissOnBackdrop={false}>
           <View
             accessibilityLabel="تفاصيل الشهادة"
             accessibilityViewIsModal
@@ -368,22 +356,14 @@ export default function Certificates({
                 <Text style={styles.closeDetailText}>إغلاق</Text>
               </Pressable>
             </View>
-            <ScrollView
-              contentContainerStyle={[
-                styles.sheetContent,
-                {
-                  paddingBottom: Math.max(
-                    Spacing.xl,
-                    insets.bottom + Spacing.md,
-                  ),
-                },
-              ]}
-              showsVerticalScrollIndicator={false}>
-              <CertificateDetailContent controller={controller} />
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <CertificateDetailContent
+                controller={controller}
+                ownsBottomInset
+              />
             </ScrollView>
           </View>
-        </View>
-      </Modal>
+      </ActionSheet>
     </View>
   );
 }

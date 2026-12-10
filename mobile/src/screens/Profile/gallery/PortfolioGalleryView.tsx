@@ -6,7 +6,6 @@ import type {RootNavigation} from '../../../navigation/types';
 import {openGuestLogin} from '../../../navigation/journeyNavigation';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   ScrollView,
   Text,
@@ -14,9 +13,9 @@ import {
   View,
 } from 'react-native';
 import {RasterImage as Image} from '../../../components/ui/RasterImage';
-import Video from 'react-native-video';
+import {PortfolioMediaPager} from './PortfolioMediaPager';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useReducedMotion} from '../../../hooks/useReducedMotion';
+import {ActionSheet} from '../../../components/ui/ActionSheet';
 import Button from '../../../components/touchables/Button';
 import {MetaPill, StatusView} from '../../../components/ui/PremiumUI';
 import {
@@ -258,7 +257,7 @@ export const PortfolioDetailActions = ({
     : hasPendingUploads
     ? {label: 'استكمال الرفع', onPress: resumeSelectedUploads}
     : selectedAction === 'complete'
-    ? {label: 'إتمام المشروع', onPress: finalizeSelectedProject}
+    ? {label: 'نشر العمل', onPress: finalizeSelectedProject}
     : selectedAction === 'upload' && !manage
     ? {label: 'إضافة صور أو فيديو', onPress: addSelectedMedia}
     : manage && selectedAction === 'share' && onSharePortfolio
@@ -441,7 +440,6 @@ export const PortfolioGalleryView = ({
   }, [controller.adding]);
   const navigation = useNavigation<RootNavigation>();
   const insets = useSafeAreaInsets();
-  const reducedMotion = useReducedMotion();
   const {fontScale, gridGap} = useResponsiveLayout();
   const {
     addEditTool,
@@ -596,13 +594,8 @@ export const PortfolioGalleryView = ({
         projects={projects}
       />
 
-      <Modal
-        animationType={reducedMotion ? 'none' : 'slide'}
-        onRequestClose={closeProject}
-        statusBarTranslucent
-        transparent
-        visible={!!selected}>
-        <View style={styles.overlay}>
+      <ActionSheet visible={!!selected} onClose={closeProject}
+        heightPercent={90} maxWidth={760} dismissOnBackdrop={false}>
           <View accessibilityViewIsModal style={styles.sheet}>
             <PortfolioDetailHeader
               controller={controller}
@@ -631,43 +624,17 @@ export const PortfolioGalleryView = ({
                       />
                     </View>
                   )}
-                  {!manage &&
-                    (previewMedia?.type === 'video' && previewMedia.uri ? (
-                      <Video
-                        controls
-                        onError={() => handleMediaDeliveryError(previewMedia)}
-                        onReadyForDisplay={() =>
-                          handleMediaDeliverySuccess(previewMedia)
-                        }
-                        paused={!appActive}
-                        resizeMode="contain"
-                        source={{uri: previewMedia.uri}}
-                        style={styles.detailCover}
-                      />
-                    ) : (
-                      <Image
-                        accessible={false}
-                        importantForAccessibility="no"
-                        onError={
-                          previewMedia?.type === 'image'
-                            ? () => handleMediaDeliveryError(previewMedia)
-                            : undefined
-                        }
-                        onLoad={
-                          previewMedia?.type === 'image'
-                            ? () => handleMediaDeliverySuccess(previewMedia)
-                            : undefined
-                        }
-                        progressiveRenderingEnabled
-                        resizeMethod="resize"
-                        source={
-                          previewMedia?.type === 'image' && previewMedia.uri
-                            ? {uri: previewMedia.uri}
-                            : selected.cover
-                        }
-                        style={styles.detailCover}
-                      />
-                    ))}
+                  {!manage && (
+                    <PortfolioMediaPager
+                      key={selected.id}
+                      project={selected}
+                      selected={previewMedia}
+                      active={appActive}
+                      onSelect={selectPreviewMedia}
+                      onError={handleMediaDeliveryError}
+                      onLoad={handleMediaDeliverySuccess}
+                    />
+                  )}
                   {detailLoading && (
                     <ActivityIndicator
                       color={Palette.primary}
@@ -913,17 +880,10 @@ export const PortfolioGalleryView = ({
               )}
             </ScrollView>
           </View>
-        </View>
-      </Modal>
+      </ActionSheet>
 
-      <Modal
-        animationType={reducedMotion ? 'none' : 'slide'}
-        onRequestClose={closeAddProject}
-        onShow={markAddSheetShown}
-        statusBarTranslucent
-        transparent
-        visible={adding}>
-        <View style={styles.overlay}>
+      <ActionSheet visible={adding} onClose={closeAddProject} onShow={markAddSheetShown}
+        heightPercent={90} maxWidth={760} dismissOnBackdrop={false}>
           <View accessibilityViewIsModal style={styles.sheet}>
             <ScrollView
               automaticallyAdjustKeyboardInsets
@@ -1260,7 +1220,7 @@ export const PortfolioGalleryView = ({
                           }
                           loader={saving}
                           onPress={addProject}
-                          title="إضافة للبورتفوليو"
+                          title="نشر العمل"
                         />
                         {saving && (
                           <Button
@@ -1295,8 +1255,7 @@ export const PortfolioGalleryView = ({
               </View>
             </ScrollView>
           </View>
-        </View>
-      </Modal>
+      </ActionSheet>
     </>
   );
 };
