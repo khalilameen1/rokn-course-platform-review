@@ -226,10 +226,7 @@ export const mapCoursePayload = (
     certificateUpgradeAvailable: firstBoolean(
       rawCourse.certificate_upgrade_available,
     ),
-    certificateIncluded:
-      certificateIncluded === undefined
-        ? certificateAvailable
-        : certificateIncluded,
+    certificateIncluded,
     attachmentPrompt: hasAttachmentPrompt
       ? {
           enabled: valueAsBoolean(attachmentPrompt.enabled),

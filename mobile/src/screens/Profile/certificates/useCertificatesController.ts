@@ -1,3 +1,4 @@
+import {canUpgradeCourseCertificate} from '../../../components/VideoPlayer/courseEntitlements';
 import {useFocusEffect, useIsFocused} from '@react-navigation/native';
 import {useCallback, useEffect, useId, useRef, useState} from 'react';
 import {Alert} from 'react-native';
@@ -240,14 +241,11 @@ export function useCertificatesController(
                   (!courseId || course.id === courseId) &&
                   !deferredIssued.has(course.id) &&
                   !unavailable.has(course.id) &&
-                  course.certificateIncluded === false &&
-                  (course.certificateUpgradeAvailable ??
-                    course.accessType === 'scholarship') &&
+                  canUpgradeCourseCertificate(course) &&
                   !remoteCertificates.some(
                     item => item.courseId === course.id,
                   ) &&
                   !acceptedIssueCourseIds.current.has(course.id) &&
-                  !course.certificateAvailable &&
                   (course.progress >= 100 ||
                     (course.totalSections > 0 &&
                       course.completedSections >= course.totalSections)),

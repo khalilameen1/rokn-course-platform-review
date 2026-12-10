@@ -103,6 +103,7 @@ describe('certificate screen read ownership', () => {
       total_sections: 3,
       access_type: 'scholarship',
       certificate_included: included,
+      certificate_upgrade_available: true,
       certificate_available: false,
       chat_available: false,
       resume: {available: false},
@@ -123,6 +124,32 @@ describe('certificate screen read ownership', () => {
       });
     }
   });
+
+  it.each([undefined, false, true])(
+    'uses the explicit certificate offer in the account list: %s',
+    async offer => {
+      mockGetLearningCourses.mockResolvedValue([
+        {
+          ...readyCourse('1'),
+          accessType: 'scholarship',
+          certificateIncluded: false,
+          certificateAvailable: false,
+          certificateUpgradeAvailable: offer,
+        },
+      ]);
+      let renderer!: TestRenderer.ReactTestRenderer;
+      try {
+        await act(async () => {
+          renderer = TestRenderer.create(<Harness />);
+        });
+        expect(controller.grantCourses.map(course => course.id)).toEqual(
+          offer === true ? ['1'] : [],
+        );
+      } finally {
+        await act(async () => renderer.unmount());
+      }
+    },
+  );
 
   it.each([undefined, '52'])(
     'publishes issued artifacts while eligibility remains pending (course scope=%s)',

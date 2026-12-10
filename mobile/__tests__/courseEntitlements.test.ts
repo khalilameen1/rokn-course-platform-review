@@ -1,5 +1,6 @@
 import {
   courseAssistantEntryMode,
+  canUpgradeCourseCertificate,
   hasCourseLearningAccess,
   includesCourseAssistant,
   includesCourseCertificate,
@@ -44,17 +45,20 @@ describe('course AI entitlement', () => {
     expect(
       courseAssistantEntryMode({
         accessType: 'scholarship',
-        chatAvailable: true,
+        chatAvailable: false,
       }),
     ).toBe('upgrade');
   });
 
   it.each(['scholarship', 'institutional_grant'])(
-    'keeps %s access out of variable-cost chat',
+    'uses explicit capabilities instead of recalculating %s rights from its label',
     accessType => {
       expect(isGrantCourseAccess(accessType)).toBe(true);
-      expect(includesCourseAssistant({accessType, chatAvailable: true})).toBe(
+      expect(includesCourseAssistant({accessType, chatAvailable: false})).toBe(
         false,
+      );
+      expect(includesCourseAssistant({accessType, chatAvailable: true})).toBe(
+        true,
       );
     },
   );
@@ -81,14 +85,58 @@ describe('course AI entitlement', () => {
     expect(
       includesCourseCertificate({
         accessType: 'scholarship',
+        certificateIncluded: false,
         certificateAvailable: false,
       }),
     ).toBe(false);
     expect(
       includesCourseCertificate({
         accessType: 'paid',
+        certificateIncluded: true,
         certificateAvailable: true,
       }),
     ).toBe(true);
+  });
+  it('keeps plan inclusion separate from whether a certificate is ready', () => {
+    expect(
+      includesCourseCertificate({
+        certificateIncluded: true,
+        certificateAvailable: false,
+      }),
+    ).toBe(true);
+    expect(includesCourseCertificate({certificateAvailable: true})).toBe(false);
+    expect(
+      includesCourseCertificate({
+        accessType: 'scholarship',
+        certificateIncluded: true,
+      }),
+    ).toBe(true);
+  });
+
+  it.each([undefined, false, true])(
+    'requires an explicit certificate upgrade offer %s',
+    offer => {
+      expect(
+        canUpgradeCourseCertificate({
+          accessType: 'scholarship',
+          certificateIncluded: false,
+          certificateUpgradeAvailable: offer,
+        }),
+      ).toBe(offer === true);
+    },
+  );
+
+  it.each([
+    {certificateIncluded: true},
+    {certificateAvailable: true},
+    {certificateRevoked: true},
+  ])('keeps existing credential state out of an upgrade prompt %j', state => {
+    expect(
+      canUpgradeCourseCertificate({
+        certificateIncluded: false,
+        certificateUpgradeAvailable: true,
+        ...state,
+      }),
+    ).toBe(false);
   });
 });

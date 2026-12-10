@@ -1,8 +1,10 @@
-export type CourseAssistantEntitlement = {
+export type CourseEntitlementPresentation = {
   accessType?: string;
   chatAvailable?: boolean;
   certificateAvailable?: boolean;
   certificateIncluded?: boolean;
+  certificateUpgradeAvailable?: boolean;
+  certificateRevoked?: boolean;
 };
 
 const GRANT_ACCESS_TYPES = new Set([
@@ -40,10 +42,8 @@ export const hasCourseLearningAccess = (value: unknown) =>
  * that will only fail after the learner has typed a question.
  */
 export const includesCourseAssistant = ({
-  accessType,
   chatAvailable,
-}: CourseAssistantEntitlement) =>
-  chatAvailable === true && !isGrantCourseAccess(accessType);
+}: CourseEntitlementPresentation) => chatAvailable === true;
 
 export type CourseAssistantEntryMode =
   | 'included'
@@ -58,7 +58,7 @@ export type CourseAssistantEntryMode =
  * upgrade when chat was not included by the backend.
  */
 export const courseAssistantEntryMode = (
-  entitlement: CourseAssistantEntitlement,
+  entitlement: CourseEntitlementPresentation,
 ): CourseAssistantEntryMode => {
   if (!hasCourseLearningAccess(entitlement.accessType)) return 'course_access';
   if (includesCourseAssistant(entitlement)) return 'included';
@@ -68,9 +68,14 @@ export const courseAssistantEntryMode = (
 };
 
 export const includesCourseCertificate = ({
-  accessType,
-  certificateAvailable,
   certificateIncluded,
-}: CourseAssistantEntitlement) =>
-  (certificateIncluded ?? certificateAvailable) === true &&
-  !isGrantCourseAccess(accessType);
+}: CourseEntitlementPresentation) => certificateIncluded === true;
+
+/** The server owns the offer; issued or revoked credentials have their own UI. */
+export const canUpgradeCourseCertificate = (
+  entitlement: CourseEntitlementPresentation,
+) =>
+  entitlement.certificateUpgradeAvailable === true &&
+  entitlement.certificateIncluded === false &&
+  !entitlement.certificateAvailable &&
+  !entitlement.certificateRevoked;

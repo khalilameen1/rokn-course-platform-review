@@ -16,7 +16,7 @@ jest.mock('../src/components/view/Module', () => () => null);
 it.each(['paid', 'course_code', 'scholarship', 'free'])(
   'uses the published certificate offer for %s enrollment',
   async accessType => {
-    const details = (offered: boolean) =>
+    const details = (offered: boolean | undefined) =>
       mapCoursePayload({
         data: {
           id: 42,
@@ -47,7 +47,7 @@ it.each(['paid', 'course_code', 'scholarship', 'free'])(
         },
       });
     const openCertificate = jest.fn();
-    const outline = (offered: boolean) => (
+    const outline = (offered: boolean | undefined) => (
       <Lessons
         course={details(offered)}
         loading={false}
@@ -62,6 +62,10 @@ it.each(['paid', 'course_code', 'scholarship', 'free'])(
     await act(async () => {
       tree = TestRenderer.create(outline(false));
     });
+    expect(tree.root.findAllByProps({disabled: true}).length).toBeGreaterThan(
+      0,
+    );
+    await act(async () => tree.update(outline(undefined)));
     expect(tree.root.findAllByProps({disabled: true}).length).toBeGreaterThan(
       0,
     );

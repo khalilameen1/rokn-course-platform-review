@@ -10,6 +10,7 @@ import {
 import {CourseLearningData} from '../../components/VideoPlayer/types';
 import {
   includesCourseCertificate,
+  canUpgradeCourseCertificate,
   isGrantCourseAccess,
 } from '../../components/VideoPlayer/courseEntitlements';
 import Module from '../../components/view/Module';
@@ -84,10 +85,7 @@ export default function CourseOutline({
     module => moduleProjects(module).length > 0,
   );
   const certificateIncluded = includesCourseCertificate(course);
-  const certificateUpgrade =
-    !course.certificateRevoked &&
-    !certificateIncluded &&
-    (course.certificateUpgradeAvailable ?? grantAccess);
+  const certificateUpgrade = canUpgradeCourseCertificate(course);
   const certificateReady =
     !course.certificateRevoked &&
     certificateIncluded &&
