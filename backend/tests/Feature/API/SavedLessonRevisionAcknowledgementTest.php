@@ -6,6 +6,7 @@ namespace Tests\Feature\API;
 
 use App\Models\CourseAuthoringRevision;
 use App\Models\Lesson;
+use App\Models\SavedFolder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -200,6 +201,25 @@ final class SavedLessonRevisionAcknowledgementTest extends ApiTestCase
             ->assertUnprocessable()
             ->assertJsonPath('data', null);
         $this->assertDatabaseCount('saved_folder_lessons', 0);
+    }
+
+    public function test_save_uses_the_current_learning_graph_after_acquiring_the_folder(): void
+    {
+        $this->publishReplacement();
+        $unpublished = false;
+        SavedFolder::retrieved(function (SavedFolder $folder) use (&$unpublished): void {
+            if (! $unpublished && (int) $folder->id === 1) {
+                $unpublished = true;
+                DB::table('courses')->where('id', $this->courseId)->update(['is_coming_soon' => true]);
+            }
+        });
+
+        $this->actingAs($this->user, 'api')
+            ->postJson('/api/v1/saved-folders/1/lessons', ['lesson_id' => 10])
+            ->assertNotFound();
+        self::assertTrue($unpublished);
+        $this->assertDatabaseCount('saved_folder_lessons', 0);
+        $this->getJson('/api/v1/saved-lessons/10/folders')->assertNotFound();
     }
 
     public function test_historical_identity_does_not_bypass_current_lesson_access(): void

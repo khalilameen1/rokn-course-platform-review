@@ -759,6 +759,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 [SavedLibraryService::save](../backend/app/Services/SavedLibraryService.php) ينقل الحفظ للدرس المنشور الحالي من غير ما يغير تاريخ الحفظ وترتيب الدرس وغلاف المجلد عند إعادة الطلب
 
+قائمة اختيار المجلد والحفظ يرجعوا لنفس قاعدة الدرس المنشور في [Lesson::publishedLearningGraph](../backend/app/Models/Lesson.php) وقرار الحفظ بيقراها بعد قفل المجلد
+
 **البيانات**<br>
 [SavedFolder](../backend/app/Models/SavedFolder.php) → `saved_folders` · [Lesson](../backend/app/Models/Lesson.php) → `lessons`
 

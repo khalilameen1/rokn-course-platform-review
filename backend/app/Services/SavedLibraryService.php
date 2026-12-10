@@ -121,8 +121,7 @@ final class SavedLibraryService
     /** @return array{lesson_id:int,is_saved:bool,folders:Collection}|null */
     public function lessonFolders(User $user, int $lessonId): ?array
     {
-        $currentLessonId = $this->currentLessonId($lessonId);
-        $lesson = Lesson::query()->publishedLearningGraph()->find($currentLessonId);
+        $lesson = $this->publishedLesson($lessonId);
         if (! $lesson) {
             return null;
         }
@@ -191,40 +190,24 @@ final class SavedLibraryService
     /** @return array{status:string,lesson?:Lesson,folder?:SavedFolder,inserted?:bool} */
     public function save(User $user, int $folderId, int $lessonId): array
     {
-        $currentLessonId = $this->currentLessonId($lessonId);
-        $lesson = Lesson::with(['course', 'courseSection'])->find($currentLessonId);
-        if (! $lesson) {
-            return ['status' => 'lesson_unavailable'];
-        }
-
-        $courseId = (int) $lesson->list_id;
-        $course = $lesson->course;
-        $section = $lesson->courseSection;
-        if (
-            ! $course
-            || ! $section
-            || ! $course->isPublishedForLearning()
-            || (int) $section->course_id !== $courseId
-            || $section->getSectionType() !== 'lesson'
-            || (int) $section->sectionable_id !== (int) $lesson->id
-        ) {
-            return ['status' => 'lesson_unavailable'];
-        }
-
-        $hasAccess = $courseId > 0
-            && $this->courseAccess->hasLearningAccess((int) $user->id, $courseId);
-        if (! $hasAccess && ! (bool) $lesson->is_opened) {
-            return ['status' => 'forbidden'];
-        }
-
-        $saved = DB::transaction(function () use ($folderId, $user, $lesson): ?array {
+        return DB::transaction(function () use ($folderId, $user, $lessonId): array {
             $folder = SavedFolder::query()
                 ->whereKey($folderId)
                 ->where('user_id', $user->id)
                 ->lockForUpdate()
                 ->first();
+            $lesson = $this->publishedLesson($lessonId);
+            if (! $lesson) {
+                return ['status' => 'lesson_unavailable'];
+            }
+
+            $courseId = (int) $lesson->list_id;
+            $hasAccess = $courseId > 0 && $this->courseAccess->hasLearningAccess((int) $user->id, $courseId);
+            if (! $hasAccess && ! (bool) $lesson->is_opened) {
+                return ['status' => 'forbidden'];
+            }
             if (! $folder) {
-                return null;
+                return ['status' => 'folder_unavailable'];
             }
 
             $aliases = $this->revisions->equivalentEntityIds(Lesson::class, (int) $lesson->id);
@@ -253,18 +236,8 @@ final class SavedLibraryService
                 throw new \RuntimeException('Saved lesson membership was not persisted.');
             }
 
-            return ['folder' => $folder, 'inserted' => $inserted];
+            return ['status' => 'saved', 'lesson' => $lesson, 'folder' => $folder, 'inserted' => $inserted];
         }, 3);
-        if ($saved === null) {
-            return ['status' => 'folder_unavailable'];
-        }
-
-        return [
-            'status' => 'saved',
-            'lesson' => $lesson,
-            'folder' => $saved['folder'],
-            'inserted' => $saved['inserted'],
-        ];
     }
 
     public function deleteFolder(User $user, int $folderId): bool
@@ -327,6 +300,11 @@ final class SavedLibraryService
                 ->whereIn('lesson_id', $aliases)
                 ->delete();
         }, 3);
+    }
+
+    private function publishedLesson(int $lessonId): ?Lesson
+    {
+        return Lesson::query()->publishedLearningGraph()->find($this->currentLessonId($lessonId));
     }
 
     private function currentLessonId(int $lessonId): int
