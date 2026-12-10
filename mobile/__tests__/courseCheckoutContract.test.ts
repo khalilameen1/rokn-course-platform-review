@@ -117,6 +117,45 @@ describe('authoritative course checkout contract', () => {
     },
   );
 
+  it.each(['resume', 'read-only resume', 'latest course'] as const)(
+    'ignores a completed response for another checkout or course returned by %s',
+    async request => {
+      const response = {
+        data: {
+          success: true,
+          data: {
+            ...data,
+            status: 'completed',
+            ...(request === 'latest course'
+              ? {course_id: 4}
+              : {id: 'other-checkout'}),
+          },
+        },
+      };
+      if (request === 'read-only resume') {
+        mockPost.mockRejectedValueOnce({
+          response: {data: {code: 'recovery_in_progress'}},
+        });
+      }
+      if (request === 'resume') mockPost.mockResolvedValueOnce(response);
+      else mockGet.mockResolvedValueOnce(response);
+      const queryKey = accountQueryKeys('user-1').courseDetails(
+        request === 'latest course' ? '4' : '3',
+      );
+      queryClient.setQueryData(queryKey, {owned: false});
+      try {
+        await expect(
+          request === 'latest course'
+            ? getLatestCourseCheckout('3')
+            : resumeCourseCheckout(data.id),
+        ).rejects.toThrow('API_CONTRACT_INVALID_COURSE_CHECKOUT');
+        expect(queryClient.getQueryState(queryKey)?.isInvalidated).toBe(false);
+      } finally {
+        queryClient.removeQueries({queryKey, exact: true});
+      }
+    },
+  );
+
   it('refreshes the learning reads for the owner only after confirmed enrollment', async () => {
     const owner = accountQueryKeys('user-1');
     const other = accountQueryKeys('user-2');
@@ -310,9 +349,17 @@ describe('authoritative course checkout contract', () => {
     expect(mockPost).toHaveBeenCalledTimes(1);
   });
   it('accepts a cash course quote without legacy funding fields', () => {
-    const quote = {...data, allocation: {reward_coins: 20}, purchased_balance: undefined,
-      remaining_purchased_balance: undefined, deficit: undefined};
-    expect(mapCourseCheckout(quote)).toMatchObject({finalPrice: 480, remainingRewardCoins: 180});
+    const quote = {
+      ...data,
+      allocation: {reward_coins: 20},
+      purchased_balance: undefined,
+      remaining_purchased_balance: undefined,
+      deficit: undefined,
+    };
+    expect(mapCourseCheckout(quote)).toMatchObject({
+      finalPrice: 480,
+      remainingRewardCoins: 180,
+    });
   });
   it('keeps paid and rewarded value separate', () =>
     expect(mapCourseCheckout(data)).toMatchObject({

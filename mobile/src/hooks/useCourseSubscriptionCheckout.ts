@@ -330,10 +330,7 @@ export function useCourseSubscriptionCheckout({
             ? await cancelCourseCheckout(blockingCheckout.id)
             : await resumeCourseCheckout(blockingCheckout.id);
         if (!owns(token, boundary)) return;
-        if (
-          next.id !== blockingCheckout.id ||
-          next.courseId !== blockingCheckout.courseId
-        )
+        if (next.courseId !== blockingCheckout.courseId)
           throw new Error('CHECKOUT_RECOVERY_MISMATCH');
         if (next.status === 'pending_payment') {
           setNotice(
@@ -502,19 +499,11 @@ export function useCourseSubscriptionCheckout({
           throw error;
         let previous = await resumeCourseCheckout(blocker.id);
         if (!owns(token, boundary)) return;
-        if (
-          previous.id !== blocker.id ||
-          previous.courseId !== blocker.courseId
-        )
-          throw error;
+        if (previous.courseId !== blocker.courseId) throw error;
         if (previous.status === 'pending_payment' && canReopen(previous)) {
           previous = await cancelCourseCheckout(blocker.id);
           if (!owns(token, boundary)) return;
-          if (
-            previous.id !== blocker.id ||
-            previous.courseId !== blocker.courseId
-          )
-            throw error;
+          if (previous.courseId !== blocker.courseId) throw error;
         }
         if (previous.status === 'completed') {
           if (!(await acceptCompleted(previous, token, boundary))) return;

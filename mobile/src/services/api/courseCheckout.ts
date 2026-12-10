@@ -148,11 +148,19 @@ export function mapCourseCheckout(value: unknown): CourseCheckout {
   };
 }
 
+type CheckoutIdentity = {id: string} | {courseId: string};
+
 const observeCourseCheckout = (
   value: unknown,
   scope: string,
+  expected: CheckoutIdentity,
 ): CourseCheckout => {
   const checkout = mapCourseCheckout(value);
+  const matches =
+    'id' in expected
+      ? checkout.id === expected.id
+      : checkout.courseId === expected.courseId;
+  if (!matches) throw new Error('API_CONTRACT_INVALID_COURSE_CHECKOUT');
   if (checkout.status === 'completed') {
     // A receipt can outlive the sheet and its access may since be refunded.
     // Refresh current entitlements from the server for this account.
@@ -162,23 +170,25 @@ const observeCourseCheckout = (
 };
 
 const scoped = async (
+  expected: CheckoutIdentity,
   request: (boundary: AccountSessionBoundary) => Promise<unknown>,
 ) => {
   const boundary = await captureAccountSessionBoundary();
   const response = await request(boundary);
   assertAccountSessionBoundary(boundary);
-  return observeCourseCheckout(payload(response), boundary.scope);
+  return observeCourseCheckout(payload(response), boundary.scope, expected);
 };
 
-export const quoteCourseCheckout = (input: {
+export const quoteCourseCheckout = async (input: {
   courseId: string;
   planCode: string;
   mode: CourseCheckoutMode;
   requiredFeature?: CourseCheckoutFeature;
-}) =>
-  scoped(() =>
+}) => {
+  const courseId = numericCourseId(input.courseId);
+  return scoped({courseId: String(courseId)}, () =>
     publicRequest.post('course-checkouts', {
-      course_id: numericCourseId(input.courseId),
+      course_id: courseId,
       access_plan_code: canonicalAccessPlanCode(input.planCode),
       mode: input.mode,
       ...(input.requiredFeature
@@ -188,13 +198,16 @@ export const quoteCourseCheckout = (input: {
       funding_mode: 'course_payment',
     }),
   );
+};
 
 export const getCourseCheckout = (id: string) =>
-  scoped(() => publicRequest.get(`course-checkouts/${encodeURIComponent(id)}`));
+  scoped({id}, () =>
+    publicRequest.get(`course-checkouts/${encodeURIComponent(id)}`),
+  );
 export const resumeCourseCheckout = async (id: string) => {
   const path = `course-checkouts/${encodeURIComponent(id)}`;
   let readOnly = false;
-  const checkout = await scoped(async boundary => {
+  const checkout = await scoped({id}, async boundary => {
     try {
       return await publicRequest.post(`${path}/resume`);
     } catch (error) {
@@ -214,19 +227,24 @@ export const resumeCourseCheckout = async (id: string) => {
 export const getLatestCourseCheckout = async (
   courseId: string,
 ): Promise<CourseCheckout | null> => {
+  const expectedCourseId = numericCourseId(courseId);
   const boundary = await captureAccountSessionBoundary();
   const response = await publicRequest.get('course-checkouts', {
-    params: {course_id: numericCourseId(courseId)},
+    params: {course_id: expectedCourseId},
   });
   assertAccountSessionBoundary(boundary);
   const value = payload(response);
-  return value === null ? null : observeCourseCheckout(value, boundary.scope);
+  return value === null
+    ? null
+    : observeCourseCheckout(value, boundary.scope, {
+        courseId: String(expectedCourseId),
+      });
 };
 export const authorizeCourseCheckout = (id: string) =>
-  scoped(() =>
+  scoped({id}, () =>
     publicRequest.post(`course-checkouts/${encodeURIComponent(id)}/authorize`),
   );
 export const cancelCourseCheckout = (id: string) =>
-  scoped(() =>
+  scoped({id}, () =>
     publicRequest.post(`course-checkouts/${encodeURIComponent(id)}/cancel`),
   );
