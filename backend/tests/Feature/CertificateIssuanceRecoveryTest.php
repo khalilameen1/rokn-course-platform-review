@@ -19,10 +19,12 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\CertificateSnapshot;
 use Tests\Support\EnrolledCourseWorkflowTestCase;
 
@@ -479,6 +481,82 @@ final class CertificateIssuanceRecoveryTest extends EnrolledCourseWorkflowTestCa
         $certificate->refresh();
         self::assertSame($title, $certificate->course_name);
         self::assertTrue($certificate->hasStoredArtifact());
+    }
+
+    #[DataProvider('certificateDeliveryOrders')]
+    public function test_issue_retry_and_account_return_keep_one_credential_before_and_after_render(array $delivery): void
+    {
+        Queue::fake();
+        Storage::fake('public');
+        config()->set('certificate.disk', 'public');
+        $owner = $this->user('graduate@rokn.test');
+        $other = $this->user('other-learner@rokn.test');
+        $course = $this->course();
+        DB::table('course_enrollments')->insert([
+            'user_id' => $owner->id, 'course_id' => $course->id, 'is_active' => true,
+            'completed_curriculum_revision' => 1, 'curriculum_completed_at' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $name = 'أحمد حسن علي';
+        $status = "/api/v1/certificates/{$course->id}";
+        $list = '/api/v1/certificates?shelf=1';
+        $issued = $this->actingAs($owner, 'api')->postJson($status.'/issue', ['holder_name' => $name])
+            ->assertAccepted()->assertJsonPath('data.certificate.holder_name', $name);
+        $publicId = $issued->json('data.public_id');
+        $worker = Queue::pushed(RecoverPendingCertificate::class)->sole();
+
+        $ready = false;
+        foreach ($delivery as $event) {
+            if ($event === 'render') {
+                app()->call([$worker, 'handle']);
+                $ready = true;
+
+                continue;
+            }
+
+            if ($event === 'reopen') {
+                $this->actingAs($other, 'api')->getJson($status)->assertNotFound();
+                $this->getJson($list)->assertOk()->assertJsonCount(0, 'data');
+                $this->actingAs($owner, 'api')->getJson($list)->assertOk()->assertJsonCount(1, 'data')
+                    ->assertJsonPath('data.0.public_id', $publicId)
+                    ->assertJsonPath('data.0.status', $ready ? 'active' : 'pending');
+                $response = $this->getJson($status);
+            } else {
+                $response = $this->postJson($status.'/issue', ['holder_name' => 'محمود محمد سالم']);
+            }
+            $response->assertStatus($ready ? 200 : 202)->assertJsonPath('data.public_id', $publicId)
+                ->assertJsonPath($ready ? 'data.holder_name' : 'data.certificate.holder_name', $name);
+        }
+
+        $credential = Certificate::query()->sole();
+        self::assertSame($publicId, $credential->public_id);
+        self::assertSame($owner->id, $credential->user_id);
+        $files = Storage::disk('public')->allFiles('certificates');
+        Storage::disk('public')->assertExists($credential->image_path);
+        app()->call([$worker, 'handle']);
+        self::assertSame($files, Storage::disk('public')->allFiles('certificates'));
+        $this->get('/c/'.$publicId)->assertOk()->assertSee($name);
+
+        $credential->update(['revoked_at' => now()]);
+        app()->call([$worker, 'handle']);
+        $this->postJson($status.'/issue', ['holder_name' => $name])->assertGone();
+        $this->getJson($list)->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.public_id', $publicId)->assertJsonPath('data.0.status', 'revoked');
+        self::assertSame($publicId, Certificate::query()->sole()->public_id);
+        self::assertSame($files, Storage::disk('public')->allFiles('certificates'));
+    }
+
+    /** @return iterable<string, array{list<string>}> */
+    public static function certificateDeliveryOrders(): iterable
+    {
+        $events = ['reopen', 'retry', 'render'];
+        foreach ($events as $first) {
+            foreach (array_diff($events, [$first]) as $second) {
+                $last = array_values(array_diff($events, [$first, $second]))[0];
+
+                yield "$first, $second, $last" => [[$first, $second, $last]];
+            }
+        }
     }
 
     public function test_recovery_releases_a_stale_generation_lease_before_retrying(): void
