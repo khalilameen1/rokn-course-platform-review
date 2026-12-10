@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Http\Middleware\AppFrontNameSpace;
-use App\Http\Middleware\WebsiteVisitorCount;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use App\Models\CourseEnrollment;
@@ -35,7 +34,7 @@ final class CourseResourceProjectSubmissionContractTest extends TestCase
     {
         Bus::fake();
         Http::preventStrayRequests();
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
         [$user, $course, $project, $submission] = $this->reportedSubmission();
 
         DB::flushQueryLog();
@@ -76,7 +75,7 @@ final class CourseResourceProjectSubmissionContractTest extends TestCase
     {
         Bus::fake();
         Http::preventStrayRequests();
-        $this->withoutMiddleware([AppFrontNameSpace::class, WebsiteVisitorCount::class]);
+        $this->withoutMiddleware([AppFrontNameSpace::class]);
         [$user, $course, $project, $submission] = $this->reportedSubmission(discussionEnabled: true);
         $this->actingAs($user, 'api');
         $url = "/api/v1/courses/{$course->id}/details";
@@ -185,7 +184,7 @@ final class CourseResourceProjectSubmissionContractTest extends TestCase
         $thread = ProjectFeedbackThread::query()->create(['public_id' => (string) Str::uuid(),
             'submission_id' => $submission->id, 'user_id' => $user->id, 'course_id' => $course->id,
             'project_id' => $project->id, 'enrollment_id' => $enrollment->id, 'access_plan_id' => $plan->id,
-            'feedback_level' => CourseAccessPlan::FEEDBACK_REPORT, 'can_reply' => false, 'status' => 'ready']);
+            'status' => 'ready']);
         ProjectFeedbackMessage::query()->create(['public_id' => (string) Str::uuid(), 'thread_id' => $thread->id,
             'role' => 'assistant', 'client_request_id' => 'report:'.$submission->public_id,
             'status' => ProjectFeedbackMessage::COMPLETED, 'body' => 'تقرير المشروع الكامل', 'completed_at' => now()]);
