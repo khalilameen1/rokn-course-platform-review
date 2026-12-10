@@ -15,10 +15,13 @@ use App\Models\PlaybackSession;
 use App\Models\ProductFeatureFlag;
 use App\Models\User;
 use App\Services\AdminProductOperationsReadService;
+use App\Services\CoursePlanAuthoringService;
 use App\Services\CoursePublishingService;
 use App\Services\MediaReconciliationService;
 use App\Services\OutboxService;
 use App\Services\RecoveryEvidenceService;
+use App\Settings\SiteSettings;
+use App\Settings\SocialProfileSettings;
 use App\Support\BusinessClock;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -82,6 +85,55 @@ final class AdminProductOperationsReadServiceTest extends TestCase
         ], array_keys($report));
         Bus::assertNothingDispatched();
         Http::assertNothingSent();
+    }
+
+    public function test_primary_course_readiness_counts_the_public_home_hero(): void
+    {
+        $hidden = $this->course();
+        $hidden->forceFill(['is_catalog_visible' => false, 'is_main_course' => true])->save();
+        $report = app(AdminProductOperationsReadService::class);
+        self::assertFalse($report->report()['readiness']['hero']);
+
+        $hero = $this->course();
+        $hero->forceFill([
+            'is_main_course' => true, 'is_coming_soon' => false, 'is_catalog_visible' => true,
+            'description_ar' => 'وصف الكورس الرئيسي', 'image' => 'courses/main-cover.jpg', 'price' => 100,
+        ])->save();
+        $module = $hero->modules()->create(['title_ar' => 'الوحدة', 'order' => 1]);
+        $lesson = Lesson::query()->create(['list_id' => $hero->id, 'title_ar' => 'الدرس']);
+        $hero->sections()->create([
+            'module_id' => $module->id, 'title' => 'الدرس', 'section_type' => 'lesson',
+            'sectionable_type' => Lesson::class, 'sectionable_id' => $lesson->id, 'order' => 1,
+        ]);
+        app(CoursePlanAuthoringService::class)->createDefaults($hero);
+
+        self::assertTrue($report->report()['readiness']['hero']);
+        // The report is already checked with writer resolution blocked.
+        $this->app->bind(OutboxService::class);
+        $page = $this->getJson('/api/v1/courses/list')->assertOk();
+        self::assertSame([$hero->id], collect($page->json('data.courses'))->where('is_main_course', true)->pluck('id')->all());
+    }
+
+    public function test_support_readiness_follows_a_usable_public_contact(): void
+    {
+        $site = new SiteSettings;
+        $profiles = new SocialProfileSettings;
+        $site->fill(['support_whatsapp_url' => 'https://example.test/old-contact'])->save();
+        $report = app(AdminProductOperationsReadService::class);
+        self::assertFalse($report->report()['readiness']['support']);
+        $this->getJson('/api/v1/content/pages/contact')->assertOk()->assertJsonPath('data.contact.whatsapp', null);
+
+        $profiles->fill(['whatsapp_url' => '+201012345678'])->save();
+        $this->getJson('/api/v1/content/pages/contact')->assertOk()
+            ->assertJsonPath('data.contact.whatsapp', 'https://wa.me/201012345678');
+        $this->get('/contact')->assertOk()->assertSee('https://wa.me/201012345678');
+        self::assertTrue($report->report()['readiness']['support']);
+
+        $site->fill(['support_whatsapp_url' => '+201000000000'])->save();
+        $this->getJson('/api/v1/content/pages/contact')->assertOk()
+            ->assertJsonPath('data.contact.whatsapp', 'https://wa.me/201000000000');
+        $this->get('/contact')->assertOk()->assertSee('https://wa.me/201000000000');
+        self::assertTrue($report->report()['readiness']['support']);
     }
 
     public function test_operations_report_shares_one_signed_recovery_snapshot(): void

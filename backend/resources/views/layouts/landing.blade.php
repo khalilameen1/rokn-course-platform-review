@@ -47,10 +47,9 @@
     {{-- FOOTER --}}
     @php
         $supportContacts = $publicSettings['support_contacts'];
-        $socialLinks = collect($publicSettings['social_media'])->filter();
-        if ($supportContacts['whatsapp']) {
-            $socialLinks->put('whatsapp', $supportContacts['whatsapp']);
-        }
+        $socialLinks = collect($publicSettings['social_media'])
+            ->put('whatsapp', $supportContacts['whatsapp'])
+            ->filter();
         $email = $supportContacts['email'];
         $phone = $supportContacts['phone'];
     @endphp

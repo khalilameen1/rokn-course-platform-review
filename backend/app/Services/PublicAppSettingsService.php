@@ -54,15 +54,14 @@ final class PublicAppSettingsService
             $general = Setting::query()->firstOrNew([]);
             $design = DesignSetting::getDefaultSettings();
             $site = new SiteSettings;
-            $profiles = (new SocialProfileSettings)->toArray();
+            $profiles = new SocialProfileSettings;
+            $profileLinks = $profiles->toArray();
             $socialLinks = [];
             foreach (array_keys(self::socialChannels()) as $channel) {
-                $value = $profiles[$channel.'_url'];
+                $value = $profileLinks[$channel.'_url'];
                 $socialLinks[$channel] = $channel === 'whatsapp' ? $this->whatsAppUrl($value) : $this->socialUrl($channel, $value);
             }
-            $supportWhatsApp = $this->whatsAppUrl(
-                $site->support_whatsapp_url ?: $profiles['whatsapp_url']
-            );
+            $supportWhatsApp = $this->supportWhatsAppUrl($site, $profiles);
             $releaseUrls = $this->releases->urls();
 
             $payload = [
@@ -177,6 +176,12 @@ final class PublicAppSettingsService
     public function socialUrl(string $channel, mixed $value): ?string
     {
         return $this->allowedHttpsUrl($value, self::SOCIAL_HOSTS[$channel] ?? []);
+    }
+
+    public function supportWhatsAppUrl(SiteSettings $site, SocialProfileSettings $profiles): ?string
+    {
+        return $this->whatsAppUrl($site->support_whatsapp_url)
+            ?? $this->whatsAppUrl($profiles->whatsapp_url);
     }
 
     public function whatsAppUrl(mixed $value): ?string

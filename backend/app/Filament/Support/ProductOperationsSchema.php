@@ -139,7 +139,7 @@ final class ProductOperationsSchema
                 ]),
                 Tab::make('الجاهزية')->schema([
                     Section::make('جاهزية التشغيل')->description('مؤشرات التشغيل والمنتج اليومية')->columns(2)->schema(collect([
-                        'hero' => 'كورس رئيسي واحد', 'published_course' => 'كورس ظاهر فعليًا في التطبيق', 'auth_methods' => 'طرق الدخول المعلنة',
+                        'hero' => 'كورس رئيسي واحد ظاهر في التطبيق', 'published_course' => 'كورس ظاهر فعليًا في التطبيق', 'auth_methods' => 'طرق الدخول المعلنة',
                         'reward_tasks' => 'مهام ربح فعالة', 'support' => 'دعم واتساب', 'external_monitoring' => 'Sentry وNightwatch مربوطان',
                     ])->map(fn (string $label, string $key): TextEntry => self::value('readiness_'.$key, $label, $readiness[$key] ? 'جاهز' : 'ناقص'))->values()->all()),
                     Section::make('جاهزية البنية')->description('وجود الإعداد لا يثبت عمل الخدمة')->schema([

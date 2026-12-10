@@ -22,6 +22,7 @@ use App\Models\StoreNotificationEvent;
 use App\Models\StudentNotification;
 use App\Models\User;
 use App\Settings\SiteSettings;
+use App\Settings\SocialProfileSettings;
 use App\Support\AdminStudentSearch;
 use App\Support\BusinessClock;
 use Illuminate\Database\SQLiteConnection;
@@ -43,6 +44,7 @@ final class AdminProductOperationsReadService
         private readonly CourseFinancialLedgerReportService $financialLedger,
         private readonly ProviderOperationalEvidenceService $providerEvidenceService,
         private readonly OperationalRuntimeService $operationalRuntime,
+        private readonly PublicAppSettingsService $publicSettings,
     ) {}
 
     /** @return LengthAwarePaginator<int, Course> */
@@ -119,14 +121,13 @@ final class AdminProductOperationsReadService
         $availableRewardTasks = CoinEarningMethod::query()->active()->withClaimLimitUsage()->get()
             ->filter(fn (CoinEarningMethod $method): bool => $method->canBeOffered((int) $method->user_earnings_count))
             ->count();
+        $publicCourses = $this->catalogue->constrainPublic(Course::query());
         $readiness = [
-            'hero' => $this->inventory->courses()->where('is_main_course', true)->count() === 1,
-            // Measure the public boundary itself. A published database row can
-            // still be hidden or malformed and therefore absent from the app.
-            'published_course' => $this->catalogue->constrainPublic(Course::query())->exists(),
+            'hero' => (clone $publicCourses)->scopes('publishedForLearning')->where('is_main_course', true)->count() === 1,
+            'published_course' => $publicCourses->exists(),
             'auth_methods' => (bool) data_get($capabilityReport, 'capabilities.social.ready'),
             'reward_tasks' => $availableRewardTasks > 0,
-            'support' => filled((new SiteSettings)->support_whatsapp_url),
+            'support' => $this->publicSettings->supportWhatsAppUrl(new SiteSettings, new SocialProfileSettings) !== null,
             'external_monitoring' => filled(config('sentry.dsn'))
                 && (bool) config('nightwatch.enabled')
                 && filled(config('nightwatch.token')),

@@ -13,10 +13,9 @@
             $hasEmail = filled($email);
             $hasPhone = filled($phone);
             $contactSocials = collect($publicSettings['social_media'] ?? [])
-                ->only(['facebook', 'instagram', 'youtube', 'tiktok', 'whatsapp', 'telegram'])->filter();
-            if ($supportWhatsApp = $publicSettings['support_contacts']['whatsapp'] ?? null) {
-                $contactSocials->put('whatsapp', $supportWhatsApp);
-            }
+                ->only(['facebook', 'instagram', 'youtube', 'tiktok', 'whatsapp', 'telegram'])
+                ->put('whatsapp', $publicSettings['support_contacts']['whatsapp'] ?? null)
+                ->filter();
             $hasAnyContact = $hasEmail || $hasPhone || $contactSocials->isNotEmpty();
         @endphp
 
