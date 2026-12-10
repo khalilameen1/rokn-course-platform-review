@@ -15,7 +15,10 @@ import {AttachmentIcon} from './FeedActions';
 import {feedSideBarStyles as styles} from './styles';
 import {attachmentDisplayType} from '../attachmentMetadata';
 import {openCourseAttachment} from '../attachmentActions';
-import {useAttachmentDownloadCancellation} from '../attachmentDownloadNotice';
+import {
+  attachmentDownloadIdentity,
+  useAttachmentDownloadCancellation,
+} from '../attachmentDownloadNotice';
 import type {CourseAttachment, CourseLearningData} from '../types';
 const shortType = (t?: string) =>
   t && /^[a-z0-9]{1,5}$/i.test(t) ? t.toUpperCase() : undefined;
@@ -29,6 +32,16 @@ export function CourseFiles({
   attachments: CourseAttachment[];
 }) {
   const cancellationForAttachment = useAttachmentDownloadCancellation();
+  const files = useMemo(
+    () =>
+      attachments.map(file => {
+        const attachment = file.courseId ? file : {...file, courseId: course.id};
+        return {attachment, identity: attachmentDownloadIdentity(attachment)};
+      }),
+    [attachments, course.id],
+  );
+  const currentFiles = useRef(files);
+  currentFiles.current = files;
   const prompt = course.attachmentPrompt;
   const authoredTitle =
     prompt?.title !== promptCopy.title && prompt?.title;
@@ -69,25 +82,27 @@ export function CourseFiles({
       mountedRef.current = false;
     };
   }, []);
-  const handleAttachment = async (attachment: CourseAttachment) => {
-    const key = `${course.id}:${attachment.id}`;
-    if (pendingAttachmentsRef.current.has(key)) return;
-    pendingAttachmentsRef.current.add(key);
+  const handleAttachment = async (
+    attachment: CourseAttachment,
+    identity: string,
+  ) => {
+    const ownsRow = () =>
+      mountedRef.current &&
+      activeAttachmentVisit.current === attachmentVisit &&
+      currentFiles.current.some(file => file.identity === identity);
+    if (!ownsRow() || pendingAttachmentsRef.current.has(identity)) return;
+    pendingAttachmentsRef.current.add(identity);
     setPendingAttachments(new Set(pendingAttachmentsRef.current));
     try {
       const result = await openCourseAttachment(attachment);
-      if (
-        result.copied &&
-        mountedRef.current &&
-        activeAttachmentVisit.current === attachmentVisit
-      ) {
-        setCopyReceipt({key, visit: attachmentVisit});
+      if (result.copied && ownsRow()) {
+        setCopyReceipt({key: identity, visit: attachmentVisit});
         AccessibilityInfo.announceForAccessibility('تم النسخ');
       }
     } catch {
       // The attachment action owns error feedback; this row only owns its busy state.
     } finally {
-      pendingAttachmentsRef.current.delete(key);
+      pendingAttachmentsRef.current.delete(identity);
       if (mountedRef.current) {
         setPendingAttachments(new Set(pendingAttachmentsRef.current));
       }
@@ -111,17 +126,15 @@ export function CourseFiles({
         <Text style={styles.attachmentBody}>{authoredBody}</Text>
       )}
       <View style={styles.attachmentList}>
-        {attachments.map(attachment => {
+        {files.map(({attachment, identity}) => {
           const direct = attachment.external && Boolean(attachment.sourceUrl);
           const typeLabel = shortType(attachmentDisplayType(attachment));
           const copyLabel = 'نسخ رابط التحميل';
           const copied =
             copyReceipt?.visit === attachmentVisit &&
-            copyReceipt.key === `${course.id}:${attachment.id}`;
+            copyReceipt.key === identity;
           const cancelDownload = cancellationForAttachment(attachment);
-          const busy =
-            Boolean(cancelDownload) ||
-            pendingAttachments.has(`${course.id}:${attachment.id}`);
+          const busy = Boolean(cancelDownload) || pendingAttachments.has(identity);
           return (
             <Pressable
               accessibilityRole="button"
@@ -137,7 +150,8 @@ export function CourseFiles({
               disabled={busy && !cancelDownload}
               key={attachment.id}
               onPress={
-                cancelDownload || (() => void handleAttachment(attachment))
+                cancelDownload ||
+                (() => void handleAttachment(attachment, identity))
               }
               style={({pressed}) => [
                 styles.attachmentRow,

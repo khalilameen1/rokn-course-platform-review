@@ -1,5 +1,5 @@
 import React from 'react';
-import {ActivityIndicator, Alert} from 'react-native';
+import {AccessibilityInfo, ActivityIndicator, Alert} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockRetryFolders = jest.fn();
@@ -289,6 +289,43 @@ describe('attachment row preparation feedback', () => {
       expect(openCourseAttachment).toHaveBeenCalledTimes(2);
     },
   );
+
+  it('lets the current attachment revision act without accepting the previous copy receipt', async () => {
+    const earlier = deferred();
+    const current = deferred();
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    jest
+      .mocked(openCourseAttachment)
+      .mockReturnValueOnce(earlier.promise)
+      .mockReturnValueOnce(current.promise);
+    const withVersion = (downloadVersion: string) => ({
+      ...course,
+      attachments: course.attachments.map(file =>
+        file.id === '2' ? {...file, downloadVersion} : file,
+      ),
+    });
+    await act(async () => renderer.update(render(withVersion('v1'))));
+    const previousPress = row('ملف الكمبيوتر').props.onPress;
+    await act(async () => previousPress());
+    expect(row('ملف الكمبيوتر').props.accessibilityState.busy).toBe(true);
+
+    await act(async () => renderer.update(render(withVersion('v2'))));
+    expect(row('ملف الكمبيوتر').props.accessibilityState.busy).toBe(false);
+    await act(async () => row('ملف الكمبيوتر').props.onPress());
+    expect(openCourseAttachment).toHaveBeenCalledTimes(2);
+    await act(async () => earlier.resolve({copied: true, downloaded: false}));
+    expect(row('ملف الكمبيوتر').props.accessibilityState.busy).toBe(true);
+    expect(row('ملف الكمبيوتر').props.accessibilityValue).toBeUndefined();
+    expect(announce).not.toHaveBeenCalled();
+    await act(async () => previousPress());
+    expect(openCourseAttachment).toHaveBeenCalledTimes(2);
+
+    await act(async () => current.resolve({copied: true, downloaded: false}));
+    expect(row('ملف الكمبيوتر').props.accessibilityValue).toEqual({
+      text: 'تم النسخ',
+    });
+    expect(announce).toHaveBeenCalledTimes(1);
+  });
 
   it('does not mark another course busy when its attachment has the same id', async () => {
     const operation = deferred();
