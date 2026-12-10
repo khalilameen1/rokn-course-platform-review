@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Course;
-use App\Models\Lesson;
 use App\Support\NotificationAudience;
 use App\Support\NotificationCampaignIntent;
 use App\Support\RoknAppLink;
@@ -15,60 +14,10 @@ final class CourseContentNotificationService
     {
         $deliveryKey = 'course-published:'.$course->id.':v'.$revision;
         if ($firstPublication) {
-            if ($course->is_catalog_visible) {
-                self::notifyNewCourse($course, $deliveryKey.':new');
-            }
+            self::notifyNewCourse($course, $deliveryKey.':new');
         } else {
             self::notifyCourseUpdate($course, $deliveryKey);
         }
-    }
-
-    /**
-     * Send notification for a new course lesson.
-     */
-    public static function notifyNewCourseLesson(Lesson $lesson, Course $course): bool
-    {
-        if (! self::courseCanReceiveContentNotifications($course)) {
-            return false;
-        }
-
-        $courseNameAr = (string) ($course->name_ar ?? $course->title ?? 'الكورس');
-        $courseNameEn = (string) ($course->name_en ?? $course->title ?? 'Course');
-        $copy = self::templatePayload('new_course_lesson', [
-            'course' => $courseNameAr,
-            'lesson' => (string) $lesson->title,
-        ], [
-            'title_ar' => 'مقطع جديد',
-            'title_en' => 'New lesson available',
-            'message_ar' => $lesson->title."\n".$courseNameAr,
-            'message_en' => $lesson->title."\n".$courseNameEn,
-            'action_label_ar' => 'شاهد الآن',
-            'action_label_en' => 'Watch now',
-        ]);
-        if ($copy === null) {
-            return false;
-        }
-
-        $link = RoknAppLink::course((int) $course->id);
-
-        return app(NotificationCampaignService::class)->queue(new NotificationCampaignIntent(
-            notificationType: 'new_course_lesson',
-            deliveryKey: 'lesson-published:'.$lesson->id,
-            audience: new NotificationAudience(
-                selector: NotificationAudience::ENROLLED,
-                courseId: (int) $course->id
-            ),
-            titleAr: $copy['title_ar'],
-            titleEn: $copy['title_en'],
-            messageAr: $copy['message_ar'],
-            messageEn: $copy['message_en'],
-            notifiableType: Lesson::class,
-            notifiableId: (int) $lesson->id,
-            link: $link,
-            imageUrl: $copy['image_url'] ?? null,
-            actionLabelAr: $copy['action_label_ar'] ?? null,
-            actionLabelEn: $copy['action_label_en'] ?? null
-        ));
     }
 
     /**
@@ -78,7 +27,8 @@ final class CourseContentNotificationService
         Course $course,
         ?string $deliveryKey = null
     ): bool {
-        if (! self::courseCanReceiveContentNotifications($course)) {
+        $course = self::currentReadyCourse($course);
+        if ($course === null) {
             return false;
         }
 
@@ -122,8 +72,8 @@ final class CourseContentNotificationService
 
     public static function notifyNewCourse(Course $course, string $deliveryKey): bool
     {
-        if (! self::courseCanReceiveContentNotifications($course)
-            || ! $course->is_catalog_visible) {
+        $course = self::currentReadyCourse($course, visibleOnly: true);
+        if ($course === null) {
             return false;
         }
         $courseNameAr = (string) ($course->name_ar ?: $course->name_en ?: 'كورس ركن');
@@ -166,17 +116,13 @@ final class CourseContentNotificationService
         return app(EngagementMessageService::class)->notificationPayload($key, $variables, $fallback);
     }
 
-    private static function courseCanReceiveContentNotifications(Course $course): bool
+    private static function currentReadyCourse(Course $course, bool $visibleOnly = false): ?Course
     {
-        if ($course->is_coming_soon) {
-            return false;
+        $current = Course::query()->find($course->id);
+        if ($current === null || ($visibleOnly && ! $current->is_catalog_visible)) {
+            return null;
         }
 
-        $current = $course->fresh();
-        if (! $current) {
-            return false;
-        }
-
-        return (bool) data_get(app(CoursePublishingService::class)->audit($current), 'ready');
+        return NotificationDeliveryPolicy::isCourseReadyForCampaign($current) ? $current : null;
     }
 }

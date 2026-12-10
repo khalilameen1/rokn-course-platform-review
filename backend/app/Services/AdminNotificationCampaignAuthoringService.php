@@ -24,7 +24,6 @@ use Illuminate\Validation\ValidationException;
 final readonly class AdminNotificationCampaignAuthoringService
 {
     public function __construct(
-        private CoursePublishingService $publishing,
         private StoredFileDeletionService $files,
         private StoredFileUploadService $uploads,
         private NotificationCampaignService $campaigns,
@@ -224,8 +223,7 @@ final readonly class AdminNotificationCampaignAuthoringService
     private function assertCourseCanReceive(int $courseId, string $audience, bool $individual): void
     {
         $course = Course::query()->findOrFail($courseId);
-        $audit = $this->publishing->audit($course);
-        if ($course->is_coming_soon || ! ($audit['ready'] ?? false)) {
+        if (! NotificationDeliveryPolicy::isCourseReadyForCampaign($course)) {
             throw ValidationException::withMessages([
                 'course_id' => ['لا يمكن إرسال الطالب إلى كورس غير جاهز للنشر'],
             ]);

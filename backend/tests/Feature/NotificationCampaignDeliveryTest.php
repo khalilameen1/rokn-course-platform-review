@@ -599,6 +599,36 @@ final class NotificationCampaignDeliveryTest extends EnrolledCourseWorkflowTestC
         self::assertSame($delivers ? 'inbox' : 'skipped', $campaign->recipients()->sole()->status);
     }
 
+    public function test_automatic_campaigns_use_persisted_course_visibility_and_publication(): void
+    {
+        $this->allowPublishedCourseNotification();
+        $course = $this->course();
+        $course->fresh()->update(['is_catalog_visible' => false]);
+
+        $promotion = CourseContentNotificationService::notifyNewCourse($course, 'course-hidden:promotion');
+        $update = CourseContentNotificationService::notifyCourseUpdate($course, 'course-hidden:update');
+        $course->fresh()->update(['is_coming_soon' => true]);
+        $unpublishedUpdate = CourseContentNotificationService::notifyCourseUpdate($course, 'course-unpublished:update');
+        $course->fresh()->update(['is_coming_soon' => false]);
+        $course->fresh()->delete();
+        $deletedUpdate = CourseContentNotificationService::notifyCourseUpdate($course, 'course-deleted:update');
+
+        self::assertSame([
+            'promotion' => false,
+            'enrolled_update' => true,
+            'unpublished_update' => false,
+            'deleted_update' => false,
+        ], [
+            'promotion' => $promotion,
+            'enrolled_update' => $update,
+            'unpublished_update' => $unpublishedUpdate,
+            'deleted_update' => $deletedUpdate,
+        ]);
+        $campaign = NotificationCampaign::query()->where('course_id', $course->id)->sole();
+        self::assertSame(NotificationAudience::ENROLLED, $campaign->audience);
+        self::assertSame('course-hidden:update', $campaign->delivery_key);
+    }
+
     public static function hiddenCourseAudiences(): array
     {
         return [['all', false, false], ['enrolled', false, true], ['all', true, true]];

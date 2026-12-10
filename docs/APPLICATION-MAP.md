@@ -1474,6 +1474,8 @@ Chatwoot يأخذ اسم العرض من `User::name` مثل البروفايل 
 
 [CourseSectionSequenceService](../backend/app/Services/CourseSectionSequenceService.php) يحدد ترتيب الوحدات والمقاطع في الداش وخريطة الطالب وملخص التقدم ويستخدم ترتيب الوحدة ورقمها قبل ترتيب المقاطع داخلها
 
+[NotificationDeliveryPolicy::isCourseReadyForCampaign](../backend/app/Services/NotificationDeliveryPolicy.php) يراجع جاهزية النشر قبل إنشاء إشعار الكورس من الداش أو عند النشر ويقرأ مسار الإشعار التلقائي وضع الكورس الحالي قبل اختيار جمهور التحديث أو الإعلان
+
 **ابدأ من**<br>
 [ContentWorkspace.php](../backend/app/Filament/Pages/ContentWorkspace.php)
 

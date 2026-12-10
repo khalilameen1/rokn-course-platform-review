@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\AdminNotification;
+use App\Models\Course;
 use App\Models\StudentNotification;
 use App\Models\User;
 use App\Support\NotificationAudience;
@@ -40,6 +41,12 @@ final class NotificationDeliveryPolicy
 
         return $channels[self::isMarketing($type) ? 'offers'
             : (self::isLearningReminder($type) ? 'learning' : 'updates')];
+    }
+
+    public static function isCourseReadyForCampaign(Course $course): bool
+    {
+        return ! $course->is_coming_soon
+            && (bool) (app(CoursePublishingService::class)->audit($course)['ready'] ?? false);
     }
 
     public static function allowsHiddenCourse(string $audience, bool $individual): bool
