@@ -8,6 +8,7 @@ use App\Models\Lesson;
 use App\Models\PlaybackSession;
 use App\Models\User;
 use App\Models\WatchingLog;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -328,10 +329,10 @@ final readonly class WatchHistoryRecorder
             // Account deletion and wallet rewards own this same aggregate
             // lock. Taking it first prevents a heartbeat from recreating
             // progress or rewards while that account is being removed.
-            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $learner = $this->lockActiveLearner((int) $user->id);
             // Purchase reversal takes the same lock. Archive grace keeps the
             // existing session but still requires the canonical entitlement.
-            $hasLearningAccess = $this->courseAccess->hasLearningAccess((int) $user->id, $courseId);
+            $hasLearningAccess = $this->courseAccess->hasLearningAccess((int) $learner->id, $courseId);
             if (! $lesson->is_opened && ! $hasLearningAccess) {
                 return ['rejection' => self::ACCESS_REQUIRED];
             }
@@ -339,7 +340,7 @@ final readonly class WatchHistoryRecorder
                 return ['rejection' => self::VIDEO_METADATA_UNAVAILABLE];
             }
 
-            $sessionResult = $this->sessions->accept($user, (int) $lesson->id, [
+            $sessionResult = $this->sessions->accept($learner, (int) $lesson->id, [
                 ...$sample,
                 'position_seconds' => $position,
                 'duration_seconds' => $duration,
@@ -348,7 +349,7 @@ final readonly class WatchHistoryRecorder
             $reward = null;
             if ($sessionResult['accepted'] && $hasLearningAccess) {
                 $evidence = $this->learningEvidence->recordHeartbeat(
-                    $user,
+                    $learner,
                     $lesson,
                     $position,
                     $duration,
@@ -356,7 +357,7 @@ final readonly class WatchHistoryRecorder
                     $courseId
                 );
                 $reward = $this->rewards->recordStudy(
-                    $user,
+                    $learner,
                     (int) $evidence['credited_seconds']
                 );
             }
@@ -394,7 +395,7 @@ final readonly class WatchHistoryRecorder
             $sequence,
             $completedFromEvidence
         ): ?array {
-            $owner = User::query()->lockForUpdate()->findOrFail($user->id);
+            $owner = $this->lockActiveLearner((int) $user->id);
             if (! $owner->watch_history_enabled) {
                 return null;
             }
@@ -464,5 +465,15 @@ final readonly class WatchHistoryRecorder
 
             return [$log, $resumeRecorded, $created];
         }, 3);
+    }
+
+    private function lockActiveLearner(int $userId): User
+    {
+        $learner = User::query()->lockForUpdate()->findOrFail($userId);
+        if (! $learner->active) {
+            throw new AuthenticationException(guards: ['api']);
+        }
+
+        return $learner;
     }
 }

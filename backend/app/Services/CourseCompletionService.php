@@ -47,13 +47,13 @@ final readonly class CourseCompletionService
         // row. Lock order everywhere: learner, then course, then other rows.
         return DB::transaction(function () use ($user, $courseId, $sectionId): array {
             // Match submission, purchase and rating: learner before course.
-            User::query()->lockForUpdate()->findOrFail($user->id);
+            $learner = User::query()->lockForUpdate()->findOrFail($user->id);
             $course = Course::query()
                 ->whereKey($courseId)
                 ->sharedLock()
                 ->firstOrFail();
 
-            return $this->completeWithinCourseLock($user, $course, $sectionId);
+            return $this->completeWithinCourseLock($learner, $course, $sectionId);
         }, 3);
     }
 

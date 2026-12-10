@@ -9,6 +9,7 @@ use App\Models\Lesson;
 use App\Models\PlaybackSession;
 use App\Services\BunnyDeliveryService;
 use App\Services\CourseCompletionService;
+use App\Services\LearningEvidenceService;
 use App\Services\PlaybackManifestService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
@@ -366,6 +367,52 @@ final class LearnerLockOrderTest extends ApiTestCase
         return ['tracking switched off' => [false], 'tracking switched on' => [true]];
     }
 
+    #[DataProvider('accountDeactivationTiming')]
+    public function test_in_flight_heartbeat_respects_deactivation_at_each_learner_lock(int $lockNumber): void
+    {
+        $session = $this->enrolledTwoLessonCourse();
+        $this->sample($session, 1, 0)->assertOk();
+        $resume = (array) DB::table('watching_logs')->sole();
+        $this->travel(10)->seconds();
+        $deactivated = false;
+        $this->deactivateBeforeLearnerLock($lockNumber, $deactivated);
+
+        $this->recordLocks(function () use ($session): void {
+            $this->sample($session, 2, 10)->assertUnauthorized()->assertJsonPath('code', 'unauthenticated');
+        });
+
+        self::assertTrue($deactivated);
+        self::assertSame($lockNumber, (int) $session->fresh()->last_sequence);
+        self::assertSame($lockNumber === 1 ? 0 : 10, (int) DB::table('lesson_watch_evidence')->sole()->verified_seconds);
+        self::assertSame($resume, (array) DB::table('watching_logs')->sole());
+    }
+
+    public static function accountDeactivationTiming(): array
+    {
+        return ['before sample admission' => [1], 'before resume write' => [2]];
+    }
+
+    public function test_section_completion_uses_the_account_state_locked_for_progress(): void
+    {
+        $session = $this->enrolledTwoLessonCourse();
+        $lesson = Lesson::with('courseSection')->findOrFail($session->lesson_id);
+        $evidence = app(LearningEvidenceService::class);
+        $evidence->recordHeartbeat($this->user, $lesson, 0, 25);
+        $this->travel(10)->seconds();
+        self::assertTrue($evidence->recordHeartbeat($this->user, $lesson, 20, 25)['eligible_for_completion']);
+        $deactivated = false;
+        $this->deactivateBeforeLearnerLock(1, $deactivated);
+
+        $this->recordLocks(function (): void {
+            $this->actingAs($this->user, 'api')
+                ->postJson("/api/v1/courses/{$this->courseId}/sections/{$this->sectionId}/complete")
+                ->assertForbidden();
+        });
+
+        self::assertTrue($deactivated);
+        self::assertSame(0, DB::table('student_section_progress')->count());
+    }
+
     public function test_rating_locks_learner_then_course_then_rating_and_delete_skips_the_course(): void
     {
         $this->enrolledTwoLessonCourse();
@@ -390,6 +437,16 @@ final class LearnerLockOrderTest extends ApiTestCase
         });
         $removed->assertOk()->assertJsonPath('data.version', 2)->assertJsonPath('data.rating', null);
         self::assertSame(['users:update', 'course_ratings:update'], $removeLocks);
+    }
+
+    private function deactivateBeforeLearnerLock(int $lockNumber, bool &$deactivated): void
+    {
+        $learnerLocks = 0;
+        DB::connection()->beforeExecuting(function (string $sql) use (&$learnerLocks, $lockNumber, &$deactivated): void {
+            if (str_contains($sql, '"users"') && str_ends_with(rtrim($sql), '/* lock:update */') && ++$learnerLocks === $lockNumber) {
+                $deactivated = DB::table('users')->where('id', $this->user->id)->update(['active' => false]) === 1;
+            }
+        });
     }
 
     private function enrolledTwoLessonCourse(): PlaybackSession

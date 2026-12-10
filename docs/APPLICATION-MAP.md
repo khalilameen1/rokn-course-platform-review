@@ -679,6 +679,7 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 `WatchHistoryRecorder` يطلب قرار صلاحية الكورس من `CourseEntitlementService` بعد قفل سجل الطالب وقبل تسجيل المشاهدة. لو الوصول انتهى، المقطع المدفوع يتوقف عن قبول العينات والعينة من ريل المعاينة تستمر لجلسة التشغيل فقط. [LearnerLockOrderTest](../backend/tests/Feature/API/LearnerLockOrderTest.php) يغطي الحالتين.
 
 قرار حفظ موضع الاستكمال و`tracking_enabled` في الرد بيطلعوا من إعداد سجل المشاهدة وقت قفل الطالب للحفظ. إثبات المشاهدة بيتسجل حتى لو الطالب قفل سجل الاستكمال.
+حالة تفعيل الحساب تُقرأ من سجل الطالب وقت قفله لقبول المشاهدة وحفظ موضع الاستكمال وإكمال القسم. تعطيل الحساب من الداش يسري على أي عملية لم تحصل على القفل بعد.
 
 [WatchingLog::resumeTiming](../backend/app/Models/WatchingLog.php) owns displayed duration and playhead percentage for watch history and My Corner; verified completion remains in `LearningEvidenceService`.
 
