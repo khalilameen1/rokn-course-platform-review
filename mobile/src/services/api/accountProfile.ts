@@ -1,4 +1,7 @@
-import {defaultReminderHour, reminderHours} from '../../config/learningReminder';
+import {
+  defaultReminderHour,
+  reminderHours,
+} from '../../config/learningReminder';
 import {isVideoQuality} from '../../config/playbackQuality';
 import playbackSpeeds from '../../config/contracts/playback_speeds.json';
 import {publicRequest} from '../../constants/api';
@@ -28,6 +31,7 @@ export type Profile = {
   portfolioHeadline: string;
   portfolioUrl?: string;
   avatar?: string;
+  notificationsEnabled?: boolean;
   watchHistoryEnabled: boolean;
   marketingNotificationsEnabled: boolean;
   videoQualityPreference: string;
@@ -71,19 +75,21 @@ const profileFromPayload = (
     ),
     portfolioUrl: value.portfolio_url ? String(value.portfolio_url) : undefined,
     avatar: profileAvatar(value.profile_image, value.image),
+    notificationsEnabled: firstBoolean(value.notifications_status),
     watchHistoryEnabled: firstBoolean(value.watch_history_enabled) ?? true,
     marketingNotificationsEnabled:
       firstBoolean(value.marketing_notifications_enabled) ?? false,
-    videoQualityPreference: isVideoQuality(quality)
-      ? quality
-      : 'auto',
-    playbackSpeed: playbackSpeeds.includes(speed)
-      ? speed
-      : 1,
-    learningReminderHour: reminderHours.includes(Number(value.learning_reminder_hour))
-      ? Number(value.learning_reminder_hour) : defaultReminderHour,
-    learningReminderTimezone: typeof value.learning_reminder_timezone === 'string'
-      ? value.learning_reminder_timezone : 'Africa/Cairo',
+    videoQualityPreference: isVideoQuality(quality) ? quality : 'auto',
+    playbackSpeed: playbackSpeeds.includes(speed) ? speed : 1,
+    learningReminderHour: reminderHours.includes(
+      Number(value.learning_reminder_hour),
+    )
+      ? Number(value.learning_reminder_hour)
+      : defaultReminderHour,
+    learningReminderTimezone:
+      typeof value.learning_reminder_timezone === 'string'
+        ? value.learning_reminder_timezone
+        : 'Africa/Cairo',
     profileRevision: Math.max(
       fallback.profileRevision || 0,
       Number(value.profile_revision) || 0,
@@ -93,11 +99,13 @@ const profileFromPayload = (
 
 export const getProfile = async (
   ownerBoundary?: AccountSessionBoundary,
+  signal?: AbortSignal,
 ): Promise<Profile> => {
   const boundary = ownerBoundary || (await captureAccountSessionBoundary());
   const data = payload<unknown>(
     await publicRequest.get('user/profile', {
       params: {include_learning: 0},
+      signal,
     }),
   );
   assertAccountSessionBoundary(boundary);
@@ -204,8 +212,11 @@ export const updatePrivacyPreferences = async (
     body.marketing_notifications_enabled = input.marketingNotificationsEnabled;
   }
   if (input.learningReminderHour !== undefined) {
-    if (!reminderHours.includes(input.learningReminderHour)
-      || !input.learningReminderTimezone) throw new Error('REMINDER_PREFERENCE_INVALID');
+    if (
+      !reminderHours.includes(input.learningReminderHour) ||
+      !input.learningReminderTimezone
+    )
+      throw new Error('REMINDER_PREFERENCE_INVALID');
     body.learning_reminder_hour = input.learningReminderHour;
     body.learning_reminder_timezone = input.learningReminderTimezone;
   }
@@ -215,10 +226,14 @@ export const updatePrivacyPreferences = async (
   assertAccountSessionBoundary(boundary);
   // HTTP success alone does not acknowledge a preference. In particular an
   // older backend can ignore a new field and otherwise return a valid profile.
-  if (!isApiRecord(data) || Object.entries(body).some(([field, expected]) =>
-    typeof expected === 'boolean'
-      ? firstBoolean(data[field]) !== expected
-      : data[field] !== expected)) {
+  if (
+    !isApiRecord(data) ||
+    Object.entries(body).some(([field, expected]) =>
+      typeof expected === 'boolean'
+        ? firstBoolean(data[field]) !== expected
+        : data[field] !== expected,
+    )
+  ) {
     throw new Error('PROFILE_PREFERENCE_NOT_ACKNOWLEDGED');
   }
 };

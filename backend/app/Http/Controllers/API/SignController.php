@@ -139,18 +139,13 @@ class SignController extends Controller
         }
 
         $publicApiUrl = $this->socialProviders->publicApiUrl();
-        $preferredProvider = strtolower(trim((string) ($settings?->recommended_social_provider
-            ?: config('social_auth.recommended_provider', 'google'))));
-        $recommendedProvider = $providers->contains($preferredProvider)
-            ? $preferredProvider
-            : $providers->first();
+        $recommendedProvider = $this->socialProviders->recommended($providers, $settings);
         try {
             // Read the same rule/settings as registration credit. An independent
             // offer cache made discovery lag behind dashboard changes.
-            $welcomeBonus = max(0, $this->welcomeOffer->amountForProvider());
-            $recommendedTotal = $recommendedProvider
-                ? max(0, $this->welcomeOffer->amountForProvider($recommendedProvider))
-                : 0;
+            $offerSettings = Setting::query()->first();
+            $recommendedProvider = $this->socialProviders->recommended($providers, $offerSettings);
+            [$welcomeBonus, $recommendedTotal] = $this->welcomeOffer->discoveryAmounts($recommendedProvider, $offerSettings);
         } catch (\Throwable $exception) {
             // Login discovery is core availability. Rewards are optional copy
             // and may be omitted while their ledger/settings tables recover.
@@ -159,18 +154,13 @@ class SignController extends Controller
             $recommendedTotal = 0;
         }
         $providerBonus = max(0, $recommendedTotal - $welcomeBonus);
-        if ($recommendedProvider && $recommendedTotal === 0) {
-            // Do not put a generic welcome promise beside the primary login
-            // method when that provider's indivisible offer cannot be paid.
-            $welcomeBonus = 0;
-            $providerBonus = 0;
-        }
         $badgeAr = trim((string) ($settings?->recommended_provider_badge_ar ?? ''));
         $badgeEn = trim((string) ($settings?->recommended_provider_badge_en ?? ''));
 
         return $this->responses->success([
             'providers' => $providers,
             'authorization_api_url' => $publicApiUrl,
+            'google_android' => $this->socialProviders->googleAndroidAvailable(),
             'authorization_urls' => $this->socialProviders->browserAvailable()
                 ->mapWithKeys(fn (string $provider) => [
                     $provider => $this->socialProviders->browserStartUrl($provider),
@@ -249,6 +239,8 @@ class SignController extends Controller
 
         try {
             $cleanup = $this->accountDeletion->delete($user, $bearer, $request->header('X-Deletion-Recovery'));
+        } catch (\App\Auth\StudentBrokerErasureUnavailable) {
+            return $this->responses->error('تعذّر حذف الحساب حاليًا حاول مرة أخرى', 503, null, ['code' => 'account_deletion_unavailable']);
         } catch (SocialProviderUnavailableException) {
             return $this->responses->error(
                 "تعذّر إلغاء تفويض Apple الآن\nلم نحذف حسابك، حاول مرة أخرى",
