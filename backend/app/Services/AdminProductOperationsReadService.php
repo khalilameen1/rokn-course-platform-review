@@ -20,6 +20,7 @@ use App\Models\ProjectSubmission;
 use App\Models\Setting;
 use App\Models\StoreNotificationEvent;
 use App\Models\StudentNotification;
+use App\Models\User;
 use App\Settings\SiteSettings;
 use App\Support\AdminStudentSearch;
 use App\Support\BusinessClock;
@@ -184,7 +185,7 @@ final class AdminProductOperationsReadService
         $financialAnomalies = $includeFinance && Schema::hasTable('financial_anomalies')
             ? FinancialAnomaly::query()
                 ->with([
-                    'user:id,name,email',
+                    'user' => fn ($user) => $user->select(User::displayNameColumns(['id', 'email'])),
                     'course:id,name_ar,name_en',
                     'order:id,order_ref',
                 ])
@@ -226,7 +227,7 @@ final class AdminProductOperationsReadService
                 ->get()
             : collect();
         $recentClientFailures = ClientEvent::query()->failures()
-            ->with('user:id,name,email')
+            ->with(['user' => fn ($user) => $user->select(User::displayNameColumns(['id', 'email']))])
             ->latest('occurred_at')
             ->limit(20)
             ->get();

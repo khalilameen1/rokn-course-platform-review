@@ -6,6 +6,7 @@ namespace App\Filament\Resources\CourseCodeResource\RelationManagers;
 
 use App\Filament\Resources\CourseCodeResource;
 use App\Models\CourseCodeUsage;
+use App\Models\User;
 use App\Support\BusinessClock;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
@@ -27,7 +28,7 @@ final class UsagesRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
-        return $table->modifyQueryUsing(fn (Builder $query): Builder => $query->with('user:id,name,name_ar,name_en,email'))
+        return $table->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['user' => fn ($user) => $user->select(User::displayNameColumns(['id', 'email']))]))
             ->columns([
                 TextColumn::make('student')->label('الطالب')->placeholder('حساب محذوف')->wrap()
                     ->state(fn (CourseCodeUsage $record): ?string => $record->user?->getFilamentName())

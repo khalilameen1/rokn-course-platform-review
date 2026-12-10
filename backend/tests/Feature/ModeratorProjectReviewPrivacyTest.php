@@ -223,4 +223,35 @@ final class ModeratorProjectReviewPrivacyTest extends TestCase
 
         return $user;
     }
+
+    public function test_review_list_and_details_show_the_current_name_after_profile_aliases_are_cleared(): void
+    {
+        [, $student, $submission] = $this->records();
+        $student->forceFill(['name' => 'اسم الطالب الحالي', 'name_ar' => null, 'name_en' => null])->save();
+        $admin = $this->dashboardUser('admin', 'display.owner@example.test', 'مالك ركن');
+        $this->actingAs($admin, 'web');
+        Filament::setCurrentPanel(Filament::getPanel('operations'));
+        $reader = app(AdminProjectSubmissionReviewReadService::class);
+
+        $listed = $reader->query([], true)->sole();
+        self::assertSame('اسم الطالب الحالي', $listed->user->name);
+        self::assertSame('اسم الطالب الحالي', $reader->show($submission, true)['submission']->user->name);
+        Livewire::test(ListProjectSubmissions::class)
+            ->assertTableColumnStateSet('student', 'اسم الطالب الحالي', $submission);
+        Livewire::test(ViewProjectSubmission::class, ['record' => $submission->public_id])
+            ->assertSee('اسم الطالب الحالي');
+
+        $hidden = $reader->show($submission, false)['submission']->user;
+        self::assertSame(['id'], array_keys($hidden->getAttributes()));
+    }
+
+    public function test_review_search_matches_the_current_name_without_exposing_it_to_moderators(): void
+    {
+        [, $student, $submission] = $this->records();
+        $student->forceFill(['name' => 'اسم_50% مميز', 'name_ar' => null, 'name_en' => null])->save();
+        $reader = app(AdminProjectSubmissionReviewReadService::class);
+        self::assertSame([$submission->id], $reader->query(['search' => 'اسم_50%'], true)->pluck('id')->all());
+        self::assertFalse($reader->query(['search' => 'اسم_50%'], false)->exists());
+        self::assertFalse($reader->query(['search' => 'اسم_500'], true)->exists());
+    }
 }

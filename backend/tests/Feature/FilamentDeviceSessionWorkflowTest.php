@@ -135,4 +135,20 @@ final class FilamentDeviceSessionWorkflowTest extends TestCase
             'issued_at' => now(), 'last_used_at' => now(), 'expired_at' => now()->addDay(),
         ], ...$overrides]);
     }
+
+    public function test_session_search_and_display_share_all_current_name_fields(): void
+    {
+        app()->setLocale('en');
+        $student = $this->user();
+        $student->forceFill(['name' => 'Raw device label', 'name_ar' => 'اسم الجهاز', 'name_en' => 'Device_50%'])->save();
+        $session = $this->deviceSession($student);
+        $reader = app(AdminDeviceSessionReadService::class);
+        foreach (['Device_50%', 'اسم الجهاز', 'Raw device label'] as $search) {
+            $page = $reader->paginate($search, null, 50, 1);
+            self::assertSame(1, $page->total());
+            self::assertSame($session->session_id, $page->first()['session_id']);
+            self::assertSame('Device_50%', $page->first()['user_name']);
+        }
+        self::assertSame(0, $reader->paginate('Device_500', null, 50, 1)->total());
+    }
 }

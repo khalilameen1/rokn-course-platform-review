@@ -14,10 +14,10 @@ use App\Support\BusinessClock;
 use App\Support\CsvCell;
 use App\Support\CsvDownload;
 use Illuminate\Database\Eloquent\Builder;
-use League\Csv\Writer;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
+use League\Csv\Writer;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Shared read projection for the support inbox, case detail and filtered export. */
@@ -33,7 +33,7 @@ final readonly class AdminSupportCaseReadService
     public function assignees(): Collection
     {
         return app(StaffAccess::class)->usersWithPermission('support.manage')
-            ->orderBy('name')->get(['id', 'name', 'name_ar', 'name_en', 'email']);
+            ->orderBy('name')->select(User::displayNameColumns(['id', 'email']))->get();
     }
 
     /** @return Builder<FeedbackReport> */
@@ -44,19 +44,20 @@ final readonly class AdminSupportCaseReadService
         $queryText = trim((string) ($filters['q'] ?? ''));
 
         $query = FeedbackReport::query()
-            ->with(['user:id,name,email', 'course:id,name_ar,name_en', 'assignee:id,name'])
+            ->with(['user' => fn ($user) => $user->select(User::displayNameColumns(['id', 'email'])), 'course:id,name_ar,name_en', 'assignee' => fn ($assignee) => $assignee->select(User::displayNameColumns())])
             ->where(array_filter(Arr::only($filters, [
                 'status', 'category', 'priority', 'assigned_to', 'app_version', 'course_id',
             ])))
             ->when($queryText !== '', function ($query) use ($queryText): void {
                 $escaped = '%'.AdminStudentSearch::escape($queryText).'%';
-                $query->where(function ($nested) use ($escaped): void {
+                $query->where(function ($nested) use ($queryText, $escaped): void {
                     $nested->whereRaw("public_id LIKE ? ESCAPE '!'", [$escaped])
                         ->orWhereRaw("message LIKE ? ESCAPE '!'", [$escaped])
                         ->orWhereRaw("requester_email LIKE ? ESCAPE '!'", [$escaped])
-                        ->orWhereHas('user', fn ($user) => $user
-                            ->whereRaw("name LIKE ? ESCAPE '!'", [$escaped])
-                            ->orWhereRaw("email LIKE ? ESCAPE '!'", [$escaped]));
+                        ->orWhereHas('user', function ($user) use ($queryText, $escaped): void {
+                            AdminStudentSearch::nameContains($user, $queryText);
+                            $user->orWhereRaw("email LIKE ? ESCAPE '!'", [$escaped]);
+                        });
                 });
             })
             ->when(($filters['overdue'] ?? false), fn ($q) => $q
@@ -108,6 +109,7 @@ final readonly class AdminSupportCaseReadService
 
         return CsvDownload::bounded($filename, function (Writer $csv) use ($query, $limit): bool {
             $csv->insertOne(['case_number', 'status', 'category', 'priority', 'student', 'email', 'course', 'order_id', 'assignee', 'created_at', 'updated_at']);
+
             return ! $query->reorder('id')->eachById(function (FeedbackReport $report, int $index) use ($csv, $limit): bool {
                 if ($index >= $limit) {
                     return false;

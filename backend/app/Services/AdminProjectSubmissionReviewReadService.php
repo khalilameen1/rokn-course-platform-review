@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\AiInputAttachment;
 use App\Models\ProjectFeedbackMessage;
 use App\Models\ProjectSubmission;
+use App\Models\User;
 use App\Support\AdminStudentSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -29,9 +30,9 @@ final readonly class AdminProjectSubmissionReviewReadService
         $query = ProjectSubmission::query()
             ->with([
                 'project.section.course',
-                'reviewer:id,name_ar,name_en',
+                'reviewer' => fn ($reviewer) => $reviewer->select(User::displayNameColumns()),
                 'user' => fn ($userQuery) => $administrator
-                    ? $userQuery->select(['id', 'name_ar', 'name_en', 'email', 'phone'])
+                    ? $userQuery->select(User::displayNameColumns(['id', 'email', 'phone']))
                     : $userQuery->select(['id']),
             ])
             ->orderByDesc('submission_metadata->human_review_requested_at')
@@ -66,11 +67,10 @@ final readonly class AdminProjectSubmissionReviewReadService
                     ->orWhereHas('project.section.course', fn (Builder $courseQuery) => $courseQuery->nameContains($search));
 
                 if ($administrator) {
-                    $submissionQuery->orWhereHas('user', function (Builder $userQuery) use ($like): void {
-                        $userQuery->where(function (Builder $identity) use ($like): void {
-                            $identity->whereRaw("name_ar LIKE ? ESCAPE '!'", [$like])
-                                ->orWhereRaw("name_en LIKE ? ESCAPE '!'", [$like])
-                                ->orWhereRaw("email LIKE ? ESCAPE '!'", [$like])
+                    $submissionQuery->orWhereHas('user', function (Builder $userQuery) use ($search, $like): void {
+                        $userQuery->where(function (Builder $identity) use ($search, $like): void {
+                            AdminStudentSearch::nameContains($identity, $search);
+                            $identity->orWhereRaw("email LIKE ? ESCAPE '!'", [$like])
                                 ->orWhereRaw("phone LIKE ? ESCAPE '!'", [$like]);
                         });
                     });
@@ -102,10 +102,10 @@ final readonly class AdminProjectSubmissionReviewReadService
         $submission->unsetRelation('user');
         $submission->load([
             'user' => fn ($userQuery) => $administrator
-                ? $userQuery->select(['id', 'name_ar', 'name_en', 'email', 'phone'])
+                ? $userQuery->select(User::displayNameColumns(['id', 'email', 'phone']))
                 : $userQuery->select(['id']),
             'project.section.course',
-            'reviewer:id,name_ar,name_en',
+            'reviewer' => fn ($reviewer) => $reviewer->select(User::displayNameColumns()),
             'aiInputAttachments',
             'feedbackThread.enrollment',
         ]);

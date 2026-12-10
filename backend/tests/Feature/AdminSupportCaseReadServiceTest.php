@@ -60,4 +60,19 @@ final class AdminSupportCaseReadServiceTest extends TestCase
         return FeedbackReport::query()->create(['public_id' => (string) Str::ulid(), 'category' => 'bug', 'status' => 'new',
             'priority' => 'normal', 'message' => 'بلاغ للمراجعة', 'version' => 1, ...$data]);
     }
+
+    public function test_inbox_uses_the_same_display_name_for_the_student_and_assigned_staff(): void
+    {
+        app()->setLocale('ar');
+        $student = User::query()->forceCreate(['name' => 'Provider label', 'name_ar' => 'اسم_50%', 'role' => 'client', 'active' => true]);
+        $staff = User::query()->forceCreate(['name' => null, 'name_ar' => 'موظف الدعم', 'role' => 'admin', 'active' => true]);
+        $report = $this->report(['user_id' => $student->id, 'assigned_to' => $staff->id]);
+        $reader = app(AdminSupportCaseReadService::class);
+        $row = $reader->query(['q' => 'اسم_50%'])->first();
+        self::assertInstanceOf(FeedbackReport::class, $row);
+        self::assertSame($report->id, $row->id);
+        self::assertSame('اسم_50%', $row->user->name);
+        self::assertSame('موظف الدعم', $row->assignee->name);
+        self::assertFalse($reader->query(['q' => 'اسم_500'])->exists());
+    }
 }

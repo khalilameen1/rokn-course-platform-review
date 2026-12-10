@@ -68,9 +68,15 @@ final class AdminStudentSearch
             return;
         }
 
+        self::nameContains($users, $search);
+    }
+
+    /** @param Builder<User> $users */
+    public static function nameContains(Builder $users, string $search): void
+    {
         $pattern = '%'.self::escape($search).'%';
         $users->where(function (Builder $match) use ($pattern): void {
-            foreach (['name', 'name_ar', 'name_en'] as $column) {
+            foreach (User::DISPLAY_NAME_COLUMNS as $column) {
                 self::whereLike($match, $column, $pattern, 'or');
             }
         });

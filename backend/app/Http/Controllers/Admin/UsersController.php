@@ -33,7 +33,7 @@ class UsersController extends Controller
             return $students->eachForExport($filters, function (User $user) use ($csv): void {
                 $csv->insertOne(CsvCell::row([
                     $user->id,
-                    $user->name ?: ($user->name_ar ?: $user->name_en),
+                    $user->name,
                     $user->email,
                     $user->phone,
                     $user->active ? 1 : 0,

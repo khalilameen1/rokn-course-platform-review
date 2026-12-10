@@ -28,6 +28,14 @@ class User extends Authenticatable implements FilamentUser, HasName
     use HasApiTokens, HasPhoto, InvalidatesCourseCatalogue, Notifiable, ResolvesLocalizedAttributes, SoftDeletes, TwoFactorAuthenticatable;
     use RecordsStaffChanges;
 
+    public const DISPLAY_NAME_COLUMNS = ['name_ar', 'name_en', 'name'];
+
+    /** @param list<string> $columns @return list<string> */
+    public static function displayNameColumns(array $columns = ['id']): array
+    {
+        return [...$columns, ...self::DISPLAY_NAME_COLUMNS];
+    }
+
     /** @param Builder<User> $query */
     public function scopeVisibleCourseTeacher(Builder $query): void
     {
@@ -142,7 +150,7 @@ class User extends Authenticatable implements FilamentUser, HasName
      */
     public function getNameAttribute()
     {
-        return $this->localizedValueOrRaw('name_ar', 'name_en', 'name');
+        return $this->localizedValueOrRaw(...self::DISPLAY_NAME_COLUMNS);
     }
 
     /**

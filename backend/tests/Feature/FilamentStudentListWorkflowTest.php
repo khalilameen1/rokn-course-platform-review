@@ -34,6 +34,7 @@ final class FilamentStudentListWorkflowTest extends TestCase
         $this->get($page->instance()->exportUrl())->assertOk()->assertDownload();
         $csv = $this->get($page->instance()->exportUrl())->streamedContent();
         self::assertStringContainsString($student->email, $csv);
+        self::assertStringContainsString('طالب 100% مميز', $csv);
         self::assertStringNotContainsString($other->email, $csv);
         self::assertStringNotContainsString($admin->email, $csv);
         $page->searchTable('#'.$student->id)->assertCanSeeTableRecords([$student])->assertCanNotSeeTableRecords([$other, $admin]);

@@ -36,7 +36,7 @@ final class SendFinancialAnomalyAlert implements ShouldQueue
     public function handle(): void
     {
         $anomaly = FinancialAnomaly::query()
-            ->with(['user:id,name,email', 'course:id,name_ar,name_en'])
+            ->with(['user:id,email', 'course:id,name_ar,name_en'])
             ->find($this->anomalyId);
         if (! $anomaly || $anomaly->status !== FinancialAnomaly::STATUS_OPEN) {
             return;

@@ -53,10 +53,11 @@ final readonly class AdminStudentReadService
     public function eachForExport(array $filters, callable $each, int $limit = 100000): bool
     {
         $query = $this->listQuery($filters)->withoutEagerLoads();
-        return ! $query->limit($limit + 1)->select([
-            'id', 'name', 'name_ar', 'name_en', 'email', 'phone', 'active',
+
+        return ! $query->limit($limit + 1)->select(User::displayNameColumns([
+            'id', 'email', 'phone', 'active',
             'marketing_notifications_enabled', 'created_at',
-        ])->eachById(function (User $user, int $index) use ($each, $limit): bool {
+        ]))->eachById(function (User $user, int $index) use ($each, $limit): bool {
             if ($index >= $limit) {
                 return false;
             }

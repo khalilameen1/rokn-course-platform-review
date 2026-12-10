@@ -182,7 +182,8 @@ final class AdminProductOperationsReadServiceTest extends TestCase
 
     public function test_failure_list_and_daily_count_use_the_same_classification_without_losing_the_owner(): void
     {
-        $user = User::query()->forceCreate(['name' => 'Learner', 'email' => 'learner@example.test', 'role' => 'client']);
+        app()->setLocale('ar');
+        $user = User::query()->forceCreate(['name' => 'Learner', 'name_ar' => 'اسم العمليات', 'email' => 'learner@example.test', 'role' => 'client']);
         $errors = [];
         for ($index = 1; $index <= 21; $index++) {
             $errors[] = ClientEvent::query()->create([
@@ -205,6 +206,7 @@ final class AdminProductOperationsReadServiceTest extends TestCase
         self::assertSame([$fatal->id, ...array_slice($errors, 0, 19)], $report['recentClientFailures']->modelKeys());
         self::assertNull($report['recentClientFailures']->first()->user);
         self::assertSame('learner@example.test', $report['recentClientFailures']->get(1)->user->email);
+        self::assertSame('اسم العمليات', $report['recentClientFailures']->get(1)->user->name);
         self::assertSame(23, ClientEvent::query()->failures()->count());
     }
 

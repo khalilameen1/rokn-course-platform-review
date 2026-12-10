@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\ApiToken;
+use App\Models\User;
 use App\Support\AdminStudentSearch;
 use App\Support\BusinessClock;
 use App\Support\DatabaseCapabilities;
@@ -46,14 +47,15 @@ final class AdminDeviceSessionReadService
         }
         $search = trim(mb_substr((string) $search, 0, 160));
         $escaped = '%'.AdminStudentSearch::escape($search).'%';
-        $sessions = $this->active()->with('user:id,name,name_ar,email')
+        $sessions = $this->active()->with(['user' => fn ($user) => $user->select(User::displayNameColumns(['id', 'email']))])
             ->select(['session_id', 'user_id', 'platform', 'device_class', 'app_version', 'app_build', 'auth_provider', 'issued_at', 'last_used_at', 'expired_at'])
             ->when(in_array($platform, ['android', 'ios', 'other'], true), fn ($query) => $platform === 'other'
                 ? $query->where(fn ($platforms) => $platforms->whereNull('platform')->orWhereNotIn('platform', ['android', 'ios']))
                 : $query->where('platform', $platform))
-            ->when($search !== '', fn ($query) => $query->whereHas('user', fn ($users) => $users->where(function ($match) use ($escaped): void {
-                $match->whereRaw("name LIKE ? ESCAPE '!'", [$escaped])
-                    ->orWhereRaw("name_ar LIKE ? ESCAPE '!'", [$escaped])->orWhereRaw("email LIKE ? ESCAPE '!'", [$escaped]);
+            ->when($search !== '', fn ($query) => $query->whereHas('user', fn ($users) => $users->where(function ($match) use ($search, $escaped): void {
+                /** @var Builder<User> $match */
+                AdminStudentSearch::nameContains($match, $search);
+                $match->orWhereRaw("email LIKE ? ESCAPE '!'", [$escaped]);
             })))
             ->orderByDesc('last_used_at')->orderByDesc('issued_at')->orderByDesc('session_id')
             ->paginate($perPage, ['*'], 'page', $page);
