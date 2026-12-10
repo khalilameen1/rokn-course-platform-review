@@ -241,6 +241,30 @@ describe('course chat sends belong to the current conversation visit', () => {
     expect(askCourseAssistant).not.toHaveBeenCalled();
   });
 
+  it('does not reuse retained Send or composer callbacks on reopening the same chat', async () => {
+    await mount();
+    const previous = chat;
+    await act(async () => {
+      renderer!.update(<Harness visible={false} />);
+    });
+    await act(async () => {
+      renderer!.update(<Harness />);
+    });
+    await act(async () => chat.setInput('السؤال الحالي'));
+
+    await act(async () => previous.send());
+    expect(askCourseAssistant).not.toHaveBeenCalled();
+    expect(chat.input).toBe('السؤال الحالي');
+    await act(async () => previous.setInput('سؤال من الواجهة السابقة'));
+    expect(chat.input).toBe('السؤال الحالي');
+
+    await act(async () => chat.send());
+    expect(askCourseAssistant).toHaveBeenCalledTimes(1);
+    expect(askCourseAssistant).toHaveBeenCalledWith(
+      expect.objectContaining({message: 'السؤال الحالي'}),
+    );
+  });
+
   it('freezes the intended text and attachments and prevents duplicate preparation taps', async () => {
     const capture = deferred<typeof mockBoundary>();
     await mount();

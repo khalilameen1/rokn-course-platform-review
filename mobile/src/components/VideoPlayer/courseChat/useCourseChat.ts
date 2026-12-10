@@ -115,15 +115,19 @@ export const useCourseChat = ({
     };
   }, [sendVisit]);
 
+  const ownsSendVisit = useCallback(
+    () => sendMountedRef.current && sendVisitRef.current === sendVisit,
+    [sendVisit],
+  );
   const isSendInFlight = useCallback(
     () => Boolean(sendFlightRef.current) || turnIsSendInFlight(),
     [turnIsSendInFlight],
   );
   const setInput = useCallback(
     (value: Parameters<typeof setConversationInput>[0]) => {
-      if (!sendFlightRef.current) setConversationInput(value);
+      if (ownsSendVisit() && !sendFlightRef.current) setConversationInput(value);
     },
-    [setConversationInput],
+    [ownsSendVisit, setConversationInput],
   );
   const setAttachments = useCallback(
     (value: Parameters<typeof commitAttachments>[0]) => {
@@ -150,22 +154,20 @@ export const useCourseChat = ({
   // A closed conversation cannot hand a pending tap to the next visit.
   const prepareSend = useCallback(
     async (action: () => void) => {
-      const visit = sendVisitRef.current;
       if (
-        !sendMountedRef.current ||
-        !visit.available ||
+        !ownsSendVisit() ||
+        !sendVisit.available ||
         sendFlightRef.current ||
         turnIsSendInFlight() ||
         pickerIsActive()
       )
         return;
-      const flight = {visit};
+      const flight = {visit: sendVisit};
       const generation = conversationGenerationRef.current;
       sendFlightRef.current = flight;
       setPreparingSend(true);
       const ownsAction = () =>
-        sendMountedRef.current &&
-        sendVisitRef.current === visit &&
+        ownsSendVisit() &&
         sendFlightRef.current === flight &&
         conversationGenerationRef.current === generation;
       try {
@@ -185,7 +187,9 @@ export const useCourseChat = ({
     [
       activeAccountScopeRef,
       conversationGenerationRef,
+      ownsSendVisit,
       pickerIsActive,
+      sendVisit,
       turnIsSendInFlight,
     ],
   );
