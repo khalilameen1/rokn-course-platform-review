@@ -71,7 +71,8 @@ final readonly class CoursePresentationService
                 'title' => (string) ($locale === RoknLocale::ARABIC
                     ? ($course->name_ar ?: $course->name_en)
                     : ($course->name_en ?: $course->name_ar)),
-                'image' => $course->image ? (string) $course->image : null,
+                'image' => $course->catalogue_image,
+                'is_free' => $course->catalog_min_price_egp !== null && (float) $course->catalog_min_price_egp <= 0,
                 'teacher_name' => $teacher ? (string) $teacher->name : null,
                 'badge' => $locale === RoknLocale::ARABIC
                     ? ($course->catalog_badge_ar ?: $course->catalog_badge_en)
@@ -122,6 +123,9 @@ final readonly class CoursePresentationService
             );
         } else {
             $resource = new BaseCourseResource($course);
+            if ($user) {
+                $resource->withViewerRating(app(CourseRatingEligibilityService::class)->viewerState($user, $course, false));
+            }
         }
 
         $entitlement = $resolvedEntitlement;
@@ -164,7 +168,8 @@ final readonly class CoursePresentationService
             $certificateIncluded,
             $certificateAvailable,
             $learningStarted,
-            $resume
+            $resume,
+            certificateRevoked: ($certificateStatus['reason'] ?? null) === 'revoked',
         );
     }
 
