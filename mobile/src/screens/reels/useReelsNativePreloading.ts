@@ -55,7 +55,6 @@ export function buildNativeReelWindow(
       effectiveQuality: quality,
       qualitySources: item.reel.qualitySources,
       videoUrl: item.reel.videoUrl,
-      usingFallback: false,
     });
     const expiresAt = Date.parse(item.reel.playbackExpiresAt || '');
     if (

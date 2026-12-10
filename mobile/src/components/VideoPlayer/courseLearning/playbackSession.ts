@@ -59,7 +59,6 @@ export type PlaybackSessionEvent = PlaybackEvidenceContext & {
 export type PlaybackManifest = {
   playbackSessionId: string;
   sourceUrl: string;
-  fallbackUrl?: string;
   posterUrl?: string;
   protocol: 'hls' | 'dash' | 'mp4' | 'unknown';
   expiresAt?: string;
@@ -258,7 +257,6 @@ export const openPlaybackSession = async (
   return {
     playbackSessionId,
     sourceUrl,
-    fallbackUrl: valueAsString(raw?.fallback_url) || undefined,
     posterUrl: valueAsString(raw?.poster_url) || undefined,
     protocol: ['hls', 'dash', 'mp4'].includes(raw?.protocol)
       ? raw.protocol

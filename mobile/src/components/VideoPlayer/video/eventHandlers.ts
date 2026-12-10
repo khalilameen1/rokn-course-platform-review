@@ -44,7 +44,6 @@ type VideoEventContext = {
   ) => void;
   hasRestored: MutableValue<boolean>;
   hasStarted: MutableValue<boolean>;
-  isFallbackSource: boolean;
   isPlaying: MutableValue<boolean>;
   lastPosition: MutableValue<number>;
   loadStartedAt: MutableValue<number | null>;
@@ -239,7 +238,7 @@ export const createVideoEventHandlers = (
       ...(effectiveQuality ? {effectiveQuality} : {}),
       diagnostics: {
         source_type: context.sourceType || 'unknown',
-        stage: context.isFallbackSource ? 'fallback' : 'primary',
+        stage: 'primary',
       },
     });
   },
@@ -345,13 +344,12 @@ export const createVideoEventHandlers = (
         reelId: context.data.id,
         host: sourceHostForLog(context.sourceUri),
         code: errorCode,
-        fallback: context.isFallbackSource,
       });
     }
     reportClientError(
       new Error(`video_playback:${errorCode}:reel:${context.data.id}`),
       {
-        source: context.isFallbackSource ? 'video_fallback' : 'video_primary',
+        source: 'video_primary',
       },
     );
     const willRecover = context.recoverOrFail('source');
@@ -360,7 +358,7 @@ export const createVideoEventHandlers = (
       ...(willRecover ? {} : {endReason: 'playback_error'}),
       diagnostics: {
         source_type: context.sourceType || 'unknown',
-        stage: context.isFallbackSource ? 'fallback' : 'primary',
+        stage: 'primary',
         reason: 'native_error',
         player_error: errorCode,
         retry_stage: willRecover ? 'automatic_recovery' : 'exhausted',

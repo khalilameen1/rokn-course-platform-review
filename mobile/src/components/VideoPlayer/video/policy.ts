@@ -61,39 +61,23 @@ export const sourceHostForLog = (uri: string) =>
 
 export const selectVideoSource = ({
   effectiveQuality,
-  fallbackVideoUrl,
   qualitySources,
-  usingFallback,
   videoUrl,
 }: {
   effectiveQuality: VideoQuality;
-  fallbackVideoUrl?: string;
   qualitySources?: VideoQualitySources;
-  usingFallback: boolean;
   videoUrl: string;
 }) => {
   const primaryUri = normalizeVideoUri(videoUrl);
-  const fallbackUri = normalizeVideoUri(fallbackVideoUrl);
   const selectedVariantUri =
     effectiveQuality === 'auto'
       ? ''
       : normalizeVideoUri(qualitySources?.[effectiveQuality]);
-  const preferredUri = selectedVariantUri || primaryUri;
-  const hasSupportedFallback =
-    Boolean(fallbackUri) &&
-    fallbackUri !== preferredUri &&
-    !isUnsupportedVideoPageUri(fallbackUri);
-  const useSupportedFallback =
-    isUnsupportedVideoPageUri(preferredUri) && hasSupportedFallback;
-  const isFallbackSource = usingFallback || useSupportedFallback;
-  const uri = isFallbackSource ? fallbackUri || preferredUri : preferredUri;
+  const uri = selectedVariantUri || primaryUri;
   const sourceType = sourceTypeForUri(uri);
 
   return {
     adaptiveSource: sourceType === 'm3u8' || sourceType === 'mpd',
-    fallbackUri,
-    hasSupportedFallback,
-    isFallbackSource,
     selectedVariantUri,
     source: sourceType ? {uri, type: sourceType} : {uri},
     sourceType,
@@ -121,7 +105,6 @@ export const nextRecoveryQuality = (
 export type PlaybackRecoveryStep =
   | {kind: 'defer'}
   | {kind: 'fail'}
-  | {kind: 'fallback'}
   | {kind: 'pending'}
   | {kind: 'quality'; quality: VideoQuality}
   | {kind: 'retry'};
@@ -131,8 +114,6 @@ export const selectPlaybackRecoveryStep = ({
   availableQualities,
   effectiveQuality,
   hasSelectedVariant,
-  hasSupportedFallback,
-  isFallbackSource,
   isVisible,
   recoveryAttempts,
   recoveryPending,
@@ -143,8 +124,6 @@ export const selectPlaybackRecoveryStep = ({
   availableQualities: VideoQuality[];
   effectiveQuality: VideoQuality;
   hasSelectedVariant: boolean;
-  hasSupportedFallback: boolean;
-  isFallbackSource: boolean;
   isVisible: boolean;
   recoveryAttempts: number;
   recoveryPending: boolean;
@@ -162,7 +141,6 @@ export const selectPlaybackRecoveryStep = ({
   if (lowerQuality && recoveryAttempts < 2) {
     return {kind: 'quality', quality: lowerQuality};
   }
-  if (!isFallbackSource && hasSupportedFallback) return {kind: 'fallback'};
   if (!sameSourceRetryUsed) return {kind: 'retry'};
   return {kind: 'fail'};
 };

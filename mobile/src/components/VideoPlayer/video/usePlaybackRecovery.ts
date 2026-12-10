@@ -11,7 +11,6 @@ import {selectPlaybackRecoveryStep, type PlaybackFailure} from './policy';
 type MutableValue<T> = MutableRefObject<T>;
 
 type PlaybackRecoveryOptions = {
-  activateFallback: () => void;
   activateQuality: (quality: VideoQuality) => void;
   activePlayerOwner: MutableValue<string>;
   adaptiveSource: boolean;
@@ -31,10 +30,8 @@ type PlaybackRecoveryOptions = {
   ) => void;
   hasRestored: MutableValue<boolean>;
   hasStarted: MutableValue<boolean>;
-  hasSupportedFallback: boolean;
   failPlayback: (failure: PlaybackFailure) => void;
   isBuffering: boolean;
-  isFallbackSource: boolean;
   lastPosition: MutableValue<number>;
   lifecycleGeneration: MutableValue<number>;
   longBufferTimer: MutableValue<ReturnType<typeof setTimeout> | null>;
@@ -64,7 +61,6 @@ type PlaybackRecoveryOptions = {
 };
 
 export const usePlaybackRecovery = ({
-  activateFallback,
   activateQuality,
   activePlayerOwner,
   adaptiveSource,
@@ -78,10 +74,8 @@ export const usePlaybackRecovery = ({
   emitPlaybackEvent,
   hasRestored,
   hasStarted,
-  hasSupportedFallback,
   failPlayback,
   isBuffering,
-  isFallbackSource,
   lastPosition,
   lifecycleGeneration,
   longBufferTimer,
@@ -170,8 +164,6 @@ export const usePlaybackRecovery = ({
         availableQualities: data.availableQualities,
         effectiveQuality,
         hasSelectedVariant: Boolean(selectedVariantUri),
-        hasSupportedFallback,
-        isFallbackSource,
         isVisible: playbackEligible,
         recoveryAttempts: recoveryAttempts.current,
         recoveryPending: Boolean(recoveryTimer.current),
@@ -189,13 +181,6 @@ export const usePlaybackRecovery = ({
         publishRuntimeMetrics({});
         activateQuality(step.quality);
         restartPlayback('الاتصال بطيء\nنضبط الجودة');
-        return true;
-      }
-      if (step.kind === 'fallback') {
-        recoveryAttempts.current += 1;
-        publishRuntimeMetrics({});
-        activateFallback();
-        restartPlayback('جارٍ استعادة المقطع\nمكانك محفوظ');
         return true;
       }
       if (step.kind === 'retry') {
@@ -226,7 +211,6 @@ export const usePlaybackRecovery = ({
       return false;
     },
     [
-      activateFallback,
       activateQuality,
       adaptiveSource,
       data.availableQualities,
@@ -234,8 +218,6 @@ export const usePlaybackRecovery = ({
       deferredPreloadFailure,
       effectiveQuality,
       finishWithDiagnostic,
-      hasSupportedFallback,
-      isFallbackSource,
       lifecycleGeneration,
       onRefreshSource,
       playbackEligible,
@@ -298,7 +280,7 @@ export const usePlaybackRecovery = ({
         ...(willRecover ? {} : {endReason: 'playback_error'}),
         diagnostics: {
           source_type: sourceType || 'unknown',
-          stage: isFallbackSource ? 'fallback' : 'primary',
+          stage: 'primary',
           reason: 'buffer_timeout',
           retry_stage: willRecover ? 'automatic_recovery' : 'exhausted',
         },
@@ -321,7 +303,6 @@ export const usePlaybackRecovery = ({
     emitPlaybackEvent,
     hasStarted,
     isBuffering,
-    isFallbackSource,
     lifecycleGeneration,
     longBufferTimer,
     playbackEligible,

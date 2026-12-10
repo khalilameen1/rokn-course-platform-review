@@ -31,8 +31,6 @@ export const applyPlaybackManifest = (
       return {
         ...existing,
         videoUrl: update.manifest.sourceUrl,
-        fallbackVideoUrl:
-          update.manifest.fallbackUrl || existing.fallbackVideoUrl,
         thumbnailUrl: update.manifest.posterUrl || existing.thumbnailUrl,
         qualitySources: update.manifest.qualitySources,
         availableQualities: update.manifest.availableQualities,
@@ -70,7 +68,6 @@ export const disableLessonPlayback = (
           ? {
               ...existing,
               videoUrl: '',
-              fallbackVideoUrl: undefined,
               playbackSessionId: undefined,
               mediaStatus: 'failed',
               ...(lockReason ? {isLocked: true, lockReason} : {}),

@@ -58,7 +58,6 @@ describe('reels playback course state', () => {
       manifest: {
         playbackSessionId: 'session-new',
         sourceUrl: 'https://cdn.example/new.m3u8',
-        fallbackUrl: 'https://cdn.example/fallback.mp4',
         protocol: 'hls',
         availableQualities: ['auto', '720p'],
         qualitySources: {'720p': 'https://cdn.example/720.mp4'},

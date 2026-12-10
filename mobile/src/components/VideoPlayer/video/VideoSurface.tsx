@@ -53,9 +53,7 @@ const VideoSurface = (controller: VideoController) => {
     !controller.unsupportedSource;
   const videoKey = `${data.id}-${data.playbackSessionId || 'local'}-${
     data.playbackManifestRevision || 0
-  }-${controller.effectiveQuality}-${
-    controller.usingFallback ? 'fallback' : 'primary'
-  }-${controller.retryKey}`;
+  }-${controller.effectiveQuality}-${controller.retryKey}`;
 
   return (
     <View

@@ -37,7 +37,6 @@ describe('playback recovery completion', () => {
     const retryPosition = ref<number | null>(null);
     const recoveryTimer = ref<ReturnType<typeof setTimeout> | null>(null);
     const options = {
-      activateFallback: jest.fn(),
       activateQuality: jest.fn(),
       activePlayerOwner: ref('owner'),
       adaptiveSource: false,
@@ -51,8 +50,6 @@ describe('playback recovery completion', () => {
       emitPlaybackEvent: jest.fn(),
       hasRestored: ref(true),
       hasStarted: ref(true),
-      hasSupportedFallback: false,
-      isFallbackSource: false,
       lastPosition,
       lifecycleGeneration: ref(0),
       longBufferTimer: ref<ReturnType<typeof setTimeout> | null>(null),

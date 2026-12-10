@@ -45,7 +45,6 @@ export interface CourseReel {
   caption: string;
   videoUrl: string;
   /** Optional second CDN/source used only after bounded recovery attempts fail. */
-  fallbackVideoUrl?: string;
   /** Direct MP4 renditions. Without these, fixed quality is shown only for adaptive streams. */
   qualitySources?: VideoQualitySources;
   networkMaxBitrateKbps?: number;

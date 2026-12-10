@@ -51,7 +51,6 @@ describe('video component policy', () => {
       emitPlaybackEvent,
       hasRestored: {current: true},
       hasStarted: {current: true},
-      isFallbackSource: false,
       isPlaying: {current: true},
       lastPosition: {current: 0},
       loadStartedAt: {current: null},
@@ -111,7 +110,6 @@ describe('video component policy', () => {
       emitPlaybackEvent: jest.fn(),
       hasRestored: {current: true},
       hasStarted: {current: true},
-      isFallbackSource: false,
       isPlaying: {current: true},
       lastPosition: {current: 12},
       loadStartedAt: {current: null},
@@ -165,7 +163,6 @@ describe('video component policy', () => {
       emitPlaybackEvent: jest.fn(),
       hasRestored: {current: false},
       hasStarted: {current: false},
-      isFallbackSource: false,
       isPlaying: {current: false},
       lastPosition: {current: 70},
       loadStartedAt: {current: null},
@@ -216,7 +213,6 @@ describe('video component policy', () => {
       emitPlaybackEvent: jest.fn(),
       hasRestored: {current: true},
       hasStarted: {current: true},
-      isFallbackSource: false,
       isPlaying: {current: false},
       lastPosition: {current: 18},
       loadStartedAt: {current: null},
@@ -267,7 +263,6 @@ describe('video component policy', () => {
       emitPlaybackEvent: jest.fn(),
       hasRestored: {current: false},
       hasStarted: {current: false},
-      isFallbackSource: false,
       isPlaying: {current: false},
       lastPosition: {current: 0},
       loadStartedAt: {current: null},
@@ -326,7 +321,6 @@ describe('video component policy', () => {
       emitPlaybackEvent: jest.fn(),
       hasRestored: {current: true},
       hasStarted: {current: false},
-      isFallbackSource: false,
       isPlaying: {current: false},
       lastPosition: {current: 0},
       loadStartedAt,
@@ -382,11 +376,10 @@ describe('video component policy', () => {
     );
   });
 
-  it('selects quality variants and supported fallbacks with media types', () => {
+  it('selects the requested source and flags an unsupported video page', () => {
     const variant = selectVideoSource({
       effectiveQuality: '720p',
       qualitySources: {'720p': 'https://cdn.example.com/video-720.mp4'},
-      usingFallback: false,
       videoUrl: 'https://cdn.example.com/master.m3u8',
     });
     expect(variant.source).toEqual({
@@ -395,38 +388,11 @@ describe('video component policy', () => {
     });
     expect(variant.selectedVariantUri).toContain('video-720.mp4');
 
-    const fallback = selectVideoSource({
+    const unsupported = selectVideoSource({
       effectiveQuality: 'auto',
-      fallbackVideoUrl: 'https://cdn.example.com/fallback.mp4',
-      usingFallback: false,
       videoUrl: 'https://youtube.com/watch?v=lesson',
     });
-    expect(fallback.isFallbackSource).toBe(true);
-    expect(fallback.source).toEqual({
-      uri: 'https://cdn.example.com/fallback.mp4',
-      type: 'mp4',
-    });
-    expect(fallback.unsupportedSource).toBe(false);
-
-    const invalidVariant = selectVideoSource({
-      effectiveQuality: '720p',
-      qualitySources: {'720p': 'https://youtube.com/watch?v=wrong'},
-      fallbackVideoUrl: 'https://cdn.example.com/fallback.mp4',
-      usingFallback: false,
-      videoUrl: 'https://cdn.example.com/master.m3u8',
-    });
-    expect(invalidVariant.isFallbackSource).toBe(true);
-    expect(invalidVariant.source.uri).toBe(
-      'https://cdn.example.com/fallback.mp4',
-    );
-
-    const duplicateFallback = selectVideoSource({
-      effectiveQuality: 'auto',
-      fallbackVideoUrl: 'https://cdn.example.com/master.m3u8',
-      usingFallback: false,
-      videoUrl: 'https://cdn.example.com/master.m3u8',
-    });
-    expect(duplicateFallback.hasSupportedFallback).toBe(false);
+    expect(unsupported.unsupportedSource).toBe(true);
   });
 
   it('keeps the bounded recovery order', () => {
@@ -435,8 +401,6 @@ describe('video component policy', () => {
       availableQualities: ['auto', '1080p', '720p', '480p'] as const,
       effectiveQuality: 'auto' as const,
       hasSelectedVariant: false,
-      hasSupportedFallback: true,
-      isFallbackSource: false,
       isVisible: true,
       recoveryAttempts: 0,
       recoveryPending: false,
@@ -455,20 +419,11 @@ describe('video component policy', () => {
         availableQualities: [...base.availableQualities],
         recoveryAttempts: 2,
       }),
-    ).toEqual({kind: 'fallback'});
-    expect(
-      selectPlaybackRecoveryStep({
-        ...base,
-        availableQualities: [...base.availableQualities],
-        hasSupportedFallback: false,
-        recoveryAttempts: 2,
-      }),
     ).toEqual({kind: 'retry'});
     expect(
       selectPlaybackRecoveryStep({
         ...base,
         availableQualities: [...base.availableQualities],
-        hasSupportedFallback: false,
         recoveryAttempts: 2,
         sameSourceRetryUsed: true,
       }),

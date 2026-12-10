@@ -14,7 +14,6 @@ export const useVideoSourceSelection = ({
   preferredQuality,
 }: VideoSourceSelectionOptions) => {
   const [retryKey, setRetryKey] = useState(0);
-  const [usingFallback, setUsingFallback] = useState(false);
   const [effectiveQuality, setEffectiveQuality] =
     useState<VideoQuality>(preferredQuality);
 
@@ -22,17 +21,13 @@ export const useVideoSourceSelection = ({
     () =>
       selectVideoSource({
         effectiveQuality,
-        fallbackVideoUrl: data.fallbackVideoUrl,
         qualitySources: data.qualitySources,
-        usingFallback,
         videoUrl: data.videoUrl,
       }),
     [
-      data.fallbackVideoUrl,
       data.qualitySources,
       data.videoUrl,
       effectiveQuality,
-      usingFallback,
     ],
   );
 
@@ -48,11 +43,9 @@ export const useVideoSourceSelection = ({
   );
 
   const resetSource = useCallback((quality: VideoQuality) => {
-    setUsingFallback(false);
     setEffectiveQuality(quality);
   }, []);
 
-  const activateFallback = useCallback(() => setUsingFallback(true), []);
   const activateQuality = useCallback(
     (quality: VideoQuality) => setEffectiveQuality(quality),
     [],
@@ -61,7 +54,6 @@ export const useVideoSourceSelection = ({
 
   return {
     ...selection,
-    activateFallback,
     activateQuality,
     effectiveQuality,
     remountSource,
@@ -71,6 +63,5 @@ export const useVideoSourceSelection = ({
     sourceRefreshRequired:
       Boolean(data.playbackSessionId) &&
       manifestRefreshDelayMs(data.playbackExpiresAt) === 0,
-    usingFallback,
   };
 };

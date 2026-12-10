@@ -147,6 +147,24 @@ describe('durable playback evidence acknowledgement ordering', () => {
     }
   });
 
+  it('opens the issued playback source and ignores the retired fallback field', async () => {
+    const sourceUrl = 'https://cdn.example.test/master.m3u8?token=signed';
+    apiPost.mockResolvedValueOnce({
+      data: {
+        data: {
+          source_url: sourceUrl,
+          playback_session_id: 'test-session',
+          fallback_url: 'https://cdn.example.test/legacy.mp4',
+        },
+      },
+    });
+
+    const manifest = await openPlaybackSession('72');
+
+    expect(manifest?.sourceUrl).toBe(sourceUrl);
+    expect(manifest).not.toHaveProperty('fallbackUrl');
+  });
+
   it('opens playback directly and honors a server refusal without another flags request', async () => {
     const denied = {response: {status: 503}};
     apiPost.mockRejectedValueOnce(denied);

@@ -171,12 +171,9 @@ export const useVideoController = (
   const longBufferTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recoveryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const {
-    activateFallback,
     activateQuality,
     adaptiveSource,
     effectiveQuality,
-    hasSupportedFallback,
-    isFallbackSource,
     remountSource,
     resetSource,
     retryKey,
@@ -186,14 +183,13 @@ export const useVideoController = (
     sourceRefreshRequired,
     sourceType,
     unsupportedSource,
-    usingFallback,
   } = useVideoSourceSelection({
     data,
     preferredQuality: selectedQuality,
   });
   const playerOwner = `${data.id}:${data.playbackSessionId || 'local'}:${
     data.playbackManifestRevision || 0
-  }:${effectiveQuality}:${usingFallback ? 'fallback' : 'primary'}:${retryKey}`;
+  }:${effectiveQuality}:${retryKey}`;
   const windowIsActive = useAppActiveState();
   const appIsActive = useAppForegroundState();
   const previousAppActiveRef = useRef(appIsActive);
@@ -598,7 +594,6 @@ export const useVideoController = (
 
   const {markPlaybackHealthy, recoverOrFail, retryPlayback} =
     usePlaybackRecovery({
-      activateFallback,
       activateQuality,
       activePlayerOwner: activePlayerOwnerRef,
       adaptiveSource,
@@ -613,9 +608,7 @@ export const useVideoController = (
       failPlayback,
       hasRestored: hasRestoredRef,
       hasStarted: hasStartedRef,
-      hasSupportedFallback,
       isBuffering,
-      isFallbackSource,
       lastPosition: lastPositionRef,
       lifecycleGeneration: playbackLifecycleGenerationRef,
       longBufferTimer: longBufferTimerRef,
@@ -660,7 +653,6 @@ export const useVideoController = (
       emitPlaybackEvent,
       hasRestored: hasRestoredRef,
       hasStarted: hasStartedRef,
-      isFallbackSource,
       isPlaying: isPlayingRef,
       lastPosition: lastPositionRef,
       loadStartedAt: loadStartedAtRef,
@@ -724,7 +716,6 @@ export const useVideoController = (
     durationRef,
     emitPlaybackEvent,
     hasStartedRef,
-    isFallbackSource,
     isPlayingRef,
     lastPositionRef,
     loadStartedAtRef,
@@ -795,7 +786,6 @@ export const useVideoController = (
     togglePaused,
     trackWidth,
     unsupportedSource,
-    usingFallback,
     videoEventHandlers,
     videoRef,
     width,
