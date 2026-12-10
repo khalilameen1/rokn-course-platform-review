@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Jobs\GenerateProjectFeedbackReply;
 use App\Models\AiEntitlementUsage;
+use App\Models\AiUsageEvent;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
 use App\Models\CourseEnrollment;
@@ -24,6 +25,8 @@ use App\Services\CourseAccessPlanService;
 use App\Services\PaidAiCallExecutionService;
 use App\Services\ProjectFeedbackThreadService;
 use App\Support\ProjectSubmissionEvaluationSnapshot;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
@@ -100,6 +103,7 @@ final class ProjectFeedbackReplyPublicationRecoveryTest extends TestCase
         self::assertEquals($settledUsage, $usage->fresh()->getAttributes());
 
         User::query()->whereKey($submission->user_id)->update(['active' => true]);
+        $thread->update(['status' => 'processing']);
         app()->call([new GenerateProjectFeedbackReply($message->id), 'handle']);
         app()->call([new GenerateProjectFeedbackReply($message->id), 'handle']);
 
@@ -127,7 +131,7 @@ final class ProjectFeedbackReplyPublicationRecoveryTest extends TestCase
             'status' => ProjectFeedbackMessage::QUEUED, 'body' => 'كيف أحسن الشعار؟',
             'updated_at' => now()->subMinutes(5),
         ]);
-        $this->mock(\Illuminate\Contracts\Bus\Dispatcher::class)
+        $this->mock(Dispatcher::class)
             ->shouldReceive('dispatch')->once()->andReturnUsing(function () use ($message): never {
                 $message->update(['status' => ProjectFeedbackMessage::SENT]);
                 throw new \RuntimeException('Broker acknowledgement unavailable');
@@ -156,6 +160,39 @@ final class ProjectFeedbackReplyPublicationRecoveryTest extends TestCase
         (new GenerateProjectFeedbackReply($question->id))->failed(new \RuntimeException('Input unavailable'));
         self::assertSame(ProjectFeedbackMessage::FAILED, $question->refresh()->status);
         self::assertSame(ProjectFeedbackMessage::FAILED, $answer->refresh()->status);
+    }
+
+    public static function unavailableThreadStates(): array
+    {
+        return ['report in progress' => ['processing'], 'report failed' => ['failed']];
+    }
+
+    #[DataProvider('unavailableThreadStates')]
+    public function test_reply_accepted_before_report_state_changes_is_rejected_before_provider_spend(string $status): void
+    {
+        Bus::fake();
+        Http::preventStrayRequests();
+        [$submission, $enrollment, $terms] = $this->fixture();
+        $threads = app(ProjectFeedbackThreadService::class);
+        $thread = $threads->storeInitialReport(
+            $submission, $enrollment, $enrollment->course_id, $terms, 'التقرير الأول'
+        );
+        $user = User::query()->findOrFail($submission->user_id);
+        $question = $threads->queueReply($user, $thread, 'كيف أحسن الشعار', (string) Str::uuid());
+        $thread->update(['status' => $status]);
+
+        self::assertFalse($threads->payload($thread->fresh())['can_reply']);
+        try {
+            $threads->queueReply($user, $thread->fresh(), 'سؤال جديد', (string) Str::uuid());
+            self::fail('The report must be ready before accepting a new reply.');
+        } catch (AuthorizationException $exception) {
+            self::assertSame('Replies are not included in this course plan.', $exception->getMessage());
+        }
+        app()->call([new GenerateProjectFeedbackReply($question->id), 'handle']);
+        self::assertSame(ProjectFeedbackMessage::FAILED, $question->refresh()->status);
+        self::assertSame('reply_not_included', $question->error_code);
+        self::assertSame(0, AiUsageEvent::query()->count());
+        Http::assertNothingSent();
     }
 
     private function fixture(): array

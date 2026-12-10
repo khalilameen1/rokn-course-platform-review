@@ -224,12 +224,13 @@ final class ProjectFeedbackThreadService
                 throw new AuthorizationException('Project thread not found.');
             }
             $enrollment = CourseEnrollment::query()->lockForUpdate()->find($locked->enrollment_id);
-            $contract = $enrollment
-                ? $this->replyContractFor($locked, $enrollment)
-                : null;
-            if (! $contract) {
+            $access = $this->replyContextFor($locked, $enrollment);
+            if ($access['reason'] !== null) {
                 throw new AuthorizationException('Replies are not included in this course plan.');
             }
+            $enrollment = $access['enrollment'];
+            $contract = $access['contract'];
+            $terms = $access['terms'];
             $maxAttachments = min(CoachMessageLimits::attachmentsPerMessage(), max(0, (int) ($contract['project_attachment_max_files'] ?? 0)));
             if ($attachmentIds !== [] && (
                 ! (bool) ($contract['project_attachments_enabled'] ?? false)
@@ -269,7 +270,6 @@ final class ProjectFeedbackThreadService
                     'message' => ['انتظر رد ركن على الرسالة الحالية'],
                 ]);
             }
-            $terms = $this->accessPlans->termsForEnrollment($enrollment) ?? [];
             if (! $this->budget->hasProjectFollowupCapacity($terms, $enrollment)) {
                 throw new AiPlanLimitReachedException('Project discussion request allowance is exhausted.');
             }
@@ -459,7 +459,9 @@ final class ProjectFeedbackThreadService
         $thread->loadMissing('enrollment');
         $enrollment = $thread->enrollment;
 
-        return $enrollment ? $this->replyContractFor($thread, $enrollment) : null;
+        $access = $this->replyContextFor($thread, $enrollment);
+
+        return $access['reason'] === null ? $access['contract'] : null;
     }
 
     /** @return array{state:string,attachment?:AiInputAttachment} */
@@ -493,26 +495,28 @@ final class ProjectFeedbackThreadService
         return ['state' => 'uploaded', 'attachment' => $attachment];
     }
 
-    /** @return array<string,mixed>|null */
-    private function replyContractFor(
+    /**
+     * New replies use current entitlement; delivery of an already paid answer
+     * remains the worker's recovery responsibility.
+     *
+     * @return array{reason:string}|array{reason:null,enrollment:CourseEnrollment,terms:array<string,mixed>,contract:array<string,mixed>}
+     */
+    public function replyContextFor(
         ProjectFeedbackThread $thread,
-        CourseEnrollment $enrollment
-    ): ?array {
-        if (
-            $thread->status !== 'ready'
-            || ! $enrollment->isActive()
-        ) {
-            return null;
+        ?CourseEnrollment $enrollment
+    ): array {
+        if (! $enrollment || ! $enrollment->isActive()
+            || ! $this->courseAccess->enrollmentAllowsVariableCostFeatures($enrollment)) {
+            return ['reason' => 'entitlement_unavailable'];
         }
 
         $terms = $this->accessPlans->termsForEnrollment($enrollment);
         $contract = $this->accessPlans->publicPayloadFromTerms($terms ?? []);
+        if ($thread->status !== 'ready' || ! $terms || ! (bool) $contract['project_thread_reply_enabled']) {
+            return ['reason' => 'reply_not_included'];
+        }
 
-        return $terms
-            && (bool) ($contract['project_thread_reply_enabled'] ?? false)
-            && $this->courseAccess->enrollmentAllowsVariableCostFeatures($enrollment)
-                ? $contract
-                : null;
+        return ['reason' => null, 'enrollment' => $enrollment, 'terms' => $terms, 'contract' => $contract];
     }
 
     private function safeBody(string $body, int $limit): string

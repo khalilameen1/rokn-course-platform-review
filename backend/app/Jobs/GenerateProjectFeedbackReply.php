@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
-use App\Support\CoachMessageLimits;
 use App\Exceptions\AiPlanLimitReachedException;
 use App\Exceptions\AiProviderUnavailableException;
 use App\Exceptions\StudentCoachPausedException;
@@ -20,12 +19,12 @@ use App\Services\AiInputAttachmentService;
 use App\Services\AiPromptPolicy;
 use App\Services\AiStreamCheckpointService;
 use App\Services\AiUsageSettlementService;
-use App\Services\CourseAccessPlanService;
-use App\Services\CourseEntitlementService;
 use App\Services\OpenRouterRequestPolicy;
 use App\Services\OpenRouterService;
 use App\Services\PaidAiCallExecutionService;
+use App\Services\ProjectFeedbackThreadService;
 use App\Support\AiRequestTokenEstimate;
+use App\Support\CoachMessageLimits;
 use App\Support\CoachReplyText;
 use App\Support\ProjectSubmissionEvaluationSnapshot;
 use App\Support\UnicodeText;
@@ -75,8 +74,7 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
     }
 
     public function handle(
-        CourseAccessPlanService $plans,
-        CourseEntitlementService $courseAccess,
+        ProjectFeedbackThreadService $threads,
         AiEntitlementBudgetService $budget,
         AiUsageSettlementService $settlements,
         OpenRouterService $openRouter,
@@ -205,20 +203,20 @@ final class GenerateProjectFeedbackReply implements ShouldBeUniqueUntilProcessin
         }
         $thread = $message->thread;
         $enrollment = $thread?->enrollment;
-        if (! $thread || ! $enrollment || ! $enrollment->isActive()
-            || ! $courseAccess->enrollmentAllowsVariableCostFeatures($enrollment)) {
+        if (! $thread) {
             $this->markFailed($this->messageId, 'entitlement_unavailable');
 
             return;
         }
-
-        $terms = $plans->termsForEnrollment($enrollment);
-        $contract = $plans->publicPayloadFromTerms($terms ?? []);
-        if (! $terms || ! (bool) $contract['project_thread_reply_enabled']) {
-            $this->markFailed($this->messageId, 'reply_not_included');
+        $access = $threads->replyContextFor($thread, $enrollment);
+        if ($access['reason'] !== null) {
+            $this->markFailed($this->messageId, $access['reason']);
 
             return;
         }
+        $enrollment = $access['enrollment'];
+        $terms = $access['terms'];
+        $contract = $access['contract'];
 
         $projectSubmission = $thread->submission;
         $evaluationSnapshot = $projectSubmission
