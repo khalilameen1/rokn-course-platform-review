@@ -11,7 +11,6 @@ import type {CourseCheckout} from '../src/services/api/courseCheckout';
 const mockConfirm = jest.fn();
 let mockBusy = false;
 let mockPending = false;
-let mockQuoteChannel: CourseCheckout['channel'] = 'direct';
 const mockQuote: CourseCheckout = {
   id: 'checkout-3',
   channel: 'direct',
@@ -31,14 +30,10 @@ const mockQuote: CourseCheckout = {
   remainingPaidCoins: 0,
   remainingRewardCoins: 0,
   expiresAt: '2026-10-06T12:00:00.000Z',
-  packages: [],
 };
 jest.mock('../src/hooks/useCourseSubscriptionCheckout', () => ({
   useCourseSubscriptionCheckout: () => ({
-    quote: {
-      ...mockQuote,
-      channel: mockQuoteChannel,
-    },
+    quote: mockQuote,
     loading: false,
     busy: mockBusy,
     pending: mockPending,
@@ -108,12 +103,12 @@ describe('course-code distribution boundary', () => {
     (
       channel,
       canStartExternalCheckout,
-      canStartNativeCheckout,
+      canRecoverStoreReceipts,
       canRedeemCourseAccessCode,
     ) => {
       expect(getDistributionCapabilities(channel)).toEqual({
         canStartExternalCheckout,
-        canStartNativeCheckout,
+        canRecoverStoreReceipts,
         canRedeemCourseAccessCode,
       });
     },
@@ -125,9 +120,11 @@ describe('compact course subscription sheet', () => {
     jest.clearAllMocks();
     mockBusy = false;
     mockPending = false;
-    mockQuoteChannel = 'direct';
   });
-  async function mount(selectedPlan = plans[1], grantActivated = false) {
+  async function mount(
+    selectedPlan = plans[1],
+    grantOutcome?: 'activated' | 'already_enrolled',
+  ) {
     const onSelectPlan = jest.fn();
     const onRedeem = jest.fn();
     const onCodeChange = jest.fn();
@@ -141,8 +138,8 @@ describe('compact course subscription sheet', () => {
           projectCount={3}
           courseCode="GRANT-42"
           courseCodeEnabled
-          dialogStep={grantActivated ? 'success' : 'plans'}
-          grantActivated={grantActivated}
+          dialogStep={grantOutcome ? 'success' : 'plans'}
+          grantOutcome={grantOutcome}
           notice=""
           onSubscribed={jest.fn()}
           onClose={jest.fn()}
@@ -183,6 +180,7 @@ describe('compact course subscription sheet', () => {
       'تنفيذ مشاريع عملية والحصول على تقييم لتحسين مستواك',
     );
     expect(tree).toContain('٢٠ جنيه');
+    expect(tree).toContain('٥ جنيه');
     expect(tree).toContain('حصلت على خصم');
     expect(tree).toContain('المطلوب دفعه');
     expect(tree).not.toContain('من رصيدك المشترى');
@@ -216,26 +214,59 @@ describe('compact course subscription sheet', () => {
     await act(() => view.renderer.unmount());
   });
 
-  it.each<CourseCheckout['channel']>(['direct', 'google', 'apple'])(
-    'uses the quoted payment channel for reward copy on %s',
-    async channel => {
-      mockQuoteChannel = channel;
-      const view = await mount();
-      try {
-        const tree = JSON.stringify(view.renderer.toJSON());
-        expect(tree).toContain(
-          channel === 'direct' ? 'حصلت على خصم' : 'من مكافآتك',
-        );
-        expect(tree).not.toContain(
-          channel === 'direct' ? 'من مكافآتك' : 'حصلت على خصم',
-        );
-        expect(tree).toContain('المطلوب دفعه');
-        expect(tree).toContain('٢٠ جنيه');
-      } finally {
-        await act(() => view.renderer.unmount());
-      }
-    },
-  );
+  it('keeps grant errors inside the entry and clears them when dismissed', async () => {
+    let setVisible!: (value: boolean) => void;
+    function Harness() {
+      const [visible, updateVisible] = React.useState(true);
+      const [notice, setNotice] = React.useState('');
+      const [plan, setPlan] = React.useState(plans[1]);
+      setVisible = updateVisible;
+      const clearNotice = React.useCallback(() => setNotice(''), []);
+      return (
+        <CoursePurchaseDialog
+          courseId="3"
+          courseTitle="كورس الإنتاج"
+          accessPlans={plans}
+          selectedPlan={plan}
+          onSelectPlan={setPlan}
+          courseCodeEnabled
+          courseCode="EXPIRED"
+          dialogStep={visible ? 'plans' : null}
+          grantNotice={notice}
+          onClearGrantNotice={clearNotice}
+          onRedeemCourseCode={() => setNotice('انتهت صلاحية الكود')}
+          notice=""
+          onClose={() => updateVisible(false)}
+          onSubscribed={jest.fn()}
+          onSuccessStart={jest.fn()}
+        />
+      );
+    }
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(() => {
+      renderer = TestRenderer.create(<Harness />);
+    });
+    const toggle = () => buttonWithText(renderer, 'كود منحة').props.onPress();
+    const redeem = () =>
+      renderer.root
+        .find(node => node.props.accessibilityLabel === 'تفعيل كود المنحة')
+        .props.onPress();
+    const snapshot = () => JSON.stringify(renderer.toJSON());
+    await act(toggle);
+    expect(snapshot()).not.toContain('انتهت صلاحية الكود');
+    await act(redeem);
+    expect(snapshot()).toContain('انتهت صلاحية الكود');
+    await act(toggle);
+    expect(snapshot()).not.toContain('انتهت صلاحية الكود');
+    await act(toggle);
+    expect(snapshot()).not.toContain('انتهت صلاحية الكود');
+    await act(redeem);
+    await act(() => setVisible(false));
+    await act(() => setVisible(true));
+    await act(toggle);
+    expect(snapshot()).not.toContain('انتهت صلاحية الكود');
+    await act(() => renderer.unmount());
+  });
 
   it('shows the selected plan limits directly without a details step', async () => {
     const view = await mount();
@@ -250,16 +281,17 @@ describe('compact course subscription sheet', () => {
   });
 
   it.each(plans)(
-    'offers grant entry only for Basic and consistent payment copy for $name',
+    'offers visible grant entry from $name and selects Basic for redemption',
     async plan => {
       const view = await mount(plan);
       const grantButton = buttonWithText(view.renderer, 'كود منحة');
-      if (plan.code === 'basic') await act(() => grantButton.props.onPress());
-      else expect(grantButton).toBeUndefined();
+      expect(grantButton).toBeDefined();
+      await act(() => grantButton.props.onPress());
+      if (plan.code !== 'basic') {
+        expect(view.onSelectPlan).toHaveBeenCalledWith(plans[0]);
+      }
       const {TextInput} = require('react-native');
-      expect(view.renderer.root.findAllByType(TextInput)).toHaveLength(
-        plan.code === 'basic' ? 1 : 0,
-      );
+      expect(view.renderer.root.findAllByType(TextInput)).toHaveLength(1);
       const tree = JSON.stringify(view.renderer.toJSON());
       expect(tree).toContain('حصلت على خصم');
       expect(tree).toContain('المطلوب دفعه');
@@ -307,7 +339,7 @@ describe('compact course subscription sheet', () => {
   });
 
   it('shows grant success with watch-only terms once and no payment or upsell', async () => {
-    const view = await mount(plans[0], true);
+    const view = await mount(plans[0], 'activated');
     const {Text} = require('react-native');
     const copy = view.renderer.root
       .findAllByType(Text)
@@ -322,6 +354,16 @@ describe('compact course subscription sheet', () => {
     expect(copy).not.toContain('Plus');
     expect(buttonWithText(view.renderer, 'ابدأ الكورس')).toBeDefined();
     expect(buttonWithText(view.renderer, 'كود منحة')).toBeUndefined();
+    await act(() => view.renderer.unmount());
+  });
+
+  it('shows existing access without claiming another activation or subscription', async () => {
+    const view = await mount(plans[0], 'already_enrolled');
+    const tree = JSON.stringify(view.renderer.toJSON());
+    expect(tree).toContain('الكورس مفتوح بالفعل');
+    expect(tree).not.toContain('تم تفعيل المنحة');
+    expect(tree).not.toContain('تم الاشتراك');
+    expect(buttonWithText(view.renderer, 'ابدأ الكورس')).toBeDefined();
     await act(() => view.renderer.unmount());
   });
 

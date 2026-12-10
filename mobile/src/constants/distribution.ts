@@ -1,3 +1,5 @@
+import {Platform} from 'react-native';
+
 /**
  * Distribution-aware commerce guard.
  *
@@ -9,7 +11,7 @@ export type DistributionChannel = 'direct' | 'play' | 'appstore';
 export type DistributionCapabilities = {
   canRedeemCourseAccessCode: boolean;
   canStartExternalCheckout: boolean;
-  canStartNativeCheckout: boolean;
+  canRecoverStoreReceipts: boolean;
 };
 
 /**
@@ -25,14 +27,18 @@ export const getDistributionCapabilities = (
 ): DistributionCapabilities => ({
   canRedeemCourseAccessCode: ['direct', 'play', 'appstore'].includes(channel),
   canStartExternalCheckout: channel === 'direct',
-  canStartNativeCheckout: channel === 'play' || channel === 'appstore',
+  canRecoverStoreReceipts: channel === 'play' || channel === 'appstore',
 });
 
 const configuredChannel = process.env.EXPO_PUBLIC_DISTRIBUTION_CHANNEL;
 
 export const DISTRIBUTION_CHANNEL: DistributionChannel =
-  configuredChannel === 'direct' || configuredChannel === 'appstore'
+  configuredChannel === 'direct' ||
+  configuredChannel === 'appstore' ||
+  configuredChannel === 'play'
     ? configuredChannel
+    : Platform.OS === 'ios'
+    ? 'appstore'
     : 'play';
 
 export const IS_PLAY_DISTRIBUTION = DISTRIBUTION_CHANNEL === 'play';
@@ -43,15 +49,12 @@ export const IS_STORE_DISTRIBUTION =
 const distributionCapabilities =
   getDistributionCapabilities(DISTRIBUTION_CHANNEL);
 
-// External checkout is a capability of the explicitly distributed direct APK
-// only. Store builds use native billing and never infer permission for external
-// checkout from an unknown/missing channel value.
+// Outstanding store receipts still need recovery in store builds. Course purchases use
+// their separate browser checkout on both mobile platforms.
 export const CAN_START_EXTERNAL_CHECKOUT =
   distributionCapabilities.canStartExternalCheckout;
-export const CAN_START_NATIVE_CHECKOUT =
-  distributionCapabilities.canStartNativeCheckout;
-export const CAN_START_COIN_CHECKOUT =
-  CAN_START_EXTERNAL_CHECKOUT || CAN_START_NATIVE_CHECKOUT;
+export const CAN_RECOVER_STORE_RECEIPTS =
+  distributionCapabilities.canRecoverStoreReceipts;
 
 export const CAN_REDEEM_COURSE_ACCESS_CODE =
   distributionCapabilities.canRedeemCourseAccessCode;

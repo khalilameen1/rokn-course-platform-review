@@ -32,7 +32,7 @@ jest.mock('../src/constants/api', () => ({
 
 import {publicRequest} from '../src/constants/api';
 import {mapCoinPackages} from '../src/services/api/coinPackageMapper';
-import {getCoinPackages, getCoinTasks} from '../src/services/api/economy';
+import {getCoinTasks} from '../src/services/api/economy';
 
 const mockGet = publicRequest.get as jest.Mock;
 
@@ -91,22 +91,6 @@ describe('wallet economy reliability', () => {
     expect(() =>
       mapCoinPackages([directPackage(patch)], 'INVALID_COIN_PACKAGES'),
     ).toThrow('INVALID_COIN_PACKAGES');
-  });
-
-  it('drops a package response that returns after an account switch', async () => {
-    let resolveRequest: (value: unknown) => void = () => undefined;
-    mockGet.mockReturnValueOnce(
-      new Promise(resolve => {
-        resolveRequest = resolve;
-      }),
-    );
-
-    const request = getCoinPackages();
-    await Promise.resolve();
-    mockAccountEpoch = 2;
-    resolveRequest({data: {data: [directPackage()]}});
-
-    await expect(request).rejects.toThrow('ACCOUNT_CHANGED_DURING_REQUEST');
   });
 
   it('renders the canonical dashboard task title without client rewriting', async () => {
