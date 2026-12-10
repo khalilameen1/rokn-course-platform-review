@@ -47,6 +47,7 @@ jest.mock('../src/services/roknApi', () => ({
   getPublishedCoursesPage: (...args: unknown[]) => mockCataloguePage(...args),
 }));
 
+import {mapCatalogueCoursesPayload} from '../src/services/api/courseCatalogueContract';
 import {useMyCornerData} from '../src/screens/myCorner/useMyCornerData';
 import {useWalletData} from '../src/screens/wallet/useWalletData';
 import {useCourseAccessOverlay} from '../src/screens/home/useCourseAccessOverlay';
@@ -85,7 +86,10 @@ const walletOf = (balance: number) => ({
   transactions: [],
 });
 const cataloguePage = (ids: string[]) => ({
-  courses: ids.map(id => ({id, title: `كورس ${id}`})),
+  courses: mapCatalogueCoursesPayload(
+    ids.map(id => ({id, title: `كورس ${id}`, is_free: false})),
+    false,
+  ),
   page: 1,
   hasMore: false,
   total: ids.length,
