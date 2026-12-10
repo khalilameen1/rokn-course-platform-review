@@ -9,9 +9,16 @@ use App\Models\Lesson;
 use App\Models\SavedFolder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class SavedLessonRevisionAcknowledgementTest extends ApiTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        DB::table('saved_folder_lessons')->delete();
+    }
+
     private function publishReplacement(): void
     {
         // A retained lesson and the surviving published clone share learner
@@ -40,7 +47,6 @@ final class SavedLessonRevisionAcknowledgementTest extends ApiTestCase
             'carries_learner_state' => true,
             'learner_root_entity_id' => 10,
         ]);
-        DB::table('saved_folder_lessons')->delete();
     }
 
     public function test_library_reads_show_the_published_lesson_without_rewriting_any_membership(): void
@@ -190,6 +196,74 @@ final class SavedLessonRevisionAcknowledgementTest extends ApiTestCase
             'created_at' => $firstSavedAt->toDateTimeString(),
         ]);
         $this->assertDatabaseCount('saved_folder_lessons', 2);
+    }
+
+    #[DataProvider('membershipDeliveryOrders')]
+    public function test_publication_keeps_replayed_membership_commands_in_sync_with_both_readers(array $delivery): void
+    {
+        $this->actingAs($this->user, 'api');
+        $this->postJson('/api/v1/saved-folders/1/lessons', ['lesson_id' => 10])->assertOk()
+            ->assertJsonPath('data.already_saved', false);
+        $second = DB::table('saved_folders')->insertGetId([
+            'name' => 'Other folder', 'user_id' => $this->user->id,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->publishReplacement();
+
+        $membership = [1 => true, $second => false];
+        foreach ($delivery as $command) {
+            if ($command === 'save') {
+                $this->postJson("/api/v1/saved-folders/$second/lessons", ['lesson_id' => 20])->assertOk()
+                    ->assertJsonPath('data.already_saved', false);
+                $this->postJson("/api/v1/saved-folders/$second/lessons", ['lesson_id' => 10])->assertOk()
+                    ->assertJsonPath('data.already_saved', true);
+                $membership[$second] = true;
+            } elseif ($command === 'remove_folder') {
+                $this->deleteJson('/api/v1/saved-folders/1/lessons/10')->assertOk()
+                    ->assertJsonPath('data.already_removed', ! $membership[1])
+                    ->assertJsonPath('data.still_saved', $membership[$second]);
+                $this->deleteJson('/api/v1/saved-folders/1/lessons/20')->assertOk()
+                    ->assertJsonPath('data.already_removed', true)
+                    ->assertJsonPath('data.still_saved', $membership[$second]);
+                $membership[1] = false;
+            } else {
+                $this->deleteJson('/api/v1/saved-lessons/20')->assertOk()
+                    ->assertJsonPath('data.removed_memberships', count(array_filter($membership)));
+                $this->deleteJson('/api/v1/saved-lessons/10')->assertOk()
+                    ->assertJsonPath('data.removed_memberships', 0);
+                $membership = [1 => false, $second => false];
+            }
+
+            $expectedFolderIds = array_keys(array_filter($membership));
+            $this->getJson('/api/v1/saved-lessons/state?lesson_ids[]=10&lesson_ids[]=20')
+                ->assertOk()->assertJsonPath('data.saved_lesson_ids', $expectedFolderIds ? [10, 20] : []);
+            $picker = $this->getJson('/api/v1/saved-lessons/10/folders')->assertOk()->json('data.folders');
+            $visibleMembership = array_column($picker, 'contains_lesson', 'id');
+            ksort($visibleMembership);
+            self::assertSame($membership, $visibleMembership);
+
+            $library = $this->getJson('/api/v1/saved-lessons')->assertOk()
+                ->assertJsonCount($expectedFolderIds ? 1 : 0, 'data.lessons');
+            if ($expectedFolderIds) {
+                $library->assertJsonPath('data.lessons.0.id', 20);
+                self::assertEqualsCanonicalizing(
+                    $expectedFolderIds, array_column($library->json('data.lessons.0.folder_memberships'), 'id')
+                );
+            }
+        }
+    }
+
+    /** @return iterable<string, array{list<string>}> */
+    public static function membershipDeliveryOrders(): iterable
+    {
+        $commands = ['save', 'remove_folder', 'remove_everywhere'];
+        foreach ($commands as $first) {
+            foreach (array_diff($commands, [$first]) as $second) {
+                $last = array_values(array_diff($commands, [$first, $second]))[0];
+
+                yield "$first, $second, $last" => [[$first, $second, $last]];
+            }
+        }
     }
 
     public function test_nonexistent_lesson_does_not_become_a_successful_alias(): void
