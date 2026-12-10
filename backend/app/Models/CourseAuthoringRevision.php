@@ -19,6 +19,8 @@ final class CourseAuthoringRevision extends Model
 
     public const HERO_SELECTION_MARKER = 'authoring:hero-selection';
 
+    public const CATALOG_VISIBILITY = 'authoring:catalog-visibility';
+
     public const PATH_SNAPSHOT = 'authoring:path-snapshot';
 
     /** Exactly one working copy can own this slot for a canonical course. */

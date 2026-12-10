@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Classification;
 use App\Models\Course;
 use App\Models\CourseAuthoringRevision;
 use App\Support\AdminAuditChangeRecorder;
@@ -25,7 +26,9 @@ final class CourseStagedAuthoringService
         private readonly CourseRevisionLineageService $lineage,
         private readonly InternalSignalService $signals,
         private readonly CourseCatalogueRevisionService $catalogueRevisions,
-        private readonly CoursePathSelectionService $pathSelection
+        private readonly CoursePathSelectionService $pathSelection,
+        private readonly CourseHeroSelectionService $heroSelection,
+        private readonly CourseRevisionResolver $revisions
     ) {}
 
     public function draftFor(Course $course): Course
@@ -38,12 +41,6 @@ final class CourseStagedAuthoringService
             return $course;
         }
 
-        // A never-published course is already an isolated draft; cloning it
-        // would add identity without protecting any learner-facing state.
-        if ($this->isNeverPublishedDraft($course)) {
-            return $course;
-        }
-
         return DB::transaction(function () use ($course): Course {
             $canonical = Course::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
             $active = CourseAuthoringRevision::query()
@@ -51,6 +48,9 @@ final class CourseStagedAuthoringService
                 ->lockForUpdate()->first();
             if ($active) {
                 return Course::query()->findOrFail($active->revision_course_id);
+            }
+            if (! $canonical->is_catalog_visible && $this->isUnpublished($canonical)) {
+                return $canonical;
             }
 
             [$draft, $entityMappings] = $this->graphs->cloneWithinTransaction($canonical);
@@ -138,6 +138,75 @@ final class CourseStagedAuthoringService
         ]);
     }
 
+    /**
+     * Keep the pending visibility separate from the working copy's public flag.
+     * For an announcement, a save may update the public card but not its learning graph.
+     *
+     * @return list<string> Card readiness issues, if any.
+     */
+    public function saveCatalogVisibility(Course $draft, bool $visible, bool $publishing): array
+    {
+        // The caller holds the canonical -> revision -> draft locks for this edit.
+        $revision = CourseAuthoringRevision::query()
+            ->where('revision_course_id', $draft->id)
+            ->where('status', CourseAuthoringRevision::DRAFT)->firstOrFail();
+        DB::table('course_authoring_revision_entities')->updateOrInsert([
+            'course_authoring_revision_id' => $revision->id,
+            'entity_type' => CourseAuthoringRevision::CATALOG_VISIBILITY,
+        ], [
+            'source_entity_id' => (int) $visible,
+            'revision_entity_id' => (int) $draft->id,
+        ]);
+        if ($publishing) {
+            return [];
+        }
+
+        $canonical = Course::query()->whereKey($revision->canonical_course_id)->lockForUpdate()->firstOrFail();
+        if (! $this->isUnpublished($canonical)) {
+            return [];
+        }
+        if ((int) $canonical->authoring_version !== (int) $revision->base_authoring_version) {
+            throw ValidationException::withMessages([
+                'authoring_version' => ["تغيّرت بطاقة الكورس منذ بدء المسودة\nأعد فتح الاستوديو قبل الحفظ"],
+            ])->status(409);
+        }
+
+        $changed = false;
+        if ($visible) {
+            $classificationIds = $this->graphs->classificationsForPublication($revision, $canonical, $draft);
+            $draft->setRelation('classifications', Classification::query()->whereKey($classificationIds->all())->get());
+            $audit = $this->publishing->auditCatalogCard($draft);
+            if (! $audit['ready']) {
+                return $audit['issues'];
+            }
+
+            $canonical->forceFill($draft->only(['name_ar', 'name_en', 'description_ar', 'description_en', 'teacher_id']));
+            $canonical->image = $draft->getRawOriginal('image');
+            $teachers = $canonical->teachers()->sync($draft->teachers->modelKeys());
+            $classifications = $canonical->classifications()->sync($classificationIds->all());
+            $changed = array_filter([...array_values($teachers), ...array_values($classifications)]) !== [];
+
+            $oldCover = $canonical->photo()->first();
+            $cover = $draft->photo?->only(['path', 'preview_path', 'type']);
+            if ($cover !== $oldCover?->only(['path', 'preview_path', 'type'])) {
+                if ($cover !== null) {
+                    $canonical->allPhotos()->create($cover);
+                }
+                $oldCover?->delete();
+                $changed = true;
+            }
+        }
+        $canonical->is_catalog_visible = $visible;
+        if ($changed || $canonical->isDirty()) {
+            $canonical->authoring_version++;
+            $canonical->save();
+            $revision->base_authoring_version = $canonical->authoring_version;
+            $revision->save();
+        }
+
+        return [];
+    }
+
     /** @return array{course:Course,archive:Course,previous_revision:int,published_revision:int} */
     public function publish(
         Course $draft,
@@ -196,6 +265,7 @@ final class CourseStagedAuthoringService
             }
 
             $previousRevision = (int) ($canonical->last_published_authoring_version ?? 0);
+            $firstPublication = $this->isUnpublished($canonical);
             $publishedRevision = max(
                 (int) $canonical->authoring_version,
                 (int) $lockedDraft->authoring_version
@@ -205,6 +275,8 @@ final class CourseStagedAuthoringService
             $this->graphs->swapWithinTransaction($revision, $canonical, $lockedDraft);
             $oldCanonical = $this->editableAttributes($canonical);
             $newCanonical = $this->editableAttributes($lockedDraft);
+            $heroRequested = $this->revisions->explicitHeroSelection($lockedDraft) ?? (bool) $canonical->is_main_course;
+            unset($newCanonical['is_main_course']);
 
             $original = $canonical->getOriginal();
             $canonical->forceFill(array_merge($newCanonical, [
@@ -218,11 +290,7 @@ final class CourseStagedAuthoringService
             ]))->saveQuietly();
             AdminAuditChangeRecorder::recordQuietUpdate($canonical, $original);
             $this->lineage->finalizeWithinTransaction($revision);
-            if ($canonical->is_main_course) {
-                Course::query()->where('is_main_course', true)->where('id', '<>', $canonical->id)
-                    ->whereNotIn('id', CourseAuthoringRevision::query()->select('revision_course_id'))
-                    ->update(['is_main_course' => false]);
-            }
+            $this->heroSelection->synchronizeWithinTransaction($canonical, $heroRequested, versionAdvanced: true);
             $lockedDraft->forceFill(array_merge($oldCanonical, [
                 'is_coming_soon' => true,
                 'is_catalog_visible' => false,
@@ -243,10 +311,7 @@ final class CourseStagedAuthoringService
             // durable row after commit and contains broker failures itself.
             // Preparing it after commit could report this request as failed
             // even though the learner-facing revision was already permanent.
-            CourseContentNotificationService::notifyCourseUpdate(
-                course: $canonical->fresh(),
-                deliveryKey: 'course-published:'.$canonical->id.':v'.$publishedRevision
-            );
+            CourseContentNotificationService::notifyPublication($canonical->fresh(), $publishedRevision, $firstPublication);
 
             $canonicalId = (int) $canonical->id;
             // Learners' resume rows still point at the superseded lessons.
@@ -301,10 +366,9 @@ final class CourseStagedAuthoringService
         ])->all();
     }
 
-    private function isNeverPublishedDraft(Course $course): bool
+    private function isUnpublished(Course $course): bool
     {
         return (bool) $course->is_coming_soon
-            && ! (bool) $course->is_catalog_visible
             && $course->published_at === null
             && (int) ($course->last_published_authoring_version ?? 0) < 1;
     }
