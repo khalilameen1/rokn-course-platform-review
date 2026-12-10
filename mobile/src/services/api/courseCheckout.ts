@@ -5,7 +5,6 @@ import {
   assertAccountSessionBoundary,
   type AccountSessionBoundary,
 } from '../accountStorage';
-import {courseCheckoutTransport} from '../checkoutRouting';
 import {invalidateLearningProgress} from '../query/learningInvalidation';
 import {
   canonicalAccessPlanCode,
@@ -14,6 +13,8 @@ import {
   numericCourseId,
 } from './courseAccessValidation';
 import {isApiRecord, payload} from './responseDecoding';
+
+const COURSE_CHECKOUT_CHANNEL = 'direct';
 
 export type CourseCheckoutMode = 'purchase' | 'upgrade';
 export type {CourseCheckoutFeature} from './courseAccessValidation';
@@ -26,7 +27,7 @@ export type CourseCheckoutStatus =
   | 'reconfirm_required';
 export type CourseCheckout = {
   id: string;
-  channel: 'direct';
+  channel: typeof COURSE_CHECKOUT_CHANNEL;
   fundingMode: 'course_payment';
   orderRef?: string;
   paymentUrl?: string;
@@ -95,7 +96,7 @@ export function mapCourseCheckout(value: unknown): CourseCheckout {
     paidCoins !== 0 ||
     deficit !== 0 ||
     value.currency !== 'EGP' ||
-    value.channel !== 'direct' ||
+    value.channel !== COURSE_CHECKOUT_CHANNEL ||
     fundingMode !== 'course_payment' ||
     rewardCoins * integer(value.reward_coin_piastres) !== discountAmount ||
     rewardCoins > rewardBalance ||
@@ -194,7 +195,7 @@ export const quoteCourseCheckout = async (input: {
       ...(input.requiredFeature
         ? {required_feature: input.requiredFeature}
         : {}),
-      channel: courseCheckoutTransport.apiChannel,
+      channel: COURSE_CHECKOUT_CHANNEL,
       funding_mode: 'course_payment',
     }),
   );

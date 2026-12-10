@@ -35,7 +35,6 @@ import {
   type CourseCheckoutMode,
   type CourseCheckoutFeature,
 } from '../services/api/courseCheckout';
-import {courseCheckoutTransport} from '../services/checkoutRouting';
 import {isTransientAvailabilityFailure} from '../services/networkExperience';
 import {trackProductEvent} from '../services/productAnalytics';
 import {serverNowMs} from '../utils/serverClock';
@@ -50,10 +49,7 @@ const VERIFICATION_FAILED_NOTICE =
 
 /** The server reports the hosted payment as open and not captured. */
 const unpaidOpenPayment = (checkout: CourseCheckout) =>
-  courseCheckoutTransport.kind === 'external' &&
-  checkout.status === 'pending_payment' &&
-  checkout.channel === 'direct' &&
-  checkout.canResumePayment === true;
+  checkout.status === 'pending_payment' && checkout.canResumePayment === true;
 
 const blockingCheckoutFrom = (error: unknown) => {
   if (errorCode(error) !== 'checkout_already_pending') return null;
@@ -495,8 +491,7 @@ export function useCourseSubscriptionCheckout({
         // the learner cancel it by hand. Settle or release it on the server,
         // then authorize these unchanged terms once more.
         const blocker = blockingCheckoutFrom(error);
-        if (!blocker || courseCheckoutTransport.kind !== 'external')
-          throw error;
+        if (!blocker) throw error;
         let previous = await resumeCourseCheckout(blocker.id);
         if (!owns(token, boundary)) return;
         if (previous.courseId !== blocker.courseId) throw error;

@@ -43,14 +43,6 @@ jest.mock('../src/services/roknApi', () => ({
 jest.mock('../src/services/productAnalytics', () => ({
   trackProductEvent: jest.fn(async () => undefined),
 }));
-jest.mock('../src/services/checkoutRouting', () => ({
-  courseCheckoutTransport: {
-    kind: 'external',
-    channel: 'direct',
-    apiChannel: 'direct',
-    surface: 'browser',
-  },
-}));
 jest.mock('../src/services/coinCheckoutProvider', () => ({
   openCourseBrowserCheckoutSurface: jest.fn(),
 }));

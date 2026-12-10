@@ -13,19 +13,6 @@ jest.mock('../src/services/accountStorage', () => ({
 jest.mock('../src/constants/distribution', () => ({
   DISTRIBUTION_CHANNEL: 'play',
 }));
-jest.mock('../src/services/checkoutRouting', () => ({
-  courseCheckoutTransport: {
-    kind: 'native',
-    apiChannel: 'google',
-    channel: 'play',
-  },
-  checkoutPackageChannel: (channel: string) => {
-    if (channel === 'direct') return 'direct';
-    if (channel === 'google') return 'play';
-    if (channel === 'apple') return 'appstore';
-    throw new Error('API_CONTRACT_INVALID_COURSE_CHECKOUT');
-  },
-}));
 import {QueryObserver} from '@tanstack/react-query';
 import {
   authorizeCourseCheckout,
@@ -75,8 +62,6 @@ describe('authoritative course checkout contract', () => {
   });
 
   beforeEach(() => {
-    require('../src/services/checkoutRouting').courseCheckoutTransport.apiChannel =
-      'direct';
     mockGet.mockReset();
     mockPost.mockReset();
   });
@@ -344,7 +329,12 @@ describe('authoritative course checkout contract', () => {
     expect(mockPost).toHaveBeenNthCalledWith(
       1,
       'course-checkouts',
-      expect.objectContaining({required_feature: 'chat', mode: 'upgrade'}),
+      expect.objectContaining({
+        required_feature: 'chat',
+        mode: 'upgrade',
+        channel: 'direct',
+        funding_mode: 'course_payment',
+      }),
     );
     expect(mockPost).toHaveBeenCalledTimes(1);
   });

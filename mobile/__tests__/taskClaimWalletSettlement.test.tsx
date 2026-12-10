@@ -39,7 +39,6 @@ jest.mock('../src/constants/api', () => ({
   },
 }));
 jest.mock('../src/constants/distribution', () => ({
-  IS_STORE_DISTRIBUTION: false,
   CAN_RECOVER_STORE_RECEIPTS: false,
 }));
 jest.mock('../src/services/accountStorage', () => ({

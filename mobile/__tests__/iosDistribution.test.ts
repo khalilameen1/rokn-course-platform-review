@@ -7,7 +7,7 @@ it('uses the App Store for an iOS installation without explicit distribution con
     jest.isolateModules(() => {
       const distribution = require('../src/constants/distribution');
       expect(distribution.DISTRIBUTION_CHANNEL).toBe('appstore');
-      expect(distribution.CAN_START_EXTERNAL_CHECKOUT).toBe(false);
+      expect(distribution.CAN_RECOVER_STORE_RECEIPTS).toBe(true);
     });
   } finally {
     if (channel !== undefined)

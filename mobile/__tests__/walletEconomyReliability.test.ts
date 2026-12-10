@@ -7,7 +7,6 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 
 jest.mock('../src/constants/distribution', () => ({
   DISTRIBUTION_CHANNEL: 'direct',
-  IS_STORE_DISTRIBUTION: false,
 }));
 
 jest.mock('../src/services/accountStorage', () => ({

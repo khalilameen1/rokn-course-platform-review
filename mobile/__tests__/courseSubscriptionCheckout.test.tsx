@@ -39,14 +39,6 @@ const mockTrack = jest.fn();
 jest.mock('../src/services/productAnalytics', () => ({
   trackProductEvent: (...args: unknown[]) => mockTrack(...args),
 }));
-jest.mock('../src/services/checkoutRouting', () => ({
-  courseCheckoutTransport: {
-    kind: 'external',
-    channel: 'direct',
-    apiChannel: 'direct',
-    surface: 'browser',
-  },
-}));
 jest.mock('../src/services/accountStorage', () => ({
   captureAccountSessionBoundary: async () => ({...mockAccount}),
   assertAccountSessionBoundary: (boundary: {epoch: number}) => {
@@ -56,7 +48,6 @@ jest.mock('../src/services/accountStorage', () => ({
 }));
 jest.mock('../src/constants/distribution', () => ({
   CAN_START_COIN_CHECKOUT: true,
-  IS_STORE_DISTRIBUTION: true,
 }));
 import {
   notifyWalletSettlement,
@@ -108,12 +99,6 @@ const deferred = <T,>() => {
 
 describe('same-sheet course checkout authorization', () => {
   beforeEach(() => {
-    require('../src/services/checkoutRouting').courseCheckoutTransport = {
-      kind: 'external',
-      channel: 'direct',
-      apiChannel: 'direct',
-      surface: 'browser',
-    };
     jest.clearAllMocks();
     mockAccount = {scope: 'user-1', epoch: 1};
     mockAcknowledgeReturn.mockReset().mockResolvedValue(true);
@@ -397,12 +382,6 @@ describe('same-sheet course checkout authorization', () => {
   });
 
   it('resumes an issued direct payment after quote expiry without creating a new quote', async () => {
-    require('../src/services/checkoutRouting').courseCheckoutTransport = {
-      kind: 'external',
-      channel: 'direct',
-      apiChannel: 'direct',
-      surface: 'browser',
-    };
     const pending: CourseCheckout = {
       ...issued,
       channel: 'direct',
@@ -428,12 +407,6 @@ describe('same-sheet course checkout authorization', () => {
   });
 
   it('checks rather than reopens a payment when the server says its payment window is closed', async () => {
-    require('../src/services/checkoutRouting').courseCheckoutTransport = {
-      kind: 'external',
-      channel: 'direct',
-      apiChannel: 'direct',
-      surface: 'browser',
-    };
     const pending: CourseCheckout = {
       ...base,
       channel: 'direct',
@@ -646,12 +619,6 @@ describe('same-sheet course checkout authorization', () => {
   });
 
   it('keeps manual retry on the same browser order until its unpaid status is verified', async () => {
-    require('../src/services/checkoutRouting').courseCheckoutTransport = {
-      kind: 'external',
-      channel: 'direct',
-      apiChannel: 'direct',
-      surface: 'browser',
-    };
     const pendingDirect = {...issued, canResumePayment: true};
     mockLatest.mockResolvedValue(pendingDirect);
     mockResume

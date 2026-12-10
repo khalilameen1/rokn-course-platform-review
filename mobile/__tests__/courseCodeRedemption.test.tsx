@@ -94,20 +94,14 @@ const plans: CourseAccessPlan[] = [
 ];
 
 describe('course-code distribution boundary', () => {
-  it.each<[DistributionChannel, boolean, boolean, boolean]>([
-    ['direct', true, false, true],
-    ['play', false, true, true],
-    ['appstore', false, true, true],
+  it.each<[DistributionChannel, boolean, boolean]>([
+    ['direct', false, true],
+    ['play', true, true],
+    ['appstore', true, true],
   ])(
     'retains channel policy for %s',
-    (
-      channel,
-      canStartExternalCheckout,
-      canRecoverStoreReceipts,
-      canRedeemCourseAccessCode,
-    ) => {
+    (channel, canRecoverStoreReceipts, canRedeemCourseAccessCode) => {
       expect(getDistributionCapabilities(channel)).toEqual({
-        canStartExternalCheckout,
         canRecoverStoreReceipts,
         canRedeemCourseAccessCode,
       });

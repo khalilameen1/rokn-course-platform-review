@@ -8,7 +8,6 @@ import type {CourseCheckout} from '../src/services/api/courseCheckout';
 
 let mockAccount = 'user-7';
 let mockEpoch = 1;
-let mockBrowserCheckout = false;
 let mockOnAppStateChange: (state: AppStateStatus) => void;
 const mockLatest = jest.fn();
 const mockResume = jest.fn();
@@ -24,18 +23,6 @@ jest.mock('../src/services/accountStorage', () => ({
       throw new Error('ACCOUNT_CHANGED_DURING_REQUEST');
   },
   accountScopedStorageKey: async (key: string) => `${key}:${mockAccount}`,
-}));
-jest.mock('../src/services/checkoutRouting', () => ({
-  get courseCheckoutTransport() {
-    return mockBrowserCheckout
-      ? {
-          kind: 'external',
-          channel: 'direct',
-          apiChannel: 'direct',
-          surface: 'browser',
-        }
-      : {kind: 'native', channel: 'appstore', apiChannel: 'apple'};
-  },
 }));
 jest.mock('../src/services/coinCheckoutProvider', () => ({
   openCourseBrowserCheckoutSurface: (...args: unknown[]) =>
@@ -55,7 +42,7 @@ jest.mock('../src/services/api/courseCheckout', () => ({
 }));
 
 const pending: CourseCheckout = {
-  id: 'apple-upgrade',
+  id: 'course-upgrade',
   channel: 'direct',
   fundingMode: 'course_payment',
   status: 'pending_payment',
@@ -101,7 +88,6 @@ describe('course checkout credit observers share authoritative reconciliation', 
     jest.clearAllMocks();
     mockAccount = 'user-7';
     mockEpoch = 1;
-    mockBrowserCheckout = false;
     jest
       .mocked(AppState.addEventListener)
       .mockImplementation((_event, listener) => {
@@ -173,7 +159,6 @@ describe('course checkout credit observers share authoritative reconciliation', 
   });
 
   it('checks a verified browser settlement that arrived during an older pending read', async () => {
-    mockBrowserCheckout = true;
     const browserPending: CourseCheckout = {
       ...pending,
       id: 'browser-course-checkout',
