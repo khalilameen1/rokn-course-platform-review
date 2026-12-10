@@ -12,6 +12,7 @@ use App\Services\AdminNotificationCampaignReadService;
 use App\Support\AdminStudentSearch;
 use App\Support\BusinessClock;
 use App\Support\NotificationAudience;
+use App\Support\RoknAppLink;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Infolists\Components\ImageEntry;
@@ -106,17 +107,20 @@ final class NotificationCampaignResource extends DomainResource
 
     public static function destinationLabel(NotificationCampaign $campaign): string
     {
-        $link = (string) $campaign->link;
+        $storedLink = trim((string) $campaign->link);
+        if ($storedLink === '') {
+            return 'بدون وجهة';
+        }
+        $link = RoknAppLink::normalize($storedLink) ?? 'rokn://home';
 
         return match (true) {
-            str_starts_with($link, 'rokn://wallet') => 'المحفظة',
-            str_starts_with($link, 'rokn://profile/certificates') => 'الشهادات',
-            str_starts_with($link, 'rokn://profile/portfolio') => 'البورتفوليو',
-            str_starts_with($link, 'rokn://profile/saved') => 'المحفوظات',
-            str_starts_with($link, 'rokn://profile') => 'الملف الشخصي',
+            $link === 'rokn://wallet' => 'المحفظة',
+            $link === 'rokn://profile/certificates' => 'الشهادات',
+            $link === 'rokn://profile/portfolio' => 'البورتفوليو',
+            $link === 'rokn://profile/saved' => 'المحفوظات',
+            $link === 'rokn://profile' => 'الملف الشخصي',
             $link === 'rokn://contact', str_starts_with($link, 'rokn://support/') => 'الدعم',
             str_starts_with($link, 'rokn://course/') => 'الكورس',
-            $link === '' => 'بدون وجهة',
             default => 'الرئيسية',
         };
     }

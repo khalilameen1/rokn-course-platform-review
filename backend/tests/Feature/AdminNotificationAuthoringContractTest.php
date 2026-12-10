@@ -18,6 +18,7 @@ use App\Models\CourseModule;
 use App\Models\CourseSection;
 use App\Models\Lesson;
 use App\Models\NotificationCampaign;
+use App\Models\StudentNotification;
 use App\Models\User;
 use App\Services\CourseContentNotificationService;
 use App\Services\CoursePublishingService;
@@ -79,6 +80,38 @@ final class AdminNotificationAuthoringContractTest extends TestCase
             ->assertSee('الكورس')
             ->assertDontSee('chunk_fcm_internal_trace_42')
             ->assertDontSee('rokn://course/9876', false);
+    }
+
+    public function test_legacy_campaign_url_names_the_same_destination_in_staff_and_learner_views(): void
+    {
+        $student = $this->student();
+        $campaign = $this->campaign([
+            'link' => 'https://www.rokn.app/saved',
+            'title_en' => 'Student campaign',
+            'message_en' => 'Campaign message',
+        ]);
+        $notification = StudentNotification::query()->create([
+            'delivery_key' => $campaign->delivery_key,
+            'user_id' => $student->id,
+            'notification_type' => $campaign->notification_type,
+            'title_ar' => $campaign->title_ar,
+            'title_en' => $campaign->title_en,
+            'message_ar' => $campaign->message_ar,
+            'message_en' => $campaign->message_en,
+            'link' => $campaign->link,
+        ]);
+
+        $this->actingAs($student, 'api')
+            ->getJson('/api/v1/notifications/'.$notification->id)
+            ->assertOk()
+            ->assertJsonPath('data.link', 'rokn://profile/saved');
+
+        $this->actingAs($this->admin, 'web')
+            ->get(NotificationCampaignResource::getUrl())
+            ->assertOk()
+            ->assertSee('كل الطلاب · المحفوظات')
+            ->assertDontSee($campaign->link);
+        self::assertSame('https://www.rokn.app/saved', $campaign->fresh()->link);
     }
 
     public function test_template_list_sends_staff_to_campaigns_instead_of_creating_unpublished_announcements(): void
