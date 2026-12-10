@@ -21,6 +21,9 @@ jest.mock('../src/services/courseLearningApi', () => ({
     mockLoadCourseLearningData(...args),
 }));
 jest.mock('../src/components/VideoPlayer/courseLearning/projects', () => ({
+  projectReviewPollingComplete: jest.requireActual(
+    '../src/components/VideoPlayer/courseLearning/projectRemote',
+  ).projectReviewPollingComplete,
   loadProjectResolution: jest.fn(),
   retryPendingProjectSubmissions: () => mockRetryPendingProjectSubmissions(),
   subscribeProjectSubmissionRecovery: jest.fn(listener => {

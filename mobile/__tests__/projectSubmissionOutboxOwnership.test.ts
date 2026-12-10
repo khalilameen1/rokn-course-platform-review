@@ -162,10 +162,44 @@ describe('project submission outbox ownership', () => {
       canContinue: false,
       reviewFeedback: 'الصورة لا توضح النتيجة المطلوبة',
     });
-    expect(
-      Boolean(await pendingRecord()),
-    ).toBe(false);
+    expect(Boolean(await pendingRecord())).toBe(false);
   });
+
+  it.each(['passed', 'needs_changes'] as const)(
+    'stops accepted-submission reads after %s without posting again',
+    async status => {
+      const id = '11111111-1111-4111-8111-111111111111';
+      mockPost.mockResolvedValueOnce({
+        data: {
+          data: {
+            id,
+            submission_status: 'evaluating',
+            can_continue: false,
+          },
+        },
+      });
+      mockGet.mockResolvedValueOnce({
+        data: {
+          data: {
+            id,
+            submission_status: status,
+            can_continue: status === 'passed',
+          },
+        },
+      });
+      await expect(
+        submitProjectAttempt('42', null, 'المشروع جاهز للمراجعة'),
+      ).resolves.toEqual({
+        submissionStatus: status,
+        accepted: true,
+        canContinue: status === 'passed',
+      });
+      expect(mockPost).toHaveBeenCalledTimes(1);
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(await retryPendingProjectSubmissions()).toEqual([]);
+      expect(mockPost).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it.each(['initial', 'status'])(
     'keeps review unavailable distinct from a rejected upload or project after %s response',
@@ -345,9 +379,7 @@ describe('project submission outbox ownership', () => {
       canContinue: true,
     });
     expect(mockPost).toHaveBeenCalledTimes(2);
-    expect(
-      Boolean(await pendingRecord()),
-    ).toBe(true);
+    expect(Boolean(await pendingRecord())).toBe(true);
   });
 
   it('keeps a durable old-account outbox if the account changes during its write', async () => {
@@ -366,9 +398,7 @@ describe('project submission outbox ownership', () => {
     ).rejects.toThrow('ACCOUNT_CHANGED_DURING_REQUEST');
 
     expect(mockPost).not.toHaveBeenCalled();
-    expect((await pendingRecord())?.submissionText).toBe(
-      'يُستكمل عند العودة',
-    );
+    expect((await pendingRecord())?.submissionText).toBe('يُستكمل عند العودة');
   });
 
   it('hands a recovered submission to the course owner even when it mounts after recovery', async () => {
@@ -443,12 +473,16 @@ describe('project submission outbox ownership', () => {
     gate.mockClear();
     gate.mockRejectedValueOnce(new Error('uploads paused'));
     try {
-      await expect(submitProjectAttempt('42', null, message)).resolves.toMatchObject({
+      await expect(
+        submitProjectAttempt('42', null, message),
+      ).resolves.toMatchObject({
         submissionStatus: 'passed',
         accepted: true,
       });
       expect(gate).not.toHaveBeenCalled();
-      await expect(submitProjectAttempt('43', null, message)).rejects.toThrow('uploads paused');
+      await expect(submitProjectAttempt('43', null, message)).rejects.toThrow(
+        'uploads paused',
+      );
       expect(await pendingRecord('user-a', '43')).toBeUndefined();
       expect(gate).toHaveBeenCalledWith('project_uploads');
       expect(mockPost).toHaveBeenCalledTimes(1);
@@ -1003,7 +1037,9 @@ describe('project submission outbox ownership', () => {
     const id = '33333333-3333-4333-8333-333333333333';
     mockPost
       .mockResolvedValueOnce({
-        data: {data: {id, submission_status: 'evaluating', can_continue: false}},
+        data: {
+          data: {id, submission_status: 'evaluating', can_continue: false},
+        },
       })
       .mockResolvedValueOnce(passedResponse);
     mockGet.mockRejectedValueOnce(new Error('status temporarily unavailable'));
@@ -1033,35 +1069,53 @@ describe('project submission outbox ownership', () => {
 
   it('recognizes an unchanged pre-upgrade receipt without accepting the colliding edit', () => {
     const pending = {
-      projectId: '42', accountScope: 'user-a', clientSubmissionId: 'old-key',
-      fingerprint: 'wianu7', submissionText: 'Project draft Ab',
+      projectId: '42',
+      accountScope: 'user-a',
+      clientSubmissionId: 'old-key',
+      fingerprint: 'wianu7',
+      submissionText: 'Project draft Ab',
     };
-    expect(pendingSubmissionMatchesInput(pending, [], 'Project draft Ab')).toBe(true);
-    expect(pendingSubmissionMatchesInput(pending, [], 'Project draft BA')).toBe(false);
+    expect(pendingSubmissionMatchesInput(pending, [], 'Project draft Ab')).toBe(
+      true,
+    );
+    expect(pendingSubmissionMatchesInput(pending, [], 'Project draft BA')).toBe(
+      false,
+    );
   });
 
   it('resolves an older attempt before sending an edit with a colliding legacy hash', async () => {
     jest.useFakeTimers();
-    mockPost.mockRejectedValueOnce({status: 429, headers: {'retry-after': '1'}});
-    await expect(submitProjectAttempt('42', null, 'Project draft Ab'))
-      .rejects.toMatchObject({status: 429});
+    mockPost.mockRejectedValueOnce({
+      status: 429,
+      headers: {'retry-after': '1'},
+    });
+    await expect(
+      submitProjectAttempt('42', null, 'Project draft Ab'),
+    ).rejects.toMatchObject({status: 429});
     await jest.advanceTimersByTimeAsync(1000);
     mockGet.mockRejectedValue({status: 404});
     mockPost.mockResolvedValueOnce(passedResponse);
     await submitProjectAttempt('42', null, 'Project draft BA');
-    expect(mockPost.mock.calls[1][2].headers['Idempotency-Key'])
-      .not.toBe(mockPost.mock.calls[0][2].headers['Idempotency-Key']);
+    expect(mockPost.mock.calls[1][2].headers['Idempotency-Key']).not.toBe(
+      mockPost.mock.calls[0][2].headers['Idempotency-Key'],
+    );
   });
 
-  it.each([['0', 0], [undefined, 60]])(
-    'uses the server cooldown for Retry-After %s',
-    async (value, seconds) => {
-      mockPost.mockRejectedValueOnce({status: 429, headers: {'Retry-After': value}});
-      await expect(submitProjectAttempt('42', null, 'المشروع')).rejects.toMatchObject({
-        status: 429, retryAfterSeconds: seconds,
-      });
-    },
-  );
+  it.each([
+    ['0', 0],
+    [undefined, 60],
+  ])('uses the server cooldown for Retry-After %s', async (value, seconds) => {
+    mockPost.mockRejectedValueOnce({
+      status: 429,
+      headers: {'Retry-After': value},
+    });
+    await expect(
+      submitProjectAttempt('42', null, 'المشروع'),
+    ).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: seconds,
+    });
+  });
 
   it.each([false, true])(
     'honors the 429 Retry-After cooldown across taps and restart (date header: %s)',

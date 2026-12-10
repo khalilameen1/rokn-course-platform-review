@@ -76,6 +76,33 @@ describe('accepted project review polling', () => {
     stop();
   });
 
+  it.each(['passed', 'needs_changes', 'review_unavailable'] as const)(
+    'keeps draft and evaluation reads active then stops on %s',
+    async status => {
+      const resolve = jest
+        .fn()
+        .mockResolvedValueOnce({status: 'draft'})
+        .mockResolvedValueOnce({status: 'evaluating'})
+        .mockResolvedValue({status});
+      const onResolution = jest.fn();
+      const stop = watchProjectResolution({
+        projectId: '7',
+        resolve,
+        onResolution,
+      });
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(resolve).toHaveBeenCalledTimes(3);
+      expect(onResolution.mock.calls.map(([result]) => result.status)).toEqual([
+        'draft',
+        'evaluating',
+        status,
+      ]);
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(resolve).toHaveBeenCalledTimes(3);
+      stop();
+    },
+  );
+
   it('keeps malformed success payloads invalid and does not poll them endlessly', async () => {
     mockGet.mockResolvedValue({
       status: 200,

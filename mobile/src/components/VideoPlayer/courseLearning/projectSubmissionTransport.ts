@@ -20,6 +20,7 @@ import {
 } from './shared';
 import {
   parseProjectSubmissionStatus,
+  projectReviewPollingComplete,
   projectHumanReviewFields,
   projectReviewRetryFields,
 } from './projectRemote';
@@ -144,16 +145,13 @@ const parseSubmissionResult = (payload: DataRecord): SubmissionSyncResult => {
     ),
     accepted: true,
     canContinue: valueAsBoolean(payload.can_continue),
-    ...('can_retry_review' in payload
-      ? projectReviewRetryFields(payload)
-      : {}),
+    ...('can_retry_review' in payload ? projectReviewRetryFields(payload) : {}),
     ...projectHumanReviewFields(payload),
     ...(reviewFeedback ? {reviewFeedback} : {}),
   };
 };
 
-const waitFor = (milliseconds: number) =>
-  firstValueFrom(timer(milliseconds));
+const waitFor = (milliseconds: number) => firstValueFrom(timer(milliseconds));
 
 const requestStatus = (error: unknown): number | null =>
   httpFailureOf(error).status || null;
@@ -200,18 +198,39 @@ const pollProjectSubmission = async (
   const id = pending.publicId;
   const read = defer(async () => {
     assertProjectSubmissionOwner(operation);
-    const response = await getProjectSubmission(canonicalSubmissionPublicId(id), 12000);
+    const response = await getProjectSubmission(
+      canonicalSubmissionPublicId(id),
+      12000,
+    );
     assertProjectSubmissionOwner(operation);
     return parseSubmissionResult(unwrapResponseData(response));
   });
   try {
-    return await firstValueFrom(read.pipe(
-      repeat({count: attempts, delay: () => timer(Math.min(3500, Math.max(700, Number(pending.pollAfterSeconds || 1) * 1000)))}),
-      filter(({submissionStatus}) => submissionStatus === 'passed' || submissionStatus === 'review_unavailable' || submissionStatus === 'needs_changes'),
-    ), {defaultValue: waiting});
+    return await firstValueFrom(
+      read.pipe(
+        repeat({
+          count: attempts,
+          delay: () =>
+            timer(
+              Math.min(
+                3500,
+                Math.max(700, Number(pending.pollAfterSeconds || 1) * 1000),
+              ),
+            ),
+        }),
+        filter(({submissionStatus}) =>
+          projectReviewPollingComplete(submissionStatus),
+        ),
+      ),
+      {defaultValue: waiting},
+    );
   } catch (error) {
     assertProjectSubmissionOwner(operation);
-    if (error instanceof Error && error.message === 'PROJECT_SUBMISSION_CONTRACT_INVALID') throw error;
+    if (
+      error instanceof Error &&
+      error.message === 'PROJECT_SUBMISSION_CONTRACT_INVALID'
+    )
+      throw error;
     return waiting;
   }
 };
@@ -462,11 +481,7 @@ const performProjectSubmissionSync = async (
   } catch {
     return resolveUncertainSubmission(pending, operation, 'invalid_ack');
   }
-  if (
-    immediateResult.submissionStatus === 'passed' ||
-    immediateResult.submissionStatus === 'review_unavailable' ||
-    immediateResult.submissionStatus === 'needs_changes'
-  ) {
+  if (projectReviewPollingComplete(immediateResult.submissionStatus)) {
     return immediateResult;
   }
 

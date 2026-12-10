@@ -18,6 +18,7 @@ import {
 import {settleWithin} from '../../utils/settleWithin';
 import {
   loadProjectResolution,
+  projectReviewPollingComplete,
   retryPendingProjectSubmissions,
   subscribeProjectSubmissionRecovery,
   type ProjectSubmissionRetryOutcome,
@@ -210,11 +211,7 @@ export const useProjectReview = ({
           }
         },
         onResolution: refreshed => {
-          if (
-            refreshed.status === 'passed' ||
-            refreshed.status === 'review_unavailable' ||
-            refreshed.status === 'needs_changes'
-          ) {
+          if (projectReviewPollingComplete(refreshed.status)) {
             refs.watchedProject.current = null;
           }
         },

@@ -660,6 +660,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 `LearningProgressStateService` owns course `is_completed`; the mobile learning contract carries it as `completed` through cached dashboards, course cards and continuation. Display percentages do not decide completion or certificate eligibility.
 
+`projectRemote::projectReviewPollingComplete` owns when review polling stops for immediate submission responses, durable submission recovery and the player watcher. Course-map refresh still owns access to the next step.
+
 **البيانات**<br>
 [StudentSectionProgress](../backend/app/Models/StudentSectionProgress.php) → `student_section_progress` · [WatchingLog](../backend/app/Models/WatchingLog.php) → `watching_logs` · [LessonWatchEvidence](../backend/app/Models/LessonWatchEvidence.php) → `lesson_watch_evidence`
 

@@ -21,7 +21,6 @@ import {
 import {
   assertAccountSessionBoundary,
   captureAccountSessionBoundary,
-  type AccountSessionBoundary,
 } from '../../../services/accountStorage';
 import {openChatAttachment} from './openChatAttachment';
 import {secureRandomUuid} from '../../../utils/secureRandom';
@@ -86,6 +85,12 @@ export const parseProjectSubmissionStatus = (
   throw new Error('PROJECT_SUBMISSION_CONTRACT_INVALID');
 };
 
+/** Unavailable reviews wait for an explicit retry or human review, not another poll. */
+export const projectReviewPollingComplete = (status: ProjectStatus): boolean =>
+  status === 'passed' ||
+  status === 'review_unavailable' ||
+  status === 'needs_changes';
+
 export const parseProjectReportStatus = (
   value: unknown,
 ): ProjectReportStatus => {
@@ -135,8 +140,10 @@ export const loadProjectResolution = async (projectId: string) => {
 
 export const projectReviewRetryFields = (submission: DataRecord) => ({
   canRetryReview: submission.can_retry_review === true,
-  reviewRetryEndpoint: valueAsString(submission.review_retry_endpoint) || undefined,
-  reviewFailureCategory: valueAsString(submission.review_failure_category) || undefined,
+  reviewRetryEndpoint:
+    valueAsString(submission.review_retry_endpoint) || undefined,
+  reviewFailureCategory:
+    valueAsString(submission.review_failure_category) || undefined,
 });
 
 export const projectHumanReviewFields = (submission: DataRecord) =>
@@ -148,10 +155,15 @@ export const projectHumanReviewFields = (submission: DataRecord) =>
       }
     : {};
 
-export const projectFeedbackLevelFrom = (value: unknown): 'pass_only' | 'report' | 'enhanced' =>
+export const projectFeedbackLevelFrom = (
+  value: unknown,
+): 'pass_only' | 'report' | 'enhanced' =>
   value === 'report' || value === 'enhanced' ? value : 'pass_only';
 
-export const projectResolutionFromSubmission = (submission: DataRecord, summary = false) => {
+export const projectResolutionFromSubmission = (
+  submission: DataRecord,
+  summary = false,
+) => {
   if (!submission.id) throw new Error('PROJECT_SUBMISSION_CONTRACT_INVALID');
   const status = parseProjectSubmissionStatus(
     submission.submission_status,
@@ -178,9 +190,12 @@ export const projectResolutionFromSubmission = (submission: DataRecord, summary 
     ...projectHumanReviewFields(submission),
     reportRetryEndpoint:
       valueAsString(submission.report_retry_endpoint) || undefined,
-    feedbackThread: summary && (!reportEnabled || feedbackLevel === 'pass_only')
-      ? undefined
-      : mapProjectFeedbackThread(submission.feedback_thread, {transcriptIncluded: !summary}),
+    feedbackThread:
+      summary && (!reportEnabled || feedbackLevel === 'pass_only')
+        ? undefined
+        : mapProjectFeedbackThread(submission.feedback_thread, {
+            transcriptIncluded: !summary,
+          }),
   };
 };
 
@@ -263,9 +278,7 @@ export const watchProjectResolution = <T extends {status: ProjectStatus}>({
       if (!isActive()) return false;
       if (!resolution) return true;
       onResolution(resolution);
-      return !['passed', 'review_unavailable', 'needs_changes'].includes(
-        resolution.status,
-      );
+      return !projectReviewPollingComplete(resolution.status);
     }),
     catchError(error => {
       if (!isActive()) return of(false);
@@ -326,7 +339,11 @@ export const openProjectInputAttachment = (input: {
       input.threadId || 'submission',
       attachmentId,
     ].join(':');
-    return attachmentFlights(key, () => openChatAttachment(input.file, boundary, 'project', id => publicId(id, 'ATTACHMENT')));
+    return attachmentFlights(key, () =>
+      openChatAttachment(input.file, boundary, 'project', id =>
+        publicId(id, 'ATTACHMENT'),
+      ),
+    );
   })();
 
 export const sendProjectFeedbackMessage = async (
