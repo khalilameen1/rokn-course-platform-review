@@ -67,7 +67,8 @@ final class OperatingCostPool extends Model
     /** @return BelongsTo<Course, $this> */
     public function course(): BelongsTo
     {
-        return $this->belongsTo(Course::class);
+        // Invoice history retains the original course, even after archival.
+        return $this->belongsTo(Course::class)->withTrashed();
     }
 
     /** @return BelongsTo<User, $this> */

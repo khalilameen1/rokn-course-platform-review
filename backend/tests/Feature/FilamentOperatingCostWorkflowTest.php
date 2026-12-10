@@ -113,12 +113,18 @@ final class FilamentOperatingCostWorkflowTest extends TestCase
 
     public function test_archived_originals_remain_selectable_but_new_revision_attribution_is_rejected(): void
     {
-        $canonical = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'الكورس الأصلي', 'price' => 100]);
-        $revision = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'نسخة تأليف', 'price' => 100]);
+        $canonical = Course::query()->forceCreate(['tenant_id' => 1, 'name_en' => 'Design 50%_live', 'price' => 100]);
+        $revision = Course::query()->forceCreate(['tenant_id' => 1, 'name_ar' => 'نسخة تأليف', 'name_en' => 'Design 50%_live', 'price' => 100]);
         CourseAuthoringRevision::query()->create(['canonical_course_id' => $canonical->id, 'revision_course_id' => $revision->id,
             'base_authoring_version' => 1, 'status' => CourseAuthoringRevision::ARCHIVED, 'clone_key' => (string) Str::uuid()]);
         $canonical->delete();
-        self::assertSame([$canonical->id], array_keys(app(AdminOperatingCostReadService::class)->courseOptions('')));
+        $reader = app(AdminOperatingCostReadService::class);
+        self::assertSame([$canonical->id => 'Design 50%_live — مؤرشف'], $reader->courseOptions('50%_live'));
+        self::assertSame('Design 50%_live — مؤرشف', $reader->courseLabel($canonical->id));
+        self::assertSame([$canonical->id], array_keys($reader->courseOptions('')));
+        $canonicalInvoice = OperatingCostPool::query()->create([...$this->fields(), 'course_id' => $canonical->id]);
+        Livewire::test(ListOperatingCosts::class)->filterTable('criteria', ['course_id' => $canonical->id])
+            ->assertCanSeeTableRecords([$canonicalInvoice])->assertSee('Design 50%_live');
         Livewire::test(CreateOperatingCost::class)->fillForm([...$this->fields(), 'course_id' => $revision->id])->call('create')->assertHasFormErrors(['course_id']);
         $invoice = OperatingCostPool::query()->create([...$this->fields(), 'course_id' => $revision->id]);
         Livewire::test(EditOperatingCost::class, ['record' => $invoice->id])->fillForm(['name' => 'محفوظ'])->call('save')->assertHasNoFormErrors();

@@ -8,14 +8,13 @@ use App\Models\Course;
 use App\Models\OperatingCostPool;
 use App\Models\Setting;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 final class AdminOperatingCostReadService
 {
     /** @return Builder<OperatingCostPool> */
     public function invoices(): Builder
     {
-        return OperatingCostPool::query()->with(['course' => fn ($query) => $query->getQuery()->withoutGlobalScope(SoftDeletingScope::class)]);
+        return OperatingCostPool::query()->with('course');
     }
 
     /** @return Builder<Course> */
@@ -26,9 +25,12 @@ final class AdminOperatingCostReadService
 
     public function courseOptions(string $search): array
     {
-        return $this->courses()->where('name_ar', 'like', '%'.$search.'%')->orderBy('name_ar')->limit(50)
-            ->get(['id', 'name_ar', 'deleted_at'])->mapWithKeys(fn (Course $course): array => [
-                $course->id => $course->name_ar.($course->trashed() ? ' — مؤرشف' : ''),
+        $search = trim($search);
+
+        return $this->courses()->when($search !== '', fn (Builder $query) => $query->nameContains($search))
+            ->orderBy('name_ar')->orderBy('id')->limit(50)
+            ->get(['id', 'name_ar', 'name_en', 'deleted_at'])->mapWithKeys(fn (Course $course): array => [
+                $course->id => $this->formatCourseLabel($course),
             ])->all();
     }
 
@@ -39,7 +41,12 @@ final class AdminOperatingCostReadService
         }
         $course = Course::withTrashed()->find($id);
 
-        return $course ? $course->name_ar.($course->trashed() ? ' — مؤرشف' : '') : 'كورس سابق';
+        return $course ? $this->formatCourseLabel($course) : 'كورس سابق';
+    }
+
+    private function formatCourseLabel(Course $course): string
+    {
+        return ($course->title ?? 'كورس سابق').($course->trashed() ? ' — مؤرشف' : '');
     }
 
     public function settings(): Setting

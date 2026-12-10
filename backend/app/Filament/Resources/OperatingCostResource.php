@@ -105,7 +105,7 @@ final class OperatingCostResource extends DomainResource
             TextColumn::make('period_end')->label('الفترة')->date('Y-m-d')->sortable()->visibleFrom('md')
                 ->description(fn (OperatingCostPool $record): string => 'من '.$record->period_start->format('Y-m-d')),
             TextColumn::make('scope')->label('النطاق')->wrap()->visibleFrom('md')
-                ->state(fn (OperatingCostPool $record): string => $record->course->name_ar ?? ($record->getAttribute('course_id') === null ? 'كل المنصة' : 'كورس سابق')),
+                ->state(fn (OperatingCostPool $record): string => $record->course->title ?? ($record->getAttribute('course_id') === null ? 'كل المنصة' : 'كورس سابق')),
         ])->defaultSort('period_end', 'desc')->defaultPaginationPageOption(30)->paginated([10, 30, 50, 100])->poll('30s')
             ->filters([
                 SelectFilter::make('service_key')->label('الخدمة')->options(OperatingCostPool::SERVICES),
