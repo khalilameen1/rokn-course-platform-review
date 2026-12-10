@@ -83,11 +83,6 @@ export default function CourseOutline({
   const hasProjects = course.modules.some(
     module => moduleProjects(module).length > 0,
   );
-  const courseCompleted = course.modules.every(
-    module =>
-      module.reels.every(reel => reel.isCompleted) &&
-      moduleProjects(module).every(project => project.status === 'passed'),
-  );
   const certificateIncluded = includesCourseCertificate(course);
   const certificateUpgrade =
     !course.certificateRevoked &&
@@ -190,7 +185,6 @@ export default function CourseOutline({
         requiredFeature={
           typeof upgradeIntent === 'string' ? upgradeIntent : undefined
         }
-        completed={courseCompleted}
         courseId={course.id}
         courseTitle={course.title}
         onClose={() => setUpgradeIntent(false)}

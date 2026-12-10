@@ -1,4 +1,7 @@
-import {BottomSheetScrollView, BottomSheetTextInput} from '@gorhom/bottom-sheet';
+import {
+  BottomSheetScrollView,
+  BottomSheetTextInput,
+} from '@gorhom/bottom-sheet';
 import {useNavigation} from '@react-navigation/native';
 import type {RootNavigation} from '../../navigation/types';
 import {openGuestLogin} from '../../navigation/journeyNavigation';
@@ -284,7 +287,6 @@ export default function Certificates({
 
       <FullTrackUpgradeSheet
         requiredFeature="certificate"
-        completed
         courseId={selectedGrantCourse?.id || ''}
         courseTitle={selectedGrantCourse?.title || ''}
         onClose={() => selectGrantCourse(null)}
@@ -304,66 +306,68 @@ export default function Certificates({
         </Pressable>
       )}
 
-      <ActionSheet visible={Boolean(issueCourse)} onClose={closeIssueCertificate}
-        heightPercent={68} maxWidth={760} dismissOnBackdrop={false}>
-          <View
-            accessibilityLabel="إصدار الشهادة"
-            accessibilityViewIsModal
-            style={[styles.sheet, styles.issueSheet]}>
-            <BottomSheetScrollView
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={[
-                styles.detailCopy,
-                {
-                  paddingBottom: Math.max(
-                    Spacing.xl,
-                    insets.bottom + Spacing.md,
-                  ),
-                  paddingLeft: Math.max(Spacing.xl, insets.left + Spacing.md),
-                  paddingRight: Math.max(Spacing.xl, insets.right + Spacing.md),
-                },
-              ]}>
-              <CertificateNameForm
-                inputComponent={BottomSheetTextInput}
-                controller={controller}
-                onCancel={closeIssueCertificate}
-              />
-            </BottomSheetScrollView>
-          </View>
+      <ActionSheet
+        visible={Boolean(issueCourse)}
+        onClose={closeIssueCertificate}
+        heightPercent={68}
+        maxWidth={760}
+        dismissOnBackdrop={false}>
+        <View
+          accessibilityLabel="إصدار الشهادة"
+          accessibilityViewIsModal
+          style={[styles.sheet, styles.issueSheet]}>
+          <BottomSheetScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[
+              styles.detailCopy,
+              {
+                paddingBottom: Math.max(Spacing.xl, insets.bottom + Spacing.md),
+                paddingLeft: Math.max(Spacing.xl, insets.left + Spacing.md),
+                paddingRight: Math.max(Spacing.xl, insets.right + Spacing.md),
+              },
+            ]}>
+            <CertificateNameForm
+              inputComponent={BottomSheetTextInput}
+              controller={controller}
+              onCancel={closeIssueCertificate}
+            />
+          </BottomSheetScrollView>
+        </View>
       </ActionSheet>
 
-      <ActionSheet visible={Boolean(selectedCertificate)} onClose={closeSelectedCertificate}
-        heightPercent={94} maxWidth={760} dismissOnBackdrop={false}>
+      <ActionSheet
+        visible={Boolean(selectedCertificate)}
+        onClose={closeSelectedCertificate}
+        heightPercent={94}
+        maxWidth={760}
+        dismissOnBackdrop={false}>
+        <View
+          accessibilityLabel="تفاصيل الشهادة"
+          accessibilityViewIsModal
+          style={styles.sheet}>
           <View
-            accessibilityLabel="تفاصيل الشهادة"
-            accessibilityViewIsModal
-            style={styles.sheet}>
-            <View
-              style={[
-                styles.detailHeader,
-                {
-                  paddingLeft: Math.max(Spacing.md, insets.left + Spacing.md),
-                  paddingRight: Math.max(Spacing.md, insets.right + Spacing.md),
-                },
+            style={[
+              styles.detailHeader,
+              {
+                paddingLeft: Math.max(Spacing.md, insets.left + Spacing.md),
+                paddingRight: Math.max(Spacing.md, insets.right + Spacing.md),
+              },
+            ]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="إغلاق تفاصيل الشهادة"
+              onPress={() => closeSelectedCertificate()}
+              style={({pressed}) => [
+                styles.closeDetail,
+                pressed && styles.detailActionPressed,
               ]}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="إغلاق تفاصيل الشهادة"
-                onPress={() => closeSelectedCertificate()}
-                style={({pressed}) => [
-                  styles.closeDetail,
-                  pressed && styles.detailActionPressed,
-                ]}>
-                <Text style={styles.closeDetailText}>إغلاق</Text>
-              </Pressable>
-            </View>
-            <BottomSheetScrollView showsVerticalScrollIndicator={false}>
-              <CertificateDetailContent
-                controller={controller}
-                ownsBottomInset
-              />
-            </BottomSheetScrollView>
+              <Text style={styles.closeDetailText}>إغلاق</Text>
+            </Pressable>
           </View>
+          <BottomSheetScrollView showsVerticalScrollIndicator={false}>
+            <CertificateDetailContent controller={controller} ownsBottomInset />
+          </BottomSheetScrollView>
+        </View>
       </ActionSheet>
     </View>
   );

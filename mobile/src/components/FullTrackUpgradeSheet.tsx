@@ -26,7 +26,6 @@ type Props = {
   visible: boolean;
   courseId: string;
   courseTitle: string;
-  completed?: boolean;
   onClose: () => void;
   onUpgraded?: () => void | Promise<void>;
   embedded?: boolean;
