@@ -152,6 +152,42 @@ final class CourseAttachmentLearnerLifecycleTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_signed_browser_file_uses_the_current_published_attachment_and_stops_after_withdrawal(): void
+    {
+        $this->original->update(['platform' => 'computer']);
+        $before = $this->metadata($this->original->id);
+        self::assertSame('computer', $before['platform']);
+        self::assertArrayNotHasKey('download_proof', $before);
+        self::assertStringContainsString('/course-attachments/', $before['download_url']);
+        $browser = ['Authorization' => ''];
+        $original = $this->get($before['download_url'], $browser)->assertOk();
+        self::assertSame('original bytes', $original->streamedContent());
+
+        Storage::disk('learner-attachments')->put('replacement.txt', 'replacement bytes');
+        $draft = $this->revisions->draftFor($this->course);
+        $draft->pdfs()->firstOrFail()->update([
+            'file_path' => 'replacement.txt', 'original_filename' => 'replacement.txt', 'file_size' => 17,
+        ]);
+        $unpublished = $this->get($before['download_url'], $browser)->assertOk();
+        self::assertSame('original bytes', $unpublished->streamedContent());
+        $this->publish($draft);
+
+        $current = $this->metadata($this->original->id);
+        self::assertNotSame($before['download_version'], $current['download_version']);
+        foreach ([$before, $current] as $file) {
+            $response = $this->get($file['download_url'], $browser)->assertOk();
+            self::assertSame('replacement bytes', $response->streamedContent());
+        }
+
+        $draft = $this->revisions->draftFor($this->course->fresh());
+        $draft->pdfs()->firstOrFail()->update(['is_active' => false]);
+        $this->publish($draft);
+        foreach ([$before, $current] as $file) {
+            $this->get($file['download_url'], $browser)->assertForbidden();
+        }
+        Http::assertNothingSent();
+    }
+
     #[DataProvider('revocations')]
     public function test_old_published_identity_and_signed_link_cannot_bypass_current_revocation(string $reason): void
     {
