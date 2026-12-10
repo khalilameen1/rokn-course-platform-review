@@ -236,6 +236,97 @@ final class CourseChatLifecycleTest extends LearningPlatformTestCase
         Http::assertNothingSent();
     }
 
+    #[DataProvider('queuedChatReturnOrders')]
+    public function test_reopening_and_resending_keep_one_question_and_one_reply_in_the_original_course(array $order): void
+    {
+        Bus::fake();
+        Http::preventStrayRequests();
+        config([
+            'openrouter.api_key' => 'test-key',
+            'openrouter.default_model' => 'test/model',
+            'openrouter.allowed_models' => ['test/model'],
+            'openrouter.fallback_models' => [],
+        ]);
+        $answer = 'راجع ترتيب المشاهد';
+        Http::fake([
+            '*' => Http::response(['choices' => [['message' => ['content' => $answer]]]], 200),
+        ]);
+
+        $user = $this->user();
+        app(AiConsentService::class)->record($user, true);
+        $original = $this->course(['name_en' => 'Editing']);
+        $other = $this->course(['name_en' => 'Photography']);
+        foreach ([$original, $other] as $course) {
+            $purchase = $this->order($user, $course, Order::PAYMENT_METHOD_WALLET_COINS, 4000, 4000);
+            $plan = $this->paidPlanTerms($course);
+            DB::table('course_enrollments')->insert([
+                'user_id' => $user->id,
+                'course_id' => $course->id,
+                'order_id' => $purchase->id,
+                'access_plan_id' => $plan['id'],
+                'access_plan_snapshot' => json_encode($plan['snapshot'], JSON_THROW_ON_ERROR),
+                'is_active' => true,
+                'access_granted_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $requestId = (string) Str::uuid();
+        $question = 'إزاي أرتب المشاهد';
+        $send = fn () => $this->postJson("/api/v1/courses/{$original->id}/chat", [
+            'message' => $question, 'client_request_id' => $requestId,
+        ]);
+        $history = '/api/v1/course-chat/messages?course_id='.$original->id;
+        $this->actingAs($user, 'api')->withHeader('Accept-Language', 'ar');
+        $send()->assertOk()->assertJsonPath('data.turn_status', 'queued');
+        $worker = Bus::dispatched(GenerateCourseChatReply::class)->sole();
+        Http::assertNothingSent();
+
+        $expectedStatus = 'queued';
+        foreach ($order as $event) {
+            if ($event === 'worker') {
+                app()->call([$worker, 'handle']);
+                $expectedStatus = 'completed';
+            } elseif ($event === 'retry') {
+                $send()->assertOk()->assertJsonPath('data.turn_status', $expectedStatus);
+            } else {
+                $this->getJson('/api/v1/course-chat/messages?course_id='.$other->id)
+                    ->assertOk()->assertJsonCount(0, 'data.messages');
+                $this->getJson($history)->assertOk()
+                    ->assertJsonCount(2, 'data.messages')
+                    ->assertJsonPath('data.messages.0.text', $question)
+                    ->assertJsonPath('data.messages.1.delivery_status', $expectedStatus);
+            }
+        }
+
+        $this->getJson('/api/v1/course-chat/turns/'.$requestId)->assertOk()
+            ->assertJsonPath('data.turn_status', 'completed')->assertJsonPath('data.message', $answer);
+        $this->getJson($history)->assertOk()->assertJsonCount(2, 'data.messages')
+            ->assertJsonPath('data.messages.0.role', 'user')
+            ->assertJsonPath('data.messages.0.text', $question)
+            ->assertJsonPath('data.messages.0.client_request_id', $requestId)
+            ->assertJsonPath('data.messages.1.role', 'assistant')
+            ->assertJsonPath('data.messages.1.text', $answer)
+            ->assertJsonPath('data.messages.1.client_request_id', $requestId);
+        self::assertSame('completed', AiUsageEvent::query()->where('request_id', $requestId)->sole()->status);
+        Bus::assertDispatchedTimes(GenerateCourseChatReply::class, 1);
+        Http::assertSentCount(1);
+    }
+
+    /** @return iterable<string, array{list<string>}> */
+    public static function queuedChatReturnOrders(): iterable
+    {
+        $events = ['reopen', 'retry', 'worker'];
+        foreach ($events as $first) {
+            foreach (array_diff($events, [$first]) as $second) {
+                $last = array_values(array_diff($events, [$first, $second]))[0];
+
+                yield "$first, $second, $last" => [[$first, $second, $last]];
+            }
+        }
+    }
+
     public static function technicalCourseChatQuestions(): array
     {
         return [
@@ -486,8 +577,8 @@ final class CourseChatLifecycleTest extends LearningPlatformTestCase
         $course = $this->course();
         $turns = app(CourseChatTurnService::class);
         $start = fn (string $id) => $turns->begin($user->id, $course->id, null, null, $id, 'سؤال', 'ar', 'prompt-v1');
-        $live = $start((string) \Illuminate\Support\Str::uuid());
-        $stalled = $start((string) \Illuminate\Support\Str::uuid());
+        $live = $start((string) Str::uuid());
+        $stalled = $start((string) Str::uuid());
         $stalled->forceFill(['updated_at' => now()->subHour()])->save();
 
         $this->assertSame(0, $turns->recoverOpenTurns(1));
