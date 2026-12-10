@@ -30,7 +30,7 @@ final class SavedLibraryService
 
     public function folders(User $user, bool $withCover = true): Collection
     {
-        $folders = SavedFolder::query()->where('user_id', $user->id)
+        $folders = SavedFolder::query()->ownedBy($user)
             ->orderByDesc('created_at')->orderByDesc('id')
             ->limit(self::MAX_FOLDERS_PER_USER)->get();
         $this->reads->loadSummaries($user, $folders, withCover: $withCover);
@@ -49,7 +49,7 @@ final class SavedLibraryService
                 User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
                 $byRequest = SavedFolder::query()
-                    ->where('user_id', $user->id)
+                    ->ownedBy($user)
                     ->where('client_request_id', $requestId)
                     ->first();
                 if ($byRequest) {
@@ -62,14 +62,14 @@ final class SavedLibraryService
                 }
 
                 $existing = SavedFolder::query()
-                    ->where('user_id', $user->id)
+                    ->ownedBy($user)
                     ->where('normalized_name', $normalizedName)
                     ->first();
                 if ($existing) {
                     return [$existing, false, false, false];
                 }
 
-                if (SavedFolder::query()->where('user_id', $user->id)->count() >= self::MAX_FOLDERS_PER_USER) {
+                if (SavedFolder::query()->ownedBy($user)->count() >= self::MAX_FOLDERS_PER_USER) {
                     return [null, false, false, true];
                 }
 
@@ -110,7 +110,7 @@ final class SavedLibraryService
     /** @return array{folder:SavedFolder,lessons:LengthAwarePaginator}|null */
     public function folderLessons(User $user, int $folderId, int $perPage, ?int $page = null): ?array
     {
-        $folder = SavedFolder::query()->where('user_id', $user->id)->find($folderId);
+        $folder = SavedFolder::query()->ownedBy($user)->find($folderId);
         if (! $folder) {
             return null;
         }
@@ -127,11 +127,9 @@ final class SavedLibraryService
         }
 
         $aliases = $this->revisions->equivalentEntityIds(Lesson::class, (int) $lesson->id);
-        $savedFolderIds = DB::table('saved_folder_lessons')
-            ->join('saved_folders', 'saved_folders.id', '=', 'saved_folder_lessons.saved_folder_id')
-            ->where('saved_folders.user_id', $user->id)
-            ->whereIn('saved_folder_lessons.lesson_id', $aliases)
-            ->pluck('saved_folders.id')
+        $savedFolderIds = $this->reads->ownedMemberships($user)
+            ->whereIn('lesson_id', $aliases)
+            ->pluck('saved_folder_id')
             ->map(fn ($folderId) => (int) $folderId)
             ->flip();
 
@@ -169,13 +167,11 @@ final class SavedLibraryService
                 $aliasToCurrent->put((int) $id, (int) $currentId);
             }
         }
-        $savedCurrentIds = DB::table('saved_folder_lessons')
-            ->join('saved_folders', 'saved_folders.id', '=', 'saved_folder_lessons.saved_folder_id')
-            ->where('saved_folders.user_id', $user->id)
-            ->whereIn('saved_folder_lessons.lesson_id', $aliasToCurrent->keys())
+        $savedCurrentIds = $this->reads->ownedMemberships($user)
+            ->whereIn('lesson_id', $aliasToCurrent->keys())
             ->distinct()
-            ->orderBy('saved_folder_lessons.lesson_id')
-            ->pluck('saved_folder_lessons.lesson_id')
+            ->orderBy('lesson_id')
+            ->pluck('lesson_id')
             ->map(fn ($id) => (int) $aliasToCurrent->get((int) $id))
             ->unique()
             ->flip();
@@ -193,7 +189,7 @@ final class SavedLibraryService
         return DB::transaction(function () use ($folderId, $user, $lessonId): array {
             $folder = SavedFolder::query()
                 ->whereKey($folderId)
-                ->where('user_id', $user->id)
+                ->ownedBy($user)
                 ->lockForUpdate()
                 ->first();
             $lesson = $this->publishedLesson($lessonId);
@@ -244,7 +240,7 @@ final class SavedLibraryService
     {
         return (bool) SavedFolder::query()
             ->whereKey($folderId)
-            ->where('user_id', $user->id)
+            ->ownedBy($user)
             ->delete();
     }
 
@@ -262,7 +258,7 @@ final class SavedLibraryService
         return DB::transaction(function () use ($user, $folderId, $aliases): array {
             $folder = SavedFolder::query()
                 ->whereKey($folderId)
-                ->where('user_id', $user->id)
+                ->ownedBy($user)
                 ->lockForUpdate()
                 ->first();
             $removed = $folder
@@ -271,10 +267,8 @@ final class SavedLibraryService
                     ->whereIn('lesson_id', $aliases)
                     ->delete()
                 : 0;
-            $stillSaved = DB::table('saved_folder_lessons')
-                ->join('saved_folders', 'saved_folders.id', '=', 'saved_folder_lessons.saved_folder_id')
-                ->where('saved_folders.user_id', $user->id)
-                ->whereIn('saved_folder_lessons.lesson_id', $aliases)
+            $stillSaved = $this->reads->ownedMemberships($user)
+                ->whereIn('lesson_id', $aliases)
                 ->exists();
 
             return ['removed' => $removed, 'still_saved' => $stillSaved];
@@ -287,7 +281,7 @@ final class SavedLibraryService
 
         return DB::transaction(function () use ($user, $aliases): int {
             $folders = SavedFolder::query()
-                ->where('user_id', $user->id)
+                ->ownedBy($user)
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->pluck('id');

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\UnicodeText;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -38,6 +39,15 @@ class SavedFolder extends Model
         $clean = UnicodeText::clean($name, false);
 
         return $clean === 'للمشاهدة لاحقًا' ? self::WATCH_LATER_NAME : $clean;
+    }
+
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeOwnedBy(Builder $query, User $owner): Builder
+    {
+        return $query->where('saved_folders.user_id', $owner->id);
     }
 
     /**

@@ -18,14 +18,20 @@ final readonly class SavedLessonQuery
 {
     public function __construct(private CourseRevisionResolver $revisions) {}
 
+    public function ownedMemberships(User $user): QueryBuilder
+    {
+        return DB::table('saved_folder_lessons')->whereIn(
+            'saved_folder_id',
+            SavedFolder::query()->ownedBy($user)->select('id')
+        );
+    }
+
     private function memberships(User $user, ?int $folderId = null): QueryBuilder
     {
-        $resolved = DB::table('saved_folder_lessons as saves')
-            ->join('saved_folders as owner', 'owner.id', '=', 'saves.saved_folder_id')
-            ->where('owner.user_id', $user->id)
-            ->when($folderId !== null, fn ($query) => $query->where('saves.saved_folder_id', $folderId))
-            ->select('saves.id', 'saves.saved_folder_id', 'saves.lesson_id', 'saves.created_at')
-            ->selectSub($this->revisions->currentLearnerEntitySubquery(Lesson::class, 'saves.lesson_id'), 'replacement_id');
+        $resolved = $this->ownedMemberships($user)
+            ->when($folderId !== null, fn ($query) => $query->where('saved_folder_id', $folderId))
+            ->select('id', 'saved_folder_id', 'lesson_id', 'created_at')
+            ->selectSub($this->revisions->currentLearnerEntitySubquery(Lesson::class, 'saved_folder_lessons.lesson_id'), 'replacement_id');
 
         $published = Lesson::query()->publishedLearningGraph()->select('lessons.id');
 

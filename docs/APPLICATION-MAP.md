@@ -761,6 +761,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 
 قائمة اختيار المجلد والحفظ يرجعوا لنفس قاعدة الدرس المنشور في [Lesson::publishedLearningGraph](../backend/app/Models/Lesson.php) وقرار الحفظ بيقراها بعد قفل المجلد
 
+[SavedFolder::ownedBy](../backend/app/Models/SavedFolder.php) يحدد مجلدات الطالب وتشترك قراءة العضويات المسجلة في [SavedLessonQuery](../backend/app/Services/SavedLessonQuery.php) بين عرض المكتبة وحالة زر الحفظ والحذف من مجلد
+
 **البيانات**<br>
 [SavedFolder](../backend/app/Models/SavedFolder.php) → `saved_folders` · [Lesson](../backend/app/Models/Lesson.php) → `lessons`
 
