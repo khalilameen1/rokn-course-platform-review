@@ -936,6 +936,75 @@ final class CourseCheckoutServiceTest extends TestCase
         ]);
     }
 
+    #[DataProvider('providerCaptureObservations')]
+    public function test_checkout_and_reconciliation_use_the_payment_record_when_3ds_also_succeeds(?string $paymentStatus, bool $transactionFacts = false, bool $successEnvelope = false): void
+    {
+        [$user, $course] = $this->fixture(0, 200);
+        $course->accessPlans()->where('code', 'basic')->update(['price_egp' => '50.00']);
+        config([
+            'kashier.mode' => 'test',
+            'kashier.test.api_key' => 'course-capture-test-key',
+            'kashier.test.secret_key' => 'course-capture-test-secret',
+            'kashier.test.mid' => 'course-capture-test-merchant',
+        ]);
+        $this->actingAs($user, 'api');
+        $quoteId = $this->postJson('/api/v1/course-checkouts', [
+            'course_id' => $course->id, 'access_plan_code' => 'basic',
+            'channel' => 'direct', 'mode' => 'purchase',
+        ])->assertOk()->assertJsonPath('data.final_price', 4000)->json('data.id');
+        $endpoint = '/api/v1/course-checkouts/'.$quoteId;
+        $reference = $this->postJson($endpoint.'/authorize')->assertOk()
+            ->assertJsonPath('data.status', 'pending_payment')->json('data.payment.order_ref');
+        $order = Order::byOrderRef($reference)->sole();
+        // The PAY and 3DS operation names are already covered by the
+        // reconciliation transaction-ID fixture; this response omits order status.
+        $transactions = [
+            ['operation' => '3dsecure_verify', 'status' => 'SUCCESS', 'transactionId' => 'VERIFIED-CARD'],
+        ];
+        if ($paymentStatus !== null) {
+            array_unshift($transactions, [
+                'operation' => 'pay', 'status' => $paymentStatus, 'transactionId' => 'COURSE-CAPTURE',
+            ]);
+        }
+        $orderFacts = ['merchantOrderId' => $reference, 'currency' => 'EGP', 'amount' => '40.00'];
+        if ($transactionFacts) {
+            $transactions[0] += $orderFacts;
+            $transactions[1] += ['currency' => 'EGP', 'amount' => '20.00'];
+            $transactions = array_reverse($transactions);
+        }
+        $provider = ['transactions' => $transactions] + ($transactionFacts ? [] : $orderFacts);
+        if ($successEnvelope) {
+            $provider['status'] = 'SUCCESS';
+        }
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://test-api.kashier.io/payments/orders/'.$reference => Http::response(['response' => $provider]),
+        ]);
+
+        $captured = $paymentStatus === 'PAID';
+        $expectedStatus = $captured ? 'completed' : 'pending_payment';
+        $this->postJson($endpoint.'/resume')->assertOk()->assertJsonPath('data.status', $expectedStatus);
+        $this->artisan('payments:reconcile-kashier', ['--restart' => true])->assertSuccessful();
+        $this->postJson($endpoint.'/resume')->assertOk()->assertJsonPath('data.status', $expectedStatus);
+        self::assertSame($captured ? 'COURSE-CAPTURE' : null, $order->fresh()->transaction_id);
+        self::assertSame($captured ? Order::FINANCIAL_SETTLED : Order::FINANCIAL_PENDING, $order->fresh()->financial_status);
+        self::assertSame($captured ? 1 : 0, CourseEnrollment::query()->where('course_id', $course->id)->count());
+        self::assertSame($captured ? 100 : 200, $user->fresh()->wallet_reward_coins);
+        $this->assertDatabaseCount('bills', $captured ? 1 : 0);
+    }
+
+    /** @return array<string, array{?string, bool?, bool?}> */
+    public static function providerCaptureObservations(): array
+    {
+        return [
+            '3DS only' => [null],
+            'successful envelope with only 3DS' => [null, false, true],
+            'payment pending before 3DS success' => ['PENDING'],
+            'payment captured before 3DS success' => ['PAID'],
+            'payment facts follow 3DS in the list' => ['PAID', true],
+        ];
+    }
+
     public function test_dashboard_shows_historical_plan_price_reward_debit_and_effective_cash_per_tier(): void
     {
         [$user, $course, $checkouts] = $this->fixture(0, 200);

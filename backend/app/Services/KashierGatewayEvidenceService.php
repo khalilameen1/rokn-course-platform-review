@@ -12,6 +12,8 @@ final readonly class KashierGatewayEvidenceService
     /** Kashier reports the charged amount in EGP; anything beyond sub-piastre noise is a different payment. */
     public const AMOUNT_TOLERANCE_EGP = '0.009';
 
+    private const CAPTURE_OPERATIONS = ['PAY', 'CAPTURE', 'SALE', 'PURCHASE'];
+
     public function transactionIdConflicts(Order $order, ?string $transactionId): bool
     {
         return $transactionId !== null
@@ -76,38 +78,18 @@ final readonly class KashierGatewayEvidenceService
         $status = $this->reportedStatus($response);
 
         if ($status === '') {
-            $transactions = $response['response']['transactions']
-                ?? $response['data']['transactions']
-                ?? $response['transactions']
-                ?? [];
-            if (is_array($transactions)) {
-                foreach (array_reverse($transactions) as $transaction) {
-                    if (! is_array($transaction)) {
-                        continue;
-                    }
-                    $transactionStatus = strtoupper(trim((string) (
-                        $transaction['status'] ?? $transaction['paymentStatus'] ?? ''
-                    )));
-                    $operation = strtoupper(trim((string) (
-                        $transaction['operation'] ?? $transaction['type'] ?? ''
-                    )));
-                    if ($this->isCaptureStatus($transactionStatus)) {
-                        if (str_contains($operation, 'REFUND')) {
-                            return 'REFUNDED';
-                        }
-                        if (str_contains($operation, 'CHARGEBACK') || str_contains($operation, 'DISPUTE')) {
-                            return 'CHARGEBACK';
-                        }
-                        if (str_contains($operation, 'REVERS') || str_contains($operation, 'VOID')) {
-                            return 'REVERSED';
-                        }
-                        if (in_array($operation, ['PAY', 'CAPTURE', 'SALE', 'PURCHASE'], true)) {
-                            return 'CAPTURED';
-                        }
-                    }
-                    if (preg_match('/\A[A-Z0-9_-]{1,32}\z/D', $transactionStatus) === 1) {
-                        return $transactionStatus;
-                    }
+            foreach (array_reverse($this->financialTransactions($response)) as $transaction) {
+                $operation = $this->transactionOperation($transaction);
+                if ($operation !== '' && ! in_array($operation, self::CAPTURE_OPERATIONS, true)) {
+                    continue;
+                }
+
+                $transactionStatus = $this->transactionStatus($transaction);
+                if ($operation !== '' && $this->isCaptureStatus($transactionStatus)) {
+                    return 'CAPTURED';
+                }
+                if (preg_match('/\A[A-Z0-9_-]{1,32}\z/D', $transactionStatus) === 1) {
+                    return $transactionStatus;
                 }
             }
         }
@@ -126,26 +108,11 @@ final readonly class KashierGatewayEvidenceService
         if (! $response) {
             return [];
         }
-        $transactions = $response['response']['transactions']
-            ?? $response['data']['transactions']
-            ?? $response['transactions']
-            ?? null;
-        if (! is_array($transactions)) {
-            return [];
-        }
-
         $orderPartiallyRefunded = in_array($this->reportedStatus($response), ['PARTIAL_REFUND', 'PARTIALLY_REFUNDED'], true);
         $events = [];
-        foreach ($transactions as $transaction) {
-            if (! is_array($transaction)) {
-                continue;
-            }
-            $transactionStatus = strtoupper(trim((string) (
-                $transaction['status'] ?? $transaction['paymentStatus'] ?? ''
-            )));
-            $operation = strtoupper(trim((string) (
-                $transaction['operation'] ?? $transaction['type'] ?? ''
-            )));
+        foreach ($this->financialTransactions($response) as $transaction) {
+            $transactionStatus = $this->transactionStatus($transaction);
+            $operation = $this->transactionOperation($transaction);
             if (! in_array($transactionStatus, [
                 'SUCCESS', 'CAPTURED', 'PAID', 'REFUND', 'REFUNDED',
                 'FULLY_REFUNDED', 'PARTIAL_REFUND', 'PARTIALLY_REFUNDED',
@@ -237,12 +204,18 @@ final readonly class KashierGatewayEvidenceService
             ?? $response['data']['payment_status']
             ?? $response['paymentStatus']
             ?? $response['payment_status']
-            ?? $response['response']['status']
-            ?? $response['data']['status']
-            ?? $response['status']
             ?? null;
+        if ($status !== null) {
+            return strtoupper(trim((string) $status));
+        }
 
-        return strtoupper(trim((string) $status));
+        $envelope = strtoupper(trim((string) (
+            $response['response']['status'] ?? $response['data']['status'] ?? $response['status'] ?? ''
+        )));
+
+        // When the API includes individual transactions, a successful
+        // envelope alone does not distinguish card verification from payment.
+        return $envelope === 'SUCCESS' && $this->transactionHistory($response) !== [] ? '' : $envelope;
     }
 
     /** @param array<string,mixed> $event @param array<string,mixed> $envelope */
@@ -301,24 +274,12 @@ final readonly class KashierGatewayEvidenceService
             return $direct;
         }
 
-        $transactions = $response['response']['transactions']
-            ?? $response['data']['transactions']
-            ?? $response['transactions']
-            ?? [];
-        if (! is_array($transactions)) {
-            return null;
-        }
-
         $successful = array_values(array_filter(
-            $transactions,
-            static fn (mixed $transaction): bool => is_array($transaction)
-                && in_array(strtoupper(trim((string) ($transaction['status'] ?? ''))), [
-                    'SUCCESS', 'CAPTURED',
-                ], true)
+            $this->financialTransactions($response),
+            fn (array $transaction): bool => $this->isCaptureStatus($this->transactionStatus($transaction))
         ));
         foreach (array_reverse($successful) as $transaction) {
-            $operation = strtolower(trim((string) ($transaction['operation'] ?? '')));
-            if (! in_array($operation, ['pay', 'capture', 'sale', 'purchase'], true)) {
+            if (! in_array($this->transactionOperation($transaction), self::CAPTURE_OPERATIONS, true)) {
                 continue;
             }
             $id = $this->normalizeTransactionId(
@@ -338,6 +299,38 @@ final readonly class KashierGatewayEvidenceService
         }
 
         return null;
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function financialTransactions(array $response): array
+    {
+        // Verifying the cardholder does not authorize or capture the order.
+        return array_values(array_filter(
+            $this->transactionHistory($response),
+            fn (mixed $transaction): bool => is_array($transaction)
+                && $this->transactionOperation($transaction) !== '3DSECURE_VERIFY'
+        ));
+    }
+
+    /** @return array<array-key, mixed> */
+    private function transactionHistory(array $response): array
+    {
+        $transactions = $response['response']['transactions']
+            ?? $response['data']['transactions']
+            ?? $response['transactions']
+            ?? [];
+
+        return is_array($transactions) ? $transactions : [];
+    }
+
+    private function transactionStatus(array $transaction): string
+    {
+        return strtoupper(trim((string) ($transaction['status'] ?? $transaction['paymentStatus'] ?? '')));
+    }
+
+    private function transactionOperation(array $transaction): string
+    {
+        return strtoupper(trim((string) ($transaction['operation'] ?? $transaction['type'] ?? '')));
     }
 
     public function reversalType(string $paymentStatus): ?string
@@ -435,24 +428,25 @@ final readonly class KashierGatewayEvidenceService
         $payload = isset($response['kashier_api_response']) && is_array($response['kashier_api_response'])
             ? $response['kashier_api_response']
             : $response;
+        $transaction = $this->financialTransactions($payload)[0] ?? [];
 
         return [
             'merchant_order_id' => $this->firstValue($payload, [
                 'merchantOrderId', 'merchant_order_id', 'order_ref', 'response.merchantOrderId',
                 'response.merchant_order_id', 'response.order_ref', 'response.order.merchantOrderId',
                 'response.order.merchant_order_id', 'response.order.order_ref',
-                'response.transactions.0.merchantOrderId', 'data.merchantOrderId',
-                'data.merchant_order_id', 'data.order_ref',
-            ]),
+            ]) ?? $this->firstValue($transaction, ['merchantOrderId'])
+                ?? $this->firstValue($payload, ['data.merchantOrderId', 'data.merchant_order_id', 'data.order_ref']),
             'amount' => $this->firstValue($payload, [
                 'amount', 'amount.value', 'response.amount', 'response.amount.value',
                 'response.paymentAmount', 'response.totalAmount', 'response.order.amount',
-                'response.order.amount.value', 'response.transactions.0.amount', 'data.amount', 'data.amount.value',
-            ]),
+                'response.order.amount.value',
+            ]) ?? $this->firstValue($transaction, ['amount'])
+                ?? $this->firstValue($payload, ['data.amount', 'data.amount.value']),
             'currency' => $this->firstValue($payload, [
                 'currency', 'amount.currency', 'response.currency', 'response.amount.currency',
-                'response.order.currency', 'response.transactions.0.currency', 'data.currency', 'data.amount.currency',
-            ]),
+                'response.order.currency',
+            ]) ?? $this->firstValue($transaction, ['currency']) ?? $this->firstValue($payload, ['data.currency']),
         ];
     }
 
