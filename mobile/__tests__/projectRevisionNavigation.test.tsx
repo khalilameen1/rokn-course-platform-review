@@ -217,3 +217,54 @@ it.each([
     }
   },
 );
+
+it.each([
+  {sourceLesson: 'l2', replacementLesson: 'l22', anchor: 'l1'},
+  {sourceLesson: 'l1', replacementLesson: 'l11', anchor: 'l11'},
+])(
+  'uses the viewed reel as the publication reload anchor ($sourceLesson)',
+  async ({sourceLesson, replacementLesson, anchor}) => {
+    const previous = course('11', 2);
+    const load = jest.fn(async () => {});
+    const Harness = () => {
+      useReelsCourseRevision({
+        activeReel: useRef(previous.modules[0].reels[0]),
+        closedSessions: useRef(new Set<string>()),
+        currentIndex: useRef(0),
+        invalidateManifests: jest.fn(),
+        load,
+        loadedCourse: useRef(previous),
+        mounted: useRef(true),
+        pending: useRef(false),
+        reloadFlight: useRef(null),
+        setConnectionNote: jest.fn(),
+        setRefreshing: jest.fn(),
+      });
+      return null;
+    };
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(() => {
+      renderer = TestRenderer.create(<Harness />);
+    });
+    try {
+      await act(async () => {
+        publishCourseRevisionChange(
+          {
+            data: {
+              course_revision_changed: true,
+              course_id: previous.id,
+              current_lesson_id: replacementLesson,
+            },
+          },
+          sourceLesson,
+        );
+      });
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(load).toHaveBeenCalledWith(
+        expect.objectContaining({lessonId: anchor, index: 0}),
+      );
+    } finally {
+      await act(() => renderer.unmount());
+    }
+  },
+);

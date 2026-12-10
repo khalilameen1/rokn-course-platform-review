@@ -103,19 +103,24 @@ export const useReelsCourseRevision = ({
       const activeItem = current
         ? buildAccessibleFeed(current)[currentIndex.current]
         : undefined;
-      // A background project review may also announce publication. Only move
-      // to its replacement when that project's card is currently being viewed.
+      // A late watch or review response may announce publication after the
+      // learner moves on. Only follow a replacement for the item being viewed.
+      const visibleLessonId = activeReel.current?.lessonId;
+      const lessonId =
+        visibleLessonId && visibleLessonId === change.sourceLessonId
+          ? change.currentLessonId
+          : undefined;
       const projectId =
         activeItem?.type === 'project' &&
         activeItem.project.id === change.sourceProjectId
           ? change.currentProjectId
           : undefined;
-      reload(change.currentLessonId, projectId);
+      reload(lessonId, projectId);
     });
     return () => {
       unsubscribe();
     };
-  }, [currentIndex, loadedCourse, reload]);
+  }, [activeReel, currentIndex, loadedCourse, reload]);
 
   return reload;
 };
