@@ -1,4 +1,6 @@
+import {defer, filter, firstValueFrom, repeat, timer} from 'rxjs';
 import {isResourceUuid} from '../../../utils/resourceUuid';
+import {httpFailureOf} from '../../../constants/apiHttpError';
 import {requireProductFeature} from '../../../services/productFeatures';
 import {retryAfterMs} from '../../../services/networkExperience';
 import {
@@ -36,19 +38,24 @@ import {
   type SubmissionSyncResult,
 } from '../../../services/projectSubmissionTypes';
 
-const makeSubmissionForm = (pending: PendingProjectSubmission, slots?: string[]) => {
+const makeSubmissionForm = (
+  pending: PendingProjectSubmission,
+  slots?: string[],
+) => {
   const form = new FormData();
   if (pending.submissionText) {
     form.append('submission_text', pending.submissionText);
   }
-  if (slots) slots.forEach(id => form.append('submission_attachment_ids[]', id));
-  else pending.selectedFiles?.forEach(file =>
-    form.append('submission_files[]', {
-      uri: file.uri,
-      name: file.name,
-      type: file.type,
-    } as unknown as Blob),
-  );
+  if (slots)
+    slots.forEach(id => form.append('submission_attachment_ids[]', id));
+  else
+    pending.selectedFiles?.forEach(file =>
+      form.append('submission_files[]', {
+        uri: file.uri,
+        name: file.name,
+        type: file.type,
+      } as unknown as Blob),
+    );
   form.append('client_submission_id', pending.clientSubmissionId);
   return form;
 };
@@ -68,11 +75,20 @@ const stageProjectFiles = async (
 ) => {
   const files = pending.selectedFiles ?? [];
   if (files.length < 2) return undefined;
-  const received = retry ? asRecord(unwrapResponseData(await getProjectUploadSlots(
-    pending.projectId, pending.clientSubmissionId, headers,
-  )).slots) : {};
+  const received = retry
+    ? asRecord(
+        unwrapResponseData(
+          await getProjectUploadSlots(
+            pending.projectId,
+            pending.clientSubmissionId,
+            headers,
+          ),
+        ).slots,
+      )
+    : {};
   const total = files.every(file => Number(file.size) > 0)
-    ? files.reduce((sum, file) => sum + Number(file.size), 0) : null;
+    ? files.reduce((sum, file) => sum + Number(file.size), 0)
+    : null;
   const ids: string[] = [];
   let completed = 0;
   for (const [index, file] of files.entries()) {
@@ -82,20 +98,35 @@ const stageProjectFiles = async (
       const form = new FormData();
       form.append('client_submission_id', pending.clientSubmissionId);
       form.append('slot', String(index));
-      form.append('file', {uri: file.uri, name: file.name, type: file.type} as unknown as Blob);
+      form.append('file', {
+        uri: file.uri,
+        name: file.name,
+        type: file.type,
+      } as unknown as Blob);
       const response = await withUploadStallTimeout(
-        transport => postProjectUploadSlot(pending.projectId, form, {
-          ...transport, headers: {...headers, 'Content-Type': 'multipart/form-data'},
-        }),
-        {onUploadProgress: event => {
-          assertProjectSubmissionOwner(operation);
-          const loaded = Math.min(Number(event.loaded) || 0, file.size ?? Infinity);
-          publishProjectUploadProgress(pending.projectId, {loaded: completed + loaded, total});
-        }},
+        transport =>
+          postProjectUploadSlot(pending.projectId, form, {
+            ...transport,
+            headers: {...headers, 'Content-Type': 'multipart/form-data'},
+          }),
+        {
+          onUploadProgress: event => {
+            assertProjectSubmissionOwner(operation);
+            const loaded = Math.min(
+              Number(event.loaded) || 0,
+              file.size ?? Infinity,
+            );
+            publishProjectUploadProgress(pending.projectId, {
+              loaded: completed + loaded,
+              total,
+            });
+          },
+        },
       );
       assertProjectSubmissionOwner(operation);
       id = valueAsString(unwrapResponseData(response).id);
-      if (!isResourceUuid(id)) throw new Error('PROJECT_UPLOAD_RECEIPT_INVALID');
+      if (!isResourceUuid(id))
+        throw new Error('PROJECT_UPLOAD_RECEIPT_INVALID');
     }
     ids.push(id);
     completed += Number(file.size) || 0;
@@ -122,18 +153,10 @@ const parseSubmissionResult = (payload: DataRecord): SubmissionSyncResult => {
 };
 
 const waitFor = (milliseconds: number) =>
-  new Promise<void>(resolve => setTimeout(resolve, milliseconds));
+  firstValueFrom(timer(milliseconds));
 
-const requestStatus = (error: unknown): number | null => {
-  if (!error || typeof error !== 'object') return null;
-  const candidate = error as {
-    status?: unknown;
-    response?: {status?: unknown};
-  };
-  const status = Number(candidate.status ?? candidate.response?.status);
-  return Number.isFinite(status) && status > 0 ? status : null;
-};
-
+const requestStatus = (error: unknown): number | null =>
+  httpFailureOf(error).status || null;
 
 const reportUncertainSubmission = (
   source: 'unknown_upload' | 'invalid_ack',
@@ -169,49 +192,28 @@ const pollProjectSubmission = async (
     };
   }
 
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    if (attempt > 0) {
-      const delay = Math.min(
-        3500,
-        Math.max(700, Number(pending.pollAfterSeconds || 1) * 1000),
-      );
-      await waitFor(delay);
-    }
-    try {
-      assertProjectSubmissionOwner(operation);
-      const response = await getProjectSubmission(
-        canonicalSubmissionPublicId(pending.publicId),
-        12000,
-      );
-      assertProjectSubmissionOwner(operation);
-      const result = parseSubmissionResult(unwrapResponseData(response));
-      if (
-        result.submissionStatus === 'passed' ||
-        result.submissionStatus === 'review_unavailable' ||
-        result.submissionStatus === 'needs_changes'
-      ) {
-        return result;
-      }
-    } catch (error) {
-      assertProjectSubmissionOwner(operation);
-      if (
-        error instanceof Error &&
-        error.message === 'PROJECT_SUBMISSION_CONTRACT_INVALID'
-      ) {
-        throw error;
-      }
-      return {
-        submissionStatus: 'evaluating',
-        accepted: true,
-        canContinue: false,
-      };
-    }
-  }
-  return {
+  const waiting: SubmissionSyncResult = {
     submissionStatus: 'evaluating',
     accepted: true,
     canContinue: false,
   };
+  const id = pending.publicId;
+  const read = defer(async () => {
+    assertProjectSubmissionOwner(operation);
+    const response = await getProjectSubmission(canonicalSubmissionPublicId(id), 12000);
+    assertProjectSubmissionOwner(operation);
+    return parseSubmissionResult(unwrapResponseData(response));
+  });
+  try {
+    return await firstValueFrom(read.pipe(
+      repeat({count: attempts, delay: () => timer(Math.min(3500, Math.max(700, Number(pending.pollAfterSeconds || 1) * 1000)))}),
+      filter(({submissionStatus}) => submissionStatus === 'passed' || submissionStatus === 'review_unavailable' || submissionStatus === 'needs_changes'),
+    ), {defaultValue: waiting});
+  } catch (error) {
+    assertProjectSubmissionOwner(operation);
+    if (error instanceof Error && error.message === 'PROJECT_SUBMISSION_CONTRACT_INVALID') throw error;
+    return waiting;
+  }
 };
 
 const persistAcceptedSubmission = async (
@@ -367,20 +369,31 @@ const performProjectSubmissionSync = async (
   let response: unknown;
   try {
     assertProjectSubmissionOwner(operation);
-    const headers = {'X-Rokn-Trainer-Flow': pending.trainerRequested ? 'on-demand' : 'legacy'};
+    const headers = {
+      'X-Rokn-Trainer-Flow': pending.trainerRequested ? 'on-demand' : 'legacy',
+    };
     publishProjectUploadProgress(pending.projectId, {loaded: 0, total: null});
-    const slots = await stageProjectFiles(pending, operation, hasUnconfirmedUpload, headers);
+    const slots = await stageProjectFiles(
+      pending,
+      operation,
+      hasUnconfirmedUpload,
+      headers,
+    );
     assertProjectSubmissionOwner(operation);
     response = await withUploadStallTimeout(
       transport =>
-        postProjectSubmission(pending.projectId, makeSubmissionForm(pending, slots), {
-          ...transport,
-          headers: {
-            'Content-Type': 'multipart/form-data',
-            'Idempotency-Key': pending.clientSubmissionId,
-            ...headers,
+        postProjectSubmission(
+          pending.projectId,
+          makeSubmissionForm(pending, slots),
+          {
+            ...transport,
+            headers: {
+              'Content-Type': 'multipart/form-data',
+              'Idempotency-Key': pending.clientSubmissionId,
+              ...headers,
+            },
           },
-        }),
+        ),
       {
         onUploadProgress: event => {
           if (slots) return;

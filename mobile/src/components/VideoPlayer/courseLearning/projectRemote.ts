@@ -1,3 +1,15 @@
+import {
+  EMPTY,
+  catchError,
+  defer,
+  map,
+  of,
+  repeat,
+  switchMap,
+  takeWhile,
+  timer,
+} from 'rxjs';
+import {createSingleFlight} from '../../../utils/singleFlight';
 import {isResourceUuid} from '../../../utils/resourceUuid';
 import {
   getProject,
@@ -30,7 +42,7 @@ import {mapProjectFeedbackThread} from './projectFeedbackMapping';
 import {reviewFeedbackForStatus} from './projectJourney';
 import {publishCourseRevisionChange} from './playbackRevision';
 
-const attachmentFlights = new Map<string, Promise<void>>();
+const attachmentFlights = createSingleFlight<void>();
 
 /** The editor owns revision parsing and navigation after its draft is safe. */
 export const requestProjectRevisionConfirmation = (projectId: string) =>
@@ -241,39 +253,22 @@ export const watchProjectResolution = <T extends {status: ProjectStatus}>({
   maxAttempts?: number;
   initialDelayMs?: number;
 }): (() => void) => {
-  let cancelled = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let attempt = 0;
   const jitter =
-    Array.from(projectId).reduce(
-      (sum, character) => sum + character.charCodeAt(0),
-      0,
-    ) % 31;
+    Array.from(projectId).reduce((sum, char) => sum + char.charCodeAt(0), 0) %
+    31;
+  const wait = (ms: number) => timer(Math.round(ms * (0.85 + jitter / 100)));
 
-  const schedule = (delay: number) => {
-    timer = setTimeout(
-      () => void poll(),
-      Math.round(delay * (0.85 + jitter / 100)),
-    );
-  };
-  const poll = async () => {
-    if (cancelled || !isActive()) return;
-    attempt += 1;
-    try {
-      const resolution = await resolve(projectId);
-      if (cancelled || !isActive()) return;
-      if (resolution) {
-        onResolution(resolution);
-        if (
-          resolution.status === 'passed' ||
-          resolution.status === 'review_unavailable' ||
-          resolution.status === 'needs_changes'
-        ) {
-          return;
-        }
-      }
-    } catch (error) {
-      if (cancelled || !isActive()) return;
+  const read = defer(() => (isActive() ? resolve(projectId) : of(null))).pipe(
+    map(resolution => {
+      if (!isActive()) return false;
+      if (!resolution) return true;
+      onResolution(resolution);
+      return !['passed', 'review_unavailable', 'needs_changes'].includes(
+        resolution.status,
+      );
+    }),
+    catchError(error => {
+      if (!isActive()) return of(false);
       if (
         error instanceof Error &&
         [
@@ -282,32 +277,33 @@ export const watchProjectResolution = <T extends {status: ProjectStatus}>({
         ].includes(error.message)
       ) {
         onExhausted?.();
-        return;
+        return of(false);
       }
-    }
-    if (cancelled || !isActive()) return;
-    if (attempt >= maxAttempts) {
-      onExhausted?.();
-      return;
-    }
-    if (!cancelled && isActive()) {
-      // A delayed queue or a temporary outage is not a project decision.
-      // Keep the visible review fresh instead of silently abandoning it after
-      // five minutes, but reduce background read traffic during long waits.
-      schedule(
-        attempt >= 30
-          ? 30000
-          : Math.min(12000, 2200 * Math.pow(1.4, Math.min(7, attempt - 1))),
-      );
-    }
-  };
-
-  if (initialDelayMs > 0) schedule(initialDelayMs);
-  else void poll();
-  return () => {
-    cancelled = true;
-    if (timer) clearTimeout(timer);
-  };
+      return of(true);
+    }),
+    repeat({
+      delay: attempt => {
+        if (!isActive()) return EMPTY;
+        if (attempt >= maxAttempts) {
+          onExhausted?.();
+          return EMPTY;
+        }
+        // A delayed review stays visible while later reads ease off.
+        return wait(
+          attempt >= 30
+            ? 30000
+            : Math.min(12000, 2200 * 1.4 ** Math.min(7, attempt - 1)),
+        );
+      },
+    }),
+    takeWhile(keepReading => keepReading),
+  );
+  const stream =
+    initialDelayMs > 0
+      ? wait(initialDelayMs).pipe(switchMap(() => read))
+      : read;
+  const subscription = stream.subscribe();
+  return () => subscription.unsubscribe();
 };
 
 export const openProjectInputAttachment = (input: {
@@ -330,13 +326,7 @@ export const openProjectInputAttachment = (input: {
       input.threadId || 'submission',
       attachmentId,
     ].join(':');
-    const existing = attachmentFlights.get(key);
-    if (existing) return existing;
-    const flight = openChatAttachment(input.file, boundary, 'project', id => publicId(id, 'ATTACHMENT')).finally(() => {
-      if (attachmentFlights.get(key) === flight) attachmentFlights.delete(key);
-    });
-    attachmentFlights.set(key, flight);
-    return flight;
+    return attachmentFlights(key, () => openChatAttachment(input.file, boundary, 'project', id => publicId(id, 'ATTACHMENT')));
   })();
 
 export const sendProjectFeedbackMessage = async (
