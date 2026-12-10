@@ -140,7 +140,8 @@ final class AdminMfaSecurityTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.mfa.challenge.verify'), ['code' => $recovery[0]])
-            ->assertRedirect(route('admin.dashboard'));
+            ->assertRedirect(route('admin.dashboard'))
+            ->assertSessionHas('admin_mfa_secret_fingerprint', app(AdminMfaService::class)->secretFingerprint($secret));
         self::assertNotContains($recovery[0], $admin->fresh()->recoveryCodes());
         self::assertContains($recovery[1], $admin->fresh()->recoveryCodes());
 
@@ -170,7 +171,8 @@ final class AdminMfaSecurityTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.mfa.challenge.verify'), ['code' => $code])
-            ->assertRedirect(route('admin.dashboard'));
+            ->assertRedirect(route('admin.dashboard'))
+            ->assertSessionHas('admin_mfa_secret_fingerprint', app(AdminMfaService::class)->secretFingerprint($secret));
 
         $usedStep = $admin->fresh()->two_factor_last_used_step;
         self::assertNotNull($usedStep);
@@ -199,6 +201,23 @@ final class AdminMfaSecurityTest extends TestCase
 
         self::assertArrayNotHasKey('code', $response->getSession()->getOldInput());
         self::assertStringNotContainsString($submitted, serialize($response->getSession()->all()));
+    }
+
+    public function test_locked_challenge_returns_the_verified_enrollment_fingerprint(): void
+    {
+        Carbon::setTestNow('2026-08-12 12:00:00');
+        $secret = app(TwoFactorAuthenticationProvider::class)->generateSecretKey();
+        $admin = $this->admin([
+            'two_factor_secret' => Crypt::encrypt($secret),
+            'two_factor_confirmed_at' => now(),
+        ]);
+        $mfa = app(AdminMfaService::class);
+        $code = app(Google2FA::class)->getCurrentOtp($secret);
+
+        $fingerprint = $mfa->verifyChallenge($admin, $code);
+
+        self::assertSame($mfa->secretFingerprint($secret), $fingerprint);
+        self::assertNull($mfa->verifyChallenge($admin, $code));
     }
 
     private function admin(array $overrides = []): User

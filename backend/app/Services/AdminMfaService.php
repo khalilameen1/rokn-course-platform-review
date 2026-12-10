@@ -57,36 +57,42 @@ final readonly class AdminMfaService
         return hash_hmac('sha256', 'admin-mfa:'.$secret, (string) config('app.key'));
     }
 
-    public function verifyChallenge(User $user, string $code): bool
+    /** Return the fingerprint of the enrollment that accepted the proof. */
+    public function verifyChallenge(User $user, string $code): ?string
     {
         try {
-            return DB::transaction(function () use ($user, $code): bool {
+            return DB::transaction(function () use ($user, $code): ?string {
                 $locked = User::query()->lockForUpdate()->find($user->getKey());
                 if (! $locked || ! $locked->hasEnabledTwoFactorAuthentication()) {
-                    return false;
+                    return null;
                 }
+                $secret = $this->secret($locked);
+                if ($secret === '') {
+                    return null;
+                }
+                $fingerprint = $this->secretFingerprint($secret);
                 if (preg_match('/^[0-9]{6}$/D', $code) === 1) {
-                    $step = $this->provider->verifyStep($this->secret($locked), $code, $locked->two_factor_last_used_step);
+                    $step = $this->provider->verifyStep($secret, $code, $locked->two_factor_last_used_step);
                     if ($step === null) {
-                        return false;
+                        return null;
                     }
                     $locked->forceFill(['two_factor_last_used_step' => $step])->save();
 
-                    return true;
+                    return $fingerprint;
                 }
                 $recovery = collect($locked->recoveryCodes())
                     ->first(static fn (string $candidate): bool => hash_equals($candidate, $code));
                 if ($recovery === null) {
-                    return false;
+                    return null;
                 }
                 $locked->replaceRecoveryCode($recovery);
 
-                return true;
+                return $fingerprint;
             });
         } catch (\Throwable $exception) {
             report($exception);
 
-            return false;
+            return null;
         }
     }
 }

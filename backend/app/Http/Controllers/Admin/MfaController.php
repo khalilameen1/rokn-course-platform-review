@@ -77,7 +77,7 @@ class MfaController extends Controller
         }
 
         $request->session()->regenerate(true);
-        $this->markVerified($request, (int) $user->getAuthIdentifier(), $secret);
+        $this->markVerified($request, (int) $user->getAuthIdentifier(), $this->mfa->secretFingerprint($secret));
         $request->session()->forget([
             'admin_mfa_setup_secret_ciphertext',
             'admin_mfa_setup_user_id',
@@ -109,20 +109,15 @@ class MfaController extends Controller
     {
         $validated = $request->validated();
         $user = $request->user();
-        abort_unless($user, 403);
+        abort_unless($user !== null, 403);
 
-        $code = trim($validated['code']);
-        if (! $this->mfa->verifyChallenge($user, $code)) {
+        $fingerprint = $this->mfa->verifyChallenge($user, trim($validated['code']));
+        if ($fingerprint === null) {
             return $this->invalidCodeResponse();
         }
 
-        $freshUser = $user->fresh();
-        abort_unless($freshUser, 403);
-        $secret = $this->confirmedSecret($freshUser);
-        abort_if($secret === '', 503, 'Administrative MFA cannot be verified.');
-
         $request->session()->regenerate(true);
-        $this->markVerified($request, (int) $user->getAuthIdentifier(), $secret);
+        $this->markVerified($request, (int) $user->getAuthIdentifier(), $fingerprint);
 
         return redirect()->intended(route('admin.dashboard'))
             ->withHeaders(['Cache-Control' => 'no-store, private']);
@@ -145,12 +140,12 @@ class MfaController extends Controller
         return $this->noStoreView('admin.auth.mfa-backup-codes', ['codes' => $codes]);
     }
 
-    private function markVerified(Request $request, int $userId, string $secret): void
+    private function markVerified(Request $request, int $userId, string $fingerprint): void
     {
         $request->session()->put([
             'admin_mfa_verified_user_id' => $userId,
             'admin_mfa_verified_at' => time(),
-            'admin_mfa_secret_fingerprint' => $this->mfa->secretFingerprint($secret),
+            'admin_mfa_secret_fingerprint' => $fingerprint,
         ]);
         if (Schema::hasColumn('users', 'last_dashboard_login_at')) {
             User::query()->whereKey($userId)->update(['last_dashboard_login_at' => now()]);
