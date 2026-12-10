@@ -40,14 +40,10 @@ final class MaintainInternalSignals extends Command
         $pruneLimit = max(0, min(20000, (int) $this->option('prune')));
         $staleBefore = now()->subMinutes(5);
         $leaseCutoff = InternalSignal::leaseCutoff();
-        $expiredLease = fn ($query) => $query->where('status', InternalSignal::STATUS_PROCESSING)
-            ->where(function ($query) use ($leaseCutoff): void {
-                $query->whereNull('locked_at')->orWhere('locked_at', '<=', $leaseCutoff);
-            });
         InternalSignal::query()
             ->where('attempts', '>=', InternalSignal::MAX_ATTEMPTS)
             ->where(fn ($query) => $query->where('status', InternalSignal::STATUS_PENDING)
-                ->orWhere($expiredLease))
+                ->orWhere(fn ($processing) => $processing->expiredProcessingLease($leaseCutoff)))
             ->orderBy('id')->limit($limit)
             ->update([
                 'status' => InternalSignal::STATUS_FAILED,
@@ -55,12 +51,13 @@ final class MaintainInternalSignals extends Command
                 'lease_id' => null,
                 'available_at' => null,
             ]);
-        InternalSignal::query()->where($expiredLease)
+        InternalSignal::query()->expiredProcessingLease($leaseCutoff)
             ->where('attempts', '<', InternalSignal::MAX_ATTEMPTS)->orderBy('id')
             ->limit($limit)
             ->update([
                 'status' => InternalSignal::STATUS_PENDING,
                 'available_at' => now(),
+                'dispatched_at' => null,
                 'locked_at' => null,
                 'lease_id' => null,
                 'updated_at' => now(),

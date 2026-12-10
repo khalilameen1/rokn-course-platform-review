@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Jobs\ProcessInternalSignal;
 use App\Models\AccountFileDeletion;
 use App\Models\InternalSignal;
 use App\Services\InternalSignalService;
@@ -37,17 +38,24 @@ final class OperationalRecoveryWindowTest extends TestCase
         $this->freezeTime();
         Queue::fake();
         $signal = app(InternalSignalService::class)->record('unknown.type', 'leased', ['event_id' => 2]);
-        $signal->update(['status' => InternalSignal::STATUS_PROCESSING, 'locked_at' => now()->subSeconds(179)]);
+        $signal->update([
+            'status' => InternalSignal::STATUS_PROCESSING,
+            'locked_at' => now()->subSeconds(179),
+            'dispatched_at' => now()->subSeconds(179),
+        ]);
+        Queue::fake();
         $runtime = app(OperationalRuntimeService::class);
 
         self::assertSame(0, $runtime->snapshot()['internal_signals']['stale_internal']);
         $this->artisan('internal-signals:maintain')->assertSuccessful();
         self::assertSame(InternalSignal::STATUS_PROCESSING, $signal->refresh()->status);
+        Queue::assertNothingPushed();
 
-        $this->travel(2)->seconds();
+        $this->travel(1)->seconds();
         self::assertSame(1, $runtime->snapshot()['internal_signals']['stale_internal']);
         $this->artisan('internal-signals:maintain')->assertSuccessful();
         self::assertSame(InternalSignal::STATUS_PENDING, $signal->refresh()->status);
+        Queue::assertPushed(ProcessInternalSignal::class, 1);
     }
 
     public function test_file_cleanup_is_reported_as_failed_only_after_the_last_attempt(): void

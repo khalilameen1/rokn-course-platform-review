@@ -123,18 +123,7 @@ final class ProcessInternalSignal implements ShouldQueue
     {
         return DB::transaction(function () use ($leaseId): ?InternalSignal {
             $signal = InternalSignal::query()->lockForUpdate()->find($this->signalId);
-            if (! $signal || ! in_array($signal->status, [InternalSignal::STATUS_PENDING, InternalSignal::STATUS_PROCESSING], true)) {
-                return null;
-            }
-            if ($signal->available_at?->isFuture()) {
-                return null;
-            }
-            $staleBefore = InternalSignal::leaseCutoff();
-            if (
-                $signal->status === InternalSignal::STATUS_PROCESSING
-                && $signal->locked_at
-                && $signal->locked_at->gt($staleBefore)
-            ) {
+            if (! $signal || ! $signal->canBeClaimed()) {
                 return null;
             }
 

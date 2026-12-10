@@ -53,6 +53,26 @@ final class InternalSignal extends Model
             ->availableBy(now())->update(['dispatched_at' => now()]);
     }
 
+    public function canBeClaimed(): bool
+    {
+        if (! in_array($this->status, [self::STATUS_PENDING, self::STATUS_PROCESSING], true)
+            || $this->available_at?->isFuture()) {
+            return false;
+        }
+
+        return $this->status === self::STATUS_PENDING
+            || $this->locked_at === null
+            || $this->locked_at->lte(self::leaseCutoff());
+    }
+
+    /** @param Builder<self> $query */
+    public function scopeExpiredProcessingLease(Builder $query, ?DateTimeInterface $cutoff = null): void
+    {
+        $cutoff ??= self::leaseCutoff();
+        $query->where('status', self::STATUS_PROCESSING)
+            ->where(fn (Builder $lease) => $lease->whereNull('locked_at')->orWhere('locked_at', '<=', $cutoff));
+    }
+
     public static function leaseCutoff(): Carbon
     {
         return now()->subSeconds(self::WORKER_TIMEOUT_SECONDS + 30);

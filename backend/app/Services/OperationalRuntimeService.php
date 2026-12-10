@@ -212,12 +212,8 @@ final class OperationalRuntimeService
                     $pending->where('status', InternalSignal::STATUS_PENDING)
                         ->where('created_at', '<=', $staleBefore)
                         ->availableBy($staleBefore);
-                })->orWhere('status', InternalSignal::STATUS_FAILED)->orWhere(function ($processing): void {
-                    $processing->where('status', InternalSignal::STATUS_PROCESSING)
-                        ->where(function ($lease): void {
-                            $lease->whereNull('locked_at')->orWhere('locked_at', '<=', InternalSignal::leaseCutoff());
-                        });
-                });
+                })->orWhere('status', InternalSignal::STATUS_FAILED)
+                    ->orWhere(fn (Builder $processing) => $processing->expiredProcessingLease());
             });
 
     }
