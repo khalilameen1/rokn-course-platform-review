@@ -246,7 +246,7 @@ final class CourseEntitlementService
     /** @return Builder<CourseEnrollment> */
     private function currentEnrollments(int $userId, array $courseIds): Builder
     {
-        return $this->enrollmentsFor($userId, $courseIds)->availableForLearning();
+        return $this->enrollmentsFor($userId, $courseIds)->currentForLearning();
     }
 
     /** @param Builder<CourseEnrollment> $query */

@@ -120,6 +120,27 @@ final class CourseEntitlementReadConsistencyTest extends TestCase
         self::assertFalse($batch[999999]['has_learning_access']);
     }
 
+    public function test_learning_list_and_single_access_respect_a_purchase_hold_without_an_enrollment_pointer(): void
+    {
+        $enrollment = $this->enrollment('paid');
+        // The hold retains its owning purchase when its original enrollment link is detached.
+        DB::table('financial_entitlement_holds')->insert([
+            'public_id' => (string) Str::uuid(),
+            'user_id' => $this->user->id,
+            'course_id' => $this->course->id,
+            'enrollment_id' => null,
+            'course_order_id' => $enrollment->order_id,
+            'source_order_id' => $enrollment->order_id,
+            'entitlement_scope' => 'course',
+            'status' => 'active',
+            'held_at' => now(),
+        ]);
+
+        self::assertFalse(app(CourseEntitlementService::class)->hasLearningAccess($this->user->id, $this->course->id));
+        $this->actingAs($this->user, 'api')->getJson('/api/v1/learning/courses')
+            ->assertOk()->assertJsonCount(0, 'data.items');
+    }
+
     public function test_one_course_does_not_repeat_financial_reads_for_each_access_question(): void
     {
         $this->enrollment('paid');

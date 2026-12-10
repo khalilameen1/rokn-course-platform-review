@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\FinancialEntitlementHoldReadService;
 use App\Support\CourseAccessPlanSnapshot;
 use App\Traits\InvalidatesCourseCatalogue;
 use Illuminate\Database\Eloquent\Builder;
@@ -112,12 +113,6 @@ class CourseEnrollment extends Model
         return $this->hasMany(AiEntitlementUsage::class, 'enrollment_id');
     }
 
-    /** @return HasMany<FinancialEntitlementHold, $this> */
-    public function financialHolds(): HasMany
-    {
-        return $this->hasMany(FinancialEntitlementHold::class, 'enrollment_id');
-    }
-
     protected static function booted(): void
     {
         static::saving(function (CourseEnrollment $enrollment): void {
@@ -202,29 +197,28 @@ class CourseEnrollment extends Model
     }
 
     /** @param Builder<self> $query @return Builder<self> */
+    public function scopeCurrentForLearning(Builder $query): Builder
+    {
+        return $query->active()->whereHas('course', fn (Builder $courses) => $courses->publishedForLearning());
+    }
+
+    /** @param Builder<self> $query @return Builder<self> */
     public function scopeAvailableForLearning(Builder $query, bool $includeEarnedCertificates = false): Builder
     {
-        return $query
-            ->where(function (Builder $eligible) use ($includeEarnedCertificates): void {
-                $eligible->where(function (Builder $current): void {
-                    $current->active()
-                        ->whereHas('course', fn (Builder $courses) => $courses->publishedForLearning());
-                });
+        $query->where(function (Builder $eligible) use ($includeEarnedCertificates): void {
+            $eligible->where(fn (Builder $current) => $current->currentForLearning());
 
-                // Only the certificates surface includes earned achievements
-                // whose learning access has ended. The learning list still
-                // offers only currently playable courses.
-                if ($includeEarnedCertificates) {
-                    $eligible->orWhere(fn (Builder $earned) => $earned
-                        ->where('completed_curriculum_revision', '>', 0)
-                        ->whereHas('course'));
-                }
-            })
-            ->whereDoesntHave('financialHolds', static function (Builder $holds): void {
-                $holds->whereColumn('course_order_id', 'course_enrollments.order_id')
-                    ->where('status', FinancialEntitlementHold::STATUS_ACTIVE)
-                    ->where('entitlement_scope', 'course');
-            });
+            // Only the certificates surface includes earned achievements
+            // whose learning access has ended. The learning list still
+            // offers only currently playable courses.
+            if ($includeEarnedCertificates) {
+                $eligible->orWhere(fn (Builder $earned) => $earned
+                    ->where('completed_curriculum_revision', '>', 0)
+                    ->whereHas('course'));
+            }
+        });
+
+        return app(FinancialEntitlementHoldReadService::class)->withoutCurrentCourseHold($query);
     }
 
     /**
