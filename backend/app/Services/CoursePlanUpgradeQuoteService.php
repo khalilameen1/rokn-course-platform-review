@@ -7,8 +7,8 @@ namespace App\Services;
 use App\Exceptions\CourseCheckoutRejected;
 use App\Models\Course;
 use App\Models\CourseAccessPlan;
-use App\Models\CourseEnrollment;
 use App\Models\User;
+use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -33,14 +33,12 @@ final readonly class CoursePlanUpgradeQuoteService
      */
     public function quote(User $user, Course $course, ?string $requestedCode, ?string $requiredFeature): array
     {
-        $entitlement = $this->access->entitlementFor((int) $user->id, (int) $course->id);
-        if (! $entitlement['has_learning_access']) {
+        $resolution = $this->access->resolveEntitlement((int) $user->id, (int) $course->id);
+        $enrollment = $resolution['enrollment'];
+        if (! $enrollment) {
             throw new CourseCheckoutRejected(CourseCheckoutRejected::COURSE_ACCESS_REQUIRED);
         }
-        $enrollment = $this->access->activeEnrollmentFor((int) $user->id, (int) $course->id);
-        if (! $enrollment) {
-            throw new CourseCheckoutRejected(CourseCheckoutRejected::FULL_TRACK_UPGRADE_NOT_AVAILABLE);
-        }
+        $entitlement = $resolution['entitlement'];
 
         $quote = DB::transaction(function () use ($enrollment, $requestedCode, $requiredFeature, $entitlement, $user): array {
             // Readers need a stable published course, not an exclusive one.
@@ -61,7 +59,9 @@ final readonly class CoursePlanUpgradeQuoteService
                     'upgrade_available' => false, 'available_plan_codes' => [],
                 ]];
             }
-            $targetPlan = $this->targetPlan($paidCourse, $enrollment, $requestedCode, $requiredFeature);
+            $targetPlan = $requestedCode
+                ? $this->upgrades->targetPlan($paidCourse, $enrollment, $requestedCode, $requiredFeature)
+                : $offers->first();
 
             if ($entitlement['chat_available'] && ! $targetPlan) {
                 return [
@@ -101,27 +101,15 @@ final readonly class CoursePlanUpgradeQuoteService
         return ['already_upgraded' => false, 'data' => $quote['payload']];
     }
 
-    private function targetPlan(
-        Course $course,
-        CourseEnrollment $enrollment,
-        ?string $requestedCode,
-        ?string $requiredFeature
-    ): ?CourseAccessPlan {
-        if (! $requestedCode) {
-            return $this->upgrades->availablePlans($course, $enrollment, $requiredFeature)->first();
-        }
-
-        return $this->upgrades->targetPlan($course, $enrollment, $requestedCode, $requiredFeature);
-    }
-
     /** @return array<string, mixed> */
     private function quotePayload(User $user, Course $course, int $price, ?CourseAccessPlan $targetPlan = null): array
     {
         $balances = $this->wallet->balances($user);
+
         return [
             'course_id' => (int) $course->id, 'course_title' => (string) $course->name_ar,
             'course_revision' => $course->checkoutRevision(), 'currency' => 'EGP',
-            'upgrade_price' => \App\Support\Money::ofEgp($price)->div(100)->toFloat(),
+            'upgrade_price' => Money::ofEgp($price)->div(100)->toFloat(),
             'target_plan_code' => $targetPlan?->code, 'target_plan_name' => $targetPlan?->name_ar,
             'target_message_limit' => $targetPlan?->chat_message_limit, 'ai_included' => (bool) $targetPlan?->chat_enabled,
             'total_balance' => $balances['total'], 'spendable_balance' => 0, 'deficit' => 0,

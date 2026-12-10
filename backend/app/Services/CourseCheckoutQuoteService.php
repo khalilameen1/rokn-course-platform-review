@@ -32,13 +32,13 @@ final readonly class CourseCheckoutQuoteService
             throw new CourseCheckoutRejected(CourseCheckoutRejected::COURSE_NOT_AVAILABLE);
         }
         $code = $input['access_plan_code'];
+        $requiredFeature = $input['required_feature'] ?? null;
         $enrollment = $this->access->activeEnrollmentFor((int) $user->id, (int) $course->id);
         if ($mode === 'upgrade') {
-            if (! $enrollment || (int) $enrollment->course_id !== (int) $course->id
-                || ! $this->access->hasLearningAccess((int) $user->id, (int) $course->id)) {
+            if (! $enrollment) {
                 throw new CourseCheckoutRejected(CourseCheckoutRejected::COURSE_ACCESS_REQUIRED);
             }
-            $plan = $this->upgrades->targetPlan($course, $enrollment, $code, $input['required_feature'] ?? null);
+            $plan = $this->upgrades->targetPlan($course, $enrollment, $code, $requiredFeature);
             if (! $plan) {
                 throw new CourseCheckoutRejected(CourseCheckoutRejected::FULL_TRACK_UPGRADE_NOT_AVAILABLE);
             }
@@ -47,10 +47,9 @@ final readonly class CourseCheckoutQuoteService
                 throw new CourseCheckoutRejected(CourseCheckoutRejected::COURSE_ACCESS_CHANGED);
             }
             $plan = $this->plans->selectedPlan($course, $code);
-        }
-        $requiredFeature = $input['required_feature'] ?? null;
-        if ($requiredFeature !== null && ! $this->plans->includesFeature($plan, $requiredFeature)) {
-            throw new CourseCheckoutRejected(CourseCheckoutRejected::CHECKOUT_FEATURE_UNAVAILABLE);
+            if ($requiredFeature !== null && ! $this->plans->includesFeature($plan, $requiredFeature)) {
+                throw new CourseCheckoutRejected(CourseCheckoutRejected::CHECKOUT_FEATURE_UNAVAILABLE);
+            }
         }
 
         return $this->prices->terms($user, $course, $plan, $enrollment, $input);

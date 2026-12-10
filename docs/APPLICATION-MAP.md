@@ -397,6 +397,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [CourseCheckoutService::authorize](../backend/app/Services/CourseCheckoutService.php) ← `POST /api/v1/course-checkouts/{checkout}/authorize`
 - [CoursePlanUpgradeQuoteService::quote](../backend/app/Services/CoursePlanUpgradeQuoteService.php) ← `GET /api/v1/courses/{course}/full-track-upgrade`
 
+`CoursePlanUpgradeQuoteService` يبني عرض الترقية من التحاق الطالب الحالي وعروض `CoursePlanUpgradeEligibilityService`. لو الطالب ما اختارش خطة، العرض بيختار أول خطة من نفس القائمة المعروضة. عند الشراء يتعاد التحقق من التحاقه والخطة في معاملة الـcheckout.
+
 **خدمات مرتبطة بالرحلة**<br>
 [CourseEnrollmentWriter](../backend/app/Services/CourseEnrollmentWriter.php)
 
