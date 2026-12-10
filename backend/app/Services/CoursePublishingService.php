@@ -128,11 +128,8 @@ class CoursePublishingService
 
         $this->auditAccessPlans($course, $issues, $warnings);
 
-        // A certificate wording is an editorial claim, not a cosmetic
-        // fallback. If a configured key was removed or its text is empty,
-        // stop publication instead of silently issuing the generic wording.
-        if ($this->certificateTemplates->forCourse($course) === null) {
-            $issues['اختر صياغة شهادة صالحة قبل النشر.'] = 'certificate';
+        if (! $this->certificateTemplates->isApprovedKey((string) $course->certificate_text_template_key)) {
+            $issues['احفظ إعدادات الشهادة قبل النشر.'] = 'certificate';
         }
 
         $lessons = $course->modules
@@ -196,9 +193,6 @@ class CoursePublishingService
 
         foreach ($course->modules->sortBy('order')->values() as $index => $module) {
             $moduleLabel = trim((string) ($module->title_ar ?: $module->title_en)) ?: 'الوحدة '.($index + 1);
-            if (trim((string) ($module->title_ar ?: $module->title_en)) === '') {
-                $issues['أضف عنوانًا للوحدة '.($index + 1)] = 'content';
-            }
             $sections = $module->sections->sortBy('order')->values();
             $reels = $sections->filter(fn ($section) => $section->getSectionType() === 'lesson');
             $projects = $sections->filter(fn ($section) => $section->getSectionType() === 'project');
@@ -210,7 +204,7 @@ class CoursePublishingService
 
             foreach ($sections as $section) {
                 $sectionTitle = trim((string) ($section->title_ar ?: $section->title_en));
-                if ($sectionTitle === '') {
+                if ($sectionTitle === '' && $section->getSectionType() !== 'lesson') {
                     $issues["{$moduleLabel}: يوجد جزء بلا عنوان"] = 'content';
                 }
 
@@ -224,7 +218,7 @@ class CoursePublishingService
                 $lesson = $reel->sectionable;
                 $reelTitle = trim((string) ($reel->title_ar ?: $reel->title_en));
                 if ($reelTitle === '') {
-                    $issues["{$moduleLabel}: أضف عنوانًا للمقطع"] = 'media';
+                    $issues["{$moduleLabel}: أضف عنوانًا للمقطع رقم {$reel->order}"] = 'content';
                     $reelTitle = 'بلا عنوان';
                 }
                 if (! $lesson instanceof Lesson || ! $this->lessonHasPlayableVideo($lesson)) {
@@ -276,9 +270,6 @@ class CoursePublishingService
             }
         }
 
-        if ($course->attachment_prompt_enabled && $attachmentsCount === 0) {
-            $issues['نافذة المرفقات مفعلة لكن الكورس لا يحتوي على مرفقات.'] = 'settings';
-        }
         if ($course->attachment_prompt_enabled && $attachmentsCount > 0) {
             $promptFrequency = (string) ($course->attachment_prompt_frequency
                 ?: config('course_attachments.prompt.default_frequency', 'once_per_course'));
