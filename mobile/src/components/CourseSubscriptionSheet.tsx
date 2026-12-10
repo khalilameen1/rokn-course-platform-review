@@ -2,9 +2,6 @@ import Svg, {Path} from 'react-native-svg';
 import React, {useEffect, useState} from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,7 +16,7 @@ import {
   rtlRowStyle,
   textDirection,
 } from '../constants/designSystem';
-import {useReducedMotion} from '../hooks/useReducedMotion';
+import {ActionSheet} from './ui/ActionSheet';
 import {useCourseSubscriptionCheckout} from '../hooks/useCourseSubscriptionCheckout';
 import type {CourseAccessPlan} from '../services/roknApi';
 import type {
@@ -132,7 +129,9 @@ export type CourseSubscriptionSheetProps = {
   mode?: CourseCheckoutMode;
   requiredFeature?: CourseCheckoutFeature;
   success?: boolean;
-  grantActivated?: boolean;
+  grantOutcome?: 'activated' | 'already_enrolled';
+  grantNotice?: string;
+  onClearGrantNotice?: () => void;
   accessCodeEntry?: (disabled: boolean) => React.ReactNode;
   externalBusy?: boolean;
   externalNotice?: string;
@@ -158,7 +157,9 @@ export default function CourseSubscriptionSheet({
   mode = 'purchase',
   requiredFeature,
   success = false,
-  grantActivated = false,
+  grantOutcome,
+  grantNotice,
+  onClearGrantNotice,
   accessCodeEntry,
   externalBusy = false,
   externalNotice = '',
@@ -169,7 +170,6 @@ export default function CourseSubscriptionSheet({
   // Keep the comparison horizontal on phones, including enlarged system text.
   // Very large text gets wider, scrollable choices instead of a tall stack.
   const minimumOptionWidth = 88 * Math.max(1, fontScale / 1.5);
-  const reducedMotion = useReducedMotion();
   const [codeExpanded, setCodeExpanded] = useState(false);
   const checkout = useCourseSubscriptionCheckout({
     courseId,
@@ -195,24 +195,23 @@ export default function CourseSubscriptionSheet({
   const finished = success || quote?.status === 'completed';
   const paymentStatusVisible =
     !finished && (pending || blockedByPreviousCheckout);
-  const grantFinished = finished && grantActivated;
+  const grantFinished = finished && grantOutcome === 'activated';
+  const basicPlan = plans.find(plan => plan.code === 'basic');
   const grantEntryVisible =
     !finished &&
     mode === 'purchase' &&
-    displayedPlan?.code === 'basic' &&
+    Boolean(basicPlan) &&
     !pending &&
     !blockedByPreviousCheckout &&
     Boolean(accessCodeEntry);
-  const inlineCodeNotice =
-    grantEntryVisible && codeExpanded ? externalNotice : '';
-  const notice = checkout.notice || (inlineCodeNotice ? '' : externalNotice);
+  const notice = checkout.notice || externalNotice;
   const canPay = Boolean(blockedByPreviousCheckout || quote);
   useEffect(() => {
-    setCodeExpanded(false);
-  }, [selectedPlan?.code]);
-  useEffect(() => {
-    if (!visible) setCodeExpanded(false);
-  }, [visible]);
+    if (!visible || !grantEntryVisible) {
+      setCodeExpanded(false);
+      onClearGrantNotice?.();
+    }
+  }, [visible, grantEntryVisible, onClearGrantNotice]);
   useEffect(() => {
     // Restoring a previously committed payment is already an attempted
     // purchase, even before pressing resume/cancel in this app process.
@@ -283,7 +282,9 @@ export default function CourseSubscriptionSheet({
             </View>
           )}
           <Text style={[styles.title, result && {textAlign: 'center'}]}>
-            {grantFinished
+            {finished && grantOutcome === 'already_enrolled'
+              ? 'الكورس مفتوح بالفعل'
+              : grantFinished
               ? 'تم تفعيل المنحة'
               : finished
               ? 'تم الاشتراك'
@@ -363,7 +364,11 @@ export default function CourseSubscriptionSheet({
                       }`}
                       accessibilityState={{checked: selected, disabled: locked}}
                       disabled={locked}
-                      onPress={() => onSelectPlan(plan)}
+                      onPress={() => {
+                        setCodeExpanded(false);
+                        onClearGrantNotice?.();
+                        onSelectPlan(plan);
+                      }}
                       style={({pressed}) => [
                         styles.option,
                         mode === 'upgrade' && {
@@ -417,7 +422,17 @@ export default function CourseSubscriptionSheet({
                     disabled: locked,
                   }}
                   disabled={locked}
-                  onPress={() => setCodeExpanded(value => !value)}
+                  onPress={() => {
+                    onClearGrantNotice?.();
+                    if (
+                      !codeExpanded &&
+                      basicPlan &&
+                      selectedPlan?.code !== basicPlan.code
+                    ) {
+                      onSelectPlan(basicPlan);
+                    }
+                    setCodeExpanded(!codeExpanded);
+                  }}
                   style={styles.disclosure}>
                   <Text style={styles.detailAction}>كود منحة</Text>
                   <Text style={styles.detailAction}>
@@ -427,12 +442,12 @@ export default function CourseSubscriptionSheet({
                 {codeExpanded && (
                   <View style={styles.details}>
                     {accessCodeEntry(locked || loading)}
-                    {!!inlineCodeNotice && (
+                    {!!grantNotice && (
                       <Text
                         accessibilityRole="alert"
                         accessibilityLiveRegion="polite"
                         style={styles.notice}>
-                        {inlineCodeNotice}
+                        {grantNotice}
                       </Text>
                     )}
                   </View>
@@ -445,12 +460,9 @@ export default function CourseSubscriptionSheet({
                   mode === 'purchase' &&
                   quote.rewardCoins > 0 && (
                     <SummaryLine
-                      label={
-                        quote.channel === 'direct'
-                          ? 'حصلت على خصم'
-                          : 'من مكافآتك'
-                      }
+                      label="حصلت على خصم"
                       value={quote.rewardCoins}
+                      discount={formatArabicCurrency(quote.discountAmount / 100, 'EGP')}
                     />
                   )}
                   <View style={styles.cashRow}>
@@ -564,33 +576,16 @@ export default function CourseSubscriptionSheet({
   );
   if (embedded) return content;
   return (
-    <Modal
-      visible={visible}
-      transparent
-      statusBarTranslucent
-      animationType={reducedMotion ? 'none' : 'slide'}
-      onRequestClose={() => {
-        if (!busy && !externalBusy) onClose();
-      }}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.root}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="إغلاق"
-          disabled={busy || externalBusy}
-          onPress={onClose}
-          style={styles.backdrop}
-        />
-        {content}
-      </KeyboardAvoidingView>
-    </Modal>
+    <ActionSheet visible={visible} onClose={onClose} closeDisabled={busy || externalBusy}
+      heightPercent={result ? undefined : 92}>
+      {content}
+    </ActionSheet>
   );
 }
 
-const SummaryLine = ({label, value}: {label: string; value: number}) => (
+const SummaryLine = ({label, value, discount}: {label: string; value: number; discount: string}) => (
   <View style={styles.summaryLine}>
-    <Text style={styles.note}>{label}</Text>
+    <Text style={styles.note}>{label} {discount}</Text>
     <CoinAmount value={value} size={16} textStyle={styles.summaryCoinText} />
   </View>
 );
@@ -604,7 +599,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 620,
     alignSelf: 'center',
-    maxHeight: '92%',
+    maxHeight: '100%',
     backgroundColor: Palette.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
