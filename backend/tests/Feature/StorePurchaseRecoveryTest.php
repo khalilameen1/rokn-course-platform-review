@@ -37,6 +37,22 @@ final class StorePurchaseRecoveryTest extends TestCase
         Http::preventStrayRequests();
     }
 
+    public function test_acknowledged_notification_leaves_monitoring_and_remains_available_for_receipt_recovery(): void
+    {
+        $event = StoreNotificationEvent::create([
+            'provider' => 'google', 'event_id' => 'voided-before-receipt', 'event_type' => 'voided_purchase',
+            'payload_sha256' => str_repeat('a', 64), 'payload' => ['order_id' => 'GPA.123'],
+            'received_at' => now(), 'status' => StoreNotificationEvent::STATUS_REVIEW_REQUIRED, 'error_code' => 'store_purchase_not_found',
+        ]);
+        self::assertTrue(StoreNotificationEvent::query()->needsAttention()->whereKey($event->id)->exists());
+        $this->artisan('store:review-notification', ['provider' => 'google', 'event' => $event->event_id, '--note' => 'Matched in the provider statement'])->assertSuccessful();
+        $event->refresh();
+        self::assertFalse(StoreNotificationEvent::query()->needsAttention()->whereKey($event->id)->exists());
+        self::assertSame(StoreNotificationEvent::STATUS_REVIEW_REQUIRED, $event->status);
+        self::assertSame('GPA.123', $event->payload['order_id']);
+        self::assertSame(0, Order::query()->count());
+    }
+
     public static function receiptEnvironments(): array
     {
         return [['google', 'test'], ['apple', 'sandbox']];

@@ -13,7 +13,7 @@ use App\Models\StoreNotificationEvent;
 use App\Models\StorePurchase;
 use App\Models\User;
 use App\Support\Money;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -255,13 +255,10 @@ final readonly class StorePurchaseService
 
                 return $purchase->fresh(['order']);
             }, 3);
-        } catch (QueryException $exception) {
+        } catch (UniqueConstraintViolationException $exception) {
             // Two devices can submit the same store receipt before either sees
             // the other's row. The database uniqueness constraint is the final
             // arbiter; the losing request becomes a normal idempotent replay.
-            if (! in_array((string) $exception->getCode(), ['23000', '23505'], true)) {
-                throw $exception;
-            }
             $storePurchase = StorePurchase::query()
                 ->where('provider', $provider)
                 ->where(function ($query) use ($tokenHash, $verified): void {

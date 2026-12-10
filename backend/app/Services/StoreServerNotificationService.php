@@ -201,7 +201,7 @@ final readonly class StoreServerNotificationService
         $transactionClaims = [];
         $signedTransaction = trim((string) ($data['signedTransactionInfo'] ?? ''));
         if ($signedTransaction !== '') {
-            $transactionClaims = $this->authenticity->verifyAppleSignedPayload($signedTransaction);
+            $transactionClaims = $this->authenticity->verifyAppleSignedPayload($signedTransaction, notification: false);
         }
         $transactionId = trim((string) ($transactionClaims['transactionId'] ?? ''));
         $safePayload = [
@@ -317,6 +317,11 @@ final readonly class StoreServerNotificationService
     /** @return array{status:string,event_id:string} */
     private function review(StoreNotificationEvent $event, string $errorCode): array
     {
+        if ($event->error_code !== $errorCode || $event->status !== StoreNotificationEvent::STATUS_REVIEW_REQUIRED) {
+            $payload = $event->payload ?? [];
+            unset($payload['operator_review']);
+            $event->payload = $payload;
+        }
         $event->forceFill([
             'status' => StoreNotificationEvent::STATUS_REVIEW_REQUIRED,
             'error_code' => $errorCode,
