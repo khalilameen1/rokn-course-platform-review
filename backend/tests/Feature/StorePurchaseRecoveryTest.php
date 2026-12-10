@@ -477,7 +477,7 @@ final class StorePurchaseRecoveryTest extends TestCase
             'notificationUUID' => $id, 'notificationType' => $type, 'signedDate' => $signedDate,
             'data' => ['bundleId' => 'com.rokn', 'environment' => $environment, 'signedTransactionInfo' => 'transaction-'.$id],
         ]);
-        $authenticity->shouldReceive('verifyAppleSignedPayload')->once()->with('transaction-'.$id)->andReturn([
+        $authenticity->shouldReceive('verifyAppleSignedPayload')->once()->with('transaction-'.$id, false)->andReturn([
             'transactionId' => 'verified-transaction', 'originalTransactionId' => 'verified-transaction',
             'productId' => 'rokn.coins.recovery.600', 'bundleId' => 'com.rokn', 'type' => 'Consumable',
         ]);
