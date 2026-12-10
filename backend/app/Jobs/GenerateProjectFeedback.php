@@ -8,7 +8,6 @@ use App\Exceptions\AiPlanLimitReachedException;
 use App\Exceptions\AiProviderUnavailableException;
 use App\Models\AiInputAttachment;
 use App\Models\AiUsageEvent;
-use App\Models\Course;
 use App\Models\ProjectSubmission;
 use App\Models\User;
 use App\Services\AiEntitlementBudgetService;
@@ -17,12 +16,11 @@ use App\Services\AiInputAttachmentService;
 use App\Services\AiPromptPolicy;
 use App\Services\AiStreamCheckpointService;
 use App\Services\AiUsageSettlementService;
-use App\Services\CourseAccessPlanService;
-use App\Services\CourseEntitlementService;
 use App\Services\OpenRouterRequestPolicy;
 use App\Services\OpenRouterService;
 use App\Services\PaidAiCallExecutionService;
 use App\Services\ProjectFeedbackThreadService;
+use App\Services\ProjectReportAccessService;
 use App\Services\ProjectSubmissionFileRetentionService;
 use App\Support\CoachReplyText;
 use App\Support\ProjectSubmissionEvaluationSnapshot;
@@ -71,8 +69,7 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
     }
 
     public function handle(
-        CourseEntitlementService $access,
-        CourseAccessPlanService $plans,
+        ProjectReportAccessService $reportAccess,
         AiEntitlementBudgetService $budget,
         AiUsageSettlementService $settlements,
         OpenRouterService $openRouter,
@@ -89,54 +86,19 @@ final class GenerateProjectFeedback implements ShouldBeUnique, ShouldQueue
         if (! $submission || $submission->review_status !== ProjectSubmission::STATUS_PASSED) {
             return;
         }
-        if (! User::query()->whereKey($submission->user_id)->where('active', true)->exists()) {
-            // Do not leave a revoked learner's report permanently queued for
-            // the recovery command to dispatch every two minutes.
-            $this->markUnavailable($submission->id, 'account_unavailable');
+        $reportContext = $reportAccess->resolve($submission);
+        if ($reportContext['reason'] !== null) {
+            $this->markUnavailable($submission->id, $reportContext['reason']);
             $fileRetention->purgeIfEligible($submission->fresh(), true);
 
             return;
         }
-
-        $evaluationSnapshot = ProjectSubmissionEvaluationSnapshot::fromSubmission($submission);
-        if (! $evaluationSnapshot) {
-            $this->markUnavailable($submission->id, 'project_context_missing');
-            $fileRetention->purgeIfEligible($submission->fresh(), true);
-
-            return;
-        }
-        $courseId = (int) $evaluationSnapshot['course_id'];
-        $course = Course::query()->find($courseId);
-        if (! $course || $courseId <= 0) {
-            $this->markUnavailable($submission->id, 'project_context_missing');
-            $fileRetention->purgeIfEligible($submission->fresh(), true);
-
-            return;
-        }
-
-        $enrollment = $access->activeCapturedEnrollmentFor(
-            (int) $submission->user_id,
-            $courseId,
-            (int) data_get($evaluationSnapshot, 'access.enrollment_id')
-        );
-        $currentTerms = $enrollment ? $plans->termsForEnrollment($enrollment) : null;
-        $currentContract = $plans->publicPayloadFromTerms($currentTerms ?? []);
-        $evaluationTerms = data_get($evaluationSnapshot, 'access.terms');
-        $evaluationTerms = is_array($evaluationTerms) ? $evaluationTerms : null;
-        $contract = $plans->publicPayloadFromTerms($evaluationTerms ?? []);
-        if (
-            ! $enrollment
-            || ! $currentTerms
-            || ! $evaluationTerms
-            || ! $access->enrollmentAllowsVariableCostFeatures($enrollment)
-            || ! (bool) $currentContract['project_report_enabled']
-            || ! (bool) $contract['project_report_enabled']
-        ) {
-            $this->markUnavailable($submission->id, 'report_not_included');
-            $fileRetention->purgeIfEligible($submission->fresh(), true);
-
-            return;
-        }
+        $evaluationSnapshot = $reportContext['snapshot'];
+        $course = $reportContext['course'];
+        $courseId = (int) $course->id;
+        $enrollment = $reportContext['enrollment'];
+        $evaluationTerms = $reportContext['terms'];
+        $contract = $reportContext['contract'];
         $snapshotFingerprint = (string) $evaluationSnapshot['fingerprint'];
 
         $metadata = is_array($submission->submission_metadata) ? $submission->submission_metadata : [];

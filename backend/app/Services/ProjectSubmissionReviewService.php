@@ -22,7 +22,7 @@ final class ProjectSubmissionReviewService
     public function __construct(
         private readonly InternalSignalService $internalSignals,
         private readonly LearningAchievementSignalService $achievementSignals,
-        private readonly CourseEntitlementService $courseAccess,
+        private readonly ProjectReportAccessService $reportAccess,
         private readonly CourseAccessPlanService $accessPlans,
         private readonly CourseRevisionResolver $revisionResolver,
         private readonly CourseRevisionLearnerReadService $revisionReads,
@@ -292,28 +292,7 @@ final class ProjectSubmissionReviewService
 
     private function submissionIncludesProjectReport(ProjectSubmission $submission): bool
     {
-        $snapshot = ProjectSubmissionEvaluationSnapshot::fromSubmission($submission);
-        $terms = $snapshot ? data_get($snapshot, 'access.terms') : null;
-
-        if (! is_array($terms)) {
-            return false;
-        }
-
-        $courseId = (int) data_get($snapshot, 'course_id', 0);
-        $enrollmentId = (int) data_get($snapshot, 'access.enrollment_id', 0);
-        if ($courseId <= 0 || $enrollmentId <= 0) {
-            return false;
-        }
-
-        $enrollment = $this->courseAccess->activeCapturedEnrollmentFor(
-            (int) $submission->user_id,
-            $courseId,
-            $enrollmentId
-        );
-
-        return $enrollment !== null
-            && $this->courseAccess->enrollmentAllowsVariableCostFeatures($enrollment)
-            && (bool) $this->accessPlans->publicPayloadFromTerms($terms)['project_report_enabled'];
+        return $this->reportAccess->resolve($submission)['reason'] === null;
     }
 
     private function submissionReportWasIncluded(ProjectSubmission $submission): bool

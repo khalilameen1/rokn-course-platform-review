@@ -19,12 +19,16 @@ use App\Models\WalletTransaction;
 use App\Services\AiConsentService;
 use App\Services\AiEntitlementBudgetService;
 use App\Services\CourseAccessPlanService;
+use App\Services\ProjectReportRetryService;
+use App\Services\ProjectSubmissionPresenter;
+use App\Services\ProjectSubmissionReviewService;
 use App\Support\ProjectSubmissionEvaluationSnapshot;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class ProjectReportRetryContractTest extends TestCase
@@ -104,6 +108,73 @@ final class ProjectReportRetryContractTest extends TestCase
         self::assertSame('تقرير بعد إعادة المحاولة', $submission->fresh()->feedbackThread?->messages()->first()?->body);
         self::assertSame($requestId, data_get($submission->fresh()->submission_metadata, 'ai_feedback.request_id'));
         Http::assertSentCount(1);
+    }
+
+    #[DataProvider('unavailableReportAccess')]
+    public function test_retry_presentation_and_worker_agree_after_access_changes(string $change, string $reason): void
+    {
+        [$submission, $enrollment] = $this->failedReport();
+        $retries = app(ProjectReportRetryService::class);
+        self::assertTrue($retries->canRetry($submission));
+
+        if ($change === 'account') {
+            $submission->user->forceFill(['active' => false])->save();
+        } else {
+            $terms = $enrollment->access_plan_snapshot;
+            $terms['project_feedback_level'] = 'pass_only';
+            $terms['project_feedback_token_budget'] = 0;
+            $terms['project_feedback_budget_usd'] = '0.000000';
+            $terms['project_feedback_reserve_usd'] = '0.000000';
+            $enrollment->forceFill(['access_plan_snapshot' => $terms])->save();
+        }
+
+        self::assertFalse($retries->canRetry($submission));
+        $payload = app(ProjectSubmissionPresenter::class)->present($submission);
+        self::assertFalse($payload['can_retry_report']);
+        self::assertNull($payload['report_retry_endpoint']);
+        self::assertTrue($payload['can_continue']);
+        self::assertSame('unavailable', $retries->request($submission, $submission->user)['state']);
+        Bus::assertNotDispatched(GenerateProjectFeedback::class);
+
+        // A job already queued before the change must reach the same admission decision.
+        app()->call([new GenerateProjectFeedback($submission->id), 'handle']);
+        self::assertSame($reason, data_get($submission->fresh()->submission_metadata, 'ai_feedback.reason'));
+        self::assertSame(0, AiUsageEvent::query()->count());
+        Http::assertNothingSent();
+    }
+
+    public static function unavailableReportAccess(): array
+    {
+        return [
+            'account disabled' => ['account', 'account_unavailable'],
+            'current entitlement no longer includes a report' => ['terms', 'report_not_included'],
+        ];
+    }
+
+    public function test_passing_a_project_keeps_progress_without_queuing_a_report_the_current_plan_cannot_use(): void
+    {
+        [$submission, $enrollment] = $this->failedReport();
+        $terms = $enrollment->access_plan_snapshot;
+        $terms['project_feedback_level'] = 'pass_only';
+        $terms['project_feedback_token_budget'] = 0;
+        $terms['project_feedback_budget_usd'] = '0.000000';
+        $terms['project_feedback_reserve_usd'] = '0.000000';
+        $enrollment->forceFill(['access_plan_snapshot' => $terms])->save();
+        $submission->forceFill([
+            'review_status' => ProjectSubmission::STATUS_PENDING,
+            'submission_metadata' => ['evaluation' => ['request_id' => 'review-result', 'status' => 'processing']],
+        ])->save();
+
+        $reviewed = app(ProjectSubmissionReviewService::class)->applyEvaluationOutcome(
+            $submission, 'review-result', true, 'Relevant effort',
+        );
+
+        self::assertSame(ProjectSubmission::STATUS_PASSED, $reviewed->review_status);
+        self::assertTrue(app(ProjectSubmissionPresenter::class)->present($reviewed)['can_continue']);
+        self::assertSame('unavailable', data_get($reviewed->submission_metadata, 'ai_feedback.status'));
+        self::assertSame('report_not_included', data_get($reviewed->submission_metadata, 'ai_feedback.reason'));
+        Bus::assertNotDispatched(GenerateProjectFeedback::class);
+        Http::assertNothingSent();
     }
 
     /** @return array{0:ProjectSubmission,1:CourseEnrollment} */

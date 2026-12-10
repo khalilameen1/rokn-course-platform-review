@@ -928,6 +928,9 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 **خدمات مرتبطة بالرحلة**<br>
 [ProjectReportRetryService](../backend/app/Services/ProjectReportRetryService.php)
 
+[ProjectReportAccessService](../backend/app/Services/ProjectReportAccessService.php) يحدد أهلية إنشاء التقرير من الحساب الحالي والاشتراك وشروط التسليم المحفوظة ويستخدمه تسليم المراجعة للتقرير وعرض إعادة المحاولة وقبولها وعامل التقرير نفسه
+قرار عرض تقرير محفوظ بالفعل منفصل عن السماح بتوليد تقرير جديد
+
 **البيانات**<br>
 [ProjectSubmission](../backend/app/Models/ProjectSubmission.php) → `project_submissions` · [ProjectFeedbackThread](../backend/app/Models/ProjectFeedbackThread.php) → `project_feedback_threads` · [ProjectFeedbackMessage](../backend/app/Models/ProjectFeedbackMessage.php) → `project_feedback_messages`
 

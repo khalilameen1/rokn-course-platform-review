@@ -18,8 +18,7 @@ use Illuminate\Support\Str;
 final class ProjectReportRetryService
 {
     public function __construct(
-        private CourseAccessPlanService $accessPlans,
-        private CourseEntitlementService $courseAccess,
+        private ProjectReportAccessService $reportAccess,
         private PaidAiCallExecutionService $paidCalls
     ) {}
 
@@ -118,18 +117,8 @@ final class ProjectReportRetryService
 
     private function isAvailable(ProjectSubmission $submission, User $user): bool
     {
-        $snapshot = ProjectSubmissionEvaluationSnapshot::fromSubmission($submission);
-        $terms = data_get($snapshot, 'access.terms');
-        $courseId = (int) data_get($snapshot, 'course_id', 0);
-        $enrollmentId = (int) data_get($snapshot, 'access.enrollment_id', 0);
-        $contract = $this->accessPlans->publicPayloadFromTerms(is_array($terms) ? $terms : []);
-        $enrollment = $courseId > 0 && $enrollmentId > 0
-            ? $this->courseAccess->activeCapturedEnrollmentFor((int) $user->id, $courseId, $enrollmentId)
-            : null;
-
-        return $submission->review_status === ProjectSubmission::STATUS_PASSED
-            && (bool) $contract['project_report_enabled']
-            && $enrollment !== null
-            && $this->courseAccess->enrollmentAllowsVariableCostFeatures($enrollment);
+        return (int) $submission->user_id === (int) $user->id
+            && $submission->review_status === ProjectSubmission::STATUS_PASSED
+            && $this->reportAccess->resolve($submission)['reason'] === null;
     }
 }
