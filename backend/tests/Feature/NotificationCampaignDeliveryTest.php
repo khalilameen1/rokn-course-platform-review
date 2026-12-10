@@ -629,6 +629,50 @@ final class NotificationCampaignDeliveryTest extends EnrolledCourseWorkflowTestC
         self::assertSame('course-hidden:update', $campaign->delivery_key);
     }
 
+    public function test_course_campaign_replay_returns_the_original_receipt_after_unlisting(): void
+    {
+        $this->allowPublishedCourseNotification();
+        $course = $this->course();
+        $author = $this->user('campaign-replay@example.test');
+        $author->forceFill(['role' => 'admin'])->save();
+        Queue::fake([SendStudentNotification::class]);
+        $values = [
+            'title_ar' => 'كورس جديد',
+            'message_ar' => 'اطلع على محتوى الكورس',
+            'course_id' => $course->id,
+            'audience' => 'all',
+            'authoring_request_id' => (string) Str::uuid(),
+            'confirm_send' => '1',
+        ];
+        $receipts = [];
+        $complete = static function (NotificationCampaign $campaign) use (&$receipts): void {
+            $receipts[] = $campaign->id;
+        };
+        $writer = app(AdminNotificationCampaignAuthoringService::class);
+        $submit = fn (array $fields): NotificationCampaign => $writer->author(
+            NotificationAuthoringInput::fromValidated((int) $author->id, $fields),
+            $complete,
+        );
+
+        $first = $submit($values);
+        $course->update(['is_catalog_visible' => false]);
+        self::assertSame($first->id, $submit($values)->id);
+
+        foreach ([
+            'authoring_request_id' => ['title_ar' => 'عنوان مختلف'],
+            'course_id' => ['authoring_request_id' => (string) Str::uuid()],
+        ] as $errorKey => $change) {
+            try {
+                $submit([...$values, ...$change]);
+                self::fail('An edited replay or a new hidden-course promotion must be refused.');
+            } catch (ValidationException $exception) {
+                self::assertArrayHasKey($errorKey, $exception->errors());
+            }
+        }
+        self::assertSame([$first->id, $first->id], $receipts);
+        self::assertSame($first->id, NotificationCampaign::query()->sole()->id);
+    }
+
     public static function hiddenCourseAudiences(): array
     {
         return [['all', false, false], ['enrolled', false, true], ['all', true, true]];

@@ -61,10 +61,6 @@ final readonly class AdminNotificationCampaignAuthoringService
         $authorId = $input->authorId;
         abort_if($authorId <= 0, 403);
 
-        if ($courseId) {
-            $this->assertCourseCanReceive($courseId, $audience, $targetStudent !== null);
-        }
-
         $requestId = strtolower($input->requestId);
         $deliveryKey = ($targetStudent
             ? 'admin-message:'.$authorId.':'.$targetStudent->id.':'
@@ -87,6 +83,10 @@ final readonly class AdminNotificationCampaignAuthoringService
             $completeIntent($existing);
 
             return $existing;
+        }
+
+        if ($courseId) {
+            $this->assertCourseCanReceive($courseId, $audience, $targetStudent !== null);
         }
 
         if ($scheduledAt !== null && $scheduledAt->lessThanOrEqualTo(now())) {

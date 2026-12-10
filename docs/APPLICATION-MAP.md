@@ -1475,6 +1475,7 @@ Chatwoot يأخذ اسم العرض من `User::name` مثل البروفايل 
 [CourseSectionSequenceService](../backend/app/Services/CourseSectionSequenceService.php) يحدد ترتيب الوحدات والمقاطع في الداش وخريطة الطالب وملخص التقدم ويستخدم ترتيب الوحدة ورقمها قبل ترتيب المقاطع داخلها
 
 [NotificationDeliveryPolicy::isCourseReadyForCampaign](../backend/app/Services/NotificationDeliveryPolicy.php) يراجع جاهزية النشر قبل إنشاء إشعار الكورس من الداش أو عند النشر ويقرأ مسار الإشعار التلقائي وضع الكورس الحالي قبل اختيار جمهور التحديث أو الإعلان
+إعادة نفس طلب الحملة تسترجع سجل الإرسال بعد مطابقة البيانات الأصلية حتى لو اتغير ظهور الكورس بعدها وتظل الحملة الجديدة خاضعة لأهلية الإرسال الحالية
 
 [CourseAuthoringRevision::isActiveDraft](../backend/app/Models/CourseAuthoringRevision.php) يحسم ملكية خانة المسودة قبل الحفظ والنشر وتحدد حالة [Course::hasNeverBeenPublished](../backend/app/Models/Course.php) متى تكون النسخة الأولى قابلة للتحرير ومتى يعتبر النشر أول إصدار
 
