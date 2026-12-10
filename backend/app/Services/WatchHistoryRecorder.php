@@ -112,37 +112,16 @@ final readonly class WatchHistoryRecorder
             return ['state' => self::LESSON_UNAVAILABLE, 'data' => null];
         }
 
-        $isPublicPreview = (bool) $lesson->is_opened;
-        $hasLearningAccess = $this->courseAccess->hasLearningAccess(
-            (int) $user->id,
-            $courseId
-        );
-        // Publish grace preserves an already-open media generation, not a
-        // revoked purchase. Re-check the canonical entitlement on every
-        // heartbeat so an archived session cannot outlive access removal.
-        if (! $isPublicPreview && ! $hasLearningAccess) {
-            return ['state' => self::ACCESS_REQUIRED, 'data' => null];
-        }
-
-        $providerDuration = max(0, (int) ($lesson->mediaState->duration_seconds ?? 0));
         // The reconciled media row is the sole duration authority. Accepting
-        // the player's duration when that row is incomplete creates a second
-        // completion clock and lets two devices disagree about the same reel.
-        if ($providerDuration <= 0) {
-            return ['state' => self::VIDEO_METADATA_UNAVAILABLE, 'data' => null];
-        }
-        $duration = $providerDuration;
+        // the player's duration would create a second completion clock.
+        $duration = max(0, (int) ($lesson->mediaState->duration_seconds ?? 0));
         $position = min((int) ($sample['position_seconds'] ?? 0), $duration);
 
-        $playbackState = $this->acceptSample(
-            $user,
-            $lesson,
-            $sample,
-            $position,
-            $duration,
-            $courseId,
-            $hasLearningAccess
-        );
+        $playbackState = $this->acceptSample($user, $lesson, $sample, $position, $duration, $courseId);
+        if (isset($playbackState['rejection'])) {
+            return ['state' => $playbackState['rejection'], 'data' => null];
+        }
+        $hasLearningAccess = $playbackState['hasLearningAccess'];
         $sessionResult = $playbackState['sessionResult'];
         if ($sessionResult['reason'] === 'invalid_session') {
             return ['state' => self::INVALID_SESSION, 'data' => [
@@ -327,7 +306,7 @@ final readonly class WatchHistoryRecorder
      * session row that already consumed it.
      *
      * @param  array<string, mixed>  $sample
-     * @return array{sessionResult: array<string, mixed>, evidence: array<string, mixed>|null, reward: array<string, mixed>|null}
+     * @return array{rejection: string}|array{hasLearningAccess: bool, sessionResult: array<string, mixed>, evidence: array<string, mixed>|null, reward: array<string, mixed>|null}
      */
     private function acceptSample(
         User $user,
@@ -335,8 +314,7 @@ final readonly class WatchHistoryRecorder
         array $sample,
         int $position,
         int $duration,
-        int $courseId,
-        bool $hasLearningAccess
+        int $courseId
     ): array {
         return DB::transaction(function () use (
             $user,
@@ -344,13 +322,22 @@ final readonly class WatchHistoryRecorder
             $sample,
             $position,
             $duration,
-            $courseId,
-            $hasLearningAccess
+            $courseId
         ): array {
             // Account deletion and wallet rewards own this same aggregate
             // lock. Taking it first prevents a heartbeat from recreating
             // progress or rewards while that account is being removed.
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+            // Purchase reversal takes the same lock. Archive grace keeps the
+            // existing session but still requires the canonical entitlement.
+            $hasLearningAccess = $this->courseAccess->hasLearningAccess((int) $user->id, $courseId);
+            if (! $lesson->is_opened && ! $hasLearningAccess) {
+                return ['rejection' => self::ACCESS_REQUIRED];
+            }
+            if ($duration <= 0) {
+                return ['rejection' => self::VIDEO_METADATA_UNAVAILABLE];
+            }
+
             $sessionResult = $this->sessions->accept($user, (int) $lesson->id, [
                 ...$sample,
                 'position_seconds' => $position,
@@ -373,7 +360,7 @@ final readonly class WatchHistoryRecorder
                 );
             }
 
-            return compact('sessionResult', 'evidence', 'reward');
+            return compact('hasLearningAccess', 'sessionResult', 'evidence', 'reward');
         }, 3);
     }
 

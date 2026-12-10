@@ -11,11 +11,13 @@ use App\Services\BunnyDeliveryService;
 use App\Services\CourseCompletionService;
 use App\Services\PlaybackManifestService;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\RecordsRowLocks;
 
 /** Learner write paths take the user, then the shared course, then other rows. */
@@ -283,6 +285,52 @@ final class LearnerLockOrderTest extends ApiTestCase
         });
         $replay->assertOk()->assertJsonPath('data.duplicate', true);
         self::assertSame('users:update', $replayLocks[0]);
+    }
+
+    #[DataProvider('heartbeatRevocationCases')]
+    public function test_heartbeat_uses_enrollment_at_the_learner_lock(bool $preview): void
+    {
+        $session = $this->enrolledTwoLessonCourse();
+        DB::table('lessons')->where('id', $session->lesson_id)->update(['is_opened' => $preview]);
+        $this->sample($session, 1, 0)->assertOk()->assertJsonPath('data.recorded', true);
+        $resume = (array) DB::table('watching_logs')->sole();
+        $evidence = DB::table('lesson_watch_evidence')->get()->toJson();
+        $study = DB::table('user_daily_learning_activities')->get()->toJson();
+        $this->travel(10)->seconds();
+
+        // The payment reversal owns the same learner lock. Model the state
+        // committed by it before the heartbeat takes that lock.
+        $revoked = false;
+        DB::listen(function (QueryExecuted $query) use (&$revoked): void {
+            if (! $revoked && str_contains($query->sql, '"users"') && str_ends_with(rtrim($query->sql), '/* lock:update */')) {
+                $revoked = true;
+                DB::table('course_enrollments')->where('user_id', $this->user->id)->update(['is_active' => false]);
+            }
+        });
+
+        $this->recordLocks(function () use ($session, $preview): void {
+            $response = $this->sample($session, 2, 10);
+            if ($preview) {
+                $response->assertOk()
+                    ->assertJsonPath('data.preview', true)
+                    ->assertJsonPath('data.recorded', false)
+                    ->assertJsonPath('data.credited_seconds', 0)
+                    ->assertJsonPath('data.reward', null);
+            } else {
+                $response->assertForbidden();
+            }
+        });
+
+        self::assertTrue($revoked);
+        self::assertSame($preview ? 2 : 1, (int) $session->fresh()->last_sequence);
+        self::assertSame($resume, (array) DB::table('watching_logs')->sole());
+        self::assertSame($evidence, DB::table('lesson_watch_evidence')->get()->toJson());
+        self::assertSame($study, DB::table('user_daily_learning_activities')->get()->toJson());
+    }
+
+    public static function heartbeatRevocationCases(): array
+    {
+        return ['paid reel' => [false], 'public preview' => [true]];
     }
 
     public function test_rating_locks_learner_then_course_then_rating_and_delete_skips_the_course(): void

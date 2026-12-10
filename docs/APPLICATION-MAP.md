@@ -676,6 +676,8 @@ Sanctum مسؤول عن إصدار توكن الدخول والتحقق منه �
 - [CourseCompletionService::complete](../backend/app/Services/CourseCompletionService.php) ← `POST /api/v1/courses/{courseId}/sections/{sectionId}/complete`
 - [WatchHistoryRecorder::record](../backend/app/Services/WatchHistoryRecorder.php) ← `POST /api/v1/user/watch-history`
 
+`WatchHistoryRecorder` يطلب قرار صلاحية الكورس من `CourseEntitlementService` بعد قفل سجل الطالب وقبل تسجيل المشاهدة. لو الوصول انتهى، المقطع المدفوع يتوقف عن قبول العينات والعينة من ريل المعاينة تستمر لجلسة التشغيل فقط. [LearnerLockOrderTest](../backend/tests/Feature/API/LearnerLockOrderTest.php) يغطي الحالتين.
+
 [WatchingLog::resumeTiming](../backend/app/Models/WatchingLog.php) owns displayed duration and playhead percentage for watch history and My Corner; verified completion remains in `LearningEvidenceService`.
 
 `SectionProgressSummary` owns exact completion and display percentages after entitlement and revision filtering. `LearningProgressStateService`, path progress, the leaderboard and course health consume that decision. The mobile learning contract carries course `is_completed` as `completed` through cached dashboards, course cards and continuation. Display percentages do not decide completion or certificate eligibility. Learning profile statistics are projected by `StudentProfileResource`; serializing `User` does not query raw learning history.
