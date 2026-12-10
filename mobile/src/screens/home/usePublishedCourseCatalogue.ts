@@ -18,6 +18,7 @@ import {
   keepPagesFromLastReset,
   type CatalogueData,
 } from '../../services/query/catalogueQueries';
+import {CATALOGUE_CACHE_MAX_AGE_MS} from '../../services/query/persistedQueryPolicies';
 import {isRestoredSnapshot} from '../../services/query/queryClient';
 import {publicQueryKeys} from '../../services/query/queryKeys';
 import {learnerCopy} from '../../constants/learnerCopy';
@@ -37,8 +38,6 @@ const SEARCH_DEBOUNCE_MS = 350;
 const IDLE_SEARCH = ' ';
 const RETRY_INTERVAL_MS = 20_000;
 const RETRY_ATTEMPTS = 3;
-/** The browse snapshot's device age limit; older copies are not "saved". */
-const BROWSE_SNAPSHOT_MAX_AGE_MS = 2 * 60 * 60 * 1000;
 
 type CatalogueResult = InfiniteQueryObserverResult<CatalogueData, Error>;
 
@@ -145,7 +144,7 @@ export const usePublishedCourseCatalogue = ({
     if (browseFailure) {
       const savedCopyUsable =
         transientReadFailureAllowsCache(browseFailure) &&
-        Date.now() - browse.dataUpdatedAt <= BROWSE_SNAPSHOT_MAX_AGE_MS;
+        Date.now() - browse.dataUpdatedAt <= CATALOGUE_CACHE_MAX_AGE_MS;
       staleNotice = savedCopyUsable ? CACHE_NOTICE : OFFLINE_NOTICE;
     } else if (isRestoredSnapshot(browseQuery)) {
       staleNotice = CACHE_NOTICE;
