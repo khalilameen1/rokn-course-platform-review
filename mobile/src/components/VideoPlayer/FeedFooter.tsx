@@ -1,6 +1,8 @@
-import React, {useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {
+  Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   type NativeSyntheticEvent,
@@ -8,7 +10,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import {textDirection} from '../../constants/designSystem';
+import {CloseChat} from '../../assets/SVG';
+import {Palette, textDirection} from '../../constants/designSystem';
 import {
   formatArabicNumber,
   formatAuthoredDisplayText,
@@ -27,14 +30,11 @@ const FeedFooter = ({data, totalReels, bottomInset = 0}: FeedFooterProps) => {
   const [canExpand, setCanExpand] = useState(false);
   const {height, fontScale} = useWindowDimensions();
   const compact = height < 620 || fontScale > 1.25;
-  useEffect(() => {
-    setExpanded(false);
-    setCanExpand(false);
-  }, [data.caption, data.id]);
+  const caption = formatAuthoredDisplayText(data.caption ?? '');
   const captureCaptionLayout = (
     event: NativeSyntheticEvent<TextLayoutEventData>,
   ) => {
-    if (!expanded) setCanExpand(event.nativeEvent.lines.length > 2);
+    setCanExpand(event.nativeEvent.lines.length > 2);
   };
   return (
     <View
@@ -59,25 +59,73 @@ const FeedFooter = ({data, totalReels, bottomInset = 0}: FeedFooterProps) => {
         {formatAuthoredDisplayText(data.title)}
       </Text>
       {!!data.caption && (
-        <Pressable
-          accessibilityRole={canExpand ? 'button' : undefined}
-          accessibilityLabel={canExpand ? 'عرض الكابشن كاملًا' : undefined}
-          disabled={!canExpand}
-          hitSlop={{top: 10, bottom: 10, left: 4, right: 4}}
-          onPress={() => setExpanded(value => !value)}
-          style={styles.captionBlock}>
-          <Text
-            onTextLayout={captureCaptionLayout}
-            style={styles.caption}
-            numberOfLines={expanded ? (compact ? 4 : 6) : 2}>
-            {formatAuthoredDisplayText(data.caption)}
-          </Text>
-          {!expanded && canExpand && (
-            <Text style={styles.more} maxFontSizeMultiplier={1.15}>
-              المزيد
+        <View style={styles.captionBlock}>
+          <View
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            pointerEvents="none"
+            style={styles.measure}>
+            <Text style={styles.caption} onTextLayout={captureCaptionLayout}>
+              {caption}
             </Text>
+          </View>
+          <Pressable
+            accessibilityRole={canExpand ? 'button' : undefined}
+            accessibilityLabel={canExpand ? 'عرض وصف الريل كاملًا' : undefined}
+            disabled={!canExpand}
+            hitSlop={{top: 10, bottom: 10, left: 4, right: 4}}
+            onPress={() => setExpanded(true)}
+            style={styles.captionBlock}>
+            <Text style={styles.caption} numberOfLines={2}>
+              {caption}
+            </Text>
+            {canExpand && (
+              <Text style={styles.more} maxFontSizeMultiplier={1.15}>
+                المزيد
+              </Text>
+            )}
+          </Pressable>
+          {expanded && (
+            <Modal
+              visible
+              transparent
+              statusBarTranslucent
+              onRequestClose={() => setExpanded(false)}>
+              <View style={styles.overlay}>
+                <Pressable
+                  style={StyleSheet.absoluteFill}
+                  accessible={false}
+                  onPress={() => setExpanded(false)}
+                />
+                <View style={styles.sheet} accessibilityViewIsModal>
+                  <View style={styles.sheetHeader}>
+                    <Text
+                      accessibilityRole="header"
+                      style={[styles.title, styles.sheetTitle]}>
+                      وصف الريل
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="إغلاق الوصف"
+                      onPress={() => setExpanded(false)}
+                      style={styles.close}>
+                      <CloseChat width={18} height={18} />
+                    </Pressable>
+                  </View>
+                  <ScrollView
+                    style={styles.scroll}
+                    contentContainerStyle={[
+                      styles.sheetContent,
+                      {paddingBottom: Math.max(24, bottomInset + 12)},
+                    ]}>
+                    <Text style={styles.caption}>{caption}</Text>
+                  </ScrollView>
+                </View>
+              </View>
+            </Modal>
           )}
-        </Pressable>
+        </View>
       )}
     </View>
   );
@@ -137,6 +185,36 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2,
   },
+  measure: {position: 'absolute', top: 0, left: 0, right: 0, opacity: 0},
+  overlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: Palette.overlay,
+  },
+  sheet: {
+    height: '72%',
+    width: '100%',
+    maxWidth: 620,
+    alignSelf: 'center',
+    backgroundColor: Palette.surface,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+  },
+  sheetHeader: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 10,
+  },
+  sheetTitle: {flex: 1, alignSelf: 'center'},
+  close: {
+    height: 44,
+    width: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scroll: {flex: 1},
+  sheetContent: {paddingHorizontal: 20},
   captionBlock: {
     alignSelf: 'stretch',
     minHeight: 24,

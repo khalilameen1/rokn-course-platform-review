@@ -16,6 +16,7 @@ jest.mock('@gorhom/bottom-sheet', () => {
   const {View} = require('react-native');
   return {
     BottomSheetBackdrop: View,
+    BottomSheetFlatList: require('react-native').FlatList,
     BottomSheetScrollView: View,
     BottomSheetModal: ReactModule.forwardRef(
       ({children}: {children: React.ReactNode}, _ref: unknown) => (
@@ -177,7 +178,7 @@ describe('one-tap save from the player', () => {
     expect(bars()).toHaveLength(1);
     expect(bars()[0].props.message).toBe('تم الحفظ للمشاهدة لاحقًا');
     expect(hasText('تم الحفظ للمشاهدة لاحقًا')).toBe(true);
-    expect(hasText('غيّر')).toBe(true);
+    expect(hasText('تغيير القائمة')).toBe(true);
     expect(
       renderer.root.findAll(
         node =>
@@ -190,13 +191,13 @@ describe('one-tap save from the player', () => {
     );
   });
 
-  it('opens the lists from غيّر and closes the bar', async () => {
+  it('opens the lists from the change-list action and closes the bar', async () => {
     await mount();
     await act(async () => button('احفظ').props.onPress());
     await act(async () => renderer.update(element(true)));
     expect(bars()).toHaveLength(1);
 
-    await act(async () => button('غيّر').props.onPress());
+    await act(async () => button('تغيير القائمة').props.onPress());
     expect(mockOpenSheet).toHaveBeenCalledTimes(1);
     expect(bars()).toHaveLength(0);
     // The default list is marked as already holding the lesson.
