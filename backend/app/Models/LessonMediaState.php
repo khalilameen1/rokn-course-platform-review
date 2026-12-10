@@ -70,12 +70,16 @@ final class LessonMediaState extends Model
 
     public function shouldInvalidateCourseCatalogue(): bool
     {
-        return $this->wasRecentlyCreated || $this->wasChanged([
+        // Playback only needs to know whether this source has been verified.
+        // Rechecking the same healthy source does not change its catalogue data.
+        $verificationChanged = ($this->getRawOriginal('last_reconciled_at') === null)
+            !== ($this->last_reconciled_at === null);
+
+        return $this->getRawOriginal('id') === null || $verificationChanged || $this->wasChanged([
             'provider_media_id',
             'status',
             'duration_seconds',
             'integrity_status',
-            'last_reconciled_at',
             'quarantined_at',
         ]);
     }

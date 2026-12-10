@@ -223,6 +223,8 @@ npx jest --runInBand --runTestsByPath __tests__/courseSubscriptionCheckout.test.
 
 [رقم نسخة الكتالوج](../backend/app/Services/CourseCatalogueRevisionService.php) يربط قراءة الكروت والبحث والتصنيفات بنفس النسخة ويعرض البيانات الحالية من قاعدة البيانات لما مخزن النسخ يتعذر
 
+[حالة الوسائط](../backend/app/Models/LessonMediaState.php) تحدّث النسخة عند تغيّر التحقق من المصدر وتحتفظ بنفس النسخة لو اتغيّر وقت إعادة الفحص بس
+
 **استدعاءات مباشرة**
 
 - [CourseCatalogueQueryService::revision](../backend/app/Services/CourseCatalogueQueryService.php) ← `GET /api/v1/classifications`

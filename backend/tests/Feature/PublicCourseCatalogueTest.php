@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Models\Classification;
 use App\Models\Course;
 use App\Models\Lesson;
+use App\Services\CourseCatalogueRevisionService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\LearnerCourseApiTestCase;
@@ -115,6 +116,46 @@ final class PublicCourseCatalogueTest extends LearnerCourseApiTestCase
         $this->getJson($search)->assertOk()
             ->assertJsonPath('data.catalogue_revision', 1)
             ->assertJsonPath('data.items.0.title', 'تطبيقات التصميم');
+    }
+
+    public function test_only_readiness_changes_retire_the_catalogue_on_media_reconciliation(): void
+    {
+        $course = $this->course(['name_ar' => 'كورس الفيديو']);
+        $this->addLesson($course);
+        $lesson = Lesson::query()->where('list_id', $course->id)->sole();
+        $guid = (string) str()->uuid();
+        $lesson->forceFill([
+            'is_opened' => true,
+            'video_source_type' => 'bunny',
+            'bunny_video_id' => $guid,
+        ])->save();
+        $state = $lesson->mediaState()->create([
+            'provider' => 'bunny',
+            'provider_media_id' => $guid,
+            'status' => 'ready',
+            'integrity_status' => 'healthy',
+            'duration_seconds' => 70,
+        ]);
+        $revisions = app(CourseCatalogueRevisionService::class);
+        $before = $revisions->current();
+        self::assertFalse($lesson->fresh('mediaState')->hasReadyMediaState());
+
+        $state->update(['last_reconciled_at' => now()->subMinute()]);
+        $verified = $revisions->current();
+        self::assertGreaterThan($before, $verified);
+        self::assertTrue($lesson->fresh('mediaState')->hasReadyMediaState());
+
+        $state->update(['last_reconciled_at' => now()]);
+        self::assertSame($verified, $revisions->current());
+        self::assertTrue($lesson->fresh('mediaState')->hasReadyMediaState());
+        $this->getJson('/api/v1/courses/list')->assertOk()
+            ->assertJsonPath('data.catalogue_revision', $verified)
+            ->assertJsonPath('data.courses.0.metadata.duration_minutes', 2);
+
+        $state->update(['last_reconciled_at' => null]);
+        $unverified = $revisions->current();
+        self::assertGreaterThan($verified, $unverified);
+        self::assertFalse($lesson->fresh('mediaState')->hasReadyMediaState());
     }
 
     private function addLesson(Course $course): void
