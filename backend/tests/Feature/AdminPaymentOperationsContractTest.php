@@ -164,12 +164,7 @@ final class AdminPaymentOperationsContractTest extends TestCase
             }
         }
         self::assertSame([], $backdoors);
-        sort($orderWrites);
-        self::assertSame([
-            'admin.orders.compensate-course',
-            'admin.orders.record-settlement',
-            'admin.orders.resolve-financial-review',
-        ], $orderWrites);
+        self::assertSame([], $orderWrites);
 
         $admin = $this->admin();
         [$user, $package] = $this->fixtures();
