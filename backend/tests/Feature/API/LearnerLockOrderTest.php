@@ -333,6 +333,39 @@ final class LearnerLockOrderTest extends ApiTestCase
         return ['paid reel' => [false], 'public preview' => [true]];
     }
 
+    #[DataProvider('watchHistoryPreferenceChanges')]
+    public function test_heartbeat_uses_tracking_preference_at_the_resume_write(bool $enabled): void
+    {
+        $session = $this->enrolledTwoLessonCourse();
+        $this->user->forceFill(['watch_history_enabled' => ! $enabled])->save();
+        $this->sample($session, 1, 0)->assertOk()->assertJsonPath('data.tracking_enabled', ! $enabled);
+        $this->travel(10)->seconds();
+
+        // A profile save can win the learner lock after evidence is durable
+        // and before the resume row is evaluated.
+        $learnerLocks = 0;
+        DB::connection()->beforeExecuting(function (string $sql) use (&$learnerLocks, $enabled): void {
+            if (str_contains($sql, '"users"') && str_ends_with(rtrim($sql), '/* lock:update */') && ++$learnerLocks === 2) {
+                DB::table('users')->where('id', $this->user->id)->update(['watch_history_enabled' => $enabled]);
+            }
+        });
+
+        $this->recordLocks(function () use ($session, $enabled): void {
+            $this->sample($session, 2, 10)->assertOk()
+                ->assertJsonPath('data.tracking_enabled', $enabled)
+                ->assertJsonPath('data.recorded', $enabled)
+                ->assertJsonPath('data.learning_evidence.verified_seconds', 10);
+        });
+
+        self::assertSame(2, $learnerLocks);
+        self::assertSame($enabled ? 10 : 0, (int) DB::table('watching_logs')->sole()->position_seconds);
+    }
+
+    public static function watchHistoryPreferenceChanges(): array
+    {
+        return ['tracking switched off' => [false], 'tracking switched on' => [true]];
+    }
+
     public function test_rating_locks_learner_then_course_then_rating_and_delete_skips_the_course(): void
     {
         $this->enrolledTwoLessonCourse();

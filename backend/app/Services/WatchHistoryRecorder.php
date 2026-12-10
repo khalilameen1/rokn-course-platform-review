@@ -186,23 +186,6 @@ final readonly class WatchHistoryRecorder
             }
         }
 
-        if (! $user->watch_history_enabled) {
-            return ['state' => self::UNTRACKED, 'data' => [
-                'recorded' => false,
-                'duplicate' => $duplicate,
-                'reason' => $reason,
-                'tracking_enabled' => false,
-                'learning_evidence' => $evidence,
-                'current_learning_evidence' => $currentEvidence,
-                'course_revision_changed' => $archiveContinuation !== null,
-                'course_id' => $courseId,
-                'current_lesson_id' => $currentLesson?->id,
-                'current_section_id' => $archiveContinuation['current_section']->id ?? null,
-                'section_completion' => $completionResult,
-                'reward' => $reward,
-            ]];
-        }
-
         /** @var PlaybackSession $acceptedSession */
         $acceptedSession = $sessionResult['session'];
         if ($resumeOnly) {
@@ -221,7 +204,7 @@ final readonly class WatchHistoryRecorder
             ?? ''
         );
 
-        [$log, $resumeRecorded, $created] = $this->writeResume(
+        $resume = $this->writeResume(
             $user,
             $resumeLesson,
             $resumeLesson->getRelationValue('courseSection')?->id,
@@ -234,6 +217,24 @@ final readonly class WatchHistoryRecorder
             $sequence,
             ! $resumeOnly && (bool) ($evidence['eligible_for_completion'] ?? false)
         );
+        if ($resume === null) {
+            return ['state' => self::UNTRACKED, 'data' => [
+                'recorded' => false,
+                'duplicate' => $duplicate,
+                'reason' => $reason,
+                'tracking_enabled' => false,
+                'learning_evidence' => $evidence,
+                'current_learning_evidence' => $currentEvidence,
+                'course_revision_changed' => $archiveContinuation !== null,
+                'course_id' => $courseId,
+                'current_lesson_id' => $currentLesson?->id,
+                'current_section_id' => $archiveContinuation['current_section']->id ?? null,
+                'section_completion' => $completionResult,
+                'reward' => $reward,
+            ]];
+        }
+
+        [$log, $resumeRecorded, $created] = $resume;
         if ($created) {
             // A heartbeat that read its lesson before a publish committed can
             // insert a resume row for the superseded lesson after the publish
@@ -365,7 +366,7 @@ final readonly class WatchHistoryRecorder
     }
 
     /**
-     * @return array{0: WatchingLog|null, 1: bool, 2: bool} the row, whether resume state was recorded, whether the row was created
+     * @return array{0: WatchingLog|null, 1: bool, 2: bool}|null the row, whether resume state was recorded and whether the row was created. Null when tracking is disabled.
      */
     private function writeResume(
         User $user,
@@ -379,12 +380,7 @@ final readonly class WatchHistoryRecorder
         int $observedAtMs,
         int $sequence,
         bool $completedFromEvidence
-    ): array {
-        if ($sequence < 1) {
-            return [null, false, false];
-        }
-        $observedAt = Carbon::createFromTimestampMs($observedAtMs, now()->timezone);
-
+    ): ?array {
         return DB::transaction(function () use (
             $user,
             $resumeLesson,
@@ -394,15 +390,18 @@ final readonly class WatchHistoryRecorder
             $position,
             $duration,
             $session,
-            $observedAt,
             $observedAtMs,
             $sequence,
             $completedFromEvidence
-        ): array {
+        ): ?array {
             $owner = User::query()->lockForUpdate()->findOrFail($user->id);
-            if (! $owner->watch_history_enabled || $observedAtMs <= (int) $owner->watch_history_cleared_through_ms) {
+            if (! $owner->watch_history_enabled) {
+                return null;
+            }
+            if ($sequence < 1 || $observedAtMs <= (int) $owner->watch_history_cleared_through_ms) {
                 return [null, false, false];
             }
+            $observedAt = Carbon::createFromTimestampMs($observedAtMs, now()->timezone);
             // Steady-state heartbeats find their row on the unique
             // (user_id, lesson_id) key, so the locking read takes a record
             // lock and no insert is attempted. Only a learner's first sample
